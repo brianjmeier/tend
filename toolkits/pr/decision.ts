@@ -88,15 +88,15 @@ export const decisionOf = (
     changes.push(
       `Diagram("What your yes covers", "flow", [Node("from", "${facts.draft ? "Draft" : "Open change"}", ${JSON.stringify(scope === null ? [] : [scope])}, "", "same"), Node("to", "${facts.draft ? "Ready for review" : "Eligible to merge"}", [], "", "changed"), Edge("from", "to", "Your yes", "solid", "", "same")])`,
     );
-    if (scope !== null)
-      concerns.push(
-        row(
-          "Deploy risk",
-          "Tend could not rule out an unsafe change. Check the files in Full details.",
-          "warn",
-        ),
-      );
   } else if (scope !== null) concerns.push(text(scope));
+  if (scope !== null)
+    concerns.push(
+      row(
+        "Deploy risk",
+        "Tend could not rule out an unsafe change. Check the files in Full details.",
+        "warn",
+      ),
+    );
   const tested = [
     ...proof.map((one) => one.part),
     ...(acceptedNow(agreement, facts.head)

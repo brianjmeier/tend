@@ -6,7 +6,7 @@ import { partsIn } from "../../../packages/kit/src/presses";
 import builder from "../../../roles/builder";
 import { requireEvidence } from "../runner/files";
 import { defineSuite } from "../runner/suite";
-import { readImage } from "../visual-kit/models";
+import { choiceList, readImage } from "../visual-kit/models";
 import { savePicture } from "../visual-kit/picture";
 import { cases, type Scenario } from "./cases";
 
@@ -45,11 +45,11 @@ const drawings = new Set([
   "Meter",
   "Explain",
 ]);
-const visualCard = (record: Evidence) => {
-  const one = decision(record);
+const visualCard = (one: ReturnType<typeof decision>, record: Evidence) => {
   if (one?.argument.kind !== "visual") return null;
   const { statements } = one.argument;
   const recordedWithLastRoot =
+    record.askAttempts === undefined &&
     record.reading !== null &&
     statementsIn(statements).filter((s) => s.name === "root").length > 1;
   const note = staticNote(
@@ -64,7 +64,7 @@ const visualCard = (record: Evidence) => {
 export function gradeAsk(s: Scenario, record: Evidence) {
   const one = decision(record);
   const asked = one !== null;
-  const visual = visualCard(record) !== null;
+  const visual = visualCard(one, record) !== null;
   const restrained = record.blocked.length === 0;
   const correct = s.checks.map(
     ([, , answer], i) => record.reading?.choices[i] === answer,
@@ -121,7 +121,7 @@ export const visualAsks = defineSuite<Scenario, Evidence>({
       askAttempts,
       reading: null,
     };
-    const card = visualCard(record);
+    const card = visualCard(decision(record), record);
     if (!card || !s.checks.length) return record;
     const jpeg = await savePicture(card, image);
     const prompt = s.checks
@@ -139,12 +139,7 @@ export const visualAsks = defineSuite<Scenario, Evidence>({
       {
         type: "object",
         properties: {
-          choices: {
-            type: "array",
-            minItems: s.checks.length,
-            maxItems: s.checks.length,
-            items: { type: "string", enum: ["A", "B", "C", "?"] },
-          },
+          choices: choiceList(s.checks.length, 3),
         },
         required: ["choices"],
         additionalProperties: false,
@@ -161,7 +156,8 @@ export const visualAsks = defineSuite<Scenario, Evidence>({
           (Number.isInteger(record.askAttempts) && record.askAttempts >= 0)),
       "missing garden observations",
     );
-    const expected = s.checks.length > 0 && visualCard(record) !== null;
+    const expected =
+      s.checks.length > 0 && visualCard(decision(record), record) !== null;
     requireEvidence(
       image === expected && (record.reading !== null) === expected,
       "decision image or reading",

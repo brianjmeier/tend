@@ -1356,9 +1356,9 @@ export const gardenDescribedBy = (
     tendy: TendyId,
     toolkit: ToolkitId,
     trouble: Trouble,
-    askedBy: RaisedAs,
+    raised: Raising,
   ): CallId => {
-    const id = raisedId(tendy, raisingOf(trouble), askedBy);
+    const id = raisedId(tendy, raised, "tendy");
     if (trouble.whenGone !== undefined)
       whomFor.set(id, {
         toolkit,
@@ -3044,6 +3044,9 @@ export const gardenDescribedBy = (
       });
     },
     trouble: async (_tend, toolkit, by, trouble, named) => {
+      const raised = raisingOf(trouble);
+      const invalidArgument = argumentRefusal(by, raised.argument);
+      if (invalidArgument !== null) return invalidArgument;
       const unasked = questionsRefusal(trouble.questions);
       return unasked !== null
         ? refused("invalid", unasked)
@@ -3053,7 +3056,7 @@ export const gardenDescribedBy = (
               (named === "tendy"
                 ? undefined
                 : openTrouble(toolkit, by, trouble.key)?.id) ??
-                raisedRunning(by, toolkit, trouble, "tendy"),
+                raisedRunning(by, toolkit, trouble, raised),
             ],
           });
     },

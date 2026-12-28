@@ -2906,6 +2906,20 @@ const troubleOf = (from: RosterEntry): Trouble => {
 };
 
 describe("trouble a toolkit's code shows, whose options may run its own tools", () => {
+  test("a toolkit cannot open a partial decision with two roots", async () => {
+    const b = await bench(recording().send);
+    const answer = await b.asks.raiseFor(
+      SHELF,
+      FERN.id,
+      {
+        ...troubleOf(FERN),
+        visual: 'root = Text("Evidence")\nroot = Text("Risks")',
+      },
+      "garden",
+    );
+    expect(kindOf(answer)).toBe("invalid");
+    expect(b.asks.open()).toHaveLength(0);
+  });
   test("after a restart on the same state, the option the person picks runs its tool for the Tendy it was raised as; a refused run leaves the ask open saying why, and the answer then goes to the Tendy as any other", async () => {
     const fake = fakeWorld(FAKE_START);
     const roster = fakeRoster([FERN, MOSS]);

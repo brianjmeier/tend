@@ -6,6 +6,7 @@ import { DrawnLive } from "../transcript/markdown";
 import { ShowPress } from "./call-parts";
 import { AskStanding } from "./standing";
 import { cx } from "../kit/icons";
+import { Fold } from "../kit/fold";
 
 export const DrawEvidence = createContext<((text: string) => ReactNode) | null>(
   null,
@@ -146,12 +147,15 @@ function Evidence({
       {visual === null || report === null ? (
         report
       ) : (
-        <details className="min-w-0 text-ui text-muted">
-          <summary className="cursor-pointer py-1 font-medium touch:py-3">
-            Full details
-          </summary>
+        <Fold
+          voice="heading"
+          summary="Full details"
+          className="min-w-0 text-ui text-muted"
+          marks={{}}
+          opens={false}
+        >
           {report}
-        </details>
+        </Fold>
       )}
       {shown === null ? null : (
         <>
