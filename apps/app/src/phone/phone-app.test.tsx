@@ -507,7 +507,7 @@ describe("the phone with no pairing", () => {
     act(() => daemon.quiet(null));
     await waitFor(() =>
       expect(body().getByRole("alert").textContent).toBe(
-        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code.",
+        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone and relay, find the computer's name, and make a new pairing code.",
       ),
     );
     expect([offer(), keep.text(), gardenShown()]).toEqual([null, null, false]);
@@ -597,7 +597,7 @@ describe("the phone with no pairing", () => {
     await pairPressed();
     await waitFor(() =>
       expect(body().queryByRole("alert")?.textContent).toBe(
-        `This phone could not keep the pairing: the storage is full. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.`,
+        `This phone could not keep the pairing: the storage is full. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and open its link on this phone.`,
       ),
     );
     expect([
@@ -668,7 +668,7 @@ describe("the phone with no pairing", () => {
     await pairPressed();
     await waitFor(() =>
       expect(body().getByRole("alert").textContent).toBe(
-        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code.",
+        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone and relay, find the computer's name, and make a new pairing code.",
       ),
     );
     expect(pairingHeading()).toBe(LOOKING);
@@ -2378,8 +2378,8 @@ describe("settings on the phone", () => {
       body()
         .getByRole("region", { name: "This phone" })
         .textContent?.includes("iPhone"),
-      body().getByRole("region", { name: "Safety" }) !== null,
-    ]).toEqual([["This phone", "Safety"], null, true, true]);
+      body().getByRole("region", { name: "Safety and permissions" }) !== null,
+    ]).toEqual([["This phone", "Safety and permissions"], null, true, true]);
     expect([
       body().queryByRole("region", { name: "Sign-ins" }),
       body().queryByRole("region", { name: "Gardens" }),
@@ -2406,7 +2406,7 @@ describe("settings on the phone", () => {
       body()
         .getByRole("region", { name: "This phone" })
         .textContent?.includes("iPhone"),
-      body().queryByRole("region", { name: "Safety" }),
+      body().queryByRole("region", { name: "Safety and permissions" }),
       body().queryByRole("alert"),
       client.calls.map((call) => call.name),
     ]).toEqual([null, true, null, null, []]);
@@ -2441,7 +2441,7 @@ describe("settings on the phone", () => {
     expect([
       headings.filter((said) => said === "Settings").length,
       headings.includes("This phone"),
-      headings.includes("Safety"),
+      headings.includes("Safety and permissions"),
       sized,
     ]).toEqual([1, true, true, ["max-w-[1120px]"]]);
   });

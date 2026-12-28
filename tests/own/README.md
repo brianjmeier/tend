@@ -41,7 +41,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **How to build the same in your folder.**
 
 1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/greeting` is written, and a role in its `roles` folder the way `tests/own/roles/greeter.ts` is.
-2. Point Tend at your folder: Settings, This machine, "Your folder of toolkits/ and roles/".
+2. Point Tend at your folder: Settings, Roles and toolkits, This machine, "Your folder of toolkits/ and roles/".
 3. Start a Tendy with your role in a garden. Its board shows "Needs you", the conversation and "Held here".
 4. To give another role that board, choose your component, as `greeting.desk` here, for it in the garden's settings, under "The board each role starts from here".
 

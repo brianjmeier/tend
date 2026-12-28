@@ -11,6 +11,7 @@ export * from "./landing";
 export * from "./model-names";
 export * from "./facts";
 export * from "./settings";
+export * from "./settings-topics";
 export * from "./settings-change";
 export * from "./safety-gate";
 export * from "./comments";

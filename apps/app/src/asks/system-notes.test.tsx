@@ -297,7 +297,7 @@ function Searched({ find }: { readonly find: string }) {
   const { within } = useFindingTally(find);
   return (
     <FindingContext.Provider value={within}>
-      <SectionGroup name="Look and keys" finds={[]}>
+      <SectionGroup name="Appearance and shortcuts" finds={[]}>
         <NotificationsRow />
       </SectionGroup>
     </FindingContext.Provider>

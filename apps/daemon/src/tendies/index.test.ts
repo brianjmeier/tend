@@ -21,7 +21,7 @@ import {
   ITS_RESULT,
   tendJobId,
   TEND_JOB_IDS,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
   type TendyLine,
   NO_NOTE_FACTS,
   TEND_HAND,
@@ -21566,6 +21566,27 @@ describe("the gardens Tend keeps for Settings take back what strayed", () => {
     expect(after).toEqual(before);
   });
 
+  test("a garden kept under the name an older Tend gave its job takes the topic's name at start, with its id", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const before = keptShape(b);
+    const look = b.roster
+      .lines()
+      .find(
+        (one) => one.kept.kind === "job" && one.kept.job === tendJobId("look"),
+      )!;
+    const key = recordKey(look.id);
+    const record = b.writer.doc().part(key) as Record<string, Json>;
+    await b.writer.commit(
+      () => new Map([[key, { ...record, name: "Look and keys" }]]),
+    );
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    const after = keptShape(again);
+    await again.stop();
+    expect(after).toEqual(before);
+  });
+
   test("an install whose part names only Safety's garden keeps Settings and Safety with their ids, and is given every other job's garden at start", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake, KEEPING);
@@ -21613,15 +21634,19 @@ describe("the gardens Tend keeps for Settings take back what strayed", () => {
     ]).toEqual([
       [
         ["Settings", "Home", { kind: "settings" }],
-        ["Safety", "Settings", { kind: "job", job: tendJobId("safety") }],
+        [
+          "Safety and permissions",
+          "Settings",
+          { kind: "job", job: tendJobId("safety") },
+        ],
         ...TEND_JOB_IDS.filter((job) => job !== "safety").map((job) => [
-          TEND_JOBS[job].name,
+          SETTINGS_TOPICS[job],
           "Settings",
           { kind: "job" as const, job: tendJobId(job) },
         ]),
       ],
       "Settings",
-      "Safety",
+      "Safety and permissions",
       false,
     ]);
   });
@@ -21654,7 +21679,7 @@ describe("the gardens Tend keeps for Settings take back what strayed", () => {
       1 + TEND_JOB_IDS.length,
       [
         safety.id,
-        "Safety",
+        "Safety and permissions",
         "Settings",
         { kind: "job", job: tendJobId("safety") },
       ],

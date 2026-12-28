@@ -130,7 +130,7 @@ test("JobSection draws one job by its id under the job's name, a toolkit's as we
   await waitFor(() =>
     expect(sectionsIn(view.container)).toEqual([
       ["pots", "Pots and beds", ["tools.pots", "tools.beds"]],
-      ["look", "Look and keys", ["agents.sound"]],
+      ["look", "Appearance and shortcuts", ["agents.sound"]],
     ]),
   );
 });

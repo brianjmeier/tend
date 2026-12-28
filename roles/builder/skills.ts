@@ -40,7 +40,7 @@ They need a Cloudflare account, a copy of Tend's repository on their computer, a
 
 4. A name of their own, only when they want one, on a domain whose zone is on Cloudflare: in Cloudflare's dashboard, **Workers & Pages**, the Worker, **Settings**, **Domains & Routes**, **Add**, **Custom Domain**. Check it as in step 3.
 
-5. Point Tend at it. You cannot change these settings: they belong to the computer whose daemon answers the phone. Tell them: in Tend's settings, under that computer, **The phone**: turn on **A phone reaches <computer>**, leave **Run a relay on <computer>** off, and write the address as **The relay's address**. Once the daemon reaches the relay, the settings say "Waiting for a phone." with a pairing code.
+5. Point Tend at it. You cannot change these settings: they belong to the computer whose daemon answers the phone. Tell them: in Tend's settings, under **Phone and relay**, at that computer: turn on **A phone reaches <computer>**, leave **Run a relay on <computer>** off, and write the address as **The relay's address**. Once the daemon reaches the relay, the settings say "Waiting for a phone." with a pairing code.
 
 Then end with \`build.stop\`, its why naming the relay's address and whether Tend's settings said "Waiting for a phone.". Tell them that when an update of Tend changes \`apps/relay\` they deploy again from a copy at that version, and that \`bunx wrangler delete\` removes the Worker.`;
 

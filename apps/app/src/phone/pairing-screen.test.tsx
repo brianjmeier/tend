@@ -856,7 +856,7 @@ describe("typing the code from the computer", () => {
     pasted(code);
     await waitFor(() =>
       expect(body().queryByRole("alert")?.textContent).toBe(
-        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and type it.",
+        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and type it.",
       ),
     );
     expect(
@@ -922,7 +922,7 @@ describe("typing the code from the computer", () => {
       body().getByRole("button", { name: "Scan instead" }) !== null,
       fake.lines.dialed(),
     ]).toEqual([
-      "No computer on this Wi-Fi is showing a code. Make one on the computer in Settings, then Phone, or scan it instead.",
+      "No computer on this Wi-Fi is showing a code. Make one on the computer in Settings, then Phone and relay, or scan it instead.",
       true,
       [],
     ]);

@@ -708,6 +708,6 @@ test("a phone's change of Home's Safety passes the door with the words typed for
     ],
   ]);
   expect(onTheComputer("Fallbacks")).toBe(
-    "Fallbacks is changed on the computer: a phone changes only Home's Safety settings, so nothing was changed.",
+    "Fallbacks is changed on the computer: a phone changes only Home's Safety and permissions settings, so nothing was changed.",
   );
 });

@@ -136,7 +136,7 @@ test("a phone kept off the local network, or refused the camera, is told so plai
     "Scan the code or type it instead. To let me look, allow Tend on the local network in this phone's Settings.",
     "Tend may not use this phone's camera. Type the code instead, or allow the camera for Tend in this phone's Settings.",
     "This phone's camera cannot be used here. Type the code instead.",
-    "No computer on this Wi-Fi is showing a code. Make one on the computer in Settings, then Phone, or scan it instead.",
+    "No computer on this Wi-Fi is showing a code. Make one on the computer in Settings, then Phone and relay, or scan it instead.",
   ]);
 });
 
@@ -175,7 +175,7 @@ test("a pairing asked from the list, a scan or a typed code ends with a way back
     "The computer did not let this phone in in time. Pick your computer to ask again.",
     "This phone cannot reach the relay. Check this phone is online, then pick your computer again.",
     "This phone cannot reach the relay. Check this phone is online, then scan the code again.",
-    "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and scan it.",
+    "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and scan it.",
     "The relay answers, but the computer is not on it. Check Tend is running on the computer with the phone turned on, then type the code again.",
     "The pairing this phone kept could not be read, so pair this phone again. This phone stays listed on the computer until you remove it there.",
   ]);
@@ -263,12 +263,12 @@ test("while pairing, each step is said; each way it can end is said with what to
     {
       tone: "refused",
       words:
-        "That is not a pairing link. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.",
+        "That is not a pairing link. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and open its link on this phone.",
     },
     {
       tone: "refused",
       words:
-        "That link is too long to be a pairing link. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.",
+        "That link is too long to be a pairing link. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and open its link on this phone.",
     },
     {
       tone: "refused",
@@ -283,7 +283,7 @@ test("while pairing, each step is said; each way it can end is said with what to
     {
       tone: "refused",
       words:
-        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code.",
+        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone and relay, find the computer's name, and make a new pairing code.",
     },
     {
       tone: "refused",
@@ -298,17 +298,17 @@ test("while pairing, each step is said; each way it can end is said with what to
     {
       tone: "refused",
       words:
-        "The computer did not let this phone in in time. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.",
+        "The computer did not let this phone in in time. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and open its link on this phone.",
     },
     {
       tone: "refused",
       words:
-        "The line to the computer closed before pairing. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.",
+        "The line to the computer closed before pairing. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and open its link on this phone.",
     },
     {
       tone: "refused",
       words:
-        "The computer refused this phone: this pairing was revoked. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.",
+        "The computer refused this phone: this pairing was revoked. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and open its link on this phone.",
     },
     { tone: "refused", words: outdatedWords(met) },
   ]);
@@ -754,7 +754,7 @@ test("a pairing link that arrives over a kept pairing shows its code, names both
       title: "This phone stays paired as it was",
       code: null,
       words:
-        "That link is too long to be a pairing link. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.",
+        "That link is too long to be a pairing link. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and open its link on this phone.",
       tone: "refused",
       presses: ["close"],
     },
@@ -762,7 +762,7 @@ test("a pairing link that arrives over a kept pairing shows its code, names both
       title: "This phone stays paired as it was",
       code: null,
       words:
-        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code.",
+        "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone and relay, find the computer's name, and make a new pairing code.",
       tone: "refused",
       presses: ["close"],
     },
@@ -805,7 +805,7 @@ test("a pairing link that arrives while another pairing is on its way shows its 
       title: "That link was not used",
       code: null,
       words:
-        "That is not a pairing link. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.",
+        "That is not a pairing link. On the computer, open Settings, then Phone and relay, find the computer's name, make a new pairing code, and open its link on this phone.",
       tone: "refused",
       presses: ["close"],
     },

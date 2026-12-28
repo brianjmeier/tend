@@ -156,9 +156,9 @@ Tailscale or Caddy in front of it, both below.
 ### A computer of your own
 
 Tend carries the relay, so on any computer where Tend runs, Tend runs the
-relay itself, with nothing else installed. In Tend's settings, under the
-computer that should run it, **The phone** has a switch, **Run a relay on
-<computer>**. Turned on, that computer's daemon starts the relay it carries on
+relay itself, with nothing else installed. In Tend's settings, under
+**Phone and relay**, the computer that should run it has a switch, **Run a relay
+on <computer>**. Turned on, that computer's daemon starts the relay it carries on
 port 8080 and stops it when the switch is turned off or the daemon stops.
 Under the switch it says what the relay is doing:
 
@@ -332,8 +332,8 @@ checks a daemon's claim against the address the daemon dialled, so the
 `workers.dev` address and your own name both work: write one of them in Tend,
 and pair phones with that one.
 
-**5. Point Tend at it.** In Tend's settings, under the computer whose daemon
-should answer, **The phone**: turn on **A phone reaches <computer>**, leave
+**5. Point Tend at it.** In Tend's settings, under **Phone and relay**, at
+the computer whose daemon should answer: turn on **A phone reaches <computer>**, leave
 **Run a relay on <computer>** off, and write the Worker's `https` address as
 **The relay's address**. It says "Waiting for a phone.", as "Point Tend at
 it" says.
@@ -356,8 +356,8 @@ again from the same copy of the repository the daemon was built from.
 
 ## Point Tend at it
 
-In Tend's settings, under the computer whose daemon should answer, **The
-phone** has three settings: turn it on, turn on **Run a relay on
+In Tend's settings, under **Phone and relay**, the computer whose daemon should
+answer has three settings: turn it on, turn on **Run a relay on
 <computer>** if that computer runs the relay, and write **The relay's
 address**: the `https` address in front of the relay, the same as its
 `--public-url`, or the one a relay run by hand printed. Left empty, the daemon

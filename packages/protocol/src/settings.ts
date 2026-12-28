@@ -578,22 +578,19 @@ export type JobPicks =
   | { readonly kind: "roles"; readonly roles: readonly RoleId[] }
   | { readonly kind: "rest" };
 
-type TendJobDeclared = { readonly name: string; readonly picks: JobPicks };
+type TendJobDeclared = { readonly picks: JobPicks };
 
 const NO_PICKS: JobPicks = { kind: "none" };
 
 export const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer");
 
 export const TEND_JOBS = {
-  models: { name: "Models and accounts", picks: { kind: "rest" } },
-  safety: {
-    name: "Safety",
-    picks: { kind: "roles", roles: [SAFETY_REVIEWER] },
-  },
-  pullRequests: { name: "Pull requests and review", picks: NO_PICKS },
-  gardens: { name: "Gardens and roles", picks: NO_PICKS },
-  machines: { name: "Machines and phone", picks: NO_PICKS },
-  look: { name: "Look and keys", picks: NO_PICKS },
+  models: { picks: { kind: "rest" } },
+  safety: { picks: { kind: "roles", roles: [SAFETY_REVIEWER] } },
+  pullRequests: { picks: NO_PICKS },
+  gardens: { picks: NO_PICKS },
+  machines: { picks: NO_PICKS },
+  look: { picks: NO_PICKS },
 } as const satisfies { readonly [job: string]: TendJobDeclared };
 
 export type TendJob = keyof typeof TEND_JOBS;
@@ -633,11 +630,6 @@ export const tendJobId = (job: TendJob): JobId => JobId.spelled(job);
 export type ListedJob = { readonly id: JobId; readonly name: string };
 
 export const listedJob = struct<ListedJob>({ id: JobId, name: text });
-
-export const tendJobListed = (job: TendJob): ListedJob => ({
-  id: tendJobId(job),
-  name: TEND_JOBS[job].name,
-});
 
 export type Runs = "later" | "never";
 

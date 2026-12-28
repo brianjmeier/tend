@@ -26,7 +26,8 @@ import {
   picksHeld,
   RoleId,
   TEND_JOB_IDS,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
+  topicNameOf,
   tendJobId,
   valueAt,
   SETTINGS_SAVE,
@@ -335,7 +336,7 @@ const TOOLKITS = "Toolkits";
 
 const BOARDS = "Boards";
 
-const RUNS = TEND_JOBS.models.name;
+const RUNS = SETTINGS_TOPICS.models;
 
 const SUMMED_AT = 400;
 
@@ -742,7 +743,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const { role, through } = touched;
     const keeper =
       TEND_JOB_IDS.find((job) => picksHeld(tendJobId(job), role)) ?? "models";
-    const job = TEND_JOBS[keeper].name;
+    const job = SETTINGS_TOPICS[keeper];
     const roleName =
       reach.roles.find((one) => one.id === role)?.name ?? String(role);
     return refused(
@@ -1110,7 +1111,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return {
       id,
       label: listed.setting.label,
-      section: listed.job.name,
+      section: topicNameOf(listed),
       now: shown(listed.setting.value),
       here: shown(ownOf(garden, id)),
       takes: declared === null ? "text" : takesOf(declared.control),
@@ -1121,7 +1122,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const settingFound =
     (garden: TendyId, place: Place, also: readonly string[]) =>
     (listed: ListedSetting): Found => {
-      const findable = findableSetting(listed, "job");
+      const findable = findableSetting(listed, "topic");
       return {
         findable: { ...findable, words: [...findable.words, ...also] },
         place,

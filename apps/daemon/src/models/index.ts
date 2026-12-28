@@ -1,4 +1,5 @@
 import {
+  SETTINGS_TOPICS,
   filledSince,
   accountCardWords,
   at,
@@ -267,7 +268,7 @@ const pickedRoute = (picked: Picked): Route => ({
 export type Added = Exclude<Credential, { readonly kind: "own" }>;
 
 const missingAccountWords = (program: string, credential: Added): string =>
-  `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`;
+  `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under ${SETTINGS_TOPICS.accounts} in this machine's settings`;
 
 export type BanLeft = {
   readonly set: LadderName;

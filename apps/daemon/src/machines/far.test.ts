@@ -1679,7 +1679,7 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     expect(await ask("tendies.settings")).toEqual(expectRows(row));
   });
   const pots = { ...row, job: { id: JobId.spelled("pots"), name: "Watering" } };
-  test("a peer that reads jobs as words receives Tend's job as its word and a toolkit's as Gardens and roles; one that reads job records receives them whole", async () => {
+  test("a peer that reads jobs as words receives Tend's job as its word and a toolkit's as Garden settings; one that reads job records receives them whole", async () => {
     const peer = farServed(
       { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
       [
@@ -1724,7 +1724,7 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
       { kind: "answered", value: { kind: "read", answer: [row, pots] } },
     ]);
   });
-  test("rows from a peer that sends jobs as words read as this machine's jobs, an unknown word as Gardens and roles", () => {
+  test("rows from a peer that sends jobs as words read as this machine's jobs, an unknown word as Garden settings", () => {
     for (const name of ["tendies.settings", "settings.listOn"] as const) {
       const read = peerRows(name, PROCEDURES[name].answer, () => null);
       expect(

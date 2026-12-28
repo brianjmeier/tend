@@ -1,4 +1,5 @@
 import {
+  SETTINGS_TOPICS,
   isFallbackPool,
   isRecord,
   keptFallbacksOf,
@@ -93,5 +94,4 @@ export const reviewerGoneWords = (where: string): string =>
 export const SAFETY_QUESTION = "Should Safety check each call?";
 export const SAFETY_SAYS =
   "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it.";
-export const SKIPPED_WORDS =
-  "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Safety.";
+export const SKIPPED_WORDS = `If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › ${SETTINGS_TOPICS.safety}.`;

@@ -238,7 +238,7 @@ describe("the Settings tab", () => {
 });
 
 describe("settings opened for the programs", () => {
-  test("with no program on, the start's press to the garden's settings opens Settings at Models and accounts, where the programs are", async () => {
+  test("with no program on, the start's press to the garden's settings opens Settings at Programs and models, where the programs are", async () => {
     mounted({ stream: [fixture()] });
     await waitFor(() => gardenLine(MOSS));
     startTendy();
@@ -258,7 +258,7 @@ describe("settings opened for the programs", () => {
 });
 
 describe("settings reopened in the same run", () => {
-  test("closed at Machines and phone and opened again from the sidebar, Settings scrolls to Machines and phone", async () => {
+  test("closed at Machines and opened again from the sidebar, Settings scrolls to Machines", async () => {
     const { scroll } = mountedOn(
       { stream: [fixture()] },
       openingOf([{ kind: "settings" }], { kind: "settings" }),
@@ -345,7 +345,7 @@ describe("the gear in a garden's header", () => {
     );
   });
 
-  test("the garden it opened for stays shown after going to Machines and phone and back to Gardens and roles", async () => {
+  test("the garden it opened for stays shown after going to Machines and back to Garden settings", async () => {
     mountedOn(
       { stream: [fixture()] },
       openingOf([{ kind: "tendy", tendy: MOSS }], {
@@ -818,37 +818,24 @@ describe("the palette", () => {
   });
 
   test("a second ⌘K pick focuses the requested topic, removing inactive account controls", async () => {
-    const spent = {
+    const token = {
       setting: {
-        id: "models.spent",
+        id: "linear.token",
         path: [],
-        label: "Errors that mean a key is spent",
-        value: [],
-        control: {
-          kind: "list",
-          titledBy: "status",
-          shows: [],
-          starts: { status: 0 },
-          fields: [
-            {
-              path: ["status"],
-              label: "Status",
-              control: { kind: "count", least: 100, most: 599 },
-              when: null,
-            },
-          ],
-        },
+        label: "Linear token",
+        value: null,
+        control: { kind: "secret" },
       },
-      heading: "Models",
-      job: tendJobListed("models"),
+      heading: "Linear",
+      job: tendJobListed("gardens"),
       chosen: true,
-      from: { kind: "default" },
+      from: { kind: "chosen", at: JUNIPER },
       above: { kind: "default" },
       critical: null,
       passes: null,
-      aboveValue: [],
-      default: [],
-      items: [],
+      aboveValue: null,
+      default: null,
+      items: null,
     };
     const sound = {
       setting: {
@@ -872,7 +859,7 @@ describe("the palette", () => {
     const { scroll } = mounted({
       script: {
         ...NO_TRANSCRIPT,
-        "settings.list": () => answered([sound, spent, ...HOME_RUNS]),
+        "settings.list": () => answered([sound, token, ...HOME_RUNS]),
         "settings.listHere": () => answered([]),
       },
     });
@@ -893,9 +880,9 @@ describe("the palette", () => {
         ),
       );
     };
-    await picked("spent", "Errors that mean a key is spent");
+    await picked("linear", "Linear token");
     const first = await waitFor(() =>
-      document.querySelector<HTMLElement>('[data-setting="models.spent"]')!,
+      document.querySelector<HTMLElement>('[data-setting="linear.token"]')!,
     );
     await picked("sound", "Sound");
     const landed = await waitFor(() => {
@@ -4052,7 +4039,7 @@ describe("the garden shell on the daemon's data", () => {
       const SAYS =
         "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it.";
       const SKIPPED =
-        "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Safety.";
+        "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Safety and permissions.";
       const safetyQuestion = () =>
         body().findByRole("heading", { name: SAFETY_QUESTION });
       const WRITTEN = (input: unknown) =>
@@ -5473,7 +5460,7 @@ describe("a question from a Tendy you are not looking at", () => {
     );
     await frame();
     const bubble = await body().findByRole("dialog", {
-      name: "Talking to Safety",
+      name: "Talking to Safety and permissions",
     });
     expect([
       selected(),
@@ -5481,7 +5468,7 @@ describe("a question from a Tendy you are not looking at", () => {
       document
         .querySelector('[data-settings-section="safety"] > [data-asks]')
         ?.textContent?.includes("Review with Opus from now on?"),
-      body().queryByRole("tab", { name: "Safety" }),
+      body().queryByRole("tab", { name: "Safety and permissions" }),
     ]).toEqual(["Settings", true, true, null]);
   });
 

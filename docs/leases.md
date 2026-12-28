@@ -128,11 +128,12 @@ once. With `commands.held` turned on, so many of them run at a time on each
 machine as `commands.maxRunning` says, and the rest wait in line. It is off until
 someone turns it on.
 
-Both are under Machines and phone in Settings, and chosen there they count for
-every machine. A garden can hold its own: the gear at the top of its board opens
-its settings, where they are among the rows that read as Home. Those count for
-the garden and the gardens in it, so the switch can be on for the gardens of one
-machine alone. No role carries this and no Tendy asks for it:
+Both are under Development resources in Settings, and chosen there they count
+for every machine. A garden can hold its own: the gear at the top of its board
+opens its settings, where both are under Development resources too and follow
+Home until they are set there. Those count for the garden and the gardens in
+it, so the switch can be on for the gardens of one machine alone. No role carries
+this and no Tendy asks for it:
 [the queue](../apps/daemon/src/commands/turns.ts) looks at each command after
 Safety allowed it, also where Safety is off.
 

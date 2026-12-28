@@ -22,7 +22,7 @@ import {
 import {
   SettingId,
   TEND_JOB_IDS,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
   type ListedSetting,
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
@@ -97,7 +97,7 @@ const railIn = (page: HTMLElement): readonly HTMLElement[] =>
 const glyphOf = (press: HTMLElement | undefined): string | null =>
   press?.querySelector("[data-glyph]")?.getAttribute("data-glyph") ?? null;
 
-const JOB_NAMES = TEND_JOB_IDS.map((job) => TEND_JOBS[job].name);
+const JOB_NAMES = TEND_JOB_IDS.map((job) => SETTINGS_TOPICS[job]);
 
 test("the shipped settings draw Tend's six jobs under their names and a rail of the same six on the first draw, each with its glyph", async () => {
   const client = daemonOf({});
@@ -130,7 +130,7 @@ test("the settings heading explains which gardens inherit these choices", async 
   ]);
 });
 
-test("Secrets sit under Gardens and roles, without a redundant heading note", async () => {
+test("Secrets sit under Garden settings, without a redundant heading note", async () => {
   const client = daemonOf({});
   const { view } = await openPage(SETTINGS, client.call);
   const gardens = view.container.querySelector<HTMLElement>(
@@ -141,7 +141,7 @@ test("Secrets sit under Gardens and roles, without a redundant heading note", as
     within(gardens).getByRole("heading", { level: 2 }).textContent,
     within(secrets).getByRole("heading", { level: 3 }).textContent,
     secrets.querySelector("[data-heading-note]")?.textContent,
-  ]).toEqual(["Gardens and roles", "Secrets", undefined]);
+  ]).toEqual(["Garden settings", "Secrets", undefined]);
 });
 
 test("the page's title is read before the list of its sections", async () => {
@@ -167,8 +167,8 @@ test("a SettingsPage holding two jobs' sections and a line of text draws all thr
     within(view.container).queryByText("Ask Home's Tendy for the rest.") !==
       null,
   ]).toEqual([
-    ["Gardens and roles", "Look and keys"],
-    ["Gardens and roles", "Look and keys"],
+    ["Garden settings", "Appearance and shortcuts"],
+    ["Garden settings", "Appearance and shortcuts"],
     true,
   ]);
 });
@@ -371,7 +371,7 @@ test("Appearance is reachable by its section name, theme and mode words", async 
     "system theme",
     "dark mode",
     "light mode",
-    "Look and keys",
+    "Appearance and shortcuts",
   ];
   expect(terms.filter((words) => !find(words))).toEqual([]);
   expect(find("model")).toBe(false);
