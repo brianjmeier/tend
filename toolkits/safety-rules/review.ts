@@ -9,6 +9,7 @@ import {
   sleep,
   valueOf,
   text,
+  quoted,
   type Answer,
   type CallName,
   type Cited,
@@ -934,7 +935,7 @@ type Picked =
 export const briefWith = (policy: string): string =>
   policy.trim() === ""
     ? STANDING_BRIEF
-    : `${STANDING_BRIEF}\n\nWhat the person counts as ordinary work, in their own words, which the rest of this brief still binds:\n\n${policy}`;
+    : `${STANDING_BRIEF}\n\nWhat the person counts as ordinary work, in their own words, which the rest of this brief still binds:\n\n${quoted(policy)}`;
 
 const reviewerFor = async (
   tend: Tend,

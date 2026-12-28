@@ -2,7 +2,7 @@ import { defineRole } from "tend";
 
 export default defineRole({
   id: "safety-reviewer",
-  tools: ["safety-rules.verdict"],
+  tools: { only: ["safety-rules.verdict"] },
   listens: [],
   skills: [],
   settings: [],

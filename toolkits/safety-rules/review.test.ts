@@ -315,7 +315,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     g.choose("safety-rules.policy", said);
     const { reviewer } = await checking(g, planner, "cup");
     expect(g.record().starts.find((one) => one.tendy === reviewer)?.brief).toBe(
-      `${STANDING_BRIEF}\n\nWhat the person counts as ordinary work, in their own words, which the rest of this brief still binds:\n\n${said}`,
+      `${STANDING_BRIEF}\n\nWhat the person counts as ordinary work, in their own words, which the rest of this brief still binds:\n\n> ${said}`,
     );
     const empty = bench();
     empty.g.choose("safety-rules.policy", "");
@@ -324,6 +324,17 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
       empty.g.record().starts.find((one) => one.tendy === started.reviewer)
         ?.brief,
     ).toBe(STANDING_BRIEF);
+  });
+
+  test("the person's words may name a tool the reviewer does not hold, on any line, and it still judges", async () => {
+    const { g, planner } = bench();
+    g.choose(
+      "safety-rules.policy",
+      "Ordinary work:\n- starting Tendies with garden.start\n- `memory.keep`",
+    );
+    const { answer, check, reviewer } = await checking(g, planner, "cup");
+    await verdict(g, reviewer, allow(check, []));
+    expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"));
   });
 
   test("an allow in time is the ruling, carrying the reason, and the call runs", async () => {

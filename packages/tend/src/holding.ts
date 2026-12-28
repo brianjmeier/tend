@@ -26,7 +26,7 @@ import {
 import { getTendy, type Gated, type Roster, type RosterEntry } from "./ports";
 import type { Role } from "./role";
 import type { CalledBy, Tool } from "./tool";
-import type { Toolkit } from "./toolkit";
+import type { Base, Toolkit } from "./toolkit";
 
 export type HeldTool = { readonly call: CallName; readonly tool: Tool | null };
 
@@ -113,10 +113,15 @@ export const toolsHeld = (
     tool === null ? [] : [{ call, tool }],
   );
 
-const pickedFrom = (code: Code, toolkit: ToolkitId): HeldFrom =>
-  (code.toolkit(toolkit)?.base ?? false) === false
+export const baseFor = (role: Role, toolkit: Toolkit): Base =>
+  role.baseTools === "none" ? false : toolkit.base;
+
+const pickedFrom = (code: Code, worn: Role, id: ToolkitId): HeldFrom => {
+  const toolkit = code.toolkit(id);
+  return toolkit === null || baseFor(worn, toolkit) === false
     ? { kind: "role" }
     : { kind: "base" };
+};
 
 const carryFrom = (carrying: Carrying): HeldFrom =>
   carrying.from.kind === "garden"
@@ -133,7 +138,7 @@ const heldOf = (code: Code, worn: Role, carries: readonly HeldWhy[]): Held => {
     [
       ...picks.map(toolkitOf).map((toolkit): HeldWhy => ({
         toolkit,
-        from: pickedFrom(code, toolkit),
+        from: pickedFrom(code, worn, toolkit),
       })),
       ...carried.map((one) => one.why),
     ],

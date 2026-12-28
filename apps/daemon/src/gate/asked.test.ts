@@ -355,10 +355,16 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     ]);
   });
 
-  test("a call its own Safety reviewer makes is refused, raises no ask and does not say the person was asked, while the Tendy it judges still gets one for its refused call", async () => {
+  test("a call its own Safety reviewer makes with a tool its role was given beside its verdict is refused, raises no ask and does not say the person was asked, while the Tendy it judges still gets one for its refused call", async () => {
     const b = await safetyDaemon(
       [safetyRules, SHELF, garden],
-      [BUILDER, safetyReviewer],
+      [
+        BUILDER,
+        {
+          ...safetyReviewer,
+          tools: [...safetyReviewer.tools, CallName.spelled("garden.peers")],
+        },
+      ],
     );
     b.choose("safety-rules.rules", RULES);
     b.env.set("HOME", "/Users/person");

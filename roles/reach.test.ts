@@ -31,6 +31,23 @@ test("every tool that changes something and a Tendy started with limited reach c
   expect(undecided).toEqual([]);
 });
 
+test("every shipped role holds the garden's tools but the safety reviewer, which holds its verdict, no other tool, skill or listener's toolkit", () => {
+  const holds = (role: RoleId): boolean =>
+    roleHeld(code, role).tools.some(
+      ({ call }) => String(call) === "garden.peers",
+    );
+  const roles = code.roles().map((one) => one.id);
+  expect(roles.filter((role) => !holds(role)).map(String)).toEqual([
+    "safety-reviewer",
+  ]);
+  const reviewer = roleHeld(code, RoleId.spelled("safety-reviewer"));
+  expect([
+    reviewer.tools.map((one): string => one.call),
+    reviewer.toolkits.map(String),
+    reviewer.skills,
+  ]).toEqual([["safety-rules.verdict"], ["safety-rules"], []]);
+});
+
 test("an Agent with limited reach changes only its own board, its looks, its result and the Slack places it watches", () => {
   const held = withinReach(roleHeld(code, RoleId.spelled("agent")), "limited");
   expect(

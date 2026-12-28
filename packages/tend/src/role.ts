@@ -49,6 +49,7 @@ export type RoleBoard = ComponentId | UnplacedBoard;
 export type Role = {
   readonly id: RoleId;
   readonly tools: readonly CallName[];
+  readonly baseTools: "all" | "none";
   readonly carries: readonly ToolkitId[];
   readonly listens: readonly Listener[];
   readonly skills: readonly Skill[];
@@ -68,11 +69,13 @@ export type SkillDeclaration = {
   readonly body: string;
 };
 
+type RoleTools = readonly string[] | { readonly only: readonly string[] };
+
 export type RoleDeclaration<
   Ls extends readonly unknown[] = readonly unknown[],
 > = {
   readonly id: string;
-  readonly tools: readonly string[];
+  readonly tools: RoleTools;
   readonly listens: Listening<Ls>;
   readonly skills: readonly SkillDeclaration[];
   readonly settings: readonly SettingDeclaration[];
@@ -187,6 +190,19 @@ const worksInOf = (worksIn: unknown, fault: Fault): WorksIn => {
   return { kind: declared.kind };
 };
 
+const toolsPicked = (
+  said: RoleTools,
+  fault: Fault,
+): Pick<Role, "tools" | "baseTools"> => {
+  const only = typeof said === "object" && said !== null && "only" in said;
+  const field = only ? "tools.only" : "tools";
+  const tools = listed<string>(only ? said.only : said, field, fault).map(
+    (tool, index) => spelledAs(CallName, tool, `${field}[${index}]`, fault),
+  );
+  once(tools, field, fault);
+  return { tools, baseTools: only ? "none" : "all" };
+};
+
 const PROGRAM_TOOLS_WORDS =
   'must say which of its program\'s own tools (reading files, a shell, the web) the role holds: "all", or "none" for a role whose Tendies call only Tend\'s tools';
 
@@ -267,10 +283,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(
       fault("supervises", SUPERVISING_IS_A_TOOLKITS);
     if ("supervisedBy" in declaration)
       fault("supervisedBy", SUPERVISING_IS_A_TOOLKITS);
-    const tools = listed<string>(declaration.tools, "tools", fault).map(
-      (tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault),
-    );
-    once(tools, "tools", fault);
+    const picks = toolsPicked(declaration.tools, fault);
     const carrying = Array.isArray(declaration.carries)
       ? declaration.carries
       : fault(
@@ -289,7 +302,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(
     once(helpers, "helpers", fault);
     return {
       id,
-      tools,
+      ...picks,
       carries,
       listens: listensOf(declaration.listens, fault),
       skills,
