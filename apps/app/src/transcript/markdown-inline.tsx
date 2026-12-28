@@ -39,7 +39,9 @@ const PLAIN_LINKS = [
   `(${AUTOLINK_PATTERN})`,
 ].join("|");
 
-export const WEB = /^https?:/i;
+const WEB = /^https?:/i;
+
+export const OUTSIDE = /^(?:https?|mailto):/i;
 
 function WebLink({
   href,
@@ -59,9 +61,9 @@ function WebLink({
       onAuxClick={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
-        if (!WEB.test(href)) return;
+        if (!OUTSIDE.test(href)) return;
         event.preventDefault();
-        open(event.currentTarget.href);
+        if (event.detail <= 1) open(event.currentTarget.href);
       }}
     >
       {words}

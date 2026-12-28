@@ -65,6 +65,7 @@ import { outcomeOf } from "../outcome";
 import { draftsKey, stashKey, type Stashes } from "../composer/stash";
 import { useOutbox } from "../conversation/use-outbox";
 import type { Outside } from "../transcript/markdown";
+import { outsideWith, type OutsideSaying } from "../transcript/words-context";
 import type { Scroll } from "../transcript/scroll";
 import type { Leaves } from "../transcript/tail-loader";
 import type { ViewerClock } from "../transcript/turn-time";
@@ -142,7 +143,7 @@ const NO_PAGES: readonly DrawnPage[] = [];
 
 export type OverlayProps = {
   readonly client: Client;
-  readonly outside: Pick<Outside, "open" | "copy">;
+  readonly outside: Pick<OutsideSaying, "open" | "copy">;
   readonly clock: Clock;
   readonly ids: Ids;
   readonly viewer: ViewerClock;
@@ -827,11 +828,18 @@ const useLeaving = (kind: TrayShown["kind"], tray: TrayPort, clock: Timers) => {
   };
 };
 
-const outsideHere = ({ open, copy }: OverlayProps["outside"]): Outside => ({
-  open,
-  copy,
-  file: async () => ({ kind: "refused", why: FROM_TEND }),
-});
+const outsideHere = (
+  { open, copy }: OverlayProps["outside"],
+  notice: (notice: Notice) => void,
+): Outside =>
+  outsideWith(
+    {
+      open,
+      copy,
+      file: async () => ({ kind: "refused", why: FROM_TEND }),
+    },
+    notice,
+  );
 
 function TrayNotice({
   notice,
@@ -1044,7 +1052,7 @@ export function OverlayApp({
     senses.ear,
     presenting,
   );
-  const outside = useMemo(() => outsideHere(opener), [opener]);
+  const outside = useMemo(() => outsideHere(opener, setNotice), [opener]);
   const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes]);
   const drafting = useDrafting(client.call, ids, data, draftsAt);
   const pages = usePageBook(

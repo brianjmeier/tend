@@ -43,6 +43,7 @@ import { FirstWindow } from "./first-home";
 import { sendKeepIn } from "./composer/send-keep";
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge";
 import { devPhoneShell } from "./phone/dev-shell";
+import { opensOn } from "./phone/surface";
 import { storageKeeps, type StartNotes } from "./descriptions/starts";
 import type { KeptOnPhone, PairingKeeps } from "./phone/kept";
 import {
@@ -468,9 +469,7 @@ const openedOver = (claims: Claims, waits: Waits): StartPorts => {
 };
 
 const startWindow = (shell: Shell | null, reach: GardenReach): void => {
-  const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) =>
-    console.error(why),
-  );
+  const bindings = bindingsOf(shell, browserBindings(pageClient()));
   const commands = shell === null ? null : shellCommandsIn(window);
   const primary = boardOfQuery(window.location.search) === null;
   const main = shell !== null && primary;
@@ -545,11 +544,7 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
 
 const startOverlay = (shell: Shell): void => {
   const said = (why: unknown): void => console.error(why);
-  const { client, outside } = bindingsOf(
-    shell,
-    browserBindings(pageClient()),
-    said,
-  );
+  const { client, outside } = bindingsOf(shell, browserBindings(pageClient()));
   const tray = trayIn(window, said);
   if (tray === null) return;
   startDrawn(
@@ -629,6 +624,7 @@ const startPhone = (links: Links): void => {
   const named = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints);
   const { appearance: followed } = phoneWordsFor(named.device);
   const screens = screensUnder(UNLIT);
+  const outside = { ...browserOutside, open: opensOn(links.surface) };
   startDrawn(
     openedOver(claimWhileOpen, WAITS_THERE),
     async (signal) => {
@@ -688,7 +684,7 @@ const startPhone = (links: Links): void => {
         visibility={visibility}
         garden={(client, reach, keeps) =>
           garden(
-            browserBindings(client),
+            { ...browserBindings(client), outside },
             openingFor(browserWindows, keeps.stashes),
             appearance,
             keeps.starts,
@@ -710,7 +706,8 @@ const devServer =
 
 if (!webViewTooOld(document))
   void startOf(
-    shellIn(window) ?? devPhoneShell(window.location.search, devServer),
+    shellIn(window) ??
+      devPhoneShell(window.location.search, devServer, browserOutside.open),
     shownIn(window, PHONE_SHOWN),
   ).then((start) =>
     pageFor(

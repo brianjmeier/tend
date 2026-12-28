@@ -342,6 +342,7 @@ import {
   type FileOpened,
   type Outside,
 } from "./transcript/markdown";
+import { outsideWith, type OutsideSaying } from "./transcript/words-context";
 import { terminalPort } from "./terminal/port";
 import type { Leaves } from "./transcript/tail-loader";
 import { instantWords, type ViewerClock } from "./transcript/turn-time";
@@ -426,7 +427,7 @@ export type GardenAppProps = {
   readonly every: Every;
   readonly opening: Opening;
   readonly viewer: ViewerClock;
-  readonly outside: Outside;
+  readonly outside: OutsideSaying;
   readonly leaves: Leaves;
   readonly turn: (change: () => void) => Promise<void>;
   readonly appearance: Appearances;
@@ -586,13 +587,13 @@ type CommentMeta = Pick<Commenting, "whoOf" | "naming">;
 const windowFactsOf = (
   app: GardenAppProps,
   screen: Screen,
-  own: Pick<WindowFacts, "notice" | "aims" | "downloads">,
+  own: Pick<WindowFacts, "outside" | "notice" | "aims" | "downloads">,
   meta: CommentMeta | null,
 ): WindowFacts => ({
   platform: app.platform,
   granted: screen.reach,
   timers: app.clock,
-  outside: app.outside,
+  outside: own.outside,
   notice: own.notice,
   comments: {
     drafting: screen.drafting,
@@ -1033,7 +1034,7 @@ function Shell(props: ShellProps) {
     every,
     opening,
     viewer,
-    outside,
+    outside: handedOutside,
     leaves,
     turn,
     appearance,
@@ -1089,6 +1090,10 @@ function Shell(props: ShellProps) {
     (notice: Notice | null): void =>
       setToast(notice === null ? null : { notice, undo: null }),
     [],
+  );
+  const outside = useMemo(
+    () => outsideWith(handedOutside, setNotice),
+    [handedOutside, setNotice],
   );
   const offer = (notice: Notice, undo: Undo): void =>
     setToast({ notice, undo });
@@ -2482,7 +2487,7 @@ function Shell(props: ShellProps) {
         windowFactsOf(
           props,
           { reach, data, now, drafting, pages, face, stops, shows },
-          { notice: setNotice, aims, downloads },
+          { outside, notice: setNotice, aims, downloads },
           commentMeta,
         ),
       ),
@@ -2992,7 +2997,7 @@ function Shell(props: ShellProps) {
             onDismiss={() => setFailedStart(null)}
           />
         ) : null}
-        {alerts.kind === "none" ? null : (
+        {alerts.kind === "none" || phoneApp ? null : (
           <SignInPages
             asks={dataRef.current.asks}
             connected={lost === null}
@@ -3458,7 +3463,12 @@ function OutSettings({
     windowFactsOf(
       app,
       { reach: useReach(), data, now, drafting, pages, face, stops, shows },
-      { notice: setNotice, aims: { kind: "none" }, downloads: null },
+      {
+        outside: outsideWith(app.outside, setNotice),
+        notice: setNotice,
+        aims: { kind: "none" },
+        downloads: null,
+      },
       null,
     ),
   );

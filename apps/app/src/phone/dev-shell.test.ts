@@ -3,8 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { devPhoneShell } from "./dev-shell";
 import { shellSurface } from "./surface";
 
-const surfaceFor = (search: string) => {
-  const shell = devPhoneShell(search, true);
+const surfaceFor = (
+  search: string,
+  open: (href: string) => void = () => {},
+) => {
+  const shell = devPhoneShell(search, true, open);
   if (shell === null) throw new Error("expected the dev phone shell");
   return shellSurface(shell, new EventTarget());
 };
@@ -20,6 +23,15 @@ describe("the phone shell for trying the page in a browser", () => {
       ["Studio desk", true],
       ["Kitchen laptop", false],
     ]);
+  });
+
+  test("opens a pressed link in the browser it is tried in", async () => {
+    const opened: string[] = [];
+    const surface = surfaceFor("?phone", (href) => opened.push(href));
+    expect([
+      await surface.ask({ kind: "open", href: "https://example.com/" }),
+      opened,
+    ]).toEqual([{ kind: "done" }, ["https://example.com/"]]);
   });
 
   test("finds none, or is kept off the local network, when the address asks for it", async () => {
