@@ -715,6 +715,43 @@ describe("gate", () => {
     expect(kept.allowOnce(refused.check, PERSON).kind).toBe("refused");
   });
 
+  test("the person's allow once stays for the next call when the one it let through did not run, and only then", async () => {
+    const checker = counting(refusingRm);
+    const { kept } = setup(checker);
+    const refused = by(BUILDER, command("rm -rf ."));
+    await kept.judge(refused, null);
+    kept.allowOnce(refused.check, PERSON);
+    const judged = async () =>
+      (await kept.judge(by(BUILDER, command("rm -rf .")), null)).kind;
+    const first = await judged();
+    kept.notRun(BUILDER, command("rm -rf ."));
+    kept.notRun(BUILDER, command("rm -rf ."));
+    const again = [await judged(), await judged()];
+    kept.notRun(BUILDER, command("rm -rf ."));
+    expect([first, ...again, await judged()]).toEqual([
+      "allowed",
+      "allowed",
+      "refused",
+      "refused",
+    ]);
+  });
+
+  test("the person's allow once that was used does not come back through a call that Safety did not judge", async () => {
+    const checker = counting(refusingRm);
+    const { kept, settings } = setup(checker);
+    const rm = command("rm -rf .");
+    const refused = by(BUILDER, rm);
+    await kept.judge(refused, null);
+    kept.allowOnce(refused.check, PERSON);
+    const used = await kept.judge(by(BUILDER, rm), null);
+    settings.set(BUILDER, "yolo");
+    await kept.judge(by(BUILDER, rm), null);
+    kept.notRun(BUILDER, rm);
+    settings.set(BUILDER, "reviewing");
+    const after = await kept.judge(by(BUILDER, rm), null);
+    expect([used.kind, after.kind]).toEqual(["allowed", "refused"]);
+  });
+
   test("the person's allow once on a listener's refused call lets whichever of the Tendy's callers repeats it first through, once", async () => {
     const checker = counting(refusingRm);
     const { kept } = setup(checker);

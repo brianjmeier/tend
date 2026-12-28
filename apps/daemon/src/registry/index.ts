@@ -109,6 +109,17 @@ const heldToolkits = (code: Registry, role: RoleId): readonly ToolkitId[] => {
   return worn === null ? [] : [...worn.tools.map(toolkitOf), ...worn.carries];
 };
 
+const isEmpty = (tools: object): boolean => Object.keys(tools).length === 0;
+
+/** Base toolkits that have no tool a role could pick. Every Tendy holds them all the same. */
+export const heldByAll = (
+  code: Pick<Registry, "toolkits">,
+): readonly ToolkitId[] =>
+  code
+    .toolkits()
+    .filter(({ base, tools }) => base === true && isEmpty(tools))
+    .map((toolkit) => toolkit.id);
+
 const pickedCache = new WeakMap<Registry, readonly ToolkitId[]>();
 
 export const toolkitsPicked = (code: Registry): readonly ToolkitId[] => {
@@ -116,6 +127,7 @@ export const toolkitsPicked = (code: Registry): readonly ToolkitId[] => {
   if (cached !== undefined) return cached;
   const picked = [
     ...new Set([
+      ...heldByAll(code),
       ...code.roles().flatMap((info) => heldToolkits(code, info.id)),
       ...code.supervising().map((toolkit) => toolkit.id),
     ]),
