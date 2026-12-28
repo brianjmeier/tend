@@ -332,6 +332,14 @@
     "tendy": "t-builder-1",
     "draft": "Then look at the index"
   },
+  "tendies.heldDraft": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.replaceDraft": {
+    "tendy": "t-builder-1",
+    "version": "3f0c2a7e",
+    "draft": "Then look at the index"
+  },
   "tendies.sent": {
     "tendy": "t-builder-1"
   },

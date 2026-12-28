@@ -3752,6 +3752,18 @@ const composeIn = async (
         return answered(keptDraft(input.tendy));
       }),
     ),
+    reading("tendies.heldDraft", "app", (input) =>
+      readKept(input.tendy, async () =>
+        answered(await talks.heldDraft(input.tendy)),
+      ),
+    ),
+    reading("tendies.replaceDraft", "app", (input) =>
+      readKept(input.tendy, async () =>
+        answered(
+          await talks.replaceDraft(input.tendy, input.version, input.draft),
+        ),
+      ),
+    ),
     reading("tendies.sent", "app", (input) =>
       readKept(input.tendy, async () =>
         answered(await talks.sent(input.tendy)),

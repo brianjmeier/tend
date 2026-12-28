@@ -7248,6 +7248,21 @@
         "#": "answer"
       }
     },
+    "tendies.heldDraft": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "version": "text",
+          "draft": "text"
+        }
+      }
+    },
     "tendies.holdings": {
       "input": {
         "struct": {
@@ -8306,6 +8321,25 @@
       },
       "answer": {
         "#": "answer"
+      }
+    },
+    "tendies.replaceDraft": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "version": "text",
+          "draft": {
+            "refined": "text"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "version": "text",
+          "draft": "text"
+        }
       }
     },
     "tendies.restore": {

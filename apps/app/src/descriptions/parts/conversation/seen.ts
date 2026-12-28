@@ -8,7 +8,7 @@ import { askerWords } from "../../../../../../packages/view/src/asks";
 import type { Data } from "../../../../../../packages/view/src/index";
 import type { Size } from "../../../kit/measure";
 import { useTimers } from "../../../kit/timers";
-import type { Stored } from "../../../stored/stored";
+import { becomes, type Stored } from "../../../stored/stored";
 import type { Box } from "../../../transcript/scroll";
 import type { Seen, Visibility } from "../../../transcript/visibility";
 import { seenKey } from "../../seen-key";
@@ -56,6 +56,14 @@ export const NO_BOX: Box = { x: 0, y: 0, width: 0, height: 0 };
 
 const markOf = (at: string | null, revision: number | null): string =>
   revision === null ? (at ?? "") : `${at ?? ""}#${revision}`;
+
+const isLater = (one: string, other: string): boolean => {
+  const [at = "", revision = "0"] = one.split("#");
+  const [otherAt = "", otherRevision = "0"] = other.split("#");
+  return at === otherAt
+    ? Number(revision) > Number(otherRevision)
+    : at > otherAt;
+};
 
 export const marksIn = (
   data: Data,
@@ -513,19 +521,25 @@ export const unseenOf = (
   );
 };
 
-const writtenOf = (
-  heard: Heard,
+// A garden with nothing kept starts with every drawing it shows as seen.
+const seenAfter = (
+  value: Json | null,
+  shown: Kept,
   marks: ReadonlyMap<string, string>,
-  regions: readonly string[],
+  looked: Kept,
+  heard: Kept,
 ): Kept => {
-  const before =
-    heard.kind === "answered" && heard.seen !== null ? heard.seen : {};
-  const kept = Object.entries(before).filter(([region]) => marks.has(region));
-  const added = regions.flatMap((region) => {
-    const mark = marks.get(region);
-    return mark === undefined ? [] : [[region, mark] as const];
-  });
-  return Object.fromEntries([...kept, ...added]);
+  const before = keptOf(value) ?? shown;
+  // Only a mark another window has moved on since this one heard it is left as it is.
+  const fresh = Object.entries(looked).filter(
+    ([region, mark]) =>
+      before[region] === heard[region] || !isLater(before[region] ?? "", mark),
+  );
+  return Object.fromEntries(
+    [...Object.entries(before), ...fresh].filter(([region]) =>
+      marks.has(region),
+    ),
+  );
 };
 
 export const useSeenMarks = (
@@ -535,16 +549,28 @@ export const useSeenMarks = (
 ) => {
   const key = seenKey(tendy);
   const [heard, setHeard] = useState<Heard>({ kind: "unanswered" });
-  const latest = useRef<Heard>(heard);
   const now = useRef(marks);
   now.current = marks;
   const recorded = useRef(false);
+  const [here] = useState(() => ({ gone: new AbortController() }));
+  useEffect(() => {
+    here.gone = new AbortController();
+    return () => here.gone.abort();
+  }, [here, stored, key]);
+  const record = (looked: Kept): void => {
+    const before = heard.kind === "answered" ? (heard.seen ?? {}) : {};
+    const shown = Object.fromEntries(now.current);
+    void stored.change(
+      key,
+      (value) => becomes(seenAfter(value, shown, now.current, looked, before)),
+      here.gone.signal,
+    );
+  };
   useEffect(
     () =>
       stored.follow(key, (read) => {
         if (read.kind !== "read") return;
-        latest.current = { kind: "answered", seen: keptOf(read.value) };
-        setHeard(latest.current);
+        setHeard({ kind: "answered", seen: keptOf(read.value) });
       }),
     [stored, key],
   );
@@ -552,13 +578,17 @@ export const useSeenMarks = (
     if (heard.kind !== "answered" || heard.seen !== null || recorded.current)
       return;
     recorded.current = true;
-    void stored.write(key, writtenOf(heard, marks, [...marks.keys()]));
+    record({});
   }, [heard, marks, stored, key]);
-  const see = (regions: readonly string[]): void => {
-    const written = writtenOf(latest.current, now.current, regions);
-    latest.current = { kind: "answered", seen: written };
-    void stored.write(key, written);
-  };
+  const see = (regions: readonly string[]): void =>
+    record(
+      Object.fromEntries(
+        regions.flatMap((region) => {
+          const mark = marks.get(region);
+          return mark === undefined ? [] : [[region, mark] as const];
+        }),
+      ),
+    );
   return { unseen: unseenOf(heard, marks), see };
 };
 

@@ -25,6 +25,7 @@ import {
 import type { Data } from "../../../../packages/view/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
+import { keptDraft } from "../../test-support/drafts";
 import type { Notice } from "../kit/refusal";
 import { TimersContext } from "../kit/tip";
 import { NOWHERE } from "../shell/tabs";
@@ -149,11 +150,14 @@ const BRANCH: Call = {
 };
 
 const noting = (first: Data, seeded: Held) => {
+  const kept = keptDraft("");
   const client = fakeClient({
     live: [stand, stand],
     reachable: true,
     script: {
-      "tendies.draft": () => answered(""),
+      "tendies.heldDraft": () => answered(kept.held()),
+      "tendies.replaceDraft": ({ version, draft }) =>
+        answered(kept.replace(version, draft)),
       "tendies.say": () => answered({ kind: "done", done: { said: true } }),
     },
     stream: [],

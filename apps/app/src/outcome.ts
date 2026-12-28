@@ -54,11 +54,20 @@ export const outcomeOf = <A>(called: A | Refused | Waits): Outcome<A> => {
   return { kind: "answer", answer: called as A };
 };
 
+/** Nothing answered. The same call may be answered once the line is back. */
+export const isLineDown = (outcome: Outcome<unknown>): boolean =>
+  outcome.kind === "refused" && outcome.cause === "unreachable";
+
 const NO_REPLY: ReadonlySet<string> = new Set([
   "unreachable",
   "undecodable",
   "machine",
 ]);
+
+/** Whether the call may have been done although it was refused, as only its reply may be lost. */
+export const mayBeDone = (outcome: Outcome<unknown>): boolean =>
+  outcome.kind === "waits" ||
+  (outcome.kind === "refused" && NO_REPLY.has(outcome.cause));
 
 /** Tend's own no. Any other failure leaves open whether the call was done, since only its reply may be lost. */
 export class RefusedCall extends Error {}

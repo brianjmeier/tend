@@ -5739,7 +5739,7 @@ const roster = (
         `launching ${entry.name} after it went back to an earlier message`,
         new Error(woken.why),
       );
-    return done("wentBack", gone.words);
+    return doneAll({ wentBack: gone.words, replaced: gone.replaced });
   };
 
   const noneKept = (name: string): string =>

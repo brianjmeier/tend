@@ -16,6 +16,7 @@ import {
   type Sighting,
 } from "../composer/talk";
 import { noticeOf, outcomeOf } from "../outcome";
+import { becomes, type Stored } from "../stored/stored";
 import { sensesFirst } from "./senses";
 import {
   awake,
@@ -522,6 +523,7 @@ const NO_HOME = "Home has not started yet, so it did not hear you.";
 
 export const companionPortsOf = (
   call: Call,
+  stored: Stored,
   ids: Ids,
   home: () => TendyId | null,
   ear: EarPorts,
@@ -560,13 +562,19 @@ export const companionPortsOf = (
       await call("overlay.tell", { id: SayId.spelled(ids.mint()), sight }),
     ),
   firstBlind: async () => {
-    const told = outcomeOf(await call("stored.read", { key: BLIND_TOLD }));
-    if (told.kind !== "answer" || told.answer.value === true) return false;
-    await call("stored.write", { key: BLIND_TOLD, value: true });
-    return true;
+    let first = false;
+    await stored.change(
+      BLIND_TOLD,
+      (told) => {
+        first = told !== true;
+        return becomes(true);
+      },
+      "once",
+    );
+    return first;
   },
   blindAgain: async () => {
-    await call("stored.write", { key: BLIND_TOLD, value: null });
+    await stored.change(BLIND_TOLD, () => becomes(null), "once");
   },
   say: async (words) => {
     const tendy = home();

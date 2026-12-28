@@ -22,6 +22,7 @@ import {
   type ProgramName,
   type Pressed,
   type MailAbout,
+  type DraftHeld,
   type Goes,
   PERSON,
   type Hand,
@@ -293,8 +294,17 @@ export type Offers = {
   readonly commands: readonly ProgramCommand[];
 };
 
-export type GoneBack =
+type PointFound =
   | { readonly kind: "wentBack"; readonly words: string }
+  | { readonly kind: "refused"; readonly refusal: Refusal };
+
+export type GoneBack =
+  | {
+      readonly kind: "wentBack";
+      readonly words: string;
+      /** The draft that stood where the words stand now. */
+      readonly replaced: string;
+    }
   | { readonly kind: "refused"; readonly refusal: Refusal };
 
 export type BroughtBack =
@@ -419,6 +429,12 @@ export type Conversations = {
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>;
   draft(tendy: TendyId): Promise<string>;
   keepDraft(tendy: TendyId, draft: string): Promise<void>;
+  heldDraft(tendy: TendyId): Promise<DraftHeld>;
+  replaceDraft(
+    tendy: TendyId,
+    version: string,
+    draft: string,
+  ): Promise<DraftHeld>;
   sent(tendy: TendyId): Promise<readonly string[]>;
   forget(tendy: TendyId): Promise<void>;
   events: TurnEvents;
@@ -703,7 +719,7 @@ const backRefused = (why: string): GoneBack => ({
   refusal: { kind: { kind: "invalid" }, why },
 });
 
-const pointOf = async (kept: Transcript, n: number): Promise<GoneBack> => {
+const pointOf = async (kept: Transcript, n: number): Promise<PointFound> => {
   const found = await kept.at(n);
   if (found.kind === "cut") return backRefused(BACK_CUT);
   if (
@@ -784,6 +800,8 @@ type Owner = {
   readonly transcript: Transcript;
   readonly says: Map<SayId, Promise<Delivered>>;
   readonly drafts: Serial;
+  /** New with every write, so a save that comes late names one that is gone. */
+  draftVersion: string;
   /** How often the person pressed Stop, whatever conversation was open. */
   stops: number;
   facts: readonly Fact[];
@@ -806,7 +824,7 @@ type Owned = {
   ): Promise<Refusal | null>;
   carry(): void;
   handOff(why: HandOffWhy, folder: string): Promise<void>;
-  restToGoBack(row: number): Promise<GoneBack>;
+  restToGoBack(row: number): Promise<PointFound>;
 };
 
 type Retiring = {
@@ -3214,6 +3232,7 @@ export const conversations = (
       ),
       says: new Map(),
       drafts: serially(),
+      draftVersion: world.ids.mint(),
       stops: 0,
       facts: [],
       saidOn: null,
@@ -3346,9 +3365,9 @@ export const conversations = (
   const pointWhileResting = (
     tendy: TendyId,
     row: number,
-  ): Promise<GoneBack> => {
+  ): Promise<PointFound> => {
     const owner = ownerOf(tendy);
-    return owner.run(async (): Promise<GoneBack> => {
+    return owner.run(async (): Promise<PointFound> => {
       const read = await pendingOf(tendy);
       if (read.kind === "read" && read.held.words.length > 0)
         return backRefused(BACK_WORDS_WAIT);
@@ -3356,8 +3375,32 @@ export const conversations = (
     });
   };
 
+  // Called in the turn of the draft's own queue.
+  const putDraft = async (tendy: TendyId, draft: string): Promise<void> => {
+    await writeDraft(world.files, draftAt(tendy), draft);
+    ownerOf(tendy).draftVersion = world.ids.mint();
+  };
+
+  const draftNow = async (tendy: TendyId): Promise<DraftHeld> => ({
+    version: ownerOf(tendy).draftVersion,
+    draft: await readDraft(world.files, draftAt(tendy)),
+  });
+
   const keepDraft = (tendy: TendyId, draft: string): Promise<void> =>
-    ownerOf(tendy).drafts(() => writeDraft(world.files, draftAt(tendy), draft));
+    ownerOf(tendy).drafts(() => putDraft(tendy, draft));
+
+  const replaceDraft = (
+    tendy: TendyId,
+    version: string,
+    draft: string,
+  ): Promise<DraftHeld> => {
+    const owner = ownerOf(tendy);
+    return owner.drafts(async () => {
+      if (version !== owner.draftVersion) return draftNow(tendy);
+      await putDraft(tendy, draft);
+      return { version: owner.draftVersion, draft };
+    });
+  };
 
   const written = (
     tendy: TendyId,
@@ -3705,6 +3748,7 @@ export const conversations = (
       });
     },
     goBack: async (tendy, row, ended) => {
+      const asked = ownerOf(tendy).draftVersion;
       const open = openOwned(tendy);
       const gone =
         open !== null
@@ -3723,8 +3767,14 @@ export const conversations = (
       owner.widgets = [];
       owner.warning = null;
       hub.reset(tendy);
-      await keepDraft(tendy, gone.words);
-      return gone;
+      const replaced = await owner.drafts(async () => {
+        // Whatever was saved since this was asked for is newer than the message.
+        if (owner.draftVersion !== asked) return "";
+        const { draft } = await draftNow(tendy);
+        await putDraft(tendy, gone.words);
+        return draft;
+      });
+      return { ...gone, replaced };
     },
     broughtBack: (tendy, kept) => {
       const owner = ownerOf(tendy);
@@ -3749,6 +3799,8 @@ export const conversations = (
         .drafts.drain()
         .then(() => readDraft(world.files, draftAt(tendy))),
     keepDraft,
+    heldDraft: (tendy) => ownerOf(tendy).drafts(() => draftNow(tendy)),
+    replaceDraft,
     sent: (tendy) => ownerOf(tendy).transcript.sent(),
     forget: async (tendy) => {
       const owner = owners.get(tendy);

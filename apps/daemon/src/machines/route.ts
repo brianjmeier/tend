@@ -540,6 +540,7 @@ const WRITES_UNKEPT: readonly ProcedureName[] = [
   "boards.press",
   "boards.tell",
   "tendies.keepDraft",
+  "tendies.replaceDraft",
   "tendies.withdraw",
   "tendies.steer",
   "files.write",

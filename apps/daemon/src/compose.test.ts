@@ -4260,7 +4260,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       draft,
       homeLaunches,
     ]).toEqual([
-      { kind: "done", done: { wentBack: "two" } },
+      { kind: "done", done: { wentBack: "two", replaced: "" } },
       2,
       null,
       "two",

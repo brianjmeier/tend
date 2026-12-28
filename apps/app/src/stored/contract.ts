@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { Stored, StoredRead } from "./stored";
+import { becomes, stays, type Stored, type StoredRead } from "./stored";
 
 export type Windows = {
   readonly one: Stored;
@@ -41,11 +41,11 @@ export const storedContract = (
 ): void => {
   test(`${name}: what one window stores, another reads, and storing nothing removes it`, async () => {
     const { one, other } = await open();
-    const unread = await other.read("seen");
-    const stored = await one.write("seen", SEEN);
-    const read = await other.read("seen");
-    const removed = await one.write("seen", null);
-    const gone = await other.read("seen");
+    const unread = await other.read("seen", "once");
+    const stored = await one.change("seen", () => becomes(SEEN), "once");
+    const read = await other.read("seen", "once");
+    const removed = await one.change("seen", () => becomes(null), "once");
+    const gone = await other.read("seen", "once");
     expect([stored, removed]).toEqual([null, null]);
     expect([unread, read, gone]).toEqual([
       { kind: "read", value: null },
@@ -56,11 +56,11 @@ export const storedContract = (
 
   test(`${name}: a window following a fact hears it as it stands, then another window's write, without asking again`, async () => {
     const { one, other } = await open();
-    await one.write("folded", false);
+    await one.change("folded", () => becomes(false), "once");
     const followed = hearing();
     const stop = other.follow("folded", followed.hear);
     await followed.until(1);
-    await one.write("folded", true);
+    await one.change("folded", () => becomes(true), "once");
     const heard = await followed.until(2);
     stop();
     expect(heard).toEqual([
@@ -77,7 +77,7 @@ export const storedContract = (
     const keep = other.follow("open", still.hear);
     await Promise.all([stopped.until(1), still.until(1)]);
     stop();
-    await one.write("open", "yes");
+    await one.change("open", () => becomes("yes"), "once");
     const kept = await still.until(2);
     keep();
     expect([stopped.heard(), kept]).toEqual([
@@ -91,12 +91,12 @@ export const storedContract = (
 
   test(`${name}: a follow hears a change made while its line was cut, once the line is back`, async () => {
     const { one, other, cut, mend } = await open();
-    await one.write("cut", "before");
+    await one.change("cut", () => becomes("before"), "once");
     const followed = hearing();
     const stop = other.follow("cut", followed.hear);
     await followed.until(1);
     await cut();
-    await one.write("cut", "meanwhile");
+    await one.change("cut", () => becomes("meanwhile"), "once");
     await mend();
     const heard = await followed.until(2);
     stop();
@@ -114,7 +114,7 @@ export const storedContract = (
     await first.until(1);
     const stopSecond = other.follow("second", second.hear);
     await second.until(1);
-    await one.write("second", "now");
+    await one.change("second", () => becomes("now"), "once");
     const heard = await second.until(2);
     stopFirst();
     stopSecond();
@@ -133,7 +133,7 @@ export const storedContract = (
     const stop = other.follow("gone", stopped.hear);
     await stopped.until(1);
     stop();
-    await one.write("gone", "after");
+    await one.change("gone", () => becomes("after"), "once");
     const later = hearing();
     const stopLater = other.follow("gone", later.hear);
     const heard = await later.until(1);
@@ -141,6 +141,22 @@ export const storedContract = (
     expect([stopped.heard(), heard]).toEqual([
       [{ kind: "read", value: null }],
       [{ kind: "read", value: "after" }],
+    ]);
+  });
+
+  test(`${name}: a change is made from the fact as another window left it, and one that stays writes nothing and says why`, async () => {
+    const { one, other } = await open();
+    await one.change("marks", () => becomes(["one"]), "once");
+    const added = await other.change(
+      "marks",
+      (value) => becomes([...(value as readonly string[]), "other"]),
+      "once",
+    );
+    const stayed = await one.change("marks", () => stays("Not now."), "once");
+    expect([added, stayed, await one.read("marks", "once")]).toEqual([
+      null,
+      "Not now.",
+      { kind: "read", value: ["one", "other"] },
     ]);
   });
 };
