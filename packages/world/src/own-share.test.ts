@@ -82,6 +82,12 @@ describe("Tend's own share of the processor", () => {
       `+cpu > ${HELD}/cgroup.subtree_control`,
       `1000 > ${HELD}/tend/cpu.weight`,
     ]);
+    const [asked] = on.ran();
+    expect([asked?.program, asked?.args.slice(5).join(" ")]).toEqual([
+      "busctl",
+      "StartTransientUnit ssa(sv)a(sa(sv)) tend-42.scope fail 5 PIDs au 1 42 Delegate b true Slice s tend.slice CollectMode s inactive-or-failed TasksMax t 18446744073709551615 0",
+    ]);
+    expect(asked?.env).toContainEqual(["XDG_RUNTIME_DIR", "/run/user/1000"]);
     expect(words.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
     expect(words.slice(4)).toEqual([
       `${HELD}/agents/cgroup.procs`,

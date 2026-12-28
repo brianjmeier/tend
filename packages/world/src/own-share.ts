@@ -48,6 +48,9 @@ const ENDS_GROUPS = [
 // The kernel's default is 100. This is a share of a busy processor, never a limit on an idle one.
 const TEND_WEIGHT = "1000";
 
+// The largest number systemd takes, which it reads as no limit.
+const NO_LIMIT = "18446744073709551615";
+
 const MOVED_WITHIN_MS = 5_000;
 const LOOKED_AT_MS = 20;
 
@@ -72,11 +75,13 @@ const scopeCall = (pid: number, scope: string): readonly string[] => [
   "ssa(sv)a(sa(sv))",
   scope,
   "fail",
-  "4",
+  "5",
   ...["PIDs", "au", "1", String(pid)],
   ...["Delegate", "b", "true"],
   ...["Slice", "s", "tend.slice"],
   ...["CollectMode", "s", "inactive-or-failed"],
+  // systemd would otherwise let Tend and all its agents together start no more than a share of the machine's processes.
+  ...["TasksMax", "t", NO_LIMIT],
   "0",
 ];
 
