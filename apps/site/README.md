@@ -93,6 +93,8 @@ give readers a choice of views. Phone and desktop pairs can sit together.
 
 Use `screens` for two or more captioned screenshots that follow one task
 from start to finish. Each needs its own `<key>.webp` and a short label.
+With a wide one among them, such as one card on a computer and on a phone,
+they stand below each other without numbers.
 
 Use `clips` for a few silent seconds of something that moves. Each needs a
 `<key>.webp` to stand still on and a `<key>.mp4` of the same size. It plays
