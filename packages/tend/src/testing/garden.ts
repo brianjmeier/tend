@@ -438,7 +438,7 @@ import {
   type Sent,
 } from "../press";
 import {
-  basePicks,
+  basePickRefusal,
   helperStartWords,
   holdingBase,
   notAHelperWords,
@@ -887,8 +887,9 @@ export const gardenDescribedBy = (
   const given = unique("role", planted.roles) as Map<RoleId, Role>;
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER);
   given.forEach((role) =>
-    basePicks(role, toolkits.values()).forEach((why) => {
-      throw new Error(why);
+    role.tools.forEach((call) => {
+      const why = basePickRefusal(role, call, toolkits.get(toolkitOf(call)));
+      if (why !== null) throw new Error(why);
     }),
   );
   given.forEach((role) => {

@@ -1732,7 +1732,7 @@ export const PROCEDURES = {
     startAddress,
     unkept,
     {
-      calls: ["garden.start", "garden.startOnce"],
+      calls: ["garden.start"],
       says: START_SAYS,
       onlyReads: false,
       reachesTendies: true,

@@ -45,7 +45,6 @@ const ALL = [
   "garden.about",
   "garden.source",
   "garden.start",
-  "garden.startOnce",
   "garden.fork",
   "garden.forkedFrom",
   "garden.peers",
@@ -512,7 +511,7 @@ describe("garden.about", () => {
   });
 });
 
-describe("garden.startOnce", () => {
+describe("garden.start under a key", () => {
   const once = (tend: Tend, key: string, brief: string): Json => ({
     ...(beside(tend, "helper", brief) as Record<string, Json>),
     name: named(key),
@@ -523,7 +522,7 @@ describe("garden.startOnce", () => {
     const g = planted();
     const builder = g.wear("builder");
     const first = await builder.call(
-      "garden.startOnce",
+      "garden.start",
       once(builder, "review 1", "review the change"),
     );
     const again = await builder.call(
@@ -546,15 +545,15 @@ describe("garden.startOnce", () => {
     const g = planted();
     const builder = g.wear("builder");
     await builder.call(
-      "garden.startOnce",
+      "garden.start",
       once(builder, "review 1", "review the change"),
     );
     const other = await builder.call(
-      "garden.startOnce",
+      "garden.start",
       once(builder, "review 1", "review it again"),
     );
     const next = await builder.call(
-      "garden.startOnce",
+      "garden.start",
       once(builder, "review 2", "review the change"),
     );
     expect([kindOf(other), next.kind, g.record().starts.length]).toEqual([
@@ -570,21 +569,18 @@ describe("garden.startOnce", () => {
     const kinds = [
       kindOf(
         await builder.call(
-          "garden.startOnce",
+          "garden.start",
           once(builder, " ", "review the change"),
         ),
       ),
-      kindOf(
-        await builder.call("garden.startOnce", once(builder, "review 1", "")),
-      ),
+      kindOf(await builder.call("garden.start", once(builder, "review 1", ""))),
     ];
     expect([kinds, g.record().starts]).toEqual([["invalid", "invalid"], []]);
   });
 
-  test("it is garden.start under the name roles already know, and its words say what the key is for", () => {
-    const { says, calls } = PROCEDURES["tendies.start"].tool;
-    expect([
-      calls,
+  test("its words say what the key is for", () => {
+    const { says } = PROCEDURES["tendies.start"].tool;
+    expect(
       [
         "once",
         "key",
@@ -592,7 +588,7 @@ describe("garden.startOnce", () => {
         "inside",
         "beside",
       ].filter((words) => !says.includes(words)),
-    ]).toEqual([["garden.start", "garden.startOnce"], []]);
+    ).toEqual([]);
   });
 });
 
@@ -778,7 +774,7 @@ describe("garden.start", () => {
         >),
         name: "Jam shelf",
       }),
-      await builder.call("garden.startOnce", {
+      await builder.call("garden.start", {
         ...(inside(builder, "helper", "hang the pantry door") as Record<
           string,
           Json
@@ -855,7 +851,7 @@ describe("garden.start", () => {
       >),
       name: null,
     });
-    const unnamedOnce = await builder.call("garden.startOnce", {
+    const unnamedOnce = await builder.call("garden.start", {
       ...(inside(builder, "helper", "build the jam shelf") as Record<
         string,
         Json

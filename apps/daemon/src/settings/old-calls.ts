@@ -1,20 +1,52 @@
 import { isRecord, type Json } from "tend";
 
+export type RenamedTool = { readonly from: string; readonly to: string };
+
+export type RenamedToolkit = RenamedTool & {
+  readonly was: string;
+  readonly now: string;
+};
+
 /** What a call is named now that a role, a Tendy or a kept value may still name as it was. */
-export const RENAMED_TOOLKITS = [
+export const RENAMED_TOOLKITS: readonly RenamedToolkit[] = [
   {
     from: "review-loop",
     to: "build-and-land",
     was: "Review loop",
     now: "Build and land",
   },
-] as const;
+];
+
+export const RENAMED_TOOLS: readonly RenamedTool[] = [
+  { from: "garden.startOnce", to: "garden.start" },
+];
+
+const escaped = (words: string): string =>
+  words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const named = (id: string): RegExp =>
+  new RegExp(`(?<![\\w./-])${escaped(id)}(?![\\w/-]|\\.git\\b)`, "g");
+
+const titled = (name: string): RegExp =>
+  new RegExp(`(?<![\\w-])${escaped(name)}(?![\\w-])`, "g");
+
+export const respelled = (
+  one: RenamedTool | RenamedToolkit,
+  words: string,
+): string => {
+  const now = words.replace(named(one.from), one.to);
+  return "was" in one ? now.replace(titled(one.was), one.now) : now;
+};
 
 const renamedCall = (name: string): string | null => {
   for (const one of RENAMED_TOOLKITS)
     for (const between of [".", "_"])
       if (name.startsWith(`${one.from}${between}`))
-        return `${one.to}${name.slice(one.from.length)}`;
+        return `${one.from} is now ${one.to}, so call ${one.to}${name.slice(one.from.length)}`;
+  for (const one of RENAMED_TOOLS)
+    for (const between of [".", "_"])
+      if (name === one.from.replace(".", between))
+        return `${one.from} is now ${one.to}, so call ${one.to.replace(".", between)} with the same input`;
   return null;
 };
 
@@ -35,6 +67,9 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
   "build-and-land.mergeAdr":
     "Tend now asks for the person's yes to an ADR itself, on its own card",
 };
+
+export const isGoneTool = (name: string): boolean =>
+  Object.hasOwn(GONE_TOOLS, name);
 
 // Tools whose input a release changed: a field only the old input had, and what to do now.
 const CHANGED_TOOLS: Readonly<
@@ -63,10 +98,7 @@ const GONE_METHODS: Readonly<Record<string, string>> = {
 };
 
 /** What to say of each call in this code to something `tend` no longer has. */
-export const goneMethodNotes = (
-  name: string,
-  code: string,
-): readonly string[] =>
+const goneMethodNotes = (name: string, code: string): readonly string[] =>
   Object.entries(GONE_METHODS)
     .filter(([method]) =>
       new RegExp(`[\\w$)\\]]\\s*\\.\\s*${method}\\s*\\(`).test(code),
@@ -76,10 +108,19 @@ export const goneMethodNotes = (
         `${name} calls tend.${method}, which Tend no longer has, so that call fails and the rest of it works: ${instead}`,
     );
 
+const renamedToolNotes = (name: string, code: string): readonly string[] =>
+  RENAMED_TOOLS.filter((one) => named(one.from).test(code)).map(
+    (one) =>
+      `${name} names ${one.from}, which is now ${one.to}: where it calls that or tells an agent to, write ${one.to} and leave the input as it is`,
+  );
+
+export const oldNameNotes = (name: string, code: string): readonly string[] => [
+  ...goneMethodNotes(name, code),
+  ...renamedToolNotes(name, code),
+];
+
 export const unknownCallWords = (name: string, words: string): string => {
-  if (Object.hasOwn(GONE_TOOLS, name)) return `${words}: ${GONE_TOOLS[name]}`;
+  if (isGoneTool(name)) return `${words}: ${GONE_TOOLS[name]}`;
   const now = renamedCall(name);
-  if (now === null) return words;
-  const was = RENAMED_TOOLKITS.find((one) => now.startsWith(one.to))!;
-  return `${words}: ${was.from} is now ${was.to}, so call ${now}`;
+  return now === null ? words : `${words}: ${now}`;
 };

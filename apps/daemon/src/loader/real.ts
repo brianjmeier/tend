@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { isRecord } from "../../../../packages/protocol/src/index";
 import { thrownWords } from "../../../../packages/world/src/index";
 import { entryName } from "../registry/index";
-import { goneMethodNotes } from "../settings/old-calls";
+import { oldNameNotes } from "../settings/old-calls";
 import type { Build, BuiltEntry } from "./index";
 import type { Point } from "./sdk";
 
@@ -392,7 +392,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
           found.set(entry, read);
           if (folder.kind === "yours" && read.kind === "built")
             gone.push(
-              ...goneMethodNotes(
+              ...oldNameNotes(
                 calledIn(read.module, relative(root, entry)),
                 await one.text(),
               ),

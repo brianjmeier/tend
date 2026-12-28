@@ -1,7 +1,7 @@
 import type { RoleId } from "../../protocol/src/index";
 import type { Role } from "./role";
 import type { Base, Toolkit } from "./toolkit";
-import { toolkitOf, type CallName, type ToolkitId } from "./ids";
+import type { CallName, ToolkitId } from "./ids";
 import { baseFor, toolsOf } from "./holding";
 
 const callsIn = (toolkits: readonly Toolkit[]): readonly CallName[] =>
@@ -30,20 +30,14 @@ const holdersOf = (base: Base): string =>
     ? "every role"
     : "every role that holds its program's own tools";
 
-export const basePicks = (
+export const basePickRefusal = (
   role: Role,
-  toolkits: Iterable<Toolkit>,
-): readonly string[] => {
-  const base = [...toolkits].filter((one) => baseFor(role, one) !== false);
-  return role.tools.flatMap((call) =>
-    base
-      .filter((one) => one.id === toolkitOf(call))
-      .map(
-        (one) =>
-          `${role.id} picks ${call}, and ${one.id} is a base toolkit: ${holdersOf(one.base)} holds all of it without picking it`,
-      ),
-  );
-};
+  call: CallName,
+  toolkit: Toolkit | undefined,
+): string | null =>
+  toolkit === undefined || baseFor(role, toolkit) === false
+    ? null
+    : `${role.id} picks ${call}, and ${toolkit.id} is a base toolkit: ${holdersOf(toolkit.base)} holds all of it without picking it`;
 
 export const baseCarryWords = (role: RoleId, toolkit: Toolkit): string =>
   `${role} carries ${toolkit.id}, and ${toolkit.id} is a base toolkit: ${holdersOf(toolkit.base)} holds all of it without carrying it`;
