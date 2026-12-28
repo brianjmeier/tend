@@ -294,7 +294,6 @@ export const releaseOverlay = (feed: string, publicKey: string): string =>
       updater: {
         pubkey: publicKey,
         endpoints: [feed],
-        dangerousInsecureTransportProtocol: false,
       },
     },
   });

@@ -10,7 +10,7 @@ Every landing that changes what people install becomes a **candidate** by itself
 A candidate is for the maintainer and testers. It reaches everyone only when the
 maintainer [releases it](#release-a-candidate-to-everyone).
 For local rehearsals on Apple Silicon, see [Local CD Rehearsals](local-cd.md).
-Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
+A Tend built from a checkout with `bun run install:local` has no update channel.
 
 Each desktop runner builds `tend-daemon` with `bun compile` on its own
 architecture. The daemon and the local relay share the executable and run
@@ -194,10 +194,6 @@ The Mac and both Linux builds then run the candidate's own updater and
 verify the next launch, saved settings, edited toolkit and linked conversation.
 This extra build never enters the download channel.
 
-The public and private development channels have separate version histories.
-The public series starts below the old development builds. A 0.1.x desktop
-must stay on its existing channel, with its current data. A switch to 0.0.1
-is a downgrade. Never force that switch or reset an existing profile.
 For public testing, use a fresh profile in a separate OS account.
 
 Linux self-update requires a user-owned app
@@ -284,9 +280,9 @@ before moving to signed builds.
 3. Provision a separate production updater key pair outside the development
    environment. Set the repository variable `TEND_UPDATER_PUBLIC_KEY` to the
    base64 Tauri public verification key. Only the `release` environment gets
-   `PUBLIC_UPDATER_SIGNING_KEY` and `PUBLIC_UPDATER_PASSWORD`. The local
-   key is refused even with a changed comment. Every release must find
-   the same key in the actual previous public window.
+   `PUBLIC_UPDATER_SIGNING_KEY` and `PUBLIC_UPDATER_PASSWORD`. Every release
+   must find the same key in the actual previous public window, so another
+   key is refused.
 
    For signed Apple delivery, in `release` set `APPLE_SIGNING_IDENTITY` to the full Developer ID
    Application identity. Store the base64 PKCS#12 identity in

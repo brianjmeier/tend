@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 
-import { MINIMUM_BUN_VERSION } from "./bun-version";
+import { MINIMUM_BUN_VERSION } from "../apps/install/src/minimum-bun";
 import { everyChange } from "./checks";
 import { BUN_SUITES } from "./tests";
 import {

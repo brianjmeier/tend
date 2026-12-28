@@ -45,8 +45,7 @@ first.`
 - Before it builds, it names everything missing in one answer, each with the
   command that fixes it, and asks for an open Tend to be quit.
 - `bun run verify --changed main` runs with only Bun and Git.
-- Publishing to the Mac's local update channel is its own command,
-  `bun run publish:local`. `install:local` never commits, tags or pushes.
+- `install:local` never commits, tags or pushes.
 - The README goes from clone to a running change to a pull request. What only
   a maintainer needs is in `docs/maintaining.md`.
 

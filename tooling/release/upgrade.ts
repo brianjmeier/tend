@@ -5,7 +5,7 @@ import {
 } from "../../packages/protocol/src/candidate";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { PINS, pinnedIn, repinned } from "../../apps/channel/src/pins";
-import { updaterAsset } from "../../apps/channel/src/index";
+import { updaterAsset } from "../../apps/channel/src/artifact";
 import { updateManifest } from "../../packages/protocol/src/update";
 import { decodeWith } from "../../packages/protocol/src/decode";
 

@@ -364,7 +364,6 @@ describe("the app the build command makes", () => {
             updater: {
               pubkey: "public-test",
               endpoints: [FEED],
-              dangerousInsecureTransportProtocol: false,
             },
           },
         }),
@@ -796,13 +795,13 @@ describe("what stops the build command from making the app", () => {
       updates: {
         kind: "release",
         publicKey: "public-test",
-        feed: "http://127.0.0.1:5197/latest.json",
+        feed: "http://example.test/latest.json",
       },
     });
     expect([answer, await nothingBuilt(bench)]).toEqual([
       {
         kind: "refused",
-        why: "A released Tend checks for updates over HTTPS, and http://127.0.0.1:5197/latest.json is not.",
+        why: "A released Tend checks for updates over HTTPS, and http://example.test/latest.json is not.",
       },
       ["missing", "missing"],
     ]);

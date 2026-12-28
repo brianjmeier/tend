@@ -20,6 +20,7 @@ import {
   type LaunchAgent,
 } from "../../../packages/world/src/install";
 import {
+  handedOn,
   outputWords,
   sleep,
   succeeded,
@@ -28,6 +29,7 @@ import {
   type Http,
   type Output,
   type Processes,
+  type World,
 } from "../../../packages/world/src/index";
 
 export type InstallWorld = {
@@ -56,6 +58,39 @@ export type Asked = {
   readonly machine: Machine;
   readonly tools: Tools;
   readonly env: readonly (readonly [string, string])[];
+};
+
+const MAC_ENV = [
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "CARGO_HOME",
+  "CARGO_BUILD_JOBS",
+  "CARGO_INCREMENTAL",
+  "CARGO_PROFILE_RELEASE_DEBUG",
+  "RUSTUP_HOME",
+] as const;
+
+/** Where this Mac keeps Tend and what it is installed with, or why there is no such place. */
+export const askedHere = (
+  env: World["env"],
+  repo: string,
+  machine: Omit<Machine, "home">,
+): Asked | string => {
+  const home = env.var("HOME");
+  if (home === null || !home.startsWith("/"))
+    return "HOME is not an absolute path, so there is no home folder to install Tend for.";
+  return {
+    repo,
+    applications: "/Applications",
+    machine: { ...machine, home },
+    tools: {
+      launchctl: "/bin/launchctl",
+      pgrep: "/usr/bin/pgrep",
+      ditto: "/usr/bin/ditto",
+    },
+    env: handedOn(env, MAC_ENV),
+  };
 };
 
 export type Done =

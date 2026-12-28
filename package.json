@@ -19,7 +19,6 @@
     "build:phone-android": "bun run build:page && bun apps/phone/src/main.ts build-android",
     "phone": "bun apps/phone/src/main.ts",
     "install:local": "bun apps/install/src/main.ts",
-    "publish:local": "bun apps/channel/src/main.ts start",
     "rollback:local": "bun apps/install/src/rollback-main.ts",
     "relay": "bun apps/relay/src/main.ts",
     "guidance": "bun tooling/guidance.ts",

@@ -36,7 +36,7 @@ test("upgrade jobs run for a candidate or an explicit rehearsal, and a rehearsal
     expect(runsOf(parsed.jobs.plan)).toContain("upgrade.ts plan");
     expect(parsed.text).not.toContain("secrets.TAURI_SIGNING_PRIVATE_KEY");
     expect(parsed.text).not.toMatch(
-      /--untested|install:local|publish:local|git push|--clobber/,
+      /--untested|install:local|git push|--clobber/,
     );
   }
   expect(runs("plan")).toContain("desktop.ts key");

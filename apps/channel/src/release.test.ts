@@ -16,7 +16,7 @@ import {
 import { VERSION_PIN } from "../../../packages/world/src/install";
 import { infoPlist } from "../../pack/src/app";
 import { filesUnder } from "../../pack/src/index";
-import type { Channel, ChannelWorld, Made } from "./index";
+import type { Made } from "./made";
 import { minisignPublicKey, verifyMinisign } from "./minisign";
 import {
   assetUrlOf,
@@ -28,7 +28,9 @@ import {
   type ReleaseAsked,
   type ReleaseCommand,
   type ReleaseTools,
+  type ReleaseWorld,
 } from "./release";
+import type { Releaser } from "./run";
 import { testSigner, type Signer } from "./test-signer";
 
 const HOME = "/Users/runner";
@@ -72,28 +74,22 @@ const ASKED: ReleaseAsked = {
   version: VERSION,
 };
 
-const BUILDING: Channel = {
+const BUILDING: Releaser = {
   repo: REPO,
-  applications: "/Applications",
-  machine: { platform: "darwin", arch: "arm64", uid: 501, home: HOME },
+  machine: { platform: "darwin", arch: "arm64" },
   tools: {
-    launchctl: "/bin/launchctl",
-    pgrep: "/usr/bin/pgrep",
-    ditto: "/usr/bin/ditto",
-    osascript: "/usr/bin/osascript",
     tauri: `${REPO}/node_modules/.bin/tauri`,
     tar: "/usr/bin/tar",
     tarFlags: ["--no-mac-metadata"],
   },
   bun: BUN,
-  bunVersion: "1.5.0",
   env: [
     ["PATH", "/usr/bin:/bin"],
     ["HOME", HOME],
   ],
 };
 
-const SIGNING: Channel = { ...BUILDING, env: [...BUILDING.env, ...KEY] };
+const SIGNING: Releaser = { ...BUILDING, env: [...BUILDING.env, ...KEY] };
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
@@ -116,7 +112,7 @@ type Signed = { said: string; stapled: boolean; verified: boolean };
 
 type Bench = {
   readonly bench: FakeWorld;
-  readonly world: ChannelWorld;
+  readonly world: ReleaseWorld;
   readonly ran: Command[];
   readonly said: string[];
   readonly signer: Signer;
@@ -149,7 +145,6 @@ const benched = async (): Promise<Bench> => {
     JSON.stringify({
       productName: CONF.name,
       identifier: CONF.identifier,
-      plugins: { updater: { pubkey: testSigner().pubkey } },
     }),
   );
   for (const [path, body] of PINNED) await write(`${REPO}/${path}`, body);
@@ -210,7 +205,6 @@ const benched = async (): Promise<Bench> => {
     world: {
       files: bench.files,
       processes,
-      http: bench.http,
       clock: bench.clock,
     },
     ran,
@@ -261,27 +255,27 @@ const made =
     });
   };
 
-const withPublicKey = (held: Bench, channel: Channel): Channel => ({
-  ...channel,
-  env: [...channel.env, ["TEND_UPDATER_PUBLIC_KEY", held.signer.pubkey]],
+const withPublicKey = (held: Bench, releaser: Releaser): Releaser => ({
+  ...releaser,
+  env: [...releaser.env, ["TEND_UPDATER_PUBLIC_KEY", held.signer.pubkey]],
 });
 
 const builtBy = async (
   held: Bench,
   make: Make = made(held),
-  channel: Channel = BUILDING,
+  releaser: Releaser = BUILDING,
 ): Promise<boolean> =>
-  releaseBuild(held.world, withPublicKey(held, channel), ASKED, make, (line) =>
+  releaseBuild(held.world, withPublicKey(held, releaser), ASKED, make, (line) =>
     held.said.push(line),
   );
 
 const signedBy = async (
   held: Bench,
-  channel: Channel = SIGNING,
+  releaser: Releaser = SIGNING,
 ): Promise<boolean> =>
   releaseSign(
     held.world,
-    withPublicKey(held, channel),
+    withPublicKey(held, releaser),
     ASKED,
     TOOLS,
     "sign",
@@ -394,17 +388,20 @@ describe("the build stage, which holds no signing key", () => {
   test("refuses a key in its environment, another machine, a tree with changes, another head, and pins of another version, before anything is built", async () => {
     const cases: readonly {
       readonly change: (held: Bench) => Promise<void> | void;
-      readonly channel: Channel;
+      readonly releaser: Releaser;
       readonly why: string;
     }[] = [
       {
         change: () => {},
-        channel: SIGNING,
+        releaser: SIGNING,
         why: "the build stage holds TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD; give the signing key to the sign stage only",
       },
       {
         change: () => {},
-        channel: { ...BUILDING, machine: { ...BUILDING.machine, arch: "x64" } },
+        releaser: {
+          ...BUILDING,
+          machine: { ...BUILDING.machine, arch: "x64" },
+        },
         why: "a release is built on darwin-arm64, and this is darwin-x64",
       },
       {
@@ -413,7 +410,7 @@ describe("the build stage, which holds no signing key", () => {
             kind: "ends",
             output: ended(0, "?? stray.txt\n"),
           }),
-        channel: BUILDING,
+        releaser: BUILDING,
         why: `${REPO} has changes or untracked files, and a release is built from its commit alone`,
       },
       {
@@ -422,7 +419,7 @@ describe("the build stage, which holds no signing key", () => {
             kind: "ends",
             output: ended(0, `${OTHER_SHA}\n`),
           }),
-        channel: BUILDING,
+        releaser: BUILDING,
         why: `${REPO} is at ${OTHER_SHA}, not ${SHA}`,
       },
       {
@@ -431,14 +428,14 @@ describe("the build stage, which holds no signing key", () => {
             `${REPO}/native/shell/Cargo.lock`,
             encoded('[[package]]\nname = "tend-window"\nversion = "0.0.0"\n'),
           ),
-        channel: BUILDING,
+        releaser: BUILDING,
         why: `native/shell/Cargo.lock pins 0.0.0, not ${VERSION}`,
       },
     ];
     for (const one of cases) {
       const held = await benched();
       await one.change(held);
-      expect(await builtBy(held, made(held), one.channel)).toBe(false);
+      expect(await builtBy(held, made(held), one.releaser)).toBe(false);
       expect([
         held.said,
         held.feeds,
@@ -513,16 +510,9 @@ describe("the build stage, which holds no signing key", () => {
       },
       {
         shape: {
-          window: () =>
-            "the window, checking http://127.0.0.1:5197/latest.json",
+          window: () => "the window, checking https://example.test/latest.json",
         },
         why: `${APP_PLACE}/Contents/MacOS/tend-window does not check for updates at ${FEED}`,
-      },
-      {
-        shape: {
-          window: (feed) => `${feed} and http://127.0.0.1:5197/latest.json`,
-        },
-        why: `${APP_PLACE}/Contents/MacOS/tend-window still names the local update channel http://127.0.0.1:5197/latest.json`,
       },
     ];
     for (const one of cases) {
@@ -565,10 +555,10 @@ describe("the signing stages require a verified app and hold the updater key", (
     expect(
       releaseAskedOf(["sign-adhoc", "someone/tend", SHA, VERSION]),
     ).toEqual({ kind: "asked", stage: "sign-adhoc", asked: ASKED });
-    const adhoc = (held: Bench, channel: Channel) =>
+    const adhoc = (held: Bench, releaser: Releaser) =>
       releaseSign(
         held.world,
-        withPublicKey(held, channel),
+        withPublicKey(held, releaser),
         ASKED,
         TOOLS,
         "sign-adhoc",
@@ -885,25 +875,13 @@ describe("the signing stages require a verified app and hold the updater key", (
   });
 });
 
-test("a release refuses an unset verification key and the local development key, including re-encoded comments", async () => {
-  for (const key of ["", "bad", "local", "rewritten"]) {
+test("a release refuses a verification key that is unset or is none", async () => {
+  for (const key of ["", "bad"]) {
     const held = await benched();
-    const local = JSON.parse(
-      text(await held.bench.files.read(`${REPO}/native/shell/tauri.conf.json`)),
-    ).plugins.updater.pubkey;
-    const rewritten = Buffer.from(
-      "untrusted comment: changed\n" +
-        Buffer.from(local, "base64").toString().split("\n").slice(1).join("\n"),
-    ).toString("base64");
-    const input =
-      new Map([
-        ["local", local],
-        ["rewritten", rewritten],
-      ]).get(key) ?? key;
     expect(
       await builtBy(held, made(held), {
         ...BUILDING,
-        env: [...BUILDING.env, ["TEND_UPDATER_PUBLIC_KEY", input]],
+        env: [...BUILDING.env, ["TEND_UPDATER_PUBLIC_KEY", key]],
       }),
     ).toBe(false);
     expect(held.feeds).toEqual([]);

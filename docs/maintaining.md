@@ -46,21 +46,19 @@ checkouts run side by side.
 `bun run dev:kit 5299` shows the UI kit with no daemon, and
 `bun run dev:scenes 5299` shows the app on made-up data.
 
-## The Mac's local update channel
+## Builds from a checkout
 
-`bun run publish:local` publishes the checkout to the Tend installed on this
-Mac. It needs the update signing key: `~/.tauri/tend.key`, or
-`TAURI_SIGNING_PRIVATE_KEY` and its password. It raises the version in a
-commit, runs the tests, signs the build, serves it to the installed Tend as
-an update, then pushes the commit and a `local/v` tag to `origin`. `--full`
-runs every test and `--untested` runs none.
+`bun run install:local` builds this checkout and installs it, and
+`bun run rollback:local` goes back to the build before. Neither commits or
+pushes. A Tend built from source has no update channel: its window says so,
+and the next build comes from running the command again.
 
-`bun run install:local` only builds and installs. It never commits or pushes.
+To get updates, install a [release](https://github.com/brianjmeier/tend/releases).
+Every landing on main becomes a candidate, and a released Tend can
+[follow candidates](releasing.md#get-candidates).
 
 Keep development builds and public builds on separate OS accounts, and use a
 separate account for installation and recovery tests.
-[Release and upgrade notes](releasing.md) explain why their version numbers
-and update channels differ.
 
 ## Load and profiles
 
