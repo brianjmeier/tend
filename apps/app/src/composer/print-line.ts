@@ -32,10 +32,12 @@ export const USAGE_NEAR = 0.8;
 
 export const CONTEXT_NEAR = 0.9;
 
+export type Paid = "subscription" | "metered";
+
 export type Teller = {
   readonly program: string;
   readonly account: string | null;
-  readonly windows: readonly LimitKind[];
+  readonly paid: Paid;
 };
 
 const PLAIN_VALUE: ReadonlySet<string> = new Set(["cost", "outputRate"]);
@@ -62,13 +64,15 @@ const OUTSIDE_IN: readonly LimitKind[] = [
   "usage",
 ];
 
-export const subscriptionWindows = (
+export const paidOn = (
   kind: string | null,
   credential: PickedCredential | null,
-): readonly LimitKind[] => {
-  if (kind === null || credential?.kind === "tag") return [];
+): Paid => {
+  if (kind === null || credential?.kind === "tag") return "metered";
   const reported = limitsReportedBy(kind);
-  return SUBSCRIPTION_WINDOWS.filter((window) => reported.includes(window));
+  return SUBSCRIPTION_WINDOWS.some((window) => reported.includes(window))
+    ? "subscription"
+    : "metered";
 };
 
 const usageTone = (share: number): VineTone =>
@@ -120,31 +124,24 @@ const leftOf = (utilization: number): number =>
   Math.max(0, Math.round((1 - utilization) * 100)) / 100;
 
 const leastLeft = (layers: readonly VineLayer[]): VineLayer =>
-  layers.reduce((least, layer) =>
-    layer.share !== null && (least.share === null || layer.share < least.share)
-      ? layer
-      : least,
-  );
+  layers.reduce((least, layer) => (layer.share < least.share ? layer : least));
+
+const fullest = (
+  kind: LimitKind,
+  readings: readonly LiveReading[],
+): LiveReading =>
+  readings
+    .filter((reading) => limitOf(reading.window) === kind)
+    .reduce((fuller, reading) =>
+      reading.utilization > fuller.utilization ? reading : fuller,
+    );
 
 const readLayer = (
   kind: LimitKind,
-  readings: readonly LiveReading[],
+  read: LiveReading,
   now: number,
   clock: ViewerClock,
 ): VineLayer => {
-  const read =
-    readings
-      .filter((reading) => limitOf(reading.window) === kind)
-      .sort((one, other) => other.utilization - one.utilization)[0] ?? null;
-  if (read === null)
-    return {
-      label: limitLabel(kind),
-      short: SHORT[kind],
-      share: null,
-      value: null,
-      tone: "calm",
-      note: "no reading yet",
-    };
   const left = leftOf(read.utilization);
   return {
     label: limitLabel(kind),
@@ -166,7 +163,6 @@ const usageVine = (
   const limit = spent?.then.kind === "held" ? spent : null;
   const spentAs = limit === null ? null : spentKind(limit);
   const shown = new Set<LimitKind>([
-    ...who.windows,
     ...readings.map((reading) => limitOf(reading.window)),
     ...(spentAs === null ? [] : [spentAs]),
   ]);
@@ -174,7 +170,7 @@ const usageVine = (
   const layers = OUTSIDE_IN.filter((kind) => shown.has(kind)).map((kind) =>
     limit !== null && spentAs === kind
       ? spentLayer(limit, now, clock)
-      : readLayer(kind, readings, now, clock),
+      : readLayer(kind, fullest(kind, readings), now, clock),
   );
   return {
     kind: "usage",
@@ -203,7 +199,7 @@ export const printLineOf = (
   const hidden = (fact: Fact): boolean =>
     fact.id === MODEL_FACT ||
     (vine !== null && fact === context) ||
-    (who.windows.length > 0 && fact.id === "cost");
+    (who.paid === "subscription" && fact.id === "cost");
   return {
     facts: facts.filter((fact) => !hidden(fact)).map(printed),
     vines: [

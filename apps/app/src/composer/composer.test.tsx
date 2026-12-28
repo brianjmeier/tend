@@ -1188,17 +1188,7 @@ describe("the line under the box", () => {
     kind: "usage",
     title: "Claude Code · team-seat",
     lead: week,
-    layers: [
-      week,
-      {
-        label: "5h limit",
-        short: "5h",
-        share: null,
-        value: null,
-        tone: "calm",
-        note: "no reading yet",
-      },
-    ],
+    layers: [week],
   };
 
   test("prints the program's facts in the faint mono voice, each saying whether it stays when the line is narrow, and is empty when there are none", () => {
@@ -1254,7 +1244,7 @@ describe("the line under the box", () => {
         "usage",
         "BUTTON",
         "Weekly limitWeek18% left",
-        "Claude Code · team-seat: Weekly limit 18% left; 5h limit not known, no reading yet.",
+        "Claude Code · team-seat: Weekly limit 18% left.",
         "near",
       ],
     ]);

@@ -153,7 +153,7 @@ import { placeholderOf } from "../composer/placeholder";
 import {
   NO_PRINT_LINE,
   printLineOf,
-  subscriptionWindows,
+  paidOn,
   type PrintLine,
 } from "../composer/print-line";
 import type { Notice } from "../kit/refusal";
@@ -380,7 +380,7 @@ const printedOf = (
     {
       program,
       account,
-      windows: subscriptionWindows(kind, on?.credential ?? null),
+      paid: paidOn(kind, on?.credential ?? null),
     },
     now,
     clock,
