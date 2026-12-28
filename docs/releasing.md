@@ -51,7 +51,7 @@ the verified file from disk, and the peer checks the digest again. A transfer
 ends only when nothing more has arrived for a minute, and Tend then goes on
 from what is there by itself. Once a machine is linked, the archives that earlier
 versions downloaded are removed.
-The [cross-platform benchmark](backend-cross.md) exercises that path.
+The [cross-platform benchmark](backend-cross.md) measured that path.
 
 The companion supplies the Bun CLI for SDK checks and toolkit tests.
 Linked machines need no system Bun installation. Earlier releases that

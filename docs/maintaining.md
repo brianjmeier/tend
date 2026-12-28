@@ -62,15 +62,15 @@ separate account for installation and recovery tests.
 [Release and upgrade notes](releasing.md) explain why their version numbers
 and update channels differ.
 
-## Benchmarks
+## Load and profiles
 
-`bun run bench` runs the [backend benchmarks](backend-benchmark.md)
-with local stand-ins. The second argument sets the agent count, so
-`bun run bench 3 100` runs three rounds with 100 agents.
-Use `--mixed` for inherited tools, `--boards` for a distinct board per
-agent or `--cold` to [measure peer linking](backend-review.md).
-On Apple silicon with Docker, `bun run bench cross 3 100` measures
-[concurrent macOS to Linux links](backend-cross.md) over OpenSSH.
+`bun tooling/reliability/load/scale.ts 100 20` measures the daemon while 100
+stand-in Tendies answer 20 waves of messages, inside the macOS sandbox.
+`bun tooling/reliability/load/profile.ts 100` runs the same work and writes
+a CPU profile of the daemon under `.cache/tend/profiles`.
+
+The [backend benchmarks](backend-benchmark.md) hold the measurements that
+decided how a release is compiled.
 
 ## Branches
 

@@ -4,8 +4,6 @@ import { readFile, writeFile } from "node:fs/promises";
 const FIRST_EDIT_MS = 20_000;
 const NEXT_EDIT_MS = 10_000;
 
-export const RELOAD_CHECK_MS = FIRST_EDIT_MS + NEXT_EDIT_MS;
-
 // Only called against a temporary copy of the release's code folder.
 // The probe is visible to the Builder only once both edits have loaded.
 export const checkReload = async (

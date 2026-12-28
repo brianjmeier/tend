@@ -21,7 +21,6 @@
     "install:local": "bun apps/install/src/main.ts",
     "publish:local": "bun apps/channel/src/main.ts start",
     "rollback:local": "bun apps/install/src/rollback-main.ts",
-    "bench": "bun tooling/bench-backend.ts",
     "relay": "bun apps/relay/src/main.ts",
     "guidance": "bun tooling/guidance.ts",
     "write:codecs": "bun tooling/write-procedure-codecs.ts"

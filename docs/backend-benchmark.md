@@ -55,7 +55,7 @@ the bundled roles and toolkits, with live loading available after edits.
 
 ### How the comparison works
 
-Run `bun run bench 12 100` with Bun 1.5.0. All three builds include
+The benchmark ran 12 rounds of 100 agents with Bun 1.5.0. All three builds include
 the stall fix and use the same source tree. Each of the six possible
 orders ran twice. Each trial started a fresh Home daemon on the Apple
 M4 Max with 48 GiB of memory, launched 100 local stand-ins with their
@@ -247,28 +247,14 @@ in Home mode, where Tend can start agents directly. It compares builds
 under the same load without introducing SSH or a second daemon. The
 linked-mode RPC test separately covers the peer startup and request path.
 
-## Reproduce the comparison
+## How the comparison was made
 
-Run from the repository root with Bun 1.5.0, Git, Rust and the locked
-dependencies installed. The first argument is the number of rounds and
-the second is the number of concurrent agents. Each round runs every
-variant in a fresh process. The starting variant rotates each round, and the daemon order reverses after every three rounds.
-
-```sh
-bun install --frozen-lockfile
-bun run bench 12 1
-bun run bench 3 100
-```
-
-To collect a CPU profile and a 20 ms timer report for one source run, use
-`bun run bench --profile 100`. The command prints the path to
-the CPU profile under `.cache/tend/profiles`. Open it in a CPU profile
-viewer to inspect the call stacks during a long gap.
-
-The 100-agent run starts a daemon, 100 local stand-ins and 100 MCP helpers.
-Allow several minutes and enough memory to run all 201 processes at once.
-The benchmark uses a temporary home, ephemeral credentials, local sockets
-and loopback WebSockets. It leaves the installed app and its data alone.
+Native ships, so the scripts that built the other two variants are gone.
+Commit `88016fe208` last held them, as `tooling/bench-backend.ts`. Each round
+ran every variant in a fresh process. The starting variant rotated each
+round, and the daemon order reversed after every three rounds.
+[Load and profiles](maintaining.md#load-and-profiles) names what measures
+the daemon today.
 
 | Variant  | Daemon                                                              | Bundled roles and toolkits   |
 | -------- | ------------------------------------------------------------------- | ---------------------------- |
@@ -276,7 +262,7 @@ and loopback WebSockets. It leaves the installed app and its data alone.
 | Core     | Native daemon, as on desktop in 0.0.19                              | Loaded from disk             |
 | Native   | Native daemon unpacked from the new peer archive                    | Compiled into the executable |
 
-The benchmark rebuilds all three variants from the same checkout. The
+The benchmark rebuilt all three variants from the same checkout. The
 baseline builds reproduce the earlier compilation choices. The relay
 has two variants, the portable runtime loading the relay from source
 and the native executable running its relay command.
