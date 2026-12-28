@@ -18,7 +18,7 @@ import {
 } from "../../../../packages/world/src/index";
 import { FREE_FLOOR_BYTES } from "../attached/index";
 import type { Entry } from "../diagnostics/index";
-import type { PartKey, Writer } from "../state/index";
+import { directKeysUnder, type PartKey, type Writer } from "../state/index";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 
@@ -501,9 +501,7 @@ export const downloads = (options: DownloadsOptions): Downloads => {
   const restored = (): readonly Download[] => {
     const doc = writer.doc();
     const cut: Download[] = [];
-    for (const key of doc
-      .keys()
-      .filter((one) => one.startsWith(`${PREFIX}/`))) {
+    for (const key of directKeysUnder(doc, `${PREFIX}/`)) {
       const read = decodeWith(downloadCodec, doc.part(key));
       if (read.kind === "refused")
         report(

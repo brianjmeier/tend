@@ -129,15 +129,22 @@ export const programsRefusal = (value: Json): string | null => {
   return read.kind === "refused" ? read.why : null;
 };
 
+const EMPTY_PROGRAM_ENTRIES: readonly ProgramEntry[] = [];
+const entriesCache = new WeakMap<readonly unknown[], readonly ProgramEntry[]>();
+
 export const entriesIn = (value: Json): readonly ProgramEntry[] => {
-  const items = Array.isArray(value) ? value : [];
-  const entries = items
+  if (!Array.isArray(value)) return EMPTY_PROGRAM_ENTRIES;
+  const cached = entriesCache.get(value);
+  if (cached !== undefined) return cached;
+  const entries = value
     .map((item, index) => entryOf(item, index + 1))
     .filter((read): read is ProgramEntry => typeof read !== "string");
-  return entries.filter(
+  const unique = entries.filter(
     (entry, index) =>
       entries.findIndex((one) => one.name === entry.name) === index,
   );
+  entriesCache.set(value, unique);
+  return unique;
 };
 
 export type Chosen =

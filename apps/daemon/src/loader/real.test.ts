@@ -1,12 +1,13 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
   chmod,
   mkdir,
   mkdtemp,
-  readdir,
   readFile,
+  readdir,
   readlink,
+  rename,
   rm,
   symlink,
   unlink,
@@ -1368,4 +1369,282 @@ describe("your folder, however its path is typed", () => {
       ]);
     },
   );
+});
+
+// A file system may stamp files only every few milliseconds, and a build is kept only when its files are older than it.
+const stamped = (): Promise<void> => Bun.sleep(20);
+
+describe("on-disk build cache", () => {
+  test("a second build of an unchanged folder reuses its cached outputs without calling Bun.build, and invalidates on edits, shadowing files, symlink retargets and pruning", async () => {
+    const root = await scratch();
+    const builds = join(root, "builds");
+    const entry = join(root, "code/toolkits/shelf.ts");
+    const helperDir = join(root, "code/lib/says");
+    const realTargetA = join(root, "external/a.ts");
+    const realTargetB = join(root, "external/b.ts");
+    await mkdir(helperDir, { recursive: true });
+    await mkdir(join(root, "external"), { recursive: true });
+    await writeFile(realTargetA, 'export const mark = "A"\n');
+    await writeFile(realTargetB, 'export const mark = "B"\n');
+    await symlink(realTargetA, join(root, "code/lib/link.ts"));
+    await writeFile(join(helperDir, "index.ts"), helper("From index."));
+    await writeFile(
+      entry,
+      'import { says } from "../lib/says"\nimport { mark } from "../lib/link"\nexport const value = `${says}:${mark}`\n',
+    );
+    const folder = { kind: "shipped" as const, path: join(root, "code") };
+
+    const builtSpy = spyOn(Bun, "build");
+    try {
+      await stamped();
+      const first = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(first.kind).toBe("built");
+      expect(builtSpy).toHaveBeenCalledTimes(1);
+
+      // Fresh realBuild instance hits the on-disk cache without invoking Bun.build.
+      const second = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(second.kind).toBe("built");
+      expect(builtSpy).toHaveBeenCalledTimes(1);
+      const readValue = (res: typeof first): string => {
+        if (res.kind !== "built") return res.kind;
+        const one = res.entries.get(entry);
+        return one?.kind === "built"
+          ? ((one.module as { value: string }).value ?? "")
+          : (one?.kind ?? "missing");
+      };
+      expect(readValue(first)).toBe("From index.:A");
+      expect(readValue(second)).toBe("From index.:A");
+
+      // Editing a source file invalidates the cache.
+      await writeFile(join(helperDir, "index.ts"), helper("Edited."));
+      await stamped();
+      const third = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(builtSpy).toHaveBeenCalledTimes(2);
+      expect(readValue(third)).toBe("Edited.:A");
+
+      // Adding a file that shadows directory/index.ts invalidates the cache.
+      await writeFile(join(root, "code/lib/says.ts"), helper("Shadowed."));
+      await stamped();
+      const fourth = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(builtSpy).toHaveBeenCalledTimes(3);
+      expect(readValue(fourth)).toBe("Shadowed.:A");
+
+      // Retargeting a symlink invalidates the cache.
+      await unlink(join(root, "code/lib/link.ts"));
+      await symlink(realTargetB, join(root, "code/lib/link.ts"));
+      await stamped();
+      const fifth = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(builtSpy).toHaveBeenCalledTimes(4);
+      expect(readValue(fifth)).toBe("Shadowed.:B");
+
+      // Pruning a deleted folder also removes its cache manifest.
+      const otherDir = join(root, "other");
+      const otherEntry = join(otherDir, "toolkits/lamp.ts");
+      await mkdir(join(otherDir, "toolkits"), { recursive: true });
+      await writeFile(otherEntry, 'export const value = "Shines."\n');
+      const shared = realBuild(builds, SDK);
+      await shared({ kind: "shipped", path: otherDir }, [otherEntry], never);
+      await rm(otherDir, { recursive: true, force: true });
+      await shared(folder, [entry], never);
+      const cacheFiles = await readdir(`${builds}-cache`);
+      expect(cacheFiles).toHaveLength(1);
+    } finally {
+      builtSpy.mockRestore();
+    }
+  });
+
+  test.each([
+    ["written in place", "entry"],
+    ["put there by a rename", "entry"],
+    ["written in place", "shared"],
+    ["put there new, before the one that was read", "shadow"],
+    ["whose folder was replaced by another", "folder"],
+  ])(
+    "a file %s while its folder is built (%s) is what the next build serves",
+    async (how, which) => {
+      const root = await mkdtemp(join(tmpdir(), "tend-loader-cache-race-"));
+      folders.push(root);
+      const builds = join(root, "builds");
+      const entry = join(root, "code/toolkits/gate.ts");
+      const shared = join(root, "code/lib/says/index.ts");
+      await mkdir(join(root, "code/toolkits"), { recursive: true });
+      await mkdir(join(root, "code/lib/says"), { recursive: true });
+      const gate = `gate-${crypto.randomUUID()}`;
+      const reached = Promise.withResolvers<void>();
+      const goesOn = Promise.withResolvers<void>();
+      Reflect.set(globalThis, gate, () => {
+        reached.resolve();
+        return goesOn.promise;
+      });
+      const source = (own: string): string =>
+        `import { says } from "../lib/says"\nawait globalThis[${JSON.stringify(gate)}]?.()\nexport const value = \`${own}:\${says}\`\n`;
+      await writeFile(shared, 'export const says = "old"\n');
+      await mkdir(join(root, "other"), { recursive: true });
+      await writeFile(
+        join(root, "other/index.ts"),
+        'export const says = "new"\n',
+      );
+      const next = join(root, "next.ts");
+      await writeFile(next, source("new"));
+      await writeFile(entry, source("old"));
+      const folder = { kind: "shipped" as const, path: join(root, "code") };
+      const valueOf = async (): Promise<string> => {
+        const built = await realBuild(builds, SDK)(folder, [entry], never);
+        const one = built.kind === "built" ? built.entries.get(entry) : null;
+        return one?.kind === "built"
+          ? (one.module as { value: string }).value
+          : "not built";
+      };
+      try {
+        await stamped();
+        const first = valueOf();
+        await reached.promise;
+        if (which === "shared")
+          await writeFile(shared, 'export const says = "new"\n');
+        else if (which === "shadow")
+          await writeFile(
+            join(root, "code/lib/says.ts"),
+            'export const says = "new"\n',
+          );
+        else if (which === "folder") {
+          await rename(join(root, "code/lib/says"), join(root, "was"));
+          await rename(join(root, "other"), join(root, "code/lib/says"));
+        } else if (how.includes("rename")) await rename(next, entry);
+        else await writeFile(entry, source("new"));
+        goesOn.resolve();
+        expect(await first).toBe("old:old");
+        expect(await valueOf()).toBe(which === "entry" ? "new:old" : "old:new");
+      } finally {
+        Reflect.deleteProperty(globalThis, gate);
+      }
+    },
+  );
+
+  test("a file of the person's own folder saved while it is built is what the next build serves", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-loader-cache-own-"));
+    folders.push(root);
+    const entry = join(root, "own/toolkits/lamp.ts");
+    await mkdir(join(root, "own/toolkits"), { recursive: true });
+    await writeFile(entry, 'export const value = "old"\n');
+    const build = realBuild(join(root, "builds"), SDK);
+    const valueOf = async (): Promise<string> => {
+      const built = await build(
+        { kind: "yours", path: join(root, "own") },
+        [entry],
+        never,
+      );
+      const one = built.kind === "built" ? built.entries.get(entry) : null;
+      return one?.kind === "built"
+        ? (one.module as { value: string }).value
+        : "not built";
+    };
+    const bundle = Bun.build;
+    const spy = spyOn(Bun, "build").mockImplementationOnce(async (asked) => {
+      const output = await bundle(asked);
+      await writeFile(entry, 'export const value = "new"\n');
+      return output;
+    });
+    try {
+      expect([await valueOf(), await valueOf()]).toEqual(["old", "new"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("a damaged cached output file heals automatically and runtime version changes invalidate the build cache", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-loader-cache-heal-"));
+    folders.push(root);
+    const builds = join(root, "builds");
+    const entryA = join(root, "code/toolkits/alpha.ts");
+    const entryB = join(root, "code/toolkits/beta.ts");
+    const sharedLib = join(root, "code/lib/shared.ts");
+    await mkdir(join(root, "code/toolkits"), { recursive: true });
+    await mkdir(join(root, "code/lib"), { recursive: true });
+    await writeFile(sharedLib, 'export const shared = "ok"\n');
+    await writeFile(
+      entryA,
+      'import { shared } from "../lib/shared"\nexport const value = `a:${shared}`\n',
+    );
+    await writeFile(
+      entryB,
+      'import { shared } from "../lib/shared"\nexport const value = `b:${shared}`\n',
+    );
+    const folder = { kind: "shipped" as const, path: join(root, "code") };
+    const entries = [entryA, entryB];
+    const valueOf = (
+      res: Awaited<ReturnType<ReturnType<typeof realBuild>>>,
+      entry: string,
+    ): string => {
+      if (res.kind !== "built") return res.kind;
+      const one = res.entries.get(entry);
+      return one?.kind === "built"
+        ? ((one.module as { value: string }).value ?? "")
+        : (one?.kind ?? "missing");
+    };
+
+    const builtSpy = spyOn(Bun, "build");
+    try {
+      const sdkV1 = { ...SDK, runtime: "0.1.0:digest-a" };
+      await stamped();
+      const first = await realBuild(builds, sdkV1)(folder, entries, never);
+      expect([
+        valueOf(first, entryA),
+        valueOf(first, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 1]);
+
+      // Locate the cached manifest and truncate one of the emitted outputs.
+      const cacheFiles = await readdir(`${builds}-cache`);
+      expect(cacheFiles).toHaveLength(1);
+      const manifestPath = join(`${builds}-cache`, cacheFiles[0]!);
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+        readonly files: readonly (readonly [string, string])[];
+        bunVersion: string;
+      };
+      expect(manifest.files.length).toBeGreaterThanOrEqual(2);
+      await writeFile(manifest.files[0]![0], "export const broken =");
+
+      // A fresh realBuild detects the damaged output, rebuilds, and loads cleanly.
+      await stamped();
+      const healed = await realBuild(builds, sdkV1)(folder, entries, never);
+      expect([
+        valueOf(healed, entryA),
+        valueOf(healed, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 2]);
+
+      // Subsequent call hits the healed cache.
+      const hit = await realBuild(builds, sdkV1)(folder, entries, never);
+      expect([
+        valueOf(hit, entryA),
+        valueOf(hit, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 2]);
+
+      // Changing the Tend runtime version invalidates the cache.
+      const sdkV2 = { ...SDK, runtime: "0.2.0:digest-b" };
+      const upgraded = await realBuild(builds, sdkV2)(folder, entries, never);
+      expect([
+        valueOf(upgraded, entryA),
+        valueOf(upgraded, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 3]);
+
+      // A cache manifest recorded under a different Bun version is rejected.
+      const manifestV2 = JSON.parse(await readFile(manifestPath, "utf8")) as {
+        bunVersion: string;
+      };
+      manifestV2.bunVersion = "0.0.0-other";
+      await writeFile(manifestPath, JSON.stringify(manifestV2));
+      await stamped();
+      const rebuilt = await realBuild(builds, sdkV2)(folder, entries, never);
+      expect([
+        valueOf(rebuilt, entryA),
+        valueOf(rebuilt, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 4]);
+    } finally {
+      builtSpy.mockRestore();
+    }
+  });
 });

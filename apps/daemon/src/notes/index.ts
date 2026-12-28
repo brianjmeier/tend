@@ -30,7 +30,12 @@ import {
 } from "../../../../packages/tend/src/describe";
 import type { Shown } from "../boards/index";
 import { partKey } from "../runtime/stores";
-import type { Doc, PartKey, Writer } from "../state/index";
+import {
+  directKeysUnderIfIndexed,
+  type Doc,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 
 export type NotesOptions = {
   readonly describer: Describer;
@@ -57,9 +62,22 @@ export type Notes = {
   ): ReadonlyMap<PartKey, Json | null>;
 };
 
-const authoredKey = (tendy: TendyId): PartKey => partKey(["note-facts", tendy]);
+const NOTE_FACTS_PREFIX = "note-facts/";
+const authoredKeys = new Map<TendyId, PartKey>();
+
+const authoredKey = (tendy: TendyId): PartKey => {
+  let key = authoredKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["note-facts", tendy]);
+    if (authoredKeys.size > 4096) authoredKeys.clear();
+    authoredKeys.set(tendy, key);
+  }
+  return key;
+};
 
 const authoredIn = (doc: Doc, tendy: TendyId): AuthoredWords => {
+  const existing = directKeysUnderIfIndexed(doc, NOTE_FACTS_PREFIX);
+  if (existing !== null && existing.length === 0) return {};
   const part = doc.part(authoredKey(tendy));
   if (part === null) return {};
   const read = decodeWith(authoredWords, part);
@@ -119,6 +137,8 @@ export const notes = ({
 
   const facts = (tendy: TendyId): NoteFacts => {
     const declared = declaredIn(keptText(described(tendy)));
+    if (declared.facts.length === 0 && declared.cited.length === 0)
+      return NO_NOTE_FACTS;
     return resolvedNoteFacts(
       declared.facts,
       declared.cited,

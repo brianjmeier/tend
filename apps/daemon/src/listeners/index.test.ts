@@ -2035,6 +2035,31 @@ describe("what a listener last did, kept beside its last look", () => {
   const ranAt = (minutes: number): string =>
     stampOf(FAKE_START + minutes * MINUTE);
 
+  test("a listener says its new interval as soon as its toolkit is loaded again", async () => {
+    const t = tallied();
+    const d = await daemonOf(tallyCode(t));
+    const before = d.schedule.ran(STOCKER).map((one) => one.every);
+    const toolkit = tally("v2", t, "look");
+    d.use(
+      registryOf(
+        [
+          {
+            ...toolkit,
+            listens: toolkit.listens.map((one) => ({
+              ...one,
+              every: 10 * MINUTE,
+            })),
+          },
+        ],
+        [picking(GARDENER, []), picking("stocker", ["tally.count"])],
+      ),
+    );
+    await settle();
+    const after = d.schedule.ran(STOCKER).map((one) => one.every);
+    await d.stop();
+    expect([before, after]).toEqual([[MINUTE], [10 * MINUTE]]);
+  });
+
   test("a listener says how often it looks, and when it last looked, last acted and last failed with the failure's words", async () => {
     const t = tallied();
     t.read = async () => ({ n: 0 });
@@ -4119,5 +4144,268 @@ describe("a listener a Tendy writes for itself", () => {
       },
     ]);
     await d.stop();
+  });
+});
+
+describe("follow skipping and remote settings version invalidation", () => {
+  test("live-only roster changes skip re-evaluating holding, while a bumped farVersion starts a newly carried toolkit's listener and refreshes shows", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const opened = await openWriter(fake.world, DIR, "the follow bench");
+    if (opened.kind !== "opened")
+      throw new Error(`the bench state did not open: ${opened.kind}`);
+    const looks: TendyId[] = [];
+    const chime = defineToolkit({
+      id: "chime",
+      name: "Chime",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        look: {
+          says: "Looks.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async () => done("ok", true),
+        },
+      },
+      listens: [
+        {
+          id: "ring",
+          every: MINUTE,
+          when: async (tend) => {
+            looks.push(
+              tend.caller.who.kind === "tendy"
+                ? tend.caller.who.tendy
+                : tend.caller.garden,
+            );
+            return true;
+          },
+          then: async () => ({ kind: "settled" }),
+        },
+      ],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+    const code = registryOf(
+      [chime],
+      [picking(GARDENER, []), picking(WATCHER, [])],
+    );
+    const homeEntry = named(HOME, "Home", GARDENER, null, localMachine());
+    const roster = fakeRoster([homeEntry, fern]);
+    let carried: readonly KeptCarry[] = [];
+    let holdsCalls = 0;
+    let showsCalls = 0;
+    let farVer = 0;
+    const baseHolding = holding(
+      () => code,
+      () => carried,
+    );
+    const countedHolding = {
+      ...baseHolding,
+      holds: (one: RosterEntry) => {
+        holdsCalls += 1;
+        return baseHolding.holds(one);
+      },
+    };
+    const lookup = fakeLookup(roster);
+    const calls = runtime({
+      world: fake.world,
+      folders: "/under/toolkits",
+      machine: localMachine(),
+      build: BuildId.spelled("test.1"),
+      builtFrom: FROM_UNKNOWN,
+      registry: () => code,
+      lookup,
+      admit: admission(roster.roster, () => countedHolding),
+      turns: fakeTurnEvents(),
+      programAdmission: () => () => true,
+      safety: () => "yolo",
+      refusing: () => "unasked",
+      heard: () => {},
+      writer: opened.writer,
+      worktree: worktreeActs(lookup, fakeRepo()),
+      fetched: async () => ({ kind: "refused", why: "no repo" }),
+      folderOf: async (one) => one.worktree ?? `/under/work/${one.id}`,
+      report: () => {},
+      holding: countedHolding,
+      start: async () => done("started", "t-none"),
+      homeUnheard: () => null,
+      startIn: async () => done("started", "t-none"),
+      fork: async () => done("started", "t-none"),
+      draft: async () => done("started", "t-none"),
+      sendCards: async () => done("mailed", "t-none"),
+      begin: async () => done("begun", "t-none"),
+      draftCard: async () => done("described", "t-none"),
+      moveReading: async () => refused("invalid", "no checkout"),
+      readingOf: () => ({ kind: "tip" }),
+      end: async (_by, tendy) => done("ended", tendy),
+      takeRole: async () => refused("unreachable", "no role"),
+      startable: () => [],
+      opensRole: () => false,
+      leaveResult: async () => refused("unreachable", "no result"),
+      proposeName: async () => refused("unreachable", "no name"),
+      stand: async () => refused("unreachable", "no standing"),
+      compactItself: async () => refused("unreachable", "no compact"),
+      rename: async () => refused("unreachable", "no rename"),
+      repositories: async () => refused("unreachable", "no repo"),
+      chooseRepository: async () => refused("unreachable", "no repo"),
+      archived: () => [],
+      above: async () => ({ kind: "none" }),
+      endedBy: () => null,
+      fate: () => "live",
+      resultOf: async () => refused("unreachable", "no result"),
+      setting: () => null,
+      chosen: () => null,
+      items: () => [],
+      mail: async (_from, to) => done("mailed", to),
+      assign: async (_from, to) => done("mailed", to),
+      settled: async (_from, to) => done("settled", to),
+      promised: (to) => done("promised", to),
+      unpromised: () => undefined,
+      fyi: async (_from, to) => done("fyi", to),
+      unfyi: async (_by, _to, id) => done("unfyied", id),
+      told: async () => ({
+        kind: "told",
+        told: { brief: null, said: [], pressed: [] },
+      }),
+      ask: async () => done("asked", null),
+      revise: async () => done("revised", null),
+      show: async () => done("shown", null),
+      withdraw: async () => done("withdrawn", null),
+      askedBy: () => null,
+      close: async () => done("closed", null),
+      draw: async () => refused("unreachable", "no board"),
+      pressHeld: () => ({
+        kind: "refused",
+        answer: refused("unreachable", "no press"),
+      }),
+      pageTell: async () => refused("unreachable", "no page"),
+      keepPressed: async () => undefined,
+      say: async () => refused("unreachable", "no say"),
+      page: async () => refused("unreachable", "no page"),
+      propose: async () => refused("unreachable", "no propose"),
+      describe: async () => refused("unreachable", "no describe"),
+      erase: async () => refused("unreachable", "no erase"),
+      place: async () => refused("unreachable", "no place"),
+      exportBoard: async () => refused("unreachable", "no export"),
+      described: () => NOT_DESCRIBED,
+      noteFacts: () => NO_NOTE_FACTS,
+      board: () => ({ kind: "refused", why: "no board" }),
+      sources: () => [],
+      code: async () => ({
+        sdk: "/code",
+        yours: { kind: "unnamed", from: "here" },
+      }),
+      comments: {
+        deliver: async () => refused("unreachable", "no comments"),
+        reply: async () => refused("unreachable", "no comments"),
+        resolve: async () => refused("unreachable", "no comments"),
+        threads: () => [],
+      },
+      held: (_name, work) => work(),
+      listened: () => schedule.changed(),
+      stored: (toolkit, change) => schedule.stored(toolkit, change),
+      farVersion: () => farVer,
+      listening: (tendy) => schedule.written(tendy),
+      automations: () => "on",
+      root: () => HOME,
+      onMachine: async () => refused("unreachable", "no far"),
+      proxied: async () => refused("unreachable", "no mcp"),
+      give: async () => refused("unreachable", "no give"),
+      raiseOn: async () => refused("unreachable", "no trouble"),
+      lastWrote: () => "",
+      computer: {
+        allowApp: async () => {
+          throw new Error("no app");
+        },
+        freeKeyboard: async () => "elsewhere",
+        overlayTendy: async () => null,
+      },
+      troubles: () => [],
+      openAsks: () => [],
+      linked: () => [],
+      troubleOpen: () => [],
+    });
+    const schedule = listeners({
+      world: fake.world,
+      root: () => HOME,
+      registry: () => code,
+      holding: countedHolding,
+      lookup,
+      hosts: () => true,
+      moving: () => false,
+      hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },
+      writer: opened.writer,
+      report: () => {},
+      tell: async () => done("mailed", FERN),
+      touched: () => {},
+      held: (_name, work) => work(),
+      isolate: fakeIsolate(),
+      automations: () => "on",
+      farVersion: () => farVer,
+      shows: () => {
+        showsCalls += 1;
+        return [];
+      },
+    });
+    await settle();
+    const initialHolds = holdsCalls;
+    const initialShows = showsCalls;
+
+    // A live-only roster update (turns / name) skips re-evaluating holding and shows.
+    roster.put({ ...fern, turns: 1, name: "Fern renamed" });
+    await settle();
+    expect([holdsCalls, showsCalls, looks.length]).toEqual([
+      initialHolds,
+      initialShows,
+      0,
+    ]);
+
+    // The layout of a board decides which sources it reads.
+    await opened.writer.commit(
+      () => new Map([[partKey(["board-layout", FERN]), { of: "a test" }]]),
+    );
+    roster.put({ ...fern, turns: 2, name: "Fern renamed" });
+    await settle();
+    const withLayout = showsCalls;
+    expect(withLayout).toBeGreaterThan(initialShows);
+
+    // So does the machine its garden stands on.
+    const there = { ...fern, turns: 2, name: "Fern renamed" };
+    roster.put({ ...there, machine: "devbox" as MachineId });
+    await settle();
+    expect(showsCalls).toBeGreaterThan(withLayout);
+    roster.put(there);
+    await settle();
+    const withMachine = showsCalls;
+
+    // A remote settings update bumps farVersion without touching local settings/.
+    carried = [
+      {
+        role: RoleId.spelled(WATCHER),
+        toolkit: ToolkitId.spelled("chime"),
+        at: HOME,
+      },
+    ];
+    farVer += 1;
+    roster.put({ ...fern, turns: 2 });
+    await settle();
+    expect(holdsCalls).toBeGreaterThan(initialHolds);
+    expect(showsCalls).toBeGreaterThan(withMachine);
+
+    fake.clock.advance(MINUTE);
+    await settle();
+    expect(looks).toEqual([FERN]);
+
+    schedule.stop();
+    await opened.writer.close();
   });
 });

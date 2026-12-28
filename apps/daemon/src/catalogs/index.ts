@@ -19,7 +19,7 @@ import {
 } from "../../../../packages/world/src/index";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
-import type { PartKey, Writer } from "../state/index";
+import { directKeysUnder, type PartKey, type Writer } from "../state/index";
 import { singleFlight } from "../scope/serial";
 
 export const ANSWERED_AGAIN_MS = 60 * 60_000;
@@ -199,13 +199,9 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
 
   const removed = async (): Promise<void> => {
     const prefix = `${SCOPE}/`;
-    const gone = writer
-      .doc()
-      .keys()
-      .filter(
-        (part) =>
-          part.startsWith(prefix) && !listed.has(part.slice(prefix.length)),
-      );
+    const gone = directKeysUnder(writer.doc(), prefix).filter(
+      (part) => !listed.has(part.slice(prefix.length)),
+    );
     if (gone.length === 0) return;
     await writer.commit(() => new Map(gone.map((part) => [part, null])));
   };

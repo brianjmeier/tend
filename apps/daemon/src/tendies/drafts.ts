@@ -4,12 +4,30 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { partKey } from "../runtime/stores";
-import type { Doc, PartKey } from "../state/index";
+import {
+  directKeysUnderIfIndexed,
+  type Doc,
+  type PartKey,
+} from "../state/index";
 
-export const draftKey = (tendy: TendyId): PartKey => partKey(["draft", tendy]);
+const DRAFT_PREFIX = "draft/";
+const draftKeys = new Map<TendyId, PartKey>();
 
-export const draftIn = (doc: Doc, tendy: TendyId): boolean =>
-  doc.part(draftKey(tendy)) !== null;
+export const draftKey = (tendy: TendyId): PartKey => {
+  let key = draftKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["draft", tendy]);
+    if (draftKeys.size > 4096) draftKeys.clear();
+    draftKeys.set(tendy, key);
+  }
+  return key;
+};
+
+export const draftIn = (doc: Doc, tendy: TendyId): boolean => {
+  const existing = directKeysUnderIfIndexed(doc, DRAFT_PREFIX);
+  if (existing !== null && existing.length === 0) return false;
+  return doc.part(draftKey(tendy)) !== null;
+};
 
 export const draftPart = (tendy: TendyId): readonly [PartKey, Json] => [
   draftKey(tendy),

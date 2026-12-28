@@ -6,16 +6,32 @@ import type {
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index";
 import { repositoryName } from "../../../../packages/view/src/repository";
 import { partKey } from "../runtime/stores";
-import type { Doc, PartKey } from "../state/index";
+import {
+  directKeysUnderIfIndexed,
+  type Doc,
+  type PartKey,
+} from "../state/index";
 
 export const PREPARING_AFTER_MS = 10_000;
 
 export const PREPARED_AGAIN_MS = 60_000;
 
-export const preparingKey = (tendy: TendyId): PartKey =>
-  partKey(["preparing", tendy]);
+const PREPARING_PREFIX = "preparing/";
+const preparingKeys = new Map<TendyId, PartKey>();
+
+export const preparingKey = (tendy: TendyId): PartKey => {
+  let key = preparingKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["preparing", tendy]);
+    if (preparingKeys.size > 4096) preparingKeys.clear();
+    preparingKeys.set(tendy, key);
+  }
+  return key;
+};
 
 export const preparingIn = (doc: Doc, tendy: TendyId): Remote | null => {
+  const existing = directKeysUnderIfIndexed(doc, PREPARING_PREFIX);
+  if (existing !== null && existing.length === 0) return null;
   const part = doc.part(preparingKey(tendy));
   const remote = typeof part === "string" ? parseRemote(part) : null;
   return typeof remote === "string" ? remote : null;

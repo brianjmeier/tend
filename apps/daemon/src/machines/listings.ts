@@ -182,6 +182,7 @@ export type Listed = {
 export type StartOn = "unsaid" | "starting" | "started";
 
 export type Listings = Listed & {
+  version(): number;
   root(): FarTendy | null;
   startOn(machine: MachineId): StartOn;
   follow(machine: MachineId, link: Link, signal: AbortSignal): void;
@@ -769,6 +770,7 @@ export const listings = (options: ListingsOptions): Listings => {
     )
       saved.set(machine, read.value);
   }
+  let listingsVersion = 0;
   const savedHome: Listings["savedHome"] = (machine, home, receipt) =>
     landing.on(machine, async () => {
       const result = decodeWith(savedSettings, receipt);
@@ -785,6 +787,7 @@ export const listings = (options: ListingsOptions): Listings => {
           return false;
         }
         saved.set(machine, result.value);
+        listingsVersion += 1;
         touched();
       }
       return true;
@@ -851,7 +854,10 @@ export const listings = (options: ListingsOptions): Listings => {
       if (!pending) saved.delete(machine);
       held.set(machine, listing);
       const shown = written === "changed" || firstRead;
-      if (shown) touched();
+      if (shown) {
+        listingsVersion += 1;
+        touched();
+      }
       heardUpTo();
       return { at: clock.monotonic(), shown };
     });
@@ -1175,6 +1181,7 @@ export const listings = (options: ListingsOptions): Listings => {
         saved.delete(machine);
         said.delete(machine);
       });
+      listingsVersion += 1;
       touched();
     });
 
@@ -1192,6 +1199,7 @@ export const listings = (options: ListingsOptions): Listings => {
       : listing.threads.some((one) => one.id === id);
 
   return {
+    version: () => listingsVersion,
     tendies: () => live().tendies,
     root: () => live().root,
     asks: () => all().flatMap((listing) => listing.asks),

@@ -9,7 +9,13 @@ import type {
   Written,
 } from "../../../../packages/tend/src/tend";
 import { hexOf } from "../../../../packages/world/src/index";
-import { isSegment, type Doc, type PartKey, type Writer } from "../state/index";
+import {
+  directKeysUnderIfIndexed,
+  isSegment,
+  type Doc,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 
 const ENCODED = "x.0";
 const UNITS = "x.1";
@@ -38,28 +44,50 @@ const encoded = (text: string): string =>
     : `${ENCODED}${hexOf(encoder.encode(text))}`;
 
 const segment = (text: string): string =>
-  isSegment(text) && !text.startsWith("x.") ? text : encoded(text);
+  isSegment(text) && !(text.charCodeAt(0) === 120 && text.charCodeAt(1) === 46)
+    ? text
+    : encoded(text);
 
 export const unsegment = (text: string): string => {
   if (text.startsWith(UNITS)) return unitsOf(text.slice(UNITS.length));
   return text.startsWith(ENCODED) ? unhex(text.slice(ENCODED.length)) : text;
 };
 
-export const partKey = (path: readonly string[]): PartKey =>
-  path.map(segment).join("/") as PartKey;
+export const partKey = (path: readonly string[]): PartKey => {
+  const len = path.length;
+  if (len === 2) return `${segment(path[0]!)}/${segment(path[1]!)}` as PartKey;
+  if (len === 3)
+    return `${segment(path[0]!)}/${segment(path[1]!)}/${segment(path[2]!)}` as PartKey;
+  if (len === 1) return segment(path[0]!) as PartKey;
+  let out = "";
+  for (let i = 0; i < len; i += 1) {
+    if (i > 0) out += "/";
+    out += segment(path[i]!);
+  }
+  return out as PartKey;
+};
 
 const WRITTEN: Written = { kind: "written" };
 
-// Documents share a key list until a part is added or removed, so what each scope finds in it lives and dies with that list.
+// Direct keys under a prefix share the exact cached array from the state engine until that prefix changes.
+const decodedUnder = new WeakMap<readonly PartKey[], readonly string[]>();
+// Wrapped or mock documents without a prefix index still share per-scope lists per key listing.
 const scopesOf = new WeakMap<
   readonly PartKey[],
   Map<string, readonly string[]>
 >();
 
-const keysUnder = (
-  listing: readonly PartKey[],
-  prefix: string,
-): readonly string[] => {
+const keysUnder = (doc: Doc, prefix: string): readonly string[] => {
+  const raw = directKeysUnderIfIndexed(doc, prefix);
+  if (raw !== null) {
+    const known = decodedUnder.get(raw);
+    if (known !== undefined) return known;
+    if (raw.length === 0) return [];
+    const keys = raw.map((part) => unsegment(part.slice(prefix.length))).sort();
+    decodedUnder.set(raw, keys);
+    return keys;
+  }
+  const listing = doc.keys();
   const scopes = scopesOf.get(listing) ?? new Map<string, readonly string[]>();
   scopesOf.set(listing, scopes);
   const known = scopes.get(prefix);
@@ -83,10 +111,10 @@ export const toldStoreOver = (
   told: (change: StoreChange) => void,
 ): Store => {
   const prefix = `${partKey(scope)}/`;
-  const keyOf = (key: string): PartKey => partKey([...scope, key]);
+  const keyOf = (key: string): PartKey => `${prefix}${segment(key)}` as PartKey;
   const storedIn = (doc: Doc): Stored => ({
     get: (key) => doc.part(keyOf(key)),
-    keys: () => [...keysUnder(doc.keys(), prefix)],
+    keys: () => [...keysUnder(doc, prefix)],
   });
   const land = async (
     change: (now: Stored) => ReadonlyMap<string, Json | null>,

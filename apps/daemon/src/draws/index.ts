@@ -58,7 +58,13 @@ import { nowAt, type Clock } from "../../../../packages/world/src/index";
 import { shownBoard, type Place } from "../boards/index";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
-import type { Doc, PartKey, Writer } from "../state/index";
+import {
+  directKeysUnder,
+  directKeysUnderIfIndexed,
+  type Doc,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 
 export const VIEW_CHARS = 131_072;
 
@@ -411,12 +417,18 @@ export const draws = ({
       : null;
   };
 
+  const EMPTY_DRAWN: readonly Drawn[] = [];
+  const EMPTY_PAGES: readonly DrawnPage[] = [];
+
   const sent = (): readonly {
     readonly tendy: TendyId;
     readonly part: Part;
   }[] => {
     const doc = writer.doc();
+    const existing = directKeysUnderIfIndexed(doc, DRAWS_PREFIX);
+    if (existing !== null && existing.length === 0) return [];
     return live().flatMap((tendy) => {
+      if (doc.part(drawsKey(tendy)) === null) return [];
       const shown = boardOf(doc, tendy);
       if (shown === null) return [];
       const held = heldAt(doc, tendy);
@@ -553,8 +565,10 @@ export const draws = ({
         pagedAnswer(page, region),
       );
     },
-    drawn: () =>
-      sent().flatMap(({ tendy, part }) =>
+    drawn: () => {
+      const existing = directKeysUnderIfIndexed(writer.doc(), DRAWS_PREFIX);
+      if (existing !== null && existing.length === 0) return EMPTY_DRAWN;
+      return sent().flatMap(({ tendy, part }) =>
         part.draws.map((one) => ({
           by: tendy,
           region: one.region,
@@ -562,32 +576,33 @@ export const draws = ({
           made: one.made,
           at: one.at,
         })),
-      ),
+      );
+    },
     files: () => {
       const doc = writer.doc();
       return new Set(
-        doc
-          .keys()
-          .filter((key) => key.startsWith(DRAWS_PREFIX))
-          .flatMap((key) => {
-            const read = decodeWith(partCodec, doc.part(key));
-            return read.kind === "decoded"
-              ? read.value.pages.flatMap((one) =>
-                  one.body.kind === "file" ? [one.body.hash] : [],
-                )
-              : [];
-          }),
+        directKeysUnder(doc, DRAWS_PREFIX).flatMap((key) => {
+          const read = decodeWith(partCodec, doc.part(key));
+          return read.kind === "decoded"
+            ? read.value.pages.flatMap((one) =>
+                one.body.kind === "file" ? [one.body.hash] : [],
+              )
+            : [];
+        }),
       );
     },
-    pages: () =>
-      sent().flatMap(({ tendy, part }) =>
+    pages: () => {
+      const existing = directKeysUnderIfIndexed(writer.doc(), DRAWS_PREFIX);
+      if (existing !== null && existing.length === 0) return EMPTY_PAGES;
+      return sent().flatMap(({ tendy, part }) =>
         part.pages.map((one) => ({
           tendy,
           page: one.page,
           format: formatOf(one.body),
           revision: one.revision,
         })),
-      ),
+      );
+    },
     press: (tendy, given, inputOf) => {
       const placed = place(tendy);
       if (placed.kind === "unknown")

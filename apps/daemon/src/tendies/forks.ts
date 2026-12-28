@@ -9,15 +9,32 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { partKey } from "../runtime/stores";
-import type { Doc, PartKey } from "../state/index";
+import {
+  directKeysUnderIfIndexed,
+  type Doc,
+  type PartKey,
+} from "../state/index";
 
 type Fork = { readonly of: TendyId };
 
 const forkCodec = struct<Fork>({ of: TendyIdCodec });
 
-export const forkKey = (tendy: TendyId): PartKey => partKey(["forked", tendy]);
+const FORKED_PREFIX = "forked/";
+const forkKeys = new Map<TendyId, PartKey>();
+
+export const forkKey = (tendy: TendyId): PartKey => {
+  let key = forkKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["forked", tendy]);
+    if (forkKeys.size > 4096) forkKeys.clear();
+    forkKeys.set(tendy, key);
+  }
+  return key;
+};
 
 export const forkIn = (doc: Doc, tendy: TendyId): TendyId | null => {
+  const existing = directKeysUnderIfIndexed(doc, FORKED_PREFIX);
+  if (existing !== null && existing.length === 0) return null;
   const part = doc.part(forkKey(tendy));
   if (part === null) return null;
   const fork = decodedOr(forkCodec, part, null);

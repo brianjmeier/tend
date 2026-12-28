@@ -1,7 +1,18 @@
-import { mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 
 import { isRecord } from "../../../../packages/protocol/src/index";
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { thrownWords } from "../../../../packages/world/src/index";
 import { entryName } from "../registry/index";
 import { oldNameNotes } from "../settings/old-calls";
@@ -11,6 +22,7 @@ import type { Point } from "./sdk";
 export type Sdk = {
   readonly modules: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly point: Point;
+  readonly runtime?: string;
 };
 
 const HELD = "tend.sdk";
@@ -89,6 +101,7 @@ const pruned = async (
       if (root !== undefined && (await there(root))) return;
       roots.delete(name);
       await rm(join(outdir, name), { recursive: true, force: true });
+      await rm(join(`${outdir}-cache`, `${name}.json`), { force: true });
     }),
   );
 };
@@ -275,14 +288,255 @@ type Bundled = {
   readonly built: Bun.BuildOutput;
 };
 
+const CACHE_VERSION = 2;
+
+const CANDIDATE_SUFFIXES = [
+  ".tsx",
+  ".ts",
+  ".jsx",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".mts",
+  ".cts",
+  ".json",
+];
+
+const CANDIDATE_REPLACEMENTS: Readonly<Record<string, readonly string[]>> = {
+  ".js": [".ts", ".tsx"],
+  ".jsx": [".tsx"],
+  ".mjs": [".mts"],
+  ".cjs": [".cts"],
+};
+
+const candidatePathsFor = (path: string): readonly string[] => {
+  const dot = path.lastIndexOf(".");
+  const extension = dot >= 0 ? path.slice(dot) : "";
+  return [
+    path,
+    ...(CANDIDATE_REPLACEMENTS[extension] ?? []).map(
+      (ext) => path.slice(0, -extension.length) + ext,
+    ),
+    ...CANDIDATE_SUFFIXES.map((ext) => path + ext),
+    ...CANDIDATE_SUFFIXES.map((ext) => `${path}/index${ext}`),
+  ];
+};
+
+type CachedOutput = {
+  readonly entry: string;
+  readonly output: string;
+  readonly needs: readonly string[];
+};
+
+type BuildCache = {
+  readonly version: number;
+  readonly bunVersion: string;
+  readonly bunRevision: string;
+  readonly sdkInterface: number;
+  readonly runtime: string;
+  readonly sdkHash: string;
+  readonly root: string;
+  readonly realRoot: string;
+  readonly entries: readonly string[];
+  readonly inputs: readonly (readonly [string, string, string])[];
+  readonly missing: readonly string[];
+  readonly files: readonly (readonly [string, string])[];
+  readonly outputs: readonly CachedOutput[];
+  readonly duplicates: readonly (readonly [string, string])[];
+  readonly gone: readonly string[];
+  readonly reads: readonly string[];
+  readonly dependencies: readonly string[];
+};
+
+const hashBytes = async (path: string): Promise<string | null> => {
+  try {
+    const info = await stat(path);
+    if (!info.isFile()) return null;
+    const bytes = await readFile(path);
+    return Bun.hash(bytes).toString(36);
+  } catch {
+    return null;
+  }
+};
+
+const writeJsonAtomic = async (path: string, value: unknown): Promise<void> => {
+  const tmp = `${path}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(value));
+    await rename(tmp, path);
+  } catch {
+    await rm(tmp, { force: true }).catch(() => {});
+  }
+};
+
+const hashFile = async (
+  path: string,
+): Promise<readonly [string, string] | null> => {
+  try {
+    const info = await stat(path);
+    if (!info.isFile()) return null;
+    const [real, bytes] = await Promise.all([physicalOf(path), readFile(path)]);
+    return [real, Bun.hash(bytes).toString(36)];
+  } catch {
+    return null;
+  }
+};
+
+/** When the build starts, by the clock that stamps files, or null when that cannot be read. */
+const stampIn = async (folder: string): Promise<number | null> => {
+  const stamp = join(folder, ".started");
+  try {
+    await writeFile(stamp, "");
+    return (await stat(stamp)).ctimeMs;
+  } catch {
+    return null;
+  } finally {
+    await rm(stamp, { force: true }).catch(() => {});
+  }
+};
+
+// A file system stamps a file up to one step of the system's clock too early.
+const CLOCK_STEP_MS = 10;
+
+const SECOND_MS = 1_000;
+
+// Some file systems stamp whole seconds, so what was saved within the second of the start may look older than it.
+const isBefore = (stamped: number, at: number): boolean =>
+  stamped <
+  (stamped % SECOND_MS === 0
+    ? Math.floor(at / SECOND_MS) * SECOND_MS
+    : at - CLOCK_STEP_MS);
+
+/** Whether nothing was written or put there since: the file, the link to it, and each folder from it up to this root. */
+const untouchedSince = async (
+  path: string,
+  root: string,
+  at: number,
+): Promise<boolean> => {
+  const folders: string[] = [];
+  for (
+    let folder = dirname(path);
+    folder === root || folder.startsWith(`${root}/`);
+    folder = dirname(folder)
+  )
+    folders.push(folder);
+  try {
+    const found = await Promise.all([
+      stat(path),
+      ...[path, ...folders].map((one) => lstat(one)),
+    ]);
+    return found.every((one) => isBefore(one.ctimeMs, at));
+  } catch {
+    return false;
+  }
+};
+
+const sameStrings = (
+  one: readonly string[],
+  other: readonly string[],
+): boolean =>
+  one.length === other.length && one.every((item, at) => other[at] === item);
+
+const readCache = async (
+  cachePath: string,
+  runtime: string,
+  sdkHash: string,
+  root: string,
+  realRoot: string,
+  entries: readonly string[],
+): Promise<BuildCache | null> => {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(cachePath, "utf8"));
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || raw.version !== CACHE_VERSION) return null;
+  if (
+    raw.bunVersion !== Bun.version ||
+    raw.bunRevision !== Bun.revision ||
+    raw.sdkInterface !== SDK_INTERFACE ||
+    raw.runtime !== runtime ||
+    raw.sdkHash !== sdkHash ||
+    raw.root !== root ||
+    raw.realRoot !== realRoot ||
+    !Array.isArray(raw.entries) ||
+    !sameStrings(raw.entries as string[], entries)
+  )
+    return null;
+  if (
+    !Array.isArray(raw.inputs) ||
+    !Array.isArray(raw.missing) ||
+    !Array.isArray(raw.files) ||
+    !Array.isArray(raw.outputs) ||
+    !Array.isArray(raw.duplicates) ||
+    !Array.isArray(raw.gone) ||
+    !Array.isArray(raw.reads) ||
+    !Array.isArray(raw.dependencies)
+  )
+    return null;
+  const cache = raw as unknown as BuildCache;
+  const hashedOutputs = new Set<string>();
+  for (const item of cache.files) {
+    if (
+      !Array.isArray(item) ||
+      item.length !== 2 ||
+      typeof item[0] !== "string" ||
+      typeof item[1] !== "string"
+    )
+      return null;
+    hashedOutputs.add(item[0]);
+  }
+  if (cache.outputs.some((one) => !hashedOutputs.has(one.output))) return null;
+  const outputChecks = await Promise.all(
+    cache.files.map(
+      async ([file, expectedHash]) => (await hashBytes(file)) === expectedHash,
+    ),
+  );
+  if (outputChecks.some((ok) => !ok)) return null;
+  const missingChecks = await Promise.all(
+    cache.missing.map((file) =>
+      stat(file).then(
+        (info) => info.isFile(),
+        () => false,
+      ),
+    ),
+  );
+  if (missingChecks.some((appeared) => appeared)) return null;
+  const inputChecks = await Promise.all(
+    cache.inputs.map(async ([file, expectedReal, expectedHash]) => {
+      const actual = await hashFile(file);
+      return (
+        actual !== null &&
+        actual[0] === expectedReal &&
+        actual[1] === expectedHash
+      );
+    }),
+  );
+  if (inputChecks.some((ok) => !ok)) return null;
+  return cache;
+};
+
 export const realBuild = (outdir: string, sdk: Sdk): Build => {
   const roots = new Map<string, string>();
+  const runtime = sdk.runtime ?? "";
   const sources = new Map(
     Object.entries(sdk.modules).map(([specifier, module]) => [
       specifier,
       sourceOf(specifier, module),
     ]),
   );
+  const sdkHash = Bun.hash(
+    [
+      Bun.version,
+      Bun.revision,
+      String(SDK_INTERFACE),
+      runtime,
+      ...[...sources]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([specifier, text]) => `${specifier}\0${text}`),
+    ].join("\0"),
+  ).toString(36);
   return async (folder, entries, signal) => {
     const notes = folder.kind === "yours" ? await sdk.point(folder.path) : [];
     if (entries.length === 0)
@@ -296,11 +550,50 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     Reflect.set(globalThis, Symbol.for(HELD), sdk.modules);
     const name = Bun.hash(root).toString(36);
     const placed = join(outdir, name);
+    const cacheDir = `${outdir}-cache`;
     roots.set(name, root);
     await pruned(outdir, roots);
     await mkdir(placed, { recursive: true, mode: 0o700 });
     const into = await realpath(placed);
-    const within = [root, await realpath(root)];
+    const realRoot = await realpath(root);
+    const within = [root, realRoot];
+    const cachePath = join(cacheDir, `${name}.json`);
+
+    // Only the shipped folder is kept: a start builds it before it knows of the person's own.
+    const keeps = folder.kind === "shipped";
+    const cached = keeps
+      ? await readCache(cachePath, runtime, sdkHash, root, realRoot, entries)
+      : null;
+    if (cached !== null) {
+      if (signal.aborted)
+        return { kind: "refused", why: "the build was cancelled" };
+      const loaded = await Promise.all(
+        cached.outputs.map(
+          async (one) =>
+            [one.entry, await imported(one.output, one.needs)] as const,
+        ),
+      );
+      if (loaded.every(([, built]) => built.kind === "built")) {
+        const found = new Map<string, BuiltEntry>();
+        for (const [entry, same] of cached.duplicates) {
+          found.set(entry, {
+            kind: "refused",
+            why: `is a link to ${entryName(root, same)}, which Tend already reads: remove the link`,
+            needs: [],
+          });
+        }
+        for (const [entry, built] of loaded) found.set(entry, built);
+        return {
+          kind: "built",
+          entries: found,
+          notes: [...notes, ...cached.gone],
+          reads: cached.reads,
+          dependencies: cached.dependencies,
+        };
+      }
+      await rm(cachePath, { force: true }).catch(() => {});
+    }
+
     const imports: Imports = new Map();
     const external = folder.kind === "shipped" ? new Set<string>() : null;
     const asked = new Set<string>();
@@ -321,6 +614,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         plugins: [plugin],
         throw: false,
       });
+    const startedAt = keeps ? await stampIn(into) : null;
     const together = await bundled(entries);
     const dependencies = await importPaths(external, together, within[1]!);
     if (!together.success && folder.kind === "shipped")
@@ -354,6 +648,9 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     const needs = needsOf(imports, within, entries);
     const found = new Map<string, BuiltEntry>();
     const gone: string[] = [];
+    const cachedOutputs: CachedOutput[] = [];
+    const duplicates: (readonly [string, string])[] = [];
+    let allImported = true;
     for (const { entries: built, built: output } of builds) {
       if (!output.success)
         for (const entry of built)
@@ -364,23 +661,36 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
           });
       const origins = new Map<string, string>();
       if (output.metafile) {
-        for (const [file, info] of Object.entries(output.metafile.outputs)) {
-          if (info.entryPoint)
-            origins.set(
-              resolve(into, file),
-              await physicalOf(resolve(info.entryPoint)),
-            );
-        }
+        const entriesMeta = Object.entries(output.metafile.outputs).filter(
+          ([, info]) => Boolean(info.entryPoint),
+        );
+        const resolvedOrigins = await Promise.all(
+          entriesMeta.map(
+            async ([file, info]) =>
+              [
+                resolve(into, file),
+                await physicalOf(resolve(info.entryPoint!)),
+              ] as const,
+          ),
+        );
+        for (const [outFile, origin] of resolvedOrigins)
+          origins.set(outFile, origin);
       }
+      const work: {
+        readonly entry: string;
+        readonly artifact: Bun.BuildArtifact;
+        readonly entryNeeds: readonly string[];
+      }[] = [];
       for (const one of output.outputs.filter(
         (artifact) => artifact.kind === "entry-point",
       )) {
         const origin = origins.get(one.path);
         for (const entry of built.filter(
-          (asked) => physical.get(asked) === origin,
+          (askedEntry) => physical.get(askedEntry) === origin,
         )) {
           const same = plain.get(physical.get(entry)!);
           if (same !== undefined && same !== entry) {
+            duplicates.push([entry, same]);
             found.set(entry, {
               kind: "refused",
               why: `is a link to ${entryName(root, same)}, which Tend already reads: remove the link`,
@@ -388,16 +698,124 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
             });
             continue;
           }
-          const read = await imported(one.path, needs(entry));
-          found.set(entry, read);
-          if (folder.kind === "yours" && read.kind === "built")
-            gone.push(
-              ...oldNameNotes(
-                calledIn(read.module, relative(root, entry)),
-                await one.text(),
-              ),
-            );
+          work.push({ entry, artifact: one, entryNeeds: needs(entry) });
         }
+      }
+      const importedEntries = await Promise.all(
+        work.map(async ({ entry, artifact, entryNeeds }) => {
+          const read = await imported(artifact.path, entryNeeds);
+          const extra =
+            folder.kind === "yours" && read.kind === "built"
+              ? oldNameNotes(
+                  calledIn(read.module, relative(root, entry)),
+                  await artifact.text(),
+                )
+              : [];
+          return { entry, output: artifact.path, entryNeeds, read, extra };
+        }),
+      );
+      for (const item of importedEntries) {
+        found.set(item.entry, item.read);
+        if (item.read.kind !== "built") allImported = false;
+        gone.push(...item.extra);
+        cachedOutputs.push({
+          entry: item.entry,
+          output: item.output,
+          needs: item.entryNeeds,
+        });
+      }
+    }
+    const reads = together.success
+      ? readsOf(root, within, asked, together)
+      : undefined;
+    const deps = [...dependencies];
+    if (
+      startedAt !== null &&
+      together.success &&
+      reads !== undefined &&
+      allImported
+    ) {
+      const inputSet = new Set<string>([
+        ...entries,
+        ...deps,
+        ...Object.keys(together.metafile?.inputs ?? {})
+          .filter((file) => !file.startsWith(`${NAMESPACE}:`))
+          .map((file) => resolve(file)),
+      ]);
+      const probeSet = new Set<string>([join(root, "tsconfig.json")]);
+      for (const spec of asked) {
+        for (const candidate of candidatePathsFor(spec))
+          probeSet.add(candidate);
+      }
+      const missing: string[] = [];
+      const probed = await Promise.all(
+        [...probeSet].map(async (file) => {
+          if (inputSet.has(file)) return null;
+          const hashed = await hashFile(file);
+          return { file, hashed };
+        }),
+      );
+      const extraInputs: (readonly [string, string, string])[] = [];
+      for (const one of probed) {
+        if (one === null) continue;
+        if (one.hashed === null) missing.push(one.file);
+        else extraInputs.push([one.file, one.hashed[0], one.hashed[1]]);
+      }
+      const [hashed, hashedFiles] = await Promise.all([
+        Promise.all(
+          [...inputSet].map(async (file) => {
+            const result = await hashFile(file);
+            return result === null
+              ? null
+              : ([file, result[0], result[1]] as const);
+          }),
+        ),
+        Promise.all(
+          together.outputs.map(async (artifact) => {
+            const hash = await hashBytes(artifact.path);
+            return hash === null ? null : ([artifact.path, hash] as const);
+          }),
+        ),
+      ]);
+      // What was saved since the build started may not be what it read, so the next start builds again.
+      const untouched = await Promise.all(
+        [...inputSet, ...extraInputs.map(([file]) => file)].map((file) =>
+          untouchedSince(
+            file,
+            file.startsWith(`${root}/`) ? root : realRoot,
+            startedAt,
+          ),
+        ),
+      );
+      if (
+        untouched.every((one) => one) &&
+        hashed.every((one) => one !== null) &&
+        hashedFiles.every((one) => one !== null)
+      ) {
+        const cache: BuildCache = {
+          version: CACHE_VERSION,
+          bunVersion: Bun.version,
+          bunRevision: Bun.revision,
+          sdkInterface: SDK_INTERFACE,
+          runtime,
+          sdkHash,
+          root,
+          realRoot,
+          entries,
+          inputs: [
+            ...(hashed as (readonly [string, string, string])[]),
+            ...extraInputs,
+          ],
+          missing,
+          files: hashedFiles as (readonly [string, string])[],
+          outputs: cachedOutputs,
+          duplicates,
+          gone,
+          reads,
+          dependencies: deps,
+        };
+        await mkdir(cacheDir, { recursive: true, mode: 0o700 }).catch(() => {});
+        await writeJsonAtomic(cachePath, cache);
       }
     }
     await sweep(
@@ -412,11 +830,8 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       kind: "built",
       entries: found,
       notes: [...notes, ...gone],
-      reads:
-        folder.kind === "yours" && together.success
-          ? readsOf(root, within, asked, together)
-          : undefined,
-      dependencies: [...dependencies],
+      reads,
+      dependencies: deps,
     };
   };
 };

@@ -50,7 +50,13 @@ import {
 } from "../../../../packages/world/src/index";
 import { loadedCatalogue, type Registry } from "../registry/index";
 import { partKey } from "../runtime/stores";
-import type { Doc, PartKey, Writer } from "../state/index";
+import {
+  directKeysUnder,
+  keysWithPrefix,
+  type Doc,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 import type { BoardRead } from "../../../../packages/tend/src/tend";
 
 export type Place =
@@ -100,7 +106,17 @@ export const answerOf = (proposed: Proposed): Answer =>
     ? done("proposed", proposed.proposal)
     : refused("invalid", proposed.reasons.join(" "));
 
-export const boardKey = (tendy: TendyId): PartKey => partKey(["boards", tendy]);
+const boardKeys = new Map<TendyId, PartKey>();
+
+export const boardKey = (tendy: TendyId): PartKey => {
+  let key = boardKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["boards", tendy]);
+    if (boardKeys.size > 4096) boardKeys.clear();
+    boardKeys.set(tendy, key);
+  }
+  return key;
+};
 
 type Held =
   | { readonly kind: "none" }
@@ -134,8 +150,7 @@ const BOARDS = `${partKey(["boards"])}/`;
 export const keptBoards = (
   doc: Doc,
 ): readonly (readonly [PartKey, GardenBoard])[] =>
-  doc.keys().flatMap((key) => {
-    if (!key.startsWith(BOARDS)) return [];
+  directKeysUnder(doc, BOARDS).flatMap((key) => {
     const tendy = key.slice(BOARDS.length);
     const held = heldAt(doc, tendy as TendyId);
     return held.kind === "kept" ? [[key, held.board] as const] : [];
@@ -199,10 +214,7 @@ export const boardsShown = (
 const SAVED_TEMPLATES = "templates/";
 
 export const forgetSavedTemplates = async (writer: Writer): Promise<void> => {
-  const saved = writer
-    .doc()
-    .keys()
-    .filter((key) => key.startsWith(SAVED_TEMPLATES));
+  const saved = keysWithPrefix(writer.doc(), SAVED_TEMPLATES);
   if (saved.length === 0) return;
   await writer.commit(() => new Map(saved.map((key) => [key, null])));
 };
@@ -233,28 +245,47 @@ export const boardShownOn =
       readings(garden, sources),
     );
 
+const heldToolkitsCache = new WeakMap<
+  Holds["why"],
+  WeakMap<Pick<Code, "toolkit">, readonly HeldToolkit[]>
+>();
+
+const heldToolkitsOf = (
+  code: Pick<Code, "toolkit">,
+  why: Holds["why"],
+): readonly HeldToolkit[] => {
+  let byCode = heldToolkitsCache.get(why);
+  const cached = byCode?.get(code);
+  if (cached !== undefined) return cached;
+  const seen = new Set<ToolkitId>();
+  const toolkits: HeldToolkit[] = [];
+  for (let i = 0; i < why.length; i += 1) {
+    const id = why[i]!.toolkit;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const toolkit = code.toolkit(id);
+    if (toolkit === null) continue;
+    const from: Holds["why"][number]["from"][] = [];
+    for (let j = 0; j < why.length; j += 1) {
+      if (why[j]!.toolkit === id) from.push(why[j]!.from);
+    }
+    toolkits.push({ toolkit: id, name: toolkit.name, from });
+  }
+  if (byCode === undefined) {
+    byCode = new WeakMap();
+    heldToolkitsCache.set(why, byCode);
+  }
+  byCode.set(code, toolkits);
+  return toolkits;
+};
+
 export const heldShown = (
   code: Pick<Code, "toolkit">,
   held: Holds,
   ran: readonly ListenerRan[],
   looking: Looking,
 ): TendyHolds => ({
-  toolkits: [...new Set(held.why.map((one) => one.toolkit))].flatMap(
-    (id): readonly HeldToolkit[] => {
-      const toolkit = code.toolkit(id);
-      return toolkit === null
-        ? []
-        : [
-            {
-              toolkit: id,
-              name: toolkit.name,
-              from: held.why
-                .filter((one) => one.toolkit === id)
-                .map((one) => one.from),
-            },
-          ];
-    },
-  ),
+  toolkits: heldToolkitsOf(code, held.why),
   listeners: ran,
   looking,
 });

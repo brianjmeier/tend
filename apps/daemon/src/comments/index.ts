@@ -48,7 +48,13 @@ import {
 import type { Place } from "../boards/index";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
-import type { Doc, PartKey, Writer } from "../state/index";
+import {
+  directKeysUnder,
+  directKeysUnderIfIndexed,
+  type Doc,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 
 export const PART_BYTES = 256 * 1024;
 
@@ -174,11 +180,13 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
   return held;
 };
 
+const COMMENTS_PREFIX = `${PREFIX}/`;
+const EMPTY_THREADS: readonly Thread[] = [];
+
 const tendiesKept = (doc: Doc): readonly TendyId[] =>
-  doc
-    .keys()
-    .filter((key) => key.startsWith(`${PREFIX}/`))
-    .map((key) => key.slice(PREFIX.length + 1) as TendyId);
+  directKeysUnder(doc, COMMENTS_PREFIX).map(
+    (key) => key.slice(COMMENTS_PREFIX.length) as TendyId,
+  );
 
 const heldPages = (
   pages: readonly DrawnPage[],
@@ -572,6 +580,8 @@ export const comments = ({
       ),
     shown: () => {
       const doc = writer.doc();
+      const fast = directKeysUnderIfIndexed(doc, COMMENTS_PREFIX);
+      if (fast !== null && fast.length === 0) return EMPTY_THREADS;
       return tendiesKept(doc).flatMap((tendy) =>
         place(tendy).kind === "here" ? keptOf(doc, tendy) : [],
       );

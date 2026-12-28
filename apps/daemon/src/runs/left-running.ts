@@ -25,6 +25,7 @@ type Machine = Pick<World, "processes" | "env" | "clock">;
 
 const leaderStarts = async (
   { processes, env, clock }: Machine,
+  which: readonly string[],
   signal: AbortSignal | null,
 ): Promise<ReadonlyMap<number, number>> => {
   const over = new AbortController();
@@ -33,7 +34,7 @@ const leaderStarts = async (
     LISTED_WITHIN_MS,
     processes.run(
       {
-        ...command("ps", ["-A", "-o", "pid=,pgid=,lstart="], "/"),
+        ...command("ps", [...which, "-o", "pid=,pgid=,lstart="], "/"),
         env: Object.entries({ ...env.vars(), LC_ALL: "C", TZ: "UTC" }),
       },
       signal === null ? over.signal : AbortSignal.any([signal, over.signal]),
@@ -46,7 +47,20 @@ const leaderStarts = async (
       throw late;
     },
   );
-  if (!succeeded(listed)) throw new Error(outputWords(listed));
+  if (!succeeded(listed)) {
+    const out = new TextDecoder().decode(listed.stdout).trim();
+    const err = new TextDecoder().decode(listed.stderr).trim();
+    // `ps -p <pid>` exits 1 with no output when the process has already exited.
+    if (
+      which[0] === "-p" &&
+      listed.exit.kind === "code" &&
+      listed.exit.code === 1 &&
+      out === "" &&
+      err === ""
+    )
+      return new Map();
+    throw new Error(outputWords(listed));
+  }
   return new Map(
     new TextDecoder()
       .decode(listed.stdout)
@@ -90,7 +104,7 @@ export const endingLeftRunning = (
   const endLeft = async (signal: AbortSignal): Promise<void> => {
     const left = await kept();
     if (left.length === 0) return;
-    const starts = await leaderStarts(world, signal);
+    const starts = await leaderStarts(world, ["-A"], signal);
     await Promise.all(
       left.map((one) =>
         endOne(one, starts.get(one.id.pgid)).catch((error: unknown) =>
@@ -104,7 +118,9 @@ export const endingLeftRunning = (
   };
 
   const keep = async (id: GroupId): Promise<string | null> => {
-    const started = (await leaderStarts(world, null)).get(id.pgid);
+    const started = (
+      await leaderStarts(world, ["-p", String(id.pgid)], null)
+    ).get(id.pgid);
     if (started === undefined) return null;
     const path = `${folder}/${groupIdText(id)}`;
     await files.createDirAll(folder);
