@@ -42,6 +42,7 @@ import {
 } from "./bar";
 import { stopsIn, type Heard } from "./stops";
 import {
+  windowOver,
   windowsIn,
   type Looked,
   type Seen,
@@ -451,6 +452,8 @@ export type Mac = {
   isSlow(window: number): boolean;
   /** The windows the app of that one shows that no Tendy was shown before. */
   openedBy(doing: Doing, target: Window): Promise<readonly Window[]>;
+  /** The window its app has over that one at a place on the screen, such as a Find bar, or null. */
+  over(doing: Doing, target: Window, spot: Spot): Promise<Window | null>;
   /** Opens an app, and lists its windows, or null when they could not be listed after it was opened. */
   opens(
     doing: Doing,
@@ -1468,6 +1471,12 @@ const macOn = (tend: Tend): Mac => {
   ): Promise<Told> =>
     reads({ ...doing, mayRaise: false }, target, true, tool, input, begins);
 
+  /** The ordinary windows and dialogs that app shows now, as the driver lists them. */
+  const shownBy = async (doing: Doing, target: Window) => {
+    const told = await after(doing, target, "list_windows", {}, () => {});
+    return told.kind === "told" ? onScreenIn(told.facts, [0, 8]) : [];
+  };
+
   return {
     listed: (window) => listed.get(window) ?? null,
     enter,
@@ -1551,12 +1560,14 @@ const macOn = (tend: Tend): Mac => {
       ),
     isSlow: (window) => slow.has(window),
     openedBy: async (doing, target) => {
-      const opened = openedIn(
-        await after(doing, target, "list_windows", {}, () => {}),
-      ).filter((one) => one.pid === target.pid && !listed.has(one.window));
+      const opened = windowsIn({
+        windows: await shownBy(doing, target),
+      }).filter((one) => one.pid === target.pid && !listed.has(one.window));
       for (const one of opened) listed.set(one.window, one);
       return opened;
     },
+    over: async (doing, target, spot) =>
+      windowOver(await shownBy(doing, target), target, spot),
     opens: async (doing, wanted) => {
       const { tendy } = doing.who;
       const exclude = leftOutOn(doing.tend);
@@ -1614,7 +1625,7 @@ const macOn = (tend: Tend): Mac => {
         duringLaunch(doing.tend, launch),
       );
       // The list of all leaves out a window that floats over the others. The launch names that one, and hidden ones of the app's own that no tool can read.
-      const onScreen = onScreenIn(launched, "any");
+      const onScreen = windowsIn({ windows: onScreenIn(launched, "any") });
       const windows = await windowsNow(doing, (open) => {
         const its = open.filter((one) => one.pid === launched.pid);
         return [
@@ -1694,18 +1705,13 @@ export const macOf = (tend: Tend): Mac => {
 const onScreenIn = (
   { windows }: Told["facts"],
   layers: readonly number[] | "any",
-): readonly Window[] =>
+): readonly { readonly [key: string]: unknown }[] =>
   Array.isArray(windows)
-    ? windowsIn({
-        windows: windows.filter(
+    ? windows
+        .filter(isRecord)
+        .filter(
           (one) =>
-            isRecord(one) &&
             one.is_on_screen === true &&
             (layers === "any" || layers.includes(Number(one.layer))),
-        ),
-      })
+        )
     : [];
-
-/** The ordinary windows and dialogs an app shows now. */
-const openedIn = (all: Told): readonly Window[] =>
-  all.kind === "told" ? onScreenIn(all.facts, [0, 8]) : [];

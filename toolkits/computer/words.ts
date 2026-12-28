@@ -1,3 +1,5 @@
+import { isRecord } from "tend";
+
 /** An app's words on one line and no longer than this, so they cannot pose as a line of Tend's. */
 export const plain = (words: string, atMost: number): string => {
   const line = words
@@ -102,12 +104,25 @@ export const PART_MISSING =
 export const isPartTyped = (facts: {
   readonly [key: string]: unknown;
 }): boolean => facts.code === "type_text_incomplete";
+/** Whether the driver could not tell that a row is in the window it was given with. The row can be gone, or in a window of its own whose rows the app shows in this one too. */
+export const isElsewhere = (facts: {
+  readonly [key: string]: unknown;
+}): boolean =>
+  facts.code === "element_outside_target_window" &&
+  isRecord(facts.escalation) &&
+  // For a row of an open menu it advises something else.
+  facts.escalation.recommended === "get_window_state";
+const ELSEWHERE =
+  "That row changed since your look, or it is in another window of the app that shows in this one as well, as a Find bar does, so nothing was done. Look again once and use its new element. If that is refused too, a new look does not help: leave it to the person. To find words on a page, give them as find to computer.look.";
+export const elsewhereIn = (window: number): string =>
+  `Nothing was done. That row could not be told to be in this window, and window ${window} of the same app lies over it, as a Find bar or a bubble does. Look at window ${window} and use the row there: if it has it, a new look at this one does not help. If it does not, look at this one again. To find words on a page, give them as find to computer.look.`;
 /** Why the driver did not do it, or not all of it, in Tend's words, or null when its own say enough. */
 export const whyRefused = (facts: {
   readonly [key: string]: unknown;
 }): string | null => {
   if (facts.code === "select_menu_would_raise_window") return WEB_DROPDOWN;
   if (isPartTyped(facts)) return PART_MISSING;
+  if (isElsewhere(facts)) return ELSEWHERE;
   if (typeof facts.reason !== "string") return null;
   return (
     WHY_REFUSED[facts.reason] ??

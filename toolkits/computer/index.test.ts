@@ -16,6 +16,7 @@ import {
   appNamed,
   browserMac,
   calmMac,
+  findBarMac,
   OLD_NOTE,
   PANEL_ROWS,
   panelMac,
@@ -608,6 +609,54 @@ describe("the person's Mac", () => {
     expect(await taking()).toEqual(
       done("tookOver", "Call computer.giveBack as soon as you are done."),
     );
+  });
+
+  describe("a row that is in a window of its own, such as a Find bar", () => {
+    test.each([
+      ["click", {}],
+      ["type", { text: "oats" }],
+      ["key", { keys: ["return"] }],
+      ["set", { value: "oats" }],
+      ["scroll", { direction: "down", notches: 2 }],
+    ] as const)("%s names that window, and works there", async (name, more) => {
+      const { tend } = ready(findBarMac());
+      await look(tend);
+      const acts = (window: number) =>
+        tend.call(`computer.${name}`, { ...click, window, ...more } as Json);
+      const said = why(await acts(7));
+      expect(said).toContain("window 12 of the same app lies over it");
+      expect(said).toContain("Nothing was done");
+      await tend.call("computer.look", { window: 12 });
+      expect((await acts(12)).kind).toBe("done");
+    });
+
+    test.each([
+      [
+        "lies somewhere else",
+        { bounds: { x: 0, y: 0, width: 50, height: 50 } },
+      ],
+      ["is under it", { z_index: 0 }],
+      ["is not on the screen", { is_on_screen: false }],
+      ["is another app's", { pid: 80 }],
+    ])(
+      "names no window that %s, and says that looking again helps once at most",
+      async (_what, bar) => {
+        const { tend } = ready(findBarMac(bar));
+        await look(tend);
+        const said = why(await tend.call("computer.click", click));
+        expect(said).not.toMatch(/window 1[23]/);
+        expect(said).toContain("so nothing was done. Look again once");
+        expect(said).toContain("a new look does not help");
+      },
+    );
+
+    test("keeps what the driver advises for a row of an open menu", async () => {
+      const { tend } = ready(findBarMac({}, "foreground"));
+      await look(tend);
+      expect(why(await tend.call("computer.click", click))).toContain(
+        "could not be proven to belong to window 7",
+      );
+    });
   });
 
   describe("a take-over lasts for the job", () => {
