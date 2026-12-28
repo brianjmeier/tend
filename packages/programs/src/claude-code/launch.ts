@@ -103,6 +103,8 @@ export const mcpConfig = (
     },
   });
 
+export const FOUND_BY_SEARCH = { "anthropic/alwaysLoad": false } as const;
+
 const MODES = { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" };
 
 const saysOurs = (server: string): string =>

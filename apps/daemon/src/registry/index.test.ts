@@ -569,6 +569,70 @@ describe("the registry", () => {
     expect(toolkitsPicked(registry)).toEqual(["watch", "shelf"] as never);
   });
 
+  test("a Tendy starts with the tools its role picks, the ones that leave a result, the ones meant to be called unasked and the ones its skills name; it searches for the rest of what a toolkit brings", async () => {
+    const tool = (says: string) => ({
+      says,
+      input: {},
+      onlyReads: true,
+      calledBy: "anyone" as const,
+      call: async () => done("rung", true),
+    });
+    const bell = defineToolkit({
+      id: "bell",
+      name: "Bell",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        ring: tool("Rings the bell."),
+        ringAll: tool("Rings every bell."),
+        polish: tool("Polishes the bell."),
+        rang: tool("Leaves how the ringing went."),
+        chime: { ...tool("Chimes on the hour."), calledUnasked: true },
+      },
+      listens: [],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [
+        {
+          name: "ringing",
+          description: "How to ring.",
+          body: "Ring with `bell.ring`. Dim the light first: lamp.dim.",
+        },
+      ],
+      components: {},
+      results: ["rang"],
+      ended: async () => {},
+    });
+    const { files, load } = await planted({
+      "/code/toolkits/shelf.ts": { default: shelf },
+      "/code/toolkits/lamp.ts": { default: lamp },
+      "/code/toolkits/bell.ts": { default: bell },
+      "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+      "/code/roles/keeper.ts": {
+        default: carrying("keeper", ["shelf.peek"], ["bell"]),
+      },
+    });
+    const registry = registryOf(await loadRegistry(files, load, ["/code"], []));
+    expect(
+      registry
+        .listing(RoleId.spelled("keeper"))
+        .map((one): readonly [string, boolean] => [one.mcp, one.upfront]),
+    ).toEqual([
+      ["shelf_peek", true],
+      ["lamp_dim", false],
+      ["lamp_light", false],
+      ["bell_ring", true],
+      ["bell_ringAll", false],
+      ["bell_polish", false],
+      ["bell_rang", true],
+      ["bell_chime", true],
+    ]);
+  });
+
   test("refuses a role that carries a toolkit no folder holds, or a base toolkit, naming the role's file", async () => {
     const missing = await planted({
       "/code/toolkits/shelf.ts": { default: shelf },

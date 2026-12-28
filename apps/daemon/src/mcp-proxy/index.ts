@@ -328,6 +328,7 @@ const listedOf = (tool: McpProxyTool): Listed => ({
   mcp: mcpName(tool.name),
   says: tool.description,
   input: tool.input as unknown as ToolJsonSchema,
+  upfront: true,
 });
 
 export const mcpProxy = (options: McpProxyOptions): McpProxy => {

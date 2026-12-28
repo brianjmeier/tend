@@ -17,7 +17,7 @@ import {
   type TendyId,
   type WorkState,
 } from "../../packages/protocol/src/index";
-import { CallName } from "../../packages/tend/src/ids";
+import { CallName, callsNamed } from "../../packages/tend/src/ids";
 import { isOpening, skillDescription } from "../../packages/tend/src/role";
 import { defineToolkit, done } from "../../packages/tend/src/index";
 import { realWorld } from "../../packages/world/src/real";
@@ -77,7 +77,6 @@ import fixer, {
 
 const ROOT = resolve(import.meta.dir, "../..");
 const FIXER = RoleId.spelled("fixer");
-const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g;
 
 const NOT_PICKED = ["pr.resolve", "pr.block", "pr.review", "pr.draft"];
 
@@ -189,9 +188,7 @@ describe("the Fixer, the role a Tendy wears to fix a pull request it is handed",
     const unpicked = fixer.skills.map(
       (skill): readonly [string, readonly string[]] => [
         skill.name,
-        [...skill.body.matchAll(CALLS_NAMED)]
-          .map((found) => found[1]!)
-          .filter((call) => !picked.includes(call)),
+        callsNamed(skill.body).filter((call) => !picked.includes(call)),
       ],
     );
     expect(unpicked).toEqual([["role", []]]);
@@ -390,7 +387,9 @@ describe("the fixing skill's words", () => {
   });
 
   test("it names no Tendy, no role to send work back to and no flow after the fix", () => {
-    const words = fixing().replace(CALLS_NAMED, "").toLowerCase();
+    const words = callsNamed(fixing())
+      .reduce((left, call) => left.replace(call, ""), fixing())
+      .toLowerCase();
     expect(
       [
         "builder",

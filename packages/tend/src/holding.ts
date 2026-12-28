@@ -17,6 +17,7 @@ import type { Listener } from "./declare";
 import { carriedByOf, type CarriedBy } from "./derived";
 import {
   callName,
+  callsNamed,
   toolkitOf,
   toolOf,
   type CallName,
@@ -28,7 +29,12 @@ import type { Role } from "./role";
 import type { CalledBy, Tool } from "./tool";
 import { startersOf, type Base, type Toolkit } from "./toolkit";
 
-export type HeldTool = { readonly call: CallName; readonly tool: Tool | null };
+export type HeldTool = {
+  readonly call: CallName;
+  readonly tool: Tool | null;
+  readonly picked: boolean;
+  readonly leavesResult: boolean;
+};
 
 export type HeldListener = {
   readonly toolkit: ToolkitId;
@@ -60,15 +66,8 @@ export type Code = {
   toolkit(id: ToolkitId): Toolkit | null;
 };
 
-export const resultsHeld = (
-  code: Pick<Code, "toolkit">,
-  held: Held,
-): readonly CallName[] => {
-  const calls = new Set(held.tools.map((one) => one.call));
-  return held.toolkits.flatMap((id) =>
-    (code.toolkit(id)?.results ?? []).filter((call) => calls.has(call)),
-  );
-};
+export const resultsHeld = (held: Held): readonly CallName[] =>
+  held.tools.filter((one) => one.leavesResult).map((one) => one.call);
 
 export const resultCallsWords = (calls: readonly CallName[]): string =>
   calls.join(" or ");
@@ -89,22 +88,31 @@ export const NOTHING_HELD: Held = {
   skills: [],
 };
 
+const toolIn = (toolkit: Toolkit | null, call: CallName): Tool | null =>
+  declaredIn<Tool>(toolkit?.tools ?? {}, toolOf(call));
+
+const heldTool = (
+  toolkit: Toolkit | null,
+  call: CallName,
+  picked: boolean,
+): HeldTool => ({
+  call,
+  tool: toolIn(toolkit, call),
+  picked,
+  leavesResult: toolkit?.results.includes(call) ?? false,
+});
+
 export const toolsOf = (toolkit: Toolkit): readonly HeldTool[] =>
-  Object.entries(toolkit.tools).flatMap(([name, tool]) =>
-    tool.calledBy === "anyone"
-      ? [{ call: callName(toolkit.id, name as ToolName), tool }]
-      : [],
-  );
+  Object.entries(toolkit.tools)
+    .filter(([, tool]) => tool.calledBy === "anyone")
+    .map(([name]) =>
+      heldTool(toolkit, callName(toolkit.id, name as ToolName), false),
+    );
 
 type Toolkits = Pick<Code, "toolkit">;
 
 export const toolOfCall = (code: Toolkits, call: CallName): Tool | null =>
-  declaredIn<Tool>(code.toolkit(toolkitOf(call))?.tools ?? {}, toolOf(call));
-
-const picked = (code: Code, call: CallName): HeldTool => ({
-  call,
-  tool: toolOfCall(code, call),
-});
+  toolIn(code.toolkit(toolkitOf(call)), call);
 
 export const toolsHeld = (
   held: Held,
@@ -112,6 +120,17 @@ export const toolsHeld = (
   held.tools.flatMap(({ call, tool }) =>
     tool === null ? [] : [{ call, tool }],
   );
+
+export const neededAtStart = (held: Held): ReadonlySet<CallName> =>
+  new Set([
+    ...held.tools
+      .filter(
+        (one) =>
+          one.picked || one.leavesResult || one.tool?.calledUnasked === true,
+      )
+      .map((one) => one.call),
+    ...held.skills.flatMap((skill) => callsNamed(skill.body)),
+  ]);
 
 export const baseFor = (role: Role, toolkit: Toolkit): Base =>
   role.baseTools === "none" ? false : toolkit.base;
@@ -178,10 +197,20 @@ const heldOf = (code: Code, worn: Role, carries: readonly HeldWhy[]): Held => {
   return {
     toolkits,
     why,
-    tools: [
-      ...picks.map((call) => picked(code, call)),
-      ...carried.flatMap((one) => toolsOf(one.toolkit)),
-    ],
+    tools: firstBy(
+      [
+        ...picks.map((call) => {
+          const toolkit = toolkitOf(call);
+          return heldTool(
+            code.toolkit(toolkit),
+            call,
+            pickedFrom(code, worn, toolkit).kind === "role",
+          );
+        }),
+        ...carried.flatMap((one) => toolsOf(one.toolkit)),
+      ],
+      (one) => one.call,
+    ),
     listens: listening,
     skills: allSkills,
   };

@@ -1722,10 +1722,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const owed =
         entry === null
           ? null
-          : resultOwedRefusal(
-              resultsHeld(registry(), holding.holds(entry)),
-              within,
-            );
+          : resultOwedRefusal(resultsHeld(holding.holds(entry)), within);
       return owed === null
         ? leaveResult(by, outcome, words)
         : refused("denied", owed);

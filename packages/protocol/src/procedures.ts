@@ -936,6 +936,7 @@ export type ToolOf = {
   readonly onlyReads: boolean;
   /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
   readonly reachesTendies?: boolean;
+  readonly calledUnasked?: true;
 };
 
 export type Procedure<I, A, S extends Silent, P extends PersonAt = PersonAt> = {
@@ -1237,6 +1238,7 @@ export const PROCEDURES = {
     call: "garden.machines",
     says: MACHINES_SAYS,
     onlyReads: true,
+    calledUnasked: true,
   }),
   "machines.repositories": reading(
     "anyMachine",
@@ -1637,6 +1639,7 @@ export const PROCEDURES = {
         says: REVEAL_SAYS,
         onlyReads: false,
         reachesTendies: false,
+        calledUnasked: true,
       },
     ),
   ),
@@ -1701,6 +1704,7 @@ export const PROCEDURES = {
       says: START_SAYS,
       onlyReads: false,
       reachesTendies: true,
+      calledUnasked: true,
     },
   ),
   "tendies.startHome": procedure(

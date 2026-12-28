@@ -1,15 +1,19 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
 
+import { OFF_IN_PROGRAMS } from "../apps/daemon/src/mcp-proxy/programs";
 import { loadRegistry, type Registry } from "../apps/daemon/src/registry/index";
 import { forInspection } from "../apps/daemon/src/registry/provided";
-import { RoleId } from "../packages/protocol/src/index";
+import {
+  PROCEDURES,
+  RoleId,
+  type ToolOf,
+} from "../packages/protocol/src/index";
 import { roleHeld } from "../packages/tend/src/holding";
-import { CallName } from "../packages/tend/src/ids";
+import { CallName, callsNamed } from "../packages/tend/src/ids";
 import { realWorld } from "../packages/world/src/real";
 
 const ROOT = resolve(import.meta.dir, "..");
-const CALLS_NAMED = /`([a-z][a-z0-9_-]*\.[a-zA-Z][a-zA-Z0-9_]*)`/g;
 
 const registry = async (): Promise<Registry> => {
   const loaded = await loadRegistry(
@@ -28,8 +32,9 @@ const shipped = (code: Registry, call: string): boolean => {
   return code.tool(parsed.id) !== null;
 };
 
-test("tools and skills name only tools in the shipped registry", async () => {
+test("tools and skills name only tools in the shipped registry, and Tend's own settings", async () => {
   const code = await registry();
+  const settings: readonly string[] = [OFF_IN_PROGRAMS];
   const says = code
     .toolkits()
     .flatMap((toolkit) =>
@@ -52,9 +57,8 @@ test("tools and skills name only tools in the shipped registry", async () => {
       ),
     );
   const unknown = [...says, ...skills, ...shared].flatMap(([where, words]) =>
-    [...words.matchAll(CALLS_NAMED)]
-      .map((found) => found[1]!)
-      .filter((call) => !shipped(code, call))
+    callsNamed(words)
+      .filter((call) => !shipped(code, call) && !settings.includes(call))
       .map((call) => `${where} names ${call}`),
   );
   expect(unknown).toEqual([]);
@@ -70,6 +74,48 @@ test("every call each shipped role picks is a tool in the shipped registry", asy
         .map((call) => `${info.id} picks ${call}`),
     );
   expect([code.roles().length > 0, unknown]).toEqual([true, []]);
+});
+
+const procedureTools = Object.values<{ readonly tool: ToolOf | null }>(
+  PROCEDURES,
+).flatMap((one) => (one.tool === null ? [] : [one.tool]));
+
+test("a tool made from a procedure is meant to be called unasked exactly when its procedure says so", async () => {
+  const code = await registry();
+  expect(
+    procedureTools.filter(
+      (tool) =>
+        code.tool(CallName.spelled(tool.call))?.calledUnasked !==
+        tool.calledUnasked,
+    ),
+  ).toEqual([]);
+});
+
+test("each shipped role starts with every tool it holds that is meant to be called unasked, and searches for others, but for one that names its tools as only", async () => {
+  const code = await registry();
+  const listings = code.roles().map((info) => {
+    const listed = code.listing(info.id);
+    const unasked = listed.filter(
+      (one) => code.tool(one.call)?.calledUnasked === true,
+    );
+    return {
+      role: String(info.id),
+      holdsUnasked: unasked.length > 0,
+      missing: unasked.filter((one) => !one.upfront).map((one) => one.mcp),
+      searches: listed.some((one) => !one.upfront),
+    };
+  });
+  expect(listings).toEqual(
+    code.roles().map((info) => {
+      const holdsMore = code.role(info.id)!.baseTools === "all";
+      return {
+        role: String(info.id),
+        holdsUnasked: holdsMore,
+        missing: [],
+        searches: holdsMore,
+      };
+    }),
+  );
 });
 
 test("the Reader has one pair of reading tools and no assigner's receiver", async () => {

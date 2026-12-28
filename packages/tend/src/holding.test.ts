@@ -10,6 +10,7 @@ import {
   carriedWhy,
   holding,
   programToolRefusal,
+  resultsHeld,
   type Code,
   type Held,
   type HeldWhy,
@@ -229,6 +230,29 @@ describe("a role that names its tools as only", () => {
 });
 
 describe("what a Tendy holds of what its role carries, and what the settings page says it carries, are one answer", () => {
+  test("a tool its role picks from a toolkit a garden adds whole is held once, and so is the result it owes", () => {
+    const code = codeOf(
+      [
+        {
+          ...speaking("review", false),
+          results: [CallName.spelled("review.speak")],
+        },
+      ],
+      [role("reader", [], ["review.speak"])],
+    );
+    const held = holding(
+      () => code,
+      () => [keptAt("reader", "review")],
+    ).holds(wearing("reader"));
+    expect([
+      held.tools.map((one): string => one.call),
+      resultsHeld(held),
+    ]).toEqual([
+      ["review.speak", "review.look"],
+      [CallName.spelled("review.speak")],
+    ]);
+  });
+
   test("a Tendy holds exactly the toolkits whose lines carry no fault: its file's and a garden's, and none of a pair naming a role gone, a toolkit every role holds, or one its file already carries", () => {
     const code = codeOf(
       [kit("hours", false), kit("lamp", false), kit("tally", true)],

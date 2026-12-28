@@ -586,6 +586,7 @@ export default defineToolkit({
       input: { name: "string", title: "string", statements: "string" },
       onlyReads: false,
       reachesTendies: false,
+      calledUnasked: true,
       calledBy: "anyone",
       call: async (tend, input) => {
         const answer = await tend.note(

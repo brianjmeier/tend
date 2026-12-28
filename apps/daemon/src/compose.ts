@@ -1855,7 +1855,7 @@ const composeIn = async (
       letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     holding: held,
     owes: (role, reach, under) =>
-      resultsHeld(registry(), held.starting(role, reach, under)).length > 0,
+      resultsHeld(held.starting(role, reach, under)).length > 0,
     holds: (entry) =>
       heldShown(
         registry(),
@@ -2528,7 +2528,7 @@ const composeIn = async (
     send: (to, words, key) =>
       letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     show: (tendy, look) => asks.showAs(tendy, look, "reminder"),
-    owes: (entry) => resultsHeld(registry(), held.holds(entry)),
+    owes: (entry) => resultsHeld(held.holds(entry)),
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     clock: world.clock,
     report,
