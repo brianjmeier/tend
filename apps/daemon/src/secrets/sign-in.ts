@@ -14,11 +14,12 @@ import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh";
 import type { Vars } from "../../../../packages/programs/src/environment";
 import { refused } from "../../../../packages/tend/src/answers";
 import { derivedToolkit } from "../../../../packages/tend/src/derived";
+import { quoted } from "../../../../packages/tend/src/told";
 import { asItsTendy, type Tend } from "../../../../packages/tend/src/tend";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
 import { stampOf, type Clock } from "../../../../packages/world/src/index";
-import type { Asks } from "../asks/index";
-import type { SignIns } from "../models/sign-in";
+import type { Asks, SignInAt, SignInShows } from "../asks/index";
+import type { SignInNext, SignIns, Signing } from "../models/sign-in";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import type { Report } from "../scope/task";
 
@@ -27,6 +28,16 @@ export const SIGN_IN_ANSWER_WITHIN_MS = 5 * 60_000;
 export const PROGRAMS_SIGNED_IN: readonly SignInCure[] = [CLOUD_SIGN_IN];
 
 export const CODE_QUESTION = "The code the sign-in page gives you";
+
+export const SAYS_YES = "Yes, continue";
+
+export const SAYS_NO = "No, decline the sign-in";
+
+export const asksFirstWords = (named: string): string =>
+  `${named} asks before it signs you in`;
+
+export const declinedWords = (named: string): string =>
+  `The person declined to go on with the sign-in to ${named}, so it was stopped.`;
 
 export const signedInWords = (named: string): string =>
   `${named} is signed in on this machine.`;
@@ -44,6 +55,14 @@ const SIGN_IN_ENDED = "That sign-in has ended.";
 
 const SIGN_IN_FINISHING = "That sign-in is already being finished.";
 
+export const SIGN_IN_MOVED_ON =
+  "The sign-in went on while you answered, so this answer was not used. Answer what the card shows now.";
+
+const NO_PAGE = "it offered no sign-in page the person can open";
+
+const ASKED_ON_ITS_CARD =
+  "The program asks the person something first: answer that on its card.";
+
 const STOPPED = "The sign-in stopped before it finished.";
 
 const BY_A_TENDY = {
@@ -53,14 +72,26 @@ const BY_A_TENDY = {
     "a press asks the person to sign in only as the Tendy that drew it, and no Tendy drew this one",
 };
 
+/** What the person does next in a sign-in: open its page and bring back what it gives, or say yes or no to its program. */
+export type Step =
+  | { readonly kind: "page"; readonly url: string; readonly question: string }
+  | {
+      readonly kind: "asks";
+      readonly question: string;
+      sayYes(): Promise<Stepped>;
+    };
+
+export type Stepped =
+  | { readonly kind: "stepped"; readonly key: string; readonly step: Step }
+  | { readonly kind: "refused"; readonly why: string };
+
 export type Begun =
   | {
       readonly kind: "begun";
       readonly key: string;
-      readonly url: string;
       readonly settled: Promise<SignInStatus>;
       readonly shown: string;
-      readonly question: string;
+      readonly step: Step;
     }
   | { readonly kind: "refused"; readonly why: string };
 
@@ -78,14 +109,18 @@ export type Signer = {
   cancel(key: string): Promise<void>;
 };
 
+export type Ended = {
+  readonly kind: "ended";
+  readonly named: string;
+  readonly words: string;
+  readonly signedIn: boolean;
+};
+
 export type Exchanged =
-  | { readonly kind: "refused"; readonly why: string }
-  | {
-      readonly kind: "ended";
-      readonly named: string;
-      readonly words: string;
-      readonly signedIn: boolean;
-    };
+  { readonly kind: "refused"; readonly why: string } | Ended;
+
+/** The person said yes to its program, and every card of it shows what comes next. */
+export type GoesOn = { readonly kind: "goesOn" };
 
 export type SignInOpened =
   | {
@@ -102,15 +137,17 @@ export type AskedSignIns = {
     name: string,
     start: McpProxySignInStart,
   ): Promise<SignInOpened>;
-  /** Hands what the person pasted to the sign-in under this key, from the card it names or from elsewhere. */
-  typed(key: string, code: string, from: CallId | null): Promise<Exchanged>;
+  /** Hands what the person typed or picked on this card to the step of the sign-in it showed, and to no other. */
+  given(at: SignInAt, words: string, from: CallId): Promise<Exchanged | GoesOn>;
+  /** Hands what the person pasted in Settings to the sign-in under this key. */
+  typed(key: string, code: string): Promise<Exchanged>;
   /** Stops the sign-in under this key once a card of it ended, unless another card, Settings or a paste still uses it. */
   ended(key: string, otherCards: boolean): Promise<void>;
 };
 
 export type AskedSignInsOptions = {
   readonly signers: Readonly<Record<SignInKind, Signer>>;
-  readonly asks: () => Pick<Asks, "raiseSignIn" | "endSignIn">;
+  readonly asks: () => Pick<Asks, "raiseSignIn" | "signInGoesOn" | "endSignIn">;
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   /** How long past the card's time a code the person typed may still finish its exchange. */
   readonly exchangeGraceMs: number;
@@ -118,29 +155,47 @@ export type AskedSignInsOptions = {
   readonly report: Report;
 };
 
+type Current = { readonly id: string; readonly step: Step };
+
 type Waiting = {
+  readonly key: string;
   readonly named: string;
   readonly subject: string;
   readonly signer: Signer;
-  readonly url: string;
   readonly shown: string;
-  readonly question: string;
   readonly dueAt: number;
   readonly settled: Promise<SignInStatus>;
   readonly due: Promise<"due">;
   readonly timer: unknown;
-  stage: "waiting" | "typed" | "ended";
+  current: Current;
+  /** The answer under way, by the card it came from, or none for one from Settings. */
+  answering: { readonly card: CallId | null } | null;
+  over: Promise<Ended> | null;
   heldBySettings: boolean;
 };
 
 type Opening =
   | {
       readonly kind: "open";
-      readonly key: string;
       readonly one: Waiting;
       readonly fresh: boolean;
     }
   | { readonly kind: "refused"; readonly why: string };
+
+const showsOf = ({ id, step }: Current, opens: SignInOpens): SignInShows =>
+  step.kind === "asks"
+    ? {
+        kind: "asks",
+        step: id,
+        question: step.question,
+        picks: [SAYS_YES, SAYS_NO],
+      }
+    : {
+        kind: "page",
+        step: id,
+        link: { url: step.url, opens },
+        question: step.question,
+      };
 
 const oneLine = (words: string): string => words.replace(/\s+/g, " ").trim();
 
@@ -154,18 +209,45 @@ const wordsOf = (
 };
 
 export const programSigner = (options: {
-  readonly signing: Pick<SignIns, "begin" | "complete" | "cancel" | "settled">;
+  readonly signing: Pick<
+    SignIns,
+    "beginAsking" | "sayYes" | "complete" | "cancel" | "settled"
+  >;
   readonly programs: readonly SignInCure[];
   readonly env: () => Vars;
 }): Signer => {
   const { signing, programs } = options;
+  const stepped = async (
+    named: string,
+    next: Signing<SignInNext>,
+  ): Promise<Stepped> => {
+    if (next.kind === "refused") return next;
+    const { key } = next.value;
+    if ("asks" in next.value)
+      return {
+        kind: "stepped",
+        key,
+        step: {
+          kind: "asks",
+          question: `${asksFirstWords(named)}\n${quoted(next.value.asks)}`,
+          sayYes: async () => stepped(named, await signing.sayYes(key)),
+        },
+      };
+    const { page } = next.value;
+    if (page.kind !== "anywhere") return { kind: "refused", why: NO_PAGE };
+    return {
+      kind: "stepped",
+      key,
+      step: { kind: "page", url: page.url, question: CODE_QUESTION },
+    };
+  };
   return {
     called: "program",
     refusal: refusedWords,
     names: () => programs.map((one) => one.executable),
     begin: async (slot, name) => {
       const cure = programs.find((one) => one.executable === name)!;
-      const begun = await signing.begin({
+      const begun = await signing.beginAsking({
         program: cure.executable,
         shown: cure.shown,
         account: { kind: "own" },
@@ -176,24 +258,16 @@ export const programSigner = (options: {
         pages: { kind: "on", hosts: cure.pages },
         signedIn: async () => {},
       });
-      if (begun.kind === "refused") return begun;
-      const { key, page } = begun.value;
-      const settled = signing.settled(key);
-      if (settled === null || page.kind !== "anywhere") {
-        await signing.cancel(key);
-        return {
-          kind: "refused",
-          why: "it offered no sign-in page the person can open",
-        };
+      const first = await stepped(cure.executable, begun);
+      if (first.kind === "refused") {
+        if (begun.kind === "answered") await signing.cancel(begun.value.key);
+        return first;
       }
-      return {
-        kind: "begun",
-        key,
-        url: page.url,
-        settled,
-        shown: cure.shown,
-        question: CODE_QUESTION,
-      };
+      const { key, step } = first;
+      const settled = signing.settled(key);
+      return settled === null
+        ? { kind: "refused", why: NO_PAGE }
+        : { kind: "begun", key, settled, shown: cure.shown, step };
     },
     complete: async (key, code) => {
       const handed = await signing.complete(key, code);
@@ -228,19 +302,32 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
         }),
     );
 
-  const told = (key: string, words: string): Promise<void> => {
-    const one = waiting.get(key);
-    if (one === undefined || one.stage !== "waiting") return Promise.resolve();
-    one.stage = "ended";
-    return options.asks().endSignIn(key, words, null);
+  let steps = 0;
+  const currentOf = (step: Step): Current => ({ id: `step-${++steps}`, step });
+
+  /** The one place a sign-in ends: it closes every card but the one being answered, whose own answer says so. */
+  const end = (
+    one: Waiting,
+    words: string,
+    signedIn: boolean,
+  ): Promise<Ended> =>
+    (one.over ??= options
+      .asks()
+      .endSignIn(one.key, words, one.answering?.card ?? null)
+      .then(() => ({ kind: "ended", named: one.named, words, signedIn })));
+
+  const stop = async (one: Waiting, words: string): Promise<Ended> => {
+    const ended = end(one, words, false);
+    await one.signer.cancel(one.key);
+    return ended;
   };
 
   const ended = async (key: string, otherCards: boolean): Promise<void> => {
     const one = waiting.get(key);
-    if (one === undefined || one.stage === "typed") return;
-    if (one.stage === "waiting" && (otherCards || one.heldBySettings)) return;
-    one.stage = "ended";
-    await one.signer.cancel(key);
+    if (one === undefined) return;
+    if (one.answering !== null && one.current.step.kind === "page") return;
+    if (one.over === null && (otherCards || one.heldBySettings)) return;
+    await stop(one, one.signer.refusal(one.named, STOPPED));
   };
 
   const held = (
@@ -252,25 +339,24 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     const { key, settled } = begun;
     const due = Promise.withResolvers<"due">();
     const one: Waiting = {
+      key,
       named,
       subject,
       signer,
-      url: begun.url,
       shown: begun.shown,
-      question: begun.question,
+      current: currentOf(begun.step),
       dueAt: clock.now() + SIGN_IN_ANSWER_WITHIN_MS,
       settled,
       due: due.promise,
       timer: clock.setTimeout(() => {
         due.resolve("due");
-        if (one.stage !== "waiting") return;
-        void told(key, expiredWords(named))
-          .then(() => signer.cancel(key))
-          .catch((error: unknown) =>
-            report(`the ${named} sign-in did not expire cleanly`, error),
-          );
+        if (one.answering !== null) return;
+        void stop(one, expiredWords(named)).catch((error: unknown) =>
+          report(`the ${named} sign-in did not expire cleanly`, error),
+        );
       }, SIGN_IN_ANSWER_WITHIN_MS),
-      stage: "waiting",
+      answering: null,
+      over: null,
       heldBySettings: false,
     };
     waiting.set(key, one);
@@ -278,7 +364,11 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     void settled
       .then((status) => {
         clock.clearTimeout(one.timer);
-        return told(key, wordsOf(signer, named, status));
+        return end(
+          one,
+          wordsOf(signer, named, status),
+          status.kind === "signedIn",
+        );
       })
       .finally(() => {
         waiting.delete(key);
@@ -303,10 +393,12 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     const subject = subjectOf(kind, named);
     const key = bySubject.get(subject);
     const one = key === undefined ? undefined : waiting.get(key);
-    const joins =
-      one?.stage === "typed" || (one?.stage === "waiting" && start === "join");
-    if (key !== undefined && one !== undefined && joins)
-      return Promise.resolve({ kind: "open", key, one, fresh: false });
+    if (
+      one !== undefined &&
+      one.over === null &&
+      (one.answering !== null || start === "join")
+    )
+      return Promise.resolve({ kind: "open", one, fresh: false });
     const pending = starting.get(subject);
     if (pending !== undefined)
       return pending.then((opening) =>
@@ -319,7 +411,6 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
           ? begun
           : {
               kind: "open",
-              key: begun.key,
               one: held(begun, signer, named, subject),
               fresh: true,
             },
@@ -376,21 +467,25 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
         "unreachable",
         options.signers[asked.kind].refusal(named, opening.why),
       );
-    const { key, one } = opening;
-    const opens = opensFor(tendy, subjectOf(asked.kind, named), asked.opens);
+    const { one } = opening;
+    const asksFirst = one.current.step.kind === "asks";
+    const opens = asksFirst
+      ? "fromTheCard"
+      : opensFor(tendy, subjectOf(asked.kind, named), asked.opens);
     const raised = await options.asks().raiseSignIn(tendy, {
       context: `Sign in to ${one.shown}: ${why}`,
-      link: { url: one.url, opens },
-      question: one.question,
-      key,
+      shows: () => (one.over === null ? showsOf(one.current, opens) : null),
+      key: one.key,
       answerBy: stampOf(one.dueAt),
       waitsFor:
-        opens === asked.opens
+        asksFirst || opens === asked.opens
           ? `the person to sign in to ${one.shown}`
           : heldBackWords(one.shown),
     });
+    if (one.over !== null && raised.kind === "refused")
+      return refused("unreachable", (await one.over).words);
     if (raised.kind === "refused" && opening.fresh)
-      await one.signer.cancel(key);
+      await one.signer.cancel(one.key);
     return raised;
   };
 
@@ -403,51 +498,95 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     if (missing !== null) return { kind: "refused", why: missing };
     const opening = await opened(kind, name, "settings", start);
     if (opening.kind === "refused") return opening;
-    opening.one.heldBySettings = true;
-    return {
-      kind: "answered",
-      value: { key: opening.key, url: opening.one.url },
-    };
+    const { one } = opening;
+    const { step } = one.current;
+    if (step.kind === "asks")
+      return { kind: "refused", why: ASKED_ON_ITS_CARD };
+    one.heldBySettings = true;
+    return { kind: "answered", value: { key: one.key, url: step.url } };
   };
 
-  const typed = async (
-    key: string,
+  const finished = async (
+    one: Waiting,
     code: string,
-    from: CallId | null,
+    card: CallId | null,
   ): Promise<Exchanged> => {
-    const one = waiting.get(key);
-    if (one === undefined || one.stage === "ended")
-      return { kind: "refused", why: SIGN_IN_ENDED };
-    if (one.stage === "typed")
-      return { kind: "refused", why: SIGN_IN_FINISHING };
-    one.stage = "typed";
+    one.answering = { card };
     const late = graceAfter(one.due);
-    const ending = async (
-      words: string,
-      signedIn: boolean,
-    ): Promise<Exchanged> => {
-      await options.asks().endSignIn(key, words, from);
-      return { kind: "ended", named: one.named, words, signedIn };
-    };
-    const lapsed = async (): Promise<Exchanged> => {
-      await one.signer.cancel(key);
-      return ending(expiredWords(one.named), false);
-    };
-    const handed = await Promise.race([one.signer.complete(key, code), late]);
-    if (handed === "due") return lapsed();
-    if (handed.kind === "refused") {
-      one.stage = "waiting";
+    const handed = await Promise.race([
+      one.signer.complete(one.key, code),
+      late,
+    ]);
+    if (handed === "due") return stop(one, expiredWords(one.named));
+    if (handed.kind === "refused" && one.over === null) {
+      if (clock.now() >= one.dueAt) return stop(one, expiredWords(one.named));
+      one.answering = null;
       return handed;
     }
     const status = await Promise.race([one.settled, late]);
-    if (status === "due") return lapsed();
-    return ending(
+    if (status === "due") return stop(one, expiredWords(one.named));
+    return end(
+      one,
       wordsOf(one.signer, one.named, status),
       status.kind === "signedIn",
     );
   };
 
-  return { ask, open, typed, ended };
+  const decided = async (
+    one: Waiting,
+    step: Extract<Step, { readonly kind: "asks" }>,
+    pick: string,
+    card: CallId,
+  ): Promise<Exchanged | GoesOn> => {
+    one.answering = { card };
+    if (pick !== SAYS_YES) return stop(one, declinedWords(one.named));
+    const next = await Promise.race([step.sayYes(), one.due]);
+    if (next === "due") return stop(one, expiredWords(one.named));
+    if (one.over !== null) return one.over;
+    if (next.kind === "refused")
+      return stop(one, one.signer.refusal(one.named, next.why));
+    one.current = currentOf(next.step);
+    one.answering = null;
+    await options
+      .asks()
+      .signInGoesOn(one.key, showsOf(one.current, "fromTheCard"));
+    return { kind: "goesOn" };
+  };
+
+  const waitingUnder = (
+    key: string,
+  ): Waiting | Extract<Exchanged, { readonly kind: "refused" }> => {
+    const one = waiting.get(key);
+    if (one === undefined || one.over !== null)
+      return { kind: "refused", why: SIGN_IN_ENDED };
+    return one.answering === null
+      ? one
+      : { kind: "refused", why: SIGN_IN_FINISHING };
+  };
+
+  const given = async (
+    at: SignInAt,
+    words: string,
+    from: CallId,
+  ): Promise<Exchanged | GoesOn> => {
+    const one = waitingUnder(at.key);
+    if ("kind" in one) return one;
+    const { id, step } = one.current;
+    if (id !== at.step) return { kind: "refused", why: SIGN_IN_MOVED_ON };
+    return step.kind === "asks"
+      ? decided(one, step, words, from)
+      : finished(one, words, from);
+  };
+
+  const typed = async (key: string, code: string): Promise<Exchanged> => {
+    const one = waitingUnder(key);
+    if ("kind" in one) return one;
+    return one.current.step.kind === "asks"
+      ? { kind: "refused", why: ASKED_ON_ITS_CARD }
+      : finished(one, code, null);
+  };
+
+  return { ask, open, given, typed, ended };
 };
 
 export const signInToolkit = (signing: () => AskedSignIns): Toolkit =>

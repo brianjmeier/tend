@@ -25,7 +25,7 @@ import {
   type OwnCode,
 } from "./letter-from";
 import { andJoined } from "./prose";
-import { questionsOf, type Call } from "./ask";
+import { askedIn, type Call } from "./ask";
 import { CallId, PageId, RegionId, TendyId, ThreadId } from "./ids";
 import { fileFacts, type FileFacts } from "./files";
 import type { PageBody } from "./view";
@@ -534,12 +534,7 @@ export type AskKept = {
 
 export const askKeptOf = (ask: Call, waiting: boolean): AskKept => ({
   from: ask.from,
-  question:
-    ask.wants.kind === "look"
-      ? ask.wants.what
-      : questionsOf(ask)
-          .map((one) => one.question)
-          .join(" "),
+  question: ask.wants.kind === "look" ? ask.wants.what : askedIn(ask).join(" "),
   waiting,
 });
 

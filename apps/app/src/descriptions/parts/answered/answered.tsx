@@ -92,7 +92,7 @@ function Asked({
     <div className="flex min-w-0 flex-col gap-2">
       {view.questions.length > 1 || question.words !== view.title ? (
         <p className="m-0 text-ui font-medium text-ink [overflow-wrap:anywhere]">
-          <Linked text={question.words} />
+          <Drawn text={question.words} drawn={view.wordsDrawn} />
         </p>
       ) : null}
       {question.options.length === 0 ? null : (

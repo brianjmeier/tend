@@ -13,7 +13,11 @@ import {
   type RefObject,
 } from "react";
 
-import type { CallId, TendyId } from "../../../../packages/protocol/src/index";
+import {
+  isSignIn,
+  type CallId,
+  type TendyId,
+} from "../../../../packages/protocol/src/index";
 import {
   mapDraft,
   NOTHING_CHOSEN,
@@ -82,7 +86,8 @@ const WORDS = {
 
 export const answersHere = (data: Data, view: AskView): boolean => {
   const ask = data.asks.find((one) => one.id === view.key);
-  if (ask === undefined || ask.wants.kind !== "answer") return false;
+  if (ask === undefined || ask.wants.kind !== "answer" || isSignIn(ask))
+    return false;
   return (
     view.questions.length > 0 &&
     view.questions.every(

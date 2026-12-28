@@ -1,6 +1,7 @@
 import { snoozeOf } from "./snooze";
 import {
   andJoined,
+  isSignIn,
   SAVE_REVIEW,
   canKeepChoices,
   answersOf,
@@ -195,10 +196,7 @@ const titleOf = (ask: Call): string => {
 };
 
 const wordsDrawnOf = (ask: Call): WordsDrawn =>
-  ask.wants.kind === "signIn" ||
-  (ask.wants.kind === "secret" && ask.wants.signIn !== null)
-    ? "plain"
-    : "linked";
+  isSignIn(ask) ? "plain" : "linked";
 
 const toldOf = (ask: Call): string =>
   ask.askedBy === "program" && questionsOf(ask).length > 0 ? "" : ask.context;

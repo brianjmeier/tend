@@ -13,6 +13,7 @@ import {
 
 import {
   answersOf,
+  SIGN_IN_ASKS,
   questionsOf,
   withQuestions,
   CallId,
@@ -823,6 +824,20 @@ describe("questions first on the phone's garden board", () => {
         .getAttribute("aria-checked"),
       page().getAllByRole("list", { name: "Needs you" }).length,
     ]).toEqual(["true", 1]);
+  });
+
+  test("what a program asks before its sign-in page is answered on its Tendy's board, as a sign-in card is, never in the phone's sheet", () => {
+    const { acts } = onPhone({
+      ...fixture(),
+      asks: fixture().asks.map((ask) =>
+        ask.id === ASK_CAP ? { ...ask, key: SIGN_IN_ASKS } : ask,
+      ),
+    });
+    openAsk(/^Linden/);
+    expect([page().queryByRole("dialog"), acts]).toEqual([
+      null,
+      [expect.objectContaining({ kind: "ask", ask: ASK_CAP })],
+    ]);
   });
 
   test("on a tablet a row that answers elsewhere closes the layer before routing to its owner", async () => {
