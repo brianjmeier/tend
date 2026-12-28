@@ -7586,7 +7586,8 @@ describe("a Tendy drafts a garden with cards, through the daemon's socket, with 
     });
     await until(
       () => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy: other }),
-      (state) => state.kind === "idle",
+      // At rest, also once it was reminded of the result it owes.
+      (state) => state.kind === "idle" || state.kind === "missed",
     );
     // Other Tendies may be told something first, and each refusal is used once.
     for (let n = 0; n < 5; n += 1) daemon.program.refuseDelivery("not now");
