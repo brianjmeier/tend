@@ -10,6 +10,7 @@ import { FACT } from "../kit/list-row";
 import { FOCUS_RING } from "../kit/primitives";
 import { RoleChip } from "../kit/role-chip";
 import { DrawnLive } from "../transcript/markdown";
+import { AskWhy } from "./why";
 import { linksByName } from "../../../../packages/protocol/src/index";
 
 export type CallKeys = {
@@ -72,12 +73,11 @@ export function CallRow({
               <DrawnLive text={view.title} drawn={view.wordsDrawn} />
             </p>
             {why === null ? null : (
-              <p
-                data-ask-why=""
-                className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
-              >
-                <DrawnLive text={why} drawn={view.wordsDrawn} />
-              </p>
+              <AskWhy
+                why={why}
+                drawn={view.wordsDrawn}
+                className="mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
+              />
             )}
           </>
         )}

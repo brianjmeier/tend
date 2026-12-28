@@ -57,6 +57,7 @@ import {
   type Unwritten,
 } from "./route";
 import { FAR_LISTED, listings, LISTED_WAIT_MS } from "./listings";
+import { ASKS_FIRST } from "./asks-first";
 import { openWaits } from "./waiting";
 
 const devbox = "devbox" as MachineId;
@@ -247,6 +248,7 @@ const bench = async (options: {
           why: `${unservedWords(name)}: it serves tendies.start and its socket's own procedures`,
         };
       away.push({ name, by, input });
+      if (name === ASKS_FIRST) return { kind: "answered", value: true };
       return {
         kind: "answered",
         value: (isRecord(input) && input.id === REFUSED_SETTING
@@ -858,7 +860,10 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     ]);
     expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([
       [["tendies.start", APP]],
-      [{ name: "tendies.start", by: { kind: "person" }, input: start }],
+      [
+        { name: ASKS_FIRST, by: { kind: "tend" }, input: {} },
+        { name: "tendies.start", by: { kind: "person" }, input: start },
+      ],
     ]);
   });
 
@@ -1235,6 +1240,7 @@ describe("on a daemon that is not Home", () => {
       {
         call: async (_id, by, name, input) => {
           atHome.push({ name, by, input });
+          if (name === ASKS_FIRST) return { kind: "answered", value: true };
           return {
             kind: "answered",
             value: {
@@ -1474,7 +1480,10 @@ describe("on a daemon that is not Home", () => {
       b.atHome.map((one) => [one.name, one.input, one.by]),
       b.here.map((one) => one.name),
     ]).toEqual([
-      [["tendies.start", start, { kind: "person" }]],
+      [
+        [ASKS_FIRST, {}, { kind: "tend" }],
+        ["tendies.start", start, { kind: "person" }],
+      ],
       ["tendies.start"],
     ]);
   });
@@ -3206,6 +3215,7 @@ describe("what changes something on a linked machine answers once this machine h
             await listing.held;
             return { kind: "answered", value: LISTED };
           }
+          if (name === ASKS_FIRST) return { kind: "answered", value: true };
           await late.until;
           ran.push(name);
           return {

@@ -231,6 +231,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
         resume: null,
         server: "tend_0123456789abcdef",
         programTools: "all",
+        project: null,
       },
       life.signal,
     );

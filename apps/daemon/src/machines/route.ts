@@ -35,6 +35,7 @@ import {
   type Handler,
   type Read,
 } from "../serve/index";
+import { asksFirst, asksNotWords } from "./asks-first";
 import { callerOf, unreadWords } from "./far";
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
 import { HELPER_UNREACHED, isFromHere } from "./from-here";
@@ -301,6 +302,20 @@ const tried = async (
   if (target.kind === "refused")
     return answeredAs(handler.name, target.refusal);
   const reached = options.link(target.machine);
+  if (handler.name === "tendies.start" && reached !== null) {
+    const there = await asksFirst(reached, target.machine, options, signal);
+    if (there.kind === "older")
+      return answeredAs(
+        handler.name,
+        refusal("unreachable", asksNotWords(target.machine)),
+      );
+    if (there.kind === "unsaid" && there.starts)
+      return { kind: "starting", refusal: there.refusal };
+    if (there.kind === "unsaid")
+      return unanswered(there.refusal)
+        ? { kind: "silent", refusal: there.refusal }
+        : answeredAs(handler.name, there.refusal);
+  }
   const sent = await forwarded(
     reached,
     target.machine,

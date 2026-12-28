@@ -1,6 +1,6 @@
 import { ProgramName } from "../../../protocol/src/index";
 import type { SpentSigns } from "../spent";
-import { FileError, thrownWords, type World } from "../../../world/src/index";
+import { thrownWords, type World } from "../../../world/src/index";
 import {
   NONE,
   renderGuidance,
@@ -12,8 +12,11 @@ import {
 } from "../index";
 import { FOUR_IMAGES } from "../attachments";
 import { ownCall } from "./hook";
-import { personalHome, prepareHome, type Home } from "../home";
+import { prepareHome, type Home } from "../home";
+import { missing } from "../launch-refusals";
+import { WITHOUT } from "../project-settings";
 import {
+  gateSettings,
   helperEnv,
   HOME,
   launchArgs,
@@ -26,7 +29,9 @@ import {
 } from "./launch";
 import { exchanged, MODELS_CWD } from "../models";
 import { heardModels, MODELS_ARGS, modelsAsked } from "./models";
-import { unapprovedServers, type Unapproved } from "./project-servers";
+import { began, type Began } from "./opening";
+import { handedOver, type Handed } from "./project/handing";
+import { readsClaudeProject } from "./project/index";
 import { commandsNow } from "./commands";
 import { runningOver } from "./running";
 import { translate } from "./translate";
@@ -41,6 +46,7 @@ const CAN: Capabilities = {
   compact: true,
   holdsNone: true,
   tellsServer: true,
+  tellsLost: true,
 };
 
 export type ClaudeCodeOptions = {
@@ -111,110 +117,153 @@ const helperEnvWritten = async (
   }
 };
 
-const projectServersOff = async (
-  world: World,
-  plan: LaunchPlan,
-): Promise<Unapproved> => {
-  try {
-    return await unapprovedServers(
-      world.files,
-      plan.cwd,
-      personalHome(HOME, world.env),
-    );
-  } catch (error) {
-    if (error instanceof FileError)
-      return {
-        kind: "missing",
-        why: `the .mcp.json files above ${plan.cwd} could not be read, so their MCP servers could not be kept off: ${error.message}`,
-      };
-    throw error;
-  }
-};
-
 export const claudeCode = (
   world: World,
   options: ClaudeCodeOptions,
-): Program => ({
-  name: options.name,
-  kind: "claude-code",
-  can: () => CAN,
-  limits: () => FOUR_IMAGES,
-  launch: async (plan, signal): Promise<Launch> => {
-    const refusing = refusal(CAN, plan);
-    if (refusing !== null) return refusing;
-    const prepared = await prepareHome(
-      HOME,
-      plan.route.program,
-      plan.route.credential,
-      options.homes,
-      world,
-    );
-    if (prepared.kind === "missing" || prepared.kind === "invalid")
-      return prepared;
-    const home = prepared.kind === "home" ? prepared.home : null;
-    const refused =
-      (await printedVersion(world, options, plan, home, signal)) ??
-      (await skillsWritten(world, plan));
-    if (refused !== null) return refused;
-    const unapproved = await projectServersOff(world, plan);
-    if (unapproved.kind !== "read") return unapproved;
-    const unwritten = await helperEnvWritten(world, plan);
-    if (unwritten !== null) return unwritten;
-    const server = plan.server;
-    const started = await world.processes.pipe({
-      program: options.executable,
-      args: launchArgs(plan, server, unapproved.names),
-      cwd: plan.cwd,
-      env: launchEnv(plan, world.env.vars(), home),
-      stdin: new Uint8Array(),
-    });
-    if (started.kind === "not-found")
-      return {
-        kind: "missing",
-        why: `Claude Code is not at ${started.program}`,
+): Program => {
+  return {
+    name: options.name,
+    kind: "claude-code",
+    can: () => CAN,
+    limits: () => FOUR_IMAGES,
+    launch: async (plan, signal): Promise<Launch> => {
+      const refusing = refusal(CAN, plan);
+      if (refusing !== null) return refusing;
+      const prepared = await prepareHome(
+        HOME,
+        plan.route.program,
+        plan.route.credential,
+        options.homes,
+        world,
+      );
+      if (prepared.kind === "missing" || prepared.kind === "invalid")
+        return prepared;
+      const home = prepared.kind === "home" ? prepared.home : null;
+      const refused =
+        (await printedVersion(world, options, plan, home, signal)) ??
+        (await skillsWritten(world, plan));
+      if (refused !== null) return refused;
+      const unwritten = await helperEnvWritten(world, plan);
+      if (unwritten !== null) return unwritten;
+      const { server, project } = plan;
+      const read =
+        project?.read ??
+        (await readsClaudeProject(world, {
+          cwd: plan.cwd,
+          account: home?.path ?? null,
+        }));
+      const missed = project?.missed ?? (() => {});
+      const { whole, bare } = await handedOver(
+        world,
+        read,
+        project?.use ?? WITHOUT,
+        missed,
+        { folder: plan.folder, names: plan.skills.map((skill) => skill.name) },
+      );
+      const { hook } = plan;
+      if (hook === null) return refusal(CAN, plan)!;
+      const startWith = (handed: Handed): Promise<Began> =>
+        began(
+          world,
+          (word) => {
+            const settings = gateSettings(
+              server,
+              hook,
+              plan,
+              word,
+              plan.withoutMcp,
+            );
+            return {
+              settings,
+              command: {
+                program: options.executable,
+                args: launchArgs(plan, server, settings, handed.args),
+                cwd: plan.cwd,
+                env: [
+                  ...launchEnv(plan, world.env.vars(), home),
+                  ...handed.env,
+                ],
+                stdin: new Uint8Array(),
+              },
+            };
+          },
+          handed.settings,
+          signal,
+        );
+      let handed = whole;
+      let begun = await startWith(whole);
+      if (
+        (begun.kind === "shut" || begun.kind === "ended") &&
+        whole !== bare &&
+        !signal.aborted
+      ) {
+        const { why } = begun;
+        handed = bare;
+        begun = await startWith(bare);
+        if (begun.kind === "open")
+          missed(`Claude Code did not start with it: ${why}`);
+      }
+      if (begun.kind === "lost" || begun.kind === "ended")
+        return { kind: "lost", why: begun.why };
+      if (begun.kind === "unsaid")
+        return missing(`Claude Code was not started: ${begun.why}`);
+      if (begun.kind === "shut")
+        return missing(
+          `Claude Code was not started, because Tend's gate would not have been in force there: ${begun.why}`,
+        );
+      if (begun.kind === "not-found")
+        return missing(`Claude Code is not at ${begun.program}`);
+      if (begun.kind === "denied")
+        return missing(`Claude Code at ${begun.program} may not be run`);
+      if (begun.kind === "other") return missing(begun.why);
+      const { piped } = begun;
+      if (begun.refused.length > 0)
+        missed(
+          `Claude Code did not take these settings of it: ${begun.refused.join(", ")}`,
+        );
+      if (begun.unanswered.length > 0)
+        missed(
+          `Claude Code did not say in time whether it took these settings of it: ${begun.unanswered.join(", ")}`,
+        );
+      const at = toolsAt(server);
+      const launched = {
+        guidance: renderGuidance(plan.guidance, at),
+        toolsAt: at,
+        mcp: plan.mcp,
+        hook: plan.hook,
       };
-    if (started.kind === "denied")
       return {
-        kind: "missing",
-        why: `Claude Code at ${started.program} may not be run`,
+        kind: "running",
+        running: runningOver(
+          piped,
+          begun.lines,
+          handed.agents,
+          launched,
+          options.spent,
+          () => commandsNow(world, piped.group.id, signal),
+          world.clock,
+          signal,
+        ),
       };
-    if (started.kind === "other") return { kind: "missing", why: started.why };
-    const at = toolsAt(server);
-    const launched = {
-      guidance: renderGuidance(plan.guidance, at),
-      toolsAt: at,
-      mcp: plan.mcp,
-      hook: plan.hook,
-    };
-    return {
-      kind: "running",
-      running: runningOver(
-        started.piped,
-        launched,
-        options.spent,
-        () => commandsNow(world, started.piped.group.id, signal),
-        world.clock,
+    },
+    translate,
+    ownCall,
+    models: (signal) =>
+      exchanged(
+        world,
+        {
+          who: "Claude Code",
+          command: {
+            program: options.executable,
+            args: MODELS_ARGS,
+            cwd: MODELS_CWD,
+            env: modelsEnv(world.env.vars()),
+            stdin: new Uint8Array(),
+          },
+          asked: [modelsAsked()],
+          hear: heardModels,
+        },
         signal,
       ),
-    };
-  },
-  translate,
-  ownCall,
-  models: (signal) =>
-    exchanged(
-      world,
-      {
-        who: "Claude Code",
-        command: {
-          program: options.executable,
-          args: MODELS_ARGS,
-          cwd: MODELS_CWD,
-          env: modelsEnv(world.env.vars()),
-          stdin: new Uint8Array(),
-        },
-        asked: [modelsAsked()],
-        hear: heardModels,
-      },
-      signal,
-    ),
-});
+  };
+};

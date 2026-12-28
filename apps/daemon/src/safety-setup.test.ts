@@ -34,7 +34,7 @@ import { TOKEN_VARIABLE } from "./runs/index";
 import { createDaemonRuntime } from "./scope/daemon-runtime";
 import { fakeRepo } from "../../../packages/repo/src/fake";
 import { fakeSecretStore } from "./settings/fake";
-import { until } from "./test-support/compose-harness";
+import { helperStandIn, until } from "./test-support/compose-harness";
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code");
 const ROOT = resolve(import.meta.dir, "../../..");
@@ -111,7 +111,7 @@ const rpc = (
 ): Promise<Json> => send(daemon, `/v1/rpc/${procedure}`, credential, input);
 
 const openedOn = async (under: string): Promise<Daemon> => {
-  const world: World = realWorld();
+  const world: World = helperStandIn(realWorld());
   const runtime = createDaemonRuntime();
   const program = fakeProgram(
     "claude-code",

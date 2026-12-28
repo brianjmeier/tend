@@ -36,19 +36,26 @@ import {
 const REOPENED =
   "Claude Code could not reopen this conversation, so it starts a new one. It gets this conversation's history with the next message.";
 
-type Send = "after reopen" | "on switch";
+type Send = "after reopen" | "on switch" | "after a restart";
 
-// Hold the resumed process open until the real pipe carries the prompt.
+const GONE = "No conversation found with session ID";
+const BROKEN = "A file of yours cannot be read";
+
+// Open the resumed process as Claude Code does, with the word of Tend's gate,
+// and hold it until the real pipe carries the prompt.
 // Exit without a turn-start receipt, even though the process read it.
 const READ_PROMPT = `
+  IFS= read -r isUp || exit 2
+  word=$(printf '%s' "$*" | sed -n 's/.*[^a-z]word[^a-z0-9]*\\([0-9a-f]\\{16,\\}\\).*/\\1/p' | head -n 1)
+  printf '{"type":"system","subtype":"hook_response","output":"%s"}\\n' "$word"
   IFS= read -r initialize || exit 2
   IFS= read -r prompt || exit 3
   printf '%s\\n' "$prompt" >> "$0.received" || exit 4`;
 
-const refusingResume = (send: Send): string => `#!/bin/sh
+const refusingResume = (send: Send, says: string): string => `#!/bin/sh
 case "$*" in *--resume*)
   ${send === "on switch" ? READ_PROMPT : ""}
-  echo "No conversation found with session ID" >&2
+  echo "${says}" >&2
   exit 1;;
 esac
 exec "${process.execPath}" "${STAND_IN}" "$@"
@@ -63,11 +70,7 @@ const onAccount = (name: string) => ({
 
 let root = "";
 
-const ran = async (when: Send): Promise<readonly TranscriptRow[]> => {
-  const under = `${root}/u`;
-  const socket = installUnder(under).socket;
-  await writeFile(`${root}/claude-code`, refusingResume(when));
-  await chmod(`${root}/claude-code`, 0o755);
+const daemonOver = async (under: string, socket: string) => {
   const daemon = Bun.spawn(
     [
       process.execPath,
@@ -90,13 +93,32 @@ const ran = async (when: Send): Promise<readonly TranscriptRow[]> => {
       stderr: "inherit",
     },
   );
+  const stop = async (): Promise<void> => {
+    daemon.kill("SIGTERM");
+    await daemon.exited;
+  };
+  const first = await lines(daemon.stdout).next();
+  if (first.done || !first.value.includes(socket)) {
+    await stop();
+    throw new Error(
+      `the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`,
+    );
+  }
+  return { stop };
+};
+
+const ran = async (
+  when: Send,
+  says: string,
+): Promise<readonly TranscriptRow[]> => {
+  const under = `${root}/u`;
+  const socket = installUnder(under).socket;
+  await writeFile(`${root}/claude-code`, refusingResume(when, says));
+  await chmod(`${root}/claude-code`, 0o755);
+  let daemon = await daemonOver(under, socket);
   try {
-    const first = await lines(daemon.stdout).next();
-    if (first.done || !first.value.includes(socket))
-      throw new Error(
-        `the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`,
-      );
-    const app = await readFile(`${under}/credentials/app`, "utf8");
+    const credential = () => readFile(`${under}/credentials/app`, "utf8");
+    let app = await credential();
     const send = sender(socket);
     const rpc = async (procedure: string, input: unknown): Promise<unknown> =>
       (await send("POST", `/v1/rpc/${procedure}`, app, input)).body;
@@ -207,6 +229,18 @@ const ran = async (when: Send): Promise<readonly TranscriptRow[]> => {
       rowsNow,
       answered("hello"),
     );
+    if (when === "after a restart") {
+      await daemon.stop();
+      daemon = await daemonOver(under, socket);
+      app = await credential();
+      const again = await waiting(socket, app, AbortSignal.timeout(50_000));
+      await say("again", "say-2");
+      return await again.until(
+        "the message after the restart was not answered",
+        rowsNow,
+        answered("again"),
+      );
+    }
     await done("the pin to b was not kept", "tendies.pin", {
       tendy: builder,
       on: { kind: "route", route: onAccount("b") },
@@ -243,8 +277,7 @@ const ran = async (when: Send): Promise<readonly TranscriptRow[]> => {
       answered("back on a"),
     );
   } finally {
-    daemon.kill("SIGTERM");
-    await daemon.exited;
+    await daemon.stop();
   }
 };
 
@@ -257,36 +290,51 @@ afterEach(async () => {
 });
 
 describe("a Claude Code Tendy moved between two accounts whose resume fails, on one real daemon", () => {
-  test("each move starts a new conversation with a note, and the words said after each are answered there", async () => {
-    const rows = await ran("after reopen");
-    const said = rows.flatMap((row) =>
-      row.kind === "person" ? [row.words] : [],
+  for (const says of [GONE, BROKEN])
+    test(`each move starts a new conversation with a note, and the words said after each are answered there: ${says}`, async () => {
+      const rows = await ran("after reopen", says);
+      const said = rows.flatMap((row) =>
+        row.kind === "person" ? [row.words] : [],
+      );
+      const moves = rows.flatMap((row) =>
+        row.kind === "switched"
+          ? ["moved"]
+          : row.kind === "note" && row.words === REOPENED
+            ? ["reopened"]
+            : [],
+      );
+      const answered = rows.flatMap((row) => {
+        if (row.kind === "note" && row.words === REOPENED) return ["reopened"];
+        if (row.kind !== "agent") return [];
+        return [
+          ["back on a", "on b", "hello"].find((words) =>
+            row.words.endsWith(words),
+          ) ?? row.words,
+        ];
+      });
+      expect([said, moves, answered]).toEqual([
+        ["hello", "on b", "back on a"],
+        ["moved", "reopened", "moved", "reopened"],
+        ["hello", "reopened", "on b", "reopened", "back on a"],
+      ]);
+    }, 60_000);
+
+  test("one that ends whenever it opens the conversation, once Tend was started again, answers the first message in a new one, which has the history", async () => {
+    const rows = await ran("after a restart", BROKEN);
+    const reopened = rows.findIndex(
+      (row) => row.kind === "note" && row.words === REOPENED,
     );
-    const moves = rows.flatMap((row) =>
-      row.kind === "switched"
-        ? ["moved"]
-        : row.kind === "note" && row.words === REOPENED
-          ? ["reopened"]
-          : [],
-    );
-    const answered = rows.flatMap((row) => {
-      if (row.kind === "note" && row.words === REOPENED) return ["reopened"];
-      if (row.kind !== "agent") return [];
-      return [
-        ["back on a", "on b", "hello"].find((words) =>
-          row.words.endsWith(words),
-        ) ?? row.words,
-      ];
-    });
-    expect([said, moves, answered]).toEqual([
-      ["hello", "on b", "back on a"],
-      ["moved", "reopened", "moved", "reopened"],
-      ["hello", "reopened", "on b", "reopened", "back on a"],
+    expect(rows.slice(reopened)).toMatchObject([
+      { kind: "note", detail: expect.any(String) },
+      { kind: "turn", edge: "opened" },
+      { kind: "person", words: "again" },
+      { kind: "thinking" },
+      { kind: "agent", words: expect.stringContaining("The person: hello") },
     ]);
   }, 60_000);
 
   test("a message read at the switch without a receipt stops the turn and reaches the fresh conversation only as history", async () => {
-    const rows = await ran("on switch");
+    const rows = await ran("on switch", GONE);
     const received = await readFile(`${root}/claude-code.received`, "utf8");
     expect(JSON.parse(received)).toMatchObject({
       type: "user",

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { WITHOUT } from "../../../../packages/programs/src/project-settings";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import {
   TendyId,
@@ -52,6 +53,14 @@ const launching = () => {
       mcps.forLaunch(TendyId.spelled("t-person"), "pi", {
         cwd: "/work",
         account: null,
+        project: {
+          read: {
+            brings: { kind: "none", at: null },
+            notUsed: [],
+            renamed: [],
+          },
+          use: WITHOUT,
+        },
       }),
   };
 };

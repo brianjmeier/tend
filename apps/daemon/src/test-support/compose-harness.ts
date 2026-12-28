@@ -1,7 +1,7 @@
 import { fakeSsh, type FakeSsh } from "../../../../toolkits/tunnels/fixtures";
 import { SW_VERS } from "../overlay/captures";
 import { ISOLATE_FLAG, type IsolateCommand } from "../isolate/index";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -117,6 +117,7 @@ import {
   type FarListing,
 } from "../machines/listings";
 import { keptListings } from "../machines/kept-listings";
+import { ASKS_FIRST } from "../machines/asks-first";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import { cachedRealBuild } from "../test-support/cached-build";
 import { pointsAt } from "../loader/sdk";
@@ -331,6 +332,13 @@ const NO_SW_VERS: Output = {
   stdout: new Uint8Array(),
   stderr: new Uint8Array(),
 };
+/** A home with nothing in it, so what a person set up on this machine never reaches a test. */
+const emptyHome = (): string => {
+  const home = mkdtempSync(join(tmpdir(), "tend-home-"));
+  folders.push(home);
+  return home;
+};
+
 export const helperStandIn = (real: World): World => {
   const run = async (
     cmd: Command,
@@ -376,7 +384,17 @@ export const helperStandIn = (real: World): World => {
     };
     return ended(reply.result.isError ? 1 : 0);
   };
-  return { ...real, processes: { ...real.processes, run } };
+  const home = emptyHome();
+  const env = {
+    ...real.env,
+    var: (name: string) =>
+      name === "HOME"
+        ? home
+        : name === "CLAUDE_CONFIG_DIR"
+          ? null
+          : real.env.var(name),
+  };
+  return { ...real, env, processes: { ...real.processes, run } };
 };
 export type Daemon = {
   readonly under: string;
@@ -1301,6 +1319,7 @@ export const startUnder = async (
   role: string,
   parent: TendyId,
   machine = "local",
+  works: Json = { kind: "garden" },
 ): Promise<TendyId> => {
   const answer = await rpc(daemon, "tendies.start", daemon.app, {
     name: null,
@@ -1309,7 +1328,7 @@ export const startUnder = async (
     brief: "",
     machine,
     route: null,
-    works: { kind: "garden" },
+    works,
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
@@ -2212,6 +2231,7 @@ export const OLDER_SERVED = [
   FAR_HOME_COPY,
   "resources.read",
   "overlay.forget",
+  ASKS_FIRST,
 ];
 export const olderIn = (
   channel: Channel,

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { FAKE_START, fakeWorld } from "../../world/src/fake";
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../world/src/fake";
 import { ADAPTERS } from "./adapters";
+import { WITHOUT, type ProjectUse } from "./project-settings";
 
 const config = async () => {
   const w = fakeWorld(FAKE_START);
@@ -19,6 +20,24 @@ const config = async () => {
   };
   return { w, write, twin };
 };
+
+const taken = async (
+  w: FakeWorld,
+  cwd: string,
+  use: ProjectUse,
+  account: string | null = null,
+) => ({
+  read: await ADAPTERS["claude-code"].readsProject(w.world, { cwd, account }),
+  use,
+});
+
+/** A program whose projects Tend does not read. */
+const UNREAD = {
+  read: { brings: { kind: "none", at: null }, notUsed: [], renamed: [] },
+  use: WITHOUT,
+} as const;
+
+const AGREED: ProjectUse = { kind: "agreed", off: [] };
 
 test("Pi reads the selected agent folder and reports only enabled connections by host, without headers, paths or credentials", async () => {
   const { w, write, twin } = await config();
@@ -43,7 +62,6 @@ test("Claude Code discovers user, project and enabled plugin MCPs, including plu
   });
   await write("/person/.claude/settings.json", {
     enabledPlugins: { "kit@source": true, "off@source": false },
-    enabledMcpjsonServers: ["approved"],
   });
   await write("/person/.claude/plugins/installed_plugins.json", {
     plugins: {
@@ -56,17 +74,21 @@ test("Claude Code discovers user, project and enabled plugin MCPs, including plu
   await write("/work/.mcp.json", {
     mcpServers: { approved: twin, unapproved: twin },
   });
-  const seen = await ADAPTERS["claude-code"].mcps(w.world, {
-    cwd: "/work",
-    account: null,
-  });
-  expect(seen.map((one) => one.name).sort()).toEqual([
+  const names = async (project: ProjectUse) => {
+    const seen = await ADAPTERS["claude-code"].mcps(w.world, {
+      cwd: "/work",
+      account: null,
+      project: await taken(w, "/work", project),
+    });
+    expect(JSON.stringify(seen)).not.toContain("private");
+    return seen.map((one) => one.name).sort();
+  };
+  const persons = ["local", "personal", "plugin:kit:own"];
+  expect(await names(WITHOUT)).toEqual(persons);
+  expect(await names({ kind: "agreed", off: ["unapproved"] })).toEqual([
     "approved",
-    "local",
-    "personal",
-    "plugin:kit:own",
+    ...persons,
   ]);
-  expect(JSON.stringify(seen)).not.toContain("private");
 });
 
 test("OpenCode merges JSONC, project and inline servers by name with current and legacy layouts", async () => {
@@ -87,7 +109,13 @@ test("OpenCode merges JSONC, project and inline servers by name with current and
     JSON.stringify({ mcp: { servers: { twin: { type: "remote", ...twin } } } }),
   );
   expect(
-    (await ADAPTERS.opencode.mcps(w.world, { cwd: "/work", account: null }))
+    (
+      await ADAPTERS.opencode.mcps(w.world, {
+        cwd: "/work",
+        account: null,
+        project: UNREAD,
+      })
+    )
       .map((one) => one.host)
       .sort(),
   ).toEqual(["extra.example", "notes.example"]);
@@ -110,6 +138,7 @@ test("Claude Code includes a selected account's own MCP servers and plugins enab
   const entries = await ADAPTERS["claude-code"].mcps(w.world, {
     cwd: "/work",
     account: "/account",
+    project: await taken(w, "/work", AGREED, "/account"),
   });
   expect(entries.map((one) => one.name).sort()).toEqual([
     "plugin:kit:pluginServer",
@@ -140,9 +169,13 @@ test("Pi respects project trust and chooses the project alias only when the proj
     mcpServers: { alias: { url: "https://extra.example/" } },
   });
   const hosts = async () =>
-    (await ADAPTERS.pi.mcps(w.world, { cwd: "/work/repo", account: null })).map(
-      (entry) => entry.host,
-    );
+    (
+      await ADAPTERS.pi.mcps(w.world, {
+        cwd: "/work/repo",
+        account: null,
+        project: UNREAD,
+      })
+    ).map((entry) => entry.host);
   expect(await hosts()).toEqual(["notes.example"]);
   await write("/person/.pi/agent/trust.json", { "/work": true });
   expect(await hosts()).toEqual(["extra.example"]);
@@ -163,6 +196,7 @@ test("a Claude project’s local command shadows a user URL of the same name bef
     await ADAPTERS["claude-code"].mcps(w.world, {
       cwd: "/work",
       account: null,
+      project: await taken(w, "/work", WITHOUT),
     }),
   ).toEqual([]);
 });
@@ -182,6 +216,7 @@ test("Claude Code takes local MCP aliases and disabled names only from the curre
   const entries = await ADAPTERS["claude-code"].mcps(w.world, {
     cwd: "/work/main/src",
     account: null,
+    project: await taken(w, "/work/main/src", WITHOUT),
   });
   expect(
     entries
@@ -212,6 +247,7 @@ test("Antigravity reads global and workspace mcp_config.json with serverUrl or u
   const seen = await ADAPTERS.antigravity.mcps(w.world, {
     cwd: "/work",
     account: null,
+    project: UNREAD,
   });
   expect(seen.map((one) => `${one.name}:${one.host}`).sort()).toEqual([
     "remote:override.example",

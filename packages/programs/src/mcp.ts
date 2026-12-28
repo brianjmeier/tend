@@ -1,15 +1,17 @@
 import { mcpProxyHost, parentFolderOf } from "../../protocol/src/index";
 import { FileError, type World } from "../../world/src/index";
 import { fieldsOf, type Fields } from "./fields";
+import type { ProjectTaken, ProjectWorld } from "./project-settings";
 
 export type NativeMcp = { readonly name: string; readonly host: string };
 export type McpWorld = Pick<World, "files" | "env">;
 export type McpPlace = {
   readonly cwd: string;
   readonly account: string | null;
+  readonly project: Pick<ProjectTaken, "read" | "use">;
 };
 export type NativeMcps = (
-  world: McpWorld,
+  world: ProjectWorld,
   place: McpPlace | null,
 ) => Promise<readonly NativeMcp[]>;
 

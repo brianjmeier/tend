@@ -1016,6 +1016,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         ["appearance", "system", false],
         ["mcpProxy.servers", [], false],
         ["mcpProxy.offInPrograms", [], false],
+        ["projects.ownSettings", [], false],
         ["code.own", "", false],
         ["phone.on", "off", false],
         ["phone.relay", "", false],

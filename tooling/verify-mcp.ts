@@ -229,13 +229,24 @@ const verify = async (
       kind === "pi" && source === "user"
         ? ["before", "approved", "restricted", "after"]
         : ["before", "approved", "after"];
+    const taken = async () => ({
+      read: await adapter.readsProject(world, { cwd, account: null }),
+      use: { kind: "agreed", off: [] } as const,
+      missed: (why: string) => {
+        throw new Error(why);
+      },
+    });
     for (const mode of modes) {
       const approved = mode === "approved" || mode === "restricted";
       const stop = new AbortController();
       const folder = `${root}/${mode}`;
       const marker = `${root}/${mode}-listed`;
       await world.files.createDirAll(folder);
-      const native = await adapter.mcps(world, { cwd, account: null });
+      const native = await adapter.mcps(world, {
+        cwd,
+        account: null,
+        project: await taken(),
+      });
       const matched = native.filter(
         (entry) => entry.host === new URL(duplicate.url).host,
       );
@@ -263,6 +274,7 @@ const verify = async (
         resume: null,
         server: "tend_1234567890abcdef",
         programTools: mode === "restricted" ? "none" : "all",
+        project: await taken(),
         withoutMcp: approved ? matched : [],
         valuesAt: `${root}/secrets/${mode}.env`,
       };

@@ -12,7 +12,8 @@ import type {
 import { controlOf, spelled, type Spelling } from "./asks";
 import type { Commands } from "./commands";
 import { compactFrame, interruptFrame, promptFrame } from "./frames";
-import { lines, lineWriter } from "../lines";
+import type { Fields } from "../fields";
+import { lineWriter } from "../lines";
 import { MODELS_WITHIN_MS } from "../models";
 import { eventQueue } from "../queue";
 import type { SpentSigns } from "../spent";
@@ -33,7 +34,9 @@ const READS_WITHIN_MS = 60_000;
 const STEERED_IN: ProgramEvent = { kind: "steered-in" };
 
 export const runningOver = (
-  piped: Piped,
+  piped: Pick<Piped, "group" | "input">,
+  said: AsyncIterable<string>,
+  agents: Fields,
   launched: Launched,
   spent: SpentSigns,
   commandsNow: () => Promise<Commands>,
@@ -226,7 +229,7 @@ export const runningOver = (
   };
 
   const readAll = async (): Promise<void> => {
-    for await (const line of lines(piped.output)) heard(line);
+    for await (const line of said) heard(line);
   };
 
   const finish = async (): Promise<void> => {
@@ -253,7 +256,7 @@ export const runningOver = (
   if (signal.aborted) end();
   else signal.addEventListener("abort", end, { once: true });
   void finish();
-  void send(commandsAsked()).then((sent) => {
+  void send(commandsAsked(agents)).then((sent) => {
     if (!sent) fallback();
   });
 

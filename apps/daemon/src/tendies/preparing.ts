@@ -29,11 +29,11 @@ export const preparingPart = (
 export const repositoryReady = (remote: Remote): string =>
   `Tend to prepare the repository ${repositoryName(remote)}`;
 
-export const preparingWords = (name: string, remote: Remote): string =>
-  `${name} is started and waits for ${repositoryReady(remote)}. It takes up its brief by itself once that is done, so do not start it again.`;
+export const preparingWords = (name: string, forStep: string): string =>
+  `${name} is started and waits for ${forStep}. It takes up its brief by itself once that is done, so do not start it again.`;
 
-export const notReadyWords = (name: string, remote: Remote): string =>
-  `${name} waits for ${repositoryReady(remote)}: speak to it once that is done`;
+export const notReadyWords = (name: string, forStep: string): string =>
+  `${name} waits for ${forStep}: speak to it once that is done`;
 
 export const couldNotBeginWords = (role: RoleId, why: string): string =>
   `The ${role} you started could not begin. ${why}. Tend ended it, so it holds nothing: start it again from the brief, under a new key if you gave it one.`;

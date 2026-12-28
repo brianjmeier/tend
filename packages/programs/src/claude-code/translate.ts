@@ -111,11 +111,14 @@ export const isInit = (line: string): boolean => {
 
 export const COMMANDS_REQUEST = "tend-commands";
 
-export const commandsAsked = (): string =>
+export const commandsAsked = (agents: Fields): string =>
   JSON.stringify({
     type: "control_request",
     request_id: COMMANDS_REQUEST,
-    request: { subtype: "initialize" },
+    request: {
+      subtype: "initialize",
+      ...(Object.keys(agents).length === 0 ? {} : { agents }),
+    },
   });
 
 // null is unrelated traffic. An empty result answers the request without

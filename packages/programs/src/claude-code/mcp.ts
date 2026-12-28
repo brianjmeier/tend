@@ -1,14 +1,8 @@
 import { fieldsOf, listOf, type Fields } from "../fields";
 import { personalHome } from "../home";
-import {
-  configAt,
-  parentsOf,
-  remoteMcps,
-  type McpWorld,
-  type NativeMcps,
-} from "../mcp";
+import { configAt, remoteMcps, type McpWorld, type NativeMcps } from "../mcp";
 import { HOME } from "./launch";
-import { gitRoot, unapprovedServers } from "./project-servers";
+import { serversHere } from "./project/index";
 
 const pluginMcps = async (
   world: McpWorld,
@@ -56,7 +50,6 @@ const pluginMcps = async (
 };
 
 export const claudeMcps: NativeMcps = async (world, place) => {
-  const cwd = place?.cwd ?? null;
   const home = personalHome(HOME, world.env);
   if (home === null) return [];
   const primary = await configAt(world, `${home.top}/.claude.json`);
@@ -72,48 +65,15 @@ export const claudeMcps: NativeMcps = async (world, place) => {
     ...fieldsOf(account.projects),
     ...fieldsOf(primary.projects),
   };
-  const parents = parentsOf(cwd);
-  const root =
-    cwd === null
-      ? null
-      : await gitRoot(
-          world.files,
-          await world.files.canonicalize(cwd).catch(() => cwd),
-        );
-  const current = root === null ? {} : fieldsOf(project[root]);
+  const here =
+    place === null
+      ? { root: null, servers: {}, plugins: {} }
+      : serversHere(place.project.read, place.project.use);
+  const current = here.root === null ? {} : fieldsOf(project[here.root]);
   const disabled = new Set(listOf(current.disabledMcpServers));
-  const layers = await Promise.all(
-    parents.flatMap((path) =>
-      ["settings.json", "settings.local.json"].map((file) =>
-        configAt(world, `${path}/.claude/${file}`),
-      ),
-    ),
-  );
-  const enabled = Object.fromEntries(
-    [settings, ...layers].flatMap((layer) =>
-      Object.entries(fieldsOf(layer.enabledPlugins)),
-    ),
-  );
-  const plugins = await pluginMcps(world, home.primary, enabled, root);
-  const unapproved =
-    cwd === null
-      ? ({ kind: "read", names: [] } as const)
-      : await unapprovedServers(world.files, cwd, home);
-  const blocked = new Set([
-    ...listOf(settings.disabledMcpjsonServers),
-    ...(unapproved.kind === "read" ? unapproved.names : []),
-  ]);
-  const files = await Promise.all(
-    parents.map((path) => configAt(world, `${path}/.mcp.json`)),
-  );
-  const approved = files
-    .flatMap((file) => Object.entries(fieldsOf(file.mcpServers)))
-    .filter(([name]) => !blocked.has(name));
-  const configured = {
-    ...global,
-    ...Object.fromEntries(approved),
-    ...fieldsOf(current.mcpServers),
-  };
+  const enabled = { ...fieldsOf(settings.enabledPlugins), ...here.plugins };
+  const plugins = await pluginMcps(world, home.primary, enabled, here.root);
+  const configured = { ...global, ...here.servers };
   const available = plugins.filter(
     ({ name }) => !Object.hasOwn(configured, name),
   );
