@@ -304,7 +304,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           data-talk-head=""
           className="flex min-w-0 flex-1 items-center gap-1 empty:hidden"
         />
-        <div data-mark-slot="" className="min-w-0 flex-1 text-accent-text">
+        <div data-mark-slot="" className="min-w-fit flex-1 text-accent-text">
           {held(props.children.filter(isMark))}
         </div>
         {held(props.children.filter(isSteps))}
