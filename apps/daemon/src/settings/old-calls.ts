@@ -55,6 +55,9 @@ const LOOKS = "use computer.windows and computer.look in its place";
 const TEND_ASKS =
   "Tend now asks the person itself whether to delete or keep a Tendy that ended";
 
+const NO_TRAINS =
+  "Tend has no merge trains any more: pr.waitFor holds a pull request until another merges or a ticket closes, and needsYou in pr.agree says what needs the person before it lands";
+
 // Tools a release took away, by the name a role or a call may still have.
 const GONE_TOOLS: Readonly<Record<string, string>> = {
   "computer.screen": LOOKS,
@@ -66,10 +69,16 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
     "an approved change lands by itself now, and pr.agree says when one needs the person",
   "build-and-land.mergeAdr":
     "Tend now asks for the person's yes to an ADR itself, on its own card",
+  "pr.train": NO_TRAINS,
+  "pr.trainAdd": NO_TRAINS,
+  "pr.trainEdge": NO_TRAINS,
+  "pr.trainUnedge": NO_TRAINS,
+  "pr.trainOff": NO_TRAINS,
 };
 
-export const isGoneTool = (name: string): boolean =>
-  Object.hasOwn(GONE_TOOLS, name);
+/** What stands in the place of a tool a release took away, or null for any other name. */
+export const goneToolWords = (name: string): string | null =>
+  Object.hasOwn(GONE_TOOLS, name) ? GONE_TOOLS[name]! : null;
 
 // Tools whose input a release changed: a field only the old input had, and what to do now.
 const CHANGED_TOOLS: Readonly<
@@ -120,7 +129,8 @@ export const oldNameNotes = (name: string, code: string): readonly string[] => [
 ];
 
 export const unknownCallWords = (name: string, words: string): string => {
-  if (isGoneTool(name)) return `${words}: ${GONE_TOOLS[name]}`;
+  const gone = goneToolWords(name);
+  if (gone !== null) return `${words}: ${gone}`;
   const now = renamedCall(name);
   return now === null ? words : `${words}: ${now}`;
 };

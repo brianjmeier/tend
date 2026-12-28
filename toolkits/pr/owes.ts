@@ -533,7 +533,7 @@ export const WAIT_LASTS_WORDS = `${WAIT_LASTS_DAYS} days`;
 
 type Excusing = { readonly block: Excuse; readonly ends: number };
 
-// Set by hand, not an arrow the merge train drew nor a block kept from before reasons were. A time ends when it comes; work that lands first excuses for a while after a hand last named it.
+// Set by hand, not a block kept from before reasons were. A time ends when it comes; work that lands first excuses for a while after a hand last named it.
 const excusesIn = (record: PrRecord): readonly Excusing[] => {
   const book = record.blocked;
   if (book === null) return [];

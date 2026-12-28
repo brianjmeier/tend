@@ -56,7 +56,6 @@ const OURS: readonly Attempt[] = [{ review: "R0", head: HEAD, at: 1 }];
 const evidence = (facts: PrFacts, more: Partial<Evidence>): Evidence => ({
   facts,
   record: EMPTY,
-  riding: "free",
   attempts: [],
   rulings: DEFAULT_RULINGS,
   tender: true,
@@ -150,24 +149,6 @@ describe("the one decision of what the watch does by itself", () => {
       plan(evidence(pending({ queuePosition: 1 }), {})),
     ];
     expect(shown.map(kindOf)).toEqual(["none", "none", "none", "none"]);
-  });
-
-  test("a train the person decides on, or a train that does not read, waits", () => {
-    expect([
-      plan(evidence(pending({}), { riding: "waitsForPerson" })),
-      plan(evidence(byTend({}), { riding: "unread", attempts: OURS })),
-    ]).toEqual([
-      {
-        kind: "wait",
-        on: "train",
-        why: "#7 rides a merge train, and the person decides when it merges on the train",
-      },
-      {
-        kind: "wait",
-        on: "train",
-        why: "a merge train Tend keeps does not read, so Tend cannot tell whether the person decides when #7 merges",
-      },
-    ]);
   });
 
   test("a wait open at the head waits", () => {

@@ -1558,24 +1558,33 @@ describe("the registry over several folders", () => {
     ["pr.block", "pr.agree", "pr.waitFor"],
     ["build-and-land.merge", "pr.agree", "lands by itself"],
     ["build-and-land.mergeAdr", "the person's yes", "own card"],
+    ["pr.train", "pr.waitFor", "pr.agree"],
+    ["pr.trainAdd", "pr.waitFor", "pr.agree"],
+    ["pr.trainEdge", "pr.waitFor", "pr.agree"],
+    ["pr.trainUnedge", "pr.waitFor", "pr.agree"],
+    ["pr.trainOff", "pr.waitFor", "pr.agree"],
   ])(
-    "a role of the second folder that still picks %s, which is gone, is listed with what to use in its place, and the rest loads",
+    "a role of the second folder that still picks %s, which is gone, works with the rest of its tools, and its folder is noted with what to use in its place",
     async (gone, first, second) => {
       const { files, load } = await planted({
         "/code/toolkits/shelf.ts": { default: shelf },
         "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
-        "/mine/roles/keeper.ts": { default: bare("keeper", [gone]) },
-        "/mine/roles/lighter.ts": { default: bare("lighter", ["shelf.peek"]) },
+        "/mine/roles/keeper.ts": {
+          default: bare("keeper", [gone, "shelf.peek"]),
+        },
       });
       const loaded = await loadRegistry(files, load, ["/code", "/mine"], []);
-      const registry = registryOf(loaded);
-      const refused =
-        loaded.kind === "refused" ? [] : loaded.refused.map((one) => one.why);
+      if (loaded.kind === "refused") throw new Error(loaded.why);
+      const { notes } = loaded.from("/mine");
       expect([
-        registry.roles().map((role) => String(role.id)),
-        refused.length,
-        [gone, first, second].every((words) => refused[0]?.includes(words)),
-      ]).toEqual([["gardener", "lighter"], 1, true]);
+        loaded.registry
+          .listing(RoleId.spelled("keeper"))
+          .map((one) => String(one.call)),
+        loaded.refused,
+        notes.length,
+        [gone, first, second].every((words) => notes[0]?.includes(words)),
+        loaded.from("/code").notes,
+      ]).toEqual([["shelf.peek"], [], 1, true, []]);
     },
   );
 

@@ -23,14 +23,7 @@ import { claimTools } from "./tools/claims";
 import { tendingTools } from "./tools/tending";
 import { landingTools } from "./tools/landing";
 import { readTools } from "./tools/reads";
-import { trainTools } from "./tools/train";
-import {
-  placing,
-  TRAIN,
-  TRAIN_EVERY_MS,
-  TRAIN_SOURCE,
-  trainGraph,
-} from "./train-graph";
+import { oldTrains } from "./old-trains-told";
 import { writeTools } from "./tools/writes";
 import { watching } from "./watch";
 
@@ -54,14 +47,13 @@ export default defineToolkit({
     ...tendingTools,
     ...landingTools,
     ...agreementTools,
-    ...trainTools,
     ...farTools,
     dismissalsHere,
     assignReview,
     reviewed,
     ...readingTools,
   },
-  listens: [watching, readingOpen, orphans, afters, placing, farChecks],
+  listens: [watching, readingOpen, orphans, afters, oldTrains, farChecks],
   words: { pull: { pattern: PULL_WORD, read: pullWord, detail: pullDetail } },
   publishes: {
     [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline },
@@ -70,12 +62,6 @@ export default defineToolkit({
       every: PIPELINE_EVERY_MS,
       params: [],
       read: landable,
-    },
-    [TRAIN]: {
-      shape: "graph",
-      every: TRAIN_EVERY_MS,
-      params: [],
-      read: trainGraph,
     },
     [KNOWN_BY_SOURCE]: {
       shape: KNOWN_BY,
@@ -96,17 +82,6 @@ export default defineToolkit({
           title: "Pull requests",
           component: "bound-columns",
           source: own(`pr.${PIPELINE}`),
-        },
-      ],
-    },
-    [TRAIN]: {
-      params: [],
-      regions: [
-        {
-          id: TRAIN,
-          title: null,
-          component: "bound-graph",
-          source: own(TRAIN_SOURCE),
         },
       ],
     },

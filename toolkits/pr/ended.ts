@@ -12,6 +12,7 @@ import {
   verifiedKey,
 } from "./drafts";
 import { spottedKey } from "./hazards";
+import { endOnTrain } from "./old-trains";
 import type { PrRef, Refused } from "./reads";
 import { change, type PrRecord, type Tending } from "./record";
 import { finishWord } from "./word-status";
@@ -47,6 +48,7 @@ const merged = async (
     returnedKey(ref),
   ])
     await tend.store.remove(key);
+  await endOnTrain(tend, ref);
   await closeCards(tend, ref, MERGED);
   const kept = await change(tend, ref, (now) => ({
     record: cleared(now),

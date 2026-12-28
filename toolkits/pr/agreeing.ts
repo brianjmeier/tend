@@ -31,6 +31,7 @@ import {
 } from "./agreement";
 import { invalid, repositoryIn, type PrRef, type Refused } from "./reads";
 import { manualNow } from "./manual";
+import { carriedWrite } from "./old-trains";
 import { olderOf } from "./older";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
@@ -161,19 +162,19 @@ export const changeAgreement = async (
   const seen: { outcome: AgreementChanged | Refused } = {
     outcome: unkept(key),
   };
-  const written = await tend.store.update(key, (raw) => {
-    const read = decodeAgreement(key, raw);
+  const written = await carriedWrite(tend, (stored) => {
+    const read = decodeAgreement(key, stored.get(key));
     if (read.kind === "refused") {
       seen.outcome = read;
-      return raw;
+      return new Map();
     }
     const now = move(read.agreement);
     if ("kind" in now) {
       seen.outcome = now;
-      return raw;
+      return new Map();
     }
     seen.outcome = { kind: "changed", was: read.agreement, now };
-    return now as unknown as Json;
+    return new Map([[key, now as unknown as Json]]);
   });
   return written.kind === "written" ? seen.outcome : unkept(key);
 };

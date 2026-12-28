@@ -2,6 +2,19 @@ import { stampOf, titled, unnamedReference, type Trouble } from "tend";
 
 export const STEP_BACK_AFTER = 3;
 
+const WORD_CHARS = 40;
+
+const shortWord = (word: string): string =>
+  word.length > WORD_CHARS ? `${word.slice(0, WORD_CHARS - 1)}…` : word;
+
+/** At most that many words, as a card of a graph or a row of a list holds. */
+export const clipped = (said: string, most: number): string => {
+  const all = said.split(/\s+/).filter((word) => word !== "");
+  const kept =
+    all.length <= most ? all : [...all.slice(0, most - 1), `${all[most - 1]}…`];
+  return kept.map(shortWord).join(" ");
+};
+
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000;
 
 export type TitledPull = {
