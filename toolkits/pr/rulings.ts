@@ -130,7 +130,8 @@ const BY_AGENTS: readonly Declared[] = [
   "holdHours",
 ];
 
-const LANDING = "it decides which pull requests may land without you";
+const LANDING =
+  "it decides which pull requests may land without you. Below Home, a garden's own Tendy, and Build and land there, follow the garden above";
 
 const DISMISSING =
   "it decides which change requests Tend dismisses without you";
