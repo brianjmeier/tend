@@ -257,7 +257,7 @@ function ConnectedPanel({
             glyph="retry"
             words="Refresh"
             look="square"
-            disabled={checking || !!selected}
+            disabled={checking}
             current={false}
             keys={null}
             onPress={() => {

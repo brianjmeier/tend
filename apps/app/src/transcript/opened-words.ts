@@ -134,11 +134,10 @@ export const openedWord = (ask: Ask, garden: TendyId, said: string) => {
         id: action.id,
         body,
       });
-      if (answer.kind !== "refused") {
+      if (answer.kind === "ran") {
         if (body !== null) write(url, action, "");
-        if (answer.kind === "ran") await reread();
-        else void reread();
-      }
+        await reread();
+      } else if (answer.kind === "waits") void reread();
       return answer;
     } catch {
       return {

@@ -325,6 +325,57 @@ test("a queued action names the PR and condition after dismissal", async () => {
   ]);
 });
 
+test("a comment held for approval keeps its text until it runs", async () => {
+  const { view, click, reply } = await openPr();
+  click("Comment");
+  fireEvent.change(view.getByRole("textbox"), {
+    target: { value: "Review in progress" },
+  });
+  click("Post comment");
+  await act(async () =>
+    reply.resolve({ kind: "waits", waitsFor: "approval from Home" }),
+  );
+  click("Comment");
+  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Review in progress",
+  );
+});
+
+test("a stale comment can refresh to the new revision without cancelling its text", async () => {
+  const { view, click, reply, change } = await openPr();
+  click("Comment");
+  fireEvent.change(view.getByRole("textbox"), {
+    target: { value: "Keep the review" },
+  });
+  click("Post comment");
+  await act(async () =>
+    reply.resolve({
+      kind: "refused",
+      words: "This card has changed. Refresh it before trying again.",
+    }),
+  );
+  expect(view.getByRole("textbox")).toBeTruthy();
+  change({
+    ...pr,
+    actions: [
+      {
+        ...detail.actions[0]!,
+        id: "new-head",
+        confirm: "Comment on new head?",
+      },
+    ],
+  });
+  await act(async () => {
+    click("Refresh");
+  });
+  expect(view.queryByText("Post comment")).toBeNull();
+  click("Comment");
+  expect(view.getByText("Comment on new head?")).toBeTruthy();
+  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Keep the review",
+  );
+});
+
 test("a changed revision keeps the draft but requires a fresh confirmation", async () => {
   const { view, click, change, reply } = await squash();
   click("Comment");
