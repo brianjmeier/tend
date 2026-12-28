@@ -365,6 +365,17 @@ export type Wants =
   | { readonly kind: "look"; readonly what: string; readonly at: LookAt }
   | { readonly kind: "trouble"; readonly trouble: CallTrouble };
 
+/** The key of a sign-in's card while its program asks the person yes or no before its page. */
+export const SIGN_IN_ASKS = "signIn.asks";
+
+export const isSignIn = ({
+  key,
+  wants,
+}: Pick<Call, "key" | "wants">): boolean =>
+  wants.kind === "signIn" ||
+  (wants.kind === "secret" && wants.signIn !== null) ||
+  (wants.kind === "answer" && key === SIGN_IN_ASKS);
+
 export type Answers = Extract<
   Wants,
   { readonly kind: "answer" | "secret" | "signIn" }
@@ -407,6 +418,12 @@ export const withQuestions = <W extends Wants>(
   wants: W,
   questions: readonly Question[],
 ): W => (answersOf(wants) === null ? wants : { ...wants, questions });
+
+/** What a card asks, as it is called anywhere but on the card. What a program said stays on its sign-in card, which draws it plain. */
+export const askedIn = (call: Pick<Call, "key" | "wants">): readonly string[] =>
+  questionsOf(call).map(({ question }) =>
+    isSignIn(call) ? question.split("\n")[0]! : question,
+  );
 
 export const arguedPage = (call: Pick<Call, "wants">): RegionId | null => {
   const answers = answersOf(call.wants);

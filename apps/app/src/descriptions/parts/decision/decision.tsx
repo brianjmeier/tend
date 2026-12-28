@@ -81,7 +81,7 @@ import {
   useDrawnHere,
   useRevealAsk,
 } from "../../asked-about";
-import { Drawn, Linked } from "../../../transcript/markdown";
+import { Drawn, Linked, namedAs } from "../../../transcript/markdown";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 type Asked = {
@@ -92,6 +92,7 @@ type Asked = {
 };
 
 type Answered = {
+  readonly version: number;
   readonly heading: string;
   readonly question: string;
   readonly wordsDrawn: WordsDrawn;
@@ -119,7 +120,7 @@ const questionStop = (
   words: string,
 ) => ({
   role: "group",
-  "aria-label": `${what}: ${linksByName(words)}`,
+  "aria-label": `${what}: ${namedAs(words, view.wordsDrawn)}`,
   "data-need": taken ? undefined : "",
   "data-need-from": view.who.id,
   tabIndex: -1,
@@ -172,7 +173,7 @@ function Question(props: QuestionProps) {
       {shown && details && <QuestionDetails text={body} />}
       {shown && !details && (
         <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink [overflow-wrap:anywhere]">
-          <Linked text={body} />
+          <Drawn text={body} drawn={view.wordsDrawn} />
         </p>
       )}
       <QuestionInputs
@@ -213,6 +214,7 @@ const answeredOf = (
   view: AskView,
   replies: readonly CallReply[],
 ): Answered => ({
+  version: view.version,
   heading: "Answered",
   question: view.title,
   wordsDrawn: view.wordsDrawn,
@@ -241,6 +243,7 @@ const settledOf = (live: Live, ask: string): Answered | null => {
   return settled === null || view === undefined
     ? null
     : {
+        version: settled.ask.version,
         heading: settled.closed === "answered" ? "Answered" : "Closed",
         question: view.title,
         wordsDrawn: view.wordsDrawn,
@@ -849,23 +852,27 @@ const seenOf = (
   live: Live,
   ask: string,
   answered: Answered | null,
+  seenLast: number | null,
 ): Seen | null => {
   const asked = askedOf(live, ask);
   if (asked !== null) return { kind: "asked", asked };
-  const settled = answered ?? settledOf(live, ask);
+  const settled =
+    answered?.version === seenLast ? answered : settledOf(live, ask);
   return settled === null ? null : { kind: "answered", answered: settled };
 };
 
 export function Decided({ ask }: { readonly ask: string }) {
   const [answered, setAnswered] = useState<Answered | null>(null);
+  const seenLast = useRef<number | null>(null);
   return (
     <Reading
-      find={(live) => seenOf(live, ask, answered)}
+      find={(live) => seenOf(live, ask, answered, seenLast.current)}
       missing={noAsk(useLive(), ask)}
     >
       {(seen, live) => {
         if (seen.kind === "answered") return <Done answered={seen.answered} />;
         const { view } = seen.asked;
+        seenLast.current = view.version;
         if (isLook(view)) return <DrawnLook look={view} live={live} />;
         return (
           <Deciding asked={seen.asked} live={live} onAnswered={setAnswered} />
