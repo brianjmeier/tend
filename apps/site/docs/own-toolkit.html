@@ -360,6 +360,15 @@ components: {
       component: "notes.kind", params: { kind: "done" } },
   ],
 },</code></pre>
+        <p>
+          Tend reads a list again on the clock you give it as
+          <code>every</code>, and sooner when your toolkit stores something the
+          list shows. A list that reaches outside Tend through
+          <code>tend</code>, such as another tool or a linked machine, keeps to
+          its clock. Tend does not notice one that goes around
+          <code>tend</code>, with the global <code>fetch</code> or
+          <code>node:fs</code>, and may read it every five seconds.
+        </p>
         <ol class="steps">
           <li>
             <p>
