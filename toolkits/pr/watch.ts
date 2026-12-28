@@ -43,6 +43,7 @@ import {
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
 import { together } from "./reviewers";
+import { reviewersWait } from "./reviewing";
 import { BOT_ASK, rulingsOf, type Rulings } from "./rulings";
 import { named } from "./send";
 import { markStand, standOf } from "./stand";
@@ -191,7 +192,7 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
       ruled.rulings,
     );
     if (asked !== null) outcomes.push(asked);
-    if (facts.state === "open")
+    if (facts.state === "open") {
       await markStand(
         tend,
         tended,
@@ -203,7 +204,8 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
           await waitsNow(tend, tended, facts, now.record, ruled.rulings),
         ),
       );
-    else {
+      await reviewersWait(tend, tended, facts.url, true);
+    } else {
       const stayed = await changeEnded(tend, tended, now.record.tending, facts);
       if (stayed !== null) outcomes.push(failedOf(stayed));
     }

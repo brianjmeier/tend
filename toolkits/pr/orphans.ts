@@ -42,6 +42,7 @@ import {
   type Tending,
   type Left,
 } from "./record";
+import { reviewersWait } from "./reviewing";
 import { rulingsOf, type Rulings } from "./rulings";
 
 export const ORPHAN_LOOK_MS = 5 * 60_000;
@@ -180,6 +181,7 @@ const lookAt = async (
     const dropped = await letGoIfNobody(tend, one.key);
     return dropped === null ? NONE : { kind: "fault", why: dropped.why };
   }
+  await reviewersWait(tend, pull, found.facts.url, true);
   const owes = owesOf(one.record, found.facts, rulings, tend.world.clock.now());
   if (one.tending.left !== null) return leftLook(pull, one.tending.left, owes);
   const unheard = endedByPerson(tend, one.tending);

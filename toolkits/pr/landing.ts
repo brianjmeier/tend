@@ -1910,11 +1910,11 @@ export const close = async (
   );
   if (closed.kind === "fault")
     return wroteRefusal(closed.fault, ref, "closing it");
+  const url = urlOf(closed.value);
   const troubles = stayedIn(
     "closed",
-    await changeClosed(tend, ref, kept.value.record.tending),
+    await changeClosed(tend, ref, kept.value.record.tending, url),
   );
-  const url = urlOf(closed.value);
   if (comment === null || blank(comment))
     return wrote({ closed: true, url, comment: null, ...troubles });
   const said = await sentOnce(tend, github, (within) =>

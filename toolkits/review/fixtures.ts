@@ -59,6 +59,44 @@ export const LEFT_UNTOLD = assigningWith(async (tend, input) => {
   return done("reviewer", kept.reviewer as TendyId);
 });
 
+/** Review as versions before a Reviewer's wait was promised left one that posted: its review kept, and nothing said to wait for. */
+export const POSTED_UNPROMISED = {
+  ...review,
+  tools: {
+    ...review.tools,
+    post: {
+      ...review.tools.post,
+      call: (tend, input) =>
+        review.tools.post.call(
+          { ...tend, promise: async (_to, key) => done("promised", key) },
+          input,
+        ),
+    },
+  },
+} as typeof review;
+
+/** Review where saying what a Reviewer waits for stands still until it is let go. */
+export const WAITS_SLOWLY = (still: () => Promise<void>): typeof review => ({
+  ...review,
+  tools: {
+    ...review.tools,
+    follow: {
+      ...review.tools.follow,
+      call: (tend, input) =>
+        review.tools.follow.call(
+          {
+            ...tend,
+            promise: async (...given) => {
+              await still();
+              return tend.promise(...given);
+            },
+          },
+          input,
+        ),
+    },
+  },
+});
+
 /** Review where a letter to a standing Reviewer never gets its answer. */
 export const LETTERS_HANG = assigningWith((tend, input) =>
   review.tools.assign.call(
