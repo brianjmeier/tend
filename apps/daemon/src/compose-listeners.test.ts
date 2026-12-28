@@ -2671,7 +2671,10 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
       "The shelf holds; the jam lid is tight.",
     );
     const woke = await deliveredWith(daemon, finished);
-    const toParent = await lettersTo(daemon, parent, finished);
+    const toParent = await until(
+      () => lettersTo(daemon, parent, finished),
+      (letters) => letters.length > 0,
+    );
     await daemon.stop();
     expect([woke.length, toParent.length]).toEqual([1, 1]);
   });
