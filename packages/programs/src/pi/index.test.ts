@@ -1128,7 +1128,7 @@ describe("a Pi that ends", () => {
 });
 
 describe("Tend's add-on, loaded as Pi loads it", () => {
-  test("registers the plan's server as stdio under the launch's name, its env read from Pi's own environment, holds tool calls, marks each reply and adds Tend's guidance, and nothing else", async () => {
+  test("registers the plan's server as stdio under the launch's name, its env read from Pi's own environment, holds tool calls, gives back answers Pi cut, marks each reply and adds Tend's guidance, and nothing else", async () => {
     const world = realWorld();
     const folder = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-pi-add-on-${world.ids.mint()}`;
     const path = `${folder}/tend.ts`;
@@ -1170,7 +1170,14 @@ describe("Tend's add-on, loaded as Pi loads it", () => {
     } finally {
       await world.files.remove(folder);
     }
-    expect(reached).toEqual(["registerMcpServer", "on", "on", "on", "on"]);
+    expect(reached).toEqual([
+      "registerMcpServer",
+      "on",
+      "on",
+      "on",
+      "on",
+      "on",
+    ]);
     expect(registered[0]).toEqual([
       "tend_00112233445566ff",
       {
@@ -1184,6 +1191,7 @@ describe("Tend's add-on, loaded as Pi loads it", () => {
       registered.slice(1).map((args) => (args as readonly unknown[])[0]),
     ).toEqual([
       "tool_call",
+      "tool_result",
       "message_start",
       "message_end",
       "before_agent_start",
