@@ -3548,8 +3548,8 @@ const composeIn = async (
       return answered(
         picksFor(
           at.garden,
-          laddersFor(at.garden).flatMap((ladder) =>
-            ladder.kind === "accounts" ? [ladder.name] : [],
+          poolsFor(at.garden).flatMap((pool) =>
+            pool.accounts.length > 0 ? [pool.name] : [],
           ),
         ),
       );

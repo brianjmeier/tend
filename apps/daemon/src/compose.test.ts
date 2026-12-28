@@ -3413,6 +3413,40 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     expect(elsewhere.status).not.toBe(200);
   });
 
+  test("for a garden's settings, it lists the model defaults kept in either form, each with its accounts, and none that only names models", async () => {
+    const daemon = await offered(NO_MODEL_SETTINGS, ACCEPTED);
+    const home = await homeOf(daemon);
+    const own = { kind: "own" };
+    const pool = (name: string, applies: Json, accounts: readonly Json[]) => ({
+      kind: "fallbacks",
+      name,
+      applies,
+      accounts,
+      models: [{ target: { kind: "default" }, effort: null }],
+    });
+    const written = await rpc(daemon, "settings.write", daemon.app, {
+      tendy: home,
+      id: "models.ladders",
+      path: [],
+      value: [
+        pool("Standard", { kind: "roles", roles: ["builder"] }, [
+          { program: "stand-in", credential: own },
+        ]),
+        pool("Models only", { kind: "roles", roles: ["fixer"] }, []),
+        ...(STAND_IN_LADDERS as readonly Json[]),
+      ],
+    });
+    const seen = picksIn(
+      await picksOf(daemon, { kind: "garden", garden: home, machine: "local" }),
+    );
+    await daemon.stop();
+    expect([
+      kindOfBody(written.body),
+      seen.ladders.map(String),
+      seen.maps.map((one) => String(one.name)),
+    ]).toEqual(["done", ["Standard", "stand-in"], ["Standard", "stand-in"]]);
+  });
+
   test("asked through Home, the read for a Tendy on devbox and for a start on devbox is answered by devbox, with devbox's entries; a program Home lists for devbox afterwards is asked for its models as soon as devbox reads the change", async () => {
     const pair = await linkedPair("yolo");
     const home = await homeOf(pair.home);

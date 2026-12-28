@@ -87,7 +87,6 @@ describe("BannedModelsEditor", () => {
     render(
       <BannedModelsEditor
         items={[{ value: { model: "glm-3.5.3" }, keptAbove: null }]}
-        pools={[LadderName.spelled("Default"), LadderName.spelled("API")]}
         picks={PICKS}
         readOnly={false}
         write={async (next) => {
@@ -128,7 +127,6 @@ describe("BannedModelsEditor", () => {
     render(
       <BannedModelsEditor
         items={[{ value: { model: "glm-*" }, keptAbove: null }]}
-        pools={[]}
         picks={PICKS}
         readOnly={false}
         write={async (next) => {
@@ -152,7 +150,6 @@ describe("BannedModelsEditor", () => {
     render(
       <BannedModelsEditor
         items={[]}
-        pools={[]}
         picks={PICKS}
         readOnly={false}
         write={(next) => {
@@ -187,7 +184,6 @@ describe("BannedModelsEditor", () => {
     render(
       <BannedModelsEditor
         items={[]}
-        pools={[]}
         picks={PICKS}
         readOnly={false}
         write={(next) => {

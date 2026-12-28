@@ -669,7 +669,6 @@ export function BannedModelsSetting({
     <div data-setting={setting.id}>
       <BannedModelsEditor
         items={items}
-        pools={[]}
         picks={picks}
         readOnly={at.drawn.kind === "held"}
         write={(own) => state.save(setting, own)}
