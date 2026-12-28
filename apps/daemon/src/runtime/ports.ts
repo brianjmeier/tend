@@ -60,10 +60,13 @@ export const rosterLookup = (
     }
   };
   // A watcher tells who ended from the roster it saw before, so whoever starts, ends or moves cuts the rest short. All else a watcher follows can wait for the next pass.
-  const rested = async (tookMs: number, from: number): Promise<void> => {
+  const rested = async (
+    tookMs: number,
+    from: number,
+    before: readonly Member[],
+  ): Promise<void> => {
     const rest = restOf(tookMs);
     if (rest === 0 || life.aborted) return;
-    const before = members();
     const over = new AbortController();
     const until = AbortSignal.any([life, over.signal]);
     const slept = sleep(clock, rest, until).then(
@@ -84,9 +87,10 @@ export const rosterLookup = (
         // new touches during the read or a watcher for the next pass.
         at = changes.sequence();
         const from = clock.monotonic();
+        const before = members();
         const now = roster();
         [...watchers].forEach((watcher) => told(watcher, () => now));
-        await rested(clock.monotonic() - from, at);
+        await rested(clock.monotonic() - from, at, before);
       }
     }
   };

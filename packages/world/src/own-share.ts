@@ -100,14 +100,14 @@ export const apartFromAgents = async (
   self: OwnProcess,
   report: (what: string, error: unknown) => void,
 ): Promise<AgentLaunch> => {
-  if (
-    self.platform !== "linux" ||
-    !files.has(`${LINGERS}/${self.user}`) ||
-    ENDS_GROUPS.some(files.has) ||
-    !sharesProcessor(files, self.uid)
-  )
-    return besideTend;
+  if (self.platform !== "linux") return besideTend;
   try {
+    if (
+      !files.has(`${LINGERS}/${self.user}`) ||
+      ENDS_GROUPS.some(files.has) ||
+      !sharesProcessor(files, self.uid)
+    )
+      return besideTend;
     const before = groupOf(files);
     if (before === null) return besideTend;
     const over = new AbortController();

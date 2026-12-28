@@ -142,6 +142,22 @@ describe("the roster's watchers", () => {
     },
   );
 
+  test("one that ends while the watchers are told is heard of at the next change, not after the rest", async () => {
+    const { clock, on, lookup, open, built, touch } = bench(empty);
+    const watcher = { told: 0 };
+    lookup.watch(() => {
+      watcher.told += 1;
+      clock.hold(30);
+      if (watcher.told === 2) on.members = [];
+    }, open);
+    touch();
+    await settled();
+    expect(built).toHaveLength(2);
+    touch();
+    await settled();
+    expect(built).toHaveLength(3);
+  });
+
   test("a rest ends with the daemon's life and leaves no timer", async () => {
     const { clock, life, lookup, open, built, reports, touch } = bench(empty);
     lookup.watch(() => clock.hold(30), open);

@@ -31,7 +31,7 @@ const machine = ({
   refuses = null,
 }: {
   readonly present?: readonly string[];
-  readonly divided?: string;
+  readonly divided?: string | Error;
   readonly moves?: boolean;
   readonly asked?: Output;
   readonly refuses?: string | null;
@@ -41,10 +41,12 @@ const machine = ({
   const did: string[] = [];
   const files: ShareFiles = {
     has: (path) => present.includes(path),
-    read: (path) =>
-      path === DIVIDES
-        ? `${divided}\n`
-        : `0::${moves && fake.processes.ran().length > 0 ? SCOPE : SESSION}\n`,
+    read: (path) => {
+      if (path !== DIVIDES)
+        return `0::${moves && fake.processes.ran().length > 0 ? SCOPE : SESSION}\n`;
+      if (divided instanceof Error) throw divided;
+      return `${divided}\n`;
+    },
     write: (path, words) => {
       if (path === refuses) throw new Error("EACCES: permission denied");
       did.push(`${words} > ${path}`);
@@ -119,6 +121,11 @@ describe("Tend's own share of the processor", () => {
 
   test.each([
     ["systemd refuses", { asked: output(1, "Access denied") }, "Access denied"],
+    [
+      "what the groups divide cannot be read",
+      { divided: new Error("EIO: i/o error") },
+      "EIO: i/o error",
+    ],
     [
       "a group cannot be changed",
       { refuses: `${HELD}/cgroup.subtree_control` },
