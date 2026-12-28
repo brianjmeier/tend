@@ -771,7 +771,7 @@ describe("the composed daemon, over its socket", () => {
           ),
         from.closed.then(() => 401),
       ]);
-    const upload = crypto.randomUUID();
+    const upload = "notes-upload";
     const strangerAsked = await asks(stranger, "tendies.stop", { tendy });
     const stopped = await asks(phone, "tendies.stop", { tendy });
     const idle = await until(stateOf, (kind) => kind !== "working");
@@ -800,7 +800,7 @@ describe("the composed daemon, over its socket", () => {
     });
     const revoked = await asks(phone, "files.begin", {
       tendy,
-      upload: crypto.randomUUID(),
+      upload: "more-upload",
       name: "more.txt",
       mimeType: "text/plain",
       sizeBytes: 3,

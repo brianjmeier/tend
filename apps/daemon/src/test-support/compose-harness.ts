@@ -813,10 +813,7 @@ export const phoneLineOn = async (
   daemon: Daemon,
   lines: Lines,
   crypto: Cryptography,
-): Promise<{
-  readonly dial: () => Promise<SealedClient>;
-  readonly pair: (phone: SealedClient) => ReturnType<SealedClient["pair"]>;
-}> => {
+) => {
   for (const [id, value] of [
     ["phone.relay", "https://relay.test"],
     ["phone.on", "on"],
@@ -847,7 +844,7 @@ export const phoneLineOn = async (
         `https://relay.test/r/${part("route")}`,
         part("seal"),
       ),
-    pair: async (phone) =>
+    pair: async (phone: SealedClient) =>
       phone.pair(
         part("code"),
         await crypto.mint("sign"),
