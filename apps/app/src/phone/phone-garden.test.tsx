@@ -948,6 +948,46 @@ describe("the garden through the phone's door", () => {
     ]).toEqual(["plus", 0, true, ["Sort the jam jars"], [], false, null]);
   });
 
+  test("on the phone the start sheet calls the computer the computer, in its Machine field, in why Start waits and in the picker's line when no program is on there", async () => {
+    mountedAs({
+      ...ON_A_PHONE,
+      script: {
+        ...PHONE_SCRIPT,
+        "tendies.picks": () =>
+          answered({ entries: [], ladders: [], maps: [], banned: [] }),
+      },
+    });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    await settled();
+    const head = () =>
+      document.querySelector<HTMLElement>("[data-side-folded]")!;
+    await act(async () => {
+      fireEvent.click(
+        within(head()).getByRole("button", { name: "New Tendy" }),
+      );
+      await frame();
+    });
+    const region = await body().findByRole("region", {
+      name: "New Tendy in Home",
+    });
+    const runsOn = await within(region).findByRole("button", {
+      name: /^Runs on:/,
+    });
+    const machineLine = region.textContent ?? "";
+    await act(async () => {
+      fireEvent.click(runsOn);
+      await frame();
+    });
+    const said = document.body.textContent ?? "";
+    expect([
+      machineLine.includes("The computer"),
+      machineLine.includes("This machine"),
+      said.includes("Start waits: no program is on for the computer."),
+      said.includes("No program is on for the computer."),
+      said.includes("this machine"),
+    ]).toEqual([true, false, true, true, false]);
+  });
+
   test("asks for nothing a phone may not call while the list, a Tendy's page, the composer, an ask, the palette and settings are walked, and draws no refusal", async () => {
     const client = mountedOnPhone(fixture());
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());

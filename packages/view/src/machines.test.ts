@@ -31,7 +31,15 @@ import {
   type TendyHeaderView,
   type TendyRowView,
 } from "./index";
-import { machineToName, buildWords } from "./machines";
+import {
+  machineToName,
+  buildWords,
+  DIALED_WORDS,
+  hereMachineOf,
+  machineWordsAt,
+} from "./machines";
+
+const windowNamed = (data: Data) => machineWordsAt(hereMachineOf(data));
 
 const EMBER = TendyId.spelled("t-ember");
 const FERN = TendyId.spelled("t-fern");
@@ -126,23 +134,52 @@ describe("the words for a machine", () => {
 
 describe("where a new Tendy can run", () => {
   test("each machine the data names, the one the app is connected to first and marked so, the root's as the machine you sit at", () => {
-    expect(machineChoices(fixture(), FIXTURE_NOW)).toEqual([
+    expect(
+      machineChoices(fixture(), FIXTURE_NOW, windowNamed(fixture())),
+    ).toEqual([
       { value: "local", label: "This machine" },
       { value: "devbox", label: "devbox" },
     ]);
-    expect(machineChoices(fromDevboxFixture(), FIXTURE_NOW)).toEqual([
+    expect(
+      machineChoices(
+        fromDevboxFixture(),
+        FIXTURE_NOW,
+        windowNamed(fromDevboxFixture()),
+      ),
+    ).toEqual([
       { value: "devbox", label: "devbox · this machine" },
       { value: "local", label: "the machine you sit at · last heard 5m ago" },
     ]);
   });
 
+  test("the machine the app is connected to goes by the name the client gives it", () => {
+    expect(
+      machineChoices(fixture(), FIXTURE_NOW, (machine) =>
+        machine === "local" ? DIALED_WORDS : machine,
+      ),
+    ).toEqual([
+      { value: "local", label: "The computer" },
+      { value: "devbox", label: "devbox" },
+    ]);
+  });
+
   test("a machine whose link is down is still offered, and says so", () => {
-    expect(machineChoices(linkDownFixture(), FIXTURE_NOW)[1]).toEqual({
+    expect(
+      machineChoices(
+        linkDownFixture(),
+        FIXTURE_NOW,
+        windowNamed(linkDownFixture()),
+      )[1],
+    ).toEqual({
       value: "devbox",
       label: "devbox · last heard 5m ago",
     });
     expect(
-      machineChoices(neverHeard(linkDownFixture()), FIXTURE_NOW)[1],
+      machineChoices(
+        neverHeard(linkDownFixture()),
+        FIXTURE_NOW,
+        windowNamed(linkDownFixture()),
+      )[1],
     ).toEqual({ value: "devbox", label: "devbox · not heard from yet" });
   });
 });

@@ -174,6 +174,7 @@ const shownOn = (
     <RoutePicker
       title="Runs on"
       titleRow={around.now.kind === "runs" ? "said by its press" : "drawn"}
+      machineNamed="devbox"
       from={FROM}
       open
       onOpenChange={(open) => (open ? undefined : closed.push("close"))}
@@ -619,6 +620,7 @@ describe("the route picker's three columns", () => {
     const props = {
       title: "Runs on",
       titleRow: "drawn",
+      machineNamed: "devbox",
       from: FROM,
       open: true,
       onOpenChange: () => {},
@@ -705,7 +707,7 @@ describe("the route picker's three columns", () => {
     expect(withList.options("Models of work-pi")).toEqual(["Auto", "Opus X"]);
   });
 
-  test("with no program on it says so; the footer's press opens the garden's settings", () => {
+  test("with no program on it says so of the machine it runs on; the footer's press opens the garden's settings", () => {
     const { dialog, settings } = shown(
       READ({
         entries: [entry("old", false, null)],
@@ -717,7 +719,7 @@ describe("the route picker's three columns", () => {
       "none",
     );
     expect(
-      within(dialog).getByText("No program is on for this machine."),
+      within(dialog).getByText("No program is on for devbox."),
     ).toBeDefined();
     const press = within(dialog).getByRole("button", {
       name: "Open the garden's settings",
@@ -780,6 +782,7 @@ describe("a dropdown from the press that opened it", () => {
         <RoutePicker
           title="Runs on"
           titleRow="drawn"
+          machineNamed="devbox"
           picks={READ(PICKS)}
           chosen={null}
           now={NOT_STARTED}

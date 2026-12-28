@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 import type { TendyId } from "../../../../packages/protocol/src/index";
 import { NEW_TENDY, type Choice } from "../../../../packages/view/src/index";
 import { GlyphPress } from "../kit/glyph-press";
-import { Icon, cx } from "../kit/icons";
+import { Icon, cx, type IconName } from "../kit/icons";
 import { navRowClass } from "../kit/primitives";
 import { KeyHint } from "./key-hint";
 import { Suggestion } from "../kit/suggestion";
@@ -55,16 +55,38 @@ export function FailedStart({
   );
 }
 
+type DraftFace = {
+  readonly glyph: IconName;
+  readonly words: string;
+  readonly state: { readonly words: string; readonly failed: boolean } | null;
+};
+
+const faceOf = (draft: DraftLink | null): DraftFace =>
+  draft === null
+    ? { glyph: "plus", words: NEW_TENDY, state: null }
+    : {
+        glyph: "sprout",
+        words: `Resume ${draft.title}`,
+        state: {
+          words: draft.busy
+            ? "Starting…"
+            : draft.failed
+              ? "Start failed"
+              : "Draft",
+          failed: draft.failed,
+        },
+      };
+
 export function NewGarden() {
   const start = useContext(GardenDraft);
   if (start === null) return null;
   const { draft } = start;
-  const title = draft === null ? NEW_TENDY : draft.title;
+  const face = faceOf(draft);
   return (
     <button
       type="button"
-      aria-label={draft === null ? title : `Resume ${title}`}
-      aria-description={draft?.failed ? "Start failed" : undefined}
+      aria-label={face.words}
+      aria-description={face.state?.failed ? face.state.words : undefined}
       aria-current={draft?.visible ? "page" : undefined}
       className={cx(
         navRowClass("window"),
@@ -73,15 +95,18 @@ export function NewGarden() {
       )}
       onClick={start.open}
     >
-      <Icon name={draft === null ? "plus" : "sprout"} size={16} />
+      <Icon name={face.glyph} size={16} />
       <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
-        {title}
+        {draft === null ? NEW_TENDY : draft.title}
       </span>
-      {draft === null ? null : (
+      {face.state === null ? null : (
         <span
-          className={cx("text-meta", draft.failed ? "text-red" : "text-muted")}
+          className={cx(
+            "text-meta",
+            face.state.failed ? "text-red" : "text-muted",
+          )}
         >
-          {draft.busy ? "Starting…" : draft.failed ? "Start failed" : "Draft"}
+          {face.state.words}
         </span>
       )}
       <KeyHint command="start" mods="⌘" />
@@ -92,11 +117,13 @@ export function NewGarden() {
 export function NewGardenPress() {
   const start = useContext(GardenDraft);
   if (start === null || start.draft?.visible) return null;
-  const { draft } = start;
+  const face = faceOf(start.draft);
   return (
     <GlyphPress
-      glyph={draft === null ? "plus" : "sprout"}
-      words={draft === null ? NEW_TENDY : `Resume ${draft.title}`}
+      glyph={face.glyph}
+      words={
+        face.state?.failed ? `${face.words}: ${face.state.words}` : face.words
+      }
       keys={null}
       look="square"
       current={false}

@@ -55,6 +55,7 @@ import {
   type FoldersOn,
 } from "../kit/folder-picker";
 import { useTouched } from "../screen/on-screen";
+import { returnKeyOn } from "../composer/keys";
 import { useRoutePicks, type ReadPicks } from "./use-route-picks";
 
 export type Given =
@@ -143,14 +144,14 @@ const listed = (missing: readonly string[]): string =>
     ? missing[0]!
     : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`;
 
-const programsWait = (picks: Picks): string | null => {
+const programsWait = (picks: Picks, machine: string): string | null => {
   if (picks.kind === "reading")
     return "Start waits while the programs are read.";
   if (picks.kind === "refused")
     return "Start waits: the programs could not be read.";
   return picks.pickable.ladders.length === 0 &&
     picks.pickable.entries.every((entry) => !entry.on)
-    ? "Start waits: no program is on for this machine."
+    ? `Start waits: no program is on for ${machine}.`
     : null;
 };
 
@@ -223,6 +224,7 @@ export function SpawnComposer({
   garden,
   rolesOf,
   machines,
+  machineNamed,
   machine,
   unstarted,
   readPicks,
@@ -240,6 +242,7 @@ export function SpawnComposer({
   readonly garden: string;
   readonly rolesOf: (machine: string) => Offered;
   readonly machines: readonly Choice<string>[];
+  readonly machineNamed: (machine: string) => string;
   readonly machine: string;
   readonly unstarted: Unstarted | null;
   readonly readPicks: ReadPicks;
@@ -313,7 +316,7 @@ export function SpawnComposer({
     });
   };
   const hint = useId();
-  const touched = useTouched();
+  const returnKey = returnKeyOn(useTouched());
   const purpose = brief.trim();
   const asking = role?.value ?? null;
   const {
@@ -328,16 +331,19 @@ export function SpawnComposer({
     role === null
       ? { kind: "folder" }
       : repositoryOf({ machine: on, role: role.value });
-  const submits = startWaits(role === null ? null : programsWait(picks), [
-    { words: "a role", is: role === null },
-    { words: "a program to run on", is: role !== null && choice === null },
-    {
-      words: "a folder",
-      is: !reading && repositoryNeeded(repository, given.kind === "chosen"),
-    },
-    { words: "the folder to be read", is: reading },
-    { words: "what it is for", is: purpose === "" },
-  ]);
+  const submits = startWaits(
+    role === null ? null : programsWait(picks, machineNamed(on)),
+    [
+      { words: "a role", is: role === null },
+      { words: "a program to run on", is: role !== null && choice === null },
+      {
+        words: "a folder",
+        is: !reading && repositoryNeeded(repository, given.kind === "chosen"),
+      },
+      { words: "the folder to be read", is: reading },
+      { words: "what it is for", is: purpose === "" },
+    ],
+  );
   const start = (by: MovedBy) => {
     if (role === null || submits.kind === "waits") return;
     onStart(
@@ -372,6 +378,7 @@ export function SpawnComposer({
         event.ctrlKey ||
         (event.target instanceof Element &&
           event.target.tagName === "TEXTAREA" &&
+          returnKey === "send" &&
           !event.shiftKey &&
           !event.altKey))
     ) {
@@ -427,7 +434,7 @@ export function SpawnComposer({
               <span className="sr-only">What it is for</span>
               <textarea
                 autoFocus
-                enterKeyHint="send"
+                enterKeyHint={returnKey}
                 rows={3}
                 value={brief}
                 onInput={(event) => setBrief(event.currentTarget.value)}
@@ -495,6 +502,7 @@ export function SpawnComposer({
                     <RoutePicker
                       title={PICKER_TITLE}
                       titleRow="drawn"
+                      machineNamed={machineNamed(on)}
                       from={fromPress(
                         <button
                           type="button"
@@ -599,9 +607,9 @@ export function SpawnComposer({
               >
                 {submits.kind === "waits"
                   ? submits.words
-                  : touched
-                    ? null
-                    : "Enter to start · Shift + Enter for a new line"}
+                  : returnKey === "send"
+                    ? "Enter to start · Shift + Enter for a new line"
+                    : null}
               </div>
               <button
                 type="button"

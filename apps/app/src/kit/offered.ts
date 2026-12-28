@@ -8,6 +8,7 @@ import { PHONE_CALLS } from "../../../../packages/protocol/src/phone";
 import type { Data } from "../../../../packages/view/src/index";
 import {
   hereMachineOf,
+  DIALED_WORDS,
   machineWords,
   machineWordsAt,
 } from "../../../../packages/view/src/machines";
@@ -131,7 +132,7 @@ export const WINDOW_REACH: GardenReach = {
 const THROUGH_THE_RELAY: Offered = offeredBy((name) => PHONE_CALLS.has(name));
 
 const phoneMachineWords = (machine: string): string =>
-  machine === DIALING_MACHINE ? "the computer" : machineWords(machine);
+  machine === DIALING_MACHINE ? DIALED_WORDS : machineWords(machine);
 
 export const nativeReach = (
   phone: ThisPhone,

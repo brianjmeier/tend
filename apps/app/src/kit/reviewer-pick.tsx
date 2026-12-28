@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { Picked } from "../../../../packages/protocol/src/index";
+import { THIS_MACHINE_WORDS } from "../../../../packages/view/src/machines";
 import { fromPress } from "./dropdown";
 import {
   entriesOf,
@@ -36,6 +37,7 @@ export function ReviewerPick({
       <RoutePicker
         title="What the reviewer runs on"
         titleRow="said by its press"
+        machineNamed={THIS_MACHINE_WORDS}
         from={fromPress(
           <PickerPress kind="quiet" icon="program">
             {chosen === null
