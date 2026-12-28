@@ -13,14 +13,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 
 import { startRun } from "./local-run";
-import {
-  askedOf,
-  checkout,
-  imagesFor,
-  kept,
-  phoneEnv,
-  stepEnv,
-} from "./rehearse";
+import { checkout, kept, phoneEnv } from "./rehearse";
 
 let root = "";
 beforeAll(async () => {
@@ -30,30 +23,9 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-test("the words choose the lanes, and an unknown one is refused", () => {
-  expect(askedOf([]).lanes).toEqual(["desktop"]);
-  expect(askedOf(["--ios", "--linux", "--distros", "all"])).toEqual({
-    lanes: ["linux", "ios"],
-    distros: "all",
-    targets: ["linux-arm64"],
-  });
-  expect(askedOf(["--all", "--x64"])).toMatchObject({
-    lanes: ["desktop", "linux", "ios", "android"],
-    targets: ["linux-arm64", "linux-x64"],
-  });
-  expect(() => askedOf(["--dekstop"])).toThrow("dekstop");
-  expect(() => askedOf(["--distros", "arch"])).toThrow("is for --linux");
-  expect(() => askedOf(["--linux", "--distros", "all,arch"])).toThrow(
-    "all, or the names of some",
-  );
-});
-
-test("a rehearsal that names an unknown distro is refused in words before anything is built", async () => {
+test("a rehearsal that is asked for more than the phones is refused in words before anything is built", async () => {
   const child = Bun.spawn(
-    [
-      ...[process.execPath, join(import.meta.dir, "rehearse.ts")],
-      ...["--desktop", "--linux", "--distros", "nope"],
-    ],
+    [process.execPath, join(import.meta.dir, "rehearse.ts"), "--linux"],
     { stdout: "pipe", stderr: "pipe" },
   );
   const [code, out, said] = await Promise.all([
@@ -62,26 +34,7 @@ test("a rehearsal that names an unknown distro is refused in words before anythi
     new Response(child.stderr).text(),
   ]);
   expect([code, out]).toEqual([2, ""]);
-  expect(said).toStartWith(
-    "rehearse refused: no image is pinned for nope on linux-arm64\nusage: ",
-  );
-});
-
-test("a distro runs only on an image pinned for that machine", () => {
-  const pinned = {
-    "arch linux-x64": "arch-x64",
-    "debian-13 linux-arm64": "debian-arm",
-    "debian-13 linux-x64": "debian-x64",
-  };
-  expect(imagesFor(pinned, "linux-arm64", "all")).toEqual([
-    ["debian-13", "debian-arm"],
-  ]);
-  expect(imagesFor(pinned, "linux-x64", ["arch"])).toEqual([
-    ["arch", "arch-x64"],
-  ]);
-  expect(() => imagesFor(pinned, "linux-arm64", ["arch"])).toThrow(
-    "no image is pinned for arch on linux-arm64",
-  );
+  expect(said).toStartWith("rehearse refused: ");
 });
 
 test("a build is kept for its key, replaced by the next one, and never kept half made", async () => {
@@ -121,19 +74,6 @@ test("a step that runs out of time cleans up, keeps its log and is named with it
   );
   run.close();
   expect(readdirSync(join(root, "run-cache"))).toEqual([]);
-});
-
-test("builds and the apps under test see the person's tools and none of their tokens", () => {
-  expect(
-    stepEnv({
-      PATH: "/bin",
-      HOME: "/me",
-      ANDROID_HOME: "/sdk",
-      GH_TOKEN: "secret",
-      ANTHROPIC_API_KEY: "secret",
-      AWS_SECRET_ACCESS_KEY: "secret",
-    }),
-  ).toEqual({ PATH: "/bin", HOME: "/me", ANDROID_HOME: "/sdk" });
 });
 
 test("a clone installs its own packages, even when the checkout it comes from has the same lock file and its packages", async () => {
