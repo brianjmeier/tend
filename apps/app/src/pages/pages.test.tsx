@@ -682,6 +682,11 @@ describe("a page opens over the whole window and goes back to its card", () => {
     height: 800,
   } as const;
 
+  const HANDOFF_FILE = {
+    data: Buffer.from("<p>Handoff</p>\n\n").toString("base64"),
+    total: 16,
+  };
+
   const onCanvas = (
     client: FakeClient,
     revision: number,
@@ -715,11 +720,7 @@ describe("a page opens over the whole window and goes back to its card", () => {
       reachable: true,
       script: {
         "boards.page": () => read(shown, shown === 2 ? FIRST : FILE),
-        "boards.pageFile": () =>
-          answered({
-            data: Buffer.from("<p>Handoff</p>\n\n").toString("base64"),
-            total: 16,
-          }),
+        "boards.pageFile": () => answered(HANDOFF_FILE),
       },
       stream: [],
     });
@@ -834,15 +835,17 @@ describe("a page opens over the whole window and goes back to its card", () => {
   };
 
   const card = async (
-    body: Extract<PageBody, { readonly kind: "html" | "scripted" }>,
+    body: Exclude<PageBody, { readonly kind: "markdown" }>,
     sheets: boolean,
   ) => {
     windowGives(NONCE);
+    let shown = { revision: 1, body };
     const client = fakeClient({
       live: [],
       reachable: true,
       script: {
-        "boards.page": () => read(1, body),
+        "boards.page": () => read(shown.revision, shown.body),
+        "boards.pageFile": () => answered(HANDOFF_FILE),
         "boards.fields": () =>
           answered([
             {
@@ -856,19 +859,29 @@ describe("a page opens over the whole window and goes back to its card", () => {
       stream: [],
     });
     const answering = answeredLater(memoryNotes());
-    const { scroll } = drawnWith(
-      <TouchSheets.Provider value={sheets ? () => () => {} : null}>
-        <StartNotesContext.Provider value={startNotes(answering.keeps)}>
-          {onCanvas(client, 1, body.kind)}
+    const notes = startNotes(answering.keeps);
+    const back = (): (() => void) => () => {};
+    const ui = () => (
+      <TouchSheets.Provider value={sheets ? back : null}>
+        <StartNotesContext.Provider value={notes}>
+          {onCanvas(client, shown.revision, "scripted")}
         </StartNotesContext.Provider>
-      </TouchSheets.Provider>,
+      </TouchSheets.Provider>
     );
+    const { scroll, view } = drawnWith(ui());
     const started = (): Promise<void> => act(async () => answering.answer());
     const opens = await within(document.body).findByRole("button", {
       name: /full screen$/,
     });
     await started();
-    return { scroll, started, open: () => fireEvent.click(opens) };
+    const redrawn = async (next: typeof body): Promise<void> => {
+      const before = frames()[0];
+      shown = { revision: shown.revision + 1, body: next };
+      view.rerender(ui());
+      await waitFor(() => expect(frames()[0]).not.toBe(before));
+      await started();
+    };
+    return { scroll, started, redrawn, open: () => fireEvent.click(opens) };
   };
 
   afterEach(() => windowGives(null));
@@ -916,6 +929,28 @@ describe("a page opens over the whole window and goes back to its card", () => {
     expect([starting, boxOf(frames()[0]!)]).toEqual([
       [0, "1800px", "900px"],
       ["1800px", "900px"],
+    ]);
+  });
+
+  test("a scripted page drawn again as another page starts at a new page's size, not at the last one's", async () => {
+    const { redrawn } = await card(PLANTING, false);
+    const fresh = boxOf(frames()[0]!);
+    sizes(frames()[0]!.contentWindow!, 1800, 3000);
+    await redrawn({ ...PLANTING, html: "<p>Pick a tree</p>" });
+    expect(boxOf(frames()[0]!)).toEqual(fresh);
+  });
+
+  test("a design drawn from a file keeps its room on its card while the note that it is starting is written", async () => {
+    const { started, open } = await card(FILE, false);
+    open();
+    await started();
+    leave();
+    const held = document.querySelector<HTMLElement>("[data-frame-room]");
+    const starting = [frames().length, held && boxOf(held)];
+    await started();
+    expect([starting, boxOf(frames()[0]!)]).toEqual([
+      [0, ["1280px", "800px"]],
+      ["1280px", "800px"],
     ]);
   });
 

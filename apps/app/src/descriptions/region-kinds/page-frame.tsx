@@ -150,7 +150,7 @@ const restShown = (held: Held, rest: Size): Held => {
   };
 };
 
-/** Where a page's frame leaves the size it had, so the next one drawn there starts at it. Null where each frame starts anew. */
+/** Where a page's frame leaves the size it had, so the next one drawn there for the same page starts at it. Null where each frame starts anew. */
 export const KeptSizeContext = createContext<RefObject<Held | null> | null>(
   null,
 );
@@ -165,7 +165,9 @@ type Sized = {
 
 const useFrameSize = (html: string): Sized => {
   const kept = useContext(KeptSizeContext);
-  const [held, setHeld] = useState(() => kept?.current ?? null);
+  const [held, setHeld] = useState(() =>
+    kept?.current?.html === html ? kept.current : null,
+  );
   useLayoutEffect(() => {
     if (kept !== null) kept.current = held;
   }, [held, kept]);
@@ -441,6 +443,25 @@ const useStarted = (
   return { noted, loaded };
 };
 
+/** Holds a frame's room while the note that its page is starting is written, so the board stands still. */
+function OnceNoted({
+  noted,
+  look,
+  box,
+  children,
+}: {
+  readonly noted: Noted;
+  readonly look: string;
+  readonly box: CSSProperties | undefined;
+  readonly children: ReactNode;
+}) {
+  return noted.kind === "unwritten" ? (
+    <div data-frame-room="" className={look} style={box} />
+  ) : (
+    children
+  );
+}
+
 function ScriptedFrame({
   title,
   name,
@@ -525,9 +546,7 @@ function ScriptedFrame({
         </p>
       ) : null}
       <div className="relative flex-none">
-        {noted.kind === "unwritten" ? (
-          <div data-frame-room="" className={FRAME} style={box} />
-        ) : (
+        <OnceNoted noted={noted} look={FRAME} box={box}>
           <Marked>
             <iframe
               ref={frame}
@@ -540,7 +559,7 @@ function ScriptedFrame({
               style={box}
             />
           </Marked>
-        )}
+        </OnceNoted>
       </div>
       <Rest name={name} rest={rest} />
       {reaches ? (
@@ -765,17 +784,25 @@ const saidLine = (said: string): ReactNode => (
 function FileRunning({
   start,
   unkept,
+  look,
+  box,
   children,
 }: {
   readonly start: PageStart;
   readonly unkept: (why: string | null) => void;
+  readonly look: string;
+  readonly box: CSSProperties | undefined;
   readonly children: (loaded: () => void) => ReactNode;
 }) {
   const { noted, loaded } = useStarted(start);
   useLayoutEffect(() => {
     unkept(noted.kind === "unkept" ? noted.why : null);
   }, [noted, unkept]);
-  return noted.kind === "unwritten" ? null : children(loaded);
+  return (
+    <OnceNoted noted={noted} look={look} box={box}>
+      {children(loaded)}
+    </OnceNoted>
+  );
 }
 
 function FileMat({
@@ -811,6 +838,11 @@ function FileMat({
       )}
     </>
   );
+  const look = cx(
+    "block border-0 bg-surface",
+    alone ? "min-h-0 w-full flex-1" : "flex-none",
+  );
+  const box = alone ? undefined : boxOf(body);
   const frame = (onLoad?: () => void) => (
     <iframe
       title={title}
@@ -818,18 +850,15 @@ function FileMat({
       srcDoc={framing.srcdoc}
       onLoad={onLoad}
       data-scripted=""
-      className={cx(
-        "block border-0 bg-surface",
-        alone ? "min-h-0 w-full flex-1" : "flex-none",
-      )}
-      style={alone ? undefined : boxOf(body)}
+      className={look}
+      style={box}
     />
   );
   const page =
     runs === null ? (
       frame()
     ) : (
-      <FileRunning start={runs.start} unkept={setUnkept}>
+      <FileRunning start={runs.start} unkept={setUnkept} look={look} box={box}>
         {frame}
       </FileRunning>
     );
