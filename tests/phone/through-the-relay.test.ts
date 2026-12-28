@@ -189,6 +189,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
         }) as never,
     },
     data: () => streamed,
+    startingBoards: () => [],
     live: () => ({
       kind: "follows",
       lines: (async function* () {

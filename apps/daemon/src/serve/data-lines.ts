@@ -10,7 +10,9 @@ import {
 import {
   packedFirst,
   takenApart,
+  type Shared,
 } from "../../../../packages/protocol/src/packed";
+import type { StartingBoard } from "../../../../packages/tend/src/starts";
 import type { Clock } from "../../../../packages/world/src/index";
 import type { Pulse } from "./pulse";
 
@@ -41,8 +43,27 @@ const OWN_NAMES: ReadonlySet<string> = new Set([
   ...namesIn(whole),
 ]);
 
-const packedOf = (line: string): Uint8Array => {
-  const { frame, values } = takenApart(line, (name) => OWN_NAMES.has(name));
+/** Most Tendies keep the board they started with. Sizes then tell that nobody has written on it, and never what anyone wrote. */
+const sharedBoards = (boards: readonly StartingBoard[]): Shared =>
+  new Map([
+    [
+      ".data.tendies.board.template",
+      boards.map(({ layout }) => JSON.stringify(layout)),
+    ],
+    [
+      ".data.descriptions.text",
+      boards.flatMap(({ program }) =>
+        program === null ? [] : [JSON.stringify(program)],
+      ),
+    ],
+  ]);
+
+const packedOf = (line: string, shared: Shared): Uint8Array => {
+  const { frame, values } = takenApart(
+    line,
+    (name) => OWN_NAMES.has(name),
+    shared,
+  );
   const plain = encoder.encode(frame);
   return packedFirst({
     bytes: deflateRawSync(plain),
@@ -54,6 +75,7 @@ const packedOf = (line: string): Uint8Array => {
 export const dataLines = (
   pulse: Pulse,
   data: () => Lists,
+  startingBoards: () => readonly StartingBoard[],
   clock: Pick<Clock, "monotonic">,
   drew: (tookMs: number) => void,
 ): ((first: FirstLine, signal: AbortSignal) => AsyncGenerator<Uint8Array>) => {
@@ -77,7 +99,7 @@ export const dataLines = (
     const line = (): string =>
       `${lineBetween(null, now.texts, now.sequence)}\n`;
     return first === "packed"
-      ? (now.packed ??= packedOf(line()))
+      ? (now.packed ??= packedOf(line(), sharedBoards(startingBoards())))
       : (now.whole ??= encoder.encode(line()));
   };
 
