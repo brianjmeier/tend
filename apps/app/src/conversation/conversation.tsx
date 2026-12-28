@@ -205,7 +205,7 @@ import {
   HeldNotes,
   withoutNote,
 } from "./notes";
-import type { Caption } from "../transcript/turns";
+import { NOT_READ_YET, type Caption } from "../transcript/turns";
 import { atWords, type ViewerClock } from "../transcript/turn-time";
 import { lastRead, useHosting, type Hosting } from "./hosting";
 import { modelPicks, type ModelPicks } from "./model-picks";
@@ -1267,8 +1267,13 @@ export function Talk({
     if (one.waits.kind === "steering") return { kind: "steering" };
     const onTakeBack = offers.editSent ? () => void takeBack(one.id) : null;
     if (one.waits.kind === "held")
-      return { kind: "held", waitsFor: one.waits.waitsFor, onTakeBack };
-    if (one.waits.kind === "fyi") return { kind: "unread", onTakeBack };
+      return {
+        kind: "held",
+        words: `Waits for ${one.waits.waitsFor}`,
+        onTakeBack,
+      };
+    if (one.waits.kind === "fyi")
+      return { kind: "held", words: NOT_READ_YET, onTakeBack };
     return {
       kind: "queued",
       onSteer: steers ? () => void steer(one.id) : null,

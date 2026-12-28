@@ -567,12 +567,7 @@ export type Mine =
       readonly waits: LetterWaits;
     };
 
-const IN_THE_QUEUE: readonly Caption["kind"][] = [
-  "queued",
-  "held",
-  "unread",
-  "steering",
-];
+const IN_THE_QUEUE: readonly Caption["kind"][] = ["queued", "held", "steering"];
 
 const sentKeys = (mine: readonly Mine[]): readonly string[] =>
   mine.flatMap((one) =>

@@ -1082,7 +1082,7 @@ describe("the transcript's page", () => {
       ...queued,
       caption: {
         kind: "held",
-        waitsFor: "Crocus to start as a fork of Moss's conversation",
+        words: "Waits for Crocus to start as a fork of Moss's conversation",
         onTakeBack: null,
       },
     };
