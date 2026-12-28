@@ -2776,6 +2776,7 @@ function Shell(props: ShellProps) {
           </div>
         </div>
       );
+    const named = reach.machineWords(data);
     if (startingIn === null)
       return (
         <div role="alert" className="m-auto flex flex-col items-center gap-3">
@@ -2804,17 +2805,18 @@ function Shell(props: ShellProps) {
         onHide={hideDraft}
         garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
         rolesOf={(machine) => offeredOn(data, machine)}
-        machines={machineChoices(data, now)}
+        machines={machineChoices(data, now, named)}
+        machineNamed={named}
         machine={startingIn.machine}
         unstarted={starting.unstarted}
         readPicks={readStartPicks}
         host={pickerHostOf(client.call)}
         repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
         foldersOn={(machine) =>
-          foldersOnMachine(client.call, machine, machineWords(machine))
+          foldersOnMachine(client.call, machine, named(machine))
         }
         lookFolder={(machine, at) =>
-          folderLookedOn(client.call, machine, machineWords(machine), at)
+          folderLookedOn(client.call, machine, named(machine), at)
         }
         onSettings={() => {
           hideDraft();

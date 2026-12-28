@@ -31,6 +31,7 @@ import { PeekingSteps } from "../steps/steps";
 import { DRAG_EDGE, draggedTo, useSwipe } from "../../../screen/swipe";
 import { useFindSeat } from "../../../screen/find-seat";
 import { GlyphPress } from "../../../kit/glyph-press";
+import { NewGardenPress } from "../../../shell/garden-draft";
 
 const HIDE = "Hide";
 
@@ -303,7 +304,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           data-talk-head=""
           className="flex min-w-0 flex-1 items-center gap-1 empty:hidden"
         />
-        <div data-mark-slot="" className="min-w-0 flex-1 text-accent-text">
+        <div data-mark-slot="" className="min-w-fit flex-1 text-accent-text">
           {held(props.children.filter(isMark))}
         </div>
         {held(props.children.filter(isSteps))}
@@ -313,6 +314,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         <span data-side-line="" className="contents">
           <LineWord />
         </span>
+        {foldsToFind ? <NewGardenPress /> : null}
         <span data-find="" className="contents">
           {held(jump)}
         </span>

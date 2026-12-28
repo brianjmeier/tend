@@ -16,7 +16,7 @@ import type { Clock } from "../../../../packages/world/src/index";
 import { StandingBanner } from "../kit/banner";
 import { cx, Icon } from "../kit/icons";
 import { EmptyState, NAV_GLYPH, Press, pressClass } from "../kit/primitives";
-import { glyphPressClass } from "../kit/glyph-press";
+import { GlyphMark, glyphPressClass } from "../kit/glyph-press";
 import { Tip } from "../kit/tip";
 import { Segmented } from "../kit/segmented";
 import { Status } from "../kit/status";
@@ -427,18 +427,17 @@ function SidebarUpdate({
           className={cx(glyphPressClass("cell"), "relative")}
           onClick={() => setOpen((value) => !value)}
         >
-          <span className="relative inline-flex">
+          <GlyphMark
+            tone={
+              problem
+                ? "trouble"
+                : UNDER_WAY.has(snapshot.phase)
+                  ? null
+                  : "news"
+            }
+          >
             <Icon name="download" size={NAV_GLYPH} />
-            {problem || !UNDER_WAY.has(snapshot.phase) ? (
-              <span
-                data-update-dot=""
-                className={cx(
-                  "absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-chrome",
-                  problem ? "bg-red" : "bg-accent",
-                )}
-              />
-            ) : null}
-          </span>
+          </GlyphMark>
         </button>
       </Tip>
       {open && (

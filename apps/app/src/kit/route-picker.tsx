@@ -156,6 +156,7 @@ export type RoutePickerProps = {
   readonly onOrder?: ApplyOrder;
   readonly title: string;
   readonly titleRow: TitleRow;
+  readonly machineNamed: string;
   readonly from: DropdownFrom;
   readonly open: boolean;
   readonly picks: Picks;
@@ -1424,6 +1425,7 @@ const onARowsEdge = (list: HTMLElement, ticked: HTMLElement): void => {
 function Picker({
   title,
   titleRow,
+  machineNamed,
   picks: given,
   chosen,
   now,
@@ -2147,7 +2149,7 @@ function Picker({
               {pickable !== null && !onAny ? (
                 <NoteLine
                   note={{
-                    words: "No program is on for this machine.",
+                    words: `No program is on for ${machineNamed}.`,
                     tone: "plain",
                   }}
                 />
