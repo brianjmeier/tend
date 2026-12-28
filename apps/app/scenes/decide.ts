@@ -1,5 +1,6 @@
 import { KIT_DESCRIBER } from "../../../packages/kit/src/describer";
 import { noted, TAKES_NOTHING } from "./note";
+import { keptDraft, type KeptDraft } from "../test-support/drafts";
 import { answered } from "../../../packages/client/src/fake";
 import {
   addRegion,
@@ -493,10 +494,11 @@ export const merging =
         agent("Understood. #41 waits, and the question is open again."),
       );
     };
-    const drafts = new Map<string, string>();
-    const heldBy = (tendy: string) => {
-      const draft = drafts.get(tendy) ?? "";
-      return { version: draft, draft };
+    const drafts = new Map<string, KeptDraft>();
+    const draftOf = (tendy: string): KeptDraft => {
+      const kept = drafts.get(tendy) ?? keptDraft("");
+      drafts.set(tendy, kept);
+      return kept;
     };
     return {
       "tendies.transcript": () =>
@@ -509,11 +511,9 @@ export const merging =
       },
       "downloads.list": () => answered([]),
       "tendies.above": () => answered({ kind: "none" }),
-      "tendies.heldDraft": ({ tendy }) => answered(heldBy(tendy)),
-      "tendies.replaceDraft": ({ tendy, version, draft }) => {
-        if (heldBy(tendy).version === version) drafts.set(tendy, draft);
-        return answered(heldBy(tendy));
-      },
+      "tendies.heldDraft": ({ tendy }) => answered(draftOf(tendy).held()),
+      "tendies.replaceDraft": ({ tendy, version, draft }) =>
+        answered(draftOf(tendy).replace(version, draft)),
       "tendies.sent": () => answered([]),
       "palette.history": () => answered(NO_PALETTE_HISTORY),
       "palette.record": (run) => answered({ recorded: run.row }),
