@@ -6468,7 +6468,9 @@ describe("the flow on the head's board", () => {
     await looks(3);
     expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
     expect(loop.readies()).toBe(0);
-    const card = g.record().asks.find((one) => one.key?.startsWith("yes:"));
+    const card = g
+      .record()
+      .asks.find((one) => one.key?.startsWith(yesKey(ONE)));
     expect(card?.context).toContain("browser failed");
     loop.shows(built, red);
     doneOf(await g.answer(card!.id, "Go on without it"));

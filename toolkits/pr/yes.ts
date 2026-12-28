@@ -389,6 +389,7 @@ const yesWords = (
   ref: At,
   judging: Judging,
   asks: readonly Asking[],
+  { head }: Card,
 ): Words => {
   const title = titled(judging.facts.title, named(ref));
   const manual = judging.manual !== null;
@@ -412,7 +413,7 @@ const yesWords = (
         "It stays open and does not merge. Whoever works on it is told, and you are asked again at its next head.",
       call: {
         tool: "pr.sayNotYet",
-        input: { ...ref, asked: asks.map((one) => one.what) },
+        input: { ...ref, head, asked: asks.map((one) => one.what) },
       },
     },
   };
@@ -675,7 +676,7 @@ export const askYes = async (
   };
   const words = asks.every(isAboutCheck)
     ? checkWords(at, facts, facts.askedChecks)
-    : yesWords(at, judging, asks);
+    : yesWords(at, judging, asks, card);
   return raiseOne(tend, ref, tending, card, {
     holdsUp: words.holdsUp,
     context: words.context,
@@ -737,7 +738,8 @@ export type Said = PrRef & {
 };
 
 export type SaidNotYet = PrRef & {
-  readonly head: string;
+  /** The commit the card was about, or null for the one GitHub shows now. */
+  readonly head: string | null;
   readonly asked: readonly string[];
 };
 
@@ -795,19 +797,20 @@ export const sayNotYet = async (
   const ref = { owner: said.owner, repo: said.repo, number: said.number };
   const found = await factsFor(tend, ref);
   if (found.kind !== "found") return found;
+  const head = said.head ?? found.facts.head;
   // Nothing asked of the change itself, so it is the merge of a manual one, which is the person's alone.
   if (said.asked.length === 0) {
-    await tend.store.put(notMergedKey(ref), said.head);
+    await tend.store.put(notMergedKey(ref), head);
     await closeCards(tend, ref, YOU_SAID_NOT_YET);
-    return wrote({ notYet: said.head, told: null });
+    return wrote({ notYet: head, told: null });
   }
   const key = agreementKey(changeOf(ref, found.facts));
   const changed = await changeAgreement(tend, key, (kept) =>
-    saidNotYet(kept, said.head, tend.world.clock.now()),
+    saidNotYet(kept, head, tend.world.clock.now()),
   );
   if (changed.kind === "refused") return changed;
   await closeCards(tend, ref, YOU_SAID_NOT_YET);
-  return told(tend, ref, said.head, notYetWords(linkOf(ref), said.asked));
+  return told(tend, ref, head, notYetWords(linkOf(ref), said.asked));
 };
 
 export type WaitForChecks = PrRef & {

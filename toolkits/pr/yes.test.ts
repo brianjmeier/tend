@@ -3341,6 +3341,23 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     expect(g.record().asks).toHaveLength(1);
   });
 
+  test("manual: Not yet on a card from before a push holds until the next one", async () => {
+    const { look, cards, says, pushes } = await holding(
+      () => [doneBy("person", "legal agrees", "person")],
+      null,
+    );
+    await look({ draft: true });
+    pushes();
+    await look({ draft: true });
+    expect(cards()).toHaveLength(1);
+    await says(NOT_YET);
+    await look({ draft: true });
+    expect(cards()).toEqual([]);
+    pushes();
+    await look({ draft: true });
+    expect(cards()).toHaveLength(1);
+  });
+
   test("manual: a second hold that comes to need the person is asked about with the first", async () => {
     const { g, fern, look, cards } = await holding(
       (one) => [

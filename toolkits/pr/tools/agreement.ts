@@ -1,4 +1,11 @@
-import { decodeWith, defineTool, refused, type Answer } from "tend";
+import {
+  decodeWith,
+  defineTool,
+  nullable,
+  refused,
+  text,
+  type Answer,
+} from "tend";
 
 import { agree, agreedOn, keepOurReview, prove } from "../agreeing";
 import { needsCodec, proofCodec, REVIEW_KINDS, safeCodec } from "../agreement";
@@ -12,6 +19,8 @@ const SAID = {
   head: "string",
   covers: { type: "array", items: "string" },
 } as const;
+
+const headOrNull = nullable(text);
 
 const NUMBERS = {
   owner: "string",
@@ -82,10 +91,24 @@ export const agreementTools = {
   }),
   sayNotYet: defineTool({
     says: "The person looked at a change that needs them and does not say yes at this head: it stays open, whoever works on it is told, and they are asked again at its next head. Refused to anyone but the person.",
-    input: { ...PR, head: "string", asked: { type: "array", items: "string" } },
+    input: {
+      ...PR,
+      head: {
+        type: "schema",
+        schema: headOrNull.schema,
+        description:
+          "The commit the card is about, or null where it is about none: then the one GitHub shows now.",
+      },
+      asked: { type: "array", items: "string" },
+    },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await sayNotYet(tend, input)),
+    call: async (tend, input) => {
+      const head = decodeWith(headOrNull, input.head);
+      return head.kind === "refused"
+        ? misread("head", head.why)
+        : answered(await sayNotYet(tend, { ...input, head: head.value }));
+    },
   }),
   waitForChecks: defineTool({
     says: "The person keeps waiting for red checks GitHub does not require, at this head. Whoever works on the change is told. Refused to anyone but the person.",
