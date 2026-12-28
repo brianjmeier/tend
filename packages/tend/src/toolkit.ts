@@ -97,10 +97,16 @@ export type WordRead = (tend: Tend, said: string) => Promise<LiveWord | null>;
 
 type Detail = (tend: Tend, said: string) => Promise<WordDetail | null>;
 
-type Follows = (before: WordAction, after: WordAction, result: Done) => boolean;
+type Follows = (
+  before: WordAction,
+  after: WordAction,
+  result: Done,
+) => boolean | "retry";
+type NextInput = (next: WordAction["call"], result: Done) => Json;
 
 export type LiveWords = {
   readonly follows: Follows | null;
+  readonly nextInput: NextInput | null;
   readonly name: PublishedName;
   readonly pattern: RegExp;
   read: WordRead;
@@ -109,6 +115,7 @@ export type LiveWords = {
 
 export type WordsDeclaration = {
   readonly follows?: Follows;
+  readonly nextInput?: NextInput;
   readonly pattern: string;
   readonly read: WordRead;
   readonly detail: Detail | null;
@@ -883,6 +890,10 @@ const liveWordsOf = (
           pattern: patternOf(one.pattern, `${field}.pattern`, fault),
           read: fn(one.read, `${field}.read`, fault),
           detail,
+          nextInput:
+            one.nextInput === undefined
+              ? null
+              : fn(one.nextInput, `${field}.nextInput`, fault),
           follows:
             one.follows === undefined
               ? null

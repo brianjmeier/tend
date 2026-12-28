@@ -2,6 +2,7 @@ import {
   branchRef,
   decodeWith,
   defineToolkit,
+  doneAll,
   parseBranch,
   parseCommitId,
   refused,
@@ -111,7 +112,8 @@ export default defineToolkit({
         if (decoded.value.kind === "lease") return tend.push({ to, lease });
         const head = parseCommitId(decoded.value.head);
         if (isRefusal(head)) return named(head);
-        return tend.push({ to, lease, standing: { branch, head } });
+        const sent = await tend.push({ to, lease, standing: { branch, head } });
+        return sent.kind === "done" ? doneAll({ ...sent.done, head }) : sent;
       },
     },
     stand: {

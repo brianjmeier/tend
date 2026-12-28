@@ -721,7 +721,7 @@ export default defineRole({
     "branch.push",
     "branch.squash",
     "branch.rebase",
-    "pr.rewrite",
+    "pr.prepareRewrite",
     "branch.stand",
     "browsers.lease",
     "browsers.held",

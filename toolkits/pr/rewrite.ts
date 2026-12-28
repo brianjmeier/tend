@@ -1,11 +1,10 @@
 import {
   defineTool,
   done,
+  getTendy,
   isRecord,
   parseBranch,
   refused,
-  text,
-  valueOf,
   type WordsDeclaration,
 } from "tend";
 
@@ -19,31 +18,46 @@ export const followsRewrite: NonNullable<WordsDeclaration["follows"]> = (
   after,
   result,
 ) => {
-  const was = before.call.input;
-  const now = after.call.input;
-  return (
-    before.call.tool === "pr.rewrite" &&
-    isRecord(was) &&
-    isRecord(now) &&
-    typeof result.head === "string" &&
-    now.head === result.head &&
-    now.branch === was.branch &&
-    now.base === was.base &&
-    now.action === was.action &&
-    (now.action !== "squash" || now.title === was.title)
-  );
+  const was = before.then[0];
+  const now = after.then[0];
+  if (
+    before.call.tool !== "pr.prepareRewrite" ||
+    !was ||
+    !now ||
+    was.tool !== now.tool ||
+    !isRecord(was.input) ||
+    !isRecord(now.input) ||
+    typeof result.head !== "string" ||
+    now.input.branch !== was.input.branch ||
+    now.input.base !== was.input.base ||
+    now.input.message !== was.input.message
+  )
+    return false;
+  if (now.input.head === result.head) return true;
+  return now.input.head === was.input.head ? "retry" : false;
 };
 
-export const rewrite = defineTool({
-  says: "Only the pull request card runs this. Switch safely to the tended branch, rebase or squash it, and push only the resulting commit. A second action waits for the first push.",
-  input: {
-    ...PR,
-    action: { type: "string", enum: ["rebase", "squash"] },
-    branch: "string",
-    head: "string",
-    base: "string",
-    title: "string",
-  },
+export const withRewrittenHead: NonNullable<WordsDeclaration["nextInput"]> = (
+  next,
+  result,
+) => {
+  const input = next.input;
+  if (
+    next.tool !== "branch.push" ||
+    !isRecord(input) ||
+    !isRecord(input.lease) ||
+    input.lease.kind !== "rewrite"
+  )
+    return input;
+  return {
+    ...input,
+    lease: { ...input.lease, head: result.rebased ?? result.squashed ?? null },
+  };
+};
+
+export const prepareRewrite = defineTool({
+  says: "Only the pull request card runs this. Switch safely to the tended branch before a rebase or squash.",
+  input: { ...PR, branch: "string" },
   onlyReads: false,
   calledBy: "anyone",
   call: async (tend, request) => {
@@ -58,46 +72,30 @@ export const rewrite = defineTool({
       );
     const by = tend.caller.who.tendy;
     const ref = refOf(request);
-    const { action, base, head, title } = request;
     const branch = parseBranch(request.branch);
     if (typeof branch !== "string")
       return refused("invalid", "Invalid pull request branch.");
-    const changed = () =>
-      refused(
-        "gone",
-        "This pull request changed. Refresh the card before trying again.",
-      );
     const [here, kept] = await Promise.all([
       tend.worktree(),
       readRecord(tend, ref),
     ]);
     if (here.kind !== "worktree") return refused("invalid", here.why);
-    if (!isRepository(here.remote, ref)) return changed();
     if (kept.kind !== "kept") return refusing(kept);
-    if (rewriteBy(tend, kept.record.tending, branch) !== by) return changed();
-    if (here.branch !== branch) {
-      const moved = await tend.moveWorktree(
-        by,
-        { kind: "branch", branch },
-        "open",
+    if (
+      !isRepository(here.remote, ref) ||
+      rewriteBy(tend, kept.record.tending, branch) !== by
+    )
+      return refused(
+        "gone",
+        "This pull request changed. Refresh the card before trying again.",
       );
-      if (moved.kind !== "done") return moved;
-    }
-    const at = { base, branch, head };
-    const result =
-      action === "rebase"
-        ? await tend.call("branch.rebase", at)
-        : await tend.call("branch.squash", { ...at, message: title });
-    const rewritten = valueOf(
-      result,
-      action === "rebase" ? "rebased" : "squashed",
-      text,
-    );
-    if (rewritten.kind !== "value") return rewritten;
-    const sent = await tend.call("branch.push", {
-      branch,
-      lease: { kind: "rewrite", commit: head, head: rewritten.value },
-    });
-    return sent.kind === "done" ? done("head", rewritten.value) : sent;
+    if (here.branch === branch) return done("on", branch);
+    const entry = getTendy(tend.roster(), by);
+    if (entry?.state.kind === "working")
+      return refused(
+        "denied",
+        `${entry.name} is working on ${here.branch}. Try again when the turn ends.`,
+      );
+    return tend.moveWorktree(by, { kind: "branch", branch }, "open");
   },
 });

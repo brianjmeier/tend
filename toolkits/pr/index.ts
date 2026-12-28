@@ -16,7 +16,7 @@ import { endOpenPulls, readingOpen } from "./open-pulls";
 import { landable, PIPELINE, PIPELINE_EVERY_MS, pipeline } from "./pipeline";
 import { endReading, readingTools } from "./reading";
 import { assignReview, endReviewing, reviewed } from "./reviewing";
-import { followsRewrite, rewrite } from "./rewrite";
+import { followsRewrite, prepareRewrite, withRewrittenHead } from "./rewrite";
 import { SETTINGS } from "./rulings";
 import { agreementTools } from "./tools/agreement";
 import { tendingTools } from "./tools/tending";
@@ -43,7 +43,7 @@ export default defineToolkit({
     ...readTools,
     ...writeTools,
     ...tendingTools,
-    rewrite,
+    prepareRewrite,
     ...landingTools,
     ...agreementTools,
     ...farTools,
@@ -59,6 +59,7 @@ export default defineToolkit({
       read: pullWord,
       detail: pullDetail,
       follows: followsRewrite,
+      nextInput: withRewrittenHead,
     },
   },
   publishes: {

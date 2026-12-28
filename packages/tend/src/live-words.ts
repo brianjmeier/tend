@@ -20,7 +20,7 @@ import {
 } from "../../protocol/src/index";
 import { refused } from "./answers";
 import { callsRefusal, type OfferedCall } from "./offer";
-import type { Timers } from "../../world/src/index";
+import { sleep, type Timers } from "../../world/src/index";
 import { toolkitOf, toolOf, type CallName, type ToolkitId } from "./ids";
 import { readSource, type Opening } from "./tend";
 import type { LiveWords, Toolkit } from "./toolkit";
@@ -113,6 +113,7 @@ type Offer = {
   readonly toolkit: ToolkitId;
   readonly detail: WordDetail;
   readonly follows: LiveWords["follows"];
+  readonly nextInput: LiveWords["nextInput"];
   readonly current: () => boolean;
 };
 type Pick = (
@@ -159,12 +160,17 @@ const actionRefused = (
 
 const runChain = async (
   [first, ...rest]: readonly [OfferedCall, ...OfferedCall[]],
+  nextInput: LiveWords["nextInput"],
   run: (call: OfferedCall) => Promise<Answer>,
 ): Promise<Answer> => {
   let answer = await run(first);
   for (const call of rest) {
     if (answer.kind !== "done") return answer;
-    answer = await run(call);
+    answer = await run(
+      nextInput
+        ? { tool: call.tool, input: nextInput(call, answer.done) }
+        : call,
+    );
   }
   return answer;
 };
@@ -242,6 +248,7 @@ const readOffer = async (
     toolkit: toolkit.id,
     detail: shown,
     follows: match.word.follows,
+    nextInput: match.word.nextInput,
     current,
   };
 };
@@ -325,7 +332,9 @@ const dispatch = async (
   if (!offer.current()) return gone();
   const { call, prompt, by } = action;
   if (prompt === null && body === null)
-    return runChain(callsOf(action), (one) => pick(offer.toolkit, one, by));
+    return runChain(callsOf(action), offer.nextInput, (one) =>
+      pick(offer.toolkit, one, by),
+    );
   if (prompt === null || body === null || !isRecord(call.input))
     return refused("invalid", "The message does not match this action.");
   return pick(
@@ -390,12 +399,14 @@ export const pressChoice = async (
       const before = await prior.choice;
       if (!before?.offer.follows || before.action.by !== action.by) continue;
       waited = true;
-      const result = await prior.result;
       if (
         before.offer.detail.url !== offer.detail.url ||
         before.offer.toolkit !== offer.toolkit
-      )
+      ) {
+        await prior.result.catch(() => undefined);
         continue;
+      }
+      const result = await prior.result;
       if (before.action.label === action.label)
         return sameJson(before.action, action) ? result : gone();
       priorResult = result;
@@ -408,32 +419,35 @@ export const pressChoice = async (
           ? `Queued action cancelled: ${priorResult.refusal.why}`
           : `Queued action cancelled: the previous change waits for ${priorResult.condition.waitsFor}.`,
       );
-    const fresh = await detailOfWord(words, asked.said).catch(
-      () => false as const,
-    );
-    if (fresh === false) return refused("unreachable", READ_FAILED);
-    if (
-      !offer.current() ||
-      !fresh ||
-      fresh.toolkit !== offer.toolkit ||
-      fresh.detail.url !== offer.detail.url
-    )
-      return gone();
-    const next = fresh.detail.actions.find(
-      (one) =>
-        one.by === action.by &&
-        one.label === action.label &&
-        one.call.tool === action.call.tool &&
-        one.prompt === null,
-    );
-    if (
-      !next ||
-      (priorResult
-        ? !offer.follows(action, next, priorResult.done)
-        : !matches(fresh, next))
-    )
-      return gone();
-    return dispatch({ offer: fresh, action: next }, body, pick);
+    for (const attempt of [1, 2]) {
+      const fresh = await detailOfWord(words, asked.said).catch(
+        () => false as const,
+      );
+      if (fresh === false) return refused("unreachable", READ_FAILED);
+      if (
+        !offer.current() ||
+        !fresh ||
+        fresh.toolkit !== offer.toolkit ||
+        fresh.detail.url !== offer.detail.url
+      )
+        return gone();
+      const next = fresh.detail.actions.find(
+        (one) =>
+          one.by === action.by &&
+          one.label === action.label &&
+          one.call.tool === action.call.tool &&
+          one.prompt === null,
+      );
+      if (!next) return gone();
+      const follows = priorResult
+        ? offer.follows(action, next, priorResult.done)
+        : matches(fresh, next);
+      if (follows === true)
+        return dispatch({ offer: fresh, action: next }, body, pick);
+      if (follows !== "retry" || attempt === 2) break;
+      await sleep(words.timers, 2_000, null);
+    }
+    return gone();
   };
   const pending = { asked, choice: choice.catch(() => null), result: run() };
   if (!queues) return pending.result;
