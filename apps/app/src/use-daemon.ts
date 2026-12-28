@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useEffect, useRef, useState } from "react";
 
 import { OlderPage, type Client } from "../../../packages/client/src/index";
 import { LONG_STOOD_MS } from "../../../packages/client/src/steady";
@@ -26,6 +26,8 @@ const lostFrom = (was: Daemon, why: string, at: number): Daemon => {
   if (was.kind === "lost") return was;
   return { kind: "down", why };
 };
+
+export const ShownAsOf = createContext<number | null>(null);
 
 export const dataOf = (daemon: Daemon): Data | null =>
   daemon.kind === "ready" || daemon.kind === "lost" ? daemon.data : null;

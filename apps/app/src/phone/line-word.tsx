@@ -9,6 +9,7 @@ import { cx } from "../kit/icons";
 import { Loader } from "../kit/loader";
 import { FOCUS_RING } from "../kit/primitives";
 import { instantWords } from "../transcript/turn-time";
+import { ShownAsOf } from "../use-daemon";
 import { BottomSheet, SheetPresses } from "./native";
 
 export type LineHeld = {
@@ -19,8 +20,6 @@ export type LineHeld = {
 };
 
 const LineWordContext = createContext<LineHeld | null>(null);
-
-export const ShownAsOf = createContext<number | null>(null);
 
 export function LineWordGiven({
   held,

@@ -276,8 +276,7 @@ import {
 import { NextDialog, type Here } from "./frame/next-dialog";
 import { ThemePress } from "./frame/theme-press";
 import { QuietLinesGiven } from "./quiet-lines";
-import { dataOf, useDaemon } from "./use-daemon";
-import { ShownAsOf } from "./phone/line-word";
+import { dataOf, ShownAsOf, useDaemon } from "./use-daemon";
 import { NOW_EVERY_MS, useNow } from "./use-now";
 import { FindSeatContext, type FindSeat } from "./screen/find-seat";
 import { usePaletteHistory } from "./palette/use-palette-history";
