@@ -44,6 +44,8 @@ import {
   useFindingScope,
   useFoundHere,
 } from "../../../settings/finding";
+import { shortNamed } from "../../../settings/setting-names";
+import { WhatTheyDo } from "../../../settings/what-they-do";
 import { drawn } from "../drawing";
 import { useHomeShown, type HomeShown } from "../settings/opened";
 import {
@@ -213,11 +215,16 @@ export function SettingRows({
 }) {
   return (
     <Listed settings={settings} name={name} unlisted={unlisted}>
-      {(listed) =>
-        tendFirst(groupsOf(listed))
-          .flatMap((group) => group.listed)
-          .map((one) => <Fragment key={one.setting.id}>{row(one)}</Fragment>)
-      }
+      {(listed) => (
+        <>
+          {tendFirst(groupsOf(listed))
+            .flatMap((group) => group.listed)
+            .map((one) => (
+              <Fragment key={one.setting.id}>{row(shortNamed(one))}</Fragment>
+            ))}
+          <WhatTheyDo items={listed} />
+        </>
+      )}
     </Listed>
   );
 }
