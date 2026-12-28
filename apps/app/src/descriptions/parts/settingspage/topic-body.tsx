@@ -14,6 +14,8 @@ import { Note } from "../../../settings/note";
 import type { Topic } from "../../../settings/topics";
 import { FIELD, ROW, ROW_LINE, SETTING } from "../../../settings/row";
 import { RowLabel } from "../../../settings/row-label";
+import { shortNamed, titleOf } from "../../../settings/setting-names";
+import { WhatTheyDo } from "../../../settings/what-they-do";
 import {
   KEPT_UNDER_SECRETS,
   useGardenSettings,
@@ -37,32 +39,6 @@ import { SectionGroup } from "./settings-section";
 import { ReviewSettings, reviewRows } from "./review-settings";
 
 export type Visit = (garden: TendyId, topic: string, row?: string) => void;
-
-const shortNames: Readonly<Record<string, string>> = {
-  "pr.landNeedsApproval": "Require approval of the latest commit",
-  "pr.readFirst": "Read comments before sending them to a Fixer",
-  "pr.followUpsOnceApproved": "Follow up after approval",
-  "pr.stackedStayDrafts": "Keep stacked changes in draft",
-  "pr.reviewBotOutvotes": "Count bot approval when resolving objections",
-  "pr.protectedReviewers": "Reviewers whose objections must stay open",
-  "pr.reviewerClearsAddOnly": "Reviewer exception for additive migrations",
-  "pr.adrLabel": "Label for decisions that need my approval",
-  "pr.hazardPaths": "Paths that need my approval",
-  "pr.nothingWithoutYou": "When landing needs my approval",
-  "pr.mostFiles": "File limit per pull request",
-  "pr.peopleAfterBot": "Ask people after the bot reviews",
-  "pr.dismissalListsFindings": "Include findings in dismissal messages",
-  "pr.holdMarker": "Review hold marker",
-  "pr.holdHours": "Review hold duration",
-  "reviewers.guardians": "Ask guardians to review",
-  repository: "Working repository",
-  "rebuildable.folders": "Folders Tend can delete and rebuild",
-  "rebuildable.freeUnder": "Free space threshold for cleanup",
-  "snooze.role": "Backyard role",
-  "snooze.atOnce": "Snoozed turns at once",
-};
-export const titleOf = (one: ListedSetting) =>
-  shortNames[one.setting.id] ?? one.setting.label;
 
 const groupOf = (topic: Topic, one: ListedSetting) => {
   const id = one.setting.id;
@@ -171,27 +147,12 @@ function Rows({
   readonly items: readonly ListedSetting[];
   readonly draw: (one: ListedSetting) => ReactNode;
 }) {
-  const more = items.filter((one) => titleOf(one) !== one.setting.label);
   return (
     <Group level="h3" name={name} note={null}>
       {items.map((one) => (
         <Fragment key={one.setting.id}>{draw(one)}</Fragment>
       ))}
-      {more.length > 0 && (
-        <details className="border-t border-line py-3 text-meta text-muted row-inset">
-          <summary className="cursor-pointer text-accent-text">
-            What these settings do
-          </summary>
-          <dl className="mb-0 flex flex-col gap-3">
-            {more.map((one) => (
-              <div key={one.setting.id}>
-                <dt className="font-medium text-ink">{titleOf(one)}</dt>
-                <dd className="m-0">{one.setting.label}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      )}
+      <WhatTheyDo items={items} />
     </Group>
   );
 }
@@ -343,21 +304,14 @@ export function TopicBody({
       : [];
   const picks = useRouted(state, scope, items.some(routesPicks));
   const key = topic.key;
-  const draw = (one: ListedSetting) => {
-    const label = titleOf(one);
-    const listed =
-      label === one.setting.label
-        ? one
-        : { ...one, setting: { ...one.setting, label } };
-    return (
-      <TopicValue one={one} at={scope} state={state}>
-        <ByKind listed={listed} state={state} at={scope} picks={picks} />
-        {one.setting.id === OVERLAY_LISTEN ? (
-          <HomeOnHaikuRow haiku={port.sections.homeHaiku} fresh={at.moved} />
-        ) : null}
-      </TopicValue>
-    );
-  };
+  const draw = (one: ListedSetting) => (
+    <TopicValue one={one} at={scope} state={state}>
+      <ByKind listed={shortNamed(one)} state={state} at={scope} picks={picks} />
+      {one.setting.id === OVERLAY_LISTEN ? (
+        <HomeOnHaikuRow haiku={port.sections.homeHaiku} fresh={at.moved} />
+      ) : null}
+    </TopicValue>
+  );
   const groups = new Map<string, ListedSetting[]>();
   for (const item of items) {
     if (

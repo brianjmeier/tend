@@ -23,6 +23,9 @@ export const TENDY_PX = 48;
 
 export const GAP_PX = 8;
 
+/** What a Tendy at rest takes of the foot of its pane. */
+export const STRIP_PX = INSET_PX + TENDY_PX + GAP_PX;
+
 const COMPOSER_PX = 400;
 
 const LAST_EXCHANGE_PX = 256;
@@ -55,7 +58,7 @@ const clamp = (value: number): number => Math.min(1, Math.max(0, value));
 
 export const roomOf = (pane: Size): Size => ({
   width: Math.max(0, pane.width - 2 * INSET_PX),
-  height: Math.max(0, pane.height - 2 * INSET_PX - TENDY_PX - GAP_PX),
+  height: Math.max(0, pane.height - INSET_PX - STRIP_PX),
 });
 
 export const modeOf = (pane: Size): Mode => {

@@ -31,6 +31,7 @@ import { useTimers } from "../../../kit/timers";
 import { FIELD, ROW } from "../../../settings/row";
 import { RowLabel } from "../../../settings/row-label";
 import { Group, GROUPS } from "../../../settings/group";
+import { titleOf } from "../../../settings/setting-names";
 import { WATCH_HERE, topicsFor, type Topic } from "../../../settings/topics";
 import { useScroll } from "../../../transcript/scroll";
 import {
@@ -52,7 +53,7 @@ import { HomeHeard, HomeShownBy, type OpenPort } from "../settings/opened";
 import { useKeptHere } from "../settings/machines";
 import { Refused, type SettingsAt } from "../settingrow/settingrow";
 import { repositoryName } from "./review-settings";
-import { TopicBody, titleOf, type Visit } from "./topic-body";
+import { TopicBody, type Visit } from "./topic-body";
 
 const aliases: Readonly<Record<string, string[]>> = {
   models: [
@@ -568,7 +569,7 @@ export function TopicPage({
           ref={page}
           data-settings-measure=""
           aria-label="Settings content"
-          className="relative min-h-0 min-w-0 overflow-y-auto scroll-pt-4 pb-28 [overflow-anchor:none] @min-[740px]/settings:pt-7 @min-[740px]/settings:pr-2"
+          className="relative min-h-0 min-w-0 mb-(--tendy-strip,0px) overflow-y-auto scroll-pt-4 pb-6 [overflow-anchor:none] @min-[740px]/settings:pt-7 @min-[740px]/settings:pr-2"
         >
           <div
             data-settings-top=""
