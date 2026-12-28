@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from "react";
 
 import { TONES } from "../../../../../../packages/kit/src/parts/badge/badge";
 import { Columns } from "../../../../../../packages/kit/src/parts/columns/columns";
+import { GardenColumns } from "../../../../../../packages/kit/src/parts/gardencolumns/gardencolumns";
 import type {
   RowGroup,
   RowTone,
@@ -11,14 +12,16 @@ import type {
   BoardRegion,
   ListItem,
   ListView,
+  Palette,
   PressedOn,
 } from "../../../../../../packages/view/src/index";
 import { cx } from "../../../kit/icons";
-import { FACT, Named, TONE, webOf } from "../../../kit/list-row";
-import { CardPresses } from "../../../kit/press-card";
+import { FACT, Named, TONE, webOf, WebPress } from "../../../kit/list-row";
+import { CardPresses, NewPress } from "../../../kit/press-card";
 import { useOffered } from "../../../kit/offered";
 import { openGarden } from "../../../transcript/tendy-refs";
-import { regionIn, Unread, useLive, type Live } from "../../live";
+import { Sprite } from "../../../face/sprite";
+import { regionIn, tendyIn, Unread, useLive, type Live } from "../../live";
 import { PressButton } from "../../../kit/press-button";
 import { useCanvasSeat } from "../../selection";
 import { BadgeChip } from "../badge/badge";
@@ -27,7 +30,10 @@ import { Lane, Lanes } from "../column/lane";
 import { drawn, LAID_OUT, Nothing } from "../drawing";
 import { RowsHead } from "../listed/listed";
 import { MeterBar } from "../meter/meter";
+import { grownOf, Grows } from "../plot/plot";
 import { Linked } from "../../../transcript/markdown";
+
+const WEB = /^https?:\/\//;
 
 const NOTHING_LISTED = "Nothing is listed here yet.";
 
@@ -38,24 +44,153 @@ const TAG_TONE: Readonly<Record<RowTone, (typeof TONES)[number]>> = {
   waits: "waits",
 };
 
+/** What a row is on this board: a thing of its own, or the garden it opens. */
+export type RowsAre = "rows" | "gardens";
+
 type Opening = {
+  readonly are: RowsAre;
   readonly on: PressedOn;
-  readonly onOpen: (tendy: TendyId) => void;
+  readonly live: Live;
 };
+
+const opens =
+  ({ act, data }: Live, name: string) =>
+  (tendy: TendyId): void =>
+    void (tendyIn(data, tendy) === null
+      ? act({ kind: "readEnded", tendy, name })
+      : openGarden(act, tendy));
+
+type InGarden = InColumn &
+  Omit<Opening, "are"> & { readonly tendy: TendyId | null };
+
+const REST_PALETTE: Palette = "role-1";
+
+function Said({
+  item,
+  on,
+  column,
+}: { readonly item: ListItem; readonly on: PressedOn } & InColumn) {
+  const web =
+    item.address !== null && WEB.test(item.address) ? item.address : null;
+  const word = item.word === column ? null : item.word;
+  if (word === null && web === null && item.press === null) return null;
+  return (
+    <div className="relative z-[1] flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 self-stretch">
+      {word === null ? null : (
+        <p
+          className={cx(
+            "m-0 min-w-0 text-meta [overflow-wrap:anywhere]",
+            TONE[item.tone],
+          )}
+        >
+          <Linked text={word} />
+        </p>
+      )}
+      {web === null ? null : (
+        <WebPress
+          web={web}
+          look="-ml-2 text-meta"
+          title={item.reference ?? new URL(web).host}
+        />
+      )}
+      <CardPresses
+        press={item.press}
+        also={item.also}
+        on={on}
+        asks={item.asks}
+      />
+    </div>
+  );
+}
+
+/** A garden that is not on the roster: one that ended, or one that starts later. */
+function AtRest({
+  item,
+  tendy,
+  on,
+  live,
+  column,
+}: { readonly item: ListItem } & InGarden) {
+  const name =
+    "m-0 min-w-0 self-stretch text-left text-ui font-semibold text-ink [overflow-wrap:anywhere]";
+  return (
+    <CardFace stop={false}>
+      <span className={item.tone === "ok" ? undefined : "opacity-60 grayscale"}>
+        <Sprite
+          palette={REST_PALETTE}
+          size="garden"
+          pose="quiet"
+          ahead={null}
+        />
+      </span>
+      {tendy === null ? (
+        <p className={name}>{item.title}</p>
+      ) : (
+        <button
+          type="button"
+          className={cx(
+            name,
+            "cursor-pointer rounded-press border-0 bg-transparent p-0 hover:text-accent-text focus-visible:outline-2 focus-visible:outline-focus touch:min-h-11",
+          )}
+          onClick={() => opens(live, item.title)(tendy)}
+        >
+          {item.title}
+        </button>
+      )}
+      <Said item={item} on={on} column={column} />
+    </CardFace>
+  );
+}
+
+function GardenCard({
+  item,
+  tendy,
+  on,
+  live,
+  column,
+}: { readonly item: ListItem } & InGarden) {
+  const grown = tendy === null ? null : grownOf(live, tendy);
+  return (
+    <div data-card={item.id} className="min-w-0">
+      {grown === null ? (
+        <AtRest item={item} tendy={tendy} on={on} live={live} column={column} />
+      ) : (
+        <Grows
+          grown={grown}
+          live={live}
+          ties={<Said item={item} on={on} column={column} />}
+          as="card"
+          column={column}
+        />
+      )}
+    </div>
+  );
+}
 
 type InColumn = { readonly column: string | null };
 
 function Card({
   item,
+  are,
   on,
-  onOpen,
+  live,
   column,
 }: { readonly item: ListItem } & Opening & InColumn) {
+  if (are === "gardens")
+    return (
+      <GardenCard
+        item={item}
+        tendy={item.opens}
+        on={on}
+        live={live}
+        column={column}
+      />
+    );
   return (
     <div data-card={item.id} className="min-w-0">
       <CardFace stop={false}>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 self-stretch text-ui">
-          <Named item={item} onOpen={onOpen} />
+          <Named item={item} onOpen={opens(live, item.title)} />
         </div>
         {item.word === null || item.word === column ? null : (
           <p
@@ -143,26 +278,35 @@ function FoldPress({
   );
 }
 
+/** A row among gardens that is only its press, and makes one. */
+const makesOne = (item: ListItem): boolean =>
+  item.opens === null && item.press?.label === item.title;
+
 function Group({
   group,
   items,
+  are,
   on,
-  onOpen,
+  live,
 }: {
   readonly group: RowGroup;
   readonly items: readonly ListItem[];
 } & Opening) {
   const [opened, setOpened] = useState(false);
-  const count = items.length;
+  const makes = are === "gardens" ? items.filter(makesOne) : [];
+  const presses = useOffered().pressBoards;
+  const held = items.filter((item) => !makes.includes(item));
+  const count = held.length;
   if (group.waits && count === 0) return null;
-  const shown = opened ? items : items.slice(0, WIDE_FOLD);
+  const shown = opened ? held : held.slice(0, WIDE_FOLD);
   const cardAt = (item: ListItem, at: number) => {
     const card = (
       <Card
         key={item.id}
         item={item}
+        are={are}
         on={on}
-        onOpen={onOpen}
+        live={live}
         column={group.name}
       />
     );
@@ -197,7 +341,12 @@ function Group({
         )
       }
     >
-      {count === 0 ? <Nothing /> : shown.map(cardAt)}
+      {makes.map(({ id, press }) =>
+        press === null || !presses ? null : (
+          <NewPress key={id} press={press} on={on} />
+        ),
+      )}
+      {count === 0 && makes.length === 0 ? <Nothing /> : shown.map(cardAt)}
     </Lane>
   );
 }
@@ -215,18 +364,17 @@ const SPANS = {
 export function ColumnsOf({
   title,
   view,
-  act,
+  live,
+  are,
 }: {
   readonly title: string;
   readonly view: ListView;
-  readonly act: Live["act"];
+  readonly live: Live;
+  readonly are: RowsAre;
 }) {
   const onCanvas = useCanvasSeat() !== null;
   if (!view.here) return null;
-  const opening: Opening = {
-    on: view.on,
-    onOpen: (tendy) => void openGarden(act, tendy),
-  };
+  const opening: Opening = { are, on: view.on, live };
   const itemsOf = (name: string) =>
     view.items.filter((item) => item.group === name);
   const groupOf = (group: RowGroup) => (
@@ -273,9 +421,11 @@ export function ColumnsOf({
 function Shown({
   shown,
   live,
+  are,
 }: {
   readonly shown: BoardRegion;
   readonly live: Live;
+  readonly are: RowsAre;
 }) {
   const view = shown.view;
   if (view === null || view.shape !== "list")
@@ -284,14 +434,29 @@ function Shown({
     <ColumnsOf
       title={shown.region.title ?? shown.region.id}
       view={view.view}
-      act={live.act}
+      live={live}
+      are={are}
     />
   );
 }
 
-export const DrawnColumns = drawn(Columns, ({ props }) => {
+function InRegion({
+  region,
+  are,
+}: {
+  readonly region: string;
+  readonly are: RowsAre;
+}) {
   const offered = useOffered();
   const live = useLive();
-  const shown = regionIn(live, props.region, offered);
-  return shown === null ? null : <Shown shown={shown} live={live} />;
-});
+  const shown = regionIn(live, region, offered);
+  return shown === null ? null : <Shown shown={shown} live={live} are={are} />;
+}
+
+export const DrawnColumns = drawn(Columns, ({ props }) => (
+  <InRegion region={props.region} are="rows" />
+));
+
+export const DrawnGardenColumns = drawn(GardenColumns, ({ props }) => (
+  <InRegion region={props.region} are="gardens" />
+));

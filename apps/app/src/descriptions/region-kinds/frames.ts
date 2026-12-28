@@ -27,7 +27,11 @@ type Frame = {
 export const FRAMES: { readonly [W in Width]: Frame } = {
   reading: { look: CARD, marks: {} },
   "its columns": {
-    look: cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]"),
+    // Its columns have no width of their own to fit, and a phone's board gives no card a least one.
+    look: cx(
+      CARD_FACE,
+      "w-fit min-w-[calc(100%-26px)] phone:w-[calc(100%-26px)]",
+    ),
     marks: { "data-wide": "" },
   },
   "its page": {

@@ -21,6 +21,7 @@ import {
   type Json,
 } from "../../../../../../packages/protocol/src/index";
 import {
+  draftsIn,
   fixture,
   FIXTURE_NOW,
   LEASES,
@@ -37,6 +38,7 @@ import {
 } from "../../../../test-support/descriptions/seen-live";
 import { pageOn } from "../../../../test-support/page";
 import { GARDEN_IN_VIEW } from "../../live";
+import { FRAMES } from "../../region-kinds/frames";
 
 afterEach(cleanup);
 
@@ -978,5 +980,57 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
       tickets({ Todo: 1, "In progress": 1, "In review": 1, Done: 1 }),
     ).container;
     expect(shownOn.querySelector("[data-wants]")).toBeNull();
+  });
+});
+
+test("on a phone the frame around its columns takes the board's width, as columns have none of their own to fit", () => {
+  expect(FRAMES["its columns"].look).toContain("phone:w-[calc(100%-26px)]");
+});
+
+describe("GardenColumns", () => {
+  const WILLOW = "t-dusk-otter";
+  const GARDENS = 'root = Stack("stack", [GardenColumns("databases")])';
+  const NEW_PRESS = {
+    label: "New ticket",
+    tool: "build-and-land.newTicket",
+    input: {},
+    open: [],
+    glyph: null,
+  };
+  const value: Json = {
+    from: "Tickets",
+    groups: ["New", "Done"].map((name) => ({ name, waits: false })),
+    items: [
+      card("new", "New ticket", "New", { press: NEW_PRESS }),
+      card("waits/jars", "Put the jars up", "New", {
+        word: "Waiting for Willow to land",
+      }),
+      card(WILLOW, "Willow", "New", { opens: WILLOW }),
+      card("t-gone", "Label the drawers", "Done", {
+        opens: "t-gone",
+        reference: "Pull request 38",
+        address: "https://github.com/acme/shelf/pull/38",
+        tone: "ok",
+      }),
+    ],
+  };
+
+  test("draws each row as its garden: a draft with its Begin, one that waits and one that ended at rest, and a press that makes one above them, which is not counted", () => {
+    const { view, seen } = drawnLive(GARDENS, draftsIn(homeReading(value)));
+    const column = (name: string) => within(columnNamed(view.container, name));
+    const news = column("New");
+    fireEvent.click(
+      column("Done").getByRole("button", { name: "Label the drawers" }),
+    );
+    expect([
+      cardsIn(columnNamed(view.container, "New")),
+      columnNamed(view.container, "New").textContent?.startsWith("New2"),
+      news.queryAllByRole("button", { name: "New ticket" }).length,
+      news.queryAllByRole("button", { name: "Begin Willow" }).length,
+      news.queryAllByText("Waiting for Willow to land").length,
+      news.queryAllByRole("button", { name: "Put the jars up" }).length,
+      column("Done").queryAllByText("Pull request 38").length,
+      seen.acts.some((one) => "kind" in one && one.kind === "readEnded"),
+    ]).toEqual([["waits/jars", WILLOW], true, 1, 1, 1, 0, 1, true]);
   });
 });

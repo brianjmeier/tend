@@ -385,6 +385,12 @@ const slugOf = (from: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+const SENT = "from";
+
+/** Whether another Tendy's words may be on it: no card that was sent lands under any other name. */
+export const isSentCard = (name: string): boolean =>
+  name.startsWith(`${SENT}-`);
+
 /** A card sent again takes the place of the one sent before; any other gets a name no card on the board has. */
 export const landing = (
   sender: { readonly by: string; readonly from: string },
@@ -398,7 +404,7 @@ export const landing = (
   const { by, from } = sender;
   const taken = new Set(notes);
   const freeName = (name: string): string => {
-    const base = ["from", slugOf(from), name]
+    const base = [SENT, slugOf(from), name]
       .filter((one) => one !== "")
       .join("-");
     let free = base;

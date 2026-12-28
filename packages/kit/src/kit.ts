@@ -81,6 +81,8 @@ import { Tendies } from "./parts/tendies/tendies";
 import { Page } from "./parts/page/page";
 import { Listed } from "./parts/listed/listed";
 import { Columns } from "./parts/columns/columns";
+import { Writing } from "./parts/writing/writing";
+import { GardenColumns } from "./parts/gardencolumns/gardencolumns";
 import { Region } from "./parts/region/region";
 import { Proposals } from "./parts/proposals/proposals";
 import { Strips } from "./parts/strips/strips";
@@ -186,6 +188,8 @@ const GARDEN_PARTS = [
   Page,
   Listed,
   Columns,
+  GardenColumns,
+  Writing,
   Region,
   Proposals,
   Strips,
@@ -285,6 +289,7 @@ export const NOTE_PARTS: readonly Part[] = [
   Decision,
   Ask,
   Press,
+  Writing,
 ];
 
 const PARTS = [...GARDEN_PARTS, ...OWN_PARTS] as const;

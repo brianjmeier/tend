@@ -92,6 +92,7 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
     seen.push(question),
     answering.beginTendy(question)
   ),
+  writeCard: (question) => (seen.push(question), answering.writeCard(question)),
   openWord: (question) => (seen.push(question), answering.openWord(question)),
   pressWord: (question) => (seen.push(question), answering.pressWord(question)),
   findWords: (question) => answering.findWords(question),
@@ -197,6 +198,10 @@ const drawnBy = (
     visibility,
     redraw: (next: string) =>
       view.rerender(<Surface text={next} ports={ports} />),
+    showing: (next: string, shown: Data) =>
+      view.rerender(
+        <Surface text={next} ports={portsAt(shown, FIXTURE_NOW, here)} />,
+      ),
     movedTo: (shown: Data, now: number) =>
       view.rerender(<Surface text={text} ports={portsAt(shown, now, here)} />),
     wentTo: (to: TendyId) =>
@@ -208,6 +213,13 @@ const drawnBy = (
 
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) =>
   drawnBy("garden", text, data, here, UNSCRIPTED, NO_SETTINGS);
+
+export const drawnLiveAsking = (
+  text: string,
+  data: Data,
+  here: TendyId,
+  call: Call,
+) => drawnBy("garden", text, data, here, call, NO_SETTINGS);
 
 export const drawnLiveCalling = (text: string, data: Data, call: Call) =>
   drawnBy("garden", text, data, homeIn(data), call, NO_SETTINGS);
