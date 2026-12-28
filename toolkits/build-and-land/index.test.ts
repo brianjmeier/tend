@@ -32,6 +32,7 @@ import {
   draftsOf,
   drive,
   ends,
+  flush,
   GRAPHQL,
   head as pullHead,
   listsOpen,
@@ -96,7 +97,13 @@ import buildAndLand, {
   waitClosedTrouble,
   waitedOnWords,
 } from "./index";
-import { draftLine, LATER_PUSH_LINE, unreviewedLetter } from "./words";
+import {
+  CI_WAITING,
+  draftLine,
+  LATER_PUSH_LINE,
+  REVIEW_APPROVED,
+  unreviewedLetter,
+} from "./words";
 
 const IDLE_AGAIN = "it went idle again with no result after its reminder";
 
@@ -235,16 +242,53 @@ const EARLIER = {
         return done("kept", "proposed");
       },
     },
+    heldBefore: {
+      says: "Keeps on a taken change what an earlier version kept of a reviewer's hold there.",
+      input: { tendy: "string", at: "string", told: "boolean" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (
+        tend: Tend,
+        input: {
+          readonly tendy: string;
+          readonly at: string;
+          readonly told: boolean;
+        },
+      ) => {
+        const key = `${actsFor(tend.caller)}/${input.tendy}/o/r/1`;
+        await tend.store.update(key, (raw) =>
+          isRecord(raw)
+            ? {
+                ...raw,
+                held: {
+                  head: input.at,
+                  why: ["@kim requested changes"],
+                  told: input.told,
+                  changes: ["kim"],
+                  waiting: [],
+                  unknown: false,
+                  unapproved: false,
+                },
+              }
+            : raw,
+        );
+        return done("kept", input.at);
+      },
+    },
     keptOf: {
       says: "What is stored of a Tendy's change.",
       input: { tendy: "string" },
       onlyReads: true,
       calledBy: "anyone",
-      call: async (tend: Tend, input: { readonly tendy: string }) =>
-        done(
-          "kept",
-          await tend.store.get(`${actsFor(tend.caller)}/${input.tendy}`),
-        ),
+      call: async (tend: Tend, input: { readonly tendy: string }) => {
+        const [key] = (await tend.store.keys()).filter((one) =>
+          one.startsWith(`${actsFor(tend.caller)}/${input.tendy}`),
+        );
+        return done("kept", {
+          loop: await tend.store.get(key!),
+          last: await tend.store.get(`last/${key}`),
+        });
+      },
     },
   },
 } as typeof buildAndLand;
@@ -1866,7 +1910,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
         },
       }),
     );
-    shows(built, { ci: "SUCCESS" });
+    shownTo(loop, built, { ci: "SUCCESS" }, 2);
     await look();
     const letter = mailedTo(loop, reviewer).at(-1);
     expect([
@@ -2289,6 +2333,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await postedAt(loop, reviewer, read, "changes");
     const next = pullHead(9, 9);
     loop.heads.set(built, next);
+    loop.shows(built);
     for (const _ of [1, 2, 3]) {
       loop.shows(built);
       await loop.look();
@@ -3184,7 +3229,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const pushed = loop.g.commitIn(built);
     loop.heads.set(built, pushed);
     await loop.provesAt(built, pushed);
-    loop.shows(built, drafted(...log));
+    shownTo(loop, built, drafted(...log), 2);
     await loop.look();
     const approval = await loop.post(reviewer!, built, "approve");
     if (looks.before > 0) {
@@ -3223,6 +3268,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const built = await fixerOf(loop);
     await draftedByPerson(loop, built);
     loop.heads.set(built, loop.g.commitIn(built));
+    loop.shows(built, HELD);
     for (const _ of [1, 2]) {
       loop.shows(built, HELD);
       await loop.look();
@@ -3580,7 +3626,7 @@ describe("one way to land, whoever built it", () => {
       }),
     );
     await loop.post(reviewer, built, "approve");
-    loop.shows(built);
+    shownTo(loop, built, {}, 2);
     await loop.look();
     await loop.post(reviewer, built, "approve", 2);
     loop.shows(built);
@@ -3936,44 +3982,6 @@ describe("one way to land, whoever built it", () => {
       1,
       ["its Fixer", "owes its proof: the tests pass at the…", LINK],
     ] as never);
-  });
-
-  test("what is stored of a change has the fields the released version reads and no other", async () => {
-    const loop = loopGarden();
-    const built = await fixerOf(loop);
-    const { kept } = doneOf(
-      await loop.lead.call("build-and-land.keptOf", { tendy: built }),
-    );
-    const loopKept = kept as { readonly [field: string]: Json };
-    expect([
-      Object.keys(loopKept).sort(),
-      Object.keys(loopKept.pull as object).sort(),
-    ]).toEqual([
-      [
-        "asked",
-        "askedAt",
-        "asking",
-        "assigned",
-        "ciWait",
-        "handedBackAt",
-        "handedIn",
-        "held",
-        "movedAt",
-        "pull",
-        "readiedAt",
-        "reviewKey",
-        "reviewer",
-        "round",
-        "stuck",
-        "tendy",
-        "toldAt",
-        "toldWhy",
-        "tookOver",
-        "verdict",
-        "warned",
-      ],
-      ["number", "owner", "repo", "state", "url"],
-    ]);
   });
 
   test.each([["adr-merge-o/r#1-abc"], ["builder-ended-1-abc"]])(
@@ -5609,7 +5617,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const told = toHead().filter((one) => one.includes("kim"));
     const held = loop.standOf(await loop.flow(), "PR 1");
     expect([held?.[1], drawable(await loop.flow())]).toEqual([
-      "Changes @kim",
+      "changes asked by kim",
       [],
     ] as never);
     answer(g.world.http, clear);
@@ -5734,7 +5742,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       [0, ["people on GitHub", "approval on GitHub"], []],
       1,
       true,
-      ["stalled", "Changes @kim · needs GitHub approval"],
+      ["stalled", "changes asked by kim"],
       [],
       [],
       [],
@@ -6156,6 +6164,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       g.breakOnce({ keep: "build-and-land" }, broken);
       for (const _ of [1, 2, 3]) {
         answer(g.world.http, pushedTo(loop, second));
+        answer(g.world.http, pushedTo(loop, second));
         await look();
       }
       expect([
@@ -6167,6 +6176,30 @@ describe("build-and-land.take puts work already in progress in", () => {
     },
   );
 
+  test("a pushed head that GitHub is slow to confirm is delayed, not a failed look, and is reviewed at the next one", async () => {
+    const loop = loopGarden();
+    const { g } = loop;
+    const { first } = await takenAt(loop);
+    const reviewer = loop.reviewers()[0]!;
+    const second = g.offer(REMOTE).commit;
+    const before = (await g.acted()).length;
+    answer(g.world.http, pushedTo(loop, second));
+    g.world.http.respondNever("POST", GRAPHQL);
+    await g.advance(LOOK_MS);
+    const { waited } = await drive(g, g.acted(), 500, 35_000);
+    expect(g.standsAt(reviewer) as string).toBe(first);
+    answer(g.world.http, pushedTo(loop, second));
+    answer(g.world.http, pushedTo(loop, second));
+    await g.advance(LOOK_MS - waited);
+    await g.acted();
+    expect(g.standsAt(reviewer) as string).toBe(second);
+    expect(
+      (await g.acted())
+        .slice(before)
+        .filter((one) => one.outcome.kind !== "settled"),
+    ).toEqual([]);
+  });
+
   test("findings past the third round on a head its Fixer pushed over go to the garden head as a step back, not to the Fixer", async () => {
     const loop = loopGarden();
     const { g, look, reviewers, toHead } = loop;
@@ -6174,6 +6207,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const reviewer = reviewers()[0]!;
     const moved = async (): Promise<string> => {
       const commit = g.offer(REMOTE).commit;
+      answer(g.world.http, pushedTo(loop, commit));
       answer(g.world.http, pushedTo(loop, commit));
       await look();
       return commit;
@@ -6215,9 +6249,9 @@ describe("build-and-land.take puts work already in progress in", () => {
         },
         { login: TEND },
       );
-    const moved = async (looks: number): Promise<string> => {
+    const moved = async (reads: number): Promise<string> => {
       const commit = g.offer(REMOTE).commit;
-      for (const _ of Array.from({ length: looks }))
+      for (const _ of Array.from({ length: reads }))
         answer(g.world.http, shownAt(commit));
       await look();
       return commit;
@@ -6231,14 +6265,14 @@ describe("build-and-land.take puts work already in progress in", () => {
       number: 1,
     });
     const reviewer = reviewers()[0]!;
-    const second = await moved(1);
+    const second = await moved(2);
     const atSecond = g.standsAt(reviewer);
-    const third = await moved(1);
+    const third = await moved(2);
     const atThird = [g.standsAt(reviewer), asked(roundsKey(fixer)).length];
-    const fourth = await moved(1);
+    const fourth = await moved(2);
     expect(String(g.standsAt(reviewer))).toBe(fourth);
     expect(mailedTo(loop, reviewer).at(-1)).toContain("Step back");
-    const fifth = await moved(1);
+    const fifth = await moved(2);
     expect(String(g.standsAt(reviewer))).toBe(fifth);
     expect(reviewers()).toEqual([reviewer]);
     expect(asked(roundsKey(fixer))).toHaveLength(0);
@@ -6669,7 +6703,7 @@ describe("the flow on the head's board", () => {
     loop.heads.set(built, next);
     await loop.provesAt(built, next);
     loop.g.choose("pr.nothingWithoutYou", "always");
-    loop.shows(built, HELD);
+    shownTo(loop, built, HELD, 2);
     await loop.look();
     doneOf(await loop.post(loop.reviewers()[0]!, built, "approve"));
     expect(loop.standOf(await loop.flow(), "shelf")).toEqual([
@@ -7531,6 +7565,574 @@ describe("the flow on the head's board", () => {
     return taken;
   };
 
+  // Approved here and ready, held on GitHub by one person's change request while its Fixer is idle.
+  const heldForChanges = async () => {
+    const taken = await takenForReview();
+    const { loop, fixer, head, reviewer } = taken;
+    const { g } = loop;
+    let listed = 4;
+    const shows = (shown: Shown): void => {
+      listed += 1;
+      listsOpen(g.world.http, [
+        {
+          ...pull(1, 1),
+          author: { login: TEND },
+          headRefName: fixer,
+          headRefOid: head,
+          isDraft: shown.isDraft ?? false,
+          updatedAt: `2026-01-0${listed}T00:00:00Z`,
+        },
+      ]);
+      showsPull(g.world.http, () =>
+        loop.shownAt(1, head, fixer, { ...LANDABLE, ...shown }),
+      );
+    };
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    shows({ more: heldOnGitHub(head) });
+    g.roster.put({
+      ...loop.entry(fixer)!,
+      owing: "nothing",
+      state: { kind: "idle" },
+    });
+    await loop.look();
+    await loop.look();
+    const stands = async () =>
+      loop.standOf(await loop.flow(), "Kettle")?.slice(0, 2);
+    const told = () => loop.toHead().filter((one) => one.includes("@kim"));
+    expect(await stands()).toEqual(["stalled", "changes asked by kim"]);
+    expect(told()).toHaveLength(1);
+    return { ...taken, shows, stands, told };
+  };
+
+  type HeldChange = Awaited<ReturnType<typeof heldForChanges>>;
+
+  const MANUAL_STANDS = [
+    "you",
+    "Manual: only you mark it ready and merge…",
+  ] as const;
+
+  const YES_STANDS = [
+    "you",
+    "your yes: you asked that nothing lands without…",
+  ] as const;
+
+  const plantsNoTerms = async ({ loop, fixer }: HeldChange) => {
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key: branchKey("o", "r", fixer),
+          value: JSON.stringify({
+            terms: null,
+            shown: [],
+            review: null,
+            yes: [],
+            notYet: null,
+            pressed: null,
+          }),
+        },
+      }),
+    );
+  };
+
+  const cardsRefused = ({ loop }: HeldChange): void => {
+    const listens = BY_ITS_CLOCK.listens.map((listener) => ({
+      ...listener,
+      then: (tend: Tend, seen: Parameters<typeof listener.then>[1]) =>
+        listener.then(
+          {
+            ...tend,
+            call: async (name, input) =>
+              name === "pr.askYes"
+                ? refused("unreachable", "No card can be raised now")
+                : tend.call(name, input),
+          },
+          seen,
+        ),
+    }));
+    loop.g.swap({ kind: "toolkit", toolkit: { ...EARLIER, listens } });
+  };
+
+  const earlierVersionRan = async (
+    { loop, fixer, head }: HeldChange,
+    told = true,
+  ) => {
+    doneOf(
+      await loop.lead.call("build-and-land.heldBefore", {
+        tendy: fixer,
+        at: head,
+        told,
+      }),
+    );
+  };
+
+  const afterApproval: readonly {
+    readonly when: string;
+    readonly shown: Shown;
+    readonly first: (held: HeldChange) => Promise<unknown>;
+    readonly stands: readonly string[];
+  }[] = [
+    {
+      when: "nobody agreed how it is verified",
+      shown: {},
+      first: plantsNoTerms,
+      stands: MANUAL_STANDS,
+    },
+    {
+      when: "the person took it over",
+      shown: {},
+      first: async ({ loop }) => doneOf(await pressed(loop, "pr.ready", ONE)),
+      stands: MANUAL_STANDS,
+    },
+    {
+      when: "it was manual already when an earlier version ran again and kept its own copy",
+      shown: {},
+      first: async (held) => {
+        await plantsNoTerms(held);
+        await held.loop.look();
+        await earlierVersionRan(held);
+      },
+      stands: MANUAL_STANDS,
+    },
+    {
+      when: "nothing lands without the person's yes",
+      shown: {},
+      first: async ({ loop }) =>
+        loop.g.choose("pr.nothingWithoutYou", "always"),
+      stands: YES_STANDS,
+    },
+    {
+      when: "nothing lands without the person's yes, and the card that asks for it is refused",
+      shown: {},
+      first: async (held) => {
+        held.loop.g.choose("pr.nothingWithoutYou", "always");
+        cardsRefused(held);
+      },
+      stands: YES_STANDS,
+    },
+    {
+      when: "its checks run again",
+      shown: { ci: "PENDING" },
+      first: async () => {},
+      stands: ["checks", CI_WAITING],
+    },
+    {
+      when: "it is a draft again",
+      shown: { isDraft: true },
+      first: async () => {},
+      stands: ["Tend", draftLine(REVIEW_APPROVED)],
+    },
+  ];
+
+  test.each(afterApproval.map((one) => [one.when, one] as const))(
+    "once whoever asked for changes approves, the next look says who has the change and merges nothing: %s",
+    async (_, { shown, first, stands }) => {
+      const held = await heldForChanges();
+      const { loop } = held;
+      await first(held);
+      held.shows(shown);
+      await loop.look();
+      expect(await held.stands()).toEqual([...stands]);
+      await loop.look();
+      expect(await held.stands()).toEqual([...stands]);
+      expect([merges(loop), loop.readies(), held.told().length]).toEqual([
+        [],
+        0,
+        1,
+      ]);
+    },
+  );
+
+  test("a change request that stands waits for the person's yes first where nothing lands without it, and merges nothing", async () => {
+    const held = await heldForChanges();
+    held.loop.g.choose("pr.nothingWithoutYou", "always");
+    await held.loop.look();
+    expect(await held.stands()).toEqual([...YES_STANDS]);
+    expect(merges(held.loop)).toEqual([]);
+  });
+
+  test("a change that waits its turn does not stall on the changes asked of it", async () => {
+    const held = await heldForChanges();
+    commented(held.loop, 3);
+    mutated(held.loop);
+    const tomorrow = new Date(held.loop.g.clock.now() + 24 * 60 * 60_000);
+    doneOf(
+      await pressed(held.loop, "pr.waitFor", {
+        ...ONE,
+        on: `until ${tomorrow.toISOString().slice(0, 16)}Z`,
+      }),
+    );
+    await held.loop.look();
+    expect((await held.stands())?.[0]).toBe("its turn");
+  });
+
+  test("while its Fixer works, a change request on GitHub is with the people there and the garden's head is not told", async () => {
+    const { loop, fixer, stands, told, shows } = await heldForChanges();
+    const { state: _, ...entry } = loop.entry(fixer)!;
+    loop.g.roster.put({ ...entry, state: { kind: "working" } } as RosterEntry);
+    expect((await stands())?.[0]).toBe("people on GitHub");
+    shows({ isDraft: true });
+    await loop.look();
+    shows({ more: heldOnGitHub(loop.heads.get(fixer)!) });
+    await loop.look();
+    expect(await stands()).toEqual([
+      "people on GitHub",
+      "changes asked by kim",
+    ]);
+    expect(told()).toHaveLength(1);
+  });
+
+  test("a change whose reviews GitHub cannot tell apart stalls and tells the garden's head", async () => {
+    const { loop, fixer, head, stands } = await heldForChanges();
+    const before = loop.toHead().length;
+    listsOpen(loop.g.world.http, [
+      {
+        ...pull(1, 1),
+        author: { login: TEND },
+        headRefName: fixer,
+        headRefOid: head,
+        isDraft: true,
+        updatedAt: "2026-01-08T00:00:00Z",
+      },
+    ]);
+    showsPull(loop.g.world.http, () =>
+      loop.shownAt(1, head, fixer, { ...LANDABLE, isDraft: true }),
+    );
+    await loop.look();
+    listsOpen(loop.g.world.http, [
+      {
+        ...pull(1, 1),
+        author: { login: TEND },
+        headRefName: fixer,
+        headRefOid: head,
+        isDraft: false,
+        updatedAt: "2026-01-09T00:00:00Z",
+      },
+    ]);
+    showsPull(loop.g.world.http, () =>
+      detailOf(
+        {
+          ...pull(1, 1),
+          id: "PR1",
+          title: "Kettle",
+          headRefOid: head,
+          headRefName: fixer,
+          baseRefOid: BASE,
+          isDraft: false,
+          commits: UNIT_PASSED,
+          reviews: startOf([]),
+        },
+        null,
+      ),
+    );
+    await loop.look();
+    expect(await stands()).toEqual(["stalled", "reviews partly read"]);
+    expect(loop.toHead()).toHaveLength(before + 1);
+  });
+
+  test("what the version before kept is drawn before the first look, and a hold its head was not told of is told", async () => {
+    const held = await heldForChanges();
+    await earlierVersionRan(held, false);
+    expect(await held.stands()).toEqual([
+      "people on GitHub",
+      "changes asked by kim",
+    ]);
+    await held.loop.look();
+    expect(await held.stands()).toEqual(["stalled", "changes asked by kim"]);
+    expect(held.told()).toHaveLength(2);
+  });
+
+  test("what is stored of a change that stalls on GitHub has the fields the released version reads and no other, and tells it that the head was told", async () => {
+    const { loop, fixer, head } = await heldForChanges();
+    const { kept } = doneOf(
+      await loop.lead.call("build-and-land.keptOf", { tendy: fixer }),
+    );
+    const { loop: record, last } = kept as unknown as {
+      readonly loop: { readonly [field: string]: Json };
+      readonly last: { readonly [field: string]: Json };
+    };
+    const fieldsOf = (one: Json | undefined) =>
+      Object.keys(one as object).sort();
+    expect(fieldsOf(record)).toEqual([
+      "asked",
+      "askedAt",
+      "asking",
+      "assigned",
+      "ciWait",
+      "handedBackAt",
+      "handedIn",
+      "held",
+      "movedAt",
+      "pull",
+      "readiedAt",
+      "reviewKey",
+      "reviewer",
+      "round",
+      "stuck",
+      "tendy",
+      "toldAt",
+      "toldWhy",
+      "tookOver",
+      "verdict",
+      "warned",
+    ]);
+    expect(fieldsOf(record.pull)).toEqual([
+      "number",
+      "owner",
+      "repo",
+      "state",
+      "url",
+    ]);
+    expect(record.held).toEqual({ head, why: [], told: true });
+    expect(fieldsOf(last)).toEqual(["draft", "owes", "stand", "title"]);
+    expect(fieldsOf(last.stand)).toEqual(["head", "line", "who"]);
+  });
+
+  test("a head told of a hold by the version before is not told again at that commit", async () => {
+    const held = await heldForChanges();
+    await earlierVersionRan(held);
+    held.shows({ more: heldOnGitHub(held.head) });
+    await held.loop.look();
+    await held.loop.look();
+    expect(held.told()).toHaveLength(1);
+    expect(await held.stands()).toEqual(["stalled", "changes asked by kim"]);
+  });
+
+  test("a head hears again of a hold that ended and came back at that commit", async () => {
+    const held = await heldForChanges();
+    held.shows({ isDraft: true });
+    await held.loop.look();
+    expect((await held.stands())?.[0]).toBe("Tend");
+    held.shows({ more: heldOnGitHub(held.head) });
+    await held.loop.look();
+    expect(held.told()).toHaveLength(2);
+    expect(merges(held.loop)).toEqual([]);
+  });
+
+  // Taken and reviewed once, with a listing that says one head while GitHub itself may say another.
+  const listedAt = async () => {
+    const loop = gardenOf(EARLIER, keeping, LEAD);
+    const { g } = loop;
+    const fixer = await fixerStarted(loop, "Kettle");
+    g.worktree(fixer, REMOTE);
+    const first = g.commitIn(fixer);
+    let updated = 0;
+    const lists = (head: string): void => {
+      updated += 1;
+      listsOpen(g.world.http, [
+        {
+          ...pull(1, 1),
+          author: { login: TEND },
+          headRefName: fixer,
+          headRefOid: head,
+          isDraft: true,
+          updatedAt: `2026-01-0${updated}T00:00:00Z`,
+        },
+      ]);
+    };
+    const stands = (head: string, more: Shown = {}): void => {
+      loop.heads.set(fixer, head);
+      showsPull(g.world.http, () =>
+        loop.shownAt(1, head, fixer, { ...HELD, ...more }),
+      );
+    };
+    lists(first);
+    stands(first);
+    doneOf(await loop.takes(fixer, ONE));
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key: branchKey("o", "r", fixer),
+          value: JSON.stringify({
+            terms: {
+              proof: [{ kind: "check", check: "unit" }],
+              needsYou: [],
+              safe: [],
+              by: `tendy:${fixer}`,
+              at: 0,
+            },
+            shown: [],
+            review: null,
+            yes: [],
+            notYet: null,
+            pressed: null,
+          }),
+        },
+      }),
+    );
+    const takes = async () =>
+      doneOf(
+        await loop.lead.call("build-and-land.take", { tendy: fixer, ...ONE }),
+      );
+    await takes();
+    await loop.look();
+    const reviewer = loop.reviewers()[0]!;
+    const rounds = () =>
+      mailedTo(loop, reviewer).flatMap(
+        (one) => /^Round \d+/.exec(one)?.[0] ?? [],
+      );
+    return { loop, fixer, first, reviewer, rounds, lists, stands, takes };
+  };
+
+  test("a look at what GitHub listed before a push does not send the Reviewer back to the head before it, and still passes its findings on", async () => {
+    const { loop, fixer, reviewer, rounds, lists, stands, takes } =
+      await listedAt();
+    const { g } = loop;
+    const second = g.commitIn(fixer);
+    stands(second);
+    await takes();
+    expect([g.standsAt(reviewer), rounds()]).toEqual([
+      second,
+      ["Round 2"],
+    ] as never);
+    doneOf(await loop.post(reviewer, fixer, "changes", 2));
+    await g.advance(NEWS_MS);
+    await g.acted();
+    const findings = () =>
+      mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body));
+    expect(findings()).toHaveLength(1);
+    lists(second);
+    await loop.look();
+    await loop.look();
+    expect([
+      g.standsAt(reviewer),
+      rounds(),
+      findings().length,
+      loop.toHead(),
+    ]).toEqual([second, ["Round 2"], 1, []] as never);
+  });
+
+  test("a Fixer that takes the pull request up after a push does not send its Reviewer back to the head before it", async () => {
+    const { loop, fixer, reviewer, rounds, stands, takes } = await listedAt();
+    const { g } = loop;
+    const second = g.commitIn(fixer);
+    stands(second);
+    await takes();
+    expect(g.standsAt(reviewer) as string).toBe(second);
+    await g.leave(fixer, { kind: "person" });
+    const next = await fixerStarted(loop, "Lamp");
+    doneOf(await g.tendOf(next).call("seam.take", ONE));
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toEqual([reviewer]);
+    expect(g.standsAt(reviewer) as string).toBe(second);
+    expect(
+      mailedTo(loop, reviewer).filter((one) => !one.includes(second)),
+    ).toEqual([]);
+    expect(rounds().at(0)).toBe("Round 2");
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("our Reviewer");
+  });
+
+  test("a Fixer that gave the pull request up, and whose change needs another round, does not send the Reviewer back to the head it left", async () => {
+    const { loop, fixer, reviewer, rounds, stands } = await listedAt();
+    const { g } = loop;
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await loop.look();
+    doneOf(
+      await g.tendOf(fixer).call("seam.ask", {
+        call: "pr.leave",
+        input: { ...ONE, why: "Another Fixer takes it." },
+      }),
+    );
+    const next = await fixerStarted(loop, "Lamp");
+    doneOf(await g.tendOf(next).call("seam.take", ONE));
+    const second = g.commitIn(fixer);
+    stands(second);
+    doneOf(
+      await loop.lead.call("build-and-land.take", { tendy: next, ...ONE }),
+    );
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await loop.look();
+    await loop.look();
+    expect([g.standsAt(reviewer), rounds().length]).toEqual([
+      second,
+      1,
+    ] as never);
+  });
+
+  test("a change merged since the looks last read it gets no other round for its changed terms", async () => {
+    const { loop, fixer, first, reviewer, rounds, stands } = await listedAt();
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await loop.look();
+    stands(first, { state: "MERGED" });
+    doneOf(
+      await loop.g.tendOf(fixer).call("seam.ask", {
+        call: "pr.agree",
+        input: {
+          proof: [{ kind: "check", check: "lint" }],
+          needsYou: [],
+          safe: [],
+        },
+      }),
+    );
+    await loop.look();
+    await loop.look();
+    expect(rounds()).toEqual([]);
+  });
+
+  test("a head taken while a look assigns the one before it waits its turn, so the Reviewer ends at the newer one", async () => {
+    const { loop, fixer, reviewer, rounds, lists, stands, takes } =
+      await listedAt();
+    const { g } = loop;
+    const second = g.commitIn(fixer);
+    const third = g.commitIn(fixer);
+    lists(second);
+    stands(second);
+    let taking: Promise<unknown> | null = null;
+    const listens = EARLIER.listens.map((listener) => ({
+      ...listener,
+      then: (tend: Tend, seen: Parameters<typeof listener.then>[1]) =>
+        listener.then(
+          {
+            ...tend,
+            call: async (name, input) => {
+              if (name === "review.assign" && taking === null) {
+                stands(third);
+                taking = takes();
+                for (let turn = 0; turn < 50; turn += 1) await flush();
+              }
+              return tend.call(name, input);
+            },
+          },
+          seen,
+        ),
+    }));
+    g.swap({ kind: "toolkit", toolkit: { ...EARLIER, listens } });
+    await loop.look();
+    expect(taking).not.toBeNull();
+    await taking;
+    expect([g.standsAt(reviewer), rounds()]).toEqual([
+      third,
+      ["Round 2", "Round 3"],
+    ] as never);
+    lists(third);
+    await loop.look();
+    expect([g.standsAt(reviewer), rounds()]).toEqual([
+      third,
+      ["Round 2", "Round 3"],
+    ] as never);
+  });
+
+  test("a branch its author moved back to an earlier commit is reviewed there again", async () => {
+    const { loop, fixer, first, reviewer, rounds, lists, stands } =
+      await listedAt();
+    const { g } = loop;
+    const second = g.commitIn(fixer);
+    stands(second);
+    lists(second);
+    await loop.look();
+    expect(g.standsAt(reviewer) as string).toBe(second);
+    stands(first);
+    lists(first);
+    await loop.look();
+    expect([g.standsAt(reviewer), rounds()]).toEqual([
+      first,
+      ["Round 2", "Round 3"],
+    ] as never);
+    expect((await loop.post(reviewer, fixer, "approve", 3)).kind).toBe("done");
+  });
+
   const changeTerms = async (
     loop: ReturnType<typeof loopGarden>,
     fixer: TendyId,
@@ -7848,6 +8450,7 @@ describe("the flow on the head's board", () => {
     await look();
     expect(reviews()).toHaveLength(0);
     await showTerms(loop, fixer, head, what);
+    loop.shows(fixer, { ci: "SUCCESS" });
     await look();
     loop.g.restart();
     await look();
