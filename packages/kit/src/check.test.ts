@@ -15,7 +15,12 @@ import {
 } from "./check";
 import { Do } from "./language";
 import { lines, namedBy, part } from "./part";
-import { said } from "./said";
+import { problemWords, said } from "./said";
+import {
+  GONE_LISTED,
+  KEPT_BOARD,
+  listedShort,
+} from "./test-support/kept-board";
 import { inStack } from "./test-support/stack";
 
 const literal = "a description is literal";
@@ -302,6 +307,14 @@ test("a part the kit does not have is named in the problems", () => {
   expect(
     said('root = Stack("stack", [Title("Here"), Gauge("x")])').join("\n"),
   ).toContain('In root, Gauge Unknown component "Gauge"');
+});
+
+test("a kept board that names parts the kit no longer has is still drawn, and each of them is listed", () => {
+  const reading = readDescription(KEPT_BOARD, "garden");
+  expect([
+    reading.drawn,
+    reading.problems.map(problemWords).map(listedShort),
+  ]).toEqual([true, [...GONE_LISTED]]);
 });
 
 describe("a list a part takes", () => {

@@ -4,6 +4,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, within } from "@testing-library/react";
 
 import {
+  GONE_LISTED,
+  KEPT_BOARD,
+  listedShort,
+} from "../../../../packages/kit/src/test-support/kept-board";
+import {
   drawnFrom,
   problemsOf,
   redrawnPressing,
@@ -60,6 +65,15 @@ describe("a description drawn with the kit", () => {
     );
     expect(view.getByRole("heading", { name: "Still here" })).toBeTruthy();
     expect(view.getByText("And this")).toBeTruthy();
+  });
+
+  test("a kept board that names parts the kit no longer has draws the rest of it, and lists each of them", () => {
+    const view = drawnFrom(KEPT_BOARD);
+    expect([
+      view.getByText("Above").isConnected,
+      view.getByText("Below").isConnected,
+      problemsOf(view).map(listedShort),
+    ]).toEqual([true, true, [...GONE_LISTED]]);
   });
 
   test("each problem says where it is: the statement, the part in it, or the whole description", () => {

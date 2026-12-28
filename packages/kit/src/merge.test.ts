@@ -3,6 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { describedAnswer } from "../../tend/src/describe";
 import { DESCRIPTION_CHARS, merged, refusedIn } from "./merge";
 import { said } from "./said";
+import {
+  GONE_LISTED,
+  KEPT_BOARD,
+  listedShort,
+} from "./test-support/kept-board";
 import { KIT_VERSION } from "./version";
 
 const GARDEN = [
@@ -123,6 +128,19 @@ describe("a garden's description, merged by statement name", () => {
             reason.includes("Stack, Section, Card"),
         ),
     ).toBe(true);
+  });
+
+  test("a kept board that names parts the kit no longer has takes a change to any other statement, and its writer is told what is still not drawn", () => {
+    const changed = merged(KEPT_BOARD, 'below = Text("After")');
+    expect(changed.kind).toBe("described");
+    expect(
+      changed.kind === "described"
+        ? [
+            changed.text.includes('below = Text("After")'),
+            changed.remaining?.map(listedShort),
+          ]
+        : [],
+    ).toEqual([true, [...GONE_LISTED]]);
   });
 
   test("a description with no root is refused, whether never written or taken out, and so is one that would hold nothing", () => {
