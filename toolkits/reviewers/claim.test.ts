@@ -17,7 +17,7 @@ import {
   listed,
 } from "../github/fixtures";
 import { GROUPS } from "./board";
-import { ADR_WHY, LOOK_MS, waitsWords } from "./index";
+import { adrWhy, LOOK_MS, waitsWords } from "./index";
 import {
   leave,
   reviewsIn,
@@ -332,7 +332,7 @@ describe("a post's claim and the hold it posts", () => {
     posting(g);
     const unlabelled = await leave(g, as, 1, "approve", "Fine.");
     expect([refusal(labelled), unlabelled.kind, reviewsSent(g).length]).toEqual(
-      [`invalid: ${waitsWords(ADR_WHY)}`, "done", 1] as never,
+      [`invalid: ${waitsWords(adrWhy("adr"))}`, "done", 1] as never,
     );
   });
 });

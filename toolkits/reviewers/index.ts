@@ -7,7 +7,9 @@ import {
   type ItemOutcome,
 } from "../reading/index";
 import { PATHS_AT_MOST, validTopic, validPath } from "../memory/limits";
+import { isAdr } from "../pr/gates";
 import { REVIEW_UNCHECKED } from "../pr/review";
+import { ADR_LABEL, adrLabelOf, DEFAULT_RULINGS } from "../pr/rulings";
 import { wrongReason } from "../pr/verdicts";
 import {
   alive,
@@ -76,7 +78,14 @@ import {
   type GitHubVerdict,
 } from "./compatibility";
 import * as checklist from "./checklist";
-import { closeDecision, decisionFor, syncDecision } from "./decision";
+import {
+  closeDecision,
+  closeLabelled,
+  decisionFor,
+  hasLabelled,
+  syncDecision,
+  syncLabelled,
+} from "./decision";
 import * as manual from "./manual";
 import {
   queuedMemory,
@@ -181,7 +190,7 @@ import {
   unlistedWords,
   unseenWords,
   LOOKOUT_ENDS,
-  ADR_WHY,
+  adrWhy,
   ALREADY_POSTED,
   BACK_TO_REVIEWED,
   BEING_POSTED,
@@ -242,7 +251,7 @@ import {
 export {
   ALREADY_POSTED,
   BEING_POSTED,
-  ADR_WHY,
+  adrWhy,
   NOTHING_HELD,
   ONLY_ITS_OWN_PRESS,
   REPOSITORY_MOVED,
@@ -494,6 +503,7 @@ const PARTS = [
   "progress",
   "comment",
   "decision",
+  "labelled",
 ] as const;
 
 type Part = (typeof PARTS)[number];
@@ -572,6 +582,7 @@ const originOf = async (
 
 type Chosen =
   | { readonly kind: "none" }
+  | { readonly kind: "delayed" }
   | { readonly kind: "repository"; readonly repository: Repository }
   | { readonly kind: "unnamed"; readonly chosen: string };
 
@@ -584,7 +595,7 @@ const chosenRepository = async (tend: Tend, value: Json): Promise<Chosen> => {
   const chosen = typeof value === "string" ? value.trim() : "";
   if (chosen === "") return { kind: "none" };
   const repository = repositoryIn(chosen) ?? (await originOf(tend, chosen));
-  if (repository === "delayed") return { kind: "none" };
+  if (repository === "delayed") return { kind: "delayed" };
   return repository === null
     ? { kind: "unnamed", chosen }
     : { kind: "repository", repository };
@@ -613,6 +624,9 @@ const pullOf = (repository: Repository, one: Facts): Pull => ({
 });
 
 const boardKey = (lookout: string): string => `${lookout}/board`.toLowerCase();
+
+// What a guardian's Reviewer, which cannot read the Lookout's settings, reads there.
+const labelKey = (lookout: string): string => `${lookout}/label`.toLowerCase();
 
 const refusedKey = (lookout: string): string =>
   `${lookout}/refused`.toLowerCase();
@@ -663,11 +677,21 @@ const autoReview = (tend: Tend): boolean => {
   return read.kind === "value" && read.value;
 };
 
+const adrLabelHere = (tend: Tend): string => {
+  const read = adrLabelOf(tend);
+  if (read.kind === "refused") throw new Error(read.refusal.why);
+  return read.value;
+};
+
+const leavingLabel = (one: Facts, adrLabel: string): string | null =>
+  isAdr(one, { adrLabel }) ? adrLabel : null;
+
 const guardingOf = (value: Json): Guarding =>
   decodedOr(words<Guarding>(GUARDING), value, "off");
 
 type Lookout = {
   readonly auto: boolean;
+  readonly adrLabel: string;
   readonly repository: Repository | null;
 };
 
@@ -700,12 +724,21 @@ const lookoutOf = async (
         watching.value &&
         autoReview(tend) &&
         allowed(repository),
+      adrLabel: adrLabelHere(tend),
       repository,
     };
   }
   const seen = await snapshotOf(tend, lookout);
   const repository = seen === null ? null : repositoryOf(seen);
-  return { auto: allowed(repository), repository };
+  return {
+    auto: allowed(repository),
+    adrLabel: decodedOr(
+      text,
+      await tend.store.get(labelKey(lookout)),
+      DEFAULT_RULINGS.adrLabel,
+    ),
+    repository,
+  };
 };
 
 // Switching commits must not erase an uncertain submission. Keep one
@@ -1089,6 +1122,7 @@ type Look = {
   readonly me: TendyId;
   readonly repository: Repository;
   readonly guarding: Guarding;
+  readonly adrLabel: string;
   readonly authors: Authors;
   readonly seeing: () => Promise<Seeing>;
   readonly marks: () => Promise<Marks>;
@@ -1735,6 +1769,7 @@ const readyToResume = (
   was: Kept,
   one: Facts,
   round: number,
+  adrLabel: string,
 ): Reviewing | null => {
   const review = was.review;
   if (
@@ -1748,7 +1783,7 @@ const readyToResume = (
     one.tend === null ||
     one.fork ||
     !isOurs(one, one.tend) ||
-    whyWaiting(one) !== null
+    whyWaiting(one, adrLabel) !== null
   )
     return null;
   return alive(tend, review.tendy) ? review : null;
@@ -1758,7 +1793,7 @@ const readyToResume = (
 // new request. That alone cannot move another assignment back to this head.
 const alreadyReviewed = (was: Kept, one: Facts, intake: Intake) =>
   settled(was, one.head, roundAt(one)) ||
-  (intake.kind === "out" &&
+  ((intake.kind === "out" || intake.kind === "labelled") &&
     was.review?.head !== one.head &&
     !!receiptAt(was, one.head));
 
@@ -1775,6 +1810,16 @@ const taken = async (
   // Observing a review can prevent a post, but cannot confirm this claim.
   const was = await recordOf(tend, key, pull, one);
   if (!isKept(was)) return was;
+  const intake = intakeOf(one, was.asks, leavingLabel(one, look.adrLabel));
+  const round = roundAt(one);
+  const told = await syncLabelled(
+    tend,
+    key,
+    auto && intake.kind === "labelled" && !settled(was, one.head, round)
+      ? { one, intake }
+      : null,
+  );
+  if (told.kind === "refused") return told;
   const pending = pendingAt(was, one.head);
   if (pending) {
     const reviewer = was.review;
@@ -1794,12 +1839,12 @@ const taken = async (
       });
     return done("unconfirmed", one.url);
   }
-  const intake = intakeOf(one, was.asks);
-  const round = roundAt(one);
   // Leave an early request unconsumed. A Reviewer still working on a
   // different commit can resume that assignment if its head comes back.
   if (
-    (intake.kind === "review" || intake.kind === "out") &&
+    (intake.kind === "review" ||
+      intake.kind === "labelled" ||
+      intake.kind === "out") &&
     alreadyReviewed(was, one, intake)
   ) {
     const review = was.review;
@@ -1816,7 +1861,9 @@ const taken = async (
   }
   if (!auto && !isAt(was.pressed, one.head, round))
     return stopped(tend, key, was, intake, { head: one.head, round });
-  const resume = readyToResume(tend, was, one, round);
+  if (intake.kind === "labelled")
+    return waiting(tend, key, was, adrWhy(intake.label));
+  const resume = readyToResume(tend, was, one, round, look.adrLabel);
   if (resume !== null) return cleared(tend, key, resume);
   if (!auto && intake.kind !== "review") return done("not taken", one.url);
   if (intake.kind === "conflicts")
@@ -1939,16 +1986,18 @@ type Watching = {
   readonly chosen: Exclude<Chosen, { kind: "none" }>;
   readonly guarding: Guarding;
   readonly automatic: boolean;
+  readonly adrLabel: string;
 };
 
 const looking = async (tend: Tend): Promise<Watching | null> => {
   const me = watcherOf(tend);
   if (me === null || (await watchSetting(tend, me, WATCH)).here !== true)
     return null;
-  const [repo, mode, approval] = await Promise.all([
+  const [repo, mode, approval, label] = await Promise.all([
     watchSetting(tend, me, REPOSITORY),
     watchSetting(tend, me, GUARDIANS),
     watchSetting(tend, me, AUTO_REVIEW),
+    watchSetting(tend, me, ADR_LABEL),
   ]);
   const chosen = await chosenRepository(tend, repo.now);
   if (chosen.kind === "none") return null;
@@ -1956,6 +2005,7 @@ const looking = async (tend: Tend): Promise<Watching | null> => {
     chosen,
     guarding: guardingOf(mode.now),
     automatic: approval.now === true,
+    adrLabel: decodedOr(text, label.now, DEFAULT_RULINGS.adrLabel),
   };
 };
 
@@ -1965,7 +2015,11 @@ const dueLook = async (tend: Tend): Promise<DueLook | null> => {
   const me = watcherOf(tend);
   if (me === null) return null;
   const watch = await looking(tend);
-  if (watch === null && (await tend.store.get(autoKey(me))) === null)
+  if (
+    watch === null &&
+    !hasLabelled(tend) &&
+    (await tend.store.get(autoKey(me))) === null
+  )
     return null;
   return { me, watch };
 };
@@ -1981,8 +2035,10 @@ const lookThen = async (
     (await tend.store.remove(key)).kind !== "written"
   )
     return outcomeOf(refused("unreachable", UNKEPT));
-  if (watch === null) return SETTLED;
+  if (watch === null)
+    return firstRefused([await closeLabelled(tend, () => true)]);
   const { chosen, automatic } = watch;
+  if (chosen.kind === "delayed") return SETTLED;
   if (chosen.kind === "unnamed")
     return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)));
   const repository = chosen.repository;
@@ -2037,7 +2093,8 @@ const lookThen = async (
     repository: `${repository.owner}/${repository.repo}`,
     pulls: shown,
   });
-  if (written.kind !== "written")
+  const labelKept = await tend.store.put(labelKey(me), current.adrLabel);
+  if (written.kind !== "written" || labelKept.kind !== "written")
     return outcomeOf(refused("unreachable", UNKEPT));
   const others = shown
     .filter(
@@ -2064,6 +2121,7 @@ const lookThen = async (
     me,
     repository,
     guarding: current.guarding,
+    adrLabel: current.adrLabel,
     authors: seenAuthors.now,
     seeing: readOnce(() => readSeeing(tend)),
     marks: readOnce(() => marksNow(tend)),
@@ -2081,7 +2139,8 @@ const lookThen = async (
         ? forgotten(tend, key, keys)
         : closed(tend, me, key, was, keys),
   );
-  return firstRefused([...reviewing, ...ending]);
+  const over = await closeLabelled(tend, (record) => !open.has(record));
+  return firstRefused([...reviewing, ...ending, over]);
 };
 
 type Ask = {
@@ -2954,10 +3013,10 @@ const keptForThePerson = async (
   return again.kind === "refused" ? again : done("kept", APPROVAL_KEPT);
 };
 
-const whyWaiting = (view: Facts): string | null => {
+const whyWaiting = (view: Facts, adrLabel: string): string | null => {
   if (view.draft) return DRAFT_WHY;
-  if (view.labels.some((label) => label.toLowerCase() === "adr"))
-    return ADR_WHY;
+  const leaves = leavingLabel(view, adrLabel);
+  if (leaves !== null) return adrWhy(leaves);
   if (view.mergeable === "CONFLICTING") return conflictWhy(view.baseRef);
   if (view.mergeable !== "MERGEABLE") return UNKNOWN_WHY;
   if (view.ci === "red") return failingWhy(view.failedChecks, view.head);
@@ -3006,7 +3065,13 @@ const viewBeforePosting = async (
     found.kept,
     at,
     async (now) => {
-      if (!alreadyReviewed(found.kept, now, intakeOf(now, found.kept.asks)))
+      if (
+        !alreadyReviewed(
+          found.kept,
+          now,
+          intakeOf(now, found.kept.asks, leavingLabel(now, lookout.adrLabel)),
+        )
+      )
         return movedUnder(tend, found, now);
       const paused = await keeping(
         tend,
@@ -3032,7 +3097,7 @@ const viewBeforePosting = async (
       waitsFor(found.review.tendy, offWords(found.kept)),
       onWait(offWords(found.kept)),
     );
-  const why = whyWaiting(view.facts);
+  const why = whyWaiting(view.facts, lookout.adrLabel);
   if (why !== null)
     return keeping(
       tend,
@@ -4097,6 +4162,7 @@ const standingOf = async (
   garden: TendyId,
   repository: Repository,
   one: Facts,
+  adrLabel: string,
 ): Promise<Standing> => {
   const pull = pullOf(repository, one);
   const key = keyOf(garden, pull);
@@ -4117,7 +4183,7 @@ const standingOf = async (
     (!receipt || review.head === one.head)
       ? reviewer
       : null;
-  const intake = intakeOf(one, was.asks);
+  const intake = intakeOf(one, was.asks, leavingLabel(one, adrLabel));
   const pending = pendingAt(was, one.head);
   const current =
     reading === null || review === null || review.head !== one.head
@@ -4153,6 +4219,7 @@ const pullsOf = async (tend: Tend): Promise<Json> => {
   const repository = seen === null ? null : repositoryOf(seen);
   if (seen === null || repository === null)
     return boardOf("this garden's repository", autoReview(tend), []);
+  const adrLabel = adrLabelHere(tend);
   const roster = tend.roster();
   const isAlive = (tendy: string): boolean =>
     getTendy(roster, tendy as TendyId) !== null;
@@ -4161,7 +4228,7 @@ const pullsOf = async (tend: Tend): Promise<Json> => {
     autoReview(tend),
     await Promise.all(
       seen.pulls.map((one) =>
-        standingOf(tend, isAlive, garden, repository, one),
+        standingOf(tend, isAlive, garden, repository, one, adrLabel),
       ),
     ),
   );
@@ -4171,6 +4238,7 @@ const manualReview = async (
   tend: Tend,
   repository: Repository,
   number: number,
+  adrLabel: string,
 ): Promise<Facts | Answer> => {
   const link = `https://github.com/${repository.owner}/${repository.repo}/pull/${number}`;
   const view = await viewed(tend, { ...repository, number, link });
@@ -4178,7 +4246,7 @@ const manualReview = async (
   const one = view.facts;
   if (manual.numberOf(one.url, repository) !== number || one.number !== number)
     return refused("invalid", REPOSITORY_MOVED);
-  const why = manual.unavailable(one) ?? whyWaiting(one);
+  const why = manual.unavailable(one) ?? whyWaiting(one, adrLabel);
   return why === null ? one : refused("invalid", why);
 };
 
@@ -4199,7 +4267,7 @@ const requestOf = async (
       "invalid",
       `Enter a PR number or a GitHub pull request URL for ${repo.owner}/${repo.repo}.`,
     );
-  const one = await manualReview(tend, repo, number);
+  const one = await manualReview(tend, repo, number, adrLabelHere(tend));
   if ("kind" in one) return one;
   const key = keyOf(garden, { ...repo, number });
   const was = await keptOf(tend, key);
@@ -4241,7 +4309,7 @@ const dispatchManual = async (
   asked: manual.Request,
 ): Promise<Answer> => {
   const watch = await looking(tend);
-  if (watch === null)
+  if (watch === null || watch.chosen.kind === "delayed")
     return refused(
       "invalid",
       "Turn on watching for this garden before requesting a review.",
@@ -4252,7 +4320,12 @@ const dispatchManual = async (
   )
     return refused("invalid", REPOSITORY_MOVED);
   const repository = watch.chosen.repository;
-  const one = await manualReview(tend, repository, asked.number);
+  const one = await manualReview(
+    tend,
+    repository,
+    asked.number,
+    watch.adrLabel,
+  );
   if ("kind" in one) return one;
   if (one.head !== asked.head || roundAt(one) !== asked.round)
     return refused(
@@ -4269,6 +4342,7 @@ const dispatchManual = async (
     me,
     repository,
     guarding: watch.guarding,
+    adrLabel: watch.adrLabel,
     authors,
     seeing: readOnce(() => readSeeing(tend)),
     marks: readOnce(() => marksNow(tend)),
@@ -4284,7 +4358,9 @@ const dispatchManual = async (
       pulls: [one, ...others],
     };
   });
-  if (saved.kind !== "written") return refused("unreachable", UNKEPT);
+  const labelKept = await tend.store.put(labelKey(me), watch.adrLabel);
+  if (saved.kind !== "written" || labelKept.kind !== "written")
+    return refused("unreachable", UNKEPT);
   const at = { head: one.head, round: asked.round };
   const pressed = await keeping(
     tend,
@@ -4345,7 +4421,7 @@ const startOf = async (
   const pull = pullOf(repository, one);
   const key = keyOf(garden, pull);
   const was = (await keptOf(tend, key)) ?? firstSight(pull, one);
-  const intake = intakeOf(one, was.asks);
+  const intake = intakeOf(one, was.asks, leavingLabel(one, adrLabelHere(tend)));
   if (intake.kind !== "review" || settled(was, one.head, intake.round))
     return refused("invalid", NOT_WANTED);
   return keepingFrom(
