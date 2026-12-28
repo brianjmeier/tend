@@ -455,7 +455,7 @@ export const releases = [
             title: "Progress without switching windows",
             paragraphs: [
               "You’re taking notes in another app while a Tendy puts together the agenda. If you asked Home from over another app, its questions, news and links now appear there too, beside Tendy. You can answer and keep your notes in view.",
-              "This is off until you turn it on: in Settings, under Look and keys, choose Home’s Tendy over your other windows.",
+              "This is off until you turn it on: in Settings, under Appearance and shortcuts, choose Home’s Tendy over your other windows.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -558,7 +558,7 @@ export const releases = [
           {
             title: "A backup when an account reaches its limit",
             paragraphs: [
-              "You asked for a summary of a long report. Halfway through, the account you’re using hits its limit. Under Model defaults in Settings, choose a model, its backups and one order of accounts for all of them. You can change the same three things from a conversation.",
+              "You asked for a summary of a long report. Halfway through, the account you’re using hits its limit. In Settings, open Programs and models. Under Model defaults, choose a model, its backups and one order of accounts for all of them. You can change the same three things from a conversation.",
               "With Claude Code, an empty weekly limit used to sit under the message field nearly all the time, on a phone as “Week —”. Now a limit only shows up there when it’s close, such as “14% left”, or used up.",
               "Tend now tries every account that can run your first model before it moves to the next model. In the pictures, the first account can’t run GPT-6.3 Astra, so 0.0.25 started with Claude Sonnet. Tend now starts with Pi, which can. If nothing can continue, Tend alerts you and your Gardener, who can switch that Tendy among the choices you approved.",
               "A model ban now also holds in gardens whose model settings date from before Tend 0.0.9. A few cases still get past a ban, such as a Tendy that’s already running on that model.",
@@ -650,7 +650,7 @@ export const releases = [
                   after: {
                     caption: "You can see that macOS blocks them, and fix it.",
                     width: 1364,
-                    height: 552,
+                    height: 640,
                   },
                 },
               ],
@@ -941,7 +941,8 @@ export const releases = [
             paragraphs: [
               "A Tendy reviews a change to your website on GitHub. You try another edit, then undo it. Tend remembers that it reviewed this exact commit, so you don’t get the same feedback twice. You can still ask for a new round.",
               "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, Tend leaves it one until you say otherwise. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives. Tend also asks GitHub less about drafts nobody touches.",
-              "With Auto Review on, Tend reviews other people’s pull requests for you. It leaves those about architecture decisions to you: the ones labelled “adr”, unless you chose another label in the settings. Then only that label counts. If you cleared it, Tend reviews those too and may approve them. If you’re asked to review one, or your request for changes still holds it after a new commit, a card now says so. The same label decides which pull requests Tend merges only with your yes.",
+              "Tend reviews other people’s pull requests for you in each repository where you turn on automatic reviews. If automatic reviews were already on, a card asks in each garden that used them whether to keep reviewing there. Until you answer, new pull requests wait on that garden’s board.",
+              "Tend leaves pull requests about architecture decisions to you: the ones labelled “adr”, unless you chose another label in the settings. Then only that label counts. If you cleared it, Tend reviews those too and may approve them. If you’re asked to review one, or your request for changes still holds it after a new commit, a card now says so. The same label decides which pull requests Tend merges only with your yes.",
             ],
             flow: {
               title: "When an edit is undone",
