@@ -205,12 +205,12 @@ export const calmMac: Answers = ({ tool, input }) => {
           ? WINDOWS
           : WINDOWS.filter((one) => one.pid === input.pid),
     });
-  if (tool === "launch_app")
-    return text("opened", {
-      windows: WINDOWS.filter(
-        (one) => `/Applications/${one.app_name}.app` === input.name,
-      ),
-    });
+  if (tool === "launch_app") {
+    const windows = WINDOWS.filter(
+      (one) => `/Applications/${one.app_name}.app` === input.name,
+    );
+    return text("opened", { pid: windows[0]!.pid, windows });
+  }
   if (tool === "get_window_state")
     return input.since === undefined
       ? LOOK

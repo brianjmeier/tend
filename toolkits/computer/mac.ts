@@ -146,7 +146,10 @@ class Left extends Held {
   }
 }
 
-const UNREAD_APPS = tryAgain("The Mac could not tell whose window that is");
+const LIST_AGAIN =
+  "so nothing was done. List the windows again with computer.windows.";
+const UNREAD_APPS = `The Mac could not tell whose window that is, ${LIST_AGAIN}`;
+const CLOSED = `That window is gone: it closed after it was listed, ${LIST_AGAIN}`;
 
 export const NO_WINDOW =
   "No window you can use has that number. List them again with computer.windows. Tend's own windows, and apps the person leaves out, are never yours to use.";
@@ -367,6 +370,9 @@ export type Click = {
   readonly rows: ReadonlySet<string> | null;
 };
 
+/** A window an answer showed a Tendy, with its latest look at it, or null when it has none since the driver started. */
+type Shown = { readonly pid: number; readonly seen: Seen | null };
+
 /** Where in a window something goes. */
 export type Aimed = {
   readonly points: readonly Spot[];
@@ -375,6 +381,8 @@ export type Aimed = {
   /** The smallest thing the look showed at a place the Tendy chose, or null for a bare one. */
   readonly was: Looked | null;
 };
+
+const NOWHERE: Aimed = { points: [], row: null, was: null };
 
 /** How something is sent while the Tendy has taken over. */
 export type Front = "app" | "pointer";
@@ -407,7 +415,8 @@ export type Mac = {
     target: Window,
     tool: string,
     input: Fields,
-    aimed: Aimed,
+    /** By what the latest look showed. Null for a menu, which goes by its names. */
+    aimed: Aimed | null,
     front: Front | null,
   ): Promise<Told>;
   /** What the field a look showed holds once that is as wanted, or a moment later, or null when it cannot be read. */
@@ -432,7 +441,14 @@ export type Mac = {
   isSlow(window: number): boolean;
   /** The windows the app of that one shows that no Tendy was shown before. */
   openedBy(doing: Doing, target: Window): Promise<readonly Window[]>;
-  opens(doing: Doing, app: string): Promise<readonly Listed[]>;
+  /** Opens an app, and lists its windows, or null when they could not be listed after it was opened. */
+  opens(
+    doing: Doing,
+    app: string,
+  ): Promise<{
+    readonly app: string;
+    readonly windows: readonly Listed[] | null;
+  }>;
   /** Comes back once the person can see who is using their computer, and what it does now. That is as it was when null is given. */
   enter(who: Who, mode: Mode | null): Promise<void>;
   giveBack(tendy: TendyId): Promise<void>;
@@ -443,9 +459,12 @@ export type Mac = {
   clicked(tendy: TendyId, click: Click | null): void;
   /** The titles of an app's menus from the left, the Apple menu first, or null when they cannot be read. */
   menus(window: Window): Promise<readonly string[] | null>;
+  /** Whether an answer showed that window to that Tendy. */
+  isShown(tendy: TendyId, window: Window): boolean;
+  showed(tendy: TendyId, windows: readonly Window[]): void;
   /** What each Tendy last saw in each window. */
   seen(tendy: TendyId, window: number): Seen | null;
-  saw(tendy: TendyId, seen: Seen): void;
+  saw(tendy: TendyId, { pid }: Window, seen: Seen): void;
   /** Keeps a newer reading for the next comparison, unless the Tendy looked again meanwhile. */
   readAfter(
     tendy: TendyId,
@@ -465,7 +484,13 @@ const macOn = (tend: Tend): Mac => {
   const { world, folder } = tend;
   const helper = macHelperOf(world.program);
   const onBar = new Map<TendyId, OnBar>();
-  const looks = new Map<TendyId, Map<number, Seen>>();
+  const shown = new Map<TendyId, Map<number, Shown>>();
+  const seenBy = (tendy: TendyId, window: number): Seen | null =>
+    shown.get(tendy)?.get(window)?.seen ?? null;
+  const shows = (tendy: TendyId, window: number, one: Shown): void => {
+    const kept = shown.get(tendy) ?? new Map<number, Shown>();
+    shown.set(tendy, kept.set(window, one));
+  };
   /** The windows whose reading after an action was slow, given up or refused, and none quick since. */
   const slow = new Set<number>();
   const running = new Map<TendyId, number>();
@@ -611,7 +636,9 @@ const macOn = (tend: Tend): Mac => {
       if (typeof made === "string") return made;
       driver = made;
       // It numbers its looks from the start again.
-      looks.clear();
+      for (const [tendy, windows] of shown)
+        for (const [window, { pid }] of windows)
+          shows(tendy, window, { pid, seen: null });
     }
     return null;
   };
@@ -816,6 +843,28 @@ const macOn = (tend: Tend): Mac => {
       throw held("unreachable", PANEL_UNTOLD);
   };
 
+  /** Those of the windows that are open now, each with whose it is. */
+  const ownersOf = async (
+    windows: readonly Window[],
+    exclude: readonly string[],
+  ) => {
+    const said = await bar?.ask({
+      action: "owners",
+      windows: windows.map((one) => one.window),
+      exclude,
+    });
+    if (!Array.isArray(said?.owners)) throw held("unreachable", UNREAD_APPS);
+    const owners = said.owners.filter(isRecord);
+    return windows.flatMap((window) => {
+      const owner = owners.find(
+        (one) => one.window === window.window && one.pid === window.pid,
+      );
+      return owner === undefined
+        ? []
+        : [{ window, app: appIn(owner.app), panel: owner.panel }];
+    });
+  };
+
   /** Whose each window was when it was last asked about. */
   const apps = new Map<number, AppHere>();
 
@@ -838,8 +887,12 @@ const macOn = (tend: Tend): Mac => {
       ...more,
     });
     const now = standingIn(said ?? null);
+    const isGone =
+      now === null
+        ? said != null && (await ownersOf([target], exclude)).length === 0
+        : now.pid !== target.pid;
+    if (isGone) throw held("gone", CLOSED);
     if (now === null) throw held("unreachable", UNREAD_APPS);
-    if (now.pid !== target.pid) throw held("gone", NO_WINDOW);
     checkExclusions(doing.tend, exclude);
     await judged(doing, now.app);
     checkExclusions(doing.tend, exclude);
@@ -1011,7 +1064,7 @@ const macOn = (tend: Tend): Mac => {
 
   /** What was seen is forgotten when the driver starts anew, since it gives the same numbers again. */
   const stillSeen = ({ who }: Doing, { window }: Window): void => {
-    if (!looks.get(who.tendy)?.has(window))
+    if (seenBy(who.tendy, window) === null)
       throw held("unreachable", DRIVER_ANEW);
   };
 
@@ -1082,7 +1135,7 @@ const macOn = (tend: Tend): Mac => {
     /** Whether the driver types it by keys, which go wherever the cursor is. */
     isByKeys: boolean,
   ): Promise<Standing> => {
-    const seen = looks.get(doing.who.tendy)!.get(target.window)!;
+    const seen = seenBy(doing.who.tendy, target.window)!;
     const isDropdown = !TYPES.includes(tool) && seen.isWebDropdown(element);
     const read = (gives: (isAsked: boolean) => string | null) =>
       standsClear(
@@ -1142,7 +1195,7 @@ const macOn = (tend: Tend): Mac => {
     const { clock } = world;
     const ending = AbortSignal.any([doing.tend.signal, doing.signal]);
     const field =
-      looks.get(doing.who.tendy)?.get(target.window)?.fieldOf(element) ?? null;
+      seenBy(doing.who.tendy, target.window)?.fieldOf(element) ?? null;
     let last: string | null | undefined;
     let changedAt: number | null = null;
     for (const began = clock.now(); ;) {
@@ -1324,44 +1377,44 @@ const macOn = (tend: Tend): Mac => {
     windows: readonly Window[],
   ): Promise<readonly Listed[]> => {
     if (windows.length === 0) return [];
-    const said = await bar?.ask({
-      action: "owners",
-      windows: windows.map((one) => one.window),
-      exclude: leftOutOn(doing.tend),
-    });
-    if (!Array.isArray(said?.owners)) throw held("unreachable", UNREAD_APPS);
-    const owners = said.owners.filter(isRecord);
-    const found = windows.map(async (one): Promise<readonly Listed[]> => {
-      const owner = owners.find((other) => other.window === one.window);
-      const app = appIn(owner?.app);
-      if (
-        app === null ||
-        owner?.pid !== one.pid ||
-        owner.panel !== false ||
-        neverUsed(app) !== null
-      )
-        return [];
-      return [
-        {
-          ...one,
-          app: plain(app.name, 60),
-          allowed:
-            (await answerFor(doing.tend, doing.who.tendy, app)) === "allowed",
-          signed: `${app.team} ${app.bundle}`,
-        },
-      ];
-    });
+    const owned = await ownersOf(windows, leftOutOn(doing.tend));
+    const found = owned.map(
+      async ({ window, app, panel }): Promise<readonly Listed[]> => {
+        if (app === null || panel !== false || neverUsed(app) !== null)
+          return [];
+        return [
+          {
+            ...window,
+            app: plain(app.name, 60),
+            allowed:
+              (await answerFor(doing.tend, doing.who.tendy, app)) === "allowed",
+            signed: `${app.team} ${app.bundle}`,
+          },
+        ];
+      },
+    );
     return (await Promise.all(found)).flat();
+  };
+
+  /** What the driver says of windows, in its turn. */
+  const toldOf = async (
+    doing: Doing,
+    asks: () => Promise<Told>,
+  ): Promise<Told["facts"]> => {
+    const told = await inDriversTurn(doing, asks);
+    if (told.kind === "refused")
+      throw held("unreachable", inOurWords(told.why));
+    return told.facts;
   };
 
   const windowsNow = async (
     doing: Doing,
-    lists: () => Promise<Told>,
+    picks: (open: readonly Window[]) => readonly Window[],
   ): Promise<readonly Listed[]> => {
-    const told = await inDriversTurn(doing, lists);
-    if (told.kind === "refused")
-      throw held("unreachable", inOurWords(told.why));
-    const all = await known(doing, windowsIn(told.facts));
+    const facts = await toldOf(doing, () =>
+      call(doing, doing.who.tendy, "list_windows", {}),
+    );
+    const all = await known(doing, picks(windowsIn(facts)));
     for (const { window, pid, app, title } of all)
       listed.set(window, { window, pid, app, title });
     return all.filter(
@@ -1388,8 +1441,7 @@ const macOn = (tend: Tend): Mac => {
     listed: (window) => listed.get(window) ?? null,
     enter,
     stopped: whyStopped,
-    windows: (doing) =>
-      windowsNow(doing, () => call(doing, doing.who.tendy, "list_windows", {})),
+    windows: (doing) => windowsNow(doing, (open) => open),
     clears: async (doing, target) => {
       await inDriversTurn(doing, () => stands(doing, target, {}));
     },
@@ -1402,12 +1454,17 @@ const macOn = (tend: Tend): Mac => {
         { window_id: target.window, ...input },
         () => {},
       ),
-    act: (doing, target, tool, input, { points, row, was }, front) =>
+    act: (doing, target, tool, input, aimed, front) =>
       tool === "type_text"
         ? types(doing, target, input)
         : inDriversTurn(doing, async () => {
             const at = { pid: target.pid, window_id: target.window };
-            stillSeen(doing, target);
+            if (aimed !== null) stillSeen(doing, target);
+            else if (seenBy(doing.who.tendy, target.window) === null) {
+              await stands(doing, target, {});
+              await hasNoPanel(doing, target);
+            }
+            const { points, row, was } = aimed ?? NOWHERE;
             const { element_token: element } = input;
             const isAtPlace = typeof element !== "string";
             const aims = (isByPointer: boolean): Fields => ({
@@ -1522,7 +1579,24 @@ const macOn = (tend: Tend): Mac => {
           throw held("denied", `${CHANGED}, so nothing was sent.`);
         return call(doing, tendy, "launch_app", { name: path });
       };
-      return windowsNow(doing, () => duringLaunch(doing.tend, launch));
+      const launched = await toldOf(doing, () =>
+        duringLaunch(doing.tend, launch),
+      );
+      // The list of all leaves out a window that floats over the others. The launch names that one, and hidden ones of the app's own that no tool can read.
+      const onScreen = onScreenIn(launched, "any");
+      const windows = await windowsNow(doing, (open) => {
+        const its = open.filter((one) => one.pid === launched.pid);
+        return [
+          ...its,
+          ...onScreen.filter(
+            (one) => !its.some((other) => other.window === one.window),
+          ),
+        ];
+      }).catch((error: unknown) => {
+        if (error instanceof Held) return null;
+        throw error;
+      });
+      return { app: plain(app.name, 60), windows };
     },
     giveBack: (tendy) => {
       acts(tendy);
@@ -1540,16 +1614,20 @@ const macOn = (tend: Tend): Mac => {
         ? said.titles.map(String)
         : null;
     },
-    seen: (tendy, window) => looks.get(tendy)?.get(window) ?? null,
-    saw: (tendy, seen) => {
-      const kept = looks.get(tendy) ?? new Map<number, Seen>();
-      looks.set(tendy, kept.set(seen.window, seen));
+    isShown: (tendy, { window, pid }) =>
+      shown.get(tendy)?.get(window)?.pid === pid,
+    showed: (tendy, windows) => {
+      for (const { window, pid } of windows)
+        if (shown.get(tendy)?.get(window)?.pid !== pid)
+          shows(tendy, window, { pid, seen: null });
     },
+    seen: seenBy,
+    saw: (tendy, { pid }, seen) => shows(tendy, seen.window, { pid, seen }),
     readAfter: (tendy, seen, now) => {
-      const kept = looks.get(tendy)?.get(seen.window);
+      const kept = shown.get(tendy)?.get(seen.window);
       // What it may act on stays what its look showed.
-      if (kept?.elements === seen.elements)
-        looks.get(tendy)!.set(seen.window, { ...kept, ...now });
+      if (kept?.seen?.elements === seen.elements)
+        shows(tendy, seen.window, { ...kept, seen: { ...kept.seen, ...now } });
     },
     showActing: (tendy, act) => {
       if (hereNow(tendy)?.mode.kind === "front")
@@ -1582,15 +1660,21 @@ export const macOf = (tend: Tend): Mac => {
   return made;
 };
 
-/** The ordinary windows and dialogs an app shows now. */
-const openedIn = (all: Told): readonly Window[] =>
-  all.kind === "told" && Array.isArray(all.facts.windows)
+const onScreenIn = (
+  { windows }: Told["facts"],
+  layers: readonly number[] | "any",
+): readonly Window[] =>
+  Array.isArray(windows)
     ? windowsIn({
-        windows: all.facts.windows.filter(
+        windows: windows.filter(
           (one) =>
             isRecord(one) &&
             one.is_on_screen === true &&
-            [0, 8].includes(Number(one.layer)),
+            (layers === "any" || layers.includes(Number(one.layer))),
         ),
       })
     : [];
+
+/** The ordinary windows and dialogs an app shows now. */
+const openedIn = (all: Told): readonly Window[] =>
+  all.kind === "told" ? onScreenIn(all.facts, [0, 8]) : [];

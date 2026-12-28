@@ -31,7 +31,7 @@ export type Said = { readonly [key: string]: unknown };
 export type Bar = {
   show(rows: readonly Row[], outOfCaptures: boolean): Promise<void>;
   act(act: Act, outOfCaptures: boolean): Promise<void>;
-  /** Asks the Mac one thing, read afresh once the rows shown so far are drawn. Null when it did not answer in time, or at all. */
+  /** Asks the Mac one thing, read afresh once the rows shown so far are drawn. Empty when it answered that it cannot say, and null when it did not answer in time, or at all. */
   ask(question: { readonly [key: string]: Json }): Promise<Said | null>;
   readonly ended: () => boolean;
   close(): Promise<void>;
@@ -140,7 +140,7 @@ export const openBar = async (
       if (said.kind === "stop" && typeof said.tendy === "string")
         stop(said.tendy as TendyId);
       if (said.kind === "answer" && typeof said.ask === "number")
-        waiting.get(said.ask)?.(isRecord(said.said) ? said.said : null);
+        waiting.get(said.ask)?.(isRecord(said.said) ? said.said : {});
     })
       .catch(() => piped.group.kill())
       .finally(() => {
