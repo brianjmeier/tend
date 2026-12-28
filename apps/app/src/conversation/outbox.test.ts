@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { answered, fakeClient } from "../../../../packages/client/src/fake";
 import { refusal, type Call } from "../../../../packages/client/src/index";
 import {
+  base64Bytes,
   machineFaultWords,
   SayId,
   TendyId,
@@ -16,6 +17,7 @@ import { memorySends, readFile } from "../../test-support/files";
 import { NO_ROOM_ON_MACHINE, uploadsKeeper } from "../../test-support/uploads";
 import { attaching, base64Of, pickedOf } from "../composer/attachments";
 import { sendsKey, type Stashes } from "../composer/stash";
+import { PIECE_LIMIT } from "../phone/surface";
 import { outboxOf, shareKey, type Outbox, type PhonePort } from "./outbox";
 import {
   aheadOf,
@@ -447,6 +449,21 @@ describe("a share from another app", () => {
         await settle();
         expect(at.asked.length).toBe(before);
       });
+
+  test("a phone sends nothing in larger pieces than its shell reads, however quick its line is", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    shared(outbox, pickedShare);
+    outbox.send(HOME, said("one", "the film", [movie()]));
+    await settle();
+    expect(at.arrived.map((one) => one.name).sort()).toEqual(["media", "say"]);
+    const sizes = at.asked
+      .filter(({ name }) => name.endsWith(".append"))
+      .map(({ input }) =>
+        base64Bytes((input as { readonly data: string }).data),
+      );
+    expect([sizes.length, Math.max(...sizes)]).toEqual([8, PIECE_LIMIT]);
+  });
 
   test("says how much has arrived as it goes, and what holds it while the line is down", async () => {
     const at = scene();
