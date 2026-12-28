@@ -65,3 +65,12 @@ On 2 cores, in Linux groups like those of a linked machine:
    "Stop a rested Tendy's program". Turns that Tendies start wait in the queue.
 
 Each step lands alone and leaves Tend working.
+
+## Decided
+
+- Only Home's limits are carried over to a machine. Home hears once which
+  gardens held their own, since those no longer count.
+- When a machine is full is not a setting until it has been measured on a busy
+  linked machine. It starts at a load of 1.5 for each core and 1 GB free.
+- A machine linked later starts with the defaults.
+- A limit for each one is a number, and 0 means none.
