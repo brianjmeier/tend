@@ -28,7 +28,6 @@ import {
   CORE_SOURCES,
   Effort,
   EVERYWHERE_BAN,
-  poolsOfMaps,
   GARDENER,
   HOLDS_NOTHING,
   isRecord,
@@ -812,8 +811,7 @@ const opening = async (
   const choices = models({
     world: fake.world,
     writer,
-    ladders: () => setup.ladders.flatMap(itemsOf),
-    pools: () => poolsOfMaps(setup.ladders.flatMap(itemsOf)),
+    defaults: () => setup.ladders.flatMap(itemsOf) as unknown as Json,
     gardensAround: (garden) => [garden],
     gardenOf: (tendy) => tendy,
     usable: (_garden, name) =>

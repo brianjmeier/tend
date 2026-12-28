@@ -302,10 +302,8 @@ import {
 import {
   accountOf,
   ANYTHING,
-  laddersIn,
   models,
   poolsIn,
-  type FallbackItem,
   type ModelsOptions,
   type Pool,
   type Usable,
@@ -1457,10 +1455,10 @@ const composeIn = async (
     report,
   });
   catalogued = keptCatalogs;
-  const laddersFor = (garden: TendyId): readonly FallbackItem[] =>
-    laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)));
+  const defaultsFor = (garden: TendyId): Json =>
+    valueOf(settings.read(garden, MODELS_LADDERS));
   const poolsFor = (garden: TendyId): readonly Pool[] =>
-    poolsIn(valueOf(settings.read(garden, MODELS_LADDERS)));
+    poolsIn(defaultsFor(garden));
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy);
     return entry === null ? tendy : standsIn(entry);
@@ -1526,8 +1524,7 @@ const composeIn = async (
   const choices = models({
     world,
     writer,
-    ladders: laddersFor,
-    pools: poolsFor,
+    defaults: defaultsFor,
     bans: bansFor,
     gardensAround: (garden) => [garden, ...showing.grownAbove(garden)],
     gardenOf: standing,
@@ -3031,7 +3028,7 @@ const composeIn = async (
   changing = settingsChanging({
     settings,
     gardenRefusal: gardenRefusal(gardenChecks),
-    banned: bannedFor,
+    bans: bansFor,
     root: roster.root,
     hosting: (garden, about) =>
       hostingOf(about, garden, {
@@ -3079,10 +3076,16 @@ const composeIn = async (
       served: (garden, role, items) => choices.served(garden, role, items),
       nextStart: (garden, role, items) =>
         choices.nextStart(garden, role, items),
-      maps: laddersFor,
+      runsOn: (garden, role, kept) => choices.runsOn(garden, role, kept),
+      bansLeft: (garden, role, was, next) =>
+        choices.bansLeft(garden, role, was, next),
       own: (garden) => {
         const kept = settings.own(garden, MODELS_LADDERS);
         return Array.isArray(kept) ? kept : [];
+      },
+      defaults: (garden, own) => {
+        const above = settings.one(garden, MODELS_LADDERS)?.aboveValue;
+        return [...own, ...(Array.isArray(above) ? above : [])];
       },
       around: (garden) => [garden, ...showing.grownAbove(garden)],
       named: (garden) =>
@@ -3547,8 +3550,8 @@ const composeIn = async (
       return answered(
         picksFor(
           at.garden,
-          laddersFor(at.garden).flatMap((ladder) =>
-            ladder.kind === "accounts" ? [ladder.name] : [],
+          poolsFor(at.garden).flatMap((pool) =>
+            pool.accounts.length > 0 ? [pool.name] : [],
           ),
         ),
       );

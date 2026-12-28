@@ -31,7 +31,6 @@ export type KeptBan = { readonly value: Json; readonly keptAbove: Mark | null };
 
 export type BannedModelsProps = {
   readonly items: readonly KeptBan[];
-  readonly pools: readonly LadderName[];
   readonly picks: MachinePicks;
   readonly readOnly: boolean;
   readonly write: (own: readonly Json[]) => Promise<Notice | null>;
@@ -110,7 +109,6 @@ const accountsIn = (
 
 export function BannedModelsEditor({
   items,
-  pools,
   picks,
   readOnly,
   write,
@@ -125,12 +123,7 @@ export function BannedModelsEditor({
       ),
     ),
   ];
-  const poolOptions = [
-    ...new Set([
-      ...pools,
-      ...(offered.kind === "read" ? offered.pickable.ladders : []),
-    ]),
-  ];
+  const poolOptions = offered.kind === "read" ? offered.pickable.ladders : [];
   const { rows, own } = readBans(items);
 
   const listId = useId();

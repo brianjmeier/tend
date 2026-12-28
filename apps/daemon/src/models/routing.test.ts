@@ -43,7 +43,7 @@ import {
   pairOf,
   REST,
   servingOf as servingOfPairs,
-  walkOf as walkOfPair,
+  walkOf as walkUnderBans,
   type AccountCard,
   type Decision,
   type Fence,
@@ -85,6 +85,12 @@ const walkOf = (
   fence: Fence,
   has: (account: Account) => boolean,
 ): Walk => walkOfPair(pairOf(ladder), fence, has);
+
+const walkOfPair = (
+  pair: Pair,
+  fence: Fence,
+  has: (account: Account) => boolean,
+): Walk => walkUnderBans(pair, fence, has, () => null);
 const crossingOf = (ladder: Ladder, fence: Fence): string | null =>
   crossingOfAccounts(pairOf(ladder).accounts, fence, String);
 const itemsOf = (ladders: readonly Ladder[]) =>
