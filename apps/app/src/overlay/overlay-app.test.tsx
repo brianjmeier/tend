@@ -2142,6 +2142,37 @@ describe("Home's Tendy in screen recordings and shares", () => {
     }
   });
 
+  test("a question that carries a drawing tells its parts before the answers, with nothing of them folded away", async () => {
+    const { wants } = PROPOSED;
+    if (wants.kind !== "answer") throw new Error("Expected an answer card");
+    const parts = [
+      ["What changes for people", "Customers get one invoice."],
+      ["What could go wrong", "A customer could get none."],
+      ["What was checked", "One invoice came each time."],
+    ] as const;
+    const statements = `root = Stack("stack", [${parts.map(([name, words]) => `Section("${name}", "stack", [Text("${words}")])`).join(", ")}])`;
+    const asked = {
+      ...PROPOSED,
+      context: parts.map((part) => part.join(": ")).join("\n\n"),
+      wants: {
+        ...wants,
+        argument: { kind: "visual", statements } as const,
+        questions: wants.questions.map((one) => ({
+          ...one,
+          question: "May it land?",
+          settings: null,
+        })),
+      },
+    };
+    const scene = over(false, { ...calm(fixture()), asks: [asked] });
+    scene.told({ kind: "open", left: true, up: true });
+    await body().findByRole("radio", { name: "Save" });
+    const unfolded = document.body.cloneNode(true) as HTMLElement;
+    unfolded.querySelectorAll("details").forEach((one) => one.remove());
+    const [before] = (unfolded.textContent ?? "").split("May it land?");
+    for (const words of parts.flat()) expect(before).toContain(words);
+  });
+
   test("with the setting on, no card is drawn before the window is out of captures", async () => {
     const scene = over(true, withCard());
     const release = scene.capturesSlowly();

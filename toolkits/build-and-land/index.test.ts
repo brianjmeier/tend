@@ -908,6 +908,31 @@ const postedOn = async (
   ];
 };
 
+/** What a Tendy tells the person of its change, without which their card waits. */
+const explains = async (
+  g: ReturnType<typeof gardenOf>["g"],
+  tendy: TendyId,
+  head: string,
+): Promise<void> => {
+  doneOf(
+    await g.tendOf(tendy).call("seam.ask", {
+      call: "pr.agree",
+      input: {
+        explain: {
+          head,
+          changes: "The shelf holds a kettle.",
+          risk: "It could fall.",
+          checked: {
+            kind: "none",
+            untried: "Nobody has put a full kettle on it.",
+            would: "A day under one would show it.",
+          },
+        },
+      },
+    }),
+  );
+};
+
 describe("build-and-land.start gives each ticket's work to a Builder through build.assign", () => {
   test("a Builder's hand-in and its stop tell the head nothing, and its free result is refused", async () => {
     const loop = loopGarden();
@@ -2558,7 +2583,7 @@ const landsAsked = (loop: ReturnType<typeof loopGarden>): readonly string[] =>
     .map((one) => one.context);
 
 const mailedTo = (
-  loop: ReturnType<typeof loopGarden>,
+  loop: Pick<ReturnType<typeof loopGarden>, "g">,
   tendy: TendyId,
 ): readonly string[] =>
   loop.g
@@ -3426,6 +3451,7 @@ describe("the flow lands what it approved, from the head's look", () => {
             covers: ["every-change:1"],
           }),
         );
+      await explains(loop.g, built, loop.heads.get(built)!);
       if (saidBefore) {
         loop.shows(built, LANDABLE);
         await saysYes();
@@ -3640,6 +3666,7 @@ describe("one way to land, whoever built it", () => {
     shownTo(loop, built, {}, 2);
     await loop.look();
     await loop.post(reviewer, built, "approve", 2);
+    await explains(loop.g, built, loop.heads.get(built)!);
     loop.shows(built);
     await loop.look();
     return built;
@@ -6768,6 +6795,7 @@ describe("the flow on the head's board", () => {
     const next = loop.g.commitIn(built);
     loop.heads.set(built, next);
     await loop.provesAt(built, next);
+    await explains(loop.g, built, next);
     loop.g.choose("pr.nothingWithoutYou", "always");
     shownTo(loop, built, HELD, 2);
     await loop.look();
@@ -7906,8 +7934,10 @@ describe("the flow on the head's board", () => {
     {
       when: "nothing lands without the person's yes",
       shown: {},
-      first: async ({ loop }) =>
-        loop.g.choose("pr.nothingWithoutYou", "always"),
+      first: async ({ loop, fixer, head }) => {
+        loop.g.choose("pr.nothingWithoutYou", "always");
+        await explains(loop.g, fixer, head);
+      },
       stands: YES_STANDS,
     },
     {
@@ -7915,6 +7945,7 @@ describe("the flow on the head's board", () => {
       shown: {},
       first: async (held) => {
         held.loop.g.choose("pr.nothingWithoutYou", "always");
+        await explains(held.loop.g, held.fixer, held.head);
         cardsRefused(held);
       },
       stands: ["Tend", "then your yes: you asked that nothing lands…"],
@@ -7955,6 +7986,13 @@ describe("the flow on the head's board", () => {
   test("a change request that stands waits for the person's yes first where nothing lands without it, and merges nothing", async () => {
     const held = await heldForChanges();
     held.loop.g.choose("pr.nothingWithoutYou", "always");
+    await held.loop.look();
+    await held.loop.look();
+    expect(await held.stands()).toEqual([
+      "its Fixer",
+      "owes its explanation for your yes: what changes…",
+    ]);
+    await explains(held.loop.g, held.fixer, held.head);
     await held.loop.look();
     expect(await held.stands()).toEqual([...YES_STANDS]);
     expect(merges(held.loop)).toEqual([]);
@@ -9641,6 +9679,24 @@ describe("Build and land looks at once at what its own Tendies just did", () => 
       loop.g.record().asks.filter((one) => one.key?.startsWith(yesKey(ONE)));
     await loop.passes(LOOK_MS - 2 * NEWS_MS);
     expect([cards().length, loop.readies()]).toEqual([0, 0]);
+    const letters = () =>
+      mailedTo(loop, built).filter((one) => one.includes("explain alone"));
+    expect(letters()).toEqual([]);
+    // Another change's letter went out just now, so this one's waits for a later look.
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key: "explain:last-letter",
+          value: JSON.stringify(loop.g.clock.now() + LOOK_MS),
+        },
+      }),
+    );
+    await loop.passes(4 * LOOK_MS);
+    expect([cards().length, letters().length, loop.readies()]).toEqual([
+      0, 1, 0,
+    ]);
+    await explains(loop.g, built, loop.heads.get(built)!);
     await loop.passes(3 * LOOK_MS);
     expect([cards().map((one) => one.from), loop.readies()]).toEqual([
       [loop.head],

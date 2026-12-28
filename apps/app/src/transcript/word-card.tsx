@@ -304,7 +304,7 @@ function ConnectedPanel({
           )}
           {selected && detail ? (
             <div className="flex w-full min-w-0 flex-col gap-2">
-              <p className="m-0 font-medium [overflow-wrap:anywhere]">
+              <p className="m-0 whitespace-pre-line font-medium [overflow-wrap:anywhere]">
                 {selected.confirm}
               </p>
               {selected.prompt !== null && (

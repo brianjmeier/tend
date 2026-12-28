@@ -1,12 +1,16 @@
 import {
   acceptedNow,
   isAboutCheck,
+  isToEveryChange,
   shownProof,
-  proofDetails,
   type Asking,
   type Judging,
   type NeedWhy,
+  type Proof,
 } from "./agreement";
+import type { Names } from "./blocks";
+import { checkState, LABELS, openingOf } from "./explained";
+import { inTheirLines, short } from "./send";
 
 const WHY: Record<NeedWhy, string> = {
   hazard: "Deploy risk",
@@ -14,102 +18,154 @@ const WHY: Record<NeedWhy, string> = {
   choice: "Your choice",
 };
 
+const CHECKS = {
+  passed: { badge: "Passed", tone: "good", words: "passed on GitHub" },
+  skipped: {
+    badge: "Skipped",
+    tone: "warn",
+    words: "was skipped or ended without a result",
+  },
+  open: { badge: "Not passed", tone: "warn", words: "has not passed" },
+} as const;
+
 const text = (words: string) => `Text(${JSON.stringify(words)})`;
 const row = (label: string, words: string, tone: "plain" | "good" | "warn") =>
   `Stack("row", [Badge(${JSON.stringify(label)}, "${tone}"), ${text(words)}])`;
 
-const changeOf = (before: string, after: string) => {
-  const side = (label: string, words: string) =>
-    `Card([Label("${label}"), ${text(words)}])`;
-  if (
-    [before, after].some(
-      (line) => line.trim().split(/\s+/).length > 10 || /\S{41}/.test(line),
-    )
-  )
-    return `Stack("stack", [${side("Before", before)}, ${side("After", after)}])`;
-  return `Diagram("What changes", "flow", [Node("from", "Before", ${JSON.stringify([before])}, "", "same"), Node("to", "After", ${JSON.stringify([after])}, "", "changed"), Edge("from", "to", "", "solid", "", "same")])`;
-};
+// Two short lines stand beside each other where they fit, and one above the other on a phone.
+const changeOf = (before: string, after: string) =>
+  `Stack("row", [${text(`Before: ${before}`)}, ${text(`After: ${after}`)}])`;
 
-const scopeOf = (asks: readonly Asking[]) => {
+const section = (name: string, parts: readonly string[]): readonly string[] =>
+  parts.length === 0
+    ? []
+    : [`Section(${JSON.stringify(name)}, "stack", [${parts.join(", ")}])`];
+
+const scopeOf = (asks: readonly Asking[]): readonly string[] => {
   const files = asks.flatMap(({ detail }) =>
     detail?.kind === "file" ? [detail.path] : [],
   );
-  if (files.length === 0) return null;
+  if (files.length === 0) return [];
   const sql = files.every((path) => path.toLowerCase().endsWith(".sql"));
   const what = sql ? "SQL file" : "file";
-  return `${files.length} ${what}${files.length === 1 ? "" : "s"} need${files.length === 1 ? "s" : ""} your approval.`;
+  return [
+    `${WHY.hazard}: ${files.length} ${what}${files.length === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
+  ];
 };
 
-export const decisionOf = (
-  { agreement, facts }: Judging,
-  asks: readonly Asking[],
-) => {
-  const proof = (agreement.terms?.proof ?? []).map((one) => {
-    if (one.kind === "check") {
-      const passed = facts.passedChecks.includes(one.check);
-      const status = passed ? "Passed" : "Not passed";
-      return {
-        line: `${one.check}: ${status}`,
-        part: row(status, one.check, passed ? "good" : "plain"),
-      };
-    }
-    const shown = shownProof(agreement, facts.head, one.what);
-    return {
-      line: `${one.what}: ${proofDetails(shown)}`,
-      part:
-        shown?.result === undefined
-          ? row(
-              shown === undefined ? "Not shown" : "Reported",
-              one.what,
-              "plain",
-            )
-          : `Stack("stack", [Label(${JSON.stringify(one.what)}), ${text(shown.result)}])`,
-    };
-  });
-  const changes: string[] = [];
-  const concerns: string[] = [];
-  for (const ask of asks) {
-    if (ask.detail?.kind === "file") continue;
-    if (ask.detail?.kind === "need") {
-      const { change, what, why } = ask.detail.need;
-      if (change !== undefined)
-        changes.push(changeOf(change.before, change.after));
-      concerns.push(row(WHY[why], what, why === "choice" ? "plain" : "warn"));
-    } else
-      concerns.push(
-        isAboutCheck(ask) ? row("Failed", ask.what, "warn") : text(ask.what),
-      );
-  }
-  const scope = scopeOf(asks);
-  const next = facts.draft
-    ? "Tend can request review. It still waits for checks and approvals before merging."
-    : "Tend can merge once the remaining checks and approvals are in.";
-  if (changes.length === 0) {
-    changes.push(
-      `Diagram("What your yes covers", "flow", [Node("from", "${facts.draft ? "Draft" : "Open change"}", ${JSON.stringify(scope === null ? [] : [scope])}, "", "same"), Node("to", "${facts.draft ? "Ready for review" : "Eligible to merge"}", [], "", "changed"), Edge("from", "to", "Your yes", "solid", "", "same")])`,
-    );
-  } else if (scope !== null) concerns.push(text(scope));
-  if (scope !== null)
-    concerns.push(
-      row(
-        "Deploy risk",
-        "Tend could not rule out an unsafe change. Check the files in Full details.",
-        "warn",
-      ),
-    );
-  const tested = [
-    ...proof.map((one) => one.part),
-    ...(acceptedNow(agreement, facts.head)
-      ? [row("Accepted", "Tend review", "good")]
-      : []),
+// What asks for the yes, but for the person's own rule, which is no risk.
+const concernOf = (ask: Asking): readonly string[] => {
+  const { detail, what } = ask;
+  if (detail?.kind === "file" || isToEveryChange(ask)) return [];
+  if (detail?.kind === "need")
+    return [`${WHY[detail.need.why]}: ${detail.need.what}`];
+  if (detail?.kind === "unlisted") return [`${WHY.hazard}: ${what}`];
+  return [
+    isAboutCheck(ask) ? `Failed check: ${what}` : `${WHY.choice}: ${what}`,
   ];
-  const summary = [
-    `Stack("cards", [${changes.join(", ")}, Section("What was tested", "stack", [${tested.join(", ")}])])`,
-    ...concerns,
-    row("With your yes", next, "plain"),
+};
+
+type Told = {
+  readonly line: string;
+  readonly part: string;
+};
+
+const proofOf = ({ agreement, facts }: Judging, proof: Proof): Told => {
+  if (proof.kind === "check") {
+    const { badge, tone, words } = CHECKS[checkState(facts, proof.check)];
+    return {
+      line: `- the check “${proof.check}” ${words}`,
+      part: row(badge, proof.check, tone),
+    };
+  }
+  const shown = shownProof(agreement, facts.head, proof.what);
+  const evidence =
+    shown === undefined ? "not shown" : inTheirLines(shown.evidence);
+  if (shown?.result === undefined)
+    return {
+      line: `- ${proof.what}: ${evidence}`,
+      part:
+        shown === undefined
+          ? row("Not shown", proof.what, "warn")
+          : row("Reported", proof.what, "plain"),
+    };
+  return {
+    line: `- ${proof.what}: ${shown.result}\n    ${evidence}`,
+    part: text(`${proof.what}: ${shown.result}`),
+  };
+};
+
+/** The card for a yes, drawn for the person to decide by, with the raw evidence its full details end with. */
+export const decisionOf = (
+  judging: Judging,
+  asks: readonly Asking[],
+  title: string,
+  nameOf: Names,
+): { readonly visual: string; readonly evidence: readonly string[] } => {
+  const { agreement, facts, explaining } = judging;
+  const opening = openingOf(explaining, agreement, facts, nameOf);
+  const said = opening.kind === "said" ? opening : null;
+  const checked = explaining.kind === "said" ? explaining.said.checked : null;
+  const answers = (one: Proof): boolean =>
+    one.kind === "check"
+      ? checked?.kind === "check" && checked.check === one.check
+      : checked?.kind === "shown" && checked.what === one.what;
+  const proofs = agreement.terms?.proof ?? [];
+  const rest = proofs
+    .filter((one) => !answers(one))
+    .map((one) => proofOf(judging, one));
+  const inFull = proofs.flatMap((one) => {
+    const shown =
+      one.kind === "shown" && answers(one)
+        ? shownProof(agreement, facts.head, one.what)
+        : undefined;
+    return shown === undefined
+      ? []
+      : [`${shown.what}, in full: ${inTheirLines(shown.evidence)}`];
+  });
+  const compared = asks.flatMap(({ detail }) =>
+    detail?.kind === "need" && detail.need.change !== undefined
+      ? [changeOf(detail.need.change.before, detail.need.change.after)]
+      : [],
+  );
+  const parts = [
+    text(title),
+    ...(opening.kind === "unsaid"
+      ? [row("Not explained", opening.why, "warn")]
+      : []),
+    ...section(LABELS.changes, [
+      ...(said === null ? [] : [text(said.changes)]),
+      ...new Set(compared),
+    ]),
+    ...section(LABELS.risk, [
+      ...(said === null ? [] : [text(said.risk)]),
+      ...[...asks.flatMap(concernOf), ...scopeOf(asks)].map(text),
+    ]),
+    ...section(LABELS.checked, [
+      ...(said === null
+        ? []
+        : [
+            said.checked.answers
+              ? text(said.checked.words)
+              : row("Not answered", said.checked.words, "warn"),
+          ]),
+      ...rest.map((one) => one.part),
+      ...(acceptedNow(agreement, facts.head) && checked?.kind !== "reviewer"
+        ? [row("Accepted", "Tend review", "good")]
+        : []),
+    ]),
+    ...(said === null ? [] : [text(said.by)]),
   ];
   return {
-    visual: `root = Stack("stack", [${summary.join(", ")}])`,
-    evidence: proof.map((one) => `- ${one.line}`),
+    visual: `root = Stack("stack", [${parts.join(", ")}])`,
+    evidence: [
+      ...inFull,
+      ...(rest.length === 0
+        ? []
+        : [
+            `Shown on this version (${short(facts.head)}):`,
+            ...rest.map((one) => one.line),
+          ]),
+    ],
   };
 };

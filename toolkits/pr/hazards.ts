@@ -138,6 +138,7 @@ export const LISTED_SHORT =
   "GitHub did not list every file it says the change has";
 
 const pastTheList = (head: string): Asking => ({
+  detail: { kind: "unlisted" },
   covers: `files-past-the-list:${head}`,
   what: "it changes more files than GitHub lists, so Tend cannot rule out a migration or infrastructure",
   look: "the files it changes",

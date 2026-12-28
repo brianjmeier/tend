@@ -526,6 +526,34 @@ describe("CI follows the latest run of each workflow at the head", () => {
     expect(JSON.stringify(sent[2]?.body)).not.toContain("reviewThreads");
   });
 
+  test("one that was skipped or ended neutral passes, and is not among those that succeeded", async () => {
+    const ended = (name: string, conclusion: string) =>
+      runIn(CI_AGAIN, name, "COMPLETED", conclusion, "2026-01-01T10:02:00Z");
+    const { facts } = await read(
+      [
+        checkPage(
+          [
+            ended("unit", "SUCCESS"),
+            ended("night", "SKIPPED"),
+            ended("lint", "NEUTRAL"),
+          ],
+          null,
+          1,
+          3,
+        ),
+      ],
+      [],
+    );
+    expect([facts.ci, facts.passedChecks, facts.succeededChecks]).toEqual([
+      "green",
+      ["lint", "night", "unit"],
+      ["unit"],
+    ]);
+    const { succeededChecks: _, ...before } = facts;
+    const old = decodeWith(viewFacts, before as unknown as Json);
+    expect(old.kind === "decoded" && old.value.succeededChecks).toEqual([]);
+  });
+
   test("a different head, stalled cursor, missing rows or changing count leaves the checks incomplete", async () => {
     for (const last of [
       checkPage([current], null, 2),
