@@ -2692,6 +2692,44 @@ describe("the fallback steps a Tendy's route press shows", () => {
     ]);
   });
 
+  test.each(["an old list", "a new one"])(
+    "in %s, an account that runs on another machine follows those that run here, and says so",
+    async (shape) => {
+      const setup = standard();
+      setup.refusing.set(CLAUDE, {
+        kind: "elsewhere",
+        why: "the program claude-code is listed for devbox",
+      });
+      if (shape === "a new one") {
+        setup.pools = poolsOfKept(itemsIn(setup));
+        setup.ladders = [];
+      }
+      const { models } = await bench(setup);
+      expect(
+        models()
+          .steps(tendy("builder-1"), BUILDER, second)
+          .map((one) => [accountOf(one.route), one.state]),
+      ).toEqual([
+        [accountOf(second), "now"],
+        [accountOf(third), "free"],
+        [accountOf(first), "elsewhere"],
+      ]);
+    },
+  );
+
+  test("in a new list, an account of a program that is turned off is not said to run on another machine", async () => {
+    const setup = standard();
+    setup.pools = poolsOfKept(itemsIn(setup));
+    setup.ladders = [];
+    setup.refusing.set(CLAUDE, { kind: "refused", why: "it is turned off" });
+    const { models } = await bench(setup);
+    expect(
+      models()
+        .steps(tendy("builder-1"), BUILDER, second)
+        .map((one) => one.state),
+    ).toEqual(["now", "free"]);
+  });
+
   test("an account a list names twice, for two models, is one step", async () => {
     const { models } = await bench({
       ...standard(),

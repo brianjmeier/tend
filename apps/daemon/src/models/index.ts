@@ -1548,19 +1548,18 @@ export const models = (options: ModelsOptions): Models => {
       };
     };
     const runnable = ordered.map(rungOf);
-    const away = walk.accounts.cards.filter(
-      (card, at, all) =>
-        !card.usable &&
-        all.findIndex((one) => sameAccount(one, card)) === at &&
-        !runnable.some((rung) => sameAccount(accountOf(rung.route), card)),
+    const unusable: readonly Account[] = chosen
+      ? chosen.accounts
+          .map((one) => one.account)
+          .filter((account) => !runsHere(garden)(account))
+      : walk.accounts.cards.filter((card) => !card.usable);
+    const away = unusable.filter(
+      (account, at, all) =>
+        all.findIndex((one) => sameAccount(one, account)) === at &&
+        !runnable.some((rung) => sameAccount(accountOf(rung.route), account)),
     );
-    const elsewhere = away.map((card): Rung => ({
-      route: {
-        program: card.program,
-        credential: card.credential,
-        model: null,
-        effort: null,
-      },
+    const elsewhere = away.map(({ program, credential }): Rung => ({
+      route: { program, credential, model: null, effort: null },
       state: "elsewhere",
       frees: null,
     }));
