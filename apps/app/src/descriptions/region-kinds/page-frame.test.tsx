@@ -29,15 +29,21 @@ import {
 } from "../../../../../packages/client/src/fake";
 import { drawnWith } from "../../../test-support/boards";
 import { wordsGiven } from "../../../test-support/words";
-import { memoryNotes, type MemoryNotes } from "../../../test-support/starts";
-import type { Keep } from "../../../../../packages/client/src/pairing";
 import {
-  FRAMES_ANSWER_MS,
-  HANDLER_MARK,
-  NONCE_NAME,
-  type PageAnswer,
-  type PageAsks,
-} from "./framing";
+  answeredLater,
+  memoryNotes,
+  type MemoryNotes,
+} from "../../../test-support/starts";
+import {
+  asks,
+  boxOf,
+  NONCE,
+  runsTo,
+  sizes,
+  windowGives,
+} from "../../../test-support/descriptions/page-frames";
+import type { Keep } from "../../../../../packages/client/src/pairing";
+import { FRAMES_ANSWER_MS, HANDLER_MARK, type PageAnswer } from "./framing";
 import { pageLook } from "./page-look";
 import {
   ASKS_AREA,
@@ -60,7 +66,6 @@ import {
   SETTLED_MS,
   startKey,
   startNotes,
-  type NoteKeep,
   type Scripted,
   type StartNotes,
 } from "../starts";
@@ -80,8 +85,6 @@ import {
   WINDOW_REACH,
   type DesignScripts,
 } from "../../kit/offered";
-
-const NONCE = "8641975320";
 
 const ON: PressedOn = {
   board: { kind: "tendy", tendy: TendyId.spelled("t-otter") },
@@ -108,17 +111,6 @@ const scripted = (presses: readonly Press[], tells: boolean): FramedBody =>
     tells,
     "<h1>Pick</h1><script>document.title = 'picked'</script>",
   );
-
-const windowGives = (nonce: string | null): void => {
-  document
-    .querySelectorAll(`meta[name="${NONCE_NAME}"]`)
-    .forEach((meta) => meta.remove());
-  if (nonce === null) return;
-  const meta = document.createElement("meta");
-  meta.setAttribute("name", NONCE_NAME);
-  meta.setAttribute("content", nonce);
-  document.head.append(meta);
-};
 
 afterEach(() => {
   cleanup();
@@ -172,13 +164,6 @@ const answersTo = (frame: HTMLIFrameElement): PageAnswer[] => {
     heard.push((event as MessageEvent).data as PageAnswer),
   );
   return heard;
-};
-
-const asks = (from: Window, asked: PageAsks["asked"], id: number): void => {
-  const data: PageAsks = { kind: "asks", id, asked };
-  window.dispatchEvent(
-    new window.MessageEvent("message", { data, source: from }),
-  );
 };
 
 const scriptsOf = (srcdoc: string): readonly Element[] => [
@@ -1037,29 +1022,6 @@ const stoppedBefore = (on: PressedOn, body: Scripted): MemoryNotes => {
   return held;
 };
 
-const answeredLater = (
-  held: MemoryNotes,
-): {
-  readonly keeps: (key: string) => NoteKeep;
-  readonly answer: () => void;
-} => {
-  const waiting: (() => void)[] = [];
-  const keeps = (key: string): NoteKeep => {
-    const keep = held.keeps(key);
-    return {
-      ...keep,
-      write: (text) => {
-        const written = keep.write(text);
-        return new Promise((resolve) => waiting.push(() => resolve(written)));
-      },
-    };
-  };
-  return {
-    keeps,
-    answer: () => waiting.splice(0).forEach((answer) => answer()),
-  };
-};
-
 describe("a scripted page that may stop the app", () => {
   test("puts its frame in the page only once the store has answered that it kept the note, and clears it once the frame has loaded and the app has lived on for the settling time", async () => {
     windowGives(NONCE);
@@ -1343,17 +1305,6 @@ const measuredFrame = (
   };
 };
 
-const boxOf = (frame: HTMLIFrameElement): readonly string[] => [
-  frame.style.width,
-  frame.style.height,
-];
-
-const runsTo = (frame: HTMLIFrameElement, width: number, room: number): void =>
-  void Object.defineProperties(frame.contentDocument!.documentElement, {
-    scrollWidth: { value: width, configurable: true },
-    clientWidth: { value: room, configurable: true },
-  });
-
 const boxAt = (top: number, width: number) => ({
   left: 0,
   top,
@@ -1381,16 +1332,6 @@ const boxes = (
         y: size.top,
         toJSON: () => size,
       }) as DOMRect;
-  });
-
-const sizes = (from: Window, width: number, height: number): void =>
-  act(() => {
-    window.dispatchEvent(
-      new window.MessageEvent("message", {
-        data: { kind: "size", width, height },
-        source: from,
-      }),
-    );
   });
 
 describe("a page's frame", () => {
