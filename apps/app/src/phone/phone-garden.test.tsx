@@ -1,5 +1,9 @@
 import "../../test-support/dom";
-import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
+import {
+  SPROUT,
+  sprout,
+  TURNS_AT_ONCE,
+} from "../../test-support/garden-app-harness";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -60,6 +64,7 @@ import {
   FIXTURE_NOW,
   fixture,
   fixtureBodies,
+  planted,
   snoozedFixture,
 } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
@@ -822,7 +827,7 @@ describe("the garden through the phone's door", () => {
     );
   });
 
-  test("the frame on the phone offers only what the phone may do: no New Tendy, Open terminal, Change, a garden's settings, Split right, Open in its own window, Stop or the theme, while the talk field and Settings stay, and the kit is reached through Jump", async () => {
+  test("the frame on the phone offers only what the phone may do: no Open terminal, Change, a garden's settings, Split right, Open in its own window, Stop or the theme, while New Tendy, the talk field and Settings stay, and the kit is reached through Jump", async () => {
     mountedOnPhone({ ...fixture(), descriptions: [] });
     await waitFor(() =>
       expect(document.querySelector("[data-shell]")).not.toBeNull(),
@@ -832,7 +837,6 @@ describe("the garden through the phone's door", () => {
       body().queryAllByRole("button", { name }).length > 0;
     expect(
       [
-        /^New Tendy/,
         /^Open terminal/,
         /^Change$/,
         /^Use the default/,
@@ -846,10 +850,9 @@ describe("the garden through the phone's door", () => {
         .filter(pressed)
         .map(String),
     ).toEqual([]);
-    expect([/^Message /, /^Settings/].filter(pressed).map(String)).toEqual([
-      "/^Message /",
-      "/^Settings/",
-    ]);
+    expect(
+      [/^New Tendy/, /^Message /, /^Settings/].filter(pressed).map(String),
+    ).toEqual(["/^New Tendy/", "/^Message /", "/^Settings/"]);
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true });
       await frame();
@@ -876,6 +879,64 @@ describe("the garden through the phone's door", () => {
         .queryAllByRole("option")
         .filter((option) => option.textContent?.startsWith("The kit")).length,
     ).toBe(1);
+  });
+
+  test("on the phone New Tendy opens the start sheet, from the list and from Jump, and Start sends one tendies.start the phone may call and opens the new Tendy", async () => {
+    const client = mountedAs({
+      ...ON_A_PHONE,
+      script: {
+        ...PHONE_SCRIPT,
+        "tendies.picks": () =>
+          answered({ entries: [], ladders: ["agents"], maps: [], banned: [] }),
+        "tendies.start": () =>
+          answered({ kind: "done", done: { started: SPROUT } }),
+      },
+    });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    await settled();
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: "k", metaKey: true });
+      await frame();
+    });
+    const palette = within(body().getByRole("navigation", { name: "Gardens" }));
+    fireEvent.change(palette.getByRole("combobox"), {
+      target: { value: "New Tendy" },
+    });
+    const found = palette
+      .queryAllByRole("option")
+      .some((option) => option.textContent?.startsWith("New Tendy"));
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      await frame();
+    });
+    await act(async () => {
+      fireEvent.click(body().getByRole("button", { name: /^New Tendy/ }));
+      await frame();
+    });
+    const sheet = within(
+      await body().findByRole("region", { name: "New Tendy in Home" }),
+    );
+    await sheet.findByRole("button", {
+      name: "Runs on: The garden's fallbacks",
+    });
+    fireEvent.input(sheet.getByRole("textbox", { name: "What it is for" }), {
+      target: { value: "Sort the jam jars" },
+    });
+    await act(async () => {
+      fireEvent.click(sheet.getByRole("button", { name: /^Start/ }));
+      await frame();
+    });
+    act(() => client.show(planted(fixture(), [sprout])));
+    await settled();
+    expect([
+      found,
+      client.calls
+        .filter((call) => call.name === "tendies.start")
+        .map((call) => (call.input as { readonly brief: string }).brief),
+      [...new Set(outsideOf(client))],
+      document.body.textContent?.includes(REFUSED_WORDS),
+      body().queryByRole("region", { name: "New Tendy in Home" }),
+    ]).toEqual([true, ["Sort the jam jars"], [], false, null]);
   });
 
   test("asks for nothing a phone may not call while the list, a Tendy's page, the composer, an ask, the palette and settings are walked, and draws no refusal", async () => {
@@ -919,7 +980,7 @@ describe("the garden through the phone's door", () => {
     });
     const palette = within(body().getByRole("navigation", { name: "Gardens" }));
     expect(
-      ["New Tendy", "Archive", "Health"].filter((action) => {
+      ["Archive", "Health"].filter((action) => {
         fireEvent.change(palette.getByRole("combobox"), {
           target: { value: action },
         });

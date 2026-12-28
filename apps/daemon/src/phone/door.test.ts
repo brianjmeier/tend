@@ -72,7 +72,6 @@ test("a paired phone can operate OpenUI cards and change a Tendy's program witho
     "settings.write",
     "settings.secret",
     "accounts.list",
-    "tendies.start",
     "boards.press",
     "boards.lock",
     "terminals.open",
@@ -150,7 +149,9 @@ const STOP_AND_ATTACH = [
   "files.discard",
 ];
 
-test("a paired phone may read and change Home's settings, ask where its reviewer starts, read what is leased, read a page's file, write on a draft and begin it, stop a Tendy's turn and attach files, and nothing else is added: every other call stays refused at the door in words", () => {
+const START = ["tendies.start", "folders.list", "folders.look"];
+
+test("a paired phone may read and change Home's settings, ask where its reviewer starts, read what is leased, read a page's file, write on a draft and begin it, stop a Tendy's turn, attach files, and start a Tendy in a folder it chooses, and nothing else is added: every other call stays refused at the door in words", () => {
   const passing = (Object.keys(PROCEDURES) as ProcedureName[]).filter(
     (name) => phoneWay("POST", `/v1/rpc/${name}`).kind === "app",
   );
@@ -168,12 +169,14 @@ test("a paired phone may read and change Home's settings, ask where its reviewer
       ...HOME_SETTINGS,
       ...RESOURCES,
       ...STOP_AND_ATTACH,
+      ...START,
     ].sort(),
     [
       ...BEFORE_HOME_SETTINGS,
       ...HOME_SETTINGS,
       ...RESOURCES,
       ...STOP_AND_ATTACH,
+      ...START,
     ].sort(),
     [
       403,

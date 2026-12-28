@@ -73,7 +73,9 @@ export function NewGarden() {
       onClick={start.open}
     >
       <Icon name={draft === null ? "plus" : "sprout"} size={16} />
-      <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+      <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
+        {title}
+      </span>
       {draft === null ? null : (
         <span
           className={cx("text-meta", draft.failed ? "text-red" : "text-muted")}

@@ -16,6 +16,8 @@ export const OFFERS = {
     "tendies.picks",
     "models.recents",
     "models.recent",
+    "folders.list",
+    "folders.look",
   ],
   beginTendies: ["tendies.begin"],
   writeCards: ["tendies.card"],
