@@ -372,6 +372,33 @@ export const releases = [
             },
           },
           {
+            title: "See the choices in the question",
+            paragraphs: [
+              "Should the school fair’s stalls stand in the hall or in the yard? A Tendy can now show you both plans in the question itself: how many stalls fit, what happens if it rains, and what’s still open. You see them on the board, in a conversation or on your phone, above the answers.",
+              "The drawing can also show steps in their order, or what a Tendy found out. It’s there to look at, so pressing it doesn’t answer for you. If there’s more background, it’s folded under Full details. In 0.0.25, the question itself held only words, and a drawing stayed on the board.",
+            ],
+            screens: {
+              title: "A question that shows both plans",
+              shots: [
+                {
+                  key: "question-drawing",
+                  label: "On your computer",
+                  caption:
+                    "Both plans side by side, with the question and the answers below.",
+                  width: 1328,
+                  height: 1140,
+                },
+                {
+                  key: "question-drawing-phone",
+                  label: "On your phone",
+                  caption: "The same plans, one point after the other.",
+                  width: 780,
+                  height: 1688,
+                },
+              ],
+            },
+          },
+          {
             title: "Try a design before you keep it",
             paragraphs: [
               "You’re making plans for the weekend. Friday has food stalls, but a friend wants to dance. Tap Saturday on the poster to see what’s on that night.",
