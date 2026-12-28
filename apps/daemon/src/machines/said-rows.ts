@@ -40,14 +40,25 @@ const withoutOrigins = (value: Json): Json => {
   );
 };
 
+/** Through Tend 0.0.25 an answered ask is read only with the moment until which it could be undone, which was always the moment it was answered. */
+const withUndoUntil = (value: Json): Json =>
+  isRecord(value) && value.kind === "read" && isRecord(value.answer)
+    ? {
+        ...value,
+        answer: { ...value.answer, undoUntil: value.answer.at ?? null },
+      }
+    : value;
+
 /** Tend 0.0.25 refuses a line that says where it came from. */
 export const linesFor = (
   read: RowsRead,
   procedure: string,
   answer: Reply,
-): Reply =>
-  read === "origins" ||
-  answer.kind !== "answered" ||
-  !SAID_IN.includes(procedure)
+): Reply => {
+  if (answer.kind !== "answered") return answer;
+  if (procedure === "asks.answer")
+    return { ...answer, value: withUndoUntil(answer.value) };
+  return read === "origins" || !SAID_IN.includes(procedure)
     ? answer
     : { ...answer, value: withoutOrigins(answer.value) };
+};

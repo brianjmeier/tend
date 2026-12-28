@@ -1262,496 +1262,6 @@
           }
         }
       }
-    },
-    "view": {
-      "kinds": {
-        "stack": {
-          "struct": {
-            "items": {
-              "list": {
-                "#": "view"
-              }
-            }
-          }
-        },
-        "row": {
-          "struct": {
-            "items": {
-              "list": {
-                "#": "view"
-              }
-            }
-          }
-        },
-        "card": {
-          "struct": {
-            "items": {
-              "list": {
-                "#": "view"
-              }
-            }
-          }
-        },
-        "heading": {
-          "struct": {
-            "text": "text",
-            "level": "whole"
-          }
-        },
-        "prose": {
-          "struct": {
-            "markdown": "text"
-          }
-        },
-        "list": {
-          "struct": {
-            "items": {
-              "list": {
-                "#": "view"
-              }
-            }
-          }
-        },
-        "chip": {
-          "struct": {
-            "state": {
-              "keptSince": "stalled read as working",
-              "of": {
-                "kindFilledSince": {
-                  "kind": "working",
-                  "since": {
-                    "silentFor": null
-                  }
-                },
-                "of": {
-                  "union": {
-                    "working": {
-                      "verb": "text",
-                      "silentFor": {
-                        "nullable": "whole"
-                      }
-                    },
-                    "missed": {
-                      "owes": "text",
-                      "owedTo": {
-                        "nullable": "text"
-                      },
-                      "failure": "text",
-                      "at": "at"
-                    },
-                    "waitingOnYou": {
-                      "ask": {
-                        "id": "AskId"
-                      },
-                      "since": "at"
-                    },
-                    "waits": {
-                      "forStep": "text"
-                    },
-                    "idle": {},
-                    "held": {
-                      "until": {
-                        "kindFilledSince": {
-                          "kind": "signIn",
-                          "since": {
-                            "account": "an account"
-                          }
-                        },
-                        "of": {
-                          "union": {
-                            "at": {
-                              "at": "at"
-                            },
-                            "checking": {},
-                            "signIn": {
-                              "account": "text"
-                            }
-                          }
-                        }
-                      }
-                    },
-                    "stoppedByDaemon": {
-                      "revival": {
-                        "union": {
-                          "untried": {},
-                          "refused": {
-                            "why": "text"
-                          }
-                        }
-                      }
-                    },
-                    "moving": {
-                      "to": "text"
-                    },
-                    "chooses": {
-                      "to": "text"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "face": {
-          "struct": {
-            "tendy": {
-              "id": "TendyId"
-            }
-          }
-        },
-        "grid": {
-          "struct": {
-            "columns": {
-              "list": {
-                "struct": {
-                  "label": "text",
-                  "beside": {
-                    "list": {
-                      "#": "view"
-                    }
-                  }
-                }
-              }
-            },
-            "rows": {
-              "list": {
-                "struct": {
-                  "header": "text",
-                  "beside": {
-                    "list": {
-                      "#": "view"
-                    }
-                  },
-                  "cells": {
-                    "list": {
-                      "#": "view"
-                    }
-                  },
-                  "press": {
-                    "nullable": {
-                      "keptSince": "action read as tool",
-                      "of": {
-                        "filledSince": {
-                          "open": []
-                        },
-                        "of": {
-                          "struct": {
-                            "label": "text",
-                            "tool": "text",
-                            "input": "json",
-                            "open": {
-                              "list": "text"
-                            },
-                            "glyph": {
-                              "nullable": {
-                                "words": ["off", "on", "play", "trash"]
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "menu": {
-                    "list": {
-                      "keptSince": "action read as tool",
-                      "of": {
-                        "filledSince": {
-                          "open": []
-                        },
-                        "of": {
-                          "struct": {
-                            "label": "text",
-                            "tool": "text",
-                            "input": "json",
-                            "open": {
-                              "list": "text"
-                            },
-                            "glyph": {
-                              "nullable": {
-                                "words": ["off", "on", "play", "trash"]
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "ask": {
-          "struct": {
-            "from": {
-              "id": "TendyId"
-            },
-            "ask": {
-              "id": "AskId"
-            }
-          }
-        },
-        "note": {
-          "struct": {
-            "by": "text",
-            "at": "at",
-            "text": "text"
-          }
-        },
-        "progress": {
-          "struct": {
-            "value": "whole",
-            "max": "whole"
-          }
-        },
-        "conversation": {
-          "struct": {
-            "tendy": {
-              "id": "TendyId"
-            }
-          }
-        },
-        "desk": {
-          "struct": {
-            "tendy": {
-              "id": "TendyId"
-            }
-          }
-        },
-        "setting": {
-          "struct": {
-            "id": {
-              "id": "SettingId"
-            },
-            "path": {
-              "list": "text"
-            },
-            "label": "text",
-            "value": "json",
-            "control": {
-              "union": {
-                "select": {
-                  "options": {
-                    "list": {
-                      "struct": {
-                        "value": "text",
-                        "words": "text"
-                      }
-                    }
-                  }
-                },
-                "toggle": {},
-                "text": {
-                  "trims": "flag"
-                },
-                "json": {},
-                "folder": {},
-                "repository": {},
-                "count": {
-                  "least": "whole",
-                  "most": "whole"
-                },
-                "duration": {
-                  "least": "whole"
-                },
-                "sshHost": {},
-                "machine": {},
-                "role": {
-                  "none": {
-                    "nullable": "text"
-                  }
-                },
-                "toolkit": {},
-                "component": {},
-                "moment": {},
-                "secret": {},
-                "list": {
-                  "titledBy": "text",
-                  "shows": {
-                    "list": {
-                      "list": "text"
-                    }
-                  },
-                  "starts": "json",
-                  "fields": {
-                    "list": {
-                      "#": "itemField"
-                    }
-                  }
-                },
-                "programs": {
-                  "list": {
-                    "union": {
-                      "list": {
-                        "titledBy": "text",
-                        "shows": {
-                          "list": {
-                            "list": "text"
-                          }
-                        },
-                        "starts": "json",
-                        "fields": {
-                          "list": {
-                            "#": "itemField"
-                          }
-                        }
-                      }
-                    }
-                  }
-                },
-                "carried": {
-                  "list": {
-                    "union": {
-                      "list": {
-                        "titledBy": "text",
-                        "shows": {
-                          "list": {
-                            "list": "text"
-                          }
-                        },
-                        "starts": "json",
-                        "fields": {
-                          "list": {
-                            "#": "itemField"
-                          }
-                        }
-                      }
-                    }
-                  }
-                },
-                "starts": {
-                  "list": {
-                    "union": {
-                      "list": {
-                        "titledBy": "text",
-                        "shows": {
-                          "list": {
-                            "list": "text"
-                          }
-                        },
-                        "starts": "json",
-                        "fields": {
-                          "list": {
-                            "#": "itemField"
-                          }
-                        }
-                      }
-                    }
-                  }
-                },
-                "fallbacks": {
-                  "list": {
-                    "union": {
-                      "list": {
-                        "titledBy": "text",
-                        "shows": {
-                          "list": {
-                            "list": "text"
-                          }
-                        },
-                        "starts": "json",
-                        "fields": {
-                          "list": {
-                            "#": "itemField"
-                          }
-                        }
-                      }
-                    }
-                  }
-                },
-                "gate": {
-                  "options": {
-                    "list": {
-                      "struct": {
-                        "value": "text",
-                        "words": "text"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "press": {
-          "keptSince": "action read as tool",
-          "of": {
-            "filledSince": {
-              "open": []
-            },
-            "of": {
-              "struct": {
-                "label": "text",
-                "tool": "text",
-                "input": "json",
-                "open": {
-                  "list": "text"
-                },
-                "glyph": {
-                  "nullable": {
-                    "words": ["off", "on", "play", "trash"]
-                  }
-                }
-              }
-            }
-          }
-        },
-        "timeLeft": {
-          "struct": {
-            "startedAt": "at",
-            "ms": "whole"
-          }
-        },
-        "opens": {
-          "struct": {
-            "label": "text",
-            "subject": {
-              "union": {
-                "home": {},
-                "tendy": {
-                  "tendy": {
-                    "id": "TendyId"
-                  }
-                },
-                "settings": {},
-                "archive": {},
-                "health": {},
-                "kit": {},
-                "terminal": {
-                  "tendy": {
-                    "id": "TendyId"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "page": {
-          "struct": {
-            "tendy": {
-              "id": "TendyId"
-            },
-            "page": {
-              "id": "PageId"
-            }
-          }
-        },
-        "word": {
-          "struct": {
-            "words": "text",
-            "tone": {
-              "words": ["amber", "calm", "red"]
-            }
-          }
-        },
-        "unknown": {
-          "struct": {
-            "value": "json"
-          }
-        }
-      },
-      "otherwise": "unknown"
     }
   },
   "procedures": {
@@ -2180,50 +1690,52 @@
         }
       },
       "answer": {
-        "struct": {
-          "ask": {
-            "id": "AskId"
-          },
-          "by": {
-            "words": ["person", "tendy"]
-          },
-          "at": "at",
-          "replies": {
-            "list": {
-              "union": {
-                "picked": {
-                  "labels": {
-                    "list": "text"
+        "droppedSince": ["undoUntil"],
+        "of": {
+          "struct": {
+            "ask": {
+              "id": "AskId"
+            },
+            "by": {
+              "words": ["person", "tendy"]
+            },
+            "at": "at",
+            "replies": {
+              "list": {
+                "union": {
+                  "picked": {
+                    "labels": {
+                      "list": "text"
+                    },
+                    "words": "text"
                   },
-                  "words": "text"
-                },
-                "edited": {
-                  "labels": {
-                    "list": "text"
-                  },
-                  "words": "text",
-                  "edits": {
-                    "list": {
-                      "struct": {
-                        "id": {
-                          "id": "SettingId"
-                        },
-                        "value": "json"
+                  "edited": {
+                    "labels": {
+                      "list": "text"
+                    },
+                    "words": "text",
+                    "edits": {
+                      "list": {
+                        "struct": {
+                          "id": {
+                            "id": "SettingId"
+                          },
+                          "value": "json"
+                        }
                       }
                     }
-                  }
-                },
-                "words": {
-                  "words": "text"
-                },
-                "skipped": {
-                  "words": "text"
-                },
-                "withheld": {}
+                  },
+                  "words": {
+                    "words": "text"
+                  },
+                  "skipped": {
+                    "words": "text"
+                  },
+                  "withheld": {}
+                }
               }
             }
-          },
-          "undoUntil": "at"
+          }
         }
       }
     },
@@ -2668,181 +2180,6 @@
                     }
                   }
                 },
-                "signIn": {
-                  "url": "text",
-                  "questions": {
-                    "list": {
-                      "refined": {
-                        "struct": {
-                          "question": "text",
-                          "options": {
-                            "list": {
-                              "option": {
-                                "struct": {
-                                  "label": "text",
-                                  "consequence": "text",
-                                  "lean": "flag",
-                                  "whole": {
-                                    "nullable": {
-                                      "struct": {
-                                        "label": "text",
-                                        "consequence": "text"
-                                      }
-                                    }
-                                  }
-                                }
-                              },
-                              "orWith": {
-                                "struct": {
-                                  "label": "text",
-                                  "consequence": "text",
-                                  "lean": "flag",
-                                  "whole": {
-                                    "nullable": {
-                                      "struct": {
-                                        "label": "text",
-                                        "consequence": "text"
-                                      }
-                                    }
-                                  },
-                                  "whenLeft": {
-                                    "refined": "flag"
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          "several": "flag",
-                          "ownWords": {
-                            "words": ["each option", "masked", "none", "shown"]
-                          },
-                          "settings": {
-                            "nullable": {
-                              "filledSince": {
-                                "kind": "garden"
-                              },
-                              "of": {
-                                "union": {
-                                  "garden": {
-                                    "garden": {
-                                      "id": "TendyId"
-                                    },
-                                    "rows": {
-                                      "list": {
-                                        "kindFilledSince": {
-                                          "kind": "setting",
-                                          "since": {
-                                            "says": null
-                                          }
-                                        },
-                                        "of": {
-                                          "union": {
-                                            "setting": {
-                                              "id": {
-                                                "id": "SettingId"
-                                              },
-                                              "value": "json",
-                                              "now": "text",
-                                              "says": {
-                                                "nullable": {
-                                                  "struct": {
-                                                    "label": "text",
-                                                    "to": {
-                                                      "nullable": "text"
-                                                    },
-                                                    "critical": {
-                                                      "nullable": {
-                                                        "struct": {
-                                                          "why": "text",
-                                                          "runs": {
-                                                            "words": [
-                                                              "later",
-                                                              "never"
-                                                            ]
-                                                          }
-                                                        }
-                                                      }
-                                                    },
-                                                    "effect": {
-                                                      "nullable": "text"
-                                                    }
-                                                  }
-                                                }
-                                              }
-                                            },
-                                            "secret": {
-                                              "id": {
-                                                "id": "SettingId"
-                                              },
-                                              "label": "text",
-                                              "why": {
-                                                "nullable": "text"
-                                              }
-                                            }
-                                          }
-                                        }
-                                      }
-                                    }
-                                  },
-                                  "machine": {
-                                    "machine": "text",
-                                    "rows": {
-                                      "list": {
-                                        "struct": {
-                                          "id": {
-                                            "id": "SettingId"
-                                          },
-                                          "label": "text",
-                                          "to": {
-                                            "nullable": "text"
-                                          },
-                                          "critical": {
-                                            "nullable": {
-                                              "struct": {
-                                                "why": "text",
-                                                "runs": {
-                                                  "words": ["later", "never"]
-                                                }
-                                              }
-                                            }
-                                          }
-                                        }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "wait": {
-                    "union": {
-                      "blocks": {},
-                      "assumption": {
-                        "assumption": "text"
-                      },
-                      "nothing": {}
-                    }
-                  },
-                  "holdsUp": {
-                    "nullable": "text"
-                  },
-                  "answerBy": "at",
-                  "overdue": "flag",
-                  "argument": {
-                    "union": {
-                      "none": {},
-                      "page": {
-                        "region": {
-                          "id": "RegionId"
-                        }
-                      }
-                    }
-                  }
-                },
                 "look": {
                   "what": "text",
                   "at": {
@@ -2890,16 +2227,6 @@
           }
         }
       }
-    },
-    "asks.undo": {
-      "input": {
-        "struct": {
-          "ask": {
-            "id": "AskId"
-          }
-        }
-      },
-      "answer": "done"
     },
     "boards.again": {
       "input": {
@@ -2951,56 +2278,6 @@
         }
       }
     },
-    "boards.captureAnswer": {
-      "input": {
-        "struct": {
-          "ask": "text",
-          "shot": {
-            "union": {
-              "png": {
-                "png": "text"
-              },
-              "refused": {
-                "why": "text"
-              }
-            }
-          }
-        }
-      },
-      "answer": "done"
-    },
-    "boards.captureListen": {
-      "input": {
-        "struct": {
-          "board": {
-            "union": {
-              "home": {},
-              "tendy": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              },
-              "settings": {},
-              "archive": {},
-              "health": {},
-              "kit": {},
-              "terminal": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              }
-            }
-          }
-        }
-      },
-      "answer": {
-        "nullable": {
-          "struct": {
-            "ask": "text"
-          }
-        }
-      }
-    },
     "boards.discard": {
       "input": {
         "struct": {
@@ -3032,41 +2309,6 @@
             "reasons": {
               "list": "text"
             }
-          }
-        }
-      }
-    },
-    "boards.drawn": {
-      "input": {
-        "struct": {
-          "board": {
-            "union": {
-              "home": {},
-              "tendy": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              },
-              "settings": {},
-              "archive": {},
-              "health": {},
-              "kit": {},
-              "terminal": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              }
-            }
-          }
-        }
-      },
-      "answer": {
-        "dict": {
-          "key": {
-            "id": "RegionId"
-          },
-          "value": {
-            "#": "view"
           }
         }
       }
@@ -3188,52 +2430,6 @@
         }
       }
     },
-    "boards.filter": {
-      "input": {
-        "struct": {
-          "board": {
-            "union": {
-              "home": {},
-              "tendy": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              },
-              "settings": {},
-              "archive": {},
-              "health": {},
-              "kit": {},
-              "terminal": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              }
-            }
-          }
-        }
-      },
-      "answer": {
-        "nullable": {
-          "struct": {
-            "text": "text",
-            "clauses": {
-              "dict": {
-                "key": "text",
-                "value": {
-                  "list": "text"
-                }
-              }
-            },
-            "options": {
-              "dict": {
-                "key": "text",
-                "value": "text"
-              }
-            }
-          }
-        }
-      }
-    },
     "boards.keep": {
       "input": {
         "struct": {
@@ -3334,32 +2530,6 @@
           }
         }
       }
-    },
-    "boards.look": {
-      "input": {
-        "struct": {
-          "board": {
-            "union": {
-              "home": {},
-              "tendy": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              },
-              "settings": {},
-              "archive": {},
-              "health": {},
-              "kit": {},
-              "terminal": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              }
-            }
-          }
-        }
-      },
-      "answer": "done"
     },
     "boards.page": {
       "input": {
@@ -3525,44 +2695,6 @@
         "#": "answer"
       }
     },
-    "boards.presence": {
-      "input": {
-        "struct": {
-          "board": {
-            "union": {
-              "home": {},
-              "tendy": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              },
-              "settings": {},
-              "archive": {},
-              "health": {},
-              "kit": {},
-              "terminal": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              }
-            }
-          }
-        }
-      },
-      "answer": {
-        "list": {
-          "union": {
-            "person": {},
-            "tendy": {
-              "tendy": {
-                "id": "TendyId"
-              }
-            },
-            "tend": {}
-          }
-        }
-      }
-    },
     "boards.press": {
       "input": {
         "struct": {
@@ -3645,51 +2777,6 @@
           }
         }
       }
-    },
-    "boards.saveFilter": {
-      "input": {
-        "struct": {
-          "board": {
-            "union": {
-              "home": {},
-              "tendy": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              },
-              "settings": {},
-              "archive": {},
-              "health": {},
-              "kit": {},
-              "terminal": {
-                "tendy": {
-                  "id": "TendyId"
-                }
-              }
-            }
-          },
-          "filter": {
-            "struct": {
-              "text": "text",
-              "clauses": {
-                "dict": {
-                  "key": "text",
-                  "value": {
-                    "list": "text"
-                  }
-                }
-              },
-              "options": {
-                "dict": {
-                  "key": "text",
-                  "value": "text"
-                }
-              }
-            }
-          }
-        }
-      },
-      "answer": "done"
     },
     "boards.tell": {
       "input": {
@@ -4423,18 +3510,6 @@
         }
       }
     },
-    "files.write": {
-      "input": {
-        "struct": {
-          "tendy": {
-            "id": "TendyId"
-          },
-          "path": "text",
-          "text": "text"
-        }
-      },
-      "answer": "done"
-    },
     "folders.list": {
       "input": {
         "struct": {
@@ -5162,17 +4237,6 @@
           }
         }
       }
-    },
-    "memory.configure": {
-      "input": {
-        "struct": {
-          "machine": "text",
-          "floorBytes": {
-            "nullable": "whole"
-          }
-        }
-      },
-      "answer": "done"
     },
     "models.askAgain": {
       "input": {
@@ -6090,74 +5154,6 @@
         "#": "answer"
       }
     },
-    "refusals.dismiss": {
-      "input": {
-        "struct": {
-          "check": {
-            "id": "CheckId"
-          }
-        }
-      },
-      "answer": "done"
-    },
-    "refusals.list": {
-      "input": {
-        "struct": {}
-      },
-      "answer": {
-        "list": {
-          "struct": {
-            "check": {
-              "id": "CheckId"
-            },
-            "tendy": {
-              "id": "TendyId"
-            },
-            "role": {
-              "id": "RoleId"
-            },
-            "kind": {
-              "words": ["command", "tool"]
-            },
-            "subject": "text",
-            "reason": "text",
-            "at": "at",
-            "dismissed": "flag"
-          }
-        }
-      }
-    },
-    "reports.kept": {
-      "input": {
-        "struct": {}
-      },
-      "answer": {
-        "list": {
-          "union": {
-            "read": {
-              "machine": "text",
-              "reports": {
-                "list": {
-                  "struct": {
-                    "number": "whole",
-                    "title": "text",
-                    "build": "text",
-                    "fold": {
-                      "nullable": "text"
-                    },
-                    "count": "whole"
-                  }
-                }
-              }
-            },
-            "unread": {
-              "machine": "text",
-              "why": "text"
-            }
-          }
-        }
-      }
-    },
     "resources.press": {
       "input": {
         "struct": {
@@ -6415,27 +5411,6 @@
           },
           "listens": {
             "list": "text"
-          }
-        }
-      }
-    },
-    "runs.cancel": {
-      "input": {
-        "struct": {
-          "run": "text"
-        }
-      },
-      "answer": "done"
-    },
-    "runs.list": {
-      "input": {
-        "struct": {}
-      },
-      "answer": {
-        "list": {
-          "struct": {
-            "run": "text",
-            "what": "text"
           }
         }
       }
@@ -7263,21 +6238,6 @@
         }
       }
     },
-    "tendies.holdings": {
-      "input": {
-        "struct": {
-          "tendy": {
-            "id": "TendyId"
-          }
-        }
-      },
-      "answer": {
-        "struct": {
-          "fills": "whole",
-          "files": "whole"
-        }
-      }
-    },
     "tendies.homeOnHaiku": {
       "input": {
         "struct": {}
@@ -7590,72 +6550,6 @@
         }
       },
       "answer": "done"
-    },
-    "tendies.landed": {
-      "input": {
-        "struct": {
-          "tendy": {
-            "id": "TendyId"
-          }
-        }
-      },
-      "answer": {
-        "struct": {
-          "requested": {
-            "struct": {
-              "program": {
-                "id": "ProgramName"
-              },
-              "model": {
-                "nullable": {
-                  "id": "ModelId"
-                }
-              }
-            }
-          },
-          "landed": {
-            "struct": {
-              "program": {
-                "id": "ProgramName"
-              },
-              "model": {
-                "nullable": {
-                  "id": "ModelId"
-                }
-              }
-            }
-          },
-          "reason": {
-            "words": [
-              "asAsked",
-              "budgetSpent",
-              "contentRefused",
-              "rateLimited",
-              "signedOut",
-              "unavailable"
-            ]
-          },
-          "until": {
-            "kindFilledSince": {
-              "kind": "signIn",
-              "since": {
-                "account": "an account"
-              }
-            },
-            "of": {
-              "union": {
-                "at": {
-                  "at": "at"
-                },
-                "checking": {},
-                "signIn": {
-                  "account": "text"
-                }
-              }
-            }
-          }
-        }
-      }
     },
     "tendies.list": {
       "input": {
@@ -8843,38 +7737,6 @@
         "#": "answer"
       }
     },
-    "tendies.storage": {
-      "input": {
-        "struct": {}
-      },
-      "answer": {
-        "list": {
-          "union": {
-            "read": {
-              "machine": "text",
-              "live": "whole",
-              "archived": "whole",
-              "worktrees": "whole",
-              "sizes": {
-                "union": {
-                  "measured": {
-                    "heldBytes": "whole",
-                    "diskBytes": "whole"
-                  },
-                  "unmeasured": {
-                    "why": "text"
-                  }
-                }
-              }
-            },
-            "unread": {
-              "machine": "text",
-              "why": "text"
-            }
-          }
-        }
-      }
-    },
     "tendies.takeRole": {
       "input": {
         "struct": {
@@ -9585,71 +8447,6 @@
       },
       "answer": {
         "#": "answer"
-      }
-    },
-    "workflows.run": {
-      "input": {
-        "struct": {
-          "source": "text",
-          "args": "json"
-        }
-      },
-      "answer": {
-        "#": "answer"
-      }
-    },
-    "workflows.view": {
-      "input": {
-        "struct": {
-          "run": "text"
-        }
-      },
-      "answer": {
-        "struct": {
-          "phases": {
-            "list": {
-              "struct": {
-                "name": "text",
-                "reached": "flag"
-              }
-            }
-          },
-          "nodes": {
-            "list": {
-              "struct": {
-                "step": "whole",
-                "role": {
-                  "id": "RoleId"
-                },
-                "state": {
-                  "union": {
-                    "starting": {},
-                    "started": {
-                      "tendy": {
-                        "id": "TendyId"
-                      }
-                    },
-                    "replayed": {
-                      "tendy": {
-                        "id": "TendyId"
-                      }
-                    },
-                    "refused": {
-                      "answer": {
-                        "#": "answer"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "edges": {
-            "list": {
-              "pair": ["whole", "whole"]
-            }
-          }
-        }
       }
     },
     "worktrees.drop": {

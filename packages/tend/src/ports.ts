@@ -110,9 +110,13 @@ export type Cause = {
 
 export type Obligated = { readonly toolkit: ToolkitId; readonly key: string };
 
+/** What a promise excuses until it ends: everything its Tendy owes, as when it can do nothing without what was promised, or its result alone. */
+export type Excused = "everything" | "result";
+
 export type Promised = Obligated & {
   readonly words: string;
   readonly until: At;
+  readonly excuses: Excused;
 };
 
 export type Stall = {

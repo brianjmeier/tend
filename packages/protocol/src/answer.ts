@@ -1,8 +1,5 @@
-import { message, type MessageOf } from "./message";
 import {
-  at,
   expectRecord,
-  flag,
   json,
   list,
   shaped,
@@ -11,11 +8,10 @@ import {
   text,
   union,
   whole,
-  words,
   type Shaped,
   type Json,
 } from "./decode";
-import { CallId, CheckId, RoleId, TendyId } from "./ids";
+import { CallId, TendyId } from "./ids";
 import { placeWordsOf } from "./machines";
 
 declare const DONE: unique symbol;
@@ -204,17 +200,3 @@ export const byCloseness = (name: string, live: Iterable<string>): string[] =>
 
 export const closest = (name: string, live: Iterable<string>): string[] =>
   byCloseness(name, live).slice(0, 3);
-
-export type RefusedKind = "command" | "tool";
-
-export type RefusalRecord = MessageOf<typeof refusalRecord>;
-export const refusalRecord = message({
-  check: CheckId,
-  tendy: TendyId,
-  role: RoleId,
-  kind: words<RefusedKind>(["command", "tool"]),
-  subject: text,
-  reason: text,
-  at,
-  dismissed: flag,
-});

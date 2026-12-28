@@ -2103,7 +2103,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
             moved === null ? "Nothing is written." : staleWords(moved),
         },
         generation: proposal ?? null,
-        tells: true,
         settings: await heldSettings(input, shown),
         decide: (yes, edits, words) =>
           inTurn(() => decided(tendy, input, proposal, yes, edits, words)),

@@ -1,26 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-import { answer, hand, refusalRecord } from "./answer";
+import { answer, hand } from "./answer";
 import { answered, ask } from "./ask";
 import { letter, thread } from "./comments";
 import { decodeWith, isRecord, list, type Decoder, type Json } from "./decode";
-import { boardFilter, filter } from "./filters";
 import { archivedLine, roleInfo, skill, tendyLine } from "./tendies";
 import { daemonReport, health } from "./health";
-import { landing, usageLimitNote } from "./landing";
 import { liveLine } from "./live";
 import { lineAsk, lineTold } from "./phone";
-import {
-  machineLink,
-  machineReports,
-  memoryFloor,
-  storageLine,
-} from "./machines";
+import { machineLink } from "./machines";
 import { PROCEDURES, type ProcedureName } from "./procedures";
 import { listedSetting, settingChoice } from "./settings";
 import { listed, reading } from "./readings";
-import { holdLine, linkState, workState } from "./state";
+import { linkState, workState } from "./state";
 import {
   cursor,
   personLine,
@@ -28,7 +21,6 @@ import {
   transcriptRow,
 } from "./transcript";
 import { fill, view } from "./view";
-import { workflowShape } from "./workflows";
 
 const fixture = async (name: string): Promise<unknown> =>
   JSON.parse(
@@ -38,14 +30,10 @@ const fixture = async (name: string): Promise<unknown> =>
 const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["answer", answer],
   ["hand", hand],
-  ["refusal-record", refusalRecord],
   ["ask", ask],
   ["answered", answered],
   ["work-state", workState],
   ["link-state", linkState],
-  ["hold-line", holdLine],
-  ["landing", landing],
-  ["usage-limit-note", usageLimitNote],
   ["listed-setting", listedSetting],
   ["setting-choice", settingChoice],
   ["thread", thread],
@@ -59,12 +47,6 @@ const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["machine-link", machineLink],
   ["health", health],
   ["daemon-report", daemonReport],
-  ["storage-line", storageLine],
-  ["machine-reports", machineReports],
-  ["memory-floor", memoryFloor],
-  ["filter", filter],
-  ["board-filter", boardFilter],
-  ["workflow-shape", workflowShape],
   ["transcript-row", transcriptRow],
   ["cursor", cursor],
   ["transcript-page", transcriptPage],

@@ -435,13 +435,6 @@ describe("an ask", () => {
         ...waits,
       }),
     ).toBe("https://accounts.example.com/o");
-    expect(
-      askPage({
-        kind: "signIn",
-        url: "https://github.com/login/device",
-        ...waits,
-      }),
-    ).toBe("https://github.com/login/device");
   });
 
   test("a sign-in page shows its host only for a plain https address", () => {

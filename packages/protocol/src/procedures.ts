@@ -13,7 +13,6 @@ import type { ReadingAt } from "../../world/src/index";
 import {
   at,
   decodeWith,
-  dict,
   eitherShape,
   empty,
   filledSince,
@@ -41,7 +40,6 @@ import {
   doneCodec,
   hand,
   refusal,
-  refusalRecord,
   type Answer,
   type Hand,
   type Refusal,
@@ -58,12 +56,10 @@ import { letter, mailAbout, pointed, type Letter } from "./comments";
 import { letterFromCodec, type LetterFrom } from "./letter-from";
 import { pageToldRefusal } from "./page-contract";
 import { pageFileAsked, pageFilePiece } from "./page-file";
-import { filter, boardFilter } from "./filters";
 import { boardEdit, cardPlace, type CardPlace } from "./garden-board";
 import type { BoardEdit } from "./garden-template";
 import {
   CallId,
-  CheckId,
   Effort,
   LadderName,
   ModelId,
@@ -101,7 +97,6 @@ import {
   worktreesSavedAsked,
 } from "./health";
 import { boardViewing, REVEAL_SAYS, type BoardViewing } from "./board-view";
-import { landing } from "./landing";
 import { againAnswer, boardAgain } from "./readings";
 import {
   wordAsked,
@@ -121,12 +116,9 @@ import {
 import {
   machineLink,
   machinePress,
-  machineReports,
-  memoryFloor,
   programFound,
   programsOf,
   sshHosts,
-  storageLine,
 } from "./machines";
 import { machineResources, resourcePress, resourcesAsked } from "./resources";
 import {
@@ -198,7 +190,6 @@ import {
   pageBody,
   pressKept,
   subject,
-  view,
   crossedBody,
   type PageBody,
   type PressKept,
@@ -218,13 +209,6 @@ import {
   type RunsOn,
 } from "./transcript";
 import { findWords, foundWords } from "./find-words";
-import {
-  runLine,
-  runOf,
-  workflowRun,
-  workflowShape,
-  type RunOf,
-} from "./workflows";
 import {
   appended,
   begun,
@@ -355,9 +339,6 @@ export const boardOf = struct<BoardOf>({ board: subject });
 export type RoleOf = { readonly role: RoleId };
 export const roleOf = struct<RoleOf>({ role: RoleId });
 
-export type CheckOf = { readonly check: CheckId };
-export const checkOf = struct<CheckOf>({ check: CheckId });
-
 export type AnsweredFrom = {
   readonly ask: CallId;
   readonly garden: TendyId;
@@ -366,9 +347,6 @@ export const answeredFrom = struct<AnsweredFrom>({
   ask: CallId,
   garden: TendyId,
 });
-
-export type UndoOf = { readonly ask: CallId };
-export const undoOf = struct<UndoOf>({ ask: CallId });
 
 export type PageAsked = { readonly tendy: TendyId; readonly page: PageId };
 export const pageAsked = struct<PageAsked>({ tendy: TendyId, page: PageId });
@@ -381,9 +359,6 @@ export const phonePage = variants({
   crossed: { revision: whole, body: crossedBody },
   notCrossed: { revision: whole },
 });
-
-export type Holdings = { readonly fills: number; readonly files: number };
-export const holdings = struct<Holdings>({ fills: whole, files: whole });
 
 export type CommandKind = "tendSkill" | "ownSkill" | "command" | "unsaid";
 export const commandKind = words<CommandKind>([
@@ -497,19 +472,6 @@ export type Stopping = MessageOf<typeof stopping>;
 export const stopping = variants({
   stopped: { withdrawn: list(returned) },
   refused: { refusal },
-});
-
-export type CaptureAsk = { readonly ask: string };
-export const captureAsk = struct<CaptureAsk>({ ask: text });
-
-export type Shot =
-  | { readonly kind: "png"; readonly png: string }
-  | { readonly kind: "refused"; readonly why: string };
-
-export type Capture = { readonly ask: string; readonly shot: Shot };
-export const capture = struct<Capture>({
-  ask: text,
-  shot: union<Shot>({ png: { png: text }, refused: { why: text } }),
 });
 
 export type TendyStart = {
@@ -693,13 +655,6 @@ export const boardTell = message({
 export type FieldsAsked = { readonly board: Subject; readonly tool: string };
 export const fieldsAsked = struct<FieldsAsked>({ board: subject, tool: text });
 
-export type FileWrite = MessageOf<typeof fileWrite>;
-export const fileWrite = message({
-  tendy: TendyId,
-  path: text,
-  text,
-});
-
 export const SEND_KEY_CHARS = 128;
 
 const sendKey = refined(text, (key) =>
@@ -875,7 +830,7 @@ export const gateAnswer = variants({
 export type Published = MessageOf<typeof published>;
 export const published = message({ name: text, value: json, at });
 
-export type Kept = "ask" | "thread" | "run" | "check" | "capture";
+export type Kept = "ask" | "thread";
 
 export type Address =
   | { readonly kind: "daemon" }
@@ -886,13 +841,7 @@ export type Address =
 
 export type Addressing = Address | { readonly kind: "root" };
 
-export const keptWhat = words<Kept>([
-  "ask",
-  "thread",
-  "run",
-  "check",
-  "capture",
-]);
+export const keptWhat = words<Kept>(["ask", "thread"]);
 
 export const about = union<Address>({
   daemon: {},
@@ -1583,38 +1532,6 @@ export const PROCEDURES = {
     folderLooked,
     foldersAddress,
   ),
-  "memory.configure": procedure(
-    "theirMachine",
-    memoryFloor,
-    doneCodec,
-    itsMachine,
-    unkept,
-  ),
-  "boards.saveFilter": unreadNext(
-    procedure("arranges", boardFilter, doneCodec, itsBoard, unkept),
-  ),
-  "boards.filter": reading("anyMachine", boardOf, nullable(filter), itsBoard),
-  "boards.drawn": reading(
-    "anyMachine",
-    boardOf,
-    dict(RegionId, view),
-    itsBoard,
-  ),
-  "boards.presence": reading("anyMachine", boardOf, list(hand), itsBoard),
-  "boards.look": procedure("arranges", boardOf, doneCodec, itsBoard, unkept),
-  "boards.captureListen": listeningRead(
-    "anyMachine",
-    boardOf,
-    nullable(captureAsk),
-    itsBoard,
-  ),
-  "boards.captureAnswer": procedure(
-    "theirMachine",
-    capture,
-    doneCodec,
-    keptBy("capture", (input: Capture) => input.ask),
-    unkept,
-  ),
   "boards.page": reading("anyMachine", pageAsked, pageRead, itsTendy),
   "boards.phonePage": reading("anyMachine", pageAsked, phonePage, itsTendy),
   "boards.pageFile": reading(
@@ -1928,7 +1845,6 @@ export const PROCEDURES = {
   ),
   "tendies.state": reading("anyMachine", tendyOf, workState, itsTendy),
   "tendies.told": reading("anyMachine", tendyOf, telling, itsTendy),
-  "tendies.landed": reading("anyMachine", tendyOf, landing, itsTendy),
   "tendies.hosting": reading("anyMachine", tendyOf, tendyHosting, itsTendy),
   "tendies.picks": reading("anyMachine", picksOf, pickable, picksAddress),
   "models.startsOn": reading("anyMachine", startsAsked, startsOn, itsMachine),
@@ -1952,7 +1868,6 @@ export const PROCEDURES = {
     daemon,
     unkept,
   ),
-  "tendies.holdings": reading("anyMachine", tendyOf, holdings, itsTendy),
   "tendies.settings": reading(
     "anyMachine",
     tendyOf,
@@ -1961,8 +1876,6 @@ export const PROCEDURES = {
   ),
   "tendies.carried": reading("anyMachine", tendyOf, rolesCarried, itsTendy),
   "tendies.starts": reading("anyMachine", tendyOf, rolesStarted, itsTendy),
-  "tendies.storage": reading("anyMachine", noInput, list(storageLine), daemon),
-  "reports.kept": reading("anyMachine", noInput, list(machineReports), daemon),
   "asks.list": reading("anyMachine", noInput, list(ask), daemon),
   "asks.answer": procedure(
     "judgedWhereItLands",
@@ -1986,24 +1899,6 @@ export const PROCEDURES = {
     doneCodec,
     keptBy("ask", (input: Dismissing) => input.ask),
     "kept",
-  ),
-  "asks.undo": procedure(
-    "talks",
-    undoOf,
-    doneCodec,
-    keptBy("ask", (input: UndoOf) => input.ask),
-    unkept,
-  ),
-  "refusals.list": reading("anyMachine", noInput, list(refusalRecord), daemon),
-  "refusals.dismiss": procedure(
-    "theirMachine",
-    checkOf,
-    doneCodec,
-    keptBy("check", (input: CheckOf) => input.check),
-    unkept,
-  ),
-  "files.write": unreadNext(
-    procedure("talks", fileWrite, doneCodec, itsTendy, unkept),
   ),
   "files.begin": unreadNext(
     procedure("talks", uploadStart, begun, itsTendy, unkept),
@@ -2041,27 +1936,6 @@ export const PROCEDURES = {
     download,
     daemon,
     unkept,
-  ),
-  "runs.list": reading("anyMachine", noInput, list(runLine), daemon),
-  "runs.cancel": procedure(
-    "theirMachine",
-    runOf,
-    doneCodec,
-    keptBy("run", (input: RunOf) => input.run),
-    unkept,
-  ),
-  "workflows.run": procedure(
-    "theirMachine",
-    workflowRun,
-    answer,
-    daemon,
-    unkept,
-  ),
-  "workflows.view": reading(
-    "anyMachine",
-    runOf,
-    workflowShape,
-    keptBy("run", (input: RunOf) => input.run),
   ),
   "comments.send": unreadNext(
     procedure(

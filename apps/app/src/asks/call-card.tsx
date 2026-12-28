@@ -34,7 +34,7 @@ export type CardProps<K extends CallKind> = {
   readonly rows: HeldDrawing | null;
 };
 
-const Asked = <K extends "answer" | "secret" | "signIn">({
+const Asked = <K extends "answer" | "secret">({
   call,
   onAct,
   opens,
@@ -48,7 +48,6 @@ const CALL_CARDS: {
 } = {
   answer: Asked,
   secret: Asked,
-  signIn: Asked,
   look: LookCard,
   trouble: ({ call }) => <TroubleCard trouble={call} />,
 };

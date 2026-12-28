@@ -97,7 +97,7 @@ const fixing = (): string =>
 
 const said = (): string => fixing().replace(/\s+/g, " ");
 
-describe("the Fixer, the role a Tendy wears for one fix round on a pull request it is handed", () => {
+describe("the Fixer, the role a Tendy wears to fix a pull request it is handed", () => {
   test("it loads with every tool that ships through the real registry, as a role a started Tendy can wear", async () => {
     const code = await registry();
     expect(code.roles().find((info) => info.id === FIXER)).toMatchObject({
@@ -211,7 +211,7 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
       );
     expect([
       fixing().startsWith("---"),
-      fixing().includes("You are handed one fix round on a pull request."),
+      fixing().includes("You fix the pull request you are handed."),
       fixing().includes(shared),
       fixing().endsWith(builderFixing.slice(builderFixing.lastIndexOf("\n\n"))),
     ]).toEqual([true, true, true, true]);

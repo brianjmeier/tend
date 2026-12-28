@@ -29,6 +29,7 @@ const promisedAt = (now: number) => [
     key: "lease",
     words: "its database",
     until: new Date(now + 30 * 60_000).toISOString(),
+    excuses: "everything",
   },
 ];
 

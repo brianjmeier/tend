@@ -120,7 +120,7 @@ const stateOf = (rest: Rest): WorkState => {
     case "promised":
       return {
         kind: "waits",
-        forStep: andJoined(rest.held.map((one) => one.words)),
+        forStep: andJoined([...new Set(rest.held.map((one) => one.words))]),
       };
     case "approval":
       return { kind: "waitingOnYou", ask: rest.ask, since: rest.since };
@@ -152,6 +152,8 @@ export const excusesObligation = (rests: Rests, about: Obligated): boolean =>
     (one) =>
       one.kind === "promised" &&
       one.held.some(
-        (held) => held.toolkit !== about.toolkit || held.key === about.key,
+        (held) =>
+          held.excuses === "everything" &&
+          (held.toolkit !== about.toolkit || held.key === about.key),
       ),
   );

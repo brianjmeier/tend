@@ -4,6 +4,7 @@ import {
   refusal,
   shownKey,
   tellOnce,
+  type Answer,
   type Json,
   type ListenerDeclaration,
   type Outcome,
@@ -25,6 +26,11 @@ import {
 export const REPLY_LOOK_MS = 60_000;
 
 export const WAIT_FOR_MS = 24 * 60 * 60_000;
+
+// The look that ends the wait ends the rest too. This is longer, so a machine that was off for days looks for the reply before the rest runs out.
+const REST_FOR_MS = 7 * WAIT_FOR_MS;
+
+const REPLY = "a reply in Slack";
 
 export type Waits = "reply" | "watch";
 
@@ -55,17 +61,32 @@ const waitIn = (kind: Waits, kept: Json | null): Wait | null => {
     : null;
 };
 
-export const waitHere = (
+/** Tells Tend, at each look, that its Tendy rests on the reply, so that a promise cut short comes back. */
+const rest = (tend: Tend, tendy: TendyId, wait: Wait): Promise<Answer> =>
+  tend.promise(
+    tendy,
+    keyOf(wait.kind, tendy, wait),
+    REPLY,
+    wait.since + REST_FOR_MS - tend.world.clock.now(),
+    "result",
+  );
+
+export const waitHere = async (
   tend: Tend,
   kind: Waits,
   tendy: TendyId,
-  place: Place,
-): Promise<Written> =>
-  tend.store.put(keyOf(kind, tendy, place), {
-    channel: place.channel,
-    thread: place.thread,
-    since: tend.world.clock.now(),
+  { channel, thread }: Place,
+): Promise<Written> => {
+  const since = tend.world.clock.now();
+  const kept = await tend.store.put(keyOf(kind, tendy, { channel, thread }), {
+    channel,
+    thread,
+    since,
   });
+  if (kept.kind === "written" && kind === "reply")
+    await rest(tend, tendy, { kind, channel, thread, since });
+  return kept;
+};
 
 export const watches = async (
   tend: Tend,
@@ -86,8 +107,9 @@ export const waitingWords = (place: Place): string =>
 export const watchingWords = (place: Place): string =>
   `You watch ${whereWords(place)}. Tend looks there and in its channel every minute and mails you what is new until you call slack.unwatch, so end your turn instead of waiting in it.`;
 
-export const endsWait = (wait: Wait, news: News): boolean =>
-  wait.kind === "reply" && (news.thread.length > 0 || wait.thread === null);
+const endsWait = (wait: Wait, news: News): boolean =>
+  wait.kind === "reply" &&
+  (wait.thread === null ? countOf(news) : news.thread.length) > 0;
 
 const waiting = async (tend: Tend): Promise<readonly Wait[] | null> => {
   const me = callerOf(tend);
@@ -140,8 +162,13 @@ const heardWords = (
       ].join("\n\n");
 
 const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
+  const key = keyOf(wait.kind, me, wait);
+  const pastItsDay =
+    wait.kind === "reply" && tend.world.clock.now() - wait.since >= WAIT_FOR_MS;
+  if (wait.kind === "reply" && !pastItsDay) await rest(tend, me, wait);
   const looked = await look(tend, me, wait);
-  if (looked.kind === "refused")
+  if (looked.kind === "refused") {
+    if (pastItsDay) await tend.unpromise(me, key, null);
     return looked.answer.kind === "refused"
       ? { kind: "failed", refusal: looked.answer.refusal }
       : {
@@ -151,22 +178,27 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
             `${whereWords(wait)} could not be read`,
           ),
         };
-  const late =
-    wait.kind === "reply" && tend.world.clock.now() - wait.since >= WAIT_FOR_MS;
-  if (countOf(looked.news) === 0 && !late) return SETTLED;
-  const over = late || endsWait(wait, looked.news);
+  }
+  if (countOf(looked.news) === 0 && !pastItsDay) return SETTLED;
+  const replied = endsWait(wait, looked.news);
+  const late = pastItsDay && !replied;
+  const over = pastItsDay || replied;
   const words = heardWords(wait, looked.news, late, over);
   const told = await tellOnce(
-    tend,
+    {
+      store: tend.store,
+      mail: (to, body) =>
+        over ? tend.unpromise(to, key, body) : tend.mail(to, body),
+    },
     toldOf(me),
     me,
-    `${keyOf(wait.kind, me, wait)}@${wait.since}:${shownKey(words)}`,
+    `${key}@${wait.since}:${shownKey(words)}`,
     words,
   );
   if (told.kind === "unsaid")
     return { kind: "failed", refusal: refusal("unreachable", told.why) };
   await sawNews(tend, me, wait.channel, looked.news);
-  if (over) await tend.store.remove(keyOf(wait.kind, me, wait));
+  if (over) await tend.store.remove(key);
   return SETTLED;
 };
 

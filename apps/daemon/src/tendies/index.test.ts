@@ -1916,6 +1916,7 @@ describe("the roster", () => {
       starter: lead,
       round: { n: 1, state: "open" },
       told: { kind: "none" },
+      promised: [],
     } as unknown as Finishing);
     const keptBefore = b.roster.finishing(child);
     await b.stop();
@@ -2169,6 +2170,7 @@ describe("the roster", () => {
           key: "jam",
           words: personsTimeWords("tomorrow"),
           until,
+          excuses: "everything",
         },
       ],
     });
@@ -2211,6 +2213,7 @@ describe("the roster", () => {
           key: "jam",
           words: "the jam",
           until: new Date(FAKE_START + 60_000).toISOString() as At,
+          excuses: "everything",
         },
       ],
     });
@@ -2281,14 +2284,33 @@ describe("the roster", () => {
     await b.roster.keepFinishing(child, {
       ...open,
       promised: [
-        { toolkit: shelf, key: "jam", words: "its jam", until: later },
-        { toolkit: shelf, key: "lid", words: "its lid", until: later },
-        { toolkit: shelf, key: "old", words: "its old jar", until: earlier },
+        {
+          toolkit: shelf,
+          key: "jam",
+          words: "its jam",
+          until: later,
+          excuses: "everything",
+        },
+        {
+          toolkit: shelf,
+          key: "lid",
+          words: "its lid",
+          until: later,
+          excuses: "everything",
+        },
+        {
+          toolkit: shelf,
+          key: "old",
+          words: "its old jar",
+          until: earlier,
+          excuses: "everything",
+        },
         {
           toolkit: ToolkitId.spelled("databases"),
           key: "lease",
           words: "its database",
           until: later,
+          excuses: "everything",
         },
       ],
     });
@@ -2304,7 +2326,13 @@ describe("the roster", () => {
         miss: { at: earlier, owes: [], failure, told: true },
       },
       promised: [
-        { toolkit: shelf, key: "jam", words: "its jam", until: later },
+        {
+          toolkit: shelf,
+          key: "jam",
+          words: "its jam",
+          until: later,
+          excuses: "everything",
+        },
       ],
     });
     const stalled = b.roster.state(child).kind;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { TendyId } from "../../packages/protocol/src/index";
+import { CallId, TendyId } from "../../packages/protocol/src/index";
 import { composedHarness } from "./daemon";
 import { CODE_FOLDER, Daemons } from "./harness";
 import { arm, type Scenario } from "./scenario";
@@ -106,9 +106,9 @@ describe("the acceptance harness, composing the real daemon on the fake world", 
       await expect(
         daemons
           .daemon(0)
-          .call("boards.presence", { board: { kind: "home" } }, PERSON),
+          .call("asks.dismiss", { ask: CallId.spelled("ask-never") }, PERSON),
       ).rejects.toThrow(
-        "boards.presence answered 404: boards.presence is not served by the daemon yet",
+        "asks.dismiss answered 404: no ask ask-never was raised",
       );
     }));
 

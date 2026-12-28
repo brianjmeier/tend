@@ -131,7 +131,6 @@ const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
       by: "person",
       at: new Date(FAKE_START).toISOString(),
       replies: [{ kind: "picked", labels: ["on devbox"], words: "" }],
-      undoUntil: new Date(FAKE_START).toISOString(),
     },
   },
   "comments.reply": {
@@ -2505,7 +2504,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
             answer: { rows: [], older: null, newer: null },
           };
         if (verb === "tendies.above")
-          return { kind: "read", answer: { kind: "none" } };
+          return { kind: "read", answer: { kind: "none" as const } };
         if (verb === "tendies.find")
           return { kind: "read", answer: { found: [], near: [] } };
         if (verb === "tendies.whole")

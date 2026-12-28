@@ -11,7 +11,10 @@ test("code that calls what tend no longer has is noted once by name; code that l
     notes('"call `garden.proposeDeletion` for it"'),
     notes("proposeDeletion(id)"),
     notes("tend.end(id, why)"),
-  ]).toEqual([1, 1, 0, 0, 0, 0]);
+    notes('tend.offer([one]); tend2.step("read", read)'),
+    notes("shop.offer(price); wizard.step(2); legend.offered()"),
+    notes("garden.proposeDeletion(id, why)"),
+  ]).toEqual([1, 1, 0, 0, 0, 0, 2, 0, 1]);
 });
 
 test("a call to the tool that is gone is answered with who asks now", () => {

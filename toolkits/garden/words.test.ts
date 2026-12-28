@@ -92,6 +92,12 @@ describe("the texts a Tendy reads about Tend", () => {
     );
   });
 
+  test("condition says that a wait said with pr.waitFor holds for the Tendy that tends the pull request", () => {
+    expect(WORDS.find((one) => one.word === "condition")!.says).toContain(
+      "what you said with `pr.waitFor` for a pull request you tend,",
+    );
+  });
+
   test("settings proposals name the tool the Tendy calls and the Save button the person sees", () => {
     const entries = [
       "garden",
@@ -159,7 +165,6 @@ describe("the texts a Tendy reads about Tend", () => {
       "result",
       "work",
       "condition",
-      "dependency",
       "memory",
       "ask",
       "look",

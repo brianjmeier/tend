@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   defineRole,
+  defineToolkit,
   done,
   MCP_PROXY_RESULT,
   refused,
@@ -81,6 +82,7 @@ const pretendSlack = (g: Garden, emoji: readonly string[] | null) => {
   ];
   const asked: Asked[] = [];
   let onSearch: () => Promise<void> = async () => {};
+  let linksWhatItSent = true;
   const stamp = (): string =>
     `1700000000.${String((messages.length + 1) * 100).padStart(6, "0")}`;
   const say = (by: string, words: string, under: string | null): string => {
@@ -115,14 +117,21 @@ const pretendSlack = (g: Garden, emoji: readonly string[] | null) => {
       typeof given["thread_ts"] === "string" ? given["thread_ts"] : null,
     );
     return answered(
-      JSON.stringify({
-        message_link: `https://garden.slack.com/archives/${CHANNEL}/p${ts.replace(".", "")}`,
-      }),
+      JSON.stringify(
+        linksWhatItSent
+          ? {
+              message_link: `https://garden.slack.com/archives/${CHANNEL}/p${ts.replace(".", "")}`,
+            }
+          : {},
+      ),
     );
   });
   return {
     say,
     asked,
+    linksNothing: (): void => {
+      linksWhatItSent = false;
+    },
     whenSearched: (then: () => void): void => {
       onSearch = async () => then();
     },
@@ -184,6 +193,8 @@ const mailTo = (g: Garden, tend: Tend): readonly string[] =>
     .record()
     .mails.filter((one) => one.to === idOf(tend))
     .map((one) => one.body);
+
+const waitKey = (tendy: TendyId): string => `wait:${tendy}:${CHANNEL}:${ROOT}`;
 
 const look = async (g: Garden, ms: number): Promise<void> => {
   await g.advance(ms);
@@ -656,6 +667,25 @@ describe("a Tendy whose message needs a reply", () => {
     ]).toEqual(["string", [], 1, true, true]);
   });
 
+  test("rests on the reply for as long as it waits, which excuses its result and no work another toolkit gave it, until the letter that ends the wait", async () => {
+    const { g, moss, slack: pretend } = await asking();
+    const promised = () =>
+      g.promised(idOf(moss)).map((one) => [one.words, one.excuses]);
+    const resting = promised();
+    pretend.say("ben", "Unrelated: lunch at noon.", null);
+    await look(g, REPLY_LOOK_MS);
+    const still = promised();
+    pretend.say("ana", "Confirmed, Friday.", ROOT);
+    await look(g, REPLY_LOOK_MS);
+    const waits = [["a reply in Slack", "result"]];
+    expect([resting, still, promised(), mailTo(g, moss).length]).toEqual([
+      waits,
+      waits,
+      [],
+      2,
+    ]);
+  });
+
   test("stops waiting once the thread answered: a later message there mails nothing", async () => {
     const { g, moss, slack: pretend } = await asking();
     pretend.say("ana", "Confirmed, Friday.", ROOT);
@@ -717,7 +747,134 @@ describe("a Tendy whose message needs a reply", () => {
       mail.length,
       mail[0]?.includes("Nobody has replied in a day"),
       mail[0]?.includes("You are no longer waiting"),
-    ]).toEqual([1, true, true]);
+      g.promised(idOf(moss)),
+    ]).toEqual([1, true, true, []]);
+  });
+
+  test("is told which channel nobody wrote in for a day, where Slack never said which message it had sent", async () => {
+    const { g, moss, slack: pretend } = planted();
+    pretend.linksNothing();
+    await send(moss, atTop("Who can review the release notes?", true));
+    await send(moss, atTop("Who can review the release notes?", true));
+    await look(g, WAIT_FOR_MS);
+    expect([mailTo(g, moss), g.promised(idOf(moss))]).toEqual([
+      [
+        `Nobody has replied in a day in the Slack channel ${CHANNEL}.\n\nYou are no longer waiting there. Read it, and decide what to do next.`,
+      ],
+      [],
+    ]);
+  });
+
+  const REST = 7 * WAIT_FOR_MS;
+
+  // Slack, with two tools that change what is kept under it.
+  const tampered = async () => {
+    const tampering = defineToolkit({
+      id: "slack",
+      name: "Slack",
+      needs: "Nothing.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      words: {},
+      publishes: {},
+      base: "withProgramTools",
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+      tools: {
+        keep: {
+          says: "Keeps a wait as Tend 0.0.25 kept it, with no promise.",
+          input: {},
+          onlyReads: false,
+          calledBy: "anyone",
+          call: async (tend) => {
+            await tend.store.put(waitKey(idOf(tend)), {
+              channel: CHANNEL,
+              thread: ROOT,
+              since: tend.world.clock.now(),
+            });
+            return done("kept", true);
+          },
+        },
+        cut: {
+          says: "Ends the promise and leaves the wait.",
+          input: {},
+          onlyReads: false,
+          calledBy: "anyone",
+          call: async (tend) =>
+            tend.unpromise(idOf(tend), waitKey(idOf(tend)), null),
+        },
+      },
+      listens: [],
+    });
+    const g = garden({
+      toolkits: [{ ...slack, tools: { ...tampering.tools, ...slack.tools } }],
+      roles: [role("builder")],
+    });
+    const moss = g.wear("builder");
+    const pretend = pretendSlack(g, null);
+    await send(moss, inThread("Can you confirm Friday?", true));
+    return { g, moss, slack: pretend };
+  };
+
+  test("a wait kept by Tend 0.0.25 rests from the first look, until the same time however often Tend looks", async () => {
+    const { g, moss } = await tampered();
+    await moss.call("slack.keep", {});
+    const since = moss.world.clock.now();
+    const before = g.promised(idOf(moss));
+    await look(g, REPLY_LOOK_MS);
+    const rests = g.promised(idOf(moss));
+    await look(g, REPLY_LOOK_MS);
+    expect([
+      before,
+      rests.map((one) => [one.words, Date.parse(one.until) - since]),
+      g.promised(idOf(moss)),
+    ]).toEqual([[], [["a reply in Slack", REST]], rests]);
+  });
+
+  test("a rest that was cut short comes back at the next look, while it still waits", async () => {
+    const { g, moss } = await tampered();
+    await send(moss, inThread("Can you confirm Friday?", true));
+    const rests = g.promised(idOf(moss));
+    await moss.call("slack.cut", {});
+    const cut = g.promised(idOf(moss));
+    await look(g, REPLY_LOOK_MS);
+    expect([rests.length, cut, g.promised(idOf(moss))]).toEqual([1, [], rests]);
+  });
+
+  test("a reply that came while the machine was off for more than a day wins: it still rests at the start, and the one letter carries the reply and not that nobody replied", async () => {
+    const { g, moss, slack: pretend } = await asking();
+    pretend.say("ana", "Confirmed, Friday.", ROOT);
+    g.clock.advance(3 * WAIT_FOR_MS);
+    const [rest] = g.promised(idOf(moss));
+    const holds = Date.parse(rest!.until) > g.clock.now();
+    await look(g, REPLY_LOOK_MS);
+    const mail = mailTo(g, moss);
+    expect([
+      holds,
+      mail.length,
+      mail[0]?.includes("> Confirmed, Friday."),
+      mail[0]?.includes("Nobody has replied"),
+      mail[0]?.includes("You are no longer waiting"),
+      g.promised(idOf(moss)),
+    ]).toEqual([true, 1, true, false, true, []]);
+  });
+
+  test("a wait past its day rests no longer while Slack cannot be read", async () => {
+    const { g, moss } = await asking();
+    g.proxying(async () => refused("unreachable", "Slack is away"));
+    await look(g, REPLY_LOOK_MS);
+    const waiting = g.promised(idOf(moss)).length;
+    g.clock.advance(WAIT_FOR_MS);
+    await look(g, REPLY_LOOK_MS);
+    expect([waiting, g.promised(idOf(moss)), mailTo(g, moss)]).toEqual([
+      1,
+      [],
+      [],
+    ]);
   });
 
   test("is mailed nothing when its message needed no reply", async () => {

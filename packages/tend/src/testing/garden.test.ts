@@ -1796,11 +1796,10 @@ describe("the person's press", () => {
       kind: "told",
       told: { brief: "Plan the week.", said: [], pressed: [] },
     });
-    expect([
-      await person.step("one", async () => 1),
-      "checked" in person,
-      person.madeBy,
-    ]).toEqual([1, false, { kind: "caller" }]);
+    expect(["checked" in person, person.madeBy]).toEqual([
+      false,
+      { kind: "caller" },
+    ]);
   });
 });
 
