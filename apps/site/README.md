@@ -62,7 +62,7 @@ To add one, work in `apps/site/releases/`.
    The same image appears in the index. Until the version is out, let `soon`
    say what the download still gives. The page, the index and the link
    preview show it. On release day, delete that one line.
-   `before` lists what can surprise someone after updating.
+   `note` is one plain sentence under the summary, if a release needs it.
 3. Group changes by category in `sections`. Each category has a stable
    lowercase `id` for its link, a `title`, a short `summary` and a list of
    `changes`. For each change, give a title and paragraphs explaining the

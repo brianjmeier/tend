@@ -68,7 +68,7 @@ test("each version has its own clean URL, share image and full-size cover", () =
   }
 });
 
-test("a release page loads the site’s styles before the docs’ and its own, and says what to know before updating", () => {
+test("a release page loads the site’s styles before the docs’ and its own, and shows its note only where there is one", () => {
   const doc = page("releases/1.2.0/index.html");
   expect(
     [...doc.querySelectorAll('link[rel="stylesheet"]')].map((link) =>
@@ -76,11 +76,11 @@ test("a release page loads the site’s styles before the docs’ and its own, a
     ),
   ).toEqual(["/site.css", "/docs/docs.css", "/releases/releases.css"]);
   const told = releasePages([
-    { ...first, soon: "Not out <yet>.", before: ["Update <both>."] },
+    { ...first, soon: "Not out <yet>.", note: "No <easy> way back." },
   ]);
   for (const path of ["releases/index.html", "releases/1.2.0/index.html"]) {
     expect(told.get(path)).toContain("Not out &lt;yet&gt;.");
-    expect(pages.get(path)).not.toMatch(/class="(soon|before)"/);
+    expect(pages.get(path)).not.toMatch(/class="(soon|note)"/);
   }
   const preview = (from: ReadonlyMap<string, string>) =>
     from
@@ -91,7 +91,7 @@ test("a release page loads the site’s styles before the docs’ and its own, a
     expect(tag).toContain("Not out &lt;yet&gt;. One");
   for (const tag of preview(pages)) expect(tag).not.toContain("Not out");
   expect(told.get("releases/1.2.0/index.html")).toContain(
-    "<li>Update &lt;both&gt;.</li>",
+    '<p class="note">No &lt;easy&gt; way back.</p>',
   );
 });
 

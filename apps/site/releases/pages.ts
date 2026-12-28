@@ -23,7 +23,7 @@ type Release = {
   readonly title: string;
   readonly summary: string;
   readonly soon?: string;
-  readonly before?: readonly string[];
+  readonly note?: string;
   readonly sections: readonly Section[];
 };
 
@@ -109,7 +109,7 @@ const index = (releases: readonly Release[]) =>
   </ol>`;
 
 const detail = (release: Release) => {
-  const { version, title, summary, cover, before, sections } = release;
+  const { version, title, summary, cover, note, sections } = release;
   const media = `/releases/media/${version}`;
   return `<article>
     <header class="lead">
@@ -118,19 +118,12 @@ const detail = (release: Release) => {
       <h1>${text(title)}</h1>
       <p id="summary">${text(summary)}</p>
       <p class="words">A Tendy is an agent. Its garden is its own space, for its board and the Tendies it starts. Home is the garden all others grow in.</p>
+      ${note ? `<p class="note">${text(note)}</p>` : ""}
       </div>
       <a class="cover" href="${media}.jpg">
         <img src="${media}.jpg" alt="${text(cover)}" width="2130" height="1050">
       </a>
     </header>
-    ${
-      before
-        ? `<div class="before">
-      <h2 id="before-heading">Before you update</h2>
-      <ul aria-labelledby="before-heading">${before.map((one) => `<li>${text(one)}</li>`).join("")}</ul>
-    </div>`
-        : ""
-    }
     <nav id="changes" class="categories" aria-labelledby="category-heading">
       <h2 id="category-heading">What’s new</h2>
       <ul>${sections
@@ -172,12 +165,7 @@ export const releasePages = (notes: readonly Release[]) => {
     const { version } = release;
     if (!["Alpha", "Beta", "Stable"].includes(release.stage))
       throw Error(`Unknown release stage for ${version}`);
-    const ids = new Set([
-      "changes",
-      "summary",
-      "category-heading",
-      "before-heading",
-    ]);
+    const ids = new Set(["changes", "summary", "category-heading"]);
     for (const { id, changes } of release.sections) {
       if (
         !/^[a-z][a-z0-9-]*$/.test(id) ||
