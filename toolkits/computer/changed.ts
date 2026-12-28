@@ -3,15 +3,22 @@ import type { Told } from "./driver";
 import { macOf, panelOver, type Doing } from "./mac";
 import {
   changedRows,
+  isCutByTime,
   mayBeOld,
   rowsTouched,
-  secretsIn,
   type Window,
 } from "./seen";
 import { NO_ROWS_BEFORE, OLD_AFTER, plain, quoted, whyNoRows } from "./words";
 
 // For the reading after an action and its list of windows together.
 const READ_MS = 2_000;
+
+/** What is held against an earlier reading. */
+const AGAINST = {
+  include_screenshot: false,
+  tree_format: "both",
+  timeout_ms: READ_MS,
+} as const;
 
 const SETTLES_MS = 40;
 
@@ -100,12 +107,7 @@ const changedBy = async (
   if (mac.isSlow(window)) return unseen(TOO_SLOW);
   const read = (since: string): Promise<Told> =>
     mac
-      .after(
-        doing,
-        target,
-        { include_screenshot: false, tree_format: "both", since },
-        () => reads(true),
-      )
+      .after(doing, target, { ...AGAINST, since }, () => reads(true))
       .finally(() => reads(false));
   const { clock } = tend.world;
   const began = clock.now();
@@ -128,6 +130,8 @@ const changedBy = async (
     return unseen(
       "This window could not be read afterwards, and may have closed. List the windows again.",
     );
+  // It ended at another row than the one before, so the rows after that would seem gone.
+  if (isCutByTime(now.facts)) return unseen(TOO_SLOW);
   const { snapshot_id: reading } = now.facts;
   const status = now.facts.since_status;
   const why = whyNoRows(now.facts);
@@ -135,13 +139,12 @@ const changedBy = async (
   if (why === null)
     mac.readAfter(who.tendy, seen, {
       reading: typeof reading === "string" ? reading : null,
-      secrets: new Set([...seen.secrets, ...secretsIn(now.facts.elements)]),
     });
   const opened = await mac.openedBy(doing, target);
   // Rows of a page that only came now are no change of this action's.
   const rows =
     status === "diff" && !seen.isMissingRows && why === null
-      ? changedRows(now.facts, seen.secrets)
+      ? changedRows(now.facts)
       : [];
   const isOld = mayBeOld(now.facts);
   const words = [
@@ -188,12 +191,12 @@ export const changeByThemselves = async (
     .after(
       { ...doing, signal: AbortSignal.any([doing.signal, late.signal]) },
       target,
-      { include_screenshot: false, tree_format: "both", since },
+      { ...AGAINST, since },
       () => {},
     )
     .catch(() => null)
     .finally(() => clock.clearTimeout(timer));
-  if (now?.kind !== "told") return false;
+  if (now?.kind !== "told" || isCutByTime(now.facts)) return false;
   const again = rowsTouched(now.facts);
   return [...rows].every((one) => again.has(one));
 };

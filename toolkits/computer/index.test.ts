@@ -1935,7 +1935,7 @@ describe("the person's Mac", () => {
     expect(
       JSON.stringify(await tend.call("computer.look", { window: 7 })),
     ).toMatch(
-      /Some rows are missing: name what you want in find\.(?!.*(query|250))/,
+      /Some rows are missing.*name what you want in find\.(?!.*(query|250))/,
     );
   });
 
@@ -2076,6 +2076,7 @@ describe("the person's Mac", () => {
               subrole: "AXSecureTextField",
             },
             { element_token: "s00000002:2", role: "AXSecureTextField" },
+            { element_token: "s00000002:3", role: "AXTextField" },
             { element_token: "s00000002:6", role: "AXTextField" },
           ],
         ),
@@ -2106,7 +2107,7 @@ describe("the person's Mac", () => {
           snapshot_id: "s00000003",
           since_status: "diff",
           tree_diff: '+ [1] AXStaticText = "Wait"\nreindexed: [1-5] -> [2-6]',
-          elements: [],
+          elements: [{ element_token: "s00000003:1", role: "AXStaticText" }],
         }),
         text("", {
           snapshot_id: "s00000004",
@@ -2136,9 +2137,9 @@ describe("the person's Mac", () => {
         answers.push(said(await tend.call("computer.click", click)));
       expect(answers.join()).not.toContain("tulip");
       expect(answers[0]).toContain("- a password field (value not shown)");
-      expect(answers[0]).toContain('- AXTextField "City" (value not shown)');
+      expect(answers[0]).toContain('- AXTextField "City" = "Lima"');
       expect(answers[1]).toContain('+ AXStaticText = "Wait"');
-      expect(answers[2]).toContain('- AXTextField "Again" (value not shown)');
+      expect(answers[2]).toContain("- a password field (value not shown)");
     });
 
     test("a look hides what a marked password field holds, and a row beside it stays as it is", async () => {

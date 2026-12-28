@@ -36,14 +36,26 @@ export const isPageMissing = (facts: {
   if (isPageLate(facts)) return true;
   const rows = String(facts.tree_markdown ?? "").split("\n");
   const at = rows.findIndex((row) => PAGE.test(row));
-  // The driver says this of a browser's window alone. A list that was cut may have ended before the page.
+  // A list that was cut may have ended before the page.
   return (
-    isRecord(facts.capture_coverage) &&
-    facts.capture_coverage.browser_chrome !== undefined &&
+    isBrowser(facts) &&
     facts.truncated !== true &&
     (at === -1 || depthOf(rows[at + 1] ?? "") <= depthOf(rows[at]!))
   );
 };
+
+/** Whether that is a browser's window, of which alone the driver says this. */
+export const isBrowser = (facts: {
+  readonly [key: string]: unknown;
+}): boolean =>
+  isRecord(facts.capture_coverage) &&
+  facts.capture_coverage.browser_chrome !== undefined;
+
+/** Whether the driver stopped reading because its time ran out. The next reading may stop at another row. */
+export const isCutByTime = (facts: {
+  readonly [key: string]: unknown;
+}): boolean =>
+  facts.truncated === true && facts.truncation_reason === "timeout";
 
 /** Whether the driver says that the page has no rows yet. */
 export const isPageLate = (facts: {
@@ -72,8 +84,6 @@ export type Seen = {
   readonly reading: string | null;
   /** Whether the look was without the rows of its page, or without any. */
   readonly isMissingRows: boolean;
-  /** The numbers of its password rows, and of those later readings showed. */
-  readonly secrets: ReadonlySet<number>;
   readonly elements: ReadonlyMap<string, Spot>;
   /** Whether the look showed that element, or that point is inside its picture. */
   shows(aim: Aim): boolean;
@@ -109,10 +119,6 @@ const numbersIn = <Key extends string>(
     ? (value as { readonly [key in Key]: number })
     : null;
 
-const isSecure = (one: { readonly [key: string]: unknown }): boolean =>
-  one.is_password === true ||
-  [one.role, one.subrole].includes("AXSecureTextField");
-
 /** The numbers of the rows that are of a kind, and of what is inside them. A row is listed after what holds it. */
 const rowsWithin = (
   elements: unknown,
@@ -144,10 +150,6 @@ const holds = ({ x, y, w, h }: Frame, spot: Spot): boolean =>
 const numberOf = (element: unknown): number =>
   Number(/:(\d+)$/.exec(String(element))?.[1] ?? -1);
 
-/** The rows the driver marks as password fields, and what is inside them. */
-export const secretsIn = (elements: unknown): ReadonlySet<number> =>
-  rowsWithin(elements, isSecure);
-
 /** What a look tells about where things are on the person's screens. */
 export const seenIn = (
   window: number,
@@ -163,7 +165,6 @@ export const seenIn = (
     String(one.role).startsWith("AXMenuBar"),
   );
   const elements = new Map<string, Spot>();
-  const secrets = secretsIn(facts.elements);
   const secure = new Map<string, Frame>();
   const things: { readonly frame: Frame; readonly is: Looked }[] = [];
   const areas = new Set<Aim>();
@@ -200,8 +201,7 @@ export const seenIn = (
         !WITHOUT_KEYBOARD.includes(String(one.role))
       )
         forKeyboard.add(one.element_token);
-      if (secrets.has(numberOf(one.element_token)))
-        secure.set(one.element_token, frame);
+      if (one.is_password === true) secure.set(one.element_token, frame);
       if (one.role === "AXTextArea") areas.add(one.element_token);
     }
   const at = (aim: Aim): Spot | null => {
@@ -227,7 +227,6 @@ export const seenIn = (
         ? facts.snapshot_id
         : null,
     isMissingRows,
-    secrets,
     elements,
     at,
     fieldOf: (aim) => fields.get(aim) ?? null,
@@ -334,28 +333,6 @@ export type Window = {
   readonly title: string;
 };
 
-const NUMBERED = /^(\s*-\s+(?:\[(\d+)\]\s*)?\S+(?:\s+"[^"]*")?)/;
-
-const isSecret = (
-  secrets: ReadonlySet<number>,
-  number: string | undefined,
-  row: string,
-): boolean => secrets.has(Number(number ?? -1)) || row.includes("AXSecure");
-
-/** The rows, with what a password field holds left out. */
-export const withoutSecrets = (rows: string, elements: unknown): string => {
-  const secrets = secretsIn(elements);
-  return rows
-    .split("\n")
-    .map((row) => {
-      const [, head, number] = NUMBERED.exec(row) ?? [];
-      return head !== undefined && isSecret(secrets, number, row)
-        ? `${head} (value not shown)`
-        : row;
-    })
-    .join("\n");
-};
-
 const ROW = /^([+~-])\s+(?:-\s+)?(?:\[(\d+)\]\s*)?(\S.*)$/;
 
 /** Which rows a reading says are new, changed or gone: a changed one by its number, the others by their kind, since they are numbered anew. */
@@ -377,25 +354,14 @@ export const rowsTouched = ({
   );
 
 /** The rows a reading says are new, changed or gone. They carry no number: a Tendy acts only on what a look showed. */
-export const changedRows = (
-  { tree_diff, elements }: { readonly [key: string]: unknown },
-  /** The password rows the window had before. */
-  before: ReadonlySet<number>,
-): readonly string[] => {
-  if (typeof tree_diff !== "string") return [];
-  const secrets = secretsIn(elements);
-  return tree_diff.split("\n").flatMap((line) => {
-    const [, sign, number, row = ""] = ROW.exec(line) ?? [];
-    if (sign === undefined) return [];
-    const isGone = sign === "-";
-    if (
-      isSecret(secrets, number, row) ||
-      (isGone && isSecret(before, number, row))
-    )
-      return [`${sign} a password field (value not shown)`];
-    // Rows are numbered anew as others come and go, so a gone one may be a password field all the same.
-    return isGone && before.size > 0
-      ? [`- ${/^\S+(?:\s+"[^"]*")?/.exec(row)![0]} (value not shown)`]
-      : [`${sign} ${row}`];
-  });
-};
+export const changedRows = ({
+  tree_diff,
+}: {
+  readonly [key: string]: unknown;
+}): readonly string[] =>
+  String(tree_diff ?? "")
+    .split("\n")
+    .flatMap((line) => {
+      const [, sign, , row] = ROW.exec(line) ?? [];
+      return sign === undefined ? [] : [`${sign} ${row}`];
+    });

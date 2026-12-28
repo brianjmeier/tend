@@ -41,6 +41,35 @@ export const MAY_BE_OLD =
   "This window is on another space of the Mac, where an app can stop drawing, so its picture and rows may be old.";
 export const OLD_AFTER = `${MAY_BE_OLD} What you did can have worked without showing here.`;
 
+/** How the driver ends the rows of a window it did not read to its end. */
+const PARTIAL = /\n*⚠️ PARTIAL TREE:[^\n]*\s*$/;
+export const withoutPartial = (rows: string): string =>
+  rows.replace(PARTIAL, "");
+const BY_TEXT =
+  "To read all that stands in the window, a long page or table to its end, look with text: 1.";
+const SHORTER =
+  "Make the page itself shorter and read it again: use its own search, filter or pages, or sort it the other way round. What still does not fit can only be read from the picture, by scrolling.";
+/** What a look says when it does not list every row. */
+export const SOME_ROWS = `Some rows are missing: these are the first ones, whatever the picture shows. For others, name what you want in find. ${BY_TEXT}`;
+export const SOME_FOUND = `Some rows are missing, and more of them may hold what you named. Name it more closely. ${BY_TEXT}`;
+export const FIND_CUT = `The time for one reading was over before the end of the window, so what stands further down was not searched, and text reaches no further. ${SHORTER}`;
+const BY_FIND = "What you can name may be found further down with find.";
+/** What the text of a window says where it ends before the window does. */
+export const TEXT_CUT = {
+  rows: `One reading takes no more rows than this, up to the line above, and the window goes on. ${BY_FIND} ${SHORTER}`,
+  size: `One reading keeps no more text than this, up to the line above, and the window goes on. ${BY_FIND} ${SHORTER}`,
+  time: `The time for one reading was over here, after the line above, and the window goes on. No look reaches further down, not with find either. ${SHORTER}`,
+  app: "The app stopped answering here, after the line above, and the window goes on. Read it again in a moment with text: 1.",
+} as const;
+export const ONLY_BUILT =
+  "A page that builds only the rows in view gives only those. If rows are missing here, scroll, and read it again with text: 1.";
+export const TEXT_GONE =
+  "The text that was read of that window is not kept any more, and a new reading can have other parts. Start again with text: 1.";
+export const NO_TEXT =
+  "No text could be read in this window. Look without text, and read it from the picture.";
+export const FIND_OR_TEXT =
+  "Give find or text, not both. With text you get all that stands in the window, so look for it there.";
+
 const NO_ROWS =
   "This window gave no rows. Look again if the app has only just opened. Without rows you can click by the points of the picture, but not type: tell the person what has to be typed there.";
 // By the word the driver starts its reason with.

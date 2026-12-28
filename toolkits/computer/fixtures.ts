@@ -6,6 +6,7 @@ import {
   gardenStanding,
   isRecord,
   type AllowedApp,
+  type Answer,
   type Json,
   type Tend,
 } from "tend";
@@ -55,6 +56,9 @@ export const TOOLS: { readonly [tool: string]: Tool } = {
       tree_format: ["markdown", "elements", "both"],
       include_screenshot: "boolean",
       since: "string",
+      timeout_ms: "integer",
+      max_elements: "integer",
+      max_depth: "integer",
     },
   },
   click: {
@@ -386,6 +390,192 @@ export const findBarMac =
       isError: true,
     };
   };
+/** What the driver needs for one part of a window, as was seen in Chrome. */
+const PART_MS = 7;
+const DRIVERS_MS = 1_000;
+const DRIVERS_PARTS = 250;
+/** The window from its corner, what the browser has above its page, and one row of the table. */
+const TABLE = { x: 100, y: 50, width: 900, height: 800, top: 100, row: 40 };
+const SECRET = "hunter2";
+
+/** A browser with a table of so many rows in its page, and a password field below it. The driver reads a window from its top each time, whatever the picture shows, until its time or its number of parts runs out. */
+export const tableMac = (rows: number) => {
+  let scrolled = 0;
+  let ms = 0;
+  let taken = 0;
+  const seesHigh = TABLE.height - TABLE.top;
+  const most = Math.max(0, (rows + 1) * TABLE.row - seesHigh);
+  type Part = {
+    readonly depth: number;
+    readonly role: string;
+    readonly words: string;
+    /** From the top of the page, or null for what stands above it. */
+    readonly at: number | null;
+    readonly isPassword?: boolean;
+  };
+  const parts: readonly Part[] = [
+    { depth: 0, role: "AXWindow", words: ' "Shopping"', at: null },
+    { depth: 1, role: "AXTextField", words: ' "Address"', at: null },
+    { depth: 1, role: "AXWebArea", words: ' "Shopping"', at: null },
+    { depth: 2, role: "AXTable", words: "", at: null },
+    ...Array.from({ length: rows }, (_, row): readonly Part[] => [
+      { depth: 3, role: "AXRow", words: "", at: row * TABLE.row },
+      ...[`Item ${row + 1}`, "Porto", `${row * 3}`, "open"].flatMap((cell) => [
+        { depth: 4, role: "AXCell", words: "", at: row * TABLE.row },
+        {
+          depth: 5,
+          role: "AXStaticText",
+          words: ` = "${cell}"`,
+          at: row * TABLE.row,
+        },
+      ]),
+    ]).flat(),
+    {
+      depth: 2,
+      role: "AXTextField",
+      words: ` "Password" = "${SECRET}"`,
+      at: rows * TABLE.row,
+      isPassword: true,
+    },
+  ];
+  /** Chrome gives what is scrolled out of its page as a line at the edge. */
+  const frameOf = ({ at }: Part) => {
+    const [left, w] = [TABLE.x + 10, 200];
+    if (at === null) return { x: left, y: TABLE.y + 10, w, h: 30 };
+    const y = at - scrolled;
+    const top = TABLE.y + TABLE.top;
+    if (y + TABLE.row <= 0) return { x: left, y: top, w, h: 1 };
+    if (y >= seesHigh)
+      return { x: left, y: TABLE.y + TABLE.height - 1, w, h: 1 };
+    return { x: left, y: top + y, w, h: TABLE.row - 4 };
+  };
+  const read = (input: Asked["input"]): Result => {
+    const budget = (input.timeout_ms as number | undefined) ?? DRIVERS_MS;
+    const wanted = (input.max_elements as number | undefined) ?? DRIVERS_PARTS;
+    const words =
+      typeof input.query === "string"
+        ? input.query.toLowerCase().split("|")
+        : null;
+    const byTime = Math.floor(budget / PART_MS);
+    const visited = Math.min(
+      parts.length,
+      byTime,
+      words === null ? wanted : Infinity,
+    );
+    ms += visited * PART_MS;
+    taken += 1;
+    const id = `s${String(taken).padStart(8, "0")}`;
+    const isCut = visited < parts.length;
+    const listed = parts
+      .slice(0, visited)
+      .map((part, at) => ({ part, at }))
+      .filter(({ part, at }, _, all) => {
+        if (words === null) return true;
+        // It keeps what a row it found is inside of.
+        const end = all.findIndex(
+          (one) => one.at > at && one.part.depth <= part.depth,
+        );
+        return all
+          .slice(at, end === -1 ? undefined : end)
+          .some((one) =>
+            words.some((word) =>
+              `${one.part.role}${one.part.words}`.toLowerCase().includes(word),
+            ),
+          );
+      });
+    const why =
+      visited === byTime
+        ? `the ${budget} ms timeout_ms budget ran out after ${visited} node(s) (9 discovered but not visited). Every element listed is real; elements after the cut are missing. If the element you need is absent, retry with a larger timeout_ms (e.g. 5000) or narrow with query / max_depth.`
+        : `the max_elements node budget ran out after ${visited} node(s) (9 discovered but not visited). Every element listed is real; elements after the cut are missing. If the element you need is absent, retry with a larger max_elements or narrow with query / max_depth.`;
+    const tree = [
+      ...listed.map(
+        ({ part, at }) =>
+          `${"  ".repeat(part.depth)}- [${at}] ${part.role}${part.words}`,
+      ),
+      ...(isCut ? ["", `⚠️ PARTIAL TREE: ${why}`] : []),
+    ].join("\n");
+    return {
+      content: [
+        { type: "text", text: "unread" },
+        ...(input.include_screenshot === false
+          ? []
+          : [
+              {
+                type: "image",
+                mimeType: "image/jpeg",
+                data: `at-${scrolled}`,
+              },
+            ]),
+      ],
+      structuredContent: {
+        snapshot_id: id,
+        window_title: "Shopping",
+        screenshot_width: 1280,
+        screenshot_height: 1138,
+        window_bounds: {
+          x: TABLE.x,
+          y: TABLE.y,
+          width: TABLE.width,
+          height: TABLE.height,
+        },
+        capture_coverage: { browser_chrome: { status: "may_be_incomplete" } },
+        truncated: isCut,
+        ...(isCut
+          ? {
+              truncation_reason: visited === byTime ? "timeout" : "node_budget",
+            }
+          : {}),
+        elements: listed.map(({ part, at }) => ({
+          element_token: `${id}:${at}`,
+          role: part.role,
+          in_web_content: part.at !== null,
+          ...(part.role === "AXStaticText"
+            ? { title: part.words.slice(4, -1) }
+            : {}),
+          ...(part.isPassword === true ? { is_password: true } : {}),
+          frame: frameOf(part),
+        })),
+        ...(input.since === undefined
+          ? { tree_markdown: tree }
+          : { since_status: "diff", tree_diff: "" }),
+      },
+    };
+  };
+  const answers: Answers = (asked) => {
+    if (asked.tool === "get_window_state") return read(asked.input);
+    if (asked.tool !== "scroll") return calmMac(asked);
+    const by = 120 * (asked.input.amount as number);
+    const before = scrolled;
+    scrolled = Math.max(
+      0,
+      Math.min(most, scrolled + (asked.input.direction === "up" ? -by : by)),
+    );
+    ms += 200;
+    return scrolled === before
+      ? {
+          ...text(
+            "Background scroll is unavailable for this Electron/Chromium window on macOS: it drops background wheel events and keystrokes, and background scroll movement could not be established through accessibility.",
+            { code: "background_unavailable", effect: "refused" },
+          ),
+          isError: true,
+        }
+      : text(
+          `✅ Scrolled ${asked.input.direction} about ${Math.abs(scrolled - before)} pt in the background through accessibility (revealed the content just past the AXWebArea's edge; this Electron/Chromium window drops background wheel events).`,
+          { path: "ax", verified: false, effect: "unverifiable" },
+        );
+  };
+  return {
+    answers,
+    /** What the driver spent on it all. */
+    ms: () => ms,
+    /** The rows the picture shows now. */
+    shows: () => ({
+      first: Math.floor(scrolled / TABLE.row) + 1,
+      last: Math.min(rows, Math.floor((scrolled + seesHigh) / TABLE.row)),
+    }),
+  };
+};
+export const TABLES_SECRET = SECRET;
 
 type Allowed =
   | {
@@ -898,6 +1088,17 @@ export const playMac = (
         .get("bar")!
         .says.write(bytes(`${JSON.stringify({ kind: "stop", tendy })}\n`)),
   };
+};
+
+/** Lets time pass for as long as a call waits. */
+export const inTime = async (g: Garden, calling: Promise<Answer>) => {
+  let isOver = false;
+  void calling.finally(() => (isOver = true));
+  for (let steps = 0; !isOver && steps < 100; steps += 1) {
+    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
+    if (!isOver) g.clock.advance(100);
+  }
+  return calling;
 };
 
 export const role = (id: string, carries: readonly string[]) =>
