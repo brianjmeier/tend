@@ -300,6 +300,7 @@ import {
   tendyCaller,
   toolkitCaller,
   wakesLists,
+  type KeptBy,
   weigh,
   callOutcomeFrom,
   CALLS_PER_TENDY,
@@ -1529,7 +1530,8 @@ export const gardenDescribedBy = (
     toolkit,
     resources: toolkit ? planted.resources?.(toolkit) : undefined,
   });
-  const openingIn = (
+  const openingKeptBy = (
+    keptBy: KeptBy,
     toolkit: ToolkitId,
     caller: Caller,
     madeBy: MadeBy,
@@ -1538,10 +1540,28 @@ export const gardenDescribedBy = (
     opening(
       caller,
       madeBy,
-      wakesLists(caller)
+      wakesLists(keptBy)
         ? wakingStore(toolkit, machine)
         : toolkitStore(toolkit, machine),
       toolkit,
+      machine,
+    );
+  const openingIn = (
+    toolkit: ToolkitId,
+    caller: Caller,
+    madeBy: MadeBy,
+    machine: MachineId,
+  ): Opening => openingKeptBy(caller.kind, toolkit, caller, madeBy, machine);
+  const endingOpening = (
+    garden: TendyId,
+    toolkit: ToolkitId,
+    machine: MachineId,
+  ): Opening =>
+    openingKeptBy(
+      "ending",
+      toolkit,
+      toolkitCaller(garden),
+      { kind: "toolkit", toolkit },
       machine,
     );
   const toolkitOpening = (
@@ -1801,12 +1821,8 @@ export const gardenDescribedBy = (
     await Promise.all(
       gone.flatMap((ending) =>
         [...toolkits.values()].map((toolkit) =>
-          withTend(
-            {
-              ...toolkitOpening(garden, toolkit.id, machine),
-              store: wakingStore(toolkit.id, machine),
-            },
-            (tend) => toolkit.ended(tend, ending),
+          withTend(endingOpening(garden, toolkit.id, machine), (tend) =>
+            toolkit.ended(tend, ending),
           ),
         ),
       ),
@@ -4006,19 +4022,19 @@ export const gardenDescribedBy = (
     );
   };
 
-  const isShown = (name: string): boolean => {
+  const sharingOf = (unit: ListUnit): number => {
+    if (unit.shape === KNOWN_BY) return 1;
     const catalogue = catalogueNow();
-    return roster
+    const shown = roster
       .roster()
-      .entries.some((entry) =>
-        readsOf(boardOf(entry.id), catalogue).some((one) => one.name === name),
-      );
+      .entries.flatMap((entry) => readsOf(boardOf(entry.id), catalogue))
+      .filter((one) => one.name === unit.name).length;
+    return unit.kind === "publish" ? Math.min(1, shown) : shown;
   };
 
   const readSoon = (unit: ListUnit): void => {
-    const at = changedReadAt(heldOf(unit), dueAt(unit), now());
-    if (at !== null && (unit.shape === KNOWN_BY || isShown(unit.name)))
-      soon.set(unit.key, at);
+    const at = changedReadAt(heldOf(unit), dueAt(unit), now(), sharingOf(unit));
+    if (at !== null) soon.set(unit.key, at);
   };
 
   const readUnit = async (unit: ListUnit) => {
@@ -4026,14 +4042,10 @@ export const gardenDescribedBy = (
     const listRead = lists.begin(
       unit,
       toolkitScope(on.toolkit, on.machine),
-      on.store,
+      on,
     );
     soon.delete(unit.key);
-    const outcome = await readSource(
-      fake.clock,
-      { ...on, store: listRead.store },
-      unit.read,
-    );
+    const outcome = await readSource(fake.clock, listRead.opening, unit.read);
     return { outcome, listRead };
   };
 

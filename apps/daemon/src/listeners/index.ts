@@ -515,6 +515,12 @@ const gardenReadings = (
     }),
   );
 
+const countedBy = (names: readonly string[]): ReadonlyMap<string, number> => {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return counts;
+};
+
 const lateWords = (named: string): Error =>
   new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`);
 
@@ -608,7 +614,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const landed = new Map<string, number>();
   const readsDue = new Map<string, ReadDue>();
   const lists = listReads<ListUnit>();
-  let shownNames: ReadonlySet<string> = new Set();
+  let shownTimes: ReadonlyMap<string, number> = new Map();
   let reads = 0;
   const running = new Set<string>();
   const checking = new Map<string, Ran>();
@@ -1063,22 +1069,32 @@ export const listeners = (options: ListenersOptions): Listeners => {
     };
   };
 
+  const sharingOf = (unit: ListUnit): number => {
+    if (unit.published.shape === KNOWN_BY) return 1;
+    const shown = shownTimes.get(unit.named) ?? 0;
+    return unit.kind === "publish" ? Math.min(1, shown) : shown;
+  };
+
   const readSoon = (unit: ListUnit): void => {
     const due = readsDue.get(unit.key);
-    const isShown =
-      unit.published.shape === KNOWN_BY || shownNames.has(unit.named);
-    if (due === undefined || !isShown) return;
-    const at = changedReadAt(heldOf(unit), due.at, clock.now());
+    if (due === undefined) return;
+    const at = changedReadAt(
+      heldOf(unit),
+      due.at,
+      clock.now(),
+      sharingOf(unit),
+    );
     if (at !== null) readWhenDue(unit.key, { at, last: due.last }, due.last);
   };
 
   const readIn = async (unit: ListUnit, garden: TendyId, params: Params) => {
-    const on = hands.toolkit(garden, unit.toolkit);
-    const listRead = lists.begin(unit, unit.toolkit, on.store);
-    const outcome = await readSource(
-      clock,
-      { ...on, store: listRead.store },
-      (tend) => unit.published.read(tend, params),
+    const listRead = lists.begin(
+      unit,
+      unit.toolkit,
+      hands.toolkit(garden, unit.toolkit),
+    );
+    const outcome = await readSource(clock, listRead.opening, (tend) =>
+      unit.published.read(tend, params),
     );
     return { outcome, listRead };
   };
@@ -1144,7 +1160,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const showing = (): void => {
     if (stopped) return;
     const shown = shows();
-    shownNames = new Set(
+    shownTimes = countedBy(
       shown.flatMap(({ sources }) => sources.map((source) => source.name)),
     );
     const next = gardenReadings(registry(), shown);

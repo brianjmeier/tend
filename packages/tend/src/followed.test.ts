@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Json } from "../../protocol/src/index";
 import { changeBetween, listReads, type StoreChange } from "./followed";
-import type { Store } from "./tend";
+import type { Opening, Store } from "./tend";
 import { memoryStore } from "./testing/store";
 
 const SHOP = "shop";
@@ -18,21 +18,23 @@ const listing = (key: string): StoreChange => ({
   listing: "changed",
 });
 
+const OPENING = {
+  store: memoryStore({ bread: 1, milk: 2 }, () => false),
+  host: { roster: () => null, fetch: () => null, onMachine: () => null },
+  world: { clock: null, http: null, files: null },
+  resources: () => null,
+} as unknown as Opening;
+
 const begun = () => {
   const lists = listReads<typeof LIST>();
-  const begin = () =>
-    lists.begin(
-      LIST,
-      SHOP,
-      memoryStore({ bread: 1, milk: 2 }, () => false),
-    );
+  const begin = () => lists.begin(LIST, SHOP, OPENING);
   return { lists, begin };
 };
 
 const after = async (read: (store: Store) => Promise<unknown>) => {
   const { lists, begin } = begun();
   const one = begin();
-  await read(one.store);
+  await read(one.opening.store);
   one.landed();
   return (change: StoreChange) => lists.outdatedBy(SHOP, change).length === 1;
 };
@@ -79,7 +81,7 @@ describe("which lists a change in a store outdates", () => {
   test("a read under way answers for itself when it lands, once, and is not named before", async () => {
     const { lists, begin } = begun();
     const one = begin();
-    await one.store.get("bread");
+    await one.opening.store.get("bread");
     const named = lists.outdatedBy(SHOP, BREAD);
     expect([named, one.landed(), one.landed()]).toEqual([
       [],
@@ -88,10 +90,44 @@ describe("which lists a change in a store outdates", () => {
     ]);
   });
 
+  test("none that ever read something outside Tend, by any way out, while one that asks Tend itself stays", async () => {
+    const outdatedOnce = async (
+      reads: (opening: Opening) => unknown,
+    ): Promise<readonly unknown[]> => {
+      const { lists, begin } = begun();
+      const first = begin();
+      await first.opening.store.get("bread");
+      reads(first.opening);
+      first.landed();
+      const after = lists.outdatedBy(SHOP, BREAD).length;
+      const second = begin();
+      await second.opening.store.get("bread");
+      lists.outdatedBy(SHOP, BREAD);
+      return [after, second.landed()];
+    };
+    const outside: readonly ((opening: Opening) => unknown)[] = [
+      (opening) => opening.host.fetch,
+      (opening) => opening.host.onMachine,
+      (opening) => opening.world.http,
+      (opening) => opening.world.files,
+      (opening) => opening.resources?.("using", {} as never, {} as never),
+    ];
+    const inside: readonly ((opening: Opening) => unknown)[] = [
+      (opening) => opening.host.roster,
+      (opening) => opening.world.clock,
+    ];
+    expect(await Promise.all(outside.map(outdatedOnce))).toEqual(
+      outside.map(() => [0, "current"]),
+    );
+    expect(await Promise.all(inside.map(outdatedOnce))).toEqual(
+      inside.map(() => [1, "outdated"]),
+    );
+  });
+
   test("none in another scope, and none that was forgotten", async () => {
     const { lists, begin } = begun();
     const one = begin();
-    await one.store.get("bread");
+    await one.opening.store.get("bread");
     one.landed();
     const elsewhere = lists.outdatedBy("another shop", BREAD);
     const here = lists.outdatedBy(SHOP, BREAD);

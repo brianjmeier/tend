@@ -737,7 +737,7 @@ export default defineToolkit({
       },
     },
     sources: {
-      says: "Answers every source a board can show that a toolkit publishes: its name, its toolkit's name, the parameters a region gives it, written as board.add's params, what its rows carry, and the components that draw it. Call it before board.add whenever you want to show data on your board: a region that shows a source is kept true by Tend, read again on the source's own clock, and within seconds of a change its toolkit keeps, with no turn of yours.",
+      says: "Answers every source a board can show that a toolkit publishes: its name, its toolkit's name, the parameters a region gives it, written as board.add's params, what its rows carry, and the components that draw it. Call it before board.add whenever you want to show data on your board: a region that shows a source is kept true by Tend, read again on the source's own clock, and within seconds of a change its toolkit keeps when it shows only what Tend itself holds, with no turn of yours.",
       input: {},
       onlyReads: true,
       calledBy: "anyone",

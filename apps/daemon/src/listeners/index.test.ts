@@ -1946,6 +1946,37 @@ describe("a list whose toolkit changed what it shows is read again soon after", 
     await byATool.d.stop();
   });
 
+  test("a list that reads outside Tend, here through a tool, is read once a minute however often its toolkit changes it", async () => {
+    const { d, jot, readsOver } = await jottedOn(
+      (tend) => tend.call("jotter.jot", { key: "looked", value: 1 }),
+      ON_STOCKER,
+    );
+    const reads = await readsOver(async () => {
+      for (let value = 1; value <= 60; value += 1) {
+        await jot("row", value);
+        await stepped(d, 10_000);
+      }
+    });
+    expect(reads).toBe(10);
+    await d.stop();
+  });
+
+  test("a hundred boards that show one list read it early four times a second at most between them, beside their own clocks", async () => {
+    const boards: readonly Shown[] = Array.from({ length: 100 }, (_, at) => ({
+      garden: at === 0 ? STOCKER : TendyId.spelled(`t-shows-${at}`),
+      sources: [JOTTED],
+    }));
+    const { d, jot, readsOver } = await jottedOn(readsNothingElse, boards);
+    const reads = await readsOver(async () => {
+      for (let value = 1; value <= 100; value += 1) {
+        await jot("row", value);
+        await stepped(d, 1_000);
+      }
+    });
+    expect(reads).toBe(4 * 100 + 2 * boards.length);
+    await d.stop();
+  });
+
   test("a change to what it does not read reads nothing", async () => {
     const { d, jot, readsOver } = await jottedOn(readsNothingElse, ON_STOCKER);
     const reads = await readsOver(async () => {

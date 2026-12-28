@@ -1,5 +1,6 @@
 import type { Json } from "../../protocol/src/index";
-import type { Store } from "./tend";
+import { watchingOutside } from "./outside";
+import type { Opening, Store } from "./tend";
 
 export type StoreChange = {
   readonly keys: readonly string[];
@@ -65,12 +66,12 @@ type LastRead<List> = {
 };
 
 export type ListRead = {
-  readonly store: Store;
+  readonly opening: Opening;
   readonly landed: () => "current" | "outdated";
 };
 
 export type ListReads<List> = {
-  begin(list: List, scope: string, store: Store): ListRead;
+  begin(list: List, scope: string, opening: Opening): ListRead;
   outdatedBy(scope: string, change: StoreChange): readonly List[];
   forget(key: string): void;
 };
@@ -79,24 +80,28 @@ export const listReads = <
   List extends { readonly key: string },
 >(): ListReads<List> => {
   const lastReads = new Map<string, LastRead<List>>();
+  const readOutside = new Set<string>();
   return {
     begin: (list, scope, from) => {
-      const { store, shows } = followed(from);
+      const { store, shows } = followed(from.store);
+      const watched = watchingOutside(from, () => readOutside.add(list.key));
       const read: LastRead<List> = { list, scope, shows, state: "reading" };
       lastReads.set(list.key, read);
       return {
-        store,
+        opening: { ...watched, store },
         landed: () => {
-          const landed = read.state === "outdated" ? "outdated" : "current";
+          const isOutdated =
+            read.state === "outdated" && !readOutside.has(list.key);
           read.state = "landed";
-          return landed;
+          return isOutdated ? "outdated" : "current";
         },
       };
     },
     outdatedBy: (scope, change) => {
       const outdated: List[] = [];
       for (const read of lastReads.values()) {
-        if (read.scope !== scope || !read.shows(change)) continue;
+        if (read.scope !== scope || readOutside.has(read.list.key)) continue;
+        if (!read.shows(change)) continue;
         if (read.state === "landed") outdated.push(read.list);
         else read.state = "outdated";
       }
@@ -104,6 +109,7 @@ export const listReads = <
     },
     forget: (key) => {
       lastReads.delete(key);
+      readOutside.delete(key);
     },
   };
 };

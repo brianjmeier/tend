@@ -173,9 +173,21 @@ describe("when a source is read for a change its toolkit kept", () => {
   test("a second after the change, and never within five seconds of its last read", () => {
     const due = START + MINUTE;
     expect([
-      changedReadAt(held, due, START + 2_000),
-      changedReadAt(held, due, START + 30_000),
+      changedReadAt(held, due, START + 2_000, 1),
+      changedReadAt(held, due, START + 30_000, 1),
     ]).toEqual([START + 5_000, START + 31_000]);
+  });
+
+  test("four times a second at most over all the boards that show it, and never when none does", () => {
+    const due = START + MINUTE;
+    const soon = (sharing: number) =>
+      changedReadAt(held, due, START + 2_000, sharing);
+    expect([soon(0), soon(20), soon(100), soon(400)]).toEqual([
+      null,
+      START + 5_000,
+      START + 25_000,
+      null,
+    ]);
   });
 
   test("on its own clock when that comes first, when nothing read yet, and while its reads fail", () => {
@@ -185,9 +197,9 @@ describe("when a source is read for a change its toolkit kept", () => {
       START,
     );
     expect([
-      changedReadAt(held, START + 30_500, START + 30_000),
-      changedReadAt(null, START + MINUTE, START),
-      changedReadAt(failing, START + 2 * MINUTE, START + 30_000),
+      changedReadAt(held, START + 30_500, START + 30_000, 1),
+      changedReadAt(null, START + MINUTE, START, 1),
+      changedReadAt(failing, START + 2 * MINUTE, START + 30_000, 1),
     ]).toEqual([null, null, null]);
   });
 });

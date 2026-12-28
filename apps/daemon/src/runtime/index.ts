@@ -97,6 +97,7 @@ import {
   tendyCaller,
   toolkitCaller,
   wakesLists,
+  type KeptBy,
   unheardWords,
   weigh,
   callOutcomeFrom,
@@ -814,7 +815,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     toolkit,
     resources: toolkit ? options.resourcePool?.(toolkit) : undefined,
   });
-  const openingIn = (
+  const openingKeptBy = (
+    keptBy: KeptBy,
     toolkit: ToolkitId,
     caller: Caller,
     madeBy: MadeBy,
@@ -823,14 +825,25 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     opening(
       caller,
       madeBy,
-      wakesLists(caller)
+      wakesLists(keptBy)
         ? wakingStore(toolkit)
         : storeOver(writer, ["tools", toolkit]),
       toolkit,
       permitted,
     );
+  const openingIn = (
+    toolkit: ToolkitId,
+    caller: Caller,
+    madeBy: MadeBy,
+    permitted?: () => boolean,
+  ): Opening => openingKeptBy(caller.kind, toolkit, caller, madeBy, permitted);
   const toolkitHand = (garden: TendyId, toolkit: ToolkitId): Opening =>
     openingIn(toolkit, toolkitCaller(garden), { kind: "toolkit", toolkit });
+  const endingHand = (garden: TendyId, toolkit: ToolkitId): Opening =>
+    openingKeptBy("ending", toolkit, toolkitCaller(garden), {
+      kind: "toolkit",
+      toolkit,
+    });
   const selfOrBelow = (
     me: TendyId,
     tendy: TendyId,
@@ -2098,10 +2111,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return;
     }
     runningEnds.add(key);
-    const opened = openTend({
-      ...toolkitHand(one.garden, one.tool),
-      store: wakingStore(one.tool),
-    });
+    const opened = openTend(endingHand(one.garden, one.tool));
     const over = new AbortController();
     const late = sleep(
       world.clock,
