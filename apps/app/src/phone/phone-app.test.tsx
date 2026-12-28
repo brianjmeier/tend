@@ -1524,6 +1524,43 @@ describe("the phone with a pairing", () => {
     ]).toEqual([null, "find"]);
   });
 
+  test("a kept pairing whose computer never answers says it is reconnecting once Try now is pressed, not that it cannot reach the computer", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const daemon = await sceneDaemon(
+      fake,
+      { reachable: false, script: SCRIPT, stream: [fixture()], live: [] },
+      [],
+    );
+    const keep = memoryKeep();
+    keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" });
+    render(
+      <PhoneApp
+        visibility={fakeVisibility()}
+        kept={keptInMemory(keep)}
+        reach={{
+          lines: fake.lines,
+          crypto: fake.world.crypto,
+          clock: fake.clock,
+          unpack: null,
+        }}
+        ours={OURS}
+        named={{ name: "iPhone", device: "phone" }}
+        links={fakeLinks()}
+        clock={fake.clock}
+        every={() => () => {}}
+        garden={garden}
+      />,
+    );
+    const heading = () => body().getByRole("heading", { level: 1 }).textContent;
+    await waitFor(() => expect(heading()).toBe("Cannot reach your computer"));
+    const dialled = fake.lines.dialed().length;
+    fireEvent.click(body().getByRole("button", { name: "Try now" }));
+    expect([fake.lines.dialed().length, heading()]).toEqual([
+      dialled + 1,
+      "Reconnecting to your computer",
+    ]);
+  });
+
   test("a computer on another wire is the one sentence that says which side is behind", async () => {
     await mounted(true, { wire: "aaaaaaaaaaaaa", version: "0.1.0" });
     await waitFor(() =>

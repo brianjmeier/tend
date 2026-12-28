@@ -233,7 +233,8 @@ const useLineNotice = (
 const useWordedOn = (
   state: RelayState,
   onShown: Links["shown"],
-): { readonly on: RelayState; readonly heard: (heard: LineHeard) => void } => {
+  again: RelayClient["again"],
+): { readonly on: RelayState; readonly tryNow: () => void } => {
   const [worded, setWorded] = useState(() => lineWorded(state));
   const now =
     worded.state === state
@@ -245,7 +246,11 @@ const useWordedOn = (
     [],
   );
   useEffect(() => onShown(() => heard({ kind: "shown" })), [onShown, heard]);
-  return { on: wordedOn(now), heard };
+  const tryNow = useCallback(() => {
+    again();
+    heard({ kind: "tried" });
+  }, [again, heard]);
+  return { on: wordedOn(now), tryNow };
 };
 
 const pinnedArrival = (pin: Pin | null): Arrival =>
@@ -322,13 +327,9 @@ function Paired(props: PairedProps) {
   );
   const update = outdated ? downloadFor(versions) : null;
   const behind = last !== null && !props.fresh;
-  const worded = useWordedOn(state, onShown);
+  const worded = useWordedOn(state, onShown, client.again);
   const said = useLineNotice(worded.on, seen, behind, props);
   const word = said?.kind === "word" ? said.shown : null;
-  const tryNow = () => {
-    client.again();
-    worded.heard({ kind: "tried" });
-  };
   const [asking, setAsking] = useState<{
     readonly time: string | null;
   } | null>(null);
@@ -393,7 +394,7 @@ function Paired(props: PairedProps) {
           heading="h1"
           native={native}
           update={update}
-          onTry={client.again}
+          onTry={worded.tryNow}
           onPair={onForget}
         />
         {said.shown.press === "pair" ? null : (
@@ -439,7 +440,7 @@ function Paired(props: PairedProps) {
         <LineSheet
           shown={line.shown}
           time={asking.time}
-          onTry={tryNow}
+          onTry={worded.tryNow}
           onClose={() => setAsking(null)}
         />
       ) : null}
@@ -454,7 +455,7 @@ function Paired(props: PairedProps) {
             heading="h2"
             native={native}
             update={update}
-            onTry={client.again}
+            onTry={worded.tryNow}
             onPair={onForget}
           />
         </section>
