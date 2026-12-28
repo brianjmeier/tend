@@ -57,6 +57,7 @@ export const releases = [
             paragraphs: [
               "Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top, in one row for each Tendy that asks. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
               "Find has its own screen. Beside Find, the plus opens New Tendy, where you start a Tendy with its own garden. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone.",
+              "Web links in your chats and questions now open in your phone’s own browser, and mail links in its mail app. In 0.0.25, tapping either did nothing. If no app can open a link, Tend now says so.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -716,7 +717,7 @@ export const releases = [
             paragraphs: [
               "The more work you have going on, the more Tend has to read and draw. It now reads Home’s data once instead of starting over with every piece that arrives, and updates one task on a board without laying out the rest, if everything still fits. In a small garden, it may feel the same.",
               "Tend answers sooner when other apps keep your Mac busy. On a Mac that already has it, this starts the next time you log in after opening the new version.",
-              "When you send a large file to a linked computer, its pieces now share one connection.",
+              "If connecting to a linked computer takes a moment, a large file you send from your computer now gets there sooner. Tend reuses the connection, while 0.0.25 connected again for every piece.",
             ],
             sources: [
               { label: "Home test", path: "pull/501" },
