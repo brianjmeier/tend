@@ -1027,3 +1027,366 @@ describe("the board's list, memory.near", () => {
     ]);
   });
 });
+
+describe("memory optimizations preserve behavior while avoiding unnecessary work", () => {
+  test("memory.snapshot skips helpers and reads every worktree, eight at once", async () => {
+    const { g, lead, fern } = await tree();
+    const base = getTendy(g.roster.roster(), idOf(fern))!;
+    // Add a local helper with a worktree and a remote machine hosting only a helper.
+    const localHelper = "t-local-helper" as TendyId;
+    const farHelper = "t-far-helper" as TendyId;
+    const broken = "t-broken" as TendyId;
+    g.roster.put({
+      ...base,
+      id: localHelper,
+      name: "LocalHelper",
+      helping: "reviewers" as never,
+      worktree: "/w/local-helper",
+    });
+    g.roster.put({
+      ...base,
+      id: farHelper,
+      name: "FarHelper",
+      machine: "helper-box" as never,
+      helping: "reviewers" as never,
+      worktree: "/w/far-helper",
+    });
+    g.roster.put({
+      ...base,
+      id: broken,
+      name: "Broken",
+      worktree: "/w/broken",
+    });
+    for (let i = 0; i < 60; i += 1) {
+      const id = `t-worker-${i}` as TendyId;
+      const wt = `/w/worker-${i}`;
+      g.roster.put({
+        ...base,
+        id,
+        name: `Worker-${i}`,
+        worktree: wt,
+      });
+    }
+
+    const active = new Map<string, number>();
+    let peakWorktrees = 0;
+    const answers: (() => void)[] = [];
+    const gitCallsByWorktree = new Map<string, string[]>();
+    const countingTend: Tend = {
+      ...lead,
+      world: {
+        ...lead.world,
+        processes: {
+          ...lead.world.processes,
+          run: async (cmd) => {
+            const wt = cmd.cwd;
+            const sub = cmd.args[2] ?? "";
+            const list = gitCallsByWorktree.get(wt) ?? [];
+            list.push(sub);
+            gitCallsByWorktree.set(wt, list);
+            active.set(wt, (active.get(wt) ?? 0) + 1);
+            peakWorktrees = Math.max(peakWorktrees, active.size);
+            await new Promise<void>((resolve) => answers.push(resolve));
+            const left = active.get(wt)! - 1;
+            if (left === 0) active.delete(wt);
+            else active.set(wt, left);
+            if (wt === "/w/broken")
+              return {
+                exit: { kind: "code", code: 128 },
+                stdout: new Uint8Array(),
+                stderr: bytes("fatal: not a git repository"),
+              };
+            if (sub === "rev-parse")
+              return {
+                exit: { kind: "code", code: 0 },
+                stdout: bytes(`branch-${wt}\n`),
+                stderr: new Uint8Array(),
+              };
+            if (sub === "remote")
+              return {
+                exit: { kind: "code", code: 0 },
+                stdout: bytes("https://github.com/o/r.git\n"),
+                stderr: new Uint8Array(),
+              };
+            if (sub === "for-each-ref")
+              return {
+                exit: { kind: "code", code: 0 },
+                stdout: bytes("refs/remotes/origin-head\n"),
+                stderr: new Uint8Array(),
+              };
+            return {
+              exit: { kind: "code", code: 0 },
+              stdout: bytes(""),
+              stderr: new Uint8Array(),
+            };
+          },
+        },
+      },
+    };
+
+    let over = false;
+    const reading = memory.tools.snapshot
+      .call(countingTend, {})
+      .finally(() => (over = true));
+    await Bun.sleep(0);
+    const atFirst = active.size;
+    while (!over) {
+      for (const answer of answers.splice(0)) answer();
+      await Bun.sleep(0);
+    }
+    const read = await reading;
+    expect(read.kind).toBe("done");
+    // Helpers never spawn git locally or trigger remote readHere calls.
+    expect(gitCallsByWorktree.has("/w/local-helper")).toBe(false);
+    expect(g.record().ranOn).toEqual([]);
+    expect([atFirst, peakWorktrees]).toEqual([8, 8]);
+    // Every worktree was read.
+    const names = listOf(read, "tendies").map((one) => field(one, "name"));
+    expect(names).toContain("Broken");
+    expect(names).not.toContain("LocalHelper");
+    expect(names).not.toContain("FarHelper");
+    for (let i = 0; i < 60; i += 1) expect(names).toContain(`Worker-${i}`);
+  });
+
+  test("a snapshot that is stopped while it reads several worktrees fails once, and leaves nothing behind", async () => {
+    const { g, lead, fern } = await tree();
+    const base = getTendy(g.roster.roster(), idOf(fern))!;
+    for (let i = 0; i < 20; i += 1)
+      g.roster.put({
+        ...base,
+        id: `t-worker-${i}` as TendyId,
+        name: `Worker-${i}`,
+        worktree: `/w/worker-${i}`,
+      });
+    const stops = new AbortController();
+    const unhandled: unknown[] = [];
+    const heard = (reason: unknown): number => unhandled.push(reason);
+    process.on("unhandledRejection", heard);
+    try {
+      const reading = memory.tools.snapshot
+        .call(
+          {
+            ...lead,
+            signal: stops.signal,
+            world: {
+              ...lead.world,
+              processes: {
+                ...lead.world.processes,
+                run: () =>
+                  new Promise((_, reject) =>
+                    stops.signal.addEventListener("abort", () =>
+                      reject(new Error("stopped")),
+                    ),
+                  ),
+              },
+            },
+          },
+          {},
+        )
+        .then(
+          () => "answered",
+          (error: Error) => error.message,
+        );
+      await Bun.sleep(0);
+      stops.abort();
+      expect(await reading).toBe("stopped");
+      await Bun.sleep(5);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", heard);
+    }
+  });
+
+  test("memory.forget fast path checks own garden without listing keys or reading rose marks", async () => {
+    const { g, fern, sage } = await tree();
+    const backed = new Map<string, Json>();
+    for (let i = 0; i < 30; i += 1)
+      backed.set(`rose t-unused-${i}`, { into: idOf(fern) });
+    const fernMem: Json = {
+      memories: [
+        {
+          id: "m-fern",
+          garden: idOf(fern),
+          keeper: "Fern",
+          about: "fern note",
+          words: "details",
+          paths: [],
+          at: 1000,
+        },
+      ],
+    };
+    const sageMem: Json = {
+      memories: [
+        {
+          id: "m-sage",
+          garden: idOf(sage),
+          keeper: "Sage",
+          about: "sage note",
+          words: "details",
+          paths: [],
+          at: 2000,
+        },
+      ],
+    };
+    backed.set(`garden ${idOf(fern)}`, fernMem);
+    backed.set(`garden ${idOf(sage)}`, sageMem);
+
+    let keysCalls = 0;
+    const readKeys: string[] = [];
+    const trackedStore: Tend["store"] = {
+      get: async (key) => {
+        readKeys.push(key);
+        return backed.get(key) ?? null;
+      },
+      keys: async () => {
+        keysCalls += 1;
+        return [...backed.keys()];
+      },
+      put: async (key, value) => {
+        backed.set(key, value);
+        return { kind: "written" };
+      },
+      remove: async (key) => {
+        backed.delete(key);
+        return { kind: "written" };
+      },
+      update: async (key, change) => {
+        const next = change(backed.get(key) ?? null);
+        if (next === null) backed.delete(key);
+        else backed.set(key, next);
+        return { kind: "written" };
+      },
+      transact: async (change) => {
+        const updates = change({
+          get: (key) => backed.get(key) ?? null,
+          keys: () => [...backed.keys()],
+        });
+        for (const [k, v] of updates) {
+          if (v === null) backed.delete(k);
+          else backed.set(k, v);
+        }
+        return { kind: "written" };
+      },
+    };
+
+    const fernTend: Tend = { ...fern, store: trackedStore };
+    // Forgetting own memory never lists keys and never touches rose marks.
+    const own = await memory.tools.forget.call(fernTend, { id: "m-fern" });
+    expect([
+      own.kind,
+      keysCalls,
+      readKeys.filter((k) => k.startsWith("rose ")),
+    ]).toEqual(["done", 0, []]);
+
+    // Attempting to forget another Tendy's memory still refuses with denied and never reads rose marks.
+    readKeys.length = 0;
+    const denied = await memory.tools.forget.call(fernTend, { id: "m-sage" });
+    expect([
+      whyOf(denied),
+      readKeys.filter((k) => k.startsWith("rose ")),
+    ]).toEqual([
+      "denied: a memory is forgotten by the Tendy that kept it, or by the person: nothing was forgotten",
+      [],
+    ]);
+
+    // Person forgets sage's memory cleanly without reading rose marks.
+    readKeys.length = 0;
+    const personTend: Tend = { ...g.press(idOf(fern)), store: trackedStore };
+    const byPerson = await memory.tools.forget.call(personTend, {
+      id: "m-sage",
+    });
+    expect([
+      byPerson.kind,
+      readKeys.filter((k) => k.startsWith("rose ")),
+      backed.has(`garden ${idOf(sage)}`),
+    ]).toEqual(["done", [], false]);
+  });
+
+  test("memory.recall and memory.near read rose marks on demand and handle cyclic rose marks", async () => {
+    const { lead } = await tree();
+    const backed = new Map<string, Json>();
+    // 40 unrelated ended gardens with no memories.
+    for (let i = 0; i < 40; i += 1)
+      backed.set(`rose t-empty-${i}`, { into: idOf(lead) });
+    // 2-hop chain with a memory: t-hop1 -> t-hop2 -> lead.
+    backed.set("rose t-hop1", { into: "t-hop2" });
+    backed.set("rose t-hop2", { into: idOf(lead) });
+    backed.set("garden t-hop1", {
+      memories: [
+        {
+          id: "m-hop",
+          garden: "t-hop1",
+          keeper: "Hop1",
+          about: "hop memory",
+          words: "found through chain",
+          paths: ["apps/relay/socket.ts"],
+          at: 1000,
+        },
+      ],
+    });
+    // Cyclic rose chain with a memory: t-cyc-a -> t-cyc-b -> t-cyc-a.
+    backed.set("rose t-cyc-a", { into: "t-cyc-b" });
+    backed.set("rose t-cyc-b", { into: "t-cyc-a" });
+    backed.set("garden t-cyc-a", {
+      memories: [
+        {
+          id: "m-cyc",
+          garden: "t-cyc-a",
+          keeper: "Cycle",
+          about: "cyclic memory",
+          words: "should not appear",
+          paths: ["apps/relay/socket.ts"],
+          at: 2000,
+        },
+      ],
+    });
+
+    const roseReads: string[] = [];
+    const trackedStore: Tend["store"] = {
+      get: async (key) => {
+        if (key.startsWith("rose ")) roseReads.push(key);
+        return backed.get(key) ?? null;
+      },
+      keys: async () => [...backed.keys()],
+      put: async () => ({ kind: "written" }),
+      remove: async () => ({ kind: "written" }),
+      update: async () => ({ kind: "written" }),
+      transact: async () => ({ kind: "written" }),
+    };
+
+    const leadTend: Tend = { ...lead, store: trackedStore };
+    // Unmatched filter reads zero rose keys.
+    const empty = await memory.tools.recall.call(leadTend, {
+      about: "",
+      touching: ["apps/nonexistent"],
+    });
+    expect([abouts(empty), roseReads]).toEqual([[], []]);
+
+    // Matching recall reads only the 4 rose keys along the matching chains, never the 40 unrelated ones, and drops cyclic memories.
+    const found = await memory.tools.recall.call(leadTend, {
+      about: "",
+      touching: ["apps/relay"],
+    });
+    expect(abouts(found)).toEqual(["hop memory"]);
+    expect(roseReads.sort()).toEqual([
+      "rose t-cyc-a",
+      "rose t-cyc-b",
+      "rose t-hop1",
+      "rose t-hop2",
+    ]);
+
+    // memory.near also skips the 40 unrelated rose keys.
+    roseReads.length = 0;
+    const nearRead = memory.publishes.find((p) => p.name === "near")!.read;
+    const board = (await nearRead(leadTend, {})) as {
+      readonly items: readonly { readonly title: string }[];
+    };
+    expect(board.items.map((one) => one.title)).toEqual(["hop memory"]);
+    expect(roseReads.sort()).toEqual([
+      "rose t-cyc-a",
+      "rose t-cyc-b",
+      "rose t-hop1",
+      "rose t-hop2",
+    ]);
+  });
+});
