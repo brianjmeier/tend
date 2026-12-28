@@ -35,11 +35,11 @@ function Band({
     <section
       data-column={column.state}
       aria-label={column.name}
-      className="flex min-w-0 flex-col gap-2 rounded-card bg-paper-deep p-2.5"
+      className="flex min-w-0 flex-col gap-2"
     >
-      <h4 className="m-0 flex items-center gap-2 text-row-title font-semibold text-ink">
+      <h4 className="m-0 flex items-center gap-2 text-ui font-medium text-muted">
         {column.name}
-        <span className="font-mono text-fact font-normal text-muted">
+        <span className="text-meta font-normal tabular-nums text-muted">
           {column.held.length}
         </span>
       </h4>
@@ -51,7 +51,6 @@ function Band({
             live={live}
             ties={null}
             as="card"
-            needs="boxes"
             column={column.name}
           />
         ))}

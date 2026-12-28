@@ -171,7 +171,7 @@ export type RoutePickerProps = {
   readonly onOpenChange: (open: boolean) => void;
 };
 
-export const MODELS_OWN = "the model's own";
+export const MODELS_OWN = "Model default";
 
 const GARDENS_LADDER = "The garden's fallbacks";
 
@@ -1217,7 +1217,7 @@ function RungSaid({
       <span className="text-faint">
         spent{back === null ? "" : " · back "}
         {back === null ? null : (
-          <span className="font-mono text-fact">{back}</span>
+          <span className="tabular-nums text-fact">{back}</span>
         )}
       </span>
     );
@@ -1906,7 +1906,7 @@ function Picker({
           <span
             aria-hidden="true"
             className={cx(
-              "relative mt-[2px] flex size-4 items-center justify-center rounded-full font-mono text-[9px] leading-none",
+              "relative mt-[2px] flex size-4 items-center justify-center rounded-full tabular-nums text-[9px] leading-none",
               RUNG[item.mark],
             )}
           >
@@ -1947,7 +1947,7 @@ function Picker({
               </span>
             )}
           </span>
-          <span className="font-mono text-fact text-faint">
+          <span className="tabular-nums text-fact text-faint">
             {standsOnWords(item.step.credential)}
           </span>
         </span>
@@ -2194,7 +2194,7 @@ function Picker({
                     {laddered ? (
                       <>
                         <div className="flex items-baseline justify-between px-[10px] pb-1 pt-1.5">
-                          <span className="text-eyebrow uppercase text-faint">
+                          <span className="text-group text-muted">
                             {ladderName === null
                               ? FALLBACKS
                               : `${ladderName} fallbacks`}
@@ -2322,7 +2322,7 @@ function Picker({
             className="flex w-[168px] flex-none flex-col border-l border-line touch:w-auto touch:border-l-0 touch:border-t touch:landscape:flex-row touch:landscape:items-center"
           >
             <div className="flex-none px-3 pt-2 touch:landscape:max-w-48 touch:landscape:pt-0">
-              <div className="text-eyebrow uppercase text-faint">Effort</div>
+              <div className="text-group text-muted">Effort</div>
               {row === null || row.offer === null ? null : (
                 <div className="break-words text-meta text-muted">
                   {row.offer.name}

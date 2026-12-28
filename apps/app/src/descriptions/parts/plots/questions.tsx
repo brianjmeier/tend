@@ -106,7 +106,7 @@ function Asked({
                 <span className="text-ui font-medium text-ink">{` ${WORDS.in} ${under}`}</span>
               )}
             </span>
-            <span className="flex-none font-mono text-fact text-muted">
+            <span className="flex-none tabular-nums text-meta text-muted">
               {view.at}
             </span>
           </span>
@@ -118,7 +118,9 @@ function Asked({
             )}
           >
             {draft ? (
-              <span className="text-muted">{`${WORDS.draft} · `}</span>
+              <span className="mr-2 font-medium text-muted">
+                {WORDS.draft}{" "}
+              </span>
             ) : null}
             {linksByName(view.title)}
           </span>
@@ -258,7 +260,7 @@ export function QuestionsFirst({
           options={[
             {
               value: "questions",
-              label: countedCalls(asks.map(tallyOf)).join(" · "),
+              label: countedCalls(asks.map(tallyOf)).join(", "),
             },
             { value: "tendies", label: `${WORDS.tendies} ${grown.length}` },
           ]}

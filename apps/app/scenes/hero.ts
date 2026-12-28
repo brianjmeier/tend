@@ -28,7 +28,7 @@ import {
   type Look,
   type Said,
 } from "./decide";
-import { broughtIn, openedFirst, zoomedOutTo, type Scene } from "./timeline";
+import { openedFirst, type Scene } from "./timeline";
 
 const RELEASE_GRAPH = [
   'Graph("What blocks the release"',
@@ -107,8 +107,6 @@ export const HERO: Scene = {
     { at: 700, play: (stage) => stage.show(reviewingOf(sketched)) },
     { at: 1600, play: (stage) => stage.show(waitingOf(sketched)) },
     openedFirst(PLOTMATE_NAME),
-    zoomedOutTo([75]),
-    broughtIn(NOTE, [], 2000),
   ],
   script: merging(sketched, SAID),
 };

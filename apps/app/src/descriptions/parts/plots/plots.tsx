@@ -74,7 +74,10 @@ function Roster({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-2">
           <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
-          <span data-plots-count="" className="font-mono text-meta text-muted">
+          <span
+            data-plots-count=""
+            className="text-meta tabular-nums text-muted"
+          >
             {grown.length}
           </span>
         </div>
@@ -123,7 +126,6 @@ function Roster({
               live={live}
               ties={null}
               as={as === "cards" ? "card" : "row"}
-              needs="lines"
               column={null}
             />
           ))}

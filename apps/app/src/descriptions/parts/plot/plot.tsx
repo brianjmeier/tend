@@ -15,12 +15,15 @@ import {
   type Tendy,
 } from "../../../../../../packages/view/src/index";
 import { faceIn } from "../../../../../../packages/view/src/calls";
-import { heardWords } from "../../../../../../packages/view/src/machines";
+import {
+  heardWords,
+  machineToName,
+} from "../../../../../../packages/view/src/machines";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { useMachineWords } from "../../../kit/offered";
 import { useTouched } from "../../../screen/on-screen";
-import { FOCUS_RING } from "../../../kit/primitives";
+import { Facts, FOCUS_RING } from "../../../kit/primitives";
 import { InWordsOf } from "../../../transcript/live-words";
 import { LinkedLive } from "../../../transcript/markdown";
 import { openGarden } from "../../../transcript/tendy-refs";
@@ -34,7 +37,7 @@ import {
 } from "../../live";
 import { CardFace } from "../card/card";
 import { drawn } from "../drawing";
-import { NeedBox, NeedLine } from "../need/need";
+import { NeedLine } from "../need/need";
 import { NO_GARDEN } from "../garden/garden";
 import { OpensWith } from "../../frame-state";
 import { SayTo } from "../../region-kinds/say";
@@ -81,22 +84,14 @@ export const grownOf = (live: Live, id: string): Grown | null => {
 
 export type GrownAs = "card" | "row";
 
-const PARTS = " · ";
-
-const runsWhereItGrows = (live: Live, tendy: Tendy): boolean =>
-  tendy.parent !== null &&
-  tendyIn(live.data, tendy.parent)?.machine === tendy.machine;
-
 function Status({
   grown,
   column,
   live,
-  as,
 }: {
   readonly grown: Grown;
   readonly column: string | null;
   readonly live: Live;
-  readonly as: GrownAs;
 }) {
   const place = useMachineWords()(live.data)(grown.tendy.machine);
   const heard = heardWords(live.data, grown.tendy.machine, live.now);
@@ -115,30 +110,20 @@ function Status({
     grown.sleep.kind === "asleep"
       ? [`wakes ${wakeWhen(grown.sleep.until, clock)}`]
       : [];
-  const lead = [
+  const named =
+    heard !== null || machineToName(live.data, live.here, grown.tendy.machine);
+  const facts = [
     ...(grown.word === column ? [] : [grown.word]),
     ...questions,
     ...wakes,
     ...grown.since,
+    ...(named ? [place] : []),
+    ...(heard === null ? [] : [heard]),
   ];
-  const hidden = runsWhereItGrows(live, grown.tendy);
-  const here = lead.length > 0 ? PARTS + place : place;
+  if (facts.length === 0) return null;
   return (
-    <p
-      data-plot-status=""
-      className={cx(
-        "m-0 min-w-0 text-meta text-muted wrap-anywhere",
-        as === "row" && "flex-1",
-      )}
-    >
-      {lead.join(PARTS)}
-      <span
-        data-plot-place=""
-        className={hidden && lead.length > 0 ? "touch:hidden" : undefined}
-      >
-        {here}
-      </span>
-      {heard === null ? null : PARTS + heard}
+    <p data-plot-status="" className="m-0 contents text-meta text-muted">
+      <Facts words={facts} />
     </p>
   );
 }
@@ -181,12 +166,11 @@ function Identity({
         >
           {grown.who.name}
         </h3>
-        <div className="min-w-0 text-meta text-muted [&_p]:inline">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-meta text-muted">
           <span data-plot-who="" className="min-w-0 font-medium wrap-anywhere">
             {grown.who.role}
-          </span>
-          <span aria-hidden="true">{PARTS}</span>
-          <Status grown={grown} column={column} live={live} as="card" />
+          </span>{" "}
+          <Status grown={grown} column={column} live={live} />
         </div>
       </div>
     </div>
@@ -233,14 +217,11 @@ function Face({
   );
 }
 
-export type NeedsAs = "lines" | "boxes";
-
 type GrowsProps = {
   readonly grown: Grown;
   readonly live: Live;
   readonly ties: ReactNode;
   readonly as: GrownAs;
-  readonly needs: NeedsAs;
   readonly column: string | null;
 };
 
@@ -249,14 +230,16 @@ export const Grows = memo(function Grows({
   live,
   ties,
   as,
-  needs,
   column,
 }: GrowsProps) {
   const mobile = useTouched();
   const shown = grown.sleep.kind === "asleep" ? [] : grown.needs;
   const more = shown.length - SHOWN_NEEDS;
   const lower = shown.length > 0 || ties !== null;
-  const boxed = needs === "boxes" && shown.length > 0;
+  const grouped = column !== null;
+  const first = grouped ? shown[0] : undefined;
+  const opens = () =>
+    void (first ? live.act(first.open) : openGarden(live.act, grown.tendy.id));
   return (
     <Face as={as}>
       <Identity grown={grown} as={as} live={live} column={column} />
@@ -280,20 +263,14 @@ export const Grows = memo(function Grows({
             mobile && "gap-1.5",
           )}
         >
-          {shown
-            .slice(0, SHOWN_NEEDS)
-            .map((need) =>
-              needs === "boxes" ? (
-                <NeedBox
-                  key={need.key}
-                  need={need}
-                  own={grown.tendy.id}
-                  live={live}
-                />
-              ) : (
-                <NeedLine key={need.key} need={need} live={live} />
-              ),
-            )}
+          {shown.slice(0, SHOWN_NEEDS).map((need) => (
+            <NeedLine
+              key={need.key}
+              need={need}
+              own={grouped ? grown.tendy.id : null}
+              live={live}
+            />
+          ))}
           {more > 0 ? (
             <button
               type="button"
@@ -307,13 +284,9 @@ export const Grows = memo(function Grows({
         </div>
       ) : null}
       <SayTo tendy={grown.tendy.id} name={grown.who.name} />
-      {boxed ? (
+      <OpensWith act={opens}>
         <OpenPress grown={grown} live={live} />
-      ) : (
-        <OpensWith act={() => void openGarden(live.act, grown.tendy.id)}>
-          <OpenPress grown={grown} live={live} />
-        </OpensWith>
-      )}
+      </OpensWith>
     </Face>
   );
 });
@@ -326,7 +299,6 @@ export const DrawnPlot = drawn(Plot, ({ props, held }) => (
         live={live}
         ties={held(props.children)}
         as="card"
-        needs="lines"
         column={null}
       />
     )}

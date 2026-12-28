@@ -185,7 +185,7 @@ export function PaletteList({
           <div key={section.label} role="group" aria-label={section.label}>
             <div
               aria-hidden="true"
-              className="px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint"
+              className="px-3 pb-1 pt-[6px] text-group text-muted"
             >
               {section.label}
             </div>

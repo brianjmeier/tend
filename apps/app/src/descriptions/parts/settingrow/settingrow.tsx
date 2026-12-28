@@ -360,7 +360,7 @@ function RowIn({
       {held !== null || follows ? null : (
         <p
           data-setting-garden-name=""
-          className="m-0 pt-2 break-words text-eyebrow uppercase text-faint"
+          className="m-0 pt-2 break-words text-group text-muted"
         >
           {named.name}
         </p>

@@ -53,12 +53,7 @@ export function MachineLinks({ port }: { readonly port: OpenPort }) {
 
 function MachinesOpened({ port }: { readonly port: OpenPort }) {
   return (
-    <SettingsSection
-      section="machines"
-      words="Machines"
-      named="seen"
-      note={null}
-    >
+    <SettingsSection section="machines" words="Machines" named="seen">
       <MachineLinks port={port} />
     </SettingsSection>
   );

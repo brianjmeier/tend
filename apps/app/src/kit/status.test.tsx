@@ -7,7 +7,7 @@ import { Status } from "./status";
 
 afterEach(cleanup);
 
-test("a status reads as its words alone, beside a dot, and carries its tone: fine, waits on you, a caution or off", () => {
+test("a status always names its state and only marks the ones that need attention", () => {
   const view = render(
     <>
       <Status tone="fine" words="signed in" />
@@ -26,10 +26,10 @@ test("a status reads as its words alone, beside a dot, and carries its tone: fin
       one.querySelector("[aria-hidden]") !== null,
     ]),
   ).toEqual([
-    ["fine", "signed in", true],
+    ["fine", "signed in", false],
     ["waits", "signed out", true],
     ["warn", "not running", true],
-    ["off", "unknown", true],
+    ["off", "unknown", false],
   ]);
 });
 

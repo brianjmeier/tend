@@ -56,7 +56,7 @@ export function CardDivider({ name }: { readonly name: string }) {
   return (
     <p
       data-card-divider=""
-      className="m-0 break-words pt-3 pb-1 text-eyebrow uppercase text-faint row-inset"
+      className="m-0 break-words pt-3 pb-1 text-group text-muted row-inset"
     >
       {name}
     </p>

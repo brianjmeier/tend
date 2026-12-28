@@ -50,12 +50,7 @@ const NOT_SAFETYS: Keeps = (listed) => tendJobOf(listed.job.id) !== "safety";
 
 function GardensOpened(opened: Opened) {
   return (
-    <SettingsSection
-      section="gardens"
-      words="Gardens"
-      named="unseen"
-      note={null}
-    >
+    <SettingsSection section="gardens" words="Gardens" named="unseen">
       <div className={GROUPS}>
         <SectionHeard />
         <GardensOwn

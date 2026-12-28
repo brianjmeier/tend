@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import {
   isKept,
+  linksByName,
   TendyId,
   type KeptCall,
   type Subject,
@@ -32,6 +33,7 @@ import {
   tallyOf,
   type Act,
   type AskView,
+  type WordsDrawn,
   type AskWho,
   type Board,
   type BoardRegion,
@@ -238,6 +240,7 @@ export type Needed = {
   readonly askers: readonly [string, ...string[]];
   readonly line: string;
   readonly alone: string;
+  readonly wordsDrawn: WordsDrawn;
   readonly open: Act;
 } & (
   { readonly on: "you"; readonly wants: CallTally } | { readonly on: "link" }
@@ -248,9 +251,20 @@ export const neededOfAsk = (ask: AskView): Needed => ({
   askers: [ask.who.id],
   line: `${askerWords(ask.who.name, ask.wants.kind)}: ${ask.line}`,
   alone: ask.line,
+  wordsDrawn: ask.wordsDrawn,
   on: "you",
   wants: tallyOf(ask),
   open: ask.open,
+});
+
+/** Words that may repeat what another machine or a program said, so no link in them is live. */
+const told = (
+  line: string,
+  alone: string,
+): Pick<Needed, "line" | "alone" | "wordsDrawn"> => ({
+  line: linksByName(line),
+  alone: linksByName(alone),
+  wordsDrawn: "plain",
 });
 
 const neededOfCard = ([first, ...rest]: Group<AskView>): Needed => {
@@ -308,8 +322,7 @@ const needsSeenFrom = (
         {
           key: trouble.call.id,
           askers: [tendy.id],
-          line: words,
-          alone: words,
+          ...told(words, words),
           on: "you",
           wants: { kind: "trouble" },
           open: stepIn(tendy.id),
@@ -321,8 +334,7 @@ const needsSeenFrom = (
       {
         key: `${trouble.kind}-${tendy.id}`,
         askers: [tendy.id],
-        line: `${nameIn(data, tendy.id)}: ${words}`,
-        alone: words,
+        ...told(`${nameIn(data, tendy.id)}: ${words}`, words),
         on: "you",
         wants: { kind: "trouble" },
         open: stepIn(tendy.id),
@@ -341,8 +353,7 @@ const needsSeenFrom = (
             {
               key: call.id,
               askers: [tendy],
-              line: words,
-              alone: words,
+              ...told(words, words),
               on: "link",
               open: stepIn(tendy),
             },
