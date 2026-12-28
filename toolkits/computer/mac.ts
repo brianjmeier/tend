@@ -367,6 +367,9 @@ export type Click = {
   readonly rows: ReadonlySet<string> | null;
 };
 
+/** A window an answer showed a Tendy, with its latest look at it, or null when it has none since the driver started. */
+type Shown = { readonly pid: number; readonly seen: Seen | null };
+
 /** Where in a window something goes. */
 export type Aimed = {
   readonly points: readonly Spot[];
@@ -375,6 +378,8 @@ export type Aimed = {
   /** The smallest thing the look showed at a place the Tendy chose, or null for a bare one. */
   readonly was: Looked | null;
 };
+
+const NOWHERE: Aimed = { points: [], row: null, was: null };
 
 /** How something is sent while the Tendy has taken over. */
 export type Front = "app" | "pointer";
@@ -407,7 +412,8 @@ export type Mac = {
     target: Window,
     tool: string,
     input: Fields,
-    aimed: Aimed,
+    /** By what the latest look showed. Null for a menu, which goes by its names. */
+    aimed: Aimed | null,
     front: Front | null,
   ): Promise<Told>;
   /** What the field a look showed holds once that is as wanted, or a moment later, or null when it cannot be read. */
@@ -443,9 +449,12 @@ export type Mac = {
   clicked(tendy: TendyId, click: Click | null): void;
   /** The titles of an app's menus from the left, the Apple menu first, or null when they cannot be read. */
   menus(window: Window): Promise<readonly string[] | null>;
+  /** Whether an answer showed that window to that Tendy. */
+  isShown(tendy: TendyId, window: Window): boolean;
+  showed(tendy: TendyId, windows: readonly Window[]): void;
   /** What each Tendy last saw in each window. */
   seen(tendy: TendyId, window: number): Seen | null;
-  saw(tendy: TendyId, seen: Seen): void;
+  saw(tendy: TendyId, { pid }: Window, seen: Seen): void;
   /** Keeps a newer reading for the next comparison, unless the Tendy looked again meanwhile. */
   readAfter(
     tendy: TendyId,
@@ -465,7 +474,13 @@ const macOn = (tend: Tend): Mac => {
   const { world, folder } = tend;
   const helper = macHelperOf(world.program);
   const onBar = new Map<TendyId, OnBar>();
-  const looks = new Map<TendyId, Map<number, Seen>>();
+  const shown = new Map<TendyId, Map<number, Shown>>();
+  const seenBy = (tendy: TendyId, window: number): Seen | null =>
+    shown.get(tendy)?.get(window)?.seen ?? null;
+  const shows = (tendy: TendyId, window: number, one: Shown): void => {
+    const kept = shown.get(tendy) ?? new Map<number, Shown>();
+    shown.set(tendy, kept.set(window, one));
+  };
   /** The windows whose reading after an action was slow, given up or refused, and none quick since. */
   const slow = new Set<number>();
   const running = new Map<TendyId, number>();
@@ -611,7 +626,9 @@ const macOn = (tend: Tend): Mac => {
       if (typeof made === "string") return made;
       driver = made;
       // It numbers its looks from the start again.
-      looks.clear();
+      for (const [tendy, windows] of shown)
+        for (const [window, { pid }] of windows)
+          shows(tendy, window, { pid, seen: null });
     }
     return null;
   };
@@ -1011,7 +1028,7 @@ const macOn = (tend: Tend): Mac => {
 
   /** What was seen is forgotten when the driver starts anew, since it gives the same numbers again. */
   const stillSeen = ({ who }: Doing, { window }: Window): void => {
-    if (!looks.get(who.tendy)?.has(window))
+    if (seenBy(who.tendy, window) === null)
       throw held("unreachable", DRIVER_ANEW);
   };
 
@@ -1082,7 +1099,7 @@ const macOn = (tend: Tend): Mac => {
     /** Whether the driver types it by keys, which go wherever the cursor is. */
     isByKeys: boolean,
   ): Promise<Standing> => {
-    const seen = looks.get(doing.who.tendy)!.get(target.window)!;
+    const seen = seenBy(doing.who.tendy, target.window)!;
     const isDropdown = !TYPES.includes(tool) && seen.isWebDropdown(element);
     const read = (gives: (isAsked: boolean) => string | null) =>
       standsClear(
@@ -1142,7 +1159,7 @@ const macOn = (tend: Tend): Mac => {
     const { clock } = world;
     const ending = AbortSignal.any([doing.tend.signal, doing.signal]);
     const field =
-      looks.get(doing.who.tendy)?.get(target.window)?.fieldOf(element) ?? null;
+      seenBy(doing.who.tendy, target.window)?.fieldOf(element) ?? null;
     let last: string | null | undefined;
     let changedAt: number | null = null;
     for (const began = clock.now(); ;) {
@@ -1402,12 +1419,17 @@ const macOn = (tend: Tend): Mac => {
         { window_id: target.window, ...input },
         () => {},
       ),
-    act: (doing, target, tool, input, { points, row, was }, front) =>
+    act: (doing, target, tool, input, aimed, front) =>
       tool === "type_text"
         ? types(doing, target, input)
         : inDriversTurn(doing, async () => {
             const at = { pid: target.pid, window_id: target.window };
-            stillSeen(doing, target);
+            if (aimed !== null) stillSeen(doing, target);
+            else if (seenBy(doing.who.tendy, target.window) === null) {
+              await stands(doing, target, {});
+              await hasNoPanel(doing, target);
+            }
+            const { points, row, was } = aimed ?? NOWHERE;
             const { element_token: element } = input;
             const isAtPlace = typeof element !== "string";
             const aims = (isByPointer: boolean): Fields => ({
@@ -1540,16 +1562,20 @@ const macOn = (tend: Tend): Mac => {
         ? said.titles.map(String)
         : null;
     },
-    seen: (tendy, window) => looks.get(tendy)?.get(window) ?? null,
-    saw: (tendy, seen) => {
-      const kept = looks.get(tendy) ?? new Map<number, Seen>();
-      looks.set(tendy, kept.set(seen.window, seen));
+    isShown: (tendy, { window, pid }) =>
+      shown.get(tendy)?.get(window)?.pid === pid,
+    showed: (tendy, windows) => {
+      for (const { window, pid } of windows)
+        if (shown.get(tendy)?.get(window)?.pid !== pid)
+          shows(tendy, window, { pid, seen: null });
     },
+    seen: seenBy,
+    saw: (tendy, { pid }, seen) => shows(tendy, seen.window, { pid, seen }),
     readAfter: (tendy, seen, now) => {
-      const kept = looks.get(tendy)?.get(seen.window);
+      const kept = shown.get(tendy)?.get(seen.window);
       // What it may act on stays what its look showed.
-      if (kept?.elements === seen.elements)
-        looks.get(tendy)!.set(seen.window, { ...kept, ...now });
+      if (kept?.seen?.elements === seen.elements)
+        shows(tendy, seen.window, { ...kept, seen: { ...kept.seen, ...now } });
     },
     showActing: (tendy, act) => {
       if (hereNow(tendy)?.mode.kind === "front")

@@ -1,3 +1,4 @@
+import { sleep } from "tend";
 import type { Told } from "./driver";
 import { macOf, panelOver, type Doing } from "./mac";
 import {
@@ -14,6 +15,9 @@ const READ_MS = 2_000;
 
 const SETTLES_MS = 40;
 
+// An app takes this long to open a window. The driver does not wait for it after a menu.
+const OPENS_MS = 400;
+
 // An app whose window takes this long to read is not read twice.
 const SLOW_MS = 200;
 
@@ -27,7 +31,7 @@ const TOO_SLOW =
   "This window takes long to read, so what changed in it was not read. Look again, and judge by that, before you go on.";
 
 const NOT_READ =
-  "What changed in this window was not read. Look again, and judge by that, before you go on.";
+  "What changed in this window was not read. Look, and judge by that, before you go on.";
 
 const UNCHANGED =
   "No row of your latest look has changed after this yet. Look again before you repeat it.";
@@ -47,6 +51,40 @@ const unseen = (words: string | null): Changed => ({
   rows: new Set(),
 });
 
+/** Names the windows an action opened, which shows them to the Tendy. */
+const namesOpened = (
+  { tend, who }: Doing,
+  app: string,
+  opened: readonly Window[],
+): readonly string[] => {
+  const named = opened.slice(0, MOST_WINDOWS);
+  macOf(tend).showed(who.tendy, named);
+  return [
+    ...named.map(
+      (one) =>
+        `${app} also has window ${one.window} open: ${quoted(one.title)}`,
+    ),
+    ...(opened.length > MOST_WINDOWS
+      ? [
+          `${opened.length - MOST_WINDOWS} more windows opened. List them with computer.windows.`,
+        ]
+      : []),
+  ];
+};
+
+/** What a menu did in a window that has no look to hold it against: only the windows it opened. */
+const openedAlone = async (doing: Doing, target: Window): Promise<Changed> => {
+  const mac = macOf(doing.tend);
+  let opened = await mac.openedBy(doing, target);
+  if (opened.length === 0) {
+    await sleep(doing.tend.world.clock, OPENS_MS, doing.signal);
+    opened = await mac.openedBy(doing, target);
+  }
+  return unseen(
+    [...namesOpened(doing, target.app, opened), NOT_READ].join("\n"),
+  );
+};
+
 const changedBy = async (
   doing: Doing,
   target: Window,
@@ -57,7 +95,8 @@ const changedBy = async (
   const { window, app } = target;
   const mac = macOf(tend);
   const seen = mac.seen(who.tendy, window);
-  if (seen === null || seen.reading === null) return unseen(null);
+  if (seen === null) return openedAlone(doing, target);
+  if (seen.reading === null) return unseen(null);
   if (mac.isSlow(window)) return unseen(TOO_SLOW);
   const read = (since: string): Promise<Told> =>
     mac
@@ -120,17 +159,7 @@ const changedBy = async (
             ? [`${rows.length - MOST_ROWS} more rows changed. Look again.`]
             : []),
         ]),
-    ...opened
-      .slice(0, MOST_WINDOWS)
-      .map(
-        (one) =>
-          `${app} also has window ${one.window} open: ${quoted(one.title)}`,
-      ),
-    ...(opened.length > MOST_WINDOWS
-      ? [
-          `${opened.length - MOST_WINDOWS} more windows opened. List them with computer.windows.`,
-        ]
-      : []),
+    ...namesOpened(doing, app, opened),
   ];
   return {
     words: words.length === 0 ? null : words.join("\n"),
