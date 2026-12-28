@@ -30,7 +30,7 @@ import { VERSION_PIN } from "../../../packages/world/src/install";
 import { browserClock } from "./browser-clock";
 import type { Ids } from "../../../packages/world/src/index";
 import type { Every } from "./conversation/transcript";
-import type { FilePorts } from "./composer/attachments";
+import { type FilePorts, pickFilesIn } from "./composer/attachments";
 import type { Stashes } from "./composer/stash";
 import { becomes, storedOver, type Stored } from "./stored/stored";
 import { reportActivity } from "./asks/activity";
@@ -255,15 +255,7 @@ const alertsOf = ({ notifier, client }: Bindings): Alerts => {
 };
 
 const files: FilePorts = {
-  pick: () =>
-    new Promise((resolve) => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.multiple = true;
-      input.addEventListener("change", () => resolve([...(input.files ?? [])]));
-      input.addEventListener("cancel", () => resolve([]));
-      input.click();
-    }),
+  pick: pickFilesIn(document),
   read: async (file) => new Uint8Array(await file.arrayBuffer()),
   kept: sendKeepIn(window.indexedDB, navigator.locks, (why, error) =>
     console.error(why, error),

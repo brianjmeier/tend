@@ -14,6 +14,7 @@ import {
   failureWords,
   pastedFiles,
   pickedOf,
+  pickFilesIn,
   readyFiles,
   withoutFailed,
   type Picked,
@@ -151,5 +152,35 @@ describe("a send while files still attach", () => {
       "“b.txt” did not attach: the disk is full",
     );
     expect(withoutFailed([first, failed])).toEqual([first]);
+  });
+});
+
+describe("picking files to attach", () => {
+  const opened = async () => {
+    const shown: HTMLInputElement[] = [];
+    const picked = await pickFilesIn({
+      createElement: (tag: string) => {
+        const input = document.createElement(tag);
+        input.click = () => {
+          shown.push(input as HTMLInputElement);
+          input.dispatchEvent(new window.Event("cancel"));
+        };
+        return input;
+      },
+    } as Pick<Document, "createElement">)();
+    return { picked, shown };
+  };
+
+  test("opens one file input that takes many files of any kind and never asks for the camera", async () => {
+    const { picked, shown } = await opened();
+    expect(picked).toEqual([]);
+    expect(
+      shown.map((input) => [
+        input.type,
+        input.multiple,
+        input.accept,
+        input.hasAttribute("capture"),
+      ]),
+    ).toEqual([["file", true, "", false]]);
   });
 });

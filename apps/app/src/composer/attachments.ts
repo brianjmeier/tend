@@ -61,6 +61,18 @@ export type FilePorts = {
   readonly kept: SendKeep;
 };
 
+export const pickFilesIn =
+  (page: Pick<Document, "createElement">): FilePorts["pick"] =>
+  () =>
+    new Promise((resolve) => {
+      const input = page.createElement("input");
+      input.type = "file";
+      input.multiple = true;
+      input.addEventListener("change", () => resolve([...(input.files ?? [])]));
+      input.addEventListener("cancel", () => resolve([]));
+      input.click();
+    });
+
 export type Picked = {
   readonly name: string;
   readonly mimeType: string;
