@@ -773,7 +773,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       },
       ...ranTool,
       keep: {
-        says: "Keep your lease through idle periods.",
+        says: "Keep your own lease through idle periods. Another Tendy's is refused.",
         input: { tendy: "string", kept: "boolean" },
         onlyReads: false,
         calledBy: "anyone",
