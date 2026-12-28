@@ -73,6 +73,36 @@ test("a link in a question can open separately from the row", () => {
   expect(seen.acts).toHaveLength(1);
 });
 
+test("a link in a sign-in question, whose words a program writes, stays plain words", () => {
+  const data = wrenHelpsMoss(fixture());
+  const words = "Sign in at [the page](https://example.org/sign-in)";
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Need("ask-cap")])',
+    {
+      ...data,
+      asks: data.asks.map((ask) =>
+        ask.id === "ask-cap"
+          ? {
+              ...ask,
+              wants: {
+                ...withQuestions(ask.wants, [
+                  { ...questionsOf(ask)[0]!, question: words },
+                ]),
+                kind: "signIn",
+                url: "https://example.org/sign-in",
+              } as typeof ask.wants,
+            }
+          : ask,
+      ),
+    },
+    MOSS_GARDEN,
+  );
+  expect(view.queryByRole("link")).toBeNull();
+  expect(
+    view.getByRole("button", { name: /Sign in at/ }).textContent,
+  ).toContain(words);
+});
+
 test("a Need for a program's ask says what is asked, not the program's title", () => {
   const shown = wrenHelpsMoss(fixture());
   const program = {

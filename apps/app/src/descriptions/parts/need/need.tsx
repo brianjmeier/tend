@@ -168,7 +168,7 @@ export function NeedLine({
       askers={need.askers}
       open={() => void live.act(need.open)}
       text={need.askers[0] === own ? need.alone : need.line}
-      drawn="linked"
+      drawn={need.wordsDrawn}
     />
   );
 }

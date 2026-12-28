@@ -32,6 +32,7 @@ import {
   tallyOf,
   type Act,
   type AskView,
+  type WordsDrawn,
   type AskWho,
   type Board,
   type BoardRegion,
@@ -238,6 +239,7 @@ export type Needed = {
   readonly askers: readonly [string, ...string[]];
   readonly line: string;
   readonly alone: string;
+  readonly wordsDrawn: WordsDrawn;
   readonly open: Act;
 } & (
   { readonly on: "you"; readonly wants: CallTally } | { readonly on: "link" }
@@ -248,6 +250,7 @@ export const neededOfAsk = (ask: AskView): Needed => ({
   askers: [ask.who.id],
   line: `${askerWords(ask.who.name, ask.wants.kind)}: ${ask.line}`,
   alone: ask.line,
+  wordsDrawn: ask.wordsDrawn,
   on: "you",
   wants: tallyOf(ask),
   open: ask.open,
@@ -310,6 +313,7 @@ const needsSeenFrom = (
           askers: [tendy.id],
           line: words,
           alone: words,
+          wordsDrawn: "linked",
           on: "you",
           wants: { kind: "trouble" },
           open: stepIn(tendy.id),
@@ -323,6 +327,7 @@ const needsSeenFrom = (
         askers: [tendy.id],
         line: `${nameIn(data, tendy.id)}: ${words}`,
         alone: words,
+        wordsDrawn: "linked",
         on: "you",
         wants: { kind: "trouble" },
         open: stepIn(tendy.id),
@@ -343,6 +348,7 @@ const needsSeenFrom = (
               askers: [tendy],
               line: words,
               alone: words,
+              wordsDrawn: "linked",
               on: "link",
               open: stepIn(tendy),
             },
