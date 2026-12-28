@@ -41,12 +41,10 @@ const FIELD = "[data-composer] textarea";
 
 const NOTHING_SAID = "Nothing on it yet.";
 
-const standingIn = (live: Live, tendy: Tendy): string =>
+const standingIn = (tendy: Tendy): string =>
   tendy.standing.kind === "set"
     ? tendy.standing.line
-    : tendy.line ||
-      stateWordsOf(live.data, tendy, live.now).word ||
-      NOTHING_SAID;
+    : tendy.line || NOTHING_SAID;
 
 function FacePress({
   live,
@@ -191,12 +189,10 @@ function Faces({
 
 function BoardLine({
   word,
-  live,
   tendy,
   onOpen,
 }: {
   readonly word: string;
-  readonly live: Live;
   readonly tendy: Tendy;
   readonly onOpen: () => void;
 }) {
@@ -204,7 +200,7 @@ function BoardLine({
     <button
       type="button"
       data-board-line=""
-      aria-label={`${word}: ${standingIn(live, tendy)}`}
+      aria-label={`${word}: ${standingIn(tendy)}`}
       aria-haspopup="dialog"
       className={cx(
         "flex min-h-12 w-full min-w-0 flex-none cursor-pointer items-center gap-2.5 border-0 border-b border-line bg-paper px-4 py-2 text-left text-ui text-muted active:bg-hover keyboard:hidden",
@@ -220,7 +216,7 @@ function BoardLine({
         className="line-clamp-2 min-w-0 flex-1 wrap-anywhere"
       >
         <span className="mr-2 font-semibold text-ink">{word}</span>
-        {standingIn(live, tendy)}
+        {standingIn(tendy)}
       </span>
       <Icon name="chevron_r" size={16} />
     </button>
@@ -393,7 +389,6 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
               <>
                 <BoardLine
                   word={props.name}
-                  live={live}
                   tendy={of}
                   onOpen={() => showBoard(one)}
                 />

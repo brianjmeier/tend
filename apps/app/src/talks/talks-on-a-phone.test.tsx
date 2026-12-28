@@ -15,6 +15,7 @@ import {
   type Script,
 } from "../../../../packages/client/src/fake";
 import {
+  NO_STANDING,
   questionsOf,
   TendyId,
   withQuestions,
@@ -827,6 +828,21 @@ describe("the board behind its line", () => {
     fireEvent.click(within(board).getByRole("button", { name: /^Close/ }));
     await settled();
     expect([body().queryByRole("dialog"), here()]).toEqual([null, [MOSS]]);
+  });
+
+  test("with no standing and nothing said, the line says nothing is on the board yet rather than the state the head shows", async () => {
+    await phone({
+      ...DATA,
+      tendies: DATA.tendies.map((one) =>
+        one.id === MOSS ? { ...one, line: "", standing: NO_STANDING } : one,
+      ),
+    });
+    await opened(MOSS);
+    expect(
+      body()
+        .getByRole("button", { name: /^Board/ })
+        .getAttribute("aria-label"),
+    ).toBe("Board: Nothing on it yet.");
   });
 });
 
