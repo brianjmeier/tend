@@ -1,5 +1,7 @@
 import "../test-support/dom";
 
+import { createElement, useLayoutEffect, useRef, useState } from "react";
+import { render } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";
 
 import {
@@ -54,6 +56,42 @@ test("a pane uses its own screen height even when the host of the layout test is
   } finally {
     pane.remove();
   }
+});
+
+test("a board has the room that is left once what stands above it took its place, before the page is painted", async () => {
+  const pane = document.createElement("div");
+  pane.style.overflowY = "auto";
+  Object.defineProperty(pane, "clientHeight", { value: 860 });
+  document.body.append(pane);
+  let top = 66;
+  let told = 0;
+  const Board = () => {
+    const at = useRef<HTMLDivElement | null>(null);
+    const [room, setRoom] = useState<number | null>(null);
+    useLayoutEffect(() => {
+      at.current!.getBoundingClientRect = () => new DOMRect(0, top, 0, 0);
+      return roomOnScreen(() => 900)(at.current!, (next) => {
+        told += 1;
+        setRoom(next);
+      });
+    }, []);
+    return createElement("div", { ref: at }, room);
+  };
+  const draws = () =>
+    render(createElement(Board), {
+      container: pane.appendChild(document.createElement("div")),
+    });
+  const { unmount } = draws();
+  expect(pane.textContent).toBe("794");
+  top = 56;
+  await Promise.resolve();
+  expect(pane.textContent).toBe("804");
+  unmount();
+  draws().unmount();
+  told = 0;
+  await Promise.resolve();
+  expect(told).toBe(0);
+  pane.remove();
 });
 
 afterEach(() => shownAs("visible"));

@@ -25,6 +25,7 @@ import {
 
 const AT = 1_000;
 const MOSS = TendyId.spelled("t-moss");
+const REED = TendyId.spelled("t-reed");
 
 const settled = async () => {
   for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
@@ -194,4 +195,59 @@ test("a conversation's live stream waits for the first gardens too", async () =>
   says(fixture());
   await following;
   expect(streams).toBe(1);
+});
+
+test("reads that waited go once however often they were asked for, but again after a change, and every change goes, in the order it was asked", async () => {
+  const { client, says, went, stop } = asking();
+  void client.data(new AbortController().signal, () => {});
+  const visits = [1, 2, 3].flatMap(() => [
+    client.call("tendies.draft", { tendy: MOSS }),
+    client.call("tendies.draft", { tendy: REED }),
+  ]);
+  const changes = [1, 2].map(() =>
+    client.call("tendies.keepDraft", { tendy: MOSS, draft: "the same words" }),
+  );
+  const after = client.call("tendies.draft", { tendy: MOSS });
+  says(fixture());
+  const answers = await Promise.all([...visits, ...changes, after]);
+  expect(went).toEqual([
+    "tendies.draft",
+    "tendies.draft",
+    "tendies.keepDraft",
+    "tendies.keepDraft",
+    "tendies.draft",
+  ]);
+  expect(answers.every(isRefused)).toBe(true);
+  await client.call("tendies.draft", { tendy: MOSS });
+  await client.call("tendies.draft", { tendy: MOSS });
+  expect(went).toHaveLength(7);
+  stop();
+});
+
+test("what is asked for the moment the gardens arrive goes after what already waited", async () => {
+  const { client, says, went, stop } = asking();
+  const asked: Promise<unknown>[] = [];
+  void client.data(new AbortController().signal, () =>
+    asked.push(client.call("tendies.draft", { tendy: MOSS })),
+  );
+  asked.push(client.call("tendies.keepDraft", { tendy: MOSS, draft: "words" }));
+  says(fixture());
+  await Promise.all(asked);
+  expect(went).toEqual(["tendies.keepDraft", "tendies.draft"]);
+  stop();
+});
+
+test("what is followed is asked for every time, since each ask takes the place of the one before", async () => {
+  const { client, says, went, stop } = asking();
+  void client.data(new AbortController().signal, () => {});
+  const follow = (...keys: string[]) =>
+    client.call("stored.next", {
+      follower: "f-1",
+      held: keys.map((key) => ({ key, heard: { kind: "nothing" as const } })),
+    });
+  const asked = [follow("a"), follow("a", "b"), follow("a")];
+  says(fixture());
+  await Promise.all(asked);
+  expect(went).toEqual(["stored.next", "stored.next", "stored.next"]);
+  stop();
 });

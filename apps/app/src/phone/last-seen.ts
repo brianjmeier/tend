@@ -1,7 +1,14 @@
-import { data, refusal } from "../../../../packages/client/src/index";
+import {
+  data,
+  refusal,
+  type Call,
+} from "../../../../packages/client/src/index";
 import type { RelayClient } from "../../../../packages/client/src/relay";
 import { LINE_DOWN } from "../../../../packages/client/src/sealed";
-import type { ProcedureName } from "../../../../packages/protocol/src/index";
+import {
+  PROCEDURES,
+  type ProcedureName,
+} from "../../../../packages/protocol/src/index";
 import {
   decodeWith,
   struct,
@@ -160,6 +167,26 @@ export const remembering = (
   let wait = KEEPS_AFTER_MS;
   let stopped = false;
   const { promise: here, resolve: settles } = Promise.withResolvers<boolean>();
+  let current = false;
+  const reads = new Map<string, Promise<unknown>>();
+  void here.then((came) => {
+    current = came;
+    reads.clear();
+  });
+  const whenHere: Call = (name, input) => {
+    const goes = async () =>
+      (await here) ? line.call(name, input) : refusal("unreachable", LINE_DOWN);
+    if (PROCEDURES[name].changes !== "nothing") {
+      // What is read after a change is not what was read before it.
+      reads.clear();
+      return goes();
+    }
+    if (PROCEDURES[name].listens) return goes();
+    const asked = JSON.stringify([name, input]);
+    const going = (reads.get(asked) as ReturnType<typeof goes>) ?? goes();
+    reads.set(asked, going);
+    return going;
+  };
   const rest = (): void => {
     if (timer !== null) clock.clearTimeout(timer);
     timer = null;
@@ -195,10 +222,10 @@ export const remembering = (
   return {
     client: {
       ...line,
-      call: async (name, input) =>
-        name in GOES_EARLY || (await here)
+      call: (name, input) =>
+        current || name in GOES_EARLY
           ? line.call(name, input)
-          : refusal("unreachable", LINE_DOWN),
+          : whenHere(name, input),
       live: async (ask, signal, seen) => {
         if (!(await here)) throw new Error(LINE_DOWN);
         return line.live(ask, signal, seen);

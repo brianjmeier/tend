@@ -1,6 +1,6 @@
 import "../../test-support/dom";
 
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
   act,
   cleanup,
@@ -10,8 +10,11 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 
+import { fixture } from "../../../../packages/view/src/fake";
 import { manualClock } from "../../../../packages/world/src/fake";
 import { entrancesAt } from "../descriptions/arriving";
+import { CornerStands } from "../reach/corner-stands";
+import { GardenCoverTarget } from "../shell/pane-id";
 import { StartingNewTend } from "../updates/refreshing";
 import { openingOn, PATIENCE_MS, REVEAL_MS, WAITS_THERE } from "./opening";
 import {
@@ -110,6 +113,28 @@ test("Tendy stops talking as it drops, the garden can be reached by then, and it
   await passes(520 + REVEAL_MS);
   expect(layer()).toBeNull();
   expect(corner().hasAttribute("data-held")).toBe(false);
+});
+
+test("Tendy lands in the corner of a board that still waits, and stands there after", async () => {
+  const { passes, show } = await opened(false);
+  const pane = document.body.appendChild(document.createElement("div"));
+  const boxes = spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  boxes.mockReturnValue(new DOMRect(940, 690, 52.5, 56));
+  await show(
+    <>
+      <WindowShows kind="garden" />
+      <GardenCoverTarget.Provider value={pane}>
+        <CornerStands data={fixture()} tendy={fixture().tendies[0]!.id} />
+      </GardenCoverTarget.Provider>
+    </>,
+  );
+  const held = () => pane.querySelector("[data-held] [data-sprite]");
+  expect(held()).not.toBeNull();
+  await passes(520 + REVEAL_MS);
+  expect(held()).toBeNull();
+  expect(pane.querySelector("[data-sprite]")).not.toBeNull();
+  boxes.mockRestore();
+  pane.remove();
 });
 
 test("a line that goes after the opening shows the page's own words, and no Tendy comes down again", async () => {

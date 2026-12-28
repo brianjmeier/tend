@@ -1,3 +1,4 @@
+import { INSET_PX } from "../../../kit/inset";
 import type { Size } from "../../../kit/measure";
 import type { TendyId } from "../../../../../../packages/protocol/src/index";
 import type { Shown } from "../../seats";
@@ -17,8 +18,6 @@ export type Step = {
   readonly words: string;
   readonly grows: boolean;
 };
-
-export const INSET_PX = 16;
 
 export const TENDY_PX = 48;
 

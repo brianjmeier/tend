@@ -397,6 +397,37 @@ test("a corner drawn anew before it is measured is looked for again, and one tha
   expect(opening.now()).toEqual({ kind: "over" });
 });
 
+test("a corner that takes the place of the one Tendy drops to is judged once it is steady: at the same spot in the end, the drop goes on, and elsewhere the opening ends", async () => {
+  const handedOver = async (settlesAt: number) => {
+    const paints: (() => void)[] = [];
+    const at = await opened(FIRST(), (then) => paints.push(then));
+    const steadies = () => paints.splice(0).forEach((paint) => paint());
+    at.connecting();
+    at.opening.shows(GARDEN);
+    const goes = at.opening.stands(CORNER);
+    await settled();
+    steadies();
+    await at.passes(100);
+    const drop = legIn(at.opening.now());
+    let y = CORNER.box().y + 27;
+    const next: Corner = { ...CORNER, box: () => ({ ...CORNER.box(), y }) };
+    goes();
+    at.opening.stands(next);
+    await settled();
+    expect(at.opening.holds(next)).toBe(true);
+    y = settlesAt;
+    steadies();
+    return { ...at, drop, next };
+  };
+  const same = await handedOver(CORNER.box().y);
+  expect(legIn(same.opening.now())).toBe(same.drop);
+  expect(same.opening.holds(same.next)).toBe(true);
+  await same.passes(520 + REVEAL_MS);
+  expect(same.opening.now()).toEqual({ kind: "over" });
+  const elsewhere = await handedOver(CORNER.box().y + 27);
+  expect(elsewhere.opening.now()).toEqual({ kind: "over" });
+});
+
 test("drawings that never come leave the page its own words after a second, instead of an empty window", async () => {
   const { opening, passes } = await opened(
     FIRST(),

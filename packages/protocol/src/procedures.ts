@@ -947,6 +947,8 @@ export type Procedure<I, A, S extends Silent, P extends PersonAt = PersonAt> = {
   readonly addresses: (input: I) => Addressing;
   readonly silent: S;
   readonly changes: Changes;
+  /** Whether it is a read answered only once something happens. Each ask is then its asker's own, and may end the one before it. */
+  readonly listens: boolean;
   readonly personAt: P;
   readonly tool: ToolOf | null;
 };
@@ -971,6 +973,7 @@ const procedure = <I, A, S extends Silent, const P extends ChangesAt>(
   addresses,
   silent,
   changes: "whatTheNextCallReads",
+  listens: false,
   personAt,
   tool: null,
 });
@@ -985,6 +988,10 @@ const reading = <I, A, const P extends ReadsAt>(
   changes: "nothing",
   personAt,
 });
+
+const listeningRead = <I, A, const P extends ReadsAt>(
+  ...read: Parameters<typeof reading<I, A, P>>
+): Procedure<I, A, "refused", P> => ({ ...reading(...read), listens: true });
 
 const runsTool = <I, A, const P extends ChangesAt>(
   personAt: P,
@@ -1015,6 +1022,7 @@ const withTool = <
   addresses,
   silent,
   changes: tool.onlyReads ? "nothing" : "whatTheNextCallReads",
+  listens: false,
   personAt,
   tool,
 });
@@ -1399,7 +1407,7 @@ export const PROCEDURES = {
     daemon,
     unkept,
   ),
-  "overlay.heard": reading("theirMachine", heardAfter, hearing, daemon),
+  "overlay.heard": listeningRead("theirMachine", heardAfter, hearing, daemon),
   "overlay.here": procedure(
     "theirMachine",
     overlayHere,
@@ -1486,7 +1494,12 @@ export const PROCEDURES = {
       reachesTendies: false,
     },
   ),
-  "phone.errands": reading("theirMachine", errandsSeen, phoneErrands, theRoot),
+  "phone.errands": listeningRead(
+    "theirMachine",
+    errandsSeen,
+    phoneErrands,
+    theRoot,
+  ),
   "phone.errandEnded": unreadNext(
     procedure("theirMachine", errandEnded, answer, theRoot, unkept),
   ),
@@ -1541,7 +1554,7 @@ export const PROCEDURES = {
     daemon,
     unkept,
   ),
-  "stored.next": reading("anyMachine", storedNext, storedChange, daemon),
+  "stored.next": listeningRead("anyMachine", storedNext, storedChange, daemon),
   "folders.list": reading(
     "anyMachine",
     foldersAsked,
@@ -1573,7 +1586,7 @@ export const PROCEDURES = {
   ),
   "boards.presence": reading("anyMachine", boardOf, list(hand), itsBoard),
   "boards.look": procedure("arranges", boardOf, doneCodec, itsBoard, unkept),
-  "boards.captureListen": reading(
+  "boards.captureListen": listeningRead(
     "anyMachine",
     boardOf,
     nullable(captureAsk),
@@ -1987,7 +2000,12 @@ export const PROCEDURES = {
   "files.discard": unreadNext(
     procedure("removes", fileOf, fileDiscarded, itsTendy, unkept),
   ),
-  "files.given": reading("anyMachine", givenAfter, givenListing, itsMachine),
+  "files.given": listeningRead(
+    "anyMachine",
+    givenAfter,
+    givenListing,
+    itsMachine,
+  ),
   "files.read": reading("anyMachine", givenRead, givenPiece, itsMachine),
   "downloads.list": reading("anyMachine", noInput, list(download), daemon),
   "downloads.retry": procedure(
@@ -2143,7 +2161,7 @@ export const PROCEDURES = {
       unkept,
     ),
   ),
-  "terminals.read": reading(
+  "terminals.read": listeningRead(
     "theirMachine",
     terminalLease,
     terminalRead,
