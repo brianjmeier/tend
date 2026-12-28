@@ -22,7 +22,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import type { Tend } from "../../../../packages/tend/src/tend";
-import { bannedIn, GATE_SAFETY_SETTING } from "./tend";
+import { bansIn, GATE_SAFETY_SETTING } from "./tend";
 import safetyRules from "../../../../toolkits/safety-rules/index";
 import {
   changePort,
@@ -479,7 +479,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         keepSecret: async () => done("changed", []),
       },
       gardenRefusal: () => null,
-      banned: () => bannedIn(kept.get("models.banned") ?? []),
+      bans: () => bansIn(kept.get("models.banned") ?? []),
       root: () => HOME,
       hosting: (garden: TendyId) =>
         hostings.get(String(garden)) ?? { kind: "here" },
@@ -551,6 +551,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         },
         worded: async () => [],
         under: async () => [],
+        bansLeft: async () => [],
         labelOf: (role, part) => `${role}'s ${part}`,
       },
       writer: {
@@ -1328,6 +1329,57 @@ describe("a Tendy's set with a setting the question says as code or not in words
       refusal("Builders"),
       done("proposed", SETTINGS_PROPOSED),
     ]);
+  });
+
+  test("a Tendy's set is judged by a ban on a set of model defaults, and by a pattern, as by a ban everywhere: it puts no banned model in there, and may still take a role out", async () => {
+    const pool = (
+      name: string,
+      roles: readonly string[],
+      models: readonly string[],
+    ): Json => ({
+      kind: "fallbacks",
+      name,
+      applies: { kind: "roles", roles },
+      accounts: [{ program: "pi", credential: { kind: "own" } }],
+      models: models.map((model) => ({
+        target: { kind: "model", model },
+        effort: null,
+      })),
+    });
+    const kept = [pool("Shared", ["builder", "fixer"], ["big", "small"])];
+    const asked = async (value: Json) => {
+      const answer = await changingOf(
+        new Map<string, Json>([
+          [
+            "models.banned",
+            [
+              { model: "big", on: { kind: "pool", pool: "Shared" } },
+              { model: "huge", on: { kind: "pool", pool: "Shared" } },
+              { model: "glm-*" },
+            ],
+          ],
+          ["models.ladders", kept],
+        ]),
+      ).change(tendy, {
+        garden: HOME,
+        changes: [
+          { id: SettingId.spelled("models.ladders"), value, was: kept },
+        ],
+      });
+      return answer.kind === "refused"
+        ? /the map (.+) names (\S+), which/
+            .exec(answer.refusal.why)
+            ?.slice(1, 3)
+        : answer.kind;
+    };
+    expect([
+      await asked([pool("Shared", ["builder", "fixer"], ["huge", "small"])]),
+      await asked([...kept, pool("Mine", ["gardener"], ["glm-5"])]),
+      await asked([
+        pool("Shared", ["fixer"], ["big", "small"]),
+        pool("Mine", ["builder"], ["big"]),
+      ]),
+    ]).toEqual([["Shared", "huge"], ["Mine", "glm-5"], "done"]);
   });
 
   const folder = (value: string): SettingsChange => ({

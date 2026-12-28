@@ -9,7 +9,6 @@ import {
   flag,
   hand,
   idRefusalWords,
-  isModelBanned,
   landing as landingCodec,
   limitKindWords,
   modelChoiceWords,
@@ -17,6 +16,7 @@ import {
   list,
   pinnedOn,
   nullable,
+  poolsOfKept,
   ProgramName,
   struct,
   text,
@@ -117,6 +117,7 @@ import {
   type FallbackItem,
   type Pair,
   type Walk,
+  type BanOn,
   type Fence,
   type RoutingEvent,
   type Standing,
@@ -124,15 +125,19 @@ import {
   type Why,
 } from "./routing";
 import {
+  banIn,
   decideOnPool,
   orderOnPool,
   poolAccountOf,
   poolCrossesFence,
+  routesOn,
   servingPoolsOf,
   type Pool,
   type PoolAccountLive,
   type PoolWalk,
+  type ServingPools,
 } from "./pools";
+import { keepsPools, laddersIn, poolsIn, servingIn } from "./ladders";
 
 export * from "./ledger";
 export * from "./retry";
@@ -144,8 +149,8 @@ export * from "./ladders";
 export type ModelsOptions = {
   readonly world: Pick<World, "clock" | "random">;
   readonly writer: Writer;
-  readonly ladders: (garden: TendyId) => readonly FallbackItem[];
-  readonly pools: (garden: TendyId) => readonly Pool[];
+  /** The model defaults a garden reads, its own first, in whichever form each is kept. */
+  readonly defaults: (garden: TendyId) => Json;
   readonly gardensAround: (garden: TendyId) => readonly TendyId[];
   readonly gardenOf: (tendy: TendyId) => TendyId;
   readonly usable: (garden: TendyId, program: ProgramName) => Usable;
@@ -264,6 +269,11 @@ export type Added = Exclude<Credential, { readonly kind: "own" }>;
 const missingAccountWords = (program: string, credential: Added): string =>
   `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`;
 
+export type BanLeft = {
+  readonly set: LadderName;
+  readonly model: ModelId | null;
+};
+
 export type Models = {
   resolveSpawn(garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn;
   startSpawn(
@@ -322,6 +332,15 @@ export type Models = {
   pinned(tendy: TendyId): Pinned | null;
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[];
   serving(garden: TendyId, role: RoleId): LadderName | null;
+  /** The accounts and models a role runs on in a garden that reads these defaults, kept now or only proposed. */
+  runsOn(garden: TendyId, role: RoleId, kept: Json): ServingPools;
+  /** The models a ban on the role's set of defaults keeps from it, and the next defaults let it run. */
+  bansLeft(
+    garden: TendyId,
+    role: RoleId,
+    was: Json,
+    next: Json,
+  ): readonly BanLeft[];
   served(
     garden: TendyId,
     role: RoleId,
@@ -570,8 +589,7 @@ export const models = (options: ModelsOptions): Models => {
   const {
     world,
     writer,
-    ladders: maps,
-    pools: poolsOf,
+    defaults,
     gardensAround,
     gardenOf,
     usable,
@@ -583,6 +601,10 @@ export const models = (options: ModelsOptions): Models => {
     offered,
     words,
   } = options;
+  const maps = (garden: TendyId): readonly FallbackItem[] =>
+    laddersIn(defaults(garden));
+  const poolsOf = (garden: TendyId): readonly Pool[] =>
+    poolsIn(defaults(garden));
   const held = new Map<
     string,
     { readonly why: string; readonly settings: string }
@@ -607,6 +629,9 @@ export const models = (options: ModelsOptions): Models => {
         : { model: ban.model, on: ban.on },
     );
   };
+
+  const banOn = (garden: TendyId, set: LadderName | null): BanOn =>
+    banIn(allBans(garden), set, (program) => offered(garden, program));
 
   const now = (): At => stampOf(world.clock.now());
   const doc = (): Doc => writer.doc();
@@ -662,8 +687,8 @@ export const models = (options: ModelsOptions): Models => {
     setups().some((setup) => sameAccount(setup.account, wanted));
   const settingsOf = (garden: TendyId, role: RoleId): string =>
     JSON.stringify({
-      ladders: maps(garden),
-      pools: poolsOf(garden),
+      defaults: defaults(garden),
+      bans: bansOf(garden),
       fence: fenceOf(role),
       setups: setups(),
     });
@@ -723,24 +748,15 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "refused", refusal: refusal("invalid", why) };
   };
 
-  const banRefusal = (
-    garden: TendyId,
-    picked: Picked,
-    pool: LadderName | null,
-  ): Refusal | null => {
-    const bans = allBans(garden);
-    if (bans.length === 0) return null;
-    const offers = offered(garden, picked.program);
-    const hit = isModelBanned(bans, picked.model, offers, {
-      pool,
-      program: picked.program,
-      credential: pickedCredential(picked.credential),
-    });
+  const banRefusal = (garden: TendyId, picked: Picked): Refusal | null => {
+    const hit = banOn(garden, null)(pickedRoute(picked));
     if (hit === null) return null;
     const where =
       hit.on.kind === "everywhere" ? "" : ` (${banScopeWords(hit.on)})`;
     const named =
-      picked.model ?? offers.find((one) => one.preferred)?.id ?? hit.model;
+      picked.model ??
+      offered(garden, picked.program).find((one) => one.preferred)?.id ??
+      hit.model;
     return refusal("denied", bannedWords(named, picked.model !== null, where));
   };
 
@@ -781,7 +797,7 @@ export const models = (options: ModelsOptions): Models => {
         "denied",
         `Picking ${shown} was refused: for ${words.role(role)}, ${fenced}.`,
       );
-    return banRefusal(garden, picked, null);
+    return banRefusal(garden, picked);
   };
 
   const accountsNamed = (
@@ -833,7 +849,12 @@ export const models = (options: ModelsOptions): Models => {
         : (nameOf(target.model) ?? target.model);
     const map = pair.accounts.name;
     const served = orderOf(
-      walkOf(pair, ANYTHING, () => true),
+      walkOf(
+        pair,
+        ANYTHING,
+        () => true,
+        () => null,
+      ),
       null,
     );
     const servesNone = pair.accounts.cards.filter(
@@ -916,6 +937,9 @@ export const models = (options: ModelsOptions): Models => {
     return routes.find((route) => free(route) && configured(route)) ?? first;
   };
 
+  const everyModelBanned = (set: LadderName, role: RoleId): string =>
+    `Every model ${set} runs ${words.role(role)} on here is banned: change ${BANNED_MODELS_TITLE}, or the choices under Model defaults, in Settings.`;
+
   const startOf = (
     garden: TendyId,
     role: RoleId,
@@ -932,30 +956,26 @@ export const models = (options: ModelsOptions): Models => {
         map,
         why: `The Accounts map ${map} has no card yet: add an account to it under Model defaults.`,
       };
-    const fenced = orderOf(
-      walkOf(pair, fence, () => true),
-      null,
-    );
-    if (fenced.length === 0)
+    const under = (ban: BanOn): Walk => walkOf(pair, fence, () => true, ban);
+    const onHere = (walk: Walk): Walk => onMachine(walk, runsHere(garden));
+    const allowed = under(banOn(garden, map));
+    const free = under(() => null);
+    if (orderOf(free, null).length === 0)
       return {
         kind: "held",
         map,
         why: unstartedWhy(garden, pair, fence, role),
       };
-    const here = orderOf(
-      onMachine(
-        walkOf(pair, fence, () => true),
-        runsHere(garden),
-      ),
-      null,
-    );
-    const first = here[0];
-    if (first === undefined)
+    if (orderOf(onHere(free), null).length === 0)
       return {
         kind: "none",
         map,
         why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Model defaults.`,
       };
+    const here = orderOf(onHere(allowed), null);
+    const first = here[0];
+    if (first === undefined)
+      return { kind: "held", map, why: everyModelBanned(map, role) };
     const fits = firstForStart(
       here.filter((rung) => toolsRefusal(garden, role, rung.program) === null),
       (route) =>
@@ -999,7 +1019,6 @@ export const models = (options: ModelsOptions): Models => {
     on: PinnedOn | null,
   ): PoolWalk | null => {
     const fence = fenceOf(role ?? REST);
-    const bans = allBans(garden);
     const live = (account: Account): PoolAccountLive => ({
       account,
       usable: accountRestriction(garden, role, account, fence) === null,
@@ -1018,7 +1037,7 @@ export const models = (options: ModelsOptions): Models => {
                 target: { kind: "model", model: route.model },
                 effort: route.effort,
               },
-        bans,
+        ban: banOn(garden, null),
         fence,
       };
     }
@@ -1026,10 +1045,11 @@ export const models = (options: ModelsOptions): Models => {
     const serving = servingPoolsOf(pools, role ?? REST, around, fence);
     const namedPool =
       on?.kind === "model" ? on.pool : on?.kind === "ladder" ? on.ladder : null;
+    const named = pools.filter((p) => p.name === namedPool);
     const accountsPool =
       namedPool === null
         ? serving.accounts
-        : (pools.find((p) => p.name === namedPool) ?? null);
+        : (named.find((p) => p.accounts.length > 0) ?? named[0] ?? null);
     const custom = on?.kind === "order" ? on : null;
     if (!accountsPool && !custom?.accounts) return null;
     const sequence =
@@ -1040,25 +1060,29 @@ export const models = (options: ModelsOptions): Models => {
       accountsPool?.accounts ??
       [];
     const liveAccounts = sequence.map((step) => live(poolAccountOf(step)));
-    const defaults =
-      namedPool !== null && accountsPool?.models.length
-        ? accountsPool.models
-        : serving.models?.models;
+    // An older list's models may serve other roles than its accounts. Taken by name, it is both.
+    const namedModels = [
+      ...named,
+      ...poolsOfKept(
+        maps(garden).filter((one) => isModels(one) && one.name === namedPool),
+      ),
+    ].find((one) => one.models.length > 0);
+    const name = accountsPool?.name ?? LadderName.spelled("Personal");
     return {
-      name: accountsPool?.name ?? LadderName.spelled("Personal"),
+      name,
       accounts: liveAccounts,
       models:
         custom?.models?.map((step) => ({
           target: targetOf(step.model),
           effort: step.effort,
         })) ??
-        defaults ??
+        (namedModels ?? serving.models)?.models ??
         [],
       pinnedModel:
         on !== null && on.kind === "model"
           ? { target: { kind: "model", model: on.model }, effort: on.effort }
           : null,
-      bans,
+      ban: banOn(garden, name),
       fence,
     };
   };
@@ -1087,7 +1111,7 @@ export const models = (options: ModelsOptions): Models => {
     });
     const now = ledger(),
       fence = fenceOf(role ?? REST),
-      bans = allBans(garden);
+      ban = banOn(garden, selected?.name ?? null);
     const available = catalog.entries.flatMap((entry) =>
       [OWN_SIGN_IN, ...entry.accounts].map((c): ModelAccount => {
         const account = {
@@ -1111,18 +1135,10 @@ export const models = (options: ModelsOptions): Models => {
           models: restriction
             ? []
             : offers
-                .filter(
-                  (m) =>
-                    !fencedBy(fence, {
-                      ...account,
-                      model: m.id,
-                      effort: null,
-                    }) &&
-                    !isModelBanned(bans, m.id, [m], {
-                      ...account,
-                      pool: selected?.name ?? null,
-                    }),
-                )
+                .filter((m) => {
+                  const route = { ...account, model: m.id, effort: null };
+                  return !fencedBy(fence, route) && !ban(route);
+                })
                 .map((m) => m.id),
         };
       }),
@@ -1151,18 +1167,13 @@ export const models = (options: ModelsOptions): Models => {
   ): string => {
     if (!walk.accounts.some((one) => runsHere(garden)(one.account)))
       return `${walk.name} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Model defaults.`;
-    return orderOnPool({ ...walk, bans: [] }, null).length > 0
-      ? `Every model ${walk.name} runs ${words.role(role)} on here is banned: change ${BANNED_MODELS_TITLE}, or the choices under Model defaults, in Settings.`
+    return walk.name !== null &&
+      orderOnPool({ ...walk, ban: () => null }, null).length > 0
+      ? everyModelBanned(walk.name, role)
       : `No account in ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
   };
 
-  // Older gardens can still supply the other half of a model or account order.
-  const usesPools = (garden: TendyId): boolean => {
-    const legacy = maps(garden);
-    return poolsOf(garden).some(
-      (p) => !legacy.some((item) => item.name === p.name),
-    );
-  };
+  const usesPools = (garden: TendyId): boolean => keepsPools(defaults(garden));
 
   const resolveModelPinSpawn = (
     garden: TendyId,
@@ -1370,13 +1381,20 @@ export const models = (options: ModelsOptions): Models => {
     const on = activePin(tendy)?.on ?? null;
     if (on !== null && (on.kind === "model" || on.kind === "order"))
       return NOWHERE(fence);
-    const map =
-      on !== null && on.kind === "route"
-        ? oneRung(on.route)
-        : ladderOf(maps(garden), aroundOf(tendy), role, fence, on);
+    if (on !== null && on.kind === "route")
+      return hereOnly(
+        garden,
+        role,
+        walkOf(oneRung(on.route), fence, has, banOn(garden, null)),
+      );
+    const map = ladderOf(maps(garden), aroundOf(tendy), role, fence, on);
     return map === null
       ? NOWHERE(fence)
-      : hereOnly(garden, role, walkOf(map, fence, has));
+      : hereOnly(
+          garden,
+          role,
+          walkOf(map, fence, has, banOn(garden, map.accounts.name)),
+        );
   };
 
   const decide = (
@@ -1441,7 +1459,12 @@ export const models = (options: ModelsOptions): Models => {
           accountOf(picked),
         ),
     );
-    if (!usable || sameRoute(standing.route, picked)) return decided;
+    if (
+      !usable ||
+      walk.ban(picked) !== null ||
+      sameRoute(standing.route, picked)
+    )
+      return decided;
     return { kind: "move", to: picked, wanted: null, why: { kind: "pinned" } };
   };
 
@@ -1546,19 +1569,18 @@ export const models = (options: ModelsOptions): Models => {
       };
     };
     const runnable = ordered.map(rungOf);
-    const away = walk.accounts.cards.filter(
-      (card, at, all) =>
-        !card.usable &&
-        all.findIndex((one) => sameAccount(one, card)) === at &&
-        !runnable.some((rung) => sameAccount(accountOf(rung.route), card)),
+    const unusable: readonly Account[] = chosen
+      ? chosen.accounts
+          .map((one) => one.account)
+          .filter((account) => !runsHere(garden)(account))
+      : walk.accounts.cards.filter((card) => !card.usable);
+    const away = unusable.filter(
+      (account, at, all) =>
+        all.findIndex((one) => sameAccount(one, account)) === at &&
+        !runnable.some((rung) => sameAccount(accountOf(rung.route), account)),
     );
-    const elsewhere = away.map((card): Rung => ({
-      route: {
-        program: card.program,
-        credential: card.credential,
-        model: null,
-        effort: null,
-      },
+    const elsewhere = away.map(({ program, credential }): Rung => ({
+      route: { program, credential, model: null, effort: null },
       state: "elsewhere",
       frees: null,
     }));
@@ -1808,12 +1830,13 @@ export const models = (options: ModelsOptions): Models => {
     const was = activePin(tendy);
     if (was === null) return refused("invalid", `${tendy} is not pinned.`);
     const garden = gardenOf(tendy);
-    const hasServing = usesPools(garden)
-      ? servingPoolsOf(poolsOf(garden), role, aroundOf(tendy), fenceOf(role))
-          .accounts !== null
-      : servingOf(maps(garden), role, aroundOf(tendy), fenceOf(role))
-          .accounts !== null;
-    if (!hasServing) {
+    const { accounts } = servingIn(
+      defaults(garden),
+      role,
+      aroundOf(tendy),
+      fenceOf(role),
+    );
+    if (accounts === null) {
       return refused(
         "invalid",
         `${tendy} stays pinned: no defaults in this garden serve ${words.role(role)}, so unpinned it would have no route. Choose an account for the role under Model defaults first, or pick another route.`,
@@ -1912,22 +1935,53 @@ export const models = (options: ModelsOptions): Models => {
       : {
           kind: "on",
           order: orderOf(
-            walkOf(pair, fenceOf(role), () => true),
+            walkOf(
+              pair,
+              fenceOf(role),
+              () => true,
+              banOn(garden, pair.accounts.name),
+            ),
             null,
           ),
         };
   };
 
+  const runsOn = (garden: TendyId, role: RoleId, kept: Json): ServingPools =>
+    servingIn(kept, role, gardensAround(garden), fenceOf(role));
+
+  const bansLeft: Models["bansLeft"] = (garden, role, was, next) => {
+    const left = runsOn(garden, role, was).accounts;
+    const { accounts, models: steps } = runsOn(garden, role, next);
+    if (left === null || accounts === null || left.name === accounts.name)
+      return [];
+    const walk: PoolWalk = {
+      name: accounts.name,
+      accounts: accounts.accounts.map((step) => ({
+        account: poolAccountOf(step),
+        usable: true,
+        offers: offered(garden, step.program),
+      })),
+      models: steps?.models ?? [],
+      pinnedModel: null,
+      ban: banOn(garden, accounts.name),
+      fence: fenceOf(role),
+    };
+    const start =
+      steps === null && !keepsPools(next)
+        ? nextStart(garden, role, laddersIn(next))
+        : null;
+    const routes =
+      start === null ? routesOn(walk) : start.kind === "on" ? start.order : [];
+    const kept = banOn(garden, left.name);
+    const freed = routes.filter((route) => kept(route) !== null);
+    return [...new Set(freed.map((route) => route.model))].map((model) => ({
+      set: left.name,
+      model,
+    }));
+  };
+
   const serving = (garden: TendyId, role: RoleId): LadderName | null =>
-    (usesPools(garden)
-      ? servingPoolsOf(
-          poolsOf(garden),
-          role,
-          gardensAround(garden),
-          fenceOf(role),
-        ).accounts
-      : served(garden, role, maps(garden)).accounts
-    )?.name ?? null;
+    runsOn(garden, role, defaults(garden)).accounts?.name ?? null;
 
   const landingAfter = (
     tendy: TendyId,
@@ -2204,6 +2258,8 @@ export const models = (options: ModelsOptions): Models => {
     options: choicesFor,
     pinnable,
     serving,
+    runsOn,
+    bansLeft,
     served,
     nextStart,
     startsOn,

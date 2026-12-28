@@ -16,6 +16,7 @@ import {
 import { ANYTHING } from "./routing";
 import {
   decideOnPool,
+  banIn,
   orderOnPool,
   type PoolAccountLive,
   type PoolWalk,
@@ -99,12 +100,17 @@ const spent = (account: PoolAccountLive["account"], until = LATER): Mark => ({
 
 const ledger = (...marks: Mark[]): Ledger => ({ at: NOW, marks });
 
+const judged = (bans: readonly ModelBan<Credential>[], set: string) =>
+  banIn(bans, LadderName.spelled(set), (program) =>
+    program === PI ? PI_OFFERS : claudeWork.offers,
+  );
+
 const walk = (overrides: Partial<PoolWalk> = {}): PoolWalk => ({
   name: LadderName.spelled("Default"),
   accounts: [claudeWork, claudePersonal, piApi],
   models: [{ target: { kind: "model", model: OPUS }, effort: null }],
   pinnedModel: null,
-  bans: [],
+  ban: () => null,
   fence: ANYTHING,
   ...overrides,
 });
@@ -209,7 +215,7 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
         on: { kind: "account", program: PI, credential: tag("api-key") },
       },
     ];
-    const w = walk({ bans });
+    const w = walk({ ban: judged(bans, "Default") });
     // Order for Opus includes only the two Claude accounts, NOT Pi API key
     expect(
       orderOnPool(w, null).map(
@@ -258,7 +264,7 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
       name: LadderName.spelled("API"),
       accounts: [piApi],
       pinnedModel: { target: { kind: "model", model: SONNET }, effort: null },
-      bans,
+      ban: judged(bans, "API"),
     });
     expect(orderOnPool(apiWalk, null)).toEqual([
       {
@@ -282,7 +288,7 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
     ];
     const glmWalk = walk({
       pinnedModel: { target: { kind: "model", model: GLM }, effort: null },
-      bans,
+      ban: judged(bans, "Default"),
     });
     expect(orderOnPool(glmWalk, null)).toEqual([]);
   });

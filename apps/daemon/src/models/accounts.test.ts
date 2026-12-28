@@ -58,8 +58,7 @@ const bench = async (entries: readonly ProgramEntry[], adapters = ADAPTERS) => {
   const choices = models({
     world: fake.world,
     writer: opened.writer,
-    ladders: () => [],
-    pools: () => [],
+    defaults: () => [],
     gardensAround: (garden) => [garden],
     gardenOf: () => TendyId.spelled("t-home"),
     usable: () => ({ kind: "here" }),
