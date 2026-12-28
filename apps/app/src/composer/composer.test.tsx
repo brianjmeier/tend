@@ -374,6 +374,27 @@ describe("the composer box", () => {
     ]);
   });
 
+  test("on a tablet with a keyboard ⌘↵ still sends, and the Send press's tooltip says so", async () => {
+    const { view, sent, field } = composing(
+      false,
+      NO_ROUTE,
+      NOT_STOPPING,
+      NO_FILES,
+      NO_PRINT_LINE,
+      NOT_FALLEN,
+      null,
+      null,
+      { kind: "tablet", layout: "one" },
+    );
+    fireEvent.change(field, { target: { value: "first line" } });
+    fireEvent.keyDown(field, { key: "Enter", metaKey: true });
+    fireEvent.focus(view.getByRole("button", { name: "Send" }));
+    expect([sent, tipSaid(await view.findByRole("tooltip"))]).toEqual([
+      ["first line"],
+      ["Send", "⌘↵"],
+    ]);
+  });
+
   test("what it runs on is named whole by the press, and its tooltip says just the route", async () => {
     const { view } = composing(
       false,

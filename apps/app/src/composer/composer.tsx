@@ -1092,7 +1092,7 @@ export function Composer(props: ComposerProps) {
     <GlyphPress
       glyph="up"
       words={SEND}
-      keys={returnKey === "send" ? printedForBox("send") : null}
+      keys={printedForBox(returnKey === "send" ? "send" : "follow-up")}
       look={ready ? "filled" : "resting"}
       current={false}
       disabled={shared?.busy === true}
