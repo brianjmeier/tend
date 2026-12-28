@@ -1,3 +1,4 @@
+import { FAKE_START } from "../../../world/src/fake";
 import { describe, expect, test } from "bun:test";
 import { drawnAnswer } from "../answers";
 
@@ -55,6 +56,9 @@ const field = (answer: Answer, name: string): Json =>
   answer.kind === "done" ? (answer.done[name] ?? null) : null;
 
 const role = (id: string, tools: readonly string[]): Role =>
+  roleOn("board.garden", id, tools);
+
+const roleOn = (board: string, id: string, tools: readonly string[]): Role =>
   defineRole({
     id,
     tools,
@@ -62,7 +66,7 @@ const role = (id: string, tools: readonly string[]): Role =>
     skills: [],
     settings: [],
     secrets: [],
-    board: "board.garden",
+    board,
     helpers: [],
     carries: [],
     worksIn: { kind: "folder" },
@@ -2464,5 +2468,82 @@ describe("a garden's repository chosen on the machine it stands on, when that is
         `One-off tickets already works in ${ORCHARD}: changing it is the person's, on One-off tickets's board`,
       ],
     ]);
+  });
+});
+
+test("a clock moved past many looks brings one look and one read, though a change had one coming sooner, and both keep to their schedule", async () => {
+  const at: Record<"looked" | "read", number[]> = { looked: [], read: [] };
+  const tide = defineToolkit({
+    id: "tide",
+    name: "Tide",
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {
+      rises: {
+        says: "Keeps how high the water stands.",
+        input: { to: "number" },
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend, { to }) => {
+          await tend.store.put("height", to);
+          return done("rose", to);
+        },
+      },
+    },
+    listens: [
+      {
+        id: "turned",
+        every: 60_000,
+        when: async (tend) => {
+          at.looked.push(tend.world.clock.now() - FAKE_START);
+          return null;
+        },
+        then: async () => ({ kind: "settled" }),
+      },
+    ],
+    words: {},
+    publishes: {
+      height: {
+        shape: "list",
+        every: 60_000,
+        params: [],
+        read: async (tend) => {
+          at.read.push(tend.world.clock.now() - FAKE_START);
+          return await tend.store.get("height");
+        },
+      },
+    },
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {
+      desk: [
+        {
+          id: "height",
+          title: null,
+          component: "bound-list",
+          source: { name: "tide.height", params: {} },
+        },
+      ],
+    },
+    results: [],
+    ended: async () => {},
+  });
+  const g = garden({
+    toolkits: [tide],
+    roles: [roleOn("tide.desk", "keeper", ["tide.rises"])],
+  });
+  const keeper = g.wear("keeper");
+  await g.advance(30_000);
+  await keeper.call("tide.rises", { to: 2 });
+  g.clock.advance(7 * 24 * 60 * 60_000);
+  const woke = g.clock.now() - FAKE_START;
+  await g.advance(0);
+  await g.advance(30_000);
+  expect(at).toEqual({
+    looked: [woke, woke + 30_000],
+    read: [0, woke, woke + 30_000],
   });
 });
