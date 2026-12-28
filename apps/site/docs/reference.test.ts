@@ -342,6 +342,23 @@ test("every release picture has the size its page reserves for it", async () => 
       ]).toEqual([src, String(width), String(height)]);
       checked++;
     }
+    for (const clip of doc.querySelectorAll<HTMLElement>(".clip")) {
+      const src = clip.querySelector("video")!.getAttribute("src")!;
+      const film = Buffer.from(
+        await Bun.file(new URL(".." + src, import.meta.url)).arrayBuffer(),
+      );
+      const track = film.indexOf("tkhd");
+      const still = clip.querySelector("img")!;
+      expect([
+        src,
+        film.readUInt16BE(track + 80),
+        film.readUInt16BE(track + 84),
+      ]).toEqual([
+        src,
+        Number(still.getAttribute("width")),
+        Number(still.getAttribute("height")),
+      ]);
+    }
   }
   expect(checked).toBeGreaterThan(40);
 });
