@@ -45,6 +45,7 @@ type Found = {
   readonly who: string;
   readonly name: string;
   readonly otherwise: string;
+  readonly was: string | null;
   /** Where its page stands, and the folder that comes along, if any. */
   readonly page: string;
   readonly folder: string | null;
@@ -81,7 +82,7 @@ const inItsPlace = async (
 const skillParts = (finding: Finding, found: Found): Promise<readonly Part[]> =>
   orNotUsed(found.who, async () => {
     const { reading, world, place } = finding;
-    const { who, name, otherwise, page, folder } = found;
+    const { who, name, otherwise, was, page, folder } = found;
     const { fields, body } = pageOf((await reading.text(page)) ?? "");
     const isKnown = (one: string): boolean =>
       one === "name" || one === "hooks" || PAGE_FIELDS.has(one);
@@ -99,6 +100,7 @@ const skillParts = (finding: Finding, found: Found): Promise<readonly Part[]> =>
       gives: "skill",
       name,
       otherwise,
+      was,
       fields: [
         ...kept.filter((one) => one.name !== "hooks"),
         ...(hooks.rows.length === 0
@@ -151,6 +153,7 @@ const skillAt = ({ place }: Finding, folder: string, at: string): Found => {
     who: `The skill ${written(from === "" ? name : `${from}:${name}`)}`,
     name: plainName(name),
     otherwise: plainName(from === "" ? `project-${name}` : `${from}-${name}`),
+    was: null,
     page: under(at, PAGE),
     folder: at,
   };
@@ -193,22 +196,25 @@ export const commands: Kind = (finding) =>
         async (at) => {
           const called = at.slice(0, -".md".length);
           const name = plainName(called);
+          const was =
+            name === called ? null : `/${called.replaceAll("/", ":")}`;
           const parts = await skillParts(finding, {
             who: `The command ${written(name)}`,
             name,
             otherwise: `project-${name}`,
+            was,
             page: under(home, at),
             folder: null,
           });
           const given = parts.find((one) => "hand" in one);
-          return given === undefined || name === called
+          return given === undefined || was === null
             ? parts
             : [
                 ...parts,
                 {
                   kind: "renamed",
                   renamed: {
-                    from: `/${called.replaceAll("/", ":")}`,
+                    from: was,
                     to: `/${name}`,
                     asks: given.kind === "asks",
                   },

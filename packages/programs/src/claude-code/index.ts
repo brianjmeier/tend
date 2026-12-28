@@ -33,6 +33,7 @@ import { began, type Began } from "./opening";
 import { handedOver, type Handed } from "./project/handing";
 import { readsClaudeProject } from "./project/index";
 import { commandsNow } from "./commands";
+import { olderNames } from "./older-names";
 import { runningOver } from "./running";
 import { translate } from "./translate";
 
@@ -232,18 +233,28 @@ export const claudeCode = (
         mcp: plan.mcp,
         hook: plan.hook,
       };
+      const older =
+        handed.renames.size === 0
+          ? null
+          : olderNames(begun.lines, handed.renames, world.clock);
+      const running = runningOver(
+        piped,
+        older?.lines ?? begun.lines,
+        handed.agents,
+        launched,
+        options.spent,
+        () => commandsNow(world, piped.group.id, signal),
+        world.clock,
+        signal,
+      );
+      if (older === null) return { kind: "running", running };
+      await older.known;
       return {
         kind: "running",
-        running: runningOver(
-          piped,
-          begun.lines,
-          handed.agents,
-          launched,
-          options.spent,
-          () => commandsNow(world, piped.group.id, signal),
-          world.clock,
-          signal,
-        ),
+        running: {
+          ...running,
+          deliver: (delivery) => running.deliver(older.spelled(delivery)),
+        },
       };
     },
     translate,
