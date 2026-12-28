@@ -58,11 +58,26 @@ const TEND_ASKS =
 const NO_TRAINS =
   "Tend has no merge trains any more: pr.waitFor holds a pull request until another merges or a ticket closes, and needsYou in pr.agree says what needs the person before it lands";
 
+const TAKE_IT =
+  "pr.take makes a pull request yours, and pr.leave gives it back; a claim held nobody off, so nothing is lost with it";
+
+const WHO_LANDS =
+  "pr.whoLands says who lands a manual pull request, for the person alone";
+
 // Tools a release took away, by the name a role or a call may still have.
 const GONE_TOOLS: Readonly<Record<string, string>> = {
   "computer.screen": LOOKS,
   "computer.move": LOOKS,
   "garden.proposeDeletion": TEND_ASKS,
+  "pr.claim": TAKE_IT,
+  "pr.release": TAKE_IT,
+  "pr.handBack": WHO_LANDS,
+  "pr.letTendLand": WHO_LANDS,
+  "pr.requestAgreement": WHO_LANDS,
+  "pr.waitForChecks":
+    "the person keeps waiting for a red check with pr.sayNotYet, which names the check",
+  "pr.autoMerge":
+    "an agreed change lands by itself, the person merges a manual one with pr.merge, and auto-merge is turned on or off on GitHub",
   "pr.block":
     "use pr.agree for what proves a change or needs the person, or pr.waitFor for what must land first",
   "build-and-land.merge":
@@ -84,6 +99,11 @@ export const goneToolWords = (name: string): string | null =>
 const CHANGED_TOOLS: Readonly<
   Record<string, { readonly field: string; readonly instead: string }>
 > = {
+  "pr.sayNotYet": {
+    field: "asked",
+    instead:
+      "this card is from before an update, so Tend asks it anew at its next look: nothing was kept of this answer",
+  },
   "pr.proved": {
     field: "block",
     instead:

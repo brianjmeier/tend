@@ -2,7 +2,6 @@ import { BOARD_COMPONENTS, defineToolkit, KNOWN_BY, own } from "tend";
 
 import { afters } from "./afters";
 import { endReviews } from "./agreeing";
-import { endClaims } from "./claims";
 import { dismissalsHere } from "./dismissals";
 import { farTools } from "./far";
 import { farChecks } from "./far-checks";
@@ -19,7 +18,6 @@ import { endReading, readingTools } from "./reading";
 import { assignReview, endReviewing, reviewed } from "./reviewing";
 import { SETTINGS } from "./rulings";
 import { agreementTools } from "./tools/agreement";
-import { claimTools } from "./tools/claims";
 import { tendingTools } from "./tools/tending";
 import { landingTools } from "./tools/landing";
 import { readTools } from "./tools/reads";
@@ -43,7 +41,6 @@ export default defineToolkit({
   tools: {
     ...readTools,
     ...writeTools,
-    ...claimTools,
     ...tendingTools,
     ...landingTools,
     ...agreementTools,
@@ -89,7 +86,6 @@ export default defineToolkit({
   results: [],
   ended: async (tend, ending) => {
     const tendy = ending.tendy;
-    await endClaims(tend, tendy);
     await endTendings(tend, ending);
     await endReviewing(tend, tendy);
     await endReading(tend, tendy);

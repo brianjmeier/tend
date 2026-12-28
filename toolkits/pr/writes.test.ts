@@ -282,8 +282,6 @@ describe("every write", () => {
       "requestReview",
       "dismiss",
       "progress",
-      "claim",
-      "release",
       "attach",
     ];
     expect(writing.map((name) => actions[name]?.onlyReads)).toEqual(

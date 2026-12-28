@@ -10,7 +10,7 @@ import {
 
 import { headMoved } from "../github/looks";
 
-import { agreedForOpen } from "./agreed-for";
+import { reviewedFor } from "./agreed-for";
 import {
   acceptedNow,
   agreed,
@@ -352,7 +352,7 @@ export const keepOurReview = async (
 ): Promise<Wrote> => {
   const garden = callerOf(tend) ?? tend.caller.garden;
   const key = branchKey(at.owner, at.repo, at.branch);
-  await agreedForOpen(tend, key, at.number);
+  await reviewedFor(tend, key, at.number);
   const changed = await changeAgreement(tend, key, (kept) =>
     ourReview(kept, { ...review, garden }, assignedTerms),
   );

@@ -45,6 +45,7 @@ import {
   ONE,
   PROOF,
   REST,
+  GIVEN_BACK,
 } from "./fixtures";
 import pr from "./index";
 import { keyOf } from "./record";
@@ -124,6 +125,42 @@ const EARLIER = {
       onlyReads: false,
       calledBy: "anyone",
       call: (tend: Tend) => askYesOn(tend, ONE),
+    },
+    plantMergeCard: {
+      says: "Raises the merge card as the build before one tool said who lands a change did.",
+      input: { head: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: (tend: Tend, input: { readonly head: string }) =>
+        tend.gardenTrouble({
+          key: `${yesKey(ONE)}:${JSON.stringify({ answers: 1, asks: "merge", head: input.head, covers: [] })}`,
+          holdsUp: null,
+          context: "An earlier version asks.",
+          questions: [
+            {
+              question: "Merge it?",
+              options: [
+                {
+                  label: "Hand back to Tend",
+                  consequence: "Tend merges it.",
+                  lean: false,
+                  whole: null,
+                  call: null,
+                },
+                {
+                  label: NOT_YET,
+                  consequence: "It waits.",
+                  lean: false,
+                  whole: null,
+                  call: null,
+                },
+              ],
+              several: false,
+            },
+          ],
+          wait: { kind: "blocks" },
+          answerBy: "2030-01-01T00:00:00.000Z",
+        }),
     },
     plantCard: {
       says: "Raises the card in the garden its caller stands in, as an earlier version did, or in its own.",
@@ -239,6 +276,8 @@ const LOOK = {
 type Shows = {
   /** Another pull request of the same branch, where it is not the first. */
   readonly number?: number;
+  /** The commit GitHub shows it at, where that is not the branch's last. */
+  readonly at?: string;
   /** When it merged on GitHub. */
   readonly merged?: number;
   /** The merge methods its repository allows, where GitHub says them. */
@@ -265,6 +304,8 @@ type Shows = {
   readonly labels?: readonly string[];
   /** A reviewer holds the head for a look of their own. */
   readonly held?: boolean;
+  /** GitHub's log of its drafts did not come. */
+  readonly unlogged?: boolean;
   /** Nobody left a thread open on it. */
   readonly quiet?: boolean;
 };
@@ -322,7 +363,7 @@ const planted = async (
         ...pull(now.number ?? 1, 1),
         id: `PR${now.number ?? 1}`,
         title: "Teach the shelf to sing",
-        headRefOid: at.head,
+        headRefOid: now.at ?? at.head,
         headRefName: me,
         isDraft: now.draft ?? false,
         state: now.closed === true ? "CLOSED" : "OPEN",
@@ -393,7 +434,10 @@ const planted = async (
         labels: {
           nodes: (now.labels ?? []).map((name) => ({ name })),
         },
-        drafts: draftsOf(now.drafts ?? []),
+        drafts:
+          now.unlogged === true
+            ? { pageInfo: { hasPreviousPage: true }, nodes: [] }
+            : draftsOf(now.drafts ?? []),
         ...(now.quiet === true ? { reviewThreads: startOf([]) } : {}),
         ...(now.held === true
           ? {
@@ -905,8 +949,9 @@ test("an agreement requested on the proof card waits visibly for review and lets
 
 test("when a separate wait disarms a manual change, the person sees why and auto-merge stays off", async () => {
   const { g, fixer, shows } = await planted([]);
+  shows({ draft: true });
   takes(g);
-  doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
+  doneOf(await g.press(g.home).call("pr.ready", ONE));
   for (const _ of [1, 2, 3])
     g.world.http.respond(
       "POST",
@@ -919,7 +964,7 @@ test("when a separate wait disarms a manual change, the person sees why and auto
   doneOf(await fixer.call("pr.waitFor", { ...ONE, on: "approvals: 2" }));
   shows({ draft: true, drafts: ["ConvertToDraft"] });
   doneOf(await fixer.call("pr.unblock", { ...ONE, by: "approvals: 2" }));
-  expect(mutations(g)).toEqual(["enablePullRequestAutoMerge", OFF, DRAFT]);
+  expect(mutations(g)).toEqual([READY, OFF, DRAFT]);
   expect(
     g
       .record()
@@ -1625,16 +1670,11 @@ describe("manual changes", () => {
     expect(await gates()).toMatchObject({ manual: true, lands: false });
     expect(cards()).toHaveLength(0);
     expect(mutations(g)).toEqual([]);
-    expect(kindOf(await g.press(g.home).call("pr.handBack", ONE))).toBe(
-      "invalid",
-    );
   });
 
   test.each([
     ["pr.draft", {}, DRAFT],
     ["pr.ready", { draft: true }, READY],
-    ["pr.autoMerge", {}, "enablePullRequestAutoMerge"],
-    ["pr.autoMerge", { autoMerge: true }, OFF],
     ["pr.merge", { queue: "open" }, "enqueuePullRequest"],
   ] as const)(
     "the person's %s (%s) takes over through pushes and bot changes",
@@ -1653,11 +1693,7 @@ describe("manual changes", () => {
         );
       } else takes(g);
       const input =
-        tool === "pr.merge"
-          ? { ...ONE, how: "queue", head: at.head }
-          : tool === "pr.autoMerge"
-            ? { ...ONE, on: mutation !== OFF }
-            : ONE;
+        tool === "pr.merge" ? { ...ONE, how: "queue", head: at.head } : ONE;
       doneOf(await g.press(g.home).call(tool, input));
       expect(mutations(g)).toContain(mutation);
       expect((await gates()).manual).toBe(true);
@@ -1687,9 +1723,9 @@ describe("manual changes", () => {
     await look(now);
     expect(cards()).toHaveLength(0);
     expect(mutations(g)).toEqual([]);
-    expect(kindOf(await fixer.call("pr.handBack", ONE))).toBe("denied");
+    expect(kindOf(await fixer.call("pr.whoLands", GIVEN_BACK))).toBe("denied");
     expect((await gates()).manual).toBe(true);
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     expect(await gates()).toMatchObject({
       manual: false,
       lands: false,
@@ -1722,7 +1758,7 @@ describe("manual changes", () => {
     const ready = { drafts: ["ReadyForReview"] } as const;
     shows(ready);
     doneOf(await g.press(g.home).call("pr.ready", ONE));
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     expect((await gates(ready)).manual).toBe(false);
     expect(
       (
@@ -1735,12 +1771,13 @@ describe("manual changes", () => {
   });
 
   test("handing back a taken-over change restores what it still needs, not a yes from the press", async () => {
-    const { g, look, cards, gates } = await planted([LOOK]);
+    const { g, look, cards, gates, shows } = await planted([LOOK]);
+    shows({ draft: true });
     takes(g);
-    doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
+    doneOf(await g.press(g.home).call("pr.ready", ONE));
     await look({ autoMerge: true });
     expect(cards()).toHaveLength(0);
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await look({ draft: true });
     expect((await gates()).manual).toBe(false);
     expect(cards()).toHaveLength(1);
@@ -1752,9 +1789,7 @@ describe("manual changes", () => {
       g.world.http,
       ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
     );
-    const pressed = await g
-      .press(g.home)
-      .call("pr.autoMerge", { ...ONE, on: true });
+    const pressed = await g.press(g.home).call("pr.draft", ONE);
     expect(pressed.kind).toBe("refused");
     expect(await gates()).toMatchObject({
       manual: false,
@@ -1763,21 +1798,17 @@ describe("manual changes", () => {
   });
 
   test.each([
-    ["pr.autoMerge", { autoMerge: true }, OFF],
-    ["pr.draft", { autoMerge: true }, DRAFT],
-    ["pr.autoMerge", { queue: "joined" }, "dequeuePullRequest"],
+    [{ autoMerge: true }, DRAFT],
+    [{ queue: "joined" }, "dequeuePullRequest"],
   ] as const)(
-    "the person's %s can still stop %p when the agreement cannot be read",
-    async (tool, now, sent) => {
+    "the person's Draft can still stop %p when the agreement cannot be read",
+    async (now, sent) => {
       const { g, me, shows } = await planted([]);
       doneOf(await g.press(g.home).call("pr.plantNewer", { branch: me }));
       shows(now);
       takes(g);
-      doneOf(
-        await g
-          .press(g.home)
-          .call(tool, tool === "pr.draft" ? ONE : { ...ONE, on: false }),
-      );
+      takes(g);
+      doneOf(await g.press(g.home).call("pr.draft", ONE));
       expect(mutations(g)).toContain(sent);
     },
   );
@@ -1859,7 +1890,7 @@ describe("a manual change that only the person can land", () => {
       "Squash and merge",
     ],
   ] as const)(
-    "where the repository allows %j, the card, the pull request's own button and the auto-merge press all go by %s, and say so",
+    "where the repository allows %j, the card and the pull request's own button both go by %s, and say so",
     async (allows, how, says, label) => {
       const pressed = async (press: "card" | "button") => {
         const { g, at, look, yours, takesOver } = await taken();
@@ -1882,18 +1913,6 @@ describe("a manual change that only the person can land", () => {
       };
       await pressed("card");
       await pressed("button");
-      const { g, look, takesOver } = await taken();
-      await takesOver();
-      await look({ allows });
-      takes(g);
-      doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
-      expect(
-        allSent(g).flatMap(({ body }) =>
-          JSON.stringify(body).includes("enablePullRequestAutoMerge")
-            ? [(body as { readonly variables: Json }).variables]
-            : [],
-        ),
-      ).toEqual([{ id: "PR1", method: how.toUpperCase() }]);
     },
   );
 
@@ -1921,11 +1940,50 @@ describe("a manual change that only the person can land", () => {
     expect(yours()).toEqual([]);
   });
 
+  test("a card from before that names a tool that is gone is asked anew at the next look, and its answers work", async () => {
+    const { g, at, look, yours, gates, takesOver } = await taken();
+    await takesOver();
+    await g.wear("fixer").call("pr.plantMergeCard", { head: at.head });
+    const [old] = yours();
+    expect(old).toBeDefined();
+    await look();
+    expect(yours()).toHaveLength(1);
+    expect(yours()[0]!.id).not.toBe(old!.id);
+    doneOf(await g.answer(yours()[0]!.id, HAND_BACK));
+    expect(await gates()).toMatchObject({ manual: false, lands: true });
+  });
+
+  test("given back with nothing agreed, its Tendy is asked for the proof and nothing lands before it", async () => {
+    const { g, look, yours, gates, letters, takesOver } = await taken(null);
+    await takesOver();
+    await look();
+    const told = letters().length;
+    const before = mutations(g).length;
+    doneOf(await g.answer(yours()[0]!.id, "Let Tend land it"));
+    expect(
+      letters()
+        .slice(told)
+        .map((one) => one.body),
+    ).toEqual([expect.stringContaining("pr.agree")]);
+    await look();
+    expect(await gates()).toMatchObject({ manual: true, lands: false });
+    expect(mutations(g)).toHaveLength(before);
+  });
+
+  test("a hand-back is refused while GitHub's draft history cannot be read", async () => {
+    const { g, gates, shows, takesOver } = await taken();
+    await takesOver();
+    shows({ unlogged: true });
+    const back = await g.press(g.home).call("pr.whoLands", GIVEN_BACK);
+    expect(why(back)).toContain("draft history");
+    expect((await gates()).manual).toBe(true);
+  });
+
   test("a hand-back from the pull request itself leaves no card behind", async () => {
     const { g, look, yours, takesOver } = await taken();
     await takesOver();
     await look();
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await look();
     expect(yours()).toEqual([]);
   });
@@ -2037,7 +2095,7 @@ describe("a manual change that only the person can land", () => {
     doneOf(await g.answer(yours()[0]!.id, NOT_YET));
     await look();
     expect(yours()).toEqual([]);
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await takesOver();
     await look();
     expect(yours()).toHaveLength(1);
@@ -2284,6 +2342,67 @@ describe("a red check GitHub does not require", () => {
     expect(all.g.record().mails.at(-1)?.body).toContain("browser");
     await all.look({ draft: true });
     expect((await all.gates()).holds).toEqual([]);
+  });
+
+  test("Keep waiting for a check leaves another question open at that commit, and its card comes once the check passed", async () => {
+    const all = await planted([]);
+    await all.look(RED);
+    await all.says(WAIT_FOR_IT);
+    all.g.choose("pr.nothingWithoutYou", "always");
+    await all.look(RED);
+    expect((await all.gates(RED)).holds).toEqual([
+      expect.objectContaining({
+        who: "person",
+        line: expect.stringMatching(/^your yes: .*nothing lands without you/),
+      }),
+    ]);
+    await all.look({ draft: true });
+    expect(asked(all)).toMatchObject([{ options: [YES, NOT_YET] }]);
+  });
+
+  test("a not yet that says two things at once is refused, and keeps neither", async () => {
+    const all = await planted([]);
+    await all.look(RED);
+    const said = await all.g.press(all.g.home).call("pr.sayNotYet", {
+      ...ONE,
+      head: all.at.head,
+      about: { kind: "checks", checks: ["browser"], asked: ["a new look"] },
+    });
+    expect(kindOf(said)).toBe("invalid");
+    expect(asked(all)).toHaveLength(1);
+  });
+
+  test("a not yet about no check is refused, and leaves the card open", async () => {
+    const all = await planted([]);
+    await all.look(RED);
+    const said = await all.g.press(all.g.home).call("pr.sayNotYet", {
+      ...ONE,
+      head: all.at.head,
+      about: { kind: "checks", checks: [] },
+    });
+    expect(kindOf(said)).toBe("invalid");
+    expect(asked(all)).toHaveLength(1);
+  });
+
+  test("a wait for a check kept under a key of its own still counts, and only at its commit", async () => {
+    const all = await planted([]);
+    const person = all.g.press(all.g.home);
+    const key = `awaited-checks:${keyOf(ONE)}`;
+    const keeps = async (head: string) => {
+      const value = JSON.stringify({ head, checks: ["browser"] });
+      doneOf(await person.call("pr.plant", { key, value }));
+    };
+    await keeps(all.at.head);
+    await all.look(RED);
+    await all.look(RED);
+    expect(asked(all)).toEqual([]);
+    expect(all.g.owed(all.me)).toHaveLength(1);
+    expect(doneOf(await person.call("pr.peek", { key })).value).toBeNull();
+    all.pushes();
+    await all.proves();
+    await keeps("0".repeat(40));
+    await all.look(RED);
+    expect(asked(all)).toHaveLength(1);
   });
 
   test("Keep waiting is about that check alone: once it passes, another red one is asked about", async () => {
@@ -2902,7 +3021,7 @@ describe("a draft from a version that did not note who made it", () => {
     const { g, look, sweeps, listed, manual } = await updated(true);
     await look(DRAFTED);
     await sweeps();
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await sweeps();
     expect(listed()).toEqual([]);
     expect(await manual()).toBe(false);
@@ -2948,7 +3067,7 @@ describe("a draft from a version that did not note who made it", () => {
     const { g, look, manual, shows } = await updated(true);
     await look();
     shows({ draft: true });
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await look(DRAFTED);
     expect(await manual()).toBe(false);
   });
@@ -2957,7 +3076,7 @@ describe("a draft from a version that did not note who made it", () => {
     const { g, look, manual, shows } = await updated(false);
     shows({ drafts: ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"] });
     await manual();
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await look(AGAIN);
     expect(await manual()).toBe(false);
   });
@@ -3293,7 +3412,7 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     await says(NOT_YET);
     g.restart();
     expect((await gates()).manual).toBe(true);
-    doneOf(await person.call("pr.handBack", ONE));
+    doneOf(await person.call("pr.whoLands", GIVEN_BACK));
     expect((await gates()).manual).toBe(false);
   });
 
@@ -3342,12 +3461,7 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
         head: at.head,
         how: "squash",
       });
-      const auto = await person.call("pr.autoMerge", { ...ONE, on: true });
-      expect([kindOf(ready), kindOf(merge), kindOf(auto)]).toEqual([
-        "denied",
-        "denied",
-        "denied",
-      ]);
+      expect([kindOf(ready), kindOf(merge)]).toEqual(["denied", "denied"]);
       expect(mutations(g)).toEqual([]);
     });
 
@@ -3795,7 +3909,6 @@ describe("the next pull request of the same branch", () => {
         doneOf(
           await fixer.call("pr.keepBlocks", {
             ...ONE,
-            from: { kind: "github" },
           }),
         );
       else if (seen === "a look with nobody on it") {
@@ -3827,34 +3940,126 @@ describe("the next pull request of the same branch", () => {
     expect(await kept()).toEqual(before);
   });
 
-  // GitHub's clock may be ahead of this one, or behind it.
+  // Each merges on GitHub with nobody looking, and the look at it comes after the next was gone on with.
+  const goneOn = async (
+    how: (all: Awaited<ReturnType<typeof planted>>) => Promise<void>,
+    proof: Json = { kind: "shown", what: PROOF },
+  ) => {
+    const all = await planted(null);
+    const { g, fixer, look } = all;
+    const agrees = async () =>
+      doneOf(
+        await fixer.call("pr.agree", {
+          proof: [proof],
+          needsYou: [],
+          safe: [],
+        }),
+      );
+    await agrees();
+    if (isRecord(proof) && proof.kind === "shown") await all.showsProof();
+    await all.reviewedAs("asked");
+    await all.reviewedAs("accepted");
+    await look({ draft: true });
+    const merged = { merged: g.clock.now(), at: all.at.head };
+    await g.advance(1_000);
+    all.pushes();
+    await how({ ...all, agrees });
+    const key = branchKey("o", "r", all.me);
+    return { all, key, merged, before: await keptOf(all, key) };
+  };
+
   test.each([
-    ["its first look saw it open", -3_600_000],
-    ["its first look saw it open", 3_600_000],
-    ["our Reviewer was asked to read it", 3_600_000],
+    [
+      "it agreed and proved the next, and asked for its gates",
+      async (all: Awaited<ReturnType<typeof planted>>) => {
+        await all.agrees();
+        await all.showsProof();
+        await nextOf(all);
+      },
+    ],
+    [
+      "it agreed the next and proved nothing yet",
+      async (all: Awaited<ReturnType<typeof planted>>) => {
+        await all.agrees();
+      },
+    ],
+    [
+      "it proved the next on the terms it had",
+      (all: Awaited<ReturnType<typeof planted>>) => all.showsProof(),
+    ],
   ])(
-    "a first look at one that merged leaves alone what the next goes on with once %s, GitHub's clock off by %i ms",
-    async (known, off) => {
-      const all = await planted([]);
-      const { g, look } = all;
-      await look({ draft: true });
-      all.pushes();
-      await all.showsProof();
-      if (known === "our Reviewer was asked to read it")
-        await all.reviewedAs("asked", NEXT.number);
-      else await nextOf(all);
-      const key = branchKey("o", "r", all.me);
-      const before = await keptOf(all, key);
-      await look({ merged: g.clock.now() + off });
+    "a look at one that merged leaves the next its agreement, where %s, and writes the Tendy nothing",
+    async (_name, how) => {
+      const { all, key, merged, before } = await goneOn(how);
+      const mails = all.g.record().mails.length;
+      await all.look(merged);
+      expect(await keptOf(all, key)).toEqual(before);
+      expect(all.g.record().mails).toHaveLength(mails);
+    },
+  );
+
+  test.each([-3_600_000, 0, 3_600_000])(
+    "one our Reviewer was asked about is the next's, whatever GitHub's clock says, here %i ms off",
+    async (off) => {
+      const { all, key, merged, before } = await goneOn(
+        (next) => next.reviewedAs("asked", NEXT.number),
+        { kind: "check", check: "unit" },
+      );
+      await all.look({ ...merged, merged: merged.merged + off });
       expect(await keptOf(all, key)).toEqual(before);
     },
   );
+
+  test("one merged by hand at a commit nobody proved takes its older proof with it", async () => {
+    const all = await planted([]);
+    const { g, look } = all;
+    await look({ draft: true });
+    all.pushes();
+    await look({ merged: g.clock.now() });
+    expect(await keptOf(all, branchKey("o", "r", all.me))).toBeNull();
+  });
+
+  test("a proof of the commit that merged is that one's, though this clock runs ahead of GitHub's", async () => {
+    const all = await planted([]);
+    const { g, look } = all;
+    await look({ draft: true });
+    await g.advance(7_200_000);
+    all.pushes();
+    await all.proves();
+    await look({ merged: g.clock.now() - 3_600_000 });
+    expect(await keptOf(all, branchKey("o", "r", all.me))).toBeNull();
+  });
+
+  test("a read from before the merge that comes late takes the next nothing, however late", async () => {
+    const { all, key, merged } = await goneOn(async () => {}, {
+      kind: "check",
+      check: "unit",
+    });
+    const { g, fixer, look, shows } = all;
+    await look(merged);
+    expect(await keptOf(all, key)).toBeNull();
+    doneOf(
+      await fixer.call("pr.agree", {
+        proof: [{ kind: "check", check: "unit" }],
+        needsYou: [],
+        safe: [],
+      }),
+    );
+    await all.reviewedAs("asked", NEXT.number);
+    const before = await keptOf(all, key);
+    shows({ draft: true, at: merged.at });
+    doneOf(await g.press(g.home).call("pr.askAsHead", {}));
+    shows({ ...merged, merged: g.clock.now() + 3_600_000 });
+    doneOf(await fixer.call("pr.keepBlocks", ONE));
+    expect(await keptOf(all, key)).toEqual(before);
+  });
 
   test("each later look at one that merged leaves alone what was agreed since the first", async () => {
     const all = await planted([]);
     const { g, fixer, look } = all;
     await look({ draft: true });
-    const merged = { merged: g.clock.now() };
+    // GitHub's clock runs ahead, so what is agreed next seems older than the merge.
+    const merged = { merged: g.clock.now() + 3_600_000 };
     await look(merged);
     const key = branchKey("o", "r", all.me);
     expect(await keptOf(all, key)).toBeNull();
@@ -3863,11 +4068,18 @@ describe("the next pull request of the same branch", () => {
     await all.showsProof();
     const before = await keptOf(all, key);
     all.shows(merged);
-    doneOf(
-      await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } }),
-    );
+    doneOf(await fixer.call("pr.keepBlocks", { ...ONE }));
     expect(await keptOf(all, key)).toEqual(before);
     expect(await nextOf(all)).toMatchObject({ manual: false });
+  });
+
+  test("one that merged leaves nothing of a press an earlier version kept", async () => {
+    const all = await planted([]);
+    const key = `auto-merge-pressed:${keyOf(ONE)}`;
+    const value = JSON.stringify({ on: true, presses: 1 });
+    doneOf(await all.g.press(all.g.home).call("pr.plant", { key, value }));
+    await all.look({ merged: all.g.clock.now() });
+    expect(await keptOf(all, key)).toBeNull();
   });
 
   test("one that merged with its card open and nobody noted on it leaves nothing agreed for it", async () => {

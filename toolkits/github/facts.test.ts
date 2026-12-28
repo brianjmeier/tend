@@ -32,10 +32,10 @@ import {
   DETAIL_QUERY,
   dismissalOf,
   dismissedByPerson,
-  keptFacts,
   REVIEW_QUERY,
   THREAD_WORDS_AT_MOST,
   type PrFacts,
+  viewFacts,
 } from "./facts";
 import * as allFacts from "./facts";
 import { pull as readPull } from "./pulls";
@@ -1917,36 +1917,18 @@ describe("a long review thread", () => {
   });
 });
 
-describe("facts kept as github.pulls answers them", () => {
+describe("facts as pr.view answers them", () => {
   test("read back whole from their JSON, so Tend's own code can hand them to another call", async () => {
     const { facts } = await read([detail(1, 1)], []);
-    const decoded = decodeWith(keptFacts, JSON.parse(JSON.stringify(facts)));
+    const decoded = decodeWith(viewFacts, JSON.parse(JSON.stringify(facts)));
     expect(decoded).toEqual({ kind: "decoded", value: facts });
-  });
-
-  test("serializing a claimed confirmation cannot turn it into a human decision", () => {
-    const facts = handFacts({
-      dismissals: [
-        {
-          review: "R2",
-          was: "CHANGES_REQUESTED",
-          byPush: false,
-          by: person(TEND),
-          confirmedByPerson: true,
-        },
-      ],
-    });
-    const read = decodeWith(keptFacts, JSON.parse(JSON.stringify(facts)));
-    expect(read.kind).toBe("decoded");
-    if (read.kind === "decoded")
-      expect(dismissedByPerson(read.value, "R2")).toBe(false);
   });
 
   test("a field missing, or one these facts do not have, is refused", () => {
     const facts = handFacts({});
     const { draft: _dropped, ...missing } = facts;
-    expect(decodeWith(keptFacts, missing).kind).toBe("refused");
-    expect(decodeWith(keptFacts, { ...facts, approved: true }).kind).toBe(
+    expect(decodeWith(viewFacts, missing).kind).toBe("refused");
+    expect(decodeWith(viewFacts, { ...facts, approved: true }).kind).toBe(
       "refused",
     );
   });
@@ -1975,7 +1957,7 @@ describe("facts kept as github.pulls answers them", () => {
         }) => thread,
       ),
     };
-    expect(decodeWith(keptFacts, earlier)).toEqual({
+    expect(decodeWith(viewFacts, earlier)).toEqual({
       kind: "decoded",
       value: { ...facts, threads: [threadOf("T1", person("kim"), {})] },
     });
@@ -1987,7 +1969,7 @@ describe("facts kept as github.pulls answers them", () => {
       failedChecks: ["unit"],
     });
     const { decision: _decision, failedChecks: _failed, ...earlier } = facts;
-    expect(decodeWith(keptFacts, earlier)).toEqual({
+    expect(decodeWith(viewFacts, earlier)).toEqual({
       kind: "decoded",
       value: { ...facts, decision: null, failedChecks: [] },
     });
@@ -1997,7 +1979,7 @@ describe("facts kept as github.pulls answers them", () => {
     const earlier = Object.fromEntries(
       Object.entries(handFacts({})).filter(([field]) => field !== "checks"),
     );
-    expect(decodeWith(keptFacts, earlier) as unknown).toEqual({
+    expect(decodeWith(viewFacts, earlier) as unknown).toEqual({
       kind: "decoded",
       value: { ...earlier, checks: null },
     });
@@ -2006,7 +1988,7 @@ describe("facts kept as github.pulls answers them", () => {
   test("facts as the build before behindBase kept them read with how far behind unknown", () => {
     const facts = handFacts({ behindBase: 4 });
     const { behindBase: _dropped, ...earlier } = facts;
-    expect(decodeWith(keptFacts, earlier)).toEqual({
+    expect(decodeWith(viewFacts, earlier)).toEqual({
       kind: "decoded",
       value: { ...facts, behindBase: null },
     });
