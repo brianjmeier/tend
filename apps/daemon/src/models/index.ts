@@ -9,7 +9,6 @@ import {
   flag,
   hand,
   idRefusalWords,
-  isModelBanned,
   landing as landingCodec,
   limitKindWords,
   modelChoiceWords,
@@ -118,6 +117,7 @@ import {
   type FallbackItem,
   type Pair,
   type Walk,
+  type BanOn,
   type Fence,
   type RoutingEvent,
   type Standing,
@@ -125,6 +125,7 @@ import {
   type Why,
 } from "./routing";
 import {
+  banIn,
   decideOnPool,
   orderOnPool,
   poolAccountOf,
@@ -616,6 +617,9 @@ export const models = (options: ModelsOptions): Models => {
     );
   };
 
+  const banOn = (garden: TendyId, set: LadderName | null): BanOn =>
+    banIn(allBans(garden), set, (program) => offered(garden, program));
+
   const now = (): At => stampOf(world.clock.now());
   const doc = (): Doc => writer.doc();
   const marksIn = (from: Doc): readonly Mark[] => [
@@ -671,6 +675,7 @@ export const models = (options: ModelsOptions): Models => {
   const settingsOf = (garden: TendyId, role: RoleId): string =>
     JSON.stringify({
       defaults: defaults(garden),
+      bans: bansOf(garden),
       fence: fenceOf(role),
       setups: setups(),
     });
@@ -730,24 +735,15 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "refused", refusal: refusal("invalid", why) };
   };
 
-  const banRefusal = (
-    garden: TendyId,
-    picked: Picked,
-    pool: LadderName | null,
-  ): Refusal | null => {
-    const bans = allBans(garden);
-    if (bans.length === 0) return null;
-    const offers = offered(garden, picked.program);
-    const hit = isModelBanned(bans, picked.model, offers, {
-      pool,
-      program: picked.program,
-      credential: pickedCredential(picked.credential),
-    });
+  const banRefusal = (garden: TendyId, picked: Picked): Refusal | null => {
+    const hit = banOn(garden, null)(pickedRoute(picked));
     if (hit === null) return null;
     const where =
       hit.on.kind === "everywhere" ? "" : ` (${banScopeWords(hit.on)})`;
     const named =
-      picked.model ?? offers.find((one) => one.preferred)?.id ?? hit.model;
+      picked.model ??
+      offered(garden, picked.program).find((one) => one.preferred)?.id ??
+      hit.model;
     return refusal("denied", bannedWords(named, picked.model !== null, where));
   };
 
@@ -788,7 +784,7 @@ export const models = (options: ModelsOptions): Models => {
         "denied",
         `Picking ${shown} was refused: for ${words.role(role)}, ${fenced}.`,
       );
-    return banRefusal(garden, picked, null);
+    return banRefusal(garden, picked);
   };
 
   const accountsNamed = (
@@ -840,7 +836,12 @@ export const models = (options: ModelsOptions): Models => {
         : (nameOf(target.model) ?? target.model);
     const map = pair.accounts.name;
     const served = orderOf(
-      walkOf(pair, ANYTHING, () => true),
+      walkOf(
+        pair,
+        ANYTHING,
+        () => true,
+        () => null,
+      ),
       null,
     );
     const servesNone = pair.accounts.cards.filter(
@@ -923,6 +924,9 @@ export const models = (options: ModelsOptions): Models => {
     return routes.find((route) => free(route) && configured(route)) ?? first;
   };
 
+  const everyModelBanned = (set: LadderName, role: RoleId): string =>
+    `Every model ${set} runs ${words.role(role)} on here is banned: change ${BANNED_MODELS_TITLE}, or the choices under Model defaults, in Settings.`;
+
   const startOf = (
     garden: TendyId,
     role: RoleId,
@@ -939,30 +943,26 @@ export const models = (options: ModelsOptions): Models => {
         map,
         why: `The Accounts map ${map} has no card yet: add an account to it under Model defaults.`,
       };
-    const fenced = orderOf(
-      walkOf(pair, fence, () => true),
-      null,
-    );
-    if (fenced.length === 0)
+    const under = (ban: BanOn): Walk => walkOf(pair, fence, () => true, ban);
+    const onHere = (walk: Walk): Walk => onMachine(walk, runsHere(garden));
+    const allowed = under(banOn(garden, map));
+    const free = under(() => null);
+    if (orderOf(free, null).length === 0)
       return {
         kind: "held",
         map,
         why: unstartedWhy(garden, pair, fence, role),
       };
-    const here = orderOf(
-      onMachine(
-        walkOf(pair, fence, () => true),
-        runsHere(garden),
-      ),
-      null,
-    );
-    const first = here[0];
-    if (first === undefined)
+    if (orderOf(onHere(free), null).length === 0)
       return {
         kind: "none",
         map,
         why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Model defaults.`,
       };
+    const here = orderOf(onHere(allowed), null);
+    const first = here[0];
+    if (first === undefined)
+      return { kind: "held", map, why: everyModelBanned(map, role) };
     const fits = firstForStart(
       here.filter((rung) => toolsRefusal(garden, role, rung.program) === null),
       (route) =>
@@ -1006,7 +1006,6 @@ export const models = (options: ModelsOptions): Models => {
     on: PinnedOn | null,
   ): PoolWalk | null => {
     const fence = fenceOf(role ?? REST);
-    const bans = allBans(garden);
     const live = (account: Account): PoolAccountLive => ({
       account,
       usable: accountRestriction(garden, role, account, fence) === null,
@@ -1025,7 +1024,7 @@ export const models = (options: ModelsOptions): Models => {
                 target: { kind: "model", model: route.model },
                 effort: route.effort,
               },
-        bans,
+        ban: banOn(garden, null),
         fence,
       };
     }
@@ -1055,8 +1054,9 @@ export const models = (options: ModelsOptions): Models => {
         maps(garden).filter((one) => isModels(one) && one.name === namedPool),
       ),
     ].find((one) => one.models.length > 0);
+    const name = accountsPool?.name ?? LadderName.spelled("Personal");
     return {
-      name: accountsPool?.name ?? LadderName.spelled("Personal"),
+      name,
       accounts: liveAccounts,
       models:
         custom?.models?.map((step) => ({
@@ -1069,7 +1069,7 @@ export const models = (options: ModelsOptions): Models => {
         on !== null && on.kind === "model"
           ? { target: { kind: "model", model: on.model }, effort: on.effort }
           : null,
-      bans,
+      ban: banOn(garden, name),
       fence,
     };
   };
@@ -1098,7 +1098,7 @@ export const models = (options: ModelsOptions): Models => {
     });
     const now = ledger(),
       fence = fenceOf(role ?? REST),
-      bans = allBans(garden);
+      ban = banOn(garden, selected?.name ?? null);
     const available = catalog.entries.flatMap((entry) =>
       [OWN_SIGN_IN, ...entry.accounts].map((c): ModelAccount => {
         const account = {
@@ -1122,18 +1122,10 @@ export const models = (options: ModelsOptions): Models => {
           models: restriction
             ? []
             : offers
-                .filter(
-                  (m) =>
-                    !fencedBy(fence, {
-                      ...account,
-                      model: m.id,
-                      effort: null,
-                    }) &&
-                    !isModelBanned(bans, m.id, [m], {
-                      ...account,
-                      pool: selected?.name ?? null,
-                    }),
-                )
+                .filter((m) => {
+                  const route = { ...account, model: m.id, effort: null };
+                  return !fencedBy(fence, route) && !ban(route);
+                })
                 .map((m) => m.id),
         };
       }),
@@ -1162,8 +1154,9 @@ export const models = (options: ModelsOptions): Models => {
   ): string => {
     if (!walk.accounts.some((one) => runsHere(garden)(one.account)))
       return `${walk.name} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Model defaults.`;
-    return orderOnPool({ ...walk, bans: [] }, null).length > 0
-      ? `Every model ${walk.name} runs ${words.role(role)} on here is banned: change ${BANNED_MODELS_TITLE}, or the choices under Model defaults, in Settings.`
+    return walk.name !== null &&
+      orderOnPool({ ...walk, ban: () => null }, null).length > 0
+      ? everyModelBanned(walk.name, role)
       : `No account in ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
   };
 
@@ -1375,13 +1368,20 @@ export const models = (options: ModelsOptions): Models => {
     const on = activePin(tendy)?.on ?? null;
     if (on !== null && (on.kind === "model" || on.kind === "order"))
       return NOWHERE(fence);
-    const map =
-      on !== null && on.kind === "route"
-        ? oneRung(on.route)
-        : ladderOf(maps(garden), aroundOf(tendy), role, fence, on);
+    if (on !== null && on.kind === "route")
+      return hereOnly(
+        garden,
+        role,
+        walkOf(oneRung(on.route), fence, has, banOn(garden, null)),
+      );
+    const map = ladderOf(maps(garden), aroundOf(tendy), role, fence, on);
     return map === null
       ? NOWHERE(fence)
-      : hereOnly(garden, role, walkOf(map, fence, has));
+      : hereOnly(
+          garden,
+          role,
+          walkOf(map, fence, has, banOn(garden, map.accounts.name)),
+        );
   };
 
   const decide = (
@@ -1446,7 +1446,12 @@ export const models = (options: ModelsOptions): Models => {
           accountOf(picked),
         ),
     );
-    if (!usable || sameRoute(standing.route, picked)) return decided;
+    if (
+      !usable ||
+      walk.ban(picked) !== null ||
+      sameRoute(standing.route, picked)
+    )
+      return decided;
     return { kind: "move", to: picked, wanted: null, why: { kind: "pinned" } };
   };
 
@@ -1917,7 +1922,12 @@ export const models = (options: ModelsOptions): Models => {
       : {
           kind: "on",
           order: orderOf(
-            walkOf(pair, fenceOf(role), () => true),
+            walkOf(
+              pair,
+              fenceOf(role),
+              () => true,
+              banOn(garden, pair.accounts.name),
+            ),
             null,
           ),
         };

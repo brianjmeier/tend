@@ -230,7 +230,12 @@ describe("the maps as Settings writes them today", () => {
     const drawn = [accounts, { ...PAIR[1]!, applies: { kind: "everything" } }];
     const read = readLadders(drawn, String);
     if (read.kind === "refused") throw new Error(read.why);
-    const walk = walkOf(pairIn(read.maps), ANYTHING, () => true);
+    const walk = walkOf(
+      pairIn(read.maps),
+      ANYTHING,
+      () => true,
+      () => null,
+    );
     const refusal = { kind: "overloaded" } as const;
     const on = (program: string) =>
       ({

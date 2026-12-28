@@ -22,6 +22,7 @@ import {
   type AccountsMap as KeptAccountsMap,
   type FallbackItem as KeptItem,
   type KeptLadder,
+  type ModelBan,
   type ModelCard,
   type ModelId,
   type ModelLine,
@@ -255,6 +256,9 @@ export const servingOf = (
   };
 };
 
+/** The ban that keeps a route from running, if there is one. Every choice of a model asks it. */
+export type BanOn = (route: Route) => ModelBan<Credential> | null;
+
 export type WalkAccount = AccountCard & { readonly usable: boolean };
 
 export type Walk = {
@@ -270,18 +274,21 @@ export type Walk = {
     readonly lines: readonly ModelLine[];
   };
   readonly fence: Fence;
+  readonly ban: BanOn;
 };
 
 export const NOWHERE = (fence: Fence): Walk => ({
   accounts: { start: null, cards: [], lines: [] },
   models: { name: null, start: null, cards: [], lines: [] },
   fence,
+  ban: () => null,
 });
 
 export const walkOf = (
   pair: Pair,
   fence: Fence,
   has: (account: Account) => boolean,
+  ban: BanOn,
 ): Walk => ({
   accounts: {
     start: pair.accounts.start,
@@ -298,6 +305,7 @@ export const walkOf = (
     lines: pair.models.lines,
   },
   fence,
+  ban,
 });
 
 export const onMachine = (
@@ -458,27 +466,25 @@ const wantedOf = (
       };
 };
 
-const fencedFor =
+const mayRun = (walk: Walk, route: Route): boolean =>
+  fencedBy(walk.fence, route) === null && walk.ban(route) === null;
+
+const allowedOn =
   (walk: Walk, card: WalkAccount) =>
   (model: ModelCard): boolean =>
-    fencedBy(
-      walk.fence,
-      servedRoute(card, modelOfTarget(model.target), model.effort),
-    ) === null;
+    mayRun(walk, servedRoute(card, modelOfTarget(model.target), model.effort));
 
 const runner = (walk: Walk) => {
   const models = walk.models;
-  const allowed = (route: Route): boolean =>
-    fencedBy(walk.fence, route) === null;
   return (card: WalkAccount, want: ModelWant | null): Route | null => {
     if (!card.usable) return null;
     if (models.cards.length === 0 || want === null) {
       const target = card.serves[0] ?? null;
       const route =
         target === null ? null : servedRoute(card, modelOfTarget(target), null);
-      return route !== null && allowed(route) ? route : null;
+      return route !== null && mayRun(walk, route) ? route : null;
     }
-    const model = modelRunBy(models, card.serves, want, fencedFor(walk, card));
+    const model = modelRunBy(models, card.serves, want, allowedOn(walk, card));
     return model === null
       ? null
       : servedRoute(card, modelOfTarget(model.target), model.effort);
@@ -604,7 +610,7 @@ export const decide = (
               walk.models,
               card.serves,
               from,
-              fencedFor(walk, card),
+              allowedOn(walk, card),
             )
           : null;
       const stays: ModelWant | null =

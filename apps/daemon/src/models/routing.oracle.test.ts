@@ -286,7 +286,7 @@ describe.each(READINGS)(
           const offLadder = !old.rungs.some((rung) =>
             sameAccount(accountOf(rung), accountOf(standing.route)),
           );
-          const walk = walkOf(read(ladder), fence, has);
+          const walk = walkOf(read(ladder), fence, has, () => null);
           const unusable =
             walk.accounts.cards.some(
               (card) =>
@@ -340,7 +340,7 @@ describe("a ladder walked step by step as a fallback map, every standing held, a
         const fence = fenceOf(draw);
         const has = hasOf(draw);
         const old = ladderWalkOf(ladder, fence, has);
-        const walk = walkOf(pairOf(ladder), fence, has);
+        const walk = walkOf(pairOf(ladder), fence, has, () => null);
         const start = old.rungs[0];
         let standing: Standing | null =
           start === undefined

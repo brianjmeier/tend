@@ -11,6 +11,7 @@ import {
   type ModelOffer,
   type ModelStep,
   type PoolAccount,
+  type ProgramName,
   type RoleId,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -30,6 +31,7 @@ import {
 } from "./ledger";
 import {
   fencedBy,
+  type BanOn,
   type Decision,
   type Fence,
   type RoutingEvent,
@@ -51,9 +53,25 @@ export type PoolWalk = {
   readonly accounts: readonly PoolAccountLive[];
   readonly models: readonly ModelStep[];
   readonly pinnedModel: ModelStep | null;
-  readonly bans: readonly ModelBan<Credential>[];
+  readonly ban: BanOn;
   readonly fence: Fence;
 };
+
+/** Judges a route by the bans that reach the set of model defaults it is taken from. */
+export const banIn =
+  (
+    bans: readonly ModelBan<Credential>[],
+    set: LadderName | null,
+    offers: (program: ProgramName) => readonly ModelOffer[],
+  ): BanOn =>
+  ({ program, credential, model }) =>
+    bans.length === 0
+      ? null
+      : isModelBanned(bans, model, offers(program), {
+          pool: set,
+          program,
+          credential,
+        });
 
 type Want =
   | { readonly kind: "pinned"; readonly step: ModelStep }
@@ -204,21 +222,11 @@ const resolveStepOn = (
   step: ModelStep,
 ): Route | null => {
   if (!one.usable) return null;
-  const context = {
-    pool: walk.name,
-    program: one.account.program,
-    credential: one.account.credential,
-  };
   if (one.offers.length > 0) {
-    const allowedOffers = one.offers.filter(
-      (offer) =>
-        isModelBanned(walk.bans, offer.id, [offer], context) === null &&
-        fencedBy(walk.fence, {
-          ...one.account,
-          model: offer.id,
-          effort: step.effort,
-        }) === null,
-    );
+    const allowedOffers = one.offers.filter((offer) => {
+      const route = { ...one.account, model: offer.id, effort: step.effort };
+      return walk.ban(route) === null && fencedBy(walk.fence, route) === null;
+    });
     if (allowedOffers.length === 0) return null;
     if (step.target.kind === "default") {
       // A default launch sends no model id. Check the program's actual
@@ -236,15 +244,15 @@ const resolveStepOn = (
     };
     return fencedBy(walk.fence, route) === null ? route : null;
   }
-  const model = modelOfTarget(step.target);
-  if (isModelBanned(walk.bans, model, [], context) !== null) return null;
   const route: Route = {
     program: one.account.program,
     credential: one.account.credential,
-    model,
+    model: modelOfTarget(step.target),
     effort: step.effort,
   };
-  return fencedBy(walk.fence, route) === null ? route : null;
+  return walk.ban(route) === null && fencedBy(walk.fence, route) === null
+    ? route
+    : null;
 };
 
 const wantOf = (walk: PoolWalk, wanted: Wanted | null): Want | null => {

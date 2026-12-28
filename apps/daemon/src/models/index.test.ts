@@ -17,6 +17,7 @@ import {
   type At,
   type Hand,
   type Json,
+  type ModelBan,
   type PinnedOn,
   type Refusal,
 } from "../../../../packages/protocol/src/index";
@@ -127,7 +128,17 @@ const keptIn = (setup: Setup): Json =>
 
 const DIR = "/state";
 
-const bench = async (setup: Setup, defaults = () => keptIn(setup)) => {
+const bench = async (
+  setup: Setup,
+  {
+    defaults = () => keptIn(setup),
+    bans = () =>
+      setup.banned.map((model): ModelBan => ({ model, on: EVERYWHERE_BAN })),
+  }: {
+    readonly defaults?: () => Json;
+    readonly bans?: () => readonly ModelBan[];
+  } = {},
+) => {
   const fake = fakeWorld(FAKE_START);
   const open = async (): Promise<Writer> => {
     const opened = await openWriter(fake.world, DIR, "the models test");
@@ -148,7 +159,7 @@ const bench = async (setup: Setup, defaults = () => keptIn(setup)) => {
       toolsRefusal: (_garden, _role, program) =>
         setup.cannotRun.get(program) ?? null,
       fenceOf: (role) => setup.fences.get(role) ?? ANYTHING,
-      bans: () => setup.banned.map((model) => ({ model, on: EVERYWHERE_BAN })),
+      bans,
       credentials: () => setup.credentials,
       listings: () => setup.listings,
       offered: (_garden, program) =>
@@ -3198,7 +3209,7 @@ describe("the nearest garden's model defaults win, whichever shape each garden k
 
   // What a garden reads: its own items first, then those of the gardens above it.
   const over = async (...gardens: readonly (readonly Json[])[]) =>
-    (await bench(standard(), () => gardens.flat())).models();
+    (await bench(standard(), { defaults: () => gardens.flat() })).models();
   const startOf = (choices: Models, role: RoleId) => {
     const spawn = choices.resolveSpawn(GARDEN, role, null);
     return spawn.kind === "refused"
@@ -3390,5 +3401,104 @@ describe("the nearest garden's model defaults win, whichever shape each garden k
     ],
   ])("%s", async (_what, gardens, role, starts) => {
     expect(startOf(await over(...gardens), role)).toBe(starts);
+  });
+});
+
+describe("a ban holds wherever a start chooses its model, whichever form the model defaults are kept in", () => {
+  const named = (name: string) => ModelId.spelled(name);
+  const twoModels = () => [
+    ladder(
+      "main",
+      [route(PI, tag("two"), "big"), route(PI, tag("two"), "small")],
+      [BUILDER],
+    ),
+  ];
+  const everywhere = { model: "big", on: EVERYWHERE_BAN };
+  const onSet = (set: string): ModelBan => ({
+    model: "big",
+    on: { kind: "pool", pool: LadderName.spelled(set) },
+  });
+  const under = async (shape: string, bans: readonly ModelBan[]) => {
+    const setup: Setup = { ...standard(), ladders: twoModels() };
+    if (shape === "a new list") {
+      setup.pools = poolsOfKept(itemsIn(setup));
+      setup.ladders = [];
+    }
+    return bench(setup, { bans: () => bans });
+  };
+
+  test.each(
+    ["an old list", "a new list"].flatMap((shape) =>
+      (
+        [
+          ["everywhere", everywhere, "small"],
+          ["on its list", onSet("main"), "small"],
+          ["on another list", onSet("other"), "big"],
+          [
+            "on its program",
+            { model: "big", on: { kind: "program", program: PI } },
+            "small",
+          ],
+        ] as const
+      ).map(([where, ban, runs]) => [shape, where, ban, runs] as const),
+    ),
+  )(
+    "in %s, with its first model banned %s",
+    async (shape, _where, ban, runs) => {
+      const { models } = await under(shape, [ban]);
+      expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null)).model).toBe(
+        named(runs),
+      );
+    },
+  );
+
+  test("in either form, a list with every model banned starts nothing and says so, until the ban is lifted", async () => {
+    const said = await Promise.all(
+      ["an old list", "a new list"].map(async (shape) => {
+        const bans = [{ model: "*", on: EVERYWHERE_BAN }];
+        const { models } = await under(shape, bans);
+        const why = whyOf(models().resolveSpawn(GARDEN, BUILDER, null));
+        const held = models().held(GARDEN, BUILDER);
+        bans.pop();
+        return [
+          why?.split(" To start")[0],
+          held?.split(" To start")[0],
+          models().held(GARDEN, BUILDER),
+        ];
+      }),
+    );
+    const why =
+      "Every model main runs the role builder on here is banned: change Banned models, or the choices under Model defaults, in Settings.";
+    expect(said).toEqual([
+      [why, why, null],
+      [why, why, null],
+    ]);
+  });
+
+  test("in an old list, a Tendy leaves a spent account for a model that is not banned, and is not put back on a pick banned since", async () => {
+    const bans: ModelBan[] = [];
+    const { models } = await bench(standard(), { bans: () => bans });
+    const id = tendy("builder-1");
+    const picked = { kind: "route", route: first } as const;
+    expect((await models().pin(id, BUILDER, picked, PERSON)).kind).toBe("done");
+    bans.push({ model: String(first.model), on: EVERYWHERE_BAN });
+    const back = models().decide(
+      id,
+      BUILDER,
+      { route: second, startedHere: false },
+      { kind: "pinned" },
+    );
+    await models().unpin(id, BUILDER, PERSON);
+    bans.push({ model: String(second.model), on: EVERYWHERE_BAN });
+    const onward = models().decide(
+      id,
+      BUILDER,
+      { route: first, startedHere: true },
+      { kind: "refused", refusal: spentAt(null) },
+    );
+    expect([back.kind === "move" ? back.to : null, onward]).toMatchObject([
+      null,
+      { kind: "move", to: { model: third.model } },
+    ]);
   });
 });
