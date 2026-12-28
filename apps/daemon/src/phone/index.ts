@@ -37,6 +37,7 @@ import { serially } from "../scope/serial";
 import { announcer, type AnnounceState } from "./announce";
 import { devices as openDevices, NOT_ASKING, type Devices } from "./devices";
 import { sealedDoor, type DoorDevices, type PhoneReach } from "./door";
+import { phonesInFront } from "./in-front";
 import { relayLink, type LinkState, type RelayLink } from "./link";
 import { RELAY_HERE_SETTING, type RelayRunner } from "./relay-here";
 
@@ -252,6 +253,7 @@ export const phone = (options: PhoneOptions): Phone => {
   const delivery = providers(world);
   let turned: PhoneTurn = { on: false, relay: "", here: false };
   let address = "";
+  const inFront = phonesInFront(world.clock);
   let running: Running | null = null;
   let failed: string | null = null;
   const inTurn = serially();
@@ -405,6 +407,7 @@ export const phone = (options: PhoneOptions): Phone => {
           app: options.app,
           devices: doorDevices,
           reach: options.reach,
+          inFront,
           carrier,
           report: options.report,
         }),

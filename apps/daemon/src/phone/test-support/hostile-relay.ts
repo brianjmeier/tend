@@ -24,6 +24,7 @@ import { sealedDoor } from "../door";
 import { relayLink, type PipeDoor, type RelayLink } from "../link";
 import { waitFor } from "./waits";
 import { NOTHING_REACHED } from "./reach";
+import { phonesInFront } from "../in-front";
 
 export type PipeClosed = {
   readonly id: number;
@@ -176,6 +177,7 @@ export const dialledBy = async (
         app: "the-app-credential",
         devices: { ...store, opened: () => () => {}, unpair: store.revoke },
         reach: NOTHING_REACHED,
+        inFront: phonesInFront(fake.clock),
         carrier,
         report: () => {},
       });

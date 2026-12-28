@@ -9,13 +9,15 @@ import type {
   PhoneErrands,
   TendyId,
 } from "../../../../packages/protocol/src/index";
-import { ERRAND_WAIT_MS } from "../../../../packages/protocol/src/index";
+import {
+  ERRAND_WAIT_MS,
+  PHONE_GONE_MS,
+} from "../../../../packages/protocol/src/index";
 import { done, refused } from "../../../../packages/tend/src/answers";
 import { derivedToolkit } from "../../../../packages/tend/src/derived";
 import type { ItsTendyWords, Tend } from "../../../../packages/tend/src/tend";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
 import type { Clock, Ids } from "../../../../packages/world/src/index";
-import { PAGE_GONE_MS } from "../overlay/page";
 import { waitedFor } from "../overlay/wait";
 
 export const HOME_ALONE_ASKS =
@@ -137,7 +139,7 @@ export const errandsOn = ({
             clock.clearTimeout(going);
             going = clock.setTimeout(() => {
               going = null;
-            }, PAGE_GONE_MS);
+            }, PHONE_GONE_MS);
           }
           return {
             errands: [...held.values()].map(({ id, errand }) => ({

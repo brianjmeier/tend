@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   ERRAND_WAIT_MS,
+  PHONE_GONE_MS,
   TendyId,
   type Answer,
   type Errand,
@@ -15,7 +16,6 @@ import {
   manualClock,
   seqIds,
 } from "../../../../packages/world/src/fake";
-import { PAGE_GONE_MS } from "../overlay/page";
 import {
   ERRAND_GONE,
   ERRANDS_FULL,
@@ -121,7 +121,7 @@ describe("what Home asks of the person's phone", () => {
     poll([]);
     clock.advance(HEARD_WAIT_MS);
     await turn();
-    clock.advance(PAGE_GONE_MS - 1);
+    clock.advance(PHONE_GONE_MS - 1);
     ask(TEA);
     await turn();
     expect(settled).toHaveLength(1);
