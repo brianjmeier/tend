@@ -189,6 +189,14 @@ export const releases = [
                 path: "pull/439",
               },
             ],
+            flow: {
+              title: "When you leave Tend",
+              steps: [
+                "A file is still sending",
+                "Sending goes on in the background",
+                "If it pauses, open Tend to finish",
+              ],
+            },
           },
           {
             title: "Say it from your home screen",
@@ -681,6 +689,14 @@ export const releases = [
               { label: "Crash test", path: "pull/542" },
               { label: "Reconnection test", path: "pull/560" },
             ],
+            flow: {
+              title: "After repeated quick disconnects",
+              steps: [
+                "First drop: reconnect at once",
+                "Second quick drop: say the request failed",
+                "Wait longer each time, up to 30 seconds",
+              ],
+            },
           },
           {
             title: "A long listing no longer closes your terminal",
