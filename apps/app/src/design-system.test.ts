@@ -738,18 +738,6 @@ describe("the design system sheet", () => {
     ]).toEqual([true, true, true]);
   });
 
-  test("a terminal's focus line stands out from the terminal in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) =>
-      expect([
-        appearance,
-        contrastRatio(
-          hexIn(selector, "terminal-focus"),
-          hexIn(selector, "terminal"),
-        ) >= 3,
-      ]).toEqual([appearance, true]),
-    );
-  });
-
   test("a role's mark stands out from every solid surface in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       PALETTES.forEach((palette) =>
@@ -777,21 +765,6 @@ describe("the design system sheet", () => {
           hexIn(selector, "accent"),
         ) >= 4.5,
       ]).toEqual([appearance, true]),
-    );
-  });
-
-  test("a terminal's words read on the terminal surface in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) =>
-      ["terminal-ink", "terminal-muted"].forEach((foreground) =>
-        expect([
-          appearance,
-          foreground,
-          contrastRatio(
-            hexIn(selector, foreground),
-            hexIn(selector, "terminal"),
-          ) >= 4.5,
-        ]).toEqual([appearance, foreground, true]),
-      ),
     );
   });
 

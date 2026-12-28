@@ -311,7 +311,9 @@ describe("a list a part takes", () => {
         inStack('Choice("Theme", "Light", ["Light", "Dark"], @Do("theme"))'),
       ),
     ).toEqual([]);
-    expect(said(inStack('Record("Merged", "2m", [])'))).toEqual([]);
+    expect(
+      said(inStack('ListField("Programs", [], ["Pi"], @Do("programs"))')),
+    ).toEqual([]);
     expect(
       said(
         inStack(
@@ -331,9 +333,9 @@ describe("a list a part takes", () => {
   });
 
   test("holds no empty word, and each pair in a Comment's thread is whole", () => {
-    expect(said(inStack('Record("Merged", "2m", ["#41", ""])'))).toEqual([
-      expect.stringContaining('In root, Record "refs/1": '),
-    ]);
+    expect(
+      said(inStack('ListField("Programs", [], ["Pi", ""], @Do("programs"))')),
+    ).toEqual([expect.stringContaining('In root, ListField "offers/1": ')]);
     expect(
       said(inStack('Comment("The cap", 10, 20, [["Thistle"]], @Do("reply"))')),
     ).toEqual([expect.stringContaining('In root, Comment "thread/0": ')]);
@@ -345,9 +347,9 @@ describe("a list a part takes", () => {
   });
 
   test("a part put where words are expected is said once", () => {
-    expect(said(inStack('Record("Merged", "2m", [Text("#41")])'))).toEqual([
-      expect.stringContaining("In root, Record "),
-    ]);
+    expect(
+      said(inStack('ListField("Programs", [], [Text("Pi")], @Do("programs"))')),
+    ).toEqual([expect.stringContaining("In root, ListField ")]);
     expect(
       said(
         inStack(

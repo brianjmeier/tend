@@ -32,8 +32,6 @@ const WITH_PRESSES = [
   "Confirm",
   "Toast",
   "File",
-  "FolderField",
-  "KeyField",
   "Comment",
   "Need",
   "Decision",

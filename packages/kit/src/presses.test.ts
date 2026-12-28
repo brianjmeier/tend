@@ -48,7 +48,6 @@ test("every @Do a description carries is a press, whichever part carries it, nam
     'Overlay("Talk", @Do("Put the talk away."), [Text("Hi")])',
     'Sheet("Ledger", @Do("Close the ledger question."), [Text("Which?")])',
     'Combobox("Jump", @Do("Close the jump box."), [Press("Home", "home", @Do("Open Home."))])',
-    'FolderField("Code", "", @Do("Use the folder chosen for code."))',
     'Comment("The box", 10, 20, [], @Do("Answer the remark on the box."))',
   );
   expect(pressesIn(text)).toEqual([
@@ -66,16 +65,11 @@ test("every @Do a description carries is a press, whichever part carries it, nam
     { word: "Close", what: "Close the ledger question.", act: PRESSED },
     { word: "Close", what: "Close the jump box.", act: PRESSED },
     { word: "Home", what: "Open Home.", act: PRESSED },
-    {
-      word: "Choose a folder",
-      what: "Use the folder chosen for code.",
-      act: PRESSED,
-    },
     { word: "Add", what: "Answer the remark on the box.", act: SAID },
   ]);
 });
 
-test("a field's action is named by the field's own label and is set, with the kind of value it sets and, for a Choice or a Picker, the options its description gives; a folder chosen is pressed", () => {
+test("a field's action is named by the field's own label and is set, with the kind of value it sets and, for a Choice or a Picker, the options its description gives", () => {
   const text = inStack(
     'TextField("Name", "", @Do("Call the garden by the name typed."))',
     'NumberField("Budget", 4, 0, 10, "dollars", @Do("Stop at the budget set."))',
@@ -83,8 +77,6 @@ test("a field's action is named by the field's own label and is set, with the ki
     'Choice("Theme", "", ["Light", "Dark"], @Do("Use the theme chosen."))',
     'Picker("Role", "", ["Builder"], @Do("Give the role picked."))',
     'ListField("Programs", [], ["Pi"], @Do("Run only on the programs picked."))',
-    'KeyField("Jump", "K", @Do("Jump with the keys set."))',
-    'FolderField("Code", "", @Do("Use the folder chosen for code."))',
   );
   expect(
     pressesIn(text).map((press) => [
@@ -98,8 +90,6 @@ test("a field's action is named by the field's own label and is set, with the ki
     ["Theme", "one of"],
     ["Role", "one of"],
     ["Programs", "list"],
-    ["Jump", "words"],
-    ["Choose a folder", "pressed"],
   ]);
   expect(
     pressesIn(text).flatMap((press) =>
