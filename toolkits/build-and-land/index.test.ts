@@ -23,6 +23,7 @@ import build from "../build/index";
 import github from "../github/index";
 import {
   answer,
+  detailIn,
   detailOf,
   draftsOf,
   drive,
@@ -313,6 +314,8 @@ type Shown = {
   readonly ci?: "SUCCESS" | "PENDING";
   readonly approved?: boolean;
   readonly more?: { readonly [field: string]: Json };
+  /** What GitHub says of its repository. */
+  readonly repository?: { readonly [field: string]: Json };
 };
 
 const gardenOf = (loop: typeof buildAndLand, pulls: typeof keeping) => {
@@ -468,7 +471,8 @@ const gardenOf = (loop: typeof buildAndLand, pulls: typeof keeping) => {
     branch: string,
     shown: Shown,
   ): Answered =>
-    detailOf(
+    detailIn(
+      shown.repository ?? {},
       {
         ...pull(number, 1),
         ...(titles.has(branch as TendyId)
@@ -2641,6 +2645,27 @@ describe("the flow lands what it approved, from the head's look", () => {
       [landedLetter(LINK)],
       "landed",
     ] as never);
+  });
+
+  test("where the repository allows a rebase alone, the head's look merges by it and the person is asked nothing", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const repository = {
+      squashMergeAllowed: false,
+      mergeCommitAllowed: false,
+      rebaseMergeAllowed: true,
+    };
+    for (const _ of [1, 2, 3]) loop.shows(built, { ...LANDABLE, repository });
+    loop.g.world.http.respond(
+      "PUT",
+      MERGE,
+      ok({ merged: true, sha: loop.heads.get(built)! }),
+    );
+    await loop.look();
+    expect(merges(loop)).toEqual([
+      { merge_method: "rebase", sha: loop.heads.get(built)! },
+    ]);
+    expect(loop.g.record().asks).toEqual([]);
   });
 
   test("not yet: CI still running, a conflict, no approval at its head, or a check it is blocked by that has not passed send no merge and raise no ask; once the check passes, the next look merges", async () => {

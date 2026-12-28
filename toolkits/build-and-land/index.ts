@@ -1597,7 +1597,7 @@ const merging = async (
 ): Promise<Answer> => {
   const merged = await tend.call("pr.merge", {
     ...refOf(pull),
-    how: "squash",
+    how: null,
     head: facts.head,
   } as Json);
   const said = githubSaidNo(merged);

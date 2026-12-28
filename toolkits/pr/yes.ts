@@ -56,6 +56,7 @@ import {
   type Refused,
 } from "./reads";
 import { isListed, manualOf } from "./manual";
+import { wayFor, WAY_WORDS } from "./merge-method";
 import { olderOf } from "./older";
 import {
   keyOf,
@@ -578,12 +579,10 @@ const askMerge = async (
         options: [
           {
             label: "Merge it",
-            consequence: facts.mergeQueue
-              ? `It joins the merge queue for ${facts.baseRef} at ${short(facts.head)}.`
-              : `Squashes it into ${facts.baseRef} at ${short(facts.head)}.`,
+            consequence: `${WAY_WORDS[wayFor(facts)].does} ${facts.baseRef} at ${short(facts.head)}.`,
             lean: false,
             whole: null,
-            call: { tool: "pr.merge", input: { ...at, how: "squash" } },
+            call: { tool: "pr.merge", input: { ...at, how: null } },
           },
           ...wayBack(ref, why, tender !== null),
           {

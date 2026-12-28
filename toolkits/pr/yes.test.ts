@@ -13,11 +13,12 @@ import {
 import { garden, type Garden } from "tend/testing";
 
 import branch from "../branch/index";
+import type { MergeMethod } from "../github/facts";
 import github from "../github/index";
 import {
   answer,
   draftsOf,
-  detailOf,
+  detailIn,
   filesOf,
   GRAPHQL,
   kindOf,
@@ -228,6 +229,8 @@ type Shows = {
   readonly number?: number;
   /** When it merged on GitHub. */
   readonly merged?: number;
+  /** The merge methods its repository allows, where GitHub says them. */
+  readonly allows?: readonly MergeMethod[];
   readonly draft?: boolean;
   readonly closed?: boolean;
   readonly approved?: boolean;
@@ -295,7 +298,14 @@ const planted = async (
   g.worktree(me, REMOTE);
   const at = { head: g.commitIn(me) };
   const shownAs = (now: Shows): Answered =>
-    detailOf(
+    detailIn(
+      now.allows === undefined
+        ? {}
+        : {
+            mergeCommitAllowed: now.allows.includes("MERGE"),
+            squashMergeAllowed: now.allows.includes("SQUASH"),
+            rebaseMergeAllowed: now.allows.includes("REBASE"),
+          },
       {
         ...pull(now.number ?? 1, 1),
         id: `PR${now.number ?? 1}`,
@@ -1820,6 +1830,55 @@ describe("a manual change that only the person can land", () => {
     ).toMatchObject([{ body: { sha: at.head, merge_method: "squash" } }]);
     expect(yours()).toEqual([]);
   });
+
+  test.each([
+    [["REBASE"], "rebase", "Rebases it onto main", "Rebase and merge"],
+    [["MERGE"], "merge", "Merges it into main", "Merge"],
+    [["MERGE", "REBASE"], "merge", "Merges it into main", "Merge"],
+    [
+      ["MERGE", "SQUASH", "REBASE"],
+      "squash",
+      "Squashes it into main",
+      "Squash and merge",
+    ],
+  ] as const)(
+    "where the repository allows %j, the card, the pull request's own button and the auto-merge press all go by %s, and say so",
+    async (allows, how, says, label) => {
+      const pressed = async (press: "card" | "button") => {
+        const { g, at, look, yours, takesOver } = await taken();
+        await takesOver();
+        await look({ allows });
+        g.world.http.respond(
+          "PUT",
+          `${REST}/pulls/1/merge`,
+          ok({ merged: true, sha: at.head }),
+        );
+        expect(JSON.stringify(yours()[0]!.wants)).toContain(says);
+        doneOf(
+          press === "card"
+            ? await g.answer(yours()[0]!.id, MERGE)
+            : await g.pressWord(g.home, LINK, label, null),
+        );
+        expect(
+          allSent(g).filter((one) => one.url.endsWith("/pulls/1/merge")),
+        ).toMatchObject([{ body: { sha: at.head, merge_method: how } }]);
+      };
+      await pressed("card");
+      await pressed("button");
+      const { g, look, takesOver } = await taken();
+      await takesOver();
+      await look({ allows });
+      takes(g);
+      doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
+      expect(
+        allSent(g).flatMap(({ body }) =>
+          JSON.stringify(body).includes("enablePullRequestAutoMerge")
+            ? [(body as { readonly variables: Json }).variables]
+            : [],
+        ),
+      ).toEqual([{ id: "PR1", method: how.toUpperCase() }]);
+    },
+  );
 
   test("Hand back to Tend gives it back, and nothing more is asked", async () => {
     const { g, look, yours, gates, takesOver } = await taken();
