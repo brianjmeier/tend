@@ -589,14 +589,15 @@ export const agreementHolds = (judging: Judging): readonly Hold[] => {
   ];
 };
 
-/** Everything a change waits for now, first the one that has it. */
+/** Everything a change waits for now, first the one that has it. The person's yes is asked once what the change itself still owes is in. */
 export const holdsOf = (judging: Judging): readonly Hold[] => {
   const { facts, turn } = judging;
   const own = agreementHolds(judging);
   const all: readonly Hold[] = [
-    ...own.filter((one) => one.who !== "ci"),
+    ...own.filter((one) => one.who !== "ci" && one.who !== "person"),
     ...(isCiIn(facts) ? own.filter((one) => one.who === "ci") : ciHolds(facts)),
     ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),
+    ...own.filter((one) => one.who === "person"),
     ...gateHolds(judging),
   ];
   const held = [

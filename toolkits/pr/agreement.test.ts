@@ -158,6 +158,21 @@ describe("who has a change, and what it waits for", () => {
       ["tender", "owes its proof: a demo"],
     ],
     [
+      "the person's yes comes after its turn, as no card asks for it before",
+      judging(PROVED, GREEN, { needs: [MIGRATION], turn: ["#41"] }),
+      ["turn", "after #41"],
+    ],
+    [
+      "the person's yes comes after the checks, too",
+      judging(PROVED, { ...GREEN, ci: "running" }, { needs: [MIGRATION] }),
+      ["ci", "CI running"],
+    ],
+    [
+      "the person's yes comes before people on GitHub are waited for",
+      judging(PROVED, GREEN, { needs: [MIGRATION] }),
+      ["person", "your yes: adds a migration"],
+    ],
+    [
       "proved and asked, our Reviewer has it",
       judging(asked(shown(NAMED, HEAD), HEAD), GREEN),
       ["ourReviewer", "round 1"],

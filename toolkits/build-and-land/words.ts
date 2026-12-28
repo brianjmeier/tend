@@ -318,7 +318,7 @@ export const NOTHING_STARTED =
   "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket.";
 
 export const FLOW_SAYS =
-  "Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its pull request, or by its ticket while it has none. Its state says who has it now: waiting for another ticket, its Builder, its Fixer, our Reviewer, checks, the review bot, people on GitHub, you (the person), its turn in a stack, Tend, merge queue, landed, stalled or stopped. Its line says what it still waits for, and opens with draft while it is one. Its web address is its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of your own garden tends that Build and land does not hold: put it in with build-and-land.take unless it comes from a fork, which the person reviews by hand. An agreed change waits in draft for our Reviewer to accept the proof at that head, checks and dependencies to clear, and any yes it needs from the person. Tend then opens it for GitHub review and lands it once approved. Only the person marks a manual change ready and merges it. The person reads the same graph, so do not tell them what it shows.";
+  "Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its pull request, or by its ticket while it has none. Its state says who has it now: waiting for another ticket, its Builder, its Fixer, our Reviewer, checks, the review bot, people on GitHub, you (the person, while a card asks them), manual (the person's own to land, with no card open yet), its turn in a stack, Tend, merge queue, landed, stalled or stopped. Its line says what it still waits for, and opens with draft while it is one. Its web address is its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of your own garden tends that Build and land does not hold: put it in with build-and-land.take unless it comes from a fork, which the person reviews by hand. An agreed change waits in draft for our Reviewer to accept the proof at that head, checks and dependencies to clear, and any yes it needs from the person. Tend then opens it for GitHub review and lands it once approved. Only the person marks a manual change ready and merges it. The person reads the same graph, so do not tell them what it shows.";
 
 export const leftOutName = (count: number, open: number): string =>
   open === 0
@@ -337,6 +337,10 @@ export const owesLine = (what: readonly string[]): string =>
 export const REVIEW_APPROVED = "our Reviewer approved";
 
 export const LATER_PUSH_LINE = "takes the later push next";
+
+export const thenLine = (line: string): string => `then ${line}`;
+
+export const ONLY_YOU_LINE = "only you mark it ready and merge it";
 
 export const NOT_MERGED_LINE = "GitHub did not merge it";
 

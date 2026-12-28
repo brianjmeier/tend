@@ -19,7 +19,13 @@ import { byClock, client, delayedRead } from "../../github/client";
 import type { Told } from "../../github/looks";
 import { headOf, pullHead } from "../../github/pulls";
 import type { PrFacts } from "../../github/facts";
-import { agreementHolds, holdsOf, type Hold, type Judging } from "../agreement";
+import {
+  agreementHolds,
+  holdsOf,
+  isManualHold,
+  type Hold,
+  type Judging,
+} from "../agreement";
 import { namesOf } from "../acting";
 import { olderView } from "../older";
 import { withSettledChecks } from "../checks";
@@ -122,8 +128,17 @@ const blockedBy = (tend: Tend, record: PrRecord, judging: Judging) => [
 ];
 
 const standing = (judging: Judging): Json => {
-  const [first] = holdsOf(judging);
-  return first === undefined ? null : { who: first.who, line: first.line };
+  const [first, ...later] = holdsOf(judging);
+  if (first === undefined) return null;
+  const { who, line } = first;
+  return {
+    who,
+    line:
+      who !== "person" &&
+      later.some((one) => one.who === "person" && !isManualHold(one))
+        ? `${line}, then you`
+        : line,
+  };
 };
 
 // pr.diff names the files; a view repeats none of them.
