@@ -24,6 +24,8 @@ type Screens = {
   })[];
 };
 
+type Clip = Shot & { readonly key: string; readonly label: string };
+
 type Measurement = {
   readonly label: string;
   readonly before: number;
@@ -40,6 +42,7 @@ type Flow = {
 export type Visuals = {
   readonly comparison?: Comparison;
   readonly screens?: Screens;
+  readonly clips?: readonly Clip[];
   readonly measurements?: readonly Measurement[];
   readonly flow?: Flow;
 };
@@ -47,14 +50,14 @@ export type Visuals = {
 export const text = (s: string) => Bun.escapeHTML(s);
 const sides = ["before", "after"] as const;
 
-const path = (version: string, name: string) => {
+const path = (version: string, name: string, kind = "webp") => {
   if (!/^[a-z][a-z0-9-]*$/.test(name))
     throw Error(`Invalid screenshot name ${name}`);
-  return `releases/media/${version}/${name}.webp`;
+  return `releases/media/${version}/${name}.${kind}`;
 };
 
 export const screenshots = (version: string, changes: readonly Visuals[]) => {
-  const paths = changes.flatMap(({ comparison, screens }) => {
+  const paths = changes.flatMap(({ comparison, screens, clips }) => {
     if (comparison && !comparison.pairs.length)
       throw Error("A comparison needs two screenshots");
     if (screens && screens.shots.length < 2)
@@ -64,6 +67,10 @@ export const screenshots = (version: string, changes: readonly Visuals[]) => {
         sides.map((side) => path(version, `${key}-${side}`)),
       ),
       ...(screens?.shots ?? []).map(({ key }) => path(version, key)),
+      ...(clips ?? []).flatMap(({ key }) => [
+        path(version, key),
+        path(version, key, "mp4"),
+      ]),
     ];
   });
   const repeated = paths.find((one, i) => paths.indexOf(one) !== i);
@@ -116,6 +123,20 @@ const sequence = (version: string, { title, shots }: Screens) =>
       .join("")}
   </ol>`;
 
+// The film lies over its still, because not every browser loads a poster late.
+// An empty poster keeps Chrome from drawing grey over that still.
+const CLEAR =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+
+const film = (version: string, { key, label, ...shot }: Clip) =>
+  `<figure class="clip${isTall(shot) ? " tall" : ""}">
+    <figcaption><strong>${text(label)}</strong> ${text(shot.caption)}</figcaption>
+    <div>
+      <img width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async" src="/${path(version, key)}" alt="${text(shot.caption)}">
+      <video src="/${path(version, key, "mp4")}" aria-label="${text(label)}" poster="${CLEAR}" controls muted playsinline preload="none"></video>
+    </div>
+  </figure>`;
+
 const plot = ({ label, before, after, unit }: Measurement) => {
   if (![before, after].every((n) => Number.isFinite(n) && n > 0))
     throw Error("Expected positive times");
@@ -136,10 +157,13 @@ const diagram = ({ title, steps, stop }: Flow) => `<figure class="flow">
 export const visuals = (
   version: string,
   title: string,
-  { comparison, screens, measurements, flow }: Visuals,
+  { comparison, screens, clips, measurements, flow }: Visuals,
 ) =>
   (comparison ? compare(version, title, comparison) : "") +
   (screens ? sequence(version, screens) : "") +
+  (clips
+    ? `<div class="clips">${clips.map((clip) => film(version, clip)).join("")}</div>`
+    : "") +
   (measurements
     ? `<div class="measurements">${measurements.map(plot).join("")}</div>`
     : "") +

@@ -94,6 +94,11 @@ give readers a choice of views. Phone and desktop pairs can sit together.
 Use `screens` for two or more captioned screenshots that follow one task
 from start to finish. Each needs its own `<key>.webp` and a short label.
 
+Use `clips` for a few silent seconds of something that moves. Each needs a
+`<key>.webp` to stand still on and a `<key>.mp4` of the same size. It plays
+once when the page rests on it, and again on a press. With reduced motion it
+waits for the press. Let the last frame be one that can stay.
+
 Each of a change’s `measurements` draws a before and an after time on
 its own scale, in milliseconds or seconds. Group related ones in one
 change. Describe the tested workload and link to its evidence. Use a

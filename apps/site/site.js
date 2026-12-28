@@ -81,9 +81,53 @@
     nav.append(button);
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mountToggle);
-  } else {
+  // A clip lasts about a second: it waits until the page has come to rest on it,
+  // and the browser's controls would cover the end of it.
+  const mountClip = (clip) => {
+    const film = clip.querySelector("video");
+    const button = document.createElement("button");
+    button.type = "button";
+    const say = (words) => {
+      button.textContent = words;
+      button.setAttribute(
+        "aria-label",
+        `${words}: ${film.getAttribute("aria-label")}`,
+      );
+    };
+    let resting;
+    const play = () => {
+      clearTimeout(resting);
+      inView.disconnect();
+      film.currentTime = 0;
+      film.play().then(
+        () => say("Play again"),
+        () => {},
+      );
+    };
+    const inView = new IntersectionObserver(
+      (entries) => {
+        clearTimeout(resting);
+        if (entries.at(-1).intersectionRatio >= 0.9)
+          resting = setTimeout(play, 400);
+      },
+      { threshold: 0.9 },
+    );
+    say("Play");
+    button.addEventListener("click", play);
+    film.controls = false;
+    clip.append(button);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      inView.observe(film);
+  };
+
+  const mount = () => {
     mountToggle();
+    document.querySelectorAll(".clip").forEach(mountClip);
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mount);
+  } else {
+    mount();
   }
 })();
