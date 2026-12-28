@@ -111,15 +111,17 @@ test("a peer waits for Home and retries an undelivered notice on restart", async
   const sent: string[] = [];
   const notify = () =>
     warnLegacyLeases(
-      writer,
-      "devbox",
-      () => (connected ? first.home : null),
-      async (_, words) => {
-        sent.push(words);
-        if (sent.length === 1) throw new Error("disconnected");
+      {
+        writer,
+        home: () => (connected ? first.home : null),
+        tell: async (_, words) => {
+          sent.push(words);
+          if (sent.length === 1) throw new Error("disconnected");
+        },
+        changes,
+        signal: stop.signal,
       },
-      changes,
-      stop.signal,
+      "devbox",
     );
   try {
     await writer.commit(

@@ -77,7 +77,11 @@ const leaseDaemon = async (toolkit: "databases" | "servers" = "databases") => {
   const home = await homeOf(daemon);
   await written(daemon, home, "repository", SHELF);
   await written(daemon, home, "roles.carry", [{ role: "builder", toolkit }]);
-  await written(daemon, home, `${toolkit}.idleLimit`, 20 * MINUTE_MS);
+  await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+    id: `resources.${toolkit}.idleLimit`,
+    path: [],
+    value: 20 * MINUTE_MS,
+  });
   await setHomeAutomations(daemon, "on");
   const builder = await startUnder(daemon, "builder", home);
   const says = async (words: string, turn: readonly Step[]) => {
@@ -132,6 +136,36 @@ const ready = (id: string) =>
     kind: "ready",
     connect: { needs: "db", dbUrl: `postgres://localhost/${id}` },
   });
+
+test("a garden cannot set a limit of its own, and the machine's counts in every garden", async () => {
+  const d = await leaseDaemon();
+  const MOST = "resources.databases.maxRunning";
+  const refused = await rpcAnswer(d.daemon, "settings.write", d.daemon.app, {
+    tendy: d.builder,
+    id: MOST,
+    path: [],
+    value: 1,
+  });
+  const machines = async () =>
+    (await rpcAnswer(d.daemon, "settings.listHere", d.daemon.app, {}))
+      .filter((one) => one.setting.id === MOST)
+      .map((one) => [one.setting.value, one.chosen]);
+  const before = await machines();
+  await rpcAnswer(d.daemon, "settings.writeHere", d.daemon.app, {
+    id: MOST,
+    path: [],
+    value: 2,
+  });
+  await d.leased();
+  const after = await machines();
+  await d.daemon.stop();
+  expect([refused.kind, before, after, d.leasehold.limits()]).toEqual([
+    "refused",
+    [[8, false]],
+    [[2, true]],
+    [2],
+  ]);
+});
 
 describe("a Tendy's database is in use while the Tendy is at work", () => {
   test("one that waits on an ask past the idle limit is asked for its database, which stops with its data kept and comes back when the Tendy asks", async () => {

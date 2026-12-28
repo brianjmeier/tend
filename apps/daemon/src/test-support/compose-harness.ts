@@ -3369,11 +3369,9 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
 });
 export const SETTINGS_PROPOSED =
   "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Save to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
-export const IDLE = "databases.idleLimit";
-export const IDLE_LABEL =
-  "Stop a database, keeping its data, once it and its Tendy sit unused this long";
-export const THREE_HOURS = 10_800_000;
-export const NINETY_MINUTES = 5_400_000;
+export const GUARDIANS = "reviewers.guardians";
+export const GUARDIANS_LABEL =
+  "Guardians: a Tendy that changes the same files reviews a pull request in its own garden";
 export const homeTendyIn = (): Promise<Shed> =>
   homeTendyWith(fakeSecretStore());
 export type HomeCaller = {
@@ -3458,16 +3456,19 @@ export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
   if (shed === null) throw new Error("Shed reviews was not started");
   return { daemon, call, shed };
 };
-export const homeTendyCarryingDatabases = async (): Promise<Shed> => {
+export const homeTendyCarrying = async (carried: {
+  readonly role: string;
+  readonly toolkit: string;
+}): Promise<Shed> => {
   const shed = await homeTendyIn();
   const written = await rpc(shed.daemon, "settings.write", shed.daemon.app, {
     tendy: shed.daemon.home,
     id: "roles.carry",
     path: [],
-    value: [{ role: "builder", toolkit: "databases" }],
+    value: [carried],
   });
   if (written.status !== 200)
-    throw new Error("Home did not take databases for the Builder");
+    throw new Error(`Home did not take ${JSON.stringify(carried)}`);
   return shed;
 };
 export const shedChosen = async (
@@ -3543,7 +3544,7 @@ export const answerCard = (
   tendy: TendyId,
   labels: readonly string[],
 ): Promise<Answer> => answerEdited(daemon, tendy, labels, []);
-export const idleOf = async (
+export const guardiansOf = async (
   daemon: Daemon,
   garden: TendyId,
 ): Promise<readonly [Json, boolean] | null> => {
@@ -3551,7 +3552,7 @@ export const idleOf = async (
     (await rpcAnswer(daemon, "tendies.settings", daemon.app, {
       tendy: garden,
     })) as unknown as Json,
-  ).find(([id]) => id === IDLE);
+  ).find(([id]) => id === GUARDIANS);
   return found === undefined ? null : [found[1], found[2]];
 };
 export const pressCard = (

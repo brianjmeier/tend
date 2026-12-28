@@ -18,8 +18,9 @@ import { ToolkitId } from "../ids";
 import { defineToolkit, type ToolkitSkillDeclaration } from "../toolkit";
 import type { ToolDeclaration } from "../tool";
 import type { InferToolInput, ToolInputSchema } from "../tool-schema";
-import { refusesNothing, type SettingDeclaration } from "../declare";
+import type { SettingDeclaration } from "../declare";
 import { shellLine } from "../kept-command";
+import { isLimited, limitId, type Kind, type Limit } from "./kinds";
 import { isGuest, type GuestPool, type GuestAction } from "./guests";
 import {
   keptLeaseOf,
@@ -30,6 +31,8 @@ import {
   type LaunchedCommand,
 } from "./launched";
 import { MINUTE } from "./minute";
+
+export { LIMITS } from "./kinds";
 
 export function settingOf<T>(tend: Tend, id: string, as: Decoder<T>): T {
   const result = tend.setting(id, as);
@@ -53,23 +56,19 @@ export type View = {
   projectChanged?: boolean;
 };
 type Options<I extends ToolInputSchema> = {
-  id: string;
+  id: Kind;
   name: string;
   needs: string;
   singular: string;
   variants: readonly string[];
   settings: readonly SettingDeclaration[];
   skills?: readonly ToolkitSkillDeclaration[];
-  limit: number;
-  slots: number;
   buildsWithin: number;
-  idleMs: number;
   input: I;
   says: string;
   variant: (input: InferToolInput<I>) => string;
   label?: (input: InferToolInput<I>) => string;
   requiresWorkspace?: boolean;
-  memorySetting?: string;
   settingsFor: (tend: Tend) => Record<string, Json>;
   commands?: readonly LaunchedCommand[];
   // The field of the launch that a lease is made from once and keeps, whatever the settings say later.
@@ -210,7 +209,20 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     );
     if (made.kind === "refused") await tend.store.remove(PROMISED + owner);
   };
-  const limit = (tend: Tend) => settingOf(tend, id + ".maxRunning", whole);
+  const limitNow = (tend: Tend, limit: Limit): number =>
+    settingOf(tend, limitId(id, limit), whole);
+  const mostForEach = (tend: Tend): Record<string, Json> =>
+    Object.fromEntries(
+      (
+        [
+          ["maxCores", "cores"],
+          ["maxMemoryMb", "memoryMb"],
+        ] as const
+      ).flatMap(([limit, field]) => {
+        const most = isLimited(id, limit) ? limitNow(tend, limit) : 0;
+        return most > 0 ? [[field, most]] : [];
+      }),
+    );
   const held = async (tend: Tend, owner: string): Promise<View | null> => {
     if (!tend.resources) return null;
     const rows = await tend.resources("held", {}, { owner });
@@ -335,11 +347,9 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         // Share the machine limit without handing over a garden's recipe.
         const launchNow = (): Launch => ({
           ...(temporary ? { checkout: null } : options.settingsFor(tend)),
-          ...(options.memorySetting
-            ? { memoryMb: settingOf(tend, options.memorySetting, whole) }
-            : {}),
+          ...mostForEach(tend),
           workspace: worktree ?? "/",
-          idleMs: settingOf(tend, id + ".idleLimit", whole),
+          idleMs: limitNow(tend, "idleLimit"),
           ...(label ? { label } : {}),
         });
         const may: Cleared = temporary
@@ -365,7 +375,12 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           await tend.resources(
             "lease",
             { variant: action.needs, waitMs: 0 },
-            { owner, temporary, launch: may.launch, limit: limit(tend) },
+            {
+              owner,
+              temporary,
+              launch: may.launch,
+              limit: limitNow(tend, "maxRunning"),
+            },
           ),
         );
         const told = await tend.store.get(NOTICE + owner);
@@ -699,39 +714,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     name,
     needs: options.needs,
     jobs: [],
-    settings: [
-      {
-        shownOn: "page",
-        job: "machines",
-        id: id + ".maxRunning",
-        label:
-          id === "databases"
-            ? "The most databases running or being built at once on this machine"
-            : "The most " +
-              name.toLowerCase() +
-              " running or starting at once on this machine",
-        default: options.limit,
-        control: { kind: "count", least: 1, most: options.slots },
-        refuses: refusesNothing,
-        critical: null,
-      },
-      {
-        shownOn: "page",
-        job: "machines",
-        id: id + ".idleLimit",
-        label:
-          id === "databases"
-            ? "Stop a database, keeping its data, once it and its Tendy sit unused this long"
-            : "Reclaim a " +
-              singular +
-              " once it and its Tendy sit unused this long",
-        default: options.idleMs,
-        control: { kind: "duration", least: MINUTE },
-        refuses: refusesNothing,
-        critical: null,
-      },
-      ...options.settings,
-    ],
+    settings: options.settings,
     secrets: [],
     tools: {
       lease: {

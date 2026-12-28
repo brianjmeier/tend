@@ -1,14 +1,10 @@
 import { resourcePools, refusesNothing, text } from "tend";
 const SERVER_COMMAND = "servers.command";
 const SERVER_READY_PATH = "servers.readyPath";
-const SERVER_MEMORY = "servers.maxMemoryMb";
 const pool = resourcePools.clientPool({
   singular: "server",
   variants: ["dev"],
-  limit: 4,
-  slots: 32,
   buildsWithin: 15 * 60_000,
-  idleMs: 1800000,
   requiresWorkspace: true,
   id: "servers",
   name: "Servers",
@@ -39,17 +35,6 @@ const pool = resourcePools.clientPool({
       refuses: refusesNothing,
       critical: null,
     },
-    {
-      shownOn: "agent",
-      job: "machines",
-      id: SERVER_MEMORY,
-      label:
-        "Maximum memory (MB) per leased dev server before Tend stops it to protect this machine",
-      default: 2048,
-      control: { kind: "count", least: 256, most: 65536 },
-      refuses: refusesNothing,
-      critical: null,
-    },
   ],
   input: {
     name: { type: "string" },
@@ -58,7 +43,6 @@ const pool = resourcePools.clientPool({
 
   variant: () => "dev",
   label: (input) => input.name || "dev",
-  memorySetting: SERVER_MEMORY,
   commands: [
     {
       setting: SERVER_COMMAND,
