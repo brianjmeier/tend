@@ -101,6 +101,8 @@ export const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = {
   terminal: "terminal",
 };
 
+const UNNAMED = "A Tendy";
+
 type Kept = {
   readonly workspace: Workspace;
   readonly read: boolean;
@@ -169,7 +171,7 @@ export const useTabs = (
   const labelOf = useCallback(
     (tab: Subject): string => {
       const nameFor = (tendy: TendyId): string =>
-        nameOf(tendy) ?? seen.get(tendy) ?? given.get(tendy) ?? tendy;
+        nameOf(tendy) ?? seen.get(tendy) ?? given.get(tendy) ?? UNNAMED;
       if (tab.kind === "tendy") return nameFor(tab.tendy);
       if (tab.kind === "terminal")
         return `Terminal · ${tab.tendy === home ? HOME_NAME : nameFor(tab.tendy)}`;

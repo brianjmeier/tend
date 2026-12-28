@@ -226,6 +226,7 @@ import {
   WhenCurrent,
   type Standing,
 } from "./reach/when-current";
+import { CornerStands } from "./reach/corner-stands";
 import type { Appearances, Face } from "./settings/appearance";
 import {
   JumpPalette,
@@ -704,6 +705,11 @@ const TerminalPanel = lazy(() =>
   import("./terminal/panel").then((mod) => ({ default: mod.TerminalPanel })),
 );
 
+const seatIn = (data: Data, tendy: TendyId, seat: "chat" | "board"): string =>
+  data.tendies.some((one) => one.id === tendy)
+    ? `${nameIn(data, tendy)}’s ${seat}`
+    : `This ${seat}`;
+
 type BoardSurfaceProps = {
   readonly tendy: TendyId;
   readonly tab: Subject;
@@ -767,13 +773,18 @@ const BoardSurface = memo(function BoardSurface({
     (pressed: Pressed) => onPress(tendy, pressed),
     [onPress, tendy],
   );
-  if (text === null) return null;
   if (standing.kind === "kept")
     return (
-      <WhenCurrent tendy={tendy} opens={`${nameIn(data, tendy)}’s board`}>
-        {() => null}
-      </WhenCurrent>
+      <>
+        <WhenCurrent tendy={tendy} opens={seatIn(data, tendy, "board")}>
+          {() => null}
+        </WhenCurrent>
+        {talkingSeats.beside.talk === null ? null : (
+          <CornerStands data={data} tendy={tendy} />
+        )}
+      </>
     );
+  if (text === null) return null;
   const after = standardAfter(text, holdsAsks);
   const live: Moment = { data, now, here: tendy, inView: GARDEN_IN_VIEW };
   const covered = coveredBy(text);
@@ -1304,7 +1315,7 @@ function Shell(props: ShellProps) {
       talk: (tendy, asked) => (
         <WhenCurrent
           tendy={tendy}
-          opens={`${nameIn(dataRef.current, tendy)}’s chat`}
+          opens={seatIn(dataRef.current, tendy, "chat")}
         >
           {() => conversationRef.current(tendy, asked)}
         </WhenCurrent>
@@ -2586,7 +2597,8 @@ function Shell(props: ShellProps) {
       if (tab.kind === "terminal")
         return <TerminalSeat hosts={terminalHosts} tendy={tab.tendy} />;
       const [tendy] = shownTendy(tab, home.id);
-      if (tendy === undefined || !liveBoardIds.has(tendy)) return null;
+      if (tendy === undefined) return null;
+      if (caughtUp && !liveBoardIds.has(tendy)) return null;
       return (
         <BoardSurface
           tendy={tendy}
@@ -2614,6 +2626,7 @@ function Shell(props: ShellProps) {
       archiveSearch,
       terminalHosts,
       liveBoardIds,
+      caughtUp,
       talkingSeats,
       sections,
       appearance,

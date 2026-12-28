@@ -23,6 +23,7 @@ import {
 import { faceIn } from "../../../../../../packages/view/src/calls";
 import { printedFor } from "../../../shell/keys";
 import { Sprite } from "../../../face/sprite";
+import { INSET_PX } from "../../../kit/inset";
 import { cx, Icon } from "../../../kit/icons";
 import type { Size } from "../../../kit/measure";
 import { capture } from "../../../kit/pointer";
@@ -56,7 +57,6 @@ import {
   draggedTo,
   GAP_PX,
   grippedAt,
-  INSET_PX,
   keptBubbleOf,
   modeOf,
   noRoomBeside,
