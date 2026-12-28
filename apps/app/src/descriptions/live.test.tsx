@@ -28,6 +28,7 @@ import {
   waitersIn,
 } from "./live";
 import { openGarden } from "../transcript/tendy-refs";
+import { wordsGiven } from "../../test-support/words";
 import {
   drawnLiveAt,
   MOSS_GARDEN,
@@ -194,10 +195,11 @@ test("a need several Tendies share counts each of them as drawn on this board, s
     <div data-frame-host="">
       <div data-shell="">
         <div data-shell-body="">
-          <NeedLine need={need!} live={live} />
+          <NeedLine need={need!} own={null} live={live} />
         </div>
       </div>
     </div>,
+    { wrapper: wordsGiven([]) },
   );
   expect([...askersDrawn()]).toEqual(live.data.asks.map((ask) => ask.from));
 });
