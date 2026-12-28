@@ -2043,6 +2043,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         : options.runs.labelOf(run.role, run.decl.part);
     });
 
+  const whereOf = (input: SettingsChange): string =>
+    onMachine(input)
+      ? `on this machine (${options.machine})`
+      : `in ${nameOf(input.garden)}`;
+
   const titleOf = (input: SettingsChange): string => {
     if (changesServers(input))
       return `Change MCP servers on ${options.machine === "local" ? "this machine" : options.machine}`;
@@ -2057,11 +2062,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         : settingsCounted(input.changes.length);
     return `Change ${what} ${whereOf(input)}`;
   };
-
-  const whereOf = (input: SettingsChange): string =>
-    onMachine(input)
-      ? `on this machine (${options.machine})`
-      : `in ${nameOf(input.garden)}`;
 
   // Names alone: a Tendy that asked may not read the garden's settings.
   const setNamed = (input: SettingsChange): SettingsSet => {

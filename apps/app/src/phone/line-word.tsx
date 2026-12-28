@@ -85,28 +85,28 @@ export function LineSheet({
     kind: "quiet",
     onPress: onClose,
   } as const;
-  if (shown.kind === "behind")
-    return (
-      <BottomSheet title={shown.title} onDismiss={onClose}>
-        <p className="m-0 text-ui wrap-anywhere">{shown.words}</p>
-        <SheetPresses presses={[close]} />
-      </BottomSheet>
-    );
+  const behind = shown.kind === "behind";
   return (
     <BottomSheet title={shown.title} onDismiss={onClose}>
       <p className="m-0 text-ui wrap-anywhere">{shown.words}</p>
-      <p className="m-0 text-ui text-muted wrap-anywhere">{waits}</p>
+      {behind ? null : (
+        <p className="m-0 text-ui text-muted wrap-anywhere">{waits}</p>
+      )}
       <SheetPresses
-        presses={[
-          {
-            key: "try",
-            label: "Try now",
-            icon: "retry",
-            kind: "primary",
-            onPress: onTry,
-          },
-          close,
-        ]}
+        presses={
+          behind
+            ? [close]
+            : [
+                {
+                  key: "try",
+                  label: "Try now",
+                  icon: "retry",
+                  kind: "primary",
+                  onPress: onTry,
+                },
+                close,
+              ]
+        }
       />
     </BottomSheet>
   );
