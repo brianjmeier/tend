@@ -19,10 +19,10 @@ const SDK =
   "/home/someone/tend/installs/staged/0.0.14+0123456789ab/Tend.app/Contents/Resources/code";
 
 const TROUBLE: Broken = {
-  file: "toolkits/upkeep/index.ts",
+  file: "toolkits/orchard/index.ts",
   count: 2,
   first: {
-    file: "toolkits/upkeep/index.ts",
+    file: "toolkits/orchard/index.ts",
     at: "12:5",
     code: "TS2353",
     message:
@@ -30,10 +30,10 @@ const TROUBLE: Broken = {
   },
 };
 const START: Broken = {
-  file: "roles/upkeep.ts",
+  file: "roles/orchard.ts",
   count: 1,
   first: {
-    file: "roles/upkeep.ts",
+    file: "roles/orchard.ts",
     at: "4:3",
     code: "TS2353",
     message:

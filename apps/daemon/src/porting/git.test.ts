@@ -32,7 +32,7 @@ const reach = () => GIT_ENV;
 const COMMITS = `
 import { gitFolder } from ${JSON.stringify(join(import.meta.dir, "git.ts"))}
 import { realWorld } from ${JSON.stringify(join(import.meta.dir, "../../../../packages/world/src/real.ts"))}
-await gitFolder(realWorld(), process.argv[1], () => ${JSON.stringify(GIT_ENV)}).commit("Port", ["toolkits/upkeep.ts"], null)
+await gitFolder(realWorld(), process.argv[1], () => ${JSON.stringify(GIT_ENV)}).commit("Port", ["toolkits/orchard.ts"], null)
 `;
 
 const git = (args: readonly string[], cwd: string): string => {
@@ -61,7 +61,7 @@ const repositoryWithFolder = async (): Promise<{
   const folder = join(root, "setup", "gardens");
   await mkdir(join(folder, "toolkits"), { recursive: true });
   await writeFile(
-    join(folder, "toolkits", "upkeep.ts"),
+    join(folder, "toolkits", "orchard.ts"),
     "export const field = 1\n",
   );
   await writeFile(join(root, "elsewhere.md"), "kept\n");
@@ -130,7 +130,7 @@ describe("the person's folder, through git", () => {
     const tree = git(["rev-parse", "HEAD:setup/gardens"], root);
     expect(await at.state()).toEqual({ kind: "repository", tree, changed: [] });
     await writeFile(
-      join(folder, "toolkits", "upkeep.ts"),
+      join(folder, "toolkits", "orchard.ts"),
       "export const moved = 1\n",
     );
     await writeFile(join(folder, "toolkits", "new.ts"), "export {}\n");
@@ -138,11 +138,11 @@ describe("the person's folder, through git", () => {
     expect(await at.state()).toEqual({
       kind: "repository",
       tree,
-      changed: ["toolkits/new.ts", "toolkits/upkeep.ts"],
+      changed: ["toolkits/new.ts", "toolkits/orchard.ts"],
     });
     const committed = await at.commit(
       "Port this folder to the SDK of Tend build 0.0.14",
-      ["toolkits/new.ts", "toolkits/upkeep.ts"],
+      ["toolkits/new.ts", "toolkits/orchard.ts"],
       null,
     );
     expect(committed).toEqual({
@@ -156,7 +156,7 @@ describe("the person's folder, through git", () => {
       git(["show", "--name-only", "--format=", "HEAD"], root).split("\n"),
     ).toEqual([
       "setup/gardens/toolkits/new.ts",
-      "setup/gardens/toolkits/upkeep.ts",
+      "setup/gardens/toolkits/orchard.ts",
     ]);
     expect(git(["status", "--porcelain"], root)).toBe("M elsewhere.md");
   });
@@ -165,12 +165,12 @@ describe("the person's folder, through git", () => {
     const { root, folder } = await repositoryWithFolder();
     const linked = join(await scratch(), "gardens");
     await symlink(folder, linked);
-    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    await writeFile(join(folder, "toolkits", "orchard.ts"), "export {}\n");
     const at = gitFolder(realWorld(), linked, reach);
     expect(await at.state()).toMatchObject({
-      changed: ["toolkits/upkeep.ts"],
+      changed: ["toolkits/orchard.ts"],
     });
-    expect(await at.commit("Port", ["toolkits/upkeep.ts"], null)).toEqual({
+    expect(await at.commit("Port", ["toolkits/orchard.ts"], null)).toEqual({
       kind: "committed",
       commit: git(["rev-parse", "HEAD"], root),
     });
@@ -181,7 +181,7 @@ describe("the person's folder, through git", () => {
     const folder = join(root, "gardens");
     await mkdir(folder);
     await writeFile(join(root, ".gitignore"), "*\n");
-    await writeFile(join(folder, "upkeep.ts"), "export {}\n");
+    await writeFile(join(folder, "orchard.ts"), "export {}\n");
     git(["init", "--quiet"], root);
     expect(await gitFolder(realWorld(), folder, reach).state()).toEqual({
       kind: "not-a-repository",
@@ -216,11 +216,11 @@ describe("the person's folder, through git", () => {
   test("nothing is committed where no branch would hold it", async () => {
     const { root, folder } = await repositoryWithFolder();
     git(["checkout", "--quiet", "--detach"], root);
-    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    await writeFile(join(folder, "toolkits", "orchard.ts"), "export {}\n");
     expect(
       await gitFolder(realWorld(), folder, reach).commit(
         "Port",
-        ["toolkits/upkeep.ts"],
+        ["toolkits/orchard.ts"],
         null,
       ),
     ).toEqual({
@@ -231,27 +231,27 @@ describe("the person's folder, through git", () => {
 
   test("a commit a hook refuses is said with the hook's own words", async () => {
     const { root, folder } = await repositoryWithFolder();
-    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    await writeFile(join(folder, "toolkits", "orchard.ts"), "export {}\n");
     await writeFile(
       join(root, ".git", "hooks", "pre-commit"),
-      "#!/bin/sh\necho upkeep.ts has no tests\nexit 1\n",
+      "#!/bin/sh\necho orchard.ts has no tests\nexit 1\n",
       { mode: 0o755 },
     );
     expect(
       await gitFolder(realWorld(), folder, reach).commit(
         "Port",
-        ["toolkits/upkeep.ts"],
+        ["toolkits/orchard.ts"],
         null,
       ),
     ).toEqual({
       kind: "failed",
-      why: `git could not commit the port in ${folder}: upkeep.ts has no tests`,
+      why: `git could not commit the port in ${folder}: orchard.ts has no tests`,
     });
   });
 
   test("a commit goes on when Tend ends in the middle of it, also when its hook has more to say", async () => {
     const { root, folder } = await repositoryWithFolder();
-    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    await writeFile(join(folder, "toolkits", "orchard.ts"), "export {}\n");
     const hook = join(root, ".git", "hooks", "pre-commit");
     await writeFile(
       hook,
@@ -291,9 +291,9 @@ touch "${root}/restored"
     await writeFile(join(root, "elsewhere.md"), "changed\n");
     git(["commit", "--quiet", "--all", "--message", "Elsewhere"], root);
     expect(await treeNow()).toBe(before);
-    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    await writeFile(join(folder, "toolkits", "orchard.ts"), "export {}\n");
     expect(await treeNow()).toBe(before);
-    git(["commit", "--quiet", "--all", "--message", "Upkeep"], root);
+    git(["commit", "--quiet", "--all", "--message", "Orchard"], root);
     expect(await treeNow()).not.toBe(before);
   });
 

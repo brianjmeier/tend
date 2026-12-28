@@ -50,10 +50,10 @@ const BUILD = BuildId.spelled("0.0.14+0123456789ab");
 const AGENT = TendyId.spelled("t-porter");
 
 const BROKEN: Broken = {
-  file: "roles/upkeep.ts",
+  file: "roles/orchard.ts",
   count: 1,
   first: {
-    file: "roles/upkeep.ts",
+    file: "roles/orchard.ts",
     at: "4:3",
     code: "TS2353",
     message: "'repository' does not exist in type 'StartAsked'.",
@@ -160,14 +160,14 @@ describe("the porting service", () => {
         why: "it left no result within 20 minutes",
         still: { kind: "broken", broken: [BROKEN] },
       },
-      changed: ["roles/upkeep.ts"],
+      changed: ["roles/orchard.ts"],
     });
     expect(words).toContain("it left no result within 20 minutes");
     expect(words).toContain(
-      "roles/upkeep.ts (TS2353 at 4:3: 'repository' does not exist in type 'StartAsked'.)",
+      "roles/orchard.ts (TS2353 at 4:3: 'repository' does not exist in type 'StartAsked'.)",
     );
     expect(words).toContain(
-      "The edits made to roles/upkeep.ts while the agent worked stay in the folder, not committed",
+      "The edits made to roles/orchard.ts while the agent worked stay in the folder, not committed",
     );
   });
 
@@ -182,14 +182,14 @@ describe("the porting service", () => {
           kind: "broken",
           broken: Array.from({ length: 13 }, (_, at) => ({
             ...BROKEN,
-            file: `roles/upkeep-${at}.ts`,
+            file: `roles/orchard-${at}.ts`,
           })),
         },
       },
       changed: [],
     });
-    expect(words).toContain("roles/upkeep-9.ts");
-    expect(words).not.toContain("roles/upkeep-10.ts");
+    expect(words).toContain("roles/orchard-9.ts");
+    expect(words).not.toContain("roles/orchard-10.ts");
     expect(words).toContain("and 3 more files");
   });
 });
