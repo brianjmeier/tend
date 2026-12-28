@@ -204,7 +204,11 @@ test("two linked machines: only the person at the Mac allows an app, each machin
     expect(await kept()).toEqual([]);
 
     // The person's hand from another machine is not a press in the window on the Mac.
-    const afar = await answers(devbox, card!, "Allow");
+    // Home's card is known on devbox a moment after Home raised it.
+    const afar = await until(
+      () => answers(devbox, card!, "Allow"),
+      ({ body }) => !JSON.stringify(body).includes("was raised"),
+    );
     expect(JSON.stringify(afar.body)).toContain(
       "answered in Tend on the computer you sit at, or on a phone paired with it",
     );
