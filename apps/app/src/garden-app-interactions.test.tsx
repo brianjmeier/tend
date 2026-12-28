@@ -6359,6 +6359,51 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       expect(await tabsAfter(without(fixture(), REED))).not.toContain(REED);
     });
 
+    test("a tab whose Tendy the copy does not hold waits like any other, in plain words, and is not said to have ended", async () => {
+      const { client } = openedOn(
+        {
+          ...fixture(),
+          tendies: fixture().tendies.filter((one) => one.id !== REED),
+          descriptions: fixture().descriptions.filter(
+            (one) => one.tendy !== REED,
+          ),
+        },
+        openingOf([{ kind: "tendy", tendy: REED }], {
+          kind: "tendy",
+          tendy: REED,
+        }),
+      );
+      await waitFor(() =>
+        expect(document.querySelector("[data-waits-here]")).not.toBeNull(),
+      );
+      const said = document.body.textContent;
+      expect(said).toContain("This board opens when the computer answers.");
+      expect(said).not.toContain(REED);
+      await act(async () => client.show(fixture()));
+      expect(document.querySelector("[data-waits-here]")).toBeNull();
+      expect(
+        body().queryByRole("tabpanel", { name: "Thistle" }),
+      ).not.toBeNull();
+    });
+
+    test("a board that waits already has its Tendy standing in its corner, so Tendy can land there", async () => {
+      openedOn(fixture());
+      await waitFor(() =>
+        expect(document.querySelector("[data-waits-here]")).not.toBeNull(),
+      );
+      const pane = document
+        .querySelector("[data-waits-here]")!
+        .closest("[role=tabpanel]")!;
+      await waitFor(() =>
+        expect(pane.querySelectorAll("[data-sprite]")).toHaveLength(1),
+      );
+      expect(
+        pane.querySelector("[data-board-page] [data-sprite]"),
+        "the page is padded, the pane is not",
+      ).toBeNull();
+      expect(pane.querySelector("button")).toBeNull();
+    });
+
     test("a view shown while the page was away does not move the board when the newer gardens arrive", async () => {
       const home = described(fixture(), [[JUNIPER, HOME_TEMPLATE]]);
       const { client, scroll } = openedOn(home);

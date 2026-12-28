@@ -33,7 +33,8 @@ import {
 } from "../../../../test-support/descriptions/seen-live";
 import { fakeScroll } from "../../../../test-support/scroll";
 import { fakeVisibility } from "../../../../test-support/visibility";
-import { GAP_PX, INSET_PX, TENDY_PX } from "../tendy/sizes";
+import { INSET_PX } from "../../../kit/inset";
+import { GAP_PX, TENDY_PX } from "../tendy/sizes";
 
 afterEach(cleanup);
 
