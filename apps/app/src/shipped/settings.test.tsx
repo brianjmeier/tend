@@ -1851,7 +1851,7 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
     ]);
   });
 
-  test("with the bubble open where the pane has room for the rows beside it, the page lays its rows out left of the bubble, and where it has not the bubble lies over the page", async () => {
+  test("with the bubble open where the pane has room for the rows beside it, down to an iPad's width, the page lays its rows out left of the bubble, and where it has not the bubble lies over the page", async () => {
     const room = async (wide: number) => {
       const { scroll } = pageOn(keptGardensIn(fixture()), SETTINGS);
       scroll.wide = wide;
@@ -1868,8 +1868,48 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
       return made;
     };
     const [wide, wideBubble] = await room(1440);
-    const [narrow] = await room(1000);
-    expect([wide, narrow]).toEqual([wideBubble, ""]);
+    const [tablet, tabletBubble] = await room(744);
+    const [narrow] = await room(600);
+    expect([wide, tablet, narrow]).toEqual([wideBubble, tabletBubble, ""]);
+  });
+
+  test("in a pane too narrow for the bubble's side, the rows end above a bubble that holds only the message field, and stay where they are behind one that covers the pane", async () => {
+    const { scroll } = pageOn(keptGardensIn(fixture()), SETTINGS);
+    scroll.wide = 600;
+    scroll.tall = 900;
+    scroll.sizeOf = (element) =>
+      element.matches("[data-bubble]") ? { width: 568, height: 176 } : null;
+    await settingsFromTheFoot();
+    await rail("Safety and permissions");
+    const strip = () =>
+      panel()
+        .querySelector<HTMLElement>("[data-by-topic]")!
+        .parentElement!.style.getPropertyValue("--tendy-strip");
+    const bubble = within(await talkOpened("Safety and permissions"));
+    const covering = strip();
+    await press(bubble.getByRole("button", { name: "Make it smaller" }));
+    expect([covering, strip()]).toEqual(["72px", "264px"]);
+  });
+
+  test("the rows end above the Tendy at rest, keep that strip free when it arrives, and leave none where no Tendy stands or its bubble is beside them", async () => {
+    const { client } = pageOn(fixture(), SETTINGS);
+    await settingsFromTheFoot();
+    await rail("Safety and permissions");
+    const strip = () =>
+      panel()
+        .querySelector<HTMLElement>("[data-by-topic]")!
+        .parentElement!.style.getPropertyValue("--tendy-strip");
+    const without = strip();
+    await act(async () => client.show(keptGardensIn(fixture())));
+    expect(await inCorner()).toBe("Safety and permissions");
+    const resting = strip();
+    cleanup();
+    const { scroll } = pageOn(keptGardensIn(fixture()), SETTINGS);
+    scroll.wide = 1440;
+    await settingsFromTheFoot();
+    await rail("Safety and permissions");
+    await talkOpened("Safety and permissions");
+    expect([without, resting, strip()]).toEqual(["", "72px", ""]);
   });
 
   test("with no Settings garden of its own, the page draws no Settings entry down the side", async () => {
@@ -2825,6 +2865,70 @@ describe("Settings by topic", () => {
         name: WATERING.setting.label,
       }),
     ).toBeTruthy();
+  });
+
+  test("a setting whose label is a paragraph shows a short name, with all its words behind What these settings do, whoever wrote it", async () => {
+    const WAITS =
+      "Checks that stay red until enough people approved. Write each job's own name. Empty names none";
+    const DRY =
+      "Beds the watering leaves out while they are wet. Write each bed's own name, exactly as the plan shows it. A comma ends a name";
+    const KEY =
+      "The key of the weather service. It is read each morning before the watering starts, and by nothing else in the garden";
+    pageOn(fixture(), {
+      ...WITH_POTS,
+      "settings.list": () =>
+        answered([
+          declared(
+            "pr.approvalChecks",
+            "Pull requests",
+            "pullRequests",
+            WAITS,
+            { kind: "text", trims: true },
+            "",
+          ),
+          {
+            ...WATERING,
+            setting: {
+              ...WATERING.setting,
+              id: SettingId.spelled("pots.dry"),
+              label: DRY,
+              control: { kind: "text", trims: true },
+              value: "",
+            },
+          },
+          {
+            ...TOKEN,
+            setting: { ...TOKEN.setting, label: KEY },
+          },
+          ...HOME_RUNS,
+        ]),
+    });
+    await settingsFromTheFoot();
+    const seen = async (topic: string, name: string) => {
+      await rail(topic);
+      const here = within(panel());
+      const label = await waitFor(() => {
+        const found = [
+          ...panel().querySelectorAll("[data-topic-current] [data-row-label]"),
+        ].find((one) => one.textContent!.startsWith(name));
+        expect(found).toBeDefined();
+        return found!.childNodes[0]!.textContent;
+      });
+      const more = here
+        .getAllByText("What these settings do")
+        .find((one) => one.closest("[data-topic-current]"))!
+        .closest("details")!;
+      return [label, more.open, more.querySelector("dd")!.textContent];
+    };
+    expect([
+      await seen("Pull requests and reviews", "Checks that wait"),
+      await seen("Pots and beds", "Beds the watering"),
+      await seen("Accounts and secrets", "The key of"),
+    ]).toEqual([
+      ["Checks that wait for approvals", false, WAITS],
+      ["Beds the watering leaves out while they are wet", false, DRY],
+      ["The key of the weather service", false, KEY],
+    ]);
   });
 
   test("Home off and a garden explicitly on stay distinct, including a pinned Off", async () => {

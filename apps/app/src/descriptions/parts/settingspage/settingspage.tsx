@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -71,8 +72,16 @@ import {
   whoIn,
 } from "../../live";
 import { WAITING_ON_YOU } from "../../../shipped/garden";
+import { useSeats } from "../../seats";
 import { Corner, useBubble, type Bubble } from "../tendy/tendy";
-import { besideOf, CLOSED, type Kept as KeptBubble } from "../tendy/sizes";
+import {
+  besideOf,
+  CLOSED,
+  coversPane,
+  GAP_PX,
+  STRIP_PX,
+  type Kept as KeptBubble,
+} from "../tendy/sizes";
 import { drawn, type Given } from "../drawing";
 import {
   jobIconOf,
@@ -366,9 +375,21 @@ const folded = (): KeptBubble => CLOSED;
 
 const ROWS_LEAST_PX = 720;
 
-const roomFor = (kept: KeptBubble, pane: Size): number => {
+/** What a bubble of the smallest width leaves in the narrowest pane it stands at the side of. */
+const TOPIC_LEAST_PX = 216;
+
+const ROWS_LEAST_TALL_PX = 160;
+
+/** What the foot of a topic's rows leaves to the Tendy: its own strip, and its bubble too where that lies over them and enough of them stays above it. */
+const stripFor = (kept: KeptBubble, pane: Size, bubble: Size): number => {
+  if (!kept.open || coversPane(kept, pane)) return STRIP_PX;
+  const under = STRIP_PX + bubble.height + 2 * GAP_PX;
+  return pane.height - under >= ROWS_LEAST_TALL_PX ? under : STRIP_PX;
+};
+
+const roomFor = (kept: KeptBubble, pane: Size, least: number): number => {
   const beside = besideOf(kept, pane);
-  return pane.width - beside >= ROWS_LEAST_PX ? beside : 0;
+  return pane.width - beside >= least ? beside : 0;
 };
 
 function Seated({
@@ -387,20 +408,37 @@ function Seated({
 
 function KeptBy({
   seat,
+  least,
   children,
 }: {
   readonly seat: Seat | null;
+  readonly least: number;
   readonly children: ReactNode;
 }) {
   const scroll = useScroll();
   const [held, setHeld] = useState<HTMLDivElement | null>(null);
   const pane = useSizeOf(held, scroll.size);
   const bubble = useBubble(SETTINGS_BUBBLE, folded);
-  const room = seat === null ? 0 : roomFor(bubble.keptIn(pane), pane);
+  const [drawn, setDrawn] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() =>
+    setDrawn(held?.querySelector<HTMLElement>("[data-bubble]") ?? null),
+  );
+  const over = useSizeOf(drawn, scroll.size);
+  const { talk } = useSeats().beside;
+  const kept = bubble.keptIn(pane);
+  const room = seat === null ? 0 : roomFor(kept, pane, least);
+  const strip =
+    seat === null || talk === null || room > 0
+      ? null
+      : stripFor(kept, pane, over);
+  const leaves: CSSProperties & { readonly "--tendy-strip"?: string } = {
+    ...(room === 0 ? {} : { paddingRight: room }),
+    ...(strip === null ? {} : { "--tendy-strip": `${strip}px` }),
+  };
   return (
     <div
       ref={setHeld}
-      style={room === 0 ? undefined : { paddingRight: room }}
+      style={leaves}
       data-beside-tendy={room === 0 ? "face" : "bubble"}
       className="relative flex min-h-0 w-full flex-1 has-[[data-tendy-corner]]:[&>[data-settings]:not([data-by-topic])]:pb-24 data-[beside-tendy=face]:has-[[data-tendy-corner]]:[&>[data-settings]:not([data-by-topic])]:pr-20"
     >
@@ -468,7 +506,11 @@ function SettingsFrame({
       </div>
     </div>
   );
-  return <KeptBy seat={seat}>{page}</KeptBy>;
+  return (
+    <KeptBy seat={seat} least={ROWS_LEAST_PX}>
+      {page}
+    </KeptBy>
+  );
 }
 
 const LIT_MS = 1600;
@@ -952,6 +994,7 @@ function ListedPage({
         onYou={onYou}
         frame={(keeper, body) => (
           <KeptBy
+            least={TOPIC_LEAST_PX}
             seat={
               seats.kind === "none" || keeper === null
                 ? null
