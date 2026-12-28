@@ -493,6 +493,11 @@ export const merging =
         agent("Understood. #41 waits, and the question is open again."),
       );
     };
+    const drafts = new Map<string, string>();
+    const heldBy = (tendy: string) => {
+      const draft = drafts.get(tendy) ?? "";
+      return { version: draft, draft };
+    };
     return {
       "tendies.transcript": () =>
         answered({ rows: [], older: null, newer: null }),
@@ -504,8 +509,11 @@ export const merging =
       },
       "downloads.list": () => answered([]),
       "tendies.above": () => answered({ kind: "none" }),
-      "tendies.draft": () => answered(""),
-      "tendies.keepDraft": () => answered({ kept: true }),
+      "tendies.heldDraft": ({ tendy }) => answered(heldBy(tendy)),
+      "tendies.replaceDraft": ({ tendy, version, draft }) => {
+        if (heldBy(tendy).version === version) drafts.set(tendy, draft);
+        return answered(heldBy(tendy));
+      },
       "tendies.sent": () => answered([]),
       "palette.history": () => answered(NO_PALETTE_HISTORY),
       "palette.record": (run) => answered({ recorded: run.row }),
