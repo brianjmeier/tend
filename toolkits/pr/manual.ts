@@ -1,4 +1,12 @@
-import { decodeWith, list, struct, whole, type Json, type Tend } from "tend";
+import {
+  decodeWith,
+  list,
+  struct,
+  whole,
+  type Json,
+  type OfferedCall,
+  type Tend,
+} from "tend";
 
 import { MANUAL, type Agreement, type Manual } from "./agreement";
 import {
@@ -32,6 +40,12 @@ export const manualNow = async (
         ? "person"
         : null),
   );
+
+/** The press on one change that gives it to Tend, also where the person took it over. */
+export const giveToTend = ({ owner, repo, number }: PrRef): OfferedCall => ({
+  tool: "pr.whoLands",
+  input: { owner, repo, numbers: [number], who: "tend", takenToo: true },
+});
 
 type Repository = Pick<PrRef, "owner" | "repo">;
 

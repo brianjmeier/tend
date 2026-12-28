@@ -3,7 +3,6 @@ import { callerOf, type Tend } from "tend";
 import type { PrFacts } from "../github/facts";
 import { endAgreedFor } from "./agreed-for";
 import { agreementKey, changeOf } from "./agreement";
-import { awaitedKey } from "./checks";
 import {
   draftKey,
   manualKey,
@@ -14,11 +13,11 @@ import {
 import { spottedKey } from "./hazards";
 import { endOnTrain } from "./old-trains";
 import type { PrRef, Refused } from "./reads";
-import { change, type PrRecord, type Tending } from "./record";
+import { change, keyOf, type PrRecord, type Tending } from "./record";
 import { finishWord } from "./word-status";
 import { closeCards, MERGED, notMergedKey } from "./yes";
 
-type Change = Pick<PrFacts, "state" | "fork" | "headRef">;
+type Change = Pick<PrFacts, "state" | "head" | "fork" | "headRef" | "endedAt">;
 
 const cleared = (now: PrRecord): PrRecord => ({
   ...now,
@@ -36,16 +35,17 @@ const merged = async (
   facts: Change,
 ): Promise<Refused | null> => {
   const on = changeOf(ref, facts);
-  await endAgreedFor(tend, agreementKey(on), ref.number);
+  await endAgreedFor(tend, agreementKey(on), ref.number, facts);
   for (const key of [
     spottedKey(on),
     draftKey(ref),
     seenKey(ref),
     manualKey(ref),
     notMergedKey(ref),
-    awaitedKey(ref),
     verifiedKey(ref),
     returnedKey(ref),
+    // A press that is gone kept its own count of these.
+    `auto-merge-pressed:${keyOf(ref)}`,
   ])
     await tend.store.remove(key);
   await endOnTrain(tend, ref);
@@ -82,7 +82,6 @@ export const changeClosed = async (
     record: {
       ...cleared(now),
       carried: now.carried,
-      claim: null,
       tending:
         closer !== null && now.tending?.tendy === closer ? null : now.tending,
     },

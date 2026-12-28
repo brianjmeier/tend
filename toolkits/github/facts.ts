@@ -1777,25 +1777,6 @@ export const viewFacts: Decoder<PrFacts> = {
     ),
 };
 
-// Stored JSON, including older annotated views, is never an authority.
-export const keptFacts: Decoder<PrFacts> = {
-  decode: (value, where, refuse) => {
-    const facts = viewFacts.decode(value, where, refuse);
-    return {
-      ...facts,
-      dismissals: facts.dismissals.map(
-        ({ review, was, by, byPush, viaTend }) => ({
-          review,
-          was,
-          by,
-          byPush,
-          ...(viaTend ? { viaTend } : {}),
-        }),
-      ),
-    };
-  },
-};
-
 export const mention = (who: Author | null): string =>
   who === null ? "a reviewer GitHub does not name" : `@${who.login}`;
 

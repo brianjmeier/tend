@@ -741,8 +741,8 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     mutates(g, 4);
     comments(g, 2);
     await Promise.all([
-      tender.call("pr.keepBlocks", { ...B, from: { kind: "github" } }),
-      tender.call("pr.keepBlocks", { ...B, from: { kind: "github" } }),
+      tender.call("pr.keepBlocks", { ...B }),
+      tender.call("pr.keepBlocks", { ...B }),
     ]);
     expect(didFrom(g, from).filter((one) => one === READY_NOTE)).toEqual([
       READY_NOTE,
@@ -925,7 +925,7 @@ describe("every waiting record is read on every look, each wait write is done on
     shows(g);
     comments(g, 2);
     const [kept, cleared] = await Promise.all([
-      tender.call("pr.keepBlocks", { ...B, from: { kind: "github" } }),
+      tender.call("pr.keepBlocks", { ...B }),
       g.press(g.home).call("pr.unblock", { ...B, by: "#4" }),
     ]);
     shows(g);
@@ -945,8 +945,8 @@ describe("every waiting record is read on every look, each wait write is done on
     mutates(g, 4);
     comments(g, 2);
     await Promise.all([
-      tender.call("pr.keepBlocks", { ...B, from: { kind: "github" } }),
-      tender.call("pr.keepBlocks", { ...B, from: { kind: "github" } }),
+      tender.call("pr.keepBlocks", { ...B }),
+      tender.call("pr.keepBlocks", { ...B }),
     ]);
     const sent = allSent(g).length;
     shows(g, AUTO);

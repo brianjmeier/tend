@@ -24,6 +24,7 @@ import {
 } from "./agreement";
 import { judgingNow } from "./yes";
 import { dismissalChoices, draftBlocks } from "./gates";
+import { giveToTend } from "./manual";
 import { mergeWords } from "./merge-method";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
@@ -289,7 +290,7 @@ const offered = (
       prompt: null,
       then: [],
       by: null,
-      call: { tool: "pr.handBack", input: ref },
+      call: giveToTend(ref),
     });
   if (asks.length > 0)
     actions.push({

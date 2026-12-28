@@ -54,6 +54,7 @@ import {
   ONE,
   PROOF,
   proves,
+  GIVEN_BACK,
 } from "../pr/fixtures";
 import { yesKey } from "../pr/card";
 import { NOT_YET, YES } from "../pr/yes";
@@ -2732,7 +2733,6 @@ describe("the flow lands what it approved, from the head's look", () => {
         owner: "o",
         repo: "r",
         number: 1,
-        from: { kind: "github" },
       }),
     );
     loop.shows(built, LANDABLE);
@@ -2955,7 +2955,6 @@ describe("the flow lands what it approved, from the head's look", () => {
         owner: "o",
         repo: "r",
         number: 1,
-        from: { kind: "github" },
       }),
     );
     Array.from({ length: 3 }).forEach(() =>
@@ -3098,7 +3097,6 @@ describe("the flow lands what it approved, from the head's look", () => {
         owner: "o",
         repo: "r",
         number: 1,
-        from: { kind: "github" },
       }),
     );
     Array.from({ length: 3 }).forEach(() =>
@@ -3127,7 +3125,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       loop.stepOf(await loop.flow(), "shelf"),
     ]).toEqual([1, [], [], "you"] as never);
     loop.shows(built, HELD);
-    doneOf(await pressed(loop, "pr.handBack", ONE));
+    doneOf(await pressed(loop, "pr.whoLands", GIVEN_BACK));
     shownTo(loop, built, HELD, 3);
     mutated(loop);
     await loop.look();
@@ -3219,7 +3217,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       loop.stepOf(await loop.flow(), "shelf"),
     ]).toEqual([1, [], [], [], "you"] as never);
     loop.shows(built, HELD);
-    doneOf(await pressed(loop, "pr.handBack", ONE));
+    doneOf(await pressed(loop, "pr.whoLands", GIVEN_BACK));
     loop.shows(built, HELD);
     await loop.look();
     expect(loop.stepOf(await loop.flow(), "shelf")).toBe("its Fixer");
@@ -7021,10 +7019,10 @@ describe("the flow on the head's board", () => {
       (
         await g
           .tendOf(worker)
-          .call("seam.ask", { call: "pr.handBack", input: ONE })
+          .call("seam.ask", { call: "pr.whoLands", input: GIVEN_BACK })
       ).kind,
     ).toBe("refused");
-    doneOf(await home.call("pr.handBack", ONE));
+    doneOf(await home.call("pr.whoLands", GIVEN_BACK));
     await loop.look();
     expect(loop.reviewers()).toHaveLength(1);
     expect(await modes()).toEqual([false, false, false]);
@@ -7106,7 +7104,6 @@ describe("the flow on the head's board", () => {
       doneOf(
         await pressed(loop, "pr.keepBlocks", {
           ...ONE,
-          from: { kind: "github" },
         }),
       );
     expect((await keep()).wrote).toEqual(["auto-merge off", "draft"]);
@@ -7387,7 +7384,7 @@ describe("the flow on the head's board", () => {
       lands: false,
     });
     expect(loop.readies()).toBe(0);
-    doneOf(await pressed(loop, "pr.handBack", ONE));
+    doneOf(await pressed(loop, "pr.whoLands", GIVEN_BACK));
     mutated(loop);
     await loop.look();
     await loop.look();
