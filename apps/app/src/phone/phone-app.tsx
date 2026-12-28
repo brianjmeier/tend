@@ -278,6 +278,7 @@ type PairedProps = {
   readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>;
   readonly onForget: () => void;
   readonly onLeave: () => Promise<void>;
+  readonly sheet: "free" | "taken";
 };
 
 function Paired(props: PairedProps) {
@@ -299,6 +300,7 @@ function Paired(props: PairedProps) {
     onAsk,
     onForget,
     onLeave,
+    sheet,
   } = props;
   const [opened] = useState(props.last);
   const state = useSyncExternalStore(client.watch, client.state);
@@ -334,7 +336,7 @@ function Paired(props: PairedProps) {
   const [asking, setAsking] = useState<{
     readonly time: string | null;
   } | null>(null);
-  if (word === null && asking !== null) setAsking(null);
+  if ((word === null || sheet === "taken") && asking !== null) setAsking(null);
   const [steady, setSteady] = useState(word);
   if (!sameLineWord(steady, word)) setSteady(word);
   const line = useMemo(
@@ -421,7 +423,9 @@ function Paired(props: PairedProps) {
         onBack={onBack}
         later={setLater}
       >
-        <LineWordGiven held={line}>{garden(client, reach, keeps)}</LineWordGiven>
+        <LineWordGiven held={line}>
+          {garden(client, reach, keeps)}
+        </LineWordGiven>
       </Sharing>
       <Talking
         talk={read === null ? null : read.talk}
@@ -1185,6 +1189,7 @@ export function PhoneApp({
         onAsk={askNative}
         onForget={() => void forget("confirmed")}
         onLeave={leave}
+        sheet={offerSheet === null ? "free" : "taken"}
       />
       {offerSheet}
     </>

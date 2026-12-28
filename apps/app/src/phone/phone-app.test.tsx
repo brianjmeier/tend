@@ -1315,6 +1315,40 @@ describe("the phone with a pairing", () => {
     ]).toEqual(["d-2", "Paired with the computer"]);
   });
 
+  test("while the phone says what it could not remove, the line's sheet stays closed, and opens once that is closed", async () => {
+    const { fake, daemon, links } = await mounted(true, OURS, {
+      ...NO_SURFACE,
+      ask: async () => ({ kind: "refused", why: "Cannot clear this phone" }),
+    });
+    await waitFor(() => expect(gardenShown()).toBe(true));
+    links.hand(daemon.link);
+    act(() => links.front());
+    await waitFor(() => expect(offer()).not.toBeNull());
+    fireEvent.click(
+      offer()!.getByRole("button", { name: "Pair with this instead" }),
+    );
+    await waitFor(() =>
+      expect([
+        offer()?.getByRole("heading").textContent,
+        gardenShown(),
+      ]).toEqual(["Paired with the computer", true]),
+    );
+    daemon.answering(false);
+    await drop(fake);
+    await missRetry(fake, 1);
+    await missRetry(fake, 2);
+    act(() => fake.clock.advance(2_000));
+    const sheets = () =>
+      body()
+        .queryAllByRole("dialog")
+        .map((one) => within(one).getByRole("heading").textContent);
+    fireEvent.click(lineWord()!);
+    expect(sheets()).toEqual(["Paired with the computer"]);
+    fireEvent.click(offer()!.getByRole("button", { name: "Close" }));
+    fireEvent.click(lineWord()!);
+    expect(sheets()).toEqual(["Cannot reach your computer"]);
+  });
+
   test("pressing “Pair with this instead” pairs with the link that arrived, keeps the new pairing, and the garden comes back", async () => {
     const { daemon, keep, links } = await mounted(true);
     await waitFor(() => expect(gardenShown()).toBe(true));
