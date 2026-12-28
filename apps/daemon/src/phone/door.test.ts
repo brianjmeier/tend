@@ -48,6 +48,7 @@ import { relayInProcess } from "../../../relay/test-support/recording";
 import { sealedClient, type SealedClient } from "./test-support/phone";
 import { turn } from "./test-support/waits";
 import { NOTHING_REACHED } from "./test-support/reach";
+import { phonesInFront } from "./in-front";
 
 const RELAY = "http://relay.test";
 
@@ -220,6 +221,7 @@ const paired = async ({ serve, devices, reach }: Door) => {
         app: "the-app-credential",
         devices: kept,
         reach,
+        inFront: phonesInFront(fake.clock),
         carrier,
         report: () => {},
       }),

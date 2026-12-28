@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Call } from "../../../../packages/client/src/index";
 import {
   ERRAND_WAIT_MS,
+  ERRANDS_AGAIN_MS,
   type Errand,
   type ErrandEnded,
   type ErrandOutcome,
@@ -13,8 +14,6 @@ import { outcomeOf } from "../outcome";
 import type { IconName } from "../kit/icons";
 import { BottomSheet, SheetPresses } from "./native";
 import type { Asked, SurfaceAsk } from "./surface";
-
-export const ERRANDS_AGAIN_MS = 5_000;
 
 export const ERRAND_ARMS_MS = 700;
 

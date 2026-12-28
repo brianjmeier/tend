@@ -32,6 +32,8 @@ import {
   pairingLinkOf,
   type PhoneAsk,
 } from "../../../../packages/protocol/src/phone";
+import { HEARD_WAIT_MS } from "../../../../packages/protocol/src/overlay";
+import { PHONE_GONE_MS } from "../../../../packages/protocol/src/phone-agent";
 import { routeIdOf } from "../../../../packages/protocol/src/relay";
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
 import type { Data } from "../../../../packages/view/src/index";
@@ -39,10 +41,12 @@ import { fixture } from "../../../../packages/view/src/fake";
 import {
   FAKE_START,
   fakeWorld,
+  seqIds,
   type FakeWorld,
 } from "../../../../packages/world/src/fake";
 import type { Cryptography } from "../../../../packages/world/src/index";
-import { procedure, serve } from "../serve/index";
+import { procedure, reading, serve } from "../serve/index";
+import { errandsOn, PHONE_AWAY } from "./errands";
 import { pulse, type Pulse } from "../serve/pulse";
 import { PAIRING_MS, PAIRING_TRIES, TURNED_AWAY } from "./devices";
 import {
@@ -62,6 +66,7 @@ const TOO_BIG = phoneWordsFor("phone").tooBig;
 const RELAY = "https://relay.test";
 const APP = "the-app-credential";
 const FOLDER = "/daemon/phone";
+const HOME = TendyId.spelled("t-home");
 const EMPTY: Data = {
   roles: [],
   tendies: [],
@@ -143,11 +148,18 @@ type Side = {
   readonly owner: Phone;
   readonly calls: string[];
   readonly pulse: Pulse;
+  /** Asks the phones to open an app, as Home's Tendy does, and says how that stands once all has been heard. */
+  errand(): Promise<"asked" | "away">;
   show(data: Data): void;
   release(): void;
   link(): Promise<string>;
   client(pairing: Pairing, ours?: typeof OURS): RelayClient;
   holdSigns(): Held;
+};
+
+/** Lets all that was sent arrive, without asking anything. */
+const heard = async (): Promise<void> => {
+  for (let at = 0; at < 60; at += 1) await turn();
 };
 
 /** A computer from before the packed stream answers 404 where it is now. */
@@ -174,6 +186,11 @@ const sideOf = async (packs = true): Promise<Side> => {
       return fake.world.crypto.sign(key, message);
     },
   };
+  const errands = errandsOn({
+    root: () => HOME,
+    clock: fake.clock,
+    ids: seqIds(),
+  });
   const front = serve({
     clock: { monotonic: () => 0 },
     drew: () => {},
@@ -192,6 +209,10 @@ const sideOf = async (packs = true): Promise<Side> => {
         calls.push("tendies.list");
         return [];
       }),
+      reading("phone.errands", "app", async (input, _as, signal) => ({
+        kind: "read",
+        answer: await errands.next(input, signal),
+      })),
       procedure("asks.list", "app", async () => {
         calls.push("asks.list");
         await held.promise;
@@ -238,6 +259,18 @@ const sideOf = async (packs = true): Promise<Side> => {
     owner,
     calls,
     pulse: beat,
+    errand: async () => {
+      await heard();
+      const stop = new AbortController();
+      const asked = errands.ask(
+        { kind: "tendy", tendy: HOME },
+        { kind: "app", name: "Maps" },
+        stop.signal,
+      );
+      stop.abort();
+      const answer = await asked;
+      return JSON.stringify(answer).includes(PHONE_AWAY) ? "away" : "asked";
+    },
     show: (data) => {
       shown = data;
       beat.touch();
@@ -939,4 +972,102 @@ test("a phone pairs by typing the computer's code, in any case and spacing; a wr
   ]);
   client.stop();
   side.owner.stop();
+});
+
+const two = async () => {
+  const side = await sideOf();
+  const phones = [
+    side.client(await paired(side)),
+    side.client(await paired(side)),
+  ] as const;
+  await until(() => phones.every((one) => one.state().kind === "up"));
+  const reads = (at: 0 | 1, shown: boolean): void =>
+    void phones[at].call("phone.errands", { seen: [], shown });
+  return {
+    side,
+    phones,
+    reads,
+    stop: () => {
+      for (const one of phones) one.stop();
+      side.owner.stop();
+    },
+  };
+};
+
+test.each([
+  ["first", [true, false]],
+  ["last", [false, true]],
+] as const)(
+  "Home may ask while Tend is in front on one phone and behind an app on another, the one in front read %s",
+  async (_when, fronts) => {
+    const { side, reads, stop } = await two();
+    reads(0, fronts[0]);
+    await side.errand();
+    reads(1, fronts[1]);
+    expect(await side.errand()).toBe("asked");
+    stop();
+  },
+);
+
+test("a phone that puts Tend behind an app is not open at once, though its read from before still waits, and neither is it for another phone's read", async () => {
+  const { side, reads, stop } = await two();
+  reads(0, true);
+  await heard();
+  reads(0, false);
+  const behind = await side.errand();
+  reads(1, false);
+  expect([behind, await side.errand()]).toEqual(["away", "away"]);
+  stop();
+});
+
+test("a phone whose line closed with Tend in front is not counted for another phone's next read", async () => {
+  const { side, phones, reads, stop } = await two();
+  reads(0, true);
+  await side.errand();
+  phones[0].stop();
+  await side.errand();
+  reads(1, false);
+  expect(await side.errand()).toBe("away");
+  stop();
+});
+
+test("a phone that came back on a new line is taken at its word there, while nobody closed its old line and once that closes late", async () => {
+  const side = await sideOf();
+  const pairing = await paired(side);
+  const [old, back] = [side.client(pairing), side.client(pairing)];
+  await until(() => [old, back].every((one) => one.state().kind === "up"));
+  void old.call("phone.errands", { seen: [], shown: true });
+  const before = await side.errand();
+  void back.call("phone.errands", { seen: [], shown: false });
+  const behind = await side.errand();
+  const other = side.client(await paired(side));
+  await until(() => other.state().kind === "up");
+  void back.call("phone.errands", { seen: [], shown: true });
+  await heard();
+  old.stop();
+  await heard();
+  void other.call("phone.errands", { seen: [], shown: false });
+  expect([before, behind, await side.errand()]).toEqual([
+    "asked",
+    "away",
+    "asked",
+  ]);
+  other.stop();
+  back.stop();
+  side.owner.stop();
+});
+
+test("a phone that went silent with Tend in front stops counting for another phone's read once its own next read is overdue", async () => {
+  const { side, reads, stop } = await two();
+  reads(0, true);
+  await side.errand();
+  const overdue = HEARD_WAIT_MS + PHONE_GONE_MS;
+  side.fake.clock.advance(overdue - 1);
+  await side.errand();
+  reads(1, false);
+  const waits = await side.errand();
+  side.fake.clock.advance(1);
+  reads(1, false);
+  expect([waits, await side.errand()]).toEqual(["asked", "away"]);
+  stop();
 });

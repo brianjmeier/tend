@@ -73,6 +73,7 @@ import {
   type Devices,
   type Drawn,
 } from "./devices";
+import type { PhonesInFront } from "./in-front";
 import type { PipeCarrier, PipeDoor } from "./link";
 import { TOLD, type ToldCode, type ToldRelay } from "./told";
 
@@ -168,6 +169,8 @@ export type DoorOptions = {
   readonly app: string;
   readonly devices: DoorDevices;
   readonly reach: PhoneReach;
+  /** Shared by every door of this computer. */
+  readonly inFront: PhonesInFront;
   readonly carrier: PipeCarrier;
   readonly report: Report;
 };
@@ -196,6 +199,7 @@ const RPC = "/v1/rpc/";
 const CALLS: ReadonlySet<string> = PHONE_CALLS;
 const UNPAIR = `${RPC}phone.unpair`;
 const CHANGE = `${RPC}settings.change`;
+const ERRANDS = `${RPC}phone.errands`;
 
 type Way =
   | { readonly kind: "open"; readonly path: string; readonly asApp: boolean }
@@ -255,7 +259,8 @@ type Shake =
   | { readonly kind: "sealed"; readonly seal: Seal };
 
 export const sealedDoor = (options: DoorOptions): PipeDoor => {
-  const { carrier, clock, report, devices } = options;
+  const { carrier, clock, report, devices, inFront } = options;
+  const line = {};
   let shake: Shake = { kind: "hello" };
   let gone = false;
   let who: Who = { kind: "stranger" };
@@ -286,6 +291,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     if (proving !== null) clock.clearTimeout(proving);
     withdrawn();
     letGo();
+    if (who.kind === "device") inFront.ended(who.device.id, line);
     for (const flight of flights.values()) flight.abort();
     flights.clear();
     filling.clear();
@@ -428,6 +434,20 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     return why === null ? null : refusalServed(403, "denied", why);
   };
 
+  // Home cannot tell this computer's phones apart, so each read tells it whether any of them has Tend in front.
+  const errandsRead = (phone: string, body: Uint8Array): Uint8Array => {
+    let input: unknown;
+    try {
+      input = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      return body;
+    }
+    const read = decodeWith(PROCEDURES["phone.errands"].input, input);
+    if (read.kind === "refused") return body;
+    const shown = inFront.read(phone, line, read.value.shown);
+    return new TextEncoder().encode(JSON.stringify({ ...read.value, shown }));
+  };
+
   const servedFor = (
     asked: Request,
     body: Uint8Array,
@@ -484,7 +504,18 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       ? [["authorization", `Bearer ${options.app}`]]
       : [];
     return options
-      .serve({ method: asked.method, path: way.path, headers, body, signal })
+      .serve({
+        method: asked.method,
+        path: way.path,
+        headers,
+        body:
+          who.kind === "device" &&
+          asked.method === "POST" &&
+          asked.path === ERRANDS
+            ? errandsRead(who.device.id, body)
+            : body,
+        signal,
+      })
       .then(staying);
   };
 
