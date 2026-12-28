@@ -715,17 +715,18 @@ const yesCard = (
 ): Card => {
   const covers = asks.map((one) => one.covers);
   if (manual !== null) return { asks: "yes", head: null, covers };
-  if (!asks.every(isAboutCheck)) {
+  const looks = asks.filter((one) => !isAboutCheck(one)).map((one) => one.look);
+  if (looks.length > 0) {
     const proof = agreement.terms?.proof.map((one) => {
       if (one.kind === "check") return one;
       const shown = shownProof(agreement, facts.head, one.what);
       return [one.what, shown?.result, shown?.evidence];
     });
-    const snapshot = JSON.stringify([proof, asks.map((one) => one.look)]);
+    const snapshot = JSON.stringify([proof, looks]);
     const digest = new Bun.CryptoHasher("sha256")
       .update(snapshot)
       .digest("hex");
-    covers.push(`evidence:${digest}`);
+    covers.unshift(`evidence:${digest}`);
   }
   return {
     asks: "yes",
