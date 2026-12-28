@@ -1,6 +1,8 @@
 import type { NativeMcps } from "./mcp";
 import { antigravityMcps } from "./antigravity/mcp";
 import { claudeMcps } from "./claude-code/mcp";
+import { readsClaudeProject } from "./claude-code/project/index";
+import { claudeKnownProjects } from "./claude-code/project/persons";
 import { openCodeMcps } from "./opencode/mcp";
 import { piMcps } from "./pi/mcp";
 import type { ProgramFound, ProgramName } from "../../protocol/src/index";
@@ -23,6 +25,12 @@ import type { AdapterKind, HookDoor, Program, Takes } from "./index";
 import { opencode } from "./opencode/index";
 import * as opencodeHook from "./opencode/hook";
 import { pi } from "./pi/index";
+import {
+  readsNothing,
+  knowsNoProjects,
+  type ReadsProject,
+  type ReadsKnownProjects,
+} from "./project-settings";
 import type { SpentSigns } from "./spent";
 import * as piHook from "./pi/hook";
 
@@ -37,6 +45,8 @@ export type Made = {
 
 export type Adapter = {
   readonly mcps: NativeMcps;
+  readonly readsProject: ReadsProject;
+  readonly knownProjects: ReadsKnownProjects;
   make(made: Made, entry: ProgramEntry): Program;
   readonly door: HookDoor;
   readonly command: string;
@@ -61,6 +71,8 @@ export const ADAPTERS: Adapters = {
       blocked: claudeCodeHook.hookBlocked,
     },
     mcps: claudeMcps,
+    readsProject: readsClaudeProject,
+    knownProjects: claudeKnownProjects,
     command: "claude",
     called: CLAUDE_CODE,
     takes: CLAUDE_CODE_TAKES,
@@ -79,6 +91,8 @@ export const ADAPTERS: Adapters = {
       blocked: piHook.hookBlocked,
     },
     mcps: piMcps,
+    readsProject: readsNothing,
+    knownProjects: knowsNoProjects,
     command: "pi",
     called: PI,
     takes: PI_TAKES,
@@ -96,6 +110,8 @@ export const ADAPTERS: Adapters = {
       blocked: opencodeHook.hookBlocked,
     },
     mcps: openCodeMcps,
+    readsProject: readsNothing,
+    knownProjects: knowsNoProjects,
     command: "opencode",
     called: OPENCODE,
     takes: OPENCODE_TAKES,
@@ -114,6 +130,8 @@ export const ADAPTERS: Adapters = {
       blocked: antigravityHook.hookBlocked,
     },
     mcps: antigravityMcps,
+    readsProject: readsNothing,
+    knownProjects: knowsNoProjects,
     command: "agy",
     called: ANTIGRAVITY,
     takes: ANTIGRAVITY_TAKES,

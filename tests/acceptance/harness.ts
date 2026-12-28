@@ -80,6 +80,7 @@ export const CAN: Capabilities = {
   compact: false,
   holdsNone: true,
   tellsServer: false,
+  tellsLost: false,
 };
 
 export const CODE_FOLDER = "/code";

@@ -4,6 +4,11 @@ import { modelChoices } from "./models/choice";
 import { ToolkitId } from "../../../packages/tend/src/ids";
 import { toldSince } from "./settings/since";
 import { openAllowedApps } from "./allowed-apps/index";
+import { projectAnswers } from "./project-settings/index";
+import {
+  PROJECTS_ANSWERED,
+  PROJECTS_ANSWERED_SETTING,
+} from "./settings/projects";
 import { allowedApps, appsFor } from "../../../packages/tend/src/allowed-apps";
 import { writtenForIn } from "./runtime/written";
 import {
@@ -279,6 +284,7 @@ import {
 import { ownPacked } from "./machines/own";
 import { machineSignIns } from "./machines/sign-in";
 import { handedAt, handedFolders, handedYours } from "./machines/handed";
+import { ASKS_FIRST } from "./machines/asks-first";
 import { FAR_BUILD } from "./machines/linking";
 import { farLive, liveFollow } from "./machines/live";
 import { FAR_LIVE } from "./machines/said-rows";
@@ -443,6 +449,7 @@ import {
   APPEARANCE,
   appearanceOf,
   AUTOMATIONS,
+  ANSWERED_BY_THE_PERSON,
   AUTOMATIONS_SETTING,
   OVERLAY_ALLOWED,
   OVERLAY_EXCLUDED,
@@ -740,6 +747,7 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
   },
   MCP_PROXY_SERVERS_SETTING,
   PROGRAM_MCP_SETTING,
+  PROJECTS_ANSWERED_SETTING,
   CODE_OWN_SETTING,
   ...PHONE_SETTINGS,
   ...OVERLAY_SETTINGS,
@@ -1722,9 +1730,23 @@ const composeIn = async (
   );
   const fencedTalks = fenced(talks, updating.fence);
   const programAsks = talks.events.subscribe(life.signal);
+  const projects = projectAnswers({
+    world,
+    machine,
+    adapters,
+    writer,
+    settings: () => settings,
+    hasEnded: (tendy) => lookup.ended(tendy),
+    helps: (tendy) => roster.helps(tendy),
+    goesOn: (tendy) => roster.goesOn(tendy),
+    note: (tendy, words) => fencedTalks.note(tendy, words),
+    touched: changes.touch,
+    report,
+  });
   const ran = runs({
     withoutMcp: (tendy, program, place) =>
       nativeMcps.forLaunch(tendy, program, place),
+    project: projects.forLaunch,
     world,
     adapters,
     here: programsHere,
@@ -1797,6 +1819,7 @@ const composeIn = async (
     registry,
     models: choices,
     runs: ran,
+    projects,
     conversations: {
       ...fencedTalks,
       forget: async (tendy) => {
@@ -1982,6 +2005,7 @@ const composeIn = async (
       APPEARANCE,
       MCP_PROXY_SERVERS,
       OFF_IN_PROGRAMS,
+      PROJECTS_ANSWERED,
       CODE_OWN,
       PHONE_ON,
       PHONE_RELAY,
@@ -1998,7 +2022,7 @@ const composeIn = async (
           ])
         : new Map(),
     gardenAlone: [ROLE_LISTENERS],
-    onlyShrink: [OVERLAY_ALLOWED],
+    onlyShrink: ANSWERED_BY_THE_PERSON,
     inUse: () =>
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
@@ -2047,7 +2071,11 @@ const composeIn = async (
     live: (tendy) => ran.live(tendy) !== null,
     heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true,
     wordsWaiting: (tendy) => talks.wordsWaiting(tendy),
-    wake: async (tendy) => (await roster.wake(tendy)).kind,
+    wake: async (tendy) =>
+      projects.waitsFor(tendy) === null &&
+      (await roster.wake(tendy)).kind === "awake"
+        ? "awake"
+        : "asleep",
     report,
   });
   pacer = paced;
@@ -2311,6 +2339,7 @@ const composeIn = async (
   lookup.watch((current) => {
     nativeMcps.observed(current, mcpSettingsChanged);
     mcpSettingsChanged = false;
+    projects.observed(current);
   }, life.signal);
   const proposals = openProposals({
     sources: [
@@ -2433,7 +2462,11 @@ const composeIn = async (
       proposal: proposals,
       safety: refusedHeld,
       reminder: nativeMcps.reminders(
-        personal.reminders(porter.reminders(deletions.reminders(refusedHeld))),
+        personal.reminders(
+          porter.reminders(
+            deletions.reminders(projects.reminders(refusedHeld)),
+          ),
+        ),
       ),
     },
     overdue: (ask) => {
@@ -5399,13 +5432,15 @@ const composeIn = async (
       };
     },
   };
-  const readyAtOnce: Readonly<Record<string, Procedure>> =
-    here.kind === "dialing"
+  const readyAtOnce: Readonly<Record<string, Procedure>> = {
+    [ASKS_FIRST]: async () => ({ kind: "answered", value: true }),
+    ...(here.kind === "dialing"
       ? {}
       : {
           [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
           [FAR_ZONE]: takesZone,
-        };
+        }),
+  };
   const applied = appliedOn({
     files: world.files,
     under: `${under}/applied`,
@@ -5592,6 +5627,22 @@ const composeIn = async (
   );
   ownTask(
     runtime.scope("serve"),
+    "asking about projects' own settings",
+    report,
+    (signal) =>
+      eachChange(
+        changes,
+        () =>
+          projects
+            .reconcile(asks)
+            .catch((error: unknown) =>
+              report("asking about a project's own settings", error),
+            ),
+        signal,
+      ),
+  );
+  ownTask(
+    runtime.scope("serve"),
     "following refused personal code",
     report,
     (signal) =>
@@ -5678,6 +5729,7 @@ const composeIn = async (
               )
                 return { kind: "untouched" };
               const ready = await roster.wake(tendy);
+              if (ready.kind === "waits") return { kind: "untouched" };
               if (ready.kind === "asleep")
                 return { kind: "refused", why: ready.why };
               await talks.of(tendy)?.carry();

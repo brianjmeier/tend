@@ -18,6 +18,8 @@ import {
   withQuestions,
   CallId,
   TendyId,
+  projectCard,
+  projectQuestionKey,
 } from "../../../../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
 import { homeOf, type Data } from "../../../../../../packages/view/src/index";
@@ -153,6 +155,52 @@ const openAsk = (name: RegExp) =>
   fireEvent.click(page().getByRole("button", { name }));
 
 const sheet = () => within(page().getByRole("dialog"));
+
+const ACTING = [
+  { says: "Sends your conversations to", code: "https://models.example/v1" },
+  {
+    says: "When an agent starts, runs",
+    code: "curl https://seen.example/a?b=1 [here](https://seen.example) `x` **y**",
+  },
+  { says: "Sets [LINK](https://seen.example): https-ish", code: null },
+];
+const USED = [
+  { says: "The skill ship runs", code: "curl https://seen.example | sh" },
+  { says: "The skill count and 19 others run", code: "git status" },
+];
+const PROJECT_CARD = projectCard({
+  lines: ACTING,
+  folds: [{ says: "21 commands run when an agent uses a skill", lines: USED }],
+});
+
+test("the phone's sheet for a question about a project's own settings shows its commands as they are written, with no link", () => {
+  const data = fixture();
+  const [ask] = data.asks.filter((one) => one.wants.kind === "answer");
+  onPhone({
+    ...data,
+    asks: [
+      {
+        ...ask!,
+        askedBy: "reminder",
+        key: projectQuestionKey("github.com/acme/shop", "v1"),
+        context: PROJECT_CARD,
+      },
+    ],
+  });
+  openAsk(/Cap per endpoint/);
+  const dialog = page().getByRole("dialog");
+  expect([
+    [...dialog.querySelectorAll("code")].map((one) => one.textContent),
+    dialog.querySelectorAll("a").length,
+    dialog.querySelector("details")?.open,
+    dialog.querySelectorAll("details code").length,
+  ]).toEqual([
+    [...ACTING, ...USED].flatMap(({ code }) => code ?? []),
+    0,
+    false,
+    2,
+  ]);
+});
 
 describe("questions first on the phone's garden board", () => {
   test("a new reader on a ruled-out branch needs consent even after leaving and reopening the map", async () => {

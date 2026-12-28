@@ -128,6 +128,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   withoutMcp: [],
   valuesAt: "/secrets/run-1.env",
   programTools: "all",
+  project: null,
   ...change,
 });
 

@@ -1,5 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
+import {
+  WITHOUT,
+  type ProjectRead,
+  type ProjectTaken,
+  type ProjectUse,
+} from "../../../../packages/programs/src/project-settings";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -75,6 +81,16 @@ type Owed = {
   readonly why: HandOffWhy;
   readonly folder: string;
 };
+const READ: ProjectRead = {
+  brings: { kind: "none", at: null },
+  notUsed: [],
+  renamed: [],
+};
+const projectTaken = (use: ProjectUse): ProjectTaken => ({
+  read: READ,
+  use,
+  missed: () => {},
+});
 const folders: string[] = [];
 
 afterAll(async () => {
@@ -100,11 +116,25 @@ const listing = (
   const carried: { readonly tendy: TendyId; readonly owedBefore: number }[] =
     [];
   const answers = new Map<TendyId, ProgramTools>();
+  const uses: (ProjectUse | null)[] = [];
+  let wentOn = 0;
   const read = async (running: Running): Promise<void> => {
     for await (const event of running.events()) seen.push(event);
   };
   const kept = runs({
     withoutMcp: async () => [],
+    project: async () => {
+      const use = uses.length === 0 ? WITHOUT : uses.shift()!;
+      return use === null
+        ? {
+            goesOn: () => {
+              wentOn += 1;
+              return projectTaken(WITHOUT);
+            },
+            project: "acme/shop",
+          }
+        : projectTaken(use);
+    },
     world,
     adapters: fakeAdapters((entry) =>
       programs.find((one) => one.name === entry.name)!,
@@ -137,7 +167,18 @@ const listing = (
     answer: (tendy) => answers.get(tendy) ?? "all",
     noSignIn: async () => null,
   });
-  return { runtime, kept, seen, reported, handed, owed, carried, answers };
+  return {
+    runtime,
+    kept,
+    seen,
+    reported,
+    handed,
+    owed,
+    carried,
+    answers,
+    uses,
+    wentOn: () => wentOn,
+  };
 };
 
 const settle = async (until: () => boolean): Promise<void> => {
@@ -146,6 +187,44 @@ const settle = async (until: () => boolean): Promise<void> => {
 };
 
 describe("runs", () => {
+  test("a launch waits while the person has yet to say about the project's own settings, and a conversation at work moves on without them", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const program = fakeProgram(
+      "claude-code",
+      ProgramName.spelled("stand-in"),
+      NONE,
+      fake.world,
+    );
+    const { runtime, kept, uses, wentOn } = composed(fake.world, program, true);
+    const launching = {
+      tendy: BUILDER,
+      tools: ["files.give"],
+      worktree: null,
+      skills: [],
+      brief: "",
+      route: STAND_IN,
+      home: STAND_IN,
+      resume: null,
+      history: "new",
+    } as const;
+    uses.push(null);
+    expect([
+      (await kept.launch(launching)).kind,
+      program.launches(),
+      kept.live(BUILDER),
+    ]).toEqual(["waits", [], null]);
+    expect(wentOn()).toBe(0);
+    await kept.launch(launching);
+    uses.push(null);
+    const moved = await kept.replace(BUILDER, STAND_IN, CONVERSATION_HANDED);
+    expect([
+      moved.kind,
+      program.launches().map((plan) => plan.project?.use.kind),
+    ]).toEqual(["launched", ["leftOut", "leftOut"]]);
+    expect(wentOn()).toBe(1);
+    await runtime.dispose();
+  });
+
   test("a launch draws the run's credential and folders and starts the helper with the credential in its environment", async () => {
     const fake = fakeWorld(FAKE_START);
     const program = fakeProgram(
@@ -952,6 +1031,49 @@ describe("runs", () => {
     expect(new Set([first, other, later]).size).toBe(3);
   });
 
+  test("what a launch takes of a project changes no shared name, and nothing but the name is shared", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const program = fakeProgram(
+      "claude-code",
+      ProgramName.spelled("stand-in"),
+      { ...NONE, tellsServer: true },
+      fake.world,
+    );
+    const { runtime, kept, uses } = composed(fake.world, program, true);
+    const taken: readonly ProjectUse[] = [
+      { kind: "agreed", off: [] },
+      { kind: "agreed", off: ["notes"] },
+      { kind: "leftOut" },
+    ];
+    uses.push(...taken);
+    for (const _ of taken) {
+      const launched = await kept.launch({
+        tendy: BUILDER,
+        tools: ["files.give"],
+        worktree: null,
+        skills: [],
+        brief: "job",
+        route: ONE,
+        home: ONE,
+        resume: null,
+        history: "new",
+      });
+      expect(launched.kind).toBe("launched");
+      await kept.end(BUILDER, { kind: "tend" });
+    }
+    const plans = program.launches();
+    await runtime.dispose();
+    expect(plans.map((plan) => plan.project?.use)).toEqual([...taken]);
+    const apart = (of: (plan: (typeof plans)[number]) => string | undefined) =>
+      new Set(plans.map(of)).size;
+    expect([
+      apart((plan) => plan.server),
+      apart((plan) => plan.folder),
+      apart((plan) => plan.valuesAt),
+      apart((plan) => plan.mcp.env[TOKEN_VARIABLE]),
+    ]).toEqual([1, 3, 3, 3]);
+  });
+
   test("a program without that gets a new name each time", async () => {
     const same = { tools: ["files.give"], after: 0 };
     const names = await namesDrawn(false, [same, same]);
@@ -1193,7 +1315,10 @@ describe("runs", () => {
       pi.launches().map((plan) => plan.hook?.args.at(-1)),
     ]).toEqual([["claude-code"], ["pi"]]);
     expect(
-      kept.all().map((run) => [run.tendy, run.plan.route.program, run.ended]),
+      kept
+        .all()
+        .map((run) => [run.tendy, run.plan.route.program, run.ended])
+        .sort(),
     ).toEqual([
       [BUILDER, claude.name, null],
       [other, pi.name, null],
@@ -1344,6 +1469,7 @@ describe("runs", () => {
     const runtime = createDaemonRuntime();
     const kept = runs({
       withoutMcp: async () => [],
+      project: async () => projectTaken(WITHOUT),
       world: fake.world,
       adapters: fakeAdapters(() => program),
       here: {
@@ -1823,6 +1949,70 @@ describe("runs", () => {
     await runtime.dispose();
   });
 
+  for (const [how, answer, opensNew] of [
+    ["says its conversation is lost", "lost", true],
+    ["does not start for another reason", "missing", false],
+    ["ends before its first turn", "ends", true],
+  ] as const)
+    test(`where a program tells a lost conversation from any other failure, one that ${how} ${opensNew ? "is launched once more, fresh" : "keeps its conversation for another try"}`, async () => {
+      const fake = fakeWorld(FAKE_START);
+      const inner = fakeProgram(
+        "claude-code",
+        ProgramName.spelled("stand-in"),
+        { ...NONE, tellsLost: true },
+        fake.world,
+      );
+      const ends: Running = {
+        deliver: async () => ({ kind: "gone" }),
+        stop: async () => ({ kind: "nothing-running" }),
+        answer: async () => ({ kind: "not-waiting", why: "it asks nothing" }),
+        recheckBackground: async () => {},
+        compact: async () => ({ kind: "gone" }),
+        events: async function* () {
+          yield { kind: "exited", code: 1 };
+        },
+      };
+      const program: Program = {
+        ...inner,
+        launch: async (plan, signal) => {
+          if (plan.resume === null) return inner.launch(plan, signal);
+          return answer === "ends"
+            ? { kind: "running", running: ends }
+            : { kind: answer, why: "its own words" };
+        },
+      };
+      const { runtime, kept, owed, uses, wentOn } = composed(
+        fake.world,
+        program,
+        true,
+      );
+      uses.push(WITHOUT, null);
+      const first = await kept.launch({
+        tendy: BUILDER,
+        tools: ["files.give"],
+        worktree: null,
+        skills: [],
+        brief: "",
+        route: ONE,
+        home: ONE,
+        resume: HELD_ON_STAND_IN("kept"),
+        history: "kept",
+      });
+      await settle(() => false);
+      expect([
+        inner.launches().map((plan) => plan.resume),
+        owed.length,
+        wentOn(),
+        first.kind === "refused" && first.why,
+      ]).toEqual([
+        opensNew ? [null] : [],
+        opensNew ? 1 : 0,
+        opensNew ? 1 : 0,
+        answer === "missing" && "stand-in did not start: its own words",
+      ]);
+      await runtime.dispose();
+    });
+
   test("a run asked to continue that exits before its first turn is launched once more, fresh, owing a hand-off; a fresh run that exits so is not", async () => {
     const fake = fakeWorld(FAKE_START);
     const inner = fakeProgram(
@@ -2168,6 +2358,7 @@ describe("runs", () => {
     const runtime = createDaemonRuntime();
     const kept = runs({
       withoutMcp: async () => [],
+      project: async () => projectTaken(WITHOUT),
       world,
       adapters: fakeAdapters(() => sleeper),
       here: {

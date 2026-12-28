@@ -7,6 +7,7 @@ import {
   SETTINGS_ROLE,
   TEND_GIVES_WORDS,
 } from "./kept";
+import type { ProjectTaken } from "../../../../packages/programs/src/project-settings";
 import { describe, expect, test } from "bun:test";
 import type { Finishing } from "./finishing";
 import type { Approving } from "./rests";
@@ -359,6 +360,11 @@ type Bench = {
 type HeldLaunch = { readonly reached: () => void; readonly go: Promise<void> };
 
 type Setup = {
+  /** Whether the person has yet to say what agents may use of their project, or says it just as the first start asks. */
+  hasToSay: boolean | "says at once";
+  readonly wentOn: TendyId[];
+  /** Who a start looked at the project for. */
+  readonly lookedFor: TendyId[];
   readonly machine: MachineId;
   readonly can: Capabilities;
   readonly fence: Fence;
@@ -420,6 +426,9 @@ const SOLO: Ladder = {
 };
 
 const OPEN: Setup = {
+  hasToSay: false,
+  wentOn: [],
+  lookedFor: [],
   machine: "local" as MachineId,
   can: STEERS,
   fence: ANYTHING,
@@ -785,6 +794,17 @@ const opening = async (
   );
   const ran = runs({
     withoutMcp: async () => [],
+    project: async (tendy) => {
+      setup.lookedFor.push(tendy);
+      const taken: ProjectTaken = {
+        read: { brings: { kind: "none", at: null }, notUsed: [], renamed: [] },
+        use: { kind: "leftOut" },
+        missed: () => {},
+      };
+      if (setup.hasToSay === false) return taken;
+      if (setup.hasToSay === "says at once") setup.hasToSay = false;
+      return { goesOn: () => taken, project: "acme/shop" };
+    },
     world: fake.world,
     adapters: fakeAdapters(() => program),
     here: {
@@ -871,6 +891,13 @@ const opening = async (
     registry: () => setup.registry,
     models: choices,
     runs: ran,
+    projects: {
+      waitsFor: () => (setup.hasToSay ? "acme/shop" : null),
+      answered: () => [],
+      wentOn: async (tendy) => {
+        setup.wentOn.push(tendy);
+      },
+    },
     conversations: kept,
     forget: async (tendy) => {
       forgotten.push(tendy);
@@ -7176,6 +7203,195 @@ describe("Home's Tendy runs", () => {
   });
 });
 
+describe("a Tendy that waits for the person's answer about its project", () => {
+  const texts = (b: Bench): readonly string[] =>
+    b.program.deliveries().map((one) => one.text);
+  const tell = (b: Bench, tendy: TendyId, words: string): Promise<Answer> =>
+    b.roster.say(
+      { tendy, words, id: sayOf(words), goes: "now", files: [], pointed: [] },
+      [],
+      "here",
+    );
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle();
+  };
+
+  test("where it does not start after the answer, its conversation says why, and it hears all it was told once it is told more and can start", async () => {
+    const setup = { ...OPEN, hasToSay: true, launches: "none" as const };
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, setup);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    setup.hasToSay = false;
+    await b.roster.goesOn(tendy);
+    expect(JSON.stringify(await b.rows(tendy))).toContain(
+      `Tend could not start this agent, so what it was told waits until you next send it something: ${nameIn(b, tendy)} could not be launched again: stand-in did not start: the program is not installed`,
+    );
+    await b.stop();
+    const again = await bench(fake);
+    await tell(again, tendy, "Go on.");
+    await until(() => texts(again).length > 0);
+    expect(texts(again)[0]).toEndWith("build the shelf");
+    await again.stop();
+  });
+
+  test("goes on by itself where the person answers just as it is started, and stays on record where Tend stops before that", async () => {
+    const setup: Setup = { ...OPEN, hasToSay: "says at once", wentOn: [] };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    await until(() => setup.wentOn.length > 0);
+    expect([texts(b), setup.wentOn]).toEqual([["build the shelf"], [tendy]]);
+    await b.stop();
+    await b.roster.goesOn(tendy);
+    expect(setup.wentOn).toEqual([tendy]);
+  });
+
+  test("keeps no look at the person's screen, and no more files than its program takes", async () => {
+    const setup = { ...OPEN, hasToSay: true };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const sight = await b.roster.say(
+      {
+        tendy,
+        words: "Look here.",
+        id: sayOf("Look here."),
+        goes: "now",
+        files: [],
+        pointed: [],
+        seen: { app: "Shelf", window: "Books" } as never,
+      },
+      [],
+      "here",
+    );
+    const image = {
+      id: "f",
+      name: "a.png",
+      mimeType: "image/png",
+      sizeBytes: 1,
+      path: "/a.png",
+    } as never;
+    const many = await b.roster.say(
+      {
+        tendy,
+        words: "All of these.",
+        id: sayOf("All of these."),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      Array.from({ length: 5 }, () => image),
+      "here",
+    );
+    expect([kindOf(sight), JSON.stringify(many)]).toEqual([
+      "unreachable",
+      expect.stringContaining("can carry at most 4 images"),
+    ]);
+    setup.hasToSay = false;
+    await b.roster.goesOn(tendy);
+    expect(texts(b)).toEqual(["build the shelf"]);
+    await b.stop();
+  });
+
+  test("one that never began goes on when Tend starts, also where Tend stopped before it could wait again", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const first = await bench(fake, { ...OPEN, hasToSay: true });
+    const tendy = await builderUnder(first, first.roster.root()!);
+    await first.stop();
+    const again = await bench(fake);
+    await until(() => texts(again).length > 0);
+    expect(texts(again)).toEqual([String(recordOf(again, tendy).brief)]);
+    await again.stop();
+  });
+
+  test("no other is started with Tend: not one that has worked and rests, and not one that never began in a snoozed garden", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const setup = { ...OPEN, hasToSay: false as boolean };
+    const first = await bench(fake, setup);
+    const worked = await builderUnder(first, first.roster.root()!);
+    await conversed(first, worked);
+    setup.hasToSay = true;
+    const asleep = await builderUnder(first, first.roster.root()!);
+    await first.roster.snoozeInto({
+      garden: asleep,
+      until: new Date(FAKE_START + 60 * 60_000).toISOString() as At,
+      by: PERSON,
+      why: "",
+      above: [],
+      role: GARDENER,
+    });
+    await first.stop();
+    const again = await bench(fake);
+    for (let turn = 0; turn < 60; turn += 1) await settle();
+    expect(again.program.launches()).toEqual([]);
+    await again.stop();
+  });
+
+  test("a helper is told what the one it helps says to it while it waits", async () => {
+    const setup = {
+      ...OPEN,
+      registry: helpedBySafety(REGISTRY),
+      hasToSay: true,
+      lookedFor: [],
+    };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const helper = await helperOf(b, b.roster.root()!);
+    const looks = setup.lookedFor.length;
+    expect(kindOf(await tell(b, helper, "Look at this call."))).toBe("queued");
+    await until(() => false);
+    expect(setup.lookedFor).toHaveLength(looks + 1);
+    setup.hasToSay = false;
+    await b.roster.goesOn(helper);
+    expect(texts(b)).toEqual(["Look at this call."]);
+    await b.stop();
+  });
+
+  test("a fork is taken from its starter's conversation once the person has said, and is told its brief as any fork is", async () => {
+    const setup = { ...OPEN, can: { ...STEERS, fork: true }, hasToSay: false };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const starter = await builderUnder(b, b.roster.root()!);
+    await conversed(b, starter);
+    const launches = b.program.launches().length;
+    setup.hasToSay = true;
+    const fork = startedTendy(
+      await b.roster.startForked(
+        {
+          name: null,
+          role: BUILDER,
+          parent: starter,
+          brief: "build the first shelf",
+          machine: "local",
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach: "all",
+        },
+        starter,
+      ),
+    );
+    await until(() => {
+      b.program.carryOn();
+      return b.roster.state(starter).kind === "idle";
+    });
+    for (let turn = 0; turn < 40; turn += 1) await settle();
+    expect(b.program.launches()).toHaveLength(launches);
+    expect(b.roster.state(fork)).toEqual({
+      kind: "waits",
+      forStep: "an answer about acme/shop's own settings",
+    });
+    expect(await tell(b, fork, "Hurry.")).toMatchObject({
+      refusal: { why: expect.stringContaining("an answer about acme/shop") },
+    });
+    setup.hasToSay = false;
+    await b.roster.goesOn(fork);
+    expect([
+      b.program.launches().at(-1)!.resume?.kind,
+      texts(b).at(-1)?.includes("Your brief: build the first shelf"),
+    ]).toEqual(["fork", true]);
+    await b.stop();
+  });
+});
+
 describe("a Tendy whose role is gone from the code folder", () => {
   test("stays asleep, naming the role, and launches nothing", async () => {
     const fake = fakeWorld(FAKE_START);
@@ -7280,6 +7496,75 @@ describe("a draft: a garden that waits to begin", () => {
         "Tidy the shelf is not a draft: it has begun already, so say it to Tidy the shelf instead",
       ),
     );
+    await b.stop();
+  });
+
+  const answers = async (
+    b: Bench,
+    setup: Setup,
+    tendy: TendyId,
+  ): Promise<void> => {
+    setup.hasToSay = false;
+    await b.roster.goesOn(tendy);
+    await settledTurns();
+  };
+  const settledTurns = async (): Promise<void> => {
+    for (let turn = 0; turn < 40; turn += 1)
+      await new Promise<void>((next) => setImmediate(next));
+  };
+
+  test("begun where the person has yet to say what agents use of the project, it is told its brief once they have", async () => {
+    const setup = {
+      ...worktreeSetup(),
+      hasToSay: true,
+    };
+    const b = await inARepository(fakeWorld(FAKE_START), setup);
+    const tendy = await drafted(b);
+    const begun = await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    await settledTurns();
+    expect([
+      JSON.stringify(begun).includes("waits for an answer about acme/shop"),
+      b.roster.isDraft(tendy),
+      texts(b),
+    ]).toEqual([true, false, []]);
+    await answers(b, setup, tendy);
+    expect(texts(b)).toEqual(["Tidy it by colour."]);
+    await b.stop();
+  });
+
+  test("begun there with the person's own words, it hears just those once they have said", async () => {
+    const setup = {
+      ...worktreeSetup(),
+      hasToSay: true,
+    };
+    const b = await inARepository(fakeWorld(FAKE_START), setup);
+    const tendy = await drafted(b);
+    const said = await b.roster.say(
+      says(tendy, "Start with books"),
+      [],
+      "here",
+    );
+    expect(texts(b)).toEqual([]);
+    await answers(b, setup, tendy);
+    expect([kindOf(said), texts(b)]).toEqual(["queued", ["Start with books"]]);
+    await b.stop();
+  });
+
+  test("begun there with no words, it is told to do what its cards say once they have said", async () => {
+    const setup = {
+      ...worktreeSetup(),
+      cards: () => ["ticket"],
+      hasToSay: true,
+    };
+    const b = await inARepository(fakeWorld(FAKE_START), setup);
+    const tendy = await drafted(b);
+    await b.roster.begin(tendy, "", BY_PERSON);
+    await answers(b, setup, tendy);
+    expect(texts(b)).toEqual([
+      expect.stringContaining(
+        "Your board held a card before you began: ticket.",
+      ),
+    ]);
     await b.stop();
   });
 

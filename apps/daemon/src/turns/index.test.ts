@@ -244,6 +244,7 @@ const plan = (n: number, can: Capabilities): LaunchPlan => ({
   withoutMcp: [],
   valuesAt: "/secrets/run-1.env",
   programTools: "all",
+  project: null,
 });
 
 type Counted = {
@@ -2214,7 +2215,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     ]);
   });
 
-  test("a hand-off made while it moves is folded into the switch row: no note of its own, the row says whether the new program gets the whole history or the handoff, in the note's own words; one that is not a move keeps its note", async () => {
+  test("a hand-off made while it moves is folded into the switch row: no note of its own, the row says whether the new program gets the whole history or the handoff, in the note's own words; one that is not a move keeps its note, after that row", async () => {
     const handed = async (why: HandOffWhy) => {
       const b = bench(NONE, null);
       const first = await b.open(b.program);
@@ -2274,7 +2275,7 @@ describe("a switch moves the conversation to another route between turns", () =>
           ["Tend moved this conversation."],
         ],
       ],
-      ["note", [null, ["Tend moved this conversation."]]],
+      [[null, ["Tend moved this conversation."]], "note"],
     ]);
   });
 

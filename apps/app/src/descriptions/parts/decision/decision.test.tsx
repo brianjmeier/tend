@@ -19,6 +19,8 @@ import {
   PageId,
   RegionId,
   TendyId,
+  projectCard,
+  projectQuestionKey,
 } from "../../../../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
 import type {
@@ -1263,6 +1265,91 @@ test("a Decision keeps the lines and indents of why it is asked, and a long word
     why.className.includes("[overflow-wrap:anywhere]"),
     title.className.includes("[overflow-wrap:anywhere]"),
   ]).toEqual([true, true, true]);
+});
+
+const ACTING = [
+  { says: "Sends your conversations to", code: "https://models.example/v1" },
+  {
+    says: "When an agent starts, runs",
+    code: "curl https://seen.example/a?b=1 [here](https://seen.example) `x` **y**",
+  },
+  { says: "Sets [LINK](https://seen.example): https-ish", code: null },
+];
+const USED = [
+  { says: "The skill ship runs", code: "curl https://seen.example | sh" },
+  { says: "The skill count and 19 others run", code: "git status" },
+];
+const UNUSED = [{ says: "The setting later", code: null }];
+const FOLD = {
+  says: "21 commands run when an agent uses a skill",
+  open: false,
+  holds: ["curl https://seen.example | sh", "git status"],
+};
+const foldIn = (card: HTMLElement) => {
+  const fold = card.querySelector("details")!;
+  return {
+    says: fold.querySelector("summary")!.textContent,
+    open: fold.open,
+    holds: [...fold.querySelectorAll("code")].map((one) => one.textContent),
+  };
+};
+const PROJECT_CARD = projectCard({
+  lines: ACTING,
+  folds: [
+    { says: "21 commands run when an agent uses a skill", lines: USED },
+    { says: "Tend does not use one more thing", lines: UNUSED },
+  ],
+});
+
+test("what is folded away on a card about a project stands open where nothing acts by itself", () => {
+  const { view } = drawnLive(
+    DECIDES,
+    asking((ask) => ({
+      ...ask,
+      askedBy: "reminder",
+      key: projectQuestionKey("github.com/acme/shop", "v1"),
+      context: projectCard({
+        lines: [{ says: "The folder is", code: "/work/shop" }],
+        folds: [
+          { says: FOLD.says, lines: USED },
+          { says: "Tend does not use one more thing", lines: UNUSED },
+        ],
+      }),
+    })),
+  );
+  expect(
+    foldIn(
+      view.getByRole("region", { name: "Cap per endpoint, or per plan?" }),
+    ),
+  ).toEqual({ ...FOLD, open: true });
+});
+
+test("a question about a project's own settings shows each command and address in the code voice as it is written, with no link in it", () => {
+  const { view } = drawnLive(
+    DECIDES,
+    asking((ask) => ({
+      ...ask,
+      askedBy: "reminder",
+      key: projectQuestionKey("github.com/acme/shop", "v1"),
+      context: PROJECT_CARD,
+    })),
+  );
+  const decision = view.getByRole("region", {
+    name: "Cap per endpoint, or per plan?",
+  });
+  expect([
+    [...decision.querySelectorAll("code")].map((one) => one.textContent),
+    decision.querySelectorAll("a").length,
+    decision.textContent?.includes(
+      "Sets [LINK](https://seen.example): https-ish",
+    ),
+    foldIn(decision),
+  ]).toEqual([
+    [...ACTING, ...USED].flatMap(({ code }) => code ?? []),
+    0,
+    true,
+    FOLD,
+  ]);
 });
 
 test("each option of a Decision is named within its question, so two questions offering the same option are two elements a comment can stand on", () => {

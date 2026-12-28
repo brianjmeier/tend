@@ -64,15 +64,31 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   withoutMcp: [],
   valuesAt: "/secrets/run-1.env",
   programTools: "all",
+  project: null,
   ...change,
 });
+
+const WORD = "0123456789abcdef";
+
+const argsOf = (
+  asked: LaunchPlan,
+  project: readonly string[],
+): readonly string[] =>
+  launchArgs(
+    asked,
+    SERVER,
+    asked.hook === null
+      ? null
+      : gateSettings(SERVER, asked.hook, asked, WORD, asked.withoutMcp),
+    project,
+  );
 
 const flag = (args: readonly string[], name: string): readonly string[] =>
   args.flatMap((arg, at) => (arg === name ? [args[at + 1] ?? ""] : []));
 
 describe("a launch's argument list", () => {
   test("is the tracer's launch line, asking for each part as it is written, with Tend's server named for the launch", () => {
-    const args = launchArgs(plan({}), SERVER, []);
+    const args = argsOf(plan({}), []);
     expect(args.slice(0, 8)).toEqual([
       "-p",
       "--input-format",
@@ -93,14 +109,14 @@ describe("a launch's argument list", () => {
       "--permission-prompt-tool",
       "stdio",
       "--settings",
-      gateSettings(SERVER, HOOK, plan({}), [], []),
+      JSON.stringify(gateSettings(SERVER, HOOK, plan({}), WORD, [])),
       "--dangerously-skip-permissions",
     ]);
   });
 
   test("adds Tend's server to the MCP servers of the person's own setup, never as the only one: no --strict-mcp-config, which drops the rest", () => {
     for (const programTools of ["all", "none"] as const)
-      expect(launchArgs(plan({ programTools }), SERVER, [])).not.toContain(
+      expect(argsOf(plan({ programTools }), [])).not.toContain(
         "--strict-mcp-config",
       );
   });
@@ -111,12 +127,11 @@ describe("a launch's argument list", () => {
       model: ModelId.spelled("claude-haiku-5-5"),
       effort: Effort.spelled("low"),
     };
-    const resumed = launchArgs(
+    const resumed = argsOf(
       plan({
         route,
         resume: { kind: "continue", token: resumeToken("conversation-1") },
       }),
-      SERVER,
       [],
     );
     expect(resumed.slice(-6)).toEqual([
@@ -127,9 +142,8 @@ describe("a launch's argument list", () => {
       "--resume",
       "conversation-1",
     ]);
-    const forked = launchArgs(
+    const forked = argsOf(
       plan({ resume: { kind: "fork", token: resumeToken("conversation-1") } }),
-      SERVER,
       [],
     );
     expect(forked.slice(-3)).toEqual([
@@ -140,8 +154,8 @@ describe("a launch's argument list", () => {
   });
 
   test("for a role that holds none of its program's own tools, offers none of Claude Code's built-in tools, as its --help documents --tools \"\", and keeps Tend's server and the hook that refuses whatever else is called", () => {
-    const none = launchArgs(plan({ programTools: "none" }), SERVER, []);
-    const all = launchArgs(plan({}), SERVER, []);
+    const none = argsOf(plan({ programTools: "none" }), []);
+    const all = argsOf(plan({}), []);
     expect([
       flag(none, "--tools"),
       flag(all, "--tools"),
@@ -151,26 +165,25 @@ describe("a launch's argument list", () => {
   });
 
   test("never carries a credential or a secret", () => {
-    expect(launchArgs(plan({}), SERVER, []).join("\n")).not.toContain(SECRET);
+    expect(argsOf(plan({}), []).join("\n")).not.toContain(SECRET);
   });
 
-  test("turns off the .mcp.json servers the person has not approved in the settings that carry the hook, and no other server", () => {
-    const args = launchArgs(plan({}), SERVER, ["probe", "shared-db"]);
-    expect(
-      flag(args, "--settings").map(
-        (settings) => JSON.parse(settings).disabledMcpjsonServers,
-      ),
-    ).toEqual([["probe", "shared-db"]]);
-    expect(args.filter((arg) => arg.includes("probe"))).toEqual([
-      gateSettings(SERVER, HOOK, plan({}), ["probe", "shared-db"], []),
+  test("adds what a project brings beside Tend's own, whose settings hold nothing but the gate and its word", () => {
+    const args = argsOf(plan({}), ["--plugin-dir", "/runs/run-1/project"]);
+    expect(args.slice(-2)).toEqual(["--plugin-dir", "/runs/run-1/project"]);
+    const settings = JSON.parse(flag(args, "--settings")[0]!);
+    expect(Object.keys(settings).sort()).toEqual([
+      "disableAllHooks",
+      "env",
+      "hooks",
     ]);
+    expect(Object.keys(settings.hooks)).toEqual(["SessionStart", "PreToolUse"]);
+    expect(JSON.stringify(settings.hooks.SessionStart)).toContain(WORD);
   });
 
   test("skips Claude Code's own permission prompts only with the hook in place", () => {
-    expect(launchArgs(plan({}), SERVER, [])).toContain(
-      "--dangerously-skip-permissions",
-    );
-    const ungated = launchArgs(plan({ hook: null }), SERVER, []);
+    expect(argsOf(plan({}), [])).toContain("--dangerously-skip-permissions");
+    const ungated = argsOf(plan({ hook: null }), []);
     expect([
       ungated.includes("--dangerously-skip-permissions"),
       ungated.includes("--settings"),
@@ -194,7 +207,9 @@ const valuesIn = (printed: string): Readonly<Record<string, string>> =>
   );
 
 describe("the hook a launch names", () => {
-  const settings = JSON.parse(gateSettings(SERVER, HOOK, plan({}), [], [])) as {
+  const settings = JSON.parse(
+    JSON.stringify(gateSettings(SERVER, HOOK, plan({}), WORD, [])),
+  ) as {
     hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] };
   };
 
@@ -252,16 +267,18 @@ describe("the hook a launch names", () => {
       ): Promise<readonly [string, string]> => {
         const [entry] = (
           JSON.parse(
-            gateSettings(
-              SERVER,
-              {
-                command: "/bin/sh",
-                args: ["-c", `pwd -P; ${PRINTS_ENV}; /bin/cat`],
-                env: {},
-              },
-              { folder, valuesAt },
-              [],
-              [],
+            JSON.stringify(
+              gateSettings(
+                SERVER,
+                {
+                  command: "/bin/sh",
+                  args: ["-c", `pwd -P; ${PRINTS_ENV}; /bin/cat`],
+                  env: {},
+                },
+                { folder, valuesAt },
+                WORD,
+                [],
+              ),
             ),
           ) as {
             hooks: {
@@ -326,20 +343,22 @@ describe("the hook a launch names", () => {
     await world.files.writeAtomic(valuesAt, new TextEncoder().encode(values));
     const [, claiming] = (
       JSON.parse(
-        gateSettings(
-          SERVER,
-          {
-            command: "/bin/sh",
-            args: [
-              "-c",
-              `basename "$(pwd -P)"; echo "$@"; ${PRINTS_ENV}; /bin/cat; exit 7`,
-              "helper",
-            ],
-            env: {},
-          },
-          { folder: run, valuesAt },
-          [],
-          [],
+        JSON.stringify(
+          gateSettings(
+            SERVER,
+            {
+              command: "/bin/sh",
+              args: [
+                "-c",
+                `basename "$(pwd -P)"; echo "$@"; ${PRINTS_ENV}; /bin/cat; exit 7`,
+                "helper",
+              ],
+              env: {},
+            },
+            { folder: run, valuesAt },
+            WORD,
+            [],
+          ),
         ),
       ) as {
         hooks: {
@@ -445,7 +464,7 @@ describe("the version a gated launch needs", () => {
 describe("the MCP config", () => {
   test("names the helper as one stdio server that is always loaded, started as the hook's is", () => {
     const start = JSON.parse(
-      gateSettings(SERVER, plan({}).mcp, plan({}), [], []),
+      JSON.stringify(gateSettings(SERVER, plan({}).mcp, plan({}), WORD, [])),
     ).hooks.PreToolUse[0].hooks[0];
     expect(JSON.parse(mcpConfig(SERVER, plan({}).mcp, plan({})))).toEqual({
       mcpServers: {
@@ -550,14 +569,12 @@ describe("a plan the adapter refuses", () => {
   });
 });
 
-test("Claude Code blocks the approved host for this launch, including plugin servers, while keeping the hook and project approvals", () => {
-  const args = launchArgs(
+test("Claude Code blocks the approved host for this launch, including plugin servers, while keeping the hook", () => {
+  const args = argsOf(
     plan({ withoutMcp: [{ name: "plugin:kit:alias", host: "notes.example" }] }),
-    SERVER,
-    ["other"],
+    [],
   );
   const settings = JSON.parse(flag(args, "--settings")[0]!);
-  expect(settings.disabledMcpjsonServers).toEqual(["other"]);
   expect(settings.hooks.PreToolUse).toHaveLength(2);
   expect(settings.deniedMcpServers).toEqual([
     { serverName: "plugin:kit:alias" },

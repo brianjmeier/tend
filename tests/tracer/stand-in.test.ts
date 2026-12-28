@@ -53,6 +53,7 @@ const planIn = (folder: string, server: string): LaunchPlan => ({
   withoutMcp: [],
   valuesAt: `${folder}-secrets/run-1.env`,
   programTools: "all",
+  project: null,
 });
 
 const standIn = (folder: string): Program =>

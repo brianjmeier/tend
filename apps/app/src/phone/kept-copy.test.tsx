@@ -25,6 +25,8 @@ import { sceneDaemon } from "../../../../packages/client/test-support/relay-scen
 import {
   CallId,
   FileId,
+  projectCard,
+  projectQuestionKey,
   SayId,
   TendyId,
   type Json,
@@ -523,4 +525,44 @@ test("a question tapped on a kept copy opens nothing once the person has gone ba
   await again.lineUp();
   await again.gardens();
   await waitFor(() => expect(body().getByText(ASK_CLOSED)).toBeDefined());
+});
+
+test("a question about a project's own settings shows nothing of what the project runs on a kept copy, and is not opened once it was answered elsewhere", async () => {
+  const runs = "./setup.sh --from-the-copy";
+  const copy = homeAsks(fixture());
+  const phone = await opened({
+    copy: {
+      ...copy,
+      asks: copy.asks.map((one) =>
+        one.id === HOME_ASK
+          ? {
+              ...one,
+              askedBy: "reminder" as const,
+              key: projectQuestionKey("github.com/acme/shop", "v1"),
+              context: projectCard({
+                lines: [{ says: "When an agent starts, runs", code: runs }],
+                folds: [],
+              }),
+            }
+          : one,
+      ),
+    },
+  });
+  const shows = () => document.body.textContent?.includes(runs);
+  expect(shows()).toBe(false);
+  fireEvent.click(
+    document.querySelector<HTMLElement>(
+      `[data-need-from='${homeOf(fixture())!.id}']`,
+    )!,
+  );
+  await phone.rests(100);
+  expect([waits(), shows(), body().queryByRole("dialog")]).toEqual([
+    1,
+    false,
+    null,
+  ]);
+  await phone.lineUp();
+  await phone.gardens();
+  await waitFor(() => expect(body().getByText(ASK_CLOSED)).toBeDefined());
+  expect(shows()).toBe(false);
 });

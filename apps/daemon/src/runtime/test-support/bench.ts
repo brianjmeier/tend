@@ -625,6 +625,11 @@ const daemon = async (
     const programAsks = talks.events.subscribe(life.signal);
     const ran = runs({
       withoutMcp: async () => [],
+      project: async () => ({
+        read: { brings: { kind: "none", at: null }, notUsed: [], renamed: [] },
+        use: { kind: "leftOut" },
+        missed: () => {},
+      }),
       world,
       adapters: fakeAdapters(() => program),
       here: {
@@ -718,6 +723,11 @@ const daemon = async (
       registry: () => registry,
       models: choices,
       runs: ran,
+      projects: {
+        waitsFor: () => null,
+        answered: () => [],
+        wentOn: async () => {},
+      },
       conversations: talks,
       repinned: () => {},
       childEnded: () => {},

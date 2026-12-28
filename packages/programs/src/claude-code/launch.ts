@@ -12,8 +12,10 @@ import {
 } from "../index";
 import type { Home } from "../home";
 import { onDaemon, type Daemon, type Vars } from "../environment";
+import type { Fields } from "../fields";
 import { invalid, placesRefusal } from "../launch-refusals";
 import { OUR_SOURCE } from "./hook";
+import { wordHook } from "./opening";
 
 export const HOME: HomeKind = {
   variable: "CLAUDE_CONFIG_DIR",
@@ -105,18 +107,19 @@ export const mcpConfig = (
 
 export const FOUND_BY_SEARCH = { "anthropic/alwaysLoad": false } as const;
 
-const MODES = { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" };
+export const MODES = { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" };
 
 const saysOurs = (server: string): string =>
   `"mcp_server":${JSON.stringify({ name: server, source: OUR_SOURCE })}}`;
 
+/** Nothing of a project ever stands in here: where Claude Code refuses one value it drops all of it, and the gate with it. */
 export const gateSettings = (
   server: string,
   hook: Hook,
   from: Place,
-  unapproved: readonly string[],
+  word: string,
   without: LaunchPlan["withoutMcp"],
-): string => {
+): Fields => {
   const running = (
     script: string,
     given: readonly string[],
@@ -131,12 +134,12 @@ export const gateSettings = (
     onFailure: "block",
   });
   const deniedMcpServers = without.map(({ name }) => ({ serverName: name }));
-  return JSON.stringify({
+  return {
     ...(deniedMcpServers.length === 0 ? {} : { deniedMcpServers }),
     disableAllHooks: false,
     env: MODES,
-    disabledMcpjsonServers: unapproved,
     hooks: {
+      SessionStart: [wordHook(word)],
       PreToolUse: [
         {
           matcher: `^(?!mcp__${server}__)`,
@@ -150,19 +153,15 @@ export const gateSettings = (
         },
       ],
     },
-  });
+  };
 };
 
-const gating = (
-  plan: LaunchPlan,
-  server: string,
-  unapproved: readonly string[],
-): readonly string[] =>
-  plan.hook === null
+const gating = (settings: Fields | null): readonly string[] =>
+  settings === null
     ? []
     : [
         "--settings",
-        gateSettings(server, plan.hook, plan, unapproved, plan.withoutMcp),
+        JSON.stringify(settings),
         "--dangerously-skip-permissions",
       ];
 
@@ -203,7 +202,8 @@ const plugged = (plan: LaunchPlan): readonly string[] => {
 export const launchArgs = (
   plan: LaunchPlan,
   server: string,
-  unapproved: readonly string[],
+  settings: Fields | null,
+  project: readonly string[],
 ): readonly string[] => [
   "-p",
   "--input-format",
@@ -222,8 +222,9 @@ export const launchArgs = (
   "--permission-prompt-tool",
   "stdio",
   ...builtIn(plan),
-  ...gating(plan, server, unapproved),
+  ...gating(settings),
   ...plugged(plan),
+  ...project,
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),
   ...(plan.route.effort === null ? [] : ["--effort", plan.route.effort]),
   ...resumed(plan),

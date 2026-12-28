@@ -197,7 +197,7 @@ const isUnder = (owner: string, id: string): boolean =>
 export const TEND_HEADING = "Tend";
 
 export const onlyShrinksWords = (id: SettingId): string =>
-  `${id} grows only by the person's own Allow on the card that asks for an app: here an app is only taken out, so nothing was written`;
+  `${id} grows only by the person's own answer on the card that asks: here one is only taken out, so nothing was written`;
 
 export const thisMachineWords = (id: SettingId): string =>
   `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`;

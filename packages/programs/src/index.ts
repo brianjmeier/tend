@@ -28,6 +28,7 @@ import {
 import type { KINDS } from "./entries";
 import { countOf, fieldsOf, textOf, type Fields } from "./fields";
 import type { Guidance } from "./guidance";
+import type { ProjectTaken } from "./project-settings";
 
 export { renderGuidance, type Guidance } from "./guidance";
 
@@ -55,6 +56,8 @@ export type Capabilities = {
   readonly holdsNone: boolean;
   /** Its hook is told which server a tool comes from, so conversations may share the server's name. */
   readonly tellsServer: boolean;
+  /** It tells a start that ended by itself from one that Tend gave up, so only the first loses the conversation it was to carry on. */
+  readonly tellsLost: boolean;
 };
 
 export const NONE: Capabilities = {
@@ -68,6 +71,7 @@ export const NONE: Capabilities = {
   compact: false,
   holdsNone: false,
   tellsServer: false,
+  tellsLost: false,
 };
 
 export const holdsNoneRefusal = (program: string): string =>
@@ -150,6 +154,8 @@ export type LaunchPlan = {
   readonly resume: Resume | null;
   readonly server: string;
   readonly programTools: ProgramTools;
+  /** Null where no one looked at the project before, and then what needs the person's word stays out. */
+  readonly project: ProjectTaken | null;
 };
 
 export type LaunchRefusal =
@@ -157,7 +163,10 @@ export type LaunchRefusal =
   | { readonly kind: "invalid"; readonly why: string };
 
 export type Launch =
-  { readonly kind: "running"; readonly running: Running } | LaunchRefusal;
+  | { readonly kind: "running"; readonly running: Running }
+  /** The conversation it was to carry on is not there, or it ended by itself before it was up with it. */
+  | { readonly kind: "lost"; readonly why: string }
+  | LaunchRefusal;
 
 export type Mode = "prompt" | "steer" | "queue" | "followUp";
 

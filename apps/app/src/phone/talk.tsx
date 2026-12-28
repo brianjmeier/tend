@@ -85,6 +85,12 @@ export function Talking({
   const delivered = useRef<string | null>(null);
   const now = useRef({ talk, up });
   now.current = { talk, up };
+  // Where the person saw these words go as they said them or pressed Send, whatever is pinned by the time they are sent.
+  const goes = useRef<{ readonly id: string; readonly to: Pin | null } | null>(
+    null,
+  );
+  if (talk !== null && goes.current?.id !== talk.id)
+    goes.current = { id: talk.id, to: receiverOf(talk, pin) };
 
   const clear = async (id: string): Promise<void> => {
     const cleared = await ask({ kind: "talked", id });
@@ -95,11 +101,25 @@ export function Talking({
     );
   };
 
+  const take = (one: Talk | null): void => {
+    if (one === null) return setSending(RESTING);
+    if (clock.now() - one.at > TALK_FRESH_MS)
+      return setSending({ kind: "asks", why: TALK_STALE, sent: false });
+    if (now.current.up) void send(one);
+  };
+
+  /** Goes on with what was said while this one was still on its way. */
+  const over = (one: Talk): void => {
+    busy.current = false;
+    const next = now.current.talk;
+    if (next !== null && next.id !== one.id) take(next);
+  };
+
   const send = async (one: Talk): Promise<void> => {
     if (busy.current) return;
     busy.current = true;
     setSending({ kind: "sending" });
-    const to = receiverOf(one, pin);
+    const to = goes.current!.to;
     try {
       if (delivered.current !== one.id) {
         const why = await deliver(call, one, to);
@@ -114,7 +134,7 @@ export function Talking({
       }
       await clear(one.id);
     } finally {
-      busy.current = false;
+      over(one);
     }
   };
 
@@ -124,16 +144,13 @@ export function Talking({
     try {
       await clear(one.id);
     } finally {
-      busy.current = false;
+      over(one);
     }
   };
 
   const id = talk?.id ?? null;
   useEffect(() => {
-    if (talk === null) return setSending(RESTING);
-    if (clock.now() - talk.at > TALK_FRESH_MS)
-      return setSending({ kind: "asks", why: TALK_STALE, sent: false });
-    if (up) void send(talk);
+    take(talk);
   }, [id, up]);
 
   const inFront = useSheet("talk", talk !== null && sending.kind === "asks");
@@ -173,7 +190,10 @@ export function Talking({
             label: sending.sent ? "Clear" : "Send",
             icon: sending.sent ? "check" : "send",
             kind: "primary",
-            onPress: () => void send(talk),
+            onPress: () => {
+              goes.current = { id: talk.id, to: receiverOf(talk, pin) };
+              void send(talk);
+            },
           },
           ...(sending.sent
             ? []

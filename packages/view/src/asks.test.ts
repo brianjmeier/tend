@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   answersOf,
   SIGN_IN_ASKS,
+  projectQuestionKey,
   gardenProposal,
   questionsOf,
   withQuestions,
@@ -843,6 +844,40 @@ describe("an ask's one line, what is being asked", () => {
       asked({ ...answers, kind: "answer" }),
       viewsOf(holding([{ ...WORDS, key: SIGN_IN_ASKS }]), WREN)[0]?.wordsDrawn,
     ]).toEqual(["plain", "linked", "linked", "plain"]);
+  });
+});
+
+describe("a question about a project's own settings", () => {
+  const settings: Call = {
+    ...WORDS,
+    id: CallId.spelled("ask-project"),
+    askedBy: "reminder",
+    key: projectQuestionKey("github.com/acme/shop", "v1"),
+  };
+  const [one, other] = ["one", "other"].map((name) => ({
+    ...settings,
+    id: CallId.spelled(`ask-${name}`),
+    key: name,
+  }));
+
+  test("draws its commands as they are, asks before it is cleared, and is not cleared along with others", () => {
+    const views = viewsOf(holding([settings, one!, other!]), WREN);
+    expect(
+      views.map(({ wordsDrawn, clear, clearAll }) => [
+        wordsDrawn,
+        clear.asks?.title ?? null,
+        clearAll?.acts.length ?? null,
+      ]),
+    ).toEqual([
+      ["commands", "Go on without these settings?", null],
+      ["linked", null, 2],
+      ["linked", null, null],
+    ]);
+  });
+
+  test("is only Tend's own: a Tendy's ask under such a key is any other", () => {
+    const [view] = viewsOf(holding([{ ...settings, askedBy: "tendy" }]), WREN);
+    expect([view?.wordsDrawn, view?.clear.word]).toEqual(["linked", "Clear"]);
   });
 });
 

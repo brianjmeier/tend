@@ -1,7 +1,7 @@
 import { snoozeOf } from "./snooze";
 import {
+  cardWays,
   andJoined,
-  isSignIn,
   SAVE_REVIEW,
   canKeepChoices,
   answersOf,
@@ -194,9 +194,6 @@ const titleOf = (ask: Call): string => {
     : `${capitalised(countedWord(questionsOf(ask).length))} questions`;
 };
 
-const wordsDrawnOf = (ask: Call): WordsDrawn =>
-  isSignIn(ask) ? "plain" : "linked";
-
 const toldOf = (ask: Call): string =>
   ask.askedBy === "program" && questionsOf(ask).length > 0 ? "" : ask.context;
 
@@ -352,7 +349,10 @@ const clearAllOf = (data: Data, tendy: Tendy, ask: Call): ClearAll | null => {
   const kind = raisedInName(ask.askedBy);
   if (kind === null) return null;
   const together = data.asks.filter(
-    (one) => one.from === ask.from && one.askedBy === kind,
+    (one) =>
+      one.from === ask.from &&
+      one.askedBy === kind &&
+      cardWays(one).clearsWithOthers,
   );
   if (together.length < 2 || together[0]?.id !== ask.id) return null;
   const what = IN_NAME[kind].count(together.length);
@@ -437,6 +437,14 @@ export const seenAllOf = (looks: Group<LookView>) => ({
 });
 
 const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
+  const { clearing: told } = cardWays(ask);
+  if (told !== null)
+    return {
+      act: clearing(ask),
+      word: "Clear",
+      says: told.says,
+      asks: { title: told.title, body: told.body },
+    };
   if (ask.wants.kind === "look")
     return {
       act: clearing(ask),
@@ -500,7 +508,7 @@ const oneAskView = (
     ...(ask.subject === undefined ? {} : { titleIsSubject: true }),
     line: askLineOf(ask),
     why: whyOf(ask),
-    wordsDrawn: wordsDrawnOf(ask),
+    wordsDrawn: cardWays(ask).words,
     wants: wantsOf(data, tendy, ask),
     questions: questionsView(ask),
     forAll: forAllOf(ask),
@@ -1153,7 +1161,7 @@ const answeredViewOf = (
     who: askWhoOf(data, tendy),
     title: titleOf(answered.ask),
     why: whyOf(answered.ask),
-    wordsDrawn: wordsDrawnOf(answered.ask),
+    wordsDrawn: cardWays(answered.ask).words,
     said: saidOf(answered, answered.replies.filter(included)),
     at: atOf(answered, now),
     questions: questions

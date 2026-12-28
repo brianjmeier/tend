@@ -25,6 +25,7 @@ const plan = (folder: string, resume: Resume | null): LaunchPlan => ({
   withoutMcp: [],
   valuesAt: "/secrets/run-1.env",
   programTools: "all",
+  project: null,
 });
 
 const run = (

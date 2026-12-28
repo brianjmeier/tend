@@ -12,6 +12,10 @@ const markMore = (scroller: HTMLElement): void => {
     "data-more-after",
     scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1,
   );
+  scroller.toggleAttribute(
+    "data-more-lines",
+    scroller.clientHeight < scroller.scrollHeight - 1,
+  );
 };
 
 export function useShowsMore<T extends HTMLElement>(): {

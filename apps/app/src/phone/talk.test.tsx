@@ -220,6 +220,117 @@ describe("what was said to the phone", () => {
   });
 });
 
+describe("words that one pinned Tendy did not take", () => {
+  const REED: Pin = { id: TendyId.spelled("t-reed"), name: "Reed" };
+  for (const [what, then, goes] of [
+    ["Home where none is pinned any more", null, ["phone.say", undefined]],
+    ["the one pinned by then", REED, ["tendies.say", REED.id]],
+    ["the same one while it is still pinned", MOSS, ["tendies.say", MOSS.id]],
+  ] as const)
+    test(`go to ${what} when the person presses Send again, and by themselves to nobody else`, async () => {
+      const clock = manualClock(FAKE_START);
+      const went: unknown[] = [];
+      const drawn = (pin: Pin | null, up: boolean) => (
+        <Talking
+          talk={{
+            id: FIRST,
+            words: "Fix this one.",
+            at: clock.now(),
+            to: "pinned",
+            offered: null,
+            included: false,
+          }}
+          pin={pin}
+          up={up}
+          call={
+            (async (name: string, input: { readonly tendy?: TendyId }) => {
+              went.push([name, input.tendy]);
+              return went.length < 3
+                ? {
+                    kind: "refused",
+                    refusal: { kind: { kind: "gone" }, why: "It has ended" },
+                  }
+                : { kind: "done", done: {} };
+            }) as never
+          }
+          clock={clock}
+          ask={async () => ({ kind: "done" })}
+          sent={() => {}}
+        />
+      );
+      const view = render(drawn(MOSS, true), { wrapper: OneSheet });
+      await settle();
+      view.rerender(drawn(then, false));
+      view.rerender(drawn(then, true));
+      await settle();
+      fireEvent.click(body().getByRole("button", { name: "Send" }));
+      await settle();
+      expect(went).toEqual([
+        ["tendies.say", MOSS.id],
+        ["tendies.say", MOSS.id],
+        [...goes],
+      ]);
+    });
+});
+
+describe("what is said while another message is on its way", () => {
+  for (const [what, before, seen, after, goes] of [
+    ["to Home", null, null, null, "phone.say"],
+    ["to one pinned meanwhile", null, MOSS, MOSS, "tendies.say"],
+    ["to one no longer pinned as it is sent", null, MOSS, null, "tendies.say"],
+    [
+      "to Home, though one is pinned as it is sent",
+      MOSS,
+      null,
+      MOSS,
+      "phone.say",
+    ],
+  ] as const)
+    test(`goes right after it, where the person saw it go: ${what}`, async () => {
+      const clock = manualClock(FAKE_START);
+      const first = Promise.withResolvers<void>();
+      const went: (readonly [string, string])[] = [];
+      const drawn = (id: string, words: string, pin: Pin | null) => (
+        <Talking
+          talk={{
+            id,
+            words,
+            at: clock.now(),
+            to: "pinned",
+            offered: null,
+            included: false,
+          }}
+          pin={pin}
+          up={true}
+          call={
+            (async (name: string, input: { readonly words: string }) => {
+              went.push([name, input.words]);
+              if (went.length === 1) await first.promise;
+              return { kind: "answered", answer: { kind: "done", done: {} } };
+            }) as never
+          }
+          clock={clock}
+          ask={async () => ({ kind: "done" })}
+          sent={() => {}}
+        />
+      );
+      const view = render(drawn(FIRST, "What is this?", before), {
+        wrapper: OneSheet,
+      });
+      view.rerender(drawn(SECOND, "Fix this one.", seen));
+      await settle();
+      expect(went).toHaveLength(1);
+      view.rerender(drawn(SECOND, "Fix this one.", after));
+      first.resolve();
+      await settle();
+      await settle();
+      expect(went).toEqual([
+        [before === null ? "phone.say" : "tendies.say", "What is this?"],
+        [goes, "Fix this one."],
+      ]);
+    });
+});
+
 describe("the text of the screen, as the computer gets it", () => {
   test("only the words go unless the person pressed Include for that message, and a press on one message carries to no other", async () => {
     const { client, daemons } = await connectedApp();

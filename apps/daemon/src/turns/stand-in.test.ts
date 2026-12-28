@@ -70,6 +70,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       withoutMcp: [],
       valuesAt: `${folder}/secrets/run-1.env`,
       programTools: "all",
+      project: null,
     };
     await world.files.createDirAll(plan.cwd);
     await world.files.createDirAll(plan.folder);

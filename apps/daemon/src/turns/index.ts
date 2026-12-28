@@ -424,6 +424,8 @@ export type Conversations = {
   notify(tendy: TendyId, notice: string): Promise<void>;
   /** Takes the person's screen out of all that waits for a Tendy or may be sent to it again, whether its program runs or not. */
   forgetScreen(tendy: TendyId): Promise<void>;
+  /** Keeps words for a Tendy whose program does not run, for its next run to take up in this order. */
+  keepWords(tendy: TendyId, delivery: Delivery): Promise<Delivered>;
   fyi(tendy: TendyId, delivery: Delivery): Promise<Delivered>;
   unfyi(tendy: TendyId, id: SayId, by: Hand): Promise<Withdrawn>;
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>;
@@ -807,6 +809,8 @@ type Owner = {
   warning: (UsageReading & { readonly fresh: boolean }) | null;
   moving: boolean;
   handed: HandedWhy | null;
+  /** Rows of a new conversation that began during a move, told once the move is. */
+  afterMove: readonly TurnRow[];
 };
 
 type Owned = {
@@ -2075,6 +2079,7 @@ const owned = ({
     asked.begun = true;
     owner.moving = true;
     owner.handed = null;
+    owner.afterMove = [];
     void launch(tendy, asked.to, asked.handover)
       .catch((error: unknown) => String(error))
       .then((why) => (life.aborted ? undefined : job(() => landed(asked, why))))
@@ -2840,7 +2845,9 @@ const owned = ({
     switched: (move) =>
       job(async () => {
         const handed = owner.handed;
+        const after = owner.afterMove;
         owner.handed = null;
+        owner.afterMove = [];
         const shown = names();
         await write([
           {
@@ -2853,6 +2860,7 @@ const owned = ({
             handed: handed === null ? null : noteWords(handed, shown.program),
             caveats: move.caveats,
           },
+          ...after,
         ]);
       }),
     handOffTurn: async (words) => {
@@ -2976,6 +2984,7 @@ const owned = ({
         const rows = await owedRows(owner.transcript, why, names());
         if (rows === null) return;
         if (owner.moving && isHanded(why)) owner.handed = why;
+        else if (owner.moving) owner.afterMove = rows;
         else await write(rows);
         notice = { ...notice, handOff: { why, folder } };
       }),
@@ -3217,6 +3226,7 @@ export const conversations = (
       warning: null,
       moving: false,
       handed: null,
+      afterMove: [],
     };
     owners.set(tendy, made);
     return made;
@@ -3679,6 +3689,24 @@ export const conversations = (
       return heldWhileResting(tendy, (was) => ({
         held: heldUnscreened(was),
         answer: undefined,
+      }));
+    },
+    keepWords: async (tendy, delivery) => {
+      const { id } = delivery;
+      const recent = await ownerOf(tendy).transcript.last(SAYS_KEPT);
+      if (id !== null && saidAlready(recent, id)) return STARTED;
+      const open = of(tendy);
+      if (open !== null) return open.deliver(delivery);
+      return heldWhileResting(tendy, (was) => ({
+        held:
+          id !== null && was.words.some(isSay(id))
+            ? was
+            : {
+                ...was,
+                stopped: was.stopped && !isPerson(delivery),
+                words: [...was.words, delivery],
+              },
+        answer: QUEUED,
       }));
     },
     fyi: (tendy, delivery) => {
