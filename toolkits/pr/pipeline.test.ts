@@ -487,6 +487,7 @@ describe("where a pull request stands", () => {
     expect([
       stood({ draft: true }),
       stood({ ci: "red" }),
+      stood({ ci: "red", approvalChecks: ["approvals"] }),
       stood({ mergeable: "CONFLICTING" }),
       stood({ reviews: [] }),
       stood({ queuePosition: 1 }),
@@ -495,6 +496,7 @@ describe("where a pull request stands", () => {
     ]).toEqual([
       ["draft", "draft", false],
       ["checks", "CI red", false],
+      ["checks", "an approvals check is red", false],
       ["checks", "conflicts with main", false],
       ["reviews", "needs approval", false],
       ["queue", "1st in queue", false],

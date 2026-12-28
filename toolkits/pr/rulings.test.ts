@@ -116,6 +116,7 @@ describe("the rulings, as a set", () => {
       ["pr.landNeedsApproval", true, "toggle"],
       ["pr.stackedStayDrafts", true, "toggle"],
       ["pr.adrLabel", "adr", "text"],
+      ["pr.approvalChecks", "", "text"],
       ["pr.readFirst", false, "toggle"],
       ["pr.reviewBotOutvotes", true, "toggle"],
       ["pr.protectedReviewers", "", "text"],
@@ -162,6 +163,10 @@ describe("the rulings, as a set", () => {
       ["pr.landNeedsApproval", LANDING],
       ["pr.stackedStayDrafts", LANDING],
       ["pr.adrLabel", LANDING],
+      [
+        "pr.approvalChecks",
+        "it decides which red checks no longer keep a change a draft. Below Home, a garden's own Tendy, and Build and land there, follow the garden above",
+      ],
       [
         "pr.readFirst",
         "it decides whether others' comments reach the Fixer before a reader weighs them",

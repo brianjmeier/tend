@@ -1311,6 +1311,79 @@ describe("a pull request waits for one person's review", () => {
     });
   }
 
+  const CHECKS_RED: Pull = {
+    commits: {
+      nodes: [
+        {
+          commit: {
+            statusCheckRollup: {
+              state: "FAILURE",
+              contexts: {
+                pageInfo: { hasNextPage: false },
+                nodes: [
+                  ["unit", "SUCCESS", true],
+                  ["approvals", "FAILURE", false],
+                ].map(([context, state, isRequired]) => ({
+                  __typename: "StatusContext",
+                  context: context!,
+                  state: state!,
+                  isRequired: isRequired!,
+                })),
+              },
+            },
+          },
+        },
+      ],
+    },
+  };
+
+  test("a red check that waits for approvals keeps Build and land from readying a draft that would merge by itself, until it would not", async () => {
+    const readied = async (active: Pull) => {
+      const heard: Answer[] = [];
+      const g = garden({
+        toolkits: [github, keeping, landingListener(heard, "ready")],
+        roles: [role("fixer"), role("lead", "build-and-land")],
+      });
+      onGitHub(g.world, "t0ken");
+      g.choose("pr.approvalChecks", "approvals");
+      await tookUnder(g, g.wear("lead"));
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
+      shows(g, DRAFT, CHECKS_RED, UNAPPROVED, active);
+      mutates(g, 1);
+      await landOnce(g);
+      return [heard.map((one) => [kindOf(one), why(one)]), did(g)];
+    };
+    const refusal = (itself: string) => [
+      [
+        [
+          "denied",
+          `#1 stays a draft: ${itself}, so GitHub could merge it over what it still waits for: approvals waits for approvals`,
+        ],
+      ],
+      [],
+    ];
+    expect([
+      await readied(AUTO),
+      await readied({ mergeQueueEntry: { position: 1 } }),
+      await readied({}),
+    ]).toEqual([
+      refusal("its auto-merge is still on"),
+      refusal("it is still in the merge queue"),
+      [[["done", "not refused: done"]], ["ready"]],
+    ]);
+  });
+
+  test("the person marks such a draft ready with its auto-merge on", async () => {
+    const { g } = planted();
+    g.choose("pr.approvalChecks", "approvals");
+    shows(g, DRAFT, CHECKS_RED, UNAPPROVED, AUTO);
+    mutates(g, 1);
+    expect(doneOf(await call(g.press(g.home), "pr.ready", ONE))).toEqual({
+      ready: 1,
+      sent: true,
+    });
+  });
+
   test("a person's Ready press is refused while a queued draft waits for a review, and the refusal names the queue", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");

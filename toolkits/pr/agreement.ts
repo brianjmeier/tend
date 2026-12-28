@@ -12,11 +12,13 @@ import {
 
 import { sameLogin, type PrFacts } from "../github/facts";
 import {
+  approvalWords,
   botLogin,
   gates,
   isCiIn,
   landBlocks,
   standingChangeRequests,
+  waitsForApprovals,
   type Gate,
   type GateName,
 } from "./gates";
@@ -518,10 +520,13 @@ const people = (facts: PrFacts): string => {
 // What our own holds say already is left out here: the draft itself, and CI.
 const GATE_HOLDS: {
   readonly [G in GateName]:
-    ((facts: PrFacts, one: Gate, rulings: Rulings) => Hold) | null;
+    ((facts: PrFacts, one: Gate, rulings: Rulings) => Hold | null) | null;
 } = {
   ready: null,
-  ciGreen: null,
+  ciGreen: (facts, _one, rulings) =>
+    waitsForApprovals(facts)
+      ? stays("reviewer", approvalWords(facts, rulings))
+      : null,
   unstacked: (facts) => drafts("turn", `after ${facts.baseRef}`),
   readWhole: () => stays("tend", "reviews partly read"),
   noConflict: (facts) =>
@@ -537,16 +542,16 @@ const GATE_HOLDS: {
   notHeld: () => stays("reviewer", "held by a reviewer"),
 };
 
-// A reviewer who asked for changes says more than an approval that is missing, so theirs comes first.
+// A reviewer who asked for changes, or a check that waits for approvals, says more than an approval that is missing. Until the bot read the head, it has the change.
 const gateHolds = ({ facts, rulings, now }: Judging): readonly Hold[] => {
   const failing = gates(facts, rulings, now).gates.filter((one) => !one.passes);
+  const saysMore = ({ gate }: Gate): boolean =>
+    gate === "changesAnswered" ||
+    (gate === "ciGreen" && !botReads(facts, rulings));
   return [
-    ...failing.filter((one) => one.gate === "changesAnswered"),
-    ...failing.filter((one) => one.gate !== "changesAnswered"),
-  ].flatMap((one) => {
-    const hold = GATE_HOLDS[one.gate];
-    return hold === null ? [] : [hold(facts, one, rulings)];
-  });
+    ...failing.filter(saysMore),
+    ...failing.filter((one) => !saysMore(one)),
+  ].flatMap((one) => GATE_HOLDS[one.gate]?.(facts, one, rulings) ?? []);
 };
 
 const ORDINALS = ["1st", "2nd", "3rd"];

@@ -694,6 +694,40 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     expect([letters(), asked().length]).toEqual([[CI_LETTER], 4]);
   });
 
+  test("more checks that fail at one head, or others, are the same debt: it is told once", async () => {
+    const { tend, look, letters } = owedGarden("fixer");
+    await tend.call("pr.take", ONE_PR);
+    const failed = (...names: readonly string[]): Answered =>
+      detailOf(
+        {
+          ...pull(1, 1),
+          ...QUIET,
+          commits: {
+            nodes: [
+              {
+                commit: {
+                  statusCheckRollup: {
+                    state: "FAILURE",
+                    contexts: {
+                      pageInfo: { hasNextPage: false },
+                      nodes: names.map((context) => ({
+                        __typename: "StatusContext",
+                        context,
+                        state: "FAILURE",
+                      })),
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+        { login: TEND },
+      );
+    await look([failed("unit"), failed("unit", "lint"), failed("docs")]);
+    expect(letters()).toEqual([CI_LETTER]);
+  });
+
   test("a second debt appearing later is told alone", async () => {
     const { tend, look, letters } = owedGarden("fixer");
     await tend.call("pr.take", ONE_PR);

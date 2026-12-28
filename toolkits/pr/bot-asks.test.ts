@@ -1160,6 +1160,22 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     ]).toEqual([[ASK], [ASK]]);
   });
 
+  test("the ask goes out while a check the person named as waiting for approvals is red, and not where they named none", async () => {
+    const waiting: Shown = {
+      ...RIPE,
+      checks: [UNIT, run("approvals", "COMPLETED", "FAILURE", "ci-runner")],
+    };
+    const posts = async (named: string): Promise<readonly string[]> => {
+      const { g, call } = await watched(ASK, RESOLVE);
+      g.choose("pr.approvalChecks", named);
+      posting(g, 1);
+      shows(g, waiting, 2);
+      await call("pr.askBot");
+      return postsSeen(g);
+    };
+    expect([await posts(""), await posts("approvals")]).toEqual([[], [ASK]]);
+  });
+
   test("no ask while another check runs or failed, with conflicts, while the bot's own check runs, on a draft, or past the checks GitHub lists", async () => {
     const running: Shown = {
       ...RIPE,
@@ -1551,7 +1567,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
 
   test("pr.askBot says the rule it keeps, and pr.resolveBot keeps its words from main", () => {
     expect(pr.tools.askBot?.says).toBe(
-      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. Up to three asks the bot answers with its review limit reached spend none of the three, and the next waits until the time the bot names if that is later. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
+      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. Up to three asks the bot answers with its review limit reached spend none of the three, and the next waits until the time the bot names if that is later. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own and those that wait for approvals is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
     );
     expect(pr.tools.resolveBot?.says).toBe(
       "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",

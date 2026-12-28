@@ -18,7 +18,7 @@ import {
   openAt,
   type Names,
 } from "./blocks";
-import { botLogin, gates, type GateName } from "./gates";
+import { botLogin, gates, waitsForApprovals, type GateName } from "./gates";
 import { namesOf } from "./acting";
 import { short } from "./send";
 import {
@@ -229,17 +229,19 @@ const GATE_WAIT: {
   changesAnswered: (_facts, why) =>
     wait("reviewer", "warn", "changes asked", why, null),
   ciGreen: (facts, why) =>
-    facts.askedChecks.length > 0
-      ? wait("ci", "plain", "a check is red", why, null)
-      : facts.ci === "red"
-        ? wait("ci", "warn", "CI red", why, "Its tender is told what failed.")
-        : wait(
-            "ci",
-            "plain",
-            facts.ci === "running" ? "CI running" : "no CI yet",
-            why,
-            null,
-          ),
+    waitsForApprovals(facts)
+      ? wait("reviewer", "plain", "an approvals check is red", why, null)
+      : facts.askedChecks.length > 0
+        ? wait("ci", "plain", "a check is red", why, null)
+        : facts.ci === "red"
+          ? wait("ci", "warn", "CI red", why, "Its tender is told what failed.")
+          : wait(
+              "ci",
+              "plain",
+              facts.ci === "running" ? "CI running" : "no CI yet",
+              why,
+              null,
+            ),
   noConflict: (facts, why) =>
     facts.mergeable === "CONFLICTING"
       ? wait(

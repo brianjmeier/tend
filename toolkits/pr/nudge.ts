@@ -38,6 +38,7 @@ import { commitWaits, recordOf, unedited, type Edited } from "./depends";
 import { byWatch } from "./acting";
 import { leftWords, unmoved, unmovedOf, watchNo } from "./outvoted-plan";
 import { madeSinceHead } from "./owes";
+import { passesButApprovals } from "./gates";
 import {
   failedOf,
   fresh,
@@ -185,7 +186,7 @@ export const nudgeStop = (
   afterMs: number,
 ): string | null => {
   if (facts.state !== "open") return `it is ${facts.state}`;
-  if (facts.ci !== "green") return "its checks are not green at the head";
+  if (!passesButApprovals(facts)) return "its checks are not green at the head";
   if (facts.headAt === null || now - Date.parse(facts.headAt) < afterMs)
     return "its head is younger than the age that asks again";
   const review =
@@ -480,9 +481,16 @@ export const moreMinutes = (ms: number): string => {
   return n === 1 ? "1 more minute" : `${n} more minutes`;
 };
 
-const othersGreen = (checks: readonly CheckSeen[], bot: string): boolean =>
+const othersGreen = (
+  checks: readonly CheckSeen[],
+  approvalChecks: readonly string[],
+  bot: string,
+): boolean =>
   checks.every(
-    (one) => one.ci === "green" || (one.by !== null && sameLogin(one.by, bot)),
+    (one) =>
+      one.ci === "green" ||
+      approvalChecks.includes(one.name) ||
+      (one.by !== null && sameLogin(one.by, bot)),
   );
 
 const botRunning = (checks: readonly CheckSeen[], bot: string): boolean =>
@@ -499,7 +507,7 @@ const botStop = (facts: Due, seen: BotSeen, bot: string): string | null => {
     return `it has more checks than GitHub lists at ${at}, so the review bot's own cannot be told apart from the others`;
   if (botRunning(facts.checks, bot))
     return `the review bot's own check is running at ${at}`;
-  if (!othersGreen(facts.checks, bot))
+  if (!othersGreen(facts.checks, facts.approvalChecks, bot))
     return `a check other than the review bot's own is not done and green at ${at}`;
   if (seen.heads.includes(facts.head))
     return `the review bot already reviewed ${at}`;
