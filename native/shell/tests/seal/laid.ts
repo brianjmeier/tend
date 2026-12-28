@@ -677,7 +677,7 @@ const drawnOn = (
 ) => {
   document.documentElement.dataset.appearance = face;
   if (named.opens === "list")
-    document.body.style.setProperty("--duration-sheet", "0ms");
+    document.documentElement.style.setProperty("--duration-sheet", "0ms");
   const holder = document.createElement("div");
   holder.id = "root";
   document.body.append(holder);
@@ -763,7 +763,7 @@ const drawnOn = (
       screens.stop();
       holder.remove();
       if (named.opens === "list")
-        document.body.style.removeProperty("--duration-sheet");
+        document.documentElement.style.removeProperty("--duration-sheet");
       delete document.documentElement.dataset.appearance;
     },
   };
