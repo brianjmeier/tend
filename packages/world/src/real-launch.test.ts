@@ -12,13 +12,19 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Command, Output, Processes } from "./index";
+import {
+  thrownWords,
+  type Command,
+  type Output,
+  type Processes,
+} from "./index";
 import { FAKE_START, fakeWorld, manualClock } from "./fake";
 import { processesForAgents, realProcesses, realWorld } from "./real";
-import { asTend, behindTend } from "./real-launch";
+import { askingMacOS, asTend, behindTend } from "./real-launch";
 import { bunWhich } from "./real-which";
 
 const world = realWorld();
+const PRIORITY = "ps -o pri= -p $$; :";
 const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-behind-")));
 
 afterAll(async () => {
@@ -35,8 +41,8 @@ const says = (output: Output): string =>
   new TextDecoder().decode(output.stdout).trim();
 
 const holding = () =>
-  behindTend(world, (why) => {
-    throw new Error(why);
+  behindTend(world, askingMacOS, (_what, error) => {
+    throw error;
   });
 
 describe.if(process.platform === "darwin")(
@@ -95,7 +101,8 @@ describe.if(process.platform === "darwin")(
         });
         const launch = await behindTend(
           { clock: fake.clock, processes: { ...fake.world.processes, run } },
-          (one) => told.push(one),
+          askingMacOS,
+          (_what, error) => told.push(thrownWords(error)),
         );
         expect(launch(named("/bin/echo", ["still"], []))).toEqual([
           "/bin/echo",
@@ -123,7 +130,8 @@ describe.if(process.platform === "darwin")(
               ),
           },
         },
-        (one) => told.push(one),
+        askingMacOS,
+        (_what, error) => told.push(thrownWords(error)),
       );
       clock.advance(5_000);
       const launch = await holding;
@@ -133,6 +141,47 @@ describe.if(process.platform === "darwin")(
         "utility",
       ]);
       expect([ended, told]).toEqual([["ended"], []]);
+    });
+
+    test("starts, held back, and says why once, where macOS cannot be asked about it first", async () => {
+      const fails = (): never => {
+        throw new Error("no such symbol");
+      };
+      for (const asks of [
+        fails,
+        () => fails,
+        () => (path: string) => (path === "/bin/sh" ? fails() : 0),
+      ]) {
+        const told: string[] = [];
+        const launch = await behindTend(world, asks, (what, error) =>
+          told.push(`${what}: ${thrownWords(error)}`),
+        );
+        const processes = processesForAgents(launch);
+        const shown = [
+          await processes.run(named("/bin/sh", ["-c", PRIORITY], []), null),
+          await processes.run(named("/bin/sh", ["-c", PRIORITY], []), null),
+        ].map((one) => Number(says(one)));
+        expect(Math.max(...shown)).toBeLessThanOrEqual(20);
+        expect(Math.min(...shown)).toBeGreaterThan(0);
+        expect(told).toEqual([
+          "asking macOS whether a program can start, before it is started for an agent: no such symbol",
+        ]);
+      }
+    });
+
+    test("starts, held back, where macOS refuses a program known to be sound", async () => {
+      const told: string[] = [];
+      const launch = await behindTend(
+        world,
+        () => () => 45,
+        (_what, error) => told.push(thrownWords(error)),
+      );
+      const shown = await processesForAgents(launch).run(
+        named("/bin/sh", ["-c", PRIORITY], []),
+        null,
+      );
+      expect(Number(says(shown))).toBeLessThanOrEqual(20);
+      expect(told).toEqual(["it refused /usr/bin/true: 45"]);
     });
 
     test("answers for a script whose interpreter went away as Tend itself would", async () => {

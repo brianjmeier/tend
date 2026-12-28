@@ -27,6 +27,7 @@ import {
   realWorld,
 } from "../../../packages/world/src/real";
 import {
+  askingMacOS,
   behindTend,
   besideTend,
 } from "../../../packages/world/src/real-launch";
@@ -293,12 +294,7 @@ export const runDaemon = async (
     }),
     // Only the launch agent raises Tend, and launchd is process 1. Started by hand, or over ssh on a linked Mac, Tend and its agents share one priority already.
     flags.here.kind === "dialing" && process.ppid === LAUNCHD
-      ? behindTend(world, (why) =>
-          report(
-            "agents run at Tend's own priority on this Mac",
-            new Error(why),
-          ),
-        )
+      ? behindTend(world, askingMacOS, report)
       : besideTend,
   ]);
   if (!asking.accepting) return;

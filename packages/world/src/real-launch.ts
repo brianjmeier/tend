@@ -45,9 +45,13 @@ const REFUSALS: Readonly<Record<number, readonly [string, string]>> = {
   88: ["EBADMACHO", "unknown error"],
 };
 
+type Report = (what: string, error: unknown) => void;
+
+/** Why macOS would not start the program at that path from that folder, or 0. */
 type Refusing = (path: string, cwd: string) => number;
 
-const refusing = (): Refusing => {
+/** Asks macOS itself, with a copy that never runs. */
+export const askingMacOS = (): Refusing => {
   const { i32, i16, ptr: at } = FFIType;
   const { symbols: c } = dlopen("/usr/lib/libSystem.B.dylib", {
     posix_spawnattr_init: { args: [at], returns: i32 },
@@ -123,12 +127,42 @@ const askingOnce = (ask: Refusing): Refusing => {
   };
 };
 
+const SOUND = "/usr/bin/true";
+
+/** Only better words depend on asking, so a macOS that cannot be asked, now or later, stops no start. */
+const askingWhileItCan = (asks: () => Refusing, report: Report): Refusing => {
+  let ask: Refusing | null = null;
+  const givenUp = (error: unknown): number => {
+    ask = null;
+    report(
+      "asking macOS whether a program can start, before it is started for an agent",
+      error,
+    );
+    return 0;
+  };
+  try {
+    ask = askingOnce(asks());
+    const refused = ask(SOUND, "/");
+    if (refused !== 0) givenUp(new Error(`it refused ${SOUND}: ${refused}`));
+  } catch (error) {
+    givenUp(error);
+  }
+  return (path, cwd) => {
+    try {
+      return ask === null ? 0 : ask(path, cwd);
+    } catch (error) {
+      return givenUp(error);
+    }
+  };
+};
+
 const TRIED_WITHIN_MS = 5_000;
 
 /** Starts what it is given behind Tend itself, or says why this Mac cannot. Only macOS runs the two apart. */
 export const behindTend = async (
   { processes, clock }: Pick<World, "processes" | "clock">,
-  failed: (why: string) => void,
+  asks: () => Refusing,
+  report: Report,
 ): Promise<AgentLaunch> => {
   if (process.platform !== "darwin") return besideTend;
   const [program, ...args] = UTILITY_TRIAL;
@@ -142,10 +176,13 @@ export const behindTend = async (
   over.abort();
   // No answer in time is a busy Mac, where holding agents back matters most.
   if (tried !== null && !succeeded(tried)) {
-    failed(outputWords(tried));
+    report(
+      "agents run at Tend's own priority on this Mac",
+      new Error(outputWords(tried)),
+    );
     return besideTend;
   }
-  const refusal = askingOnce(refusing());
+  const refusal = askingWhileItCan(asks, report);
   return forAgents((cmd) => {
     const path = pathVarOf(cmd) ?? null;
     // Looked up afresh, as taskpolicy does it again: what macOS is asked about has to be what runs.
