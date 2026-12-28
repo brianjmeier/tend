@@ -2,16 +2,20 @@ import type { RoleId } from "../../protocol/src/index";
 import type { Role } from "./role";
 import type { Base, Toolkit } from "./toolkit";
 import { toolkitOf, type CallName, type ToolkitId } from "./ids";
-import { toolsOf } from "./holding";
+import { baseFor, toolsOf } from "./holding";
 
 const callsIn = (toolkits: readonly Toolkit[]): readonly CallName[] =>
   [...toolkits]
     .sort((a, b) => a.id.localeCompare(b.id))
     .flatMap((one) => toolsOf(one).map((held) => held.call));
 
-const holdsBase = (role: Role, toolkit: Toolkit): boolean =>
-  toolkit.base === true ||
-  (toolkit.base === "withProgramTools" && role.programTools === "all");
+const holdsBase = (role: Role, toolkit: Toolkit): boolean => {
+  const base = baseFor(role, toolkit);
+  return (
+    base === true ||
+    (base === "withProgramTools" && role.programTools === "all")
+  );
+};
 
 export const holdingBase = (role: Role, toolkits: Iterable<Toolkit>): Role => ({
   ...role,
@@ -30,7 +34,7 @@ export const basePicks = (
   role: Role,
   toolkits: Iterable<Toolkit>,
 ): readonly string[] => {
-  const base = [...toolkits].filter((one) => one.base !== false);
+  const base = [...toolkits].filter((one) => baseFor(role, one) !== false);
   return role.tools.flatMap((call) =>
     base
       .filter((one) => one.id === toolkitOf(call))

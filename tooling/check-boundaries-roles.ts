@@ -122,6 +122,7 @@ const moduleAt = (
 
 type Declared = {
   readonly tools: readonly string[];
+  readonly only: boolean;
   readonly carries: readonly string[];
   readonly words: readonly ts.Expression[];
 };
@@ -280,8 +281,14 @@ const declaredRole = (syntax: ts.SourceFile): Declared | null => {
     ) {
       const literal = node.arguments[0];
       const skills = propertyOf(literal, "skills");
+      const tools = propertyOf(literal, "tools");
+      const only =
+        tools !== null && ts.isObjectLiteralExpression(tools)
+          ? propertyOf(tools, "only")
+          : null;
       found = {
-        tools: stringsOf(propertyOf(literal, "tools")),
+        tools: stringsOf(only ?? tools),
+        only: only !== null,
         carries: stringsOf(propertyOf(literal, "carries")),
         words: skills === null ? [] : [skills],
       };
@@ -450,7 +457,7 @@ export const checkRoles = async (
   ): Promise<readonly string[]> => {
     const held = (call: string): boolean =>
       declared.tools.includes(call) ||
-      [...declared.carries, ...bases].some((toolkit) =>
+      [...declared.carries, ...(declared.only ? [] : bases)].some((toolkit) =>
         call.startsWith(`${toolkit}.`),
       );
     const others = ids.filter((id) => id !== role.id);

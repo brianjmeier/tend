@@ -172,6 +172,27 @@ describe("defineRole checks the declaration when the file loads", () => {
     );
   });
 
+  test("a role that names its tools as only picks them and no base toolkit's, each named once by its call", () => {
+    const only = defineRole(role({ tools: { only: ["hours.now"] } }));
+    expect([only.tools, only.baseTools]).toEqual([
+      ["hours.now"],
+      "none",
+    ] as never);
+    expect(defineRole(role({})).baseTools).toBe("all");
+    expect(() => defineRole(role({ tools: { only: ["hours"] } }))).toThrow(
+      'role "builder": tools.only[0] not a CallName',
+    );
+    expect(() =>
+      defineRole(role({ tools: { only: ["hours.now", "hours.now"] } })),
+    ).toThrow('role "builder": tools.only names hours.now twice');
+    expect(() =>
+      defineRole(role({ tools: { only: "hours.now" } as never })),
+    ).toThrow('role "builder": tools.only must be a list');
+    expect(() => defineRole(role({ tools: {} as never }))).toThrow(
+      'role "builder": tools must be a list',
+    );
+  });
+
   test("a role says whether its Tendies hold all of their program's own tools or none of them, and one that does not say is refused in words naming the field and both spellings", () => {
     expect([
       defineRole(role({})).programTools,
