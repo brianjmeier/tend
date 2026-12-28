@@ -329,10 +329,14 @@ function Paired(props: PairedProps) {
     client.again();
     worded.heard({ kind: "tried" });
   };
-  const [asking, setAsking] = useState(false);
-  if (word === null && asking) setAsking(false);
+  const [asking, setAsking] = useState<{
+    readonly time: string | null;
+  } | null>(null);
+  if (word === null && asking !== null) setAsking(null);
   const line =
-    word === null ? null : { shown: word, open: () => setAsking(true) };
+    word === null
+      ? null
+      : { shown: word, open: (time: string | null) => setAsking({ time }) };
   const onBack = useMemo(() => onLineBack(client), [client]);
   const read = native.kind === "native" ? native.read : null;
   const keyOf = useCallback(
@@ -431,11 +435,12 @@ function Paired(props: PairedProps) {
           onOpen={() => arrivals.hand(pinnedArrival(pin))}
         />
       ) : null}
-      {line !== null && asking ? (
+      {line !== null && asking !== null ? (
         <LineSheet
           shown={line.shown}
+          time={asking.time}
           onTry={tryNow}
-          onClose={() => setAsking(false)}
+          onClose={() => setAsking(null)}
         />
       ) : null}
       {said?.kind !== "notice" ? null : (

@@ -751,8 +751,9 @@ describe("the phone with a pairing", () => {
     expect([
       sheet.getByRole("heading").textContent,
       sheet.queryByText(BEHIND.words) !== null,
+      sheet.queryByText("Showing what came by 8:00 AM.") !== null,
       sheet.queryByRole("button", { name: "Try now" }),
-    ]).toEqual([BEHIND.title, true, null]);
+    ]).toEqual([BEHIND.title, true, true, null]);
     act(() => daemon.quiet(null));
     await waitFor(() =>
       expect([lineWord(), body().queryByRole("dialog")]).toEqual([null, null]),
@@ -1088,10 +1089,12 @@ describe("the phone with a pairing", () => {
       sheet.queryByText(
         "Messages you write now wait here and go once the connection is back.",
       ) !== null,
+      sheet.queryByText("Showing what came by 9:00 AM.") !== null,
     ]).toEqual([
       "Cannot reach your computer",
       true,
       expect.stringMatching(/^Trying again (in \d+ seconds?|now)\.$/),
+      true,
       true,
     ]);
     const dialled = fake.lines.dialed().length;

@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 import {
   asOf,
+  cameBy,
   type LineWordShown,
 } from "../../../../packages/view/src/phone-line";
 import { useLive } from "../descriptions/live";
@@ -16,7 +17,7 @@ import { BottomSheet, SheetPresses } from "./native";
 
 export type LineHeld = {
   readonly shown: LineWordShown;
-  readonly open: () => void;
+  readonly open: (time: string | null) => void;
 };
 
 type LineSaid = LineHeld & {
@@ -89,7 +90,7 @@ function LinePress({
           FOCUS_RING,
           className,
         )}
-        onClick={said.open}
+        onClick={() => said.open(said.time)}
       >
         {marked ? <LineMark kind={said.shown.kind} /> : null}
         <span className="flex h-[1lh] min-w-0 flex-wrap gap-x-1 overflow-hidden">
@@ -98,7 +99,7 @@ function LinePress({
           </span>
           {said.time === null ? null : (
             <span data-line-time="" className="flex-none tabular-nums">
-              · {said.time}
+              {asOf(said.time)}
             </span>
           )}
         </span>
@@ -146,10 +147,12 @@ export function LineInPlaceOf({ word }: { readonly word: string }) {
 
 export function LineSheet({
   shown,
+  time,
   onTry,
   onClose,
 }: {
   readonly shown: LineWordShown;
+  readonly time: string | null;
   readonly onTry: () => void;
   readonly onClose: () => void;
 }) {
@@ -163,6 +166,9 @@ export function LineSheet({
   return (
     <BottomSheet title={shown.title} onDismiss={onClose}>
       <p className="m-0 text-ui wrap-anywhere">{shown.words}</p>
+      {time === null ? null : (
+        <p className="m-0 text-meta text-muted tabular-nums">{cameBy(time)}</p>
+      )}
       {shown.doing === null ? null : (
         <p role="status" className="m-0 text-meta text-muted">
           {shown.doing}

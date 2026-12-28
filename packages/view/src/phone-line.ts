@@ -158,6 +158,8 @@ export const turnedAway = ({ kind }: RelayState): boolean =>
 
 export const asOf = (time: string): string => `as of ${time}`;
 
+export const cameBy = (time: string): string => `Showing what came by ${time}.`;
+
 const WAITS =
   "Messages you write now wait here and go once the connection is back.";
 
