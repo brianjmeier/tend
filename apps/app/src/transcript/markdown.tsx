@@ -211,7 +211,9 @@ function Plain({ text }: { readonly text: string }) {
       >
         {lines
           .slice(from)
-          .map((line) => line.slice(QUOTED.length))
+          .map((line) =>
+            line.startsWith(QUOTED) ? line.slice(QUOTED.length) : line,
+          )
           .join("\n")}
       </span>
     </>

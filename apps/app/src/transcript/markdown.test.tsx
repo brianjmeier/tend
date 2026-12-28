@@ -21,6 +21,7 @@ import {
   type MachineLink,
 } from "../../../../packages/protocol/src/index";
 import {
+  Drawn,
   couldNotOpen,
   fileMachineOf,
   Linked,
@@ -1520,4 +1521,18 @@ describe("inline code in the person's own words", () => {
       lookOf(row),
     ]).toEqual(["jam", true, false]);
   });
+});
+
+test("in plain words only the quoted lines lose their mark, and a line after them keeps every letter", () => {
+  const { container } = render(
+    <Drawn
+      text={["It stopped:", "> error: no such file", "Try again later"].join(
+        "\n",
+      )}
+      drawn="plain"
+    />,
+  );
+  expect(container.textContent).toBe(
+    "It stopped:error: no such file\nTry again later",
+  );
 });
