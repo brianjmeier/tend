@@ -102,24 +102,30 @@ describe("the artifact", () => {
       ["TAURI_SIGNING_PRIVATE_KEY", await readFile(`${keys}/test.key`, "utf8")],
       ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "a test password"],
     ] as const;
-    const artifact = await artifactOf(
-      realWorld(),
-      {
-        repo,
-        machine: { platform: process.platform, arch: process.arch },
-        tools: {
-          tauri: `${CHECKOUT}/node_modules/.bin/tauri`,
-          tar: Bun.which("tar") ?? "/usr/bin/tar",
-          tarFlags: process.platform === "darwin" ? ["--no-mac-metadata"] : [],
+    const signedFor = (trusted: string) =>
+      artifactOf(
+        realWorld(),
+        {
+          repo,
+          machine: { platform: process.platform, arch: process.arch },
+          tools: {
+            tauri: `${CHECKOUT}/node_modules/.bin/tauri`,
+            tar: Bun.which("tar") ?? "/usr/bin/tar",
+            tarFlags:
+              process.platform === "darwin" ? ["--no-mac-metadata"] : [],
+          },
+          bun: process.execPath,
+          env: [["PATH", PATH]],
         },
-        bun: process.execPath,
-        env: [["PATH", PATH]],
-      },
-      app,
-      "0.1.1",
-      signing,
-      pubkey,
+        app,
+        "0.1.1",
+        signing,
+        trusted,
+      );
+    await expect(signedFor(testSigner().pubkey)).rejects.toThrow(
+      "The archive does not verify against the production updater key.",
     );
+    const artifact = await signedFor(pubkey);
     expect(artifact.tarball).toBe(
       `${repo}/.cache/tend/publish/0.1.1/Tend-0.1.1-macos-arm64.app.tar.gz`,
     );

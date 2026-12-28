@@ -108,7 +108,13 @@ const ended = (code: number, said: string): Output =>
 const commands = (ran: readonly Command[]): readonly string[] =>
   ran.map((cmd) => [cmd.program.split("/").at(-1), ...cmd.args].join(" "));
 
-type Signed = { said: string; stapled: boolean; verified: boolean };
+type Signed = {
+  said: string;
+  stapled: boolean;
+  verified: boolean;
+  /** What the updater signer leaves beside the archive. */
+  update: (archive: Uint8Array) => string;
+};
 
 type Bench = {
   readonly bench: FakeWorld;
@@ -156,7 +162,12 @@ const benched = async (): Promise<Bench> => {
     kind: "ends",
     output: ended(0, `${SHA}\n`),
   });
-  const signed: Signed = { said: NOTARIZED, stapled: true, verified: true };
+  const signed: Signed = {
+    said: NOTARIZED,
+    stapled: true,
+    verified: true,
+    update: signer.signature,
+  };
   const ran: Command[] = [];
   const processes: Processes = {
     ...bench.processes,
@@ -176,7 +187,7 @@ const benched = async (): Promise<Bench> => {
         const tarball = cmd.args[3]!;
         await bench.files.writeAtomic(
           `${tarball}.sig`,
-          encoded(signer.signature(await bench.files.read(tarball))),
+          encoded(signed.update(await bench.files.read(tarball))),
         );
         return ended(0, "");
       }
@@ -710,6 +721,34 @@ describe("the signing stages require a verified app and hold the updater key", (
       ]);
     }
     expect((await held.bench.files.kind(UNSIGNED_SIG)).kind).toBe("missing");
+  });
+
+  test("refuses an update signed by another key, or for other bytes, and offers nothing", async () => {
+    const other = testSigner();
+    for (const update of [
+      (held: Bench) => {
+        held.signed.update = other.signature;
+      },
+      (held: Bench) => {
+        held.signed.update = (archive) =>
+          held.signer.signature(new Uint8Array([...archive, 0]));
+      },
+    ]) {
+      const held = await signedAfterBuild();
+      update(held);
+      expect(await signedBy(held)).toBe(false);
+      expect([
+        held.said,
+        (await held.bench.files.kind(OUT)).kind,
+        (await held.bench.files.kind(SIGNED_RECORD)).kind,
+      ]).toEqual([
+        [
+          "Nothing was released: The archive does not verify against the production updater key.",
+        ],
+        "missing",
+        "missing",
+      ]);
+    }
   });
 
   test("refuses an app that is ad-hoc, signed by anyone but a Developer ID, not notarized, or broken", async () => {

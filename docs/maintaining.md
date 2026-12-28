@@ -57,6 +57,10 @@ To get updates, install a [release](https://github.com/brianjmeier/tend/releases
 Every landing on main becomes a candidate, and a released Tend can
 [follow candidates](releasing.md#get-candidates).
 
+If you once ran `publish:local`, remove its launch agent with
+`launchctl bootout gui/$(id -u)/dev.tend.local-updates; rm ~/Library/LaunchAgents/dev.tend.local-updates.plist`,
+then install a release or run `bun run install:local`.
+
 Keep development builds and public builds on separate OS accounts, and use a
 separate account for installation and recovery tests.
 

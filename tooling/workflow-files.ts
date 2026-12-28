@@ -25,6 +25,7 @@ const job = z.looseObject({
   permissions: z.unknown().optional(),
   environment: z.string().optional(),
   "runs-on": z.string().optional(),
+  "timeout-minutes": z.number().optional(),
   outputs: z.record(z.string(), z.string()).optional(),
   env: z.record(z.string(), z.string()).optional(),
   strategy: z

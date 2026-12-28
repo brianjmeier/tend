@@ -187,6 +187,19 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
 });
 
 describe("a failure is never swallowed and no suite is skipped", () => {
+  test("every test job waits for the gates, so a failed type check costs no Mac", () => {
+    for (const script of ALL_SUITES)
+      expect(jobRunning(script)![1].needs).toContain(jobRunning(GATE)![0]);
+  });
+
+  test("every job ends by a timeout instead of holding a runner", () => {
+    expect(
+      jobs
+        .filter(([, job]) => !((job["timeout-minutes"] ?? 0) > 0))
+        .map(([name]) => name),
+    ).toEqual([]);
+  });
+
   test("nothing hides an exit code", () => {
     expect(
       runs.filter((run) => /\|\|\s*(true|:|exit 0)|set \+e/.test(run)),
