@@ -575,7 +575,7 @@ const askWhoLands = async (
     ref,
     tending,
     { asks: "lands", head: null, covers: [] },
-    {
+    () => ({
       holdsUp: `${title} waits until you say who lands it`,
       context: [
         titled(facts.title, linkOf(ref)),
@@ -605,7 +605,7 @@ const askWhoLands = async (
       ],
       wait: { kind: "blocks" },
       answerBy: stampOf(tend.world.clock.now() + MONTH_MS),
-    },
+    }),
   );
 };
 
