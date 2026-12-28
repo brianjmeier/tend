@@ -12,8 +12,8 @@ export const releases = [
       "Update both your computer and your phone. They don’t connect until both have 0.1.0.",
       "There’s no way back in the app. Once 0.1.0 has opened your gardens, 0.0.25 can’t open them any more.",
       "If you already have an order of accounts, a Tendy may start with a different one.",
-      "On a Mac, a Tendy now asks before it uses an app with computer use. 0.0.25 let it use every app you hadn’t excluded.",
-      "For pull requests that are already open, a card asks who lands them. If you lined some up to merge in order, Tend asks you about each one again.",
+      "On a Mac, a Tendy now asks before it uses an app with computer use.",
+      "For open pull requests that Tend looks after, a card asks who lands them. If you lined some up to merge in order, Tend asks you about each one again.",
       "Model bans now also hold in gardens whose model settings date from before Tend 0.0.9.",
       "If a toolkit you wrote uses something that’s gone, the update waits until that’s fixed.",
     ],
@@ -468,7 +468,7 @@ export const releases = [
             paragraphs: [
               "You’re about to share your screen. An update can wait. Tend now downloads and checks it in the background, then shows a dot when it’s ready. Choose Refresh when you have a moment.",
               "Once 0.1.0 is out for everyone, 0.0.25 offers it under Updates in the sidebar, on a Mac and on Linux. Choose Download, Install and then Refresh. If you installed Tend with Nix, update your flake instead. After that, each computer can also get test builds, called candidates.",
-              "Update your paired phone too. Until both have 0.1.0, they don’t connect, and the phone tells you which one is behind. The Android app comes out on the GitHub release page at the same time. For iPhone and iPad, Apple decides, and it can take a day or longer. To keep using your phone until then, wait with updating your computer.",
+              "Update your paired phone too. Until both have 0.1.0, they don’t connect, and the phone tells you which one is behind. The Android app comes out on the GitHub release page at the same time. For iPhone and iPad, Apple decides, and it can take a day or longer. To keep using your phone until then, wait with updating your computer. If your phone updates its apps by itself and gets there first, update your computer.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -503,7 +503,7 @@ export const releases = [
             title: "Which apps can a Tendy use?",
             paragraphs: [
               "You want help in a browser while your private messages are open in another app. With Tend’s computer use, you choose which Mac apps a Tendy can see and use. Before it clicks, Tend checks the app and the intended target again.",
-              "This covers computer use only. A Tendy that can run commands may still reach other apps that way. Stop on Home also stops the pictures it takes of your screen. Watching has its own switch. Computer use isn’t available on Linux.",
+              "This covers computer use only. A Tendy that can run commands may still reach other apps that way. Stop on Home also stops the pictures it takes of your screen. Letting Home watch your screen has its own switch. Computer use isn’t available on Linux.",
             ],
             flow: {
               title: "Before a Tendy clicks on Mac",
@@ -668,7 +668,7 @@ export const releases = [
             paragraphs: [
               "You close the lid of a linked laptop. Tend tries to reconnect immediately, then waits longer each time, up to 30 seconds.",
               "Sometimes a request is what crashes Tend on the other computer. It used to be sent again on every reconnect, and whoever asked never heard back. After a second quick drop, Tend now says that it failed and lets the computer recover. Messages to a Tendy are still kept and tried again.",
-              "On your own computer, the window catches up in about a quarter of a second after a short break instead of a full second.",
+              "On your own computer, the window catches up in about a quarter of a second after a short break instead of a full second, if it had been connected for at least a minute.",
             ],
             sources: [
               { label: "Crash test", path: "pull/542" },
@@ -692,7 +692,7 @@ export const releases = [
             title: "GitHub reviews that remember a commit",
             paragraphs: [
               "A Tendy reviews a change to your website on GitHub. You try another edit, then undo it. Tend remembers that it reviewed this exact commit, so you don’t get the same feedback twice. You can still ask for a new round.",
-              "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, only you mark it ready. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives.",
+              "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, Tend leaves it one until you say otherwise. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives.",
             ],
             flow: {
               title: "When an edit is undone",
