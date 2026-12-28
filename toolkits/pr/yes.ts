@@ -78,8 +78,6 @@ import {
   manualKey,
   seenKey,
   handedBackMark,
-  verifiedKey,
-  returnedKey,
 } from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -113,7 +111,7 @@ const YOU_LET_TEND =
 
 const HANDED_BACK = "you handed this change back to Tend";
 
-const MERGED = "this change is merged";
+export const MERGED = "this change is merged";
 
 const CHECKS_FIRST =
   "its checks come first now, and you are asked again if they leave you something to decide";
@@ -151,11 +149,12 @@ const checkAt = (head: string, name: string): Asking => ({
   look: "the check on the pull request",
 });
 
-const EVERY_CHANGE: Asking = {
-  covers: "every-change",
+// An agreement is kept for the branch, so a yes to a change as such names its pull request.
+const everyChange = ({ number }: PrRef): Asking => ({
+  covers: `every-change:${number}`,
   what: "you asked that nothing lands without you",
   look: "the pull request",
-};
+});
 
 // What must land first. While a review is waited for, too, the change stays open for it.
 const turnOf = (open: readonly Block[]): readonly string[] =>
@@ -204,7 +203,7 @@ export const judgingOf = (
       ),
       ...(!manual && files.kind === "asks" ? files.asks : []),
       ...(!manual && isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
-      ...(!manual && everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
+      ...(!manual && everyChangeAsks(rulings, now) ? [everyChange(ref)] : []),
       ...(manual
         ? []
         : facts.askedChecks.map((name) => checkAt(facts.head, name))),
@@ -893,25 +892,6 @@ export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
         handedBack: ref.number,
         awaitingReview: back.value.awaitingReview,
       });
-};
-
-/** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */
-export const forgetChange = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-): Promise<void> => {
-  const change = changeOf(ref, facts);
-  await tend.store.remove(agreementKey(change));
-  await tend.store.remove(spottedKey(change));
-  await tend.store.remove(draftKey(ref));
-  await tend.store.remove(seenKey(ref));
-  await tend.store.remove(manualKey(ref));
-  await tend.store.remove(notMergedKey(ref));
-  await tend.store.remove(awaitedKey(ref));
-  await tend.store.remove(verifiedKey(ref));
-  await tend.store.remove(returnedKey(ref));
-  await closeCards(tend, ref, MERGED);
 };
 
 export const heldBy = (judging: Judging): readonly string[] =>

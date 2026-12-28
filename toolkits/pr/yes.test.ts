@@ -49,6 +49,7 @@ import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
 import { agreementKey, branchKey, decodeAgreement, termsId } from "./agreement";
 import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
+import { ORPHAN_LOOK_MS } from "./orphans";
 import { yesKey } from "./card";
 import { AFTERS_LOOK_MS } from "./until";
 import { keepOurReview } from "./agreeing";
@@ -223,6 +224,10 @@ const LOOK = {
 } as const;
 
 type Shows = {
+  /** Another pull request of the same branch, where it is not the first. */
+  readonly number?: number;
+  /** When it merged on GitHub. */
+  readonly merged?: number;
   readonly draft?: boolean;
   readonly closed?: boolean;
   readonly approved?: boolean;
@@ -292,13 +297,19 @@ const planted = async (
   const shownAs = (now: Shows): Answered =>
     detailOf(
       {
-        ...pull(1, 1),
-        id: "PR1",
+        ...pull(now.number ?? 1, 1),
+        id: `PR${now.number ?? 1}`,
         title: "Teach the shelf to sing",
         headRefOid: at.head,
         headRefName: me,
         isDraft: now.draft ?? false,
         state: now.closed === true ? "CLOSED" : "OPEN",
+        ...(now.merged === undefined
+          ? {}
+          : {
+              state: "MERGED",
+              mergedAt: new Date(now.merged).toISOString(),
+            }),
         commits: {
           nodes: [
             {
@@ -3566,6 +3577,107 @@ test("a proved, accepted change needing no yes merges and leaves no agreement fo
     evidence: "12 pass",
   });
   expect(kindOf(proved)).toBe("invalid");
+});
+
+describe("the next pull request of the same branch", () => {
+  const NEXT = { ...ONE, number: 2 };
+
+  const nextOf = async (
+    { g, shows }: Awaited<ReturnType<typeof planted>>,
+    now: Shows = {},
+  ) => {
+    shows({ draft: true, ...now, number: NEXT.number });
+    return doneOf(await g.press(g.home).call("pr.gates", NEXT));
+  };
+
+  const yours = expect.objectContaining({
+    who: "person",
+    line: expect.stringContaining("nothing lands without you"),
+  });
+
+  const ALWAYS = { "pr.nothingWithoutYou": "always" };
+
+  test("a yes to one that then closed is no yes to the next, and counts again once it is reopened", async () => {
+    const all = await planted([], ALWAYS);
+    await all.look({ draft: true });
+    await all.says(YES);
+    expect((await all.gates()).holds).toEqual([]);
+    await all.look({ closed: true });
+    expect((await nextOf(all)).holds).toEqual([yours]);
+    expect((await all.gates({ draft: true })).holds).toEqual([]);
+  });
+
+  test("a yes an earlier version kept for the branch alone is asked for again", async () => {
+    const all = await planted([], ALWAYS);
+    await all.look({ draft: true });
+    const person = all.g.press(all.g.home);
+    const key = branchKey("o", "r", all.me);
+    const { value } = doneOf(await person.call("pr.peek", { key }));
+    if (!isRecord(value)) throw new Error("missing agreement");
+    doneOf(
+      await person.call("pr.plant", {
+        key,
+        value: JSON.stringify({
+          ...value,
+          yes: [{ covers: "every-change", at: 1 }],
+        }),
+      }),
+    );
+    await all.look({ draft: true });
+    expect((await all.gates()).holds).toEqual([yours]);
+    expect(all.cards()).toHaveLength(1);
+  });
+
+  test.each([
+    "its Tendy's look",
+    "a look with nobody on it",
+    "a view",
+    "a look at its waits",
+  ])(
+    "one that merged on GitHub leaves nothing agreed for it, once %s has seen that",
+    async (seen) => {
+      const all = await planted([], {}, true);
+      const { g, me, fixer, look, shows } = all;
+      await look({ draft: true });
+      if (seen === "a look with nobody on it")
+        await g.leave(me, { kind: "person" });
+      await g.advance(60_000);
+      const merged = { merged: g.clock.now() };
+      shows(merged);
+      if (seen === "a look at its waits")
+        doneOf(
+          await fixer.call("pr.keepBlocks", {
+            ...ONE,
+            from: { kind: "github" },
+          }),
+        );
+      else if (seen === "a view")
+        doneOf(await fixer.call("pr.view", { ...ONE, reading: "whole" }));
+      else if (seen === "a look with nobody on it") {
+        await g.advance(ORPHAN_LOOK_MS);
+        await g.acted();
+      } else await look(merged);
+      expect(await nextOf(all)).toMatchObject({ manual: true, lands: false });
+    },
+  );
+
+  test("a later look at one that merged leaves alone what was agreed for the next since", async () => {
+    const all = await planted([]);
+    const { g, fixer, look, shows } = all;
+    const merged = { merged: g.clock.now() + 1 };
+    await look(merged);
+    await all.agrees();
+    await all.proves();
+    shows(merged);
+    doneOf(await fixer.call("pr.view", { ...ONE, reading: "whole" }));
+    doneOf(
+      await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } }),
+    );
+    expect(await nextOf(all, { draft: false })).toMatchObject({
+      manual: false,
+      holds: [],
+    });
+  });
 });
 
 test("an ADR asks for the yes at each head, whatever case its label is in, and an empty label asks for none", async () => {

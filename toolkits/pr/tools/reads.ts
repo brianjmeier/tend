@@ -25,6 +25,7 @@ import { olderView } from "../older";
 import { withAskedChecks } from "../checks";
 import { judgingNow } from "../yes";
 import { draftByNow } from "../drafts";
+import { changeEnded } from "../ended";
 import { gates, landingOf, type Landing } from "../gates";
 import { opinions } from "../hands";
 import { blockedNow } from "../landing";
@@ -55,7 +56,6 @@ import {
 import { readRecord, type PrRecord } from "../record";
 import { rulingsOf, type Rulings } from "../rulings";
 import { waitsNow, waitsShownTo, type Wait } from "../waits";
-import { finishWord } from "../word-status";
 import { PR, refOf, refusing } from "./answers";
 
 const judged = async (
@@ -91,8 +91,6 @@ const judged = async (
     return quiet && found.missingPull
       ? doneAll({ absent: true })
       : refusing(found);
-  if (found.facts.state !== "open")
-    await finishWord(tend, ref, kept.record.tending, found.facts.state);
   const judging = await judgingNow(
     tend,
     ref,
@@ -100,6 +98,7 @@ const judged = async (
     found.facts,
     read.rulings,
   );
+  await changeEnded(tend, ref, kept.record.tending, found.facts);
   if ("kind" in judging) return refusing(judging);
   return judge(
     found,

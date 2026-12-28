@@ -74,6 +74,7 @@ import {
   type Repo,
   type Rewritten,
 } from "./depends";
+import { changeEnded } from "./ended";
 import { keptChecked, stillChecking } from "./far";
 import { changesStand, draftBlocks, landBlocks } from "./gates";
 import {
@@ -156,7 +157,6 @@ import { watcherOf } from "./open-pulls";
 import { promiseWaits } from "./upstream";
 import { actorRefusal, actRefusal, forTender, looksAfter } from "./tender";
 import {
-  forgetChange,
   judgingNow,
   judgingOf,
   unreadWords,
@@ -811,6 +811,7 @@ const notOpenKeep = async (
     record: forgotten(now),
     value: null,
   }));
+  await changeEnded(tend, ref, record.tending, facts);
   const failed =
     forgot.kind === "refused"
       ? [{ what: "what blocked it", why: `not forgotten: ${forgot.why}` }]
@@ -1901,12 +1902,11 @@ const merged = async (
     record: forgotten(now),
     value: now.tending,
   }));
-  await forgetChange(tend, ref, facts);
-  await finishWord(
+  await changeEnded(
     tend,
     ref,
     forgot.kind === "refused" ? record.tending : forgot.value,
-    "merged",
+    { ...facts, state: "merged" },
   );
   return wrote({
     merged: ref.number,
