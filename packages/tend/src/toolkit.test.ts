@@ -1535,7 +1535,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     });
   });
 
-  test("a published value names one of the board shapes and is read at most once a minute, every whole number of milliseconds from 60 s", () => {
+  test("a published value names one of the board shapes and has a clock of a minute or more, every whole number of milliseconds from 60 s", () => {
     const read = async () => [];
     expect(
       defineToolkit(
@@ -1579,7 +1579,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
         }),
       ),
     ).toThrow(
-      'toolkit "hours": publishes.leases.every is 59999 ms, under the floor of 60000 ms (60 s) a published value is read at most once in',
+      'toolkit "hours": publishes.leases.every is 59999 ms, under the floor of 60000 ms (60 s) of a published value\'s clock',
     );
     expect(
       defineToolkit(

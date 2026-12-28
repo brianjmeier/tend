@@ -1139,6 +1139,7 @@ const benchOn = async (
       return work();
     },
     listened: () => {},
+    stored: () => {},
     listening: () => [],
     automations: () => "on",
     root: () => c.root,

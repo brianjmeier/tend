@@ -122,8 +122,8 @@ const ends = (stdout: string): Script => ({
   },
 });
 
-// A board's list is read again on asking once five seconds have passed since its last read: a minute would run the next look, with nothing queued for it.
-const AGAIN_GAP_MS = 5_000;
+// A board's list is read again within five seconds of a change its toolkit keeps: a minute would run the next look, with nothing queued for it.
+const REFRESHED_MS = 5_000;
 
 const REASON = "1 file it changes: src/kettle.ts";
 
@@ -230,8 +230,7 @@ const plantedAs = async (
     readonly opens: string | null;
     readonly group: string | null;
   }> => {
-    await g.advance(AGAIN_GAP_MS);
-    expect((await g.again(lookout, "reviewers.pulls", {})).kind).toBe("read");
+    await g.advance(REFRESHED_MS);
     const shown = g.reading(lookout, "reviewers.pulls", {});
     const items =
       shown !== null && shown.kind === "read"
@@ -491,10 +490,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
       REVIEWS,
       submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
-    await g.advance(AGAIN_GAP_MS);
-    expect(
-      (await g.again(reviewer as TendyId, "reviewers.held", {})).kind,
-    ).toBe("read");
+    await g.advance(REFRESHED_MS);
     const pressed = await g.pressOn(reviewer as TendyId, {
       region: RegionId.spelled("held"),
       at: 0,

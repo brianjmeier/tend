@@ -1196,6 +1196,7 @@ const daemon = async (
       comments: commenting,
       held: (_name, work) => work(),
       listened: () => looking.changed(),
+      stored: (toolkit, change) => looking.stored(toolkit, change),
       listening: (tendy) => looking.written(tendy),
       automations: lit,
       root: roster.root,

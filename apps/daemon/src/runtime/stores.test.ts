@@ -12,7 +12,8 @@ import {
   type PartKey,
   type Writer,
 } from "../state/index";
-import { storeOver } from "./stores";
+import type { StoreChange } from "../../../../packages/tend/src/followed";
+import { storeOver, toldStoreOver } from "./stores";
 
 const writerHolding = (): {
   readonly writer: Writer;
@@ -74,6 +75,31 @@ describe("a toolkit's store changes several of its keys in one commit", () => {
       { waits: ["hidden"] },
     ]);
   });
+});
+
+test("a store tells which of its keys a write changed, and nothing for one that left them as they were", async () => {
+  const told: StoreChange[] = [];
+  const store = toldStoreOver(await stateWriter(), ["tools", "pr"], (change) =>
+    told.push(change),
+  );
+  await store.put("o/r#1", { waits: [] });
+  await store.put("o/r#1", { waits: [] });
+  await store.update("o/r#1", () => ({ waits: [1] }));
+  await store.transact(
+    () =>
+      new Map<string, Json | null>([
+        ["o/r#1", { waits: [1] }],
+        ["o/r#2", 2],
+      ]),
+  );
+  await store.remove("o/r#3");
+  await store.remove("o/r#2");
+  expect(told).toEqual([
+    { keys: ["o/r#1"], listing: "changed" },
+    { keys: ["o/r#1"], listing: "same" },
+    { keys: ["o/r#2"], listing: "changed" },
+    { keys: ["o/r#2"], listing: "changed" },
+  ]);
 });
 
 const stateWriter = async (): Promise<Writer> => {

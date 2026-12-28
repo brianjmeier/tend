@@ -1,5 +1,6 @@
 import {
   isRecord,
+  KNOWN_BY,
   PAUSED,
   sourceKey,
   type AgainAnswer,
@@ -10,6 +11,7 @@ import {
   type ListenerOf,
   type ListenerRan,
   type LockedListener,
+  type Params,
   type Published as PublishedLine,
   type Reading,
   type Refusal,
@@ -17,6 +19,11 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { Listener } from "../../../../packages/tend/src/declare";
+import {
+  listReads,
+  type ListRead,
+  type StoreChange,
+} from "../../../../packages/tend/src/followed";
 import type { Holding } from "../../../../packages/tend/src/holding";
 import type { Published } from "../../../../packages/tend/src/toolkit";
 import {
@@ -43,6 +50,7 @@ import {
   type Tend,
 } from "../../../../packages/tend/src/tend";
 import {
+  changedReadAt,
   heldAfter,
   mayReadAgain,
   nextReadAt,
@@ -118,6 +126,7 @@ export type Listeners = {
   changed(): void;
   boardsChanged(): void;
   readShown(source: string): void;
+  stored(toolkit: ToolkitId, change: StoreChange): void;
   again(garden: TendyId, source: SourceBinding): Promise<AgainAnswer>;
   stop(): void;
 };
@@ -161,7 +170,11 @@ type GardenReading = {
   readonly source: SourceBinding;
 };
 
-type Unit = Listening | Publishing | GardenReading;
+type ListUnit = Publishing | GardenReading;
+
+type Unit = Listening | ListUnit;
+
+type ReadDue = { readonly at: number; readonly last: number };
 
 type Kept = { readonly held: HeldRead; readonly text: string };
 
@@ -502,6 +515,12 @@ const gardenReadings = (
     }),
   );
 
+const countedBy = (names: readonly string[]): ReadonlyMap<string, number> => {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return counts;
+};
+
 const lateWords = (named: string): Error =>
   new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`);
 
@@ -593,6 +612,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const deadlines = new Map<number, { keys: Set<string>; handle: unknown }>();
   const since = new Map<string, number>();
   const landed = new Map<string, number>();
+  const readsDue = new Map<string, ReadDue>();
+  const lists = listReads<ListUnit>();
+  let shownTimes: ReadonlyMap<string, number> = new Map();
   let reads = 0;
   const running = new Set<string>();
   const checking = new Map<string, Ran>();
@@ -773,25 +795,31 @@ export const listeners = (options: ListenersOptions): Listeners => {
       : (since.get(unit.key) ?? firstSeen(unit));
   };
 
-  const heldOf = (unit: Publishing | GardenReading): HeldRead | null =>
+  const heldOf = (unit: ListUnit): HeldRead | null =>
     (unit.kind === "publish" ? everyone.get(unit.named) : kept.get(unit.key))
       ?.held ?? null;
+
+  const readWhenDue = (key: string, due: ReadDue, tick: number): void => {
+    timers.get(key)?.();
+    const handle = clock.setTimeout(
+      () => fire(key, tick, touched),
+      Math.max(0, due.at - clock.now()),
+    );
+    timers.set(key, () => clock.clearTimeout(handle));
+    readsDue.set(key, due);
+  };
 
   const arm = (key: string, last: number): void => {
     timers.get(key)?.();
     timers.delete(key);
     const unit = units.get(key);
     if (stopped || unit === undefined) return;
-    const due =
-      unit.kind === "listener"
-        ? last + unit.every
-        : nextReadAt(heldOf(unit), unit.every, last);
-    const delay = Math.max(0, due - clock.now());
     if (unit.kind !== "listener") {
-      const handle = clock.setTimeout(() => fire(key, due, touched), delay);
-      timers.set(key, () => clock.clearTimeout(handle));
-      return;
+      const at = nextReadAt(heldOf(unit), unit.every, last);
+      return readWhenDue(key, { at, last }, at);
     }
+    const due = last + unit.every;
+    const delay = Math.max(0, due - clock.now());
     // Bun drains microtasks between timer callbacks. Fire a shared deadline
     // together so the state writer can land these looks in one transaction.
     let group = deadlines.get(due);
@@ -1041,6 +1069,49 @@ export const listeners = (options: ListenersOptions): Listeners => {
     };
   };
 
+  const sharingOf = (unit: ListUnit): number => {
+    if (unit.published.shape === KNOWN_BY) return 1;
+    const shown = shownTimes.get(unit.named) ?? 0;
+    return unit.kind === "publish" ? Math.min(1, shown) : shown;
+  };
+
+  const readSoon = (unit: ListUnit): void => {
+    const due = readsDue.get(unit.key);
+    if (due === undefined) return;
+    const at = changedReadAt(
+      heldOf(unit),
+      due.at,
+      clock.now(),
+      sharingOf(unit),
+    );
+    if (at !== null) readWhenDue(unit.key, { at, last: due.last }, due.last);
+  };
+
+  const readIn = async (unit: ListUnit, garden: TendyId, params: Params) => {
+    const listRead = lists.begin(
+      unit,
+      unit.toolkit,
+      hands.toolkit(garden, unit.toolkit),
+    );
+    const outcome = await readSource(clock, listRead.opening, (tend) =>
+      unit.published.read(tend, params),
+    );
+    return { outcome, listRead };
+  };
+
+  const settledRead = (
+    unit: ListUnit,
+    last: number,
+    listRead: ListRead,
+  ): void => {
+    arm(unit.key, last);
+    if (listRead.landed() === "outdated") readSoon(unit);
+  };
+
+  const stored = (toolkit: ToolkitId, change: StoreChange): void => {
+    if (!stopped) lists.outdatedBy(toolkit, change).forEach(readSoon);
+  };
+
   const read = async (unit: Publishing, last: number): Promise<void> => {
     const garden = root();
     if (garden === null) {
@@ -1048,11 +1119,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return;
     }
     const newest = begun(unit.key);
-    const outcome = await readSource(
-      clock,
-      hands.toolkit(garden, unit.toolkit),
-      (tend) => unit.published.read(tend, {}),
-    );
+    const { outcome, listRead } = await readIn(unit, garden, {});
     if (stopped || units.get(unit.key) === undefined || !newest()) return;
     keepHeld(
       everyone,
@@ -1064,23 +1131,21 @@ export const listeners = (options: ListenersOptions): Listeners => {
         `${unit.named} could not be read, so its last value is kept`,
         new Error(outcome.why),
       );
-    arm(unit.key, last);
+    settledRead(unit, last, listRead);
   };
 
   const readFor = async (unit: GardenReading, last: number): Promise<void> => {
     const newest = begun(unit.key);
-    const outcome = await readSource(
-      clock,
-      hands.toolkit(unit.garden, unit.toolkit),
-      (tend) => unit.published.read(tend, { ...unit.source.params }),
-    );
+    const { outcome, listRead } = await readIn(unit, unit.garden, {
+      ...unit.source.params,
+    });
     if (stopped || units.get(unit.key) !== unit || !newest()) return;
     keepHeld(
       kept,
       unit.key,
       heldAfter(kept.get(unit.key)?.held ?? null, outcome, clock.now()),
     );
-    arm(unit.key, last);
+    settledRead(unit, last, listRead);
   };
 
   const readEach = (readings: readonly GardenReading[]): void => {
@@ -1094,7 +1159,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   const showing = (): void => {
     if (stopped) return;
-    const next = gardenReadings(registry(), shows());
+    const shown = shows();
+    shownTimes = countedBy(
+      shown.flatMap(({ sources }) => sources.map((source) => source.name)),
+    );
+    const next = gardenReadings(registry(), shown);
     const keys = new Set(next.map((unit) => unit.key));
     const gone = [...units.values()].filter(
       (unit): unit is GardenReading =>
@@ -1134,7 +1203,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const againUnit = (
     garden: TendyId,
     source: SourceBinding,
-  ): Publishing | GardenReading | null => {
+  ): ListUnit | null => {
     const shown = shows().some(
       (one) =>
         one.garden === garden &&
@@ -1174,6 +1243,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
     timers.delete(key);
     units.delete(key);
     landed.delete(key);
+    readsDue.delete(key);
+    lists.forget(key);
     since.delete(key);
     recent.delete(key);
     checking.delete(key);
@@ -1378,6 +1449,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     reload,
     changed: () => follow(lookup.now()),
     boardsChanged: showing,
+    stored,
     again,
     readShown: (source) =>
       readEach(
