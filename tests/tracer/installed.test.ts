@@ -78,7 +78,8 @@ const installed = async (root: string): Promise<Seen> => {
     program,
     PROGRAM.replace(
       "exec ",
-      () => `(${PRIORITY}; /bin/sh -c '${PRIORITY}') > "${root}/agent"\nexec `,
+      () =>
+        `(${PRIORITY}; /bin/sh -c '${PRIORITY}') > "${root}/agent.writing"; mv "${root}/agent.writing" "${root}/agent"\nexec `,
     ),
   );
   await Promise.all([program, `${root}/bin/git`].map((at) => chmod(at, 0o755)));
