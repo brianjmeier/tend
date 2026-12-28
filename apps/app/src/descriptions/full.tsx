@@ -37,7 +37,7 @@ export function FullScreen({
 }) {
   const cover = useCover("button", onClose);
   useAloneInWindow(cover.ref);
-  useEscapeClosesOnTop(cover.ref, onClose);
+  const keys = useEscapeClosesOnTop(cover.ref, onClose);
   return (
     <ModalLayer
       over="window"
@@ -58,13 +58,22 @@ export function FullScreen({
           onClose={onClose}
           look={cx("pe-2", ROOM_DOWN, ROOM_START)}
         />
-        <div
-          role="group"
-          aria-label={name}
-          tabIndex={0}
-          className="flex min-h-0 flex-1 flex-col overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-        >
-          <AloneContext.Provider value={true}>{children}</AloneContext.Provider>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            role="group"
+            aria-label={name}
+            tabIndex={0}
+            className="peer flex min-h-0 flex-1 flex-col overflow-auto outline-none"
+            onKeyDown={keys}
+          >
+            <AloneContext.Provider value={true}>
+              {children}
+            </AloneContext.Provider>
+          </div>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-accent"
+          />
         </div>
         <NoticeOver />
         <span

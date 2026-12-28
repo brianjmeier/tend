@@ -84,7 +84,7 @@ import { Resources } from "./resources";
 
 import type { Size } from "../../kit/measure";
 import { FullScreen } from "../full";
-import { PageFrame, type FramedBody } from "./page-frame";
+import { PageFrame, type FramedBody, KeptSizeContext } from "./page-frame";
 import { CARD, FRAMES, type Width } from "./frames";
 import { RowMenu, terminalOf } from "./tendy-menu";
 import { lineSpot, NameInPlace } from "../name-in-place";
@@ -1209,6 +1209,7 @@ function PageShown({
   useEffect(() => {
     if (drawing.format === "markdown") setRoom(null);
   }, [drawing.format]);
+  const kept = useRef(null);
   const framed = (body: FramedBody): ReactNode => (
     <PageFrame
       title={title}
@@ -1263,7 +1264,11 @@ function PageShown({
                         : { minWidth: room.width, height: room.height }
                     }
                   >
-                    {room === null ? framed(page) : null}
+                    {room === null ? (
+                      <KeptSizeContext.Provider value={kept}>
+                        {framed(page)}
+                      </KeptSizeContext.Provider>
+                    ) : null}
                   </div>
                 )
               }
