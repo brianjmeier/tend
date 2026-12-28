@@ -9,7 +9,17 @@ import {
   person,
   reviewed,
 } from "../github/fixtures";
-import { intakeOf, type Intake } from "./intake";
+import { decodeWith } from "tend";
+
+import {
+  facts,
+  intakeOf as intakeWith,
+  type Facts,
+  type Intake,
+} from "./intake";
+
+const intakeOf = (one: Facts, taken: readonly string[]): Intake =>
+  intakeWith(one, taken, null);
 
 const OWNER = "maple-owner";
 
@@ -156,19 +166,17 @@ describe("which pull requests a review is wanted on", () => {
     ).toBe("out");
   });
 
-  test("a draft, the owner's own, a bot's, one labelled adr, and one merged or closed start none though asked", () => {
+  test("a draft, the owner's own, a bot's, and one merged or closed start none though asked", () => {
     const shown = [
       asked({ draft: true }),
       asked({ author: person(OWNER) }),
       asked({ author: bot("tidy-bot[bot]") }),
       asked({ author: person("tidy-bot[bot]") }),
-      asked({ labels: ["ADR"] }),
       asked({ state: "merged" }),
       asked({ state: "closed" }),
       asked({ tend: null }),
     ];
     expect(shown.map((one) => intakeOf(one, []).kind)).toEqual([
-      "out",
       "out",
       "out",
       "out",
@@ -210,5 +218,69 @@ describe("what code answers instead of a Reviewer", () => {
       intakeOf(unasked({ mergeable: "CONFLICTING" }), []).kind,
       intakeOf(unasked({ ci: "red", failedChecks: ["unit"] }), []).kind,
     ]).toEqual(["out", "out"]);
+  });
+});
+
+describe("a label that leaves a pull request to the person", () => {
+  const labelled = (
+    changes: Partial<PrFacts>,
+    taken: readonly string[] = [],
+  ): Intake => intakeWith(unasked(changes), taken, "adr");
+
+  const changes = (head: string) =>
+    reviewed("R1", person(OWNER), "CHANGES_REQUESTED", head);
+
+  test("waits on them when they are asked, or their change request stands at an older head", () => {
+    expect([
+      labelled({ requestedReviewers: [OWNER] }),
+      labelled({ reviews: [changes(OLD_HEAD)] }),
+      labelled({ requestedReviewers: [OWNER], reviews: [changes(HEAD)] }),
+    ]).toEqual([
+      { kind: "labelled", label: "adr", holds: false, verdicts: 0 },
+      { kind: "labelled", label: "adr", holds: true, verdicts: 0 },
+      { kind: "labelled", label: "adr", holds: true, verdicts: 1 },
+    ]);
+  });
+
+  test("does not wait on them when neither holds, whatever GitHub, its conflicts or its checks say", () => {
+    expect(
+      [
+        labelled({ decision: "REVIEW_REQUIRED" }),
+        labelled({ reviews: [changes(HEAD)] }),
+        labelled({ mergeable: "CONFLICTING" }),
+        labelled({ ci: "red" }),
+        labelled({ draft: true, requestedReviewers: [OWNER] }),
+      ].map((one) => one.kind),
+    ).toEqual(["out", "out", "out", "out", "out"]);
+  });
+
+  test("the author asking again in a comment waits on them until they review after it, though a round took that ask", () => {
+    const comments = [reask("C1", `@${OWNER} please review again`)];
+    const before = {
+      ...changes(HEAD),
+      submittedAt: "2026-01-04T08:00:00Z",
+    };
+    const after = { ...before, submittedAt: "2026-01-04T10:00:00Z" };
+    expect([
+      labelled({ comments, reviews: [before] }).kind,
+      labelled({ comments, reviews: [after] }).kind,
+      labelled({ comments, reviews: [before] }, ["C1"]).kind,
+    ]).toEqual(["labelled", "out", "labelled"]);
+  });
+});
+
+test("facts the last version kept, with no times on reviews and comments, still read", () => {
+  const { reviews, comments, ...rest } = asked({
+    reviews: [reviewed("R1", person(OWNER), "APPROVED", HEAD)],
+    comments: [reask("C1", "Thanks")],
+  });
+  const read = decodeWith(facts, {
+    ...rest,
+    reviews: reviews.map(({ submittedAt: _at, ...one }) => one),
+    comments: comments.map(({ at: _at, ...one }) => one),
+  } as never);
+  expect(read).toMatchObject({
+    kind: "decoded",
+    value: { reviews: [{ submittedAt: null }], comments: [{ at: null }] },
   });
 });

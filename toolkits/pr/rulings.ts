@@ -99,7 +99,7 @@ const LABELS: { readonly [K in Declared]: string } = {
   stackedStayDrafts:
     "A pull request stacked on another stays a draft until its base is the default branch",
   adrLabel:
-    "The label that marks an ADR, which lands only with the person's consent",
+    "The label that marks an ADR, which lands only with the person's consent and which Tend leaves to them to review. Empty marks none",
   readFirst:
     "Comments and threads wait for a reader's verdict before the Fixer is told of them",
   reviewBotOutvotes:
@@ -164,6 +164,8 @@ const CRITICAL: { readonly [K in Declared]: Critical } = {
 };
 
 const idOf = (field: Declared): string => `pr.${field}`;
+
+export const ADR_LABEL = idOf("adrLabel");
 
 const written = (
   value: boolean | string | number | readonly string[] | null,
@@ -286,6 +288,9 @@ const globsIn = (said: string): readonly string[] =>
     .map((one) => one.trim())
     .filter((one) => one !== "");
 
+export const adrLabelOf = (tend: Pick<Tend, "setting">): SettingRead<string> =>
+  tend.setting(ADR_LABEL, text);
+
 export const peopleAfterBotOf = (
   tend: Pick<Tend, "setting">,
 ): SettingRead<boolean> => tend.setting(idOf("peopleAfterBot"), flag);
@@ -302,7 +307,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const followUpsOnceApproved = read("followUpsOnceApproved", flag);
   const landNeedsApproval = read("landNeedsApproval", flag);
   const stackedStayDrafts = read("stackedStayDrafts", flag);
-  const adrLabel = read("adrLabel", text);
+  const adrLabel = adrLabelOf(tend);
   const readFirst = read("readFirst", flag);
   const reviewBotOutvotes = read("reviewBotOutvotes", flag);
   const protectedReviewers = tend.setting(idOf("protectedReviewers"), text);

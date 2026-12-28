@@ -24,6 +24,7 @@ const held = {
 };
 
 const setup = () => {
+  const raising: { first: (() => Promise<unknown>) | null } = { first: null };
   const posted: Json[] = [];
   const toolkit = defineToolkit({
     id: "reviewers",
@@ -40,7 +41,15 @@ const setup = () => {
         calledBy: "anyone",
         call: (tend, input) =>
           syncDecision(
-            tend,
+            {
+              ...tend,
+              trouble: async (card) => {
+                const first = raising.first;
+                raising.first = null;
+                await first?.();
+                return tend.trouble(card);
+              },
+            },
             "decision",
             input.waiting
               ? decisionFor(pr, held, input.round, tend.world.clock.now())
@@ -89,7 +98,7 @@ const setup = () => {
   const reviewer = g.wear("reviewer");
   const check = (round: number, waiting: boolean) =>
     reviewer.call("reviewers.check", { round, waiting });
-  return { g, reviewer, check, posted };
+  return { g, reviewer, check, posted, raising };
 };
 
 test("one actionable Needs you question per held review, with no post until the person approves", async () => {
@@ -130,4 +139,20 @@ test("keeping the hold is quiet until another round and a stale question loses i
   await check(2, false);
   expect((await g.answer(next.id, "Approve on GitHub")).kind).toBe("refused");
   expect(posted).toEqual([]);
+});
+
+test("a stop before the question is raised asks it at the next check", async () => {
+  const { g, check, raising } = setup();
+  raising.first = () => Promise.reject(new Error("Tend stopped"));
+  await check(1, true).catch(() => null);
+  expect(g.record().asks).toHaveLength(0);
+  await check(1, true);
+  expect(g.record().asks).toHaveLength(1);
+});
+
+test("a check that comes while the question is being raised raises no second", async () => {
+  const { g, check, raising } = setup();
+  raising.first = () => check(1, true);
+  await check(1, true);
+  expect(g.record().asks).toHaveLength(1);
 });

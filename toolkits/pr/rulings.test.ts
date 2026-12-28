@@ -134,7 +134,7 @@ describe("the rulings, as a set", () => {
     ]);
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true);
     expect(SETTINGS.find((one) => one.id === "pr.adrLabel")?.label).toBe(
-      "The label that marks an ADR, which lands only with the person's consent",
+      "The label that marks an ADR, which lands only with the person's consent and which Tend leaves to them to review. Empty marks none",
     );
   });
 
