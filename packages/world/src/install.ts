@@ -39,7 +39,12 @@ export const SOCKET_BYTES = 104;
 const BUNDLE = "dev.tend";
 const SOCKET = "daemon.sock";
 const LINK_SOCKET = "link.sock";
-const CREDENTIAL = "credentials/app";
+const CREDENTIALS = "credentials";
+const SECRETS = "secrets";
+const PHONE = "phone";
+const CREDENTIAL = `${CREDENTIALS}/app`;
+export const KEY_FOLDERS: readonly string[] = [CREDENTIALS, SECRETS, PHONE];
+
 const PERSON_GATEWAY = 7520;
 const CHECKOUT_GATEWAYS = { first: 20_000, count: 10_000 };
 
@@ -135,9 +140,14 @@ export const stateDir = (install: Install): string =>
 export const appCredential = (install: Install): string =>
   `${install.dataDir}/${CREDENTIAL}`;
 
+export const leaseCredential = (dataDir: string): string =>
+  `${dataDir}/${CREDENTIALS}/leasehold`;
+
+export const phoneDir = (dataDir: string): string => `${dataDir}/${PHONE}`;
+
 const RUN_VALUES = /\/\.?run-[^/]+\.env(?:\.[^/]+)?$/;
 
-export const secretsDir = (dataDir: string): string => `${dataDir}/secrets`;
+export const secretsDir = (dataDir: string): string => `${dataDir}/${SECRETS}`;
 
 export const runValues = (dataDir: string, run: string): string =>
   `${secretsDir(dataDir)}/${run}.env`;

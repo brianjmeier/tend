@@ -762,7 +762,6 @@ const entry = (
   owing: "nothing",
   generation: 0,
   stall: null,
-  restsOn: "nothing",
 });
 
 type Approval = Awaited<ReturnType<typeof approvalTurn>>;

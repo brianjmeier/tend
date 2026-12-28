@@ -707,7 +707,7 @@ const ready = async (): Promise<Served & { readonly repo: Repo }> => {
 };
 
 const ensured = async (repo: Repo, remote: Remote): Promise<RepoDir> =>
-  answered(await repo.ensure(remote, null), "ensured").dir;
+  answered(await repo.ensure(remote, "latest", null), "ensured").dir;
 
 const exists = async (path: string): Promise<boolean> =>
   (await world.files.kind(path)).kind !== "missing";
@@ -1371,8 +1371,8 @@ describe("the git repo", () => {
       "the bench machine",
     );
     const answers = await Promise.all([
-      repo.ensure(served.remote, null),
-      repo.ensure(served.remote, null),
+      repo.ensure(served.remote, "latest", null),
+      repo.ensure(served.remote, "latest", null),
     ]);
 
     expect(answers.map((one) => one.kind === "ensured")).toEqual([false, true]);
@@ -2339,7 +2339,9 @@ describe("the git repo", () => {
         )
       ).kind,
     ).toBe("refused");
-    expect((await repo.ensure(hostile as Remote, null)).kind).toBe("refused");
+    expect((await repo.ensure(hostile as Remote, "latest", null)).kind).toBe(
+      "refused",
+    );
     const at = join(bench.base, "plain");
     answered(
       await repo.addWorktree(dir, branch("plain"), at, "kept-or-default"),
@@ -2389,9 +2391,9 @@ describe("the git repo", () => {
       "the bench machine",
     );
 
-    await expect(repo.ensure(served.remote, stop.signal)).rejects.toBe(
-      "no longer wanted",
-    );
+    await expect(
+      repo.ensure(served.remote, "latest", stop.signal),
+    ).rejects.toBe("no longer wanted");
     expect(seen).toHaveLength(1);
     expect(await gitsUnder(served.folder)).toEqual([]);
     answered(
@@ -2401,7 +2403,7 @@ describe("the git repo", () => {
         () => REACH,
         GITHUB,
         "the bench machine",
-      ).ensure(served.remote, null),
+      ).ensure(served.remote, "latest", null),
       "ensured",
     );
   });
@@ -2500,7 +2502,7 @@ describe("the git repo", () => {
     );
     const dir = await ensured(repo, served.remote);
     const at = join(served.bench.base, "reads");
-    const stalled = repo.ensure(other.remote, null);
+    const stalled = repo.ensure(other.remote, "latest", null);
     const stop = new AbortController();
     const waiting = repo.read(dir, at, TIP, stop.signal).then(
       () => "answered",
@@ -2834,7 +2836,7 @@ describe("the git repo", () => {
       GITHUB,
       "the bench machine",
     );
-    const ensured = await repo.ensure(served.remote, null);
+    const ensured = await repo.ensure(served.remote, "latest", null);
     if (ensured.kind === "ensured") {
       const at = join(served.bench.base, "newer");
       answered(
@@ -2910,8 +2912,8 @@ describe("the git repo", () => {
       GITHUB,
       "the bench machine",
     );
-    await newer.ensure(served.remote, null);
-    await newer.ensure(served.remote, null);
+    await newer.ensure(served.remote, "latest", null);
+    await newer.ensure(served.remote, "latest", null);
 
     expect(await readFile(attributes, "utf8")).toBe(
       "*.psd filter=lfs diff=lfs merge=lfs -text\n",
@@ -2998,7 +3000,7 @@ describe("the git repo", () => {
         () => REACH,
         GITHUB,
         "the bench machine",
-      ).ensure(unnamed.remote, null),
+      ).ensure(unnamed.remote, "latest", null),
     ).toEqual({
       kind: "refused",
       why: 'Tend could not tell which Git runs on the bench machine: git --version said "hub version 2.14.2"',

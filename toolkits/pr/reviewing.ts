@@ -134,20 +134,24 @@ const isMine = (found: Mine | Answer): found is Mine => found.kind === "mine";
 
 export const readingAtHead = (
   ref: PrRef,
-  facts: Pick<PrFacts, "head" | "baseRef">,
+  facts: Pick<PrFacts, "head" | "baseRef" | "baseHead">,
 ): Extract<ReadingAt, { readonly kind: "commit" }> | string => {
   const commit = parseCommitId(facts.head);
   const pulled = parseRefName(`refs/pull/${ref.number}/head`);
   const base = parseBranch(facts.baseRef);
+  const against = parseCommitId(facts.baseHead);
   if (typeof commit !== "string")
     return `its head ${facts.head} is not a ${commit.name}`;
   if (typeof pulled !== "string")
     return `refs/pull/${ref.number}/head is not a ${pulled.name}`;
   if (typeof base !== "string")
     return `its base ${facts.baseRef} is not a ${base.name}`;
+  if (typeof against !== "string")
+    return `its base's head ${facts.baseHead} is not a ${against.name}`;
   return {
     kind: "commit",
     commit,
+    base: against,
     from: { kind: "remote", refs: [pulled, branchRef(base)] },
   };
 };

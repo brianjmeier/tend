@@ -240,6 +240,9 @@ export const endedWords = (key: string): string =>
 export const noBuilderWords = (key: string): string =>
   `no Builder holds ${key}: assign it as a brief first`;
 
+export const otherReceiverWords = (key: string): string =>
+  `${key} is already being built, and its results go to the receiver it was assigned with, not to this one`;
+
 export const otherBriefWords = (key: string): string =>
   `${key} is already built from another brief: findings go to its Builder, and new work takes a key of its own`;
 
@@ -351,7 +354,11 @@ const startBuilder = async (
   const claimed = await claimStart(tend, key, role, brief, then);
   if (claimed.kind === "refused") return claimed.answer;
   const kept = claimed.kept;
-  if (alive(tend, kept.builder)) return done("started", kept.builder);
+  const answered = (builder: TendyId, receiver: Then): Answer =>
+    JSON.stringify(receiver) === JSON.stringify(then)
+      ? done("started", builder)
+      : refused("invalid", otherReceiverWords(key));
+  if (alive(tend, kept.builder)) return answered(kept.builder, kept.then);
   const started = valueOf(
     await tend.start({
       role,
@@ -375,12 +382,19 @@ const startBuilder = async (
     const read = decodeWith(builderCodec, raw);
     return builderIs(key, read.kind === "decoded" ? read.value.result : null);
   });
+  let receiver = then;
   const written = await tend.store.update(workKey(key), (raw) => {
     const now = keptIn(raw);
-    return now === null ? raw : ({ ...now, builder } as unknown as Json);
+    if (now === null) return raw;
+    if (now.builder === builder) {
+      receiver = now.then;
+      return raw;
+    }
+    receiver = then;
+    return { ...now, role, brief, then, builder } as unknown as Json;
   });
   return indexed.kind === "written" && written.kind === "written"
-    ? done("started", builder)
+    ? answered(builder, receiver)
     : refused("unreachable", UNKEPT_BUILDER);
 };
 

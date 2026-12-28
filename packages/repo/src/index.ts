@@ -291,13 +291,19 @@ export type Read =
   | { readonly kind: "refreshed"; readonly commit: CommitId }
   | { readonly kind: "emptied"; readonly fault: RepoFault };
 
+export type Ensured = {
+  readonly kind: "ensured";
+  readonly dir: RepoDir;
+  readonly fetched: boolean;
+};
+
 export type Repo = {
   holdsCopy(remote: Remote): Promise<boolean>;
   ensure(
     remote: Remote,
+    need: "latest" | readonly CommitId[],
     signal: AbortSignal | null,
-    commit?: CommitId,
-  ): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>;
+  ): Promise<Ensured | RepoFault>;
   fetchHeld(
     remote: Remote,
     signal: AbortSignal,

@@ -17,6 +17,7 @@ import {
 import { fakeRepo, type FakeRepo } from "./fake";
 import {
   parseRemote,
+  type Ensured,
   type Nested,
   type Remote,
   type Repo,
@@ -178,25 +179,22 @@ const bent = (bend: Bend): RepoSubject => {
   const fake = served();
   const created = new Set<string>();
   let ensured = 0;
-  const firstClone = async (): Promise<
-    | { readonly kind: "ensured"; readonly dir: { readonly path: string } }
-    | RepoFault
-  > => {
+  const firstClone = async (): Promise<Ensured | RepoFault> => {
     const listed = await fake.clones();
     if (listed.kind !== "clones" || listed.clones[0] === undefined)
       return { kind: "refused", why: "no clone" };
-    return { kind: "ensured", dir: listed.clones[0].dir };
+    return { kind: "ensured", dir: listed.clones[0].dir, fetched: true };
   };
   const repo: Repo = {
     ...fake,
     fetchHeld: (on, signal, started) => fake.fetchHeld(on, signal, started),
-    ensure: async (on, signal) => {
+    ensure: async (on, need, signal) => {
       ensured += 1;
       if (bend === "fetches-once" && ensured > 1) return firstClone();
-      const answer = await fake.ensure(on, signal);
+      const answer = await fake.ensure(on, need, signal);
       if (answer.kind === "ensured" && bend === "clones-again")
         return {
-          kind: "ensured",
+          ...answer,
           dir: { path: `${answer.dir.path}/${ensured}` },
         };
       if (answer.kind === "unreachable" && bend === "falls-back-to-its-clone")
@@ -205,7 +203,7 @@ const bent = (bend: Bend): RepoSubject => {
     },
     clones: async () => {
       if (bend === "lists-clones-online") {
-        const fetched = await fake.ensure(remote, null);
+        const fetched = await fake.ensure(remote, "latest", null);
         if (fetched.kind !== "ensured") return fetched;
       }
       return fake.clones();
@@ -219,7 +217,7 @@ const bent = (bend: Bend): RepoSubject => {
     worktrees: (dir) => fake.worktrees(dir),
     checkout: async (at) => {
       if (bend === "checks-out-online") {
-        const fetched = await fake.ensure(remote, null);
+        const fetched = await fake.ensure(remote, "latest", null);
         if (fetched.kind !== "ensured") return fetched;
       }
       const answer = await fake.checkout(at);
@@ -425,7 +423,10 @@ describe("the repo contract fails a repo that", () => {
 describe("the fake repo", () => {
   test("rejects a push under a lease on a ref the remote lacks, and the ref stays absent", async () => {
     const repo = served();
-    const dir = answered(await repo.ensure(remote, null), "ensured").dir;
+    const dir = answered(
+      await repo.ensure(remote, "latest", null),
+      "ensured",
+    ).dir;
     answered(
       await repo.addWorktree(
         dir,
@@ -451,7 +452,10 @@ describe("the fake repo", () => {
 
   test("starts a branch neither the clone nor the remote has at the remote's default branch, and refuses a remote with neither", async () => {
     const repo = served();
-    const dir = answered(await repo.ensure(remote, null), "ensured").dir;
+    const dir = answered(
+      await repo.ensure(remote, "latest", null),
+      "ensured",
+    ).dir;
     answered(
       await repo.addWorktree(
         dir,
@@ -490,7 +494,9 @@ describe("the fake repo", () => {
   test("answers unreachable for a remote nothing serves, and moves the remote on while it is cut off", async () => {
     const repo = served();
     const elsewhere = parseRemote("ssh://git.example/other.git") as Remote;
-    expect((await repo.ensure(elsewhere, null)).kind).toBe("unreachable");
+    expect((await repo.ensure(elsewhere, "latest", null)).kind).toBe(
+      "unreachable",
+    );
     repo.cut(remote);
     expect(repo.advance(remote, branch("main")).kind).toBe("advanced");
     expect(repo.advance(elsewhere, branch("main")).kind).toBe("unreachable");
@@ -500,7 +506,7 @@ describe("the fake repo", () => {
     const repo = served();
     const gone = new AbortController();
     gone.abort("no longer wanted");
-    await expect(repo.ensure(remote, gone.signal)).rejects.toBe(
+    await expect(repo.ensure(remote, "latest", gone.signal)).rejects.toBe(
       "no longer wanted",
     );
     await expect(repo.unpushed("/work/x", gone.signal)).rejects.toBe(

@@ -170,6 +170,7 @@ const at = (commit: string) => shownAt(commit, "OPEN", "robin", TEND);
 const pinOf = (commit: CommitId): ReadingAt => ({
   kind: "commit",
   commit,
+  base: head(0, 1) as CommitId,
   from: {
     kind: "remote",
     refs: ["refs/pull/1/head" as RefName, "refs/heads/main" as RefName],
@@ -192,6 +193,7 @@ const planted = (): Garden => {
     roles: [LEAD, POSTER, DESK],
   });
   onGitHub(g.world, "t0ken");
+  g.has(REMOTE, head(0, 1) as CommitId);
   return g;
 };
 
@@ -514,6 +516,7 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
     const none = await unchosen.wear("lead").call("pr.assignReview", ASKED);
     const byAddress = planted();
     byAddress.choose("repository", "git@github.com:o/r.git");
+    byAddress.has("git@github.com:o/r.git", head(0, 1) as CommitId);
     const lead = byAddress.wear("lead");
     const elsewhere = await lead.call("pr.assignReview", {
       ...ASKED,
@@ -530,6 +533,7 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
     });
     const byFolder = planted();
     byFolder.choose("repository", "/work/shelf");
+    byFolder.has("/work/shelf", head(0, 1) as CommitId);
     for (const _ of [1, 2])
       byFolder.world.processes.scriptArgs(
         "git",

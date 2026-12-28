@@ -148,6 +148,8 @@ import {
 import {
   appCredential,
   installUnder,
+  leaseCredential,
+  phoneDir,
 } from "../../../packages/world/src/install";
 import type { Data } from "../../../packages/view/src/index";
 import {
@@ -4038,7 +4040,7 @@ const composeIn = async (
   });
   const shareReceipts = appliedOn({
     files: world.files,
-    under: `${under}/phone/shares`,
+    under: `${phoneDir(under)}/shares`,
     report,
     machine,
   });
@@ -4141,7 +4143,7 @@ const composeIn = async (
   };
   const phoneHere = phone({
     world,
-    folder: `${under}/phone/seal-${SEAL_VERSION}`,
+    folder: `${phoneDir(under)}/seal-${SEAL_VERSION}`,
     serve: (arrived) => door(arrived),
     app,
     relayHere,
@@ -5240,6 +5242,10 @@ const composeIn = async (
   const liveHere = (tendy: TendyId): LiveNext | null =>
     roster.known(tendy) ? talks.live(tendy) : null;
   const sentListings = listingsSent(instance);
+  const takesZone: Procedure = async (_by, input) => ({
+    kind: "answered",
+    value: await zones.take(input),
+  });
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LIVE]: farLive(liveHere),
     [FAR_HOME]: async (_by, input, _signal, from) => ({
@@ -5260,10 +5266,7 @@ const composeIn = async (
       if (here.kind === "dialing") await activeHere(signal, from);
       return { kind: "answered", value: null };
     },
-    [FAR_ZONE]: async (_by, input) => ({
-      kind: "answered",
-      value: await zones.take(input),
-    }),
+    [FAR_ZONE]: takesZone,
     [FAR_LISTED]: async (_by, input, _signal, from) => {
       const listed = listedAt();
       const snapshot = roster.roster().entries;
@@ -5311,7 +5314,10 @@ const composeIn = async (
   const readyAtOnce: Readonly<Record<string, Procedure>> =
     here.kind === "dialing"
       ? {}
-      : { [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }) };
+      : {
+          [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
+          [FAR_ZONE]: takesZone,
+        };
   const applied = appliedOn({
     files: world.files,
     under: `${under}/applied`,
@@ -5433,7 +5439,7 @@ const composeIn = async (
   });
   await world.files.writePrivate(credential, new TextEncoder().encode(app));
   await world.files.writePrivate(
-    under + "/credentials/leasehold",
+    leaseCredential(under),
     new TextEncoder().encode(leaseToken),
   );
   runtime.scope("serve").own(async () => phoneHere.stop());

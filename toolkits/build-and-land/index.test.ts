@@ -11,6 +11,7 @@ import {
   isRecord,
   stampOf,
   type Answer,
+  type CommitId,
   type ResultId,
   type Json,
   type RosterEntry,
@@ -327,6 +328,7 @@ const gardenOf = (loop: typeof buildAndLand, pulls: typeof keeping) => {
   });
   onGitHub(g.world, "t0ken");
   g.choose("repository", REMOTE);
+  g.has(REMOTE, BASE as CommitId);
   const lead = g.wear("lead");
   const head = idOf(lead);
   const entry = (id: TendyId) => getTendy(g.roster.roster(), id);
@@ -1887,6 +1889,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const { g, start, found, shows, look, reviewers, heads, numbers } = loop;
     const HERE = "/work/shelf";
     g.choose("repository", HERE);
+    g.has(HERE, BASE as CommitId);
     const originNamed = (): void =>
       g.world.processes.scriptArgs(
         "git",
@@ -6598,7 +6601,6 @@ describe("the flow on the head's board", () => {
         ...entry(tendy)!,
         owing,
         stall: owing === "missed" ? stallAt(stampOf(g.clock.now())) : null,
-        restsOn: "nothing",
         state: onYou
           ? {
               kind: "waitingOnYou",
@@ -6638,7 +6640,6 @@ describe("the flow on the head's board", () => {
       ...entry(built)!,
       owing: "missed",
       stall: stallAt(stampOf(g.clock.now())),
-      restsOn: "nothing",
       state: { kind: "stoppedByDaemon", revival: { kind: "untried" } },
     });
     expect(stepOf(await flow(), "shelf")).toBe("stalled" as never);
@@ -6654,7 +6655,6 @@ describe("the flow on the head's board", () => {
         ...entry(built)!,
         owing: "missed",
         stall: stalled,
-        restsOn: "nothing",
         state,
       });
       return stepOf(await flow(), "shelf");
