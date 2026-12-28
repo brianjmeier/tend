@@ -8,17 +8,7 @@ export const releases = [
       "You’re halfway through a decision when it’s time to leave. Open Tend on your paired phone. Your choices are already there, and you can finish without starting over.",
     cover:
       "A question about where to meet, shown in the Mac overlay and in two views of the phone app. The screenshots use sample conversations.",
-    before: [
-      "Update both your computer and your phone. They don’t connect until both have 0.1.0.",
-      "There’s no way back in the app. Once 0.1.0 has opened your gardens, 0.0.25 can’t open them any more.",
-      "If you already have an order of accounts, a Tendy may start with a different one.",
-      "On a Mac, a Tendy now asks before it uses an app with computer use.",
-      "For open pull requests that Tend looks after, a card asks who lands them. If you lined some up to merge in order, Tend asks you about each one again.",
-      "Model bans now also hold in gardens whose model settings date from before Tend 0.0.9.",
-      "If you changed or cleared the label for architecture decisions (ADRs) in the pull request settings and Auto Review is on, Tend now also reviews other people’s pull requests labelled “adr”, and may approve them in your name. To keep those for yourself, give them the label you set. If you cleared the setting, set it to “adr”.",
-      "If Tendies on Claude Code are at work in a project with hooks or tool servers of its own, they wait after the update until you answer a card about it, unless you already trust that project in Claude Code. Commands that a project keeps in a folder are now written with a dash: /team-ship instead of /team:ship.",
-      "The update waits if one of your own toolkits uses something that’s gone.",
-    ],
+    note: "Once 0.1.0 has opened your gardens, going back to 0.0.25 isn’t straightforward.",
     sections: [
       {
         id: "mobile",
@@ -643,7 +633,7 @@ export const releases = [
             title: "What a project brings with it",
             paragraphs: [
               "You and a friend work on the school fair’s website. A project like that can bring settings of its own for Claude Code, such as commands that run whenever a Tendy changes a file, or tool servers. Before a Tendy on Claude Code starts there, a card shows you what they do. Choose Use them or Leave them out, on your computer or your phone. The Tendy waits for your answer and keeps what you send it.",
-              "If you use them, Tend asks again when what the card shows changes, and usually when a script changes that a command there names by its path. Other files, installed packages and what a script calls can change unnoticed. If you leave them out, that holds for later versions too, until you remove your answer in Settings. Instructions, rules and skills that run nothing work without asking. If you trusted the project in Claude Code before Tend first looked, it starts without the card until Tend notices a change. Trusting it there later doesn’t skip the card.",
+              "If you use them, Tend asks again when what the card shows changes, and usually when a script changes that a command there names by its path. Other files, installed packages and what a script calls can change unnoticed. If you leave them out, that holds for later versions too, until you remove your answer in Settings. Instructions, rules and skills that run nothing work without asking. Commands that a project keeps in a folder are written with a dash: /team-ship instead of /team:ship. If you trusted the project in Claude Code before Tend first looked, it starts without the card until Tend notices a change. Trusting it there later doesn’t skip the card.",
             ],
             screens: {
               title: "The card about a project’s own settings",
@@ -688,8 +678,8 @@ export const releases = [
             title: "Update when you’re ready",
             paragraphs: [
               "You’re about to share your screen. An update can wait. Tend now downloads and checks it in the background, then shows a dot when it’s ready. Choose Refresh when you have a moment.",
-              "Once 0.1.0 is out for everyone, 0.0.25 offers it under Updates in the sidebar, on a Mac and on Linux. Choose Download, Install and then Refresh. If you installed Tend with Nix, update your flake instead. After that, each computer can also get test builds, called candidates.",
-              "Update your paired phone too. Until both have 0.1.0, they don’t connect, and the phone tells you which one is behind. The Android app comes out on the GitHub release page at the same time. For iPhone and iPad, Apple decides, and it can take a day or longer. To keep using your phone until then, wait with updating your computer. If your phone updates its apps by itself and gets there first, update your computer.",
+              "Once 0.1.0 is out for everyone, 0.0.25 offers it under Updates in the sidebar, on a Mac and on Linux. With Nix, it comes through your flake. From 0.1.0 on, each computer can also get test builds, called candidates.",
+              "A phone and a computer connect only once both have 0.1.0, and the phone tells you which one is behind. The Android app comes out on the GitHub release page at the same time. For iPhone and iPad, Apple decides, and it can take a day or longer.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -723,7 +713,7 @@ export const releases = [
           {
             title: "Which apps can a Tendy use?",
             paragraphs: [
-              "You want help in a browser while your private messages are open in another app. With Tend’s computer use, you choose which Mac apps a Tendy can see and use. Before it clicks, Tend checks the app and the intended target again.",
+              "You want help in a browser while your private messages are open in another app. With Tend’s computer use, you choose which Mac apps a Tendy can see and use. A card asks you the first time it needs one. Before it clicks, Tend checks the app and the intended target again.",
               "This covers computer use only. A Tendy that can run commands may still reach other apps that way. Stop on Home also stops the pictures it takes of your screen. Letting Home watch your screen has its own switch. Computer use isn’t available on Linux.",
             ],
             flow: {
@@ -924,7 +914,7 @@ export const releases = [
             paragraphs: [
               "A Tendy reviews a change to your website on GitHub. You try another edit, then undo it. Tend remembers that it reviewed this exact commit, so you don’t get the same feedback twice. You can still ask for a new round.",
               "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, Tend leaves it one until you say otherwise. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives. Tend also asks GitHub less about drafts nobody touches.",
-              "With Auto Review on, Tend reviews other people’s pull requests for you. It leaves those about architecture decisions to you: the ones labelled “adr”, or with the label you set instead. If you’re asked to review one, or your request for changes still holds it after a new commit, a card now says so. The same label decides which pull requests Tend merges only with your yes.",
+              "With Auto Review on, Tend reviews other people’s pull requests for you. It leaves those about architecture decisions to you: the ones labelled “adr”, unless you chose another label in the settings. Then only that label counts. If you cleared it, Tend reviews those too and may approve them. If you’re asked to review one, or your request for changes still holds it after a new commit, a card now says so. The same label decides which pull requests Tend merges only with your yes.",
             ],
             flow: {
               title: "When an edit is undone",
