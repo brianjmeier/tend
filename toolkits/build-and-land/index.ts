@@ -88,6 +88,7 @@ import {
   type Reviewed,
   type Verdict,
 } from "../review/index";
+import { inTurn, type Turns } from "../review/in-turn";
 import {
   CI_FAILING,
   CI_WAITING,
@@ -234,7 +235,7 @@ type Watched = {
   /** The round of each change the clock looked at. */
   readonly rounds: Map<string, string>;
   /** The look each garden is in, whichever listener it comes from. */
-  readonly turns: Map<TendyId, Promise<unknown>>;
+  readonly turns: Turns;
 };
 
 const watching = new WeakMap<Tend["world"], Watched>();
@@ -1977,6 +1978,31 @@ const reviewStands = async (
   return reviewing(tend, key, loop, pull, facts, { ...handed, round }, false);
 };
 
+// A Reviewer may stand here with a round whose letter never went out. It is given while whoever this record says still tends the change, and Tend lands it.
+const roundGiven = async (
+  tend: Tend,
+  loop: Loop,
+  pull: Pull,
+): Promise<Answer> => {
+  if (loop.reviewer === null || loop.handedIn === null) return LOOKED;
+  const tender = valueOf(
+    await tend.call("pr.tender", refOf(pull)),
+    "tender",
+    nullable(text),
+  );
+  if (tender.kind !== "value") return tender;
+  if (tender.value !== loop.tendy) return LOOKED;
+  const agreement = await agreedAt(tend, pull, loop.handedIn);
+  if (agreement.kind !== "agreed") return agreement;
+  if (!agreement.agreed.canReview) return LOOKED;
+  const given = await tend.call("review.deliver", {
+    reviewer: loop.reviewer,
+    head: loop.handedIn.head,
+    round: loop.round,
+  });
+  return given.kind === "done" ? LOOKED : given;
+};
+
 const lookedOpen = async (
   tend: Tend,
   head: TendyId,
@@ -2039,7 +2065,7 @@ const lookedOpen = async (
   if (now === null || now.pull === null) return LOOKED;
   if (now.verdict === null) {
     if (looking === "clock") watchedOf(tend).rounds.set(key, roundOf(now));
-    return LOOKED;
+    return roundGiven(tend, now, now.pull);
   }
   if ((now.verdict === "changes" && builds) || looking === "news")
     return LOOKED;
@@ -2093,24 +2119,6 @@ const recordsOf = async (tend: Tend): Promise<Look | null> => {
       ? []
       : await uncovered(tend, await loopsOf(tend, head), waiting);
   return keys.length === 0 && entering.length === 0 ? null : { keys, entering };
-};
-
-const inTurn = async <T>(
-  tend: Tend,
-  head: TendyId,
-  look: () => Promise<T>,
-): Promise<T> => {
-  const { turns } = watchedOf(tend);
-  while (turns.has(head)) await turns.get(head);
-  const turn = look();
-  turns.set(
-    head,
-    turn.then(
-      () => turns.delete(head),
-      () => turns.delete(head),
-    ),
-  );
-  return turn;
 };
 
 /** Whether a Tendy left a hand-in, or a review that asks for changes, that its change does not know yet. */
@@ -4150,7 +4158,9 @@ export default defineToolkit({
         landsFrom(
           tend,
           `${input.owner}/${input.repo}#${input.number}`,
-          await inTurn(tend, actsFor(tend.caller), () => take(tend, input)),
+          await inTurn(watchedOf(tend).turns, actsFor(tend.caller), () =>
+            take(tend, input),
+          ),
         ),
     },
     reviewAgain: {
@@ -4186,14 +4196,18 @@ export default defineToolkit({
       every: LOOK_MS,
       when: recordsOf,
       then: (tend: Tend, look: Look) =>
-        inTurn(tend, actsFor(tend.caller), () => looked(tend, look)),
+        inTurn(watchedOf(tend).turns, actsFor(tend.caller), () =>
+          looked(tend, look),
+        ),
     },
     {
       id: "news",
       every: NEWS_MS,
       when: newsOf,
       then: (tend: Tend, news: readonly News[]) =>
-        inTurn(tend, actsFor(tend.caller), () => newsThen(tend, news)),
+        inTurn(watchedOf(tend).turns, actsFor(tend.caller), () =>
+          newsThen(tend, news),
+        ),
     },
   ],
   words: {},

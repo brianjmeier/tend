@@ -15,6 +15,11 @@ import {
   TEND,
 } from "../github/fixtures";
 import memory from "../memory/index";
+import {
+  CUT_WHILE_MOVING,
+  LEFT_UNTOLD,
+  startedAgain,
+} from "../review/fixtures";
 import review from "../review/index";
 import { otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
@@ -353,6 +358,66 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
       2,
       1,
     ] as never);
+  });
+
+  const approvedOnce = async () => {
+    const at = await reviewerOn();
+    for (let read = 0; read < 2; read++) shownAt(at.g, 1, "OPEN");
+    at.g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 91, LINK),
+    );
+    expect(
+      (await leave(at.g, at.as, 1, "approve", "Ran the kettle tests.")).kind,
+    ).toBe("done");
+    return at;
+  };
+
+  test("a moved head whose look Tend cuts while the checkout moves reaches the Reviewer at the next look, once", async () => {
+    const { g, queue, detailed, look, lookStarting, starts, reviewer } =
+      await approvedOnce();
+    const moved = opened(7, 2, KIM);
+    g.swap({ kind: "toolkit", toolkit: CUT_WHILE_MOVING });
+    queue([moved]);
+    detailed(moved);
+    await g.advance(LOOK_MS);
+    await drive(g, g.acted(), 5_000, 90_000);
+    expect(lettersTo(g, reviewer)).toEqual([]);
+    g.swap({ kind: "toolkit", toolkit: review });
+    await lookStarting([moved], [moved]);
+    await look([moved]);
+    await look([moved]);
+    expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 2)]);
+    expect([starts().length, g.standsAt(reviewer)]).toEqual([
+      1,
+      headOf(g, 7, 2),
+    ]);
+  });
+
+  test("a moved head an earlier version kept without telling the Reviewer is given at the first look after the update, once", async () => {
+    const { g, look, lookStarting, starts, reviewer } = await approvedOnce();
+    const moved = opened(7, 2, KIM);
+    g.swap({ kind: "toolkit", toolkit: LEFT_UNTOLD });
+    await lookStarting([moved], [moved]);
+    expect(lettersTo(g, reviewer)).toEqual([]);
+    g.swap({ kind: "toolkit", toolkit: startedAgain() });
+    g.restart();
+    await look([moved]);
+    await look([moved]);
+    expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 2)]);
+    expect(starts()).toHaveLength(1);
+  });
+
+  test("a moved head an earlier version kept without telling the Reviewer is dropped where the pull request merged before the update", async () => {
+    const { g, look, lookStarting, reviewer } = await approvedOnce();
+    const moved = opened(7, 2, KIM);
+    g.swap({ kind: "toolkit", toolkit: LEFT_UNTOLD });
+    await lookStarting([moved], [moved]);
+    g.swap({ kind: "toolkit", toolkit: review });
+    await look([]);
+    expect(lettersTo(g, reviewer)).toEqual([]);
+    expect(getTendy(g.roster.roster(), reviewer)).toBeNull();
   });
 
   test("a pull request reviewed, closed and opened again at the same head gets a living Reviewer at the next look", async () => {
