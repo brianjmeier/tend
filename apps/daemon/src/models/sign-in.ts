@@ -16,6 +16,7 @@ import type {
   Processes,
   SpawnFault,
 } from "../../../../packages/world/src/index";
+import { lineOf } from "../outside-words";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import type { Report } from "../scope/task";
 
@@ -41,10 +42,6 @@ const PART_AT_LEAST = 8;
 const MERGED = 'exec "$0" "$@" 2>&1';
 const ADDRESS = /https?:\/\/[^\s"'<>]+/g;
 const USER_CODE = /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/;
-const TERMINAL_CONTROL =
-  /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]/g;
-const SPACES = /[\t\v\f\u0085\u2028\u2029]/g;
-const UNSEEN = /[\p{Cc}\p{Cf}]/gu;
 const REJECTION =
   /\b(?:invalid|expired|error|failed|denied|rejected|not accepted|unauthori[sz]ed)\b/i;
 const YES_OR_NO = /[([]\s*(y|yes)\s*\/\s*(?:n|no)\s*[)\]]\s*[?:]?$/i;
@@ -134,16 +131,6 @@ const refusedWith = <A>(why: string): Signing<A> => ({ kind: "refused", why });
 
 const ended = (status: SignInStatus): boolean =>
   status.kind === "signedIn" || status.kind === "failed";
-
-/** A line as a terminal leaves it: what a carriage return went back over is gone, and nothing unseen is left. */
-const lineOf = (raw: string): string =>
-  raw
-    .replace(TERMINAL_CONTROL, "")
-    .replace(/\r+$/, "")
-    .replace(/^.*\r/s, "")
-    .replace(SPACES, " ")
-    .replace(UNSEEN, "")
-    .trim();
 
 const partsHidden = (text: string, code: string): string =>
   code === ""

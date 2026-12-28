@@ -39,6 +39,7 @@ import {
   type Http,
   type Method,
 } from "../../../../packages/world/src/index";
+import { saidOutside } from "../outside-words";
 import { serially } from "../scope/serial";
 import type { SecretStore } from "../settings/index";
 
@@ -293,7 +294,7 @@ const landingOf = (landing: string): Landing => {
   const code = url.searchParams.get("code");
   if (code === null)
     refuse(
-      `The address the sign-in landed on carries no code${url.searchParams.has("error") ? `: ${url.searchParams.get("error") ?? ""}` : ""}.`,
+      `The address the sign-in landed on carries no code${url.searchParams.has("error") ? `: ${saidOutside(url.searchParams.get("error") ?? "")}` : ""}.`,
     );
   return {
     code: code ?? "",
@@ -748,7 +749,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         error.code === OAuthErrorCode.InvalidClient;
       return stoppedOr(name, () =>
         refuse(
-          `The MCP server "${name}" refused the sign-in (${thrownWords(error)}): ${unknownClient ? `the client ID and secret kept beside ${name} no longer match what it knows. Enter them again beside ${name} under ${press}, then sign in.` : "press Sign in again."}`,
+          `The MCP server "${name}" refused the sign-in (it said ${saidOutside(thrownWords(error))}): ${unknownClient ? `the client ID and secret kept beside ${name} no longer match what it knows. Enter them again beside ${name} under ${press}, then sign in.` : "press Sign in again."}`,
         ),
       );
     } finally {
