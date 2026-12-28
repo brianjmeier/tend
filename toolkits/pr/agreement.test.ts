@@ -239,6 +239,25 @@ describe("who has a change, and what it waits for", () => {
     ]);
   });
 
+  test("a check that waits for approvals says so before a missing approval, but not before the bot read the head", () => {
+    const rulings = { ...DEFAULT_RULINGS, reviewBot: "lint-bot" };
+    const facts = {
+      ...GREEN,
+      ci: "red",
+      draft: false,
+      approvalChecks: ["kettle", "lids"],
+    } as const;
+    expect([
+      first(judging(PROVED, facts)),
+      first(judging(PROVED, { ...facts, reviews: APPROVED.reviews })),
+      first(judging(PROVED, facts, { rulings })),
+    ]).toEqual([
+      ["reviewer", "kettle and lids wait for approvals"],
+      ["reviewer", "kettle and lids need more approvals or a look"],
+      ["bot", "reads it"],
+    ]);
+  });
+
   test("changes asked on GitHub name who asked", () => {
     expect(
       first(

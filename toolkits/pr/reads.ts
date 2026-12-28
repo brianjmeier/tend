@@ -44,7 +44,7 @@ import {
 } from "../github/facts";
 import { look, type How } from "../github/looks";
 import { allChecks, pull, type History } from "../github/pulls";
-import { withAskedChecks } from "./checks";
+import { withSettledChecks } from "./checks";
 import { withDismissals } from "./dismissals";
 
 export type PrRef = {
@@ -182,7 +182,7 @@ const foundOf = async (
   return found.kind === "found"
     ? {
         kind: "found",
-        facts: await withAskedChecks(
+        facts: await withSettledChecks(
           tend,
           ref,
           await withDismissals(tend, ref, found.facts),

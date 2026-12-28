@@ -2266,6 +2266,282 @@ describe("a manual change that only the person can land", () => {
   });
 });
 
+describe("a required check that stays red until enough people approved", () => {
+  const GATE = "enough-approvals";
+  const NAMED = { "pr.approvalChecks": `kettle-approvals, ${GATE}` };
+  const STILL_RED = `${GATE} needs more approvals or a look`;
+  const REQUIRED = ["unit", GATE] as const;
+  const UNAPPROVED = {
+    ran: { unit: "SUCCESS", [GATE]: "FAILURE" },
+    required: REQUIRED,
+    approved: false,
+    quiet: true,
+  } as const;
+  const DRAFTED = { ...UNAPPROVED, draft: true } as const;
+  const LEFT = { ...UNAPPROVED, drafts: ["ReadyForReview"] } as const;
+
+  const looks = async (
+    { g, shows }: Awaited<ReturnType<typeof planted>>,
+    now: Shows,
+  ): Promise<void> => {
+    shows(now);
+    takes(g);
+    await tick(g);
+  };
+
+  test("keeps a change a draft where the person did not name it, and the line says which check fails", async () => {
+    const all = await planted([]);
+    await looks(all, UNAPPROVED);
+    await looks(all, { ...DRAFTED, drafts: ["ConvertToDraft"] });
+    expect(mutations(all.g)).toEqual([DRAFT]);
+    await all.look(DRAFTED);
+    expect(await all.gates()).toMatchObject({
+      lands: false,
+      gates: expect.arrayContaining([
+        {
+          gate: "ciGreen",
+          passes: false,
+          why: `CI fails at the head: ${GATE}`,
+        },
+      ]),
+    });
+    expect(all.g.owed(all.me)).toHaveLength(1);
+  });
+
+  test("named by the person, it lets a draft leave draft and stay ready through reruns, and the change lands only once it passed", async () => {
+    const all = await planted([], NAMED);
+    await looks(all, DRAFTED);
+    expect(mutations(all.g)).toEqual([READY]);
+    all.g.restart();
+    for (const ran of [
+      UNAPPROVED.ran,
+      { unit: "SUCCESS", [GATE]: "PENDING" },
+      { unit: "PENDING", [GATE]: "FAILURE" },
+      UNAPPROVED.ran,
+    ] as const) {
+      await looks(all, { ...LEFT, ran });
+      expect((await all.gates()).lands).toBe(false);
+    }
+    expect(mutations(all.g)).toEqual([READY]);
+    await all.look(LEFT);
+    expect(all.g.owed(all.me)).toEqual([]);
+    expect(await all.gates()).toMatchObject({
+      stand: { who: "reviewer", line: `${GATE} waits for approvals` },
+      gates: expect.arrayContaining([
+        {
+          gate: "ciGreen",
+          passes: false,
+          why: `${GATE} waits for approvals`,
+        },
+      ]),
+    });
+    await all.merge({ drafts: ["ReadyForReview"] });
+  });
+
+  test("a change Tend had turned back into a draft leaves it once the person names the check, and goes back once they do not", async () => {
+    const all = await planted([]);
+    await looks(all, UNAPPROVED);
+    const turnedBack = { ...DRAFTED, drafts: ["ConvertToDraft"] } as const;
+    await looks(all, turnedBack);
+    all.g.choose("pr.approvalChecks", GATE);
+    await looks(all, turnedBack);
+    expect(mutations(all.g)).toEqual([DRAFT, READY]);
+    all.pushes();
+    await all.proves();
+    all.g.choose("pr.approvalChecks", "");
+    await looks(all, {
+      ...UNAPPROVED,
+      drafts: ["ConvertToDraft", "ReadyForReview"],
+    });
+    expect(mutations(all.g)).toEqual([DRAFT, READY, DRAFT]);
+  });
+
+  test("an approval at the head does not land it while the check is red", async () => {
+    const all = await planted([], NAMED);
+    const now = { ...LEFT, approved: true };
+    await looks(all, now);
+    expect(await all.gates(now)).toMatchObject({
+      lands: false,
+      stand: { who: "reviewer", line: STILL_RED },
+    });
+    const merged = await all.g
+      .press(all.g.home)
+      .call("pr.merge", { ...ONE, how: "squash", head: all.at.head });
+    expect(why(merged)).toContain(STILL_RED);
+  });
+
+  test.each([
+    ["another check is red", { unit: "FAILURE", [GATE]: "FAILURE" }],
+    ["another check still runs", { unit: "PENDING", [GATE]: "FAILURE" }],
+    ["it still runs itself", { unit: "SUCCESS", [GATE]: "PENDING" }],
+  ] as const)("a draft stays one where %s", async (_name, ran) => {
+    const all = await planted([], NAMED);
+    await looks(all, { ...DRAFTED, ran });
+    expect(mutations(all.g)).toEqual([]);
+    expect((await all.gates()).lands).toBe(false);
+  });
+
+  test("a ready change goes back to draft where another check is red", async () => {
+    const all = await planted([], NAMED);
+    await looks(all, {
+      ...UNAPPROVED,
+      ran: { unit: "FAILURE", [GATE]: "FAILURE" },
+    });
+    expect(mutations(all.g)).toEqual([DRAFT]);
+  });
+
+  test.each([
+    [
+      "its proof is not shown",
+      async ({ agrees, reviewedAs }) => {
+        await agrees("a new proof");
+        await reviewedAs("asked");
+        await reviewedAs("accepted");
+      },
+    ],
+    ["its review is not in", ({ reviewedAs }) => reviewedAs("asked")],
+    [
+      "its proof is that check",
+      async ({ fixer, reviewedAs }) => {
+        doneOf(
+          await fixer.call("pr.agree", {
+            proof: [{ kind: "check", check: GATE }],
+            needsYou: [],
+            safe: [],
+          }),
+        );
+        await reviewedAs("asked");
+        await reviewedAs("accepted");
+      },
+    ],
+    [
+      "it waits for a time",
+      async ({ g, fixer, shows }) => {
+        g.world.http.respond(
+          "POST",
+          `${REST}/issues/1/comments`,
+          ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
+        );
+        shows(DRAFTED);
+        const on = `until ${new Date(g.clock.now() + 3_600_000).toISOString().slice(0, 19)}Z`;
+        doneOf(await fixer.call("pr.waitFor", { ...ONE, on }));
+      },
+    ],
+    [
+      "the person took it over",
+      async ({ g, shows }) => {
+        shows(DRAFTED);
+        doneOf(await g.press(g.home).call("pr.draft", ONE));
+      },
+    ],
+  ] as readonly (readonly [
+    string,
+    (all: Awaited<ReturnType<typeof planted>>) => Promise<void>,
+  ])[])("a draft stays one where %s", async (_name, holds) => {
+    const all = await planted([], NAMED);
+    await holds(all);
+    await looks(all, DRAFTED);
+    await looks(all, DRAFTED);
+    expect(mutations(all.g)).toEqual([]);
+  });
+
+  test("where nothing goes without the person, their card comes while the check is red, and only their yes lets the change leave draft", async () => {
+    const all = await planted([], {
+      ...NAMED,
+      "pr.nothingWithoutYou": "always",
+    });
+    await looks(all, DRAFTED);
+    await all.look(DRAFTED);
+    expect(mutations(all.g)).toEqual([]);
+    expect(all.cards()).toHaveLength(1);
+    await all.says(YES);
+    await looks(all, DRAFTED);
+    expect(mutations(all.g)).toEqual([READY]);
+    expect((await all.gates(LEFT)).lands).toBe(false);
+  });
+
+  test("where nothing goes without the person and the check is not named, no card asks while it is red", async () => {
+    const all = await planted([], { "pr.nothingWithoutYou": "always" });
+    await looks(all, DRAFTED);
+    await all.look(DRAFTED);
+    expect(all.cards()).toEqual([]);
+    expect(mutations(all.g)).toEqual([]);
+  });
+
+  test("auto-merge goes off and stays off while it is red, on a ready change and on a draft, and comes back once it passed", async () => {
+    for (const draft of [false, true]) {
+      const all = await planted([], NAMED);
+      const now = draft ? DRAFTED : LEFT;
+      await looks(all, { ...now, autoMerge: true });
+      expect(mutations(all.g)).toEqual([OFF]);
+      await looks(all, now);
+      const waiting = draft ? [OFF, READY] : [OFF];
+      expect(mutations(all.g)).toEqual(waiting);
+      await looks(all, LEFT);
+      await looks(all, { ...LEFT, approved: true });
+      expect(mutations(all.g)).toEqual(waiting);
+      await looks(all, { drafts: ["ReadyForReview"] });
+      expect(mutations(all.g)).toEqual([
+        ...waiting,
+        "enablePullRequestAutoMerge",
+      ]);
+    }
+  });
+
+  test("a change that would merge by itself over it does not wait for the other checks to end first", async () => {
+    const all = await planted([], NAMED);
+    await looks(all, DRAFTED);
+    const running = { unit: "PENDING", [GATE]: "FAILURE" } as const;
+    await looks(all, { ...LEFT, ran: running });
+    expect(mutations(all.g)).toEqual([READY]);
+    takes(all.g);
+    await looks(all, { ...LEFT, ran: running, autoMerge: true });
+    expect(mutations(all.g)).toEqual([READY, OFF, DRAFT]);
+  });
+
+  test("auto-merge the person turned on for a change they took over is left as it is", async () => {
+    const all = await planted([], NAMED);
+    all.shows(DRAFTED);
+    doneOf(await all.g.press(all.g.home).call("pr.draft", ONE));
+    await looks(all, {
+      ...UNAPPROVED,
+      drafts: ["ConvertToDraft", "ReadyForReview"],
+      autoMerge: true,
+    });
+    expect((await all.gates()).manual).toBe(true);
+    expect(mutations(all.g)).toEqual([]);
+  });
+
+  test("every reading of the pull request says the check only waits for approvals", async () => {
+    const { fixer, shows } = await planted([], NAMED);
+    shows(UNAPPROVED);
+    for (const reading of ["whole", "review", "head", "headNow"])
+      expect(
+        doneOf(await fixer.call("pr.view", { ...ONE, reading })).facts,
+      ).toMatchObject({ ci: "red", approvalChecks: [GATE] });
+  });
+
+  test("where GitHub does not require it, the person is not asked to go without it, and the change does not land", async () => {
+    const all = await planted([], NAMED);
+    const optional = { ...DRAFTED, required: ["unit"] } as const;
+    await all.look(optional);
+    expect(all.cards()).toEqual([]);
+    expect(mutations(all.g)).toEqual([READY]);
+    await all.look({ ...LEFT, required: ["unit"], approved: true });
+    expect((await all.gates()).lands).toBe(false);
+  });
+
+  test("the person may mark such a draft ready themselves", async () => {
+    const press = async (settings: { readonly [id: string]: string }) => {
+      const { g, shows } = await planted(null, settings);
+      shows(DRAFTED);
+      takes(g);
+      return kindOf(await g.press(g.home).call("pr.ready", ONE));
+    };
+    expect([await press({}), await press(NAMED)]).toEqual(["denied", "done"]);
+  });
+});
+
 describe("a red check GitHub does not require", () => {
   const WITHOUT = "Go on without it";
   const WAIT_FOR_IT = "Keep waiting";

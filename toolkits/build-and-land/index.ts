@@ -423,6 +423,8 @@ type Facts = {
   readonly ci: Ci | null;
   /** Red checks that only the person can go on without. */
   readonly askedChecks: readonly string[];
+  /** Red checks that only wait for approvals. */
+  readonly approvalChecks: readonly string[];
   readonly mergeQueue: boolean;
   readonly queuePosition: number | null;
 };
@@ -440,6 +442,7 @@ const factsCodec = shape<Omit<Facts, "live">>({
   mergeable: oneOf<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   ci: nullable(oneOf<Ci>(["green", "red", "running"])),
   askedChecks: list(text),
+  approvalChecks: list(text),
   mergeQueue: flag,
   queuePosition: nullable(whole),
 });
@@ -1631,9 +1634,7 @@ const leavesDraft = (
 ): boolean =>
   !blocked.some((one) => one.keepsDraft) &&
   holds.every((one) => one.holds !== "draft") &&
-  gates.every(
-    (one) => one.passes || (one.gate !== "unstacked" && one.gate !== "ciGreen"),
-  );
+  gates.every((one) => one.passes || one.gate !== "unstacked");
 
 const GITHUB_HOLDS = new Set(["readWhole", "approved", "changesAnswered"]);
 

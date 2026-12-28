@@ -50,6 +50,8 @@ type Shown = {
   readonly draft: boolean;
   readonly state: string;
   readonly ci: string | null;
+  /** The one check that ran, where GitHub names it. */
+  readonly check?: string;
   readonly pushed: string;
   readonly requested: readonly string[];
   readonly reviews: readonly (readonly [string, number])[];
@@ -81,7 +83,26 @@ const shownOf = (shown: Shown, number: number, author: string): Pull => ({
       {
         commit: {
           committedDate: shown.pushed,
-          statusCheckRollup: shown.ci === null ? null : { state: shown.ci },
+          statusCheckRollup:
+            shown.ci === null
+              ? null
+              : {
+                  state: shown.ci,
+                  ...(shown.check === undefined
+                    ? {}
+                    : {
+                        contexts: {
+                          pageInfo: { hasNextPage: false },
+                          nodes: [
+                            {
+                              __typename: "StatusContext",
+                              context: shown.check,
+                              state: shown.ci,
+                            },
+                          ],
+                        },
+                      }),
+                },
         },
       },
     ],
@@ -298,6 +319,17 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
       sent.push(requests(g));
     }
     expect(sent).toEqual(shown.map(() => []));
+  });
+
+  test("a red check asks nobody again, unless the person named it as waiting for approvals", async () => {
+    const asked = async (named: string): Promise<number> => {
+      const { g } = await held();
+      g.choose("pr.approvalChecks", named);
+      answering(g, 1);
+      await look(g, { ...STALE, ci: "FAILURE", check: "approvals" }, 2);
+      return requests(g).length;
+    };
+    expect([await asked(""), await asked("approvals")]).toEqual([0, 1]);
   });
 
   test("a pull request nobody holds, and automations off in the garden, read nothing", async () => {

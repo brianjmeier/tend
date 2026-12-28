@@ -595,10 +595,14 @@ const gardenOf = (
       }),
     );
   };
-  const look = async (): Promise<void> => {
-    await g.advance(LOOK_MS);
-    await g.acted();
+  // A call is cancelled after a minute, so the clock moves on only once those a look made are settled.
+  const passes = async (ms: number): Promise<void> => {
+    for (let left = ms; left > 0; left -= FLOW_EVERY_MS) {
+      await g.advance(Math.min(left, FLOW_EVERY_MS));
+      await g.acted();
+    }
   };
+  const look = (): Promise<void> => passes(LOOK_MS);
   const reviewers = () =>
     g
       .record()
@@ -687,6 +691,7 @@ const gardenOf = (
     shownAt,
     found,
     look,
+    passes,
     reviewers,
     post,
     asked,
@@ -6340,7 +6345,7 @@ describe("the tickets on the head's board", () => {
   const shownIn = async (
     loop: ReturnType<typeof loopGarden>,
   ): Promise<Shown> => {
-    await loop.g.advance(FLOW_EVERY_MS);
+    await loop.passes(FLOW_EVERY_MS);
     const read = loop.g.reading(loop.head, "build-and-land.tickets", {});
     if (read === null || read.kind !== "read") throw new Error("not read");
     return read.value as unknown as Shown;
@@ -6909,6 +6914,74 @@ describe("the flow on the head's board", () => {
     mutated(loop);
     await looks(1);
     expect(loop.readies()).toBe(1);
+  });
+
+  test("a required check that waits for approvals holds no review back; named by the person, the approved change leaves draft and waits for people, and does not merge", async () => {
+    const GATE = "enough-approvals";
+    const ran = async (named: boolean) => {
+      const loop = loopGarden();
+      if (named) loop.g.choose("pr.approvalChecks", GATE);
+      const shown = (isDraft: boolean): Shown => ({
+        isDraft,
+        approved: !isDraft,
+        more: {
+          commits: {
+            nodes: [
+              {
+                commit: {
+                  statusCheckRollup: {
+                    state: "FAILURE",
+                    contexts: {
+                      pageInfo: { hasNextPage: false },
+                      nodes: [
+                        ["unit", "SUCCESS"],
+                        [GATE, "FAILURE"],
+                      ].map(([name, conclusion]) => ({
+                        __typename: "CheckRun",
+                        name: name!,
+                        status: "COMPLETED",
+                        conclusion: conclusion!,
+                        startedAt: "2026-01-04T00:00:00Z",
+                        isRequired: true,
+                      })),
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      });
+      const built = await loop.start("shelf", "Build the shelf.");
+      const reviewer = await firstRound(loop, built, shown(true));
+      doneOf(await loop.post(reviewer, built, "approve"));
+      const looks = async (isDraft: boolean): Promise<void> => {
+        Array.from({ length: 6 }).forEach(() =>
+          loop.shows(built, shown(isDraft)),
+        );
+        mutated(loop);
+        await loop.look();
+      };
+      await looks(true);
+      await looks(true);
+      // Drafts GitHub showed that no look read yet are read first.
+      for (let look = 0; look < 6; look += 1) await looks(!named);
+      return [
+        loop.readies(),
+        loop.standOf(await loop.flow(), "shelf")?.slice(0, 2),
+        merges(loop),
+      ];
+    };
+    expect(await ran(false)).toEqual([
+      0,
+      ["its Fixer", "draft · CI failing"],
+      [],
+    ]);
+    expect(await ran(true)).toEqual([
+      1,
+      ["people on GitHub", `${GATE} needs more approvals or a look`],
+      [],
+    ]);
   });
 
   test("a change that turns manual while it could land asks the person at that look, on one card in its garden", async () => {

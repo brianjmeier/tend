@@ -242,16 +242,44 @@ export const changesStand = (facts: PrFacts, rulings: Rulings): boolean =>
 const isOnlyOptionalRed = (facts: PrFacts): boolean =>
   facts.ci === "red" && facts.optionalRed.length > 0 && !checksStillRun(facts);
 
-const ciGreen = (facts: PrFacts): Gate => {
+type Checks = Pick<PrFacts, "ci" | "approvalChecks">;
+
+/** Whether every check ended, and those that are red only wait for approvals. */
+export const waitsForApprovals = ({ ci, approvalChecks }: Checks): boolean =>
+  ci === "red" && approvalChecks.length > 0;
+
+/** Whether every check passed but those that only wait for approvals. */
+export const passesButApprovals = (facts: Checks): boolean =>
+  facts.ci === "green" || waitsForApprovals(facts);
+
+// How many approvals such a check wants is not known, so once those Tend counts are in it may be red for another reason.
+export const approvalWords = (facts: PrFacts, rulings: Rulings): string => {
+  const names = together(facts.approvalChecks);
+  const isOne = facts.approvalChecks.length === 1;
+  return approved(facts, rulings).passes
+    ? `${names} ${isOne ? "needs" : "need"} more approvals or a look`
+    : `${names} ${isOne ? "waits" : "wait"} for approvals`;
+};
+
+const ciGreen = (facts: PrFacts, rulings: Rulings): Gate => {
   if (facts.ci === "green")
     return gate("ciGreen", true, "CI is green at the head");
+  if (waitsForApprovals(facts))
+    return gate("ciGreen", false, approvalWords(facts, rulings));
   if (isOnlyOptionalRed(facts))
     return gate(
       "ciGreen",
       false,
       `${together(facts.optionalRed)} failed, and GitHub does not require ${facts.optionalRed.length === 1 ? "it" : "them"}`,
     );
-  if (facts.ci === "red") return gate("ciGreen", false, "CI fails at the head");
+  if (facts.ci === "red")
+    return gate(
+      "ciGreen",
+      false,
+      facts.failedChecks.length === 0
+        ? "CI fails at the head"
+        : `CI fails at the head: ${together(facts.failedChecks)}`,
+    );
   if (facts.ci === "running")
     return gate("ciGreen", false, "CI is still running at the head");
   return gate("ciGreen", false, "the head has no CI result");
@@ -375,7 +403,7 @@ export const gates = (
     readWhole(facts),
     approved(facts, rulings),
     changesAnswered(facts, standing, rulings),
-    ciGreen(facts),
+    ciGreen(facts, rulings),
     noConflict(facts),
     ready(facts),
     unstacked(facts, rulings),
@@ -420,13 +448,15 @@ export const draftBlocks = (
   rulings: Rulings,
   person: boolean,
 ): readonly Gate[] =>
-  [ciGreen(facts), unstacked(facts, rulings)].filter(
-    (one) => !one.passes && !(person && personPasses(facts, one)),
-  );
+  [
+    ...(passesButApprovals(facts) ? [] : [ciGreen(facts, rulings)]),
+    unstacked(facts, rulings),
+  ].filter((one) => !one.passes && !(person && personPasses(facts, one)));
 
-/** Whether CI holds nothing up any more: it is green, or only the person's word on red checks is missing. */
-export const isCiIn = (facts: Pick<PrFacts, "ci" | "askedChecks">): boolean =>
-  facts.ci === "green" || facts.askedChecks.length > 0;
+/** Whether CI holds nothing up any more: what is red waits for approvals, or for the person's word alone. */
+export const isCiIn = (
+  facts: Pick<PrFacts, "ci" | "askedChecks" | "approvalChecks">,
+): boolean => passesButApprovals(facts) || facts.askedChecks.length > 0;
 
 /** Whether a reviewer holds the head for a look of their own, which the person may pass knowingly. */
 export const isHeldByReviewer = (

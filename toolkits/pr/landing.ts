@@ -66,7 +66,7 @@ import {
 import { changeClosed, changeEnded } from "./ended";
 import { isCarried } from "./old-trains";
 import { keptChecked, stillChecking } from "./far";
-import { changesStand, draftBlocks, landBlocks } from "./gates";
+import { approvalWords, changesStand, draftBlocks, landBlocks } from "./gates";
 import {
   methodFor,
   wayFor,
@@ -82,6 +82,7 @@ import {
   type Shown,
   type Write,
   mergesByItself,
+  mergesTooSoon,
 } from "./owed";
 import { madeSinceHead } from "./owes";
 import { atWrite, localNow, type Local } from "./at-write";
@@ -736,6 +737,25 @@ const shownOf = (
   autoMergeMethod: facts.autoMergeMethod,
 });
 
+// GitHub may not require such a check, so nothing merges by itself while it is red. A change that is the person's is left as they have it.
+const approvalStop = (
+  own: readonly Held[],
+  facts: PrFacts,
+  rulings: Rulings,
+): readonly string[] =>
+  facts.approvalChecks.length === 0 || own.some(isManualHold)
+    ? []
+    : [approvalWords(facts, rulings)];
+
+const ownStops = (
+  own: readonly Held[],
+  facts: PrFacts,
+  rulings: Rulings,
+): readonly string[] => [
+  ...own.filter((one) => !isManualHold(one)).map((one) => one.line),
+  ...approvalStop(own, facts, rulings),
+];
+
 export type Planned = {
   readonly owed: Owed;
   readonly judged: readonly Judged[];
@@ -754,28 +774,28 @@ export const planned = (
   const book = record.blocked === null ? null : { ...record.blocked, merged };
   const judged = book === null ? [] : judge(book, facts, new Set(merged));
   const blocks = draftBlocks(facts, rulings, false);
-  const owed = owedOf(
-    book,
-    judged,
-    shownOf(facts, book?.drafted === true, history),
-    {
-      stacked: blocks.some((one) => one.gate === "unstacked"),
-      changes: changesStand(facts, rulings),
-      returned: history.returned,
-      rerunning:
-        history.verified &&
-        !facts.draft &&
-        facts.ci === "running" &&
-        own.every((one) => one.who === "ci") &&
-        blocks.every((one) => one.gate === "ciGreen"),
-      manual: own.some(isManualHold),
-      own: own.filter((one) => !isManualHold(one)).map((one) => one.line),
-      draftBlocks: [
-        ...blocks.map((one) => one.why),
-        ...own.filter((one) => one.holds === "draft").map((one) => one.line),
-      ],
-    },
-  );
+  const shown = shownOf(facts, book?.drafted === true, history);
+  const mergesOverRed =
+    approvalStop(own, facts, rulings).length > 0 &&
+    mergesByItself(shown) !== null;
+  const owed = owedOf(book, judged, shown, {
+    stacked: blocks.some((one) => one.gate === "unstacked"),
+    changes: changesStand(facts, rulings),
+    returned: history.returned,
+    rerunning:
+      history.verified &&
+      !facts.draft &&
+      facts.ci === "running" &&
+      !mergesOverRed &&
+      own.every((one) => one.who === "ci") &&
+      blocks.every((one) => one.gate === "ciGreen"),
+    manual: own.some(isManualHold),
+    own: ownStops(own, facts, rulings),
+    draftBlocks: [
+      ...blocks.map((one) => one.why),
+      ...own.filter((one) => one.holds === "draft").map((one) => one.line),
+    ],
+  });
   return { owed, judged, book };
 };
 
@@ -1940,20 +1960,24 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     ]);
     const book = local.record.blocked;
     const open = openAt(book, facts.head);
-    const itself = mergesByItself({
-      autoMerge: facts.autoMerge,
-      queued: facts.queuePosition !== null,
-    });
+    const tooSoon = mergesTooSoon(
+      {
+        autoMerge: facts.autoMerge,
+        queued: facts.queuePosition !== null,
+      },
+      open.length > 0,
+      thePerson(tend)
+        ? { own: [], changes: false }
+        : {
+            own: ownStops(own, facts, now.rulings),
+            changes: changesStand(facts, now.rulings),
+          },
+    );
     const held = keepsDraft(open.map((set) => set.block))
       ? blockedRefusal(ref.number, book, facts.head)
-      : itself !== null
-        ? mergesTooSoon(
-            ref.number,
-            itself,
-            open.length > 0,
-            !thePerson(tend) && changesStand(facts, now.rulings),
-          )
-        : null;
+      : tooSoon === null
+        ? null
+        : `#${ref.number} stays a draft: ${tooSoon}`;
     const refusal = gated ?? held;
     return refusal === null ? unedited(null) : denied(refusal);
   });
@@ -1972,20 +1996,6 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     return wroteRefusal(sent.fault, ref, "marking it ready");
   if (!thePerson(tend)) await rememberReady(tend, ref, facts);
   return wrote({ ready: ref.number, sent: true });
-};
-
-const mergesTooSoon = (
-  number: number,
-  itself: string,
-  awaitsReview: boolean,
-  awaitsAnswer: boolean,
-): string | null => {
-  const stays = `#${number} stays a draft: ${itself}, so GitHub could merge it`;
-  if (awaitsReview)
-    return `${stays} before the review it waits for: it is marked ready once that is over or the review is in`;
-  return awaitsAnswer
-    ? `${stays} over the change request that stands: answer that first, or the person marks it ready`
-    : null;
 };
 
 type Drafting =

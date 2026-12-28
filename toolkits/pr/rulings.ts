@@ -19,6 +19,7 @@ export type Rulings = {
   readonly landNeedsApproval: boolean;
   readonly stackedStayDrafts: boolean;
   readonly adrLabel: string;
+  readonly approvalChecks: readonly string[];
   readonly readFirst: boolean;
   readonly reviewBotOutvotes: boolean;
   readonly protectedReviewers: readonly string[];
@@ -36,6 +37,7 @@ export const DEFAULT_RULINGS: Rulings = {
   landNeedsApproval: true,
   stackedStayDrafts: true,
   adrLabel: "adr",
+  approvalChecks: [],
   readFirst: false,
   reviewBotOutvotes: true,
   protectedReviewers: [],
@@ -79,6 +81,7 @@ const DECLARED: readonly Declared[] = [
   "landNeedsApproval",
   "stackedStayDrafts",
   "adrLabel",
+  "approvalChecks",
   "readFirst",
   "reviewBotOutvotes",
   "protectedReviewers",
@@ -100,6 +103,8 @@ const LABELS: { readonly [K in Declared]: string } = {
     "A pull request stacked on another stays a draft until its base is the default branch",
   adrLabel:
     "The label that marks an ADR, which lands only with the person's consent and which Tend leaves to them to review. Empty marks none",
+  approvalChecks:
+    "Checks that stay red until enough people approved. Write each job's own name, exactly as Tend shows it on the red check. A comma ends a name. This counts only for changes Tend itself works on. Once every other check passed, a named check no longer keeps such a change a draft. Its review and its question to you do not wait for that check either. Tend then waits for people, and tells nobody to fix the check. Tend lands no change while a check GitHub requires is red, named here or not. Empty names none",
   readFirst:
     "Comments and threads wait for a reader's verdict before the Fixer is told of them",
   reviewBotOutvotes:
@@ -130,8 +135,10 @@ const BY_AGENTS: readonly Declared[] = [
   "holdHours",
 ];
 
-const LANDING =
-  "it decides which pull requests may land without you. Below Home, a garden's own Tendy, and Build and land there, follow the garden above";
+const FOLLOWS =
+  "Below Home, a garden's own Tendy, and Build and land there, follow the garden above";
+
+const LANDING = `it decides which pull requests may land without you. ${FOLLOWS}`;
 
 const DISMISSING =
   "it decides which change requests Tend dismisses without you";
@@ -144,6 +151,10 @@ const CRITICAL: { readonly [K in Declared]: Critical } = {
   landNeedsApproval: { why: LANDING, runs: "never" },
   stackedStayDrafts: { why: LANDING, runs: "never" },
   adrLabel: { why: LANDING, runs: "never" },
+  approvalChecks: {
+    why: `it decides which red checks no longer keep a change a draft. ${FOLLOWS}`,
+    runs: "never",
+  },
   readFirst: {
     why: "it decides whether others' comments reach the Fixer before a reader weighs them",
     runs: "never",
@@ -282,7 +293,7 @@ export const loginsIn = (said: string): readonly string[] =>
     .map((one) => one.replace(/^@/, ""))
     .filter((one) => one !== "");
 
-const globsIn = (said: string): readonly string[] =>
+const listIn = (said: string): readonly string[] =>
   said
     .split(",")
     .map((one) => one.trim())
@@ -308,6 +319,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const landNeedsApproval = read("landNeedsApproval", flag);
   const stackedStayDrafts = read("stackedStayDrafts", flag);
   const adrLabel = adrLabelOf(tend);
+  const approvalChecks = tend.setting(idOf("approvalChecks"), text);
   const readFirst = read("readFirst", flag);
   const reviewBotOutvotes = read("reviewBotOutvotes", flag);
   const protectedReviewers = tend.setting(idOf("protectedReviewers"), text);
@@ -321,6 +333,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   if (landNeedsApproval.kind === "refused") return landNeedsApproval;
   if (stackedStayDrafts.kind === "refused") return stackedStayDrafts;
   if (adrLabel.kind === "refused") return adrLabel;
+  if (approvalChecks.kind === "refused") return approvalChecks;
   if (readFirst.kind === "refused") return readFirst;
   if (reviewBotOutvotes.kind === "refused") return reviewBotOutvotes;
   if (protectedReviewers.kind === "refused") return protectedReviewers;
@@ -337,13 +350,14 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
       landNeedsApproval: landNeedsApproval.value,
       stackedStayDrafts: stackedStayDrafts.value,
       adrLabel: adrLabel.value,
+      approvalChecks: listIn(approvalChecks.value),
       readFirst: readFirst.value,
       reviewBotOutvotes: reviewBotOutvotes.value,
       protectedReviewers: loginsIn(protectedReviewers.value),
       dismissalListsFindings: dismissalListsFindings.value,
       holdMarker: holdMarker.value.trim(),
       holdHours: holdHours.value,
-      hazardPaths: globsIn(hazardPaths.value),
+      hazardPaths: listIn(hazardPaths.value),
       reviewerClearsAddOnly: reviewerClearsAddOnly.value,
       nothingWithoutYou: nothingWithoutYou.value,
       reviewBot: reviewBotOf(tend),

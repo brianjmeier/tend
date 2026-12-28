@@ -466,6 +466,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   failedChecks: [],
   optionalRed: [],
   askedChecks: [],
+  approvalChecks: [],
   checks: null,
   requestedReviewers: [],
   reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD)],

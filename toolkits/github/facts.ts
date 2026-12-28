@@ -305,6 +305,8 @@ export type PrFacts = {
   readonly optionalRed: readonly string[];
   /** Those of them that only the person can go on without now. Whoever reads the agreement fills it. */
   readonly askedChecks: readonly string[];
+  /** The red checks, where all of them only wait for approvals. Whoever reads the rulings fills it. */
+  readonly approvalChecks: readonly string[];
   readonly checks: readonly CheckSeen[] | null;
   readonly requestedReviewers: readonly string[];
   readonly reviews: readonly Review[];
@@ -1534,6 +1536,7 @@ export const factsOf = (
     failedChecks: failed,
     optionalRed,
     askedChecks: [],
+    approvalChecks: [],
     checks,
     requestedReviewers: requested.filter(
       (name): name is string => name !== null,
@@ -1691,6 +1694,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   failedChecks: list(text),
   optionalRed: list(text),
   askedChecks: list(text),
+  approvalChecks: list(text),
   checks: nullable(
     list(
       struct<CheckSeen>({
@@ -1740,6 +1744,7 @@ const ADDED_SINCE_FIRST: Pick<
   | "failedChecks"
   | "optionalRed"
   | "askedChecks"
+  | "approvalChecks"
   | "checks"
   | "autoMergeMethod"
   | "arms"
@@ -1757,6 +1762,7 @@ const ADDED_SINCE_FIRST: Pick<
   failedChecks: [],
   optionalRed: [],
   askedChecks: [],
+  approvalChecks: [],
   checks: null,
   autoMergeMethod: null,
   arms: NO_LOG,
