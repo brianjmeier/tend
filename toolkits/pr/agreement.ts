@@ -22,6 +22,7 @@ import {
   type Gate,
   type GateName,
 } from "./gates";
+import type { Explaining } from "./explained";
 import type { PrRef, Refused } from "./reads";
 import type { Reasons } from "./record";
 import { together } from "./reviewers";
@@ -269,9 +270,20 @@ export type Asking = {
   readonly look: string;
 };
 
+const EVERY_CHANGE = "every-change:";
+
 /** An agreement is kept for the branch, so a yes to a change as such names its pull request. */
 export const everyChangeCovers = (number: number): string =>
-  `every-change:${number}`;
+  `${EVERY_CHANGE}${number}`;
+
+export const isToEveryChange = ({ covers }: Pick<Asking, "covers">): boolean =>
+  covers.startsWith(EVERY_CHANGE);
+
+/** What the person is told where their yes reaches further than the version they read about, or null where it does not. */
+export const reachesFurther = (asks: readonly Asking[]): string | null =>
+  asks.some(isToEveryChange)
+    ? "Your yes also covers later changes to this pull request."
+    : null;
 
 const CHECK = "check:";
 
@@ -389,6 +401,7 @@ export type Judging = {
   /** Migrations that only add, which our Reviewer clears with the reason the change gives. */
   readonly cleared: readonly Safe[];
   readonly older: readonly Older[];
+  readonly explaining: Explaining;
   /** Why Tend cannot tell yet what needs the person, or null once it can. Nothing merges meanwhile. */
   readonly unread: string | null;
 };
@@ -474,12 +487,41 @@ const ciHolds = (facts: PrFacts): readonly Hold[] =>
     ? [drafts("tender", "CI failing")]
     : [drafts("ci", facts.ci === "running" ? "CI running" : "no CI yet")];
 
-const yesHolds = (judging: Judging): readonly Hold[] =>
-  openNeeds(judging).map((one) =>
-    judging.agreement.notYet?.head === judging.facts.head
+/** Whether the card for the person's yes says what the change does. One about red checks alone says all there is, and a manual change is theirs already. */
+export const isExplainedFirst = (judging: Judging): boolean =>
+  judging.manual === null &&
+  openNeeds(judging).some((one) => !isAboutCheck(one));
+
+const OWES_EXPLAINING = drafts(
+  "tender",
+  "owes its explanation for your yes: what changes and what could go wrong",
+);
+
+const ASKS_TO_EXPLAIN = drafts(
+  "tend",
+  "asks its Tendy to explain it for your yes",
+);
+
+export const isExplanation = (one: Hold): boolean =>
+  one === OWES_EXPLAINING || one === ASKS_TO_EXPLAIN;
+
+/** What stands where the person's yes does: that yes, or the explanation that is asked for just before it. */
+export const isForYes = (one: Hold): boolean =>
+  isExplanation(one) || (one.who === "person" && !isManualHold(one));
+
+const yesHolds = (judging: Judging): readonly Hold[] => {
+  const { agreement, facts, explaining } = judging;
+  const isNotYet = agreement.notYet?.head === facts.head;
+  if (!isNotYet && isExplainedFirst(judging)) {
+    if (explaining.kind === "awaited") return [OWES_EXPLAINING];
+    if (explaining.kind === "queued") return [ASKS_TO_EXPLAIN];
+  }
+  return openNeeds(judging).map((one) =>
+    isNotYet
       ? drafts("tender", `you said not yet: ${one.what}`)
       : drafts("person", `your yes: ${one.what}`),
   );
+};
 
 const unreadHolds = ({ unread }: Judging): readonly Hold[] =>
   unread === null ? [] : [drafts("tend", unread)];
@@ -593,11 +635,13 @@ export const agreementHolds = (judging: Judging): readonly Hold[] => {
 export const holdsOf = (judging: Judging): readonly Hold[] => {
   const { facts, turn } = judging;
   const own = agreementHolds(judging);
+  const isLast = (one: Hold): boolean =>
+    one.who === "person" || isExplanation(one);
   const all: readonly Hold[] = [
-    ...own.filter((one) => one.who !== "ci" && one.who !== "person"),
+    ...own.filter((one) => one.who !== "ci" && !isLast(one)),
     ...(isCiIn(facts) ? own.filter((one) => one.who === "ci") : ciHolds(facts)),
     ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),
-    ...own.filter((one) => one.who === "person"),
+    ...own.filter(isLast),
     ...gateHolds(judging),
   ];
   const held = [

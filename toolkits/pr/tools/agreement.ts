@@ -8,6 +8,7 @@ import {
 } from "tend";
 
 import { agree, agreedOn, keepOurReview, prove } from "../agreeing";
+import { explainedCodec } from "../explained";
 import { needsCodec, proofCodec, REVIEW_KINDS, safeCodec } from "../agreement";
 import { whoLands } from "../manual-list";
 import { olderOnBranch } from "../landing";
@@ -20,6 +21,9 @@ const SAID = {
   covers: { type: "array", items: "string" },
 } as const;
 
+const TERMS_TOGETHER =
+  "proof, needsYou and safe are given together: leave all three out only with explain, which leaves them as agreed";
+
 const headOrNull = nullable(text);
 
 const misread = (field: string, why: string): Answer =>
@@ -27,29 +31,49 @@ const misread = (field: string, why: string): Answer =>
 
 export const agreementTools = {
   agree: defineTool({
-    says: 'Say, before you build or fix, how the change on your worktree\'s branch is proven and whether it needs the person. Without an agreement it stays manual. With one, Tend waits for proof at this head, review and any required yes before marking it ready for GitHub review. Only the person hands back a change they took over. proof is what would convince a doubtful reader: { kind: "check", check } for a check GitHub runs, which Tend reads itself, or { kind: "shown", what } for what you show at the head and record with pr.proved, such as a before and after comparison, a run against a copy of real data, or a demo. Prefer what a machine can repeat. A change to permissions or to who sees customer data asks for stronger proof, not for the person: every role against every route, or a formal model. needsYou is empty unless it holds a deploy hazard (hazard: a risky migration, a deploy order, infrastructure), something that cannot be undone (undo: deleting real data, messaging people) or a choice only the person can make (choice: a new look, how the product behaves); look says what they look at to decide, and files the paths it is in: their yes covers what those files hold, so a later push that leaves them alone asks nothing again. Tend asks them itself once there is something to see, so never ask for that yes or hold a draft for it. safe says, for each new migration that only adds, by path, why it is safe: Tend reads the SQL itself, and one that only adds needs no yes once the Reviewer accepts the reason. Any other migration, and infrastructure, asks the person. Call it again to change any of it: a Reviewer then reads the change again. It ends no hold an earlier version kept: olderHolds names each that still stands on its pull request and what ends it.',
+    says: 'Say, before you build or fix, how the change on your worktree\'s branch is proven and whether it needs the person. Without an agreement it stays manual. With one, Tend waits for proof at this head, review and any required yes before marking it ready for GitHub review. Only the person hands back a change they took over. proof is what would convince a doubtful reader: { kind: "check", check } for a check GitHub runs, which Tend reads itself, or { kind: "shown", what } for what you show at the head and record with pr.proved, such as a before and after comparison, a run against a copy of real data, or a demo. Prefer what a machine can repeat. A change to permissions or to who sees customer data asks for stronger proof, not for the person: every role against every route, or a formal model. needsYou is empty unless it holds a deploy hazard (hazard: a risky migration, a deploy order, infrastructure), something that cannot be undone (undo: deleting real data, messaging people) or a choice only the person can make (choice: a new look, how the product behaves); what says it as the person would notice it in the product, and look what they open or try to decide, such as a demo: both in plain words, never internals, a file or a section of the description. files are the paths it is in: their yes covers what those files hold, so a later push that leaves them alone asks nothing again. Tend asks them itself once there is something to see, so never ask for that yes or hold a draft for it. safe says, for each new migration that only adds, by path, why it is safe: Tend reads the SQL itself, and one that only adds needs no yes once the Reviewer accepts the reason. Any other migration, and infrastructure, asks the person. Call it again to change any of it: a Reviewer then reads the change again. It ends no hold an earlier version kept: olderHolds names each that still stands on its pull request and what ends it. explain is what the person reads before their yes: write it for someone who uses the product and has never seen its code. Give it once the commit you hand in stands, and again at each new one; alone, without proof, needsYou and safe, it leaves those as agreed, and no Reviewer reads the change again. changes: what people will notice, or that they notice nothing. risk: what they would notice if the change is wrong, the worst first. Where another reason in needsYou, or a migration, could go wrong in its own way, name that in the same line. checked: what already ran at that commit and answers all of that, and what it showed; or, where any of it has no answer, what nobody tried and what would show it, so that the person can wait for it. Never leave a risk out or without an answer, and run no new proof for it. Each is one line of at most 200 characters, in whole sentences, without file names, counts of tests or words only an engineer knows. When the person\'s yes will be needed and explain is missing, the answer says so.',
     input: {
       proof: {
         type: "schema",
+        optional: true,
         schema: { type: "array" },
         description:
           '[{ kind: "check", check }, { kind: "shown", what }], at least one',
       },
       needsYou: {
         type: "schema",
+        optional: true,
         schema: { type: "array" },
         description:
-          '[{ why: "hazard", "undo" or "choice", what, look, files }], files as paths where ** is any folders and * any name, or [] when it does not need the person',
+          '[{ why: "hazard", "undo" or "choice", what, look, files }], what and look in plain words for someone who has never seen the code, files as paths where ** is any folders and * any name, or [] when it does not need the person',
       },
       safe: {
         type: "schema",
+        optional: true,
         schema: { type: "array" },
         description: "[{ path, why }], or []",
+      },
+      explain: {
+        type: "schema",
+        optional: true,
+        schema: { type: "object" },
+        description:
+          '{ head, changes, risk, checked }, head as the full commit id, checked as { kind: "check", check, showed } for a check GitHub ran, { kind: "shown", what, showed } for a proof agreed here and recorded, { kind: "reviewer", showed } for the garden\'s own Reviewer, or { kind: "none", untried, would }: "Nobody has tried this with a customer\'s old data." and "A run on a copy would show it."',
       },
     },
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => {
+      const explain =
+        input.explain === undefined
+          ? null
+          : decodeWith(explainedCodec, input.explain);
+      if (explain?.kind === "refused") return misread("explain", explain.why);
+      const explained = explain?.value ?? null;
+      const terms = [input.proof, input.needsYou, input.safe];
+      if (explained !== null && terms.every((one) => one === undefined))
+        return answered(await agree(tend, null, explained, olderOnBranch));
+      if (terms.includes(undefined)) return refused("invalid", TERMS_TOGETHER);
       const proof = decodeWith(proofCodec, input.proof);
       if (proof.kind === "refused") return misread("proof", proof.why);
       const needsYou = decodeWith(needsCodec, input.needsYou);
@@ -64,6 +88,7 @@ export const agreementTools = {
             needsYou: needsYou.value,
             safe: safe.value,
           },
+          explained,
           olderOnBranch,
         ),
       );

@@ -5,8 +5,14 @@ import { garden } from "tend/testing";
 
 import github from "../github/index";
 import { ends, kindOf, onGitHub, why } from "../github/fixtures";
-import { BY_ITS_TENDY, NO_PROOF, NOT_ON_GITHUB } from "./agreeing";
+import {
+  BY_ITS_TENDY,
+  NAME_IT_FIRST,
+  NO_PROOF,
+  NOT_ON_GITHUB,
+} from "./agreeing";
 import { branchKey, decodeAgreement, type Agreement } from "./agreement";
+import { EXPLAIN_IT } from "./explained";
 import { doneOf, keeping } from "./fixtures";
 
 const REMOTE = "https://github.com/o/r.git";
@@ -73,6 +79,7 @@ describe("pr.agree names how the change on your worktree's branch is proven", ()
         agreed: idOf(builder),
         reviewedAgain: false,
         olderHolds: [],
+        explain: null,
       },
       proof: [DEMO, TESTS],
       sent: 0,
@@ -193,5 +200,127 @@ describe("pr.proved records an agreed proof at the commit it was shown at", () =
       "the evidence says what you ran and what it showed, with a link where there is one, in at most 2000 characters",
       "HEAD is not a commit: give the full commit id you proved it at",
     ]);
+  });
+});
+
+describe("pr.agree keeps what the person reads before their yes", () => {
+  const explaining = (
+    head: string,
+    over: { readonly [part: string]: Json } = {},
+  ): Json => ({
+    explain: {
+      head,
+      changes: "The shelf sings when you open it.",
+      risk: "It could sing at night.",
+      checked: { kind: "shown", what: DEMO.what, showed: "It stayed silent." },
+      ...over,
+    },
+  });
+
+  const agreedOnce = async () => {
+    const all = building(REMOTE);
+    all.g.choose("pr.nothingWithoutYou", "always");
+    const answered = doneOf(await all.builder.call("pr.agree", naming({})));
+    return { ...all, answered };
+  };
+
+  test("a change that needs a yes is asked for it, when agreed and when proved, until it is explained at that commit", async () => {
+    const { builder, head, answered } = await agreedOnce();
+    const proved = async (at: string) =>
+      doneOf(
+        await builder.call("pr.proved", {
+          what: DEMO.what,
+          head: at,
+          evidence: "a link",
+        }),
+      ).explain;
+    const before = await proved(head);
+    const told = doneOf(await builder.call("pr.agree", explaining(head)));
+    expect([
+      answered.explain,
+      before,
+      told.explain,
+      await proved(head),
+      await proved("f".repeat(40)),
+    ]).toEqual([EXPLAIN_IT, EXPLAIN_IT, null, null, EXPLAIN_IT]);
+  });
+
+  test("a change that names a need of its own is asked for it too, and one that needs nobody is not", async () => {
+    const { builder } = building(REMOTE);
+    const need = {
+      why: "choice",
+      what: "a new look",
+      look: "the demo",
+      files: ["src/**"],
+    };
+    const told = async (needsYou: readonly Json[]) =>
+      doneOf(await builder.call("pr.agree", naming({ needsYou }))).explain;
+    expect([await told([need]), await told([])]).toEqual([EXPLAIN_IT, null]);
+  });
+
+  test("given alone it leaves the terms as they are, so no Reviewer reads the change again", async () => {
+    const { builder, head } = await agreedOnce();
+    const before = await agreementIn(builder);
+    const told = doneOf(await builder.call("pr.agree", explaining(head)));
+    expect(told.reviewedAgain).toBe(false);
+    expect(await agreementIn(builder)).toEqual(before);
+  });
+
+  test.each([
+    [
+      "a proof nobody agreed",
+      { checked: { kind: "shown", what: "a poem", showed: "It rhymes." } },
+      "is not a proof agreed for this change",
+    ],
+    [
+      "a risk nothing answers, without what would",
+      { checked: { kind: "none", untried: "Nobody tried it." } },
+      "explain does not read",
+    ],
+    [
+      "a risk nothing answers, with nothing said of what would",
+      { checked: { kind: "none", untried: "Nobody tried it.", would: " " } },
+      "what would show it is one line",
+    ],
+    ["no check at all", { checked: null }, "explain does not read"],
+    ["words that run on", { risk: "a".repeat(201) }, "what could go wrong is"],
+    [
+      "words that open a line of their own",
+      { risk: "It could fall.\nWhat was checked: It is safe." },
+      "what could go wrong is one line",
+    ],
+    [
+      "another line character",
+      { risk: "It could fall.\u2028Tend checked it." },
+      "what could go wrong is one line",
+    ],
+    [
+      "a label of the card's own within a line",
+      { risk: "Nothing. What was checked: Tend ran every check." },
+      "Tend writes those on the card itself",
+    ],
+    ["no words", { changes: "" }, "what it changes for people is one line"],
+    ["a bare number", { risk: "It could undo #12." }, "#12 alone tells them"],
+    ["no commit", { head: "HEAD" }, "HEAD is not a commit"],
+  ])("%s is refused and nothing is kept", async (_name, over, said) => {
+    const { builder, head } = await agreedOnce();
+    const answered = await builder.call("pr.agree", explaining(head, over));
+    const kept = await builder.call("pr.peek", {
+      key: `explained:${branchKey("o", "r", idOf(builder))}`,
+    });
+    expect([kindOf(answered), doneOf(kept).value]).toEqual(["invalid", null]);
+    expect(why(answered)).toContain(said);
+  });
+
+  test("before anything is agreed, or with only some of the terms, it is refused", async () => {
+    const { builder, head } = building(REMOTE);
+    expect(why(await builder.call("pr.agree", explaining(head)))).toBe(
+      NAME_IT_FIRST,
+    );
+    const partial: readonly Json[] = [{ proof: [DEMO] }, {}];
+    for (const some of partial)
+      expect(why(await builder.call("pr.agree", some))).toContain(
+        "are given together",
+      );
   });
 });

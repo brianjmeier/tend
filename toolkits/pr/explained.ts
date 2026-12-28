@@ -1,0 +1,338 @@
+import {
+  decodeWith,
+  list,
+  nullable,
+  shownKey,
+  struct,
+  text,
+  titled,
+  union,
+  whole,
+  type Answer,
+  type Json,
+  type Tend,
+  type TendyId,
+} from "tend";
+
+import type { PrFacts } from "../github/facts";
+import {
+  acceptedNow,
+  agreementKey,
+  changeOf,
+  termsId,
+  type Agreement,
+} from "./agreement";
+import type { Names } from "./blocks";
+import { NOBODY } from "./card";
+import { carriedWrite } from "./old-trains";
+import type { PrRef } from "./reads";
+import { linkOf } from "./tender";
+
+const MINUTE_MS = 60_000;
+
+/** How long its Tendy has to explain a change before the card goes up without that: two looks, enough for one turn on a busy machine. */
+export const ANSWER_MS = 30 * MINUTE_MS;
+
+/** At most so many such letters go out in any two minutes, whichever changes they are about: an update meets all of them at once. */
+export const LETTERS_AT_ONCE = 3;
+
+export const LETTERS_WITHIN_MS = 2 * MINUTE_MS;
+
+/** What already ran and answers the risk, or that nothing did and what would. */
+export type Check =
+  | { readonly kind: "check"; readonly check: string; readonly showed: string }
+  | { readonly kind: "shown"; readonly what: string; readonly showed: string }
+  | { readonly kind: "reviewer"; readonly showed: string }
+  | { readonly kind: "none"; readonly untried: string; readonly would: string };
+
+/** What the person reads before they say yes to one commit. */
+export type Explained = {
+  readonly head: string;
+  readonly changes: string;
+  readonly risk: string;
+  readonly checked: Check;
+};
+
+const EXPLAINED = {
+  head: text,
+  changes: text,
+  risk: text,
+  checked: union<Check>({
+    check: { check: text, showed: text },
+    shown: { what: text, showed: text },
+    reviewer: { showed: text },
+    none: { untried: text, would: text },
+  }),
+};
+
+export const explainedCodec = struct<Explained>(EXPLAINED);
+
+type Said = Explained & { readonly by: string };
+
+type Asked = {
+  /** When its card comes at the latest. New commits, new terms and another Tendy leave it as it is. */
+  readonly until: number;
+  /** The last letter that went out: about which commit and terms, and to whom. */
+  readonly letter: { readonly about: string; readonly to: string } | null;
+};
+
+type Note = { readonly said: Said | null; readonly asked: Asked | null };
+
+const noteCodec = struct<Note>({
+  said: nullable(struct<Said>({ ...EXPLAINED, by: text })),
+  asked: nullable(
+    struct<Asked>({
+      until: whole,
+      letter: nullable(
+        struct<NonNullable<Asked["letter"]>>({ about: text, to: text }),
+      ),
+    }),
+  ),
+});
+
+// Kept apart from the agreement, which an earlier version would no longer read with it.
+export const explainedKey = (agreement: string): string =>
+  `explained:${agreement}`;
+
+const LETTERS = "explain:letters";
+
+const noteOf = (kept: Json | null): Note => {
+  const read = decodeWith(noteCodec, kept);
+  return read.kind === "decoded" ? read.value : { said: null, asked: null };
+};
+
+/** Whether what it says was checked is, for a proof its Tendy showed, one that is still agreed. */
+export const isAgreedProof = (
+  { checked }: Explained,
+  terms: Agreement["terms"],
+): boolean =>
+  checked.kind !== "shown" ||
+  terms?.proof.some(
+    (one) => one.kind === "shown" && one.what === checked.what,
+  ) === true;
+
+/** Where the explanation of a change stands at a commit. */
+export type Explaining =
+  | { readonly kind: "said"; readonly said: Said }
+  | { readonly kind: "unasked" }
+  | { readonly kind: "queued" }
+  | { readonly kind: "awaited" }
+  | { readonly kind: "nobody"; readonly why: string };
+
+const aboutOf = (head: string, { terms }: Agreement): string =>
+  `${head} ${shownKey(termsId(terms))}`;
+
+const isAbout = ({ letter }: Asked, about: string, tender: TendyId): boolean =>
+  letter?.about === about && letter.to === tender;
+
+export const explainingOf = (
+  kept: Json | null,
+  agreement: Agreement,
+  head: string,
+  tender: TendyId | null,
+  now: number,
+): Explaining => {
+  const { said, asked } = noteOf(kept);
+  if (said?.head === head && isAgreedProof(said, agreement.terms))
+    return { kind: "said", said };
+  if (tender === null)
+    return { kind: "nobody", why: "no Tendy works on it now" };
+  if (asked === null) return { kind: "unasked" };
+  const isAsked = isAbout(asked, aboutOf(head, agreement), tender);
+  if (now < asked.until) return { kind: isAsked ? "awaited" : "queued" };
+  return {
+    kind: "nobody",
+    why: isAsked
+      ? "the Tendy working on it was asked and has not answered yet"
+      : "Tend has not reached the Tendy working on it about this version yet",
+  };
+};
+
+/** Whether a change is explained at a commit, or at the last one its Tendy named. */
+export const isExplained = async (
+  tend: Pick<Tend, "store">,
+  agreement: string,
+  { terms }: Agreement,
+  head: string | null,
+): Promise<boolean> => {
+  const { said } = noteOf(await tend.store.get(explainedKey(agreement)));
+  return (
+    said !== null &&
+    (head === null || said.head === head) &&
+    isAgreedProof(said, terms)
+  );
+};
+
+export const keepExplained = async (
+  tend: Pick<Tend, "store">,
+  agreement: string,
+  said: Said,
+): Promise<boolean> => {
+  const kept = await tend.store.update(
+    explainedKey(agreement),
+    (now) => ({ ...noteOf(now), said }) as unknown as Json,
+  );
+  return kept.kind === "written";
+};
+
+/** Ends the wait for an explanation once one counts, or the person answered without: what comes to need their yes later waits anew. */
+export const endWait = async (
+  tend: Pick<Tend, "store">,
+  agreement: string,
+): Promise<void> => {
+  const key = explainedKey(agreement);
+  if (noteOf(await tend.store.get(key)).asked !== null)
+    await tend.store.update(
+      key,
+      (now) => ({ ...noteOf(now), asked: null }) as unknown as Json,
+    );
+};
+
+export const EXPLAIN_IT =
+  "The person says yes to this change before it lands, and says none blindly. Once the commit you hand in stands, call pr.agree with explain alone, and again at each new commit: what it changes for people, what could go wrong, and what already ran that answers that.";
+
+const letterOf = (ref: PrRef, { title, head }: PrFacts): string =>
+  `${titled(title, linkOf(ref))} waits for the person's yes, and they say none blindly. Tell them what they decide on: from the worktree of its branch, call pr.agree with explain alone, at the head ${head}. Its description says how to write each part. Name only what already ran, or say that nothing answers the risk and what would: start no new proof for this. If it takes you longer than about ${ANSWER_MS / MINUTE_MS} minutes, they are asked with a card that says nobody explained the change.`;
+
+const lettersIn = (kept: Json | null): readonly number[] => {
+  const read = decodeWith(list(whole), kept);
+  return read.kind === "decoded" ? read.value : [];
+};
+
+/** Asks whoever works on a change, once for each commit and its terms, to explain it to the person. */
+export const askToExplain = async (
+  tend: Tend,
+  ref: PrRef,
+  facts: PrFacts,
+  agreement: Agreement,
+  tender: TendyId,
+): Promise<Answer | null> => {
+  const key = explainedKey(agreementKey(changeOf(ref, facts)));
+  const about = aboutOf(facts.head, agreement);
+  const now = tend.world.clock.now();
+  const found: { was: Asked | null; isDue: boolean } = {
+    was: null,
+    isDue: false,
+  };
+  const kept = await carriedWrite(tend, (store) => {
+    const note = noteOf(store.get(key));
+    const was = note.asked ?? { until: now + ANSWER_MS, letter: null };
+    const lately = lettersIn(store.get(LETTERS)).filter(
+      (at) => at <= now && now - at < LETTERS_WITHIN_MS,
+    );
+    found.was = was;
+    found.isDue =
+      !isAbout(was, about, tender) && lately.length < LETTERS_AT_ONCE;
+    // The first letter in time leaves whoever gets it that long to answer. No later one does.
+    const until =
+      was.letter === null && now < was.until ? now + ANSWER_MS : was.until;
+    const asked: Asked = found.isDue
+      ? { until, letter: { about, to: tender } }
+      : was;
+    return new Map<string, Json | null>([
+      ...(asked === note.asked
+        ? []
+        : [[key, { ...note, asked } as unknown as Json] as const]),
+      ...(found.isDue ? [[LETTERS, [...lately, now]] as const] : []),
+    ]);
+  });
+  if (!found.isDue || kept.kind !== "written") return null;
+  const told = await tend.mail(tender, letterOf(ref, facts));
+  if (told.kind === "refused")
+    await tend.store.update(
+      key,
+      (stored) => ({ ...noteOf(stored), asked: found.was }) as unknown as Json,
+    );
+  return told;
+};
+
+const sentence = (words: string): string =>
+  /[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`;
+
+const LABELS = {
+  changes: "What changes for people:",
+  risk: "What could go wrong:",
+  checked: "What was checked:",
+} as const;
+
+const LABEL =
+  /what\s+(?:changes\s+for\s+people|could\s+go\s+wrong|was\s+checked)\s*:/iu;
+
+/** Why words may not stand on the card, or null: one of its own labels among them would read as Tend's line. */
+export const labelRefusal = (words: string): string | null =>
+  LABEL.test(words)
+    ? `leave out ${Object.values(LABELS)
+        .map((one) => `“${one}”`)
+        .join(", ")}: Tend writes those on the card itself`
+    : null;
+
+const NOTHING_ANSWERS = "Nothing yet that answers this.";
+
+const checkedWords = (
+  checked: Check,
+  agreement: Agreement,
+  { head, passedChecks, succeededChecks }: PrFacts,
+  who: string,
+): string => {
+  if (checked.kind === "none")
+    return `${NOTHING_ANSWERS} ${sentence(checked.untried)} ${sentence(checked.would)}`;
+  if (checked.kind === "check") {
+    if (succeededChecks.includes(checked.check))
+      return `${sentence(checked.showed)} The check “${checked.check}” passed on this version.`;
+    return `${NOTHING_ANSWERS} ${who} named the check “${checked.check}”, which ${
+      passedChecks.includes(checked.check)
+        ? "was skipped or ended without a result"
+        : "has not passed"
+    } on this version.`;
+  }
+  if (checked.kind === "shown")
+    return agreement.shown.some(
+      (one) => one.what === checked.what && one.head === head,
+    )
+      ? `${sentence(checked.showed)} ${who} ran this on this version.`
+      : `${NOTHING_ANSWERS} ${who} named a proof that was not shown on this version.`;
+  return acceptedNow(agreement, head)
+    ? `${sentence(checked.showed)} The garden's own Reviewer accepted this version.`
+    : `${NOTHING_ANSWERS} ${who} named the garden's own Reviewer, who has not accepted this version.`;
+};
+
+const NOT_YET_WHY = {
+  unasked: "the Tendy working on it is asked once only your yes is left",
+  queued:
+    "the Tendy working on it is asked soon, as many changes came up at once",
+  awaited: "the Tendy working on it was asked and is still to answer",
+} as const;
+
+/** What the person reads first wherever they say yes, the check in the words of what is kept of it and not of who wrote the rest. */
+export const openingLines = (
+  explaining: Explaining,
+  agreement: Agreement,
+  facts: PrFacts,
+  nameOf: Names,
+): readonly string[] => {
+  if (explaining.kind === "nobody")
+    return [`Nobody explained this change: ${explaining.why}.`];
+  if (explaining.kind !== "said")
+    return [
+      `Nobody explained this change yet: ${NOT_YET_WHY[explaining.kind]}.`,
+    ];
+  const { changes, risk, checked, by } = explaining.said;
+  const who = nameOf(by);
+  return [
+    `${LABELS.changes} ${sentence(changes)}`,
+    "",
+    `${LABELS.risk} ${sentence(risk)}`,
+    "",
+    `${LABELS.checked} ${checkedWords(checked, agreement, facts, who)}`,
+    "",
+    `${who}, who works on it, wrote this.`,
+  ];
+};
+
+/** What a card is known by, so that new words come on a new card. */
+export const explainedMark = (now: Explaining): string | null => {
+  if (now.kind === "nobody") return NOBODY;
+  if (now.kind !== "said") return null;
+  const { changes, risk, checked } = now.said;
+  return shownKey(JSON.stringify([changes, risk, checked]));
+};

@@ -108,6 +108,7 @@ const judging = (
   needs: [],
   cleared: [],
   older: [],
+  explaining: { kind: "unasked" },
   unread: null,
   ...over,
 });

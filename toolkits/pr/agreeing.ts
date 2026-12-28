@@ -17,6 +17,7 @@ import {
   AGREED_PREFIX,
   branchKey,
   decodeAgreement,
+  isToEveryChange,
   ourReview,
   shownAt,
   termsId,
@@ -29,13 +30,30 @@ import {
   type Proof,
   type Safe,
 } from "./agreement";
-import { invalid, repositoryIn, type PrRef, type Refused } from "./reads";
+import {
+  EXPLAIN_IT,
+  explainedKey,
+  isAgreedProof,
+  isExplained,
+  keepExplained,
+  labelRefusal,
+  type Explained,
+} from "./explained";
+import {
+  fresh,
+  invalid,
+  repositoryIn,
+  type PrRef,
+  type Refused,
+} from "./reads";
 import { manualNow } from "./manual";
 import { carriedWrite } from "./old-trains";
 import { olderOf } from "./older";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
-import { blank, wrote, type Wrote } from "./send";
+import { everyChangeAsks, rulingsOf } from "./rulings";
+import { blank, BREAKS, wrote, type Wrote } from "./send";
+import { known } from "./tender";
 
 export type Naming = {
   readonly proof: readonly Proof[];
@@ -63,12 +81,22 @@ export const NAME_IT_FIRST =
   "say first how this change is proven, and whether it needs the person, with pr.agree; then hand it in";
 
 const oneLine = (what: string, value: string): string | null =>
-  blank(value) || /[\r\n<>]/.test(value) || [...value].length > LINE_AT_MOST
+  blank(value) ||
+  /[<>]/.test(value) ||
+  value.search(BREAKS) >= 0 ||
+  [...value].length > LINE_AT_MOST
     ? `${what} is one line of at most ${LINE_AT_MOST} characters, without <, > or a line break`
     : null;
 
 const proofName = (one: Proof): string =>
   one.kind === "check" ? one.check : one.what;
+
+const wrongForPerson = (texts: readonly string[]): string | null => {
+  const label = texts.flatMap((words) => labelRefusal(words) ?? [])[0];
+  if (label !== undefined) return label;
+  const unnamed = unnamedReference(texts);
+  return unnamed === null ? null : unnamedWords(unnamed);
+};
 
 const wrongIn = (named: Naming): string | null => {
   if (named.proof.length === 0) return NO_PROOF;
@@ -89,10 +117,29 @@ const wrongIn = (named: Naming): string | null => {
   ];
   const wrong = lines.find((one) => one !== null);
   if (wrong !== undefined) return wrong;
-  const unnamed = unnamedReference(
-    named.needsYou.flatMap((one) => [one.what, one.look]),
-  );
-  return unnamed === null ? null : unnamedWords(unnamed);
+  return wrongForPerson(named.needsYou.flatMap((one) => [one.what, one.look]));
+};
+
+const wrongInExplained = (one: Explained): string | null => {
+  const { head, changes, risk, checked } = one;
+  if (typeof parseCommitId(head) !== "string")
+    return `${head} is not a commit: give the full commit id it is about`;
+  const said: readonly (readonly [string, string])[] = [
+    ["what it changes for people", changes],
+    ["what could go wrong", risk],
+    ...(checked.kind === "none"
+      ? ([
+          ["what nobody tried", checked.untried],
+          ["what would show it", checked.would],
+        ] as const)
+      : ([["what the check showed", checked.showed]] as const)),
+    ...(checked.kind === "check"
+      ? ([["a check", checked.check]] as const)
+      : []),
+  ];
+  const wrong = said.flatMap(([what, words]) => oneLine(what, words) ?? [])[0];
+  if (wrong !== undefined) return wrong;
+  return wrongForPerson(said.map(([, words]) => words));
 };
 
 export type OnBranch = {
@@ -179,20 +226,74 @@ export const changeAgreement = async (
   return written.kind === "written" ? seen.outcome : unkept(key);
 };
 
+/** What its Tendy still has to tell the person of a change that needs their yes as far as anyone knows yet, or null. A migration, or an ADR, shows only on the pull request. */
+const toExplain = async (
+  tend: Tend,
+  key: string,
+  kept: Agreement,
+  head: string | null,
+): Promise<string | null> => {
+  const ruled = rulingsOf(tend);
+  const needsYes =
+    (kept.terms?.needsYou.length ?? 0) > 0 ||
+    (ruled.kind === "rulings" &&
+      everyChangeAsks(ruled.rulings, tend.world.clock.now()) &&
+      !kept.yes.some(isToEveryChange));
+  return needsYes && !(await isExplained(tend, key, kept, head))
+    ? EXPLAIN_IT
+    : null;
+};
+
+/** What its Tendy is told where the commit it explained is not the one its pull request shows, or null. One not pushed yet is kept for then. */
+const elsewhere = async (
+  tend: Tend,
+  { owner, repo, branch }: OnBranch,
+  head: string,
+): Promise<string | null> => {
+  const me = callerOf(tend);
+  const mine = (await known(tend)).find(
+    ({ tending }) =>
+      tending.tendy === me &&
+      tending.branch === branch &&
+      tending.pull.owner.toLowerCase() === owner.toLowerCase() &&
+      tending.pull.repo.toLowerCase() === repo.toLowerCase(),
+  );
+  if (mine === undefined) return null;
+  const found = await fresh(tend, mine.tending.pull, "review");
+  return found.kind !== "found" || found.facts.head === head
+    ? null
+    : `kept for ${head}, but the pull request stands at ${found.facts.head}, and the person reads only what is said of that one: push the commit you explained, or explain ${found.facts.head}`;
+};
+
+/** Keeps how a change is proven, or leaves that as agreed where nothing is named, and what its Tendy tells the person of it. */
 export const agree = async (
   tend: Tend,
-  named: Naming,
+  named: Naming | null,
+  explained: Explained | null,
   olderOn: OlderOn,
 ): Promise<Wrote> => {
   const on = await onBranch(tend);
   if (on.kind === "refused") return on;
-  const wrong = wrongIn(named);
+  const wrong =
+    (named === null ? null : wrongIn(named)) ??
+    (explained === null ? null : wrongInExplained(explained));
   if (wrong !== null) return invalid(wrong);
   const at = tend.world.clock.now();
-  const changed = await changeAgreement(tend, on.key, (kept) =>
-    agreed(kept, { ...named, by: on.by, at }),
-  );
+  const changed = await changeAgreement(tend, on.key, (kept) => {
+    const now =
+      named === null ? kept : agreed(kept, { ...named, by: on.by, at });
+    if (now.terms === null) return invalid(NAME_IT_FIRST);
+    return explained?.checked.kind === "shown" &&
+      !isAgreedProof(explained, now.terms)
+      ? invalid(notAgreedWords(explained.checked.what, now))
+      : now;
+  });
   if (changed.kind === "refused") return changed;
+  if (
+    explained !== null &&
+    !(await keepExplained(tend, on.key, { ...explained, by: on.by }))
+  )
+    return unkept(explainedKey(on.key));
   const review = changed.was.review;
   return wrote({
     agreed: on.branch,
@@ -206,6 +307,10 @@ export const agree = async (
         ends: older.ends,
       }),
     ),
+    explain:
+      explained === null
+        ? await toExplain(tend, on.key, changed.now, null)
+        : await elsewhere(tend, on, explained.head),
   });
 };
 
@@ -250,6 +355,7 @@ export const prove = async (
     proved: one.what,
     head: one.head,
     owes: unshown(changed.now, one.head).map((left) => left.what),
+    explain: await toExplain(tend, on.key, changed.now, one.head),
   });
 };
 

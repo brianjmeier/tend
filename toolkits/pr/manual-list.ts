@@ -17,10 +17,7 @@ import {
   agreementKey,
   changeOf,
   decodeAgreement,
-  everyChangeCovers,
-  saidYes,
 } from "./agreement";
-import { changeAgreement } from "./agreeing";
 import { askedNumbers } from "./card";
 import { changeEnded } from "./ended";
 import type { PrFacts } from "../github/facts";
@@ -34,7 +31,7 @@ import {
   manualKey,
   type Taker,
 } from "./drafts";
-import { CARRIED, isCarried, wasOnTrain } from "./old-trains";
+import { CARRIED, wasOnTrain } from "./old-trains";
 import { listCards, listKey, manualNow, onListOf, type OnList } from "./manual";
 import {
   failedOf,
@@ -136,32 +133,14 @@ const proofAsked = async (tend: Tend, ref: PrRef): Promise<string | null> => {
   return null;
 };
 
-/** A change that was on a merge train asks for the person's yes. Giving that very change to Tend is that yes. */
-const givenWord = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-): Promise<void> => {
-  if (await isCarried(tend, ref))
-    await changeAgreement(tend, agreementKey(changeOf(ref, facts)), (kept) =>
-      saidYes(kept, [everyChangeCovers(ref.number)], tend.world.clock.now()),
-    );
-};
-
 /** Gives back one the person has, and says why Tend cannot land it, or null once it is on its way, or ended so that nobody lands it. */
-const givenBack = async (
-  tend: Tend,
-  ref: PrRef,
-  isItself: boolean,
-): Promise<string | null> => {
+const givenBack = async (tend: Tend, ref: PrRef): Promise<string | null> => {
   const found = await fresh(tend, ref, "review");
   if (found.kind !== "found") return found.missingPull ? null : found.why;
   if (found.facts.state !== "open") return null;
   const back = await handedBack(tend, ref, found.facts);
   if (back.kind === "refused") return back.why;
-  const why = back.value ? null : await proofAsked(tend, ref);
-  if (why === null && isItself) await givenWord(tend, ref, found.facts);
-  return why;
+  return back.value ? null : proofAsked(tend, ref);
 };
 
 // GitHub's log may say more by now than what is kept of who took it over.
@@ -217,7 +196,7 @@ export const whoLands = async (
       const isTaken =
         takenToo || (await tend.store.get(manualKey(ref))) !== null;
       const why = isTaken
-        ? await givenBack(tend, ref, takenToo)
+        ? await givenBack(tend, ref)
         : await proofAsked(tend, ref);
       if (why !== null) failed.push(`#${number}: ${why}`);
     }

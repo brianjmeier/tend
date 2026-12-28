@@ -174,6 +174,24 @@ test("the card links to the canonical item and only submits confirmed input with
   expect(calls[2]).toEqual(calls[0]);
 });
 
+test("a confirmation of several lines is drawn as those lines", async () => {
+  const confirm = "What changes: more light.\nWhat could go wrong: frost.";
+  const [first, second] = detail.actions;
+  const actions = [first!, { ...second!, confirm }];
+  const { ask } = askOf(
+    () => ({ kind: "card", detail: { ...detail, actions } }),
+    () => {
+      throw new Error("nothing is pressed");
+    },
+  );
+  const { view, click } = mountWith(ask, found);
+  await waitFor(() => view.getByText(detail.title));
+  click("Move to Done");
+  const drawn = view.getByText(/What changes/);
+  expect(drawn.textContent).toBe(confirm);
+  expect(drawn.className).toContain("whitespace-pre-line");
+});
+
 test("failed lookups allow refresh and a refused action keeps the person's words", async () => {
   let reads = 0;
   const { view, click, calls } = mountCard(

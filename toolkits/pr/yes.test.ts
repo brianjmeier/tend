@@ -21,6 +21,7 @@ import {
   detailIn,
   filesOf,
   GRAPHQL,
+  handFacts,
   kindOf,
   ok,
   pull,
@@ -50,7 +51,21 @@ import {
 import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
-import { agreementKey, branchKey, decodeAgreement, termsId } from "./agreement";
+import {
+  agreementKey,
+  branchKey,
+  changeOf,
+  decodeAgreement,
+  NO_AGREEMENT,
+  termsId,
+} from "./agreement";
+import {
+  askToExplain,
+  explainedKey,
+  explainingOf,
+  LETTERS_AT_ONCE,
+  LETTERS_WITHIN_MS,
+} from "./explained";
 import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
 import { ORPHAN_LOOK_MS } from "./orphans";
 import { yesKey } from "./card";
@@ -60,6 +75,7 @@ import { LISTED_SHORT } from "./hazards";
 import { MOST_FILE_PAGES } from "./reads";
 import {
   askYesOn,
+  MOVED_ON,
   NOT_YET,
   notYetWords,
   ONLY_THE_PERSON,
@@ -198,6 +214,67 @@ const EARLIER = {
           answerBy: "2030-01-01T00:00:00.000Z",
         }),
     },
+    plantAsk: {
+      says: "Asks its caller to explain the change of a branch, and says where that stands.",
+      input: { branch: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend: Tend, input: { readonly branch: string }) => {
+        const facts = handFacts({ headRef: input.branch });
+        const me = actsFor(tend.caller);
+        await askToExplain(tend, ONE, facts, NO_AGREEMENT, me);
+        const key = explainedKey(agreementKey(changeOf(ONE, facts)));
+        const now = tend.world.clock.now();
+        const kept = await tend.store.get(key);
+        return done(
+          "explaining",
+          explainingOf(kept, NO_AGREEMENT, facts.head, me, now).kind,
+        );
+      },
+    },
+    plantReleasedCard: {
+      says: "Raises the card for a yes to every change as 0.0.32 does.",
+      input: { head: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: (tend: Tend, input: { readonly head: string }) =>
+        tend.gardenTrouble({
+          key: `${yesKey(ONE)}:${JSON.stringify({ answers: 3, asks: "yes", head: input.head, covers: ["every-change:1"] })}`,
+          holdsUp: null,
+          context: "The released version asks.",
+          questions: [
+            {
+              question: "May it land?",
+              options: [
+                {
+                  label: YES,
+                  consequence: "It lands.",
+                  lean: false,
+                  whole: null,
+                  call: null,
+                },
+                {
+                  label: NOT_YET,
+                  consequence: "It waits.",
+                  lean: false,
+                  whole: null,
+                  call: {
+                    tool: "pr.sayNotYet",
+                    input: {
+                      ...ONE,
+                      head: input.head,
+                      about: { kind: "change", asked: ["it lands"] },
+                    },
+                  },
+                },
+              ],
+              several: false,
+            },
+          ],
+          wait: { kind: "blocks" },
+          answerBy: "2030-01-01T00:00:00.000Z",
+        }),
+    },
     plantReview: {
       says: "Says where the garden's own Reviewer stands, as Build and land does.",
       input: {
@@ -273,6 +350,24 @@ const LOOK = {
   files: ["docs/**"],
 } as const;
 
+/** What its Tendy tells the person of the change. */
+const SONG = {
+  changes: "The shelf sings when you open it.",
+  risk: "It could sing at night and wake the house.",
+  checked: {
+    kind: "reviewer",
+    showed: "It stays silent after ten in the evening.",
+  },
+} as const;
+
+const LISTENED = {
+  checked: {
+    kind: "shown",
+    what: PROOF,
+    showed: "It was left open for a night and stayed silent.",
+  },
+} as const;
+
 type Shows = {
   /** Another pull request of the same branch, where it is not the first. */
   readonly number?: number;
@@ -289,7 +384,7 @@ type Shows = {
   readonly named?: boolean;
   /** Each check that ran, by name, and those GitHub requires, or null where it does not say. */
   readonly ran?: {
-    readonly [check: string]: "SUCCESS" | "FAILURE" | "PENDING";
+    readonly [check: string]: "SUCCESS" | "FAILURE" | "PENDING" | "SKIPPED";
   };
   readonly required?: readonly string[] | null;
   /** One that another app runs under a name in ran, and that passes. */
@@ -544,6 +639,8 @@ const planted = async (
         safe,
       }),
     );
+  const explains = (over: { readonly [part: string]: Json } = {}) =>
+    fixer.call("pr.agree", { explain: { ...SONG, head: at.head, ...over } });
   const showsProof = async (what = PROOF, evidence = "12 pass") => {
     doneOf(
       await fixer.call("pr.proved", {
@@ -555,6 +652,7 @@ const planted = async (
   };
   const proves = async (what = PROOF, evidence = "12 pass"): Promise<void> => {
     await showsProof(what, evidence);
+    doneOf(await explains());
     await reviewedAs("asked");
     await reviewedAs("accepted");
   };
@@ -650,11 +748,17 @@ const planted = async (
     gates,
     merge,
     agrees,
+    explains,
     showsProof,
     pushes,
     proves,
   };
 };
+
+const keptOf = async (
+  { g }: Pick<Awaited<ReturnType<typeof planted>>, "g">,
+  key: string,
+) => doneOf(await g.press(g.home).call("pr.peek", { key })).value;
 
 type Ask = ReturnType<Garden["record"]>["asks"][number];
 
@@ -878,8 +982,18 @@ describe("agreed before the first review", () => {
     ["ADR", { labels: ["adr"] }, [], {}],
   ] as const) {
     test(`the person can decide on ${reason} without replacing the missing review`, async () => {
-      const { g, fixer, showsProof, lists, shows, gates, look, cards, says } =
-        await planted(null, settings);
+      const {
+        g,
+        fixer,
+        showsProof,
+        explains,
+        lists,
+        shows,
+        gates,
+        look,
+        cards,
+        says,
+      } = await planted(null, settings);
       doneOf(
         await fixer.call("pr.agree", {
           proof: [{ kind: "shown", what: PROOF }],
@@ -888,6 +1002,7 @@ describe("agreed before the first review", () => {
         }),
       );
       await showsProof();
+      doneOf(await explains(LISTENED));
       if (reason === MIGRATION) lists("a1");
       shows({ ...now, autoMerge: true });
       takes(g);
@@ -1014,7 +1129,7 @@ describe("a change that needs the person's yes", () => {
     expect(cards()).toHaveLength(1);
     expect(cards()[0]?.context).toContain(LOOK.what);
     expect(cards()[0]?.context).toContain(LOOK.look);
-    expect(cards()[0]?.context).toContain(`${PROOF}: 12 pass`);
+    expect(cards()[0]?.context).toContain(`- ${PROOF}: 12 pass`);
     expect(await gates()).toMatchObject({
       manual: false,
       lands: false,
@@ -1219,7 +1334,7 @@ describe("a change that needs the person's yes", () => {
   });
 
   test("a check the agreement names as its proof may run again under the card too", async () => {
-    const { fixer, look, cards, reviewedAs } = await planted(null);
+    const { fixer, explains, look, cards, reviewedAs } = await planted(null);
     doneOf(
       await fixer.call("pr.agree", {
         proof: [{ kind: "check", check: "unit" }],
@@ -1227,12 +1342,15 @@ describe("a change that needs the person's yes", () => {
         safe: [],
       }),
     );
+    doneOf(await explains());
     await reviewedAs("asked");
     await reviewedAs("accepted");
     const draft = { draft: true, named: true };
     await look(draft);
     const [card] = cards();
-    expect(card).toBeDefined();
+    expect(card?.context).toEndWith(
+      "\n\nNothing was shown on this version but the checks on GitHub.",
+    );
     await look({ ...draft, ci: "PENDING" });
     expect(cards()).toEqual([card!]);
   });
@@ -1355,15 +1473,15 @@ describe("a change that needs the person's yes", () => {
     },
   );
 
-  test("a yes on a card from before a push leaves what the push changed to be asked", async () => {
-    const { g, look, cards, says, pushes, proves, lists } = await planted([]);
+  test("a yes on a card from before a push is refused, and what the push changed is asked", async () => {
+    const { g, look, cards, pushes, proves, lists } = await planted([]);
     const held = { draft: true, files: [MIGRATION] };
     lists("a1");
     await look(held);
     pushes();
     await proves();
     lists("b2");
-    await says(YES);
+    expect(why(await g.answer(cards()[0]!.id, YES))).toContain(MOVED_ON);
     await look(held);
     expect(cards()).toHaveLength(1);
     expect(g.record().asks).toHaveLength(2);
@@ -2077,7 +2195,7 @@ describe("a manual change that only the person can land", () => {
     expect(yours()).toEqual([]);
   });
 
-  test("giving Tend a change that was on a merge train, on its own card, is the person's yes to it", async () => {
+  test("giving Tend a change that was on a merge train, on its own card, is no yes to it: the card that explains it asks for that", async () => {
     const given = async (
       needsYou: readonly Json[] | null,
       label: string,
@@ -2097,8 +2215,8 @@ describe("a manual change that only the person can land", () => {
       await given([], "Hand back to Tend"),
       await given(null, "Let Tend land it"),
     ]).toEqual([
-      [false, false],
-      [false, false],
+      [false, true],
+      [false, true],
     ]);
   });
 
@@ -2600,6 +2718,28 @@ describe("a red check GitHub does not require", () => {
     });
     expect(mutations(all.g)).toEqual([]);
     expect(all.g.owed(all.me)).toEqual([]);
+  });
+
+  test("its card keeps the key the released version reads, so going back to that one leaves it open", async () => {
+    const all = await planted([]);
+    await all.look(RED);
+    await all.look(RED);
+    const covers = [`check:${all.at.head}:browser`];
+    expect(all.cards()[0]?.key).toBe(
+      `${yesKey(ONE)}:${JSON.stringify({ answers: 3, asks: "yes", head: all.at.head, covers })}`,
+    );
+  });
+
+  test("the press on its own detail names the check, as its card does, and explains no change", async () => {
+    const all = await planted([]);
+    await all.look(RED);
+    await all.look(RED);
+    const detail = await all.g.wordDetail(all.g.home, LINK);
+    expect(
+      detail?.actions.find((one) => one.label === "Let it land")?.confirm,
+    ).toBe(
+      `Say yes to o/r#1 at ${all.at.head.slice(0, 7)}: browser failed, and GitHub does not require it?`,
+    );
   });
 
   test("going on without it marks the change ready, for that commit alone", async () => {
@@ -4049,6 +4189,18 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     expect(g.record().asks).toHaveLength(1);
   });
 
+  test("manual: a yes on a card from before a push clears the older hold", async () => {
+    const { g, look, cards, pushes } = await holding(
+      () => [doneBy("person", "legal agrees", "person")],
+      null,
+    );
+    await look({ draft: true });
+    pushes();
+    doneOf(await g.answer(cards()[0]!.id, YES));
+    await look({ draft: true });
+    expect(cards()).toEqual([]);
+  });
+
   test("manual: Not yet on a card from before a push holds until the next one", async () => {
     const { look, cards, says, pushes } = await holding(
       () => [doneBy("person", "legal agrees", "person")],
@@ -4351,7 +4503,7 @@ test("the landing gates read the files even before the first look, so a migratio
 });
 
 test("a proved, accepted change needing no yes merges and leaves no agreement for the next one on the branch", async () => {
-  const { fixer, merge, look, cards, at } = await planted([]);
+  const { g, me, fixer, merge, look, cards, at } = await planted([]);
   await look();
   expect(cards()).toHaveLength(0);
   await merge();
@@ -4361,6 +4513,9 @@ test("a proved, accepted change needing no yes merges and leaves no agreement fo
     evidence: "12 pass",
   });
   expect(kindOf(proved)).toBe("invalid");
+  const key = explainedKey(branchKey("o", "r", me));
+  const explained = await g.press(g.home).call("pr.peek", { key });
+  expect(doneOf(explained).value).toBeNull();
 });
 
 describe("the next pull request of the same branch", () => {
@@ -4440,11 +4595,6 @@ describe("the next pull request of the same branch", () => {
       expect(await nextOf(all)).toMatchObject({ manual: true, lands: false });
     },
   );
-
-  const keptOf = async (
-    { g }: Awaited<ReturnType<typeof planted>>,
-    key: string,
-  ) => doneOf(await g.press(g.home).call("pr.peek", { key })).value;
 
   test("a view, its gates and what it owes only read one that merged", async () => {
     const all = await planted([]);
@@ -4721,5 +4871,686 @@ describe("nothing without me", () => {
         (said) => refuses(said) === null,
       ),
     ).toEqual([true, true, true, false]);
+  });
+});
+
+describe("what the person reads before their yes", () => {
+  const ALWAYS = { "pr.nothingWithoutYou": "always" };
+  const DRAFTED = { draft: true } as const;
+  const OWES =
+    "owes its explanation for your yes: what changes and what could go wrong";
+
+  // Proved and accepted at its head, and explained by nobody yet.
+  const unexplained = async (headed = false) => {
+    const p = await planted(null, ALWAYS, headed);
+    const accepted = async (what = PROOF): Promise<void> => {
+      await p.showsProof(what);
+      await p.reviewedAs("asked");
+      await p.reviewedAs("accepted");
+    };
+    await p.agrees();
+    await accepted();
+    const letters = (): readonly string[] =>
+      p.g
+        .record()
+        .mails.filter((one) => one.to === p.me)
+        .map((one) => one.body);
+    const said = (): string => p.cards()[0]?.context ?? "";
+    const closedWhy = (ask: string): string =>
+      p.g.record().closes.find((one) => one.ask === ask)?.why ?? "";
+    return { ...p, accepted, letters, said, closedWhy };
+  };
+
+  const answersOf = (p: { readonly cards: () => readonly Ask[] }) => {
+    const wants = p.cards()[0]?.wants;
+    if (wants?.kind !== "answer") throw new Error("no card asks");
+    const [asked] = wants.questions;
+    return {
+      question: asked!.question,
+      holdsUp: wants.holdsUp,
+      yes: asked!.options[0]!.consequence,
+      notYet: asked!.options[1]!.consequence,
+    };
+  };
+
+  test("the card opens with what changes, what could go wrong and what was checked, and the evidence comes last", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains(LISTENED));
+    await p.look(DRAFTED);
+    const name = getTendy(p.g.tendOf(p.g.home).roster(), p.me)?.name;
+    expect(p.said().split("\n")).toEqual([
+      "“Teach the shelf to sing” (https://github.com/o/r/pull/1)",
+      "",
+      "What changes for people: The shelf sings when you open it.",
+      "",
+      "What could go wrong: It could sing at night and wake the house.",
+      "",
+      `What was checked: It was left open for a night and stayed silent. ${name} ran this on this version.`,
+      "",
+      `${name}, who works on it, wrote this.`,
+      "You asked that nothing lands without you.",
+      "",
+      "In full: 12 pass",
+    ]);
+    expect(answersOf(p)).toEqual({
+      question: "May “Teach the shelf to sing” (o/r#1) land?",
+      holdsUp: "opening it for review on GitHub",
+      yes: "Tend still waits for review, checks and GitHub's approvals before merging. Your yes also covers later changes to this pull request. You are asked again if one needs a new decision.",
+      notYet:
+        "It stays open and does not merge. Whoever works on it is told, and you are asked again when it changes.",
+    });
+  });
+
+  test("a change asked about for more than the person's own rule lists each reason, and each proof the opening did not tell", async () => {
+    const p = await planted([LOOK], ALWAYS);
+    await p.showsProof(PROOF, "12 pass\n0 fail");
+    takes(p.g);
+    await p.look();
+    expect(p.cards()[0]?.context.split("\n").slice(9)).toEqual([
+      "",
+      "It needs you for:",
+      `- ${LOOK.what}. Look at ${LOOK.look}.`,
+      "- you asked that nothing lands without you.",
+      "",
+      "Shown on this version:",
+      `- ${PROOF}: 12 pass`,
+      "    0 fail",
+    ]);
+    expect(answersOf(p).holdsUp).toBe("merging it");
+  });
+
+  test("its Tendy is asked once before any card comes, the change says so, and the card comes once it explained it", async () => {
+    const { g, look, explains, cards, letters, gates, said } =
+      await unexplained();
+    await look(DRAFTED);
+    expect([cards().length, letters().length]).toEqual([0, 1]);
+    expect(letters()[0]).toContain("explain");
+    expect(await gates()).toMatchObject({
+      lands: false,
+      holds: [{ who: "tender", holds: "draft", line: OWES }],
+    });
+    await look(DRAFTED);
+    expect([cards().length, letters().length]).toEqual([0, 1]);
+    doneOf(await explains());
+    await look(DRAFTED);
+    expect([cards().length, letters().length]).toEqual([1, 1]);
+    expect(said()).toContain(SONG.changes);
+    expect(mutations(g)).not.toContain(READY);
+  });
+
+  test("a card nobody explained in half an hour comes all the same and says so, and one that is explained later takes its place", async () => {
+    const { look, explains, cards, letters, said } = await unexplained();
+    await look(DRAFTED);
+    await look(DRAFTED);
+    expect(cards()).toHaveLength(0);
+    await look(DRAFTED);
+    expect(cards()).toHaveLength(1);
+    expect(said()).toContain(
+      "Nobody explained this change: the Tendy working on it was",
+    );
+    await look(DRAFTED);
+    expect([cards().length, letters().length]).toEqual([1, 1]);
+    doneOf(await explains());
+    await look(DRAFTED);
+    expect(cards()).toHaveLength(1);
+    expect(said()).toContain(SONG.risk);
+  });
+
+  test("with no Tendy on it the card comes at once and says that nobody explained it", async () => {
+    const { g, me, shows, letters } = await unexplained(true);
+    shows(DRAFTED);
+    await g.leave(me, { kind: "person" });
+    await g.wear("fixer").call("pr.askAsHead", {});
+    expect(letters()).toEqual([]);
+    expect(g.record().asks.map((one) => one.context)).toEqual([
+      expect.stringContaining("Nobody explained this change: no Tendy works"),
+    ]);
+  });
+
+  test("a risk that nothing answers is said as that, with what would answer it", async () => {
+    const { look, explains, said } = await unexplained();
+    doneOf(
+      await explains({
+        checked: {
+          kind: "none",
+          untried: "Nobody has tried this with a customer's old shelf",
+          would: "A night beside a copy of one would show it",
+        },
+      }),
+    );
+    await look(DRAFTED);
+    expect(said()).toContain(
+      "What was checked: Nothing yet that answers this. Nobody has tried this with a customer's old shelf. A night beside a copy of one would show it.",
+    );
+  });
+
+  test("a check that did not pass is never told as an answer, and one that passed is, with what it showed", async () => {
+    const { look, explains, said } = await unexplained();
+    const checked = { kind: "check", check: "unit", showed: "It was silent." };
+    doneOf(await explains({ checked: { ...checked, check: "night" } }));
+    await look({ ...DRAFTED, named: true });
+    expect(said()).toContain("Nothing yet that answers this. sprout 1 named");
+    expect(said()).not.toContain(checked.showed);
+    doneOf(await explains({ checked }));
+    await look({ ...DRAFTED, named: true });
+    expect(said()).toContain(
+      "It was silent. The check “unit” passed on this version.",
+    );
+  });
+
+  test("a Reviewer who was not asked is never told as an answer", async () => {
+    const { agrees, showsProof, explains, look, cards } = await planted(
+      null,
+      ALWAYS,
+    );
+    await agrees();
+    await showsProof();
+    doneOf(await explains());
+    await look(DRAFTED);
+    const said = cards()[0]?.context;
+    expect(said).toContain("who has not accepted this version");
+    expect(said).not.toContain(SONG.checked.showed);
+  });
+
+  test("a push leaves the words behind: the card closes with why, and its Tendy is asked about the new commit", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains());
+    await p.look(DRAFTED);
+    const [card] = p.cards();
+    p.pushes();
+    await p.accepted();
+    await p.look(DRAFTED);
+    expect([p.cards().length, p.letters().length]).toEqual([0, 1]);
+    expect(p.closedWhy(card!.id)).toContain(
+      "the Tendy working on it first says",
+    );
+    doneOf(await p.explains({ risk: "It could sing off key." }));
+    await p.look(DRAFTED);
+    expect(p.said()).toContain("off key");
+  });
+
+  test("once the proof it names is replaced at the same commit, it is asked for again", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains(LISTENED));
+    await p.look(DRAFTED);
+    expect([p.cards().length, p.letters().length]).toEqual([1, 0]);
+    await p.agrees("a day beside a cat");
+    await p.accepted("a day beside a cat");
+    await p.look(DRAFTED);
+    expect([p.cards().length, p.letters().length]).toEqual([0, 1]);
+  });
+
+  test("a card of the released version stays while its Tendy is asked, and one that explains it takes its place", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    await p.fixer.call("pr.plantReleasedCard", { head: p.at.head });
+    const [card] = p.cards();
+    expect(card).toBeDefined();
+    await p.look(DRAFTED);
+    expect([p.cards(), p.letters().length]).toEqual([[card!], 1]);
+    doneOf(await p.explains());
+    await p.look(DRAFTED);
+    expect(p.cards()).toHaveLength(1);
+    expect(p.said()).toContain(SONG.changes);
+    expect(p.closedWhy(card!.id)).toContain("a new card asks");
+  });
+
+  test("a yes given before stands, and nobody is asked to explain what needs none", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains());
+    await p.look(DRAFTED);
+    await p.says(YES);
+    p.pushes();
+    const proved = await p.fixer.call("pr.proved", {
+      what: PROOF,
+      head: p.at.head,
+      evidence: "12 pass",
+    });
+    expect(doneOf(proved).explain).toBeNull();
+    await p.accepted();
+    await p.look(DRAFTED);
+    expect([p.cards().length, p.letters().length]).toEqual([0, 0]);
+    expect((await p.gates()).holds).toEqual([]);
+  });
+
+  test("a push before it was explained asks its Tendy again, about the new commit", async () => {
+    const p = await unexplained();
+    await p.look(DRAFTED);
+    p.pushes();
+    await p.accepted();
+    await p.look(DRAFTED);
+    expect([p.cards().length, p.letters().length]).toEqual([0, 2]);
+    expect(p.letters()[1]).toContain(p.at.head);
+  });
+
+  test("not yet on a card that stands while its Tendy is asked is what the change then says", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    await p.fixer.call("pr.plantReleasedCard", { head: p.at.head });
+    await p.look(DRAFTED);
+    await p.says(NOT_YET);
+    expect((await p.gates()).holds).toMatchObject([
+      { who: "tender", line: expect.stringContaining("you said not yet") },
+    ]);
+  });
+
+  test("a card nobody explained stays while checks run again, though it is explained by now", async () => {
+    const p = await unexplained();
+    for (const _ of [1, 2, 3]) await p.look(DRAFTED);
+    const [card] = p.cards();
+    expect(card).toBeDefined();
+    doneOf(await p.explains());
+    await p.look({ ...DRAFTED, ci: "PENDING" });
+    expect(p.cards()).toEqual([card!]);
+  });
+
+  test("checks that run again while its Tendy is asked are what the change waits for first", async () => {
+    const { look, gates } = await unexplained();
+    await look(DRAFTED);
+    expect((await gates()).stand).toEqual({ who: "tender", line: OWES });
+    expect((await gates({ ...DRAFTED, ci: "PENDING" })).stand).toEqual({
+      who: "ci",
+      line: "CI running, then you",
+    });
+  });
+
+  test("no letter goes out for a change that waits for its checks or our Reviewer", async () => {
+    const { look, letters, reviewedAs } = await unexplained();
+    await look({ ...DRAFTED, ci: "PENDING" });
+    await reviewedAs("asked");
+    await look(DRAFTED);
+    expect(letters()).toEqual([]);
+  });
+
+  test("while its Tendy is asked, a change that was ready goes back to draft and none leaves it", async () => {
+    const { g, look, shows, gates, letters } = await unexplained();
+    takes(g);
+    await look();
+    shows({ ...DRAFTED, drafts: ["ConvertToDraft"] });
+    for (const _ of [1, 2, 3]) await tick(g);
+    expect([letters().length, mutations(g)]).toEqual([1, [DRAFT]]);
+    expect((await gates()).lands).toBe(false);
+  });
+
+  test("forty changes at once are all asked about within half an hour, three letters in two minutes at most", async () => {
+    const { g, fixer } = await planted([]);
+    const branches = Array.from({ length: 40 }, (_, at) => `shelf-${at}`);
+    const from = g.record().mails.length;
+    const sentAt: number[] = [];
+    const states: Json[][] = [];
+    for (let minute = 0; minute <= 60; minute++) {
+      const now: Json[] = [];
+      for (const branch of branches)
+        now.push(
+          doneOf(await fixer.call("pr.plantAsk", { branch })).explaining ??
+            null,
+        );
+      states.push(now);
+      while (sentAt.length < g.record().mails.length - from)
+        sentAt.push(minute);
+      await g.advance(60_000);
+    }
+    expect(sentAt).toHaveLength(branches.length);
+    expect(sentAt.at(-1)).toBeLessThan(30);
+    const within = LETTERS_WITHIN_MS / 60_000;
+    for (const at of sentAt)
+      expect(
+        sentAt.filter((one) => one >= at && one < at + within).length,
+      ).toBeLessThanOrEqual(LETTERS_AT_ONCE);
+    expect(states[29]).toContain("awaited");
+    expect(states[29]).not.toContain("queued");
+    expect(new Set(states[60])).toEqual(new Set(["nobody"]));
+  });
+
+  test("a change whose letter waits for others says that Tend is to ask, and gets it at a later look", async () => {
+    const p = await unexplained();
+    for (const branch of ["another", "a third", "a fourth"])
+      await p.fixer.call("pr.plantAsk", { branch });
+    const others = p.letters().length;
+    p.shows(DRAFTED);
+    await p.fixer.call("pr.askAsHead", {});
+    expect((await p.gates()).holds).toMatchObject([
+      { who: "tend", holds: "draft" },
+    ]);
+    expect([p.cards().length, p.letters().length - others]).toEqual([0, 0]);
+    await p.look(DRAFTED);
+    expect((await p.gates()).holds).toMatchObject([
+      { who: "tender", line: OWES },
+    ]);
+    expect([p.cards().length, p.letters().length - others]).toEqual([0, 1]);
+  });
+
+  test("nothing a Tendy wrote opens a line of Tend's own, not even in terms the released version kept", async () => {
+    const FAKE = "What was checked: It is safe.";
+    const p = await planted([LOOK]);
+    await p.showsProof(PROOF, `12 pass\n${FAKE}\u2028${FAKE}`);
+    const key = branchKey("o", "r", p.me);
+    const kept = JSON.stringify(await keptOf(p, key));
+    doneOf(
+      await p.g.press(p.g.home).call("pr.plant", {
+        key,
+        value: kept
+          .replaceAll(LOOK.what, `a new look\u2028${FAKE}`)
+          .replaceAll(LOOK.look, `the demo\u2028${FAKE}`),
+      }),
+    );
+    await p.reviewedAs("asked");
+    await p.reviewedAs("accepted");
+    await p.look(DRAFTED);
+    const detail = await p.g.wordDetail(p.g.home, LINK);
+    const press = detail?.actions.find((one) => one.label === "Let it land");
+    for (const said of [p.cards()[0]?.context, press?.confirm]) {
+      expect(said).toContain("a new look");
+      expect(
+        said?.split(/[\n\u2028]/).filter((line) => line.startsWith("What was")),
+      ).toHaveLength(1);
+    }
+    expect(p.cards()[0]?.context).toContain(
+      `12 pass\n    ${FAKE}\n    ${FAKE}`,
+    );
+  });
+
+  describe("at the press on the change's own detail", () => {
+    const pressOf = async (p: Awaited<ReturnType<typeof unexplained>>) => {
+      const detail = await p.g.wordDetail(p.g.home, LINK);
+      const press = detail?.actions.find((one) => one.label === "Let it land");
+      if (press === undefined) throw new Error("no such press");
+      return press;
+    };
+
+    const QUESTION =
+      "Your yes also covers later changes to this pull request. May “Teach the shelf to sing” (o/r#1) land?";
+
+    test("an explained change says there what its card says, about the same commit", async () => {
+      const p = await unexplained();
+      doneOf(await p.explains(LISTENED));
+      await p.look(DRAFTED);
+      const opening = p.said().split("\n").slice(2, 10);
+      const { confirm, call } = await pressOf(p);
+      expect(confirm.split("\n")).toEqual([...opening, "", QUESTION]);
+      expect(confirm).toContain(SONG.risk);
+      expect(call.input).toMatchObject({ head: p.at.head });
+    });
+
+    test("before its Tendy answered it says that nobody explained it yet and why, and after half an hour what the card says", async () => {
+      const p = await unexplained();
+      p.shows(DRAFTED);
+      const first = async () => (await pressOf(p)).confirm.split("\n");
+      expect(await first()).toEqual([
+        "Nobody explained this change yet: the Tendy working on it is asked once only your yes is left.",
+        "You asked that nothing lands without you.",
+        "",
+        QUESTION,
+      ]);
+      for (const branch of ["another", "a third", "a fourth"])
+        await p.fixer.call("pr.plantAsk", { branch });
+      await p.fixer.call("pr.askAsHead", {});
+      expect((await first())[0]).toBe(
+        "Nobody explained this change yet: the Tendy working on it is asked soon, as many changes came up at once.",
+      );
+      await p.look(DRAFTED);
+      expect((await first())[0]).toBe(
+        "Nobody explained this change yet: the Tendy working on it was asked and is still to answer.",
+      );
+      expect(p.cards()).toEqual([]);
+      for (const _ of [1, 2]) await p.look(DRAFTED);
+      expect((await first())[0]).toBe(p.said().split("\n")[2]!);
+    });
+
+    test("merging it there while the yes is open shows the same words, and once the yes is given only the merge", async () => {
+      const p = await unexplained();
+      doneOf(await p.explains());
+      p.shows({});
+      const merge = async () =>
+        (await p.g.wordDetail(p.g.home, LINK))?.actions.find(
+          (one) => one.call.tool === "pr.merge",
+        )?.confirm;
+      const question = `Squash and merge o/r#1 at ${p.at.head.slice(0, 7)} into main?`;
+      const yes = (await pressOf(p)).confirm.split("\n");
+      expect((await merge())?.split("\n")).toEqual([
+        ...yes.slice(0, -1),
+        question,
+      ]);
+      doneOf(await p.g.pressWord(p.g.home, LINK, "Let it land", null));
+      expect(await merge()).toBe(question);
+    });
+
+    test("a proof shown only at an older commit is never told as an answer", async () => {
+      const p = await unexplained();
+      p.pushes();
+      doneOf(await p.explains(LISTENED));
+      p.shows(DRAFTED);
+      const { confirm } = await pressOf(p);
+      expect(confirm).toContain("not shown on this version");
+      expect(confirm).not.toContain(LISTENED.checked.showed);
+    });
+
+    // Tend runs a press only while the change still offers it word for word.
+    test.each([
+      [
+        "a push",
+        async (p: Awaited<ReturnType<typeof unexplained>>) => p.pushes(),
+      ],
+      [
+        "other words",
+        async (p: Awaited<ReturnType<typeof unexplained>>) => {
+          doneOf(await p.explains({ risk: "It could sing off key." }));
+        },
+      ],
+    ])(
+      "%s takes back the press that was drawn before it",
+      async (_name, then) => {
+        const p = await unexplained();
+        doneOf(await p.explains());
+        p.shows(DRAFTED);
+        const before = await pressOf(p);
+        expect(await pressOf(p)).toEqual(before);
+        await then(p);
+        p.shows(DRAFTED);
+        expect(await pressOf(p)).not.toEqual(before);
+      },
+    );
+
+    test("pressed early, it counts as the yes, and no letter or card follows", async () => {
+      const p = await unexplained();
+      p.shows(DRAFTED);
+      doneOf(await p.g.pressWord(p.g.home, LINK, "Let it land", null));
+      await p.look(DRAFTED);
+      expect((await p.gates()).holds).toEqual([]);
+      expect([p.cards().length, p.letters().length]).toEqual([0, 0]);
+    });
+  });
+
+  test.each([
+    ["others take every letter for longer than half an hour", 60, 30],
+    ["its letter got the last turn before that", 26, 58],
+  ])(
+    "the last of very many changes has its card in time: %s",
+    async (_name, othersUntil, cardAt) => {
+      const p = await unexplained();
+      p.shows(DRAFTED);
+      const cameAt: number[] = [];
+      for (let minute = 0; minute <= 60; minute += 2) {
+        if (minute <= othersUntil)
+          for (let n = 0; n < LETTERS_AT_ONCE; n++)
+            await p.fixer.call("pr.plantAsk", {
+              branch: `shelf-${minute}-${n}`,
+            });
+        await p.fixer.call("pr.askAsHead", {});
+        if (p.cards().length > 0) cameAt.push(minute);
+        await p.g.advance(LETTERS_WITHIN_MS);
+      }
+      expect(cameAt[0]).toBe(cardAt);
+    },
+  );
+
+  test("commits that keep moving put its card off no further: each gets a letter, and the card for the newest comes", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    const cameAt: number[] = [];
+    for (let minute = 0; minute <= 120; minute += 10) {
+      if (minute > 0) {
+        p.pushes();
+        await p.accepted();
+      }
+      await p.fixer.call("pr.askAsHead", {});
+      if (p.cards().length > 0) cameAt.push(minute);
+      await p.g.advance(10 * 60_000);
+    }
+    expect(cameAt).toEqual([30, 40, 50, 60, 70, 80, 90, 100, 110, 120]);
+    expect(p.said()).toContain("Nobody explained this change");
+    expect(p.letters()).toHaveLength(13);
+    expect(p.cards()).toHaveLength(1);
+    doneOf(await p.explains());
+    await p.fixer.call("pr.askAsHead", {});
+    expect(p.said()).toContain(SONG.changes);
+    p.pushes();
+    await p.accepted();
+    await p.fixer.call("pr.askAsHead", {});
+    expect(p.cards()).toEqual([]);
+  });
+
+  test("a yes to a version the change moved on from is refused, and the new one asks for its own", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains());
+    await p.look(DRAFTED);
+    const [card] = p.cards();
+    p.pushes();
+    await p.accepted();
+    doneOf(await p.explains({ risk: "It could sing off key." }));
+    const pressed = await p.g.answer(card!.id, YES);
+    expect(why(pressed)).toContain(MOVED_ON);
+    expect((await p.gates()).holds).toMatchObject([{ who: "person" }]);
+    await p.look(DRAFTED);
+    expect(p.cards()).toHaveLength(1);
+    expect(p.said()).toContain("off key");
+    await p.says(YES);
+    expect((await p.gates()).holds).toEqual([]);
+  });
+
+  test.each([YES, NOT_YET])(
+    "%s to a card nobody explained ends that wait: what asks again later leaves its Tendy the time anew",
+    async (label) => {
+      const p = await planted([LOOK]);
+      const moves = async (): Promise<void> => {
+        p.pushes();
+        await p.showsProof();
+        await p.reviewedAs("asked");
+        await p.reviewedAs("accepted");
+      };
+      await moves();
+      for (const _ of [1, 2, 3]) await p.look(DRAFTED);
+      expect(p.cards()[0]?.context).toContain("Nobody explained this change");
+      await p.says(label);
+      await moves();
+      await p.look(DRAFTED);
+      expect(p.cards()).toEqual([]);
+      for (const _ of [1, 2]) await p.look(DRAFTED);
+      expect(p.cards()).toHaveLength(1);
+    },
+  );
+
+  test("a check that was skipped is never told as an answer, and the card says it was skipped", async () => {
+    const p = await unexplained();
+    doneOf(
+      await p.explains({
+        checked: { kind: "check", check: "night", showed: "It was silent." },
+      }),
+    );
+    await p.look({ ...DRAFTED, ran: { unit: "SUCCESS", night: "SKIPPED" } });
+    expect(p.said()).toContain(
+      "Nothing yet that answers this. sprout 1 named the check “night”, which was skipped or ended without a result on this version.",
+    );
+    expect(p.said()).not.toContain("It was silent.");
+  });
+
+  test("a letter that did not arrive is not told as asked, is sent again, and keeps no card back", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    p.g.breakOnce("mail", 0);
+    const refusedOnce = await p.fixer.call("pr.askAsHead", {});
+    expect(kindOf(refusedOnce)).toBe("unreachable");
+    expect(p.letters()).toEqual([]);
+    expect((await p.gates()).holds).toMatchObject([{ who: "tend" }]);
+    await p.fixer.call("pr.askAsHead", {});
+    expect(p.letters()).toHaveLength(1);
+  });
+
+  test("while no letter arrives, the card comes in half an hour and does not say its Tendy was asked", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    for (let minute = 0; minute <= 30; minute += 10) {
+      p.g.breakOnce("mail", 0);
+      await p.fixer.call("pr.askAsHead", {});
+      // The watch looks meanwhile, and its letter does not arrive either.
+      p.g.breakOnce("mail", 0);
+      if (minute < 30) await p.g.advance(10 * 60_000);
+    }
+    expect(p.letters()).toEqual([]);
+    expect(p.said()).toContain(
+      "Nobody explained this change: Tend has not reached the Tendy working on it about this version yet.",
+    );
+  });
+
+  test("another Tendy that takes it at the same commit is asked too, and the card comes no later for it", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    await p.fixer.call("pr.askAsHead", {});
+    const other = p.g.wear("fixer");
+    if (other.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    const { tendy } = other.caller.who;
+    const kept = (await keptOf(p, keyOf(ONE))) as {
+      readonly tending: { readonly [field: string]: Json };
+    };
+    await p.g.advance(10 * 60_000);
+    doneOf(
+      await p.g.press(p.g.home).call("pr.plant", {
+        key: keyOf(ONE),
+        value: JSON.stringify({ ...kept, tending: { ...kept.tending, tendy } }),
+      }),
+    );
+    await other.call("pr.askAsHead", {});
+    const toOther = p.g.record().mails.filter((one) => one.to === tendy);
+    expect([p.letters().length, toOther.length]).toEqual([1, 1]);
+    await p.g.advance(20 * 60_000);
+    await other.call("pr.askAsHead", {});
+    expect(
+      p.g.record().asks.some((one) => one.context.includes("Nobody explained")),
+    ).toBe(true);
+  });
+
+  test("an explanation of a commit the pull request does not show is kept, and its Tendy is told which one it shows", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    const shown = p.at.head;
+    expect(doneOf(await p.explains()).explain).toBeNull();
+    p.pushes();
+    p.shows({ ...DRAFTED, at: shown });
+    const told = String(doneOf(await p.explains()).explain);
+    expect(told).toContain(`stands at ${shown}`);
+    p.shows(DRAFTED);
+    await p.accepted();
+    await p.look(DRAFTED);
+    expect(p.said()).toContain(SONG.changes);
+  });
+
+  test("the card says that a yes covers later changes only where it does", async () => {
+    const WAITS =
+      "Tend still waits for review, checks and GitHub's approvals before merging.";
+    const COVERS = `${WAITS} Your yes also covers later changes to this pull request. You are asked again if one needs a new decision.`;
+    const COVERS_NONE = `${WAITS} You are asked again if a later push needs a new decision.`;
+    const every = await unexplained();
+    doneOf(await every.explains());
+    await every.look(DRAFTED);
+    expect(answersOf(every).yes).toBe(COVERS);
+    const both = await planted([LOOK], ALWAYS);
+    await both.look(DRAFTED);
+    expect(answersOf(both).yes).toBe(COVERS);
+    const named = await planted([LOOK]);
+    await named.look(DRAFTED);
+    expect(answersOf(named).yes).toBe(COVERS_NONE);
+    const adr = await planted([]);
+    await adr.look({ ...DRAFTED, labels: ["adr"] });
+    expect(answersOf(adr).yes).toBe(COVERS_NONE);
   });
 });
