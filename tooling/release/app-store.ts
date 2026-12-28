@@ -51,11 +51,20 @@ export const updatesAfter = (releases: Release[], live: string) =>
       : [],
   );
 
+const PASSED = "Passed over Tend ";
+
 /** One sentence for each newer release whose page keeps it from the App Store. */
 export const passedOver = (releases: Release[], live: string) =>
   publishedAfter(releases, live).flatMap(({ version, source }) =>
-    "why" in source ? [`Passed over Tend ${version}: ${source.why}.`] : [],
+    "why" in source ? [`${PASSED}${version}: ${source.why}.`] : [],
   );
+
+/** The same summary as GitHub's log shows it, where a release passed over is a warning. */
+export const logOf = (summary: string) =>
+  summary
+    .split("\n\n")
+    .map((said) => (said.startsWith(PASSED) ? `::warning::${said}` : said))
+    .join("\n");
 
 // A release page can be edited, so the run that cut its candidate answers for it.
 export async function requireSignedDelivery(
@@ -510,6 +519,6 @@ if (import.meta.main) {
     event === "workflow_dispatch",
     event === "workflow_run",
   );
-  console.log(summary);
+  console.log(logOf(summary));
   appendFileSync(needed("GITHUB_STEP_SUMMARY"), summary + "\n");
 }

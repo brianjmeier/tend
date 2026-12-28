@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   NotOnTestFlight,
+  logOf,
   passedOver,
   requireSignedDelivery,
   submitUpdate,
@@ -313,6 +314,31 @@ test("the summary names a release passed over for its text, and the run goes on"
   ];
   expect(await update([lost, ready])).toBe(
     `Waiting for Apple on 0.0.17 (IN_REVIEW).${said}`,
+  );
+});
+
+test("the log of a run warns once for each release passed over, in Tend's own words alone", async () => {
+  const hostile = "Faster.\n::error::Stop%0A\n\nPassed over Tend 9.9.9: no.";
+  const { api, verify, store } = apple();
+  const summary = await submitUpdate(
+    api,
+    [
+      { ...release("0.0.18"), body: hostile },
+      ready,
+      { ...release("0.0.19"), body: `${hostile}\n${ready.body}. ${remark}` },
+    ],
+    verify,
+    true,
+    false,
+    store,
+  );
+  expect(logOf(summary).split("\n")).toEqual([
+    "Checked Tend 0.0.17 (2017). No changes made.",
+    `::warning::Passed over Tend 0.0.19: ${unsigned}.`,
+    `::warning::Passed over Tend 0.0.18: ${damaged}.`,
+  ]);
+  expect(logOf("The App Store is up to date at 0.0.17.")).toBe(
+    "The App Store is up to date at 0.0.17.",
   );
 });
 

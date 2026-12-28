@@ -47,7 +47,7 @@ export type Known = {
   readonly testedIn: (run: number) => Promise<string | null>;
   readonly commitOf: (tag: string) => Promise<string | null>;
   readonly landed: (from: string, to: string) => Promise<readonly string[]>;
-  readonly words: (version: string) => string | null;
+  readonly wordsFolder: string;
 };
 export type Going = {
   readonly id: string;
@@ -139,6 +139,7 @@ export const going = async (id: string, known: Known): Promise<Going> => {
       `Candidate ${id} is older than Tend ${released}, which everyone already has`,
     );
 
+  const words = releaseWords(version, known.wordsFolder);
   const found = {
     id,
     version,
@@ -149,12 +150,12 @@ export const going = async (id: string, known: Known): Promise<Going> => {
       : phoneBuild(Number(built.commits)),
     done,
     tested,
-    notes: notesOf(commit, candidate.body ?? "", known.words(version)),
+    notes: notesOf(commit, candidate.body ?? "", words),
   };
   if (done)
     return {
       ...found,
-      summary: `## Candidate ${id} is already Tend ${version} for everyone\n\nThis run only moves main to the next number, if that is still to do.\n`,
+      summary: `## Candidate ${id} is already Tend ${version} for everyone\n\nIts page stays as it is. This run only does what is left: main's next number and, when on, Google Play.\n`,
     };
   const landed = await known.landed(`v${released}`, commit);
   return {
@@ -163,6 +164,14 @@ export const going = async (id: string, known: Known): Promise<Going> => {
       `## Candidate ${id} becomes Tend ${version} for everyone`,
       "",
       `It was built on ${candidate.published_at?.replace("T", " at ").replace(/:\d\dZ$/, " UTC")}. Everyone now has Tend ${released}.`,
+      "",
+      ...(words === null
+        ? [`No words for ${version}.`]
+        : [
+            "### Words on its page",
+            "",
+            ...words.split(/\r?\n/).map((line) => `> ${line}`.trimEnd()),
+          ]),
       "",
       `### What landed since Tend ${released}`,
       "",
@@ -215,7 +224,7 @@ const real = async (): Promise<Known> => {
       await $`git merge-base --is-ancestor ${to} refs/remotes/origin/main`;
       return landedBetween(from, to);
     },
-    words: (version) => releaseWords(version),
+    wordsFolder: import.meta.dir,
   };
 };
 

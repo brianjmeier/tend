@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join } from "node:path";
 
-/** The text of a release's page, written and read here alone. The App Store job installs no package, so this imports none. */
+/** What a release's page says, and how it is read back. The App Store job installs no package, so this imports none. */
 
 const SOURCE = /^Source commit ([a-f0-9]{40})[ \t]*$/gm;
 const NOT_NOTARIZED = "Mac build is ad hoc and not notarized by Apple.";
@@ -39,16 +39,16 @@ export const deliveredFrom = (
   return { commit };
 };
 
-const WORDS = resolve(import.meta.dir, "release-words.json");
-
-export const writtenWords = (): Record<string, string> =>
-  existsSync(WORDS) ? JSON.parse(readFileSync(WORDS, "utf8")) : {};
+export const writtenWords = (folder: string): Record<string, string> => {
+  const file = join(folder, "release-words.json");
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+};
 
 export const releaseWords = (
   version: string,
-  written: Record<string, string> = writtenWords(),
+  folder: string,
 ): string | null => {
-  const words = written[version];
+  const words = writtenWords(folder)[version];
   if (words === undefined) return null;
   if (
     !words.trim() ||
