@@ -15,6 +15,7 @@ import {
   type MachineResources,
   type ListedSetting,
   type MachineLink,
+  type TendyId,
 } from "../../../packages/protocol/src/index";
 import {
   openFieldsOf,
@@ -215,7 +216,15 @@ const unreadSettings = (why: string): SettingsAnswer => ({
   why: `${FAILED}: ${why}`,
 });
 
-export const answersOn = (call: Call): Answering => ({
+type Writing = Map<
+  TendyId,
+  {
+    readonly answer: Promise<SayAnswer>;
+    readonly again: () => Promise<SayAnswer>;
+  }
+>;
+
+const answering = (call: Call, writing: Writing): Answering => ({
   pressBoard: ({ on, press, input }) =>
     asked(
       () =>
@@ -307,22 +316,62 @@ export const answersOn = (call: Call): Answering => ({
   sayTo: ({ tendy, words, id, goes }) =>
     asked(
       () =>
-        call("tendies.say", { tendy, words, id, goes, files: [], pointed: [] }),
+        call("tendies.say", {
+          tendy,
+          words,
+          id,
+          goes,
+          files: [],
+          pointed: [],
+        }),
       sayAnswerOf,
       (why) => ({
         kind: "refused",
         why: `Your line was not sent: ${FAILED}: ${why}`,
       }),
     ),
-  beginTendy: ({ tendy }) =>
-    asked(
+  writeCard: ({ tendy, name, title, statements }) => {
+    const again = (): Promise<SayAnswer> => {
+      const before = writing.get(tendy)?.answer;
+      const answer = asked(
+        async () => {
+          await before;
+          return call("tendies.card", { tendy, name, title, statements });
+        },
+        sayAnswerOf,
+        (why): SayAnswer => ({
+          kind: "refused",
+          why: `It was not kept: ${FAILED}: ${why}`,
+        }),
+      );
+      writing.set(tendy, { answer, again });
+      return answer;
+    };
+    return again();
+  },
+  beginTendy: async ({ tendy }) => {
+    // It begins on what its card says, so what was written last has to be there first.
+    // More may be written each time it waits.
+    for (;;) {
+      const last = writing.get(tendy);
+      const kept = await last?.answer;
+      if (writing.get(tendy) !== last) continue;
+      if (last === undefined || kept?.kind !== "refused") break;
+      const trying = last.again();
+      const tried = writing.get(tendy);
+      const again = await trying;
+      if (again.kind === "refused" && writing.get(tendy) === tried)
+        return again;
+    }
+    return asked(
       () => call("tendies.begin", { tendy, brief: "" }),
       sayAnswerOf,
       (why) => ({
         kind: "refused",
         why: `It did not begin: ${FAILED}: ${why}`,
       }),
-    ),
+    );
+  },
   readLinks: () =>
     asked(
       () => call("machines.links", {}),
@@ -454,3 +503,5 @@ export const answersOn = (call: Call): Answering => ({
       (why) => ({ kind: "refused", why: `${FAILED}: ${why}` }),
     ),
 });
+
+export const answersOn = (call: Call): Answering => answering(call, new Map());

@@ -20,10 +20,8 @@ import {
   heardWords,
   machineToName,
 } from "../../../../../../packages/view/src/machines";
-import {
-  isAboutTendy,
-  isWaiting,
-} from "../../../../../../packages/view/src/waiting";
+import { writingsOf } from "../../writing";
+import { isSentCard } from "../../../../../../packages/tend/src/describe";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { useMachineWords } from "../../../kit/offered";
@@ -45,7 +43,7 @@ import { drawn } from "../drawing";
 import { NeedLine } from "../need/need";
 import { NO_GARDEN } from "../garden/garden";
 import { OpensWith } from "../../frame-state";
-import { Begin } from "../../region-kinds/begin";
+import { Begin } from "../../../kit/begin";
 import { SayTo } from "../../region-kinds/say";
 import { useSnoozeClock, wakeWhen } from "../../region-kinds/snooze-menu";
 
@@ -249,6 +247,17 @@ export const Grows = memo(function Grows({
   return (
     <Face as={as}>
       <Identity grown={grown} as={as} live={live} column={column} />
+      {writingsOf(live.data, grown.tendy.id).map(({ name, words }) =>
+        words.title === "" || isSentCard(name) ? null : (
+          <p
+            key={name}
+            data-written-title=""
+            className="m-0 min-w-0 max-w-full text-ui font-semibold text-ink [overflow-wrap:anywhere]"
+          >
+            {words.title}
+          </p>
+        ),
+      )}
       {grown.standing === "" ? null : (
         <p
           className={cx(
@@ -290,16 +299,7 @@ export const Grows = memo(function Grows({
         </div>
       ) : null}
       {isDraftState(grown.tendy.state) ? (
-        <Begin
-          tendy={grown.tendy.id}
-          name={grown.who.name}
-          waits={live.data.waiting.some(
-            (call) =>
-              call.procedure === "tendies.begin" &&
-              isWaiting(call) &&
-              isAboutTendy(call, grown.tendy.id),
-          )}
-        />
+        <Begin tendy={grown.tendy.id} name={grown.who.name} data={live.data} />
       ) : null}
       <SayTo tendy={grown.tendy.id} name={grown.who.name} />
       <OpensWith act={opens}>

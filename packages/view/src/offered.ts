@@ -18,6 +18,7 @@ export const OFFERS = {
     "models.recent",
   ],
   beginTendies: ["tendies.begin"],
+  writeCards: ["tendies.card"],
   tendTendies: [
     "tendies.rename",
     "tendies.end",

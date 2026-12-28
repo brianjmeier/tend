@@ -4,6 +4,7 @@ import {
   cardFrom,
   describedBy,
   cardsFromAfter,
+  isSentCard,
   landing,
   type NewCard,
 } from "../../tend/src/describe";
@@ -181,6 +182,11 @@ describe("where a sent card lands", () => {
       "Plan, from Lead",
       [{ here: "from-fern-plan", by: "t-fern", name: "plan" }],
     ]);
+  });
+
+  test("it is told from the board's own cards by its name", () => {
+    const [sent] = names(landing(fern, [card("plan")], [], []));
+    expect([sent!, "plan"].map(isSentCard)).toEqual([true, false]);
   });
 
   test("one its new owner erased or wrote again is no longer the sender's to replace", () => {

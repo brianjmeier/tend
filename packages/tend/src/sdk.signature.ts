@@ -227,6 +227,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["pageSide", 90],
   ["PAGE_WINDOW_MOST", 90],
   ["KEY_FOLDERS", 96],
+  ["isDraftState", 96],
 ];
 
 export const GONE: readonly (readonly [
@@ -299,7 +300,7 @@ export const SHAPES: readonly (readonly [
   ["SaveEdit", 63, "a0d33576d8d4d2f6"],
   ["CommitId", 23, "e1fbca98fdbbb7a5"],
   ["ComponentId", 23, "b1307a81705e7929"],
-  ["ComponentName", 75, "45b8fa78b3df4054"],
+  ["ComponentName", 96, "cc273264e36c2010"],
   ["Components", 23, "43fdf371e61318a2"],
   ["ComponentsDeclaration", 23, "9a31f2e832ad8bc5"],
   ["Condition", 23, "7c9326875e9cf6e7"],
@@ -316,7 +317,7 @@ export const SHAPES: readonly (readonly [
   ["GatedCall", 23, "5f2fd483a378af8b"],
   ["Got", 23, "4b83d13341105f22"],
   ["Hand", 23, "11a44ea9c0c749c1"],
-  ["Host", 96, "d1ac05f2920755e2"],
+  ["Host", 96, "21383f4adb43b0a7"],
   ["InferToolInput", 23, "c75a8f02b245c913"],
   ["Isolate", 23, "fb8c342b15290ddd"],
   ["Isolated", 23, "ff17fb0a7926ddd0"],
@@ -427,7 +428,7 @@ export const SHAPES: readonly (readonly [
   ["Supervisor", 23, "6f197280d3f13545"],
   ["SupervisorDeclaration", 23, "85837fda118b0068"],
   ["Telling", 23, "7586306185cd6b12"],
-  ["Tend", 96, "25fc82e5993bea3a"],
+  ["Tend", 96, "a3c63263142f943d"],
   ["TendyId", 23, "b728f8b80046be53"],
   ["TendyLookup", 23, "2661dd7df1617815"],
   ["TendyRef", 23, "81d19a99046dd8cf"],

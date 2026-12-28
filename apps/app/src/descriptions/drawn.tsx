@@ -99,7 +99,8 @@ import { DrawnPlots } from "./parts/plots/plots";
 import { DrawnTendies } from "./parts/tendies/tendies";
 import { DrawnPage } from "./parts/page/page";
 import { DrawnListed } from "./parts/listed/listed";
-import { DrawnColumns } from "./parts/columns/columns";
+import { DrawnWriting } from "./parts/writing/writing";
+import { DrawnColumns, DrawnGardenColumns } from "./parts/columns/columns";
 import { DrawnRegion } from "./parts/region/region";
 import { DrawnProposals } from "./parts/proposals/proposals";
 import { DrawnStrips } from "./parts/strips/strips";
@@ -190,6 +191,8 @@ const DRAWINGS = {
   Page: DrawnPage,
   Listed: DrawnListed,
   Columns: DrawnColumns,
+  GardenColumns: DrawnGardenColumns,
+  Writing: DrawnWriting,
   Region: DrawnRegion,
   Proposals: DrawnProposals,
   Strips: DrawnStrips,

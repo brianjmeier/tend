@@ -2881,14 +2881,14 @@ describe("board.sources", () => {
           toolkit: "Databases",
           params: "none",
           rows,
-          drawnBy: ["bound-list", "bound-columns"],
+          drawnBy: ["bound-list", "bound-columns", "bound-gardens"],
         },
         {
           source: "safety-rules.refused",
           toolkit: "Safety rules",
           params: "none",
           rows,
-          drawnBy: ["bound-list", "bound-columns"],
+          drawnBy: ["bound-list", "bound-columns", "bound-gardens"],
         },
       ]),
     );

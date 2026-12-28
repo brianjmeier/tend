@@ -693,6 +693,7 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
     { kind: "sent" }
   ),
   beginTendy: async () => (did("begin a draft"), { kind: "sent" }),
+  writeCard: async () => (did("write on a draft"), { kind: "sent" }),
   readLinks: async () => ({ kind: "read", links: [] }),
   readReport: async () => ({ kind: "read", report: KIT_REPORT }),
   readResources: async () => ({ kind: "read", resources: KIT_RESOURCES }),

@@ -20,6 +20,7 @@ import type {
   Waits,
 } from "../../../../packages/client/src/index";
 import {
+  isDraftState,
   accountNamed,
   orderChange,
   type ModelOrder,
@@ -74,6 +75,7 @@ import {
   type Data,
   type Tendy,
 } from "../../../../packages/view/src/index";
+import { Begin } from "../kit/begin";
 import { readsHomeCopy } from "../../../../packages/view/src/set-up";
 import { stampOf, type Ids } from "../../../../packages/world/src/index";
 import {
@@ -2055,6 +2057,15 @@ export function Talk({
                   machineWords(tendy.machine),
                 )}
               </p>
+            ) : null}
+            {isDraftState(tendy.state) ? (
+              <div className="pt-2">
+                <Begin
+                  tendy={tendy.id}
+                  name={shownNameOf(data, tendy)}
+                  data={data}
+                />
+              </div>
             ) : null}
             {tendy.state.kind === "stoppedByDaemon" ? (
               <p
