@@ -73,13 +73,7 @@ export type RosterEntry = {
   readonly owing: Owing;
   readonly generation: number;
   readonly stall: Stall | null;
-  readonly restsOn: RestOn;
 };
-
-export type RestOn =
-  "nothing" | "own" | "started" | "promised" | "lease" | "approval" | "snoozed";
-
-export const LEASE_PROMISE = "lease";
 
 export type Snooze =
   | { readonly kind: "awake" }

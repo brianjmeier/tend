@@ -140,7 +140,6 @@ const entry = (id: string, name: string): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
-  restsOn: "nothing",
 });
 
 const FERN = entry("t-fern", "quiet fern");

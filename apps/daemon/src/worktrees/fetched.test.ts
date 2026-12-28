@@ -7,13 +7,22 @@ import { TendyId } from "../../../../packages/protocol/src/index";
 import { fakeRepo } from "../../../../packages/repo/src/fake";
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index";
 import { gitRepo } from "../../../../packages/repo/src/real";
-import { FETCHED_KEPT_MS } from "../../../../packages/tend/src/fetched";
-import { GITHUB } from "../../../../packages/world/src/github";
-import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import {
+  FETCHED_KEPT_MS,
+  UNREACHED_WORDS,
+} from "../../../../packages/tend/src/fetched";
+import { GITHUB } from "../../../../packages/world/src/github";
+import {
+  FAKE_START,
+  manualClock,
+  memFiles,
+} from "../../../../packages/world/src/fake";
+import {
+  parseRefName,
   TIP,
   type Command,
   type CommitId,
+  type RefName,
 } from "../../../../packages/world/src/index";
 import { realWorld } from "../../../../packages/world/src/real";
 import { fetchedRepo } from "./fetched";
@@ -101,7 +110,119 @@ const committed = async (
   return commit;
 };
 
+/** A bare repository holding one commit, the clone Tend keeps of it, and Fern's checkout of its default branch. */
+const reading = async (name: string) => {
+  const bare = join(ROOT, `${name}.git`);
+  await git(
+    ["init", "--quiet", "--bare", "--initial-branch=main", "--", bare],
+    ROOT,
+    "",
+  );
+  const first = await committed(bare, "hours\n", null);
+  const remote = parseRemote(`file://${bare}`) as Remote;
+  const { repo } = fetchedRepo(
+    gitRepo(
+      world,
+      join(ROOT, `${name}-clones`),
+      () => PATH,
+      GITHUB,
+      "the bench machine",
+    ),
+    manualClock(FAKE_START),
+    () => undefined,
+  );
+  const kept = worktrees(repo, world.files, join(ROOT, `${name}-tendies`), {
+    bytes: 100_000_000,
+    entries: 1_000_000,
+  });
+  if ("kind" in kept) throw new Error(kept.why);
+  const { at } = await kept.read(fern, remote, TIP, null);
+  const clones = await repo.clones();
+  if (clones.kind !== "clones") throw new Error(clones.kind);
+  const readAt = (commit: string, base: string | null) =>
+    kept.read(
+      fern,
+      remote,
+      {
+        kind: "commit",
+        commit: commit as CommitId,
+        base: base as CommitId | null,
+        from: {
+          kind: "remote",
+          refs: [parseRefName("refs/heads/main") as RefName],
+        },
+      },
+      null,
+    );
+  return { bare, first, at, clone: clones.clones[0]!.dir.path, readAt };
+};
+
 describe("a garden's repository fetched over real git", () => {
+  test("a change made on this machine is read against a base that only the remote has, and its diff from that base can be taken", async () => {
+    const { bare, first, at, clone, readAt } = await reading("based");
+    const made = await git(
+      [
+        "--git-dir",
+        clone,
+        "commit-tree",
+        `${first}^{tree}`,
+        "-p",
+        first,
+        "-m",
+        "made here",
+      ],
+      ROOT,
+      "",
+    );
+    await git(
+      ["--git-dir", clone, "update-ref", "refs/heads/t-ash", made],
+      ROOT,
+      "",
+    );
+    const base = await committed(bare, "moss\n", first);
+    expect(await readAt(made, base)).toEqual({
+      kind: "refreshed",
+      at,
+      commit: made as CommitId,
+    });
+    expect(await git(["log", "--format=%H", `${base}..HEAD`], at, "")).toBe(
+      made,
+    );
+    expect(await git(["diff", `${base}...HEAD`], at, "")).toBe("");
+  });
+
+  test("a commit the clone holds is read without its remote though another ref of the clone names a commit that is gone", async () => {
+    const { bare, first, at, clone, readAt } = await reading("broken-ref");
+    await world.files.createDirAll(join(clone, "refs", "heads"));
+    await world.files.writePrivate(
+      join(clone, "refs", "heads", "t-gone"),
+      encoder.encode(`${"e".repeat(40)}\n`),
+    );
+    await rm(bare, { recursive: true });
+    expect(await readAt(first, null)).toEqual({
+      kind: "refreshed",
+      at,
+      commit: first as CommitId,
+    });
+  });
+
+  test("a commit whose files never arrived is fetched and read", async () => {
+    const { bare, first, at, clone, readAt } = await reading("cut-off");
+    const next = await committed(bare, "moss\n", first);
+    const object = join("objects", next.slice(0, 2), next.slice(2));
+    await world.files.createDirAll(join(clone, "objects", next.slice(0, 2)));
+    await world.files.writePrivate(
+      join(clone, object),
+      await world.files.read(join(bare, object)),
+    );
+    expect(await readAt(next, null)).toEqual({
+      kind: "refreshed",
+      at,
+      commit: next as CommitId,
+    });
+    expect(await readFile(join(at, "README"), "utf8")).toBe("moss\n");
+  });
+
   test("a commit pushed to the remote is seen in the clone after the call and not before, and the reading checkout's files stay as they were", async () => {
     const bare = join(ROOT, "shed.git");
     await git(
@@ -202,9 +323,9 @@ describe("a garden's repository fetched over real git", () => {
     );
     const mossRemote = parseRemote(`file://${moss}`) as Remote;
     const fernRemote = parseRemote(`file://${fern}`) as Remote;
-    await repo.ensure(mossRemote, null);
+    await repo.ensure(mossRemote, "latest", null);
     clock.advance(FETCHED_KEPT_MS);
-    const cloning = repo.ensure(fernRemote, null);
+    const cloning = repo.ensure(fernRemote, "latest", null);
     const fetching = fetches.fetched(mossRemote);
     const [cloned, fetched] = await Promise.all([cloning, fetching]);
     const fetchesOf = (remote: string) =>
@@ -242,7 +363,7 @@ describe("a garden's repository fetched over real git", () => {
       clock,
       () => undefined,
     );
-    await repo.ensure(asked, null);
+    await repo.ensure(asked, "latest", null);
     clock.advance(FETCHED_KEPT_MS);
     const pushed = await committed(bare, "shelf\n", first);
     const clones = await repo.clones();
@@ -271,9 +392,39 @@ describe("a garden's repository fetched over real git", () => {
   });
 });
 
-describe("what the log says of a repository's first copy", () => {
-  const SHELF = parseRemote("ssh://git.example/shelf.git") as Remote;
+const SHELF = parseRemote("ssh://git.example/shelf.git") as Remote;
 
+test("a commit the clone holds is read with its remote out of reach, and only a real fetch counts as one", async () => {
+  const held = fakeRepo();
+  held.serve(SHELF);
+  const commit = held.tip(SHELF, parseRefName("refs/heads/main") as RefName)!;
+  const clock = manualClock(FAKE_START);
+  const { repo, fetches } = fetchedRepo(held, clock, () => undefined);
+  const kept = worktrees(repo, memFiles(), "/tendies", {
+    bytes: 1_000,
+    entries: 1_000,
+  });
+  if ("kind" in kept) throw new Error(kept.why);
+  await kept.read(fern, SHELF, TIP, null);
+  held.cut(SHELF);
+  clock.advance(FETCHED_KEPT_MS);
+
+  expect(
+    await kept.read(
+      fern,
+      SHELF,
+      { kind: "commit", commit, base: null, from: { kind: "clone" } },
+      null,
+    ),
+  ).toEqual({ kind: "refreshed", at: "/tendies/t-fern", commit });
+  expect(await fetches.fetched(SHELF)).toEqual({
+    kind: "not fetched",
+    why: UNREACHED_WORDS,
+    last: FAKE_START,
+  });
+});
+
+describe("what the log says of a repository's first copy", () => {
   const copying = () => {
     const held = fakeRepo();
     held.serve(SHELF);
@@ -293,9 +444,9 @@ describe("what the log says of a repository's first copy", () => {
   test("one line when it starts and one when it ends, with the time it took, however many wait for it, and none for a later fetch", async () => {
     const { held, clock, lines, repo } = copying();
     held.stall(SHELF);
-    const first = repo.ensure(SHELF, null);
+    const first = repo.ensure(SHELF, "latest", null);
     await settle();
-    const second = repo.ensure(SHELF, null);
+    const second = repo.ensure(SHELF, "latest", null);
     await settle();
     expect(lines).toEqual([
       "preparing ssh://git.example/shelf.git: Tend makes its own copy",
@@ -303,7 +454,7 @@ describe("what the log says of a repository's first copy", () => {
     clock.advance(4_100);
     held.mend(SHELF);
     await Promise.all([first, second]);
-    await repo.ensure(SHELF, null);
+    await repo.ensure(SHELF, "latest", null);
     expect(lines.slice(1)).toEqual([
       "prepared ssh://git.example/shelf.git in 4.1 s",
     ]);
@@ -312,7 +463,7 @@ describe("what the log says of a repository's first copy", () => {
   test("a copy that could not be made says why", async () => {
     const { held, lines, repo } = copying();
     held.cut(SHELF);
-    await repo.ensure(SHELF, null);
+    await repo.ensure(SHELF, "latest", null);
     expect(lines.slice(1)).toEqual([
       "could not prepare ssh://git.example/shelf.git, after 0 ms: ssh://git.example/shelf.git cannot be reached",
     ]);

@@ -19,6 +19,7 @@ import {
   submittedReview,
   answer,
   detailOf,
+  head,
   listed,
   ok,
   pull,
@@ -127,6 +128,7 @@ export const headOf = (
   version: number,
 ): CommitId => {
   const heads = offered.get(g) ?? new Map<string, CommitId>();
+  if (!offered.has(g)) g.has(REPOSITORY, head(0, 1) as CommitId);
   offered.set(g, heads);
   const key = `${number}@${version}`;
   const known = heads.get(key) ?? g.offer(REPOSITORY).commit;

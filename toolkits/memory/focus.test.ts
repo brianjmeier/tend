@@ -24,7 +24,6 @@ const entry = (id: string, parent: string | null): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
-  restsOn: "nothing",
 });
 
 const tree = {

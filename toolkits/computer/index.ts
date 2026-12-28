@@ -666,6 +666,16 @@ const UNKNOWN_TO_OLDER_MAC = 'unknown key "tendy"';
 const OLDER_MAC =
   "The person's Mac runs an older Tend that does not read what this machine asks, so nothing was seen or done. Ask the person to update Tend on the Mac.";
 
+const CARD = "cardNeeded";
+
+// An older Mac refuses a field it does not know, and takes this one without reading it.
+const READS_CARD = { reads: CARD } as const;
+
+const needsCard = (answer: Answer): boolean =>
+  answer.kind === "refused"
+    ? answer.refusal.why === CARD_NEEDED
+    : answer.kind === "done" && answer.done[CARD] === true;
+
 const onMac =
   (name: Name) =>
   async (tend: Tend, input: Fields): Promise<Answer> => {
@@ -677,19 +687,20 @@ const onMac =
       ? "computer.read"
       : "computer.act";
     const asked = { tendy, name, input };
-    const answer = await tend.onMachine(MAC, wire, asked);
-    if (answer.kind !== "refused") return answer;
-    const { why } = answer.refusal;
-    if (why.includes(UNKNOWN_TO_OLDER_MAC))
-      return refused("invalid", OLDER_MAC);
-    return why === CARD_NEEDED
-      ? tend.onMachine(MAC, "computer.ask", asked)
+    const answer = await tend.onMachine(MAC, wire, {
+      ...asked,
+      who: READS_CARD,
+    });
+    if (needsCard(answer)) return tend.onMachine(MAC, "computer.ask", asked);
+    return answer.kind === "refused" &&
+      answer.refusal.why.includes(UNKNOWN_TO_OLDER_MAC)
+      ? refused("invalid", OLDER_MAC)
       : answer;
   };
 
 const wired = {
   tendy: { type: "string", optional: true },
-  // What a machine on Tend 0.0.25 or older sends instead.
+  // The Tendy, from a machine on Tend 0.0.25 or older. From a newer one, what it reads of an answer.
   who: { type: "schema", schema: { type: "object" }, optional: true },
   input: { type: "schema", schema: { type: "object" } },
 } as const;
@@ -706,24 +717,28 @@ const fromAfar =
     tend: Tend,
     {
       tendy,
+      who,
       name,
       input,
     }: {
       readonly tendy?: string | undefined;
+      readonly who?: Json | undefined;
       readonly name: Name;
       readonly input: Json;
     },
   ): Promise<Answer> => {
     if (tendy === undefined) return refused("invalid", olderWords(tend.sender));
-    return getTendy(tend.roster(), tendy as TendyId)?.machine === tend.sender
-      ? here(
-          tend,
-          whoIs(tend, tendy as TendyId),
-          name,
-          isRecord(input) ? (input as Fields) : {},
-          mayRaise,
-        )
-      : refused("denied", NOT_FROM_THERE);
+    if (getTendy(tend.roster(), tendy as TendyId)?.machine !== tend.sender)
+      return refused("denied", NOT_FROM_THERE);
+    const answer = await here(
+      tend,
+      whoIs(tend, tendy as TendyId),
+      name,
+      isRecord(input) ? (input as Fields) : {},
+      mayRaise,
+    );
+    const readsCard = isRecord(who) && who["reads"] === CARD;
+    return readsCard && needsCard(answer) ? done(CARD, true) : answer;
   };
 
 export default defineToolkit({

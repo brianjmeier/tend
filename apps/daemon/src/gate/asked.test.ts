@@ -840,7 +840,6 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
-    restsOn: "nothing",
   });
   const ROSTER = fakeRoster([entry(OWL), entry(ELM)]);
   const edit = (content: string): Gated => ({

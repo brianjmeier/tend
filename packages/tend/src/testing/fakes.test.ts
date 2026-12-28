@@ -34,7 +34,6 @@ const entry = (id: string, name: string): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
-  restsOn: "nothing",
 });
 
 const tendy = (id: string): TendyId => id as TendyId;

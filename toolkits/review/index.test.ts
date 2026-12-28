@@ -16,6 +16,7 @@ import {
   whole,
   TOOL_DEADLINE_MS,
   type Answer,
+  type CommitId,
   type Json,
   type Tend,
   type TendyId,
@@ -144,6 +145,7 @@ const planted = (): Garden => {
     ],
   });
   g.choose("repository", REMOTE);
+  g.has(REMOTE, BASE as CommitId);
   return g;
 };
 
@@ -575,6 +577,35 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     ] as never);
   });
 
+  test("a base that moved while its Reviewer works is put beside the head by the first post, which keeps nothing, and the next one is received", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const offered = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, offered, 1, RECEIVE));
+    g.roster.put({
+      ...getTendy(g.roster.roster(), reviewer)!,
+      state: { kind: "working", verb: "reading", silentFor: null },
+    });
+    const base = g.moveMain(REMOTE);
+    const again = await lead.call("seam.go", {
+      key: "shelf",
+      role: "reviewer",
+      change: { ...(changeAt(offered) as object), base },
+      round: 2,
+      against: "https://github.com/o/r/pull/1",
+      then: RECEIVE as unknown as Json,
+    });
+    const posts = () =>
+      posted(g.tendOf(reviewer), offered.commit, "approve", []);
+    const before = lead.readingOf(reviewer);
+    const behind = await posts();
+    const after = lead.readingOf(reviewer);
+    expect(again.kind).toBe("done");
+    expect([before, after]).toMatchObject([{ base: BASE }, { base }]);
+    expect(why(behind)).toBe(behindWords(offered.commit, base));
+    expect(await posts()).toEqual(done("received", 2));
+  });
+
   test("a new head given while its Reviewer works leaves its checkout and says so; a post naming that head moves it there and asks for the review again, which is then received", async () => {
     const g = planted();
     const lead = g.wear("lead");
@@ -612,7 +643,7 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     ]).toEqual([
       true,
       first.commit,
-      behindWords(second.commit),
+      behindWords(second.commit, BASE),
       second.commit,
       done("received", 1),
     ] as never);
@@ -647,6 +678,30 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
       g.record().mails.filter((one) => one.to === reviewer).length,
       reviewers(g).length,
     ]).toEqual([1, 1]);
+  });
+
+  test("a new round at the same head whose base moved puts the checkout beside the new base too", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const offered = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, offered, 1, KEEP));
+    const change = {
+      ...(changeAt(offered) as object),
+      base: g.moveMain(REMOTE),
+    };
+    const again = await lead.call("seam.go", {
+      key: "shelf",
+      role: "reviewer",
+      change,
+      round: 2,
+      against: "https://github.com/o/r/pull/1",
+      then: KEEP as unknown as Json,
+    });
+    expect(reviewerOf(again)).toBe(reviewer);
+    expect(lead.readingOf(reviewer)).toMatchObject({
+      commit: offered.commit,
+      base: change.base,
+    });
   });
 
   test("a tool in an earlier finding is quoted, while direct instructions still require that tool", async () => {

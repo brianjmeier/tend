@@ -16,6 +16,7 @@ import {
 import { join, resolve } from "node:path";
 import {
   GARDENER,
+  PERSON_ZONE,
   ModelId,
   ProgramName,
   startedBy,
@@ -82,6 +83,7 @@ import { BEAT_MS, type Build } from "./loader/index";
 import { link, mintLinkCredential } from "./link/index";
 import type { ThisMachine } from "./machines/here";
 import { FAR_BUILD } from "./machines/linking";
+import { FAR_ZONE } from "./machines/zone";
 import {
   ANYTHING,
   LadderName,
@@ -5916,7 +5918,7 @@ describe("the composed daemon and the machines Home links", () => {
     );
   });
 
-  test("a daemon on a linked machine still starting says over its link which build it runs, and refuses every other call there until it has started", async () => {
+  test("a daemon on a linked machine still starting says over its link which build it runs and keeps the person's time zone told to it, and refuses every other call there until it has started", async () => {
     const under = await scratch();
     const credential = mintLinkCredential(realWorld());
     await startHeld(async ({ reached, letGo }) => {
@@ -5942,6 +5944,13 @@ describe("the composed daemon and the machines Home links", () => {
         {},
         null,
       );
+      const told = await near.request(
+        "r-zone",
+        { kind: "tend" },
+        FAR_ZONE,
+        "Asia/Tokyo",
+        null,
+      );
       const listed = await near.request(
         "r-2",
         { kind: "tend" },
@@ -5951,12 +5960,19 @@ describe("the composed daemon and the machines Home links", () => {
       );
       life.abort();
       letGo();
-      await (await starting).runtime.dispose();
+      const daemon = await daemonOf(await starting, under);
+      const zone = await rpcAnswer(daemon, "stored.read", daemon.app, {
+        key: PERSON_ZONE,
+      });
+      await daemon.stop();
+      expect(zone).toEqual({ value: "Asia/Tokyo" });
       expect([
         asked.kind === "fault" ? asked.fault.reason : asked.value,
+        told.kind === "fault" ? told.fault.reason : told.value,
         listed.kind === "fault" ? listed.fault.reason : listed.value,
       ]).toEqual([
         BUILD,
+        "Asia/Tokyo",
         "tendies.list did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet",
       ]);
     });

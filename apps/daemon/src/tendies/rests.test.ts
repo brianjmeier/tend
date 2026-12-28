@@ -10,7 +10,6 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { ToolkitId } from "../../../../packages/tend/src/ids";
 import {
-  LEASE_PROMISE,
   personsTimeWords,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
@@ -18,8 +17,8 @@ import { firstRound, obligationsOnly, type Finishing } from "./finishing";
 import {
   excusesObligation,
   excusesResult,
-  restOn,
   restsOn,
+  type Rests,
   restState,
   type Approving,
   type RestPorts,
@@ -59,7 +58,6 @@ const entryOf = (id: Tendy): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
-  restsOn: "nothing",
 });
 
 const WORKING: WorkState = {
@@ -106,6 +104,8 @@ const restsIn = (shape: Shape, lead: Finishing) =>
   restsOn(portsOf(shape))(LEAD, (tendy) =>
     tendy === LEAD ? lead : (shape.parts?.get(tendy) ?? "none"),
   );
+
+const firstOf = (rests: Rests) => rests.on[0]?.kind ?? "nothing";
 
 const OWES: Finishing = firstRound(null, null, {
   kind: "start",
@@ -194,7 +194,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     expect(
       shapes.map(([shape, lead]) => {
         const rests = restsIn(shape, lead);
-        return [restOn(rests), restState(rests, stall)?.kind ?? null];
+        return [firstOf(rests), restState(rests, stall)?.kind ?? null];
       }),
     ).toEqual([
       ["nothing", "missed"],
@@ -207,14 +207,14 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     ]);
   });
 
-  test("a promise of a lease being made ready names its own kind, beside any other promise, and still reads and excuses as a promise", () => {
+  test("a promise of a lease being made ready, beside any other promise, reads and excuses as a promise", () => {
     const lease: Finishing = {
       ...promising("its jam", AT + 1),
       promised: [
         ...promising("its jam", AT + 1).promised,
         {
           toolkit: ToolkitId.spelled("databases"),
-          key: LEASE_PROMISE,
+          key: "lease",
           words: "its database",
           until: new Date(AT + 1).toISOString(),
         },
@@ -222,12 +222,12 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     };
     const rests = restsIn({}, lease);
     expect([
-      restOn(rests),
+      firstOf(rests),
       restState(rests, null),
       excusesResult(rests),
       excusesObligation(rests, LID_WORK),
     ]).toEqual([
-      "lease",
+      "promised",
       { kind: "waits", forStep: "its jam and its database" },
       true,
       true,
@@ -242,11 +242,11 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     const past = restsIn({ snoozed: { until: AT - 1, with: LEAD } }, OWES);
     expect([
       [
-        restOn(byOther),
+        firstOf(byOther),
         excusesResult(byOther),
         excusesObligation(byOther, LID_WORK),
       ],
-      [restOn(past), excusesResult(past), excusesObligation(past, LID_WORK)],
+      [firstOf(past), excusesResult(past), excusesObligation(past, LID_WORK)],
     ]).toEqual([
       ["nothing", false, false],
       ["nothing", false, true],

@@ -7,7 +7,14 @@ import {
   type ReadingFrom,
   type RefName,
 } from "../../world/src/index";
-import { expectString, list, union, type Schemed } from "./decode";
+import {
+  expectString,
+  kindFilledSince,
+  list,
+  nullable,
+  union,
+  type Schemed,
+} from "./decode";
 
 const named = <T extends string>(
   name: string,
@@ -37,7 +44,12 @@ const readingFrom = union<ReadingFrom>({
   clone: {},
 });
 
-export const readingAt = union<ReadingAt>({
+const pin = union<ReadingAt>({
   tip: {},
-  commit: { commit: commitId, from: readingFrom },
+  commit: { commit: commitId, base: nullable(commitId), from: readingFrom },
 });
+
+export const readingAt: Schemed<ReadingAt> = {
+  ...kindFilledSince("commit", { base: null }, pin),
+  schema: pin.schema,
+};

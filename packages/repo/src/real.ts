@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { resolve as pathFrom } from "node:path";
 
 import {
+  commitsRead,
   branchRef,
   elsewhereWords,
   FileError,
@@ -595,6 +596,32 @@ export const gitRepo = (
   const resolve = async (clone: string, ref: string): Promise<string | null> =>
     (await resolveAll(clone, [ref]))[0] ?? null;
 
+  // A fetch that was cut off can leave a commit without its files or its history. What a ref reaches is whole.
+  const holdsWhole = async (
+    clone: string,
+    commits: readonly CommitId[],
+    signal: AbortSignal | null,
+  ): Promise<boolean> => {
+    const found = await resolveAll(clone, commits);
+    if (commits.some((commit, at) => found[at] !== commit)) return false;
+    const walked = await git(
+      { kind: "clone", clone },
+      [
+        "rev-list",
+        "--ignore-missing",
+        "--objects",
+        "--quiet",
+        ...commits,
+        "--not",
+        "--all",
+      ],
+      signal,
+      [],
+      NOTHING,
+    );
+    return walked.ok;
+  };
+
   const readRecord = async (
     clone: string,
   ): Promise<Ledger | RepoFault | null> => {
@@ -1143,13 +1170,7 @@ export const gitRepo = (
     return found;
   };
 
-  const ensure = (
-    remote: Remote,
-    signal: AbortSignal | null,
-    commit?: CommitId,
-  ): Promise<
-    { readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault
-  > => {
+  const ensure: Repo["ensure"] = (remote, need, signal) => {
     ensures += 1;
     const asked = ensures;
     return inTurn(async () => {
@@ -1182,9 +1203,7 @@ export const gitRepo = (
       await settle(clone, origin);
       const served = fetched?.clone === clone && asked <= fetched.serves;
       const needsFetch =
-        commit === undefined
-          ? !served
-          : (await commitAt(clone, commit)) !== commit;
+        need === "latest" ? !served : !(await holdsWhole(clone, need, signal));
       if (needsFetch) {
         fetched = null;
         if (record === null) await clearCutOff(clone);
@@ -1207,7 +1226,7 @@ export const gitRepo = (
         });
       if (record !== null && record.origin === null && kept !== null)
         await save(clone, { ...record, origin: kept });
-      return { kind: "ensured", dir: { path: clone } };
+      return { kind: "ensured", dir: { path: clone }, fetched: needsFetch };
     });
   };
 
@@ -2403,7 +2422,8 @@ export const gitRepo = (
         (await commitAt(clone, DEFAULT)) ??
         refusedBy(`${origin} has no default branch`)
       );
-    if ((await commitAt(clone, pin.commit)) === pin.commit) return pin.commit;
+    const commits = commitsRead(pin);
+    if (await holdsWhole(clone, commits, signal)) return pin.commit;
     if (pin.from.kind === "remote") {
       const refs = pin.from.refs.map(
         (ref) => `+${ref}:${PINNED}${ref.slice("refs/".length)}`,
@@ -2426,9 +2446,10 @@ export const gitRepo = (
       );
       if (!ran.ok) return unreached(origin, ran.stderr, signal);
     }
-    return (await commitAt(clone, pin.commit)) === pin.commit
-      ? pin.commit
-      : refusedBy(unheldWords(pin.commit, origin, pin.from));
+    for (const commit of commits)
+      if (!(await holdsWhole(clone, [commit], signal)))
+        return refusedBy(unheldWords(commit, origin, pin.from));
+    return pin.commit;
   };
 
   const placedAt = async (

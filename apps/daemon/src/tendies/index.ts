@@ -164,7 +164,6 @@ import {
   tendiesNamed,
   tendyAbove,
   type ArchivedEntry,
-  type RestOn,
   type MadeBy,
   type Roster,
   type RosterEntry,
@@ -360,13 +359,7 @@ import {
   type Finishing,
   type PromiseHolder,
 } from "./finishing";
-import {
-  restOn,
-  restsOn,
-  restState,
-  type Approving,
-  type RestsOf,
-} from "./rests";
+import { restsOn, restState, type Approving, type RestsOf } from "./rests";
 
 import {
   highest,
@@ -787,10 +780,6 @@ export const AT_WORK: readonly WorkState["kind"][] = [
 ];
 
 const IDLE: WorkState = { kind: "idle" };
-
-type Resting = { readonly state: WorkState; readonly restsOn: RestOn };
-
-const UNSTOOD: Resting = { state: IDLE, restsOn: "nothing" };
 
 const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN };
 
@@ -1960,7 +1949,7 @@ const roster = (
       const record = find(tendy);
       return record === null || record.kind !== "live"
         ? null
-        : rosterEntryWith(record, writer.doc(), UNSTOOD, options.names);
+        : rosterEntryWith(record, writer.doc(), IDLE, options.names);
     },
     own: ownWork,
     background: worksInBackground,
@@ -1975,15 +1964,8 @@ const roster = (
   const keptPart = (tendy: TendyId): Finishing | "none" =>
     finishingIn(writer.doc(), tendy);
 
-  const restingOf = (tendy: TendyId): Resting => {
-    const now = rests(tendy, keptPart);
-    return {
-      state: restState(now, missedOf(tendy)) ?? IDLE,
-      restsOn: restOn(now),
-    };
-  };
-
-  const state = (tendy: TendyId): WorkState => restingOf(tendy).state;
+  const state = (tendy: TendyId): WorkState =>
+    restState(rests(tendy, keptPart), missedOf(tendy)) ?? IDLE;
 
   const line = (entry: Live): TendyLine => ({
     id: entry.id,
@@ -6648,7 +6630,7 @@ const roster = (
   const rosterEntryWith = (
     entry: Live,
     doc: Doc,
-    resting: Resting,
+    state: WorkState,
     names: (garden: TendyId) => RouteNames,
   ): RosterEntry => ({
     id: entry.id,
@@ -6657,8 +6639,7 @@ const roster = (
     parent: entry.parent,
     machine: entry.machine as MachineId,
     worktree: entry.worktree,
-    state: resting.state,
-    restsOn: resting.restsOn,
+    state,
     helping: entry.helping,
     reach: entry.reach,
     kept: keptHere(entry.id),
@@ -6672,7 +6653,7 @@ const roster = (
   const rosterEntryOf =
     (names: (garden: TendyId) => RouteNames) =>
     (entry: Live): RosterEntry =>
-      rosterEntryWith(entry, writer.doc(), restingOf(entry.id), names);
+      rosterEntryWith(entry, writer.doc(), state(entry.id), names);
 
   const rosterEntry = rosterEntryOf(options.names);
 
@@ -6852,8 +6833,7 @@ const roster = (
       catalogue: ReturnType<typeof loadedCatalogue>,
     ) =>
     (entry: Live): Tendy => {
-      const resting = restingOf(entry.id);
-      const currentState = resting.state;
+      const currentState = state(entry.id);
       const shown = {
         id: entry.id,
         name: entry.name,
@@ -6871,7 +6851,7 @@ const roster = (
         startedAt: entry.startedAt,
         activeAt: activeOf(currentState, entry),
         ...boardShown(entry, code, doc, catalogue),
-        holds: options.holds(rosterEntryWith(entry, doc, resting, names)),
+        holds: options.holds(rosterEntryWith(entry, doc, currentState, names)),
         knownBy: knownBy(entry.id),
         notes: options.notes(entry.id),
       };

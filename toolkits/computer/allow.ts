@@ -211,7 +211,7 @@ export const answerFor = async (
   app: AppHere,
 ): Promise<Said["answer"]> => (await saidOf(tend, tendy, app)).answer;
 
-/** What a call that may raise no card answers when one is needed. The Tendy's machine then asks with one that may. */
+/** What a call that may raise no card answers when one is needed. The Tendy's machine then asks with one that may. A machine from before 0.1.0 knows it by these exact words. */
 export const CARD_NEEDED =
   "The person has not allowed that app yet, and has not been asked. Nothing was seen or done.";
 

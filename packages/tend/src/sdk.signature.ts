@@ -226,6 +226,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["PAGE_FILE_BYTES", 90],
   ["pageSide", 90],
   ["PAGE_WINDOW_MOST", 90],
+  ["KEY_FOLDERS", 96],
 ];
 
 export const GONE: readonly (readonly [
@@ -365,7 +366,7 @@ export const SHAPES: readonly (readonly [
   ["Quoted", 23, "ab87a735fb148a83"],
   ["Raising", 94, "f7473d4ca418c1a2"],
   ["Reach", 23, "a659299718aedbac"],
-  ["ReadingAt", 23, "196d33c52ae7c95a"],
+  ["ReadingAt", 96, "d4178ab4d477fab0"],
   ["ReadingFrom", 23, "77b69823f97d9681"],
   ["ReadingHere", 23, "a0e8e708b91a95ab"],
   ["Reason", 48, "3f25ac7873233c68"],
@@ -395,7 +396,7 @@ export const SHAPES: readonly (readonly [
   ["RoleDeclaration", 96, "e7b6ea2e376dc35b"],
   ["RoleId", 23, "3d79fb8ac45bbacc"],
   ["Roster", 23, "f118442693fcfd3d"],
-  ["RosterEntry", 93, "504d4739ceef3868"],
+  ["RosterEntry", 96, "1514da7cba319a11"],
   ["RowTone", 23, "156f4ecb99370525"],
   ["Ruled", 23, "454e13daae836aff"],
   ["Ruling", 64, "abccbce9ca221efd"],
