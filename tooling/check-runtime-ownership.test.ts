@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   checkErrorModel,
+  checkProcessStarts,
   checkRuntimeOwnership,
   collectDaemonSources,
   standaloneRuntimes,
@@ -81,6 +82,61 @@ describe("check-runtime-ownership", () => {
       expect(allowance.reason.length).toBeGreaterThan(20);
       expect(allowance.allow.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("starts of programs", () => {
+  const said = (path: string, line: number): string =>
+    `${path}:${line}: starts a program past the world it is handed, so an agent's could run above the others; start it with world.processes`;
+
+  test("refuses every way to start a program or make a world of one's own in the daemon, a toolkit, a role, the repositories or a program's adapter", () => {
+    for (const path of [
+      "apps/daemon/src/runs/rogue.ts",
+      "toolkits/rogue/index.ts",
+      "roles/rogue.ts",
+      "packages/repo/src/rogue.ts",
+      "packages/programs/src/pi/launch.ts",
+    ])
+      for (const line of [
+        'Bun.spawn(["claude"])',
+        'Bun.spawnSync(["git"])',
+        "await Bun.$`git status`",
+        'Bun["spawn"](["claude"])',
+        'Bun?.["spawn"](["claude"])',
+        "const { spawn } = Bun;",
+        '} from "bun"',
+        "const { $ } = await import('bun')",
+        'import { spawn } from "node:child_process"',
+        "import { execFile } from 'child_process'",
+        'import { StdioClientTransport } from "@modelcontextprotocol/client/stdio"',
+        "const world = realWorld()",
+      ])
+        expect(checkProcessStarts([source(path, `\n${line}`)])).toEqual([
+          said(path, 2),
+        ]);
+  });
+
+  test("the world a module is handed, the daemon's own beginning, the lease worker's launch, what pi runs itself and a stand-in for a program are no violations", () => {
+    expect(
+      checkProcessStarts([
+        source(
+          "toolkits/fine/index.ts",
+          "await tend.world.processes.run(cmd, null)",
+        ),
+        source("apps/daemon/src/main.ts", "const system = realWorld()"),
+        source(
+          "apps/daemon/src/leasehold/worker.ts",
+          "new StdioClientTransport({ command: starts! })",
+        ),
+        source("packages/world/src/real.ts", "Bun.spawn(at)"),
+        source(
+          "packages/programs/src/pi/launch.ts",
+          '    `import { spawn } from "node:child_process"`,',
+        ),
+        source("packages/programs/src/stand-in-kit.ts", "Bun.spawn(line)"),
+        source("toolkits/fine/words.ts", 'const cmd = ["bun", "test"]'),
+      ]),
+    ).toEqual([]);
   });
 });
 

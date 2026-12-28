@@ -12,6 +12,7 @@ import {
   installedTendFolders,
   installForHome,
   launchAgentOf,
+  UTILITY,
 } from "../../../packages/world/src/install";
 import type {
   Command,
@@ -20,7 +21,6 @@ import type {
   Processes,
 } from "../../../packages/world/src/index";
 import {
-  agentDocument,
   daemonArguments,
   DATA_BUILD_WITHIN_MS,
   GIVE_UP_AFTER_MS,
@@ -34,6 +34,7 @@ import {
   type Done,
   type InstallWorld,
 } from "./index";
+import { agentDocument } from "./agent-document";
 
 const HOME = "/Users/someone";
 const REPO = "/checkout";
@@ -70,6 +71,7 @@ const ended = (code: number, stdout = "", stderr = ""): Output => ({
 type Launchd = {
   loaded: boolean;
   drains: number;
+  holds: boolean;
   draining: number;
   holdsAfterBootout: boolean;
   booted: number;
@@ -137,6 +139,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   const state: Launchd = {
     loaded: false,
     drains: 0,
+    holds: true,
     draining: 0,
     holdsAfterBootout: false,
     booted: 0,
@@ -198,6 +201,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
     ...bench.processes,
     run: async (cmd, signal) => {
       ran.push(cmd);
+      if (cmd.program === UTILITY[0]) return ended(state.holds ? 0 : 64);
       if (cmd.program === ASKED.tools.launchctl) return launchctl(cmd.args);
       if (cmd.program === ASKED.tools.pgrep)
         return state.open ? ended(0, "777\n") : ended(1);
@@ -303,9 +307,18 @@ describe("bun run install:local", () => {
             AGENT,
             CONF.identifier,
             daemonArguments(DEST, PLACED.install),
+            "Interactive",
           )
         : "",
     ).toBe(EXPECTED_AGENT);
+  });
+
+  test("a Mac that cannot hold agents back gets a daemon at the agents' own priority", async () => {
+    const held = await benched({ holds: false });
+    await installed(held);
+    expect(text(await held.bench.files.read(AGENT.plist))).toBe(
+      EXPECTED_AGENT.replace("Interactive", "Standard"),
+    );
   });
 
   test("an agent already loaded is stopped and waited for until launchd lets it go, before anything is replaced", async () => {

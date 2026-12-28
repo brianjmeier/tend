@@ -416,6 +416,43 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     expect(held.launchd.booted).toBe(1);
   });
 
+  test("the earlier Tend is started at the priority it was made for, and a value a person set stays", async () => {
+    const agentOf = (type: string): string =>
+      `<dict>\n\t<key>ProcessType</key>\n\t<string>${type}</string>\n\t<key>Nice</key>\n\t<integer>3</integer>\n</dict>`;
+    for (const [before, after] of [
+      ["Interactive", "Standard"],
+      ["Standard", "Standard"],
+      ["Background", "Background"],
+    ] as const) {
+      const held = await benched();
+      await held.bench.files.writeAtomic(AGENT.plist, encoded(agentOf(before)));
+      expect(await rolled(held, ["--yes"])).toBe(0);
+      expect(text(await held.bench.files.read(AGENT.plist))).toBe(
+        agentOf(after),
+      );
+    }
+  });
+
+  test("a launch agent that cannot be written stops the way back before anything moves", async () => {
+    const held = await benched();
+    const agent = "<key>ProcessType</key><string>Interactive</string>";
+    await held.bench.files.writeAtomic(AGENT.plist, encoded(agent));
+    const world: RollbackWorld = {
+      ...held.world,
+      files: {
+        ...held.world.files,
+        writeAtomic: async (path) => {
+          throw new FileError("other", path, "read-only");
+        },
+      },
+    };
+    expect(await rolled({ ...held, world }, ["--yes"])).toBe(1);
+    expect(held.err).toEqual([
+      `${AGENT.plist} could not be set for the earlier Tend, so nothing was moved: ${AGENT.plist}: read-only`,
+    ]);
+    expect(untouched(held)).toEqual([true, 0, false, []]);
+  });
+
   test("launchd not letting go: nothing was moved, and the words say so", async () => {
     const held = await benched({ holdsAfterBootout: true });
     const before = await tree(held.bench.files, "/");

@@ -12,6 +12,7 @@ import {
   type Terminal,
 } from "./index";
 import { realTerminal, realWorld } from "./real";
+import { asTend } from "./real-launch";
 
 const folders: string[] = [];
 
@@ -79,7 +80,7 @@ test("a command that prints and exits at once ends its terminal with all its out
     end: () => ended.resolve(alive(Number(output.trim().split("|").at(-1)))),
   };
   const terminal = await started(
-    realTerminal(wallTimers, NONCES())(
+    realTerminal(wallTimers, NONCES(), asTend)(
       withEnv(
         command(
           "/bin/sh",
@@ -173,7 +174,7 @@ test("a real terminal's command runs in its terminal's foreground group beneath 
       emit("ready");
     `;
   const terminal = await started(
-    realTerminal(wallTimers, NONCES())(
+    realTerminal(wallTimers, NONCES(), asTend)(
       withEnv(command(process.execPath, ["-e", program], await scratch()), [
         ["PATH", process.env.PATH ?? "/usr/bin:/bin"],
       ]),
@@ -245,7 +246,7 @@ test("a real child ignoring TERM and hangup is killed with its leader after five
       console.log("READY:" + process.pid);
     `;
   const terminal = await started(
-    realTerminal(clock, NONCES())(
+    realTerminal(clock, NONCES(), asTend)(
       withEnv(command(process.execPath, ["-e", program], directory), [
         ["PATH", process.env.PATH ?? "/usr/bin:/bin"],
         ["TEND_TERM_MARKER", marker],
@@ -293,7 +294,7 @@ test("a login shell in a terminal is ended by a stop's hangup with no time passi
   const shown = Promise.withResolvers<void>();
   const clock = manualClock(FAKE_START);
   const terminal = await started(
-    realTerminal(clock, NONCES())(
+    realTerminal(clock, NONCES(), asTend)(
       withEnv(command("/bin/sh", ["-l"], home), [
         ["PATH", process.env.PATH ?? "/usr/bin:/bin"],
         ["HOME", home],
@@ -340,7 +341,8 @@ test("when the daemon dies, its terminal's command gets the terminal's hangup an
       "-e",
       `
     import { realTerminal, realWorld } from ${JSON.stringify(join(import.meta.dir, "real"))};
-    await realTerminal(realWorld().clock, () => "nonce")(
+    import { asTend } from ${JSON.stringify(join(import.meta.dir, "real-launch"))};
+    await realTerminal(realWorld().clock, () => "nonce", asTend)(
       { program: "/bin/sh", args: ["-c", "echo READY:$$; exec sleep 60"], cwd: "/", env: [["PATH", ${JSON.stringify(process.env.PATH ?? "/usr/bin:/bin")}]], stdin: new Uint8Array() },
       { rows: 24, cols: 80 },
       { data: (bytes) => process.stdout.write(bytes), end: () => {} },

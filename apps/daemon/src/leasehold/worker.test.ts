@@ -9,8 +9,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { World } from "../../../../packages/world/src/index";
-import { realWorld } from "../../../../packages/world/src/real";
+import type { Command, World } from "../../../../packages/world/src/index";
+import {
+  processesForAgents,
+  realWorld,
+} from "../../../../packages/world/src/real";
+import { besideTend } from "../../../../packages/world/src/real-launch";
 import { LEASE_WORKER, sdkFilesIn } from "../../../pack/src/index";
 import { createDaemonRuntime } from "../scope/daemon-runtime";
 import { superviseLeases } from "./worker";
@@ -60,8 +64,16 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
       mkdirSync(dirname(path), { recursive: true });
       copyFileSync(join(root, name), path);
     }
+    const launched: string[] = [];
+    const launch = Object.assign(
+      (cmd: Command) => {
+        launched.push(cmd.args.at(-1)!);
+        return besideTend(cmd);
+      },
+      { isForAgents: true as const },
+    );
     const worker = superviseLeases(
-      world,
+      { ...world, processes: processesForAgents(launch) },
       runtime.scope("serve"),
       code,
       under,
@@ -117,6 +129,7 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
         { id: (active as { id: string }).id, state: "ready" },
       ]);
       expect(worker.pid()).not.toBe(first);
+      expect(launched).toEqual(["--supervised", "--supervised"]);
     } finally {
       await server("release", { all: true }, ctx);
     }
@@ -143,7 +156,10 @@ test("an old Node reports the required version only when a worker is needed", as
       { mode: 0o700 },
     );
     const worker = superviseLeases(
-      withOwn(world, under, { PATH: under + ":/usr/bin:/bin" }),
+      {
+        ...withOwn(world, under, { PATH: under + ":/usr/bin:/bin" }),
+        processes: processesForAgents(besideTend),
+      },
       runtime.scope("serve"),
       root,
       under,

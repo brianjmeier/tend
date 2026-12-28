@@ -17,13 +17,8 @@ import {
   launchAgentOf,
 } from "../../../packages/world/src/install";
 import { realWorld } from "../../../packages/world/src/real";
-import {
-  agentDocument,
-  daemonArguments,
-  place,
-  remove,
-  type Asked,
-} from "./index";
+import { daemonArguments, place, remove, type Asked } from "./index";
+import { agentDocument } from "./agent-document";
 
 const REPO = resolve(import.meta.dir, "../../..");
 const PATH =
@@ -201,15 +196,17 @@ describe("bun run install:local on real files under a scratch home, with launchc
       (await stat(`${dest}/Contents/MacOS/tend-daemon`)).mode & 0o111,
     ).not.toBe(0);
     const placed = installForHome(scratch.home, "macos");
-    expect(await readFile(agent.plist, "utf8")).toBe(
+    const document =
       placed.kind === "placed"
         ? agentDocument(
             agent,
             "dev.tend.window",
             daemonArguments(dest, placed.install),
+            // Only a Mac has the taskpolicy that holds agents back.
+            process.platform === "darwin" ? "Interactive" : "Standard",
           )
-        : "",
-    );
+        : "";
+    expect(await readFile(agent.plist, "utf8")).toBe(document);
     expect(await exists(agent.logs)).toBe(true);
     expect(
       await exists(`${scratch.asked.applications}/.Tend.app.installing`),

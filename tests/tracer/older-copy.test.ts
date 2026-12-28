@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 
-import { agentDocument } from "../../apps/install/src/index";
+import { agentDocument } from "../../apps/install/src/agent-document";
 import {
   openBuildWriter,
   parsePartKey,
@@ -94,6 +94,7 @@ describe("an older copy's daemon on data a newer Tend wrote", () => {
             { label, plist, logs: under, log },
             "dev.tend.test",
             daemonOf(under, build),
+            "Interactive",
           ),
         );
         expect(launchctl("bootstrap", `gui/${process.getuid!()}`, plist)).toBe(

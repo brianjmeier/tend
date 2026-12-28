@@ -3,7 +3,9 @@ import { resolve } from "node:path";
 import { checkBoundaries } from "./check-boundaries";
 import {
   checkErrorModel,
+  checkProcessStarts,
   checkRuntimeOwnership,
+  collectAgentSources,
   collectDaemonSources,
   standaloneRuntimes,
 } from "./check-runtime-ownership";
@@ -11,8 +13,9 @@ import { checkTree, nodeTreeFiles } from "./check-tree";
 
 const root = resolve(import.meta.dir, "..");
 
-const [sources, tree, boundaries] = await Promise.all([
+const [sources, agentSources, tree, boundaries] = await Promise.all([
   collectDaemonSources(),
+  collectAgentSources(),
   checkTree(root, nodeTreeFiles),
   checkBoundaries(root),
 ]);
@@ -20,6 +23,7 @@ const [sources, tree, boundaries] = await Promise.all([
 const runtimeViolations = [
   ...checkRuntimeOwnership(sources),
   ...checkErrorModel(sources),
+  ...checkProcessStarts(agentSources),
 ];
 
 let failed = false;

@@ -20,6 +20,7 @@ import {
   type ReadingAt,
   type RefName,
   type BranchAt,
+  type AgentProcesses,
   type World,
   thrownWords,
 } from "../../world/src/index";
@@ -364,7 +365,7 @@ const handedOn = (reach: Pairs): Pairs => {
 };
 
 export const gitRepo = (
-  world: Pick<World, "processes" | "files">,
+  world: Pick<World, "files"> & { readonly processes: AgentProcesses },
   under: string,
   reach: () => Pairs,
   origins: Origins,
