@@ -107,6 +107,7 @@ export type Answers = {
   readonly deleteComment: CommentAnswer;
   readonly clearComments: CommentAnswer;
   readonly sayTo: SayAnswer;
+  readonly beginTendy: SayAnswer;
   readonly readLinks: LinksAnswer;
   readonly readReport: ReportAnswer;
   readonly readResources: ResourcesAnswer;
@@ -154,6 +155,7 @@ type Asks = {
     readonly id: SayId;
     readonly goes: Goes;
   };
+  readonly beginTendy: { readonly tendy: TendyId };
   readonly readLinks: Record<never, never>;
   readonly readReport: { readonly machine: string };
   readonly readResources: ResourcesAsked;

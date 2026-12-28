@@ -233,6 +233,7 @@ import {
   type OwnActs,
   type OwnJudged,
 } from "../../../../packages/tend/src/own-acts";
+import type { NewCard } from "../../../../packages/tend/src/describe";
 import type { Trouble, TroubleIn } from "../../../../packages/tend/src/trouble";
 import {
   helperParentRefusal,
@@ -261,6 +262,12 @@ import {
   writtenBy,
   writtenPart,
 } from "./written";
+
+const unseenWords = (tendy: TendyId): string =>
+  `a Tendy begins a draft or writes on it only while it stands on the roster, and ${tendy} does not stand on the one this machine knows`;
+
+const noDraftWords = (tendy: TendyId): string =>
+  `no Tendy ${tendy} is on the roster, so there is no draft to write on or begin`;
 
 export type Assigned = Obligated & {
   readonly generation: Assignment["generation"];
@@ -309,6 +316,34 @@ export type RuntimeOptions = {
     role: RoleId,
     name: string | null,
     brief: string,
+  ) => Promise<Answer>;
+  readonly draft: (
+    starter: TendyId,
+    parent: TendyId,
+    role: RoleId,
+    name: string,
+    cards: readonly NewCard[],
+  ) => Promise<Answer>;
+  readonly begin: (
+    by: Hand,
+    made: Made,
+    tendy: TendyId,
+    brief: string,
+    signal: AbortSignal,
+  ) => Promise<Answer>;
+  readonly draftCard: (
+    by: Hand,
+    made: Made,
+    tendy: TendyId,
+    card: NewCard,
+    signal: AbortSignal,
+  ) => Promise<Answer>;
+  readonly sendCards: (
+    by: TendyId,
+    to: TendyId,
+    names: readonly string[],
+    words: string,
+    signal: AbortSignal,
   ) => Promise<Answer>;
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>;
   readonly moveReading: (
@@ -496,6 +531,12 @@ export type Runtime = {
     run: (bare: TendyStart, claim: Claim | null) => Promise<Answer>,
   ): Promise<Answer>;
   startBy(tend: Tend, input: TendyStart): Promise<Answer>;
+  /** What a start would refuse of beginning this draft with this brief, or of a card on it when brief is null. Asked where the draft is, with that machine's own record of it, whoever sent the call. */
+  prepareRefusal(
+    by: Hand,
+    draft: RosterEntry,
+    brief: string | null,
+  ): Answer | null;
   call(
     tendy: TendyId,
     call: string,
@@ -1477,6 +1518,30 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     );
   };
 
+  const prepareRefusal: Runtime["prepareRefusal"] = (by, draft, brief) => {
+    if (by.kind === "tendy") {
+      if (getTendy(lookup.now(), by.tendy) === null)
+        return refused("denied", unseenWords(by.tendy));
+      const ungiven = ownStart(by.tendy, by.tendy, draft.role, "inside");
+      if (typeof ungiven !== "string") return ungiven;
+    }
+    if (brief === null) return null;
+    const above = tendyAbove(draft) ?? draft.id;
+    return briefed(draft.role, draft.reach, brief, above) ?? homeUnheard(above);
+  };
+
+  // The link carries whose hand it is, not who drew the press.
+  const farPressRefusal = (tend: Tend, tendy: TendyId): Answer | null => {
+    const entry = getTendy(lookup.now(), tendy);
+    if (entry === null) return refused("gone", noDraftWords(tendy));
+    return madeOf(tend).kind === "pressed" && entry.machine !== machine
+      ? refused(
+          "invalid",
+          `a press reaches only a draft on the machine its board is on, ${machine}, and ${entry.name} is on ${entry.machine}`,
+        )
+      : null;
+  };
+
   const startAs = async (
     by: Hand,
     made: Made,
@@ -1595,6 +1660,24 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         ? options.fork(by, parent, role, name, brief)
         : parent;
     },
+    draft: async (tend, by, role, name, place, cards) => {
+      const parent = ownStart(by, tend.caller.garden, role, place);
+      return typeof parent === "string"
+        ? options.draft(by, parent, role, name, cards)
+        : parent;
+    },
+    begin: async (tend, tendy, brief) =>
+      farPressRefusal(tend, tendy) ??
+      options.begin(tend.caller.who, madeOf(tend), tendy, brief, tend.signal),
+    draftCard: async (tend, tendy, card) =>
+      farPressRefusal(tend, tendy) ??
+      options.draftCard(
+        tend.caller.who,
+        madeOf(tend),
+        tendy,
+        card,
+        tend.signal,
+      ),
     end: (tend, tendy, why) =>
       end(
         tend.caller.who,
@@ -1649,6 +1732,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     close: async (tend, id, why, answeredElsewhere) =>
       closeRefusal(tend.caller.who, id) ??
       close(tend.caller.who, id, why, answeredElsewhere),
+    sendCards: async (tend, by, to, names, words) =>
+      reachRefusal(tend.caller.who, to, "these cards") ??
+      options.sendCards(by, to, names, words, tend.signal),
     mail: async (tend, toolkit, to, body) =>
       tend.caller.kind === "person" && tend.madeBy.kind === "pressed"
         ? say(to, body, tend.madeBy.pressed)
@@ -2217,6 +2303,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   return {
     start: (by, made, claim, input) => startAs(by, made, claim, input),
+    prepareRefusal,
     startKeyed,
     startBy,
     call: (tendy, call, input, signal) => {

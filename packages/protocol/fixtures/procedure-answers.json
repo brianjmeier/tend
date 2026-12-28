@@ -504,6 +504,20 @@
       "placed": "t-quiet-heron"
     }
   },
+  "tendies.begin": {
+    "kind": "done",
+    "done": { "begun": "t-builder-1" }
+  },
+  "tendies.card": {
+    "kind": "done",
+    "done": { "described": "t-builder-1" }
+  },
+  "tendies.takeCards": {
+    "kind": "done",
+    "done": {
+      "mailed": "t-builder-1"
+    }
+  },
   "tendies.end": {
     "kind": "done",
     "done": {

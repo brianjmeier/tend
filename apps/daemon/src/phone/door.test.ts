@@ -97,6 +97,7 @@ const BEFORE_HOME_SETTINGS = [
   "code.review",
   "code.decide",
   "tendies.say",
+  "tendies.begin",
   "tendies.steer",
   "tendies.keepDraft",
   "tendies.replaceDraft",
@@ -148,7 +149,7 @@ const STOP_AND_ATTACH = [
   "files.discard",
 ];
 
-test("a paired phone may read and change Home's settings, ask where its reviewer starts, read what is leased, read a page's file, stop a Tendy's turn and attach files, and nothing else is added: every other call stays refused at the door in words", () => {
+test("a paired phone may read and change Home's settings, ask where its reviewer starts, read what is leased, read a page's file, begin a draft, stop a Tendy's turn and attach files, and nothing else is added: every other call stays refused at the door in words", () => {
   const passing = (Object.keys(PROCEDURES) as ProcedureName[]).filter(
     (name) => phoneWay("POST", `/v1/rpc/${name}`).kind === "app",
   );

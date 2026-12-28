@@ -1,6 +1,7 @@
 import type { Drawn as GraphDrawn } from "../../kit/src/parts/graph/graph";
 import {
   A_FREE_TURN,
+  isDraftState,
   callTally,
   isListed,
   NEEDS_YOU,
@@ -220,6 +221,8 @@ export const IDLE: Face = quiet("idle");
 
 export const WAITS_FOR_THE_WAKE: Face = quiet("waits for the wake");
 
+export const WAITS_TO_BEGIN: Face = quiet("waits to begin");
+
 export const WAITS_FOR_A_FREE_TURN: Face = quiet(`waits for ${A_FREE_TURN}`);
 
 export const faceOf = (state: WorkState, calls: boolean): Face => {
@@ -243,6 +246,7 @@ export const faceOf = (state: WorkState, calls: boolean): Face => {
             : `${STALLED} · ${state.owedTo} was told`,
       };
     case "waits":
+      if (isDraftState(state)) return WAITS_TO_BEGIN;
       return state.forStep === A_FREE_TURN
         ? WAITS_FOR_A_FREE_TURN
         : quiet(workWords(state));

@@ -3,6 +3,7 @@ import {
   type At,
   NO_NOTE_FACTS,
   A_FREE_TURN,
+  TO_BEGIN,
   addRegion,
   CallId,
   SettingId,
@@ -1176,6 +1177,16 @@ export const backyardsIn = (data: Data): Data => {
 };
 
 export const backyardsFixture = (): Data => backyardsIn(fixture());
+
+/** Two of Moss's Tendies as drafts, which run nothing until somebody begins them. */
+export const draftsIn = (data: Data): Data => ({
+  ...data,
+  tendies: data.tendies.map((tendy) =>
+    tendy.id === REED || tendy.id === DUSK_OTTER
+      ? { ...tendy, state: { kind: "waits", forStep: TO_BEGIN } }
+      : tendy,
+  ),
+});
 
 const pacedState = (tendy: Tendy): WorkState | null => {
   if (tendy.id === FERN) return { kind: "waits", forStep: A_FREE_TURN };

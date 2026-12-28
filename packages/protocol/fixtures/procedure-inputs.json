@@ -263,6 +263,27 @@
     "choice": "ask"
   },
   "tendies.claimHome": {},
+  "tendies.begin": {
+    "tendy": "t-builder-1",
+    "brief": "Fix it at its cause."
+  },
+  "tendies.card": {
+    "tendy": "t-builder-1",
+    "name": "ticket",
+    "title": "The clock is an hour off",
+    "statements": "Markdown(\"It follows the machine.\")"
+  },
+  "tendies.takeCards": {
+    "to": "t-builder-1",
+    "words": "This is the cause.",
+    "cards": [
+      {
+        "name": "cause",
+        "title": "Cause",
+        "statements": "Markdown(\"The zone is read once.\")"
+      }
+    ]
+  },
   "tendies.end": {
     "tendy": "t-builder-1",
     "why": "the checkout shipped"
