@@ -10,7 +10,7 @@ import type { StartingBoard } from "../../../../packages/tend/src/starts";
 import type { Data, Tendy } from "../../../../packages/view/src/index";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import { dataLines } from "./data-lines";
-import { pulse } from "./pulse";
+import { pulse, RESTS_AT_MOST_MS } from "./pulse";
 import { plainOf } from "./test-support/packed";
 
 const roster = (count: number): Data => {
@@ -93,7 +93,11 @@ const opened = () => {
   const leave = new AbortController();
   const stream = () => lines("plain", leave.signal)[Symbol.asyncIterator]();
   const packed = () => lines("packed", leave.signal)[Symbol.asyncIterator]();
-  return { changes, state, stream, packed, leave };
+  return { changes, clock, state, stream, packed, leave };
+};
+
+const settled = async (): Promise<void> => {
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
 };
 
 const bytes = async (stream: AsyncIterator<Uint8Array>): Promise<Uint8Array> =>
@@ -161,12 +165,15 @@ describe("the data stream's lines", () => {
   });
 
   test("what drawing last took is told once for however many streams read it, and is nothing once none does", async () => {
-    const { changes, state, stream, leave } = opened();
+    const { changes, clock, state, stream, leave } = opened();
     const streams = [stream(), stream()];
     const drawn = async (ms: number): Promise<number> => {
       state.builtIn = ms;
       changes.touch();
-      await Promise.all(streams.map(bytes));
+      const lines = streams.map(bytes);
+      await settled();
+      clock.advance(RESTS_AT_MOST_MS);
+      await Promise.all(lines);
       return state.took;
     };
     await Promise.all(streams.map(bytes));
@@ -175,6 +182,27 @@ describe("the data stream's lines", () => {
     leave.abort();
     await Promise.all(left);
     expect([took, state.took]).toEqual([[200, 30], 0]);
+  });
+
+  test("a line that took long to draw is followed by a rest, and one line then carries every change made in it", async () => {
+    const { changes, clock, state, stream } = opened();
+    const reading = stream();
+    state.builtIn = 20;
+    await bytes(reading);
+    const next = bytes(reading);
+    for (const at of [1, 2, 3]) {
+      state.data = busy(state.data, at, "typing");
+      changes.touch();
+      await settled();
+    }
+    clock.advance(179);
+    await settled();
+    expect(state.built).toBe(1);
+    clock.advance(1);
+    const line = parsed(await next) as {
+      readonly parts: readonly { readonly items: readonly unknown[] }[];
+    };
+    expect([state.built, line.parts[0]?.items.length]).toEqual([2, 3]);
   });
 
   test("a stream ends when its signal does", async () => {

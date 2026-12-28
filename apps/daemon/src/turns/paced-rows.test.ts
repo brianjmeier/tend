@@ -88,6 +88,7 @@ const bench = async (can: Capabilities) => {
   let held = "";
   void eachChange(
     changes,
+    clock,
     async () => {
       held = listed();
     },

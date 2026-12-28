@@ -4,7 +4,7 @@ import {
   type ToolkitId,
 } from "../../../../packages/protocol/src/index";
 import type { Report } from "../scope/task";
-import { eachChange, type Pulse } from "../serve/pulse";
+import { eachChange, type PaceClock, type Pulse } from "../serve/pulse";
 import type { AtOnce } from "../settings/tend";
 import type { Conversation } from "../turns/index";
 
@@ -31,6 +31,7 @@ export type Pacer = {
   paced(tendy: TendyId): boolean;
   follow(
     changes: Pick<Pulse, "sequence" | "after">,
+    clock: PaceClock,
     signal: AbortSignal,
   ): Promise<void>;
 };
@@ -158,13 +159,14 @@ export const pacing = (parts: PaceParts): Pacer => {
 
   return {
     paced,
-    follow: async (changes, signal) => {
+    follow: async (changes, clock, signal) => {
       await guarded(
         "finding the snoozed turns held when Tend stopped",
         unopenedAtStart,
       );
       await eachChange(
         changes,
+        clock,
         () => guarded("starting snoozed turns as turns came free", released),
         signal,
       );

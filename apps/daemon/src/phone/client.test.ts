@@ -43,6 +43,7 @@ import {
   fakeWorld,
   seqIds,
   type FakeWorld,
+  manualClock,
 } from "../../../../packages/world/src/fake";
 import type { Cryptography } from "../../../../packages/world/src/index";
 import { procedure, reading, serve } from "../serve/index";
@@ -192,7 +193,7 @@ const sideOf = async (packs = true): Promise<Side> => {
     ids: seqIds(),
   });
   const front = serve({
-    clock: { monotonic: () => 0 },
+    clock: manualClock(FAKE_START),
     drew: () => {},
     held: (_name, work) => work(),
     holds: async () => ({

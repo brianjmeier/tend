@@ -15,7 +15,7 @@ import {
 import type { Data, Tendy } from "../../../../packages/view/src/index";
 import type { MachineId } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
-import { eachChange, type Pulse } from "../serve/pulse";
+import { eachChange, type PaceClock, type Pulse } from "../serve/pulse";
 import type { Placement, Tendies } from "../tendies/index";
 import { snoozesShown } from "../tendies/snoozes";
 import { joined } from "./joined";
@@ -83,6 +83,7 @@ export type Shown = {
   runsOn(tendy: TendyId): readonly MachineId[];
   followStrays(
     pulse: Pick<Pulse, "sequence" | "after">,
+    clock: PaceClock,
     signal: AbortSignal,
   ): Promise<void>;
 };
@@ -286,8 +287,8 @@ export const shown = ({
         .filter((one) => one.id === tendy)
         .map((one) => one.machine as MachineId),
     ],
-    followStrays: (pulse, signal) =>
-      eachChange(pulse, tellStrays, signal).catch((error: unknown) =>
+    followStrays: (pulse, clock, signal) =>
+      eachChange(pulse, clock, tellStrays, signal).catch((error: unknown) =>
         report(
           `telling of Tendies another machine lists that are not on ${rosterWords}`,
           error,

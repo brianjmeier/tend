@@ -265,7 +265,7 @@ const computerOn = async (): Promise<Computer> => {
     crypto: fake.world.crypto,
   });
   const front = serve({
-    clock: { monotonic: () => 0 },
+    clock: manualClock(FIXTURE_NOW),
     drew: () => {},
     held: (_name, work) => work(),
     holds: async () => ({

@@ -25,7 +25,6 @@ import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
 import type { Data } from "../../../../packages/view/src/index";
 import type {
   Arrived,
-  Clock,
   MachineId,
   Serve,
   Served,
@@ -38,7 +37,7 @@ import { isHoldPath } from "../update/index";
 import type { LeaseDoor } from "../leasehold";
 import { dataLines, type FirstLine } from "./data-lines";
 import { mcpMessage, type McpDoor } from "./mcp";
-import type { Pulse } from "./pulse";
+import type { PaceClock, Pulse } from "./pulse";
 
 export type RuntimeHand = Extract<Hand, { readonly kind: "tendy" | "tend" }>;
 
@@ -248,7 +247,7 @@ export type ServeOptions = {
   readonly leases?: LeaseDoor;
   readonly data: () => Data;
   readonly startingBoards: () => readonly StartingBoard[];
-  readonly clock: Pick<Clock, "monotonic">;
+  readonly clock: PaceClock;
   readonly drew: (tookMs: number) => void;
   readonly live: (ask: LiveAsk, signal: AbortSignal) => LiveFollow;
   readonly terminal: (

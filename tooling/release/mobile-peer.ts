@@ -92,7 +92,7 @@ if (import.meta.main) {
   const app = crypto.randomUUID();
   const closing = new AbortController();
   const front = serve({
-    clock: { monotonic: () => 0 },
+    clock: world.clock,
     drew: () => {},
     held: (_name, run) => run(),
     holds: async () => ({

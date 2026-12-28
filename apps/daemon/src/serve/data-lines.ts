@@ -13,8 +13,7 @@ import {
   type Shared,
 } from "../../../../packages/protocol/src/packed";
 import type { StartingBoard } from "../../../../packages/tend/src/starts";
-import type { Clock } from "../../../../packages/world/src/index";
-import type { Pulse } from "./pulse";
+import { restAfter, type PaceClock, type Pulse } from "./pulse";
 
 type Latest = {
   readonly sequence: number;
@@ -76,7 +75,7 @@ export const dataLines = (
   pulse: Pulse,
   data: () => Lists,
   startingBoards: () => readonly StartingBoard[],
-  clock: Pick<Clock, "monotonic">,
+  clock: PaceClock,
   drew: (tookMs: number) => void,
 ): ((first: FirstLine, signal: AbortSignal) => AsyncGenerator<Uint8Array>) => {
   let latest: Latest | null = null;
@@ -131,6 +130,7 @@ export const dataLines = (
         drew(now.took);
         yield line;
         sent = now.texts;
+        await restAfter(clock, now.took, signal);
         seen = await pulse.after(now.sequence, signal);
       }
     } finally {

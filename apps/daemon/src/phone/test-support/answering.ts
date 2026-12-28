@@ -8,6 +8,7 @@ import {
   FAKE_START,
   fakeWorld,
   type FakeWorld,
+  manualClock,
 } from "../../../../../packages/world/src/fake";
 import type { Serve } from "../../../../../packages/world/src/index";
 import { serve, type Handler } from "../../serve/index";
@@ -68,7 +69,7 @@ export type FrontDoor = {
 
 export const frontDoor = (door: FrontDoor, served: string[]): Serve => {
   const inner = serve({
-    clock: { monotonic: () => 0 },
+    clock: manualClock(FAKE_START),
     drew: () => {},
     held: (_name, work) => work(),
     holds: async () => ({

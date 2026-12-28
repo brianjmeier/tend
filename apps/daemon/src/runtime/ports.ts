@@ -9,7 +9,7 @@ import {
 } from "../../../../packages/tend/src/ports";
 import { toolkitsPicked, type Registry } from "../registry/index";
 import type { Report } from "../scope/task";
-import type { Pulse } from "../serve/pulse";
+import { restAfter, type PaceClock, type Pulse } from "../serve/pulse";
 
 export const callsPicked = (registry: Registry): readonly CallName[] =>
   toolkitsPicked(registry).flatMap((id) => {
@@ -23,6 +23,7 @@ export const rosterLookup = (
   roster: () => Roster,
   ended: (ref: string) => boolean,
   changes: Pick<Pulse, "sequence" | "after">,
+  clock: PaceClock,
   report: Report,
   life: AbortSignal,
 ): TendyLookup => {
@@ -44,8 +45,10 @@ export const rosterLookup = (
         // The snapshot already includes touches after the wakeup. Keep any
         // new touches during the read or a watcher for the next pass.
         at = changes.sequence();
+        const from = clock.monotonic();
         const now = roster();
         [...watchers].forEach((watcher) => told(watcher, () => now));
+        await restAfter(clock, clock.monotonic() - from, life);
       }
     }
   };

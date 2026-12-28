@@ -783,7 +783,12 @@ export const porting = (options: PortingOptions): Porting => {
               options.report("taking up the port Tend last worked on", error),
             )
           : null;
-      await eachChange(changes, async () => results.look(), signal);
+      await eachChange(
+        changes,
+        world.clock,
+        async () => results.look(),
+        signal,
+      );
       stopping.abort(signal.reason);
       running?.stop.abort(signal.reason);
       await running?.work.catch(() => null);

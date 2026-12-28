@@ -43,6 +43,7 @@ import {
   FAKE_START,
   fakeWorld,
   type FakeWorld,
+  manualClock,
 } from "../../../../packages/world/src/fake";
 import type { KeyPair, Serve } from "../../../../packages/world/src/index";
 import { procedure, serve } from "../serve/index";
@@ -136,7 +137,7 @@ const TOOL_ROW: Row = {
 
 const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
   serve({
-    clock: { monotonic: () => 0 },
+    clock: manualClock(FAKE_START),
     drew: () => {},
     held: (_name, work) => work(),
     holds: async () => ({

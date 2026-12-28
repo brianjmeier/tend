@@ -1,3 +1,4 @@
+import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -187,7 +188,7 @@ const made = () => {
       why: `no terminal ${ask.lease}`,
     }),
     pulse: changes,
-    clock: { monotonic: () => 0 },
+    clock: manualClock(FAKE_START),
     drew: () => {},
     closing: closing.signal,
   });

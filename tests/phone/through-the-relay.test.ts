@@ -41,7 +41,11 @@ import {
 import { relayInProcess } from "../../apps/relay/test-support/recording";
 import type { Data } from "../../packages/view/src/index";
 import { fixture } from "../../packages/view/src/fake";
-import { FAKE_START, fakeWorld } from "../../packages/world/src/fake";
+import {
+  FAKE_START,
+  fakeWorld,
+  manualClock,
+} from "../../packages/world/src/fake";
 import { isRefused } from "../../packages/client/src/index";
 import { pairFrom, unpairFrom } from "../../packages/client/src/pairing";
 import { DONE_CODE } from "../../apps/daemon/src/phone/door";
@@ -160,7 +164,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
     ],
   };
   const front = serve({
-    clock: { monotonic: () => 0 },
+    clock: manualClock(FAKE_START),
     drew: () => {},
     held: (_name, work) => work(),
     holds: async () => ({

@@ -287,7 +287,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
       sleepers.map((tendy) => kept.of(tendy)?.pace().kind ?? "closed"),
     touch: changes.touch,
     follow: () => {
-      void made.follow(changes, life.signal);
+      void made.follow(changes, w.world.clock, life.signal);
     },
     stop: () => life.abort(),
   };

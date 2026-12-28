@@ -1,4 +1,5 @@
 import { superviseLeases } from "./leasehold/worker";
+import { userInfo } from "node:os";
 import { resolve } from "node:path";
 
 import { LISTENING } from "../../helper/src/start";
@@ -30,7 +31,12 @@ import {
   askingMacOS,
   behindTend,
   besideTend,
+  type AgentLaunch,
 } from "../../../packages/world/src/real-launch";
+import {
+  apartFromAgents,
+  realShareFiles,
+} from "../../../packages/world/src/own-share";
 import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose";
 import { diagnostics } from "./diagnostics/index";
 import { gitReach } from "./git-reach";
@@ -284,6 +290,25 @@ export const runDaemon = async (
     stopFor(leaving ? "failed" : "SIGTERM");
   });
 
+  const agentLaunch = async (): Promise<AgentLaunch> => {
+    if (flags.here.kind === "linked")
+      return apartFromAgents(
+        world,
+        realShareFiles,
+        {
+          platform: process.platform,
+          pid: process.pid,
+          uid: userInfo().uid,
+          user: userInfo().username,
+        },
+        report,
+      );
+    // Only the launch agent raises Tend, and launchd is process 1. Started by hand, Tend and its agents share one priority already.
+    return process.ppid === LAUNCHD
+      ? behindTend(world, askingMacOS, report)
+      : besideTend;
+  };
+
   const asking = runtime.scope("programs");
   const [launching, launch] = await Promise.all([
     launchEnv({
@@ -292,10 +317,7 @@ export const runDaemon = async (
       log: diagnosing.log,
       report,
     }),
-    // Only the launch agent raises Tend, and launchd is process 1. Started by hand, or over ssh on a linked Mac, Tend and its agents share one priority already.
-    flags.here.kind === "dialing" && process.ppid === LAUNCHD
-      ? behindTend(world, askingMacOS, report)
-      : besideTend,
+    agentLaunch(),
   ]);
   if (!asking.accepting) return;
   const launchWorld = { ...world, env: launching };

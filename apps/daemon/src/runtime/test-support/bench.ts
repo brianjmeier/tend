@@ -796,6 +796,7 @@ const daemon = async (
       roster.roster,
       roster.ended,
       changes,
+      world.clock,
       report,
       life.signal,
     );

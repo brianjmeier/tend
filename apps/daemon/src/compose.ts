@@ -2073,6 +2073,7 @@ const composeIn = async (
     showing.roster,
     (ref) => roster.ended(ref) || farListings.endedNamed(ref),
     changes,
+    world.clock,
     report,
     life.signal,
   );
@@ -3660,7 +3661,13 @@ const composeIn = async (
     runtime.scope("runs"),
     "ending the terminals of Tendies that ended",
     report,
-    (signal) => eachChange(changes, () => shells.keepFor(hostedHere), signal),
+    (signal) =>
+      eachChange(
+        changes,
+        world.clock,
+        () => shells.keepFor(hostedHere),
+        signal,
+      ),
   );
 
   const notHere = (tendy: TendyId) =>
@@ -4086,7 +4093,7 @@ const composeIn = async (
   const keeps = (what: Kept, id: string): MachineId | null =>
     keptHere(what, id) === null ? farListings.keeping(what, id) : machine;
 
-  strayed = showing.followStrays(changes, unrouting.signal);
+  strayed = showing.followStrays(changes, world.clock, unrouting.signal);
 
   const lettingThrough = async (started: Answer): Promise<Answer> => {
     const chosen = await settings.write(
@@ -5518,6 +5525,7 @@ const composeIn = async (
     (signal) =>
       eachChange(
         changes,
+        world.clock,
         () =>
           phoneHere.turn(
             phoneTurnOf(
@@ -5537,6 +5545,7 @@ const composeIn = async (
     (signal) =>
       eachChange(
         changes,
+        world.clock,
         async () => {
           notify(joinedData, (task) =>
             ownTask(
@@ -5560,6 +5569,7 @@ const composeIn = async (
     (signal) =>
       eachChange(
         nativeMcps.changes,
+        world.clock,
         () =>
           nativeMcps
             .reconcile(asks)
@@ -5576,6 +5586,7 @@ const composeIn = async (
     (signal) =>
       eachChange(
         changes,
+        world.clock,
         () =>
           personal
             .reconcile(asks)
@@ -5596,13 +5607,14 @@ const composeIn = async (
     runtime.scope("serve"),
     "starting snoozed turns as turns come free",
     report,
-    (signal) => paced.follow(changes, signal),
+    (signal) => paced.follow(changes, world.clock, signal),
   );
   ownTask(
     runtime.scope("serve"),
     "giving the Backyard the role its setting chooses",
     report,
-    (signal) => eachChange(changes, () => snoozing.roleFollows(), signal),
+    (signal) =>
+      eachChange(changes, world.clock, () => snoozing.roleFollows(), signal),
   );
   ownTask(
     runtime.scope("serve"),
@@ -5611,6 +5623,7 @@ const composeIn = async (
     (signal) =>
       eachChange(
         changes,
+        world.clock,
         () => {
           const archived = new Set<string>(
             [...roster.archived(), ...farListings.archived()].map(

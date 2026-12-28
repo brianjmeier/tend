@@ -1,13 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Roster } from "../../../../packages/tend/src/ports";
+import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import type { Report } from "../scope/task";
 import { pulse } from "../serve/pulse";
 import { rosterLookup } from "./ports";
 
 const empty = (): Roster => ({ entries: [] });
 
+const settled = async (): Promise<void> => {
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+};
+
 const bench = (build: () => Roster) => {
+  const clock = manualClock(FAKE_START);
   const changes = pulse();
   const life = new AbortController();
   const open = new AbortController();
@@ -25,6 +31,7 @@ const bench = (build: () => Roster) => {
     roster,
     () => false,
     changes,
+    clock,
     report,
     life.signal,
   );
@@ -34,6 +41,7 @@ const bench = (build: () => Roster) => {
     await changes.after(seen, open.signal);
   };
   return {
+    clock,
     lookup,
     life,
     open: open.signal,
@@ -69,14 +77,35 @@ describe("the roster's watchers", () => {
       if (seen.length === 3) touch();
     }, open);
     for (let i = 0; i < 100; i++) touch();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settled();
     expect(seen).toHaveLength(2);
     touch();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settled();
     expect(seen).toHaveLength(4);
     expect(seen).toEqual(built);
+  });
+
+  test("after a slow telling the watchers rest, and then hear once of every change made meanwhile", async () => {
+    const { clock, lookup, open, built, touch } = bench(empty);
+    const watcher = { told: 0 };
+    lookup.watch(() => {
+      watcher.told += 1;
+      clock.hold(30);
+    }, open);
+    touch();
+    await settled();
+    expect(watcher.told).toBe(2);
+    for (let i = 0; i < 100; i++) {
+      touch();
+      await settled();
+    }
+    clock.advance(269);
+    await settled();
+    expect(watcher.told).toBe(2);
+    clock.advance(1);
+    await settled();
+    expect(watcher.told).toBe(3);
+    expect(built).toHaveLength(3);
   });
 
   test("a watcher that throws is reported and told no more, and the others are still told", async () => {
