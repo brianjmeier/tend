@@ -16,16 +16,6 @@ const HOWS: Readonly<Record<MergeMethod, MergeHow>> = {
   REBASE: "rebase",
 };
 
-/** What a press to merge is called, and what it does to the branch it names next. */
-export const WAY_WORDS: Readonly<
-  Record<MergeWay, { readonly label: string; readonly does: string }>
-> = {
-  squash: { label: "Squash and merge", does: "Squashes it into" },
-  merge: { label: "Merge", does: "Merges it into" },
-  rebase: { label: "Rebase and merge", does: "Rebases it onto" },
-  queue: { label: "Join merge queue", does: "It joins the merge queue for" },
-};
-
 /** The method Tend names to GitHub: the one its auto-merge has, else one the repository allows, a squash where it may be. */
 export const methodFor = ({
   autoMergeMethod,
@@ -52,3 +42,23 @@ export const whyUnsettled = (facts: Merging): string | null => {
     ? "GitHub says the repository allows no merge method"
     : `the repository allows ${allowed.map((one) => HOWS[one]).join(", ")}, and no auto-merge says which`;
 };
+
+const PRESS: Readonly<
+  Record<MergeWay, { readonly label: string; readonly does: string }>
+> = {
+  squash: { label: "Squash and merge", does: "Squashes it into" },
+  merge: { label: "Merge", does: "Merges it into" },
+  rebase: { label: "Rebase and merge", does: "Rebases it onto" },
+  queue: { label: "Join merge queue", does: "It joins the merge queue for" },
+};
+
+/** What a press to merge is called, and what it does to the branch it names next. */
+export const mergeWords = (facts: Merging) =>
+  !facts.mergeQueue &&
+  facts.autoMergeMethod === null &&
+  facts.mergeMethods?.length === 0
+    ? {
+        label: "Merge",
+        does: "GitHub lists no merge method the repository allows, so it may refuse to merge it into",
+      }
+    : PRESS[wayFor(facts)];

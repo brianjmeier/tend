@@ -1,5 +1,4 @@
 import {
-  callerOf,
   decodeWith,
   flag,
   list,
@@ -73,7 +72,7 @@ import {
   type Repo,
   type Rewritten,
 } from "./depends";
-import { changeEnded } from "./ended";
+import { changeClosed, changeEnded } from "./ended";
 import { keptChecked, stillChecking } from "./far";
 import { changesStand, draftBlocks, landBlocks } from "./gates";
 import {
@@ -123,7 +122,6 @@ import { sameReviewer, together } from "./reviewers";
 import { spot, spottedKey } from "./hazards";
 import { readStand } from "./stand";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
-import { finishWord } from "./word-status";
 import {
   answeredRefusal,
   blank,
@@ -799,15 +797,11 @@ const notOpenKeep = async (
       ],
       [],
     );
-  const forgot = await change(tend, ref, (now) => ({
-    record: forgotten(now),
-    value: null,
-  }));
-  await changeEnded(tend, ref, record.tending, facts);
+  const stayed = await changeEnded(tend, ref, record.tending, facts);
   const failed =
-    forgot.kind === "refused"
-      ? [{ what: "what blocked it", why: `not forgotten: ${forgot.why}` }]
-      : [];
+    stayed === null
+      ? []
+      : [{ what: "what blocked it", why: `not forgotten: ${stayed.why}` }];
   return answerOf(
     tend,
     ref,
@@ -1766,15 +1760,6 @@ const blocksRefusal = (
     ? null
     : `#${ref.number} does not ${what}: ${whys.join("; ")}`;
 
-const forgotten = (now: PrRecord): PrRecord => ({
-  ...now,
-  carried: [],
-  blocked: null,
-  nudged: null,
-  nudgeRefused: null,
-  verdicts: [],
-});
-
 const enqueuedShape = shape({
   enqueuePullRequest: shape({ mergeQueueEntry: absentOr(queueEntry, null) }),
 });
@@ -1867,6 +1852,18 @@ export const headMovedWords = (
 ): string =>
   `#${number} is at ${short(shown)} now, not ${short(asked)} as asked: read it again with pr.view, and ${AT_THE_HEAD[verb]}`;
 
+const stayedIn = (
+  did: "merged" | "closed",
+  stayed: Refused | null,
+): { readonly [field: string]: Json } =>
+  stayed === null
+    ? {}
+    : {
+        troubles: [
+          `${did}, but what blocked it was not forgotten: ${stayed.why}`,
+        ],
+      };
+
 const merged = async (
   tend: Tend,
   ref: PrRef,
@@ -1885,27 +1882,15 @@ const merged = async (
   await finish?.(sent);
   if (sent.kind === "fault")
     return saidNo(answeredRefusal(sent.fault, ref, "the merge"));
-  const forgot = await change(tend, ref, (now) => ({
-    record: forgotten(now),
-    value: now.tending,
-  }));
-  await changeEnded(
-    tend,
-    ref,
-    forgot.kind === "refused" ? record.tending : forgot.value,
-    { ...facts, state: "merged" },
-  );
+  const stayed = await changeEnded(tend, ref, record.tending, {
+    ...facts,
+    state: "merged",
+  });
   return wrote({
     merged: ref.number,
     head: facts.head,
     how,
-    ...(forgot.kind === "refused"
-      ? {
-          troubles: [
-            `merged, but what blocked it was not forgotten: ${forgot.why}`,
-          ],
-        }
-      : {}),
+    ...stayedIn("merged", stayed),
   });
 };
 
@@ -2083,27 +2068,10 @@ export const close = async (
   );
   if (closed.kind === "fault")
     return wroteRefusal(closed.fault, ref, "closing it");
-  const closer = callerOf(tend);
-  const forgot = await change(tend, ref, (now) => ({
-    record: {
-      ...forgotten(now),
-      // A close is not the end of a change: reopened, it is held for whatever an earlier version held it for.
-      carried: now.carried,
-      claim: null,
-      tending:
-        closer !== null && now.tending?.tendy === closer ? null : now.tending,
-    },
-    value: null,
-  }));
-  await finishWord(tend, ref, kept.value.record.tending, "closed");
-  const troubles: { readonly [field: string]: Json } =
-    forgot.kind === "refused"
-      ? {
-          troubles: [
-            `closed, but what blocked it was not forgotten: ${forgot.why}`,
-          ],
-        }
-      : {};
+  const troubles = stayedIn(
+    "closed",
+    await changeClosed(tend, ref, kept.value.record.tending),
+  );
   const url = urlOf(closed.value);
   if (comment === null || blank(comment))
     return wrote({ closed: true, url, comment: null, ...troubles });

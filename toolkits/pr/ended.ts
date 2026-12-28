@@ -1,7 +1,8 @@
-import type { Json, Tend } from "tend";
+import { callerOf, type Tend } from "tend";
 
 import type { PrFacts } from "../github/facts";
-import { agreementKey, changeOf, decodeAgreement } from "./agreement";
+import { endAgreedFor } from "./agreed-for";
+import { agreementKey, changeOf } from "./agreement";
 import { awaitedKey } from "./checks";
 import {
   draftKey,
@@ -11,53 +12,80 @@ import {
   verifiedKey,
 } from "./drafts";
 import { spottedKey } from "./hazards";
-import type { PrRef } from "./reads";
-import type { Tending } from "./record";
+import type { PrRef, Refused } from "./reads";
+import { change, type PrRecord, type Tending } from "./record";
 import { finishWord } from "./word-status";
 import { closeCards, MERGED, notMergedKey } from "./yes";
 
-type Change = Pick<PrFacts, "state" | "fork" | "headRef" | "endedAt">;
+type Change = Pick<PrFacts, "state" | "fork" | "headRef">;
 
-// An agreement is kept for the branch, so one agreed after this change merged is the next change's.
-const forgetAgreement = async (
+const cleared = (now: PrRecord): PrRecord => ({
+  ...now,
+  carried: [],
+  blocked: null,
+  nudged: null,
+  nudgeRefused: null,
+  verdicts: [],
+});
+
+const merged = async (
   tend: Tend,
-  key: string,
-  { endedAt }: Change,
-): Promise<void> => {
-  await tend.store.update(key, (now): Json | null => {
-    const read = decodeAgreement(key, now);
-    return read.kind === "kept" &&
-      read.agreement.terms !== null &&
-      endedAt !== null &&
-      read.agreement.terms.at > Date.parse(endedAt)
-      ? now
-      : null;
-  });
+  ref: PrRef,
+  tending: Tending | null,
+  facts: Change,
+): Promise<Refused | null> => {
+  const on = changeOf(ref, facts);
+  await endAgreedFor(tend, agreementKey(on), ref.number);
+  for (const key of [
+    spottedKey(on),
+    draftKey(ref),
+    seenKey(ref),
+    manualKey(ref),
+    notMergedKey(ref),
+    awaitedKey(ref),
+    verifiedKey(ref),
+    returnedKey(ref),
+  ])
+    await tend.store.remove(key);
+  await closeCards(tend, ref, MERGED);
+  const kept = await change(tend, ref, (now) => ({
+    record: cleared(now),
+    value: now.tending,
+  }));
+  const isKept = kept.kind === "changed";
+  await finishWord(tend, ref, isKept ? kept.value : tending, "merged");
+  return isKept ? null : kept;
 };
 
-/** Ends what Tend keeps about a change, wherever it is seen to have ended. A closed one may be opened again, so what was agreed for it stays. */
+/** Ends what Tend keeps about a change that a look saw ended or Tend merged, and says what stayed. One closed on GitHub may be opened again, so all but its word stays. */
 export const changeEnded = async (
   tend: Tend,
   ref: PrRef,
   tending: Tending | null,
   facts: Change,
-): Promise<void> => {
-  if (facts.state === "open") return;
-  if (facts.state === "merged") {
-    const change = changeOf(ref, facts);
-    await forgetAgreement(tend, agreementKey(change), facts);
-    for (const key of [
-      spottedKey(change),
-      draftKey(ref),
-      seenKey(ref),
-      manualKey(ref),
-      notMergedKey(ref),
-      awaitedKey(ref),
-      verifiedKey(ref),
-      returnedKey(ref),
-    ])
-      await tend.store.remove(key);
-    await closeCards(tend, ref, MERGED);
-  }
-  await finishWord(tend, ref, tending, facts.state);
+): Promise<Refused | null> => {
+  if (facts.state === "merged") return merged(tend, ref, tending, facts);
+  if (facts.state === "closed") await finishWord(tend, ref, tending, "closed");
+  return null;
+};
+
+/** Ends what a change that pr.close closed waits for, and says what stayed. Opened again, it is held for whatever an earlier version held it for. */
+export const changeClosed = async (
+  tend: Tend,
+  ref: PrRef,
+  tending: Tending | null,
+): Promise<Refused | null> => {
+  const closer = callerOf(tend);
+  const kept = await change(tend, ref, (now) => ({
+    record: {
+      ...cleared(now),
+      carried: now.carried,
+      claim: null,
+      tending:
+        closer !== null && now.tending?.tendy === closer ? null : now.tending,
+    },
+    value: null,
+  }));
+  await finishWord(tend, ref, tending, "closed");
+  return kept.kind === "refused" ? kept : null;
 };

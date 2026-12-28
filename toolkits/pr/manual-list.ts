@@ -19,6 +19,7 @@ import {
   decodeAgreement,
 } from "./agreement";
 import { askedNumbers } from "./card";
+import { changeEnded } from "./ended";
 import { keepTaker, keptTaker, manualKey, type Taker } from "./drafts";
 import { listCards, listKey, manualNow, onListOf, type OnList } from "./manual";
 import {
@@ -371,6 +372,8 @@ const askUntendedOne = async (
   );
   if ("kind" in judging) return failedOf(judging);
   const asked = await askYes(tend, ref, tending, judging);
+  const stayed = await changeEnded(tend, ref, tending, found.facts);
+  if (stayed !== null) return failedOf(stayed);
   return asked.kind === "refused"
     ? { kind: "failed", refusal: asked.refusal }
     : SETTLED;

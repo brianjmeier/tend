@@ -17,6 +17,7 @@ import {
 
 import { byClock } from "../github/client";
 import type { PrFacts } from "../github/facts";
+import { agreedForOpen } from "./agreed-for";
 import { atWrite } from "./at-write";
 import {
   cardKey,
@@ -56,7 +57,7 @@ import {
   type Refused,
 } from "./reads";
 import { isListed, manualOf } from "./manual";
-import { wayFor, WAY_WORDS } from "./merge-method";
+import { mergeWords } from "./merge-method";
 import { olderOf } from "./older";
 import {
   keyOf,
@@ -239,6 +240,8 @@ export const judgingNow = async (
     ),
   );
   await keepTaker(tend, ref, record, facts);
+  if (facts.state === "open")
+    await agreedForOpen(tend, agreementKey(changeOf(ref, facts)), ref.number);
   const judging = judgingOf(
     tend,
     (key) => kept.get(key) ?? null,
@@ -580,7 +583,7 @@ const askMerge = async (
         options: [
           {
             label: "Merge it",
-            consequence: `${WAY_WORDS[wayFor(facts)].does} ${facts.baseRef} at ${short(facts.head)}.`,
+            consequence: `${mergeWords(facts).does} ${facts.baseRef} at ${short(facts.head)}.`,
             lean: false,
             whole: null,
             call: { tool: "pr.merge", input: { ...at, how: null } },

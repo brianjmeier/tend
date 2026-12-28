@@ -162,12 +162,18 @@ const EARLIER = {
     },
     plantReview: {
       says: "Says where the garden's own Reviewer stands, as Build and land does.",
-      input: { branch: "string", head: "string", kind: "string" },
+      input: {
+        number: "number",
+        branch: "string",
+        head: "string",
+        kind: "string",
+      },
       onlyReads: false,
       calledBy: "anyone",
       call: async (
         tend: Tend,
         input: {
+          readonly number: number;
           readonly branch: string;
           readonly head: string;
           readonly kind: "asked" | "accepted";
@@ -179,7 +185,12 @@ const EARLIER = {
         const { review, terms } = kept.agreement;
         await keepOurReview(
           tend,
-          { owner: "o", repo: "r", branch: input.branch },
+          {
+            owner: "o",
+            repo: "r",
+            number: input.number,
+            branch: input.branch,
+          },
           { kind: input.kind, head: input.head, round: 1, by: "t-2" },
           input.kind === "accepted" && review?.head === input.head
             ? review.terms
@@ -464,9 +475,13 @@ const planted = async (
   );
   shows();
   doneOf(await fixer.call("pr.take", ONE));
-  const reviewedAs = async (kind: "asked" | "accepted"): Promise<void> => {
+  const reviewedAs = async (
+    kind: "asked" | "accepted",
+    number = ONE.number,
+  ): Promise<void> => {
     doneOf(
       await g.press(g.home).call("pr.plantReview", {
+        number,
         branch: me,
         head: at.head,
         kind,
@@ -1570,6 +1585,7 @@ describe("who can ready or merge a change", () => {
     const other = g.wear("fixer");
     doneOf(
       await other.call("pr.plantReview", {
+        number: ONE.number,
         branch: me,
         head: at.head,
         kind: "asked",
@@ -1879,6 +1895,20 @@ describe("a manual change that only the person can land", () => {
       ).toEqual([{ id: "PR1", method: how.toUpperCase() }]);
     },
   );
+
+  test("where GitHub lists no method the repository allows, the card and the button name none", async () => {
+    const { g, look, yours, takesOver } = await taken();
+    await takesOver();
+    await look({ allows: [] });
+    const asked = JSON.stringify(yours()[0]!.wants);
+    expect(asked).not.toContain("Squash");
+    expect(asked).toContain("lists no merge method");
+    const labels = (await g.wordDetail(g.home, LINK))?.actions.map(
+      (one) => one.label,
+    );
+    expect(labels).toContain("Merge");
+    expect(labels).not.toContain("Squash and merge");
+  });
 
   test("Hand back to Tend gives it back, and nothing more is asked", async () => {
     const { g, look, yours, gates, takesOver } = await taken();
@@ -3707,7 +3737,6 @@ describe("the next pull request of the same branch", () => {
   test.each([
     "its Tendy's look",
     "a look with nobody on it",
-    "a view",
     "a look at its waits",
   ])(
     "one that merged on GitHub leaves nothing agreed for it, once %s has seen that",
@@ -3727,8 +3756,6 @@ describe("the next pull request of the same branch", () => {
             from: { kind: "github" },
           }),
         );
-      else if (seen === "a view")
-        doneOf(await fixer.call("pr.view", { ...ONE, reading: "whole" }));
       else if (seen === "a look with nobody on it") {
         await g.advance(ORPHAN_LOOK_MS);
         await g.acted();
@@ -3737,22 +3764,92 @@ describe("the next pull request of the same branch", () => {
     },
   );
 
-  test("a later look at one that merged leaves alone what was agreed for the next since", async () => {
+  const keptOf = async (
+    { g }: Awaited<ReturnType<typeof planted>>,
+    key: string,
+  ) => doneOf(await g.press(g.home).call("pr.peek", { key })).value;
+
+  test("a view, its gates and what it owes only read one that merged", async () => {
     const all = await planted([]);
     const { g, fixer, look, shows } = all;
-    const merged = { merged: g.clock.now() + 1 };
-    await look(merged);
-    await all.agrees();
-    await all.proves();
-    shows(merged);
+    await look({ draft: true });
+    const keys = [branchKey("o", "r", all.me), keyOf(ONE)];
+    const kept = () => Promise.all(keys.map((key) => keptOf(all, key)));
+    const before = await kept();
+    expect(before[0]).not.toBeNull();
+    await g.advance(1);
+    shows({ merged: g.clock.now() });
     doneOf(await fixer.call("pr.view", { ...ONE, reading: "whole" }));
+    await fixer.call("pr.gates", ONE);
+    doneOf(await fixer.call("pr.owes", ONE));
+    expect(await kept()).toEqual(before);
+  });
+
+  // GitHub's clock may be ahead of this one, or behind it.
+  test.each([
+    ["its first look saw it open", -3_600_000],
+    ["its first look saw it open", 3_600_000],
+    ["our Reviewer was asked to read it", 3_600_000],
+  ])(
+    "a first look at one that merged leaves alone what the next goes on with once %s, GitHub's clock off by %i ms",
+    async (known, off) => {
+      const all = await planted([]);
+      const { g, look } = all;
+      await look({ draft: true });
+      all.pushes();
+      await all.showsProof();
+      if (known === "our Reviewer was asked to read it")
+        await all.reviewedAs("asked", NEXT.number);
+      else await nextOf(all);
+      const key = branchKey("o", "r", all.me);
+      const before = await keptOf(all, key);
+      await look({ merged: g.clock.now() + off });
+      expect(await keptOf(all, key)).toEqual(before);
+    },
+  );
+
+  test("each later look at one that merged leaves alone what was agreed since the first", async () => {
+    const all = await planted([]);
+    const { g, fixer, look } = all;
+    await look({ draft: true });
+    const merged = { merged: g.clock.now() };
+    await look(merged);
+    const key = branchKey("o", "r", all.me);
+    expect(await keptOf(all, key)).toBeNull();
+    all.pushes();
+    await all.agrees();
+    await all.showsProof();
+    const before = await keptOf(all, key);
+    all.shows(merged);
     doneOf(
       await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } }),
     );
-    expect(await nextOf(all, { draft: false })).toMatchObject({
-      manual: false,
-      holds: [],
-    });
+    expect(await keptOf(all, key)).toEqual(before);
+    expect(await nextOf(all)).toMatchObject({ manual: false });
+  });
+
+  test("one that merged with its card open and nobody noted on it leaves nothing agreed for it", async () => {
+    const all = await planted([LOOK], { repository: REMOTE });
+    const { g, me, look, shows } = all;
+    await look({ draft: true });
+    expect(all.cards()).toHaveLength(1);
+    await g.leave(me, { kind: "person" });
+    g.wear("fixer");
+    const kept = await keptOf(all, keyOf(ONE));
+    if (!isRecord(kept)) throw new Error("missing record");
+    doneOf(
+      await g.press(g.home).call("pr.plant", {
+        key: keyOf(ONE),
+        value: JSON.stringify({ ...kept, tending: null }),
+      }),
+    );
+    await g.advance(1);
+    shows({ merged: g.clock.now() });
+    listsOpen(g.world.http, []);
+    await g.advance(OPEN_PULLS_LOOK_MS);
+    await g.acted();
+    expect(all.cards()).toEqual([]);
+    expect(await nextOf(all)).toMatchObject({ manual: true });
   });
 });
 

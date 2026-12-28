@@ -171,9 +171,12 @@ const lookAt = async (
       kind: "fault",
       why: `${linkOf(pull)} could not be read: ${found.why}`,
     };
-  if (found.kind === "found")
-    await changeEnded(tend, pull, one.tending, found.facts);
   if (found.kind === "refused" || found.facts.state !== "open") {
+    const stayed =
+      found.kind === "found"
+        ? await changeEnded(tend, pull, one.tending, found.facts)
+        : null;
+    if (stayed !== null) return { kind: "fault", why: stayed.why };
     const dropped = await letGoIfNobody(tend, one.key);
     return dropped === null ? NONE : { kind: "fault", why: dropped.why };
   }

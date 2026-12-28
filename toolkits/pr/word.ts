@@ -24,7 +24,7 @@ import {
 } from "./agreement";
 import { judgingNow } from "./yes";
 import { dismissalChoices, draftBlocks } from "./gates";
-import { wayFor, WAY_WORDS } from "./merge-method";
+import { mergeWords } from "./merge-method";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
 import { readRecord } from "./record";
@@ -372,7 +372,7 @@ const offered = (
     });
   }
   if (mayMerge(judging)) {
-    const { label } = WAY_WORDS[wayFor(facts)];
+    const { label } = mergeWords(facts);
     const confirm = facts.mergeQueue
       ? `Add ${at} to the merge queue for ${facts.baseRef}?`
       : `${label} ${at} into ${facts.baseRef}${facts.optionalRed.length === 0 ? "" : `, though ${together(facts.optionalRed)} failed`}?`;

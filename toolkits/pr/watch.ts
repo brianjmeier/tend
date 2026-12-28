@@ -203,7 +203,10 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
           await waitsNow(tend, tended, facts, now.record, ruled.rulings),
         ),
       );
-    else await changeEnded(tend, tended, now.record.tending, facts);
+    else {
+      const stayed = await changeEnded(tend, tended, now.record.tending, facts);
+      if (stayed !== null) outcomes.push(failedOf(stayed));
+    }
     const owed = await recordOwed(
       tend,
       me,

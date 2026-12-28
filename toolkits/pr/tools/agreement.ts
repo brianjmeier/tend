@@ -166,8 +166,7 @@ export const agreementTools = {
   ourReview: defineTool({
     says: "Keeps where a garden's own Reviewer stands on a change: asked, accepted or changes, for a round at a head. What it accepted is the agreement as it stood when it was asked.",
     input: {
-      owner: "string",
-      repo: "string",
+      ...PR,
       branch: "string",
       kind: { type: "string", enum: REVIEW_KINDS },
       head: "string",
