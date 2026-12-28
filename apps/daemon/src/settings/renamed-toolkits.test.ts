@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Json } from "../../../../packages/protocol/src/index";
+import { TendyId, type Json } from "../../../../packages/protocol/src/index";
 import type { Change, Doc, PartKey, Writer } from "../state/index";
 import {
-  RENAMED_NOTICE,
-  renamedParts,
-  renameToolkits,
+  carryRenames,
+  RENAMES,
+  tellRenames,
+  toolkitRename,
+  TOOLKIT_RENAMES,
+  toolRename,
+  TOOL_RENAMES,
 } from "./renamed-toolkits";
 import { RENAMED_TOOLKITS, unknownCallWords } from "./old-calls";
 
@@ -15,16 +19,54 @@ const docOf = (parts: Readonly<Record<string, Json>>): Doc => ({
   keys: () => Object.keys(parts) as PartKey[],
 });
 
-const applied = (
+const writerOver = (parts: Record<string, Json>) => {
+  let commits = 0;
+  const doc = docOf(parts);
+  return {
+    parts,
+    commits: () => commits,
+    writer: {
+      doc: () => doc,
+      commit: async (change: (now: Doc) => Change) => {
+        commits += 1;
+        for (const [key, value] of change(doc)) {
+          if (value === null) delete parts[key];
+          else parts[key] = value;
+        }
+        return doc;
+      },
+    } as unknown as Writer,
+  };
+};
+
+const DONE = "upgrades/renamed-toolkits/review-loop";
+const TOOL_DONE = "upgrades/renamed-tools/x.067617264656e2e73746172744f6e6365";
+
+const moved = async (
   parts: Readonly<Record<string, Json>>,
-  change: Change,
-): Readonly<Record<string, Json>> => {
-  const after: Record<string, Json> = { ...parts };
-  for (const [key, value] of change) {
-    if (value === null) delete after[key];
-    else after[key] = value;
-  }
-  return after;
+): Promise<Readonly<Record<string, Json>>> => {
+  const kept = writerOver({ ...parts });
+  await carryRenames(kept.writer, TOOLKIT_RENAMES);
+  const { [DONE]: _, ...rest } = kept.parts;
+  return rest;
+};
+
+const heard = async (
+  writer: Writer,
+  renames: Parameters<typeof tellRenames>[1],
+): Promise<readonly string[]> => {
+  const told: string[] = [];
+  await tellRenames(
+    {
+      writer,
+      root: () => TendyId.spelled("t-home"),
+      tell: async (_, words) => {
+        told.push(words);
+      },
+    },
+    renames,
+  );
+  return told;
 };
 
 const LOOP = "t-head";
@@ -76,9 +118,8 @@ describe("a toolkit renamed in code is renamed in the kept state too", () => {
     ]);
   });
 
-  test("its store, its listeners' records, roles that carry it, boards that show it and asks that call it move to the new id, and every word naming it kept anywhere, in listeners Tendies wrote, briefs and memories, is spelled anew; a longer name that only starts with it stays", () => {
-    const after = applied(before, renamedParts(docOf(before)));
-    expect(after).toEqual({
+  test("its store, its listeners' records, roles that carry it, boards that show it and asks that call it move to the new id, and every word naming it kept anywhere, in listeners Tendies wrote, briefs and memories, is spelled anew; a longer name that only starts with it stays", async () => {
+    expect(await moved(before)).toEqual({
       "settings/home": {
         "roles.carry": [
           { role: "gardener", toolkit: "build-and-land" },
@@ -116,21 +157,22 @@ describe("a toolkit renamed in code is renamed in the kept state too", () => {
     });
   });
 
-  test("a folder, branch or remote that only shares the old name keeps its name", () => {
+  test("a folder, branch or remote that only shares the old name keeps its name", async () => {
     const kept: Readonly<Record<string, Json>> = {
       [`worktrees/${LOOP}`]: {
         branch: "tend/review-loop",
         remote: "https://github.com/acme/review-loop.git",
+        clone: "review-loop.git",
         folder: "/Users/x/dev/review-loop",
         pr: "fix/review-loop",
       },
     };
-    expect(renamedParts(docOf(kept)).size).toBe(0);
+    expect(await moved(kept)).toEqual(kept);
   });
 
-  test("state that names no renamed toolkit is left as it is, so a second start changes nothing", () => {
-    const once = applied(before, renamedParts(docOf(before)));
-    expect(renamedParts(docOf(once)).size).toBe(0);
+  test("state that names no renamed toolkit is left as it is, so a second start changes nothing", async () => {
+    const once = await moved(before);
+    expect(await moved(once)).toEqual(once);
   });
 });
 
@@ -159,33 +201,13 @@ describe("a call by a renamed toolkit's old name", () => {
 });
 
 describe("the move at start", () => {
-  const writerOver = (parts: Record<string, Json>) => {
-    let commits = 0;
-    const doc = docOf(parts);
-    return {
-      parts,
-      commits: () => commits,
-      writer: {
-        doc: () => doc,
-        commit: async (change: (now: Doc) => Change) => {
-          commits += 1;
-          for (const [key, value] of change(doc)) {
-            if (value === null) delete parts[key];
-            else parts[key] = value;
-          }
-          return doc;
-        },
-      } as unknown as Writer,
-    };
-  };
-
   test("moves once and leaves Home a notice; a later start reads only its mark", async () => {
     const kept = writerOver({ ...before });
-    await renameToolkits(kept.writer);
-    await renameToolkits(kept.writer);
+    await carryRenames(kept.writer, TOOLKIT_RENAMES);
+    await carryRenames(kept.writer, TOOLKIT_RENAMES);
     expect([
       kept.commits(),
-      typeof kept.parts[RENAMED_NOTICE],
+      typeof kept.parts[DONE],
       kept.parts["settings/home"],
     ]).toEqual([
       1,
@@ -201,8 +223,87 @@ describe("the move at start", () => {
 
   test("on state with nothing to move it only marks itself done, with no notice", async () => {
     const kept = writerOver({ "settings/home": { "roles.carry": [] } });
-    await renameToolkits(kept.writer);
-    await renameToolkits(kept.writer);
-    expect([kept.commits(), kept.parts[RENAMED_NOTICE]]).toEqual([1, true]);
+    await carryRenames(kept.writer, TOOLKIT_RENAMES);
+    await carryRenames(kept.writer, TOOLKIT_RENAMES);
+    expect([kept.commits(), kept.parts[DONE]]).toEqual([1, true]);
   });
+
+  test("a tool renamed in code is renamed wherever state keeps its name, once, and Home is told once; a longer name that only ends with it stays, and so does the brief a start was asked with, which asking again must match", async () => {
+    const kept = writerOver({
+      [DONE]: true,
+      [`boards/${LOOP}`]: {
+        press: { tool: "garden.startOnce", input: { once: "jam" } },
+      },
+      "tools/reading/x.0aa": { then: "garden.startOnce" },
+      "tools/shelf/x.0bb": { then: "my-garden.startOnce" },
+      [`starts/${LOOP}/jam`]: { brief: "Use garden.startOnce." },
+    });
+    await carryRenames(kept.writer, TOOLKIT_RENAMES);
+    await carryRenames(kept.writer, TOOL_RENAMES);
+    await carryRenames(kept.writer, TOOL_RENAMES);
+    const told = [
+      ...(await heard(kept.writer, RENAMES)),
+      ...(await heard(kept.writer, RENAMES)),
+    ];
+    expect(kept.parts).toEqual({
+      [DONE]: true,
+      [TOOL_DONE]: true,
+      [`boards/${LOOP}`]: {
+        press: { tool: "garden.start", input: { once: "jam" } },
+      },
+      "tools/reading/x.0aa": { then: "garden.start" },
+      "tools/shelf/x.0bb": { then: "my-garden.startOnce" },
+      [`starts/${LOOP}/jam`]: { brief: "Use garden.startOnce." },
+    });
+    expect(told).toEqual([
+      "During the update, Tend renamed the tool garden.startOnce to garden.start, which takes the same input: the boards, settings, memories and listeners Tend keeps now say the new name. A call by the old name is refused with the new one.",
+    ]);
+  });
+
+  test.each([
+    {
+      kind: "toolkit",
+      old: toolkitRename({
+        from: "kettle",
+        to: "teapot",
+        was: "Kettle",
+        now: "Teapot",
+      }),
+      added: toolkitRename({
+        from: "shelf",
+        to: "pantry",
+        was: "Shelf",
+        now: "Pantry",
+      }),
+      after: "kettle.pour, pantry.peek",
+      says: ["renamed the toolkit kettle to", "renamed the toolkit shelf to"],
+    },
+    {
+      kind: "tool",
+      old: toolRename({ from: "kettle.pour", to: "kettle.serve" }),
+      added: toolRename({ from: "shelf.peek", to: "shelf.look" }),
+      after: "kettle.pour, shelf.look",
+      says: [
+        "renamed the tool kettle.pour to",
+        "renamed the tool shelf.peek to",
+      ],
+    },
+  ])(
+    "a $kind renamed by a later release is carried and told alone: one carried before is neither run nor told again",
+    async ({ old, added, after, says }) => {
+      const memory = "tools/memory/x.0aa";
+      const words = "kettle.pour, shelf.peek";
+      const kept = writerOver({ [memory]: words });
+      await carryRenames(kept.writer, [old]);
+      const first = await heard(kept.writer, [old]);
+      kept.parts[memory] = words;
+      await carryRenames(kept.writer, [old, added]);
+      const next = await heard(kept.writer, [old, added]);
+      expect([kept.parts[memory], first, next]).toEqual([
+        after,
+        [expect.stringContaining(says[0]!)],
+        [expect.stringContaining(says[1]!)],
+      ]);
+    },
+  );
 });

@@ -197,6 +197,36 @@ describe("a role that names its tools as only", () => {
       why: [["garden", "role"]],
     });
   });
+
+  test("is given such a toolkit whole by a garden that adds it, while a role that holds it already is told so", () => {
+    const roles = [
+      role("judge", [], { only: ["shelf.look"] }),
+      role("builder", []),
+    ];
+    const kept = [keptAt("judge", "garden"), keptAt("builder", "garden")];
+    expect(seen({ only: ["shelf.look"] }, kept)).toEqual({
+      tools: ["shelf.look", "garden.look", "garden.speak"],
+      skills: ["garden-words"],
+      why: [
+        ["shelf", "role"],
+        ["garden", "garden"],
+      ],
+    });
+    expect(kept.map((pair) => carriedRefusal(roles, kits, pair))).toEqual([
+      null,
+      "builder has garden already, so a garden does not add it",
+    ]);
+    expect(
+      carriedWhy(
+        codeOf(kits, roles),
+        roles.map((one) => one.id),
+        kept,
+      ).map((one) => [String(one.role), one.fault]),
+    ).toEqual([
+      ["judge", null],
+      ["builder", "base"],
+    ]);
+  });
 });
 
 describe("what a Tendy holds of what its role carries, and what the settings page says it carries, are one answer", () => {
@@ -539,7 +569,7 @@ describe("a derived toolkit only Home's Tendy carries", () => {
 
   test("is offered to no garden, and one that names it is told whose it is", () => {
     expect([
-      carriable(eye),
+      carriable([role("builder", [])], eye),
       carriedRefusal([role("builder", [])], [eye], {
         role: RoleId.spelled("builder"),
         toolkit: ToolkitId.spelled("overlay"),
@@ -571,9 +601,9 @@ describe("who may carry a derived toolkit, as its declaration says", () => {
       toolkit: ToolkitId.spelled(toolkit.id),
     });
     expect([
-      carriable(anyRole),
+      carriable(roles, anyRole),
       carriedRefusal(roles, [anyRole], pair(anyRole)),
-      carriable(headOnly),
+      carriable(roles, headOnly),
       carriedRefusal(roles, [headOnly], pair(headOnly)),
     ]).toEqual([
       true,

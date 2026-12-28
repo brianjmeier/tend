@@ -15,7 +15,7 @@ export type Evidence = Mac & {
 
 // A client sends the calls of one message as they are written, each this soon after the last.
 const SAME_MESSAGE_MS = 700;
-const HANDS_ON = ["garden.start", "garden.startOnce", "garden.fork"];
+const HANDS_ON = ["garden.start", "garden.fork"];
 
 const saidIn = (reply: string): Said | null => {
   const lines = reply

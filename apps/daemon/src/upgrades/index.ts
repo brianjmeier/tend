@@ -3,7 +3,11 @@ import { forgetSavedTemplates } from "../boards/index";
 import { turnLeaseLists } from "../boards/lease-lists";
 import { keepAutomations } from "../settings/kept-automations";
 import { restoreDroppedToolkits } from "../settings/kept-toolkits";
-import { renameToolkits } from "../settings/renamed-toolkits";
+import {
+  carryRenames,
+  TOOLKIT_RENAMES,
+  TOOL_RENAMES,
+} from "../settings/renamed-toolkits";
 import type { Report } from "../scope/task";
 import type { Writer } from "../state/index";
 
@@ -30,7 +34,14 @@ export const UPGRADES: readonly Upgrade[] = [
     failing: "waits for the next start",
     unfinished:
       "a renamed toolkit's kept state could not be moved to its new name",
-    step: renameToolkits,
+    step: (writer) => carryRenames(writer, TOOLKIT_RENAMES),
+  },
+  {
+    runs: "as the state opens",
+    failing: "waits for the next start",
+    unfinished:
+      "a renamed tool's old name could not be replaced in what is kept",
+    step: (writer) => carryRenames(writer, TOOL_RENAMES),
   },
   {
     runs: "once the roster opens, where Home is",

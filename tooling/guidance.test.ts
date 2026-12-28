@@ -43,6 +43,13 @@ test("the index shows where each role reads its skills, including toolkit skills
   ).toBe(true);
 });
 
+test("a tool says where it comes from: the procedure it calls, or its toolkit", () => {
+  expect([
+    guidance(code, ["garden.start"]).split("\n")[1],
+    guidance(code, ["messages.ask"]).split("\n")[1],
+  ]).toEqual(["Procedure  tendies.start", "Toolkit  messages"]);
+});
+
 test("each shipped role shows the actual launch instructions and the effective skill by name", () => {
   for (const { id } of code.roles()) {
     const held = roleHeld(code, id);

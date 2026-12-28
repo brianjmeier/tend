@@ -21,7 +21,7 @@ test("the shipped inventory separates conditional receipts from unconfirmed effe
     ]),
   );
   expect(groups.receipt).toEqual(["memory.keep"]);
-  expect(groups.once).toEqual(["garden.start", "garden.startOnce"]);
+  expect(groups.once).toEqual(["garden.start"]);
   expect(groups.person).toEqual(["reviewers.resolveSubmission"]);
   const all = Object.values(groups).flat();
   expect(new Set(all).size).toBe(all.length);

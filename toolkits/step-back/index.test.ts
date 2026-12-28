@@ -878,7 +878,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
   test("the Fixer's own agent taking the advisor's key first leaves the push held, and the step back and each look after it answer in words that say the key is taken", async () => {
     const { g, started, look, considered, pushed, advisors, asks, proposeAs } =
       await planted(true);
-    const taken = await g.tendOf(started).call("garden.startOnce", {
+    const taken = await g.tendOf(started).call("garden.start", {
       role: "agent",
       parent: started,
       name: "Propose nothing",

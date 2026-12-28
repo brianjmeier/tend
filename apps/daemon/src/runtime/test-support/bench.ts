@@ -75,11 +75,11 @@ import {
   shownWorksIn,
   type Role,
 } from "../../../../../packages/tend/src/role";
-import { type Toolkit } from "../../../../../packages/tend/src/toolkit";
 import {
-  holdingBase,
   startersOf,
-} from "../../../../../packages/tend/src/helpers";
+  type Toolkit,
+} from "../../../../../packages/tend/src/toolkit";
+import { holdingBase } from "../../../../../packages/tend/src/helpers";
 import { ListenerId } from "../../../../../packages/tend/src/ids";
 import {
   holding,

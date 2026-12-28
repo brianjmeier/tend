@@ -119,7 +119,7 @@ const filesIn = async (folder: string): Promise<readonly string[]> =>
     .sort();
 
 describe("the real build", () => {
-  test("a toolkit in your folder that calls what the SDK no longer has still loads and is listed, its other tools work, its folder notes the call by name, and the call says what is missing", async () => {
+  test("a toolkit in your folder that calls what the SDK no longer has still loads and is listed, its other tools work, its folder notes the call by name, and the call says what is missing; a role whose skill names a renamed tool loads, and its folder notes the new name", async () => {
     const root = await scratch();
     const code = join(root, "code");
     const mine = join(root, "mine");
@@ -137,10 +137,12 @@ describe("the real build", () => {
     );
     await writeFile(
       join(mine, "roles/keeper.ts"),
-      GARDENER_ROLE.replace(`"gardener"`, `"keeper"`).replace(
-        `"shelf.count"`,
-        `"shelf.count","shelf.tidy"`,
-      ),
+      GARDENER_ROLE.replace(`"gardener"`, `"keeper"`)
+        .replace(`"shelf.count"`, `"shelf.count","shelf.tidy"`)
+        .replace(
+          "skills:[]",
+          `skills:[{name:"start",description:"Read it before you start one.",body:"Start it with \`garden.startOnce\`."}]`,
+        ),
     );
     await writeFile(join(mine, "lib/says.ts"), helper("Counts"));
     await writeFile(
@@ -172,7 +174,7 @@ describe("the real build", () => {
           .folders.map((folder) => [
             folder.kind,
             folder.kind === "current"
-              ? folder.notes.filter((note) => note.includes("proposeDeletion"))
+              ? folder.notes.filter((note) => /tend\.|garden\./.test(note))
               : [],
           ]),
       ).toEqual([
@@ -183,6 +185,7 @@ describe("the real build", () => {
             expect.stringContaining(
               "Shelf (toolkits/shelf.ts) calls tend.proposeDeletion, which Tend no longer has",
             ),
+            "roles/keeper.ts names garden.startOnce, which is now garden.start: where it calls that or tells an agent to, write garden.start and leave the input as it is",
           ],
         ],
       ]);
