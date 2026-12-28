@@ -2997,7 +2997,7 @@ function Shell(props: ShellProps) {
             onDismiss={() => setFailedStart(null)}
           />
         ) : null}
-        {alerts.kind === "none" ? null : (
+        {alerts.kind === "none" || phoneApp ? null : (
           <SignInPages
             asks={dataRef.current.asks}
             connected={lost === null}

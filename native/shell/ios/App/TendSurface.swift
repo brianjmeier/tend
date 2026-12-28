@@ -127,7 +127,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   // iOS opens a link only from the main thread, and this is never called on it.
   private func openOutside(_ href: String?) throws {
-    guard let href, let url = URL(string: href) else { throw TendRefusal(description: "href must be a link") }
+    guard let href, let url = URL(string: href) else { throw TendRefusal(description: "This device cannot read that link.") }
     let answered = DispatchSemaphore(value: 0)
     var isOpened = false
     DispatchQueue.main.async {

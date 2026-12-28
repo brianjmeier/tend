@@ -111,12 +111,12 @@ fn the_phone_accepts_only_the_surface_operations_it_offers() {
 #[test]
 fn the_phone_opens_only_the_links_the_window_opens_and_says_why_it_refuses_another() {
     use tend_window::{outside::link_refusal, phone::SurfaceRequest};
-    let read = |href: &str| serde_json::from_value::<SurfaceRequest>(serde_json::json!({ "kind": "open", "href": href }));
+    let asked = |href: &str| SurfaceRequest::Open { href: href.to_owned() }.allowed();
     for href in ["https://example.com/a?b=c#d", "http://localhost:5299/", "mailto:rose@example.com"] {
-        assert!(read(href).is_ok(), "{href}");
+        assert!(asked(href).is_ok(), "{href}");
     }
     for href in ["tend://pair?code=ABCD2345", "intent://scan/#Intent;scheme=zxing;end", "tel:123", "file:///etc/hosts", "https://", "https://a b"] {
-        assert_eq!(read(href).err().map(|why| why.to_string()), Some(link_refusal(href)), "{href}");
+        assert_eq!(asked(href).err(), Some(link_refusal(href)), "{href}");
     }
 }
 

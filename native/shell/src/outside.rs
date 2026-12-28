@@ -14,6 +14,9 @@ pub fn openable(href: &str) -> bool {
 }
 
 pub fn link_refusal(href: &str) -> String {
+    if href.len() > LINK_BOUND {
+        return "That link is too long to open".to_owned();
+    }
     format!("{href:?} was not opened: only http, https and mailto links open in your browser")
 }
 

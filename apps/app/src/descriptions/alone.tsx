@@ -14,6 +14,7 @@ import type { Size } from "../kit/measure";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
 import { FOCUS_RING, Press } from "../kit/primitives";
 import { useCover } from "../kit/use-overlay-focus";
+import { NoticeOver } from "../talks/notice-over";
 import { useScroll, useSizeOf } from "../transcript/scroll";
 import {
   CANVAS_IN_PX,
@@ -91,7 +92,7 @@ function Alone({
         aria-modal="true"
         aria-label={name}
         data-alone=""
-        className="flex h-dvh max-h-full w-full flex-col text-ink floating pb-0!"
+        className="relative flex h-dvh max-h-full w-full flex-col text-ink floating pb-0!"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex min-w-0 flex-none items-center gap-1 border-b border-line px-2 pb-1">
@@ -144,6 +145,7 @@ function Alone({
             </AloneContext.Provider>
           </div>
         </div>
+        <NoticeOver />
       </ModalPanel>
     </ModalLayer>
   );

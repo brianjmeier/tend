@@ -23,6 +23,8 @@ fn only_http_https_and_mailto_links_open_outside() {
         assert!(!openable(href), "{href}");
         assert_eq!(open_outside(href), Err(link_refusal(href)));
     }
+    let endless = format!("https://example.com/{}", "a".repeat(8 * 1024));
+    assert_eq!(open_outside(&endless), Err("That link is too long to open".to_owned()));
     assert_eq!(link_refusal("file:///x"), "\"file:///x\" was not opened: only http, https and mailto links open in your browser");
 }
 

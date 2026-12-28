@@ -2173,7 +2173,7 @@ describe("a page a Tendy drew, on the phone", () => {
     ]);
   });
 
-  test("a page of words takes neither the pointer nor the focus, and a link in it opens only through the phone's own opener and never to a file", async () => {
+  test("a page of words takes neither the pointer nor the focus, and a link in it opens once, only through the phone's own opener, and never to a file or a place within Tend", async () => {
     const opened: string[] = [];
     await onMoss((href) => void opened.push(href), fakeScroll, SEEDS_CROSSED);
     const frame = await frameShown();
@@ -2182,17 +2182,33 @@ describe("a page a Tendy drew, on the phone", () => {
     await act(async () => void fireEvent.click(card));
     await act(async () => void fireEvent.load(frame));
     const inside = frame.contentDocument!;
-    const links = [inside.createElement("a"), inside.createElement("a")];
-    links[0]!.setAttribute("href", "https://example.test/beans");
-    links[1]!.setAttribute("href", "file:///etc/hosts");
-    links.forEach((link) => inside.body.append(link));
+    const links = [
+      "https://example.test/beans",
+      "file:///etc/hosts",
+      "#beans",
+      "/beans",
+      "tend://pair",
+    ].map((href) => {
+      const link = inside.createElement("a");
+      link.setAttribute("href", href);
+      // A browser reads it against the page Tend is on, which Android serves over http.
+      Object.defineProperty(link, "href", {
+        value: new URL(href, "http://tauri.localhost/index.html").href,
+      });
+      inside.body.append(link);
+      return link;
+    });
     placed(frame);
-    const pressAt = (link: HTMLAnchorElement) => {
+    const pressAt = (link: HTMLAnchorElement, detail: number) => {
       inside.elementFromPoint = () => link as never;
-      fireEvent.click(frame.parentElement!, { clientX: 10, clientY: 10 });
+      fireEvent.click(frame.parentElement!, {
+        clientX: 10,
+        clientY: 10,
+        detail,
+      });
     };
-    pressAt(links[0]!);
-    pressAt(links[1]!);
+    links.forEach((link) => pressAt(link, 1));
+    pressAt(links[0]!, 2);
     expect([
       card.hasAttribute("data-selected"),
       frame.className.split(" ").includes("pointer-events-none"),
@@ -2227,6 +2243,42 @@ describe("a page a Tendy drew, on the phone", () => {
     expect(document.body.textContent).toContain(
       "No app on this phone sends email.",
     );
+  });
+
+  test("a link nothing on the phone opens says so over the page it was pressed in, when that page is opened alone", async () => {
+    const scroll = fakeScroll();
+    scroll.placeOf = () => ({ width: 360, height: 0 });
+    scroll.sizeOf = (element) =>
+      element.tagName === "HTML" ? { width: 1400, height: 300 } : null;
+    await onMoss(
+      (_, refused) => refused("No app on this phone sends email."),
+      () => scroll,
+      SEEDS_CROSSED,
+    );
+    const frame = await frameShown();
+    await settled();
+    await act(async () => void fireEvent.load(frame));
+    Object.defineProperty(
+      frame.contentDocument!.documentElement,
+      "scrollWidth",
+      { value: 1400 },
+    );
+    await act(async () => void scroll.resize());
+    fireEvent.click(
+      within(shownBody()).getByRole("button", { name: "Open Seed list" }),
+    );
+    await settled();
+    const alone = within(document.body).getByRole("dialog", {
+      name: "Seed list",
+    });
+    const shown = alone.querySelector("iframe")!;
+    await act(async () => void fireEvent.load(shown));
+    const link = shown.contentDocument!.createElement("a");
+    link.setAttribute("href", "mailto:rose@example.test");
+    placed(shown);
+    shown.contentDocument!.elementFromPoint = () => link as never;
+    await act(async () => void fireEvent.click(shown.parentElement!));
+    expect(alone.textContent).toContain("No app on this phone sends email.");
   });
 
   test("a page of words taller than the ceiling is held at 40,000 px with the press for the rest, as on the computer", async () => {

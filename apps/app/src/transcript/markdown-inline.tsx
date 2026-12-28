@@ -63,7 +63,7 @@ function WebLink({
         event.stopPropagation();
         if (!OUTSIDE.test(href)) return;
         event.preventDefault();
-        open(event.currentTarget.href);
+        if (event.detail <= 1) open(event.currentTarget.href);
       }}
     >
       {words}

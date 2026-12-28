@@ -1999,6 +1999,23 @@ describe("a page's frame", () => {
     expect(opened).toEqual(["https://example.test/read"]);
   });
 
+  test("a link in a page of words on a card nobody picked opens nothing", () => {
+    const opened: string[] = [];
+    const { frame } = measuredFrame(
+      measuring(),
+      { kind: "html", html: "<p>Birch waits on Cedar</p>" },
+      DESKTOP,
+      opened,
+    );
+    fireEvent.load(frame());
+    const link = frame().contentDocument!.createElement("a");
+    link.setAttribute("href", "https://example.test/read");
+    frame().contentDocument!.elementFromPoint = () => link as never;
+    frame().getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+    fireEvent.click(frame().parentElement!);
+    expect(opened).toEqual([]);
+  });
+
   test("without scripts keeps its words to the reading width of 720 px when a drawing in it makes the frame wider, and nothing in it scrolls sideways", () => {
     const { frame } = measuredFrame(measuring(), {
       kind: "html",

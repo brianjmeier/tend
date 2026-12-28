@@ -569,7 +569,13 @@ const outsideLinkAt = (
   event: MouseEvent,
 ): string | null => {
   const link = linkAt(frame, root, event);
-  return link !== null && OUTSIDE.test(link.href) ? link.href : null;
+  // As written, and as read: on Android a link within the page reads as a web address of Tend's own.
+  return link !== null &&
+    [link.getAttribute("href")!.trim(), link.href].every((href) =>
+      OUTSIDE.test(href),
+    )
+    ? link.href
+    : null;
 };
 
 function FrameLinks({
@@ -587,7 +593,9 @@ function FrameLinks({
     if (!follows || holder === null) return;
     const pressed = (event: MouseEvent): void => {
       const href =
-        event.target === holder ? outsideLinkAt(frame, root, event) : null;
+        event.target === holder && event.detail <= 1
+          ? outsideLinkAt(frame, root, event)
+          : null;
       if (href !== null) open(href);
     };
     const pointed = (event: PointerEvent): void => {

@@ -35,11 +35,6 @@ fn opened_link(opened: State<'_, Opened>) -> Option<String> {
     opened.take()
 }
 
-fn openable_link<'de, D: serde::Deserializer<'de>>(read: D) -> Result<String, D::Error> {
-    let href = <String as serde::Deserialize>::deserialize(read)?;
-    if openable(&href) { Ok(href) } else { Err(serde::de::Error::custom(link_refusal(&href))) }
-}
-
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SurfaceRequest {
@@ -52,16 +47,23 @@ pub enum SurfaceRequest {
     Talked { id: String },
     Assistant,
     Errand { errand: Errand },
-    Open {
-        #[serde(deserialize_with = "openable_link")]
-        href: String,
-    },
+    Open { href: String },
     Nearby,
     StopNearby,
     Clear,
     Sending { what: String, percent: Option<u8>, pressed: bool },
     Sent { failed: Option<String> },
     Update { page: String },
+}
+
+impl SurfaceRequest {
+    /// The request, unless it is for a link that never leaves Tend.
+    pub fn allowed(self) -> Result<Self, String> {
+        match &self {
+            SurfaceRequest::Open { href } if !openable(href) => Err(link_refusal(href)),
+            _ => Ok(self),
+        }
+    }
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -78,7 +80,7 @@ pub enum Errand {
 #[tauri::command]
 async fn phone_surface<R: Runtime>(request: SurfaceRequest, app: tauri::AppHandle<R>) -> Result<serde_json::Value, String> {
     use tauri::Manager;
-    app.state::<tauri::plugin::PluginHandle<R>>().run_mobile_plugin_async("surface", request).await.map_err(|error| error.to_string())
+    app.state::<tauri::plugin::PluginHandle<R>>().run_mobile_plugin_async("surface", request.allowed()?).await.map_err(|error| error.to_string())
 }
 
 #[cfg(target_os = "ios")]
@@ -101,7 +103,7 @@ async fn phone_surface(request: SurfaceRequest) -> Result<serde_json::Value, Str
         fn free(ptr: *mut c_void);
     }
 
-    let input = CString::new(serde_json::to_vec(&request).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
+    let input = CString::new(serde_json::to_vec(&request.allowed()?).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         // Swift borrows the input for this call and returns a strdup-owned string.
         let surface = SWIFT_SURFACE.get().ok_or("The phone surface has not started.")?;
