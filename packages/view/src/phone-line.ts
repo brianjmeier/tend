@@ -105,9 +105,6 @@ const ownSentence = (words: string): string =>
 export const REPLACES =
   "The pairing it has now is then removed from its computer.";
 
-const DROPPED =
-  "The line to the computer closed. The garden shows what it last had until the line is back.";
-
 export type Offer =
   { readonly kind: "offered"; readonly link: PairingLink } | Pairing;
 
@@ -149,11 +146,6 @@ type Said = { readonly title: string; readonly words: string };
 export type LineWordShown = Said & {
   readonly kind: "reconnecting" | "offline" | "behind";
   readonly word: string;
-};
-
-const RECONNECTING: Said = {
-  title: "Reaching the computer again",
-  words: "The line to the computer is being opened again.",
 };
 
 const secondsWords = (left: number): string => {
@@ -401,22 +393,30 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     };
   };
 
+  const RECONNECTING: Said = {
+    title: "Reconnecting to your computer",
+    words: `${It} lost its line to your computer and is opening it again.`,
+  };
+
   const waitingWords = ({ down }: Waiting): Said => {
     if (down.kind === "no-relay")
       return {
-        title: "The relay cannot be reached",
-        words: `${UNREACHED} Check it is online.`,
+        title: `${It} is offline`,
+        words: `${UNREACHED} Check ${it} has Wi-Fi or mobile data.`,
       };
     if (down.kind === "away")
       return {
-        title: "The computer is not on the relay",
+        title: "Your computer is not answering",
         words:
-          "The relay answers, but Tend on the computer is not there: it may be asleep or stopped, or have the phone turned off.",
+          "Tend on your computer is not reachable: the computer may be asleep, Tend may be closed, or Phone may be off in Tend's Settings.",
       };
     if (down.kind === "dropped")
-      return { title: "The line to the computer dropped", words: DROPPED };
+      return {
+        title: "The line to your computer dropped",
+        words: `${It} tries again by itself and shows what it had last until then.`,
+      };
     return {
-      title: "The line to the computer was refused",
+      title: "Your computer did not open the line",
       words: REFUSAL_WORDS[down.refusal],
     };
   };

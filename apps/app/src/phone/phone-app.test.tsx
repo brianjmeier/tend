@@ -1075,11 +1075,11 @@ describe("the phone with a pairing", () => {
     expect([
       sheet.getByRole("heading").textContent,
       sheet.queryByText(
-        "This phone cannot reach the relay. Check it is online.",
+        "This phone cannot reach the relay. Check this phone has Wi-Fi or mobile data.",
       ) !== null,
       sheet.queryByText(PHONE_WORDS.messagesWait) !== null,
       sheet.queryByText(/Try \d/) === null,
-    ]).toEqual(["The relay cannot be reached", true, true, true]);
+    ]).toEqual(["This phone is offline", true, true, true]);
     const dialled = fake.lines.dialed().length;
     daemon.answering(true);
     fireEvent.click(sheet.getByRole("button", { name: "Try now" }));
@@ -1148,7 +1148,7 @@ describe("the phone with a pairing", () => {
     fireEvent.click(lineWord()!);
     expect(
       within(body().getByRole("dialog")).getByRole("heading").textContent,
-    ).toBe("Reaching the computer again");
+    ).toBe("Reconnecting to your computer");
     act(() => daemon.quiet(null));
     await waitFor(() =>
       expect([lineWord(), body().queryByRole("dialog")]).toEqual([null, null]),
@@ -1467,7 +1467,7 @@ describe("the phone with a pairing", () => {
     );
     await waitFor(() =>
       expect(body().getByRole("heading", { level: 1 }).textContent).toBe(
-        "The relay cannot be reached",
+        "This phone is offline",
       ),
     );
     expect(

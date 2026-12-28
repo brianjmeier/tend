@@ -393,34 +393,36 @@ test("a line that is up shows nothing; one that is down says why, what the app i
     ),
   ]).toEqual([
     {
-      title: "The relay cannot be reached",
-      words: "This phone cannot reach the relay. Check it is online.",
-      doing: "Dialling again in 8 seconds.",
-      press: "try",
-    },
-    {
-      title: "The computer is not on the relay",
+      title: "This phone is offline",
       words:
-        "The relay answers, but Tend on the computer is not there: it may be asleep or stopped, or have the phone turned off.",
+        "This phone cannot reach the relay. Check this phone has Wi-Fi or mobile data.",
       doing: "Dialling again in 8 seconds.",
       press: "try",
     },
     {
-      title: "The line to the computer dropped",
+      title: "Your computer is not answering",
       words:
-        "The line to the computer closed. The garden shows what it last had until the line is back.",
+        "Tend on your computer is not reachable: the computer may be asleep, Tend may be closed, or Phone may be off in Tend's Settings.",
       doing: "Dialling again in 8 seconds.",
       press: "try",
     },
     {
-      title: "The line to the computer was refused",
+      title: "The line to your computer dropped",
+      words:
+        "This phone tries again by itself and shows what it had last until then.",
+      doing: "Dialling again in 8 seconds.",
+      press: "try",
+    },
+    {
+      title: "Your computer did not open the line",
       words: "The line closed before the computer sealed it.",
       doing: "Dialling again in 8 seconds.",
       press: "try",
     },
     {
-      title: "Reaching the computer again",
-      words: "The line to the computer is being opened again.",
+      title: "Reconnecting to your computer",
+      words:
+        "This phone lost its line to your computer and is opening it again.",
       doing: null,
       press: null,
     },
@@ -472,8 +474,9 @@ test("a line coming back is one short word for a bar, never on the first try, wi
     Array(3).fill({
       kind: "reconnecting",
       word: "Reconnecting…",
-      title: "Reaching the computer again",
-      words: "The line to the computer is being opened again.",
+      title: "Reconnecting to your computer",
+      words:
+        "This phone lost its line to your computer and is opening it again.",
     }),
   );
   expect([
@@ -485,27 +488,28 @@ test("a line coming back is one short word for a bar, never on the first try, wi
     {
       kind: "offline",
       word: "Offline",
-      title: "The relay cannot be reached",
-      words: "This phone cannot reach the relay. Check it is online.",
-    },
-    {
-      kind: "offline",
-      word: "Offline",
-      title: "The computer is not on the relay",
+      title: "This phone is offline",
       words:
-        "The relay answers, but Tend on the computer is not there: it may be asleep or stopped, or have the phone turned off.",
+        "This phone cannot reach the relay. Check this phone has Wi-Fi or mobile data.",
     },
     {
       kind: "offline",
       word: "Offline",
-      title: "The line to the computer dropped",
+      title: "Your computer is not answering",
       words:
-        "The line to the computer closed. The garden shows what it last had until the line is back.",
+        "Tend on your computer is not reachable: the computer may be asleep, Tend may be closed, or Phone may be off in Tend's Settings.",
     },
     {
       kind: "offline",
       word: "Offline",
-      title: "The line to the computer was refused",
+      title: "The line to your computer dropped",
+      words:
+        "This phone tries again by itself and shows what it had last until then.",
+    },
+    {
+      kind: "offline",
+      word: "Offline",
+      title: "Your computer did not open the line",
       words: "The line closed before the computer sealed it.",
     },
   ]);
