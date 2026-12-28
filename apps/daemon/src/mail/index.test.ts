@@ -140,6 +140,7 @@ type Machine = {
   readonly woken: TendyId[];
   linkDownTo: MachineId | null;
   wake: (tendy: TendyId) => Promise<Woken>;
+  waitsToBegin: TendyId | null;
   mail: Mail;
   open(entry: RosterEntry): Promise<FakeProgram>;
   rows(entry: RosterEntry): Promise<readonly TurnRow[]>;
@@ -209,6 +210,7 @@ const machineOn = async (
         machine.woken.push(tendy);
         return machine.wake(tendy);
       },
+      waitsToBegin: (tendy) => machine.waitsToBegin === tendy,
       asked: async (by, letter) => {
         asked.push({ by, letter });
         return machine.linkDownTo === null
@@ -242,6 +244,7 @@ const machineOn = async (
       now.turns.of(tendy) === null
         ? { kind: "asleep", why: "no program here" }
         : { kind: "awake" },
+    waitsToBegin: null,
     mail: now.mail,
     open: async (entry) => {
       const program = fakeProgram(
@@ -834,6 +837,66 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
     expect(
       (await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind,
     ).toBe("missing");
+  });
+
+  test("mail parked for one that has not begun stays parked while its program opens, and is delivered once it has begun", async () => {
+    const { home } = await oneMachine([FERN, MOSS]);
+    home.waitsToBegin = MOSS.id;
+    await home.mail.send(
+      { kind: "tendy", tendy: FERN.id },
+      MOSS.id,
+      "the shelf is yours",
+      null,
+      ABOUT_NOTHING,
+    );
+    const program = await home.open(MOSS);
+    const opened = [
+      program.deliveries().length,
+      (await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind,
+    ];
+    home.waitsToBegin = null;
+    home.roster.put({ ...MOSS, state: { kind: "idle" } });
+    await settle();
+    expect([
+      opened,
+      program.deliveries().length,
+      (await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind,
+    ]).toEqual([[0, "file"], 1, "missing"]);
+  });
+
+  test("mail sent once it is awake but before the words that began it are heard waits with the rest", async () => {
+    const { home } = await oneMachine([FERN, MOSS]);
+    const program = await home.open(MOSS);
+    home.waitsToBegin = MOSS.id;
+    const sent = await home.mail.send(
+      by(FERN),
+      MOSS.id,
+      "the shelf is yours",
+      null,
+      ABOUT_NOTHING,
+    );
+    expect([sent.kind, program.deliveries().length]).toEqual(["queued", 0]);
+  });
+
+  test("mail filed just as it begins, after the last look at what waits, is delivered at once and not left parked", async () => {
+    const { home } = await oneMachine([FERN, MOSS]);
+    const program = await home.open(MOSS);
+    home.waitsToBegin = MOSS.id;
+    home.wake = async () => {
+      home.waitsToBegin = null;
+      return { kind: "asleep", why: "it waits to begin" };
+    };
+    await home.mail.send(
+      by(FERN),
+      MOSS.id,
+      "the shelf is yours",
+      null,
+      ABOUT_NOTHING,
+    );
+    expect([
+      program.deliveries().length,
+      (await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind,
+    ]).toEqual([1, "missing"]);
   });
 
   test("a page's words kept for a sleeping Tendy hold back its next from that region, in words, so a page parks one letter at most and rewrites no more", async () => {

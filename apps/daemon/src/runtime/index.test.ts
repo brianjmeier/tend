@@ -178,6 +178,13 @@ const composed = async (
       () => [],
     ),
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
+    draft: async () =>
+      refused("unreachable", "nothing is drafted in this test"),
+    begin: async () => refused("unreachable", "nothing begins in this test"),
+    sendCards: async () =>
+      refused("unreachable", "no card is sent in this test"),
+    draftCard: async () =>
+      refused("unreachable", "nothing is drafted in this test"),
     homeUnheard: (garden) =>
       unheard.has(garden) ? refused("unreachable", HOME_UNHEARD_WORDS) : null,
     startIn: async (by, made, input) =>
@@ -725,6 +732,14 @@ describe("a start while this machine has never heard Home's settings", () => {
       asOpened,
     );
     unheard.add(BUILDER);
+    unheard.add(HOME);
+    expect(
+      runner.prepareRefusal(
+        { kind: "person" },
+        entry(BUILDER, "builder", HOME),
+        "Look it over.",
+      ),
+    ).toEqual(refused("unreachable", HOME_UNHEARD_WORDS));
     const asked = (route: Picked | null): Promise<readonly Answer[]> =>
       Promise.all([
         runner.start({ kind: "person" }, { kind: "asked" }, null, {

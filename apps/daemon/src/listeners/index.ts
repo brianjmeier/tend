@@ -1,4 +1,5 @@
 import {
+  isDraftState,
   isRecord,
   KNOWN_BY,
   PAUSED,
@@ -1298,7 +1299,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     for (const entry of roster.entries) {
       const held = holding.holds(entry);
       for (const id of held.toolkits) inUse.add(id);
-      if (!hosts(entry.id)) continue;
+      if (!hosts(entry.id) || isDraftState(entry.state)) continue;
       entries.push(entry);
       for (const listener of code.role(entry.role)?.listens ?? [])
         next.push(

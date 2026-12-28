@@ -103,7 +103,7 @@ import {
   type TroubleIn,
 } from "./trouble";
 import { callsRefusal } from "./offer";
-import type { Describing } from "./describe";
+import { cardsTwiceWords, type Describing, type NewCard } from "./describe";
 import type { Fetched } from "./fetched";
 import { REPOSITORY_BY_A_TENDY } from "./repository";
 import { aboveAnswer, pageOf } from "./forked-from";
@@ -400,6 +400,14 @@ export type Tend = {
     place: Place,
     name: string | null,
   ): Promise<Answer>;
+  draft(
+    role: string,
+    name: string,
+    place: Place,
+    cards: readonly NewCard[],
+  ): Promise<Answer>;
+  begin(tendy: TendyId, brief: string): Promise<Answer>;
+  draftCard(tendy: TendyId, card: NewCard): Promise<Answer>;
   end(tendy: TendyId, why: string): Promise<Answer>;
   rename(tendy: TendyId, name: string): Promise<Answer>;
   repositories(): Promise<Answer>;
@@ -428,6 +436,11 @@ export type Tend = {
     answeredElsewhere: string | null,
   ): Promise<Answer>;
   mail(to: TendyId, body: string): Promise<Answer>;
+  sendCards(
+    to: TendyId,
+    names: readonly string[],
+    words: string,
+  ): Promise<Answer>;
   assign(to: TendyId, words: string, about: Assignment | null): Promise<Answer>;
   settled(to: TendyId, key: string): Promise<Answer>;
   promise(
@@ -531,6 +544,16 @@ export type Host = {
     place: Place,
     name: string | null,
   ): Promise<Answer>;
+  draft(
+    tend: Tend,
+    by: TendyId,
+    role: RoleId,
+    name: string,
+    place: Place,
+    cards: readonly NewCard[],
+  ): Promise<Answer>;
+  begin(tend: Tend, tendy: TendyId, brief: string): Promise<Answer>;
+  draftCard(tend: Tend, tendy: TendyId, card: NewCard): Promise<Answer>;
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>;
   rename(tend: Tend, tendy: TendyId, name: string): Promise<Answer>;
   repositories(tend: Tend, by: TendyId): Promise<Answer>;
@@ -576,6 +599,13 @@ export type Host = {
     ask: CallId,
     why: string,
     answeredElsewhere: string | null,
+  ): Promise<Answer>;
+  sendCards(
+    tend: Tend,
+    by: TendyId,
+    to: TendyId,
+    names: readonly string[],
+    words: string,
   ): Promise<Answer>;
   mail(
     tend: Tend,
@@ -776,6 +806,17 @@ export const ROLE_TAKEN_BY_ITS_TENDY =
 
 export const FORKED_BY_ITS_TENDY =
   "a fork carries the conversation of the Tendy that asks for it, so a Tendy forks only in its own call: the person, a supervisor, a toolkit's own hand and a listener start a Tendy fresh with garden.start";
+
+export const SENT_WITH_WORDS =
+  "name the cards to send and say in words why you send them";
+
+export const SENT_BY_ITS_TENDY =
+  "a card is sent by the Tendy whose board holds it, in its own call";
+
+export const SENT_TO_ITSELF = "those cards are on your board already";
+
+export const DRAFTED_BY_A_TENDY =
+  "a draft stands in the garden of the Tendy that makes it, so only a Tendy makes one";
 
 const WORDS_UNSAID = `a draw says whose words it draws, after its view: "own" when its toolkit made them from the input by its code, "caller" when they are its caller's`;
 
@@ -1009,6 +1050,15 @@ export const openTend = (opening: Opening): Opened => {
     const why = inItsOwnNameRefusal(caller);
     return why === null ? verb() : Promise.resolve(refused("denied", why));
   };
+  const sendingEach = (
+    names: readonly string[],
+    verb: () => Promise<Answer>,
+  ): Promise<Answer> => {
+    const twice = cardsTwiceWords(names);
+    return twice === null
+      ? act(verb)
+      : Promise.resolve(refused("invalid", twice));
+  };
   const byATendy = (
     otherwise: Answer,
     verb: (by: TendyId) => Promise<Answer>,
@@ -1178,6 +1228,16 @@ export const openTend = (opening: Opening): Opened => {
               ),
             ),
           ),
+    draft: (role, name, place, cards) =>
+      spelled(RoleId, role, (id) =>
+        placed(place, () =>
+          byATendy(refused("denied", DRAFTED_BY_A_TENDY), (by) =>
+            host.draft(tend, by, id, name, place, cards),
+          ),
+        ),
+      ),
+    begin: (tendy, brief) => act(() => host.begin(tend, tendy, brief)),
+    draftCard: (tendy, card) => act(() => host.draftCard(tend, tendy, card)),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     rename: (tendy, name) => act(() => host.rename(tend, tendy, name)),
     repositories: () =>
@@ -1259,6 +1319,16 @@ export const openTend = (opening: Opening): Opened => {
         ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION))
         : act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, toolkit, to, body)),
+    sendCards: (to, names, words) =>
+      names.length === 0 || words.trim() === ""
+        ? Promise.resolve(refused("invalid", SENT_WITH_WORDS))
+        : byItsOwn(SENT_BY_ITS_TENDY, (by) =>
+            by === to
+              ? Promise.resolve(refused("invalid", SENT_TO_ITSELF))
+              : sendingEach(names, () =>
+                  host.sendCards(tend, by, to, names, words),
+                ),
+          ),
     assign: (to, words, about) =>
       toolkit === null
         ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT))

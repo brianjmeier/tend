@@ -2,7 +2,7 @@ import { actsFor } from "../ports";
 import { ASKS_OPEN_READ_BY_A_TOOLKIT } from "../open-asks";
 import { describe, expect, test } from "bun:test";
 import { drawnAnswer } from "../answers";
-import { keptText } from "../describe";
+import { keptText, noteNameOf } from "../describe";
 import { HELPER_TELLS_NOBODY } from "../starting";
 
 import {
@@ -11808,6 +11808,105 @@ export const describing = (
       .flatMap((line) => /^(\w+) =/.exec(line)?.[1] ?? []);
     const droppedFor = (names: readonly string[]): readonly string[] =>
       shownNames.filter((name) => !names.includes(name));
+
+    const senders = () =>
+      make(
+        [board],
+        [
+          plain("fern", ["board.note", "board.send", "board.description"]),
+          plain("moss", [
+            "board.note",
+            "board.send",
+            "board.describe",
+            "board.description",
+          ]),
+        ],
+      );
+    const note = (name: string, words: string) => ({
+      name,
+      title: name,
+      statements: `Markdown("${words}")`,
+    });
+    const textOn = async (
+      b: DescribingBench,
+      tendy: TendyId,
+    ): Promise<string> => {
+      const shown = await b.described(tendy);
+      return shown.kind === "described" ? shown.text : "";
+    };
+
+    test("a card sent to another Tendy lands beside its own, never in its place, and mail says who sent it and why; sent again, it takes its own place", async () => {
+      const b = await senders();
+      const [fern, moss] = [await b.wear("fern"), await b.wear("moss")];
+      const to = tendyOf(moss);
+      await fern.call("board.note", note("plan", "Two shelves."));
+      await moss.call("board.note", note("plan", "A desk."));
+      const send = { tendy: to, cards: ["plan"], words: "For your shelf." };
+      const first = await fern.call("board.send", send);
+      await fern.call("board.note", note("plan", "Three shelves."));
+      const second = await fern.call("board.send", send);
+      const text = await textOn(b, to);
+      const letters = await b.letters(to);
+      expect([first.kind, second.kind]).not.toContain("refused");
+      expect(
+        ["A desk.", "Two shelves.", "Three shelves."].map((words) =>
+          text.includes(words),
+        ),
+      ).toEqual([true, false, true]);
+      expect(letters.some((body) => body.includes("For your shelf."))).toBe(
+        true,
+      );
+      expect(letters.some((body) => body.includes("(from-"))).toBe(true);
+    });
+
+    test("a sent card its new owner wrote again, as a note or in a description, is its own, and the next one sent lands beside it", async () => {
+      const b = await senders();
+      const [fern, moss] = [await b.wear("fern"), await b.wear("moss")];
+      const to = tendyOf(moss);
+      for (const name of ["one", "two"])
+        await fern.call("board.note", note(name, `Fern's ${name}.`));
+      const send = { tendy: to, cards: ["one", "two"], words: "Look." };
+      await fern.call("board.send", send);
+      const statements = [
+        ...(await textOn(b, to)).matchAll(/^(from\w*(One|Two)) = /gm),
+      ].map((found) => found[1]!);
+      const [one, two] = ["One", "Two"].map((end) =>
+        statements.find((name) => name.endsWith(end))!,
+      );
+      await moss.call("board.note", note(noteNameOf(one!), "Moss's one."));
+      await moss.call("board.describe", {
+        statements: `${two} = Card([Title("two"), Markdown("Moss's two.")])`,
+      });
+      await fern.call("board.send", send);
+      const text = await textOn(b, to);
+      expect(
+        ["Moss's one.", "Moss's two.", "Fern's one.", "Fern's two."].map(
+          (words) => text.includes(words),
+        ),
+      ).toEqual([true, true, true, true]);
+    });
+
+    test("cards are sent with words, to another Tendy, each once, and all of them or none", async () => {
+      const b = await senders();
+      const [fern, moss] = [await b.wear("fern"), await b.wear("moss")];
+      const to = tendyOf(moss);
+      await fern.call("board.note", note("plan", "Two shelves."));
+      const before = await textOn(b, to);
+      const words = "For your shelf.";
+      const refusals = [
+        { tendy: to, cards: ["plan"], words: " " },
+        { tendy: to, cards: [], words },
+        { tendy: tendyOf(fern), cards: ["plan"], words },
+        { tendy: to, cards: ["plan", "plan"], words },
+        { tendy: to, cards: ["plan", "nothing"], words },
+      ];
+      const kinds = [];
+      for (const input of refusals)
+        kinds.push((await fern.call("board.send", input)).kind);
+      expect(kinds).toEqual(refusals.map(() => "refused"));
+      expect(await textOn(b, to)).toBe(before);
+      expect(await b.letters(to)).toEqual([]);
+    });
 
     test("before a description is written the Tendy reads the template its garden shows, and a description written is read back as it was written, with the kit version, and the stream carries it", async () => {
       const b = await writers();

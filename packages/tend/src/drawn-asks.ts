@@ -55,6 +55,19 @@ const NOT_RAISED_YET = CallId.spelled("ask-not-raised-yet");
 export const ASK_IN_A_NOTE =
   "an Ask is drawn in a note with board.note, beside the parts it is about; the garden's description holds none";
 
+export const ASK_ON_A_DRAFT =
+  "a draft asks nobody anything: put the question on a card in words, or ask it yourself with messages.ask";
+
+export const draftCardRefusal = (
+  describer: Pick<Describer, "drawnAsksIn">,
+  statements: string,
+): string | null => {
+  const drawn = describer.drawnAsksIn(statements);
+  return drawn.kind === "drawn" && drawn.asks.length === 0
+    ? null
+    : ASK_ON_A_DRAFT;
+};
+
 const OPEN_IN_OTHER_WORDS = (key: string, id: CallId): string =>
   `your open ask keyed ${JSON.stringify(key)}, ${id}, asks something else: draw it as it stands, or change it first with messages.revise, giving what changed and why`;
 

@@ -84,6 +84,11 @@ export const APP: Caller = {
 export const madeBy = (caller: Caller): Made =>
   caller.kind === "tendy" ? ASKED : caller.made;
 
+export const pressedBy = (caller: Caller): Pressed | null => {
+  const made = madeBy(caller);
+  return made.kind === "pressed" ? made.pressed : null;
+};
+
 export const claimOf = (caller: Caller): Claim | null =>
   caller.kind === "tendy" ? null : caller.claim;
 

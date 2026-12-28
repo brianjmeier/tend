@@ -88,6 +88,10 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
     answering.clearComments(question)
   ),
   sayTo: (question) => (seen.push(question), answering.sayTo(question)),
+  beginTendy: (question) => (
+    seen.push(question),
+    answering.beginTendy(question)
+  ),
   openWord: (question) => (seen.push(question), answering.openWord(question)),
   pressWord: (question) => (seen.push(question), answering.pressWord(question)),
   findWords: (question) => answering.findWords(question),

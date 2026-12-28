@@ -575,6 +575,35 @@ export const startedBy = (answer: Answer): TendyId | null => {
 export type TendyEnding = { readonly tendy: TendyId; readonly why: string };
 export const tendyEnding = struct<TendyEnding>({ tendy: TendyId, why: text });
 
+export type DraftBeginning = {
+  readonly tendy: TendyId;
+  readonly brief: string;
+};
+export const draftBeginning = struct<DraftBeginning>({
+  tendy: TendyId,
+  brief: text,
+});
+
+export type DraftCard = {
+  readonly tendy: TendyId;
+  readonly name: string;
+  readonly title: string;
+  readonly statements: string;
+};
+export const draftCard = struct<DraftCard>({
+  tendy: TendyId,
+  name: text,
+  title: text,
+  statements: text,
+});
+
+export type CardsSent = MessageOf<typeof cardsSent>;
+export const cardsSent = message({
+  to: TendyId,
+  words: text,
+  cards: list(struct({ name: text, title: text, statements: text })),
+});
+
 export type Renaming = { readonly tendy: TendyId; readonly name: string };
 export const renaming = struct<Renaming>({ tendy: TendyId, name: text });
 
@@ -879,12 +908,15 @@ export type OtherHandsAs =
   // Runs a tool that only toolkits call.
   | "runsAToolkitsTool"
   // Starts a Tendy that goes by the settings of the machine it lands on.
-  | "startsATendyHere";
+  | "startsATendyHere"
+  // Writes on the board of a garden that has not begun.
+  | "writesOnADraft";
 
 export const OTHER_HANDS_AS: readonly OtherHandsAs[] = [
   "mailsATendy",
   "runsAToolkitsTool",
   "startsATendyHere",
+  "writesOnADraft",
 ];
 
 // Where a call in the person's hand counts from: only the machine they sit at, or any machine. One that changes something says as what.
@@ -1698,6 +1730,27 @@ export const PROCEDURES = {
     answer,
     daemon,
     unkept,
+  ),
+  "tendies.begin": procedure(
+    "startsATendyHere",
+    draftBeginning,
+    answer,
+    itsTendy,
+    "kept",
+  ),
+  "tendies.card": procedure(
+    "writesOnADraft",
+    draftCard,
+    answer,
+    itsTendy,
+    "kept",
+  ),
+  "tendies.takeCards": procedure(
+    "mailsATendy",
+    cardsSent,
+    answer,
+    (input: CardsSent): Address => ({ kind: "tendy", tendy: input.to }),
+    "kept",
   ),
   "tendies.end": procedure(
     "judgedWhereItLands",

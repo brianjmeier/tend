@@ -7287,6 +7287,506 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
   });
 });
 
+describe("a Tendy drafts a garden with cards, through the daemon's socket, with the real Builder role", () => {
+  const TICKET = {
+    name: "ticket",
+    title: "The clock is an hour off",
+    statements: 'Markdown("It follows the machine, not the person.")',
+  };
+  const CAUSE = {
+    name: "cause",
+    title: "Cause",
+    statements: 'Markdown("The zone is read once, at the start.")',
+  };
+  const draftOf = (cards: readonly Json[]) => ({
+    name: "Fix the clock",
+    role: "builder",
+    place: "inside",
+    cards,
+  });
+  const listed = async (daemon: Daemon) =>
+    (await rpcAnswer(daemon, "tendies.list", daemon.app, {})).filter(
+      (one) => one.name === "Fix the clock",
+    );
+
+  test("it stands there with its cards and runs nothing; begun, it hears of its cards and its brief before the mail that waited, and its board holds the cards in the order given", async () => {
+    const daemon = await buildersAtHome();
+    await launched(daemon, 1);
+    const token = tendyToken(daemon, 0);
+    const calls = (call: string, input: Json) =>
+      rpcAnswer(daemon, "tools.call", token, { call, input });
+    const drafted = await calls("garden.draft", draftOf([TICKET, CAUSE]));
+    const [draft] = await listed(daemon);
+    const standing = [draft?.state, daemon.program.launches().length];
+    const rewritten = await calls("garden.card", {
+      of: "Fix the clock",
+      ...CAUSE,
+      statements: 'Markdown("The zone is never read again.")',
+    });
+    const mailed = await calls("messages.mail", {
+      to: "Fix the clock",
+      body: "Fern saw it too",
+    });
+    const begun = await calls("garden.begin", {
+      of: "Fix the clock",
+      brief: "Fix it at its cause.",
+    });
+    const heard = await until(
+      async () => daemon.program.deliveries().map((one) => one.text),
+      (texts) => texts.some((text) => text.includes("Fern saw it too")),
+    );
+    const late = await calls("garden.card", { of: "Fix the clock", ...CAUSE });
+    const board = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 1), {
+      call: "board.description",
+      input: {},
+    });
+    await daemon.stop();
+    expect([drafted.kind, standing, rewritten.kind, mailed.kind]).toEqual([
+      "done",
+      [{ kind: "waits", forStep: "someone to begin it" }, 1],
+      "done",
+      "queued",
+    ]);
+    expect(begun.kind).toBe("done");
+    const brief = heard.findIndex((text) =>
+      text.includes("Fix it at its cause."),
+    );
+    expect(heard[brief]).toContain(
+      "Your board held cards before you began: cause, ticket.",
+    );
+    expect(brief).toBeLessThan(
+      heard.findIndex((text) => text.includes("Fern saw it too")),
+    );
+    expect(late.kind === "refused" && late.refusal.why).toBe(
+      "Fix the clock has begun, so its board is its own: send it a comment or mail instead",
+    );
+    const text =
+      board.kind === "done" ? String(board.done.description) : "refused";
+    expect(text).toContain("The zone is never read again.");
+    expect(text).not.toContain("The zone is read once");
+    expect(text.search(/[[,]\s*ticket\b/)).toBeLessThan(
+      text.search(/[[,]\s*cause\b/),
+    );
+  });
+
+  test("a role that holds none of its program's own tools may not start a Builder, so it may not begin one or write on its draft either", async () => {
+    const daemon = await buildersIn(await scratch(), {
+      ...NONE,
+      holdsNone: true,
+    });
+    await launched(daemon, 1);
+    const startIn = async (role: string, parent: TendyId, n: number) => {
+      const tendy = startedBy(
+        await rpcAnswer(daemon, "tendies.start", daemon.app, {
+          name: null,
+          role,
+          parent,
+          brief: "",
+          machine: "local",
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach: "all",
+        }),
+      )!;
+      await launched(daemon, n);
+      return { tendy, token: tendyToken(daemon, n - 1) };
+    };
+    const reader = await startIn("reader", await homeOf(daemon), 2);
+    const builder = await startIn("builder", reader.tendy, 3);
+    const by = (token: string, call: string, input: Json) =>
+      rpcAnswer(daemon, "tools.call", token, { call, input });
+    const own = await by(reader.token, "garden.draft", draftOf([TICKET]));
+    const drafted = await by(builder.token, "garden.draft", {
+      ...draftOf([TICKET]),
+      place: "beside",
+    });
+    const card = await by(reader.token, "garden.card", {
+      of: "Fix the clock",
+      ...TICKET,
+    });
+    const begun = await by(reader.token, "garden.begin", {
+      of: "Fix the clock",
+      brief: "Run it for me.",
+    });
+    const unheld = await by(builder.token, "garden.begin", {
+      of: "Fix the clock",
+      brief: "Then call `safety.nothing` and `pr.review`.",
+    });
+    const launches = daemon.program.launches().length;
+    await daemon.stop();
+    const kinds = [own, drafted, card, begun, unheld].map((answer) =>
+      answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind,
+    );
+    expect([kinds, launches]).toEqual([
+      ["denied", "done", "denied", "denied", "invalid"],
+      3,
+    ]);
+  });
+
+  test("a card taken while the draft begins is among those it is told of, and any later one is refused", async () => {
+    const daemon = await buildersAtHome();
+    await launched(daemon, 1);
+    const token = tendyToken(daemon, 0);
+    const calls = (call: string, input: Json) =>
+      rpcAnswer(daemon, "tools.call", token, { call, input });
+    await calls("garden.draft", draftOf([TICKET]));
+    let over = false;
+    const beginning = calls("garden.begin", {
+      of: "Fix the clock",
+      brief: "Fix it at its cause.",
+    }).finally(() => {
+      over = true;
+    });
+    const taken: string[] = ["ticket"];
+    for (let n = 0; !over; n += 1) {
+      const name = `late-${n}`;
+      const answer = await calls("garden.card", {
+        of: "Fix the clock",
+        ...CAUSE,
+        name,
+      });
+      if (answer.kind === "done") taken.push(name);
+    }
+    await beginning;
+    const told = daemon.program
+      .deliveries()
+      .map((one) => one.text)
+      .find((text) => text.includes("Fix it at its cause."))!;
+    await daemon.stop();
+    const named = /before you began: (.*?)\. What/.exec(told)?.[1]?.split(", ");
+    expect([...(named ?? [])].sort()).toEqual([...taken].sort());
+  });
+
+  test("the Tendy whose garden it stands in writes on it and begins it from another machine", async () => {
+    const pair = await linkedPairOn(
+      await realRolesCode(),
+      (under) => realBuild(`${under}/builds`, SDK),
+      () => {
+        const repo = fakeRepo();
+        repo.serve(parseRemote(SHELF) as Remote);
+        return repo;
+      },
+      "yolo",
+      "dialing",
+    );
+    const home = await homeOf(pair.home);
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: home,
+      id: "repository",
+      path: [],
+      value: SHELF,
+    });
+    const far = await startOn(pair.home, home, "devbox", "yolo");
+    const farToken = tendyToken(pair.far(), 0);
+    const drafted = await rpcAnswer(pair.far(), "tools.call", farToken, {
+      call: "garden.draft",
+      input: { ...draftOf([TICKET]), place: "beside" },
+    });
+    const draft = startedBy(drafted);
+    if (draft === null) throw new Error(JSON.stringify(drafted));
+    await listedOn(pair.home, draft);
+    await rpc(pair.home, "tendies.say", pair.home.app, {
+      tendy: home,
+      words: "look at the draft",
+      id: sayOf("look at the draft"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    await launched(pair.home, 1);
+    const homeToken = tendyToken(pair.home, 0);
+    const asHome = (call: string, input: Json) =>
+      rpcAnswer(pair.home, "tools.call", homeToken, { call, input });
+    const card = await asHome("garden.card", { of: draft, ...CAUSE });
+    const byPerson = await rpcAnswer(pair.home, "tendies.card", pair.home.app, {
+      tendy: draft,
+      ...CAUSE,
+      name: "person",
+    });
+    await asHome("board.note", noted);
+    const sent = await asHome("board.send", {
+      tendy: far,
+      cards: ["cause"],
+      words: "This is the cause.",
+    });
+    const farBoard = await rpcAnswer(pair.far(), "tools.call", farToken, {
+      call: "board.description",
+      input: {},
+    });
+    const begun = await asHome("garden.begin", {
+      of: draft,
+      brief: "Fix it at its cause.",
+    });
+    const heard = pair
+      .far()
+      .program.deliveries()
+      .map((one) => one.text);
+    await pair.stop();
+    expect([far !== draft, card.kind, byPerson.kind, begun.kind]).toEqual([
+      true,
+      "done",
+      "done",
+      "done",
+    ]);
+    expect(heard.some((text) => text.includes("Fix it at its cause."))).toBe(
+      true,
+    );
+    expect(sent.kind).toBe("done");
+    expect(JSON.stringify(farBoard)).toContain("Read it each time.");
+  });
+
+  const noted = {
+    name: "cause",
+    title: "Cause",
+    statements:
+      'root = Stack("stack", [why, fix])\nwhy = Markdown("The zone is read once.")\nfix = Markdown("Read it each time.")',
+  };
+
+  test("a card sent to another Tendy lands on its board under the sender's name beside its own of that name, with mail that says why; a draft of another's takes none", async () => {
+    const daemon = await buildersAtHome();
+    await launched(daemon, 1);
+    const other = await startUnder(daemon, "builder", daemon.home);
+    await launched(daemon, 2);
+    const [fern, moss] = [tendyToken(daemon, 0), tendyToken(daemon, 1)];
+    const by = (token: string, call: string, input: Json) =>
+      rpcAnswer(daemon, "tools.call", token, { call, input });
+    const name = await nameOn(daemon, daemon.builder);
+    await by(fern, "board.note", noted);
+    await by(moss, "board.note", {
+      ...noted,
+      title: "My own cause",
+      statements: 'Markdown("Something else.")',
+    });
+    const sent = await by(fern, "board.send", {
+      tendy: other,
+      cards: ["cause"],
+      words: "This is what makes both of ours fail.",
+    });
+    const heard = await until(
+      async () => daemon.program.deliveries().map((one) => one.text),
+      (texts) => texts.some((text) => text.includes("both of ours fail")),
+    );
+    const board = await by(moss, "board.description", {});
+    const drafted = await by(moss, "garden.draft", {
+      ...draftOf([TICKET]),
+      place: "beside",
+    });
+    const onDraft = await by(fern, "board.send", {
+      tendy: startedBy(drafted)!,
+      cards: ["cause"],
+      words: "Look at this.",
+    });
+    const unheld = await by(fern, "board.send", {
+      tendy: other,
+      cards: ["cause", "nothing"],
+      words: "Look at these.",
+    });
+    await until(
+      () => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy: other }),
+      (state) => state.kind === "idle",
+    );
+    // Other Tendies may be told something first, and each refusal is used once.
+    for (let n = 0; n < 5; n += 1) daemon.program.refuseDelivery("not now");
+    const unheard = await by(fern, "board.send", {
+      tendy: other,
+      cards: ["cause"],
+      words: "Look again.",
+    });
+    await daemon.stop();
+    expect(unheard).toEqual(
+      doneAll({
+        landed: [expect.stringMatching(/^from-.*-cause$/)] as never,
+        work: expect.stringContaining(
+          "but the mail that says why was not delivered",
+        ) as never,
+      }),
+    );
+    expect([sent.kind, onDraft.kind, unheld.kind]).toEqual([
+      "done",
+      "refused",
+      "refused",
+    ]);
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    expect(heard.find((text) => text.includes("both of ours fail"))).toContain(
+      `- Cause, from ${name} (from-${slug}-cause)`,
+    );
+    const text =
+      board.kind === "done" ? String(board.done.description) : "refused";
+    for (const words of [
+      "My own cause",
+      "Something else.",
+      `Cause, from ${name}`,
+      "Read it each time.",
+    ])
+      expect(text).toContain(words);
+  });
+
+  const shelfPair = async () =>
+    linkedPairOn(
+      await realRolesCode(),
+      (under) => realBuild(`${under}/builds`, SDK),
+      () => {
+        const repo = fakeRepo();
+        repo.serve(parseRemote(SHELF) as Remote);
+        return repo;
+      },
+      "yolo",
+      "dialing",
+    );
+
+  test("a linked machine that skips its own checks is still refused where the draft is", async () => {
+    const pair = await shelfPair();
+    const home = await homeOf(pair.home);
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: home,
+      id: "repository",
+      path: [],
+      value: SHELF,
+    });
+    await startOn(pair.home, home, "devbox", "yolo");
+    const drafted = await rpcAnswer(
+      pair.far(),
+      "tools.call",
+      tendyToken(pair.far(), 0),
+      {
+        call: "garden.draft",
+        input: { ...draftOf([TICKET]), place: "beside" },
+      },
+    );
+    const draft = startedBy(drafted)!;
+    await listedOn(pair.home, draft);
+    await pair.home.stop();
+    const daemon = pair.far();
+    const life = new AbortController();
+    const near = listingNear(
+      socketPipe(installUnder(daemon.under).linkSocket, realWorld().sockets),
+      pair.credential(),
+      life.signal,
+    );
+    const launches = daemon.program.launches().length;
+    const answer = await near.request(
+      "r-1",
+      { kind: "tendy", tendy: home },
+      "tendies.begin",
+      { tendy: draft, brief: "Fix it at its cause." },
+      null,
+    );
+    const after = daemon.program.launches().length;
+    const cards = { to: draft, words: "Look.", cards: [TICKET] };
+    const sent = [
+      await near.request(
+        "r-2",
+        { kind: "tendy", tendy: home },
+        "tendies.takeCards",
+        cards,
+        null,
+      ),
+      await near.request(
+        "r-3",
+        { kind: "tend" },
+        "tendies.takeCards",
+        cards,
+        null,
+      ),
+    ].map((one) => JSON.stringify(one));
+    life.abort();
+    await pair.stopFar();
+    expect(JSON.stringify(answer)).toContain(
+      `${home} does not stand on the one this machine knows`,
+    );
+    expect(after).toBe(launches);
+    expect(sent).toEqual([
+      expect.stringContaining(`no Tendy ${home} is on the roster`),
+      expect.stringContaining(
+        "a card is sent by the Tendy whose board holds it",
+      ),
+    ]);
+  });
+
+  test("words sent from a linked machine in the person's hand do not begin a draft here", async () => {
+    const pair = await shelfPair();
+    const home = await homeOf(pair.home);
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: home,
+      id: "repository",
+      path: [],
+      value: SHELF,
+    });
+    await startOn(pair.home, home, "local", "yolo");
+    const launches = pair.home.program.launches().length;
+    const draft = startedBy(
+      await rpcAnswer(
+        pair.home,
+        "tools.call",
+        tendyToken(pair.home, launches - 1),
+        {
+          call: "garden.draft",
+          input: { ...draftOf([TICKET]), place: "beside" },
+        },
+      ),
+    )!;
+    await listedOn(pair.far(), draft);
+    const said = await rpc(pair.far(), "tendies.say", pair.far().app, {
+      tendy: draft,
+      words: "Go",
+      id: sayOf("Go"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    const [standing] = await listed(pair.home);
+    const after = pair.home.program.launches().length;
+    await pair.stop();
+    expect(JSON.stringify(said.body)).toContain(
+      "this is done in Tend on the computer you sit at, or on a phone paired with it",
+    );
+    expect([standing?.state, after]).toEqual([
+      { kind: "waits", forStep: "someone to begin it" },
+      launches,
+    ]);
+  });
+
+  test("a card that cannot be drawn, that asks somebody something or that shares its name with another refuses the whole draft, and no garden stands", async () => {
+    const daemon = await buildersAtHome();
+    await launched(daemon, 1);
+    const token = tendyToken(daemon, 0);
+    const ASK =
+      'Ask("k", "Go?", [["Yes", "it goes", "lean"], ["No", "it stays", ""]], "the plan", "", 60, [])';
+    const whys = [];
+    for (const second of [
+      { ...CAUSE, statements: "Nonsense(" },
+      { ...CAUSE, statements: ASK },
+      {
+        ...CAUSE,
+        statements: `root = Stack("stack", [plan, go])\nplan = Markdown("Two shelves.")\ngo = ${ASK}`,
+      },
+      { ...CAUSE, name: TICKET.name },
+    ]) {
+      const answer = await rpcAnswer(daemon, "tools.call", token, {
+        call: "garden.draft",
+        input: draftOf([TICKET, second]),
+      });
+      whys.push(answer.kind === "refused" ? answer.refusal.why : answer.kind);
+    }
+    const standing = await listed(daemon);
+    await daemon.stop();
+    const asks =
+      "a draft asks nobody anything: put the question on a card in words, or ask it yourself with messages.ask";
+    expect([whys.slice(1), standing]).toEqual([
+      [
+        asks,
+        asks,
+        "two cards are named ticket, and the second would replace the first: give each a name of its own",
+      ],
+      [],
+    ]);
+    expect(whys[0]).not.toBe("done");
+  });
+});
+
 describe("a fork reads the conversation it was forked from, through the daemon's socket, with the real Builder role", () => {
   test("garden.forkedFrom gives the fork the same turns tendies.above gives the page, page by page, and a Tendy started fresh is told so", async () => {
     const daemon = await buildersIn(await scratch(), { ...NONE, fork: true });
