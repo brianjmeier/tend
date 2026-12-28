@@ -269,7 +269,7 @@ export const releases = [
                 },
                 {
                   key: "talk-sent",
-                  label: "Stop",
+                  label: "Done",
                   caption: "Poppy’s chat opens with your message in it.",
                   width: 1080,
                   height: 2400,
