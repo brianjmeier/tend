@@ -88,7 +88,7 @@ export const scheduleOf = (
   relationships: { on_call_users: { data: [] } },
 });
 
-/** An incident as Better Stack's API reference shows one, version 8. */
+/** An incident as Better Stack's API reference shows one, version 8, with every attribute it lists for any incident. */
 export const incidentOf = (
   id: string,
   team: string,
@@ -99,19 +99,53 @@ export const incidentOf = (
   type: "incident",
   attributes: {
     name: `Incident of ${teamName(team)}`,
+    call: true,
+    sms: false,
+    email: true,
+    push: true,
+    critical_alert: false,
     cause: "Status 502",
     status: "Started",
     shared: false,
+    escalation_policy_id: null,
+    incident_group_id: null,
     url: "https://kettle.example/health",
-    web_url: `https://${HOST}/team/${team}/incidents/${id}`,
+    http_method: "get",
+    regions: ["eu"],
+    response_content: null,
+    response_options: null,
+    response_url: null,
+    screenshot_url: null,
+    origin_url: null,
+    slack_channels: [],
     started_at: stamp(began),
     acknowledged_at: null,
+    acknowledged_by: null,
+    resolved_at: null,
+    resolved_by: null,
+    web_url: `https://${HOST}/team/${team}/incidents/${id}`,
+    metadata: {},
     team_id: team,
     team_name: teamName(team),
     ...more,
   },
   relationships: {},
 });
+
+/** The same row of Better Stack's, with that attribute left out or null. */
+export const lacking = (
+  row: Json,
+  field: string,
+  how: "missing" | "null",
+): Json => {
+  if (!isRecord(row) || !isRecord(row["attributes"]))
+    throw new Error("not a row of Better Stack's");
+  const { [field]: _gone, ...rest } = row["attributes"];
+  return {
+    ...row,
+    attributes: how === "missing" ? rest : { ...rest, [field]: null },
+  } as Json;
+};
 
 export type Said = {
   readonly status: number;

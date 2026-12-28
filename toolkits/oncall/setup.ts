@@ -1,6 +1,7 @@
-import { stampOf, text, type Json, type Tend } from "tend";
+import { stampOf, text, type Got, type Json, type Tend } from "tend";
 
 import {
+  latestIncidents,
   schedules,
   TOKEN,
   tokenOf,
@@ -11,6 +12,7 @@ import { shown } from "./data";
 import { AGENTS_AT_ONCE } from "./responding";
 import { holidayOf, nextShift, onShift, onUntil, windowsFor } from "./shifts";
 import { decisionsFor } from "./slack";
+import { unreadLine } from "./unread";
 
 export const EMAIL = "oncall.betterstack.email";
 
@@ -124,15 +126,27 @@ const scheduleJson = (one: Schedule, now: number): Json => ({
   people: [...emailsIn(one.shifts.flatMap((shift) => shift.users))],
 });
 
+const whyOf = (
+  got: Exclude<Got<unknown>, { readonly kind: "value" }>,
+): string =>
+  got.kind === "refused" ? got.refusal.why : got.condition.waitsFor;
+
+const latestOf = async (tend: Tend): Promise<Json> => {
+  const latest = await latestIncidents(tend);
+  return latest.kind === "value"
+    ? {
+        reached: true,
+        read: latest.value.incidents.length,
+        unread: latest.value.unread.map(unreadLine),
+      }
+    : { reached: false, why: whyOf(latest) };
+};
+
 const betterStackOf = async (tend: Tend, email: string): Promise<Json> => {
   if (tokenOf(tend) === null)
     return { reached: false, why: "there is no API token yet" };
   const read = await schedules(tend);
-  if (read.kind !== "value")
-    return {
-      reached: false,
-      why: read.kind === "refused" ? read.refusal.why : read.condition.waitsFor,
-    };
+  if (read.kind !== "value") return { reached: false, why: whyOf(read) };
   const now = tend.world.clock.now();
   const windows = email === "" ? [] : windowsFor(read.value, email);
   const until = onUntil(windows, now);
@@ -158,6 +172,7 @@ const betterStackOf = async (tend: Tend, email: string): Promise<Json> => {
             endsAt: stampOf(next.endsAt),
             team: shown(next.teamName),
           },
+    latestIncidents: await latestOf(tend),
   };
 };
 
@@ -200,4 +215,4 @@ export const SETUP_SKILL = `On-call watches Better Stack from Home while the per
 - If you turn Safety off, On-call ends its Agents and starts none. If you turn Automations off, On-call stands still: nothing is watched, and no thread is told that an Agent has stopped.
 
 6. Propose in one \`settings.change\`: oncall.betterstack.email, oncall.slack.channel, oncall.runbook and, if there is any, oncall.more. When they are saved, call \`oncall.check\`: its decisions let a reply go out at night without a question. Propose them for the setting safety-rules.decisions, beside those it holds. Where Tend's Slack server has another name than slack, put that name in the first one's pattern.
-7. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams, and any holiday it names. To stop On-call they ask for it: oncall.betterstack.email is then proposed as empty.`;
+7. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams, and any holiday it names. Its latestIncidents says how many incidents it could read just now, resolved ones included: when that is none, or it names some it could not read, tell the person that too. To stop On-call they ask for it: oncall.betterstack.email is then proposed as empty.`;

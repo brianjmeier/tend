@@ -20,6 +20,7 @@ import {
   TOKEN,
   type Incident,
   type Open,
+  type Unread,
 } from "./betterstack";
 import { isLooking, isUnfinished } from "./looking";
 import {
@@ -52,6 +53,7 @@ import {
 import { onShift, planOf } from "./shifts";
 import { refusalFor } from "./silencing";
 import { onlyReplies, slackSend } from "./slack";
+import { isUnreadChanged, tellUnread } from "./unread";
 import {
   heldFrom,
   isSameWaiting,
@@ -71,6 +73,8 @@ type Watched = {
   readonly starts: readonly Incident[];
   /** Null while Better Stack does not say what is open. */
   readonly waiting: Waiting | null;
+  /** Null while there is nothing to tell the person or forget. */
+  readonly unread: readonly Unread[] | null;
   readonly refusal: Refusal | null;
 };
 
@@ -95,6 +99,7 @@ const openNow = async (tend: Tend, set: SetUp): Promise<Got<Open>> => {
   const recent = now - RECENT_MS;
   const since = Math.min(recent, ...held.map((one) => one.since));
   const incidents: Incident[] = [];
+  const unread: Unread[] = [];
   let leftOut = 0;
   for (const team of teams) {
     const read = await openIncidents(tend, team, since);
@@ -106,9 +111,10 @@ const openNow = async (tend: Tend, set: SetUp): Promise<Got<Open>> => {
           held.some((each) => each.incident === one.id),
       ),
     );
+    unread.push(...read.value.unread);
     leftOut += read.value.leftOut;
   }
-  return { kind: "value", value: { incidents, leftOut } };
+  return { kind: "value", value: { incidents, unread, leftOut } };
 };
 
 const refusalOf = (
@@ -124,14 +130,30 @@ const watched = async (
   free: number,
 ): Promise<Watched> => {
   const set = setOf(tend);
-  const idle = { set, starts: [], waiting: NONE_WAITS, refusal: null };
+  const idle = {
+    set,
+    starts: [],
+    waiting: NONE_WAITS,
+    unread: null,
+    refusal: null,
+  };
   if (missingOf(tend, set).length > 0) return idle;
   const open = await openNow(tend, set);
   if (open.kind !== "value")
     return { ...idle, waiting: null, refusal: refusalOf(open) };
+  const unstarted = open.value.unread.filter(
+    ({ incident }) =>
+      !all.some((one) => one.tendy !== null && one.incident === incident),
+  );
+  const unread = (await isUnreadChanged(tend, unstarted)) ? unstarted : null;
   const fresh = unanswered(all, open.value.incidents);
   if (fresh.length > 0 && (await safetyOff(tend)))
-    return { ...idle, waiting: null, refusal: refusal("denied", SAFETY_OFF) };
+    return {
+      ...idle,
+      waiting: null,
+      unread,
+      refusal: refusal("denied", SAFETY_OFF),
+    };
   return {
     set,
     starts: fresh.slice(0, free),
@@ -139,6 +161,7 @@ const watched = async (
       held: fresh.slice(free).map(heldFrom),
       leftOut: open.value.leftOut,
     },
+    unread,
     refusal: null,
   };
 };
@@ -168,6 +191,7 @@ const look = async (tend: Tend): Promise<Seen | null> => {
     seen.waiting !== null &&
     !isSameWaiting(seen.waiting, await shownWaiting(tend));
   return waits ||
+    seen.unread !== null ||
     seen.refusal !== null ||
     seen.starts.length + stopped.length + unguarded.length > 0
     ? {
@@ -208,6 +232,8 @@ const act = async (tend: Tend, seen: Seen): Promise<Outcome> => {
   ];
   if (seen.waiting !== null)
     refusals.push(...only(await showWaiting(tend, seen.waiting)));
+  if (seen.unread !== null)
+    refusals.push(...only(await tellUnread(tend, seen.unread)));
   for (const one of seen.stopped)
     refusals.push(...only(await toldStopped(tend, one)));
   const first = refusals[0] ?? seen.refusal;
@@ -298,7 +324,7 @@ export default defineToolkit({
   secrets: [{ id: TOKEN, label: "Better Stack API token" }],
   tools: {
     check: {
-      says: "Whether On-call is ready to watch Better Stack while the person is on call: what is missing and how to set it, what is set, the on-call schedules with who is on call, and the person's shift now and next. Changes nothing.",
+      says: "Whether On-call is ready to watch Better Stack while the person is on call: what is missing and how to set it, what is set, the on-call schedules with who is on call, the person's shift now and next, and whether the latest incidents read. Changes nothing.",
       input: {},
       onlyReads: true,
       calledBy: "anyone",
