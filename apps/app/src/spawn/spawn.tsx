@@ -54,6 +54,7 @@ import {
   type FolderLook,
   type FoldersOn,
 } from "../kit/folder-picker";
+import { useTouched } from "../screen/on-screen";
 import { useRoutePicks, type ReadPicks } from "./use-route-picks";
 
 export type Given =
@@ -312,6 +313,7 @@ export function SpawnComposer({
     });
   };
   const hint = useId();
+  const touched = useTouched();
   const purpose = brief.trim();
   const asking = role?.value ?? null;
   const {
@@ -425,6 +427,7 @@ export function SpawnComposer({
               <span className="sr-only">What it is for</span>
               <textarea
                 autoFocus
+                enterKeyHint="send"
                 rows={3}
                 value={brief}
                 onInput={(event) => setBrief(event.currentTarget.value)}
@@ -541,7 +544,7 @@ export function SpawnComposer({
               </p>
             ) : null}
             {role === null ? null : (
-              <div className="flex min-w-0 items-start gap-2 px-4 pb-3 text-meta text-muted">
+              <div className="flex min-w-0 flex-wrap items-start gap-2 px-4 pb-3 text-meta text-muted">
                 <span className="mt-0.5 flex flex-none">
                   <Icon name="folder" size={14} />
                 </span>
@@ -550,7 +553,7 @@ export function SpawnComposer({
                   data-spawn-repository={
                     given.kind === "chosen" ? "chosen" : repository.kind
                   }
-                  className="flex min-w-0 flex-1 flex-col gap-1"
+                  className="flex min-w-48 flex-1 flex-col gap-1"
                 >
                   {given.kind === "chosen" ? (
                     <FolderChosen
@@ -596,7 +599,9 @@ export function SpawnComposer({
               >
                 {submits.kind === "waits"
                   ? submits.words
-                  : "Enter to start · Shift + Enter for a new line"}
+                  : touched
+                    ? null
+                    : "Enter to start · Shift + Enter for a new line"}
               </div>
               <button
                 type="button"

@@ -31,6 +31,7 @@ import { PeekingSteps } from "../steps/steps";
 import { DRAG_EDGE, draggedTo, useSwipe } from "../../../screen/swipe";
 import { useFindSeat } from "../../../screen/find-seat";
 import { GlyphPress } from "../../../kit/glyph-press";
+import { NewGardenPress } from "../../../shell/garden-draft";
 
 const HIDE = "Hide";
 
@@ -313,6 +314,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         <span data-side-line="" className="contents">
           <LineWord />
         </span>
+        {foldsToFind ? <NewGardenPress /> : null}
         <span data-find="" className="contents">
           {held(jump)}
         </span>

@@ -881,7 +881,7 @@ describe("the garden through the phone's door", () => {
     ).toBe(1);
   });
 
-  test("on the phone New Tendy opens the start sheet, from the list and from Jump, and Start sends one tendies.start the phone may call and opens the new Tendy", async () => {
+  test("on the phone New Tendy is a plus glyph beside Find over the list and is in Jump too; it opens the start sheet, steps aside while the sheet shows, and Start sends one tendies.start the phone may call and opens the new Tendy", async () => {
     const client = mountedAs({
       ...ON_A_PHONE,
       script: {
@@ -909,13 +909,20 @@ describe("the garden through the phone's door", () => {
       fireEvent.keyDown(document.body, { key: "Escape" });
       await frame();
     });
+    const head = () =>
+      document.querySelector<HTMLElement>("[data-side-folded]")!;
+    const press = within(head()).getByRole("button", { name: "New Tendy" });
+    const glyph = press.querySelector("svg")?.dataset.glyph;
     await act(async () => {
-      fireEvent.click(body().getByRole("button", { name: /^New Tendy/ }));
+      fireEvent.click(press);
       await frame();
     });
     const sheet = within(
       await body().findByRole("region", { name: "New Tendy in Home" }),
     );
+    const asideWhileShown = within(head()).queryAllByRole("button", {
+      name: /New Tendy/,
+    }).length;
     await sheet.findByRole("button", {
       name: "Runs on: The garden's fallbacks",
     });
@@ -929,6 +936,8 @@ describe("the garden through the phone's door", () => {
     act(() => client.show(planted(fixture(), [sprout])));
     await settled();
     expect([
+      glyph,
+      asideWhileShown,
       found,
       client.calls
         .filter((call) => call.name === "tendies.start")
@@ -936,7 +945,7 @@ describe("the garden through the phone's door", () => {
       [...new Set(outsideOf(client))],
       document.body.textContent?.includes(REFUSED_WORDS),
       body().queryByRole("region", { name: "New Tendy in Home" }),
-    ]).toEqual([true, ["Sort the jam jars"], [], false, null]);
+    ]).toEqual(["plus", 0, true, ["Sort the jam jars"], [], false, null]);
   });
 
   test("asks for nothing a phone may not call while the list, a Tendy's page, the composer, an ask, the palette and settings are walked, and draws no refusal", async () => {

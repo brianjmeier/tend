@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 
 import type { TendyId } from "../../../../packages/protocol/src/index";
 import { NEW_TENDY, type Choice } from "../../../../packages/view/src/index";
+import { GlyphPress } from "../kit/glyph-press";
 import { Icon, cx } from "../kit/icons";
 import { navRowClass } from "../kit/primitives";
 import { KeyHint } from "./key-hint";
@@ -85,5 +86,22 @@ export function NewGarden() {
       )}
       <KeyHint command="start" mods="⌘" />
     </button>
+  );
+}
+
+export function NewGardenPress() {
+  const start = useContext(GardenDraft);
+  if (start === null || start.draft?.visible) return null;
+  const { draft } = start;
+  return (
+    <GlyphPress
+      glyph={draft === null ? "plus" : "sprout"}
+      words={draft === null ? NEW_TENDY : `Resume ${draft.title}`}
+      keys={null}
+      look="square"
+      current={false}
+      disabled={false}
+      onPress={start.open}
+    />
   );
 }
