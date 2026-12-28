@@ -948,6 +948,65 @@ describe("the garden through the phone's door", () => {
     ]).toEqual(["plus", 0, true, ["Sort the jam jars"], [], false, null]);
   });
 
+  test("on the phone a start the computer refuses keeps the sheet with its reason, and once the sheet steps aside New Tendy is a resume press that says the start failed", async () => {
+    mountedAs({
+      ...ON_A_PHONE,
+      script: {
+        ...PHONE_SCRIPT,
+        "tendies.picks": () =>
+          answered({ entries: [], ladders: ["agents"], maps: [], banned: [] }),
+        "tendies.start": () =>
+          answered({
+            kind: "refused",
+            refusal: { kind: { kind: "invalid" }, why: "Check the folder." },
+          }),
+      },
+    });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    await settled();
+    const head = () =>
+      document.querySelector<HTMLElement>("[data-side-folded]")!;
+    await act(async () => {
+      fireEvent.click(
+        within(head()).getByRole("button", { name: "New Tendy" }),
+      );
+      await frame();
+    });
+    const sheet = within(
+      await body().findByRole("region", { name: "New Tendy in Home" }),
+    );
+    await sheet.findByRole("button", {
+      name: "Runs on: The garden's fallbacks",
+    });
+    fireEvent.input(sheet.getByRole("textbox", { name: "What it is for" }), {
+      target: { value: "Sort the jam jars" },
+    });
+    await act(async () => {
+      fireEvent.click(sheet.getByRole("button", { name: /^Start/ }));
+      await frame();
+    });
+    await settled();
+    const shownAfter =
+      within(
+        body().getByRole("region", { name: "New Tendy in Home" }),
+      ).queryByText("Check the folder.", { exact: false }) !== null;
+    await act(async () => {
+      fireEvent.click(
+        within(
+          body().getByRole("region", { name: "New Tendy in Home" }),
+        ).getByRole("button", { name: /Back/ }),
+      );
+      await frame();
+    });
+    await settled();
+    expect([
+      shownAfter,
+      within(head())
+        .queryAllByRole("button", { name: /^Resume/ })
+        .map((press) => press.getAttribute("aria-label")),
+    ]).toEqual([true, ["Resume New Tendy: Start failed"]]);
+  });
+
   test("on the phone the start sheet calls the computer the computer, in its Machine field, in why Start waits and in the picker's line when no program is on there", async () => {
     mountedAs({
       ...ON_A_PHONE,
