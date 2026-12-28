@@ -193,33 +193,17 @@ export const commands: Kind = (finding) =>
     return orNotUsed(written(namedIn(finding.place, home)), async () =>
       eachOf(
         (await finding.reading.tree(home)).filter((at) => at.endsWith(".md")),
-        async (at) => {
+        (at) => {
           const called = at.slice(0, -".md".length);
           const name = plainName(called);
-          const was =
-            name === called ? null : `/${called.replaceAll("/", ":")}`;
-          const parts = await skillParts(finding, {
+          return skillParts(finding, {
             who: `The command ${written(name)}`,
             name,
             otherwise: `project-${name}`,
-            was,
+            was: name === called ? null : `/${called.replaceAll("/", ":")}`,
             page: under(home, at),
             folder: null,
           });
-          const given = parts.find((one) => "hand" in one);
-          return given === undefined || was === null
-            ? parts
-            : [
-                ...parts,
-                {
-                  kind: "renamed",
-                  renamed: {
-                    from: was,
-                    to: `/${name}`,
-                    asks: given.kind === "asks",
-                  },
-                },
-              ];
         },
       ),
     );

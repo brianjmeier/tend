@@ -84,7 +84,6 @@ type Owed = {
 const READ: ProjectRead = {
   brings: { kind: "none", at: null },
   notUsed: [],
-  renamed: [],
 };
 const projectTaken = (use: ProjectUse): ProjectTaken => ({
   read: READ,

@@ -1219,18 +1219,6 @@ test("no tool server of a project has a name that makes its tools read as Tend's
   expect((await own(w)).items.map((one) => one.server)).toEqual(["tend_kit"]);
 });
 
-test("tells the commands that are written another way here, and which of them need a word", async () => {
-  const w = await worldWith({
-    ".claude/commands/ship.md": "Ship.",
-    ".claude/commands/team/ship.md": "Ship.",
-    ".claude/commands/team/look.md": "Look at !`git status`",
-  });
-  expect((await readIn(w.world)).renamed).toEqual([
-    { from: "/team:look", to: "/team-look", asks: true },
-    { from: "/team:ship", to: "/team-ship", asks: false },
-  ]);
-});
-
 test("says nothing of settings that change nothing in Tend", async () => {
   const w = await worldWith({
     [SHARED]: {

@@ -2,7 +2,6 @@ import type { World } from "../../../../world/src/index";
 import type { Fields } from "../../fields";
 import { inside } from "../../launch-refusals";
 import type { ProjectLine } from "../../../../protocol/src/index";
-import type { Renamed } from "../../project-settings";
 import type { PageField } from "./page";
 import type { Held } from "./below";
 import type { Place } from "./place";
@@ -67,7 +66,6 @@ export type Part =
       readonly acts: "itself" | "used";
     }
   | { readonly kind: "notUsed"; readonly row: ProjectLine }
-  | { readonly kind: "renamed"; readonly renamed: Renamed }
   /** Without this Tend cannot tell what the project wants denied or asked. */
   | { readonly kind: "unread"; readonly why: string };
 

@@ -65,15 +65,6 @@ export type ProjectRead = {
   readonly brings: Brings;
   /** What Tend does not take over, whatever the answer. */
   readonly notUsed: readonly ProjectLine[];
-  readonly renamed: readonly Renamed[];
-};
-
-/** A command of the project that an agent is given under another name. */
-export type Renamed = {
-  readonly from: string;
-  readonly to: string;
-  /** Whether it is only there with the person's yes. */
-  readonly asks: boolean;
 };
 
 export type ReadsProject = (
@@ -94,7 +85,6 @@ export const knowsNoProjects: ReadsKnownProjects = async () => [];
 export const readsNothing: ReadsProject = async () => ({
   brings: { kind: "none", at: null },
   notUsed: [],
-  renamed: [],
 });
 
 /** Whether a start takes over what needs the person's word. */

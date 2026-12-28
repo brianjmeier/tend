@@ -57,7 +57,6 @@ const launching = () => {
           read: {
             brings: { kind: "none", at: null },
             notUsed: [],
-            renamed: [],
           },
           use: WITHOUT,
         },
