@@ -454,6 +454,8 @@ export type KeepingBench = ValuesBench & {
 };
 
 type DaemonBench = {
+  /** From now on, telling the roster's watchers holds the thread this long. */
+  tellingTakes(ms: number): void;
   reviews(now: Safety | ((garden: TendyId) => Safety)): void;
   clone(remote: string): Promise<void>;
   readonly env: FakeEnv;
@@ -1305,6 +1307,8 @@ const daemon = async (
       await writer.close();
     };
     return {
+      tellingTakes: (ms: number): void =>
+        lookup.watch(() => fake.clock.hold(ms), life.signal),
       roster,
       home,
       talks,
@@ -1469,6 +1473,7 @@ const daemon = async (
       await fetching.repo.ensure(remote, "latest", null);
     },
     link: (on, linked) => void links.set(on, linked),
+    tellingTakes: (ms) => up.tellingTakes(ms),
     endByPerson: (tendy) => up.roster.end(tendy, PERSON, "ended by the person"),
     helpers: () =>
       up.roster

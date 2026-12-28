@@ -140,9 +140,7 @@ export const shown = ({
   elsewhere,
   report,
 }: ShownOptions): Shown => {
-  const joinedOf = <
-    T extends { readonly id: TendyId; readonly parent: TendyId | null },
-  >(
+  const joinedOf = <T extends Placed>(
     own: readonly T[],
     others: readonly T[],
   ): readonly T[] => joined(tendies.root(), own, others);

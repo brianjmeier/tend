@@ -63,7 +63,7 @@ export const rosterLookup = (
       report("a roster watcher stopped", error);
     }
   };
-  // A watcher tells who ended from the roster it saw before, so whoever starts, ends or moves cuts the rest short. All else a watcher follows can wait for the next pass.
+  // A watcher tells who ended from the roster it saw before, so whoever starts, ends or moves cuts the rest short. Any other change, such as a toolkit given or a snooze, is told up to RESTS_AT_MOST_MS later.
   const rested = async (
     tookMs: number,
     from: number,

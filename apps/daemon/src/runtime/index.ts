@@ -2279,6 +2279,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const by = endedBy(left.entry.id) ?? TEND_HAND;
     new Set([
       ...left.held,
+      // It may have been given one since the last telling.
+      ...holding.holds(left.entry).toolkits,
       ...toolkitsInUse(code, holding, lookup.now().entries),
     ]).forEach((id) => {
       if (code.toolkit(id) !== null)

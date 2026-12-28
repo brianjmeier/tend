@@ -13755,6 +13755,34 @@ describe("the person restores an ended Tendy", () => {
     await b.stop();
   });
 
+  test("the archive is read as it is after each ending, restore and forgetting, newest first", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const [fern, moss] = [
+      await builderUnder(b, b.roster.root()!),
+      await builderUnder(b, b.roster.root()!),
+    ];
+    const read = (): readonly TendyId[] =>
+      b.roster.archived().map((one) => one.id);
+    const none = read();
+    await endedNow(b, fern);
+    const one = read();
+    fake.clock.advance(1_000);
+    await endedNow(b, moss);
+    const both = read();
+    await b.roster.restore(moss, PERSON);
+    const restored = read();
+    await b.roster.forget(fern, PERSON);
+    expect([none, one, both, restored, read()]).toEqual([
+      [],
+      [fern],
+      [moss, fern],
+      [fern],
+      [],
+    ]);
+    await b.stop();
+  });
+
   test("a Tendy whose parent has ended is refused naming the parent to restore first; once the parent is restored it comes back under it; one whose parent was forgotten comes back under Home", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const lead = await builderUnder(b, b.roster.root()!);
