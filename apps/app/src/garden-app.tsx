@@ -220,7 +220,12 @@ import {
 import { TimersContext } from "./kit/timers";
 import { PhoneAsks, phoneMachinesOf } from "./frame/phone-ask";
 import type { Platform } from "./shell/keys";
-import { ReachContext, useReach, type GardenReach } from "./kit/offered";
+import {
+  keptReach,
+  ReachContext,
+  useReach,
+  type GardenReach,
+} from "./kit/offered";
 import {
   CURRENT,
   Current,
@@ -1237,9 +1242,7 @@ function Shell(props: ShellProps) {
   const onScreen = board === null ? home.id : board.of;
   const inView: InView = inViewOf(tabs.tabs.active, board !== null);
   const foot = footOf({ data, now, here: onScreen, inView });
-  // A kept copy may show a turn that has ended since.
-  const stopsTurns = offered.stopTurns && caughtUp;
-  const footLive = foot !== null && stopsTurns && turnOpen(data, foot);
+  const footLive = foot !== null && offered.stopTurns && turnOpen(data, foot);
   const [stops] = useState(stopsOf);
   const [shows] = useState(showsOf);
   useEffect(
@@ -2119,7 +2122,10 @@ function Shell(props: ShellProps) {
   };
   const stepOut = (): void => {
     if (foot !== null && runInBox(foot, { kind: "abort" })) return;
-    if (foot !== null && escStops(stopsTurns, data, foot, stops.now(foot)))
+    if (
+      foot !== null &&
+      escStops(offered.stopTurns, data, foot, stops.now(foot))
+    )
       return footStop.press();
     const fold = foot === null ? null : (chatInView(foot)?.fold ?? null);
     if (fold !== null) return fold();
@@ -3529,6 +3535,10 @@ export function GardenApp(props: GardenAppProps) {
   );
   const [caughtUp, setCaughtUp] = useState(false);
   if (daemon.kind === "ready" && !caughtUp) setCaughtUp(true);
+  const reach = useMemo(
+    () => (caughtUp ? props.reach : keptReach(props.reach)),
+    [caughtUp, props.reach],
+  );
   const refreshing = useRefreshing(props.updates, props.clock);
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now);
   const now = useNow(props.clock, props.every, NOW_EVERY_MS);
@@ -3567,7 +3577,7 @@ export function GardenApp(props: GardenAppProps) {
     tendies.find((tendy) => tendy.parent === null)?.id ?? null,
     caughtUp,
     screen === null ? null : screen.layout,
-    props.reach.offered,
+    reach.offered,
   );
   const [holdStore] = useState(createHoldStore);
   const outbox = useOutbox({
@@ -3793,6 +3803,7 @@ export function GardenApp(props: GardenAppProps) {
           <WindowShows kind="garden" />
           <Shell
             {...props}
+            reach={reach}
             practice={canPractice ? props.practice : null}
             pages={pages}
             drafting={drafting}
@@ -3814,7 +3825,7 @@ export function GardenApp(props: GardenAppProps) {
     );
   };
   return (
-    <ReachContext.Provider value={props.reach}>
+    <ReachContext.Provider value={reach}>
       <ScreenContext.Provider value={screen ?? DESKTOP}>
         <TimersContext.Provider value={props.clock}>
           <QuietLinesGiven lines={quiet} data={data}>
