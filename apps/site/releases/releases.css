@@ -8,11 +8,9 @@ body {
   min-height: 100svh;
 }
 main {
+  flex: 1;
   width: min(1060px, 100% - 48px);
   margin-inline: auto;
-}
-main {
-  flex: 1;
   padding-block: clamp(36px, 6vw, 68px) 76px;
   overflow-wrap: anywhere;
 }
@@ -135,6 +133,12 @@ p {
 }
 .cover {
   cursor: zoom-in;
+}
+.words {
+  max-width: 66ch;
+  margin-top: 10px;
+  font-size: 15px;
+  color: var(--muted);
 }
 .before,
 .categories,
@@ -327,6 +331,13 @@ section p {
 .comparison label:has(:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+/* WebKit drops :focus-visible once an arrow key moves the focus, and a click never focuses a radio there. */
+@supports (font: -apple-system-body) {
+  .comparison label:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 }
 .comparison input {
   position: absolute;

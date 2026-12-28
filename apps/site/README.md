@@ -60,7 +60,8 @@ To add one, work in `apps/site/releases/`.
    a title and a summary. Keep older entries in place.
 2. Put a screenshot in `media/<version>.jpg` and describe it in `cover`.
    The same image appears in the index. Until the version is out, let `soon`
-   say what the download still gives. Remove that line on release day.
+   say what the download still gives. The page, the index and the link
+   preview show it. On release day, delete that one line.
    `before` lists what can surprise someone after updating.
 3. Group changes by category in `sections`. Each category has a stable
    lowercase `id` for its link, a `title`, a short `summary` and a list of

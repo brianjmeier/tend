@@ -82,6 +82,14 @@ test("a release page loads the site’s styles before the docs’ and its own, a
     expect(told.get(path)).toContain("Not out &lt;yet&gt;.");
     expect(pages.get(path)).not.toMatch(/class="(soon|before)"/);
   }
+  const preview = (from: ReadonlyMap<string, string>) =>
+    from
+      .get("releases/1.2.0/index.html")!
+      .match(/<meta[^>]*description[^>]*>/g)!;
+  expect(preview(told)).toHaveLength(2);
+  for (const tag of preview(told))
+    expect(tag).toContain("Not out &lt;yet&gt;. One");
+  for (const tag of preview(pages)) expect(tag).not.toContain("Not out");
   expect(told.get("releases/1.2.0/index.html")).toContain(
     "<li>Update &lt;both&gt;.</li>",
   );

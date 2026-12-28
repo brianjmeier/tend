@@ -37,12 +37,12 @@ const pathOf = (version: string) => {
 const arrow = `<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12m-5-5 5 5-5 5"/></svg>`;
 
 const page = (release: Release, content: string, hub = false) => {
-  const { version, stage, title, summary } = release;
+  const { version, stage, title, summary, soon } = release;
   const name = hub ? "Releases · Tend" : `${title} · Tend ${version} ${stage}`;
   const url = site + (hub ? "/releases/" : pathOf(version));
   const description = hub
     ? "Read what changed in each version of Tend."
-    : summary;
+    : [soon, summary].filter(Boolean).join(" ");
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -117,6 +117,7 @@ const detail = (release: Release) => {
       ${tag(release)}
       <h1>${text(title)}</h1>
       <p id="summary">${text(summary)}</p>
+      <p class="words">A Tendy is an agent. Its garden is its own space, for its board and the Tendies it starts. Home is the garden all others grow in.</p>
       </div>
       <a class="cover" href="${media}.jpg">
         <img src="${media}.jpg" alt="${text(cover)}" width="2130" height="1050">

@@ -412,6 +412,11 @@ footer a {
   }
 }
 @media (max-width: 380px) {
+  .site-nav:has(.pages-press) > a[href="../releases/"] {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
   .site-nav:has(.pages-press) > a {
     display: none;
   }

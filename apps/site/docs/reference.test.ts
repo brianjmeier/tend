@@ -321,3 +321,27 @@ test("every script, stylesheet and picture a built page names is in the build", 
   expect(checked).toBeGreaterThan(100);
   expect(missing).toEqual([]);
 });
+
+test("every release picture has the size its page reserves for it", async () => {
+  let checked = 0;
+  for (const { version } of releases) {
+    const doc = new browser.DOMParser().parseFromString(
+      files.get(`releases/${version}/index.html`)!,
+      "text/html",
+    );
+    for (const image of doc.querySelectorAll('main img[src^="/releases/"]')) {
+      const src = image.getAttribute("src")!;
+      const bytes = await Bun.file(
+        new URL(".." + src, import.meta.url),
+      ).bytes();
+      const { width, height } = await new Bun.Image(bytes).metadata();
+      expect([
+        src,
+        image.getAttribute("width"),
+        image.getAttribute("height"),
+      ]).toEqual([src, String(width), String(height)]);
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(40);
+});
