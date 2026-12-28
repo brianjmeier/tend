@@ -43,7 +43,7 @@ const NOTHING_KEPT: Wholes = {
 
 const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 };
 
-const PLAN_BOX: Box = { x: 0, y: 1200, width: 600, height: 200 };
+const PLAN_BOX: Box = { x: 0, y: 1200, width: 536, height: 200 };
 
 const endedIn = (
   tool: string,
@@ -244,7 +244,7 @@ test("pressing the turn's card when the card is already in view leaves the canva
     BOARD,
     1000,
     [drewIn("board.draw", "plan")],
-    { x: 0, y: 100, width: 600, height: 200 },
+    { x: 0, y: 100, width: 536, height: 200 },
     "plan",
   );
   const before = cameraOf(view);

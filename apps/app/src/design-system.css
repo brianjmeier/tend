@@ -842,6 +842,7 @@
 @custom-variant touch (&:is(:root[data-phone] *, :root[data-tablet] *));
 @custom-variant keyboard (&:is(:root[data-keyboard] *));
 @custom-variant dark (&:is(:root[data-appearance="dark"] *));
+@custom-variant wide-columns (& > * > [data-wants]:has([data-columns]));
 
 @layer base {
   :root {

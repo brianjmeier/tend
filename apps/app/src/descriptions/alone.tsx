@@ -19,6 +19,7 @@ import { useScroll, useSizeOf } from "../transcript/scroll";
 import {
   CANVAS_IN_PX,
   cameraTransformOf,
+  insetOf,
   type Camera,
 } from "./parts/conversation/camera";
 import { useBoardGestures } from "./parts/conversation/gestures";
@@ -33,12 +34,10 @@ const openedAt = (drawing: Size, pane: Size, minimum: number): Camera => {
   const across = (pane.width - 2 * CANVAS_IN_PX) / drawing.width;
   const down = (pane.height - 2 * CANVAS_IN_PX) / drawing.height;
   const scale = Math.min(1, Math.max(minimum, Math.min(across, down)));
-  const inset = (room: number, length: number): number =>
-    Math.max(CANVAS_IN_PX, (room - length * scale) / 2);
   return {
     scale,
-    x: inset(pane.width, drawing.width),
-    y: inset(pane.height, drawing.height),
+    x: insetOf(pane.width, drawing.width * scale),
+    y: insetOf(pane.height, drawing.height * scale),
   };
 };
 

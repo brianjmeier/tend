@@ -6952,12 +6952,13 @@ describe("an ask that names a page", () => {
     const left = selected();
     await openedFromReviewers("Moss");
     const world = document.querySelector<HTMLElement>("[data-board-column]");
-    expect([
-      left,
-      selected(),
-      ...shown(),
-      world?.style.transform.startsWith("translate(24px, 24px)"),
-    ]).toEqual(["Moss", "Safety reviewer for Moss", null, false, true]);
+    expect([left, selected(), ...shown(), world?.style.transform]).toEqual([
+      "Moss",
+      "Safety reviewer for Moss",
+      null,
+      false,
+      "translate(112px, 24px) scale(1)",
+    ]);
   });
 
   test("opened from Settings' reviewers, a reviewer opens with its conversation open and its judged calls in view, its empty board said once", async () => {

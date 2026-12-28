@@ -221,7 +221,7 @@ test("GardenSettings of Home counts what it leaves out as Tend starts it, since 
   );
 });
 
-test("a board that opens on a garden's settings card stays at its top left while the card's rows arrive and push the card under it down", async () => {
+test("a board that opens on a garden's settings card stays where it opened while the card's rows arrive and push the card under it down", async () => {
   const board = [
     'root = Stack("stack", [Conversation("Talk", [mine, merging])])',
     'mine = GardenSettings("t-moss", "set here")',
@@ -270,5 +270,5 @@ test("a board that opens on a garden's settings card stays at its top left while
   expect(
     view.container.querySelector<HTMLElement>("[data-board-column]")!.style
       .transform,
-  ).toBe("translate(24px, 24px) scale(1)");
+  ).toBe("translate(200px, 24px) scale(1)");
 });
