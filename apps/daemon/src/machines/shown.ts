@@ -18,7 +18,7 @@ import type { Report } from "../scope/task";
 import { eachChange, type Pulse } from "../serve/pulse";
 import type { Placement, Tendies } from "../tendies/index";
 import { snoozesShown } from "../tendies/snoozes";
-import { joined } from "./joined";
+import { joined, type Placed } from "./joined";
 import type { FarTendy, Listed } from "./listings";
 import type { Host } from "./route";
 
@@ -47,6 +47,7 @@ export type ShownOptions = {
     | "root"
     | "roster"
     | "lines"
+    | "members"
     | "data"
     | "known"
     | "placedOf"
@@ -152,10 +153,10 @@ export const shown = ({
   const told = new Set<TendyId>();
   const rosterWords = `${machine}'s roster`;
   const tellStrays = async (): Promise<void> => {
-    const held = roster();
-    const strays = far
-      .tendies()
-      .filter((one) => getTendy(held, one.id) === null);
+    const held = new Set(
+      joinedOf<Placed>(tendies.members(), far.tendies()).map((one) => one.id),
+    );
+    const strays = far.tendies().filter((one) => !held.has(one.id));
     [...told]
       .filter((id) => !strays.some((one) => one.id === id))
       .forEach((id) => told.delete(id));

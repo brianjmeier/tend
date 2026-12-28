@@ -5,8 +5,10 @@ import {
   findTendy,
   getTendy,
   type Roster,
+  type RosterEntry,
   type TendyLookup,
 } from "../../../../packages/tend/src/ports";
+import { sleep, type Clock } from "../../../../packages/world/src/index";
 import { toolkitsPicked, type Registry } from "../registry/index";
 import type { Report } from "../scope/task";
 import type { Pulse } from "../serve/pulse";
@@ -17,12 +19,37 @@ export const callsPicked = (registry: Registry): readonly CallName[] =>
     return toolkit === null ? [] : callsOf(toolkit);
   });
 
+/** Who is on the roster, and where each stands. */
+export type Member = Pick<RosterEntry, "id" | "parent"> & {
+  readonly machine: string;
+};
+
+const sameMembers = (
+  one: readonly Member[],
+  other: readonly Member[],
+): boolean =>
+  one.length === other.length &&
+  one.every((member, at) => {
+    const now = other[at]!;
+    return (
+      member.id === now.id &&
+      member.parent === now.parent &&
+      member.machine === now.machine
+    );
+  });
+
+// Telling the watchers takes a tenth of the thread at most, however often Tend changes.
+const RESTS_FOR_EACH_MS_TOLD = 9;
+const RESTS_AT_MOST_MS = 1_000;
+
 type Watcher = { readonly seen: (roster: Roster) => void };
 
 export const rosterLookup = (
   roster: () => Roster,
+  members: () => readonly Member[],
   ended: (ref: string) => boolean,
   changes: Pick<Pulse, "sequence" | "after">,
+  clock: Pick<Clock, "monotonic" | "setTimeout" | "clearTimeout">,
   report: Report,
   life: AbortSignal,
 ): TendyLookup => {
@@ -36,6 +63,25 @@ export const rosterLookup = (
       report("a roster watcher stopped", error);
     }
   };
+  // A watcher tells who ended from the roster it saw before, so whoever starts, ends or moves cuts the rest short. All else a watcher follows can wait for the next pass.
+  const rested = async (
+    tookMs: number,
+    from: number,
+    before: readonly Member[],
+  ): Promise<void> => {
+    const rest = Math.min(tookMs * RESTS_FOR_EACH_MS_TOLD, RESTS_AT_MOST_MS);
+    if (rest < 1 || life.aborted) return;
+    const over = new AbortController();
+    const until = AbortSignal.any([life, over.signal]);
+    const slept = sleep(clock, rest, until).then(
+      () => null,
+      () => null,
+    );
+    let at: number | null = from;
+    do at = await Promise.race([slept, changes.after(at, until)]);
+    while (at !== null && sameMembers(before, members()));
+    over.abort();
+  };
   const following = async (): Promise<void> => {
     let at: number | null = changes.sequence();
     while (at !== null) {
@@ -44,8 +90,11 @@ export const rosterLookup = (
         // The snapshot already includes touches after the wakeup. Keep any
         // new touches during the read or a watcher for the next pass.
         at = changes.sequence();
+        const from = clock.monotonic();
+        const before = members();
         const now = roster();
         [...watchers].forEach((watcher) => told(watcher, () => now));
+        await rested(clock.monotonic() - from, at, before);
       }
     }
   };

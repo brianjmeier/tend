@@ -1,6 +1,6 @@
 import type { TendyId } from "../../../../packages/protocol/src/index";
 
-type Placed = { readonly id: TendyId; readonly parent: TendyId | null };
+export type Placed = { readonly id: TendyId; readonly parent: TendyId | null };
 
 export const joined = <T extends Placed>(
   root: TendyId | null,

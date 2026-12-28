@@ -690,6 +690,8 @@ export type Tendies = {
   promiseHeld: PromiseHolder;
   executing(tendy: TendyId): boolean;
   roster(): Roster;
+  /** The same Tendies without what each is doing, for whoever only needs to know that one came, went or moved. */
+  members(): readonly Pick<Live, "id" | "parent" | "machine">[];
   placedOf(tendy: TendyId): Placement;
   lines(): readonly TendyLine[];
   nameProposed(tendy: TendyId): NameProposed | null;
@@ -1993,12 +1995,42 @@ const roster = (
     (entry) => options.holding.holds(entry).toolkits,
   );
 
+  /** Builds a value once for as long as nothing it is built from can have changed. */
+  const builtOnce = <T>(build: () => T): (() => T) => {
+    let built: {
+      readonly doc: Doc;
+      readonly touches: number;
+      readonly revision: number;
+      readonly value: T;
+    } | null = null;
+    return () => {
+      const doc = writer.doc();
+      const touches = options.touches();
+      const now = rosterRevision.now();
+      if (
+        built !== null &&
+        built.doc === doc &&
+        built.touches === touches &&
+        built.revision === now
+      )
+        return built.value;
+      const made = { doc, touches, revision: now, value: build() };
+      built = made;
+      world.clock.setTimeout(() => {
+        if (built === made) built = null;
+      }, 0);
+      return made.value;
+    };
+  };
+
+  const namesNow = builtOnce(() => namesOnce());
+
   const rests = restsOn({
     entry: (tendy) => {
       const record = find(tendy);
       return record === null || record.kind !== "live"
         ? null
-        : rosterEntryWith(record, writer.doc(), IDLE, options.names);
+        : rosterEntryWith(record, writer.doc(), IDLE, namesNow());
     },
     own: ownWork,
     background: worksInBackground,
@@ -7101,14 +7133,26 @@ const roster = (
     leaves: leavesOf(record.worktree, givenFolderIn(writer.doc(), record.id)),
   });
 
-  const shelved = (): readonly Ended[] =>
-    [...records.values()]
-      .filter(
-        (record): record is Ended =>
-          record.kind === "ended" &&
-          (record.life.kind === "lost" || record.life.helping === null),
-      )
-      .sort((one, other) => other.endedAt.localeCompare(one.endedAt));
+  let shelf: {
+    readonly revision: number;
+    readonly records: readonly Ended[];
+  } | null = null;
+
+  const shelved = (): readonly Ended[] => {
+    const now = rosterRevision.now();
+    if (shelf?.revision !== now)
+      shelf = {
+        revision: now,
+        records: [...records.values()]
+          .filter(
+            (record): record is Ended =>
+              record.kind === "ended" &&
+              (record.life.kind === "lost" || record.life.helping === null),
+          )
+          .sort((one, other) => other.endedAt.localeCompare(one.endedAt)),
+      };
+    return shelf.records;
+  };
 
   const archived = (): readonly ArchivedLine[] => shelved().map(archivedLine);
 
@@ -7172,33 +7216,9 @@ const roster = (
     return record.kind === "ended" ? "ended" : "live";
   };
 
-  type Built = {
-    readonly doc: Doc;
-    readonly touches: number;
-    readonly revision: number;
-    readonly roster: Roster;
-  };
-
-  let built: Built | null = null;
-
-  const rosterNow = (): Roster => {
-    const doc = writer.doc();
-    const touches = options.touches();
-    const now = rosterRevision.now();
-    if (
-      built !== null &&
-      built.doc === doc &&
-      built.touches === touches &&
-      built.revision === now
-    )
-      return built.roster;
-    const roster: Roster = { entries: alive().map(rosterEntryOf(namesOnce())) };
-    built = { doc, touches, revision: now, roster };
-    world.clock.setTimeout(() => {
-      if (built?.roster === roster) built = null;
-    }, 0);
-    return roster;
-  };
+  const rosterNow = builtOnce((): Roster => ({
+    entries: alive().map(rosterEntryOf(namesNow())),
+  }));
 
   const boardShown = (
     entry: Live,
@@ -7724,6 +7744,7 @@ const roster = (
     promiseHeld,
     executing,
     roster: rosterNow,
+    members: alive,
     placedOf: (tendy) => {
       const kept = find(tendy);
       return kept === null || kept.kind === "ended"

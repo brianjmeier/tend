@@ -2071,8 +2071,10 @@ const composeIn = async (
   });
   const lookup = rosterLookup(
     showing.roster,
+    () => [...roster.members(), ...farListings.tendies()],
     (ref) => roster.ended(ref) || farListings.endedNamed(ref),
     changes,
+    world.clock,
     report,
     life.signal,
   );
@@ -5612,12 +5614,15 @@ const composeIn = async (
       eachChange(
         changes,
         () => {
-          const archived = new Set<string>(
-            [...roster.archived(), ...farListings.archived()].map(
-              (one) => one.id,
-            ),
-          );
-          return dropHeldLeases(writer, (garden) => archived.has(garden));
+          let archived: ReadonlySet<string> | null = null;
+          return dropHeldLeases(writer, (garden) => {
+            archived ??= new Set(
+              [...roster.archived(), ...farListings.archived()].map(
+                (one) => one.id,
+              ),
+            );
+            return archived.has(garden);
+          });
         },
         signal,
       ),

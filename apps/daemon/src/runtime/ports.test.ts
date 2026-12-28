@@ -1,13 +1,28 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Roster } from "../../../../packages/tend/src/ports";
+import { TendyId } from "../../../../packages/protocol/src/index";
+import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import type { Report } from "../scope/task";
 import { pulse } from "../serve/pulse";
-import { rosterLookup } from "./ports";
+import { turn } from "../phone/test-support/waits";
+import { rosterLookup, type Member } from "./ports";
 
 const empty = (): Roster => ({ entries: [] });
 
+const member = (
+  name: string,
+  parent: string | null = null,
+  machine = "here",
+): Member => ({
+  id: TendyId.spelled(name),
+  parent: parent === null ? null : TendyId.spelled(parent),
+  machine,
+});
+
 const bench = (build: () => Roster) => {
+  const clock = manualClock(FAKE_START);
+  const on: { members: readonly Member[] } = { members: [member("fern")] };
   const changes = pulse();
   const life = new AbortController();
   const open = new AbortController();
@@ -23,8 +38,10 @@ const bench = (build: () => Roster) => {
   };
   const lookup = rosterLookup(
     roster,
+    () => on.members,
     () => false,
     changes,
+    clock,
     report,
     life.signal,
   );
@@ -34,6 +51,8 @@ const bench = (build: () => Roster) => {
     await changes.after(seen, open.signal);
   };
   return {
+    clock,
+    on,
     lookup,
     life,
     open: open.signal,
@@ -69,14 +88,82 @@ describe("the roster's watchers", () => {
       if (seen.length === 3) touch();
     }, open);
     for (let i = 0; i < 100; i++) touch();
-    await Promise.resolve();
-    await Promise.resolve();
+    await turn();
     expect(seen).toHaveLength(2);
     touch();
-    await Promise.resolve();
-    await Promise.resolve();
+    await turn();
     expect(seen).toHaveLength(4);
     expect(seen).toEqual(built);
+  });
+
+  test("after a slow telling the watchers rest, and then hear once of every change made meanwhile", async () => {
+    const { clock, lookup, open, built, touch } = bench(empty);
+    lookup.watch(() => clock.hold(30), open);
+    touch();
+    await turn();
+    expect(built).toHaveLength(2);
+    for (let i = 0; i < 100; i++) {
+      touch();
+      await turn();
+    }
+    clock.advance(269);
+    await turn();
+    expect(built).toHaveLength(2);
+    clock.advance(1);
+    await turn();
+    expect(built).toHaveLength(3);
+    clock.advance(1_000);
+    await turn();
+    expect([built.length, clock.pending()]).toEqual([3, []]);
+  });
+
+  test.each([
+    ["one starts", [member("fern"), member("moss")]],
+    ["one ends", []],
+    ["one moves to another garden", [member("fern", "moss")]],
+    ["one moves to another machine", [member("fern", null, "devbox")]],
+  ])(
+    "the watchers hear at once, in the middle of a rest, when %s",
+    async (_what, now) => {
+      const { clock, on, lookup, open, built, touch } = bench(empty);
+      lookup.watch(() => clock.hold(30), open);
+      touch();
+      await turn();
+      touch();
+      await turn();
+      expect(built).toHaveLength(2);
+      on.members = now;
+      touch();
+      await turn();
+      expect(built).toHaveLength(3);
+    },
+  );
+
+  test("one that ends while the watchers are told is heard of at the next change, not after the rest", async () => {
+    const { clock, on, lookup, open, built, touch } = bench(empty);
+    const watcher = { told: 0 };
+    lookup.watch(() => {
+      watcher.told += 1;
+      clock.hold(30);
+      if (watcher.told === 2) on.members = [];
+    }, open);
+    touch();
+    await turn();
+    expect(built).toHaveLength(2);
+    touch();
+    await turn();
+    expect(built).toHaveLength(3);
+  });
+
+  test("a rest ends with the daemon's life and leaves no timer", async () => {
+    const { clock, life, lookup, open, built, reports, touch } = bench(empty);
+    lookup.watch(() => clock.hold(30), open);
+    touch();
+    await turn();
+    touch();
+    life.abort();
+    await turn();
+    expect([built.length, clock.pending(), reports]).toEqual([2, [], []]);
   });
 
   test("a watcher that throws is reported and told no more, and the others are still told", async () => {

@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { TendyId } from "../../../../packages/protocol/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
 import type { MachineId } from "../../../../packages/world/src/index";
+import { turn } from "../phone/test-support/waits";
+import { pulse } from "../serve/pulse";
 import type { Placement } from "../tendies/index";
 import type { FarTendy, Listed } from "./listings";
 import { farEntriesOf, shown } from "./shown";
@@ -60,6 +62,7 @@ const HERE: ReadonlyMap<TendyId, TendyId | null> = new Map([
 
 const showing = () => {
   const asked: TendyId[] = [];
+  const reports: string[] = [];
   const placedOf = (tendy: TendyId): Placement => {
     asked.push(tendy);
     const parent = HERE.get(tendy);
@@ -70,6 +73,8 @@ const showing = () => {
     tendies: {
       root: () => HOME,
       roster: unread,
+      members: () =>
+        [...HERE].map(([id, parent]) => ({ id, parent, machine: "the shed" })),
       lines: unread,
       data: unread,
       known: () => true,
@@ -80,9 +85,11 @@ const showing = () => {
     },
     far,
     elsewhere: unread,
-    report: () => {},
+    report: (what) => {
+      reports.push(what);
+    },
   });
-  return { shows, asked };
+  return { shows, asked, reports };
 };
 
 describe("the gardens above a Tendy", () => {
@@ -118,6 +125,23 @@ describe("the garden a Tendy stands in", () => {
 });
 
 describe("a Tendy another machine lists", () => {
+  test("is told of once when it stands under nothing here, without a read of what any Tendy is doing", async () => {
+    const { shows, reports } = showing();
+    const changes = pulse();
+    const life = new AbortController();
+    const following = shows.followStrays(changes, life.signal);
+    for (let touch = 0; touch < 3; touch += 1) {
+      changes.touch();
+      await turn();
+    }
+    life.abort();
+    await following;
+    const { name } = fixture().tendies[0]!;
+    expect(reports).toEqual([
+      `${name} is listed on the loft, but it is not on the shed's roster, so the shed does not show it`,
+    ]);
+  });
+
   test("keeps the reach it was started with in the roster this machine reads", () => {
     const listed = farEntriesOf({
       tendies: () => [

@@ -852,10 +852,18 @@ export const carriedIn = (value: SettingValue | null): readonly Assignment[] =>
 const rolesLoaded = (registry: Registry): readonly Role[] =>
   registry.roles().flatMap((info) => registry.role(info.id) ?? []);
 
-const rolesGivable = (registry: Registry): readonly Role[] =>
-  rolesLoaded(registry).filter((role) =>
-    takesToolkits(registry.toolkits(), role),
+const givableIn = new WeakMap<Registry, readonly Role[]>();
+
+const rolesGivable = (registry: Registry): readonly Role[] => {
+  const known = givableIn.get(registry);
+  if (known !== undefined) return known;
+  const toolkits = registry.toolkits();
+  const roles = rolesLoaded(registry).filter((role) =>
+    takesToolkits(toolkits, role),
   );
+  givableIn.set(registry, roles);
+  return roles;
+};
 
 const carriedWritten = (
   registry: Registry,
