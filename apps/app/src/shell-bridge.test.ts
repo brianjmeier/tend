@@ -83,7 +83,7 @@ afterEach(() => {
 describe("the page's entry decides once whether the shell's bridge is there", () => {
   test("a page with no shell keeps the browser's client, links, windows and its quiet notifier", () => {
     const held = browser();
-    const bound = bindingsOf(null, held, () => {});
+    const bound = bindingsOf(null, held);
     expect([
       bound.client,
       bound.outside,
@@ -105,7 +105,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
         ? Promise.reject(new Error("a notification needs a title"))
         : null,
     );
-    const { notifier } = bindingsOf(shell, browser(), () => {});
+    const { notifier } = bindingsOf(shell, browser());
     await notifier.notify({ title: "Fixer", body: "Waiting: Which branch?" });
     const refused = await notifier.notify({ title: "Refused", body: "" }).then(
       () => "posted",
@@ -127,7 +127,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
       status: 200,
       body: "[]",
     }));
-    const bound = bindingsOf(shell, browser(), () => {});
+    const bound = bindingsOf(shell, browser());
     expect(
       await bound.client.call("tendies.sent", {
         tendy: TendyId.spelled("t-moss"),
@@ -148,7 +148,6 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
     const answer = await bindingsOf(
       scripted(() => ({ kind: "unreachable" })),
       browser(),
-      () => {},
     ).client.call("tendies.sent", { tendy: TendyId.spelled("t-moss") });
     expect(isRefused(answer)).toBe(true);
     expect(answer).toMatchObject({
@@ -161,7 +160,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
     const shell = scripted(() => null);
     const stop = stopping();
     const seen: unknown[] = [];
-    const following = bindingsOf(shell, browser(), () => {}).client.data(
+    const following = bindingsOf(shell, browser()).client.data(
       stop.signal,
       (data) => seen.push(data),
     );
@@ -190,7 +189,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
       lines: () => ({ id: 1, channel: null }),
     };
     const held = browser();
-    const bound = bindingsOf(shell, held, () => {});
+    const bound = bindingsOf(shell, held);
     expect(bound.client).not.toBe(held.client);
     await expect(
       bound.client.data(stopping().signal, () => {}),
@@ -210,12 +209,13 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
             '"file:///x" was not opened: only http, https and mailto links open in your browser',
           ),
     );
-    const bound = bindingsOf(shell, held, (why) => {
+    const refused = (why: string): void => {
       said.push(why);
       tell();
-    });
-    bound.outside.open("https://example.com/");
-    bound.outside.open("file:///x");
+    };
+    const bound = bindingsOf(shell, held);
+    bound.outside.open("https://example.com/", refused);
+    bound.outside.open("file:///x", refused);
     await told;
     expect(shell.asked).toEqual([
       { command: "open_outside", args: { href: "https://example.com/" } },
@@ -241,7 +241,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
       refusals.length === 0 ? null : Promise.reject(refusals.shift()),
     );
     const held = browser();
-    const bound = bindingsOf(shell, held, () => {});
+    const bound = bindingsOf(shell, held);
     const target = {
       machine: "devbox",
       host: { kind: "ssh", name: "devbox-host" },
@@ -273,7 +273,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
 
   test("inside the shell, a tab moved to its own window is a window of the shell, titled by the tab, at the own window's size", async () => {
     const shell = scripted(() => null);
-    const bound = bindingsOf(shell, browser(), () => {});
+    const bound = bindingsOf(shell, browser());
     expect(
       await bound.windows.open(
         { kind: "tendy", tendy: TendyId.spelled("t-moss") },
@@ -295,18 +295,16 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
   });
 
   test("inside the shell, a window the shell refuses answers the page with the shell's words", async () => {
-    const said: string[] = [];
     const shell = scripted(() =>
       Promise.reject("a window is named in plain letters, and this one is not"),
     );
-    const bound = bindingsOf(shell, browser(), (why) => said.push(why));
+    const bound = bindingsOf(shell, browser());
     expect(
       await bound.windows.open(
         { kind: "tendy", tendy: TendyId.spelled("t-moss") },
         "Moss",
       ),
     ).toBe("a window is named in plain letters, and this one is not");
-    expect(said).toEqual([]);
   });
 });
 
@@ -325,9 +323,9 @@ describe("showing a downloaded file", () => {
 
   test("inside the shell, Open asks the shell to show the landed file's folder", async () => {
     const shell = scripted(() => null);
-    expect(await bindingsOf(shell, browser(), () => {}).reveal(LANDED)).toEqual(
-      { kind: "shown" },
-    );
+    expect(await bindingsOf(shell, browser()).reveal(LANDED)).toEqual({
+      kind: "shown",
+    });
     expect(shell.asked).toEqual([
       { command: "reveal_download", args: { path: LANDED } },
     ]);
@@ -339,9 +337,7 @@ describe("showing a downloaded file", () => {
         "Tend shows only what it downloaded, under ~/Downloads/Tend; /etc is outside it.",
       ),
     );
-    expect(
-      await bindingsOf(shell, browser(), () => {}).reveal("/etc/passwd"),
-    ).toEqual({
+    expect(await bindingsOf(shell, browser()).reveal("/etc/passwd")).toEqual({
       kind: "told",
       notice: {
         words:

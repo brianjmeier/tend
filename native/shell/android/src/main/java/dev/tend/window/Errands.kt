@@ -38,8 +38,11 @@ object Errands {
   private fun link(context: Context, url: String) {
     val uri = Uri.parse(url)
     require(url.length <= MOST_LINK && (uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrEmpty()) { "That is not a web address." }
-    start(context, Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE), "No app on this phone opens web pages.")
+    open(context, uri)
   }
+
+  fun open(context: Context, uri: Uri) =
+    start(context, Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE), if (uri.scheme == "mailto") "No app on this phone sends email." else "No app on this phone opens web pages.")
 
   private fun app(context: Context, name: String) {
     val packages = context.packageManager

@@ -36,7 +36,7 @@ export type TalksHeld = {
   /** Whose board lies open over its talk. */
   readonly boardOf: TendyId | null;
   readonly showBoard: (tendy: TendyId | null) => void;
-  /** What Tend says about a press, drawn again over the board that covers it. */
+  /** What Tend says about a press, drawn again over the sheet that covers it. */
   readonly notice: () => ReactNode;
 };
 

@@ -22,6 +22,7 @@ import { ModalLayer, ModalPanel } from "../../../kit/modal-layer";
 import { FOCUS_RING } from "../../../kit/primitives";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useTalksHeld, useUnsent } from "../../../talks/held";
+import { NoticeOver } from "../../../talks/notice-over";
 import { besideOf, Pages } from "../../../talks/pages";
 import { LineInPlaceOf, LineOnFace } from "../../../phone/line-word";
 import { slidingInMark } from "../../../talks/flight";
@@ -291,17 +292,8 @@ function BoardSheet({
 
 export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
   const live = useLive();
-  const {
-    faces,
-    open,
-    leave,
-    list,
-    writes,
-    board,
-    boardOf,
-    showBoard,
-    notice,
-  } = useTalksHeld();
+  const { faces, open, leave, list, writes, board, boardOf, showBoard } =
+    useTalksHeld();
   const { beside } = useSeats();
   const { talk, drawn: drawnBeside } = beside;
   const here = live.here;
@@ -411,9 +403,7 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
       {boardOf === here ? (
         <BoardSheet word={props.name} live={live} tendy={tendy} onClose={shut}>
           {board(here)}
-          <div className="pointer-events-none absolute inset-x-0 bottom-24 z-[4] px-3">
-            {notice()}
-          </div>
+          <NoticeOver />
         </BoardSheet>
       ) : null}
     </div>

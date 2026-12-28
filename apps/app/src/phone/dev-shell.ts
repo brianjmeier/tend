@@ -2,6 +2,7 @@ import { isRecord } from "../../../../packages/protocol/src/decode";
 import { readPairingLink } from "../../../../packages/protocol/src/phone";
 import { PHONE_SURFACE, type Nearby } from "./surface";
 import type { Shell } from "../shell-bridge";
+import type { Outside } from "../transcript/words-context";
 import { PHONE_SHELL } from "./start";
 
 export const DEV_PHONE_QUERY = "phone";
@@ -53,6 +54,7 @@ const devNearby = (asked: string | null, near: string | null): Nearby => {
 export const devPhoneShell = (
   search: string,
   devServer: boolean,
+  open: Outside["open"],
 ): Shell | null => {
   const asked = new URLSearchParams(search);
   if (!devServer || !asked.has(DEV_PHONE_QUERY)) return null;
@@ -63,18 +65,15 @@ export const devPhoneShell = (
   );
   return {
     invoke: async (command, args) => {
-      if (
-        command === PHONE_SURFACE &&
-        isRecord(args.request) &&
-        args.request.kind === "nearby"
-      )
-        return nearby;
-      if (
-        command === PHONE_SURFACE &&
-        isRecord(args.request) &&
-        (args.request.kind === "clear" || args.request.kind === "stopNearby")
-      )
-        return {};
+      if (command === PHONE_SURFACE && isRecord(args.request)) {
+        const { kind, href } = args.request;
+        if (kind === "nearby") return nearby;
+        if (kind === "clear" || kind === "stopNearby") return {};
+        if (kind === "open" && typeof href === "string") {
+          open(href);
+          return {};
+        }
+      }
       if (command === "shell_kind") return PHONE_SHELL;
       if (command !== "opened_link")
         throw new Error(`${command} is not allowed in the phone app`);

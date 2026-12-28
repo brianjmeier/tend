@@ -44,6 +44,10 @@
     }
   },
   {
+    "kind": "open",
+    "href": "mailto:rose@example.com"
+  },
+  {
     "kind": "stopNearby"
   },
   {

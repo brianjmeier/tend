@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Shell } from "../shell-bridge";
+import { isRecord } from "../../../../packages/protocol/src/decode";
 import { TendyId } from "../../../../packages/protocol/src/ids";
 import { thrownWords } from "../../../../packages/world/src/index";
 import {
   NO_SURFACE,
+  opensOn,
   shellSurface,
   type NearbyComputer,
   type SurfaceAsk,
@@ -60,6 +62,7 @@ const ASKS: {
     kind: "errand",
     errand: { kind: "link", url: "https://example.com/" },
   },
+  open: { kind: "open", href: "mailto:rose@example.com" },
   stopNearby: { kind: "stopNearby" },
   clear: { kind: "clear" },
   sending: {
@@ -89,6 +92,26 @@ test("everything the page asks of the phone is on the list its shell can read", 
   });
   await host.surface.ask({ kind: "sent", failed: "The disk is full." });
   expect(host.asked).toEqual(REQUESTS.map((request) => ({ request })));
+});
+
+test("a link pressed on the phone is handed to the phone, and a refusal is said in its words", async () => {
+  const refusal = "No app on this phone opens web pages.";
+  const host = answering((request) =>
+    isRecord(request) && request.href === "https://example.com/"
+      ? {}
+      : Promise.reject(refusal),
+  );
+  const { promise: told, resolve: tell } = Promise.withResolvers<string>();
+  const open = opensOn(host.surface);
+  open("https://example.com/", tell);
+  open("http://localhost:5299/", tell);
+  expect([await told, host.asked]).toEqual([
+    refusal,
+    [
+      { request: { kind: "open", href: "https://example.com/" } },
+      { request: { kind: "open", href: "http://localhost:5299/" } },
+    ],
+  ]);
 });
 
 test("the phone can pause and resume sending separately from Stop until the page lets go", () => {

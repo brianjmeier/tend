@@ -4,6 +4,7 @@ import androidx.annotation.Keep
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
@@ -54,6 +55,7 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
         "talked" -> done(invoke) { Talks.sent(activity, asked.text("id")) }
         "assistant" -> done(invoke) { Assistant.choose(activity) }
         "errand" -> done(invoke) { Errands.run(activity, asked.getJSONObject("errand")) }
+        "open" -> done(invoke) { Errands.open(activity, Uri.parse(asked.text("href"))) }
         "nearby" -> invoke.resolve(Nearby.look(activity))
         "stopNearby" -> done(invoke) { Nearby.stop() }
         "clear" -> done(invoke) {

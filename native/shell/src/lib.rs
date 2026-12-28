@@ -16,7 +16,6 @@ mod mobile;
 mod notification_center;
 #[cfg(desktop)]
 pub mod notify;
-#[cfg(desktop)]
 pub mod outside;
 #[cfg(target_os = "macos")]
 pub mod overlay;

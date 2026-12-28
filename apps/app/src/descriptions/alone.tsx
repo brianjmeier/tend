@@ -1,5 +1,7 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -12,6 +14,7 @@ import type { Size } from "../kit/measure";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
 import { FOCUS_RING, Press } from "../kit/primitives";
 import { useCover } from "../kit/use-overlay-focus";
+import { NoticeOver } from "../talks/notice-over";
 import { useScroll, useSizeOf } from "../transcript/scroll";
 import {
   CANVAS_IN_PX,
@@ -20,6 +23,11 @@ import {
 } from "./parts/conversation/camera";
 import { useBoardGestures } from "./parts/conversation/gestures";
 import { READABLE_SCALE } from "./parts/graph/layout";
+
+const AloneContext = createContext(false);
+
+/** Whether this is drawn over everything, where a press is for the drawing itself and never picks its card. */
+export const useAlone = (): boolean => useContext(AloneContext);
 
 const openedAt = (drawing: Size, pane: Size, minimum: number): Camera => {
   const across = (pane.width - 2 * CANVAS_IN_PX) / drawing.width;
@@ -84,7 +92,7 @@ function Alone({
         aria-modal="true"
         aria-label={name}
         data-alone=""
-        className="flex h-dvh max-h-full w-full flex-col text-ink floating pb-0!"
+        className="relative flex h-dvh max-h-full w-full flex-col text-ink floating pb-0!"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex min-w-0 flex-none items-center gap-1 border-b border-line px-2 pb-1">
@@ -132,9 +140,12 @@ function Alone({
               transform: cameraTransformOf(camera),
             }}
           >
-            {children}
+            <AloneContext.Provider value={true}>
+              {children}
+            </AloneContext.Provider>
           </div>
         </div>
+        <NoticeOver />
       </ModalPanel>
     </ModalLayer>
   );

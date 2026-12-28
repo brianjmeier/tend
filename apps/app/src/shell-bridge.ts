@@ -9,7 +9,8 @@ import type { AskNotifier } from "./asks/alerts";
 import type { Reveal, Revealed } from "./files/downloads";
 import { boardWindowAddress, OWN_WINDOW_SIZE } from "./shell/own-window";
 import type { BoardWindows } from "./shell/tabs";
-import type { FileOpened, MachineFile, Outside } from "./transcript/markdown";
+import type { FileOpened, MachineFile } from "./transcript/markdown";
+import type { OutsideSaying } from "./transcript/words-context";
 import { thrownWords } from "../../../packages/world/src/index";
 
 export type Heard =
@@ -28,13 +29,11 @@ export type Shell = {
 
 export type Bindings = {
   readonly client: Client;
-  readonly outside: Outside;
+  readonly outside: OutsideSaying;
   readonly windows: BoardWindows;
   readonly reveal: Reveal;
   readonly notifier: AskNotifier;
 };
-
-export type Said = (why: string) => void;
 
 export const shellBridge = (shell: Shell): Bridge => ({
   call: (name, body) =>
@@ -98,14 +97,15 @@ const fileOpened = (shell: Shell, target: MachineFile): Promise<FileOpened> =>
 export const bindingsOf = (
   shell: Shell | null,
   browser: Bindings,
-  said: Said,
 ): Bindings => {
   if (shell === null) return browser;
-  const told = (error: unknown): void => said(thrownWords(error));
   return {
     client: bridgeClient(shellBridge(shell)),
     outside: {
-      open: (href) => void shell.invoke("open_outside", { href }).catch(told),
+      open: (href, refused) =>
+        void shell
+          .invoke("open_outside", { href })
+          .catch((error: unknown) => refused(thrownWords(error))),
       copy: browser.outside.copy,
       file: (target) => fileOpened(shell, target),
     },
