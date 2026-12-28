@@ -194,6 +194,11 @@ export const toolkitCaller = (garden: TendyId): Caller => ({
   garden,
 });
 
+export type KeptBy = Caller["kind"] | "ending";
+
+export const wakesLists = (keptBy: KeptBy): boolean =>
+  keptBy === "tendy" || keptBy === "person" || keptBy === "ending";
+
 export const personCaller = (garden: TendyId): Caller => ({
   kind: "person",
   who: { kind: "person" },

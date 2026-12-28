@@ -75,6 +75,7 @@ import {
   refused,
 } from "../../../../packages/tend/src/answers";
 import type { Fetched } from "../../../../packages/tend/src/fetched";
+import type { StoreChange } from "../../../../packages/tend/src/followed";
 import { notAHelperWords } from "../../../../packages/tend/src/helpers";
 import {
   CallName,
@@ -95,6 +96,8 @@ import {
   supervisorsOver,
   tendyCaller,
   toolkitCaller,
+  wakesLists,
+  type KeptBy,
   unheardWords,
   weigh,
   callOutcomeFrom,
@@ -245,7 +248,7 @@ import {
   type Once,
   type StartedOnce,
 } from "../../../../packages/tend/src/once";
-import { partKey, storeOver } from "./stores";
+import { partKey, storeOver, toldStoreOver } from "./stores";
 import type { Fate } from "../worktrees/index";
 import { serially } from "../scope/serial";
 import { openRecentCalls } from "./calls";
@@ -432,6 +435,7 @@ export type RuntimeOptions = {
   >;
   readonly held: Diagnostics["held"];
   readonly listened: () => void;
+  readonly stored: (toolkit: ToolkitId, change: StoreChange) => void;
   readonly locked?: (role: string, id: string) => boolean;
   readonly listening: (tendy: TendyId) => readonly ListenerHeld[];
   readonly automations: (tendy: TendyId) => Automations;
@@ -763,6 +767,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     comments,
     held,
     listened,
+    stored,
     listening,
     automations,
     root,
@@ -785,8 +790,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const endings = new Set<Promise<void>>();
   const starting = serially<string>().on;
 
-  const toolkitStore = (toolkit: ToolkitId): Store =>
-    storeOver(writer, ["tools", toolkit]);
+  const wakingStore = (toolkit: ToolkitId): Store =>
+    toldStoreOver(writer, ["tools", toolkit], (change) =>
+      stored(toolkit, change),
+    );
   const tendyStore = (tendy: TendyId): Store =>
     storeOver(writer, tendyStoreScope(tendy));
   const opening = (
@@ -808,13 +815,35 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     toolkit,
     resources: toolkit ? options.resourcePool?.(toolkit) : undefined,
   });
-  const toolkitHand = (garden: TendyId, toolkit: ToolkitId): Opening =>
+  const openingKeptBy = (
+    keptBy: KeptBy,
+    toolkit: ToolkitId,
+    caller: Caller,
+    madeBy: MadeBy,
+    permitted?: () => boolean,
+  ): Opening =>
     opening(
-      toolkitCaller(garden),
-      { kind: "toolkit", toolkit },
-      toolkitStore(toolkit),
+      caller,
+      madeBy,
+      wakesLists(keptBy)
+        ? wakingStore(toolkit)
+        : storeOver(writer, ["tools", toolkit]),
       toolkit,
+      permitted,
     );
+  const openingIn = (
+    toolkit: ToolkitId,
+    caller: Caller,
+    madeBy: MadeBy,
+    permitted?: () => boolean,
+  ): Opening => openingKeptBy(caller.kind, toolkit, caller, madeBy, permitted);
+  const toolkitHand = (garden: TendyId, toolkit: ToolkitId): Opening =>
+    openingIn(toolkit, toolkitCaller(garden), { kind: "toolkit", toolkit });
+  const endingHand = (garden: TendyId, toolkit: ToolkitId): Opening =>
+    openingKeptBy("ending", toolkit, toolkitCaller(garden), {
+      kind: "toolkit",
+      toolkit,
+    });
   const selfOrBelow = (
     me: TendyId,
     tendy: TendyId,
@@ -827,12 +856,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   };
 
   const supervisorHand = (over: Over, madeBy: MadeBy): Opening =>
-    opening(
-      supervisorCaller(lookup.now(), over),
-      madeBy,
-      toolkitStore(over.toolkit),
-      over.toolkit,
-    );
+    openingIn(over.toolkit, supervisorCaller(lookup.now(), over), madeBy);
 
   const reviews = outages(world.clock, {
     gardenOf: (subject) => {
@@ -1021,7 +1045,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (ruled !== null) return ruled;
     if (permitted && !permitted()) return answered(refused("denied", paused));
     return settleTool(
-      opening(caller, madeBy, toolkitStore(toolkit), toolkit, permitted),
+      openingIn(toolkit, caller, madeBy, permitted),
       call,
       tool,
       input,
@@ -2087,7 +2111,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return;
     }
     runningEnds.add(key);
-    const opened = openTend(toolkitHand(one.garden, one.tool));
+    const opened = openTend(endingHand(one.garden, one.tool));
     const over = new AbortController();
     const late = sleep(
       world.clock,
@@ -2298,12 +2322,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     supervisorHand,
     tendyHand: (entry, from, madeBy) =>
       from.kind === "toolkit"
-        ? opening(
-            tendyCaller(entry),
-            madeBy,
-            toolkitStore(from.toolkit),
-            from.toolkit,
-          )
+        ? openingIn(from.toolkit, tendyCaller(entry), madeBy)
         : opening(tendyCaller(entry), madeBy, tendyStore(entry.id), null),
     endAgain: async (connected, signal) => {
       connected(endAllAgain, signal);
