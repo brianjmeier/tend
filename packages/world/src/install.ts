@@ -145,6 +145,9 @@ export const leaseCredential = (dataDir: string): string =>
 
 export const phoneDir = (dataDir: string): string => `${dataDir}/${PHONE}`;
 
+/** The one profile the hidden browser that draws boards writes. */
+export const browserDir = (dataDir: string): string => `${dataDir}/browser`;
+
 const RUN_VALUES = /\/\.?run-[^/]+\.env(?:\.[^/]+)?$/;
 
 export const secretsDir = (dataDir: string): string => `${dataDir}/${SECRETS}`;

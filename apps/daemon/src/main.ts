@@ -25,6 +25,7 @@ import {
 import {
   processesForAgents,
   realWorld,
+  webViewsIn,
 } from "../../../packages/world/src/real";
 import {
   askingMacOS,
@@ -68,7 +69,7 @@ import { realBuild } from "./loader/real";
 import { withShipped } from "./loader/shipped";
 import { pointsAt, type HeldSdk } from "./loader/sdk";
 import { fileSecretStore } from "./settings/real";
-import { secretsDir } from "../../../packages/world/src/install";
+import { browserDir, secretsDir } from "../../../packages/world/src/install";
 import {
   createDaemonRuntime,
   DaemonStartupInterrupted,
@@ -299,7 +300,11 @@ export const runDaemon = async (
   ]);
   if (!asking.accepting) return;
   const launchWorld = { ...world, env: launching };
-  const agentsWorld = { ...launchWorld, processes: processesForAgents(launch) };
+  const agentsWorld = {
+    ...launchWorld,
+    processes: processesForAgents(launch),
+    openWebView: webViewsIn(browserDir(resolve(flags.under))),
+  };
 
   const thisMachine = async (here: Here): Promise<ThisMachine> => {
     if (here.kind === "linked") {

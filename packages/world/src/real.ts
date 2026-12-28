@@ -1124,7 +1124,24 @@ type Browser = new (options: {
   width: number;
   height: number;
   backend: typeof OWN_BROWSER;
+  dataStore: "ephemeral" | { directory: string };
 }) => import("./index").WebView;
+
+const webViews =
+  (
+    dataStore: "ephemeral" | { readonly directory: string },
+  ): World["openWebView"] =>
+  (width, height) =>
+    new (Bun as typeof Bun & { WebView: Browser }).WebView({
+      width,
+      height,
+      backend: OWN_BROWSER,
+      dataStore,
+    });
+
+/** Chrome writes a profile even for a page that keeps nothing, and Bun never removes the one it makes itself. WebKit writes none. */
+export const webViewsIn = (profile: string): World["openWebView"] =>
+  webViews(OWN_BROWSER === "webkit" ? "ephemeral" : { directory: profile });
 
 export const processesForAgents = (launch: AgentLaunch): AgentStarts => ({
   ...realProcesses(bootOf(), bunWhich, launch),
@@ -1132,12 +1149,7 @@ export const processesForAgents = (launch: AgentLaunch): AgentStarts => ({
 });
 
 export const realWorld = (): World => ({
-  openWebView: (width, height) =>
-    new (Bun as typeof Bun & { WebView: Browser }).WebView({
-      width,
-      height,
-      backend: OWN_BROWSER,
-    }),
+  openWebView: webViews("ephemeral"),
   program: process.execPath,
   clock: realClock,
   gauges: realGauges(process),

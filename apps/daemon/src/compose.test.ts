@@ -63,6 +63,7 @@ import {
 } from "../../../packages/world/src/fake";
 import { type World } from "../../../packages/world/src/index";
 import {
+  browserDir,
   installedTendFolders,
   installForHome,
   installUnder,
@@ -6175,6 +6176,26 @@ describe("the composed daemon and the machines Home links", () => {
 });
 
 describe("a daemon that starts again", () => {
+  test("empties the profile its browser left, and one refused because the folder is held leaves the holder's alone", async () => {
+    const under = await scratch();
+    const lock = join(browserDir(under), "SingletonLock");
+    const left = () => Bun.write(lock, "");
+    const kept = () => Bun.file(lock).exists();
+
+    const before = await composedAs(UNTOLD, under, []);
+    running(before.composed);
+    await before.runtime.dispose();
+    await left();
+    const first = await composedAs(UNTOLD, under, []);
+    running(first.composed);
+    await until(kept, (there) => !there);
+
+    await left();
+    const beside = await composedAs(UNTOLD, under, []);
+    expect([beside.composed.kind, await kept()]).toEqual(["refused", true]);
+    await Promise.all([beside.runtime.dispose(), first.runtime.dispose()]);
+  });
+
   test("drops the parts naming no Tendy, with nothing asked of it, and keeps an archived Tendy's record and parts", async () => {
     const under = await scratch();
     const first = await daemonOf(await composedAs(UNTOLD, under, []), under);

@@ -149,6 +149,7 @@ import {
 } from "../../../packages/tend/src/ports";
 import {
   appCredential,
+  browserDir,
   installUnder,
   leaseCredential,
   phoneDir,
@@ -1590,6 +1591,10 @@ const composeIn = async (
   const routeNames = (tendy: TendyId): RouteNames =>
     gardenNames(standing(tendy));
   const exportsFolder = `${under}/board-exports`;
+  // A killed daemon's profile can hold a lock that Chrome will not open again.
+  const browserEmptied = world.files
+    .remove(browserDir(under))
+    .catch((error: unknown) => report("emptying the browser's profile", error));
   const handed = attached(world, `${under}/conversations`);
   const given = gives({ world, under: `${under}/conversations`, writer });
   const stored = storedOn(writer, world.clock, (doc) => [
@@ -2848,8 +2853,9 @@ const composeIn = async (
         }),
       ),
     describe: describing.write,
-    exportBoard: (by, format, scope, signal) =>
-      exportBoard(
+    exportBoard: async (by, format, scope, signal) => {
+      await browserEmptied;
+      return exportBoard(
         world,
         exportsFolder,
         joinedData(),
@@ -2860,7 +2866,8 @@ const composeIn = async (
         format,
         scope,
         signal,
-      ),
+      );
+    },
     erase: erasing,
     place: placing,
     described: describing.read,
