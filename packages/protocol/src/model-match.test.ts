@@ -256,3 +256,72 @@ describe("model bans", () => {
     ).toBeNull();
   });
 });
+
+describe("a bare family name", () => {
+  const FAMILY_OFFERS: readonly ModelOffer[] = [
+    offer("anthropic/claude-novella-5", "Claude Novella 5"),
+    offer("openai/gpt-5.4", "GPT-5.4"),
+    offer("zhipu/glm-5", "GLM 5"),
+  ];
+  const routed = (model: string, offers: readonly ModelOffer[]) =>
+    matchModelOffer(
+      { kind: "model", model: ModelId.spelled(model) },
+      null,
+      offers,
+    )?.model ?? null;
+
+  test.each([
+    "anthropic/claude-novella-5",
+    "claude-novella-5[1m]",
+    "claude-novella-5-1-20270105",
+    "claude-novella",
+    "novella",
+  ])("bans %s, of a Claude family no list names", (id) => {
+    expect(modelPatternMatches("novella", id, null)).toBe(true);
+  });
+
+  test.each([
+    ["opus", "claude-3-opus-20240229"],
+    ["opus", "us.anthropic.claude-opus-4-6-v1:0"],
+    ["opus", "bedrock/eu.anthropic.claude-3-opus-20240229-v1:0"],
+    ["sonnet", "claude-3-5-sonnet-20241022"],
+    ["sonnet", "openrouter/anthropic/claude-3.5-sonnet:beta"],
+    ["sonnet", "claude-sonnet-4@20250514"],
+    ["haiku", "claude-3-haiku"],
+  ])("%s bans %s, an older or a cloud's way to name one", (family, id) => {
+    expect(modelPatternMatches(family, id, null)).toBe(true);
+    expect(modelPatternMatches("novella", id, null)).toBe(false);
+  });
+
+  test("starts the present model of the family and never an older one listed before it, and an older one asked for by name is not taken for the present", () => {
+    const old = offer("anthropic/claude-3-opus", "Claude 3 Opus");
+    expect([
+      routed("opus", [old, offer("anthropic/claude-opus-5", "Claude Opus 5")]),
+      routed("opus", [old]),
+      routed("claude-3-opus-20240229", [offer("opus", "Claude Opus 5")]),
+    ]).toEqual([ModelId.spelled("anthropic/claude-opus-5"), null, null]);
+  });
+
+  test("finds the account that offers a model of that family, and a full name the account that offers the family", () => {
+    expect([
+      routed("novella", FAMILY_OFFERS),
+      routed("claude-novella-5", [offer("novella", "Claude Novella 5")]),
+    ]).toEqual([
+      ModelId.spelled("anthropic/claude-novella-5"),
+      ModelId.spelled("novella"),
+    ]);
+  });
+
+  test("of another maker matches only a model of exactly that name", () => {
+    expect([
+      modelPatternMatches("glm", "zhipu/glm-5", null),
+      modelPatternMatches("gpt", "openai/gpt-5.4", null),
+      modelPatternMatches("claude", "claude-novella-5", null),
+      modelPatternMatches("nov", "claude-novella-5", null),
+      modelPatternMatches("v", "claude-v2:1", null),
+      modelPatternMatches("glm-*", "zhipu/glm-5", null),
+      routed("glm", FAMILY_OFFERS),
+      routed("gpt", FAMILY_OFFERS),
+    ]).toEqual([false, false, false, false, false, true, null, null]);
+  });
+});

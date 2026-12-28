@@ -23,13 +23,6 @@ const EFFORT_SCALE = [
   "max",
 ] as const;
 
-const FAMILY_ALIASES = ["opus", "sonnet", "haiku"] as const;
-
-type FamilyAlias = (typeof FAMILY_ALIASES)[number];
-
-const isFamilyAlias = (value: string): value is FamilyAlias =>
-  (FAMILY_ALIASES as readonly string[]).includes(value);
-
 const DATE_SUFFIX = /-(?:20\d{6}|20\d{2}-\d{2}-\d{2})$/;
 const CONTEXT_BRACKET = /\[\d+[km]\]$/i;
 
@@ -42,17 +35,16 @@ export const canonicalModel = (id: string): string =>
     .replace(/(\d)\.(?=\d)/g, "$1-")
     .trim();
 
-const familyOf = (canonical: string): FamilyAlias | null => {
-  if (isFamilyAlias(canonical)) return canonical;
-  for (const family of FAMILY_ALIASES) {
-    if (
-      canonical.startsWith(`claude-${family}-`) ||
-      canonical === `claude-${family}`
-    )
-      return family;
-  }
-  return null;
-};
+const CLAUDE_FAMILY = /^claude-([a-z]+)(?:-|$)/;
+const CLAUDE_FAMILY_ANYHOW = /(?:^|[.:])claude-(?:\d+-)*([a-z]+)(?![a-z0-9])/;
+
+/** The family in a Claude model's name, which is also its short name: `opus` in `claude-opus-5-5`. */
+const familyOf = (canonical: string): string | null =>
+  CLAUDE_FAMILY.exec(canonical)?.[1] ?? null;
+
+/** The family of a Claude model however it is named, as `claude-3-opus` or `us.anthropic.claude-opus-4`. A ban reaches all of these, and a start picks none of the older ones for a short name. */
+const familyBanned = (canonical: string): string | null =>
+  CLAUDE_FAMILY_ANYHOW.exec(canonical)?.[1] ?? null;
 
 export const escapeRegex = (value: string): string =>
   value.replace(/[*.+?^${}()|[\]\\]/g, "\\$&");
@@ -77,8 +69,7 @@ export const modelPatternMatches = (
   const canonPattern = canonicalModel(trimmed);
   const canonId = canonicalModel(id);
   if (wildcardMatch(canonPattern, canonId)) return true;
-  if (isFamilyAlias(canonPattern) && familyOf(canonId) === canonPattern)
-    return true;
+  if (familyBanned(canonId) === canonPattern) return true;
   if (displayName !== null && wildcardMatch(trimmed, displayName)) return true;
   return false;
 };
@@ -263,34 +254,20 @@ export const matchModelOffer = (
   }
 
   const wantedFamily = familyOf(wantedCanon);
-  if (wantedFamily !== null) {
-    if (isFamilyAlias(wantedCanon)) {
-      const familyMatches = offers.filter(
-        (offer) => familyOf(canonicalModel(offer.id)) === wantedFamily,
-      );
-      if (familyMatches.length > 0) {
-        const chosen =
-          familyMatches.find((offer) => offer.preferred) ?? familyMatches[0]!;
-        return {
-          model: chosen.id,
-          effort: resolveEffort(requestedEffort, chosen),
-          offer: chosen,
-        };
-      }
-    } else {
-      const aliasOffer = offers.find(
-        (offer) => canonicalModel(offer.id) === wantedFamily,
-      );
-      if (aliasOffer !== undefined)
-        return {
-          model: aliasOffer.id,
-          effort: resolveEffort(requestedEffort, aliasOffer),
-          offer: aliasOffer,
-        };
-    }
-  }
-
-  return null;
+  const ofFamily = offers.filter(
+    (offer) => familyOf(canonicalModel(offer.id)) === wantedCanon,
+  );
+  const chosen =
+    wantedFamily === null
+      ? (ofFamily.find((offer) => offer.preferred) ?? ofFamily[0])
+      : offers.find((offer) => canonicalModel(offer.id) === wantedFamily);
+  return chosen === undefined
+    ? null
+    : {
+        model: chosen.id,
+        effort: resolveEffort(requestedEffort, chosen),
+        offer: chosen,
+      };
 };
 
 export const banScopeWords = (scope: BanScope): string => {
