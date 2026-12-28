@@ -74,3 +74,17 @@ export const githubRepositoryOf = (
   }
   return null;
 };
+
+// A remote already configured in a worktree may use a different transport
+// or user. Only identify its project. Never return an address for a Git call.
+const PROJECT = new RegExp(
+  `^(?:(?:https?|ssh|git)://(?:[^/@\\s]+@)?${literal(GITHUB.ssh)}/|${USER}${literal(GITHUB.ssh)}:)${NAMED}`,
+  "i",
+);
+
+export const githubProjectOf = (
+  address: string,
+): Pick<GithubRepository, "owner" | "name"> | null => {
+  const found = PROJECT.exec(address.trim());
+  return found ? { owner: found[1]!, name: found[2]! } : null;
+};

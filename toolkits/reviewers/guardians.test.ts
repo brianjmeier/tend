@@ -636,3 +636,21 @@ test("a local folder that ends like a GitHub URL still needs its origin checked"
     repo: "studio",
   });
 });
+
+test.each([
+  "https://example:placeholder@github.com/o/shed.git",
+  "org-123@github.com:o/shed.git",
+  "http://github.com/o/shed",
+  "ssh://moss@github.com/o/shed.git",
+])("reviewers keep recognizing a GitHub project in origin %s", (address) => {
+  expect(repositoryIn(address)).toEqual({ owner: "o", repo: "shed" });
+});
+test.each([
+  "/tmp/github.com/o/shed",
+  "https://elsewhere.test/github.com/o/shed",
+  "https://notgithub.com/o/shed",
+  "git@notgithub.com:o/shed.git",
+  "https://github.com/o/shed/extra",
+])("a lookalike origin cannot match an approval (%s)", (address) =>
+  expect(repositoryIn(address)).toBeNull(),
+);

@@ -242,6 +242,35 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     ]).toEqual([0, []]);
   });
 
+  test("an older peer missing a garden-only permission has no known approval state", async () => {
+    const id = SettingId.spelled("reviewers.autoReviewFor");
+    const rows = listedAt(KITCHEN, () => true).filter((row) => row.id !== id);
+    const before = {
+      ...rows[0]!,
+      id: SettingId.spelled("reviewers.autoReview"),
+      value: true,
+      items: null,
+    };
+    const settings = await settingsWith({
+      above,
+      far: new Map([[KITCHEN, [...rows, before]]]),
+      satAt: () => false,
+      sitsHere: true,
+    });
+    expect(
+      settings.shownAt(KITCHEN, SettingId.spelled("reviewers.watch"))?.value,
+    ).toBe(true);
+    expect(settings.shownAt(KITCHEN, id)?.from).toEqual({
+      kind: "unheard",
+      at: KITCHEN,
+    });
+    expect(settings.one(KITCHEN, id)?.from).toEqual({
+      kind: "unheard",
+      at: KITCHEN,
+    });
+    expect(settings.shownAt(SHELF, id)?.from).toEqual({ kind: "default" });
+  });
+
   test("a linked parent cannot supply its local preferences even when it is Home", async () => {
     const settings = await settingsWith({
       above: [HOME],

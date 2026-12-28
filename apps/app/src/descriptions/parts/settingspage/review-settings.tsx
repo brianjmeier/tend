@@ -1,8 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import {
-  GITHUB,
-  githubRepositoryOf,
-} from "../../../../../../packages/world/src/github";
+import { githubProjectOf } from "../../../../../../packages/world/src/github";
 import {
   SettingId,
   type ComparedSettings,
@@ -51,7 +48,7 @@ const fields = [WATCH_HERE, AUTO_FOR, PROGRESS, GUARDIANS].map((id) =>
   SettingId.spelled(id),
 );
 export function repositoryName(address: string): string | null {
-  const parsed = githubRepositoryOf(GITHUB, address);
+  const parsed = githubProjectOf(address);
   return parsed ? parsed.owner + "/" + parsed.name : null;
 }
 
@@ -81,6 +78,7 @@ function facts(
   return {
     watch,
     choice,
+    unknown: !choice || choice.from.kind === "unheard",
     progress,
     guardians,
     address,
@@ -135,28 +133,38 @@ function AutoReview({
 }) {
   const [asked, ask] = useState<{
     address: string;
+    revoke: boolean;
     allowed: string | null;
     write: DeclaredState["write"];
   } | null>(null);
   const [name, type] = useState("");
   const choice = atGarden(at.here.at, state, AUTO_FOR);
   const { watching, slug, allowed, address, automatic } = status;
-  if (!choice || !watching) return null;
+  if (!choice || status.unknown || (!watching && !allowed)) return null;
   const target = slug ?? name.trim();
   const label = "Automatic reviews";
-  const active = automatic || (!slug && !!allowed);
+  const revoke = asked?.revoke === true;
+  const grant = watching && !!address && (!allowed || (!!slug && !automatic));
+  const confirm = (revoke: boolean) => {
+    type("");
+    ask({ address, allowed, write: state.write, revoke });
+  };
   const changed =
     asked && (asked.address !== address || asked.allowed !== allowed);
-  const message = automatic
-    ? "Only for " + slug + ". Tend can post reviews in your name."
-    : allowed
-      ? "Permission is limited to " +
-        allowed +
-        ". " +
-        (slug
-          ? "Automatic reviews are off for " + slug + "."
-          : "Tend checks the GitHub origin before each review.")
-      : "Manual only. Turn on to let Tend post reviews in your name.";
+  const message = !watching
+    ? "Watching is off. You can still revoke the permission for " +
+      allowed +
+      "."
+    : automatic
+      ? "Only for " + slug + ". Tend can post reviews in your name."
+      : allowed
+        ? "Permission is limited to " +
+          allowed +
+          ". " +
+          (slug
+            ? "Automatic reviews are off for " + slug + "."
+            : "Tend checks the GitHub origin before each review.")
+        : "Manual only. Turn on to let Tend post reviews in your name.";
   return (
     <ChoiceRow
       one={choice.listed}
@@ -164,37 +172,45 @@ function AutoReview({
       label={label}
       description={message}
     >
-      {!address ? (
+      {!address && !allowed && (
         <span className="text-meta text-muted">Choose a repository first</span>
-      ) : (
+      )}
+      {allowed && (
         <button
           className={labelledPress("quiet")}
           type="button"
-          onClick={() => {
-            type("");
-            ask({ address, allowed, write: state.write });
-          }}
+          onClick={() => confirm(true)}
         >
-          {active ? "Turn off" : "Turn on"}
+          {grant ? "Revoke " + allowed : "Turn off"}
+        </button>
+      )}
+      {grant && (
+        <button
+          className={labelledPress("quiet")}
+          type="button"
+          onClick={() => confirm(false)}
+        >
+          Turn on
         </button>
       )}
       {asked && (
         <Confirm
           title={
-            active ? "Turn off automatic reviews?" : "Allow automatic reviews?"
+            revoke ? "Turn off automatic reviews?" : "Allow automatic reviews?"
           }
-          verb={active ? "Turn off" : "Turn on"}
+          verb={revoke ? "Turn off" : "Turn on"}
           icon="comment"
           press="primary"
           onConfirm={
             changed ||
-            (!active && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(target))
+            (!revoke && !grant) ||
+            (!revoke && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(target))
               ? null
               : (by) => {
                   ask(null);
                   void asked.write(choice.listed.setting, {
                     kind: "confirmed",
-                    edit: { kind: "value", value: active ? "off" : target },
+                    edit: { kind: "value", value: revoke ? "off" : target },
                     by,
                   });
                 }
@@ -203,7 +219,7 @@ function AutoReview({
         >
           {changed ? (
             "The repository or its permission changed. Cancel and check the current settings."
-          ) : active ? (
+          ) : revoke ? (
             <p>
               {at.name} will review pull requests in {allowed} only when asked.
             </p>
@@ -503,7 +519,10 @@ export function ReviewSettings({
   const byGarden = new Map(answers?.map((one) => [one.garden, one.values]));
   for (const g of visible) {
     const values = byGarden.get(g.id);
-    if (!values || values.some((v) => v.from.kind === "unheard")) {
+    if (
+      !values ||
+      values.some((v) => v.id !== AUTO_FOR && v.from.kind === "unheard")
+    ) {
       pending++;
       continue;
     }
@@ -512,8 +531,10 @@ export function ReviewSettings({
       watched.push({ id: g.id, name: g.name, status: details });
   }
   const watch = atGarden(garden, state, WATCH_HERE);
-  const legacy =
-    !status.choice && atGarden(garden, state, "reviewers.autoReview");
+  const legacy = status.unknown
+    ? atGarden(garden, state, "reviewers.autoReview")
+    : null;
+  const unknown = watched.filter((row) => row.status.unknown).length;
   if (isHome && status.watching)
     watched.unshift({ id: home, name: "Home", status });
   const paused = new Set(
@@ -526,11 +547,44 @@ export function ReviewSettings({
   ).length;
   return (
     <>
-      {legacy && (
+      {status.unknown && status.watch && (
         <p role="status" className="m-0 text-ui text-muted">
-          This machine still uses the old Auto Review switch. Update Tend there
-          to manage reviews by repository.
+          {legacy
+            ? "This machine uses the old Auto Review switch."
+            : "Automatic review permission is unknown."}{" "}
+          Update Tend on this machine to manage reviews by repository.
         </p>
+      )}
+      {legacy && (
+        <Group level="h3" name="Previous version" note={null}>
+          <ChoiceRow
+            label="Old Auto Review"
+            one={legacy.listed}
+            state={state}
+            description={
+              legacy.from.kind === "unheard"
+                ? "The old setting is unavailable."
+                : legacy.value === true
+                  ? "Auto Review is on. This machine may still post reviews in your name."
+                  : "Auto Review is off."
+            }
+          >
+            {legacy.value === true && legacy.from.kind !== "unheard" && (
+              <button
+                type="button"
+                className={labelledPress("quiet")}
+                onClick={() =>
+                  void state.write(legacy.listed.setting, {
+                    kind: "value",
+                    value: false,
+                  })
+                }
+              >
+                Turn off old Auto Review
+              </button>
+            )}
+          </ChoiceRow>
+        </Group>
       )}
       {isHome && status.watch && (
         <div data-setting={showHome ? undefined : AUTO_FOR}>
@@ -543,7 +597,9 @@ export function ReviewSettings({
                   ? answers === undefined
                     ? "Checking gardens…"
                     : pending + " unavailable"
-                  : active + " automatic · " + watched.length + " watched"
+                  : unknown
+                    ? watched.length + " watched · " + unknown + " unknown"
+                    : active + " automatic · " + watched.length + " watched"
               }
             >
               {watched.map(({ id, name, status: s }) => (
@@ -584,15 +640,17 @@ export function ReviewSettings({
                     {s.automatic && !paused.has(id) && (
                       <span className="size-1.5 rounded-full bg-accent" />
                     )}
-                    {s.automatic
-                      ? paused.has(id)
-                        ? "Paused"
-                        : "Automatic"
-                      : !s.address
-                        ? "No repository"
-                        : s.allowed && !s.slug
-                          ? "Check origin"
-                          : "Manual only"}
+                    {s.unknown
+                      ? "Unknown"
+                      : s.automatic
+                        ? paused.has(id)
+                          ? "Paused"
+                          : "Automatic"
+                        : !s.address
+                          ? "No repository"
+                          : s.allowed && !s.slug
+                            ? "Check origin"
+                            : "Manual only"}
                   </span>
                   <Icon name="chevron_r" size={15} />
                 </button>
@@ -648,23 +706,27 @@ export function ReviewSettings({
             state={state}
             label="Watch pull requests"
             description={
-              !status.watching && status.allowed
-                ? "Watching again restores automatic reviews for " +
-                  status.allowed +
-                  "."
-                : "Watch for new pull requests in this garden."
+              !status.watching && status.unknown
+                ? "Update the linked machine before resuming reviews."
+                : !status.watching && status.allowed
+                  ? "Watching again restores automatic reviews for " +
+                    status.allowed +
+                    "."
+                  : "Watch for new pull requests in this garden."
             }
           >
-            <Switch
-              label="Watch pull requests"
-              on={!!status.watching}
-              onFlip={(on) =>
-                void state.write(watch.listed.setting, {
-                  kind: "value",
-                  value: on,
-                })
-              }
-            />
+            {(status.watching || !status.unknown) && (
+              <Switch
+                label="Watch pull requests"
+                on={!!status.watching}
+                onFlip={(on) =>
+                  void state.write(watch.listed.setting, {
+                    kind: "value",
+                    value: on,
+                  })
+                }
+              />
+            )}
           </ChoiceRow>
           <AutoReview state={state} at={rowAt} status={status} />
           <button

@@ -534,7 +534,12 @@ export const settingsOn = async (
     if (far === null)
       return { ...fallen(declared), from: { kind: "unheard", at: garden } };
     const found = far.find((one) => one.id === id);
-    if (found === undefined) return fallen(declared);
+    // Older peers can lack a garden-only declaration altogether. Its
+    // default is safe locally, but tells us nothing about what that peer runs.
+    if (found === undefined)
+      return declared.gardenOnly
+        ? { ...fallen(declared), from: { kind: "unheard", at: garden } }
+        : fallen(declared);
     // What was not heard there is the declared default here.
     if (found.from.kind === "unheard")
       return { ...fallen(declared), from: found.from };

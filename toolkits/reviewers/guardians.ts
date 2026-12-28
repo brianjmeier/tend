@@ -1,6 +1,5 @@
 import {
-  GITHUB,
-  githubRepositoryOf,
+  githubProjectOf,
   flag,
   list,
   text,
@@ -106,7 +105,7 @@ type Changing = {
 const FOLDER_DEPTH = 3;
 
 export const repositoryIn = (address: string): Repository | null => {
-  const found = githubRepositoryOf(GITHUB, address);
+  const found = githubProjectOf(address);
   return found === null ? null : { owner: found.owner, repo: found.name };
 };
 

@@ -3009,6 +3009,102 @@ describe("Review settings in the frame", () => {
       );
     },
   );
+  test.each(["legacy", "unheard"] as const)(
+    "a %s linked review permission never appears manual or offers to grant it",
+    async (mode) => {
+      const legacy = declared(
+        "reviewers.autoReview",
+        "Reviewers",
+        "pullRequests",
+        "Auto Review",
+        { kind: "toggle" },
+        false,
+      );
+      const unknown: ListedSetting = {
+        ...auto,
+        from: { kind: "unheard", at: MOSS },
+      };
+      const localWatch = own(watching, MOSS, true);
+      const { callsTo } = pageOn(fixture(), {
+        ...SETTINGS,
+        "settings.list": () =>
+          answered([auto, watching, live, repo, ...HOME_RUNS]),
+        "settings.compare": () =>
+          answered([
+            {
+              garden: MOSS,
+              values: [
+                repo,
+                localWatch,
+                live,
+                ...(mode === "legacy" ? [] : [unknown]),
+              ].map(({ setting, from }) => ({
+                id: setting.id,
+                value: setting.value,
+                from,
+              })),
+            },
+          ]),
+        "tendies.settings": () =>
+          answered([
+            repo,
+            localWatch,
+            mode === "legacy" ? own(legacy, MOSS, true) : unknown,
+            live,
+          ]),
+      });
+      await settingsFromTheFoot();
+      await rail("Pull requests and reviews");
+      const page = within(panel());
+      const result = await page.findByRole("button", {
+        name: /fern\/studio Moss/,
+      });
+      expect(result.textContent).toContain("Unknown");
+      expect(result.textContent).not.toContain("Manual only");
+      expect(page.queryByText(/0 automatic/)).toBeNull();
+      await press(result);
+      expect(await page.findByText(/Update Tend/)).toBeTruthy();
+      expect(page.queryByRole("button", { name: "Turn on" })).toBeNull();
+      expect(page.queryByRole("switch", { name: "Auto Review" })).toBeNull();
+      expect(callsTo("settings.change")).toHaveLength(0);
+      if (mode === "legacy") {
+        expect(page.getByText(/Auto Review is on/)).toBeTruthy();
+        await press(
+          page.getByRole("button", { name: "Turn off old Auto Review" }),
+        );
+        await waitFor(() =>
+          expect(callsTo("settings.change")).toEqual([
+            {
+              garden: MOSS,
+              changes: [
+                { id: "reviewers.autoReview", value: false, was: true },
+              ],
+            },
+          ]),
+        );
+      }
+    },
+  );
+
+  test("a permission can be revoked after changing the watched repository", async () => {
+    const { page, moss, writes } = await open("fern/old");
+    await press(moss);
+    await press(await page.findByRole("button", { name: "Revoke fern/old" }));
+    const sheet = within(document.body).getByRole("alertdialog");
+    expect(sheet.textContent).toContain("fern/old");
+    await press(within(sheet).getByRole("button", { name: "Turn off" }));
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          garden: MOSS,
+          changes: [
+            { id: "reviewers.autoReviewFor", value: "off", was: "fern/old" },
+          ],
+        },
+      ]),
+    );
+  });
+
   test("a repository name finds the review settings of the garden that watches it", async () => {
     const data = fixture();
     const { callsTo } = pageOn(

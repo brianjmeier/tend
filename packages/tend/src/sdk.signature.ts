@@ -231,6 +231,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["tendTool", 96],
   ["askArgument", 97],
   ["TABLE_CELLS", 97],
+  ["githubProjectOf", 98],
 ];
 
 export const GONE: readonly (readonly [
