@@ -158,6 +158,7 @@ export const remembering = (
   let unkept: Data | null = null;
   let timer: unknown = null;
   let wait = KEEPS_AFTER_MS;
+  let stopped = false;
   const { promise: here, resolve: settles } = Promise.withResolvers<boolean>();
   const rest = (): void => {
     if (timer !== null) clock.clearTimeout(timer);
@@ -171,7 +172,7 @@ export const remembering = (
     wait = KEEPS_EVERY_MS;
   };
   const saw = (seen: Data): void => {
-    if (last.held()?.data === seen) return;
+    if (stopped || last.held()?.data === seen) return;
     unkept = seen;
     timer ??= clock.setTimeout(keep, wait);
   };
@@ -179,6 +180,7 @@ export const remembering = (
     seen === "hidden" ? keep() : undefined,
   );
   const stop = (): void => {
+    stopped = true;
     settles(false);
     unkept = null;
     rest();
