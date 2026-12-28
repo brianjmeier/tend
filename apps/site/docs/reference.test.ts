@@ -5,6 +5,7 @@ import { roleHeld } from "../../../packages/tend/src/holding";
 import { WORDS } from "../../../toolkits/garden/words";
 import { shipped } from "../../../tooling/guidance";
 import { qrCodeOf, qrPathOf } from "../../../packages/view/src/qr";
+import { releases } from "../releases/notes";
 import { COPIED, PHONE, reference } from "./reference";
 
 let registry: Awaited<ReturnType<typeof shipped>>;
@@ -114,7 +115,12 @@ test("the deploy copies every file the front page asks for", async () => {
       .map((target) => target.split(/[/#]/)[0]!),
   );
   expect(
-    [...tops].filter((top) => top !== "docs" && !COPIED.includes(top)),
+    [...tops].filter(
+      (top) =>
+        top !== "docs" &&
+        !COPIED.includes(top) &&
+        !files.has(`${top}/index.html`),
+    ),
   ).toEqual([]);
 });
 
@@ -233,4 +239,109 @@ test("the main download links and the final ones cover the same platforms", () =
     expect(href).toBeTruthy();
     expect(links[1]!.getAttribute("href")).toBe(href);
   }
+});
+
+test("the homepage opens the release hub and only published media reaches the public build", async () => {
+  const read = (name: string) =>
+    new browser.DOMParser().parseFromString(files.get(name)!, "text/html");
+  expect(
+    read("index.html").querySelector('.site-nav a[href="releases/"]')
+      ?.textContent,
+  ).toContain("Releases");
+  const hub = read("releases/index.html");
+  for (const { version, sections } of releases) {
+    expect(hub.querySelector(`a[href="/releases/${version}"]`)).not.toBeNull();
+    const note = read(`releases/${version}/index.html`);
+    expect(
+      [...note.querySelectorAll("section h2")].map((h) => h.textContent),
+    ).toEqual(sections.map((s) => s.title));
+    for (const { id, changes } of sections) {
+      const group = note.getElementById(id)!;
+      expect(
+        [...group.querySelectorAll("h3")].map((h) => h.textContent),
+      ).toEqual(changes.map((c) => c.title));
+      expect(note.querySelector(`.categories a[href="#${id}"]`)).not.toBeNull();
+    }
+    const cover = `releases/media/${version}.jpg`;
+    expect(COPIED).toContain(cover);
+    expect(
+      Bun.file(new URL("../" + cover, import.meta.url)).size,
+    ).toBeGreaterThan(0);
+  }
+});
+
+test("every script, stylesheet and picture a built page names is in the build", async () => {
+  const site = new URL("../", import.meta.url);
+  const isBuilt = async (path: string): Promise<boolean> =>
+    files.has(path) ||
+    ((COPIED.some((one) => path === one || path.startsWith(one + "/")) ||
+      /^docs\/[^/]+[.](html|css|js)$/.test(path)) &&
+      (await Bun.file(new URL(path, site)).exists()));
+  const built = new Map([...files].filter(([path]) => /[.]html$/.test(path)));
+  for (const path of new Bun.Glob(
+    "{docs/*.html,phone/**/*.html,demos/**/*.html}",
+  ).scanSync(site.pathname))
+    if (!built.has(path))
+      built.set(path, await Bun.file(new URL(path, site)).text());
+  const styles = new Set<string>();
+  const missing: string[] = [];
+  let checked = 0;
+  const ask = async (from: string, target: string): Promise<void> => {
+    if (/^(?:https?:|data:|#)/.test(target)) return;
+    const path = new URL(target, "http://site/" + from).pathname.slice(1);
+    // The scenes are built just before the site is, and hold no hand-written name.
+    if (path.startsWith("scenes/")) return;
+    checked++;
+    if (path.endsWith(".css")) styles.add(path);
+    if (!(await isBuilt(path))) missing.push(`${from} names ${target}`);
+  };
+  const urls = (css: string) =>
+    [...css.matchAll(/url\("?([^")]+)"?\)/g)].map((found) => found[1]!);
+  for (const [path, source] of built) {
+    const doc = new browser.DOMParser().parseFromString(source, "text/html");
+    for (const [selector, name] of [
+      ["script[src], img[src], video[src], source[src]", "src"],
+      ["video[poster]", "poster"],
+      [
+        'link[rel="stylesheet"], link[rel~="icon"], link[rel="apple-touch-icon"]',
+        "href",
+      ],
+    ] as const)
+      for (const one of doc.querySelectorAll(selector))
+        await ask(path, one.getAttribute(name)!);
+    for (const style of doc.querySelectorAll("style"))
+      for (const target of urls(style.textContent)) await ask(path, target);
+  }
+  for (const path of styles)
+    if (await isBuilt(path))
+      for (const target of urls(await Bun.file(new URL(path, site)).text()))
+        await ask(path, target);
+  expect(built.has("index.html")).toBe(true);
+  expect(built.has("releases/0.1.0/index.html")).toBe(true);
+  expect(checked).toBeGreaterThan(100);
+  expect(missing).toEqual([]);
+});
+
+test("every release picture has the size its page reserves for it", async () => {
+  let checked = 0;
+  for (const { version } of releases) {
+    const doc = new browser.DOMParser().parseFromString(
+      files.get(`releases/${version}/index.html`)!,
+      "text/html",
+    );
+    for (const image of doc.querySelectorAll('main img[src^="/releases/"]')) {
+      const src = image.getAttribute("src")!;
+      const bytes = await Bun.file(
+        new URL(".." + src, import.meta.url),
+      ).bytes();
+      const { width, height } = await new Bun.Image(bytes).metadata();
+      expect([
+        src,
+        image.getAttribute("width"),
+        image.getAttribute("height"),
+      ]).toEqual([src, String(width), String(height)]);
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(40);
 });

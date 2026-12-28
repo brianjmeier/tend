@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { Window } from "happy-dom";
+import { releasePages } from "./releases/pages";
+import { releases } from "./releases/notes";
 
 test("the site serves the front page without preview middleware or a password form", async () => {
   const root = new URL("./", import.meta.url);
@@ -48,16 +50,16 @@ test("every file and heading the front page points to is in the site", async () 
     (target) => !/^(?:https?:|#)/.test(target) && !target.startsWith("scenes/"),
   );
   expect(local.length).toBeGreaterThan(10);
+  const generated = releasePages(releases);
   const missing = [];
   for (const target of local) {
     const [path, heading] = target.split("#");
-    const file = Bun.file(
-      new URL(path.endsWith("/") ? path + "index.html" : path, root),
-    );
-    if (!(await file.exists())) missing.push(target);
+    const name = path.endsWith("/") ? path + "index.html" : path;
+    const file = Bun.file(new URL(name, root));
+    if (!generated.has(name) && !(await file.exists())) missing.push(target);
     else if (
       heading !== undefined &&
-      !(await file.text()).includes(`id="${heading}"`)
+      !(generated.get(name) ?? (await file.text())).includes(`id="${heading}"`)
     )
       missing.push(target);
   }
@@ -82,10 +84,12 @@ test("the landing page and docs point to public source and download only the lat
     expect(html).not.toMatch(
       /github\.com\/brianjmeier\/tend(?:-app|-deprecated)\b|install:local/,
     );
-    for (const [, target] of html.matchAll(/href="([^"]*\/releases[^"]*)"/g))
+    for (const [, target] of html.matchAll(/href="([^"]*\/releases[^"]*)"/g)) {
+      if (page.startsWith("docs/") && target === "../releases/") continue;
       expect(target).toBe(
         "https://github.com/brianjmeier/tend/releases/latest",
       );
+    }
   }
   for (const page of ["index.html", "docs/install.html"]) {
     expect(await readFile(new URL(page, import.meta.url), "utf8")).toContain(

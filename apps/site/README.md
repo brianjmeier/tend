@@ -1,7 +1,7 @@
 # Tend landing page
 
-The landing page and docs are public static files. They require no password
-or session cookie.
+The landing page, releases and docs are public static files. They require no
+password or session cookie.
 
 ## Deploying
 
@@ -47,6 +47,58 @@ The skill list, role table, toolkit list, glossary, `llms.txt` and
 `library.json` come from that registry and the words behind `garden.about`.
 The skill links serve the original `SKILL.md` files. Change a definition
 at its source. Personal roles, live settings and garden data stay local.
+
+## Release notes
+
+Each version has a permanent page, for example
+[0.1.0](https://tend.brianmeier.dev/releases/0.1.0). The homepage and
+docs link to [all releases](https://tend.brianmeier.dev/releases/).
+To add one, work in `apps/site/releases/`.
+
+1. Add an entry at the top of `notes.ts`. Give it a unique three-part
+   `version` without a leading v, a `stage` of Alpha, Beta or Stable,
+   a title and a summary. Keep older entries in place.
+2. Put a screenshot in `media/<version>.jpg` and describe it in `cover`.
+   The same image appears in the index. Until the version is out, let `soon`
+   say what the download still gives. The page, the index and the link
+   preview show it. On release day, delete that one line.
+   `before` lists what can surprise someone after updating.
+3. Group changes by category in `sections`. Each category has a stable
+   lowercase `id` for its link, a `title`, a short `summary` and a list of
+   `changes`. For each change, give a title and paragraphs explaining the
+   problem and what people can do now. Each of the optional `sources`
+   has a label and a repository path such as `pull/501` or
+   `blob/<commit>/<file>`.
+4. From the repository root run `bun test ./apps/site`, then
+   `bun run build:scenes && bun apps/site/docs/reference.ts`.
+   Serve `apps/site/dist/` with a static server that handles directory
+   indexes. Check the index, clean version URL and category links on
+   a phone and wide screen. Check every picture for private information.
+
+The build writes `releases/index.html` and
+`releases/<version>/index.html` in `dist/`. Do not hand-edit them.
+It copies only the declared media for listed versions. Source scripts
+and unlisted media stay out of the deployed pages.
+
+### Illustrate a change
+
+Add a `comparison` to the change for paired screenshots. Give it two
+version labels and one or more pairs. Use the same sample data in both
+versions. Capture the actual screens in a disposable profile. Keep
+screenshots at their native size and record the pixel dimensions with
+each caption so the browser can reserve space before loading the image.
+For each pair, put `<key>-before.webp` and `<key>-after.webp` under
+`media/<version>/`. Keys are unique within the release. Several pairs
+give readers a choice of views. Phone and desktop pairs can sit together.
+
+Use `screens` for two or more captioned screenshots that follow one task
+from start to finish. Each needs its own `<key>.webp` and a short label.
+
+Each of a change’s `measurements` draws a before and an after time on
+its own scale, in milliseconds or seconds. Group related ones in one
+change. Describe the tested workload and link to its evidence. Use a
+`flow` to show a sequence of decisions and an optional `stop` to explain
+where it can end early.
 
 ## The front page
 
