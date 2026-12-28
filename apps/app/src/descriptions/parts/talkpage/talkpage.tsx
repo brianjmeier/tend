@@ -19,7 +19,7 @@ import {
 import { GlyphPress } from "../../../kit/glyph-press";
 import { cx, Icon } from "../../../kit/icons";
 import { ModalLayer, ModalPanel } from "../../../kit/modal-layer";
-import { FOCUS_RING } from "../../../kit/primitives";
+import { Facts, FOCUS_RING } from "../../../kit/primitives";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useTalksHeld, useUnsent } from "../../../talks/held";
 import { NoticeOver } from "../../../talks/notice-over";
@@ -30,7 +30,10 @@ import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import { saidNew } from "../../../talks/talks";
 import { ArrivingTendy } from "../../arriving";
-import { stateWordsOf } from "../../../../../../packages/view/src/fill";
+import {
+  stateWordsOf,
+  wholeStateOf,
+} from "../../../../../../packages/view/src/fill";
 import { NOT_HERE, tendyIn, Unread, useLive, type Live } from "../../live";
 import { DRAG_EDGE, draggedTo, useSwipe } from "../../../screen/swipe";
 import { useSeats } from "../../seats";
@@ -265,7 +268,12 @@ function BoardSheet({
             <h2 className="m-0 text-pane-title font-semibold leading-tight wrap-anywhere">
               {name}
             </h2>
-            <span className="text-meta text-muted">{word}</span>
+            <span
+              data-sheet-says=""
+              className="flex max-h-[25vh] min-w-0 flex-wrap gap-x-2 overflow-y-auto text-meta text-muted"
+            >
+              <Facts words={[word, wholeStateOf(live.data, tendy)]} />
+            </span>
           </span>
           <span data-board-close="" className="flex-none">
             <GlyphPress

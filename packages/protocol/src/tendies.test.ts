@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { NAME_AT_MOST, nameRefusal, tidiedName } from "./tendies";
+import {
+  cutStanding,
+  NAME_AT_MOST,
+  nameRefusal,
+  STANDING_AT_MOST,
+  tidiedName,
+} from "./tendies";
 
 describe("the rules a Tendy's name keeps, wherever it comes from", () => {
   test("a name is tidied: its ends trimmed and every run of blanks one space", () => {
@@ -58,4 +64,19 @@ describe("the rules a Tendy's name keeps, wherever it comes from", () => {
       null,
     ]);
   });
+});
+
+test("a line cut for a list keeps to its length and never splits a joined emoji, a flag or an accent", () => {
+  const cutBefore = (letter: string) =>
+    cutStanding(`${"a".repeat(STANDING_AT_MOST - 2)}${letter}${"b".repeat(9)}`);
+  const whole = "a".repeat(STANDING_AT_MOST);
+  expect([
+    cutStanding(whole),
+    [...cutStanding(`${whole}a`)].length,
+    ...["👩‍🌾", "🇳🇱", "e\u0301"].map(cutBefore),
+  ]).toEqual([
+    whole,
+    STANDING_AT_MOST,
+    ...Array.from({ length: 3 }, () => `${"a".repeat(STANDING_AT_MOST - 2)}…`),
+  ]);
 });

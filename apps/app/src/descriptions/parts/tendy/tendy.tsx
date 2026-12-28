@@ -15,7 +15,10 @@ import { createPortal } from "react-dom";
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index";
 import { ageOf } from "../../../../../../packages/view/src/age";
-import { stateWordsOf } from "../../../../../../packages/view/src/fill";
+import {
+  stateWordsOf,
+  wholeStateOf,
+} from "../../../../../../packages/view/src/fill";
 import {
   shownNameOf,
   type Tendy,
@@ -163,6 +166,8 @@ function BubbleTitle({
     );
   const standing = sameAge ? update.line : (details?.standing ?? "");
   const line = at === "the bar" ? "" : standing;
+  const unfolds =
+    at === "the chat" && (line !== "" || tendy.state.kind === "waits");
   const title = (
     <>
       <span
@@ -197,14 +202,23 @@ function BubbleTitle({
             className={cx(
               "min-w-0 wrap-anywhere",
               line !== "" && "shrink-0 text-faint",
-              line !== "" && !expanded
-                ? "max-w-1/2 truncate [&>span+span]:ml-1 peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]"
-                : "flex flex-wrap gap-x-2",
+              expanded
+                ? "flex max-h-[25vh] flex-wrap gap-x-2 overflow-y-auto"
+                : "truncate [&>span+span]:ml-1",
+              line !== "" &&
+                !expanded &&
+                "max-w-1/2 peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]",
             )}
           >
-            <Facts words={details.state} />
+            <Facts
+              words={
+                expanded
+                  ? [wholeStateOf(live.data, tendy), ...details.state.slice(1)]
+                  : details.state
+              }
+            />
           </span>
-          {line === "" ? null : (
+          {unfolds ? (
             <button
               type="button"
               aria-label={`${name}'s update`}
@@ -217,13 +231,13 @@ function BubbleTitle({
             >
               <Icon name={expanded ? "chevron_u" : "chevron_d"} size={12} />
             </button>
-          )}
+          ) : null}
         </span>
       )}
     </>
   );
   const layout = "flex min-w-0 flex-1 flex-col";
-  if (line === "") return <div className={layout}>{title}</div>;
+  if (!unfolds) return <div className={layout}>{title}</div>;
   return (
     <div
       className={cx(

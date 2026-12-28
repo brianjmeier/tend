@@ -563,3 +563,139 @@ browserTest(
       });
     }),
 );
+
+const STATUSES = {
+  "five words": "the harbour lights to land",
+  "fifty words": "the harbour lights to land ".repeat(10),
+  "a hundred lines": Array.from(
+    { length: 100 },
+    (_, n) =>
+      `Harbour light ${n} to land (your yes, the proof ran on the pier)`,
+  ).join("\n"),
+  "one very long word": "Constellation".repeat(40),
+};
+
+const PRESS_PX = 44;
+
+const headOver = (view: Bun.WebView, head: string) =>
+  view.evaluate(`(async () => {
+    const tall = [];
+    for (const status of ${JSON.stringify(Object.values(STATUSES))}) {
+      phone.waits("t-moss", status);
+      await phone.frame();
+      await phone.frame();
+      const head = document.querySelector('${head}');
+      const box = document.querySelector("[data-composer]").getBoundingClientRect();
+      tall.push({
+        lines: head.getBoundingClientRect().height <= ${PRESS_PX},
+        fits: head.scrollWidth <= head.clientWidth,
+        said: head.textContent.includes("Waits for"),
+        box: box.top >= head.getBoundingClientRect().bottom && box.bottom <= innerHeight,
+      });
+    }
+    return tall;
+  })()`);
+
+const BOUNDED = Object.values(STATUSES).map(() => ({
+  lines: true,
+  fits: true,
+  said: true,
+  box: true,
+}));
+
+for (const [width, height, on] of [
+  [390, 844, "a phone"],
+  [375, 667, "a small phone"],
+  [375, 407, "a small phone with its keyboard open"],
+] as const)
+  browserTest(
+    `on ${on} the head stays a name and one line whatever the status says, and the message box stays in view`,
+    () =>
+      phone(
+        async (view) => {
+          await view.evaluate("phone.talk()");
+          expect(
+            await headOver(
+              view,
+              "[data-faces] [aria-current=page] > :last-child",
+            ),
+          ).toEqual(BOUNDED);
+        },
+        width,
+        height,
+      ),
+  );
+
+for (const [width, height] of [
+  [820, 1180],
+  [1180, 820],
+] as const)
+  browserTest(
+    `on a ${width} by ${height} tablet the bubble's head stays a name and one line whatever the status says`,
+    () =>
+      phone(
+        async (view) => {
+          await view.evaluate("phone.bubble()");
+          expect(
+            await headOver(view, "[data-bubble] :has(> [data-bubble-name])"),
+          ).toEqual(BOUNDED);
+        },
+        width,
+        height,
+      ),
+  );
+
+const NINE = Array.from(
+  { length: 9 },
+  (_, n) => `jar ${n + 1} of pond water to settle on the shelf by the door`,
+).join("; ");
+
+const saidWhole = (view: Bun.WebView, place: string) =>
+  view.evaluate(`(async () => {
+    const said = document.querySelector('${place}');
+    said.scrollTop = said.scrollHeight;
+    await phone.frame();
+    const text = document.createTreeWalker(said, NodeFilter.SHOW_TEXT);
+    while (text.nextNode() && !text.currentNode.data.includes("jar 9 of"));
+    const ninth = document.createRange();
+    const at = text.currentNode.data.indexOf("jar 9 of");
+    ninth.setStart(text.currentNode, at);
+    ninth.setEnd(text.currentNode, at + 8);
+    const words = ninth.getBoundingClientRect();
+    const box = said.getBoundingClientRect();
+    return {
+      says: said.textContent.includes(${JSON.stringify(NINE)}),
+      seen: words.top >= box.top - 0.5 && words.bottom <= box.bottom + 0.5 && box.bottom <= innerHeight,
+      low: box.height <= innerHeight / 4 + 0.5,
+    };
+  })()`);
+
+const READ_WHOLE = { says: true, seen: true, low: true };
+
+browserTest(
+  "all nine parts of a long status are one press from a phone's head, in the head of the board it opens",
+  () =>
+    phone(async (view) => {
+      await view.evaluate("phone.talk()");
+      await view.evaluate(`phone.waits("t-moss", ${JSON.stringify(NINE)})`);
+      await view.evaluate(`phone.press("[data-board-line]")`);
+      await view.evaluate(`phone.ready("[data-sheet-says]")`);
+      expect(await saidWhole(view, "[data-sheet-says]")).toEqual(READ_WHOLE);
+    }),
+);
+
+browserTest("a waiting Tendy's bubble unfolds all nine parts of a status", () =>
+  phone(
+    async (view) => {
+      await view.evaluate("phone.bubble()");
+      await view.evaluate(`phone.waits("t-moss", ${JSON.stringify(NINE)})`);
+      await view.evaluate(`phone.press("[data-bubble] [aria-expanded=false]")`);
+      await view.evaluate(`phone.ready("[data-bubble] [aria-expanded=true]")`);
+      expect(await saidWhole(view, "[data-bubble] [data-state-words]")).toEqual(
+        READ_WHOLE,
+      );
+    },
+    1180,
+    820,
+  ),
+);

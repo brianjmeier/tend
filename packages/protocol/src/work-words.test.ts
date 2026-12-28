@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { decodeWith } from "./decode";
 import { beforeQuiet, workState, type WorkState } from "./state";
-import { workWords } from "./work-words";
+import { wholeWorkWords, workWords } from "./work-words";
 
 const AT = "2026-12-17T09:00:00.000Z";
 
@@ -93,5 +93,25 @@ test("code that reads states from before a quiet turn read as working reads it s
     { kind: "stalled", silentFor: 18 * 60_000 },
     { kind: "working", verb: "reading" },
     { kind: "idle" },
+  ]);
+});
+
+test("what a Tendy waits for reads as one short line, however much was written for it, and whole where the whole is asked for", () => {
+  const waits = (forStep: string) => ({ kind: "waits" as const, forStep });
+  const lines = Array.from({ length: 100 }, (_, n) => `lid ${n} to land`);
+  const long = waits(lines.join("; "));
+  const said = workWords(long);
+  expect([
+    [...said].length,
+    said.startsWith("waits for lid 0 to land; lid 1 to land"),
+    said.endsWith("…"),
+    workWords(waits("a".repeat(70))),
+    wholeWorkWords(long),
+  ]).toEqual([
+    80,
+    true,
+    true,
+    `waits for ${"a".repeat(70)}`,
+    `waits for ${long.forStep}`,
   ]);
 });

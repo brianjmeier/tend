@@ -4,6 +4,7 @@ import type { Client } from "../../../packages/client/src/index";
 import { KIT_VERSION } from "../../../packages/kit/src/index";
 import { TendyId } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
+import type { Data } from "../../../packages/view/src/index";
 import { phoneWordsFor } from "../../../packages/view/src/phone-line";
 import { manualClock } from "../../../packages/world/src/manual-clock";
 import { sceneClient } from "../scenes/client";
@@ -110,13 +111,26 @@ const offline = () => {
   for (const changed of lineWatchers) changed();
   breaks("the line dropped");
 };
-const renamed = (id: string, name: string) =>
+const changed = (id: string, change: Partial<Data["tendies"][number]>) =>
   stage.show({
     ...data(0),
     tendies: data(0).tendies.map((one) =>
-      one.id === id ? { ...one, name } : one,
+      one.id === id ? { ...one, ...change } : one,
     ),
   });
+const renamed = (id: string, name: string) => changed(id, { name });
+const waits = (id: string, forStep: string) =>
+  changed(id, {
+    state: { kind: "waits", forStep },
+    standing: { kind: "none" },
+  });
+const bubble = async () => {
+  await press('[role="treeitem"][aria-label^="Moss"]');
+  await ready("[data-tendy-press]");
+  if (document.querySelector("[data-bubble]") === null)
+    await press("[data-tendy-press]");
+  await ready("[data-bubble] [data-composer]");
+};
 function Lined({ children }: { readonly children: ReactNode }) {
   const held = useSyncExternalStore(
     (changed) => {
@@ -235,6 +249,8 @@ Object.assign(window, {
     frame,
     offline,
     renamed,
+    waits,
+    bubble,
   },
 });
 

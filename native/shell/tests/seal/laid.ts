@@ -141,6 +141,8 @@ const CUT_PX = 60;
 
 const PRESS_PX = 44;
 
+const HEAD_PX = 56;
+
 const NEAR_PX = 20;
 
 const CORNER_ACROSS = 0.92;
@@ -155,7 +157,7 @@ const RULES = {
   inside:
     "the Tendy and every bubble step fit in the pane; on a phone the board opens in one column with its head and foot clear and closes back to the talk",
   steps: "every press of the bubble's step changes its size",
-  head: "the head and composer stay in view at every bubble step and on the phone conversation",
+  head: "the head and composer stay in view at every bubble step and on the phone conversation, where a status of a hundred lines leaves the head a name and one line",
   ask: "an ask's card, alone on a canvas and with other cards, is as wide as the column's measure and never narrower than its words need",
   apart:
     "the zoom corner, the arrows, the Tendy and the open bubble do not overlap one another",
@@ -343,6 +345,21 @@ const mossAskingAlone = (): Data => {
     drawn: given.drawn.filter((one) => one.by !== MOSS),
   };
 };
+
+const WAITED_FOR = Array.from(
+  { length: 100 },
+  (_, n) => `Pond bed ${n} to land (your yes, the reeds were cut and measured)`,
+).join("\n");
+
+const mossWaiting = (given: Data): Data => ({
+  ...given,
+  asks: given.asks.filter((one) => one.from !== MOSS),
+  tendies: given.tendies.map((one) =>
+    one.id === MOSS
+      ? { ...one, state: { kind: "waits", forStep: WAITED_FOR } }
+      : one,
+  ),
+});
 
 const SHOWING: Scene = {
   name: "Moss's garden, an ask naming its tall page, the canvas moved away",
@@ -758,6 +775,7 @@ const drawnOn = (
     holder,
     thrown,
     clock,
+    show: client.show,
     remove: () => {
       root.unmount();
       screens.stop();
@@ -2293,6 +2311,42 @@ const phoneStack = (
   return found;
 };
 
+const longStatusFound = async (
+  drawn: ReturnType<typeof drawnOn>,
+  scene: Scene,
+  where: string,
+): Promise<readonly Finding[]> => {
+  const { holder } = drawn;
+  drawn.show(mossWaiting(scene.data));
+  const said = (): HTMLElement | null =>
+    holder.querySelector<HTMLElement>("[data-faces]");
+  const shown = await until(
+    () => said()?.textContent.includes("Waits for Pond bed 0") === true,
+    performance.now() + WAIT_MS,
+  );
+  await rendered(holder);
+  const high = said()?.offsetHeight ?? 0;
+  return [
+    ...(shown
+      ? []
+      : [{ rule: "head" as const, said: `${where}: the head says no status` }]),
+    ...(high > HEAD_PX
+      ? [
+          {
+            rule: "head" as const,
+            said: `${where}: the head is ${high} px high, more than a name and one line`,
+          },
+        ]
+      : []),
+    ...phoneStack(
+      holder,
+      ["[data-faces]", "[data-board-line]", '[role="log"]', "[data-composer]"],
+      where,
+      "head",
+    ),
+  ];
+};
+
 const walked = async (
   scene: Scene,
   named: Named,
@@ -2396,6 +2450,9 @@ const walked = async (
         where,
         "head",
       ),
+      ...(garden
+        ? await longStatusFound(drawn, scene, `${where}, a long status`)
+        : []),
     );
     if (
       !holder.querySelector("[data-talk-page] [data-entry-key]") ||

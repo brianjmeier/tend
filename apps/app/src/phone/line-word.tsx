@@ -137,7 +137,12 @@ export function LineOnFace() {
 export function LineInPlaceOf({ word }: { readonly word: string }) {
   const said = useLineSaid();
   return said === null ? (
-    <span className="text-meta leading-tight text-muted">{word}</span>
+    <span
+      data-preview=""
+      className="truncate text-meta leading-tight text-muted"
+    >
+      {word}
+    </span>
   ) : (
     <LinePress
       said={said}

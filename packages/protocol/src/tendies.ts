@@ -201,6 +201,21 @@ export const NO_STANDING: Standing = { kind: "none" };
 
 export const STANDING_AT_MOST = 80;
 
+const LETTERS = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+/** As much of the words as a Tendy's line in a list holds. */
+export const cutStanding = (words: string): string => {
+  if ([...words].length <= STANDING_AT_MOST) return words;
+  let kept = "";
+  let length = 0;
+  for (const { segment } of LETTERS.segment(words)) {
+    length += [...segment].length;
+    if (length >= STANDING_AT_MOST) break;
+    kept += segment;
+  }
+  return `${kept}…`;
+};
+
 export const tidiedStanding = tidiedName;
 
 export const standingRefusal = (line: string): string | null => {
