@@ -5034,3 +5034,96 @@ test("a second name for a linked host is refused through the daemon, and the one
     await pair.stop();
   }
 });
+
+test("a toolkit given through roles.carry at Home starts its listener and runs its ended hook on a linked machine", async () => {
+  const code = await scratch();
+  await cp(ACCEPTANCE, code, { recursive: true });
+  await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true });
+  await writeFile(
+    `${code}/toolkits/chime.ts`,
+    [
+      'import { defineToolkit, done } from "tend"',
+      "export default defineToolkit({",
+      '  id: "chime",',
+      '  name: "Chime",',
+      '  needs: "Needs nothing beside it.",',
+      "  jobs: [],",
+      "  settings: [],",
+      "  secrets: [],",
+      "  tools: {",
+      "    ping: {",
+      '      says: "Pings.",',
+      "      input: {},",
+      "      onlyReads: true,",
+      '      calledBy: "anyone",',
+      '      call: async () => done("ok", true),',
+      "    },",
+      "  },",
+      "  listens: [{",
+      '    id: "beat",',
+      "    every: 5_000,",
+      "    when: async (tend) => {",
+      '      await tend.store.put("looked", tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden)',
+      "      return false",
+      "    },",
+      '    then: async () => ({ kind: "settled" }),',
+      "  }],",
+      "  words: {},",
+      "  publishes: {},",
+      "  base: false,",
+      "  supervises: null,",
+      "  skills: [],",
+      "  components: {},",
+      "  results: [],",
+      '  ended: async (tend, { tendy }) => { await tend.store.put("ended", tendy) },',
+      "})",
+      "",
+    ].join("\n"),
+  );
+  const pair = await linkedPairOn(
+    code,
+    (under) => realBuild(`${under}/builds`, SDK),
+    FAKE_REPO,
+    "yolo",
+    "dialing",
+  );
+  try {
+    const home = await homeOf(pair.home);
+    const far = await startOn(pair.home, home, "devbox", "yolo");
+    await listedOn(pair.home, far);
+
+    const written = await rpc(pair.home, "settings.write", pair.home.app, {
+      tendy: home,
+      id: "roles.carry",
+      path: [],
+      value: [{ role: "builder", toolkit: "chime" }],
+    });
+    expect(kindOfBody(written.body)).toBe("done");
+
+    // Wait for Home's roles.carry listing to reach devbox, then advance its clock so chime.beat runs.
+    await leapedUntil(
+      pair.clock,
+      async () => {
+        const state = await stateValuesOf(pair.far());
+        return state.get(partKey(["tools", "chime", "looked"])) ?? null;
+      },
+      (looked) => looked === far,
+    );
+
+    // End the Builder on devbox and confirm runtime's held cache also saw chime.
+    const ended = await rpc(pair.home, "tendies.end", pair.home.app, {
+      tendy: far,
+      why: "done",
+    });
+    expect(kindOfBody(ended.body)).toBe("done");
+    await until(
+      async () => {
+        const state = await stateValuesOf(pair.far());
+        return state.get(partKey(["tools", "chime", "ended"])) ?? null;
+      },
+      (who) => who === far,
+    );
+  } finally {
+    await pair.stop();
+  }
+});

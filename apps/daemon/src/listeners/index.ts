@@ -3,6 +3,7 @@ import {
   isRecord,
   KNOWN_BY,
   PAUSED,
+  sameJson,
   sourceKey,
   type AgainAnswer,
   type Answer,
@@ -70,6 +71,7 @@ import {
 } from "../../../../packages/world/src/index";
 import type { Diagnostics } from "../diagnostics/index";
 import { toolkitsPicked, type Registry } from "../registry/index";
+import { sameStanding } from "../tendies/standing";
 import type { From } from "../runtime/index";
 import { partKey } from "../runtime/stores";
 import {
@@ -88,7 +90,12 @@ import {
 } from "../runtime/written";
 import type { Report } from "../scope/task";
 import type { Shown } from "../boards/index";
-import type { Doc, PartKey, Writer } from "../state/index";
+import {
+  sectionVersion,
+  type Doc,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 
 export type Hands = {
   readonly toolkit: (garden: TendyId, toolkit: ToolkitId) => Opening;
@@ -97,6 +104,7 @@ export type Hands = {
 
 export type ListenersOptions = {
   readonly locked?: () => readonly LockedListener[];
+  readonly farVersion?: () => number;
   readonly world: World;
   readonly root: () => TendyId | null;
   readonly registry: () => Registry;
@@ -299,6 +307,7 @@ const listening = (
   const key = `listen:${from.kind}:${entry.id}:${idOf(from)}:${listener.id}`;
   const current = units.get(key);
   if (current?.kind === "listener" && current.listener === listener) {
+    if (current.looker.entry === entry) return current;
     // Keep the validated storage paths, but let the next look see the
     // current work state, name and other live fields.
     return { ...current, looker: { kind: "tendy", entry, from } };
@@ -480,17 +489,37 @@ const publishUnits = (
 const readingKey = (garden: TendyId, source: SourceBinding): string =>
   `read:${garden}:${sourceKey(source)}`;
 
-const publishedOf = (
+type PublishedEntry = {
+  readonly toolkit: ToolkitId;
+  readonly published: Published;
+};
+
+const publishedByCode = new WeakMap<
+  Registry,
+  ReadonlyMap<string, PublishedEntry>
+>();
+
+const publishedMapOf = (
   code: Registry,
-  name: string,
-): { readonly toolkit: ToolkitId; readonly published: Published } | null =>
-  code
-    .toolkits()
-    .flatMap((toolkit) =>
-      toolkit.publishes
-        .filter((one) => sourceName(toolkit.id, one.name) === name)
-        .map((published) => ({ toolkit: toolkit.id, published })),
-    )[0] ?? null;
+): ReadonlyMap<string, PublishedEntry> => {
+  let map = publishedByCode.get(code);
+  if (map === undefined) {
+    const built = new Map<string, PublishedEntry>();
+    for (const toolkit of code.toolkits()) {
+      for (const published of toolkit.publishes) {
+        const name = sourceName(toolkit.id, published.name);
+        if (!built.has(name))
+          built.set(name, { toolkit: toolkit.id, published });
+      }
+    }
+    publishedByCode.set(code, built);
+    map = built;
+  }
+  return map;
+};
+
+const publishedOf = (code: Registry, name: string): PublishedEntry | null =>
+  publishedMapOf(code).get(name) ?? null;
 
 const gardenReadings = (
   code: Registry,
@@ -630,6 +659,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const kept = new Map<string, Kept>();
   const unheard = new Set<string>();
   const recent = new Map<string, Recent>();
+  const ranShownCache = new Map<TendyId, readonly ListenerRan[]>();
   let stopped = false;
 
   const ranOf = (unit: Pick<Listening, "key" | "ran">): Ran =>
@@ -650,6 +680,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const at = clock.now();
     const landed = recent.get(unit.key)?.landed ?? null;
     recent.set(unit.key, { due, ran, landed });
+    ranShownCache.delete(unit.looker.entry.id);
     if (
       lands === "after a quiet while" &&
       landed !== null &&
@@ -1183,22 +1214,28 @@ export const listeners = (options: ListenersOptions): Listeners => {
     readEach(fresh);
   };
 
+  const EMPTY_READINGS: readonly Reading[] = [];
+
   const readingsOf = (
     garden: TendyId,
     sources: readonly SourceBinding[],
   ): readonly Reading[] => {
+    if (sources.length === 0) return EMPTY_READINGS;
     const code = registry();
-    return sources.flatMap((source): readonly Reading[] => {
-      const found = publishedOf(code, source.name);
-      if (found === null) return [];
+    const map = publishedMapOf(code);
+    const out: Reading[] = [];
+    for (let i = 0; i < sources.length; i += 1) {
+      const source = sources[i]!;
+      const found = map.get(source.name);
+      if (found === undefined) continue;
       const one =
         found.published.readsFor.kind === "garden"
           ? kept.get(readingKey(garden, source))
           : everyone.get(source.name);
-      return one === undefined
-        ? []
-        : [{ source, every: found.published.every, read: one.held.read }];
-    });
+      if (one !== undefined)
+        out.push({ source, every: found.published.every, read: one.held.read });
+    }
+    return out.length === 0 ? EMPTY_READINGS : out;
   };
 
   const againUnit = (
@@ -1287,10 +1324,164 @@ export const listeners = (options: ListenersOptions): Listeners => {
       });
   };
 
+  const currentFarVersion = (): number => options.farVersion?.() ?? 0;
+
+  let lastShown: {
+    readonly code: Registry;
+    readonly roster: Roster;
+    readonly boardsVer: number;
+    readonly layoutVer: number;
+    readonly descriptionsVer: number;
+    readonly settingsVer: number;
+    readonly farVer: number;
+  } | null = null;
+
+  const maybeShow = (
+    code: Registry,
+    roster: Roster,
+    doc: Doc,
+    reload: boolean,
+  ): void => {
+    const boardsVer = sectionVersion(doc, "boards/");
+    const layoutVer = sectionVersion(doc, "board-layout/");
+    const descriptionsVer = sectionVersion(doc, "descriptions/");
+    const settingsVer = sectionVersion(doc, "settings/");
+    const farVer = currentFarVersion();
+    if (
+      !reload &&
+      lastShown !== null &&
+      lastShown.code === code &&
+      boardsVer !== null &&
+      layoutVer !== null &&
+      descriptionsVer !== null &&
+      settingsVer !== null &&
+      lastShown.boardsVer === boardsVer &&
+      lastShown.layoutVer === layoutVer &&
+      lastShown.descriptionsVer === descriptionsVer &&
+      lastShown.settingsVer === settingsVer &&
+      lastShown.farVer === farVer
+    ) {
+      if (lastShown.roster === roster) return;
+      const { entries } = lastShown.roster;
+      if (
+        entries.length === roster.entries.length &&
+        entries.every((entry, at) =>
+          sameFollowEntry(entry, roster.entries[at]!),
+        )
+      ) {
+        lastShown = { ...lastShown, roster };
+        return;
+      }
+    }
+    showing();
+    if (
+      boardsVer !== null &&
+      layoutVer !== null &&
+      descriptionsVer !== null &&
+      settingsVer !== null
+    ) {
+      lastShown = {
+        code,
+        roster,
+        boardsVer,
+        layoutVer,
+        descriptionsVer,
+        settingsVer,
+        farVer,
+      };
+    } else {
+      lastShown = null;
+    }
+  };
+
+  let lastFollow: {
+    readonly code: Registry;
+    readonly roster: Roster;
+    readonly settingsVer: number;
+    readonly farVer: number;
+    readonly writtenVer: number;
+    readonly locked: readonly LockedListener[];
+  } | null = null;
+
+  const sameLocked = (
+    one: readonly LockedListener[],
+    other: readonly LockedListener[],
+  ): boolean => {
+    if (one === other) return true;
+    if (one.length !== other.length) return false;
+    for (let i = 0; i < one.length; i += 1) {
+      const a = one[i]!;
+      const b = other[i]!;
+      if (a === b) continue;
+      if (!sameJson(a as unknown as Json, b as unknown as Json)) return false;
+    }
+    return true;
+  };
+
+  const sameFollowEntry = (prev: RosterEntry, cur: RosterEntry): boolean =>
+    sameStanding(prev, cur) &&
+    isDraftState(prev.state) === isDraftState(cur.state);
+
   const follow = (roster: Roster, reload = false): void => {
     if (stopped) return;
     readHeard();
     const code = registry();
+    const doc = writer.doc();
+    const locked = options.locked?.() ?? [];
+    const settingsVer = sectionVersion(doc, "settings/");
+    const farVer = currentFarVersion();
+    const writtenVer = sectionVersion(doc, "listeners/written/");
+    if (
+      !reload &&
+      lastFollow !== null &&
+      lastFollow.code === code &&
+      settingsVer !== null &&
+      writtenVer !== null &&
+      lastFollow.settingsVer === settingsVer &&
+      lastFollow.farVer === farVer &&
+      lastFollow.writtenVer === writtenVer &&
+      sameLocked(lastFollow.locked, locked)
+    ) {
+      if (lastFollow.roster === roster) {
+        maybeShow(code, roster, doc, false);
+        return;
+      }
+      const prevEntries = lastFollow.roster.entries;
+      const nextEntries = roster.entries;
+      if (prevEntries.length === nextEntries.length) {
+        let onlyLiveFieldsChanged = true;
+        const updated: RosterEntry[] = [];
+        for (let i = 0; i < nextEntries.length; i += 1) {
+          const prev = prevEntries[i]!;
+          const cur = nextEntries[i]!;
+          if (prev === cur) continue;
+          if (!sameFollowEntry(prev, cur)) {
+            onlyLiveFieldsChanged = false;
+            break;
+          }
+          updated.push(cur);
+        }
+        if (onlyLiveFieldsChanged) {
+          for (let i = 0; i < updated.length; i += 1) {
+            const cur = updated[i]!;
+            const group = byTendy.get(cur.id);
+            if (group === undefined) continue;
+            for (let j = 0; j < group.length; j += 1) {
+              const unit = group[j]!;
+              const nextUnit: Listening = {
+                ...unit,
+                looker: { ...unit.looker, entry: cur },
+              };
+              group[j] = nextUnit;
+              units.set(nextUnit.key, nextUnit);
+            }
+          }
+          lastFollow = { ...lastFollow, roster };
+          maybeShow(code, roster, doc, false);
+          return;
+        }
+      }
+    }
     const inUse = new Set(toolkitsPicked(code));
     const entries: RosterEntry[] = [];
     const next: Listening[] = [];
@@ -1313,40 +1504,56 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const ids = [...inUse];
     if (reload || ids.join(" ") !== publishedFor) rebuild(code, ids);
     const adopted = new Map<PartKey, Json>();
-    for (const unit of writtenUnits(
-      writer.doc(),
-      entries,
-      isolate,
-      options.locked?.() ?? [],
-      adopted,
-    ))
-      next.push(unit);
+    if (writtenVer !== 0 || locked.length > 0) {
+      for (const unit of writtenUnits(doc, entries, isolate, locked, adopted))
+        next.push(unit);
+    }
 
     const keys = new Set<string>();
     const fresh: Listening[] = [];
+    let unitChanged = false;
     for (const unit of next) {
       keys.add(unit.key);
-      if (!units.has(unit.key)) fresh.push(unit);
+      const existing = units.get(unit.key);
+      if (existing === undefined) {
+        fresh.push(unit);
+        unitChanged = true;
+      } else if (existing !== unit) {
+        unitChanged = true;
+        ranShownCache.delete(unit.looker.entry.id);
+      }
       units.set(unit.key, unit);
     }
     const gone: Listening[] = [];
-    byTendy.clear();
     for (const unit of units.values()) {
       if (unit.kind !== "listener") continue;
       if (!keys.has(unit.key)) {
         gone.push(unit);
         drop(unit.key);
-        continue;
+        unitChanged = true;
       }
-      const id = unit.looker.entry.id;
-      const group = byTendy.get(id);
-      if (group) group.push(unit);
-      else byTendy.set(id, [unit]);
     }
+    if (unitChanged) {
+      byTendy.clear();
+      for (const unit of units.values()) {
+        if (unit.kind !== "listener") continue;
+        const id = unit.looker.entry.id;
+        const group = byTendy.get(id);
+        if (group) group.push(unit);
+        else byTendy.set(id, [unit]);
+      }
+      if (fresh.length > 0 || gone.length > 0) {
+        for (const unit of fresh) ranShownCache.delete(unit.looker.entry.id);
+        for (const unit of gone) ranShownCache.delete(unit.looker.entry.id);
+      }
+    }
+    lastFollow =
+      settingsVer !== null && writtenVer !== null
+        ? { code, roster, settingsVer, farVer, writtenVer, locked }
+        : null;
     if (fresh.length === 0 && gone.length === 0 && adopted.size === 0)
-      return showing();
+      return maybeShow(code, roster, doc, reload);
     const now = clock.now();
-    const doc = writer.doc();
     const firsts = fresh.filter(
       (unit) => typeof doc.part(unit.part) !== "number",
     );
@@ -1356,8 +1563,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
       // writer flushes, the old status still belongs to the removed code.
       const removed = new Set(gone.map((unit) => unit.ran));
       for (const unit of fresh)
-        if (removed.has(unit.ran))
+        if (removed.has(unit.ran)) {
           recent.set(unit.key, { due: null, ran: ranIn(null), landed: null });
+          ranShownCache.delete(unit.looker.entry.id);
+        }
     }
     const kept = new Set(next.map((unit) => unit.part));
     const change = new Map<PartKey, Json | null>([
@@ -1383,7 +1592,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
           ),
         );
     fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)));
-    showing();
+    maybeShow(code, roster, doc, reload);
   };
 
   let publishedFor = "";
@@ -1428,8 +1637,15 @@ export const listeners = (options: ListenersOptions): Listeners => {
           : [{ name, value: one.held.read.value, at: one.held.read.at }],
       ),
     readings: readingsOf,
-    ran: (tendy) =>
-      (byTendy.get(tendy) ?? []).map((unit) => ranShown(unit, ranOf(unit))),
+    ran: (tendy) => {
+      const cached = ranShownCache.get(tendy);
+      if (cached !== undefined) return cached;
+      const list = (byTendy.get(tendy) ?? []).map((unit) =>
+        ranShown(unit, ranOf(unit)),
+      );
+      ranShownCache.set(tendy, list);
+      return list;
+    },
     written: (tendy) =>
       writtenBy(writer.doc(), tendy).map((source) => {
         const unit = {
@@ -1449,7 +1665,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
       }),
     reload,
     changed: () => follow(lookup.now()),
-    boardsChanged: showing,
+    boardsChanged: () => {
+      lastShown = null;
+      showing();
+    },
     stored,
     again,
     readShown: (source) =>

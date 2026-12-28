@@ -15,8 +15,10 @@ import {
 import { diagnostics } from "../diagnostics/index";
 import {
   beforeSlotOf,
+  directKeysUnder,
   fellBackWords,
   importedWords,
+  keysWithPrefix,
   namedLandings,
   openBuildWriter,
   openBuildWriterThrough,
@@ -25,6 +27,7 @@ import {
   parsePartKey,
   dataBuild,
   readState,
+  sectionVersion,
   type Change,
   type Doc,
   type FellBack,
@@ -1443,5 +1446,147 @@ describe("the document before SQLite", () => {
         name.startsWith("state.db"),
       ),
     ).toEqual(["state.db"]);
+  });
+});
+
+describe("persistent snapshots, prefix indexing and section versions", () => {
+  test("superseded documents keep their historical values, keys and prefix views across overwrites and deletes", async () => {
+    const { place } = bench();
+    const { writer } = openedOf(await openWriter(place, DIR, "the test"));
+    const a = key("notes/a");
+    const b = key("notes/b");
+    const nested = key("notes/sub/c");
+    const other = key("other/x");
+
+    const doc0 = writer.doc();
+    const doc1 = await writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          [a, 1],
+          [b, 2],
+          [nested, 3],
+        ]),
+    );
+    const doc2 = await writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          [a, 10],
+          [b, null],
+          [other, "ok"],
+        ]),
+    );
+    const doc3 = await writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          [a, null],
+          [nested, 30],
+        ]),
+    );
+
+    expect([
+      partsOf(doc0),
+      partsOf(doc1),
+      partsOf(doc2),
+      partsOf(doc3),
+    ]).toEqual([
+      {},
+      { "notes/a": 1, "notes/b": 2, "notes/sub/c": 3 },
+      { "notes/a": 10, "notes/sub/c": 3, "other/x": "ok" },
+      { "notes/sub/c": 30, "other/x": "ok" },
+    ]);
+    expect([
+      directKeysUnder(doc0, "notes/"),
+      directKeysUnder(doc1, "notes/"),
+      directKeysUnder(doc2, "notes/"),
+      directKeysUnder(doc3, "notes/"),
+    ]).toEqual([[], [a, b], [a], []]);
+    expect([
+      keysWithPrefix(doc0, "notes/"),
+      keysWithPrefix(doc1, "notes/"),
+      keysWithPrefix(doc2, "notes/"),
+      keysWithPrefix(doc3, "notes/"),
+      keysWithPrefix(doc3, "missing/"),
+    ]).toEqual([[], [a, b, nested], [a, nested], [nested], []]);
+
+    // Inside a staged commit, directKeysUnder sees staged additions and deletions.
+    let stagedNotes: readonly PartKey[] = [];
+    await writer.commit((working) => {
+      stagedNotes = directKeysUnder(working, "notes/");
+      return new Map([[b, 20]]);
+    });
+    expect(stagedNotes).toEqual([]);
+    expect(directKeysUnder(writer.doc(), "notes/")).toEqual([b]);
+
+    await writer.close();
+  });
+
+  test("sectionVersion tracks 1- and 2-segment prefixes independently on the live document and returns null for superseded ones", async () => {
+    const { place } = bench();
+    const { writer } = openedOf(await openWriter(place, DIR, "the test"));
+    const first = writer.doc();
+    const settings0 = sectionVersion(first, "settings/");
+    const written0 = sectionVersion(first, "listeners/written/");
+    const ran0 = sectionVersion(first, "listeners/ran/");
+    expect([settings0, written0, ran0]).toEqual([0, 0, 0]);
+
+    const afterTool = await writer.commit(
+      () => new Map([[key("tools/memory/fact-1"), { ok: true }]]),
+    );
+    expect([
+      sectionVersion(first, "settings/"),
+      sectionVersion(afterTool, "settings/"),
+      sectionVersion(afterTool, "listeners/written/"),
+      sectionVersion(afterTool, "tools/"),
+    ]).toEqual([null, 0, 0, 1]);
+
+    const afterSetting = await writer.commit(
+      () => new Map([[key("settings/home"), { a: 1 }]]),
+    );
+    const afterWritten = await writer.commit(
+      () => new Map([[key("listeners/written/t-1/watch"), { every: 1000 }]]),
+    );
+    expect([
+      sectionVersion(afterSetting, "settings/"),
+      sectionVersion(afterWritten, "settings/"),
+      sectionVersion(afterWritten, "listeners/written/"),
+      sectionVersion(afterWritten, "listeners/ran/"),
+    ]).toEqual([null, 1, 1, 0]);
+
+    await writer.close();
+  });
+
+  test("holding an old document across many replacements does not retain intermediate replaced values", async () => {
+    const { place } = bench();
+    const { writer } = openedOf(await openWriter(place, DIR, "the test"));
+    const target = key("tools/demo/blob");
+    await writer.commit(
+      () => new Map([[target, { version: 0, text: "initial" }]]),
+    );
+    const oldDoc = writer.doc();
+
+    let midRef: WeakRef<object> | null = null;
+    for (let i = 1; i <= 150; i += 1) {
+      const val = { version: i, text: `v${i}-` + "x".repeat(4096) };
+      if (i === 75) midRef = new WeakRef(val);
+      await writer.commit(() => new Map([[target, val]]));
+    }
+
+    for (
+      let round = 0;
+      round < 5 && midRef?.deref() !== undefined;
+      round += 1
+    ) {
+      Bun.gc(true);
+      await Bun.sleep(5);
+    }
+
+    expect([
+      oldDoc.part(target),
+      (writer.doc().part(target) as { readonly version: number } | null)
+        ?.version,
+      midRef?.deref(),
+    ]).toEqual([{ version: 0, text: "initial" }, 150, undefined]);
+
+    await writer.close();
   });
 });

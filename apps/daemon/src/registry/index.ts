@@ -109,12 +109,20 @@ const heldToolkits = (code: Registry, role: RoleId): readonly ToolkitId[] => {
   return worn === null ? [] : [...worn.tools.map(toolkitOf), ...worn.carries];
 };
 
-export const toolkitsPicked = (code: Registry): readonly ToolkitId[] => [
-  ...new Set([
-    ...code.roles().flatMap((info) => heldToolkits(code, info.id)),
-    ...code.supervising().map((toolkit) => toolkit.id),
-  ]),
-];
+const pickedCache = new WeakMap<Registry, readonly ToolkitId[]>();
+
+export const toolkitsPicked = (code: Registry): readonly ToolkitId[] => {
+  const cached = pickedCache.get(code);
+  if (cached !== undefined) return cached;
+  const picked = [
+    ...new Set([
+      ...code.roles().flatMap((info) => heldToolkits(code, info.id)),
+      ...code.supervising().map((toolkit) => toolkit.id),
+    ]),
+  ];
+  pickedCache.set(code, picked);
+  return picked;
+};
 
 export const toolkitsInUse = (
   code: Registry,
@@ -672,7 +680,11 @@ const TEND_HELD: readonly JobHeld[] = TEND_JOB_IDS.map((job) => ({
   by: "Tend",
 }));
 
+const jobsHeldCache = new WeakMap<readonly Toolkit[], JobsHeld>();
+
 export const jobsHeld = (toolkits: readonly Toolkit[]): JobsHeld => {
+  const known = jobsHeldCache.get(toolkits);
+  if (known !== undefined) return known;
   const held = new Map<JobId, JobHeld>(
     TEND_HELD.map((one) => [one.job.id, one]),
   );
@@ -700,11 +712,13 @@ export const jobsHeld = (toolkits: readonly Toolkit[]): JobsHeld => {
         words: `${by} declares the job ${job.id}, which ${holder.by} already declares: a job has one owner, so this declaration of it is not taken`,
       });
   }
-  return {
+  const result: JobsHeld = {
     jobs: new Map([...held].map(([id, one]) => [id, one.job])),
     skills: new Map([...held].map(([id, one]) => [id, one.skill])),
     taken,
   };
+  jobsHeldCache.set(toolkits, result);
+  return result;
 };
 
 const unheldWords = (

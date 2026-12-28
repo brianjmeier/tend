@@ -247,3 +247,32 @@ test("a list of processes that never comes is given up on after five seconds: pr
     `keeping which process ${PROGRAM} runs as: ${late}`,
   ]);
 });
+
+test("a process that ends before ps -p runs is treated as gone, not reported as an error", async () => {
+  const fake = fakeWorld(FAKE_START);
+  fake.processes.script(PROGRAM, { kind: "runs" });
+  fake.processes.script("ps", {
+    kind: "ends",
+    output: {
+      exit: { kind: "code", code: 1 },
+      stdout: new Uint8Array(),
+      stderr: new Uint8Array(),
+    },
+  });
+  const daemon = daemonOver(fake.world, FOLDER);
+  await startedOn(daemon.processes, PROGRAM, []);
+  expect([daemon.reported, (await fake.world.files.kind(FOLDER)).kind]).toEqual(
+    [[], "missing"],
+  );
+});
+
+test("on this machine eight quick programs that exit at once report no errors", async () => {
+  const folder = await mkdtemp("/tmp/tend-left-running-");
+  made.push(folder);
+  const daemon = daemonOver(realWorld(), folder);
+  const groups = await Promise.all(
+    Array.from({ length: 8 }, () => startedOn(daemon.processes, "true", [])),
+  );
+  await Promise.all(groups.map((group) => group.wait()));
+  expect(daemon.reported).toEqual([]);
+});

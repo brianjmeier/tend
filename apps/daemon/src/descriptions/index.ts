@@ -47,7 +47,13 @@ import {
   type AsksHere,
   type WrittenBy,
 } from "../../../../packages/tend/src/drawn-asks";
-import type { Change, Doc, PartKey, Writer } from "../state/index";
+import {
+  directKeysUnderIfIndexed,
+  type Change,
+  type Doc,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 import { layouts } from "./layout";
 
 export type DescriptionsOptions = {
@@ -125,11 +131,30 @@ export type Taken =
 
 export type UnreadTold = { readonly tendy: TendyId; readonly answer: Answer };
 
-const descriptionKey = (tendy: TendyId): PartKey =>
-  partKey(["descriptions", tendy]);
+const DESCRIPTIONS_PREFIX = "descriptions/";
+const descriptionKeys = new Map<TendyId, PartKey>();
 
-const cardsFromKey = (tendy: TendyId): PartKey =>
-  partKey(["cards-from", tendy]);
+const descriptionKey = (tendy: TendyId): PartKey => {
+  let key = descriptionKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["descriptions", tendy]);
+    if (descriptionKeys.size > 4096) descriptionKeys.clear();
+    descriptionKeys.set(tendy, key);
+  }
+  return key;
+};
+
+const cardsFromKeys = new Map<TendyId, PartKey>();
+
+const cardsFromKey = (tendy: TendyId): PartKey => {
+  let key = cardsFromKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["cards-from", tendy]);
+    if (cardsFromKeys.size > 4096) cardsFromKeys.clear();
+    cardsFromKeys.set(tendy, key);
+  }
+  return key;
+};
 
 const cardsFrom = list(struct<CardFrom>({ here: text, by: text, name: text }));
 
@@ -143,6 +168,8 @@ const cardsFromIn = (doc: Doc, tendy: TendyId): readonly CardFrom[] => {
 const decodedDescriptions = new WeakMap<object, Described>();
 
 const describedIn = (doc: Doc, tendy: TendyId): Described => {
+  const indexed = directKeysUnderIfIndexed(doc, DESCRIPTIONS_PREFIX);
+  if (indexed !== null && indexed.length === 0) return NOT_DESCRIBED;
   const part = doc.part(descriptionKey(tendy));
   if (part === null) return NOT_DESCRIBED;
   if (typeof part === "object") {
@@ -432,15 +459,40 @@ export const descriptions = (options: DescriptionsOptions): Descriptions => {
       return own.kind === "described" ? notesIn(own.text) : [];
     },
     read: (tendy) => board.shown(writer.doc(), tendy),
-    shown: (live) => {
-      const doc = writer.doc();
-      return live.flatMap((tendy) => {
-        const shown = board.shown(doc, tendy);
-        return shown.kind === "described"
-          ? [{ tendy, text: shown.text, kit: shown.kit }]
-          : [];
-      });
-    },
+    shown: (() => {
+      const itemCache = new Map<TendyId, GardenDescription>();
+      let prevList: readonly GardenDescription[] | null = null;
+      return (live: readonly TendyId[]): readonly GardenDescription[] => {
+        const doc = writer.doc();
+        const out: GardenDescription[] = [];
+        let sameAsPrev = prevList !== null;
+        for (let i = 0; i < live.length; i += 1) {
+          const tendy = live[i]!;
+          const shown = board.shown(doc, tendy);
+          if (shown.kind !== "described") continue;
+          let item = itemCache.get(tendy);
+          if (
+            item === undefined ||
+            item.text !== shown.text ||
+            item.kit !== shown.kit
+          ) {
+            item = { tendy, text: shown.text, kit: shown.kit };
+            if (itemCache.size > 4096) itemCache.clear();
+            itemCache.set(tendy, item);
+          }
+          if (
+            sameAsPrev &&
+            (out.length >= prevList!.length || prevList![out.length] !== item)
+          )
+            sameAsPrev = false;
+          out.push(item);
+        }
+        if (sameAsPrev && prevList !== null && prevList.length === out.length)
+          return prevList;
+        prevList = out;
+        return out;
+      };
+    })(),
     unreadTold: async (tendies) => {
       const doc = writer.doc();
       const toTell = tendies.flatMap((tendy) => {

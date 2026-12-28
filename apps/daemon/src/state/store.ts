@@ -204,15 +204,21 @@ export const inspected = (database: Database): Readied => {
   return { kind: "stored", stored: storedIn(database) };
 };
 
-export const readiedThrough =
+export const preparedThrough =
   (steps: readonly Step[]) =>
-  (database: Database): Readied => {
+  (database: Database): Standing => {
     database.run(WAL_QUERY);
     database.run(SYNC_QUERY);
     database.run(JOURNAL_LIMIT_QUERY);
     database.run(OVERWRITE_QUERY);
     if (versionOf(database) === 0) made(database);
-    const standing = standingThrough(steps)(database);
+    return standingThrough(steps)(database);
+  };
+
+export const readiedThrough =
+  (steps: readonly Step[]) =>
+  (database: Database): Readied => {
+    const standing = preparedThrough(steps)(database);
     if (standing.kind === "newer") return standing;
     if (standing.kind === "older") climbed(database, steps);
     return { kind: "stored", stored: storedIn(database) };

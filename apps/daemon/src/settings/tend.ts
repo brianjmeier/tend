@@ -856,13 +856,30 @@ export const ROLES_CARRY_SETTING: SettingDecl = {
 export const carriedIn = (value: SettingValue | null): readonly Assignment[] =>
   pairsIn(CARRIED, valueOf(value));
 
-const rolesLoaded = (registry: Registry): readonly Role[] =>
-  registry.roles().flatMap((info) => registry.role(info.id) ?? []);
+const loadedIn = new WeakMap<Registry, readonly Role[]>();
 
-const rolesGivable = (registry: Registry): readonly Role[] =>
-  rolesLoaded(registry).filter((role) =>
-    takesToolkits(registry.toolkits(), role),
+const rolesLoaded = (registry: Registry): readonly Role[] => {
+  const known = loadedIn.get(registry);
+  if (known !== undefined) return known;
+  const roles = registry
+    .roles()
+    .flatMap((info) => registry.role(info.id) ?? []);
+  loadedIn.set(registry, roles);
+  return roles;
+};
+
+const givableIn = new WeakMap<Registry, readonly Role[]>();
+
+const rolesGivable = (registry: Registry): readonly Role[] => {
+  const known = givableIn.get(registry);
+  if (known !== undefined) return known;
+  const toolkits = registry.toolkits();
+  const roles = rolesLoaded(registry).filter((role) =>
+    takesToolkits(toolkits, role),
   );
+  givableIn.set(registry, roles);
+  return roles;
+};
 
 const carriedWritten = (
   registry: Registry,
@@ -883,22 +900,46 @@ const carriedWritten = (
   });
 };
 
+const keptInCache = new WeakMap<
+  readonly ListItem[],
+  WeakMap<Registry, readonly KeptCarry[]>
+>();
+
 // Store one assignment for every role. Resolve it against the current
 // registry so newly loaded roles and newly started Tendies inherit it too.
+const EMPTY_KEPT_CARRY: readonly KeptCarry[] = [];
+const EMPTY_KEPT_STARTS: readonly KeptStart[] = [];
+const keptStartsCache = new WeakMap<
+  readonly ListItem[],
+  readonly KeptStart[]
+>();
+
 export const keptIn = (
   items: readonly ListItem[],
   registry: Registry,
 ): readonly KeptCarry[] => {
+  if (items.length === 0) return EMPTY_KEPT_CARRY;
+  let byRegistry = keptInCache.get(items);
+  const cached = byRegistry?.get(registry);
+  if (cached !== undefined) return cached;
   const roles = rolesGivable(registry);
-  return keptPairs(CARRIED, items).flatMap((pair): readonly KeptCarry[] => {
-    const { toolkit, at } = pair;
-    if (pair.role !== "*") return [{ role: pair.role, toolkit, at }];
-    const kit = registry.toolkit(toolkit);
-    if (!kit || !carriable(roles, kit)) return [];
-    return roles.flatMap((role) =>
-      role.carries.includes(toolkit) ? [] : [{ role: role.id, toolkit, at }],
-    );
-  });
+  const resolved = keptPairs(CARRIED, items).flatMap(
+    (pair): readonly KeptCarry[] => {
+      const { toolkit, at } = pair;
+      if (pair.role !== "*") return [{ role: pair.role, toolkit, at }];
+      const kit = registry.toolkit(toolkit);
+      if (!kit || !carriable(roles, kit)) return [];
+      return roles.flatMap((role) =>
+        role.carries.includes(toolkit) ? [] : [{ role: role.id, toolkit, at }],
+      );
+    },
+  );
+  if (byRegistry === undefined) {
+    byRegistry = new WeakMap();
+    keptInCache.set(items, byRegistry);
+  }
+  byRegistry.set(registry, resolved);
+  return resolved;
 };
 
 const rolesNamed = (registry: Registry): readonly CarryRole[] =>
@@ -1009,8 +1050,17 @@ export const ROLES_BOARD_SETTING: SettingDecl = {
   critical: null,
 };
 
-export const keptStarts = (items: readonly ListItem[]): readonly KeptStart[] =>
-  keptPairs(STARTS, items);
+export const keptStarts = (
+  items: readonly ListItem[],
+): readonly KeptStart[] => {
+  if (items.length === 0) return EMPTY_KEPT_STARTS;
+  let cached = keptStartsCache.get(items);
+  if (cached === undefined) {
+    cached = keptPairs(STARTS, items);
+    keptStartsCache.set(items, cached);
+  }
+  return cached;
+};
 
 export const rolesStartedOf = (
   registry: Registry,

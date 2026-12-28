@@ -29,16 +29,50 @@ export type BoardShown = {
   readonly readings: readonly Reading[];
 };
 
+type StaticBoardShown = {
+  readonly troubles: ReturnType<typeof troublesOf>;
+  readonly components: ReturnType<typeof componentsShown>;
+  readonly sources: readonly SourceBinding[];
+};
+
+const staticBoardCache = new WeakMap<
+  GardenBoard,
+  WeakMap<Catalogue, StaticBoardShown>
+>();
+
+const staticBoardShownOf = (
+  board: GardenBoard,
+  catalogue: Catalogue,
+): StaticBoardShown => {
+  let byCatalogue = staticBoardCache.get(board);
+  const cached = byCatalogue?.get(catalogue);
+  if (cached !== undefined) return cached;
+  const computed: StaticBoardShown = {
+    troubles: troublesOf(board, catalogue),
+    components: componentsShown(board, catalogue),
+    sources: readsOf(board, catalogue),
+  };
+  if (byCatalogue === undefined) {
+    byCatalogue = new WeakMap();
+    staticBoardCache.set(board, byCatalogue);
+  }
+  byCatalogue.set(catalogue, computed);
+  return computed;
+};
+
 export const boardShownOf = (
   board: GardenBoard,
   catalogue: Catalogue,
   read: (sources: readonly SourceBinding[]) => readonly Reading[],
-): BoardShown => ({
-  board,
-  troubles: troublesOf(board, catalogue),
-  components: componentsShown(board, catalogue),
-  readings: read(readsOf(board, catalogue)),
-});
+): BoardShown => {
+  const staticShown = staticBoardShownOf(board, catalogue);
+  return {
+    board,
+    troubles: staticShown.troubles,
+    components: staticShown.components,
+    readings: read(staticShown.sources),
+  };
+};
 
 export const FILLED_BY_TENDY: readonly string[] = [
   "garden.canvas",

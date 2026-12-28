@@ -110,6 +110,7 @@ import {
   type GatedCall,
   type MadeBy,
   type Over,
+  type Roster,
   type RosterEntry,
   type ArchivedEntry,
   type Obligated,
@@ -181,8 +182,14 @@ import {
 } from "../gate/index";
 import { outages, type HeldOutage } from "../gate/outage";
 import { toolkitsInUse, type Registry } from "../registry/index";
+import { sameStanding } from "../tendies/standing";
 import type { Report } from "../scope/task";
-import type { Claim, PartKey, Writer } from "../state/index";
+import {
+  sectionVersion,
+  type Claim,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 import type { WorktreeActs } from "../worktrees/acts";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import {
@@ -474,6 +481,7 @@ export type RuntimeOptions = {
   readonly listened: () => void;
   readonly stored: (toolkit: ToolkitId, change: StoreChange) => void;
   readonly locked?: (role: string, id: string) => boolean;
+  readonly farVersion?: () => number;
   readonly listening: (tendy: TendyId) => readonly ListenerHeld[];
   readonly automations: (tendy: TendyId) => Automations;
   readonly root: () => TendyId | null;
@@ -2296,16 +2304,65 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   };
 
   let known = new Map<TendyId, Known>();
+  let lastWatchedRoster: Roster | null = null;
+  let lastWatchedCode: Registry | null = null;
+  let lastWatchedSettingsVer: number | null = null;
+  let lastWatchedFarVer: number | null = null;
   lookup.watch((roster) => {
+    const code = registry();
+    const settingsVer = sectionVersion(writer.doc(), "settings/");
+    const farVer = options.farVersion?.() ?? 0;
+    if (
+      roster === lastWatchedRoster &&
+      code === lastWatchedCode &&
+      settingsVer !== null &&
+      settingsVer === lastWatchedSettingsVer &&
+      farVer === lastWatchedFarVer
+    )
+      return;
+    const reuseHeld =
+      code === lastWatchedCode &&
+      settingsVer !== null &&
+      settingsVer === lastWatchedSettingsVer &&
+      farVer === lastWatchedFarVer;
     const before = known;
-    known = new Map(
-      roster.entries.map((entry) => [
-        entry.id,
-        { entry, held: holding.holds(entry).toolkits },
-      ]),
-    );
-    const left = [...before.values()].filter((one) => !known.has(one.entry.id));
-    left.filter((one) => one.entry.machine === machine).forEach(ending);
+    // What a Tendy holds also depends on the gardens above it, so when one moves or changes its role nothing is taken over.
+    const moved =
+      reuseHeld &&
+      roster.entries.some((entry) => {
+        const prev = before.get(entry.id);
+        return prev !== undefined && !sameStanding(prev.entry, entry);
+      });
+    const nextKnown = new Map<TendyId, Known>();
+    for (let i = 0; i < roster.entries.length; i += 1) {
+      const entry = roster.entries[i]!;
+      const prev = before.get(entry.id);
+      if (reuseHeld && !moved && prev !== undefined) {
+        nextKnown.set(
+          entry.id,
+          prev.entry === entry ? prev : { entry, held: prev.held },
+        );
+      } else {
+        nextKnown.set(entry.id, {
+          entry,
+          held: holding.holds(entry).toolkits,
+        });
+      }
+    }
+    known = nextKnown;
+    lastWatchedRoster = roster;
+    lastWatchedCode = code;
+    lastWatchedSettingsVer = settingsVer;
+    lastWatchedFarVer = farVer;
+    if (before.size === 0) return;
+    const left: Known[] = [];
+    for (const one of before.values()) {
+      if (!known.has(one.entry.id)) left.push(one);
+    }
+    if (left.length === 0) return;
+    for (const one of left) {
+      if (one.entry.machine === machine) ending(one);
+    }
     endStranded(left);
   }, life.signal);
 

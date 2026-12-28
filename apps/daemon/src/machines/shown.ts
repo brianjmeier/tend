@@ -1,9 +1,11 @@
 import {
   markOf,
+  sameJson,
   type GardenBackyard,
   type Automations,
   type GardenAutomations,
   type GardenRepository,
+  type Json,
   type TendyId,
   type TendyLine,
 } from "../../../../packages/protocol/src/index";
@@ -53,7 +55,7 @@ export type ShownOptions = {
     | "grewIn"
     | "snoozes"
     | "backyard"
-  >;
+  > & { readonly topologyRevision?: () => number };
   readonly far: Listed;
   readonly elsewhere: () => readonly RosterEntry[];
   readonly report: Report;
@@ -145,17 +147,46 @@ export const shown = ({
     own: readonly T[],
     others: readonly T[],
   ): readonly T[] => joined(tendies.root(), own, others);
-  const joinedRoster = (own: Roster): Roster => ({
-    entries: joinedOf(own.entries, elsewhere()),
-  });
+  let lastJoinedRoster: {
+    readonly root: TendyId | null;
+    readonly own: Roster;
+    readonly otherEntries: readonly RosterEntry[];
+    readonly result: Roster;
+  } | null = null;
+  const sameEntries = (
+    one: readonly RosterEntry[],
+    other: readonly RosterEntry[],
+  ): boolean => {
+    if (one === other) return true;
+    if (one.length !== other.length) return false;
+    for (let i = 0; i < one.length; i += 1)
+      if (one[i] !== other[i]) return false;
+    return true;
+  };
+  const joinedRoster = (own: Roster): Roster => {
+    const rootNow = tendies.root();
+    const otherEntries = elsewhere();
+    if (
+      lastJoinedRoster !== null &&
+      lastJoinedRoster.root === rootNow &&
+      lastJoinedRoster.own === own &&
+      sameEntries(lastJoinedRoster.otherEntries, otherEntries)
+    )
+      return lastJoinedRoster.result;
+    const entries = joinedOf(own.entries, otherEntries);
+    const result =
+      otherEntries.length === 0 && entries === own.entries ? own : { entries };
+    lastJoinedRoster = { root: rootNow, own, otherEntries, result };
+    return result;
+  };
   const roster = (): Roster => joinedRoster(tendies.roster());
   const told = new Set<TendyId>();
   const rosterWords = `${machine}'s roster`;
   const tellStrays = async (): Promise<void> => {
+    const away = far.tendies();
+    if (away.length === 0 && told.size === 0) return;
     const held = roster();
-    const strays = far
-      .tendies()
-      .filter((one) => getTendy(held, one.id) === null);
+    const strays = away.filter((one) => getTendy(held, one.id) === null);
     [...told]
       .filter((id) => !strays.some((one) => one.id === id))
       .forEach((id) => told.delete(id));
@@ -172,7 +203,9 @@ export const shown = ({
   const placedOf = (tendy: TendyId): Placement => {
     const here = tendies.placedOf(tendy);
     if (here.kind === "live") return here;
-    const away = far.tendies().find((one) => one.id === tendy);
+    const awayList = far.tendies();
+    if (awayList.length === 0) return { kind: "none" };
+    const away = awayList.find((one) => one.id === tendy);
     return away === undefined
       ? { kind: "none" }
       : { kind: "live", parent: away.parent };
@@ -199,75 +232,187 @@ export const shown = ({
       ? { kind: "on", parent: placed.parent, above: chain }
       : OFF_TREE;
   };
+  let treeRev = -1;
+  let treeRoot: TendyId | null = null;
+  let treeFar: readonly FarTendy[] | null = null;
+  const placedClimbedCache = new Map<TendyId, Climbed>();
+  const grownClimbedCache = new Map<TendyId, Climbed>();
+  const cachedClimbed = (tendy: TendyId, kind: "placed" | "grown"): Climbed => {
+    const revFn = tendies.topologyRevision;
+    if (revFn === undefined)
+      return climbed(tendy, kind === "placed" ? placedOf : grownOf);
+    const rev = revFn();
+    const rootNow = tendies.root();
+    const farNow = far.tendies();
+    if (rev !== treeRev || rootNow !== treeRoot || farNow !== treeFar) {
+      treeRev = rev;
+      treeRoot = rootNow;
+      treeFar = farNow;
+      placedClimbedCache.clear();
+      grownClimbedCache.clear();
+    }
+    const cache = kind === "placed" ? placedClimbedCache : grownClimbedCache;
+    let found = cache.get(tendy);
+    if (found === undefined) {
+      found = climbed(tendy, kind === "placed" ? placedOf : grownOf);
+      cache.set(tendy, found);
+    }
+    return found;
+  };
   const aboveBy = (
     garden: TendyId,
-    placing: (tendy: TendyId) => Placement,
+    kind: "placed" | "grown",
   ): readonly TendyId[] => {
-    const at = climbed(garden, placing);
+    const at = cachedClimbed(garden, kind);
     return at.kind === "on" ? at.above : [];
   };
   const gardenOf = (tendy: TendyId): Standing => {
-    const at = climbed(tendy, grownOf);
+    const at = cachedClimbed(tendy, "grown");
     return at.kind === "on"
       ? { kind: "on", garden: at.parent ?? tendy }
       : { kind: "off" };
   };
+  const automationsCache = new Map<
+    TendyId,
+    { readonly on: GardenAutomations; readonly off: GardenAutomations }
+  >();
+  const automationItem = (
+    garden: TendyId,
+    automations: Automations,
+  ): GardenAutomations => {
+    let pair = automationsCache.get(garden);
+    if (pair === undefined) {
+      pair = {
+        on: { garden, automations: "on" },
+        off: { garden, automations: "off" },
+      };
+      if (automationsCache.size > 4096) automationsCache.clear();
+      automationsCache.set(garden, pair);
+    }
+    return automations === "on" ? pair.on : pair.off;
+  };
+  const repoCache = new Map<TendyId, GardenRepository>();
+  const repoItem = (next: GardenRepository): GardenRepository => {
+    const prev = repoCache.get(next.garden);
+    if (
+      prev !== undefined &&
+      sameJson(prev as unknown as Json, next as unknown as Json)
+    )
+      return prev;
+    if (repoCache.size > 4096) repoCache.clear();
+    repoCache.set(next.garden, next);
+    return next;
+  };
+  const EMPTY_SNOOZES: readonly ReturnType<typeof snoozesShown>[number][] = [];
+  const EMPTY_BACKYARDS: readonly GardenBackyard[] = [];
+  let lastAutomations: readonly GardenAutomations[] | null = null;
+  let lastRepositories: readonly GardenRepository[] | null = null;
+  let lastBackyardGarden: TendyId | null = null;
+  let lastBackyardValue: readonly GardenBackyard[] = EMPTY_BACKYARDS;
+  const reuseSameArray = <T>(
+    prev: readonly T[] | null,
+    next: readonly T[],
+  ): readonly T[] => {
+    if (prev === null || prev.length !== next.length) return next;
+    for (let i = 0; i < next.length; i += 1)
+      if (prev[i] !== next[i]) return next;
+    return prev;
+  };
   const backyardHere = (): readonly GardenBackyard[] => {
     const garden = tendies.backyard();
-    return garden === null ? [] : [{ machine, garden }];
+    if (garden === null) return EMPTY_BACKYARDS;
+    if (lastBackyardGarden === garden) return lastBackyardValue;
+    lastBackyardGarden = garden;
+    lastBackyardValue = [{ machine, garden }];
+    return lastBackyardValue;
   };
   return {
     roster,
-    above: (garden) => aboveBy(garden, placedOf),
-    grownAbove: (garden) => aboveBy(garden, grownOf),
+    above: (garden) => aboveBy(garden, "placed"),
+    grownAbove: (garden) => aboveBy(garden, "grown"),
     gardenOf,
     lines: () => joinedOf(tendies.lines(), far.tendies().map(believedLine)),
     data: (near, ownRoster) => {
-      const own = tendies.data();
+      const own = tendies.data(ownRoster);
       const held = joinedRoster(ownRoster);
       const ids = new Set(held.entries.map((entry) => entry.id));
       const shownFar = <T>(
         kept: readonly T[],
         tendyOf: (one: T) => TendyId,
-      ): readonly T[] => kept.filter((one) => ids.has(tendyOf(one)));
+      ): readonly T[] =>
+        kept.length === 0 ? kept : kept.filter((one) => ids.has(tendyOf(one)));
+      const join = <T>(
+        nearItems: readonly T[],
+        farItems: readonly T[],
+      ): readonly T[] =>
+        farItems.length === 0 ? nearItems : [...nearItems, ...farItems];
+      const farTendies = far.tendies();
+      const farRoles = far.roles();
+      const nextAutomations = reuseSameArray(
+        lastAutomations,
+        held.entries.map((entry): GardenAutomations =>
+          automationItem(entry.id, near.automationsOf(entry.id)),
+        ),
+      );
+      lastAutomations = nextAutomations;
+      const nextRepositories = reuseSameArray(
+        lastRepositories,
+        held.entries.map((entry) => repoItem(near.repositoryOf(entry.id))),
+      );
+      lastRepositories = nextRepositories;
+      const ownSnoozes = tendies.snoozes();
+      const shownSnoozes =
+        ownSnoozes.size === 0 ? EMPTY_SNOOZES : snoozesShown(ownSnoozes);
       return {
         ...own,
-        tendies: joinedOf(own.tendies, far.tendies().map(believedTendy)),
-        asks: [...near.asks, ...shownFar(far.asks(), (one) => one.from)],
-        answered: [
-          ...near.answered,
-          ...shownFar(far.answered(), (one) => one.ask.from),
-        ],
-        drawn: [...near.drawn, ...shownFar(far.drawn(), (one) => one.by)],
-        pages: [...near.pages, ...shownFar(far.pages(), (one) => one.tendy)],
-        threads: [
-          ...near.threads,
-          ...shownFar(far.threads(), (one) => one.tendy),
-        ],
-        descriptions: [
-          ...near.descriptions,
-          ...shownFar(far.descriptions(), (one) => one.tendy),
-        ],
-        views: [...near.views, ...shownFar(far.views(), (one) => one.garden)],
+        tendies:
+          farTendies.length === 0
+            ? joinedOf(own.tendies, [])
+            : joinedOf(own.tendies, farTendies.map(believedTendy)),
+        asks: join(
+          near.asks,
+          shownFar(far.asks(), (one) => one.from),
+        ),
+        answered: join(
+          near.answered,
+          shownFar(far.answered(), (one) => one.ask.from),
+        ),
+        drawn: join(
+          near.drawn,
+          shownFar(far.drawn(), (one) => one.by),
+        ),
+        pages: join(
+          near.pages,
+          shownFar(far.pages(), (one) => one.tendy),
+        ),
+        threads: join(
+          near.threads,
+          shownFar(far.threads(), (one) => one.tendy),
+        ),
+        descriptions: join(
+          near.descriptions,
+          shownFar(far.descriptions(), (one) => one.tendy),
+        ),
+        views: join(
+          near.views,
+          shownFar(far.views(), (one) => one.garden),
+        ),
         waiting: near.waiting,
         machines: near.machines,
         appearances: near.appearances,
-        automations: held.entries.map((entry): GardenAutomations => ({
-          garden: entry.id,
-          automations: near.automationsOf(entry.id),
-        })),
-        repositories: held.entries.map((entry) => near.repositoryOf(entry.id)),
-        machineRoles: [...own.machineRoles, ...far.roles()],
+        automations: nextAutomations,
+        repositories: nextRepositories,
+        machineRoles: join(own.machineRoles, farRoles),
         homesAway: own.homesAway,
         moves: near.moves,
-        snoozes: [
-          ...snoozesShown(tendies.snoozes()),
-          ...shownFar(far.snoozes(), (one) => one.garden),
-        ],
-        backyards: [
-          ...backyardHere(),
-          ...shownFar(far.backyards(), (one) => one.garden),
-        ],
+        snoozes: join(
+          shownSnoozes,
+          shownFar(far.snoozes(), (one) => one.garden),
+        ),
+        backyards: join(
+          backyardHere(),
+          shownFar(far.backyards(), (one) => one.garden),
+        ),
       };
     },
     host: (tendy) => {

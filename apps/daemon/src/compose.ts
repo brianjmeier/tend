@@ -151,6 +151,8 @@ import {
   getTendy,
   standsIn,
   type Gated,
+  type Roster,
+  type RosterEntry,
 } from "../../../packages/tend/src/ports";
 import {
   appCredential,
@@ -549,6 +551,7 @@ import {
   lastUsedWith,
   openBuildWriter,
   openLinkedWriter,
+  sectionVersion,
   writtenByNewer,
   type PartKey,
 } from "./state/index";
@@ -1810,6 +1813,7 @@ const composeIn = async (
     ask: (id) => (asking === null ? null : asking.standing(id)),
     takes: sourceTakes,
   });
+  let rosterOpened: Tendies | null = null;
   const opening = await openTendies({
     world,
     machine,
@@ -1859,7 +1863,34 @@ const composeIn = async (
     },
     worktrees: trees,
     setting: (garden, id) => settings.read(garden, id),
-    starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),
+    starts: (() => {
+      let ver = -1;
+      let topo = -1;
+      let farVer = -1;
+      let startsCache = new Map<
+        TendyId,
+        readonly ReturnType<typeof keptStarts>[number][]
+      >();
+      return (tendy: TendyId) => {
+        const sVer = sectionVersion(writer.doc(), "settings/");
+        const tRev = rosterOpened?.topologyRevision?.() ?? -1;
+        const fVer = farListings.version();
+        if (sVer === null || tRev < 0)
+          return keptStarts(settings.items(tendy, ROLES_BOARD));
+        if (sVer !== ver || tRev !== topo || fVer !== farVer) {
+          startsCache = new Map();
+          ver = sVer;
+          topo = tRev;
+          farVer = fVer;
+        }
+        let cached = startsCache.get(tendy);
+        if (cached === undefined) {
+          cached = keptStarts(settings.items(tendy, ROLES_BOARD));
+          startsCache.set(tendy, cached);
+        }
+        return cached;
+      };
+    })(),
     touched: changes.touch,
     touches: changes.sequence,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
@@ -1882,13 +1913,59 @@ const composeIn = async (
     holding: held,
     owes: (role, reach, under) =>
       resultsHeld(held.starting(role, reach, under)).length > 0,
-    holds: (entry) =>
-      heldShown(
-        registry(),
-        held.holds(entry),
-        schedule === null ? [] : schedule.ran(entry.id),
-        lookingFor(entry.id),
-      ),
+    holds: (() => {
+      const EMPTY_RAN: readonly ReturnType<Listeners["ran"]>[number][] = [];
+      const holdsCache = new Map<
+        TendyId,
+        {
+          readonly entry: RosterEntry;
+          readonly code: Registry;
+          readonly sVer: number;
+          readonly tRev: number;
+          readonly fVer: number;
+          readonly ran: readonly ReturnType<Listeners["ran"]>[number][];
+          readonly value: ReturnType<typeof heldShown>;
+        }
+      >();
+      return (entry: RosterEntry) => {
+        const code = registry();
+        const ran = schedule === null ? EMPTY_RAN : schedule.ran(entry.id);
+        const sVer = sectionVersion(writer.doc(), "settings/");
+        const tRev = rosterOpened?.topologyRevision?.() ?? -1;
+        const fVer = farListings.version();
+        if (sVer !== null && tRev >= 0) {
+          const prev = holdsCache.get(entry.id);
+          if (
+            prev !== undefined &&
+            prev.entry === entry &&
+            prev.code === code &&
+            prev.sVer === sVer &&
+            prev.tRev === tRev &&
+            prev.fVer === fVer &&
+            prev.ran === ran
+          )
+            return prev.value;
+          const value = heldShown(
+            code,
+            held.holds(entry),
+            ran,
+            lookingFor(entry.id),
+          );
+          if (holdsCache.size > 4096) holdsCache.clear();
+          holdsCache.set(entry.id, {
+            entry,
+            code,
+            sVer,
+            tRev,
+            fVer,
+            ran,
+            value,
+          });
+          return value;
+        }
+        return heldShown(code, held.holds(entry), ran, lookingFor(entry.id));
+      };
+    })(),
     readings: readingsFor,
     notes: (garden) => noting.facts(garden),
     knownBy: knownByNow,
@@ -1914,6 +1991,7 @@ const composeIn = async (
   });
   if (opening.kind === "refused")
     return { kind: "refused", why: `${state}: ${opening.why}` };
+  rosterOpened = opening.tendies;
   const roster: Tendies = {
     ...opening.tendies,
     roster: () => diagnostics.held("the roster", opening.tendies.roster),
@@ -1968,8 +2046,40 @@ const composeIn = async (
     });
     pagesNearby.heard();
   }
+  let lastDataOwn: Roster | null = null;
+  let lastDataOwnIds: readonly TendyId[] = [];
+  let lastAppearanceKey: ReturnType<typeof appearanceOf> | null = null;
+  let lastAppearances: Data["appearances"] = [];
+  let dataSettingsVer = -1;
+  let dataTopoRev = -1;
+  let dataFarVer = -1;
+  let autoCache = new Map<TendyId, ReturnType<typeof automationsOf>>();
+  let repoCache = new Map<TendyId, ReturnType<typeof repositoryOf>>();
   const joinedData = (): Data => {
     const own = roster.roster();
+    if (own !== lastDataOwn) {
+      lastDataOwn = own;
+      lastDataOwnIds = own.entries.map((entry) => entry.id);
+    }
+    const appearance = appearanceOf(settings.here(APPEARANCE));
+    if (appearance !== lastAppearanceKey) {
+      lastAppearanceKey = appearance;
+      lastAppearances = [{ machine, appearance }];
+    }
+    const sVer = sectionVersion(writer.doc(), "settings/");
+    const tRev = roster.topologyRevision?.() ?? -1;
+    const fVer = farListings.version();
+    const canCacheGardenSettings = sVer !== null && tRev >= 0;
+    if (
+      canCacheGardenSettings &&
+      (sVer !== dataSettingsVer || tRev !== dataTopoRev || fVer !== dataFarVer)
+    ) {
+      autoCache = new Map();
+      repoCache = new Map();
+      dataSettingsVer = sVer;
+      dataTopoRev = tRev;
+      dataFarVer = fVer;
+    }
     return showing.data(
       {
         asks: asking === null ? [] : asking.open(),
@@ -1977,18 +2087,32 @@ const composeIn = async (
         drawn: drawing.drawn(),
         pages: drawing.pages(),
         threads: commenting.shown(),
-        descriptions: describing.shown(own.entries.map((entry) => entry.id)),
+        descriptions: describing.shown(lastDataOwnIds),
         views: viewing.asked(),
         waiting: waits.listed(),
         machines: machines.entries(),
-        appearances: [
-          { machine, appearance: appearanceOf(settings.here(APPEARANCE)) },
-        ],
+        appearances: lastAppearances,
         moves: movesBook.read().waiting,
-        automationsOf: (garden) =>
-          automationsOf(settings.shownAt(garden, AUTOMATIONS)),
-        repositoryOf: (garden) =>
-          repositoryOf(garden, settings.one(garden, REPOSITORY)),
+        automationsOf: (garden) => {
+          if (!canCacheGardenSettings)
+            return automationsOf(settings.shownAt(garden, AUTOMATIONS));
+          let cached = autoCache.get(garden);
+          if (cached === undefined) {
+            cached = automationsOf(settings.shownAt(garden, AUTOMATIONS));
+            autoCache.set(garden, cached);
+          }
+          return cached;
+        },
+        repositoryOf: (garden) => {
+          if (!canCacheGardenSettings)
+            return repositoryOf(garden, settings.one(garden, REPOSITORY));
+          let cached = repoCache.get(garden);
+          if (cached === undefined) {
+            cached = repositoryOf(garden, settings.one(garden, REPOSITORY));
+            repoCache.set(garden, cached);
+          }
+          return cached;
+        },
       },
       own,
     );
@@ -2971,6 +3095,7 @@ const composeIn = async (
     stored: (toolkit, change) => schedule?.stored(toolkit, change),
     locked: (role, id) =>
       lockedListeners().some((l) => l.role === role && l.id === id),
+    farVersion: farListings.version,
     listening: (tendy) => (schedule === null ? [] : schedule.written(tendy)),
     automations: automationsFor,
     root: roster.root,
@@ -3044,6 +3169,7 @@ const composeIn = async (
   };
   const looking = listeners({
     locked: lockedListeners,
+    farVersion: farListings.version,
     world,
     root: roster.root,
     registry,

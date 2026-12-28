@@ -150,6 +150,7 @@ import {
 } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
 import {
+  directKeysUnder,
   parsePartKey,
   type Doc,
   type PartKey,
@@ -758,18 +759,15 @@ const storedPart = (raw: Json | null): Json | null => {
 };
 
 const partsOf = (doc: Doc): PartsRead => {
-  const read = doc
-    .keys()
-    .filter((key) => key.startsWith(PREFIX))
-    .map((key) => {
-      const raw = doc.part(key);
-      const stored = storedPart(raw);
-      return {
-        key,
-        read: decodeWith(partCodec, stored),
-        converted: stored !== raw,
-      };
-    });
+  const read = directKeysUnder(doc, PREFIX).map((key) => {
+    const raw = doc.part(key);
+    const stored = storedPart(raw);
+    return {
+      key,
+      read: decodeWith(partCodec, stored),
+      converted: stored !== raw,
+    };
+  });
   return {
     converted: read.flatMap(({ read: one, converted }) =>
       converted && one.kind === "decoded" ? [one.value] : [],
@@ -788,8 +786,7 @@ const partsOf = (doc: Doc): PartsRead => {
 // A second operation in the same writer batch must see a revision or
 // withdrawal even before the live ask list has been updated.
 export const openQuestionsIn = (doc: Doc): readonly Call[] =>
-  doc.keys().flatMap((key) => {
-    if (!key.startsWith(PREFIX)) return [];
+  directKeysUnder(doc, PREFIX).flatMap((key) => {
     const part = doc.part(key);
     if (!isRecord(part) || !isRecord(part.state) || part.state.kind !== "open")
       return [];
@@ -1369,6 +1366,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const named = (part: Part): Part => ({ ...part, asker: askerNow(part) });
   const parts = new Map<CallId, Part>();
   let openParts: readonly Part[] = [];
+  let cachedOpen: readonly Call[] | null = null;
+  let cachedAnswered: readonly AnsweredCall[] | null = null;
   const waiting = new Map<TendyId, Waiting>();
   const updateParts = (
     changed: readonly Part[],
@@ -1376,6 +1375,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   ): void => {
     changed.forEach((part) => parts.set(part.ask.id, part));
     dropped.forEach((part) => parts.delete(part.ask.id));
+    cachedOpen = null;
+    cachedAnswered = null;
     openParts = [...parts.values()]
       .filter((part) => part.state.kind === "open")
       .sort((a, b) => a.n - b.n);
@@ -3427,20 +3428,20 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     close,
     cleared,
     wroteTo,
-    open: () => openParts.map((part) => part.ask),
+    open: () => (cachedOpen ??= openParts.map((part) => part.ask)),
     troubleOpen: (toolkit) =>
       openParts
         .filter((part) => part.runs?.toolkit === toolkit)
         .map((part) => part.ask),
     answered: () =>
-      [...parts.values()]
+      (cachedAnswered ??= [...parts.values()]
         .flatMap(answeredOf)
         .sort((a, b) => b.order - a.order)
         .slice(0, ASKS_KEPT)
         .map(({ order: _order, ask, ...one }) => ({
           ...one,
           ask: asKept(ask),
-        })),
+        }))),
     belongsTo: (id) => parts.get(id)?.ask.from ?? null,
     kept: (id) => {
       const part = parts.get(id);

@@ -1,17 +1,30 @@
-import {
-  decodedOr,
-  nullable,
-  text,
-  type Json,
-  type TendyId,
-} from "../../../../packages/protocol/src/index";
+import type { Json, TendyId } from "../../../../packages/protocol/src/index";
 import { partKey } from "../runtime/stores";
-import type { Doc, PartKey } from "../state/index";
+import {
+  directKeysUnderIfIndexed,
+  type Doc,
+  type PartKey,
+} from "../state/index";
 
-const folderKey = (tendy: TendyId): PartKey => partKey(["folder", tendy]);
+const FOLDER_PREFIX = "folder/";
+const folderKeys = new Map<TendyId, PartKey>();
 
-export const givenFolderIn = (doc: Doc, tendy: TendyId): string | null =>
-  decodedOr(nullable(text), doc.part(folderKey(tendy)), null);
+const folderKey = (tendy: TendyId): PartKey => {
+  let key = folderKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["folder", tendy]);
+    if (folderKeys.size > 4096) folderKeys.clear();
+    folderKeys.set(tendy, key);
+  }
+  return key;
+};
+
+export const givenFolderIn = (doc: Doc, tendy: TendyId): string | null => {
+  const indexed = directKeysUnderIfIndexed(doc, FOLDER_PREFIX);
+  if (indexed !== null && indexed.length === 0) return null;
+  const raw = doc.part(folderKey(tendy));
+  return typeof raw === "string" ? raw : null;
+};
 
 export const folderPart = (
   tendy: TendyId,

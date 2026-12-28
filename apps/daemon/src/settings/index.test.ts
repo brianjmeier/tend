@@ -3867,4 +3867,104 @@ describe("Safety's rules listed by a Home on main's code", () => {
       "nothing declares the setting safety-rules.nothing",
     );
   });
+
+  test("local inherited setting caches invalidate on writes and topology changes, and non-local ancestors always read fresh far settings", async () => {
+    const HOME_ID = TendyId.spelled("t-cache-home");
+    const PARENT_A = TendyId.spelled("t-cache-parent-a");
+    const PARENT_B = TendyId.spelled("t-cache-parent-b");
+    const CHILD_ID = TendyId.spelled("t-cache-child");
+    const ZONE = id("hours.zone");
+    const zoned: Toolkit = {
+      ...hours([]),
+      settings: [
+        {
+          shownOn: "page",
+          job: tendJobId("gardens"),
+          id: ZONE,
+          label: "Zone",
+          default: "UTC",
+          control: { kind: "text", trims: false },
+          critical: null,
+          refuses: refusesNothing,
+        },
+      ],
+    };
+    const found = declarationsOf(
+      registryOf([zoned], [role(GARDENER, [], []), builder()]),
+      [],
+    );
+    if (found.kind !== "declared") throw new Error(found.why);
+    const writer = await writerOn(fakeWorld(FAKE_START));
+    let currentAbove: readonly TendyId[] = [PARENT_A, HOME_ID];
+    let homeIsLocal = true;
+    let farHomeZone = "Asia/Tokyo";
+    const settings = await opened({
+      inUse: () => new Set([ToolkitId.spelled("hours")]),
+      writer,
+      declarations: () => found.declarations,
+      above: (garden) => (garden === CHILD_ID ? currentAbove : []),
+      root: () => HOME_ID,
+      secrets: fakeSecretStore(),
+      thisMachine: [],
+      gardenAlone: [],
+      onlyShrink: [],
+      safety: () => "yolo",
+      hosts: (garden) => (garden === HOME_ID ? homeIsLocal : true),
+      satAt: () => false,
+      sitsHere: true,
+      far: (garden) =>
+        garden === HOME_ID
+          ? [
+              {
+                id: ZONE,
+                value: farHomeZone,
+                from: { kind: "chosen", at: HOME_ID },
+                items: null,
+              },
+            ]
+          : null,
+      touched: () => {},
+      chosenElsewhere: NOTHING_ELSEWHERE,
+      report: () => {},
+    });
+
+    // Warm the local cache, then write at Home and confirm immediate invalidation.
+    expect(settings.read(CHILD_ID, ZONE)).toEqual({
+      chosen: null,
+      default: "UTC",
+    });
+    expect(settings.read(CHILD_ID, ZONE)).toEqual({
+      chosen: null,
+      default: "UTC",
+    });
+    expect(
+      await settings.write(
+        { kind: "garden", garden: HOME_ID },
+        ZONE,
+        [],
+        "EST",
+      ),
+    ).toEqual(done("written", ZONE));
+    expect(settings.read(CHILD_ID, ZONE)?.chosen).toBe("EST");
+
+    // Changing topology (above) invalidates the cache immediately.
+    expect(
+      await settings.write(
+        { kind: "garden", garden: PARENT_B },
+        ZONE,
+        [],
+        "PST",
+      ),
+    ).toEqual(done("written", ZONE));
+    expect(settings.read(CHILD_ID, ZONE)?.chosen).toBe("EST");
+    currentAbove = [PARENT_B, HOME_ID];
+    expect(settings.read(CHILD_ID, ZONE)?.chosen).toBe("PST");
+
+    // When Home is hosted on another machine, every read sees live far() updates.
+    currentAbove = [HOME_ID];
+    homeIsLocal = false;
+    expect(settings.read(CHILD_ID, ZONE)?.chosen).toBe("Asia/Tokyo");
+    farHomeZone = "Europe/London";
+    expect(settings.read(CHILD_ID, ZONE)?.chosen).toBe("Europe/London");
+  });
 });

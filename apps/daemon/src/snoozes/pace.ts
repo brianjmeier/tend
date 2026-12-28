@@ -105,6 +105,7 @@ export const pacing = (parts: PaceParts): Pacer => {
   };
 
   const released = async (): Promise<void> => {
+    if (held.size === 0 && unopened.size === 0) return;
     const asleep = sleeping();
     const waiting = [...held]
       .flatMap((tendy) => {

@@ -434,6 +434,7 @@ export const runDaemon = async (
           realBuild(`${resolve(flags.under)}/builds`, {
             modules: { tend: tendSdk },
             point: pointsAt(world.files, held),
+            runtime: `${flags.build}:${held.kind === "carried" ? held.digest : "tree"}`,
           }),
         ),
         report,

@@ -55,15 +55,23 @@ export const crossesHome = (
       typeof value.ask.from === "string" &&
       owns(value.ask.from)
     );
-  return (
-    !key.startsWith("roster/") &&
-    !key.startsWith("models/tendies/") &&
-    !key.startsWith("moved/") &&
+  if (
+    key.startsWith("roster/") ||
+    key.startsWith("models/tendies/") ||
+    key.startsWith("moved/") ||
     // Message receipts describe the person at this machine, even when
     // the recipient is a garden on the other side of the link.
-    !key.startsWith("written-messages/") &&
-    key.split("/").some(owns)
-  );
+    key.startsWith("written-messages/")
+  )
+    return false;
+  let start = 0;
+  for (let i = 0; i <= key.length; i += 1) {
+    if (i === key.length || key.charCodeAt(i) === 47) {
+      if (owns(key.slice(start, i))) return true;
+      start = i + 1;
+    }
+  }
+  return false;
 };
 
 export type SentPart = { readonly key: string; readonly value: Json };
