@@ -231,7 +231,7 @@ const listing = async (
   const ran = runs({
     withoutMcp: async () => [],
     project: async () => ({
-      read: { brings: { kind: "none", at: null }, notUsed: [], renamed: [] },
+      read: { brings: { kind: "none", at: null }, notUsed: [] },
       use: { kind: "leftOut" },
       missed: () => {},
     }),

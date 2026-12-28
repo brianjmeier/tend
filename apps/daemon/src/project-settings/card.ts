@@ -14,7 +14,6 @@ import {
 import type {
   Brings,
   ProjectShown,
-  Renamed,
 } from "../../../../packages/programs/src/project-settings";
 import { reminderStated, type Stated } from "../asks/index";
 
@@ -83,20 +82,6 @@ export const notUsedLines = (
           .map(({ says, code }) => (code === null ? says : `${says}: ${code}`))
           .join("; ")}.`,
       ];
-
-const RENAMED_SHOWN = 5;
-
-export const renamedLines = (all: readonly Renamed[]): readonly string[] => {
-  const more = all.length - RENAMED_SHOWN;
-  return all.length === 0
-    ? []
-    : [
-        `Commands in a folder have a dash in their name here: ${all
-          .slice(0, RENAMED_SHOWN)
-          .map(({ from, to }) => unseenEscaped(`${to} for ${from}`))
-          .join(", ")}${more > 0 ? `, and ${more} more` : ""}.`,
-      ];
-};
 
 export const unreadLine = (why: string): string =>
   `Tend could not read this project's settings, so what the project wants denied or asked may be missing here: ${unseenEscaped(why)}. Tend looks again at the next start.`;
