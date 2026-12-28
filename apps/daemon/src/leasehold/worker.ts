@@ -7,6 +7,7 @@ import {
   succeeded,
   type World,
 } from "../../../../packages/world/src/index";
+import type { AgentStarts } from "../../../../packages/world/src/real-launch";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import { ownTask, type Report } from "../scope/task";
 
@@ -23,7 +24,7 @@ type Connection = {
 // Only the supervisor can issue driver operations. No client-supplied
 // environment, token, executable or tool name crosses this boundary.
 export function superviseLeases(
-  world: World,
+  world: World & { readonly processes: AgentStarts },
   scope: DaemonScope,
   code: string,
   under: string,
@@ -37,14 +38,21 @@ export function superviseLeases(
     const path = world.env.var("PATH") ?? "";
     const node = Bun.which("node", { PATH: path });
     if (!node) throw new Error(NODE_REQUIRED);
+    const [starts, ...args] = world.processes.words(
+      command(
+        node,
+        [
+          "--no-warnings",
+          code + "/node_modules/leasehold/bin/run.mjs",
+          "mcp",
+          "--supervised",
+        ],
+        under,
+      ),
+    );
     const transport = new StdioClientTransport({
-      command: node,
-      args: [
-        "--no-warnings",
-        code + "/node_modules/leasehold/bin/run.mjs",
-        "mcp",
-        "--supervised",
-      ],
+      command: starts!,
+      args,
       cwd: under,
       env: {
         PATH: path,

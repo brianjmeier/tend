@@ -11,7 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Command, Exit, Output } from "./index";
-import { bunWhich, realProcesses, type Which } from "./real";
+import { realProcesses } from "./real";
+import { asTend } from "./real-launch";
+import { bunWhich, type Which } from "./real-which";
 
 const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-which-")));
 
@@ -65,7 +67,7 @@ describe("a program named without a folder", () => {
     await placed(first, "lamp", "first");
     await placed(second, "lamp", "second");
     const { asked, which } = counted();
-    const processes = realProcesses(0, which);
+    const processes = realProcesses(0, which, asTend);
     const runs = [
       await processes.run(command("lamp", first), null),
       await processes.run(command("lamp", first), null),
@@ -88,7 +90,7 @@ describe("a program named without a folder", () => {
   test("not found is looked up again at every start, so a program placed later runs, and one removed after it was found is refused as not found", async () => {
     const bin = await folder();
     const { asked, which } = counted();
-    const processes = realProcesses(0, which);
+    const processes = realProcesses(0, which, asTend);
     const missing = [
       await processes.run(command("shelf", bin), null),
       await processes.run(command("shelf", bin), null),

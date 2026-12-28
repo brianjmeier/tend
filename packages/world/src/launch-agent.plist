@@ -21,7 +21,7 @@
   <key>KeepAlive</key>
   <true/>
   <key>ProcessType</key>
-  <string>Standard</string>
+  <string>Interactive</string>
   <key>StandardOutPath</key>
   <string>/Users/someone/Library/Logs/dev.tend/daemon.log</string>
   <key>StandardErrorPath</key>
