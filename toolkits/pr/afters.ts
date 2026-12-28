@@ -488,7 +488,6 @@ const lookAt = async (
     owner: one.pull.owner,
     repo: one.pull.repo,
     number: one.pull.number,
-    from: { kind: "github" },
   });
   return [...troubles, ...(await keptOf(tend, me, one.pull, kept))];
 };

@@ -33,7 +33,7 @@ import {
   storedRecord,
 } from "./record";
 
-// Versions before 0.1.0 kept merge trains, on which each pull request waited for the person to merge it. Removed on 27 December 2026. Once nobody updates from such a version, this file and old-trains-told.ts go, with carriedWrite in depends.ts and agreeing.ts, which is a plain write of the store then, what yes.ts, landing.ts, manual-list.ts and ended.ts ask of it, how record.ts reads an arrow, the listener in index.ts, and apps/daemon/src/boards/old-trains.ts with it.
+// Versions before 0.1.0 kept merge trains, on which each pull request waited for the person to merge it. Removed on 27 December 2026. Once nobody updates from such a version, this file and old-trains-told.ts go, with carriedWrite in depends.ts, agreeing.ts and agreed-for.ts, which is a plain write of the store then, what yes.ts, landing.ts, manual-list.ts and ended.ts ask of it, how record.ts reads an arrow, the listener in index.ts, and apps/daemon/src/boards/old-trains.ts with it.
 export const TRAIN = "train:";
 
 // Everything that was on a train, in the form of a train: a person who goes back to 0.0.25 finds it held there, too.

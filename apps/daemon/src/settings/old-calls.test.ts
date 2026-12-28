@@ -29,7 +29,8 @@ test("a call that sends a tool its old input is answered with what replaced it; 
     })?.includes("pr.agree"),
     oldInputWords("pr.proved", { what: "a demo", head: "a1", evidence: "x" }),
     oldInputWords("pr.view", { block: "preview" }),
-  ]).toEqual([true, null, null]);
+    oldInputWords("pr.sayNotYet", { number: 1, asked: [] })?.includes("anew"),
+  ]).toEqual([true, null, null, true]);
 });
 
 test("a call by a tool's old name, or its MCP name, is answered with the name to call and that the input stays the same", () => {

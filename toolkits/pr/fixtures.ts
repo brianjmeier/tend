@@ -49,6 +49,15 @@ export const REST = "https://api.github.com/repos/o/r";
 
 export const ONE = { owner: "o", repo: "r", number: 1 };
 
+/** What a press on the pull request itself gives back to Tend with. */
+export const GIVEN_BACK = {
+  owner: ONE.owner,
+  repo: ONE.repo,
+  numbers: [ONE.number],
+  who: "tend",
+  takenToo: true,
+} as const;
+
 export const keeping = {
   ...pr,
   tools: {

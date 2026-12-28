@@ -17,16 +17,30 @@ import {
   agreementKey,
   changeOf,
   decodeAgreement,
+  everyChangeCovers,
+  saidYes,
 } from "./agreement";
+import { changeAgreement } from "./agreeing";
 import { askedNumbers } from "./card";
 import { changeEnded } from "./ended";
-import { keepTaker, keptTaker, manualKey, type Taker } from "./drafts";
+import type { PrFacts } from "../github/facts";
+import { atWrite } from "./at-write";
+import { unedited, type Committed } from "./depends";
+import {
+  draftKey,
+  handedBackMark,
+  keepTaker,
+  keptTaker,
+  manualKey,
+  type Taker,
+} from "./drafts";
 import { CARRIED, isCarried, wasOnTrain } from "./old-trains";
 import { listCards, listKey, manualNow, onListOf, type OnList } from "./manual";
 import {
   failedOf,
   forLook,
   fresh,
+  invalid,
   SETTLED,
   TELLING,
   type Found,
@@ -39,8 +53,7 @@ import {
   askedOf,
   asksNow,
   askYes,
-  givenWord,
-  handedBack,
+  closeCards,
   judgingNow,
   notMergedKey,
 } from "./yes";
@@ -48,6 +61,8 @@ import {
 const MONTH_MS = 30 * 24 * 60 * 60_000;
 
 const ONLY_THE_PERSON = "Only the person says who lands manual changes.";
+
+const HANDED_BACK = "you handed this change back to Tend";
 
 const RAISED_ANEW =
   "a new card asks this about the changes that still wait for it";
@@ -86,40 +101,34 @@ const askForProof = async (
   return sent.kind === "refused" ? sent : { kind: "asked", tendy: holder };
 };
 
-export const requestAgreement = async (
-  tend: Tend,
-  input: Numbers,
-): Promise<Answer> => {
-  if (!thePerson(tend)) return refused("denied", ONLY_THE_PERSON);
-  const asked: number[] = [];
-  const unassigned: number[] = [];
-  for (const number of new Set(input.numbers)) {
-    const ref = { owner: input.owner, repo: input.repo, number };
-    const one = await askForProof(tend, ref);
-    if (one.kind === "refused") return one;
-    (one.tendy === null ? unassigned : asked).push(number);
-  }
-  return doneAll({ asked, unassigned });
-};
-
-/** null where the change ended, so nobody lands it. */
-const givenBack = async (
+/** Ends what makes a change the person's, and says whether its proof is agreed. */
+const handedBack = async (
   tend: Tend,
   ref: PrRef,
-): Promise<{ readonly agreed: boolean } | string | null> => {
-  const found = await fresh(tend, ref, "review");
-  if (found.kind !== "found") return found.missingPull ? null : found.why;
-  if (found.facts.state !== "open") return null;
-  const back = await handedBack(tend, ref, found.facts, "agreed or not");
-  return back.kind === "refused" ? back.why : back.value;
+  facts: PrFacts,
+): Promise<Committed<boolean>> => {
+  if (facts.drafts.log.length === 0 && !facts.drafts.whole)
+    return invalid("Tend cannot confirm its draft history.");
+  const key = agreementKey(changeOf(ref, facts));
+  const changed = await atWrite(tend, ref, (local) => {
+    const current = decodeAgreement(key, local.kept(key));
+    if (current.kind === "refused") return current;
+    const { agreement } = current;
+    const others = new Map<string, Json | null>([
+      [manualKey(ref), null],
+      [draftKey(ref), handedBackMark(facts)],
+      [notMergedKey(ref), null],
+    ]);
+    if (agreement.pressed !== null)
+      others.set(key, { ...agreement, pressed: null } as unknown as Json);
+    return { ...unedited(agreement.terms !== null), others };
+  });
+  if (changed.kind !== "refused") await closeCards(tend, ref, HANDED_BACK);
+  return changed;
 };
 
-/** Why Tend cannot land it, or null once it is on its way. */
-const givenToTend = async (tend: Tend, ref: PrRef): Promise<string | null> => {
-  const isTaken = (await tend.store.get(manualKey(ref))) !== null;
-  const back = isTaken ? await givenBack(tend, ref) : { agreed: false };
-  if (typeof back === "string") return back;
-  if (back === null || back.agreed) return null;
+/** Why Tend cannot ask how a change is proven, or null once its Tendy is asked, or nobody is there to ask. */
+const proofAsked = async (tend: Tend, ref: PrRef): Promise<string | null> => {
   const asked = await askForProof(tend, ref);
   if (asked.kind === "refused") return asked.refusal.why;
   // With nobody to agree a proof it is still the person's, so they are asked to merge it.
@@ -128,15 +137,32 @@ const givenToTend = async (tend: Tend, ref: PrRef): Promise<string | null> => {
   return null;
 };
 
-export const letTendLand = async (tend: Tend, ref: PrRef): Promise<Answer> => {
-  if (!thePerson(tend)) return refused("denied", ONLY_THE_PERSON);
-  const why = await givenToTend(tend, ref);
-  if (why !== null) return refused("unreachable", why);
-  if (await isCarried(tend, ref)) {
-    const found = await fresh(tend, ref, "review");
-    if (found.kind === "found") await givenWord(tend, ref, found.facts);
-  }
-  return doneAll({ lands: "tend", number: ref.number });
+/** A change that was on a merge train asks for the person's yes. Giving that very change to Tend is that yes. */
+const givenWord = async (
+  tend: Tend,
+  ref: PrRef,
+  facts: PrFacts,
+): Promise<void> => {
+  if (await isCarried(tend, ref))
+    await changeAgreement(tend, agreementKey(changeOf(ref, facts)), (kept) =>
+      saidYes(kept, [everyChangeCovers(ref.number)], tend.world.clock.now()),
+    );
+};
+
+/** Gives back one the person has, and says why Tend cannot land it, or null once it is on its way, or ended so that nobody lands it. */
+const givenBack = async (
+  tend: Tend,
+  ref: PrRef,
+  isItself: boolean,
+): Promise<string | null> => {
+  const found = await fresh(tend, ref, "review");
+  if (found.kind !== "found") return found.missingPull ? null : found.why;
+  if (found.facts.state !== "open") return null;
+  const back = await handedBack(tend, ref, found.facts);
+  if (back.kind === "refused") return back.why;
+  const why = back.value ? null : await proofAsked(tend, ref);
+  if (why === null && isItself) await givenWord(tend, ref, found.facts);
+  return why;
 };
 
 // GitHub's log may say more by now than what is kept of who took it over.
@@ -154,8 +180,11 @@ const takerRead = async (
 const isThePersons = async (tend: Tend, ref: PrRef): Promise<boolean> =>
   keptTaker(await tend.store.get(manualKey(ref))) === "person";
 
-const isUnknown = async (tend: Tend, ref: PrRef): Promise<boolean> =>
-  keptTaker(await tend.store.get(manualKey(ref))) === "unknown";
+/** Whether the person took it over by now, though what is kept may not know yet. */
+const isTakenNow = async (tend: Tend, ref: PrRef): Promise<boolean> =>
+  keptTaker(await tend.store.get(manualKey(ref))) === "unknown"
+    ? (await takerRead(tend, ref, fresh(tend, ref, "review"))) === "person"
+    : isThePersons(tend, ref);
 
 // An earlier version's word is told apart only by GitHub's log, which nobody reads for a change without a Tendy.
 const takerListed = async (tend: Tend, ref: PrRef): Promise<Taker | null> => {
@@ -170,27 +199,32 @@ const keepManual = (tend: Tend, ref: PrRef) =>
     Array.isArray(kept) ? kept : "person",
   );
 
+export type WhoLands = Numbers & {
+  readonly who: "tend" | "person";
+  /** Pressed on that very change, so one the person took over is given back too. A list leaves it: it was taken over since. */
+  readonly takenToo: boolean;
+};
+
 export const whoLands = async (
   tend: Tend,
-  input: Numbers & { readonly who: "tend" | "person" },
+  { owner, repo, numbers, who, takenToo }: WhoLands,
 ): Promise<Answer> => {
   if (!thePerson(tend)) return refused("denied", ONLY_THE_PERSON);
   const failed: string[] = [];
-  for (const number of new Set(input.numbers)) {
-    const ref = { owner: input.owner, repo: input.repo, number };
-    if (input.who === "person") await keepManual(tend, ref);
-    // One they took over since the card was raised is not what the card asked about.
-    else if (
-      (await isUnknown(tend, ref))
-        ? (await takerRead(tend, ref, fresh(tend, ref, "review"))) !== "person"
-        : !(await isThePersons(tend, ref))
-    ) {
-      const why = await givenToTend(tend, ref);
+  for (const number of new Set(numbers)) {
+    const ref = { owner, repo, number };
+    if (who === "person") await keepManual(tend, ref);
+    else if (takenToo || !(await isTakenNow(tend, ref))) {
+      const isTaken =
+        takenToo || (await tend.store.get(manualKey(ref))) !== null;
+      const why = isTaken
+        ? await givenBack(tend, ref, takenToo)
+        : await proofAsked(tend, ref);
       if (why !== null) failed.push(`#${number}: ${why}`);
     }
   }
   return failed.length === 0
-    ? doneAll({ lands: input.who, numbers: input.numbers })
+    ? doneAll({ lands: who, numbers })
     : refused("unreachable", failed.join("; "));
 };
 
