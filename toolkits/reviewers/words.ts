@@ -86,7 +86,7 @@ export const PRESS_MOVED =
   "the pull request has a new head since it was reviewed, so nothing was posted: its Reviewer reads it again";
 
 export const STARTED_BY_THE_PERSON =
-  "only the person starts a review with Auto Review off, with the press on its row of the garden's board";
+  "only the person starts a review with automatic reviews off, with the press on its row of the garden's board";
 
 export const NOT_WANTED =
   "this pull request is not waiting on a review now, so none was started";
@@ -123,7 +123,7 @@ export const CLEAR_LETTER =
   "The pull request you review can be reviewed again. Leave your review of it with `review.post`.";
 
 export const AUTO_OFF =
-  "Auto Review is off, so this is not posted. It can be posted once Auto Review is on again.";
+  "Automatic reviews are off, so this is not posted. It can be posted once they are on again.";
 
 export const DRAFT_WHY = "it is a draft";
 
@@ -344,7 +344,7 @@ export const setUpWords = (garden: string): string =>
   `${garden} is set up: nothing was started or proposed. Only the person can enable automatic reviews for this repository in Settings under Pull requests and reviews.`;
 
 export const waitsOnCardWords = (garden: string): string =>
-  `${garden} is started and works in its repository. Its settings wait as one card for the person's Save. Auto Review stays off. Only the person can enable it for this repository in Settings under Pull requests and reviews.`;
+  `${garden} is started and works in its repository. Its settings wait as one card for the person's Save. Automatic reviews stay off. Only the person can turn them on for this repository in Settings under Pull requests and reviews.`;
 
 export const alreadyWorksWords = (
   garden: string,

@@ -143,7 +143,7 @@ const READ = [
   "reviewers.guardians",
 ];
 
-const settingIn = async (
+export const settingIn = async (
   tend: Tend,
   garden: string,
   id: string,

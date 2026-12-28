@@ -90,8 +90,8 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
       on.groups,
       off.groups.map((group) => group.name),
     ]).toEqual([
-      "fernway/pantry, Auto Review on",
-      "fernway/pantry, Auto Review off",
+      "fernway/pantry, automatic reviews on",
+      "fernway/pantry, automatic reviews off",
       [
         { name: GROUPS.held, waits: true },
         { name: GROUPS.answered, waits: false },

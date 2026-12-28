@@ -115,11 +115,12 @@ const readerOf = (caller: Caller): TendyId | null => {
   return null;
 };
 
+/** Its own keyed questions, and the card its proposals wait on. */
 const isOpenOf =
   (tendy: TendyId) =>
   (ask: Call): ask is Call & { readonly key: string } =>
     ask.from === tendy &&
-    ask.askedBy === "tendy" &&
+    (ask.askedBy === "tendy" || ask.askedBy === "proposal") &&
     ask.key !== null &&
     answersOf(ask.wants) !== null;
 

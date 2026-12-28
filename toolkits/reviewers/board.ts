@@ -264,7 +264,7 @@ export const boardOf = (
   const occupied = new Set(items.map((item) => item.group));
   const groups = auto ? GROUPS_ON : [...GROUPS_ON, GROUPS.notStarted];
   return {
-    from: `${repository}, Auto Review ${auto ? "on" : "off"}`,
+    from: `${repository}, automatic reviews ${auto ? "on" : "off"}`,
     groups: groups
       .filter((name) => items.length === 0 || occupied.has(name))
       .map((name) => ({ name, waits: name === GROUPS.held })),
