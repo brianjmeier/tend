@@ -5118,7 +5118,7 @@ describe("an ask Safety's refusal raised", () => {
             {
               label: "Always allow",
               consequence:
-                "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
+                "Safety allows this exact call from now on, as your decision in Settings › Safety and permissions, where you can remove it; it may run once now.",
               lean: false,
               whole: null,
             },
@@ -5191,7 +5191,7 @@ describe("an ask Safety's refusal raised", () => {
 
   test("an Always allow the daemon refuses shows its words and leaves the ask to answer again", async () => {
     const words =
-      "This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the decision you mean in Settings › Safety rules.";
+      "This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the decision you mean in Settings › Safety and permissions.";
     narrowIn(MOSS, {
       stream: [shown()],
       script: {

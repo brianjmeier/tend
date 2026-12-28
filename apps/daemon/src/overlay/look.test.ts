@@ -4,7 +4,7 @@ import {
   MCP_PROXY_RESULT,
   PERSON,
   TEND_HAND,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
   TendyId,
   type Answer,
   type Hand,
@@ -249,7 +249,9 @@ describe("Home's Tendy looking at the person's screen", () => {
   });
 
   test("the words for an overlay that is off name the section of Settings that turns it on", () => {
-    expect(OVERLAY_OFF).toContain(`in Settings, under ${TEND_JOBS.look.name}.`);
+    expect(OVERLAY_OFF).toContain(
+      `in Settings, under ${SETTINGS_TOPICS.look}.`,
+    );
   });
 
   test("a machine with no overlay to look with, and a picture that failed, refuse in their own words", async () => {

@@ -1,12 +1,14 @@
-import type { TendJob } from "../../../../packages/protocol/src/index";
+import {
+  SETTINGS_TOPICS,
+  type TendJob,
+} from "../../../../packages/protocol/src/index";
 import type { SkillDeclaration } from "../../../../packages/tend/src/role";
 
 export const JOB_SKILLS: { readonly [Job in TendJob]: SkillDeclaration } = {
   models: {
     name: "models-and-accounts",
-    description:
-      "Models and accounts: the programs, fallbacks and banned models at Home, and what each role runs on.",
-    body: `Models and accounts keeps how Home's Tendies reach their models: the programs, the fallbacks and the models nobody may use.
+    description: `${SETTINGS_TOPICS.models}: the programs, fallbacks and banned models at Home, and what each role runs on.`,
+    body: `This job keeps how Home's Tendies reach their models: the programs, the fallbacks and the models nobody may use.
 
 It also keeps which program, model and account each role runs on: \`settings.read\` lists them as each role's models and accounts. The one exception is Safety's reviewer, whose picks Safety keeps.
 
@@ -14,8 +16,7 @@ Draw this job's section on a board with JobSection("models").`,
   },
   safety: {
     name: "safety",
-    description:
-      "Safety: the gate, the rules Safety judges calls by, and what Safety's reviewer runs on.",
+    description: `${SETTINGS_TOPICS.safety}: the gate, the rules Safety judges calls by, and what Safety's reviewer runs on.`,
     body: `Safety judges each call a Tendy makes before it runs.
 
 With no reviewer chosen, Safety is off however the gate is set, and every call runs unchecked: choosing what Safety's reviewer runs on is what turns it on, so say so before proposing the gate alone. A garden that stands under one on a linked machine is reviewed all the same: a call there that needs a review is refused until a reviewer can start.
@@ -26,9 +27,8 @@ Draw this job's section on a board with JobSection("safety").`,
   },
   pullRequests: {
     name: "pull-requests-and-review",
-    description:
-      "Pull requests and review: how Tend lands pull requests and treats what reviewers leave on them.",
-    body: `Pull requests and review keeps how Tend lands pull requests and what it does with what reviewers leave on them.
+    description: `${SETTINGS_TOPICS.pullRequests}: how Tend lands pull requests and treats what reviewers leave on them.`,
+    body: `This job keeps how Tend lands pull requests and what it does with what reviewers leave on them.
 
 You keep Home's value. A garden follows it unless that garden sets its own, and a garden's own value is changed by the Tendy heading it, not by you.
 
@@ -36,33 +36,30 @@ Draw this job's section on a board with JobSection("pullRequests").`,
   },
   gardens: {
     name: "gardens-and-roles",
-    description:
-      "Gardens and roles: what each role carries and starts from, Automations, the Backyard, and settings whose job nobody declares.",
-    body: `Gardens and roles keeps how gardens and roles behave at Home: the toolkits each role carries, the board it starts from, Automations and the Backyard.
+    description: `How gardens and roles behave at Home: what each role carries and starts from, Automations, the Backyard, repositories, and settings whose job nobody declares.`,
+    body: `This job keeps how gardens and roles behave at Home. On the Settings page the toolkits each role carries and the board it starts from are under ${SETTINGS_TOPICS.roles}, Automations and the Backyard under ${SETTINGS_TOPICS.automations}, and a garden's repository under ${SETTINGS_TOPICS.repositories}.
 
 What a role carries changes every Tendy wearing that role, so name the role in what you propose.
 
-A toolkit's setting whose job no loaded toolkit declares is listed here until a toolkit declaring that job loads: say so when you show one.
+A toolkit's setting whose job no loaded toolkit declares is listed under ${SETTINGS_TOPICS.gardens} until a toolkit declaring that job loads: say so when you show one.
 
 Draw this job's section on a board with JobSection("gardens").`,
   },
   machines: {
     name: "machines-and-phone",
-    description:
-      "Machines and phone: how many browsers and servers each machine runs for its Tendies, and how long it keeps them.",
-    body: `Machines and phone keeps what each machine runs for its Tendies, such as browsers and servers, and when it takes them back.
+    description: `What each machine runs for its Tendies, under ${SETTINGS_TOPICS.resources} in Settings: how many browsers, servers, databases and heavy commands run at once, and how long an idle browser, server or database is kept.`,
+    body: `This job keeps what each machine runs for its Tendies: browsers, servers and databases, and when it takes them back, and whether heavy commands, such as builds and test runs, wait in line and how many run at once. On the Settings page all of these are under ${SETTINGS_TOPICS.resources}.
 
-Linking another machine, moving Home and pairing a phone are not settings: the person does them on the Settings page, so send them there.
+Linking another machine, moving Home and pairing a phone are not settings: the person does them on the Settings page, so send them there: to ${SETTINGS_TOPICS.machines} for the first two, to ${SETTINGS_TOPICS.phone} for a phone.
 
 Draw this job's section on a board with JobSection("machines").`,
   },
   look: {
     name: "look-and-keys",
-    description:
-      "Look and keys: how Tend looks and the keys that open it, kept by each machine.",
-    body: `Look and keys keeps how Tend looks and the keys that bring it up.
+    description: `${SETTINGS_TOPICS.look}: how Tend looks and the keys that open it, kept by each machine.`,
+    body: `This job keeps how Tend looks and the keys that bring it up, and whether Home's Tendy listens and watches.
 
-Each machine keeps these for itself, not Home, so \`settings.read\` may list none of them for you: tell the person they change them on the Settings page of the machine they use.
+Each machine keeps these for itself, not Home, so \`settings.read\` may list none of them for you: tell the person they change them on the Settings page of the machine they use, under ${SETTINGS_TOPICS.look}, or under ${SETTINGS_TOPICS.voice} for listening and watching.
 
 In Tend's own window on macOS, the Notifications row says whether the system allows Tend's notifications. Only the person can change that, in System Settings, which the row opens.
 

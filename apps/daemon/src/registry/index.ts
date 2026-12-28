@@ -11,7 +11,7 @@ import {
   pluginsLockOf,
   PLUGINS_LOCK,
   TEND_JOB_IDS,
-  TEND_JOBS,
+  undeclaredTopicName,
   tendJobListed,
   writtenForWords,
   type Catalogue,
@@ -742,7 +742,7 @@ const unheldWords = (
     .filter((setting) => !jobs.has(setting.job))
     .map(
       (setting) =>
-        `${setting.id} of ${owner} names the job ${setting.job}, which no loaded toolkit declares: it is listed under ${TEND_JOBS.gardens.name} until a toolkit that declares ${setting.job} loads`,
+        `${setting.id} of ${owner} names the job ${setting.job}, which no loaded toolkit declares: it is listed under ${undeclaredTopicName(setting)} until a toolkit that declares ${setting.job} loads`,
     );
 
 const keeperClashWords = (

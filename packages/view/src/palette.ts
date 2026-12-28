@@ -1,5 +1,6 @@
 import {
   SettingId,
+  topicNameOf,
   type ArchivedLine,
   type ListedSetting,
   type Subject,
@@ -160,13 +161,13 @@ const settingsGroup = (
   const idOf = (one: PaletteSetting): string =>
     `setting-${one.where}-${one.listed.setting.id}`;
   const findables = new Map(
-    settings.map((one) => [idOf(one), findableSetting(one.listed, "job")]),
+    settings.map((one) => [idOf(one), findableSetting(one.listed, "topic")]),
   );
   const rows = settings.map((one): Candidate => ({
     id: idOf(one),
     icon: "settings",
     label: one.listed.setting.label,
-    sub: `${one.where} (${one.listed.job.name})`,
+    sub: `${one.where} (${topicNameOf(one.listed)})`,
     keywords: [],
     knownBy: [],
     identity: [],

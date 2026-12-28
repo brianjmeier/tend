@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { SETTINGS_TOPICS } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW } from "../../../packages/view/src/fake";
 import { manualClock } from "../../../packages/world/src/manual-clock";
 import { Sprite } from "./face/sprite";
@@ -68,8 +69,7 @@ const guide = [
     ms: 14000,
   },
   {
-    words:
-      "Your Home is ready. Tell Tendy what you want to work on. You can revisit this tour in Settings under Look and keys.",
+    words: `Your Home is ready. Tell Tendy what you want to work on. You can revisit this tour in Settings under ${SETTINGS_TOPICS.look}.`,
     scene: null,
     ms: 0,
   },

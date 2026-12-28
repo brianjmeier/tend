@@ -37,7 +37,7 @@ import { LAMP, POTS, wearing } from "./test-support/job-toolkits";
 afterEach(cleanupScratch);
 
 const MISSING =
-  "lamp.mode of Lamp names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads";
+  "lamp.mode of Lamp names the job pots, which no loaded toolkit declares: it is listed under Garden settings until a toolkit that declares pots loads";
 
 type Seen = {
   readonly listed: readonly (readonly [string, Json])[];
@@ -269,7 +269,7 @@ test("a job no loaded toolkit declares has its garden archived and its waiting p
   }
 });
 
-test("a toolkit's job lists its settings and another toolkit's that name it under the job's name; with its toolkit gone they list under Gardens and roles and your folder says which job is missing, and loading it again moves them back", async () => {
+test("a toolkit's job lists its settings and another toolkit's that name it under the job's name; with its toolkit gone they list under Garden settings and your folder says which job is missing, and loading it again moves them back", async () => {
   const { daemon, call } = await homeCallerOn(
     await realRolesCode(),
     fakeSecretStore(),
@@ -290,7 +290,7 @@ test("a toolkit's job lists its settings and another toolkit's that name it unde
     const asked = (procedure: string, input: Json) =>
       call(procedure, input) as Promise<Json>;
     const watering = { id: "pots", name: "Watering" };
-    const gardens = { id: "gardens", name: "Gardens and roles" };
+    const gardens = { id: "gardens", name: "Garden settings" };
     const DECLARED: Seen = {
       listed: [
         ["lamp.mode", watering],
@@ -301,7 +301,7 @@ test("a toolkit's job lists its settings and another toolkit's that name it unde
     };
     const UNDECLARED: Seen = {
       listed: [["lamp.mode", gardens]],
-      read: [["Gardens and roles", ["lamp.mode"]]],
+      read: [["Garden settings", ["lamp.mode"]]],
       notes: [MISSING],
     };
     const reached = (want: Seen) => (seen: Seen) =>

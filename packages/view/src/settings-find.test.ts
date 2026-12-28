@@ -66,7 +66,7 @@ const GATE = listed("gate.safety", "Safety", "Safety", "safety", {
 const found = (find: string): readonly string[] => {
   const scored = findScorer(find);
   return [SPENT, GATE]
-    .filter((one) => scored(findableSetting(one, "job")) !== null)
+    .filter((one) => scored(findableSetting(one, "topic")) !== null)
     .map((one) => one.setting.id);
 };
 
@@ -125,7 +125,7 @@ describe("a search over settings, the palette's own matcher, the same for a Tend
       "model order",
       "accounts",
     ];
-    for (const by of ["owner", "job"] as const) {
+    for (const by of ["owner", "topic"] as const) {
       const setting = findableSetting(defaults, by);
       expect(queries.filter((q) => findScorer(q)(setting) === null)).toEqual(
         [],
@@ -137,18 +137,18 @@ describe("a search over settings, the palette's own matcher, the same for a Tend
     expect([found("spent safety"), found("budget")]).toEqual([[], []]);
   });
 
-  test("a surface that shows the owner's heading finds nothing by the job's words, and one that shows the job does", () => {
-    const scored = findScorer("accounts");
+  test("a surface that shows the owner's heading finds nothing by the topic's words, and one that shows the topic does", () => {
+    const scored = findScorer("programs");
     expect([
       scored(findableSetting(SPENT, "owner")) === null,
-      scored(findableSetting(SPENT, "job")) === null,
+      scored(findableSetting(SPENT, "topic")) === null,
     ]).toEqual([true, false]);
   });
 
   test("names a setting exactly only by its whole id", () => {
     expect([
-      findsExactly(" models.spent ")(findableSetting(SPENT, "job")),
-      findsExactly("models")(findableSetting(SPENT, "job")),
+      findsExactly(" models.spent ")(findableSetting(SPENT, "topic")),
+      findsExactly("models")(findableSetting(SPENT, "topic")),
     ]).toEqual([true, false]);
   });
 });

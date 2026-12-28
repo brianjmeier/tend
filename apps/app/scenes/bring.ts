@@ -11,17 +11,17 @@ import {
   type PickEntry,
   type ProgramAccounts,
   type SettingsChange,
+  SETTINGS_TOPICS,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
 import { NO_PALETTE_HISTORY } from "../../../packages/protocol/src/palette-history";
 import { FIXTURE_NOW } from "../../../packages/view/src/fake";
 import { stampOf } from "../../../packages/world/src/index";
-import { PROGRAMS_TITLE } from "../src/settings/topics";
 import { openingOf } from "../src/shell/tabs";
 import { sceneOptions, dataOf, HOME, heardFrom, type Said } from "./decide";
 import type { Scene } from "./timeline";
 
-export const PROGRAMS_TAB = PROGRAMS_TITLE;
+export const PROGRAMS_TAB = SETTINGS_TOPICS.models;
 
 const OPEN_SETTINGS = "Settings";
 

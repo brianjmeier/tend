@@ -277,6 +277,39 @@ test("the tour reopens from Appearance and shortcuts and returns to the same Set
   expect(starts()).toEqual([]);
 });
 
+test("the tour's last words name the topic of Settings that takes the tour again", async () => {
+  const { app } = start(single, [home], "settings");
+  const topic = (name: string) =>
+    within(
+      app.getByRole("navigation", { name: "Settings sections" }),
+    ).getByRole("button", { name });
+  await app.findByRole("navigation", { name: "Settings sections" });
+  await act(
+    async () => void fireEvent.click(topic("Appearance and shortcuts")),
+  );
+  await act(
+    async () =>
+      void fireEvent.click(app.getByRole("button", { name: "Take the tour" })),
+  );
+  const guide = await app.findByRole("region", { name: "Practice garden" });
+  for (;;) {
+    const next = within(guide).queryByRole("button", { name: "Next" });
+    if (next === null) break;
+    await act(async () => void fireEvent.click(next));
+  }
+  const named = /in Settings under ([^.]+)\./.exec(guide.textContent)![1]!;
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(guide).getAllByRole("button").at(-1) as HTMLElement,
+      ),
+  );
+  await act(async () => void fireEvent.click(topic("Machines")));
+  expect(app.queryByRole("button", { name: "Take the tour" })).toBeNull();
+  await act(async () => void fireEvent.click(topic(named)));
+  expect(app.getByRole("button", { name: "Take the tour" })).toBeTruthy();
+});
+
 test("even when starting Home in a touch layout the desktop tour is not offered", async () => {
   const { app, client } = start(
     single,

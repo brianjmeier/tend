@@ -5751,7 +5751,7 @@ describe("a Tendy held with every rung of its ladder spent", () => {
     expect(waited).toEqual([
       "Waiting for an agent: free again at 21:00",
       "Waiting for an agent: no end known",
-      "Waiting for a sign-in: moss is signed out on the machine you sit at. Settings › Accounts signs it in.",
+      "Waiting for a sign-in: moss is signed out on the machine you sit at. Settings › Accounts and secrets signs it in.",
       null,
     ]);
   });

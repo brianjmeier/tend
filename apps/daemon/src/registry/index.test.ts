@@ -1953,7 +1953,7 @@ describe("the registry over several folders", () => {
       {
         toolkits: ["lamp"],
         notes: [
-          "lamp.mode of Lamp names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads",
+          "lamp.mode of Lamp names the job pots, which no loaded toolkit declares: it is listed under Garden settings until a toolkit that declares pots loads",
         ],
         refused: [],
       },
@@ -1969,8 +1969,8 @@ describe("the registry over several folders", () => {
       "/mine/toolkits/b.ts": { default: holding("aster", "Aster", [], "pots") },
     });
     expect(held.notes).toEqual([
-      "aster.mode of Aster names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads",
-      "zinnia.mode of Zinnia names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads",
+      "aster.mode of Aster names the job pots, which no loaded toolkit declares: it is listed under Garden settings until a toolkit that declares pots loads",
+      "zinnia.mode of Zinnia names the job pots, which no loaded toolkit declares: it is listed under Garden settings until a toolkit that declares pots loads",
     ]);
   });
 
@@ -2012,7 +2012,7 @@ describe("the registry over several folders", () => {
         "Look (look) declares the job look, which Tend already declares: a job has one owner, so this declaration of it is not taken",
       ],
       [],
-      "Look and keys",
+      "Appearance and shortcuts",
     ] as never);
   });
 

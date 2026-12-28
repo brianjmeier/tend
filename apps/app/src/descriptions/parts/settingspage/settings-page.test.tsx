@@ -54,7 +54,7 @@ import {
   type SettingChoice,
   type TendJob,
   TEND_JOB_IDS,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
@@ -751,7 +751,7 @@ const shownGardens = (): readonly TendyId[] =>
     (one) => one.dataset["gardenSettings"] as TendyId,
   );
 
-const JOB_NAMES = TEND_JOB_IDS.map((job) => TEND_JOBS[job].name);
+const JOB_NAMES = TEND_JOB_IDS.map((job) => SETTINGS_TOPICS[job]);
 
 const JOB_TOPS: Readonly<Record<string, number>> = {
   models: 0,
@@ -778,7 +778,7 @@ const headings = (): readonly string[] =>
   );
 
 describe("the one page", () => {
-  test("its jobs run in order, each named again on a press with a glyph down the side, no tab anywhere, and Updates sits under Look and keys only with an update port", async () => {
+  test("its jobs run in order, each named again on a press with a glyph down the side, no tab anywhere, and Updates sits under Appearance and shortcuts only with an update port", async () => {
     await shownOn(AT_THE_TOP, atHome([], ALWAYS).client, STILL_PORT);
     const rail = within(
       within(document.body).getByRole("navigation", {
@@ -789,7 +789,8 @@ describe("the one page", () => {
       headings(),
       rail.map((one) => [one.textContent, one.querySelector("svg") !== null]),
       within(document.body).queryAllByRole("tab").length,
-      section("Look and keys").querySelector("[data-update-row]") !== null,
+      section("Appearance and shortcuts").querySelector("[data-update-row]") !==
+        null,
     ];
     cleanup();
     await shownOn(AT_THE_TOP, atHome([], ALWAYS).client, null);
@@ -804,7 +805,7 @@ describe("the one page", () => {
     ]);
   });
 
-  test("the page opens scrolled to the job it is sent to, and a garden sent to opens on that garden's own settings under Gardens and roles", async () => {
+  test("the page opens scrolled to the job it is sent to, and a garden sent to opens on that garden's own settings under Garden settings", async () => {
     const opened: (readonly string[])[] = [];
     for (const first of [
       atJob("look"),
@@ -824,7 +825,7 @@ describe("the one page", () => {
     ]);
   });
 
-  test("a press down the side scrolls to its job and says that job is shown; the garden the page opened for is said while Gardens and roles is shown", async () => {
+  test("a press down the side scrolls to its job and says that job is shown; the garden the page opened for is said while Garden settings is shown", async () => {
     const said: OpensAt[] = [];
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
@@ -839,9 +840,9 @@ describe("the one page", () => {
       }),
     );
     revealed(scroll);
-    await press(rail.getByRole("button", { name: "Machines and phone" }));
-    await press(rail.getByRole("button", { name: "Gardens and roles" }));
-    await press(rail.getByRole("button", { name: "Look and keys" }));
+    await press(rail.getByRole("button", { name: "Machines" }));
+    await press(rail.getByRole("button", { name: "Garden settings" }));
+    await press(rail.getByRole("button", { name: "Appearance and shortcuts" }));
     expect([revealed(scroll), said.map(placed)]).toEqual([
       ["machines", "gardens", "look"],
       ["machines", INNER, "look"],
@@ -867,7 +868,7 @@ describe("the one page", () => {
         within(document.body).getByRole("navigation", {
           name: "Settings sections",
         }),
-      ).getByRole("button", { name: "Look and keys" }),
+      ).getByRole("button", { name: "Appearance and shortcuts" }),
     );
     const pressed = [revealed(scroll), grown()];
     fireEvent.keyDown(page, { key: "PageDown" });
@@ -891,7 +892,7 @@ describe("the one page", () => {
         within(document.body).getByRole("navigation", {
           name: "Settings sections",
         }),
-      ).getByRole("button", { name: "Look and keys" }),
+      ).getByRole("button", { name: "Appearance and shortcuts" }),
     );
     act(() => scroll.resize());
     expect(
@@ -913,8 +914,8 @@ describe("the one page", () => {
       }),
     );
     scroll.revealed.splice(0);
-    await press(rail.getByRole("button", { name: "Look and keys" }));
-    await press(rail.getByRole("button", { name: "Models and accounts" }));
+    await press(rail.getByRole("button", { name: "Appearance and shortcuts" }));
+    await press(rail.getByRole("button", { name: "Programs and models" }));
     act(() => scroll.resize());
     expect(
       scroll.revealed.map(
@@ -951,7 +952,7 @@ describe("the one page", () => {
         .filter((one) => one.hasAttribute("aria-current"))
         .map((one) => `${one.textContent} ${one.getAttribute("aria-current")}`);
     const opened = current();
-    await press(rail.getByRole("button", { name: "Machines and phone" }));
+    await press(rail.getByRole("button", { name: "Machines" }));
     const pressed = current();
     const page = document.querySelector<HTMLElement>("[data-settings]")!;
     fireEvent.wheel(page);
@@ -960,9 +961,9 @@ describe("the one page", () => {
       fireEvent.scroll(page);
     });
     expect([opened, pressed, current()]).toEqual([
-      ["Safety location"],
-      ["Machines and phone location"],
-      ["Gardens and roles location"],
+      ["Safety and permissions location"],
+      ["Machines location"],
+      ["Garden settings location"],
     ]);
   });
 
@@ -1025,9 +1026,7 @@ describe("the one page", () => {
       name: "Settings sections",
     });
     const row = within(nav).getByRole("list");
-    await press(
-      within(nav).getByRole("button", { name: "Machines and phone" }),
-    );
+    await press(within(nav).getByRole("button", { name: "Machines" }));
     const page = document.querySelector<HTMLElement>("[data-settings]")!;
     fireEvent.wheel(page);
     await act(async () => {
@@ -1040,9 +1039,9 @@ describe("the one page", () => {
         one.row === row,
       ]),
     ).toEqual([
-      ["Safety", true],
-      ["Machines and phone", true],
-      ["Gardens and roles", true],
+      ["Safety and permissions", true],
+      ["Machines", true],
+      ["Garden settings", true],
     ]);
   });
 
@@ -1112,7 +1111,7 @@ describe("the one page", () => {
       height: 50,
     });
     scroll.foot = 2600;
-    await press(rail.getByRole("button", { name: "Look and keys" }));
+    await press(rail.getByRole("button", { name: "Appearance and shortcuts" }));
     for (const top of [410, 900, 1750, 2600]) {
       await act(async () => {
         scroll.top = top;
@@ -1191,7 +1190,7 @@ describe("the one page", () => {
     expect(said.map(placed)).toEqual(["gardens", "machines", "models", "look"]);
   });
 
-  test("Gardens and roles holds Home's settings of its job, its programs, models and when a rested Tendy's program stops among them, and below them the garden it opened for, with its own", async () => {
+  test("Garden settings holds Home's settings of its job, its programs, models and when a rested Tendy's program stops among them, and below them the garden it opened for, with its own", async () => {
     const home = atHome([SOUND, RELEASE, PROGRAMS_DECLARED], ALWAYS);
     await openGarden(home.client, "builder 1");
     const ids = (garden: TendyId): readonly string[] =>
@@ -1216,10 +1215,10 @@ describe("the one page", () => {
     ]);
   });
 
-  test("Gardens and roles shows the garden it opened for, each garden read once, and draws no menu of gardens", async () => {
+  test("Garden settings shows the garden it opened for, each garden read once, and draws no menu of gardens", async () => {
     const home = atHome([SOUND], ALWAYS);
     await openGarden(home.client, "fixer 2");
-    const gardens = section("Gardens and roles");
+    const gardens = section("Garden settings");
     expect([
       shownGardens(),
       home.gardenLists(),
@@ -1229,7 +1228,7 @@ describe("the one page", () => {
     ]).toEqual([[INNER], [INNER, BUILDER], null, null, "H3"]);
   });
 
-  test("Gardens and roles lists, below Home's rows, every garden that sets something itself with only what it sets, in garden order, and a garden that sets nothing has no block", async () => {
+  test("Garden settings lists, below Home's rows, every garden that sets something itself with only what it sets, in garden order, and a garden that sets nothing has no block", async () => {
     const client = plantedIn(new Map([[INNER, true]]));
     await shownOn(AT_THE_TOP, client, null);
     await waitFor(() => expect(gardensRead(client)).toEqual([BUILDER, INNER]));
@@ -1266,7 +1265,7 @@ describe("the one page", () => {
     ]).toEqual([[shown.inner], ["agents.sound"]]);
   });
 
-  test("opened for a garden, Gardens and roles shows that garden below Home's rows, even when it sets nothing itself, then every other garden that sets something and the secrets", async () => {
+  test("opened for a garden, Garden settings shows that garden below Home's rows, even when it sets nothing itself, then every other garden that sets something and the secrets", async () => {
     const client = plantedIn(new Map([[INNER, true]]));
     await drawnIn(
       dataOn("local", LOCAL),
@@ -1277,7 +1276,7 @@ describe("the one page", () => {
     );
     await waitFor(() => expect(shownGardens()).toEqual([BUILDER, INNER]));
     expect(
-      within(section("Gardens and roles"))
+      within(section("Garden settings"))
         .getAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
     ).toEqual(["builder 1", "fixer 2", "Secrets"]);
@@ -1473,7 +1472,7 @@ describe("Home's settings, as they are declared", () => {
     ]);
     expect(
       [
-        ...section("Gardens and roles").querySelectorAll(
+        ...section("Garden settings").querySelectorAll(
           "h3, [data-card-divider]",
         ),
       ].map((one) => one.textContent),
@@ -1489,7 +1488,7 @@ describe("Home's settings, as they are declared", () => {
     expect(cardOf(FOLDER.id)).not.toBe(cardOf(SAFETY.id));
     expect(cardOf(FOLDER.id)).not.toBe(cardOf(SOUND.id));
     expect(
-      within(section("Gardens and roles")).getByRole("heading", {
+      within(section("Garden settings")).getByRole("heading", {
         name: "Builder",
         level: 4,
       }),
@@ -1649,10 +1648,10 @@ describe("the Safety section", () => {
       NOT_SERVED,
     );
 
-  test("comes second down the side, leads with Safety being off while no reviewer is chosen, then holds Home's Safety, its rules and its decisions once each, which Gardens and roles does not hold", async () => {
+  test("comes second down the side, leads with Safety being off while no reviewer is chosen, then holds Home's Safety, its rules and its decisions once each, which Garden settings does not hold", async () => {
     await page(unreviewed().client);
     await waitFor(() => expect(settingsIn("safety")).toEqual(SAFETY_IDS));
-    const safety = section("Safety");
+    const safety = section("Safety and permissions");
     await within(safety).findAllByText(NONE_STARTS);
     const rail = within(
       within(document.body).getByRole("navigation", {
@@ -1662,20 +1661,20 @@ describe("the Safety section", () => {
       .getAllByRole("button")
       .map((one) => one.textContent);
     expect([
-      rail.indexOf("Safety") === 1,
-      safety.textContent?.startsWith(`Safety${NONE_STARTS}`),
+      rail.indexOf("Safety and permissions") === 1,
+      safety.textContent?.startsWith(`Safety and permissions${NONE_STARTS}`),
       within(safety).getAllByText(NONE_STARTS).length,
       settingsIn("gardens").filter((id) => SAFETY_IDS.includes(id)),
       within(safety)
         .getAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
-      within(section("Gardens and roles"))
+      within(section("Garden settings"))
         .queryAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
     ]).toEqual([true, true, 1, [], ["Reviewed now"], ["Secrets"]]);
   });
 
-  test("searching safety finds Home's Safety, its rules and its decisions in the Safety section, and hides Gardens and roles", async () => {
+  test("searching safety finds Home's Safety, its rules and its decisions in the Safety section, and hides Garden settings", async () => {
     await page(unreviewed().client);
     await waitFor(() => expect(settingsIn("safety")).toEqual(SAFETY_IDS));
     await act(
@@ -1707,10 +1706,11 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     );
     await openHome(shown.client);
     expect(
-      (await within(section("Safety")).findByText(NONE_STARTS)).tagName,
+      (await within(section("Safety and permissions")).findByText(NONE_STARTS))
+        .tagName,
     ).toBe("P");
     expect(
-      within(section("Safety"))
+      within(section("Safety and permissions"))
         .getByRole("button", { name: "Choose what the reviewer runs on" })
         .querySelector("svg"),
     ).not.toBeNull();
@@ -1721,7 +1721,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     await shown.set(LADDERS_DECLARED.id, []);
     await shown.open();
     await press(
-      await within(section("Safety")).findByRole("button", {
+      await within(section("Safety and permissions")).findByRole("button", {
         name: "Choose what the reviewer runs on",
       }),
     );
@@ -1731,7 +1731,9 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     await press(within(picker).getByRole("option", { name: /^Claude Code/ }));
     await press(within(picker).getByRole("option", { name: "Auto" }));
     await waitFor(() =>
-      expect(within(section("Safety")).queryByText(NONE_STARTS)).toBeNull(),
+      expect(
+        within(section("Safety and permissions")).queryByText(NONE_STARTS),
+      ).toBeNull(),
     );
     expect((await shown.read(LADDERS_DECLARED.id)).setting.value).toEqual(
       ["accounts", "models"].map((kind) =>
@@ -1757,7 +1759,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     );
     await openHome(shown.client);
     await press(
-      await within(section("Safety")).findByRole("button", {
+      await within(section("Safety and permissions")).findByRole("button", {
         name: "Choose what the reviewer runs on",
       }),
     );
@@ -1767,7 +1769,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     await press(within(picker).getByRole("option", { name: /^Pi/ }));
     await press(within(picker).getByRole("option", { name: "Fern Large" }));
     const refused = await waitFor(() =>
-      within(section("Safety")).getByRole("alert"),
+      within(section("Safety and permissions")).getByRole("alert"),
     );
     expect([
       refused.textContent?.includes(
@@ -1826,7 +1828,9 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
       ).client,
     );
     await act(async () => {});
-    expect(within(section("Safety")).queryByText(NONE_STARTS)).toBeNull();
+    expect(
+      within(section("Safety and permissions")).queryByText(NONE_STARTS),
+    ).toBeNull();
     cleanup();
     const letting = daemon(
       [{ ...SAFETY, default: "yolo" }, LADDERS_DECLARED],
@@ -1838,8 +1842,8 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     await openHome(letting.client);
     await act(async () => {});
     expect([
-      within(section("Safety")).queryByText(NONE_STARTS),
-      within(section("Safety")).queryByRole("button", {
+      within(section("Safety and permissions")).queryByText(NONE_STARTS),
+      within(section("Safety and permissions")).queryByRole("button", {
         name: "Choose what the reviewer runs on",
       }),
     ]).toEqual([null, null]);
@@ -4720,12 +4724,12 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
       groups,
       section("Machines").querySelectorAll("[data-settings-card]").length,
     ]).toEqual([
-      ["Machines"],
+      ["Phone"],
       [
         ["This machine", ["agents.loud", "agents.sound"]],
         ["devbox", [REPOSITORY.id]],
       ],
-      1,
+      2,
     ]);
   });
 
@@ -5146,7 +5150,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 });
 
 describe("the kit", () => {
-  test("Look and keys ends with The kit, and pressing it asks for the kit page", async () => {
+  test("Appearance and shortcuts ends with The kit, and pressing it asks for the kit page", async () => {
     const { seen } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([], ALWAYS).client,
@@ -5155,7 +5159,7 @@ describe("the kit", () => {
       () => {},
     );
     await press(
-      within(section("Look and keys")).getByRole("button", {
+      within(section("Appearance and shortcuts")).getByRole("button", {
         name: /^The kit/,
       }),
     );

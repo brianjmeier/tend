@@ -894,26 +894,43 @@ describe("settings in the palette", () => {
       [
         [
           "Errors that mean a key is spent",
-          "Home (Models and accounts)",
+          "Home (Programs and models)",
           { kind: "setting", id: SettingId.spelled("models.spent") },
         ],
       ],
       [
         [
           "Errors that mean a key is spent",
-          "Home (Models and accounts)",
+          "Home (Programs and models)",
           { kind: "setting", id: SettingId.spelled("models.spent") },
         ],
       ],
       [
         [
           "Your folder of toolkits/ and roles/",
-          "This machine (Gardens and roles)",
+          "This machine (Roles and toolkits)",
           { kind: "setting", id: SettingId.spelled("code.own") },
         ],
       ],
       [],
     ]);
+  });
+
+  test("a setting listed by a Tend that names its job in other words is named by the topic the page here shows", () => {
+    const older: PaletteWorld = {
+      ...holding,
+      settings: [
+        {
+          listed: { ...OWN, job: { ...OWN.job, name: "Gardens and roles" } },
+          where: "devbox",
+        },
+      ],
+    };
+    expect(
+      sectionsOf("code.own", older)
+        .flatMap((section) => section.rows)
+        .map((row) => row.sub),
+    ).toEqual(["devbox (Roles and toolkits)"]);
   });
 
   test("with nothing typed the palette lists no settings", () => {

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import type { BoardLayout } from "../../../../../packages/protocol/src/index";
+import {
+  SETTINGS_TOPICS,
+  type BoardLayout,
+} from "../../../../../packages/protocol/src/index";
 import type { TendyRowHead } from "../../../../../packages/view/src/index";
 import { ModalLayer, ModalPanel } from "../../kit/modal-layer";
 import { useMachineWords } from "../../kit/offered";
@@ -83,7 +86,7 @@ export function BoardLayoutDialog({
                 <>
                   This garden follows the toolkit layout on {host}. New layouts
                   appear automatically when the toolkit updates. For built-in
-                  toolkits, check Settings → Updates.
+                  toolkits, check Settings → {SETTINGS_TOPICS.updates}.
                 </>
               )}
             </>

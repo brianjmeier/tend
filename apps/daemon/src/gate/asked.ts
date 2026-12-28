@@ -1,4 +1,5 @@
 import {
+  SETTINGS_TOPICS,
   questionsOf,
   isRecord,
   readsAsPattern,
@@ -91,9 +92,8 @@ export const toolWordsIn = (
 export type KeptOn = "home" | "thisComputer";
 
 const KEPT_WORDS: Readonly<Record<KeptOn, string>> = {
-  home: "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
-  thisComputer:
-    "Safety allows this exact call from now on in the gardens on this computer, as your decision in Settings › Safety › On this computer, where you can remove it; it may run once now.",
+  home: `Safety allows this exact call from now on, as your decision in Settings › ${SETTINGS_TOPICS.safety}, where you can remove it; it may run once now.`,
+  thisComputer: `Safety allows this exact call from now on in the gardens on this computer, as your decision in Settings › ${SETTINGS_TOPICS.safety} › On this computer, where you can remove it; it may run once now.`,
 };
 
 export type RefusalAsksOptions = {

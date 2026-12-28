@@ -8,6 +8,9 @@ import {
 } from "react";
 import {
   SAT_AT_WORDS,
+  topicOfId,
+  topicOfJob,
+  topicOfSetting,
   type ListedJob,
   type ListedSetting,
   type TendyId,
@@ -28,14 +31,7 @@ import { useTimers } from "../../../kit/timers";
 import { FIELD, ROW } from "../../../settings/row";
 import { RowLabel } from "../../../settings/row-label";
 import { Group, GROUPS } from "../../../settings/group";
-import {
-  destination,
-  WATCH_HERE,
-  topicOf,
-  topicsFor,
-  jobTopic,
-  type Topic,
-} from "../../../settings/topics";
+import { WATCH_HERE, topicsFor, type Topic } from "../../../settings/topics";
 import { useScroll } from "../../../transcript/scroll";
 import {
   helpersOf,
@@ -88,7 +84,7 @@ const aliases: Readonly<Record<string, string[]>> = {
   ],
   safety: ["gate", "app access", "reviewer", "permissions"],
   phone: ["phones", "pairing", "relay address", "machines and phone"],
-  updates: ["setup", "build", "upgrade", "take the tour"],
+  updates: ["setup", "build", "upgrade"],
   machines: ["linked machines", "health", "restart", "SSH", "move Home"],
   mcp: ["MCP servers", "proxy", "authentication"],
   pullRequests: [
@@ -125,12 +121,12 @@ function resultsFor(
   for (const one of listed) {
     if (
       seen.has(one.setting.id) ||
-      (scored(findableSetting(one, "job")) === null &&
-        scored({ ...findableSetting(one, "job"), label: titleOf(one) }) ===
+      (scored(findableSetting(one, "topic")) === null &&
+        scored({ ...findableSetting(one, "topic"), label: titleOf(one) }) ===
           null)
     )
       continue;
-    const topic = topics.find((t) => t.key === destination(one));
+    const topic = topics.find((t) => t.key === topicOfSetting(one));
     if (!topic) continue;
     seen.add(one.setting.id);
     results.push({
@@ -210,13 +206,13 @@ const initial = (
 ) => {
   if (land) {
     const row = listed.find((one) => one.setting.id === land);
-    return row ? destination(row) : topicOf(land);
+    return row ? topicOfSetting(row) : topicOfId(land, null);
   }
   if (start.kind === "garden") return "gardens";
   if (start.kind === "section") {
     if (start.topic) return start.topic;
     if (start.section === SETTINGS_GARDEN) return "overview";
-    if (start.section !== THIS_PHONE) return jobTopic(start.section);
+    if (start.section !== THIS_PHONE) return topicOfJob(start.section);
   }
   return "models";
 };
@@ -269,7 +265,7 @@ export function TopicPage({
     (first.kind === "top" && keepers.shared && !port.lands
       ? "overview"
       : port.lands && localRows.some((r) => r.setting.id === port.lands)
-        ? topicOf(port.lands)
+        ? topicOfId(port.lands, null)
         : initial(first, port.lands, list));
   const overview = requested === "overview" && keepers.shared !== null;
   const topic = topics.find((t) => t.key === requested) ?? topics[0]!;
@@ -411,7 +407,7 @@ export function TopicPage({
   const selected = search ? null : overview ? "overview" : topic.key;
   const marked = (t: Topic) => {
     const id = keepers.marked(t.job);
-    return id !== null && jobTopic(t.job) === t.key && waiting(id);
+    return id !== null && topicOfJob(t.job) === t.key && waiting(id);
   };
   const nav = (
     key: string,

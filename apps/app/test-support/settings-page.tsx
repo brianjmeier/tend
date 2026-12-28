@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import type { Call } from "../../../packages/client/src/index";
 import {
   TEND_JOB_IDS,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
   tendJobId,
   RoleId,
   TendyId,
@@ -142,7 +142,7 @@ export type KeptJob = {
 const TEND_KEPT: readonly KeptJob[] = TEND_JOB_IDS.map((job) => ({
   id: JOB_KEEPERS[job],
   job: tendJobId(job),
-  name: TEND_JOBS[job].name,
+  name: SETTINGS_TOPICS[job],
 }));
 
 export const keptJobsOn = (
