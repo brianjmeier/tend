@@ -58,7 +58,7 @@ export type DotState = "working" | "needs" | "resting";
 const SILENT = "border-transparent bg-transparent";
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
-  working: "border-green bg-green animate-working",
+  working: "border-green bg-green",
   needs: WAITS.dot,
   resting: SILENT,
 };
@@ -91,6 +91,15 @@ export function StateDot({
       style={{ width: size, height: size }}
     />
   );
+}
+
+export function Facts({ words }: { readonly words: readonly string[] }) {
+  return words.map((word, index) => (
+    <span key={index} className="min-w-0 wrap-anywhere">
+      {index > 0 ? " " : null}
+      {word}
+    </span>
+  ));
 }
 
 export function Kbd({ children }: { readonly children: ReactNode }) {
@@ -206,14 +215,14 @@ export const NAV_GLYPH = 14;
 
 export const navRowClass = (level: NavLevel): string =>
   cx(
-    "flex w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row text-left aria-[current]:text-ink touch:min-h-11",
+    "flex w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row text-left font-medium aria-[current]:text-ink touch:min-h-11",
     NAV_LEVEL[level],
     FOCUS_RING,
   );
 
 const NAV_CURRENT: Readonly<Record<NavLevel, string>> = {
-  window: "bg-selected font-semibold",
-  page: "bg-card font-semibold",
+  window: "bg-selected",
+  page: "bg-card",
 };
 
 export const DROP_GROUND = "bg-accent-wash ring-1 ring-inset ring-accent";

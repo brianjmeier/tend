@@ -159,14 +159,7 @@ function TendyShown({ node, before, ended }: Shown<TendyNode>) {
   if (grown !== null)
     return (
       <div className="w-56">
-        <Grows
-          grown={grown}
-          live={live}
-          ties={null}
-          as="card"
-          needs="lines"
-          column={null}
-        />
+        <Grows grown={grown} live={live} ties={null} as="card" column={null} />
         {node.line === null ? null : (
           <p
             data-step=""

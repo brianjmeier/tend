@@ -28,7 +28,7 @@ import { cx, Icon } from "../../../kit/icons";
 import type { Size } from "../../../kit/measure";
 import { capture } from "../../../kit/pointer";
 import { useTouched } from "../../../screen/on-screen";
-import { FOCUS_RING } from "../../../kit/primitives";
+import { Facts, FOCUS_RING } from "../../../kit/primitives";
 import { Tip, TipGroup } from "../../../kit/tip";
 import { PaneIdentity } from "../../../shell/pane-id";
 import { readKept, writeKept, type Stashes } from "../../../composer/stash";
@@ -197,12 +197,12 @@ function BubbleTitle({
             className={cx(
               "min-w-0 wrap-anywhere",
               line !== "" && "shrink-0 text-faint",
-              line !== "" &&
-                !expanded &&
-                "max-w-1/2 truncate peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]",
+              line !== "" && !expanded
+                ? "max-w-1/2 truncate [&>span+span]:ml-1 peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]"
+                : "flex flex-wrap gap-x-2",
             )}
           >
-            {details.state}
+            <Facts words={details.state} />
           </span>
           {line === "" ? null : (
             <button

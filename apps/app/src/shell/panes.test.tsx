@@ -535,7 +535,7 @@ describe("one table, read three times", () => {
       within(drawn.getByRole("group", { name: "Actions" }))
         .getAllByRole("option")
         .map((row) => row.textContent),
-    ).toEqual(["Split rightHome in a second pane"]);
+    ).toEqual(["Split rightHome"]);
     fireEvent.click(within(shell).getAllByRole("option")[0]!);
     expect(ran).toEqual([JSON.stringify({ kind: "split", edge: "bottom" })]);
   });

@@ -1265,8 +1265,8 @@ const asksAbove = async (
     fakeVisibility(),
     { ...WIDE, extent: { width: 720, height: 1600 } },
   );
-  view
-    .queryAllByRole("button", { name: "Open" })
+  view.container
+    .querySelectorAll<HTMLElement>("[data-asks-line] [data-need]")
     .forEach((open) => fireEvent.click(open));
   fireEvent.wheel(view.container.querySelector("[data-conversation]")!, {
     deltaX: 0,

@@ -55,6 +55,16 @@ describe("a Chart", () => {
     ]).toEqual(["line", "P", ["Open at 9am", "Merged in 24h"]]);
   });
 
+  test("the key and the line use square marks, including both endpoints", () => {
+    const view = drawnFrom(`root = Stack("stack", [${OPEN}])`);
+    const chart = chartIn(view, "Open PRs at 9am");
+    expect(chart.querySelectorAll("[data-series] rect title")).toHaveLength(6);
+    for (const mark of chart.querySelectorAll("rect")) {
+      expect(mark.getAttribute("width")).toBe(mark.getAttribute("height"));
+      expect(mark.hasAttribute("rx")).toBe(false);
+    }
+  });
+
   test("as bars, draws one bar for each value", () => {
     const view = drawnFrom(
       `root = Stack("stack", [${OPEN.replace('"line"', '"bars"')}])`,

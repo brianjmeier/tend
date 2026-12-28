@@ -310,10 +310,13 @@ describe("Settings › Programs", () => {
     await opened(client);
     await waitFor(() =>
       expect(programRow("far-pi").textContent).toContain(
-        "Not asked for its models yet",
+        "Models not checked yet",
       ),
     );
     expect(within(programRow("claude")).getByText("Claude Code")).toBeDefined();
+    expect(within(programRow("claude")).getByRole("status").title).toBe(
+      "Checked 5m ago",
+    );
     await waitFor(() =>
       expect(
         within(programRow("claude")).getByText("/opt/claude"),
@@ -339,9 +342,9 @@ describe("Settings › Programs", () => {
         programRow(name).querySelectorAll("[data-row-sub]").length,
       ]),
     ).toEqual([
-      ["2 models · checked 5m ago", true, 1],
-      ["Its last ask for models failed: pi is signed out", true, 1],
-      ["Not asked for its models yet", true, 1],
+      ["2 models", true, 1],
+      ["Could not load models: pi is signed out", true, 1],
+      ["Models not checked yet", true, 1],
     ]);
     expect(
       [programRow("claude"), programRow("work-pi"), programRow("far-pi")].map(
@@ -360,7 +363,7 @@ describe("Settings › Programs", () => {
     );
   });
 
-  test("a program its machine's reading does not list yet shows that its name is being read, never a name the page guesses", async () => {
+  test("a program its machine's reading does not list yet shows that its name is being read, never a name the page guesses, and still says which program it runs", async () => {
     const north = {
       name: "north",
       kind: "claude-code",
@@ -380,13 +383,13 @@ describe("Settings › Programs", () => {
     );
     expect(
       [programRow("north"), programRow("south")].map((row) => [
-        within(row).queryByText("Claude Code"),
+        row.querySelector("[data-row-label]")!.textContent,
         within(row).getByRole("switch").getAttribute("aria-label"),
-        within(row).getByText("Reading its name…") !== null,
+        row.querySelector("[data-row-sub] > span")!.textContent,
       ]),
     ).toEqual([
-      [null, "This program is on", true],
-      [null, "This program is on", true],
+      ["Reading its name…", "This program is on", "Claude Code"],
+      ["Reading its name…", "This program is on", "Claude Code"],
     ]);
   });
 

@@ -102,6 +102,11 @@ export const AUTOLINK_PATTERN = [
   `${AUTOLINK_SCHEME}://${AUTOLINK_BODY}{1,${AUTOLINK_LIMIT}}`,
 ].join("|");
 
+const AUTOLINK = new RegExp(AUTOLINK_PATTERN);
+
+/** Whether these words may draw a link, so what holds them is not a button. */
+export const mayHoldLink = (text: string): boolean => AUTOLINK.test(text);
+
 const AUTOLINK_JOINER = /[A-Za-z0-9@._\-/]/;
 
 export const startsAutolink = (

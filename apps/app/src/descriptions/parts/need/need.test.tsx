@@ -18,7 +18,7 @@ import {
 
 afterEach(cleanup);
 
-test("a Need shows the question its garden's own helper asks, and its Open press opens the garden that asks", () => {
+test("a Need shows the question its garden's own helper asks, and the whole question opens the garden that asks", () => {
   const { view, seen } = drawnLiveAt(
     'root = Stack("stack", [Need("ask-cap")])',
     wrenHelpsMoss(fixture()),
@@ -29,7 +29,11 @@ test("a Need shows the question its garden's own helper asks, and its Open press
       "Safety reviewer for Moss asks: Cap per endpoint, or per plan?",
     ),
   ).toBeTruthy();
-  fireEvent.click(view.getByRole("button", { name: "Open" }));
+  const question = view.getByRole("button", {
+    name: "Safety reviewer for Moss asks: Cap per endpoint, or per plan?",
+  });
+  expect(question.hasAttribute("data-stop")).toBe(true);
+  fireEvent.click(question);
   expect(seen.acts).toEqual([
     {
       kind: "ask",
@@ -37,6 +41,66 @@ test("a Need shows the question its garden's own helper asks, and its Open press
       ask: CallId.spelled("ask-cap"),
     },
   ]);
+});
+
+test("a link in a question can open separately from the row", () => {
+  const data = wrenHelpsMoss(fixture());
+  const { view, seen } = drawnLiveAt(
+    'root = Stack("stack", [Need("ask-cap")])',
+    {
+      ...data,
+      asks: data.asks.map((ask) =>
+        ask.id === "ask-cap"
+          ? {
+              ...ask,
+              wants: withQuestions(ask.wants, [
+                {
+                  ...questionsOf(ask)[0]!,
+                  question: "Ship [the preview](https://example.org/preview)?",
+                },
+              ]),
+            }
+          : ask,
+      ),
+    },
+    MOSS_GARDEN,
+  );
+  const link = view.getByRole("link", { name: "the preview" });
+  expect(link.closest("button")).toBeNull();
+  fireEvent.click(link);
+  expect(seen.acts).toEqual([]);
+  fireEvent.click(view.getByRole("button", { name: /Ship the preview/ }));
+  expect(seen.acts).toHaveLength(1);
+});
+
+test("a link in a sign-in question, whose words a program writes, stays plain words", () => {
+  const data = wrenHelpsMoss(fixture());
+  const words = "Sign in at [the page](https://example.org/sign-in)";
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Need("ask-cap")])',
+    {
+      ...data,
+      asks: data.asks.map((ask) =>
+        ask.id === "ask-cap"
+          ? {
+              ...ask,
+              wants: {
+                ...withQuestions(ask.wants, [
+                  { ...questionsOf(ask)[0]!, question: words },
+                ]),
+                kind: "signIn",
+                url: "https://example.org/sign-in",
+              } as typeof ask.wants,
+            }
+          : ask,
+      ),
+    },
+    MOSS_GARDEN,
+  );
+  expect(view.queryByRole("link")).toBeNull();
+  expect(
+    view.getByRole("button", { name: /Sign in at/ }).textContent,
+  ).toContain(words);
 });
 
 test("a Need for a program's ask says what is asked, not the program's title", () => {

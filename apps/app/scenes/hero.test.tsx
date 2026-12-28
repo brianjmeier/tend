@@ -77,12 +77,10 @@ describe("the hero scene on the landing page", () => {
     await act(async () => void fireEvent.keyDown(shell(), { key: "t" }));
     const need = document.activeElement as HTMLElement;
     expect(need.getAttribute("data-need")).toBe("you");
-    await act(
-      async () =>
-        void fireEvent.click(
-          within(need).getByRole("button", { name: /Open/ }),
-        ),
+    expect(need).toBe(
+      within(shell()).getByRole("button", { name: "Merge #41 now, or wait?" }),
     );
+    await act(async () => void fireEvent.click(need));
     const card = await waitFor(() => {
       const found = document.querySelector<HTMLElement>(
         '[data-ask="ask-merge-41"]',
@@ -106,14 +104,7 @@ test("choosing Wait leaves #41 open even after the merge timer would have fired"
   await waitFor(shell);
   await act(async () => playing.hurried());
   await act(async () => void fireEvent.keyDown(shell(), { key: "t" }));
-  await act(
-    async () =>
-      void fireEvent.click(
-        within(document.activeElement as HTMLElement).getByRole("button", {
-          name: /Open/,
-        }),
-      ),
-  );
+  await act(async () => void fireEvent.click(document.activeElement!));
   const wait = within(document.body).getAllByRole("radio")[1]!;
   await act(async () => void fireEvent.click(wait));
   await act(async () => clock.advance(MERGED_AFTER_MS));
@@ -127,8 +118,10 @@ test("Fern leaves the outcome on the phone board even with the conversation clos
   await act(async () => playing.hurried());
   await act(async () => clock.advance(100));
   const open = within(
-    document.querySelector<HTMLElement>('[data-need="you"]')!,
-  ).getByRole("button", { name: /Open/ });
+    document.querySelector<HTMLElement>("[data-board-sheet]")!,
+  ).getByRole("button", {
+    name: "Merge #41 now, or wait?",
+  });
   await act(async () => void fireEvent.click(open));
   const sheet = within(
     document.querySelector<HTMLElement>("[data-question-sheet]")!,

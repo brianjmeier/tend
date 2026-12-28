@@ -261,7 +261,7 @@ test("a worker's template draws each of its own questions as a kit Decision, and
     const line = view.container.querySelector(`[data-asks-line="${words}"]`);
     if (line !== null)
       fireEvent.click(
-        within(line as HTMLElement).getByRole("button", { name: /Open/ }),
+        within(line as HTMLElement).getByRole("button", { name: words }),
       );
     return within(view.getByRole("region", { name: words }));
   };
@@ -352,7 +352,9 @@ test("on a phone a question waiting as a line keeps room for its words, so its p
     '[data-asks-line="Which caps?"]',
   )!;
   expect(
-    within(line).getByText("Which caps?").parentElement!.className.split(" "),
+    within(line)
+      .getByRole("button", { name: "Which caps?" })
+      .className.split(" "),
   ).toContain("touch:basis-[16rem]");
 });
 
@@ -407,7 +409,7 @@ test("a helper's program ask waiting as a line is its question, with the Tendy t
   const line = view.container.querySelector<HTMLElement>("[data-asks-line]")!;
   expect([line.dataset.asksLine, line.textContent]).toEqual([
     "Which caps?",
-    "Which caps?Safety reviewer for Moss asksClearOpen",
+    "Which caps?Safety reviewer for Moss asksClear",
   ]);
 });
 
@@ -1251,7 +1253,7 @@ test("opening a second question hands its card the keys without changing the fir
   );
   fireEvent.click(view.getByText("One cap?"));
   pressKey("a");
-  fireEvent.click(view.getByRole("button", { name: "Open" }));
+  fireEvent.click(view.getByText("Which caps?"));
   pressKey("b");
   pressKey("Enter");
   expect(seen.acts).toEqual([

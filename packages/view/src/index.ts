@@ -351,7 +351,7 @@ export type TendyHeaderView = {
 
 export type DetailsView = {
   readonly tendy: TendyId;
-  readonly state: string;
+  readonly state: readonly string[];
   readonly standing: string;
 };
 

@@ -1135,7 +1135,7 @@ describe("the palette", () => {
     await typed("Clover");
     expect(labels()).toEqual([["Archived", ["Clover"]]]);
     expect(document.querySelector('[role="option"]')!.textContent).toBe(
-      "CloverArchived Builder · restore and open",
+      "CloverRestore and open archived Builder",
     );
     await entered();
     expect(callsTo(client, "tendies.restore")).toEqual([{ tendy: CLOVER }]);
@@ -2173,7 +2173,7 @@ describe("the garden shell on the daemon's data", () => {
       reading,
       wideAnswered,
       callsTo(narrow.client, "asks.answer").length,
-    ]).toEqual([[null, "Answer, or steer…", "Needs you · 10m", true], 1, 1]);
+    ]).toEqual([[null, "Answer, or steer…", "Needs you 10m", true], 1, 1]);
   });
 
   test("an open ask is a card in its Tendy's conversation, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {

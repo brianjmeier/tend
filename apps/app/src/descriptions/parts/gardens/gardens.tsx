@@ -648,7 +648,7 @@ function Shelf({
           aria-current={inView ? "page" : undefined}
           aria-description={shelfWords(asleep, waiting)}
           className={cx(
-            "flex min-w-0 flex-1 cursor-pointer select-none items-center self-stretch rounded-row text-left text-eyebrow uppercase text-faint hover:text-ink",
+            "flex min-w-0 flex-1 cursor-pointer select-none items-center self-stretch rounded-row text-left text-group text-muted hover:text-ink",
             FOCUS_RING,
           )}
           onClick={(event) => {

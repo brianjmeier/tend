@@ -19392,7 +19392,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
       b.roster.state(starter).kind,
       row?.line,
       facts.header.facts[0],
-      facts.details.state.split(" · ")[0],
+      facts.details.state[0],
     ]).toEqual(["working", waits, waits, `W${waits.slice(1)}`]);
     await turnEnds(b, starter);
     await b.stop();

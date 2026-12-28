@@ -109,12 +109,7 @@ export function SignIns({ port, at, here }: Opened) {
 export const DrawnSignInsSection = drawn(SignInsSection, () => (
   <InSettings>
     {(opened) => (
-      <SettingsSection
-        section="signins"
-        words="Sign-ins"
-        named="seen"
-        note={null}
-      >
+      <SettingsSection section="signins" words="Sign-ins" named="seen">
         <SignIns {...opened} />
       </SettingsSection>
     )}
