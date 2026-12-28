@@ -7,7 +7,7 @@ import {
   type FileFacts,
   type SayId,
 } from "../../../../packages/protocol/src/index";
-import { sleep, type Timers } from "../../../../packages/world/src/index";
+import { sleep } from "../../../../packages/world/src/index";
 import {
   attachedFiles,
   base64Of,
@@ -57,7 +57,14 @@ import {
   type Way,
 } from "./outgoing";
 import { retryIn } from "../retry";
-import { carry, heardOf, stopped, toHome, toTendy } from "./upload";
+import {
+  carry,
+  heardOf,
+  stopped,
+  toHome,
+  toTendy,
+  type UploadClock,
+} from "./upload";
 
 /** What the phone does for messages on their way: it holds a share's files, and keeps Tend awake. */
 export type PhonePort = {
@@ -80,7 +87,7 @@ export type PhonePort = {
 
 export type OutboxPorts = {
   readonly call: Call;
-  readonly timers: Timers;
+  readonly timers: UploadClock;
   readonly stashes: Stashes;
   readonly from: SendsFrom;
   readonly files: Pick<FilePorts, "read" | "kept">;

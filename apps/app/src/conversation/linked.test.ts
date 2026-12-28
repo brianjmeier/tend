@@ -14,7 +14,11 @@ import {
   movedTo,
 } from "../../../daemon/src/test-support/compose-peer-harness";
 import { answerOf, type Call } from "../../../../packages/client/src/index";
-import { SayId, UploadId } from "../../../../packages/protocol/src/index";
+import {
+  PIECE_BYTES,
+  SayId,
+  UploadId,
+} from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
 import { pickingNothing, readFile } from "../../test-support/files";
 import { attaching, base64Of, pickedOf } from "../composer/attachments";
@@ -24,7 +28,7 @@ import { outboxOf, shareKey } from "./outbox";
 const SHARE = SayId.spelled("share-1");
 const WORDS = SayId.spelled("say-1");
 
-const BYTES = new TextEncoder().encode("oak, 40 cm");
+const BYTES = new Uint8Array(PIECE_BYTES * 2).map((_, n) => n % 251);
 
 const DOWN = {
   why: "the link to devbox is down, so it got no answer",
@@ -70,7 +74,7 @@ test("with Home on a linked machine and the link cut, a share and a message with
   });
   outbox.start();
   const shelf = pickedOf(
-    new File([BYTES], "shelf.txt", { type: "text/plain" }),
+    new File([BYTES], "shelf.mov", { type: "video/quicktime" }),
     readFile,
   );
   if (shelf.kind === "refused") throw new Error(shelf.why);
@@ -137,7 +141,12 @@ test("with Home on a linked machine and the link cut, a share and a message with
     await leapedFor(pair.clock, LEAP_MS);
   }
   expect(given()).toEqual([
-    ["words", "shelf.txt"],
-    ["share", "shelf.txt"],
+    ["words", "shelf.mov"],
+    ["share", "shelf.mov"],
   ]);
+  for (const { path } of pair
+    .far()
+    .program.deliveries()
+    .flatMap(({ attachments }) => attachments))
+    expect(Buffer.compare(BYTES, await Bun.file(path).bytes())).toBe(0);
 });

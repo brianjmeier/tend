@@ -1,10 +1,10 @@
 import { useState } from "react";
 
 import type { Call } from "../../../packages/client/src/index";
-import type { Timers } from "../../../packages/world/src/index";
 import type { FilePorts } from "../src/composer/attachments";
 import { sendsOpenKey, type Stashes } from "../src/composer/stash";
 import { outboxOf, type Outbox } from "../src/conversation/outbox";
+import type { UploadClock } from "../src/conversation/upload";
 import { useOutbox } from "../src/conversation/use-outbox";
 import { NOWHERE, type Place } from "../src/shell/tabs";
 import { pickingNothing } from "./files";
@@ -24,7 +24,7 @@ const sendsIn =
 
 export const outboxIn = (
   call: Call,
-  timers: Timers,
+  timers: UploadClock,
   place: Place = NOWHERE,
 ): Outbox =>
   outboxOf({
@@ -38,7 +38,7 @@ export const outboxIn = (
 
 export const useOutboxIn = (
   call: Call,
-  timers: Timers,
+  timers: UploadClock,
   place: Place,
   files: Pick<FilePorts, "read" | "kept"> = pickingNothing,
 ): Outbox => {

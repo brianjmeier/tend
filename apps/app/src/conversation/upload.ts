@@ -5,6 +5,7 @@ import {
   type Waits,
 } from "../../../../packages/client/src/index";
 import {
+  PIECE_BYTES,
   placeWordsOf,
   startingWords,
   type FileFacts,
@@ -13,7 +14,11 @@ import {
   type TendyId,
   type UploadId,
 } from "../../../../packages/protocol/src/index";
-import { sleep, type Timers } from "../../../../packages/world/src/index";
+import {
+  sleep,
+  type Clock,
+  type Timers,
+} from "../../../../packages/world/src/index";
 import {
   attachFailed,
   discardFailed,
@@ -24,7 +29,11 @@ import { outcomeOf } from "../outcome";
 import { NO_ANSWER, patient, retryIn } from "../retry";
 import { surelyNotDone } from "./outgoing";
 
+/** What a file's first piece holds, and the most a phone's shell reads at once. */
 export const SEND_PIECE_BYTES = 256 * 1024;
+
+/** A piece answered within this lets the next be twice as large, far from the time a call is given up after. */
+export const QUICK_PIECE_MS = 2_000;
 
 export const PASSING = "unreachable";
 
@@ -111,6 +120,7 @@ type Said<N extends Parameters<Call>[0]> = Promise<Called<N>>;
 
 /** How a file's bytes reach the machine: a Tendy's own files, or a share for Home. */
 export type Carrier = {
+  readonly mostPiece: number;
   readonly begin: (
     upload: UploadId,
     facts: FileFacts,
@@ -127,6 +137,7 @@ export type Carrier = {
 };
 
 export const toTendy = (call: Call, tendy: TendyId): Carrier => ({
+  mostPiece: PIECE_BYTES,
   begin: (upload, facts) => call("files.begin", { tendy, upload, ...facts }),
   append: (upload, offset, data) =>
     call("files.append", { tendy, upload, offset, data }),
@@ -135,6 +146,7 @@ export const toTendy = (call: Call, tendy: TendyId): Carrier => ({
 });
 
 export const toHome = (call: Call): Carrier => ({
+  mostPiece: SEND_PIECE_BYTES,
   begin: (upload, facts) => call("shares.begin", { upload, ...facts }),
   append: (upload, offset, data) =>
     call("shares.append", { upload, offset, data }),
@@ -173,21 +185,24 @@ const unheard = (
 const pieceOf = async (
   picked: Picked,
   offset: number,
+  most: number,
 ): Promise<string | null> => {
   try {
     return await picked.piece(
       offset,
-      Math.min(SEND_PIECE_BYTES, picked.sizeBytes - offset),
+      Math.min(most, picked.sizeBytes - offset),
     );
   } catch {
     return null;
   }
 };
 
+export type UploadClock = Timers & Pick<Clock, "monotonic">;
+
 /** Takes a file to its machine from wherever it last stopped, for as long as it takes. */
 export const carry = async (
   carrier: Carrier,
-  timers: Timers,
+  clock: UploadClock,
   upload: UploadId,
   picked: Picked,
   told: (sent: Sent) => void,
@@ -203,27 +218,28 @@ export const carry = async (
 
   const through = async (): Promise<Step> => {
     const begun = await heardOf(
-      timers,
+      clock,
       carrier.begin(upload, { name, mimeType, sizeBytes }),
     );
     if (begun.kind === "refused") return { kind: "failed", why: begun.why };
     if (begun.kind === "passing") return unheard(begun);
     if (signal.aborted) return UNMOVED;
     moved(begun.answer.received);
+    let most = SEND_PIECE_BYTES;
     while (sent < sizeBytes) {
-      const data = await pieceOf(picked, sent);
+      const data = await pieceOf(picked, sent, most);
       if (data === null) return { kind: "failed", why: attachFailed(name) };
       if (signal.aborted) return UNMOVED;
-      const appended = await heardOf(
-        timers,
-        carrier.append(upload, sent, data),
-      );
+      const askedAt = clock.monotonic();
+      const appended = await heardOf(clock, carrier.append(upload, sent, data));
       if (signal.aborted) return UNMOVED;
       if (appended.kind !== "answer") return unheard(appended);
       if (appended.answer.received <= sent) return UNMOVED;
+      if (clock.monotonic() - askedAt <= QUICK_PIECE_MS)
+        most = Math.min(most * 2, carrier.mostPiece);
       moved(appended.answer.received);
     }
-    const done = await heardOf(timers, carrier.complete(upload));
+    const done = await heardOf(clock, carrier.complete(upload));
     return done.kind === "answer"
       ? { kind: "kept", file: done.answer.file }
       : unheard(done);
@@ -236,7 +252,7 @@ export const carry = async (
     if (step.kind !== "again") return step;
     tries = sent > before ? 0 : tries;
     told({ sent, stalled: step.holdup });
-    await sleep(timers, retryIn(tries), signal).catch(() => undefined);
+    await sleep(clock, retryIn(tries), signal).catch(() => undefined);
     if (signal.aborted) return { kind: "stopped" };
     tries += 1;
   }

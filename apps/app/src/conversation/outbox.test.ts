@@ -1500,7 +1500,7 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     await settle();
     expect([at.machine.taken(), at.arrived]).toEqual([MOVIE.byteLength, []]);
     expect(at.phone.told).toEqual([
-      ...[0, 33, 66, 99, 100].map((percent) => going("Recording.mp4", percent)),
+      ...[0, 33, 99, 100].map((percent) => going("Recording.mp4", percent)),
       NOTHING,
     ]);
     reopen();
