@@ -163,6 +163,14 @@ describe("a file on its way to its machine", () => {
     ).toEqual([1, 2, 4, 1, 2, 4, 2]);
   });
 
+  test("a line that turns slow gets small pieces again before any is given up", async () => {
+    expect(
+      await sizesOver(PIECE_BYTES, (piece) =>
+        piece === 3 ? QUICK_PIECE_MS + 1 : 0,
+      ),
+    ).toEqual([1, 2, 4, 1, 2, 2]);
+  });
+
   test("pieces never grow past the most they may be", async () => {
     expect(await sizesOver(SEND_PIECE_BYTES, () => 0)).toEqual(
       Array.from({ length: 12 }, () => 1),

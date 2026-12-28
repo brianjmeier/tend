@@ -30,7 +30,7 @@ import { surelyNotDone } from "./outgoing";
 
 export const SEND_PIECE_BYTES = 256 * 1024;
 
-/** A piece answered within this lets the next be twice as large, far from the time a call is given up after. */
+/** A piece answered within this lets the next be twice as large, far from the time a call is given up after. A slower answer makes it small again. */
 export const QUICK_PIECE_MS = 2_000;
 
 export const PASSING = "unreachable";
@@ -231,8 +231,10 @@ export const carry = async (
       if (signal.aborted) return UNMOVED;
       if (appended.kind !== "answer") return unheard(appended);
       if (appended.answer.received <= sent) return UNMOVED;
-      if (clock.monotonic() - askedAt <= QUICK_PIECE_MS)
-        most = Math.min(most * 2, mostPiece);
+      most =
+        clock.monotonic() - askedAt <= QUICK_PIECE_MS
+          ? Math.min(most * 2, mostPiece)
+          : SEND_PIECE_BYTES;
       moved(appended.answer.received);
     }
     const done = await heardOf(clock, carrier.complete(upload));
