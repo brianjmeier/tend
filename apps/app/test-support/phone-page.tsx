@@ -85,12 +85,13 @@ const words = phoneWordsFor("phone");
 let line: LineHeld | null = null;
 const lineWatchers = new Set<() => void>();
 const offline = () => {
-  const shown = words.lineWord(
+  const said = words.line(
     { kind: "waiting", down: { kind: "no-relay" }, attempt: 3, again: 0 },
     false,
     clock.now(),
-  )!;
-  line = { shown, open: () => {} };
+  );
+  if (said?.kind !== "word") throw new Error("a waiting line has a word");
+  line = { shown: said.shown, open: () => {} };
   for (const changed of lineWatchers) changed();
   breaks("the line dropped");
 };

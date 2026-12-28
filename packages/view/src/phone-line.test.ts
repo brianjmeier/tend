@@ -20,13 +20,24 @@ import {
 const PHONE = phoneWordsFor("phone");
 const {
   unconfirmed: UNCONFIRMED,
-  line: lineShown,
-  lineWord,
+  line,
   offer: offerShown,
   outdated: outdatedWords,
   pairing: pairingShown,
   find: FIND,
 } = PHONE;
+
+const lineShown = (state: RelayState, now: number) => {
+  const said = line(state, false, now);
+  if (said === null) return null;
+  const { title, words, doing, press } = said.shown;
+  return { title, words, doing, press };
+};
+
+const lineWord = (state: RelayState, kept: boolean, now: number) => {
+  const said = line(state, kept, now);
+  return said?.kind === "word" ? said.shown : null;
+};
 
 const RELAY = "https://relay.example:8443";
 
@@ -469,8 +480,8 @@ test("a line coming back is one short word for a bar, never on the first try, wi
     lineWord({ kind: "up", computer: "0.0.1" }, false, AT),
     lineWord({ kind: "dialling", attempt: 1 }, false, AT),
     lineWord({ kind: "stopped" }, false, AT),
-    lineWord({ kind: "unpaired", why: "revoked" }, false, AT),
-    lineWord(
+    line({ kind: "unpaired", why: "revoked" }, false, AT)?.kind,
+    line(
       {
         kind: "outdated",
         met: {
@@ -482,8 +493,8 @@ test("a line coming back is one short word for a bar, never on the first try, wi
       },
       false,
       AT,
-    ),
-  ]).toEqual([null, null, null, null, null]);
+    )?.kind,
+  ]).toEqual([null, null, null, "notice", "notice"]);
   const WAITS =
     "Messages you write now wait here and go once the connection is back.";
   expect([
@@ -623,8 +634,8 @@ test("gardens kept from before say they are catching up until the computer's own
       true,
       AT,
     )?.kind,
-    lineWord({ kind: "unpaired", why: "revoked" }, true, AT),
-  ]).toEqual([behind, behind, behind, "reconnecting", "waiting", null]);
+    line({ kind: "unpaired", why: "revoked" }, true, AT)?.kind,
+  ]).toEqual([behind, behind, behind, "reconnecting", "waiting", "notice"]);
 });
 
 test("the time before the next dial is said in whole seconds and never below one", () => {
@@ -815,8 +826,9 @@ test("one word names the device in every sentence about it: an iPad and a tablet
     IPAD.offer({ kind: "offered", link: LINK }, { kind: "none" }).words,
     IPAD.line(
       { kind: "unpaired", why: "this pairing was revoked or never made" },
+      false,
       AT,
-    ),
+    )?.shown,
     phraseText(phoneWordsFor("tablet").find.paired("Studio desk")),
   ]).toEqual([
     "This iPad",

@@ -149,6 +149,13 @@ export type LineWordShown = LineShown & {
   readonly waits: string | null;
 };
 
+export type LineSaid =
+  | { readonly kind: "notice"; readonly shown: LineShown }
+  | { readonly kind: "word"; readonly shown: LineWordShown };
+
+export const turnedAway = ({ kind }: RelayState): boolean =>
+  kind === "unpaired" || kind === "outdated";
+
 export const asOf = (time: string): string => `as of ${time}`;
 
 const WAITS =
@@ -246,13 +253,11 @@ export type PhoneWords = {
   readonly outdated: (met: Differs) => string;
   readonly pairing: (pairing: Pairing) => PairingShown;
   readonly offer: (offer: Offer, held: Held) => OfferShown;
-  readonly line: (state: RelayState, now: number) => LineShown | null;
-  readonly behind: LineShown;
-  readonly lineWord: (
+  readonly line: (
     state: RelayState,
     kept: boolean,
     now: number,
-  ) => LineWordShown | null;
+  ) => LineSaid | null;
   readonly notCrossed: string;
   readonly scriptsHeld: string;
 };
@@ -481,7 +486,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     press: "try",
   });
 
-  const line = (state: RelayState, now: number): LineShown | null => {
+  const shownOf = (state: RelayState, now: number): LineShown | null => {
     if (state.kind === "up" || state.kind === "stopped") return null;
     if (state.kind === "waiting") return waitingShown(state, now);
     if (state.kind === "unpaired")
@@ -502,27 +507,30 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     return { ...RECONNECTING, doing: null, press: null };
   };
 
-  const behind: LineShown = {
+  const behind: LineWordShown = {
+    kind: "behind",
+    word: LINE_WORDS.behind,
     title: "Catching up with the computer",
     words:
       "This is what came from your computer last. What is new is on its way.",
     doing: null,
     press: null,
+    waits: null,
   };
 
-  const lineWord = (
+  const line = (
     state: RelayState,
     kept: boolean,
     now: number,
-  ): LineWordShown | null => {
-    if (state.kind === "unpaired" || state.kind === "outdated") return null;
-    const shown = line(state, now);
-    if (shown === null)
-      return kept
-        ? { ...behind, kind: "behind", word: LINE_WORDS.behind, waits: null }
-        : null;
+  ): LineSaid | null => {
+    const shown = shownOf(state, now);
+    if (shown === null) return kept ? { kind: "word", shown: behind } : null;
+    if (turnedAway(state)) return { kind: "notice", shown };
     const kind = state.kind === "waiting" ? "waiting" : "reconnecting";
-    return { ...shown, kind, word: LINE_WORDS[kind], waits: WAITS };
+    return {
+      kind: "word",
+      shown: { ...shown, kind, word: LINE_WORDS[kind], waits: WAITS },
+    };
   };
 
   const itMatches = "Yes";
@@ -600,8 +608,6 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     pairing,
     offer,
     line,
-    behind,
-    lineWord,
     notCrossed: `This page is drawn on the computer only: it runs a script, and scripts do not run on ${it}.`,
     scriptsHeld: `Its scripts run only where Tend can keep them sealed, and it cannot on ${it}, so it shows as it first draws and does not click through.`,
   };

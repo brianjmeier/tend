@@ -112,6 +112,7 @@ import { fakeStored } from "../stored/fake";
 afterEach(cleanup);
 
 const PHONE_WORDS = phoneWordsFor("phone");
+const BEHIND = PHONE_WORDS.line({ kind: "stopped" }, true, 0)!.shown;
 const { staysListed: STAYS_LISTED, unconfirmed: UNCONFIRMED } = PHONE_WORDS;
 
 const OURS: WireOurs = { wire: WIRE_MARK, version: "0.1.1" };
@@ -749,9 +750,9 @@ describe("the phone with a pairing", () => {
     const sheet = within(body().getByRole("dialog"));
     expect([
       sheet.getByRole("heading").textContent,
-      sheet.queryByText(PHONE_WORDS.behind.words) !== null,
+      sheet.queryByText(BEHIND.words) !== null,
       sheet.queryByRole("button", { name: "Try now" }),
-    ]).toEqual([PHONE_WORDS.behind.title, true, null]);
+    ]).toEqual([BEHIND.title, true, null]);
     act(() => daemon.quiet(null));
     await waitFor(() =>
       expect([lineWord(), body().queryByRole("dialog")]).toEqual([null, null]),
@@ -908,7 +909,7 @@ describe("the phone with a pairing", () => {
     act(() => fake.clock.advance(5_000));
     expect([
       body().queryByText("The garden waits") !== null,
-      body().queryByText(PHONE_WORDS.behind.title),
+      body().queryByText(BEHIND.title),
     ]).toEqual([true, null]);
   });
 

@@ -39,8 +39,10 @@ import {
   lineWorded,
   NOT_THE_CODE,
   phoneWordsFor,
+  turnedAway,
   wordedOn,
   type LineHeard,
+  type LineSaid,
   type Route,
   type Held,
   type LineShown,
@@ -199,7 +201,7 @@ const useLineNotice = (
   seen: boolean,
   behind: boolean,
   { clock, every, onShown, words }: PairedProps,
-): LineShown | null => {
+): LineSaid | null => {
   const reconnecting = seen && (behind || comesBack(state));
   const [elapsed, setElapsed] = useState(false);
   useEffect(() => {
@@ -225,7 +227,7 @@ const useLineNotice = (
     [counting, every],
   );
   if (quiet) return null;
-  return words.line(state, clock.now()) ?? (behind ? words.behind : null);
+  return words.line(state, behind, clock.now());
 };
 
 const useWordedOn = (
@@ -245,9 +247,6 @@ const useWordedOn = (
   useEffect(() => onShown(() => heard({ kind: "shown" })), [onShown, heard]);
   return { on: wordedOn(now), heard };
 };
-
-const turnedAway = ({ kind }: RelayState): boolean =>
-  kind === "unpaired" || kind === "outdated";
 
 const pinnedArrival = (pin: Pin | null): Arrival =>
   pin === null ? { kind: "home" } : { kind: "tendy", tendy: pin.id };
@@ -324,9 +323,8 @@ function Paired(props: PairedProps) {
   const update = outdated ? downloadFor(versions) : null;
   const behind = last !== null && !props.fresh;
   const worded = useWordedOn(state, onShown);
-  const shown = useLineNotice(worded.on, seen, behind, props);
-  const word =
-    shown === null ? null : words.lineWord(worded.on, behind, clock.now());
+  const said = useLineNotice(worded.on, seen, behind, props);
+  const word = said?.kind === "word" ? said.shown : null;
   const tryNow = () => {
     client.again();
     worded.heard({ kind: "tried" });
@@ -378,7 +376,7 @@ function Paired(props: PairedProps) {
       ),
     [pairing, words, versions, onLeave, native, arrivals, pushFailure, last],
   );
-  if (!seen && shown !== null)
+  if (!seen && said !== null)
     return (
       <main
         data-app=""
@@ -387,14 +385,14 @@ function Paired(props: PairedProps) {
       >
         <WindowShows kind="notice" />
         <LineWords
-          shown={shown}
+          shown={said.shown}
           heading="h1"
           native={native}
           update={update}
           onTry={client.again}
           onPair={onForget}
         />
-        {shown.press === "pair" ? null : (
+        {said.shown.press === "pair" ? null : (
           <ForgetPairing name={pairing.name} words={words} onForget={onLeave} />
         )}
       </main>
@@ -440,14 +438,14 @@ function Paired(props: PairedProps) {
           onClose={() => setAsking(false)}
         />
       ) : null}
-      {shown === null || word !== null ? null : (
+      {said?.kind !== "notice" ? null : (
         <section
           data-phone-line=""
-          aria-label={shown.title}
+          aria-label={said.shown.title}
           className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong floating-quiet bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
         >
           <LineWords
-            shown={shown}
+            shown={said.shown}
             heading="h2"
             native={native}
             update={update}
