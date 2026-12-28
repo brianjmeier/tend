@@ -2,14 +2,12 @@ package dev.tend.window
 
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.View
 import android.view.ViewTreeObserver
 import android.webkit.WebView
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,7 +35,7 @@ object PhoneEdges {
     val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
     controller.isAppearanceLightStatusBars = light
     controller.isAppearanceLightNavigationBars = light
-    activity.window.setBackgroundDrawable(ColorDrawable(ContextCompat.getColor(activity, R.color.tend_ground)))
+    activity.window.setBackgroundDrawableResource(R.color.tend_ground)
   }
 
   fun watch(webView: WebView) {
