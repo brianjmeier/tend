@@ -1,3 +1,5 @@
+import { CallName } from "tend";
+
 export type Word = { readonly word: string; readonly says: string };
 
 // shortcut: one file holds every word, shipped toolkits' own included; when a person's toolkit needs its own words, defineToolkit gains them.
@@ -135,6 +137,47 @@ export const WORDS: readonly Word[] = [
     says: "The one folder, named in this machine's settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves. A Tendy heading a garden on this machine, such as Home's, proposes the folder with `settings.change`, and the person chooses Save to apply it.",
   },
 ];
+
+/** What a Tendy that does not hold the tool does instead, where Tend has another way. */
+const INSTEAD: ReadonlyMap<string, string> = new Map([
+  [
+    "tendy.standing",
+    "Tend shows by itself what it knows you wait for, such as the next commit to review. Say anything else in the last words of your turn.",
+  ],
+  [
+    "messages.mail",
+    "To answer mail, end your turn with the answer. Whoever wrote reads it in your conversation, and is not woken by it.",
+  ],
+  [
+    "messages.show",
+    "To show the person something, draw it on your board with `board.note`.",
+  ],
+]);
+
+const orJoined = (items: readonly string[]): string =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
+
+const toolsIn = (says: string): readonly string[] => [
+  ...new Set(
+    [...says.matchAll(/`([^`\s]+)`/g)].flatMap(([, spelled]) => {
+      const parsed = CallName.parse(spelled!);
+      return parsed.kind === "refused" ? [] : [String(parsed.id)];
+    }),
+  ),
+];
+
+/** The word as a Tendy that holds these calls reads it: which tools it names that this Tendy lacks, and what it does instead. */
+export const saidTo = (word: Word, holds: readonly string[]): string => {
+  const lacks = toolsIn(word.says).filter((call) => !holds.includes(call));
+  return lacks.length === 0
+    ? word.says
+    : `${word.says}\n\n${[
+        `You do not hold ${orJoined(lacks.map((call) => `\`${call}\``))}.`,
+        ...lacks.flatMap((call) => INSTEAD.get(call) ?? []),
+      ].join(" ")}`;
+};
 
 export const wordsHeld = (calls: readonly string[]): readonly Word[] =>
   calls.includes("garden.about") ? WORDS : [];
