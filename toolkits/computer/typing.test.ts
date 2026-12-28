@@ -627,6 +627,108 @@ describe("what ends a text before it is all typed", () => {
   });
 });
 
+describe("a window that another Tendy's listing says is another program's", () => {
+  /** A Tendy types into window 7, where no letter ever shows, so each waits for the one before it. */
+  const passing = async () => {
+    let pid = 70;
+    let onLetter = () => {};
+    const all = await ready((asked) => {
+      if (asked.tool === "type_text") {
+        onLetter();
+        return text("Sent 1 char(s).", { route: "synthetic_events" });
+      }
+      return asked.tool === "list_windows"
+        ? text("windows", {
+            windows: [
+              { window_id: 7, pid, app_name: "Notes", title: "Shopping" },
+            ],
+          })
+        : calmMac(asked);
+    });
+    all.mac.fieldHolds(() => "");
+    return {
+      ...all,
+      types: () => all.tend.call("computer.type", { ...field, text: "Lisbon" }),
+      sent: () =>
+        all.mac.asked.filter(({ tool }) =>
+          ["type_text", "click"].includes(tool),
+        ).length,
+      passesOn: () => void (pid = 71),
+      atLetter: (then: () => void) => void (onLetter = then),
+    };
+  };
+  /** The other Tendy's listing began before the number passed on, and lands with the returned call, after a newer one and a look. */
+  const late = async () => {
+    const all = await passing();
+    const { mac, tend, wear } = all;
+    const lands = mac.holdsListing();
+    const lists = wear().call("computer.windows", {});
+    await turns();
+    all.passesOn();
+    await tend.call("computer.windows", {});
+    await tend.call("computer.look", { window: 7 });
+    return {
+      ...all,
+      lands: async () => {
+        lands();
+        expect((await lists).kind).toBe("done");
+      },
+    };
+  };
+
+  test("ends a text between two checks of its field, and says how far it came", async () => {
+    const { g, lands, types, sent } = await late();
+    const typing = types();
+    await pass(g, 100);
+    expect(sent()).toBe(1);
+    await lands();
+    expect(wordsOf((await timed(g, typing, 5_000)).answer)).toBe(
+      "That window was listed as another program's after you looked at it. List the windows again with computer.windows. The first 1 of 6 characters were sent.",
+    );
+    expect(sent()).toBe(1);
+  });
+
+  test("ends a text when the number passes on after a letter, and says how far it came", async () => {
+    const { g, wear, types, sent, passesOn, atLetter } = await passing();
+    const other = wear();
+    let lists: Promise<Answer> | null = null;
+    atLetter(() => {
+      passesOn();
+      lists = other.call("computer.windows", {});
+    });
+    const { answer } = await timed(g, types(), 5_000);
+    expect(wordsOf(answer)).toMatch(
+      /^That window .* List the windows again with computer\.windows\. The first 1 of 6 characters were sent\.$/,
+    );
+    expect(sent()).toBe(1);
+    expect((await lists!).kind).toBe("done");
+  });
+
+  test.each([
+    ["a click", "click", {}],
+    ["a text", "type", { text: "Lisbon" }],
+  ])(
+    "holds back %s that waited meanwhile, and says why",
+    async (_what, name, more) => {
+      const { g, mac, tend, wear, lands, sent } = await late();
+      const other = wear();
+      let goesOn = () => {};
+      // The other's look is asked about once this one was judged, and has the driver's turn until that is answered.
+      mac.atQuestion(2, () => (goesOn = mac.holdAnswers()));
+      const acting = tend.call(`computer.${name}`, { ...field, ...more });
+      const looking = other.call("computer.look", { window: 7 });
+      await turns();
+      await lands();
+      goesOn();
+      expect(wordsOf((await timed(g, acting, 5_000)).answer)).toBe(
+        "That window was listed as another program's after you looked at it, so nothing was done. List the windows again with computer.windows.",
+      );
+      expect(sent()).toBe(0);
+      await looking;
+    },
+  );
+});
+
 /** The calm Mac, whose one element is of that role. */
 const roled =
   (kind: string): Answers =>
