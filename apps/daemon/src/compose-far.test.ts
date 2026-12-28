@@ -4931,7 +4931,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     ).toEqual([false, true]);
   });
 
-  test("with the link cut, Home still shows its board and page as devbox last listed them and refuses the page's body in the machine's words; reopened on the same folder with devbox unreachable, Home still shows them", async () => {
+  test("with the link cut, Home still shows its board and page as devbox last listed them, and opens the page nobody had opened yet; reopened on the same folder with devbox unreachable, Home still shows them and refuses the page's body in the machine's words", async () => {
     const code = await boardCode();
     const pair = await linkedPairOn(code, BUILT, FAKE_REPO, "yolo", "dialing");
     const { far, token } = await farBuilder(pair, "yolo");
@@ -4944,6 +4944,12 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
       pair.home,
       (data) => !regionsOn(data, far).includes("asks"),
     );
+    await until(
+      async () =>
+        pair.sent().some((line) => line.includes(`"procedure":"boards.page"`)),
+      (asked) => asked,
+    );
+    await rpc(pair.home, "tendies.state", pair.home.app, { tendy: far });
     await pair.stopFar();
     await until(
       async () =>
@@ -4954,7 +4960,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const cut = [
       regionsOn(cutData, far),
       cutData.pages.map((one) => one.page),
-      errorOf(await pageAt(pair.home, far)).kind,
+      await pageAt(pair.home, far),
     ];
     await pair.home.stop();
     const nowhere: ThisMachine = {
@@ -4988,9 +4994,13 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     expect(cut).toEqual([
       ["canvas", "looks", "conversation"],
       [PLAN],
+      PAGE_READ,
+    ]);
+    expect(again).toEqual([
+      ["canvas", "looks", "conversation"],
+      [PLAN],
       "machine",
     ]);
-    expect(again).toEqual(cut);
   });
 });
 

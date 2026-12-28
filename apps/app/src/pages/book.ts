@@ -5,12 +5,13 @@ import {
   type Refused,
   type Waits,
 } from "../../../../packages/client/src/index";
-import type {
-  PageAsked,
-  PageBody,
-  PageFile,
-  PageId,
-  TendyId,
+import {
+  pageFileWhole,
+  type PageAsked,
+  type PageBody,
+  type PageFile,
+  type PageId,
+  type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { DrawnPage } from "../../../../packages/view/src/index";
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
@@ -40,47 +41,44 @@ type ShownGot =
       readonly said: string;
     };
 
-const joined = (pieces: readonly Uint8Array[]): Uint8Array => {
-  const whole = new Uint8Array(
-    pieces.reduce((sum, piece) => sum + piece.length, 0),
-  );
-  pieces.reduce((at, piece) => {
-    whole.set(piece, at);
-    return at + piece.length;
-  }, 0);
-  return whole;
-};
+const PIECES_TOGETHER = 8;
+
+const UNREADABLE = {
+  kind: "refused",
+  cause: "undecodable",
+  why: "Tend could not read the page file.",
+} as const;
 
 const fileRead = async (
   call: Call,
   asked: PageAsked,
   file: PageFile,
 ): Promise<Outcome<string>> => {
-  const pieces: Uint8Array[] = [];
-  let at = 0;
-  for (;;) {
-    const outcome = outcomeOf(
-      await call("boards.pageFile", { ...asked, hash: file.hash, at }),
-    );
-    if (outcome.kind !== "answer") return outcome;
-    let piece: Uint8Array;
-    try {
-      piece = bytesOf(outcome.answer.data);
-    } catch {
-      return {
-        kind: "refused",
-        cause: "undecodable",
-        why: "Tend could not read the page file.",
-      };
-    }
-    pieces.push(piece);
-    at += piece.length;
-    if (piece.length === 0 || at >= outcome.answer.total)
-      return {
-        kind: "answer",
-        answer: new TextDecoder().decode(joined(pieces)),
-      };
-  }
+  const read = await pageFileWhole<
+    Exclude<Outcome<string>, { kind: "answer" }>
+  >(
+    file.bytes,
+    async (at) => {
+      const outcome = outcomeOf(
+        await call("boards.pageFile", { ...asked, hash: file.hash, at }),
+      );
+      if (outcome.kind !== "answer")
+        return { kind: "stopped", stopped: outcome };
+      try {
+        return {
+          kind: "piece",
+          bytes: bytesOf(outcome.answer.data),
+          total: outcome.answer.total,
+        };
+      } catch {
+        return { kind: "stopped", stopped: UNREADABLE };
+      }
+    },
+    PIECES_TOGETHER,
+  );
+  if (read.kind === "stopped") return read.stopped;
+  if (read.kind === "torn") return UNREADABLE;
+  return { kind: "answer", answer: new TextDecoder().decode(read.bytes) };
 };
 
 export type PageGot =

@@ -1173,7 +1173,7 @@ describe("the watch decides from one plan, and each write judges it again at its
       items: readonly { readonly group: string; readonly tags: Json }[];
     };
     expect(pipeline.items.map((one) => [one.group, one.tags])).toEqual([
-      ["People can look", ["merge queue"]],
+      ["People can look", [{ word: "merge queue", tone: "plain" }]],
     ]);
   });
 });

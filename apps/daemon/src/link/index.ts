@@ -16,6 +16,10 @@ import {
   type GivenPiece,
 } from "../../../../packages/protocol/src/given";
 import {
+  pageFilePiece,
+  type PageFilePiece,
+} from "../../../../packages/protocol/src/page-file";
+import {
   handMs,
   type Channel,
   type FarEnd,
@@ -149,9 +153,29 @@ export const PROOF_LINE_MAX = 256;
 const KEPT = 4096;
 const UPLOAD_IDLE_MS = 2_000;
 
-const pieceRead = union<{ kind: "read"; answer: GivenPiece }>({
-  read: { answer: givenPiece },
-});
+// What reads a file a piece at a time. Once a piece has landed its bytes are not kept to be sent again.
+const PIECES: ReadonlyMap<string, Decoder<unknown>> = new Map<
+  string,
+  Decoder<unknown>
+>([
+  [
+    "files.read",
+    union<{ kind: "read"; answer: GivenPiece }>({
+      read: { answer: givenPiece },
+    }),
+  ],
+  [
+    "boards.pageFile",
+    union<{ kind: "read"; answer: PageFilePiece }>({
+      read: { answer: pageFilePiece },
+    }),
+  ],
+]);
+
+const isPiece = (procedure: string, value: Json): boolean => {
+  const piece = PIECES.get(procedure);
+  return piece !== undefined && decodeWith(piece, value).kind === "decoded";
+};
 
 type ToFar =
   | {
@@ -943,10 +967,10 @@ export const linkServing = (
             : fault(call.procedure, message.why, null),
         );
       if (
-        call?.procedure === "files.read" &&
+        call !== undefined &&
         message.kind === "answer" &&
-        on.piece?.id === message.id &&
-        decodeWith(pieceRead, message.value).kind === "decoded"
+        isPiece(call.procedure, message.value) &&
+        on.piece?.id === message.id
       )
         sendOn(
           on,
@@ -1384,7 +1408,7 @@ type Running =
   | {
       readonly kind: "running";
       readonly waiting: Set<Outgoing>;
-      readonly reading: boolean;
+      readonly reading: string | null;
       readonly stop: AbortController;
     }
   | {
@@ -1693,9 +1717,9 @@ const answering = (
     // A receipt must identify this answer even if its id is reused after FIFO eviction.
     let piece: number | undefined;
     if (
-      kept.reading &&
+      kept.reading !== null &&
       answered.kind === "answered" &&
-      decodeWith(pieceRead, answered.value).kind === "decoded"
+      isPiece(kept.reading, answered.value)
     ) {
       piece = ++nextPiece;
       calls.set(id, { kind: "done", line, piece });
@@ -1721,7 +1745,7 @@ const answering = (
       kind: "running",
       waiting: new Set([near]),
       stop,
-      reading: near === control && message.procedure === "files.read",
+      reading: near === control ? message.procedure : null,
     });
     heardIn(served, message, stop.signal, from).then(
       (answered) => finish(message.id, stop, answered),

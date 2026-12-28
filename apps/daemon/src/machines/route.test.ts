@@ -335,7 +335,7 @@ const bench = async (options: {
     report,
     keptFor: () => null,
     moving: () => options.moving ?? null,
-    copied: async () => null,
+    heldHere: async () => null,
     life: life.signal,
   };
   const handlers = route(
@@ -991,7 +991,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
         report,
         keptFor: () => null,
         moving: () => null,
-        copied: async () => null,
+        heldHere: async () => null,
         life: new AbortController().signal,
       },
     );
@@ -1104,7 +1104,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
         report,
         keptFor: () => null,
         moving: () => null,
-        copied: async () => null,
+        heldHere: async () => null,
         life: new AbortController().signal,
       },
     );
@@ -1297,7 +1297,7 @@ describe("on a daemon that is not Home", () => {
         report,
         keptFor: () => null,
         moving: () => null,
-        copied: async () => null,
+        heldHere: async () => null,
         life: new AbortController().signal,
       },
     );
@@ -2198,7 +2198,7 @@ describe("a machine that is linked and does not answer", () => {
         report,
         keptFor: () => null,
         moving: () => null,
-        copied: async () => null,
+        heldHere: async () => null,
         life: life.signal,
       },
     );
@@ -2298,7 +2298,7 @@ describe("a machine that is linked and does not answer", () => {
         report,
         keptFor: () => null,
         moving: () => null,
-        copied: async () => null,
+        heldHere: async () => null,
         life: life.signal,
       },
     );
@@ -2410,7 +2410,7 @@ describe("with the link down, what each entry of the table says", () => {
         report,
         keptFor: () => null,
         moving: () => null,
-        copied: async () => null,
+        heldHere: async () => null,
         life: new AbortController().signal,
       },
     );
@@ -2583,7 +2583,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
       report,
       keptFor: () => null,
       moving: () => null,
-      copied: async () => null,
+      heldHere: async () => null,
       life: new AbortController().signal,
     });
     const handlers = new Map<ProcedureName, Handler>(
@@ -2989,7 +2989,7 @@ describe("a read of this machine's own settings waits on no other machine", () =
         report,
         keptFor: () => null,
         moving: () => null,
-        copied: async () => null,
+        heldHere: async () => null,
         life: life.signal,
       },
     );
@@ -3080,7 +3080,8 @@ describe("with the link to Home's machine down, what the copy of Home kept here 
         report,
         keptFor: () => null,
         moving: () => null,
-        copied: async (name) => {
+        heldHere: async (name, _input, link) => {
+          if (link === "up") return null;
           asked.push(name);
           return name === "boards.page" ? FROM_THE_COPY : null;
         },
@@ -3264,7 +3265,7 @@ describe("what changes something on a linked machine answers once this machine h
       report: (what) => told.push(what),
       keptFor: () => null,
       moving: () => null,
-      copied: async () => null,
+      heldHere: async () => null,
       life: life.signal,
     };
     const handlers = route(

@@ -67,7 +67,10 @@ const named = (revision: number): readonly DrawnPage[] => [
   { tendy: OTTER, page: HANDOFF, format: "markdown", revision },
 ];
 
-const drawing = (revision: number): DrawingView => ({
+const drawing = (
+  revision: number,
+  format: DrawnPage["format"] = "markdown",
+): DrawingView => ({
   by: "Willow",
   maker: "Willow",
   line: "Drawn by Willow just now.",
@@ -75,7 +78,7 @@ const drawing = (revision: number): DrawingView => ({
     kind: "page",
     tendy: OTTER,
     page: HANDOFF,
-    format: "markdown",
+    format,
     revision,
     on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never },
   },
@@ -656,5 +659,153 @@ describe("the words held, across the app", () => {
     expect(
       client.calls.filter((call) => call.name === "boards.page"),
     ).toHaveLength(2);
+  });
+});
+
+describe("a page opens over the whole window and goes back to its card", () => {
+  const FILE = {
+    kind: "file",
+    name: "handoff.html",
+    hash: "d".repeat(64),
+    bytes: 16,
+    width: 1280,
+    height: 800,
+  } as const;
+
+  const design = async () => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      script: {
+        "boards.page": () => read(shown, shown === 2 ? FIRST : FILE),
+        "boards.pageFile": () =>
+          answered({
+            data: Buffer.from("<p>Handoff</p>\n\n").toString("base64"),
+            total: 16,
+          }),
+      },
+      stream: [],
+    });
+    let shown = 1;
+    const Canvas = RENDERS.canvas;
+    const ui = () => (
+      <CommentsGiven
+        call={client.call}
+        ids={seqIds()}
+        threads={[]}
+        waiting={[]}
+        named={named(shown)}
+        now={FIXTURE_NOW}
+      >
+        <Canvas
+          title="Handoff"
+          view={{
+            tendy: OTTER,
+            drawn: drawing(shown, shown === 2 ? "markdown" : "scripted"),
+            emptyLine: "",
+          }}
+        />
+      </CommentsGiven>
+    );
+    const { view } = drawnWith(ui());
+    await waitFor(() => expect(frames()).toHaveLength(1));
+    const redrawn = (): void => {
+      shown += 1;
+      view.rerender(ui());
+    };
+    return { client, redrawn };
+  };
+
+  const frames = () => [...document.querySelectorAll("iframe")];
+  const whole = () => within(document.body).queryByRole("dialog");
+
+  test("the design runs in one place at a time, fills the window, and Back or Escape returns it to its card at its own size", async () => {
+    const { client } = await design();
+    const opens = within(document.body).getByRole("button", {
+      name: /full screen$/,
+    });
+    for (const leaves of [
+      () =>
+        fireEvent.click(within(whole()!).getByRole("button", { name: "Back" })),
+      () => fireEvent.keyDown(whole()!, { key: "Escape" }),
+    ]) {
+      fireEvent.click(opens);
+      expect(frames()).toHaveLength(1);
+      expect(whole()!.contains(frames()[0]!)).toBe(true);
+      expect(frames()[0]!.style.width).toBe("");
+      leaves();
+      expect(whole()).toBeNull();
+      expect(frames().map((one) => one.style.width)).toEqual(["1280px"]);
+    }
+    expect(
+      client.calls.filter((call) => call.name === "boards.pageFile"),
+    ).toHaveLength(1);
+  });
+
+  test("Back presses nothing on the card behind it, and Tab goes from Back into the design and round again", async () => {
+    await design();
+    const card = document.querySelector("[data-card]")!;
+    const selected = card.hasAttribute("data-selected");
+    fireEvent.click(
+      within(document.body).getByRole("button", { name: /full screen$/ }),
+    );
+    const back = within(whole()!).getByRole("button", { name: "Back" });
+    expect(fireEvent.keyDown(back, { key: "Tab" })).toBe(true);
+    act(() =>
+      whole()!.querySelector<HTMLElement>("[data-focus-back]")!.focus(),
+    );
+    expect(document.activeElement).toBe(back);
+    fireEvent.click(back);
+    expect(card.hasAttribute("data-selected")).toBe(selected);
+  });
+
+  test("nothing behind it can be reached while it is open, and Escape closes it wherever the focus is", async () => {
+    await design();
+    const board = document.querySelector("[data-card]")!;
+    const reached = () => board.closest("[inert]") === null;
+    fireEvent.click(
+      within(document.body).getByRole("button", { name: /full screen$/ }),
+    );
+    const open = [reached(), whole()!.closest("[inert]") === null];
+    act(() => (document.activeElement as HTMLElement).blur());
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect([open, whole(), reached()]).toEqual([[false, true], null, true]);
+  });
+
+  test("Escape is left to a dialog that opened over it", async () => {
+    await design();
+    fireEvent.click(
+      within(document.body).getByRole("button", { name: /full screen$/ }),
+    );
+    const over = document.createElement("div");
+    over.setAttribute("aria-modal", "true");
+    document.body.append(over);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    const stayed = whole() !== null;
+    over.remove();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect([stayed, whole()]).toEqual([true, null]);
+  });
+
+  test("a page drawn again as words leaves full screen, and does not take the window back when it is a design again", async () => {
+    const { redrawn } = await design();
+    fireEvent.click(
+      within(document.body).getByRole("button", { name: /full screen$/ }),
+    );
+    redrawn();
+    await waitFor(() => expect(whole()).toBeNull());
+    redrawn();
+    await waitFor(() => expect(frames()).toHaveLength(1));
+    expect(whole()).toBeNull();
+  });
+
+  test("a page of words is read on its card, so it offers no full screen", async () => {
+    const page = board(() => read(1, FIRST));
+    await firstShown(page);
+    expect(
+      within(page.view.container).queryByRole("button", {
+        name: /full screen$/,
+      }),
+    ).toBeNull();
   });
 });
