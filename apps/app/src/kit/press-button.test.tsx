@@ -88,20 +88,6 @@ test("a press can carry a name of its own, a description, and be held back while
   ]).toEqual(["true", "said", true]);
 });
 
-test("a press on a toast reads as a press of its own: a glyph beside its word", () => {
-  const view = render(
-    <PressButton
-      look="toast-quiet"
-      glyph="x"
-      word="Dismiss"
-      onPress={() => {}}
-    />,
-  );
-  expect(
-    view.getByRole("button", { name: "Dismiss" }).querySelector("svg"),
-  ).not.toBeNull();
-});
-
 const LONG = `${"Read every migration under db/migrations before you touch the table, ".repeat(6)}then run the one that drops the legacy charge columns.`;
 
 test("a press that tells its Tendy keeps its short word, is described by the whole sentence, and shows it whole once reached from the keyboard or rested on", async () => {

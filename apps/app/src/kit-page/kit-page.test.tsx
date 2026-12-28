@@ -119,14 +119,7 @@ type Exempt = { readonly name: string; readonly reason: string };
 
 const OPENS_IN_SETTINGS = [
   "SettingsPage",
-  "SignInsSection",
-  "SecretsSection",
-  "SafetySection",
-  "GardensSection",
   "MachinesSection",
-  "PhoneSection",
-  "LookSection",
-  "UpdatesSection",
   "JobSection",
   "ToolkitJobs",
 ];
@@ -322,29 +315,6 @@ describe("the kit page", () => {
     );
   });
 
-  test("a part that reaches the page's folders browses the kit page's stand-in folders", () => {
-    const view = showing("FolderPick");
-    const pick = within(view.getByRole("region", { name: "FolderPick" }));
-    expect(
-      pick.getAllByRole("button", { name: "Browse" }).length,
-    ).toBeGreaterThan(0);
-  });
-
-  test("a part that reaches the page's routes chooses from the kit page's stand-in picks", () => {
-    const view = showing("RouteField");
-    const route = within(view.getByRole("region", { name: "RouteField" }));
-    fireEvent.click(route.getAllByRole("button", { name: "Choose" })[0]!);
-    fireEvent.click(
-      within(view.getByRole("dialog", { name: "Runs on" })).getByRole(
-        "option",
-        { name: "strong" },
-      ),
-    );
-    expect(pressedLine(view.container).textContent).toBe(
-      'Its Tendy is told: The person set "Runs on" to "strong" in your garden: Run this Tendy on what the person chose from now on.',
-    );
-  });
-
   test("the Outlet sample draws the seat's line on the page's own ground, with no frame's chrome around it", () => {
     const view = showing("Outlet");
     const outlet = view.getByRole("region", { name: "Outlet" });
@@ -486,7 +456,7 @@ describe("the kit page", () => {
       frameOnly,
       between,
       EXEMPT.every((one) => one.reason.length > 0),
-    ]).toEqual([[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true]);
+    ]).toEqual([[1, 1, 1, 1, 1], [true, true], true]);
   });
 
   test("a lone ask that is gone draws only its not-here line, which the guard does not count", () => {

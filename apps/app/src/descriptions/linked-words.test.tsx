@@ -26,7 +26,6 @@ const EXPLAINED = [
 const DRAWN: readonly (readonly [part: string, text: string, links: number])[] =
   [
     ["Text", stacked(`Text("Read ${AT} first.")`), 1],
-    ["Says", stacked(`Says("Read ${AT} first.")`), 1],
     ["Title", stacked(`Title("Plan at ${AT}")`), 1],
     [
       "a card's title",
@@ -43,7 +42,6 @@ const DRAWN: readonly (readonly [part: string, text: string, links: number])[] =
       2,
     ],
     ["Reading", stacked(`Reading("Visits", "12", "From ${AT}", [])`), 1],
-    ["Record", stacked(`Record("Wrote ${AT}", "today", ["${AT}"])`), 2],
     [
       "Comment",
       stacked(

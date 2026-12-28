@@ -26,7 +26,6 @@ import { Icon } from "../kit/icons";
 import { KIT_DRAWN } from "./drawn";
 import { SAID_IN_CONSOLE, troublesOf, TroublesIn } from "./could-not-draw";
 import { DrawnFrom } from "./parts/drawing";
-import type { FoldersOn } from "../kit/folder-picker";
 import { CoveredIn, type Covered } from "./covered";
 import {
   FrameActsIn,
@@ -49,9 +48,7 @@ import { PressesIn, usePresses } from "./presses";
 import { LiveWordsIn, type FindWords } from "../transcript/live-words";
 import { ListingIn, type Listing } from "./listing";
 import { WindowGiven, type WindowPorts } from "./window";
-import { FoldersHere } from "./parts/folderpick/folderpick";
 import { Hides } from "./parts/overlay/covering";
-import { RoutesHere, type RoutesOffered } from "./parts/routefield/routefield";
 import { OverlaysIn, type Place } from "./place";
 import { SeatsIn, type Seats } from "./seats";
 import { Naming, type Renaming } from "./name-in-place";
@@ -263,11 +260,6 @@ export type FrameHeld =
       readonly state: FrameState;
     };
 
-export type Offers = {
-  readonly folders: FoldersOn | null;
-  readonly routes: RoutesOffered | null;
-};
-
 export type Ports = {
   readonly writer: Writer;
   readonly window: WindowPorts;
@@ -278,7 +270,6 @@ export type Ports = {
   readonly place: Place;
   readonly covered: Covered;
   readonly frame: FrameHeld;
-  readonly offers: Offers;
   readonly listing: Listing;
   readonly renaming: Renaming | null;
   readonly settings: SettingsPort;
@@ -303,20 +294,6 @@ function Framed({
     <FrameActsIn acts={frame.acts}>
       <FrameStateIn state={frame.state}>{children}</FrameStateIn>
     </FrameActsIn>
-  );
-}
-
-function Offered({
-  offers,
-  children,
-}: {
-  readonly offers: Offers;
-  readonly children: ReactNode;
-}) {
-  return (
-    <FoldersHere folders={offers.folders}>
-      <RoutesHere routes={offers.routes}>{children}</RoutesHere>
-    </FoldersHere>
   );
 }
 
@@ -405,21 +382,19 @@ export function Surface({
                   <OverlaysIn place={ports.place}>
                     <Hides.Provider value={hides}>
                       <CoveredIn covered={ports.covered}>
-                        <Offered offers={ports.offers}>
-                          <Naming.Provider value={naming}>
-                            <SettingsHere settings={ports.settings}>
-                              <Framed frame={ports.frame}>
-                                <SayingsKept>
-                                  <Description
-                                    text={text}
-                                    writer={ports.writer}
-                                    onDo={ports.toTendy}
-                                  />
-                                </SayingsKept>
-                              </Framed>
-                            </SettingsHere>
-                          </Naming.Provider>
-                        </Offered>
+                        <Naming.Provider value={naming}>
+                          <SettingsHere settings={ports.settings}>
+                            <Framed frame={ports.frame}>
+                              <SayingsKept>
+                                <Description
+                                  text={text}
+                                  writer={ports.writer}
+                                  onDo={ports.toTendy}
+                                />
+                              </SayingsKept>
+                            </Framed>
+                          </SettingsHere>
+                        </Naming.Provider>
                       </CoveredIn>
                     </Hides.Provider>
                   </OverlaysIn>

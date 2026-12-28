@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updatessection/updatessection";
 import type { Choice } from "../../../../../../packages/view/src/index";
 import { useEvery } from "../../../kit/timers";
 import { outcomeOf } from "../../../outcome";
@@ -11,9 +10,7 @@ import { UpdateSettings } from "../../../updates/update-settings";
 import { machinesRunningOf, type UpdatesPort } from "../../../updates/updates";
 import { useMachineLinks } from "../../../use-machine-links";
 import type { SectionCalls } from "../../settings-port";
-import { drawn } from "../drawing";
-import { InSettings, type Opened } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settings-section";
+import type { Opened } from "../settings/opened";
 
 const HEARD_ONCE = (): boolean => false;
 
@@ -85,15 +82,3 @@ export function UpdatesOf({
     />
   );
 }
-
-export const DrawnUpdatesSection = drawn(UpdatesSection, () => (
-  <InSettings>
-    {(opened) =>
-      opened.port.updates === null ? null : (
-        <SettingsSection section="updates" words="Updates" named="seen">
-          <UpdatesOf {...opened} updates={opened.port.updates} />
-        </SettingsSection>
-      )
-    }
-  </InSettings>
-));

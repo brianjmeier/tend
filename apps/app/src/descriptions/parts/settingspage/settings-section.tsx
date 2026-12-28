@@ -19,12 +19,10 @@ export const WaitsAt = createContext<
 export function SettingsSection({
   section,
   words,
-  named,
   children,
 }: {
   readonly section: SectionKey;
   readonly words: string;
-  readonly named: "seen" | "unseen";
   readonly children: ReactNode;
 }) {
   const heading = useId();
@@ -37,19 +35,7 @@ export function SettingsSection({
       hidden={scope.hidden}
       className={cx(GROUP, LANDS)}
     >
-      {named === "seen" ? (
-        <Eyebrow
-          level="h2"
-          id={heading}
-          name={words}
-          note={null}
-          press={null}
-        />
-      ) : (
-        <h2 id={heading} className="sr-only">
-          {words}
-        </h2>
-      )}
+      <Eyebrow level="h2" id={heading} name={words} note={null} press={null} />
       {waitsAt === null ? null : waitsAt(section)}
       <FindingContext.Provider value={scope.within}>
         <div className={GROUPS}>{children}</div>

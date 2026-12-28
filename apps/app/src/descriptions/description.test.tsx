@@ -3,6 +3,11 @@ import "../../test-support/dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, within } from "@testing-library/react";
 
+import { onCanvas } from "../../../../packages/kit/src/presses";
+import {
+  GONE_LISTED,
+  KEPT_BOARD,
+} from "../../../../packages/kit/src/test-support/kept-board";
 import {
   drawnFrom,
   problemsOf,
@@ -61,6 +66,21 @@ describe("a description drawn with the kit", () => {
     expect(view.getByRole("heading", { name: "Still here" })).toBeTruthy();
     expect(view.getByText("And this")).toBeTruthy();
   });
+
+  test.each([
+    ["as written", KEPT_BOARD],
+    ["on its garden's canvas", onCanvas(KEPT_BOARD)],
+  ])(
+    "a kept board that names parts the kit no longer has, drawn %s, draws the rest of it and lists each of them",
+    (_, written) => {
+      const view = drawnFrom(written);
+      expect([
+        view.getByText("Above").isConnected,
+        view.getByText("Below").isConnected,
+        problemsOf(view),
+      ]).toEqual([true, true, [...GONE_LISTED]]);
+    },
+  );
 
   test("each problem says where it is: the statement, the part in it, or the whole description", () => {
     const view = drawnFrom(
@@ -161,16 +181,16 @@ describe("a list a part takes", () => {
 
   test("a part put where a list of words is expected is said and never drawn as a word", () => {
     const view = drawnFrom(
-      'root = Stack("stack", [Record("Merged", "2m", [Text("#41")]), Comment("The cap", 10, 20, [[Text("Thistle"), "Per plan?"]], @Do("reply")), Text("After")])',
+      'root = Stack("stack", [ListField("Programs", [], [Text("Pi")], @Do("programs")), Comment("The cap", 10, 20, [[Text("Thistle"), "Per plan?"]], @Do("reply")), Text("After")])',
     );
     expect([
-      view.queryByText("#41"),
+      view.queryByText("Pi"),
       view.queryByText("Thistle"),
       view.queryByText("The cap"),
     ]).toEqual([null, null, null]);
     expect(view.getByText("After")).toBeTruthy();
     expect(problemsOf(view)).toEqual([
-      expect.stringContaining("In root, Record "),
+      expect.stringContaining("In root, ListField "),
       'In root, Comment "thread/0/0" holds words, so the Text put in it leaves this Comment out',
     ]);
   });

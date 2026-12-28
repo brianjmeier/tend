@@ -1,6 +1,8 @@
 import { beforeAll, expect, test } from "bun:test";
 
 import type { Registry } from "../apps/daemon/src/registry/index";
+import { JOB_SKILLS } from "../apps/daemon/src/settings/job-skills";
+import { KIT } from "../packages/kit/src/index";
 import { roleHeld } from "../packages/tend/src/holding";
 import {
   isOpening,
@@ -131,4 +133,31 @@ test("search finds guidance without knowing the tool or skill name and every hit
     "bun run guidance build-and-land from-a-plan-to-builders",
   );
   expect(() => guidance(code, ["find"])).toThrow("find");
+});
+
+const ANY_PART = "Part";
+
+test("every part a skill, a tool or a word names as written on a board is one the kit has", () => {
+  const texts = [
+    ...code.roles().flatMap(({ id }) => roleHeld(code, id).skills),
+    ...code.toolkits().flatMap((kit) => kit.skills),
+    ...Object.values(JOB_SKILLS),
+  ]
+    .map((skill) => skill.body)
+    .concat(
+      code
+        .toolkits()
+        .flatMap((kit) => Object.values(kit.tools).map((tool) => tool.says)),
+      WORDS.map((word) => word.says),
+    );
+  const named = new Set(
+    texts.flatMap((text) =>
+      [...text.matchAll(/(?<![\w.@])([A-Z][A-Za-z]+)\(/g)].map(
+        (one) => one[1]!,
+      ),
+    ),
+  );
+  const has = new Set<string>([ANY_PART, ...KIT.map((part) => part.name)]);
+  expect(named).toContain("JobSection");
+  expect([...named].filter((name) => !has.has(name))).toEqual([]);
 });

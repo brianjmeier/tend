@@ -108,8 +108,7 @@ export const menuGroups = (
       index === 0 ? [...group] : [{ kind: "separator" }, ...group],
     );
 
-export const MENU_HEADING =
-  "break-words px-[10px] pb-1 pt-1.5 text-group text-muted";
+const MENU_HEADING = "break-words px-[10px] pb-1 pt-1.5 text-group text-muted";
 
 const NOTE =
   "flex min-h-7 w-full items-center rounded-row px-[10px] py-1 text-left text-meta text-muted outline-none";

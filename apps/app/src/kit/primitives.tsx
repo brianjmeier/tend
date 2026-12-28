@@ -48,9 +48,6 @@ export const UNDERLINE_FOCUS_RING =
 export const FOCUS_RING_OFF_A_MARK =
   "group-focus-visible:outline-2 group-focus-visible:outline-accent group-focus-visible:outline-offset-2";
 
-export const TERMINAL_FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-terminal-focus focus-visible:outline-offset-0";
-
 const DISABLED = "disabled:cursor-default disabled:opacity-40";
 
 export type DotState = "working" | "needs" | "resting";
@@ -140,7 +137,7 @@ const PRESS_BASE = cx(
   DISABLED,
 );
 
-export const PRESS_SHAPE = cx(PRESS_BASE, "min-h-8 px-2.5 py-1");
+const PRESS_SHAPE = cx(PRESS_BASE, "min-h-8 px-2.5 py-1");
 
 export const COMPACT_PRESS = cx(
   PRESS_BASE,
