@@ -286,7 +286,12 @@ const unpairing = async (
   );
   const client = relayClient(
     daemon.sealed,
-    { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock },
+    {
+      lines: fake.lines,
+      crypto: fake.world.crypto,
+      clock: fake.clock,
+      unpack: null,
+    },
     OURS,
     "too big",
     null,
@@ -336,7 +341,12 @@ test("the Mac confirms a phone is gone when it says over the sealed line that th
   );
   const denied = relayClient(
     { ...daemon.sealed, key: await fake.world.crypto.mint("sign") },
-    { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock },
+    {
+      lines: fake.lines,
+      crypto: fake.world.crypto,
+      clock: fake.clock,
+      unpack: null,
+    },
     OURS,
     "too big",
     null,

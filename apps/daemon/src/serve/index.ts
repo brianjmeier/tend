@@ -17,6 +17,10 @@ import {
   type TerminalLease,
   type TerminalRead,
 } from "../../../../packages/protocol/src/index";
+import {
+  DATA_STREAM,
+  PACKED_DATA_STREAM,
+} from "../../../../packages/protocol/src/phone";
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
 import type { Data } from "../../../../packages/view/src/index";
 import type {
@@ -31,7 +35,7 @@ import type { ToolkitId } from "../../../../packages/tend/src/ids";
 import type { Claim } from "../state/index";
 import { isHoldPath } from "../update/index";
 import type { LeaseDoor } from "../leasehold";
-import { dataLines } from "./data-lines";
+import { dataLines, type FirstLine } from "./data-lines";
 import { mcpMessage, type McpDoor } from "./mcp";
 import type { Pulse } from "./pulse";
 
@@ -377,7 +381,7 @@ export const serve = (options: ServeOptions): Serve => {
     options.drew,
   );
 
-  const stream = (arrived: Arrived): Served => {
+  const stream = (arrived: Arrived, first: FirstLine): Served => {
     const caller = callerOf(arrived);
     if (caller === null) return unheld();
     if (caller.kind !== "app")
@@ -389,7 +393,7 @@ export const serve = (options: ServeOptions): Serve => {
       kind: "lines",
       status: 200,
       headers: NDJSON,
-      lines: lines(AbortSignal.any([arrived.signal, closing])),
+      lines: lines(first, AbortSignal.any([arrived.signal, closing])),
     };
   };
 
@@ -490,7 +494,10 @@ export const serve = (options: ServeOptions): Serve => {
       return options.holds(arrived, callerOf(arrived)?.kind === "app");
     if (method === "POST" && path.startsWith(RPC))
       return rpc(arrived, path.slice(RPC.length));
-    if (method === "GET" && path === "/v1/data/stream") return stream(arrived);
+    if (method === "GET" && path === DATA_STREAM)
+      return stream(arrived, "plain");
+    if (method === "GET" && path === PACKED_DATA_STREAM)
+      return stream(arrived, "packed");
     if (method === "POST" && path === "/v1/mcp") {
       if (options.leases) {
         const read = parsedBody(arrived);

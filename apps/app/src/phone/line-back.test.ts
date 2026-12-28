@@ -143,7 +143,12 @@ const paired = async (
   const key = known ? daemon.sealed.key : await fake.world.crypto.mint("sign");
   const line = relayClient(
     { ...daemon.sealed, key },
-    { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock },
+    {
+      lines: fake.lines,
+      crypto: fake.world.crypto,
+      clock: fake.clock,
+      unpack: null,
+    },
     { wire: WIRE_MARK, version: "0.1.1" },
     "too big",
     null,

@@ -126,6 +126,9 @@ export type Verifying = Pick<Cryptography, "digest" | "verify">;
 export const hexOf = (bytes: Uint8Array): string =>
   [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
+/** Gives back what was deflated, with no header or checksum around it. It fails, and stops at once, when that is not as long as was said. */
+export type Unpack = (bytes: Uint8Array, length: number) => Promise<Uint8Array>;
+
 export const tokenOf = (random: Random, bytes: number): string => {
   const drawn = new Uint8Array(bytes);
   random.fill(drawn);

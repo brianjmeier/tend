@@ -178,6 +178,7 @@ const mount = (
         lines: fake.lines,
         crypto: fake.world.crypto,
         clock: fake.clock,
+        unpack: null,
       }}
       ours={OURS}
       named={{ name: device === "phone" ? "iPhone" : "iPad", device }}
