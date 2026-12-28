@@ -470,6 +470,17 @@ test("Stop is not offered on a kept copy, so what the person wrote before still 
   expect(phone.calls()).toEqual(["tendies.say"]);
 });
 
+test("New Tendy is not offered on a kept copy, where the garden it would start in may have ended, and is once the gardens are current", async () => {
+  const phone = await opened();
+  const offered = () =>
+    body().queryAllByRole("button", { name: /^New Tendy/ }).length > 0;
+  const kept = offered();
+  await phone.lineUp();
+  await phone.gardens();
+  await waitFor(() => expect(offered()).toBe(true));
+  expect(kept).toBe(false);
+});
+
 test("the list says nothing is new, and marks nothing as looked at, from an older copy", async () => {
   const phone = await opened();
   await phone.lineUp();

@@ -134,6 +134,9 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "settings.list",
   "settings.change",
   "models.startsOn",
+  "tendies.start",
+  "folders.list",
+  "folders.look",
 ]);
 
 export const PHONE_JOBS: readonly TendJob[] = ["safety"];

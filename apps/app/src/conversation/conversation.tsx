@@ -767,7 +767,11 @@ export function Talk({
     makeRoom();
   };
   const wholes = useTendyWholes(client, tendy.id);
-  const { offered: offers, tellsTheLine } = useReach();
+  const {
+    offered: offers,
+    tellsTheLine,
+    machineWords: machineWordsHere,
+  } = useReach();
   const [moving, setMoving] = useState(false);
   const movable = useMemo(
     () => (offers.tendTendies ? movableRow(data, now, tendy.id) : null),
@@ -2153,6 +2157,7 @@ export function Talk({
                         <RoutePicker
                           title={`What ${tendy.name} runs on`}
                           titleRow="said by its press"
+                          machineNamed={machineWordsHere(data)(tendy.machine)}
                           from={fromPress(press)}
                           open={picking !== null}
                           onOpenChange={(open) =>

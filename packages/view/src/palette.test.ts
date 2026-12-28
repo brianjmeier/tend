@@ -786,6 +786,23 @@ describe("a Tendy found by what a toolkit says it is known by", () => {
 });
 
 test("through a door that offers no spawning, archive, health or terminal, the palette jumps to gardens and Tendies alone and says so", () => {
+  const door: PaletteWorld = {
+    ...world(),
+    archived: [],
+    offered: offeredBy(
+      (name) => PHONE_CALLS.has(name) && name !== "tendies.start",
+    ),
+    arrange: { split: false, window: false },
+  };
+  expect([
+    paletteView("", door).placeholder,
+    drawn("", door).map(([label]) => label),
+    drawn("term", door),
+    drawn("arch", door),
+  ]).toEqual(["A Tendy's name", ["Tendies"], [], []]);
+});
+
+test("through a paired phone's door the palette starts a Tendy too, and still offers no archive, health or terminal", () => {
   const phone: PaletteWorld = {
     ...world(),
     archived: [],
@@ -793,11 +810,11 @@ test("through a door that offers no spawning, archive, health or terminal, the p
     arrange: { split: false, window: false },
   };
   expect([
-    paletteView("", phone).placeholder,
-    drawn("", phone).map(([label]) => label),
+    paletteView("", phone).placeholder === paletteView("", world()).placeholder,
+    drawn("new tendy", phone),
     drawn("term", phone),
     drawn("arch", phone),
-  ]).toEqual(["A Tendy's name", ["Tendies"], [], []]);
+  ]).toEqual([true, [["Actions", ["New Tendy"]]], [], []]);
 });
 
 describe("settings in the palette", () => {
