@@ -9,9 +9,9 @@ import {
 
 import { agree, agreedOn, keepOurReview, prove } from "../agreeing";
 import { needsCodec, proofCodec, REVIEW_KINDS, safeCodec } from "../agreement";
-import { letTendLand, requestAgreement, whoLands } from "../manual-list";
+import { whoLands } from "../manual-list";
 import { olderOnBranch } from "../landing";
-import { askYesOn, handBack, sayNotYet, sayYes, waitForChecks } from "../yes";
+import { askYesOn, sayNotYet, sayYes, waitForChecks } from "../yes";
 import { answered, PR } from "./answers";
 
 const SAID = {
@@ -21,12 +21,6 @@ const SAID = {
 } as const;
 
 const headOrNull = nullable(text);
-
-const NUMBERS = {
-  owner: "string",
-  repo: "string",
-  numbers: { type: "array", items: "number" },
-} as const;
 
 const misread = (field: string, why: string): Answer =>
   refused("invalid", `${field} does not read: ${why}`);
@@ -121,33 +115,19 @@ export const agreementTools = {
     calledBy: "anyone",
     call: async (tend, input) => answered(await waitForChecks(tend, input)),
   }),
-  handBack: defineTool({
-    says: "Only the person hands a manual change back to Tend. It must have an agreement and must meet it at its head before Tend marks it ready and lands it.",
-    input: PR,
-    onlyReads: false,
-    calledBy: "anyone",
-    call: async (tend, input) => answered(await handBack(tend, input)),
-  }),
-  requestAgreement: defineTool({
-    says: "The person asks the Tendies on manual pull requests to name the proof for each. A change they took over stays theirs until they hand it back.",
-    input: NUMBERS,
-    onlyReads: false,
-    calledBy: "anyone",
-    call: (tend, input) => requestAgreement(tend, input),
-  }),
   whoLands: defineTool({
-    says: "The person says who lands the manual pull requests their card lists. tend hands each back, and asks the Tendy on one with nothing agreed to name its proof; one they took over since stays theirs. person keeps each manual until they hand it back.",
-    input: { ...NUMBERS, who: { type: "string", enum: ["tend", "person"] } },
+    says: "The person says who lands manual pull requests. tend gives each to Tend, which lands it once its agreed proof, review and any yes are in, and first asks the Tendy on one with nothing agreed to name its proof. takenToo is true for a press on that very change, which gives back also one the person took over; left out, one they took over since stays theirs. person keeps each manual until they give it back.",
+    input: {
+      owner: "string",
+      repo: "string",
+      numbers: { type: "array", items: "number" },
+      who: { type: "string", enum: ["tend", "person"] },
+      takenToo: { type: "boolean", optional: true },
+    },
     onlyReads: false,
     calledBy: "anyone",
-    call: (tend, input) => whoLands(tend, input),
-  }),
-  letTendLand: defineTool({
-    says: "The person lets Tend land one manual pull request with nothing agreed yet: its Tendy is asked to name the proof first.",
-    input: PR,
-    onlyReads: false,
-    calledBy: "anyone",
-    call: (tend, input) => letTendLand(tend, input),
+    call: (tend, input) =>
+      whoLands(tend, { ...input, takenToo: input.takenToo === true }),
   }),
   askYes: defineTool({
     says: "Raises the one card that asks the person about a change: their yes before it leaves draft where it needs one, or, on a manual change that is ready to land, whether to merge it or hand it back. Closes it once it is not theirs to answer.",

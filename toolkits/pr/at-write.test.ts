@@ -33,6 +33,7 @@ import {
   ONE,
   plantAccepted,
   waits,
+  GIVEN_BACK,
 } from "./fixtures";
 import { atWrite } from "./at-write";
 import { unedited } from "./depends";
@@ -681,7 +682,7 @@ describe("the person's press takes over before GitHub answers", () => {
       g.restart();
       expect(await manual(g)).toBe(true);
       shows(g);
-      doneOf(await g.press(g.home).call("pr.handBack", ONE));
+      doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
       expect(await manual(g)).toBe(false);
     },
   );
@@ -697,7 +698,7 @@ describe("the person's press takes over before GitHub answers", () => {
   });
 
   for (const later of [
-    "handBack",
+    "given back",
     "autoMerge",
     "second refusal",
     "nothing",
@@ -719,7 +720,7 @@ describe("the person's press takes over before GitHub answers", () => {
       onGitHub(g.world, "t0ken");
       await plantAccepted(g, merge.head, "robin/pr-1");
       const hand = g.press(g.home);
-      if (later === "handBack") {
+      if (later === "given back") {
         shows(g);
         doneOf(await hand.call("pr.autoMerge", { ...ONE, on: false }));
       }
@@ -728,9 +729,9 @@ describe("the person's press takes over before GitHub answers", () => {
       const press = hand.call("pr.ready", ONE);
       await reached(gate, press);
       const during = await manual(g);
-      if (later === "handBack") {
+      if (later === "given back") {
         shows(g);
-        doneOf(await hand.call("pr.handBack", ONE));
+        doneOf(await hand.call("pr.whoLands", GIVEN_BACK));
       } else if (later === "second refusal") {
         shows(g);
         answer(g.world.http, refusal);
@@ -781,7 +782,7 @@ describe("draft attribution at dispatch", () => {
     const fixer = g.wear("fixer");
     if (result === "refused") {
       shows(g, converted);
-      doneOf(await g.press(g.home).call("pr.handBack", ONE));
+      doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
       shows(g, readyAgain);
     } else shows(g);
     if (result === "sent") mutates(g, 1);
@@ -846,19 +847,19 @@ describe("draft attribution at dispatch", () => {
     });
   }
 
-  for (const handBack of [false, true]) {
-    test(`the person's Draft wins over a late Tendy answer (handed back: ${handBack})`, async () => {
+  for (const isGivenBack of [false, true]) {
+    test(`the person's Draft wins over a late Tendy answer (handed back: ${isGivenBack})`, async () => {
       const { g, finish } = await drafting("draft", "sent");
       const person = g.press(g.home);
       shows(g, converted);
       doneOf(await person.call("pr.draft", ONE));
-      if (handBack) {
+      if (isGivenBack) {
         shows(g, converted);
-        doneOf(await person.call("pr.handBack", ONE));
+        doneOf(await person.call("pr.whoLands", GIVEN_BACK));
       }
       doneOf(await finish());
       expect(await gates(g)).toMatchObject(
-        handBack
+        isGivenBack
           ? { manual: false, draftBy: "tend" }
           : { manual: true, draftBy: "hand" },
       );

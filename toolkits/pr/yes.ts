@@ -18,7 +18,6 @@ import {
 import { byClock } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import { agreedForOpen } from "./agreed-for";
-import { atWrite } from "./at-write";
 import {
   cardKey,
   isSame,
@@ -27,7 +26,6 @@ import {
   type Card,
 } from "./card";
 import { awaitedKey, unsaid } from "./checks";
-import { unedited } from "./depends";
 import { actingOf } from "./acting";
 import { changeAgreement } from "./agreeing";
 import { openAt } from "./blocks";
@@ -49,17 +47,10 @@ import {
   type Judging,
   type ManualWhy,
 } from "./agreement";
-import {
-  forLook,
-  fresh,
-  invalid,
-  TELLING,
-  type PrRef,
-  type Refused,
-} from "./reads";
-import { isListed, manualOf } from "./manual";
+import { forLook, fresh, TELLING, type PrRef, type Refused } from "./reads";
+import { giveToTend, isListed, manualOf } from "./manual";
 import { mergeWords } from "./merge-method";
-import { CARRIED, isCarried, isListUnread, wasOnTrain } from "./old-trains";
+import { CARRIED, isListUnread, wasOnTrain } from "./old-trains";
 import { olderOf } from "./older";
 import {
   keyOf,
@@ -75,14 +66,7 @@ import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, named, short, wrote, type Wrote } from "./send";
 import { linkOf, tenderOf } from "./tender";
 import { clockWords } from "./until";
-import {
-  draftKey,
-  takerNow,
-  keepTaker,
-  manualKey,
-  seenKey,
-  handedBackMark,
-} from "./drafts";
+import { draftKey, takerNow, keepTaker, manualKey, seenKey } from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -112,8 +96,6 @@ const YOU_KEEP_WAITING = "you keep waiting for the checks this asked about";
 
 const YOU_LET_TEND =
   "you let Tend land this change, once it is agreed how to verify it";
-
-const HANDED_BACK = "you handed this change back to Tend";
 
 export const MERGED = "this change is merged";
 
@@ -477,7 +459,7 @@ const MANUAL_WORDS: Readonly<Record<Exclude<ManualWhy, "unknown">, string>> = {
 };
 
 const wayBack = (
-  { owner, repo, number }: PrRef,
+  ref: PrRef,
   why: ManualWhy,
   isTended: boolean,
 ): Trouble["questions"][number]["options"] => {
@@ -488,7 +470,7 @@ const wayBack = (
         ...plain,
         label: "Hand back to Tend",
         consequence: "Tend merges it once its agreed proof and review are in.",
-        call: { tool: "pr.handBack", input: { owner, repo, number } },
+        call: giveToTend(ref),
       },
     ];
   // With no Tendy on it there is nobody to agree a proof.
@@ -499,10 +481,7 @@ const wayBack = (
           label: "Let Tend land it",
           consequence:
             "Its Tendy is first asked how to verify it. Tend merges it once that proof and its review are in.",
-          call: {
-            tool: "pr.letTendLand",
-            input: { owner, repo, number },
-          },
+          call: giveToTend(ref),
         },
       ]
     : [];
@@ -854,78 +833,6 @@ export const waitForChecks = async (
   await tend.store.put(awaitedKey(ref), { head, checks });
   await closeCards(tend, ref, YOU_KEEP_WAITING);
   return told(tend, ref, head, keepWaitingWords(linkOf(ref), checks));
-};
-
-type HandedBack = {
-  readonly agreed: boolean;
-  readonly awaitingReview: boolean;
-};
-
-export const handedBack = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-  which: "agreed" | "agreed or not",
-): Promise<{ readonly kind: "back"; readonly value: HandedBack } | Refused> => {
-  const key = agreementKey(changeOf(ref, facts));
-
-  if (
-    facts.state !== "open" ||
-    (facts.drafts.log.length === 0 && !facts.drafts.whole)
-  )
-    return invalid(
-      "Tend cannot confirm the open change and its draft history.",
-    );
-  const changed = await atWrite(tend, ref, (local) => {
-    const current = decodeAgreement(key, local.kept(key));
-    if (current.kind === "refused") return current;
-    if (which === "agreed" && current.agreement.terms === null)
-      return invalid("Agree a proof first with pr.agree.");
-    const others = new Map<string, Json | null>([
-      [manualKey(ref), null],
-      [draftKey(ref), handedBackMark(facts)],
-      [notMergedKey(ref), null],
-    ]);
-    if (current.agreement.pressed !== null)
-      others.set(key, {
-        ...current.agreement,
-        pressed: null,
-      } as unknown as Json);
-    return {
-      ...unedited({
-        agreed: current.agreement.terms !== null,
-        awaitingReview: current.agreement.review === null,
-      }),
-      others,
-    };
-  });
-  if (changed.kind === "refused") return changed;
-  await closeCards(tend, ref, HANDED_BACK);
-  return { kind: "back", value: changed.value };
-};
-
-/** A change that was on a merge train asks for the person's yes. Giving it to Tend on its own card is that yes. */
-export const givenWord = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-): Promise<void> => {
-  if (await isCarried(tend, ref))
-    await changeAgreement(tend, agreementKey(changeOf(ref, facts)), (kept) =>
-      saidYes(kept, [everyChangeCovers(ref.number)], tend.world.clock.now()),
-    );
-};
-
-export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
-  const found = await factsFor(tend, ref);
-  if (found.kind !== "found") return found;
-  const back = await handedBack(tend, ref, found.facts, "agreed");
-  if (back.kind === "refused") return back;
-  await givenWord(tend, ref, found.facts);
-  return wrote({
-    handedBack: ref.number,
-    awaitingReview: back.value.awaitingReview,
-  });
 };
 
 export const heldBy = (judging: Judging): readonly string[] =>

@@ -45,6 +45,7 @@ import {
   ONE,
   PROOF,
   REST,
+  GIVEN_BACK,
 } from "./fixtures";
 import pr from "./index";
 import { keyOf } from "./record";
@@ -124,6 +125,42 @@ const EARLIER = {
       onlyReads: false,
       calledBy: "anyone",
       call: (tend: Tend) => askYesOn(tend, ONE),
+    },
+    plantMergeCard: {
+      says: "Raises the merge card as the build before one tool said who lands a change did.",
+      input: { head: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: (tend: Tend, input: { readonly head: string }) =>
+        tend.gardenTrouble({
+          key: `${yesKey(ONE)}:${JSON.stringify({ answers: 1, asks: "merge", head: input.head, covers: [] })}`,
+          holdsUp: null,
+          context: "An earlier version asks.",
+          questions: [
+            {
+              question: "Merge it?",
+              options: [
+                {
+                  label: "Hand back to Tend",
+                  consequence: "Tend merges it.",
+                  lean: false,
+                  whole: null,
+                  call: null,
+                },
+                {
+                  label: NOT_YET,
+                  consequence: "It waits.",
+                  lean: false,
+                  whole: null,
+                  call: null,
+                },
+              ],
+              several: false,
+            },
+          ],
+          wait: { kind: "blocks" },
+          answerBy: "2030-01-01T00:00:00.000Z",
+        }),
     },
     plantCard: {
       says: "Raises the card in the garden its caller stands in, as an earlier version did, or in its own.",
@@ -265,6 +302,8 @@ type Shows = {
   readonly labels?: readonly string[];
   /** A reviewer holds the head for a look of their own. */
   readonly held?: boolean;
+  /** GitHub's log of its drafts did not come. */
+  readonly unlogged?: boolean;
   /** Nobody left a thread open on it. */
   readonly quiet?: boolean;
 };
@@ -393,7 +432,10 @@ const planted = async (
         labels: {
           nodes: (now.labels ?? []).map((name) => ({ name })),
         },
-        drafts: draftsOf(now.drafts ?? []),
+        drafts:
+          now.unlogged === true
+            ? { pageInfo: { hasPreviousPage: true }, nodes: [] }
+            : draftsOf(now.drafts ?? []),
         ...(now.quiet === true ? { reviewThreads: startOf([]) } : {}),
         ...(now.held === true
           ? {
@@ -1625,9 +1667,6 @@ describe("manual changes", () => {
     expect(await gates()).toMatchObject({ manual: true, lands: false });
     expect(cards()).toHaveLength(0);
     expect(mutations(g)).toEqual([]);
-    expect(kindOf(await g.press(g.home).call("pr.handBack", ONE))).toBe(
-      "invalid",
-    );
   });
 
   test.each([
@@ -1687,9 +1726,9 @@ describe("manual changes", () => {
     await look(now);
     expect(cards()).toHaveLength(0);
     expect(mutations(g)).toEqual([]);
-    expect(kindOf(await fixer.call("pr.handBack", ONE))).toBe("denied");
+    expect(kindOf(await fixer.call("pr.whoLands", GIVEN_BACK))).toBe("denied");
     expect((await gates()).manual).toBe(true);
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     expect(await gates()).toMatchObject({
       manual: false,
       lands: false,
@@ -1722,7 +1761,7 @@ describe("manual changes", () => {
     const ready = { drafts: ["ReadyForReview"] } as const;
     shows(ready);
     doneOf(await g.press(g.home).call("pr.ready", ONE));
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     expect((await gates(ready)).manual).toBe(false);
     expect(
       (
@@ -1740,7 +1779,7 @@ describe("manual changes", () => {
     doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
     await look({ autoMerge: true });
     expect(cards()).toHaveLength(0);
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await look({ draft: true });
     expect((await gates()).manual).toBe(false);
     expect(cards()).toHaveLength(1);
@@ -1921,11 +1960,50 @@ describe("a manual change that only the person can land", () => {
     expect(yours()).toEqual([]);
   });
 
+  test("a card from before that names a tool that is gone is asked anew at the next look, and its answers work", async () => {
+    const { g, at, look, yours, gates, takesOver } = await taken();
+    await takesOver();
+    await g.wear("fixer").call("pr.plantMergeCard", { head: at.head });
+    const [old] = yours();
+    expect(old).toBeDefined();
+    await look();
+    expect(yours()).toHaveLength(1);
+    expect(yours()[0]!.id).not.toBe(old!.id);
+    doneOf(await g.answer(yours()[0]!.id, HAND_BACK));
+    expect(await gates()).toMatchObject({ manual: false, lands: true });
+  });
+
+  test("given back with nothing agreed, its Tendy is asked for the proof and nothing lands before it", async () => {
+    const { g, look, yours, gates, letters, takesOver } = await taken(null);
+    await takesOver();
+    await look();
+    const told = letters().length;
+    const before = mutations(g).length;
+    doneOf(await g.answer(yours()[0]!.id, "Let Tend land it"));
+    expect(
+      letters()
+        .slice(told)
+        .map((one) => one.body),
+    ).toEqual([expect.stringContaining("pr.agree")]);
+    await look();
+    expect(await gates()).toMatchObject({ manual: true, lands: false });
+    expect(mutations(g)).toHaveLength(before);
+  });
+
+  test("a hand-back is refused while GitHub's draft history cannot be read", async () => {
+    const { g, gates, shows, takesOver } = await taken();
+    await takesOver();
+    shows({ unlogged: true });
+    const back = await g.press(g.home).call("pr.whoLands", GIVEN_BACK);
+    expect(why(back)).toContain("draft history");
+    expect((await gates()).manual).toBe(true);
+  });
+
   test("a hand-back from the pull request itself leaves no card behind", async () => {
     const { g, look, yours, takesOver } = await taken();
     await takesOver();
     await look();
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await look();
     expect(yours()).toEqual([]);
   });
@@ -2037,7 +2115,7 @@ describe("a manual change that only the person can land", () => {
     doneOf(await g.answer(yours()[0]!.id, NOT_YET));
     await look();
     expect(yours()).toEqual([]);
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await takesOver();
     await look();
     expect(yours()).toHaveLength(1);
@@ -2902,7 +2980,7 @@ describe("a draft from a version that did not note who made it", () => {
     const { g, look, sweeps, listed, manual } = await updated(true);
     await look(DRAFTED);
     await sweeps();
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await sweeps();
     expect(listed()).toEqual([]);
     expect(await manual()).toBe(false);
@@ -2948,7 +3026,7 @@ describe("a draft from a version that did not note who made it", () => {
     const { g, look, manual, shows } = await updated(true);
     await look();
     shows({ draft: true });
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await look(DRAFTED);
     expect(await manual()).toBe(false);
   });
@@ -2957,7 +3035,7 @@ describe("a draft from a version that did not note who made it", () => {
     const { g, look, manual, shows } = await updated(false);
     shows({ drafts: ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"] });
     await manual();
-    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
     await look(AGAIN);
     expect(await manual()).toBe(false);
   });
@@ -3293,7 +3371,7 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     await says(NOT_YET);
     g.restart();
     expect((await gates()).manual).toBe(true);
-    doneOf(await person.call("pr.handBack", ONE));
+    doneOf(await person.call("pr.whoLands", GIVEN_BACK));
     expect((await gates()).manual).toBe(false);
   });
 

@@ -4,6 +4,7 @@ import {
   nullable,
   struct,
   text,
+  whole,
   words,
   type Json,
   type Tend,
@@ -23,7 +24,11 @@ export type Card = {
   readonly covers: readonly string[];
 };
 
-const cardCodec = struct<Card>({
+// Raised when an answer on a card comes to call another tool, so a card from before is asked anew at the next look.
+const ANSWERS = 2;
+
+const cardCodec = struct<Card & { readonly answers: number }>({
+  answers: whole,
   asks: words<Card["asks"]>(QUESTIONS),
   head: nullable(text),
   covers: list(text),
@@ -34,7 +39,7 @@ export const yesKey = (ref: PrRef): string =>
   `yes:${ref.owner}/${ref.repo}#${ref.number}`;
 
 const written = ({ asks, head, covers }: Card): string =>
-  JSON.stringify({ asks, head, covers });
+  JSON.stringify({ answers: ANSWERS, asks, head, covers });
 
 export const cardKey = (ref: PrRef, card: Card): string =>
   `${yesKey(ref)}:${written(card)}`;
@@ -43,7 +48,9 @@ export const cardKey = (ref: PrRef, card: Card): string =>
 const readCard = (said: string): Card | null => {
   try {
     const read = decodeWith(cardCodec, JSON.parse(said) as Json);
-    return read.kind === "decoded" ? read.value : null;
+    return read.kind === "decoded" && read.value.answers === ANSWERS
+      ? read.value
+      : null;
   } catch {
     return null;
   }

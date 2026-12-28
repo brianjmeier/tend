@@ -61,6 +61,9 @@ const NO_TRAINS =
 const TAKE_IT =
   "pr.take makes a pull request yours, and pr.leave gives it back; a claim held nobody off, so nothing is lost with it";
 
+const WHO_LANDS =
+  "pr.whoLands says who lands a manual pull request, for the person alone";
+
 // Tools a release took away, by the name a role or a call may still have.
 const GONE_TOOLS: Readonly<Record<string, string>> = {
   "computer.screen": LOOKS,
@@ -68,6 +71,9 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
   "garden.proposeDeletion": TEND_ASKS,
   "pr.claim": TAKE_IT,
   "pr.release": TAKE_IT,
+  "pr.handBack": WHO_LANDS,
+  "pr.letTendLand": WHO_LANDS,
+  "pr.requestAgreement": WHO_LANDS,
   "pr.block":
     "use pr.agree for what proves a change or needs the person, or pr.waitFor for what must land first",
   "build-and-land.merge":
