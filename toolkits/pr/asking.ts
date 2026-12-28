@@ -23,6 +23,7 @@ import {
   stepExpected,
   unmovedOf,
 } from "./outvoted-plan";
+import { passesButApprovals } from "./gates";
 import { SETTLED, type PrRef } from "./reads";
 import { keyOf } from "./record";
 import { REFUSED_BY_GITHUB, sameReviewer, together } from "./reviewers";
@@ -44,7 +45,7 @@ const checksAllow = (
   now: number,
   afterMs: number | null,
 ): boolean => {
-  if (facts.ci !== null) return facts.ci === "green";
+  if (facts.ci !== null) return passesButApprovals(facts);
   return (
     afterMs !== null &&
     facts.headAt !== null &&

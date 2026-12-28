@@ -20,6 +20,7 @@ import {
   unshown,
   type Agreement,
 } from "./agreement";
+import { passesButApprovals } from "./gates";
 import type { PrRef } from "./reads";
 import { keyOf, type PrRecord } from "./record";
 import type { Local } from "./at-write";
@@ -392,7 +393,7 @@ export const rememberReady = async (
   ref: PrRef,
   facts: PrFacts,
 ): Promise<void> => {
-  if (facts.ci !== "green") return;
+  if (!passesButApprovals(facts)) return;
   const key = agreementKey(changeOf(ref, facts));
   const read = decodeAgreement(key, await tend.store.get(key));
   if (read.kind !== "kept") return;

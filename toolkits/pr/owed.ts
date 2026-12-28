@@ -36,7 +36,7 @@ export type Stops = {
   readonly returned: boolean;
   readonly stacked: boolean;
   readonly changes: boolean;
-  /** What the change's own agreement still holds: its proof, our Reviewer or the person's yes. GitHub knows of none of it, so nothing may merge by itself meanwhile. */
+  /** What a change that may leave draft still waits for: its proof, our Reviewer, the person's yes or a check that waits for approvals. Nothing may merge by itself meanwhile. */
   readonly own: readonly string[];
   readonly draftBlocks: readonly string[];
 };
@@ -105,8 +105,33 @@ const answeredSince = (
   ...done.answeredNo,
 ];
 
-const standsInWay = (unmet: readonly Block[], stops: Stops): boolean =>
-  unmet.length > 0 || stops.own.length > 0 || stops.changes;
+type Over = Pick<Stops, "own" | "changes">;
+
+const mergesOver = (
+  isBlocked: boolean,
+  { own, changes }: Over,
+): string | null => {
+  if (isBlocked)
+    return "before the review it waits for: it is marked ready once that is over or the review is in";
+  if (changes)
+    return "over the change request that stands: answer that first, or the person marks it ready";
+  return own.length > 0
+    ? `over what it still waits for: ${own.join("; ")}`
+    : null;
+};
+
+/** Why a draft that would merge by itself is not marked ready yet, or null where it may be. */
+export const mergesTooSoon = (
+  shown: Pick<Shown, "autoMerge" | "queued">,
+  isBlocked: boolean,
+  over: Over,
+): string | null => {
+  const itself = mergesByItself(shown);
+  const what = mergesOver(isBlocked, over);
+  return itself === null || what === null
+    ? null
+    : `${itself}, so GitHub could merge it ${what}`;
+};
 
 const readyMayGo = (
   book: Blocked,
@@ -120,7 +145,7 @@ const readyMayGo = (
   shown.draftBy !== "unknown" &&
   shown.draftBy !== "unread" &&
   !keepsDraft(unmet) &&
-  !(mergesByItself(shown) !== null && standsInWay(unmet, stops)) &&
+  mergesTooSoon(shown, unmet.length > 0, stops) === null &&
   stops.draftBlocks.length === 0 &&
   allowedAt(book, shown.head)("ready");
 
@@ -216,7 +241,7 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
   const onGoes =
     onOwed &&
     !stops.stacked &&
-    !standsInWay([], stops) &&
+    mergesOver(false, stops) === null &&
     !unkept &&
     !stillDraft;
   const writes: readonly Write[] = [

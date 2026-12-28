@@ -238,6 +238,38 @@ describe("the review bot is asked again on the clock", () => {
     expect(said(g)).toEqual([NUDGE]);
   });
 
+  test("a red check the person named as waiting for approvals does not hold the ask back", async () => {
+    const { g } = await watched(NUDGE);
+    g.choose("pr.approvalChecks", "approvals");
+    posting(g);
+    const waiting = ripe({
+      commits: {
+        nodes: [
+          {
+            commit: {
+              committedDate: PUSHED,
+              statusCheckRollup: {
+                state: "FAILURE",
+                contexts: {
+                  pageInfo: { hasNextPage: false },
+                  nodes: [
+                    {
+                      __typename: "StatusContext",
+                      context: "approvals",
+                      state: "FAILURE",
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+    await look(g, waiting, waiting);
+    expect(said(g)).toEqual([NUDGE]);
+  });
+
   test("it is asked once per head: the next looks post nothing, and a new head is asked again", async () => {
     const { g } = await watched(NUDGE);
     posting(g);

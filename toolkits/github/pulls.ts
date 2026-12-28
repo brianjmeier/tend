@@ -343,6 +343,7 @@ type PullHead = Pick<
   | "ci"
   | "optionalRed"
   | "askedChecks"
+  | "approvalChecks"
   | "checks"
   | "mergeQueue"
   | "queuePosition"
@@ -363,6 +364,7 @@ export const headOf = (facts: PrFacts): PullHead => ({
   ci: facts.ci,
   optionalRed: facts.optionalRed,
   askedChecks: facts.askedChecks,
+  approvalChecks: facts.approvalChecks,
   checks: facts.checks,
   mergeQueue: facts.mergeQueue,
   queuePosition: facts.queuePosition,
@@ -409,6 +411,7 @@ export const pullHead = async (
       ci,
       optionalRed,
       askedChecks: [],
+      approvalChecks: [],
       checks,
       mergeQueue: raw.isMergeQueueEnabled,
       queuePosition: raw.mergeQueueEntry?.position ?? null,

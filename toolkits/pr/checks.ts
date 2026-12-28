@@ -18,10 +18,18 @@ import { changeAgreement } from "./agreeing";
 import { manualNow } from "./manual";
 import type { PrRef } from "./reads";
 import { keyOf } from "./record";
+import { rulingsOf } from "./rulings";
 
 type Checked = Pick<
   PrFacts,
-  "head" | "headRef" | "fork" | "ci" | "optionalRed" | "askedChecks" | "checks"
+  | "head"
+  | "headRef"
+  | "fork"
+  | "ci"
+  | "optionalRed"
+  | "askedChecks"
+  | "approvalChecks"
+  | "checks"
 >;
 
 export const checksCover = (
@@ -86,7 +94,7 @@ const agreedNow = async (
 };
 
 /** Settles who has the red checks GitHub does not require, once, where a pull request is read: its Tendy until all else is in, then the person, and nobody once the person goes on without them. One they keep waiting for is its Tendy's again. While another check still runs nobody is asked, and CI reads as running. */
-export const withAskedChecks = async <Facts extends Checked>(
+const withAskedChecks = async <Facts extends Checked>(
   tend: Pick<Tend, "store">,
   ref: PrRef,
   facts: Facts,
@@ -112,3 +120,32 @@ export const withAskedChecks = async <Facts extends Checked>(
     ? { ...facts, ci: "green" }
     : { ...facts, askedChecks };
 };
+
+/** Where the person named every red check as one that waits for approvals, CI reads as running until the others ended. */
+const withApprovalChecks = <Facts extends Checked>(
+  tend: Pick<Tend, "setting">,
+  facts: Facts,
+): Facts => {
+  if (facts.ci !== "red" || facts.checks === null) return facts;
+  const ruled = rulingsOf(tend);
+  if (ruled.kind === "refused") return facts;
+  const red = new Set(
+    facts.checks.flatMap(({ name, ci }) => (ci === "red" ? [name] : [])),
+  );
+  if (![...red].every((name) => ruled.rulings.approvalChecks.includes(name)))
+    return facts;
+  return {
+    ...facts,
+    ci: checksStillRun(facts) ? "running" : "red",
+    askedChecks: [],
+    approvalChecks: [...red],
+  };
+};
+
+/** Settles what the checks of a pull request hold, once, where it is read. */
+export const withSettledChecks = async <Facts extends Checked>(
+  tend: Pick<Tend, "store" | "setting">,
+  ref: PrRef,
+  facts: Facts,
+): Promise<Facts> =>
+  withApprovalChecks(tend, await withAskedChecks(tend, ref, facts));
