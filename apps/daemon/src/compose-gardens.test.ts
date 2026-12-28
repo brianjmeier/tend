@@ -612,7 +612,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         [{ role: "gardener", component: "reviewers.desk" }],
         true,
       ],
-      ["reviewers.autoReview", true, true],
+      ["reviewers.autoReviewFor", "o/r", true],
     ]);
     expect([told.includes("[tend answer]"), cardAfter.presses]).toEqual([
       true,

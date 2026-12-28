@@ -566,3 +566,69 @@ test("a Tendy's own notice cannot create a program issue on restart by using the
     await active.stop();
   }
 });
+
+test("Settings can compare public choices across gardens in one read without exposing secrets", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const id = SettingId.spelled("automations");
+    const name = SettingId.spelled("tickets.linear.token");
+    const rows = await rpcAnswer(daemon, "settings.compare", daemon.app, {
+      ids: [id, id, name],
+    });
+    expect(rows.map((row) => row.garden)).toContain(daemon.builder);
+    const builder = rows.find((row) => row.garden === daemon.builder)!;
+    const settings = await rpcAnswer(daemon, "tendies.settings", daemon.app, {
+      tendy: daemon.builder,
+    });
+    const choice = settings.find((row) => row.setting.id === id)!;
+    expect(builder.values).toEqual([
+      { id, value: choice.setting.value, from: choice.from },
+    ]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("the Home overview includes the choices made on a linked devbox", async () => {
+  const pair = await linkedPairOn(
+    await realRolesCode(),
+    (under) => realBuild(`${under}/builds`, SDK),
+    FAKE_REPO,
+    "yolo",
+    "dialing",
+  );
+  try {
+    const { home } = pair;
+    const root = await homeOf(home);
+    const carried = await rpcAnswer(home, "settings.write", home.app, {
+      tendy: root,
+      id: "roles.carry",
+      path: [],
+      value: [{ role: "gardener", toolkit: "reviewers" }],
+    });
+    expect(carried.kind).toBe("done");
+    const tendy = await startUnder(home, "gardener", root, "devbox");
+    await listedOn(home, tendy);
+    const id = SettingId.spelled("reviewers.watch");
+    const write = await rpcAnswer(home, "settings.write", home.app, {
+      tendy,
+      id,
+      path: [],
+      value: true,
+    });
+    expect(write.kind).toBe("done");
+    const compared = async () =>
+      (await rpcAnswer(home, "settings.compare", home.app, { ids: [id] })).find(
+        (row) => row.garden === tendy,
+      )?.values;
+    const seen = await until(compared, (values) => values?.[0]?.value === true);
+    expect(seen).toEqual([
+      { id, value: true, from: { kind: "chosen", at: tendy } },
+    ]);
+  } finally {
+    await pair.stop();
+  }
+});

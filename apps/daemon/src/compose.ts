@@ -4503,6 +4503,30 @@ const composeIn = async (
         ],
       });
     }),
+    // Use the same local and last-heard values as Settings, without fetching
+    // an entire form (or calling a linked machine) for every garden.
+    procedure("settings.compare", "app", async ({ ids }) => {
+      const home = roster.root();
+      if (home === null) return [];
+      const asked = new Set(ids);
+      const fields = settings
+        .shown(home, "page", null)
+        .filter(
+          ({ setting }) =>
+            asked.has(setting.id) &&
+            ["toggle", "text", "select"].includes(setting.control.kind),
+        )
+        .map(({ setting }) => setting.id);
+      return showing.roster().entries.map(({ id: garden }) => ({
+        garden,
+        values: fields.flatMap((id) => {
+          const current = settings.shownAt(garden, id);
+          return current
+            ? [{ id, from: current.from, value: current.value }]
+            : [];
+        }),
+      }));
+    }),
     procedure("settings.list", "app", async () => {
       const root = roster.root();
       return root === null ? [] : settings.shown(root, "page", null);

@@ -168,7 +168,7 @@ const plantedAs = async (
   });
   signedIn(g.world.processes, "t0ken");
   g.clone(REPOSITORY);
-  g.choose(AUTO_REVIEW, true);
+  g.choose(AUTO_REVIEW, "o/r");
   g.choose(WATCH, true);
   g.choose(GUARDIANS, guarding);
   const keeper = g.wear("lead");

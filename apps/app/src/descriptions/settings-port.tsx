@@ -19,6 +19,7 @@ import {
   type MoveChoice,
   type ProgramName,
   type SettingId,
+  type ComparedSettings,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { isPhoneJob } from "../../../../packages/protocol/src/phone";
@@ -95,7 +96,12 @@ export const keepersOf = (data: Data, phone: boolean) => {
 
 export type OpensAt =
   | { readonly kind: "top" }
-  | { readonly kind: "section"; readonly section: SectionKey }
+  | {
+      readonly kind: "section";
+      readonly section: SectionKey;
+      readonly topic?: string;
+      readonly garden?: TendyId;
+    }
   | { readonly kind: "garden"; readonly garden: TendyId };
 
 export const AT_THE_TOP: OpensAt = { kind: "top" };
@@ -139,6 +145,9 @@ export type MachineSettingsCalls = {
 };
 
 export type SectionCalls = {
+  readonly compare: (
+    ids: readonly SettingId[],
+  ) => Promise<readonly ComparedSettings[] | null>;
   readonly places: (here: string | null) => PlaceCalls;
   readonly secrets: SecretCalls;
   readonly hosting: ReadHosting;
@@ -169,6 +178,10 @@ const placesFor = (call: Call): SectionCalls["places"] => {
 };
 
 export const sectionCallsOf = (call: Call): SectionCalls => ({
+  compare: async (ids) => {
+    const read = outcomeOf(await call("settings.compare", { ids }));
+    return read.kind === "answer" ? read.answer : null;
+  },
   places: placesFor(call),
   secrets: secretCallsOf(call),
   hosting: hostingOf(call),
@@ -313,6 +326,7 @@ export const askingSections = (
 ): SectionCalls => {
   const asking = askingOf(asks);
   return {
+    compare: sections.compare,
     places: sections.places,
     secrets: sections.secrets,
     hosting: sections.hosting,
@@ -499,6 +513,8 @@ export type SettingsPort =
   | {
       readonly kind: "open";
       readonly sections: SectionCalls;
+      /** The Settings tab provides its own space for navigating by topic. */
+      readonly layout?: "topics";
       readonly appearance: Appearances;
       readonly updates: UpdatesPort | null;
       readonly overlay: OverlaySwitch | null;

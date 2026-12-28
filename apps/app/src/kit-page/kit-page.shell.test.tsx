@@ -126,20 +126,24 @@ describe("the kit page in the shell", () => {
     await showsTheKit();
   });
 
-  test("The kit, in the settings page's Look and keys section, opens the kit page in its tab", async () => {
+  test("The kit, in the settings page's Appearance and shortcuts section, opens the kit page in its tab", async () => {
     mountedOn(HOME_OPENING);
     await ready();
     await act(
       async () =>
         void fireEvent.keyDown(document.body, { key: ",", metaKey: true }),
     );
+    const appearance = await body().findByRole("button", {
+      name: "Appearance and shortcuts",
+    });
+    await act(async () => void fireEvent.click(appearance));
     await act(
       async () =>
         void fireEvent.click(
           within(
             within(
               await body().findByRole("tabpanel", { name: "Settings" }),
-            ).getByRole("region", { name: "Look and keys" }),
+            ).getByRole("region", { name: "Appearance and shortcuts" }),
           ).getByRole("button", { name: /^The kit/ }),
         ),
     );

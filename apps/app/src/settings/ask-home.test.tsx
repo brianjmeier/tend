@@ -85,6 +85,9 @@ const ask = async () => {
   );
   const settings = await body().findByRole("tabpanel", { name: "Settings" });
   await clicked(
+    within(settings).getByRole("button", { name: "Roles and toolkits" }),
+  );
+  await clicked(
     await within(settings).findByRole("button", { name: "Ask Home" }),
   );
   return body().getByRole("alertdialog");

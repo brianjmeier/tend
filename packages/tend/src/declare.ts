@@ -56,6 +56,8 @@ type Declares<Id, Job> = {
   readonly refuses: Refuses;
   readonly critical: Critical;
   readonly shownOn: ShownOn;
+  /** A choice that must be made in each garden. An ancestor cannot supply it. */
+  readonly gardenOnly?: true;
 };
 
 type Declaring<Id, Job> =
@@ -385,7 +387,10 @@ const settingsOf = (
       const refusal = refuses(setting.default);
       if (refusal !== null)
         fault(`${field}.default`, `is refused by its own refuses: ${refusal}`);
+      if (setting.gardenOnly !== undefined && setting.gardenOnly !== true)
+        fault(`${field}.gardenOnly`, "must be true when given");
       const declares = {
+        ...(setting.gardenOnly ? { gardenOnly: true as const } : {}),
         id,
         label: words(setting.label, `${field}.label`, fault),
         job: jobOf(id, setting.job, `${field}.job`, fault),

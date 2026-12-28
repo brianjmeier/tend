@@ -5558,6 +5558,52 @@
         "#": "answer"
       }
     },
+    "settings.compare": {
+      "input": {
+        "struct": {
+          "ids": {
+            "list": {
+              "id": "SettingId"
+            }
+          }
+        }
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "garden": {
+              "id": "TendyId"
+            },
+            "values": {
+              "list": {
+                "struct": {
+                  "id": {
+                    "id": "SettingId"
+                  },
+                  "from": {
+                    "union": {
+                      "chosen": {
+                        "at": {
+                          "id": "TendyId"
+                        }
+                      },
+                      "machine": {},
+                      "default": {},
+                      "unheard": {
+                        "at": {
+                          "id": "TendyId"
+                        }
+                      }
+                    }
+                  },
+                  "value": "json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "settings.list": {
       "input": {
         "struct": {}

@@ -37,8 +37,6 @@ import {
   type SignInStarted,
   type TranscriptRow,
   type WaitingCall,
-  TEND_JOB_IDS,
-  TEND_JOBS,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
 import type { Data } from "../../../packages/view/src/index";
@@ -144,7 +142,7 @@ const gearOf = (name: string): Promise<HTMLElement> =>
   );
 
 describe("the Settings tab", () => {
-  test("holds the settings page, its jobs in order and no menu of gardens, which reads Home's settings and writes them to Home's Tendy", async () => {
+  test("opens one topic at a time and writes the selected setting to Home", async () => {
     const listed = {
       setting: {
         id: "agents.sound",
@@ -211,17 +209,20 @@ describe("the Settings tab", () => {
       />,
     );
     const panel = await body().findByRole("tabpanel", { name: "Settings" });
+    expect(railAt(panel)).toEqual(["Programs and models"]);
+    await act(
+      async () =>
+        void fireEvent.click(
+          within(panel).getByRole("button", {
+            name: "Appearance and shortcuts",
+          }),
+        ),
+    );
     expect(
       within(panel).getByRole("radiogroup", { name: "Appearance" }),
     ).toBeDefined();
-    const sections = [
-      ...panel.querySelectorAll("[data-settings-section] h2"),
-    ].map((one) => one.textContent);
-    expect([
-      sections,
-      gardensShown(panel),
-      within(panel).queryByRole("button", { name: "Garden" }),
-    ]).toEqual([TEND_JOB_IDS.map((job) => TEND_JOBS[job].name), [], null]);
+    expect(railAt(panel)).toEqual(["Appearance and shortcuts"]);
+    expect(gardensShown(panel)).toEqual([]);
     fireEvent.click(
       await within(panel).findByRole("switch", { name: "Sound" }),
     );
@@ -251,7 +252,7 @@ describe("settings opened for the programs", () => {
     });
     await act(async () => fireEvent.click(press));
     expect(railAt(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([
-      "Models and accounts",
+      "Programs and models",
     ]);
   });
 });
@@ -267,7 +268,7 @@ describe("settings reopened in the same run", () => {
     fireEvent.click(
       within(
         within(first).getByRole("navigation", { name: "Settings sections" }),
-      ).getByRole("button", { name: "Machines and phone" }),
+      ).getByRole("button", { name: "Machines" }),
     );
     await act(async () =>
       fireEvent.click(body().getByRole("button", { name: "Close Settings" })),
@@ -284,7 +285,10 @@ describe("settings reopened in the same run", () => {
       ),
     );
     await body().findByRole("tabpanel", { name: "Settings" });
-    expect(revealed(scroll)).toEqual(["machines"]);
+    expect(railAt(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([
+      "Machines",
+    ]);
+    expect(revealed(scroll)).toEqual([]);
   });
 
   test("closed on Willow's settings and opened again from the sidebar, Settings shows Willow's", async () => {
@@ -355,10 +359,10 @@ describe("the gear in a garden's header", () => {
       within(panel).getByRole("navigation", { name: "Settings sections" }),
     );
     await act(async () =>
-      fireEvent.click(rail.getByRole("button", { name: "Machines and phone" })),
+      fireEvent.click(rail.getByRole("button", { name: "Machines" })),
     );
     await act(async () =>
-      fireEvent.click(rail.getByRole("button", { name: "Gardens and roles" })),
+      fireEvent.click(rail.getByRole("button", { name: "Garden settings" })),
     );
     expect(
       gardensShown(body().getByRole("tabpanel", { name: "Settings" })),
@@ -372,15 +376,15 @@ describe("the gear in a garden's header", () => {
     fireEvent.click(
       within(
         within(panel).getByRole("navigation", { name: "Settings sections" }),
-      ).getByRole("button", { name: "Look and keys" }),
+      ).getByRole("button", { name: "Appearance and shortcuts" }),
     );
     fireEvent.click(
       document.querySelector('[role="tab"][data-tab-id="home"]') as HTMLElement,
     );
     const reopened = await openSettingsFromGear("Home");
     expect([first, [gardensShown(reopened), railAt(reopened)]]).toEqual([
-      [[], ["Models and accounts"]],
-      [[], ["Models and accounts"]],
+      [[], ["Programs and models"]],
+      [[], ["Programs and models"]],
     ]);
   });
 });
@@ -813,7 +817,7 @@ describe("the palette", () => {
     ]).toEqual([null, "Settings", true, false]);
   });
 
-  test("a second ⌘K pick glides to its row on the Settings page already open, keeping every row it had read", async () => {
+  test("a second ⌘K pick focuses the requested topic, removing inactive account controls", async () => {
     const spent = {
       setting: {
         id: "models.spent",
@@ -901,10 +905,10 @@ describe("the palette", () => {
       expect(found?.way).toBe("glide");
       return found!.element;
     });
-    expect([
-      document.querySelector('[data-setting="models.spent"]') === first,
-      landed.hasAttribute("data-landed"),
-    ]).toEqual([true, true]);
+    expect([!first.isConnected, landed.hasAttribute("data-landed")]).toEqual([
+      true,
+      true,
+    ]);
   });
 
   test("⌘K offers a secret only once it is kept, as the page draws no row for one not kept", async () => {
@@ -1077,7 +1081,7 @@ describe("the palette", () => {
       document.querySelector(
         'nav[aria-label="Settings sections"] [aria-current]',
       )?.textContent,
-    ]).toEqual(["safety", true, "Safety"]);
+    ]).toEqual(["safety", true, "Safety and permissions"]);
   });
 
   test("a Tendy's row opens its tab", async () => {
@@ -5510,10 +5514,10 @@ describe("a question from a Tendy you are not looking at", () => {
       selected(),
       bubble.hasAttribute("data-bubble"),
       document
-        .querySelector("[data-settings-measure] > [data-asks]")
+        .querySelector("[data-settings-measure] [data-asks]")
         ?.textContent?.includes("Tidy the models while you are at it?"),
       railAt(body().getByRole("tabpanel", { name: "Settings" })),
-    ]).toEqual(["Settings", true, true, ["Settings"]]);
+    ]).toEqual(["Settings", true, true, ["Overview"]]);
   });
 
   test("a background question and repeated window focus leave the active garden and its tabs alone, even after dismissing the notice", async () => {

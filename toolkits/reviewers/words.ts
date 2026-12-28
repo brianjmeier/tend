@@ -341,10 +341,10 @@ export const setUpBrief = (repository: string): string =>
   `Review the pull requests other people open in ${repository}. Your board lists them; the person starts each review there.`;
 
 export const setUpWords = (garden: string): string =>
-  `${garden} is set up: nothing was started or proposed. Auto Review is the person's to turn on, on its board.`;
+  `${garden} is set up: nothing was started or proposed. Only the person can enable automatic reviews for this repository in Settings under Pull requests and reviews.`;
 
 export const waitsOnCardWords = (garden: string): string =>
-  `${garden} is started and works in its repository. Its settings wait as one card for the person's Save. Auto Review stays off: it is the person's to turn on, on the garden's board.`;
+  `${garden} is started and works in its repository. Its settings wait as one card for the person's Save. Auto Review stays off. Only the person can enable it for this repository in Settings under Pull requests and reviews.`;
 
 export const alreadyWorksWords = (
   garden: string,

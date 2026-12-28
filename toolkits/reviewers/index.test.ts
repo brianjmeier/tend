@@ -107,7 +107,9 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     const settings = settingsFor((garden, id, inherited) => {
       const here =
         garden === watched && [WATCH, AUTO_REVIEW].includes(id)
-          ? true
+          ? id === WATCH
+            ? true
+            : "o/r"
           : inherited;
       return { here, now: here };
     });
@@ -120,6 +122,27 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.choose(WATCH, false);
     await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
     expect(starts()).toHaveLength(1);
+  });
+
+  test.each([
+    { name: "an inherited approval", here: null, now: "o/r" },
+    {
+      name: "an approval for a different repository",
+      here: "o/other",
+      now: "o/other",
+    },
+    { name: "a legacy switch", here: true, now: true },
+  ])("$name cannot authorize automatic review here", async ({ here, now }) => {
+    const settings = settingsFor((_garden, id, inherited) =>
+      id === AUTO_REVIEW ? { here, now } : { here: inherited, now: inherited },
+    );
+    const { lookStarting, starts } = plantedWith(
+      true,
+      "reviewers.desk",
+      settings,
+    );
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+    expect(starts()).toHaveLength(0);
   });
 
   test("inheriting a watch does not start another watcher", async () => {
@@ -582,7 +605,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     });
     signedIn(g.world.processes, "t0ken");
     g.choose("repository", REPOSITORY);
-    g.choose(AUTO_REVIEW, true);
+    g.choose(AUTO_REVIEW, "o/r");
     g.choose(WATCH, true);
     const lead = g.wear("lead");
     expect(g.carry(idOf(lead), "lead", "reviewers").kind).toBe("done");
@@ -624,7 +647,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     });
     signedIn(g.world.processes, "t0ken");
     g.choose("repository", REPOSITORY);
-    g.choose(AUTO_REVIEW, true);
+    g.choose(AUTO_REVIEW, "o/r");
     g.choose(WATCH, true);
     const lead = g.wear("lead");
     reviewsIn(g, idOf(lead), "lead");
