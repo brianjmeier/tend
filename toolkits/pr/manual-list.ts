@@ -18,6 +18,7 @@ import {
   changeOf,
   decodeAgreement,
 } from "./agreement";
+import { askedNumbers } from "./card";
 import { keepTaker, keptTaker, manualKey, type Taker } from "./drafts";
 import { listCards, listKey, manualNow, onListOf, type OnList } from "./manual";
 import {
@@ -33,7 +34,6 @@ import { keyOf, readRecord } from "./record";
 import { rulingsOf, type Rulings } from "./rulings";
 import { linkOf, lookInTurn, tenderOf } from "./tender";
 import {
-  askedNumbers,
   askedOf,
   asksNow,
   askYes,

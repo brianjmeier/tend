@@ -49,6 +49,7 @@ import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
 import { agreementKey, branchKey, decodeAgreement, termsId } from "./agreement";
 import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
+import { yesKey } from "./card";
 import { AFTERS_LOOK_MS } from "./until";
 import { keepOurReview } from "./agreeing";
 import { LISTED_SHORT } from "./hazards";
@@ -60,7 +61,6 @@ import {
   ONLY_THE_PERSON,
   unreadWords,
   YES,
-  yesKey,
 } from "./yes";
 
 const REMOTE = "https://github.com/o/r.git";
@@ -460,17 +460,17 @@ const planted = async (
         safe,
       }),
     );
-  const showsProof = async (what = PROOF) => {
+  const showsProof = async (what = PROOF, evidence = "12 pass") => {
     doneOf(
       await fixer.call("pr.proved", {
         what,
         head: at.head,
-        evidence: "12 pass",
+        evidence,
       }),
     );
   };
-  const proves = async (what = PROOF): Promise<void> => {
-    await showsProof(what);
+  const proves = async (what = PROOF, evidence = "12 pass"): Promise<void> => {
+    await showsProof(what, evidence);
     await reviewedAs("asked");
     await reviewedAs("accepted");
   };
@@ -491,8 +491,8 @@ const planted = async (
       .record()
       .asks.filter(
         (one) =>
-          (one.key === yesKey(ONE) ||
-            one.key?.startsWith(`${yesKey(ONE)}:check:`)) &&
+          one.key?.startsWith(yesKey(ONE)) === true &&
+          !asksMerge(one) &&
           ids.includes(one.id),
       );
   };
@@ -570,6 +570,12 @@ const planted = async (
     proves,
   };
 };
+
+const asksMerge = ({
+  wants,
+}: ReturnType<Garden["record"]>["asks"][number]): boolean =>
+  wants.kind === "answer" &&
+  wants.questions[0]?.question.startsWith("Merge ") === true;
 
 const mutations = (g: Parameters<typeof allSent>[0]): readonly string[] =>
   allSent(g).flatMap((sent) => {
@@ -1101,6 +1107,168 @@ describe("a change that needs the person's yes", () => {
     await look({ draft: true });
     expect([before, cards().length]).toEqual([1, 0]);
   });
+
+  test("checks that run again leave the card as it is, and an answer then counts", async () => {
+    const { g, look, cards, says, gates } = await planted([LOOK]);
+    const draft = { draft: true, named: true };
+    await look(draft);
+    const [card] = cards();
+    expect(card).toBeDefined();
+    for (const ci of ["PENDING", "PENDING", "SUCCESS", "PENDING"] as const) {
+      await look({ ...draft, ci });
+      expect(cards()).toEqual([card!]);
+    }
+    await says(YES);
+    expect(cards()).toEqual([]);
+    await look(draft);
+    expect(cards()).toEqual([]);
+    expect((await gates()).holds).toEqual([]);
+    expect(g.record().asks).toHaveLength(1);
+  });
+
+  test("a check the agreement names as its proof may run again under the card too", async () => {
+    const { fixer, look, cards, reviewedAs } = await planted(null);
+    doneOf(
+      await fixer.call("pr.agree", {
+        proof: [{ kind: "check", check: "unit" }],
+        needsYou: [LOOK],
+        safe: [],
+      }),
+    );
+    await reviewedAs("asked");
+    await reviewedAs("accepted");
+    const draft = { draft: true, named: true };
+    await look(draft);
+    const [card] = cards();
+    expect(card).toBeDefined();
+    await look({ ...draft, ci: "PENDING" });
+    expect(cards()).toEqual([card!]);
+  });
+
+  test.each([
+    ["GitHub requires", "FAILURE", "SUCCESS"],
+    ["GitHub does not require, while another still runs", "PENDING", "FAILURE"],
+  ] as const)(
+    "a check that fails as they run again closes the card: one %s",
+    async (_name, unit, browser) => {
+      const { g, look, cards } = await planted([LOOK]);
+      const shown = { draft: true, required: ["unit"] };
+      await look({ draft: true });
+      const [card] = cards();
+      await look({ ...shown, ci: "PENDING" });
+      expect(cards()).toEqual([card!]);
+      await look({ ...shown, ran: { unit, browser } });
+      expect(cards()).toEqual([]);
+      expect(
+        g.record().closes.find((one) => one.ask === card!.id)?.why,
+      ).toContain("checks come first");
+    },
+  );
+
+  test("while checks run again, the card goes once something else comes before the yes", async () => {
+    const { look, cards, reviewedAs } = await planted([LOOK]);
+    await look({ draft: true });
+    await reviewedAs("asked");
+    await look({ draft: true, ci: "PENDING" });
+    expect(cards()).toEqual([]);
+  });
+
+  test.each(["SUCCESS", "PENDING"] as const)(
+    "no card asks while the change waits its turn, and one that is open goes, its checks at %s",
+    async (ci) => {
+      const { g, fixer, look, cards } = await planted([LOOK]);
+      for (const _ of [1, 2])
+        g.world.http.respond(
+          "POST",
+          `${REST}/issues/1/comments`,
+          ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
+        );
+      await look({ draft: true });
+      expect(cards()).toHaveLength(1);
+      const on = `until ${new Date(g.clock.now() + 3_600_000).toISOString().slice(0, 19)}Z`;
+      doneOf(await fixer.call("pr.waitFor", { ...ONE, on }));
+      await look({ draft: true, ci });
+      expect(cards()).toEqual([]);
+      await look({ draft: true });
+      expect(cards()).toEqual([]);
+    },
+  );
+
+  test("terms agreed and reviewed anew at the same commit replace the card with one that says them", async () => {
+    const { fixer, look, cards, reviewedAs } = await planted([LOOK]);
+    await look({ draft: true });
+    doneOf(
+      await fixer.call("pr.agree", {
+        proof: [{ kind: "shown", what: PROOF }],
+        needsYou: [{ ...LOOK, what: "a new name for the shelf" }],
+        safe: [],
+      }),
+    );
+    await reviewedAs("asked");
+    await reviewedAs("accepted");
+    await look({ draft: true });
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]!.context).toContain("a new name for the shelf");
+    expect(cards()[0]!.context).not.toContain(LOOK.what);
+  });
+
+  test("while checks run again, the card goes once nothing needs the person", async () => {
+    const { look, cards } = await planted([], {
+      "pr.nothingWithoutYou": "until 2026-01-05T09:20:00Z",
+    });
+    await look({ draft: true });
+    expect(cards()).toHaveLength(1);
+    await look({ draft: true, ci: "PENDING" });
+    expect(cards()).toEqual([]);
+  });
+
+  test("looks at a change whose card stays while checks run read GitHub no more than at one with no card", async () => {
+    const reads = async (needsYou: readonly Json[]) => {
+      const { g, look, cards } = await planted(needsYou);
+      await look({ draft: true });
+      const before = readsSent(g.world).length;
+      await look({ draft: true, ci: "PENDING" });
+      await look({ draft: true, ci: "PENDING" });
+      return [cards().length, readsSent(g.world).length - before];
+    };
+    const [[none, without], [one, withCard]] = [
+      await reads([]),
+      await reads([LOOK]),
+    ];
+    expect([none, one]).toEqual([0, 1]);
+    expect(withCard).toBe(without!);
+  });
+
+  test.each(["SUCCESS", "PENDING"] as const)(
+    "a push proved before the next look replaces the card with one that shows the new commit's proof, its checks at %s",
+    async (ci) => {
+      const { look, cards, pushes, proves } = await planted([LOOK]);
+      await look({ draft: true });
+      const [first] = cards();
+      pushes();
+      await proves(PROOF, "14 pass");
+      await look({ draft: true, ci });
+      expect(cards().map((one) => one.id)).not.toContain(first!.id);
+      await look({ draft: true });
+      expect(cards()).toHaveLength(1);
+      expect(cards()[0]!.context).toContain("14 pass");
+      expect(cards()[0]!.context).not.toContain("12 pass");
+    },
+  );
+
+  test("a yes on a card from before a push leaves what the push changed to be asked", async () => {
+    const { g, look, cards, says, pushes, proves, lists } = await planted([]);
+    const held = { draft: true, files: [MIGRATION] };
+    lists("a1");
+    await look(held);
+    pushes();
+    await proves();
+    lists("b2");
+    await says(YES);
+    await look(held);
+    expect(cards()).toHaveLength(1);
+    expect(g.record().asks).toHaveLength(2);
+  });
 });
 
 describe("a change tended in a garden inside another", () => {
@@ -1112,7 +1280,7 @@ describe("a change tended in a garden inside another", () => {
     const openIn = (tendy: TendyId) => {
       const read = g.tendOf(tendy).openAsks();
       return read.kind === "asks"
-        ? read.asks.filter(({ key }) => key === yesKey(ONE))
+        ? read.asks.filter(({ key }) => key.startsWith(yesKey(ONE)))
         : [];
     };
     // Every garden with a card open, once for each card.
@@ -1236,7 +1404,7 @@ describe("a change tended in a garden inside another", () => {
     expect(answers).toHaveLength(1);
     await Promise.all(answers);
     expect(
-      g.record().asks.filter((one) => one.key === yesKey(ONE)),
+      g.record().asks.filter((one) => one.key?.startsWith(yesKey(ONE))),
     ).toHaveLength(1);
   });
 
@@ -1592,12 +1760,7 @@ describe("a manual change that only the person can land", () => {
       const ids = read.kind === "asks" ? read.asks.map((one) => one.ask) : [];
       return g
         .record()
-        .asks.filter(
-          (one) =>
-            ids.includes(one.id) &&
-            one.wants.kind === "answer" &&
-            one.wants.questions[0]?.question.startsWith("Merge ") === true,
-        );
+        .asks.filter((one) => ids.includes(one.id) && asksMerge(one));
     };
     const yours = () =>
       g.roster.roster().entries.flatMap(({ id }) => openIn(id));
@@ -2197,6 +2360,23 @@ describe("a red check GitHub does not require", () => {
     expect(all.cards()).toEqual([card!]);
   });
 
+  test("the red check itself, or one of two, may run again under the card that names it", async () => {
+    const all = await planted([]);
+    const both = { ...SPARE, docs: "FAILURE" } as const;
+    await all.look({ ...RED, ran: both });
+    const [card] = all.cards();
+    expect(card).toBeDefined();
+    for (const again of [
+      { docs: "PENDING" },
+      { docs: "PENDING", browser: "PENDING" },
+      { unit: "PENDING" },
+      {},
+    ] as const) {
+      await all.look({ ...RED, ran: { ...both, ...again } });
+      expect(all.cards()).toEqual([card!]);
+    }
+  });
+
   test("a required check that turns red closes the card, saying the checks come first", async () => {
     const all = await planted([]);
     await all.look(RED);
@@ -2208,22 +2388,39 @@ describe("a red check GitHub does not require", () => {
     ).toContain("checks come first");
   });
 
+  const mergesIn = ({ g }: Awaited<ReturnType<typeof planted>>) => {
+    const read = g.tendOf(g.home).openAsks();
+    const ids = read.kind === "asks" ? read.asks.map((one) => one.ask) : [];
+    return g
+      .record()
+      .asks.filter((one) => ids.includes(one.id) && asksMerge(one));
+  };
+
   test("on a manual change the merge card stays while another check runs beside the red one", async () => {
     const all = await planted([]);
     all.shows({ draft: true });
     takes(all.g);
     doneOf(await all.g.press(all.g.home).call("pr.ready", ONE));
-    const merges = () => {
-      const read = all.g.tendOf(all.g.home).openAsks();
-      return read.kind === "asks"
-        ? read.asks.filter(({ key }) => key.includes(":merge:"))
-        : [];
-    };
     await all.look({ ...RED, draft: false });
-    const first = merges();
+    const first = mergesIn(all);
     expect(first).toHaveLength(1);
     await all.look({ ...RED, draft: false, ran: ANOTHER });
-    expect(merges()).toEqual(first);
+    expect(mergesIn(all)).toEqual(first);
+  });
+
+  test("a merge card that said the checks pass is replaced once one failed, and not while others still run", async () => {
+    const all = await planted([]);
+    all.shows({ draft: true });
+    takes(all.g);
+    doneOf(await all.g.press(all.g.home).call("pr.ready", ONE));
+    const ready = { ...RED, draft: false } as const;
+    await all.look({ ...ready, ran: { ...SPARE, browser: "SUCCESS" } });
+    expect(mergesIn(all)[0]?.context).toContain("its checks pass");
+    await all.look({ ...ready, ran: ANOTHER });
+    expect(mergesIn(all)).toEqual([]);
+    await all.look(ready);
+    expect(mergesIn(all)).toHaveLength(1);
+    expect(mergesIn(all)[0]?.context).toContain("browser failed");
   });
 
   test("Keep waiting is over once the check passed, so a later failure asks again", async () => {
@@ -3051,6 +3248,47 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
       await merge({}, manual);
     });
   }
+
+  test("manual: the card about an older hold opens and stays whatever its checks and commits do", async () => {
+    const { g, look, cards, pushes } = await holding(
+      () => [doneBy("person", "legal agrees", "person")],
+      null,
+    );
+    await look({ draft: true, ci: "PENDING" });
+    const [card] = cards();
+    expect(card).toBeDefined();
+    const failed = {
+      draft: true,
+      ran: { unit: "SUCCESS", browser: "FAILURE" },
+      required: ["unit"],
+    } as const;
+    await look(failed);
+    await look({ ...failed, required: ["browser"] });
+    pushes();
+    await look({ draft: true, ci: "PENDING" });
+    await look({ draft: true });
+    expect(cards()).toEqual([card!]);
+    expect(g.record().asks).toHaveLength(1);
+  });
+
+  test("manual: a second hold that comes to need the person is asked about with the first", async () => {
+    const { g, fern, look, cards } = await holding(
+      (one) => [
+        doneBy("person", "legal agrees", "person"),
+        doneBy(`tendy:${one}`, "checks the notice", "person"),
+      ],
+      null,
+    );
+    await look({ draft: true });
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]!.context).not.toContain("checks the notice");
+    if (fern.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    await g.leave(fern.caller.who.tendy, { kind: "person" });
+    await look({ draft: true });
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]!.context).toContain("legal agrees");
+    expect(cards()[0]!.context).toContain("checks the notice");
+  });
 
   test("one the change's own Tendy was to clear outlives its agreement too, until that Tendy lifts it", async () => {
     const { g, fixer, me, gates, merge, lifts } = await holding((_, own) => [
