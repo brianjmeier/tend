@@ -87,6 +87,7 @@ export const frontDoor = (door: FrontDoor, served: string[]): Serve => {
       call: async () => refused("invalid", "no tools"),
     },
     data: () => door.data,
+    startingBoards: () => [],
     live: () => ({
       kind: "refused",
       error: "unknown",

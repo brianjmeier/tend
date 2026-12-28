@@ -32,6 +32,7 @@ import type {
 } from "../../../../packages/world/src/index";
 import type { Diagnostics } from "../diagnostics/index";
 import type { ToolkitId } from "../../../../packages/tend/src/ids";
+import type { StartingBoard } from "../../../../packages/tend/src/starts";
 import type { Claim } from "../state/index";
 import { isHoldPath } from "../update/index";
 import type { LeaseDoor } from "../leasehold";
@@ -241,6 +242,7 @@ export type ServeOptions = {
   readonly mcp: McpDoor;
   readonly leases?: LeaseDoor;
   readonly data: () => Data;
+  readonly startingBoards: () => readonly StartingBoard[];
   readonly clock: Pick<Clock, "monotonic">;
   readonly drew: (tookMs: number) => void;
   readonly live: (ask: LiveAsk, signal: AbortSignal) => LiveFollow;
@@ -377,6 +379,7 @@ export const serve = (options: ServeOptions): Serve => {
   const lines = dataLines(
     pulse,
     () => options.held("the window's data", options.data),
+    options.startingBoards,
     options.clock,
     options.drew,
   );

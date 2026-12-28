@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { inflateRawSync } from "node:zlib";
 
-import { TendyId } from "../../../../packages/protocol/src/index";
 import {
-  packedReader,
-  putTogether,
-  type PackedFirst,
-} from "../../../../packages/protocol/src/packed";
+  lockedBoard,
+  TendyId,
+  type GardenBoard,
+} from "../../../../packages/protocol/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
+import type { StartingBoard } from "../../../../packages/tend/src/starts";
 import type { Data, Tendy } from "../../../../packages/view/src/index";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import { dataLines } from "./data-lines";
 import { pulse } from "./pulse";
+import { plainOf } from "./test-support/packed";
 
 const roster = (count: number): Data => {
   const data = fixture();
@@ -26,6 +26,40 @@ const roster = (count: number): Data => {
   };
 };
 
+const START: StartingBoard = {
+  layout: {
+    id: "board.garden",
+    regions: [
+      {
+        id: "asks",
+        title: "Needs you",
+        component: "needs-you",
+        source: { name: "garden.calls", params: { kinds: "answer" } },
+      },
+    ],
+  },
+  program: 'root = Stack("stack", [talk])\ntalk = Conversation("Talk", [])',
+};
+
+/** Every Tendy on the board it started with, but for what one of them has instead. */
+const onBoards = (
+  data: Data,
+  at: number,
+  board: GardenBoard,
+  text: string,
+): Data => ({
+  ...data,
+  tendies: data.tendies.map((tendy, index) => ({
+    ...tendy,
+    board: index === at ? board : lockedBoard(START.layout),
+  })),
+  descriptions: data.tendies.map((tendy, index) => ({
+    tendy: tendy.id,
+    text: index === at ? text : START.program!,
+    kit: 12,
+  })),
+});
+
 const busy = (data: Data, at: number, line: string): Data => ({
   ...data,
   tendies: data.tendies.map((tendy, index) =>
@@ -36,7 +70,13 @@ const busy = (data: Data, at: number, line: string): Data => ({
 const opened = () => {
   const changes = pulse();
   const clock = manualClock(FAKE_START);
-  const state = { data: roster(20), built: 0, builtIn: 0, took: 0 };
+  const state = {
+    data: roster(20),
+    boards: [START] as readonly StartingBoard[],
+    built: 0,
+    builtIn: 0,
+    took: 0,
+  };
   const lines = dataLines(
     changes,
     () => {
@@ -44,6 +84,7 @@ const opened = () => {
       state.built += 1;
       return state.data;
     },
+    () => state.boards,
     clock,
     (ms) => {
       state.took = ms;
@@ -148,15 +189,7 @@ describe("the data stream's lines", () => {
     const { changes, state, stream, packed } = opened();
     const [plain, small] = [stream(), packed()];
     const [line, first] = [await bytes(plain), await bytes(small)];
-    const read = (packedReader()(first) as PackedFirst).packed;
-    const frame = inflateRawSync(read.bytes);
-    expect(frame.length).toBe(read.length);
-    expect(
-      putTogether({
-        frame: frame.toString(),
-        values: new TextDecoder().decode(read.values),
-      }),
-    ).toBe(new TextDecoder().decode(line));
+    expect(plainOf(first)).toBe(new TextDecoder().decode(line));
     expect(first.length).toBeLessThan(line.length * 0.7);
     state.data = busy(state.data, 4, "reading the plan");
     changes.touch();
@@ -212,6 +245,84 @@ describe("the data stream's lines", () => {
     };
     expect(await lengthWith("hazelnutOffer", "hazelnutOffer")).toBe(
       await lengthWith("hazelnutOffer", "qwzxvbnmkjhgf"),
+    );
+  });
+
+  const STARTED = lockedBoard(START.layout);
+  const program = JSON.stringify(START.program).slice(1, -1);
+  const timesIn = (line: Uint8Array, text: string): number =>
+    new TextDecoder().decode(line).split(text).length - 1;
+
+  test("a board that is the one its Tendy started with crosses once for all of them, and the gardens read the same", async () => {
+    const { state, stream, packed } = opened();
+    state.data = onBoards(state.data, 1, STARTED, START.program!);
+    const [plain, small] = [await bytes(stream()), await bytes(packed())];
+    expect([timesIn(plain, program), timesIn(small, program)]).toEqual([20, 1]);
+    expect([
+      timesIn(plain, "garden.calls"),
+      timesIn(small, "garden.calls"),
+    ]).toEqual([20, 1]);
+    expect(plainOf(small)).toBe(new TextDecoder().decode(plain));
+  });
+
+  test("a board its Tendy changed crosses whole", async () => {
+    const { state, stream, packed } = opened();
+    const changed = `${START.program}\nnote = Text("Waits for Hazelnut")`;
+    const moved = { ...STARTED, template: { ...START.layout, id: "own" } };
+    state.data = onBoards(state.data, 1, moved, changed);
+    const small = await bytes(packed());
+    expect(timesIn(small, JSON.stringify(changed).slice(1, -1))).toBe(1);
+    expect(timesIn(small, "garden.calls")).toBe(2);
+    expect(plainOf(small)).toBe(
+      new TextDecoder().decode(await bytes(stream())),
+    );
+  });
+
+  test("words that got into a garden make the line no shorter for being a starting board's, or for being on another board", async () => {
+    const lengthWith = async (line: string, note: string): Promise<number> => {
+      const { state, packed } = opened();
+      const text = `${START.program}\nnote = Text(${JSON.stringify(note)})`;
+      state.data = busy(onBoards(state.data, 1, STARTED, text), 4, line);
+      return (await bytes(packed())).length;
+    };
+    const other = (words: string): string => {
+      const long = JSON.stringify(words).length - 2;
+      return "zq".repeat(long).slice(0, long);
+    };
+    const secret = "Waits for the offer to Hazelnut before noon on Friday";
+    for (const guess of [START.program!, JSON.stringify(START.layout), secret])
+      expect(await lengthWith(guess, secret)).toBe(
+        await lengthWith(other(guess), secret),
+      );
+  });
+
+  test("two boards that were changed alike cross as two, so the line is as long as when they were changed apart", async () => {
+    const lengthWith = async (one: string, other: string): Promise<number> => {
+      const { state, packed } = opened();
+      const data = onBoards(state.data, 1, STARTED, START.program!);
+      const words = [one, other];
+      const changed = <T extends object>(
+        items: readonly T[],
+        change: (item: T, word: string) => T,
+      ): readonly T[] =>
+        items.map((item, at) =>
+          words[at] === undefined ? item : change(item, words[at]),
+        );
+      state.data = {
+        ...data,
+        tendies: changed(data.tendies, (tendy, word) => ({
+          ...tendy,
+          board: { ...STARTED, template: { ...START.layout, id: word } },
+        })),
+        descriptions: changed(data.descriptions, (drawn, word) => ({
+          ...drawn,
+          text: `${START.program}\nnote = Text("${word}")`,
+        })),
+      };
+      return (await bytes(packed())).length;
+    };
+    expect(await lengthWith("hazelnut", "hazelnut")).toBe(
+      await lengthWith("hazelnut", "qwzxvbnm"),
     );
   });
 });
