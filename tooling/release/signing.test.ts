@@ -8,7 +8,6 @@ import {
 } from "bun:test";
 import {
   closeSync,
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -135,7 +134,6 @@ beforeEach(() => {
     RUNNER_TEMP: join(at, "temp"),
     STOOD: join(at, "stood"),
     REAL_OPENSSL: Bun.which("openssl")!,
-    REAL_SHASUM: Bun.which("shasum")!,
     SECRETS: "",
     GITHUB_ACTIONS: "true",
     RUNNER_ENVIRONMENT: "github-hosted",
@@ -732,123 +730,6 @@ esac`,
     ]));
 });
 
-describe("encrypting the Android key for Google Play", () => {
-  const TMP = "/temp/tend-play-key";
-  const PEM = "tooling/release/play-encryption-key.pem";
-  const PEPK =
-    "aaccc0774b240aa5304bdad2a49865e92f229ca73209ecb6eaafe75dc858e24e";
-  beforeEach(() => {
-    Object.assign(env, {
-      ANDROID_KEYSTORE: base64("the keystore"),
-      ANDROID_KEYSTORE_PASSWORD: "store secret",
-      ANDROID_KEY_PASSWORD: "key secret",
-      ANDROID_KEY_ALIAS: "tend",
-      ANDROID_CERT_SHA256: "Ab".repeat(32),
-      SECRETS:
-        "ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD",
-    });
-    mkdirSync(join(at, dirname(PEM)), { recursive: true });
-    copyFileSync(
-      resolve(import.meta.dir, "play-encryption-key.pem"),
-      join(at, PEM),
-    );
-    standIn(
-      ["curl", "shasum", "openssl", "keytool", "java", "unzip"],
-      `${DECODES}case "$name $1" in
-  "curl -fsSL") printf jar >"$5" ;;
-  "shasum -a")
-    asked=$(cat)
-    if [[ "$asked" == "${PEPK}  "*/pepk.jar ]]; then exit "\${WRONG_JAR:-0}"; fi
-    "$REAL_SHASUM" "$@" <<<"$asked" ;;
-  "keytool -exportcert") kept "$4" keystore; echo the certificate ;;
-  "openssl x509")
-    [[ "$(cat)" == "the certificate" ]] || exit 3
-    echo "sha256 Fingerprint=\${PRINT:-$(printf 'AB:%.0s' {1..31})AB}" ;;
-  "java -jar") printf "\${ZIP-zip}" >"\${7#--output=}" ;;
-esac`,
-    );
-  });
-  const JAVA = `java <-jar> <${TMP}/pepk.jar> <--keystore=${TMP}/release.keystore> <--alias=tend> <--keystore-pass=store secret> <--key-pass=key secret> <--output=/temp/play/encrypted-key.zip> <--include-cert> <--rsa-aes-encryption> <--encryption-key-path=${PEM}>`;
-
-  test("checks Google's key and tool, then the keystore's certificate, before it encrypts", async () => {
-    const { code, said } = await run("play-signing-key");
-    expect([code, said]).toEqual([0, expect.any(String)]);
-    // keytool feeds openssl, so either may be written down first.
-    const all = calls();
-    const asked = [
-      ...all.slice(0, 4),
-      ...all.slice(4, 6).sort(),
-      ...all.slice(6),
-    ];
-    expect(asked).toEqual([
-      "shasum <-a> <256> <-c> <->",
-      `curl <-fsSL> <--proto> <=https> <-o> <${TMP}/pepk.jar> <https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar>`,
-      "shasum <-a> <256> <-c> <->",
-      "openssl <base64> <-d> <-A>",
-      `keytool <-exportcert> <-rfc> <-keystore> <${TMP}/release.keystore> <-storepass:env> <ANDROID_KEYSTORE_PASSWORD> <-alias> <tend>`,
-      "openssl <x509> <-noout> <-fingerprint> <-sha256>",
-      JAVA,
-      "unzip <-l> </temp/play/encrypted-key.zip>",
-    ]);
-    expect(textAt("stood/kept-keystore")).toBe("-rw-------\nthe keystore");
-    expect(modeAt("temp/play/encrypted-key.zip")).toBe("600");
-    expect(left("tend-play-key")).toEqual(["pepk.jar"]);
-    expect(programsThatSaw("ANDROID_KEYSTORE")).not.toContain("java");
-    for (const secret of ["store secret", "key secret", "the keystore"])
-      expect(said).not.toContain(secret);
-  });
-
-  test("a changed tool or key from Google stops before the keystore is written", async () => {
-    expect((await run("play-signing-key", { WRONG_JAR: "1" })).code).not.toBe(
-      0,
-    );
-    expect(calls()).toHaveLength(3);
-    put(PEM, "another key");
-    rmSync(join(at, "stood/calls"));
-    expect((await run("play-signing-key")).code).not.toBe(0);
-    expect(calls()).toHaveLength(1);
-  });
-
-  test("a keystore with another certificate is not encrypted", async () => {
-    const { code, said } = await run("play-signing-key", { PRINT: "00:11" });
-    expect(code).not.toBe(0);
-    expect(said).toContain(
-      "The keystore does not hold the trusted signing certificate",
-    );
-    expect(calls().join("\n")).not.toContain("java");
-    expect(left("tend-play-key")).toEqual(["pepk.jar"]);
-  });
-
-  test("a failed encryption, an empty result or being told to stop removes the keystore and says no password", async () => {
-    const ways: Record<string, string>[] = [
-      { FAILS: "java -jar" },
-      { ZIP: "" },
-    ];
-    for (const how of ways) {
-      const { code, said } = await run("play-signing-key", how);
-      expect(code).not.toBe(0);
-      expect(said).not.toContain("secret");
-      expect(calls().at(-1)).toBe(JAVA);
-      expect(left("tend-play-key")).not.toContain("release.keystore");
-    }
-    const { stopped, tookMs } = await cancelled("play-signing-key", "java");
-    expect(stopped).toBeTrue();
-    expect(tookMs).toBeLessThan(5_000);
-    expect(left("tend-play-key")).not.toContain("release.keystore");
-  });
-
-  test("refuses a machine that is kept, a missing input and a fingerprint that is not one", () =>
-    refusesWithout("play-signing-key", [
-      { GITHUB_ACTIONS: "" },
-      { RUNNER_ENVIRONMENT: "self-hosted" },
-      ...[
-        ...["ANDROID_KEYSTORE", "ANDROID_KEYSTORE_PASSWORD", "RUNNER_TEMP"],
-        ...["ANDROID_KEY_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_CERT_SHA256"],
-      ].map((name) => ({ [name]: "" })),
-      { ANDROID_CERT_SHA256: "a".repeat(63) },
-    ]));
-});
-
 test("a step that holds keys reads nothing but this checkout, so it needs no installed package", async () => {
   const seen = new Set<string>();
   const outside: string[] = [];
@@ -863,7 +744,7 @@ test("a step that holds keys reads nothing but this checkout, so it needs no ins
   };
   for (const name of [
     ...["notarize", "sign-desktop", "android-sign", "ios-identity"],
-    ...["play-signing-key", "nixpkgs"],
+    "nixpkgs",
   ])
     await read(resolve(import.meta.dir, `${name}.ts`));
   expect(seen.size).toBeGreaterThan(6);
