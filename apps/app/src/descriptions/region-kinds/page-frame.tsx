@@ -591,11 +591,13 @@ function FrameLinks({
   useEffect(() => {
     const holder = frame.parentElement;
     if (!follows || holder === null) return;
+    let hasOpened = false;
     const pressed = (event: MouseEvent): void => {
+      // The rest of a double tap opens nothing again; one whose first tap only picked the card still opens.
+      if (event.detail > 1 && hasOpened) return;
       const href =
-        event.target === holder && event.detail <= 1
-          ? outsideLinkAt(frame, root, event)
-          : null;
+        event.target === holder ? outsideLinkAt(frame, root, event) : null;
+      hasOpened = href !== null;
       if (href !== null) open(href);
     };
     const pointed = (event: PointerEvent): void => {
