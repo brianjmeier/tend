@@ -30,7 +30,6 @@ const WITH_PRESSES = [
   "Overlay",
   "Sheet",
   "Confirm",
-  "Toast",
   "File",
   "Comment",
   "Need",

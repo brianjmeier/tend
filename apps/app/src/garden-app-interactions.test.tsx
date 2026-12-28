@@ -812,28 +812,6 @@ describe("the frame round the gardens", () => {
     ).toBeDefined();
   });
 
-  test("a Tendy's Toast is placed in its garden's panel, not over the window", async () => {
-    const toasting =
-      'root = Stack("stack", [Toast("Answered.", "Take back", "retry", @Do("Take it back."), @Do("Let it stand."))])';
-    mounted({
-      stream: [
-        {
-          ...fixture(),
-          descriptions: [{ tendy: MOSS, text: toasting, kit: 1 }],
-        },
-      ],
-      script: NO_TRANSCRIPT,
-    });
-    fireEvent.click(
-      within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }),
-    );
-    const toast = (await body().findByText("Answered.")).closest<HTMLElement>(
-      "[data-toast]",
-    )!;
-    expect(toast.getAttribute("data-toast")).toBe("garden");
-    expect(toast.closest('[role="tabpanel"]')).not.toBeNull();
-  });
-
   test("a Tendy's Overlay put away by a press on the dim comes back once its description's text changes", async () => {
     const covering = (said: string) =>
       `root = Stack("stack", [Overlay("${said}", @Do("closed"), [Text("Here.")])])`;

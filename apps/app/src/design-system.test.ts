@@ -719,7 +719,6 @@ describe("the design system sheet", () => {
       "descriptions/parts/sidebar/sidebar.tsx: the pop shadow alone",
       "descriptions/parts/sidebar/sidebar.tsx: the pop shadow alone",
       "descriptions/parts/tendy/tendy.tsx: the pop shadow alone",
-      "descriptions/parts/toast/toast.tsx: the pop shadow alone",
       "overlay/overlay-app.tsx: the pop shadow alone",
       "phone/pairing-screen.tsx: the pop shadow alone",
       "terminal/panel.tsx: the pop shadow alone",
@@ -765,25 +764,6 @@ describe("the design system sheet", () => {
           hexIn(selector, "accent"),
         ) >= 4.5,
       ]).toEqual([appearance, true]),
-    );
-  });
-
-  test("a toast's words read on it and on its raised press, and the toast stands apart from the page, in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) =>
-      expect([
-        appearance,
-        contrastRatio(hexIn(selector, "toast-ink"), hexIn(selector, "toast")) >=
-          4.5,
-        contrastRatio(
-          hexIn(selector, "toast-muted"),
-          hexIn(selector, "toast"),
-        ) >= 4.5,
-        contrastRatio(
-          hexIn(selector, "toast-ink"),
-          hexIn(selector, "toast-raised"),
-        ) >= 4.5,
-        contrastRatio(hexIn(selector, "toast"), hexIn(selector, "paper")) >= 3,
-      ]).toEqual([appearance, true, true, true, true]),
     );
   });
 

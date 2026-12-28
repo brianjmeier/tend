@@ -123,10 +123,6 @@ test("all modal OpenUI covers share the bottom edge on touch and keep their desk
       'root = Stack("stack", [Confirm("Keep?", "Keep this.", "Keep", "check", @Do("yes"), @Do("no"))])',
       "alertdialog",
     ],
-    [
-      'root = Stack("stack", [Combobox("Pick", @Do("close"), [Press("Here", "check", @Do("choose"))])])',
-      "dialog",
-    ],
   ] as const;
   for (const [text, role] of cases) {
     const view = drawnFrom(text);

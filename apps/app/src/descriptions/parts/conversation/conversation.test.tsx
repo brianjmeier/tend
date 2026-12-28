@@ -344,7 +344,7 @@ test("a drag on the ground pans, and two fingers pinch about their middle", () =
 });
 
 const PICKING =
-  'root = Stack("stack", [Conversation("Talk", [Combobox("Jump", @Do("close"), [Press("Billing rewrite", "sprout", @Do("billing"))])])])';
+  'root = Stack("stack", [Conversation("Talk", [Sheet("Jump", @Do("close"), [Press("Billing rewrite", "sprout", @Do("billing"))])])])';
 
 const pressedAfter = (view: View, at: HTMLElement, by: number) => {
   fireEvent.pointerDown(at, {
@@ -370,9 +370,9 @@ const pressedAfter = (view: View, at: HTMLElement, by: number) => {
   return cameraOf(view);
 };
 
-test("a press on a row that is no button, inside a card on the canvas, still picks it, and a drag of 3px from it pans nothing and still picks it", () => {
+test("a press in the cover of a card on the canvas picks what it is on, and a drag of 3px from it pans nothing and still picks it", () => {
   const { view, said } = drawnOf(1000, fixture(), PICKING);
-  const row = view.getByRole("option", { name: /Billing rewrite/ });
+  const row = view.getByRole("button", { name: /Billing rewrite/ });
   fireEvent.pointerDown(row, {
     pointerId: 1,
     button: 0,
@@ -395,12 +395,12 @@ test("a press on a row that is no button, inside a card on the canvas, still pic
   ]);
 });
 
-test("a drag of 10px that starts on a row in a card's cover leaves the canvas where it was and picks the row, since the cover sits above the window and not on the canvas", () => {
+test("a drag of 10px that starts on a press in a card's cover leaves the canvas where it was and picks it, since the cover sits above the window and not on the canvas", () => {
   const { view, said } = drawnOf(1000, fixture(), PICKING);
   expect([
     pressedAfter(
       view,
-      view.getByRole("option", { name: /Billing rewrite/ }),
+      view.getByRole("button", { name: /Billing rewrite/ }),
       10,
     ),
     said,

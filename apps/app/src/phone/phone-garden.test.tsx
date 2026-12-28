@@ -550,7 +550,7 @@ describe("the garden through the phone's door", () => {
     "%s dismisses an agent's sheet immediately and tells its garden once",
     async (how) => {
       const text =
-        'root = Stack("stack", [Combobox("Choose a garden", @Do("Close the garden picker."), [Press("Meadow", "check", @Do("Open Meadow."))])])';
+        'root = Stack("stack", [Sheet("Choose a garden", @Do("Close the garden picker."), [Press("Meadow", "check", @Do("Open Meadow."))])])';
       const client = mountedAs({
         ...ON_A_PHONE,
         data: {

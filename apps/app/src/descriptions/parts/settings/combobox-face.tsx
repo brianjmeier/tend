@@ -7,18 +7,16 @@ import {
   type LabelPart,
   type SearchMatch,
 } from "../../../../../../packages/view/src/search-match";
-import { Press } from "../../../../../../packages/kit/src/parts/press/press";
-import { Combobox } from "../../../../../../packages/kit/src/parts/combobox/combobox";
+import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press";
 import { GlyphPress } from "../../../kit/glyph-press";
 import { useSheetDismiss } from "../../../kit/modal-layer";
 import { cx, Icon } from "../../../kit/icons";
 import { TYPED, UNDERLINE_FOCUS_RING, Kbd } from "../../../kit/primitives";
-import { drawn, type PropsOf } from "../drawing";
 import { Sentence, type Acting } from "../../../kit/press-button";
 import { Cover } from "../../place";
 
 export type HeldPress = {
-  readonly glyph: PropsOf<typeof Press>["glyph"];
+  readonly glyph: Glyph;
   readonly press: Acting;
 };
 
@@ -140,7 +138,8 @@ export function ComboboxFace({
   name,
   close,
   presses,
-}: Pick<PropsOf<typeof Combobox>, "name"> & {
+}: {
+  readonly name: string;
   readonly close: Acting;
   readonly presses: readonly HeldPress[];
 }) {
@@ -246,14 +245,3 @@ export function ComboboxFace({
     </Cover>
   );
 }
-
-export const DrawnCombobox = drawn(Combobox, ({ props, kept, press }) => (
-  <ComboboxFace
-    name={props.name}
-    close={press("closes")}
-    presses={kept(props.children, Press).map((one) => ({
-      glyph: one.props.glyph,
-      press: one.press("does"),
-    }))}
-  />
-));

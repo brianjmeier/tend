@@ -13,7 +13,6 @@ import { DrawnBoard } from "./parts/board/board";
 import { DrawnCard, DrawnNote } from "./parts/card/card";
 import { DrawnChoice } from "./parts/choice/choice";
 import { DrawnColumn } from "./parts/column/column";
-import { DrawnCombobox } from "./parts/combobox/combobox";
 import { DrawnComment } from "./parts/comment/comment";
 import { DrawnConfirm } from "./parts/confirm/confirm";
 import { DrawnDecision } from "./parts/decision/decision";
@@ -24,7 +23,6 @@ import { DrawnHold } from "./parts/hold/hold";
 import { DrawnLabel } from "./parts/label/label";
 import { DrawnListField } from "./parts/listfield/listfield";
 import { DrawnMachines } from "./parts/machines/machines";
-import { DrawnMenu } from "./parts/menu/menu";
 import { DrawnMeter } from "./parts/meter/meter";
 import { DrawnNeed } from "./parts/need/need";
 import { DrawnNumberField } from "./parts/numberfield/numberfield";
@@ -47,7 +45,6 @@ import { DrawnTie } from "./parts/tie/tie";
 import { DrawnGarden } from "./parts/garden/garden";
 import { DrawnTitle } from "./parts/title/title";
 import { DrawnWordmark } from "./parts/wordmark/wordmark";
-import { DrawnToast } from "./parts/toast/toast";
 import { DrawnShell } from "./parts/shell/shell";
 import { DrawnSidebar } from "./parts/sidebar/sidebar";
 import { DrawnBar } from "./parts/bar/bar";
@@ -69,9 +66,6 @@ import { DrawnOutlet } from "./parts/outlet/outlet";
 import { DrawnSourceMark } from "./parts/sourcemark/sourcemark";
 import { DrawnCodeLine } from "./parts/codeline/codeline";
 import { DrawnFolderPick } from "./parts/folderpick/folderpick";
-import { DrawnMenuNote } from "./parts/menunote/menunote";
-import { DrawnMenuCheck } from "./parts/menucheck/menucheck";
-import { DrawnMenuGroup } from "./parts/menugroup/menugroup";
 import { DrawnRouteField } from "./parts/routefield/routefield";
 import { DrawnMarkdown } from "./parts/markdown/markdown";
 import { DrawnTable } from "./parts/table/table";
@@ -131,9 +125,6 @@ const DRAWINGS = {
   Overlay: DrawnOverlay,
   Sheet: DrawnSheet,
   Confirm: DrawnConfirm,
-  Menu: DrawnMenu,
-  Combobox: DrawnCombobox,
-  Toast: DrawnToast,
   Meter: DrawnMeter,
   Banner: DrawnBanner,
   Empty: DrawnEmpty,
@@ -176,9 +167,6 @@ const DRAWINGS = {
   SourceMark: DrawnSourceMark,
   CodeLine: DrawnCodeLine,
   FolderPick: DrawnFolderPick,
-  MenuNote: DrawnMenuNote,
-  MenuCheck: DrawnMenuCheck,
-  MenuGroup: DrawnMenuGroup,
   RouteField: DrawnRouteField,
   Markdown: DrawnMarkdown,
   Table: DrawnTable,

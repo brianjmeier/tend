@@ -41,30 +41,21 @@ test("a Press that does anything but @Do is not read as a press", () => {
 test("every @Do a description carries is a press, whichever part carries it, named by the word of the control the person sees", () => {
   const text = inStack(
     'Hold("Iris", "the merge", "Tests are red.", @Do("Let Iris merge now."), @Do("Keep the merge held."))',
-    'Toast("Answered.", "Take back", "retry", @Do("Take the answer back."), @Do("Let the answer stand."))',
-    'Menu("More", @Do("Close the menu."), [Press("Rename", "pencil", @Do("Rename the garden."))])',
     'Confirm("Rest it?", "It stops.", "Rest it", "archive", @Do("Rest the garden."), @Do("Keep the garden running."))',
     'File("a.sql", "1 line", "A table.", @Do("Show a.sql."), @Do("Save a copy of a.sql."))',
     'Overlay("Talk", @Do("Put the talk away."), [Text("Hi")])',
     'Sheet("Ledger", @Do("Close the ledger question."), [Text("Which?")])',
-    'Combobox("Jump", @Do("Close the jump box."), [Press("Home", "home", @Do("Open Home."))])',
     'Comment("The box", 10, 20, [], @Do("Answer the remark on the box."))',
   );
   expect(pressesIn(text)).toEqual([
     { word: "Let it go ahead", what: "Let Iris merge now.", act: PRESSED },
     { word: "Keep it held", what: "Keep the merge held.", act: PRESSED },
-    { word: "Take back", what: "Take the answer back.", act: PRESSED },
-    { word: "Dismiss", what: "Let the answer stand.", act: PRESSED },
-    { word: "Close", what: "Close the menu.", act: PRESSED },
-    { word: "Rename", what: "Rename the garden.", act: PRESSED },
     { word: "Rest it", what: "Rest the garden.", act: PRESSED },
     { word: "Keep it", what: "Keep the garden running.", act: PRESSED },
     { word: "Look", what: "Show a.sql.", act: PRESSED },
     { word: "Keep a copy", what: "Save a copy of a.sql.", act: PRESSED },
     { word: "Close", what: "Put the talk away.", act: PRESSED },
     { word: "Close", what: "Close the ledger question.", act: PRESSED },
-    { word: "Close", what: "Close the jump box.", act: PRESSED },
-    { word: "Home", what: "Open Home.", act: PRESSED },
     { word: "Add", what: "Answer the remark on the box.", act: SAID },
   ]);
 });

@@ -20,7 +20,6 @@ import { Board } from "./parts/board/board";
 import { Card } from "./parts/card/card";
 import { Choice } from "./parts/choice/choice";
 import { Column } from "./parts/column/column";
-import { Combobox } from "./parts/combobox/combobox";
 import { Comment } from "./parts/comment/comment";
 import { Confirm } from "./parts/confirm/confirm";
 import { Decision } from "./parts/decision/decision";
@@ -30,7 +29,6 @@ import { Hold } from "./parts/hold/hold";
 import { Label } from "./parts/label/label";
 import { ListField } from "./parts/listfield/listfield";
 import { Machines } from "./parts/machines/machines";
-import { Menu } from "./parts/menu/menu";
 import { Meter } from "./parts/meter/meter";
 import { Need } from "./parts/need/need";
 import { NumberField } from "./parts/numberfield/numberfield";
@@ -55,15 +53,11 @@ import { Tie } from "./parts/tie/tie";
 import { Garden } from "./parts/garden/garden";
 import { Title } from "./parts/title/title";
 import { Wordmark } from "./parts/wordmark/wordmark";
-import { Toast } from "./parts/toast/toast";
 import { Records } from "./parts/records/records";
 import { Item } from "./parts/item/item";
 import { SourceMark } from "./parts/sourcemark/sourcemark";
 import { CodeLine } from "./parts/codeline/codeline";
 import { FolderPick } from "./parts/folderpick/folderpick";
-import { MenuNote } from "./parts/menunote/menunote";
-import { MenuCheck } from "./parts/menucheck/menucheck";
-import { MenuGroup } from "./parts/menugroup/menugroup";
 import { RouteField } from "./parts/routefield/routefield";
 import { Markdown } from "./parts/markdown/markdown";
 import { Table } from "./parts/table/table";
@@ -127,9 +121,6 @@ const GARDEN_PARTS = [
   Overlay,
   Sheet,
   Confirm,
-  Menu,
-  Combobox,
-  Toast,
   Meter,
   Banner,
   Empty,
@@ -172,9 +163,6 @@ const GARDEN_PARTS = [
   SourceMark,
   CodeLine,
   FolderPick,
-  MenuNote,
-  MenuCheck,
-  MenuGroup,
   RouteField,
   Markdown,
   Table,

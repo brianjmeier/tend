@@ -24,7 +24,7 @@ import {
 import { TimeOfDay } from "../../../kit/time-field";
 import { cx } from "../../../kit/icons";
 import { FOCUS_RING, Press, ROW_PRESS, TYPED } from "../../../kit/primitives";
-import { ComboboxFace, type HeldPress } from "../combobox/combobox";
+import { ComboboxFace, type HeldPress } from "./combobox-face";
 import { IN_THE_WINDOW, OverlaysIn } from "../../place";
 import { savedNoticeOf } from "../../../outcome";
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time";
