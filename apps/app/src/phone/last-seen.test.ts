@@ -19,6 +19,8 @@ import {
   KEEPS_AFTER_MS,
   KEEPS_EVERY_MS,
   memoryLast,
+  NOT_STOPPED_YET,
+  REFUSED_EARLY,
   remembering,
   type Seen,
 } from "./last-seen";
@@ -138,10 +140,11 @@ test("once stopped it keeps nothing more, not even gardens that arrive after, an
   expect(revoked.last.held()).toBeNull();
 });
 
-test("until the first gardens are here, every call a phone may make waits, but for those that take nothing from the gardens", async () => {
+test("until the first gardens are here, every call a phone may make waits, but for those that take nothing from the gardens and those refused at once", async () => {
   const { client, says, went, stop } = asking();
   void client.data(new AbortController().signal, () => {});
-  const calls = [...PHONE_CALLS].map((name) => client.call(name, {} as never));
+  const waiting = [...PHONE_CALLS].filter((name) => !(name in REFUSED_EARLY));
+  const calls = waiting.map((name) => client.call(name, {} as never));
   await settled();
   expect([...went].sort()).toEqual([
     "person.activity",
@@ -160,7 +163,20 @@ test("until the first gardens are here, every call a phone may make waits, but f
   ]);
   says(fixture());
   await Promise.all(calls);
-  expect(went).toHaveLength(PHONE_CALLS.size);
+  expect(went).toHaveLength(waiting.length);
+  stop();
+});
+
+test("Stop pressed on a kept copy is refused at once in words and never goes later, and goes once the gardens are here", async () => {
+  const { client, says, went, stop } = asking();
+  void client.data(new AbortController().signal, () => {});
+  const early = await client.call("tendies.stop", { tendy: MOSS });
+  says(fixture());
+  await client.call("tendies.stop", { tendy: MOSS });
+  expect([isRefused(early) ? early.why : null, went]).toEqual([
+    NOT_STOPPED_YET,
+    ["tendies.stop"],
+  ]);
   stop();
 });
 
