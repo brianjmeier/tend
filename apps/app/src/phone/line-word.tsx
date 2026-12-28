@@ -92,10 +92,12 @@ function LinePress({
         )}
         onClick={() => said.open(said.time)}
       >
-        {marked ? <LineMark kind={said.shown.kind} /> : null}
         <span className="flex h-[1lh] min-w-0 flex-wrap gap-x-1 overflow-hidden">
-          <span className="min-w-0 truncate font-medium text-ink">
-            {said.shown.word}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {marked ? <LineMark kind={said.shown.kind} /> : null}
+            <span className="min-w-0 truncate font-medium text-ink">
+              {said.shown.word}
+            </span>
           </span>
           {said.time === null ? null : (
             <span data-line-time="" className="flex-none tabular-nums">
@@ -114,7 +116,7 @@ export function LineWord() {
     <LinePress
       said={said}
       marked
-      className="inline-flex gap-1.5 rounded-press px-2 hover:bg-hover touch:min-h-11"
+      className="inline-flex rounded-press px-2 *:justify-end hover:bg-hover touch:min-h-11"
     />
   );
 }

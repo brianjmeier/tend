@@ -150,6 +150,7 @@ const dialogOn = (
       garden="Home"
       rolesOf={() => ({ roles: held, first })}
       machines={machines}
+      machineNamed={(machine) => machine}
       machine={machine}
       unstarted={unstarted}
       readPicks={async (role, on) => {
@@ -633,6 +634,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
         garden="Home"
         rolesOf={(machine) => OFFERS[machine]!}
         machines={TWO_MACHINES}
+        machineNamed={(machine) => machine}
         machine="local"
         unstarted={null}
         readPicks={async () => ({
@@ -1121,6 +1123,7 @@ describe("the folder the new Tendy works in", () => {
         garden="Home"
         rolesOf={() => ({ roles: roles("Builder"), first: OFFERED_FIRST })}
         machines={ONE_MACHINE}
+        machineNamed={(machine) => machine}
         machine="local"
         unstarted={null}
         readPicks={async () => ({
@@ -1181,6 +1184,7 @@ describe("the folder the new Tendy works in", () => {
         garden="Home"
         rolesOf={() => ({ roles: roles("Builder"), first: OFFERED_FIRST })}
         machines={ONE_MACHINE}
+        machineNamed={(machine) => machine}
         machine="local"
         unstarted={null}
         readPicks={async () => ({
@@ -1406,7 +1410,7 @@ describe("what a Start that cannot be pressed waits for", () => {
     ]).toEqual([
       { waits: true, says: "Start waits while the programs are read." },
       { waits: true, says: "Start waits: the programs could not be read." },
-      { waits: true, says: "Start waits: no program is on for this machine." },
+      { waits: true, says: "Start waits: no program is on for local." },
     ]);
   });
 

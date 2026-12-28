@@ -18,6 +18,8 @@ export const machineWords = (machine: string): string => placeWordsOf(machine);
 
 export const THIS_MACHINE_WORDS = "this machine";
 
+export const DIALED_WORDS = "the computer";
+
 export const hereMachineOf = (data: Pick<Data, "machines">): string | null =>
   data.machines.find((one) => one.kind === "here")?.machine ?? null;
 
@@ -40,7 +42,7 @@ export const machineWordsAt =
     machine === here ? THIS_MACHINE_WORDS : machineWords(machine);
 
 const TEND_WORDS: ReadonlyMap<string, string> = new Map(
-  [THIS_MACHINE_WORDS, SAT_AT_WORDS].map((words) => [
+  [THIS_MACHINE_WORDS, SAT_AT_WORDS, DIALED_WORDS].map((words) => [
     words,
     `${words.charAt(0).toUpperCase()}${words.slice(1)}`,
   ]),
@@ -93,20 +95,25 @@ export const heardWords = (
 export const machineChoices = (
   data: Data,
   now: number,
+  named: (machine: string) => string,
 ): readonly Choice<string>[] =>
-  data.machines.map((one) => ({
-    value: one.machine,
-    label:
-      one.kind === "here" && machineWords(one.machine) === SAT_AT_WORDS
-        ? machineHeadingOf(THIS_MACHINE_WORDS)
-        : [
-            machineWords(one.machine),
-            one.kind === "here" ? THIS_MACHINE_WORDS : "",
-            heardWords(data, one.machine, now) ?? "",
-          ]
-            .filter((said) => said !== "")
-            .join(" · "),
-  }));
+  data.machines.map((one) => {
+    const place = machineWords(one.machine);
+    const said = named(one.machine);
+    return {
+      value: one.machine,
+      label:
+        one.kind === "here" && place === SAT_AT_WORDS
+          ? machineHeadingOf(said)
+          : [
+              place,
+              said === place ? "" : said,
+              heardWords(data, one.machine, now) ?? "",
+            ]
+              .filter((words) => words !== "")
+              .join(" · "),
+    };
+  });
 
 export const secretWords = (data: Data): string =>
   hereMachineOf(data) === null || data.machines.length < 2

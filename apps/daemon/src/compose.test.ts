@@ -819,6 +819,94 @@ describe("the composed daemon, over its socket", () => {
     ]);
   });
 
+  test("a paired phone starts a Tendy and looks at a folder through its door to the daemon's own handlers, and a phone never paired, or revoked, starts none", async () => {
+    const lines = fakeLines();
+    const real = realWorld();
+    const relay = relayInProcess(lines, "https://relay.test", {
+      clock: real.clock,
+      random: real.random,
+      crypto: real.crypto,
+    });
+    const daemon = await startedOn(
+      { ...helperStandIn(real), lines },
+      ACCEPTANCE,
+      () => imported,
+      NONE,
+      "yolo",
+    );
+    const line = await phoneLineOn(daemon, lines, real.crypto);
+    const phone = await line.dial();
+    const stranger = await line.dial();
+    await line.pair(phone);
+    const listed = await rpcAnswer(daemon, "tendies.list", daemon.app, {});
+    const home = listed.find((tendy) => tendy.parent === null)!;
+    const start = (brief: string) => ({
+      name: null,
+      role: "builder",
+      parent: home.id,
+      brief,
+      machine: "local",
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    });
+    const asks = (
+      from: typeof phone,
+      name: ProcedureName,
+      input: Json,
+    ): Promise<number | string> =>
+      Promise.race([
+        from
+          .request("POST", `/v1/rpc/${name}`, input)
+          .then(({ status, body }) =>
+            status === 200
+              ? (JSON.parse(new TextDecoder().decode(body)) as { kind: string })
+                  .kind
+              : status,
+          ),
+        from.closed.then(() => 401),
+      ]);
+    const strangerAsked = await asks(
+      stranger,
+      "tendies.start",
+      start("sort the jam jars"),
+    );
+    const startedFromPhone = await asks(
+      phone,
+      "tendies.start",
+      start("sort the jam jars"),
+    );
+    const looked = await asks(phone, "folders.look", {
+      on: { kind: "machine", machine: "local" },
+      at: daemon.under,
+    });
+    const briefs = async () =>
+      (await rpcAnswer(daemon, "tendies.list", daemon.app, {})).length;
+    const grown = await until(briefs, (count) => count === listed.length + 1);
+    const [device] = (
+      await rpc(daemon, "phone.devices", daemon.app, { machine: "local" })
+    ).body as { id: string }[];
+    await rpc(daemon, "phone.revoke", daemon.app, {
+      machine: "local",
+      device: device!.id,
+    });
+    const revoked = await asks(phone, "tendies.start", start("and the honey"));
+    const after = await briefs();
+    await daemon.stop();
+    relay.stop();
+    expect([
+      strangerAsked,
+      startedFromPhone,
+      looked,
+      grown - listed.length,
+      revoked,
+      after - listed.length,
+    ]).toEqual([401, "done", "plain", 1, 401, 1]);
+  });
+
   test("judges a Tendy's own program call at gate.judge by the Tendy's credential alone, refusing what Safety rules on nothing of, with nothing picked", async () => {
     const daemon = await started("reviewing");
     const builder = await nameOn(daemon, await startBuilder(daemon));

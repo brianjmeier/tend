@@ -259,7 +259,7 @@ test(`every procedure's input and answer is recorded as a shape in ${RECORDED}, 
   expect(THIS_WIRE.codecs).toEqual(now);
 });
 
-test("a request changed without moving the mark is caught: tendies.start taking a repository again, or its works gaining a kind, though no phone calls it", () => {
+test("a request changed without moving the mark is caught: tendies.start taking a repository again, or its works gaining a kind, and tendies.rename taking a field though no phone calls it", () => {
   const repositoryAgain = ({ input, answer }: Shapes): Shapes => ({
     input: withFields(input, ({ works: _works, ...rest }) => ({
       ...rest,
@@ -282,10 +282,15 @@ test("a request changed without moving the mark is caught: tendies.start taking 
   const marks = [(now: Shapes) => now, repositoryAgain, worksGrown].map(
     (change) => markWith("tendies.start", change),
   );
+  const renameGrown = markWith("tendies.rename", ({ input, answer }) => ({
+    input: withFields(input, (fields) => ({ ...fields, reason: "text" })),
+    answer,
+  }));
   expect([
-    PHONE_CALLS.has("tendies.start"),
     marks.map((mark) => mark === WIRE_MARK),
-  ]).toEqual([false, [true, false, false]]);
+    PHONE_CALLS.has("tendies.rename"),
+    renameGrown === WIRE_MARK,
+  ]).toEqual([[true, false, false], false, false]);
 });
 
 test("an answer changed without moving the mark is caught: folders.list answering one more field", () => {

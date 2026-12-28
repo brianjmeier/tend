@@ -33,6 +33,8 @@ test("each offer names every call it makes, so one dropped from a list is seen",
       "tendies.picks",
       "models.recents",
       "models.recent",
+      "folders.list",
+      "folders.look",
     ],
     beginTendies: ["tendies.begin"],
     writeCards: ["tendies.card"],
@@ -174,10 +176,11 @@ test("a client that may make every call is offered everything", () => {
   expect(offers.filter((offer) => !offeredBy(EVERY_CALL)[offer])).toEqual([]);
 });
 
-test("a paired phone may write on a draft and begin it, stop a turn, attach files and decide a board save, but cannot fetch raw drafts or edit settings", () => {
+test("a paired phone may start a Tendy, write on a draft and begin it, stop a turn, attach files and decide a board save, but cannot fetch raw drafts or edit settings", () => {
   expect(PHONE_CALLS.has("code.draft")).toBe(false);
   const offered = offeredBy((name) => PHONE_CALLS.has(name));
   expect(offers.filter((offer) => offered[offer])).toEqual([
+    "startTendies",
     "beginTendies",
     "writeCards",
     "pickPrograms",
@@ -219,7 +222,7 @@ test("an act is let through only when what it needs is offered; opening, answeri
   expect([
     acts.map((act) => actOffered(act, phone)),
     acts.every((act) => actOffered(act, offeredBy(EVERY_CALL))),
-  ]).toEqual([[true, true, true, false, false, false, false, false], true]);
+  ]).toEqual([[true, true, true, true, false, false, false, false], true]);
 });
 
 test("a refusal from the phone's door reads as one plain sentence; any other refusal keeps its words", () => {
