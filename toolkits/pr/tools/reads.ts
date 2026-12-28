@@ -91,8 +91,6 @@ const judged = async (
     return quiet && found.missingPull
       ? doneAll({ absent: true })
       : refusing(found);
-  if (found.facts.state !== "open")
-    await finishWord(tend, ref, kept.record.tending, found.facts.state);
   const judging = await judgingNow(
     tend,
     ref,
@@ -100,6 +98,9 @@ const judged = async (
     found.facts,
     read.rulings,
   );
+  // A view says what it saw; only a look or Tend's own merge ends what is kept.
+  if (found.facts.state !== "open")
+    await finishWord(tend, ref, kept.record.tending, found.facts.state);
   if ("kind" in judging) return refusing(judging);
   return judge(
     found,

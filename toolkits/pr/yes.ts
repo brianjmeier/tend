@@ -17,6 +17,7 @@ import {
 
 import { byClock } from "../github/client";
 import type { PrFacts } from "../github/facts";
+import { agreedForOpen } from "./agreed-for";
 import { atWrite } from "./at-write";
 import {
   cardKey,
@@ -56,6 +57,7 @@ import {
   type Refused,
 } from "./reads";
 import { isListed, manualOf } from "./manual";
+import { mergeWords } from "./merge-method";
 import { olderOf } from "./older";
 import {
   keyOf,
@@ -78,8 +80,6 @@ import {
   manualKey,
   seenKey,
   handedBackMark,
-  verifiedKey,
-  returnedKey,
 } from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -113,7 +113,7 @@ const YOU_LET_TEND =
 
 const HANDED_BACK = "you handed this change back to Tend";
 
-const MERGED = "this change is merged";
+export const MERGED = "this change is merged";
 
 const CHECKS_FIRST =
   "its checks come first now, and you are asked again if they leave you something to decide";
@@ -151,11 +151,12 @@ const checkAt = (head: string, name: string): Asking => ({
   look: "the check on the pull request",
 });
 
-const EVERY_CHANGE: Asking = {
-  covers: "every-change",
+// An agreement is kept for the branch, so a yes to a change as such names its pull request.
+const everyChange = ({ number }: PrRef): Asking => ({
+  covers: `every-change:${number}`,
   what: "you asked that nothing lands without you",
   look: "the pull request",
-};
+});
 
 // What must land first. While a review is waited for, too, the change stays open for it.
 const turnOf = (open: readonly Block[]): readonly string[] =>
@@ -204,7 +205,7 @@ export const judgingOf = (
       ),
       ...(!manual && files.kind === "asks" ? files.asks : []),
       ...(!manual && isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
-      ...(!manual && everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
+      ...(!manual && everyChangeAsks(rulings, now) ? [everyChange(ref)] : []),
       ...(manual
         ? []
         : facts.askedChecks.map((name) => checkAt(facts.head, name))),
@@ -239,6 +240,8 @@ export const judgingNow = async (
     ),
   );
   await keepTaker(tend, ref, record, facts);
+  if (facts.state === "open")
+    await agreedForOpen(tend, agreementKey(changeOf(ref, facts)), ref.number);
   const judging = judgingOf(
     tend,
     (key) => kept.get(key) ?? null,
@@ -389,6 +392,7 @@ const yesWords = (
   ref: At,
   judging: Judging,
   asks: readonly Asking[],
+  { head }: Card,
 ): Words => {
   const title = titled(judging.facts.title, named(ref));
   const manual = judging.manual !== null;
@@ -412,7 +416,7 @@ const yesWords = (
         "It stays open and does not merge. Whoever works on it is told, and you are asked again at its next head.",
       call: {
         tool: "pr.sayNotYet",
-        input: { ...ref, asked: asks.map((one) => one.what) },
+        input: { ...ref, head, asked: asks.map((one) => one.what) },
       },
     },
   };
@@ -579,12 +583,10 @@ const askMerge = async (
         options: [
           {
             label: "Merge it",
-            consequence: facts.mergeQueue
-              ? `It joins the merge queue for ${facts.baseRef} at ${short(facts.head)}.`
-              : `Squashes it into ${facts.baseRef} at ${short(facts.head)}.`,
+            consequence: `${mergeWords(facts).does} ${facts.baseRef} at ${short(facts.head)}.`,
             lean: false,
             whole: null,
-            call: { tool: "pr.merge", input: { ...at, how: "squash" } },
+            call: { tool: "pr.merge", input: { ...at, how: null } },
           },
           ...wayBack(ref, why, tender !== null),
           {
@@ -677,7 +679,7 @@ export const askYes = async (
   };
   const words = asks.every(isAboutCheck)
     ? checkWords(at, facts, facts.askedChecks)
-    : yesWords(at, judging, asks);
+    : yesWords(at, judging, asks, card);
   return raiseOne(tend, ref, tending, card, {
     holdsUp: words.holdsUp,
     context: words.context,
@@ -739,7 +741,8 @@ export type Said = PrRef & {
 };
 
 export type SaidNotYet = PrRef & {
-  readonly head: string;
+  /** The commit the card was about, or null for the one GitHub shows now. */
+  readonly head: string | null;
   readonly asked: readonly string[];
 };
 
@@ -797,19 +800,20 @@ export const sayNotYet = async (
   const ref = { owner: said.owner, repo: said.repo, number: said.number };
   const found = await factsFor(tend, ref);
   if (found.kind !== "found") return found;
+  const head = said.head ?? found.facts.head;
   // Nothing asked of the change itself, so it is the merge of a manual one, which is the person's alone.
   if (said.asked.length === 0) {
-    await tend.store.put(notMergedKey(ref), said.head);
+    await tend.store.put(notMergedKey(ref), head);
     await closeCards(tend, ref, YOU_SAID_NOT_YET);
-    return wrote({ notYet: said.head, told: null });
+    return wrote({ notYet: head, told: null });
   }
   const key = agreementKey(changeOf(ref, found.facts));
   const changed = await changeAgreement(tend, key, (kept) =>
-    saidNotYet(kept, said.head, tend.world.clock.now()),
+    saidNotYet(kept, head, tend.world.clock.now()),
   );
   if (changed.kind === "refused") return changed;
   await closeCards(tend, ref, YOU_SAID_NOT_YET);
-  return told(tend, ref, said.head, notYetWords(linkOf(ref), said.asked));
+  return told(tend, ref, head, notYetWords(linkOf(ref), said.asked));
 };
 
 export type WaitForChecks = PrRef & {
@@ -893,25 +897,6 @@ export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
         handedBack: ref.number,
         awaitingReview: back.value.awaitingReview,
       });
-};
-
-/** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */
-export const forgetChange = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-): Promise<void> => {
-  const change = changeOf(ref, facts);
-  await tend.store.remove(agreementKey(change));
-  await tend.store.remove(spottedKey(change));
-  await tend.store.remove(draftKey(ref));
-  await tend.store.remove(seenKey(ref));
-  await tend.store.remove(manualKey(ref));
-  await tend.store.remove(notMergedKey(ref));
-  await tend.store.remove(awaitedKey(ref));
-  await tend.store.remove(verifiedKey(ref));
-  await tend.store.remove(returnedKey(ref));
-  await closeCards(tend, ref, MERGED);
 };
 
 export const heldBy = (judging: Judging): readonly string[] =>

@@ -881,6 +881,7 @@ const agreedCodec = shape<Agreed>({
 const changeRef = (pull: Pull, hand: Handed) => ({
   owner: pull.owner,
   repo: pull.repo,
+  number: pull.number,
   branch: hand.branch,
   head: hand.head,
 });
@@ -892,7 +893,6 @@ const agreedAt = async (
 ): Promise<{ readonly kind: "agreed"; readonly agreed: Agreed } | Answer> => {
   const answer = await tend.call("pr.agreed", {
     ...changeRef(pull, hand),
-    number: pull.number,
   });
   if (answer.kind !== "done") return answer;
   const read = decodeWith(agreedCodec, answer.done);
@@ -1597,7 +1597,7 @@ const merging = async (
 ): Promise<Answer> => {
   const merged = await tend.call("pr.merge", {
     ...refOf(pull),
-    how: "squash",
+    how: null,
     head: facts.head,
   } as Json);
   const said = githubSaidNo(merged);
