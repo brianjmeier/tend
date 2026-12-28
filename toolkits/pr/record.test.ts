@@ -14,7 +14,9 @@ import {
   storedRecord,
 } from "./record";
 
-const { carried: _carried, ...BEFORE_AGREEMENTS } = EMPTY;
+const { carried: _carried, ...now } = EMPTY;
+
+const BEFORE_AGREEMENTS = { ...now, claim: null };
 
 const ONE = { owner: "Acme", repo: "Kettle", number: 7 };
 
@@ -66,7 +68,7 @@ describe("the record pr keeps per pull request", () => {
     holding: null,
   };
 
-  test("a record as the build before verdicts wrote it, with no verdicts, refused nudge or bar, reads as one with none of them", () => {
+  test("a record as the build before verdicts wrote it, with no verdicts, refused nudge or bar, reads as one with none of them, its claim left behind", () => {
     const earlier = {
       claim: { tendy: "t-x", until: 9 },
       progress: [],
@@ -77,11 +79,7 @@ describe("the record pr keeps per pull request", () => {
     };
     expect(decodeRecord(KEY, earlier)).toEqual({
       kind: "kept",
-      record: {
-        ...EMPTY,
-        claim: { tendy: "t-x", until: 9 },
-        nudged: "abc1234",
-      },
+      record: { ...EMPTY, nudged: "abc1234" },
     });
   });
 
@@ -264,35 +262,31 @@ describe("the record pr keeps per pull request", () => {
     const newer = { ...EMPTY, lanes: [{ kind: "fast" }] };
     const held = storeHolding(newer);
     const changed = await change(held, ONE, (record) => ({
-      record: { ...record, claim: { tendy: "t-x", until: 1 } },
+      record: { ...record, nudged: "abc1234" },
       value: null,
     }));
     expect(changed.kind).toBe("refused");
     expect(held.now()).toEqual(newer);
   });
 
-  test("a change keeps the fields it does not touch, and an emptied record is removed", async () => {
-    const held = storeHolding({
-      ...EMPTY,
-      claim: { tendy: "t-x", until: 9 },
-      progress: [
-        { by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] },
-      ],
-    });
-    await change(held, ONE, (record) => ({
-      record: { ...record, claim: null },
-      value: null,
-    }));
-    expect(held.now()).toEqual({
+  test("a change to a record with a claim on it keeps every field it does not touch, and an emptied record is removed", async () => {
+    const before = {
       ...BEFORE_AGREEMENTS,
       progress: [
         { by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] },
       ],
+      waits: [{ finding: "thread:T1", head: "a1", owedAt: 3, why: null }],
+    };
+    const held = storeHolding({
+      ...before,
+      claim: { tendy: "t-x", until: 9 },
     });
     await change(held, ONE, (record) => ({
-      record: { ...record, progress: [] },
+      record: { ...record, nudged: "abc1234" },
       value: null,
     }));
+    expect(held.now()).toEqual({ ...before, nudged: "abc1234" });
+    await change(held, ONE, () => ({ record: EMPTY, value: null }));
     expect(held.now()).toBeNull();
   });
 });
@@ -413,9 +407,8 @@ test("a preview an earlier version kept as proven still counts at that head, and
     block: { kind: "preview" },
     reasons: [{ kind: "hand", by: "tendy:t-1", at: 1 }],
   };
-  const { carried: _carried, ...bare } = EMPTY;
   const earlier = {
-    ...bare,
+    ...BEFORE_AGREEMENTS,
     blocked: {
       ...NOT_BLOCKED,
       blocks: [set],

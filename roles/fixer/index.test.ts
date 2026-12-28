@@ -85,8 +85,6 @@ const NOT_PICKED = [
   "pr.review",
   "pr.draft",
   "pr.autoMerge",
-  "pr.claim",
-  "pr.release",
 ];
 
 const registry = async (): Promise<Registry> => {

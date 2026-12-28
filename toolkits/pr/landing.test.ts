@@ -2043,11 +2043,10 @@ describe("who closes a pull request (AFTER-126)", () => {
   const kept = async (g: Garden): Promise<readonly string[]> =>
     (await g.keys("pr")).filter((key) => key.startsWith("pr:"));
 
-  test("its tender closes it; then its record is forgotten and nobody tends it, its claim gone too", async () => {
+  test("its tender closes it; then its record is forgotten and nobody tends it", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
-    await call(fixer, "pr.claim", { ...ONE, minutes: 30 });
     closed(g);
     expect(doneOf(await closeAs(fixer))).toEqual({
       closed: true,

@@ -58,11 +58,16 @@ const TEND_ASKS =
 const NO_TRAINS =
   "Tend has no merge trains any more: pr.waitFor holds a pull request until another merges or a ticket closes, and needsYou in pr.agree says what needs the person before it lands";
 
+const TAKE_IT =
+  "pr.take makes a pull request yours, and pr.leave gives it back; a claim held nobody off, so nothing is lost with it";
+
 // Tools a release took away, by the name a role or a call may still have.
 const GONE_TOOLS: Readonly<Record<string, string>> = {
   "computer.screen": LOOKS,
   "computer.move": LOOKS,
   "garden.proposeDeletion": TEND_ASKS,
+  "pr.claim": TAKE_IT,
+  "pr.release": TAKE_IT,
   "pr.block":
     "use pr.agree for what proves a change or needs the person, or pr.waitFor for what must land first",
   "build-and-land.merge":

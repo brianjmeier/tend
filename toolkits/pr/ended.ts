@@ -82,7 +82,6 @@ export const changeClosed = async (
     record: {
       ...cleared(now),
       carried: now.carried,
-      claim: null,
       tending:
         closer !== null && now.tending?.tendy === closer ? null : now.tending,
     },

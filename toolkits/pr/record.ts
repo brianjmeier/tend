@@ -19,8 +19,6 @@ import type { PrRef, Refused } from "./reads";
 
 import { untilOf, untilWords } from "./until";
 
-export type Claim = { readonly tendy: string; readonly until: number };
-
 export type Progress = {
   readonly by: string;
   readonly comment: number;
@@ -146,7 +144,6 @@ export type Carried = {
 
 export type PrRecord = {
   readonly carried: readonly Carried[];
-  readonly claim: Claim | null;
   readonly progress: readonly Progress[];
   readonly blocked: Blocked | null;
   readonly nudged: string | null;
@@ -158,7 +155,6 @@ export type PrRecord = {
 
 export const EMPTY: PrRecord = {
   carried: [],
-  claim: null,
   progress: [],
   blocked: null,
   nudged: null,
@@ -367,7 +363,6 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
       shownAt: list(text),
     }),
   ),
-  claim: nullable(struct<Claim>({ tendy: text, until: whole })),
   progress: list(
     struct<Progress>({
       by: text,
@@ -464,7 +459,8 @@ const withReadKeyed = (value: Fields): Fields => ({
     : (value.waits ?? null),
 });
 
-const withoutBar = ({ bar: _bar, ...value }: Fields): Fields => value;
+const withoutGone = ({ bar: _bar, claim: _claim, ...value }: Fields): Fields =>
+  value;
 
 const withTending = ({ holding, ...value }: Fields): Fields =>
   "tending" in value ? value : { ...value, tending: holding ?? null };
@@ -638,7 +634,7 @@ const withAddedFields = (value: Json): Json =>
         withTending(
           withCarried(
             withBlocked(
-              withReadKeyed(withoutBar({ ...ADDED_SINCE_FIRST, ...value })),
+              withReadKeyed(withoutGone({ ...ADDED_SINCE_FIRST, ...value })),
             ),
           ),
         ),
@@ -660,7 +656,6 @@ export const readRecord = async (
 
 const isEmpty = (kept: PrRecord): boolean =>
   kept.carried.length === 0 &&
-  kept.claim === null &&
   kept.progress.length === 0 &&
   kept.blocked === null &&
   kept.nudged === null &&
@@ -690,6 +685,8 @@ export const storedRecord = (record: PrRecord): Json | null => {
   const { carried: _carried, ...rest } = record;
   return {
     ...rest,
+    // The versions before 0.1.0 read no record without it.
+    claim: null,
     blocked: blockedStored(record),
   } as unknown as Json;
 };
