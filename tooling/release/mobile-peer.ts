@@ -111,7 +111,7 @@ if (import.meta.main) {
     holder: () => null,
     procedures: [],
     mcp: {
-      waiting: () => null,
+      coming: () => null,
       list: async () => [],
       call: async () =>
         refused({ kind: "invalid" }, "No tools on this fixture"),

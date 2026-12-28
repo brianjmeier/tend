@@ -134,7 +134,7 @@ import {
 } from "./unscreened";
 import { liveHub, type LiveNext } from "./live";
 import { resting } from "./resting";
-import { NOTHING_WAITS, waitingWords, type Waiting } from "./waiting";
+import { comingWords } from "./coming";
 import { keptWidget } from "./widgets";
 import {
   CARRY_ON_AFTER_MOVE,
@@ -177,7 +177,7 @@ export type Delivery = {
   readonly reminder?: number | null;
   readonly by: Hand;
   readonly words: string;
-  readonly kind: "words" | "mail" | "wake" | "fyi" | "waiting";
+  readonly kind: "words" | "mail" | "wake" | "fyi" | "coming";
   readonly id: SayId | null;
   readonly goes: Goes;
   readonly files: readonly KeptFile[];
@@ -260,10 +260,10 @@ export type Conversation = {
   forgetScreen(): Promise<void>;
   fyi(delivery: Delivery): Promise<Delivered>;
   unfyi(id: SayId, by: Hand): Promise<Withdrawn>;
-  /** Tells a turn in progress what the person sent that is not in it yet, where its program takes words in a turn. */
-  tellWaiting(): Promise<void>;
+  /** Tells a turn in progress of files the person shared that are still on their way, where its program takes words in a turn. */
+  tellComing(): Promise<void>;
   /** The same for the answer to a call, so a program that takes no words in a turn hears it too. */
-  waiting(): string | null;
+  coming(): string | null;
   steer(id: SayId): Promise<Delivered>;
   resume(by: Hand): Promise<void>;
   /** Goes on after a Stop for what the person sent when they had pressed Stop this often, unless they pressed it since. */
@@ -623,7 +623,7 @@ const wakeOf = (words: string): Delivery => ({
 
 const tellingOf = (words: string): Delivery => ({
   ...wakeOf(words),
-  kind: "waiting",
+  kind: "coming",
 });
 
 const handedBeforeRestart = (delivery: Delivery): Delivery =>
@@ -634,15 +634,12 @@ const handedBeforeRestart = (delivery: Delivery): Delivery =>
 const isPersonsWords = (delivery: Delivery): boolean =>
   isPerson(delivery) && !isAnFyi(delivery);
 
-const toldAs = (delivery: Delivery): Delivery | string =>
-  delivery.id ?? delivery;
-
 // A file the phone uploads again has a new id, and is the same file.
 const comingAs = ({ name, mimeType, sizeBytes }: FileFacts): string =>
   JSON.stringify([name, mimeType, sizeBytes]);
 
-const tellsOfWaiting = (delivery: Delivery): boolean =>
-  delivery.kind === "waiting";
+const tellsOfComing = (delivery: Delivery): boolean =>
+  delivery.kind === "coming";
 
 const isFyi =
   (id: SayId) =>
@@ -1045,8 +1042,8 @@ const owned = ({
   let recheck: unknown = null;
   let opening = false;
   let pacedAt: number | null = null;
-  /** What the turn in progress knows is waiting. */
-  let toldOf: ReadonlySet<Delivery | string> = new Set();
+  /** The files the turn in progress knows are on their way. */
+  let toldOf: ReadonlySet<string> = new Set();
   let cacheUntil: number | null = null;
   let idle: unknown = null;
 
@@ -1133,12 +1130,12 @@ const owned = ({
   };
 
   const toSendAgain = (delivery: Delivery): readonly Delivery[] => {
-    if (tellsOfWaiting(delivery)) return [];
+    if (tellsOfComing(delivery)) return [];
     return takenBack.has(delivery) ? unscreened(delivery) : [delivery];
   };
 
   const asked = (delivery: Delivery): void => {
-    if (isAnFyi(delivery) || tellsOfWaiting(delivery)) return;
+    if (isAnFyi(delivery) || tellsOfComing(delivery)) return;
     owner.started = joined([
       owner.started,
       ...toSendAgain(delivery).map((one) => one.words),
@@ -1206,37 +1203,18 @@ const owned = ({
     kept = text;
   };
 
-  // Keep the dispatching entry in the durable queue until handoff, but
-  // only describe *other* waiting messages to the program taking this one.
-  const waitingNow = (giving?: Delivery): Waiting => ({
-    sent: queue.filter((one) => one !== giving && isSentByPerson(one)),
-    coming: attached.onTheirWay(tendy),
-  });
-
-  const know = ({ sent, coming }: Waiting): void => {
-    toldOf = new Set([...toldOf, ...sent.map(toldAs), ...coming.map(comingAs)]);
-  };
-
-  const untold = (): Waiting => {
-    if (writing !== null) return NOTHING_WAITS;
-    const { sent, coming } = waitingNow();
-    return {
-      sent: sent.filter((one) => !toldOf.has(toldAs(one))),
-      // One line for a share, though its files set out one after another.
-      coming: coming.some((one) => toldOf.has(comingAs(one))) ? [] : coming,
-    };
-  };
-
   // Known from here on, so no call answered while a program still takes it tells it too.
   const takeUntold = (): Delivery | null => {
-    const waits = untold();
-    const words = waitingWords(waits);
-    if (words === null) return null;
-    know(waits);
+    const coming = attached.onTheirWay(tendy);
+    const words = comingWords(coming);
+    if (writing !== null || words === null) return null;
+    // One line for a share, though its files set out one after another.
+    if (coming.some((one) => toldOf.has(comingAs(one)))) return null;
+    toldOf = new Set([...toldOf, ...coming.map(comingAs)]);
     return tellingOf(words);
   };
 
-  const steerWaitingWords = async (): Promise<void> => {
+  const steerComing = async (): Promise<void> => {
     if (!steersNow()) return;
     const before = toldOf;
     const telling = takeUntold();
@@ -1257,7 +1235,7 @@ const owned = ({
         if (stopping !== undefined) stoppedThrough = stopping;
       }
       const answer = await work();
-      await steerWaitingWords();
+      await steerComing();
       await keep();
       return answer;
     });
@@ -1946,12 +1924,12 @@ const owned = ({
             ...(carried.notice.words === null ? [] : [carried.notice.words]),
             ...carried.fyis.map((one) => one.words),
           ];
-    const waits = purpose === "handoff" ? NOTHING_WAITS : waitingNow(delivery);
-    const waitsSaid = waitingWords(waits);
+    const coming = purpose === "handoff" ? [] : attached.onTheirWay(tendy);
+    const comingSaid = comingWords(coming);
     const tendSaid = [
       ...(told.words === null ? [] : [told.words]),
       ...(readied === null ? [] : [readied]),
-      ...(waitsSaid === null ? [] : [waitsSaid]),
+      ...(comingSaid === null ? [] : [comingSaid]),
     ];
     const saidIn = (one: Unseen | null): readonly string[] =>
       one === null
@@ -2003,8 +1981,7 @@ const owned = ({
     if (queuedAt !== -1) queue.splice(queuedAt, 1);
     if (notice === told) notice = NO_NOTICE;
     if (carried !== null) putBack = null;
-    toldOf = new Set();
-    know(waits);
+    toldOf = new Set(coming.map(comingAs));
     fyis = fyis.filter((one) => !reading.includes(one));
     took(delivery, "prompt");
     owner.started = joined([...lostSaid, delivery.words]);
@@ -2739,8 +2716,8 @@ const owned = ({
     forgetScreen: () => job(async () => forgetScreen()),
     fyi: (delivery) => job(() => fyiOne(delivery)),
     unfyi: (id, by) => job(async () => unfyiOne(id, by)),
-    tellWaiting: () => job(async () => {}),
-    waiting: () => {
+    tellComing: () => job(async () => {}),
+    coming: () => {
       if (turn === null || turn.aborted) return null;
       const telling = takeUntold();
       if (telling === null) return null;

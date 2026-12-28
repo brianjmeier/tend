@@ -220,7 +220,7 @@ const sideOf = async (packs = true): Promise<Side> => {
       }),
     ],
     mcp: {
-      waiting: () => null,
+      coming: () => null,
       list: async () => [],
       call: async () => ({
         kind: "refused",

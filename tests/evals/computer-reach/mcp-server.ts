@@ -43,7 +43,7 @@ const { tools } = await loadRole(
 );
 await serve(
   {
-    waiting: () => null,
+    coming: () => null,
     list: async () => tools,
     call: async (_, { call }, input) => garden.call(turnNow(), call, input),
   },

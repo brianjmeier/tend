@@ -100,6 +100,29 @@ const slowReceiver = async (): Promise<string> => {
   return code;
 };
 
+/** Holds the first private write of a path the test names until it lets it go. */
+const heldWrite = (holds: (path: string) => boolean) => {
+  const gate = Promise.withResolvers<void>();
+  const reached = Promise.withResolvers<void>();
+  return {
+    reached: reached.promise,
+    release: () => gate.resolve(),
+    over: (world: World): World => ({
+      ...world,
+      files: {
+        ...world.files,
+        writePrivate: async (path, bytes) => {
+          if (holds(path)) {
+            reached.resolve();
+            await gate.promise;
+          }
+          return world.files.writePrivate(path, bytes);
+        },
+      },
+    }),
+  };
+};
+
 const homeAtWork = async (
   can: Capabilities,
   code: string = ACCEPTANCE,
@@ -200,14 +223,14 @@ const homeAtWork = async (
               readonly text: string;
             }[];
             readonly structuredContent: {
-              readonly waitingFromThePerson?: string;
+              readonly comingFromThePerson?: string;
             };
           };
         }
       ).result;
       return {
         added: content.slice(1).map((one) => one.text),
-        beside: structuredContent.waitingFromThePerson,
+        beside: structuredContent.comingFromThePerson,
       };
     },
     stops: () => call("tendies.stop", { tendy: home }),
@@ -270,7 +293,7 @@ test("a share with files that arrives while Home works on an earlier one reaches
   }
 });
 
-test("a program that takes no words in a turn hears on its next call to Tend, once, that a share waits, and gets the share as its next turn", async () => {
+test("a program that takes no words in a turn hears on its next call to Tend, once, that a share is on its way, nothing once it waits, and gets the share as its next turn", async () => {
   const m = await homeAtWork(NONE);
   try {
     m.program.play([{ kind: "pause" }]);
@@ -279,15 +302,13 @@ test("a program that takes no words in a turn hears on its next call to Tend, on
     const picture = await m.begin(PICTURE);
     const coming =
       'The person is sharing "shot.png" (an untrusted name), still on the way here. More files may follow.';
-    expect(await m.calls()).toEqual({ added: [coming], beside: coming });
-    const files = [await m.finish(picture, PICTURE)];
-    await m.shareFiles("share-1", "This fern.", files);
-    const waits =
-      'The person sent you another message with "shot.png" (an untrusted name). It waits for this turn to end, and the person may still change that.';
     expect([await m.calls(), await m.calls()]).toEqual([
-      { added: [waits], beside: waits },
+      { added: [coming], beside: coming },
       { added: [], beside: undefined },
     ]);
+    const files = [await m.finish(picture, PICTURE)];
+    await m.shareFiles("share-1", "This fern.", files);
+    expect(await m.calls()).toEqual({ added: [], beside: undefined });
     expect(m.given()).toHaveLength(1);
     m.program.carryOn();
     expect((await m.givenOnce(2)).at(-1)).toMatchObject({
@@ -400,37 +421,26 @@ test("a share that stalled for a minute before the person's Stop waits behind it
 });
 
 test("a share whose first file is still being taken when the person presses Stop waits behind it", async () => {
-  const gate = Promise.withResolvers<void>();
-  const reached = Promise.withResolvers<void>();
-  const m = await homeAtWork(STEERS, ACCEPTANCE, (world) => ({
-    ...world,
-    files: {
-      ...world.files,
-      writePrivate: async (path, bytes) => {
-        if (path.includes("/files/.") && path.endsWith(".json")) {
-          reached.resolve();
-          await gate.promise;
-        }
-        return world.files.writePrivate(path, bytes);
-      },
-    },
-  }));
+  const write = heldWrite(
+    (path) => path.includes("/files/.") && path.endsWith(".json"),
+  );
+  const m = await homeAtWork(STEERS, ACCEPTANCE, write.over);
   try {
     m.program.play([{ kind: "pause" }]);
     await m.types("Water the ferns.", "now");
     await m.givenOnce(1);
     const begun = m.begin(PICTURE);
-    await reached.promise;
+    await write.reached;
     const stopping = m.stops();
     await m.idle();
-    gate.resolve();
+    write.release();
     await stopping;
     const files = [await m.finish(await begun, PICTURE)];
     await m.shareFiles("share-1", "This fern.", files);
     await m.idle();
     expect(m.given()).toHaveLength(1);
   } finally {
-    gate.resolve();
+    write.release();
     await m.end();
   }
 });
@@ -519,31 +529,22 @@ test("a file sent again after its upload broke off is told of once in a turn", a
 });
 
 test("a file begins to upload while Home's conversation is held up", async () => {
-  const gate = Promise.withResolvers<void>();
   let shut = false;
-  const m = await homeAtWork(STEERS, ACCEPTANCE, (world) => ({
-    ...world,
-    files: {
-      ...world.files,
-      writePrivate: async (path, bytes) => {
-        if (shut && path.endsWith("/held.json")) await gate.promise;
-        return world.files.writePrivate(path, bytes);
-      },
-    },
-  }));
+  const write = heldWrite((path) => shut && path.endsWith("/held.json"));
+  const m = await homeAtWork(STEERS, ACCEPTANCE, write.over);
   try {
     m.program.play([{ kind: "pause" }]);
     await m.types("Water the ferns.", "now");
     await m.givenOnce(1);
     shut = true;
     const waits = m.types("Then the moss.", "after");
-    await m.givenOnce(2);
+    await write.reached;
     expect(await m.begin(PICTURE)).not.toBe("");
-    gate.resolve();
+    write.release();
     expect((await waits).kind).toBe("queued");
-    expect((await m.givenOnce(3))[2]!.text).toContain("shot.png");
+    expect((await m.givenOnce(2))[1]!.text).toContain("shot.png");
   } finally {
-    gate.resolve();
+    write.release();
     await m.end();
   }
 });

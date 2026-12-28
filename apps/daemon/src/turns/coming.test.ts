@@ -1,16 +1,11 @@
 import { expect, test } from "bun:test";
 
-import { NAME_MOST, waitingWords } from "./waiting";
+import { NAME_MOST, comingWords } from "./coming";
 
 const coming = (...names: readonly string[]) =>
-  waitingWords({
-    sent: [],
-    coming: names.map((name) => ({
-      name,
-      mimeType: "image/png",
-      sizeBytes: 1,
-    })),
-  });
+  comingWords(
+    names.map((name) => ({ name, mimeType: "image/png", sizeBytes: 1 })),
+  );
 
 test("files on their way are named once each, as names nobody vouches for", () => {
   expect(coming("a.png", "b.png", "a.png")).toBe(

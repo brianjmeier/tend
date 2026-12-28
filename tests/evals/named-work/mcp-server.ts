@@ -59,7 +59,7 @@ const viewed = (input: unknown) => {
 
 await serve(
   {
-    waiting: () => null,
+    coming: () => null,
     list: async () => tools,
     call: async (_, { call }, input) => {
       if (call === "pr.view") return viewed(input);
