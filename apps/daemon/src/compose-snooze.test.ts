@@ -65,6 +65,7 @@ import {
   rpcAnswer,
   sayOf,
   SHED,
+  startBuilder,
   startUnder,
   tendyToken,
   until,
@@ -72,6 +73,12 @@ import {
   type Daemon,
   type Posted,
 } from "./test-support/compose-harness";
+import {
+  homeOnly,
+  movedTo,
+  rootPair,
+} from "./test-support/compose-peer-harness";
+import { gardenTreeOf } from "../../../packages/view/src/fill";
 
 afterEach(cleanupScratch);
 
@@ -1000,6 +1007,43 @@ describe("a garden on another machine", () => {
       "Europe/Berlin",
       "Europe/Berlin",
     ]);
+  });
+
+  test("when only the Backyard is left on the Mac, the shelf drops it until local work returns", async () => {
+    const pair = await rootPair();
+    const mac = pair.home;
+    const shelf = async () =>
+      gardenTreeOf(
+        (await firstData(mac)).data,
+        pair.clock.now(),
+      )!.backyards.map((row) => row.id);
+    try {
+      await inUtc(mac);
+      const here = await startBuilder(mac);
+      await snooze(mac, here, LATER_TODAY);
+      const yard = backyardIn(await linesOf(mac))!;
+      await snooze(mac, here, AWAKE);
+      await rpc(mac, "tendies.end", mac.app, { tendy: here, why: "finished" });
+      expect(await shelf()).toEqual([yard]);
+
+      await movedTo(mac, "devbox");
+      await homeOnly(pair, mac, "devbox");
+      expect(await shelf()).toEqual([]);
+      const { home, far } = await farBuilder(pair, "yolo");
+      await snooze(mac, far, LATER_TODAY);
+      const asleep = await until(
+        () => linesOf(mac),
+        (lines) => parentIn(lines, far) !== home,
+      );
+      expect(await shelf()).toEqual([parentIn(asleep, far)!]);
+
+      const next = await startUnder(mac, "builder", home);
+      await snooze(mac, next, LATER_TODAY);
+      expect(parentIn(await linesOf(mac), next)).toBe(yard);
+      expect(await shelf()).toContain(yard);
+    } finally {
+      await pair.stop();
+    }
   });
 
   test("a devbox garden under the Mac's Home snoozes into the devbox's Backyard and wakes back under Home", async () => {

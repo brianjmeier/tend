@@ -560,10 +560,19 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const backyardsOf = (id: TendyId): readonly Tendy[] => {
     const kept = index.backyardsCache.get(id);
     if (kept !== undefined) return kept;
-    const result =
-      yards.size === 0
-        ? EMPTY_TENDIES
-        : childrenOf(id).filter((tendy) => yards.has(tendy.id));
+    if (yards.size === 0) return EMPTY_TENDIES;
+    const occupied = new Set<string>();
+    for (const tendy of data.tendies)
+      if (isListed(tendy) && !yards.has(tendy.id)) occupied.add(tendy.machine);
+    const result = childrenOf(id).filter(
+      (yard) =>
+        yards.has(yard.id) &&
+        (occupied.has(yard.machine) ||
+          children.has(yard.id) ||
+          yard.state.kind !== "idle" ||
+          waits.has(yard.id) ||
+          callsOf(data, yard).length > 0),
+    );
     index.backyardsCache.set(id, result);
     return result;
   };
