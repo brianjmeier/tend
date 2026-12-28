@@ -897,7 +897,7 @@ test("a pending Safety proposal moves with its owner, still requires a person to
     );
     expect(propose.kind).toBe("done");
     const card = await settingsCard(pair.home, safety.id);
-    expect(card.words[0]).toBe("Change Safety in Home");
+    expect(card.words[0]).toBe("Change 1 setting in Home");
     await toldOf(pair.home, root, "Safety proposed settings");
     await homeIdle(pair.home, root);
     expect((await movedTo(pair.home, "devbox")).kind).toBe("done");

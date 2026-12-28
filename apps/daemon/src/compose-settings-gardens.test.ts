@@ -450,8 +450,13 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
     );
     await daemon.stop();
     const expected = [
-      proposedWords("Safety", "Change Safety in Home", "Home", false),
-      savedWords("Safety", "Change Safety in Home", {
+      proposedWords(
+        "Safety",
+        "Change 1 setting in Home: Safety",
+        "Home",
+        false,
+      ),
+      savedWords("Safety", "Change 1 setting in Home: Safety", {
         altered: false,
         unkept: [],
       }),
@@ -669,7 +674,11 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       () => homeHolds(daemon, "gate.safety"),
       (seen) => seen?.[1] === true,
     );
-    const told = await toldOf(daemon, safety, "Change Safety in Home → Save");
+    const told = await toldOf(
+      daemon,
+      safety,
+      "Change 1 setting in Home → Save",
+    );
     await daemon.stop();
     expect([
       proposed,
@@ -682,7 +691,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       told.length > 0,
     ]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
-      "Change Safety in Home",
+      "Change 1 setting in Home",
       [SETTINGS_SAVE, "Drop"],
       before,
       before,
@@ -853,7 +862,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       done("withdrawn", SETTINGS_WITHDRAWN("Home")),
       refused("gone", NO_SET_WAITS),
       [],
-      "Change A pull request lands only with an approval at its head in Home",
+      "Change 1 setting in Home",
     ]);
   });
 
@@ -942,7 +951,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
         done("proposed", SETTINGS_PROPOSED),
         done("proposed", SETTINGS_PROPOSED),
       ],
-      ["Change Model defaults in Home", "Change Model defaults in Home"],
+      ["Change 1 setting in Home", "Change 1 setting in Home"],
     ]);
   });
 

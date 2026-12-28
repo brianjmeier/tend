@@ -340,7 +340,7 @@ const KIT_PROPOSES: Call = {
     questions: [
       {
         ...yesOrNo(
-          "Change Safety in Moss\nSafety: Reviews each call → Lets every call through",
+          "Change 1 setting in Moss\nSafety: Reviews each call → Lets every call through",
           "Save",
           "Each is written as its row stands.",
           "Drop",

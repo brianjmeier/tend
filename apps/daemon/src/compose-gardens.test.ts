@@ -308,7 +308,7 @@ describe("the person's folder is named by asking Home's Tendy", () => {
       after,
     ]).toEqual([
       [
-        "Change Your folder of toolkits/ and roles/ on this machine (local)",
+        "Change 1 setting on this machine (local)",
         `Your folder of toolkits/ and roles/: none → \`${own}\`; it decides what code Tend loads and runs. Tend runs it later, and Safety does not review it when it runs`,
       ],
       ["Save", "Drop"],
@@ -394,7 +394,7 @@ describe("a garden's repository is proposed by asking its Tendy", () => {
       chosen,
     ]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
-      `Change The repository this garden's Tendies work in, each in a worktree of its own in ${SHED}`,
+      `Change 1 setting in ${SHED}`,
       false,
       "done",
       ["repository", ORCHARD, true],
@@ -774,7 +774,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       card.presses.map((one) => one.label),
       pressed?.kind,
     ]).toEqual([
-      ["Change Automations in Shed reviews", "Automations: Off → On"],
+      ["Change 1 setting in Shed reviews", "Automations: Off → On"],
       ["Save", "Drop"],
       "done",
     ]);
@@ -1720,7 +1720,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     await shed.daemon.stop();
     expect([before, saved.kind, after]).toEqual([false, "done", [false, null]]);
     expect(told).toContain(
-      "Change Linear API key in Shed reviews → Save\n   Linear API key: typed by you\n   Secrets:\n   - Linear API key: you left it out",
+      "Change 1 setting in Shed reviews → Save\n   Linear API key: typed by you\n   Secrets:\n   - Linear API key: you left it out",
     );
     expect(again).toEqual(
       refused(
@@ -2174,7 +2174,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     ] as never);
     expect([card.words, rows]).toEqual([
       [
-        "Change Builder's models in Shed reviews",
+        "Change 1 setting in Shed reviews",
         "Builder's models: Lamp large · default effort → Lamp small · high effort",
       ],
       {
@@ -2268,7 +2268,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
       },
     ] as never);
     expect(card.words).toEqual([
-      "Change Builder's models in Shed reviews",
+      "Change 1 setting in Shed reviews",
       `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`,
     ]);
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW]);
@@ -2322,7 +2322,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
       LARGE_NOW,
     ]);
     expect(redrawn.words).toEqual([
-      "Change Builder's models in Shed reviews",
+      "Change 1 setting in Shed reviews",
       `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then wick · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`,
     ]);
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW]);
@@ -2407,7 +2407,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     expect([proposed, card.words, rows]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
       [
-        "Change Model defaults in Shed reviews",
+        "Change 1 setting in Shed reviews",
         "Builder's models: Lamp large · default effort → Lamp small · default effort",
       ],
       [
@@ -2491,7 +2491,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
       ],
     ]);
     expect(questionsOf(restated!)[0]?.question.split("\n")[0]).toBe(
-      "Change Builder's models in Shed reviews",
+      "Change 1 setting in Shed reviews",
     );
     expect(written).toEqual([
       FIXER_ON("lamp-small"),
@@ -2633,7 +2633,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
       own,
     ]);
     expect(card.words).toEqual([
-      "Change Builder's accounts in Shed reviews",
+      "Change 1 setting in Shed reviews",
       "Builder's accounts: lamp · The machine's own sign-in → wick · The machine's own sign-in, running Lamp large · default effort",
     ]);
     expect(rows).toEqual([
