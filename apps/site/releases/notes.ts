@@ -255,7 +255,7 @@ export const releases = [
       {
         id: "ui",
         title: "UI",
-        summary: "Interactive boards and the Mac overlay",
+        summary: "Interactive boards, gardens for later and the Mac overlay",
         changes: [
           {
             title: "Try a design before you keep it",
@@ -282,6 +282,13 @@ export const releases = [
                 },
               ],
             },
+          },
+          {
+            title: "Prepare a garden for later",
+            paragraphs: [
+              "You’re moving house next month and want help with it, but not today. Ask your Tendy to prepare a garden for the move. It sets one up with its cards, such as what to sort out first, and leaves it in a New column on its board. Nothing runs in it until you press Begin or say something to it.",
+              "The Tendy that prepared it can begin it too. You can also press Begin on your paired phone. And a Tendy can now put a card from its own board on another Tendy’s, with a message that says why.",
+            ],
           },
           {
             title: "Progress without switching windows",
