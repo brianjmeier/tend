@@ -13,7 +13,6 @@ type Props = {
   readonly at: string;
   readonly scroll: Scroll;
   readonly still: () => boolean;
-  readonly writing: boolean;
   readonly children: ReactNode;
 };
 
@@ -60,7 +59,7 @@ const flies = (id: string, { face, box }: Stood, from: Box): void => {
     .finished.then(landed, landed);
 };
 
-/** The faces on the list are the faces over a page: going from one to the other, each flies between its two places. A page dragged off by hand has moved already, and a page opened to write in slides in under a rising keyboard that hides where the faces would land. */
+/** The faces on the list are the faces over a page: going from one to the other, each flies between its two places. A page dragged off by hand has moved already, and a page that slides in, opened to write in, rises with a keyboard that hides where the faces would land. */
 export class Flights extends Component<Props> {
   private readonly within = createRef<HTMLDivElement>();
 
@@ -73,7 +72,6 @@ export class Flights extends Component<Props> {
     return was.at === this.props.at ||
       app === null ||
       this.props.still() ||
-      this.props.writing ||
       app.querySelector("[data-dragged-off]") !== null
       ? null
       : standingIn(app, this.props.scroll);
@@ -85,7 +83,12 @@ export class Flights extends Component<Props> {
     from: Standing | null,
   ): void {
     const app = this.app();
-    if (from === null || app === null || typeof app.animate !== "function")
+    if (
+      from === null ||
+      app === null ||
+      typeof app.animate !== "function" ||
+      app.querySelector("[data-sliding-in]") !== null
+    )
       return;
     const { scroll } = this.props;
     const page = scroll.box(app, app.ownerDocument.documentElement);

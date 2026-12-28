@@ -373,6 +373,7 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
         ref={page}
         data-goes-back=""
         data-dragged-off={dragged.kind === "off" ? "" : undefined}
+        data-sliding-in={slidingIn ? "" : undefined}
         className={cx(
           "relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper transition-transform duration-(--duration-sheet) ease-(--ease-drawer) motion-reduce:transition-none",
           under && DRAG_EDGE,
