@@ -14,6 +14,7 @@ import { NONE, type Hook } from "../../../packages/programs/src/index";
 import { fakeRepo } from "../../../packages/repo/src/fake";
 import { seededRandom } from "../../../packages/world/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
+import { HOLDS } from "../../../toolkits/commands/index";
 import {
   ACCEPTANCE,
   BUILD,
@@ -320,6 +321,12 @@ describe("the judge a program's own asks reach and gate.judge over the socket", 
     );
     const home = await homeOf(daemon);
     await chosen(daemon, home, "yolo");
+    await rpc(daemon, "settings.write", daemon.app, {
+      tendy: home,
+      id: HOLDS,
+      path: [],
+      value: true,
+    });
     await startUnder(daemon, "agent", home);
     const call: ProgramCall = {
       tool: "bash",

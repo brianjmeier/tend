@@ -20,8 +20,8 @@ export default defineToolkit({
       job: "machines",
       id: HOLDS,
       label:
-        "Heavy commands of Tendies, such as builds and test runs, wait in line when a machine is busy",
-      default: true,
+        "Let heavy commands of Tendies, such as builds and test runs, wait in line when a machine is busy",
+      default: false,
       control: { kind: "toggle" },
       refuses: refusesNothing,
       critical: null,
@@ -31,7 +31,7 @@ export default defineToolkit({
       job: "machines",
       id: MOST_AT_ONCE,
       label:
-        "The most heavy commands, such as builds and test runs, that Tendies run at once on this machine",
+        "How many heavy commands run at once on this machine while the others wait",
       default: 3,
       control: { kind: "count", least: 1, most: 64 },
       refuses: refusesNothing,

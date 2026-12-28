@@ -1,5 +1,5 @@
 import {
-  flag,
+  SettingId,
   whole,
   type Answer,
   type TendyId,
@@ -20,6 +20,9 @@ import { commandTurns, type Turns, type TurnsOptions } from "./turns";
 
 const COMMANDS = ToolkitId.spelled("commands");
 
+/** Whether the heavy commands of a Tendy wait in line at all. */
+export const COMMANDS_HELD = SettingId.spelled(HOLDS);
+
 const TURN = "turn";
 
 const NO_LINE: Turns = {
@@ -37,9 +40,10 @@ export const openCommands = ({
   running,
   programs,
   living,
+  holds,
   promised,
   report,
-}: Pick<TurnsOptions, "programs" | "living" | "report"> & {
+}: Pick<TurnsOptions, "programs" | "living" | "holds" | "report"> & {
   readonly world: Pick<World, "clock" | "processes" | "env">;
   readonly socket: string;
   readonly client: ResourceClient | undefined;
@@ -74,7 +78,7 @@ export const openCommands = ({
     running: (signal) => runningNow(world, socket, signal),
     programs,
     living,
-    holds: (tendy) => as(tendy, async (tend) => settingOf(tend, HOLDS, flag)),
+    holds,
     mostAtOnce: (tendy) =>
       as(tendy, async (tend) => settingOf(tend, MOST_AT_ONCE, whole)),
     waits: async (tendy, forMs) => {

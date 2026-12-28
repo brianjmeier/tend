@@ -437,7 +437,7 @@ import {
 import { dropHeldLeases } from "./stored/held-leases";
 import { UPGRADES, upgradedAtStart, type Upgrade } from "./upgrades/index";
 import { openResources } from "./resources/index";
-import { openCommands } from "./commands/index";
+import { COMMANDS_HELD, openCommands } from "./commands/index";
 import { tellKeptToolkits } from "./settings/kept-toolkits";
 import {
   chosenAt,
@@ -3217,6 +3217,7 @@ const composeIn = async (
       const entry = getTendy(roster.roster(), owner as TendyId);
       return entry?.machine === machine ? entry.id : null;
     },
+    holds: (tendy) => valueOf(settings.read(tendy, COMMANDS_HELD)) === true,
     promised: () =>
       roster
         .roster()

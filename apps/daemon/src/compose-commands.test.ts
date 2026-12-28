@@ -8,6 +8,7 @@ import {
   resting,
 } from "../../../packages/world/src/fake";
 import type { Output } from "../../../packages/world/src/index";
+import { HOLDS } from "../../../toolkits/commands/index";
 import { fakeSecretStore } from "./settings/fake";
 import { lineOf } from "./test-support/commands-line";
 import {
@@ -32,10 +33,11 @@ const NOTHING_RUNS: Output = {
   stderr: new Uint8Array(),
 };
 
-const inLine = async () => {
+const started = async (asked: { readonly held: boolean | null }) => {
   const manual = manualClock(FAKE_START);
   const clock = resting(manual, manual.advance, 5_000);
   const line = lineOf(0);
+  const reached: string[] = [];
   const daemon = await postedInWorld(
     await scratch(),
     await scratch(),
@@ -52,19 +54,32 @@ const inLine = async () => {
           // Nothing runs on this machine, and it says so without a look at the real one.
           run: (cmd, signal) =>
             cmd.program === "ps"
-              ? Promise.resolve(NOTHING_RUNS)
+              ? (reached.push("ps"), Promise.resolve(NOTHING_RUNS))
               : world.processes.run(cmd, signal),
         },
       }),
-    (toolkit) => (toolkit === "commands" ? line.client : undefined),
+    (toolkit) =>
+      toolkit === "commands"
+        ? (name, ...asked) => {
+            reached.push(name);
+            return line.client(name, ...asked);
+          }
+        : undefined,
   );
   const home = await homeOf(daemon);
   await setHomeAutomations(daemon, "on");
+  if (asked.held !== null)
+    await rpc(daemon, "settings.write", daemon.app, {
+      tendy: home,
+      id: HOLDS,
+      path: [],
+      value: asked.held,
+    });
   const agent = await startUnder(daemon, "agent", home);
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
-  const builds = async (): Promise<Json> =>
+  const builds = async (as = token): Promise<Json> =>
     (
-      await rpc(daemon, "gate.judge", token, {
+      await rpc(daemon, "gate.judge", as, {
         tool: "Bash",
         input: { command: "bun run build" },
         call: "command",
@@ -72,6 +87,11 @@ const inLine = async () => {
         cwd: daemon.under,
       })
     ).body as Json;
+  return { clock, line, reached, daemon, agent, builds };
+};
+
+const inLine = async () => {
+  const { clock, line, daemon, agent, builds } = await started({ held: true });
   const first = builds();
   await clock.passes(45_000);
   const refused = await first;
@@ -93,6 +113,39 @@ const inLine = async () => {
         .filter((words) => words.includes("bun run build")),
   };
 };
+
+test("until the person turns it on, no command is held and neither Leasehold nor the list of processes is asked for anything", async () => {
+  const d = await started({ held: null });
+  const first = await d.builds();
+  await d.clock.passes(60_000);
+  const second = await d.builds();
+  await d.daemon.stop();
+  expect([first, second, d.reached]).toEqual([
+    { kind: "allow" },
+    { kind: "allow" },
+    [],
+  ]);
+});
+
+test("turned on for one garden alone, only the commands in it are held", async () => {
+  const d = await started({ held: null });
+  await rpc(d.daemon, "settings.write", d.daemon.app, {
+    tendy: d.agent,
+    id: HOLDS,
+    path: [],
+    value: true,
+  });
+  await startUnder(d.daemon, "agent", await homeOf(d.daemon));
+  const beside = tendyToken(d.daemon, d.daemon.program.launches().length - 1);
+  const inIt = d.builds();
+  await d.clock.passes(45_000);
+  const seen = [
+    ((await inIt) as { readonly kind: string }).kind,
+    await d.builds(beside),
+  ];
+  await d.daemon.stop();
+  expect(seen).toEqual(["refuse", { kind: "allow" }]);
+});
 
 test("a Tendy whose build finds the machine full is told its place, waits past its promise, is told once it is its turn, and then builds", async () => {
   const d = await inLine();

@@ -124,17 +124,23 @@ it would delete that one's data.
 ## Heavy commands
 
 Builds, test runs and type checks fill a machine when many Tendies run them at
-once. So many of them run at a time on each machine as
-`commands.maxRunning` says, and the rest wait in line. Both that number and the
-switch that turns it off, `commands.held`, are under Machines in Settings. A
-garden on another machine can hold values of its own. No role carries this and
-no Tendy asks for it: [the queue](../apps/daemon/src/commands/turns.ts) looks at
-each command after Safety allowed it, also where Safety is off.
+once. With `commands.held` turned on, so many of them run at a time on each
+machine as `commands.maxRunning` says, and the rest wait in line. It is off until
+someone turns it on.
+
+Both are under Machines and phone in Settings, and chosen there they count for
+every machine. A garden can hold its own: the gear at the top of its board opens
+its settings, where they are among the rows that read as Home. Those count for
+the garden and the gardens in it, so the switch can be on for the gardens of one
+machine alone. No role carries this and no Tendy asks for it:
+[the queue](../apps/daemon/src/commands/turns.ts) looks at each command after
+Safety allowed it, also where Safety is off.
 
 A command on [the list](../toolkits/commands/heavy.ts) is held for up to 40
 seconds. When no slot frees up in that time it does not run, and its Tendy reads
 its place in line, waits, and is written to once it is its turn. It then has
-three minutes to run the command. One Tendy runs one heavy command at a time.
+three minutes to run the command. One Tendy runs one heavy command at a time,
+also when slots are free.
 
 What a Tendy's program starts right after its command was allowed is that
 command. The slot is given back when all of it is gone, when the Tendy ends, when

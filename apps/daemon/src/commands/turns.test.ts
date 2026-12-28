@@ -72,7 +72,7 @@ const machine = (
     },
     programs: () => new Map([...LEADS].map(([tendy, lead]) => [tendy, [lead]])),
     living: (owner) => (living.has(owner) ? (owner as TendyId) : null),
-    holds: async () => holds,
+    holds: () => holds,
     mostAtOnce: async () => most,
     waits: async (tendy, forMs) => {
       if (!promised.has(tendy)) told.push(`${tendy} waits`);
