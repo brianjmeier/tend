@@ -34,7 +34,7 @@ test("each kind of call stands in its own region or in the one that needs you: a
       ["asks", "Needs you", "needs-you"],
       ["looks", "To look at", "needs-you"],
     ],
-    ["answer", "secret", "signIn", "trouble"],
+    ["answer", "secret", "trouble"],
     ["look"],
   ]);
   expect(
@@ -85,7 +85,7 @@ test("a call region naming a kind there is not, or no kind, is refused, naming t
     {
       kind: "refused",
       reasons: [
-        'Region "looks": garden.calls shows the kinds answer, secret, signIn, look, trouble, written apart by one space. Not a kind: "looks"; the closest is look.',
+        'Region "looks": garden.calls shows the kinds answer, secret, look, trouble, written apart by one space. Not a kind: "looks"; the closest is look.',
       ],
     },
     {
@@ -93,6 +93,22 @@ test("a call region naming a kind there is not, or no kind, is refused, naming t
       reasons: ['Region "looks": garden.calls needs kinds. Missing: kinds.'],
     },
   ]);
+});
+
+test("a call region kept from before signIn went is still taken, and shows the kinds there are", () => {
+  const kept = {
+    id: "asks",
+    title: "Needs you",
+    component: "needs-you",
+    source: {
+      name: "garden.calls",
+      params: { kinds: "answer secret signIn trouble" },
+    },
+  };
+  expect([
+    addRegion(shippedBoard("blank").template, kept, CATALOGUE).kind,
+    callKindsOf(kept.source),
+  ]).toEqual(["template", ["answer", "secret", "trouble"]]);
 });
 
 test("a region of one kind with a region of its own reads as that region, and any other as Needs you", () => {

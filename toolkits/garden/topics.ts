@@ -1,7 +1,7 @@
 export const TOPICS = [
   { word: "board", asks: "What's a board?" },
   {
-    word: "dependency",
+    word: "condition",
     asks: "How do I tell which work needs me and which waits on something else?",
   },
   { word: "role", asks: "What roles are there?" },

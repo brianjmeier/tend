@@ -16,6 +16,7 @@ import {
   SAVE_REVIEW,
   ROLE_LISTENERS,
   tendJobId,
+  type Kept,
 } from "../../../packages/protocol/src/index";
 import { checkExplanation, readDraft, savingOn } from "./saving";
 import { storeOver } from "./runtime/stores";
@@ -244,7 +245,6 @@ import {
   listingFor,
   listingOf,
   listings,
-  type KeptByTendy,
   type Relayed,
 } from "./machines/listings";
 import { listingsSent } from "./machines/listing-changes";
@@ -524,7 +524,6 @@ import { settingsChanging, type Changing } from "./settings/change";
 import { settingsFollowers } from "./settings/followers";
 import { secretHandles } from "./settings/handles";
 import { openProposals } from "./proposals/index";
-import { toolkitOffers } from "./proposals/toolkits";
 import { regionsProposed } from "./proposals/boards";
 import { namesProposed } from "./proposals/tendies";
 import { deletionCards } from "./tendies/deletions";
@@ -2255,12 +2254,6 @@ const composeIn = async (
     woke: (tendy) => finishedLater?.woke(tendy),
     report,
   });
-  const offers = toolkitOffers({
-    pick: (garden, toolkit, call) =>
-      running.pickOffered(garden, toolkit, call, null, ""),
-    alive: (tendy) => getTendy(roster.roster(), tendy) !== null,
-    changed: (tendy) => proposals.changed(tendy),
-  });
   const wrote = wroteFromHere(
     writer,
     (tendy) =>
@@ -2298,7 +2291,6 @@ const composeIn = async (
       snoozing.proposals,
       (tendy) => changing.choices(tendy),
       regionsProposed(layouts, () => roster.roster().entries, writer.doc),
-      offers.source,
     ],
     asks: () => asking,
     tendies: heldIds,
@@ -2907,8 +2899,6 @@ const composeIn = async (
     },
     raiseOn: (toolkit, owner, trouble, named) =>
       asks.raiseFor(toolkit, owner, trouble, named),
-    offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
-    offered: (toolkit, by) => offers.offered(toolkit, by),
     computer: {
       allowApp: apps.allow,
       freeKeyboard: overlayPage.letGo,
@@ -4009,11 +3999,11 @@ const composeIn = async (
     }),
   ];
 
-  const keptHere = (what: KeptByTendy, id: string): TendyId | null =>
+  const keptHere = (what: Kept, id: string): TendyId | null =>
     what === "ask"
       ? asks.belongsTo(id as CallId)
       : commenting.belongsTo(id as ThreadId);
-  const keeps = (what: KeptByTendy, id: string): MachineId | null =>
+  const keeps = (what: Kept, id: string): MachineId | null =>
     keptHere(what, id) === null ? farListings.keeping(what, id) : machine;
 
   strayed = showing.followStrays(changes, unrouting.signal);
@@ -4744,9 +4734,6 @@ const composeIn = async (
     }),
     reading("asks.answeredFrom", "app", async (input) =>
       doneRead(await asks.answeredFrom(input.ask, input.garden)),
-    ),
-    reading("asks.undo", "app", async (input) =>
-      unread(await asks.undo(input.ask)),
     ),
     reading("asks.dismiss", "app", async (input, as) => {
       const afar = person.answerRefusal(as, input.ask);

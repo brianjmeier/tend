@@ -672,7 +672,6 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
             consequence: `${name} sleeps until its time.`,
           },
       generation: null,
-      tells: true,
       settings: null,
       decide: async (yes: boolean) => decidedBy(await settle(one, yes)),
     };

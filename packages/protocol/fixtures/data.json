@@ -277,7 +277,7 @@
                 "source": {
                   "name": "garden.calls",
                   "params": {
-                    "kinds": "answer secret signIn trouble"
+                    "kinds": "answer secret trouble"
                   }
                 }
               },

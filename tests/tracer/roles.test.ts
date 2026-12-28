@@ -502,9 +502,6 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
       "relay-on-cloudflare": expect.stringContaining("tend-phone-relay"),
       "speaking-as-tendy": expect.stringContaining("In Slack"),
       advising: expect.stringContaining("Change nothing."),
-      "work-and-dependencies": expect.stringContaining(
-        "Trace what each step needs and what will satisfy it.",
-      ),
       "visual-kit": expect.stringContaining("Diagram("),
     });
   });
@@ -519,7 +516,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
       `/u/worktrees/${seen.fixer.line?.id}`,
     );
     expect(seen.fixer.skills.role).toContain(
-      "You are a Fixer. You are handed one fix round on a pull request.",
+      "You are a Fixer. You fix the pull request you are handed.",
     );
   });
 

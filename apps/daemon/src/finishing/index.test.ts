@@ -54,7 +54,11 @@ import {
   ToolName,
   type CallName,
 } from "../../../../packages/tend/src/ids";
-import type { Cause, RosterEntry } from "../../../../packages/tend/src/ports";
+import type {
+  Cause,
+  Excused,
+  RosterEntry,
+} from "../../../../packages/tend/src/ports";
 import {
   finishedOf,
   firstRound,
@@ -354,12 +358,14 @@ const bench = (shape: Shape) => {
       words: string,
       within: number,
       toolkit = CHORES,
+      excuses: Excused = "everything",
     ): Promise<void> => {
       owned.promised(tendy, {
         toolkit,
         key,
         words,
         until: new Date(clock.now() + within).toISOString(),
+        excuses,
       });
       await settle();
     },
@@ -1650,6 +1656,7 @@ describe("work a tool promised to mail back holds a Tendy's ended turns until th
     key: "lease",
     words: "its database",
     until: new Date(AT + within).toISOString(),
+    excuses: "everything" as const,
     why: "ranOut" as const,
   });
 
@@ -2122,6 +2129,25 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
       "held",
       [],
       [keyed(LONE, "lid", 1)],
+    ]);
+  });
+
+  test("a promise that excuses only the result leaves work another toolkit gave owed: neither the result nor a stall is told of while it holds, and that work is reminded of", async () => {
+    const slack = ToolkitId.spelled("slack");
+    const b = family(null);
+    await b.oblige(CHILD, "o/r#1", "h1", LID);
+    await b.promise(CHILD, "ask", "a reply in Slack", HOUR, slack, "result");
+    await b.turn(CHILD, IDLE, startedBy(BY_TEND), IDLE);
+    const quiet = [...b.sent];
+    await b.oblige(CHILD, "o/r#1", "h1", LID);
+    const work = b.sent.map((one) => one.key);
+    await b.unpromise(CHILD, "ask", "mailed", slack);
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.stop();
+    expect([quiet, work, b.sent.map((one) => one.key)]).toEqual([
+      [],
+      [keyed(CHILD, "o/r#1", 1)],
+      [keyed(CHILD, "o/r#1", 1), REMINDER],
     ]);
   });
 

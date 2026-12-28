@@ -190,22 +190,8 @@ test("a Plot's line says who asks and the question itself, whatever kind of answ
       },
     ],
   };
-  const signing: Data = {
-    ...data,
-    asks: [
-      {
-        ...gate!,
-        wants: {
-          ...answersOf(gate!.wants)!,
-          kind: "signIn",
-          url: "https://sign.invalid/",
-        },
-      },
-    ],
-  };
-  expect([...linesOf(asking), ...linesOf(signing)]).toEqual([
+  expect(linesOf(asking)).toEqual([
     "Linden asks: Cap per endpoint, or per plan?",
-    "Maple asks: Let Maple run bun install?",
     "Maple asks: Let Maple run bun install?",
   ]);
 });

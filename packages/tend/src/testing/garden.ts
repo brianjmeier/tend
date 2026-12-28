@@ -406,7 +406,7 @@ import {
   type CodeRaising,
   type Trouble,
 } from "../trouble";
-import { sameOffered, type Offered, type OfferedCall } from "../offer";
+import type { OfferedCall } from "../offer";
 import type { Acted, Looked } from "./contract";
 import {
   fakeIsolate,
@@ -1392,65 +1392,6 @@ export const gardenDescribedBy = (
         machineOf(held.tendy),
       ),
     ).tend.call(call.tool, call.input);
-  };
-  const OFFER_ANSWERED_WITHIN_MS = 24 * 60 * 60 * 1000;
-  type OfferHeld = {
-    readonly tendy: TendyId;
-    readonly toolkit: ToolkitId;
-    readonly choice: Offered;
-  };
-  const offeredAsks = new Map<CallId, OfferHeld>();
-  const offeredOf = (
-    tendy: TendyId,
-    toolkit: ToolkitId,
-  ): readonly [CallId, OfferHeld][] =>
-    [...offeredAsks].filter(
-      ([, held]) => held.tendy === tendy && held.toolkit === toolkit,
-    );
-  const offerTrouble = (choice: Offered): Trouble => ({
-    key: "proposals",
-    holdsUp: null,
-    context: "",
-    questions: [
-      {
-        question: choice.question,
-        options: [choice.yes, choice.no].map((one) => ({
-          label: one.label,
-          consequence: one.consequence,
-          lean: false,
-          whole: null,
-          call: one.call,
-        })),
-        several: false,
-      },
-    ],
-    wait: { kind: "nothing" },
-    answerBy: stampOf(now() + OFFER_ANSWERED_WITHIN_MS),
-  });
-  const offerNow = (
-    tendy: TendyId,
-    toolkit: ToolkitId,
-    choices: readonly Offered[],
-  ): Answer => {
-    const held = offeredOf(tendy, toolkit);
-    if (
-      sameOffered(
-        held.map(([, one]) => one.choice),
-        choices,
-      )
-    )
-      return done("offered", choices.length);
-    for (const [ask] of held) {
-      offeredAsks.delete(ask);
-      picksRun.delete(ask);
-      openAsks.delete(ask);
-    }
-    for (const choice of choices)
-      offeredAsks.set(
-        raisedRunning(tendy, toolkit, offerTrouble(choice), "proposal"),
-        { tendy, toolkit, choice },
-      );
-    return done("offered", choices.length);
   };
   const carryNow = (garden: TendyId, role: string, toolkit: string): Answer => {
     entryOf(garden);
@@ -2985,10 +2926,6 @@ export const gardenDescribedBy = (
             ],
           });
     },
-    offer: async (_tend, toolkit, by, choices) =>
-      offerNow(by, toolkit, choices),
-    offered: (_tend, toolkit, by) =>
-      offeredOf(by, toolkit).map(([, held]) => held.choice),
     withdraw: async (tend, ask) => withdrawNow(tend, ask),
     close: async (tend, ask, why, answeredElsewhere) => {
       if (answering.has(ask)) return refused("invalid", ANSWER_UNDER_WAY);
@@ -3065,7 +3002,7 @@ export const gardenDescribedBy = (
       obligations.delete(`${to} ${toolkit} ${key}`);
       return done("settled", { to, key });
     },
-    promise: async (_tend, toolkit, to, key, words, within) => {
+    promise: async (_tend, toolkit, to, key, words, within, excuses) => {
       const promisedTo = getTendy(roster.roster(), to);
       if (promisedTo === null)
         return refused("invalid", `no Tendy ${to} is on the roster`);
@@ -3082,6 +3019,7 @@ export const gardenDescribedBy = (
           key,
           words,
           until: new Date(fake.world.clock.now() + within).toISOString(),
+          excuses,
         },
       ]);
       return done("promised", { to, key });
@@ -3500,7 +3438,6 @@ export const gardenDescribedBy = (
     keptCommand: (tend, toolkit, kept) =>
       keptCommand(keptActs, tend, toolkit, kept),
     fetch: (tend, by, url) => ownFetch(ownActs, tend, by, url),
-    step: (_tend, _name, work) => work(),
     lastWrote: (tendy) => words.lastWrote(tendy),
     computer: {
       allowApp: async (app) => {
@@ -4254,7 +4191,6 @@ export const gardenDescribedBy = (
     if (acted !== null && acted.kind === "refused") return acted;
     openAsks.delete(ask);
     picksRun.delete(ask);
-    offeredAsks.delete(ask);
     const raised = kept.asks.find((one) => one.id === ask);
     const region = raised === undefined ? null : arguedPage(raised);
     if (raised !== undefined)

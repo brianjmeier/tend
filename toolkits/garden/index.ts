@@ -30,7 +30,6 @@ import { peersFrom } from "./peers";
 import { TOPICS } from "./topics";
 import { ADVISING } from "./advising";
 import { SPEAKING } from "./voice";
-import { WORK } from "./work";
 import { WORDS } from "./words";
 
 type Own = { readonly id: TendyId; readonly name: string };
@@ -507,7 +506,7 @@ export const gardenWith = (limits: SourceLimits) =>
     },
     base: true,
     supervises: null,
-    skills: [SPEAKING, ADVISING, WORK],
+    skills: [SPEAKING, ADVISING],
     components: {},
     results: [],
     ended: async () => {},

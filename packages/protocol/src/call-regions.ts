@@ -26,7 +26,6 @@ export const SHARED_CALLS: CallPlace = {
 export const CALL_REGIONS: { readonly [K in WantsKind]: CallRegion } = {
   answer: { kind: "shared" },
   secret: { kind: "shared" },
-  signIn: { kind: "shared" },
   look: {
     kind: "own",
     id: "looks",
@@ -38,6 +37,9 @@ export const CALL_REGIONS: { readonly [K in WantsKind]: CallRegion } = {
 };
 
 export const CALL_KINDS = Object.keys(CALL_REGIONS) as readonly WantsKind[];
+
+// Boards kept through Tend 0.0.25 also name signIn, a kind nothing raises.
+const KINDS_BEFORE: readonly string[] = ["signIn"];
 
 const isWantsKind = (word: string): word is WantsKind =>
   Object.hasOwn(CALL_REGIONS, word);
@@ -55,7 +57,9 @@ export const kindsWords = (source: SourceBinding): readonly string[] => {
   const given = source.params.kinds;
   if (source.name !== CALLS_SOURCE || given === undefined || given === "")
     return [];
-  const strange = given.split(" ").filter((word) => !isWantsKind(word));
+  const strange = given
+    .split(" ")
+    .filter((word) => !isWantsKind(word) && !KINDS_BEFORE.includes(word));
   return strange.length === 0
     ? []
     : [

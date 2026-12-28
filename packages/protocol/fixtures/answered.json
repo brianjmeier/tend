@@ -9,8 +9,7 @@
         "labels": ["Linear"],
         "words": ""
       }
-    ],
-    "undoUntil": "2026-10-28T10:20:30Z"
+    ]
   },
   {
     "ask": "ask-8",
@@ -22,8 +21,7 @@
         "labels": ["Record it"],
         "words": ""
       }
-    ],
-    "undoUntil": "2026-10-28T11:00:30Z"
+    ]
   },
   {
     "ask": "ask-11",
@@ -38,8 +36,7 @@
       {
         "kind": "withheld"
       }
-    ],
-    "undoUntil": "2026-10-28T10:45:00Z"
+    ]
   },
   {
     "ask": "ask-12",
@@ -54,7 +51,6 @@
         "kind": "skipped",
         "words": ""
       }
-    ],
-    "undoUntil": "2026-10-28T10:46:00Z"
+    ]
   }
 ]

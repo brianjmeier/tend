@@ -548,7 +548,6 @@ export const merging =
           by: "person",
           at: now(),
           replies: input.replies,
-          undoUntil: stampOf(clock.now() + 12_000),
         });
       },
       "tendies.say": (input) => {

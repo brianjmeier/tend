@@ -3447,7 +3447,6 @@ describe("the toast's undo", () => {
             by: "person",
             at: "2026-11-11T11:00:00.000Z",
             replies: input.replies,
-            undoUntil: "2026-11-11T11:00:00.000Z",
           }),
         "tendies.say": () =>
           answered({ kind: "done", done: { delivered: true } }),
@@ -3492,7 +3491,6 @@ describe("the toast's undo", () => {
             by: "person",
             at: "2026-11-11T11:00:00.000Z",
             replies: input.replies,
-            undoUntil: "2026-11-11T11:00:00.000Z",
           }),
       },
     });
@@ -5183,7 +5181,6 @@ describe("an ask Safety's refusal raised", () => {
             by: "person",
             at: "2026-11-11T11:00:00.000Z",
             replies: input.replies,
-            undoUntil: "2026-11-11T11:00:10.000Z",
           }),
       },
     });
@@ -5776,7 +5773,6 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
           by: "person",
           at: "2026-11-11T11:00:00.000Z",
           replies: input.replies,
-          undoUntil: "2026-11-11T11:00:10.000Z",
         }),
     };
     const { client, scroll } = mountedIn(MOSS, {
@@ -7454,7 +7450,6 @@ test("a parent's proposal answered from Approvals in its child's garden on the c
           by: "person",
           at: "2026-11-11T11:00:00.000Z",
           replies: input.replies,
-          undoUntil: "2026-11-11T11:00:10.000Z",
         }),
       "asks.answeredFrom": () =>
         answered({ kind: "done", done: { fyi: "fyi-1" } }),

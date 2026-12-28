@@ -1,6 +1,7 @@
 import { message, type MessageOf } from "./message";
 import {
   at,
+  droppedSince,
   filledSince,
   flag,
   json,
@@ -356,12 +357,6 @@ export type Wants =
       readonly questions: readonly Question[];
       readonly wait: Wait;
     } & Waiting)
-  | ({
-      readonly kind: "signIn";
-      readonly url: string;
-      readonly questions: readonly Question[];
-      readonly wait: Wait;
-    } & Waiting)
   | { readonly kind: "look"; readonly what: string; readonly at: LookAt }
   | { readonly kind: "trouble"; readonly trouble: CallTrouble };
 
@@ -372,14 +367,10 @@ export const isSignIn = ({
   key,
   wants,
 }: Pick<Call, "key" | "wants">): boolean =>
-  wants.kind === "signIn" ||
   (wants.kind === "secret" && wants.signIn !== null) ||
   (wants.kind === "answer" && key === SIGN_IN_ASKS);
 
-export type Answers = Extract<
-  Wants,
-  { readonly kind: "answer" | "secret" | "signIn" }
->;
+export type Answers = Extract<Wants, { readonly kind: "answer" | "secret" }>;
 
 export type KeptWants = Exclude<Wants, { readonly kind: "trouble" }>;
 
@@ -398,7 +389,6 @@ const keptWants = union<KeptWants>({
     wait,
     ...waiting,
   },
-  signIn: { url: text, questions: list(plainQuestion), wait, ...waiting },
   look: { what: text, at: lookAt },
 });
 
@@ -407,9 +397,7 @@ export const leftOptionOf = (call: Pick<Call, "wants">): CallOption | null =>
   questionsOf(call)[0]?.options.find(isWhenLeft) ?? null;
 
 export const answersOf = (wants: Wants): Answers | null =>
-  wants.kind === "answer" || wants.kind === "secret" || wants.kind === "signIn"
-    ? wants
-    : null;
+  wants.kind === "answer" || wants.kind === "secret" ? wants : null;
 
 export const questionsOf = (call: Pick<Call, "wants">): readonly Question[] =>
   answersOf(call.wants)?.questions ?? [];
@@ -437,11 +425,8 @@ const NOTHING: Wait = { kind: "nothing" };
 export const waitOf = (call: Pick<Call, "wants">): Wait =>
   answersOf(call.wants)?.wait ?? NOTHING;
 
-export const askPage = (wants: Wants): string | null => {
-  if (wants.kind === "secret") return wants.signIn?.url ?? null;
-  if (wants.kind === "signIn") return wants.url;
-  return null;
-};
+export const askPage = (wants: Wants): string | null =>
+  wants.kind === "secret" ? (wants.signIn?.url ?? null) : null;
 
 export const signInHost = (url: string): string | null => {
   try {
@@ -736,16 +721,18 @@ export type Answered = {
   readonly by: AnsweredBy;
   readonly at: At;
   readonly replies: readonly KeptReply[];
-  readonly undoUntil: At;
 };
 
-export const answered = struct<Answered>({
-  ask: CallId,
-  by: words<AnsweredBy>(["person", "tendy"]),
-  at,
-  replies: list(keptReply),
-  undoUntil: at,
-});
+// A linked machine on Tend 0.0.25 still says until when an answer could be undone.
+export const answered = droppedSince(
+  ["undoUntil"],
+  struct<Answered>({
+    ask: CallId,
+    by: words<AnsweredBy>(["person", "tendy"]),
+    at,
+    replies: list(keptReply),
+  }),
+);
 
 export type CallClosed = "answered" | "cleared" | "wrote" | "ran" | "left";
 

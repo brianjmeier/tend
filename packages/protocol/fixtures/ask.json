@@ -157,36 +157,6 @@
     }
   },
   {
-    "id": "ask-10",
-    "from": "bold-finch",
-    "askedBy": "tendy",
-    "key": "ticket-source",
-    "version": 1,
-    "changes": [],
-    "context": "GitHub wants this machine signed in.",
-    "raisedAt": "2026-10-28T10:32:00Z",
-    "wants": {
-      "kind": "signIn",
-      "url": "https://github.com/login/device",
-      "questions": [
-        {
-          "question": "Sign in on GitHub's page",
-          "options": [],
-          "several": false,
-          "ownWords": "none",
-          "settings": null
-        }
-      ],
-      "wait": {
-        "kind": "blocks"
-      },
-      "holdsUp": "the import of tickets",
-      "answerBy": "2026-10-28T18:00:00Z",
-      "overdue": false,
-      "argument": { "kind": "none" }
-    }
-  },
-  {
     "id": "ask-11",
     "from": "quiet-heron",
     "askedBy": "program",

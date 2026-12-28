@@ -121,19 +121,42 @@ export const oldInputWords = (name: string, input: Json): string | null => {
     : null;
 };
 
-// What a release took off `tend`, which a toolkit in the person's folder may still call.
-const GONE_METHODS: Readonly<Record<string, string>> = {
-  proposeDeletion: TEND_ASKS,
+type GoneMethod = {
+  readonly instead: string;
+  /** Whether other things have a method of this name too, so only a call on `tend` itself is noted. */
+  readonly common: boolean;
 };
+
+// What a release took off `tend`, which a toolkit in the person's folder may still call.
+const GONE_METHODS: Readonly<Record<string, GoneMethod>> = {
+  proposeDeletion: { instead: TEND_ASKS, common: false },
+  offer: {
+    instead:
+      "show the choice with tend.trouble, whose options each name the tool of yours that picking them runs",
+    common: true,
+  },
+  offered: {
+    instead:
+      "tend.asksOpen reads the questions your toolkit's trouble has open",
+    common: true,
+  },
+  step: {
+    instead: "it only ran the work it was given, so run that work itself",
+    common: true,
+  },
+};
+
+const callsGone = (method: string, common: boolean, code: string): boolean =>
+  new RegExp(
+    `${common ? "(?<![\\w$])tend\\d*" : "[\\w$)\\]]"}\\s*\\.\\s*${method}\\s*\\(`,
+  ).test(code);
 
 /** What to say of each call in this code to something `tend` no longer has. */
 const goneMethodNotes = (name: string, code: string): readonly string[] =>
   Object.entries(GONE_METHODS)
-    .filter(([method]) =>
-      new RegExp(`[\\w$)\\]]\\s*\\.\\s*${method}\\s*\\(`).test(code),
-    )
+    .filter(([method, { common }]) => callsGone(method, common, code))
     .map(
-      ([method, instead]) =>
+      ([method, { instead }]) =>
         `${name} calls tend.${method}, which Tend no longer has, so that call fails and the rest of it works: ${instead}`,
     );
 
