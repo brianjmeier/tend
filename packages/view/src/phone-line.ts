@@ -274,6 +274,16 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     failed: `${It} could not open the line.`,
   };
 
+  const REFUSED_CONNECTION: Readonly<Record<Refusal, string>> = {
+    closed: "Tend on your computer closed the connection before it was ready.",
+    unsealed:
+      "Tend on your computer did not finish opening the connection in time.",
+    unread: "Tend on your computer did not say which version it runs.",
+    unproved: "Tend on your computer did not accept the pairing in time.",
+    broken: "Something came over the connection that Tend could not read.",
+    failed: "Tend could not open the connection.",
+  };
+
   const outdated = (met: Differs): string => {
     if (met.behind === "phone")
       return `${It}'s app (${met.ours}) is older than Tend on the computer (${buildCalled(met.theirs)}): install the ${device}'s app again from the same Tend as the computer.`;
@@ -433,7 +443,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
       };
     return {
       title: "Your computer did not open the connection",
-      words: REFUSAL_WORDS[down.refusal],
+      words: REFUSED_CONNECTION[down.refusal],
     };
   };
 

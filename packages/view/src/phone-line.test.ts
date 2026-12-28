@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { RelayState } from "../../client/src/relay";
+import type { Refusal } from "../../client/src/sealed";
 import {
   deviceNameOf,
   phoneWordsFor,
@@ -25,6 +26,15 @@ const {
 } = PHONE;
 
 const RELAY = "https://relay.example:8443";
+
+const REFUSALS = [
+  "closed",
+  "unsealed",
+  "unread",
+  "unproved",
+  "broken",
+  "failed",
+] as const satisfies readonly Refusal[];
 
 const AT = 1_000_000;
 
@@ -415,7 +425,7 @@ test("a line that is up shows nothing; one that is down says why, what the app i
     },
     {
       title: "Your computer did not open the connection",
-      words: "The line closed before the computer sealed it.",
+      words: "Tend on your computer closed the connection before it was ready.",
       doing: "Trying again in 8 seconds.",
       press: "try",
     },
@@ -542,18 +552,18 @@ test("a waiting line's sheet never blames this phone alone, never names the rela
     said({ kind: "no-relay" }),
     said({ kind: "away" }),
     said({ kind: "dropped" }),
-    said({ kind: "refused", refusal: "closed" }),
+    ...REFUSALS.map((refusal) => said({ kind: "refused", refusal })),
   ];
   expect(
     all.map((words) => [
-      /offline|relay/i.test(words),
+      /offline|relay|\bline\b|seal/i.test(words),
       words.match(/this phone/gi)?.length ?? 0,
     ]),
   ).toEqual([
     [false, 1],
     [false, 0],
     [false, 0],
-    [false, 0],
+    ...REFUSALS.map(() => [false, 0]),
   ]);
 });
 
