@@ -92,15 +92,15 @@ const ENDED_BEFORE_SYSTEMD = "200";
 // The shell joins the group and then becomes the program, so its process id and all it starts are the program's.
 export const JOINS = `{ echo $$ > "$1"; echo ${ENDED_BEFORE_SYSTEMD} > /proc/self/oom_score_adj; } 2>/dev/null; shift; exec "$@"`;
 
+// Tend sees by it what its agents run. It ends within moments, and among them it would wait the longest just when they fill the machine.
+const LOOKS = "ps";
+
 const joining = (procs: string): AgentLaunch =>
-  forAgents((cmd: Command) => [
-    "/bin/sh",
-    "-c",
-    JOINS,
-    "sh",
-    procs,
-    ...asTend(cmd),
-  ]);
+  forAgents((cmd: Command) =>
+    cmd.program === LOOKS
+      ? asTend(cmd)
+      : ["/bin/sh", "-c", JOINS, "sh", procs, ...asTend(cmd)],
+  );
 
 /** Gives this process a share of the processor of its own, beside the one its agents divide among themselves. Without systemd, or where the person's processes end when they sign out, both stay in one. */
 export const apartFromAgents = async (

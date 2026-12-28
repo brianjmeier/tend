@@ -96,6 +96,16 @@ describe("Tend's own share of the processor", () => {
     expect(on.reports).toEqual([]);
   });
 
+  test("a look at what runs shares with Tend, and every other program with the agents", async () => {
+    const launch = await machine({}).launch();
+    const looks = command("ps", ["-A", "-o", "pid=,args="], "/");
+    expect(launch(looks)).toEqual(["ps", "-A", "-o", "pid=,args="]);
+    for (const program of ["claude", "git", "gh", "node", "sh", "/work/ps"])
+      expect(launch(command(program, [], "/"))).toContain(
+        `${HELD}/agents/cgroup.procs`,
+      );
+  });
+
   test.each([
     ["it is not Linux", {}, { ...SELF, platform: "darwin" }],
     [
