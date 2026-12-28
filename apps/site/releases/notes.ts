@@ -321,7 +321,7 @@ export const releases = [
       {
         id: "ui",
         title: "UI",
-        summary: "Interactive boards, tickets and the Mac overlay",
+        summary: "Interactive boards, tickets, Settings and the Mac overlay",
         changes: [
           {
             title: "Tendy comes down on a rope",
@@ -501,6 +501,32 @@ export const releases = [
                     caption: "You can see who asked and what they need.",
                     width: 904,
                     height: 568,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            title: "Settings, one topic at a time",
+            paragraphs: [
+              "You have a new phone and want to pair it. In 0.0.25, Settings on your computer was one long page, and pairing was under Machines and phone. Now you see one topic at a time, and Phone and relay is one of them. In topics that can differ between gardens, choose a garden at the top to see what holds there.",
+            ],
+            comparison: {
+              labels: ["0.0.25", "0.1.0 Alpha"],
+              pairs: [
+                {
+                  key: "settings-page",
+                  title: "Settings",
+                  before: {
+                    caption:
+                      "One long page that starts with models and accounts.",
+                    width: 1200,
+                    height: 2118,
+                  },
+                  after: {
+                    caption: "Each topic by name, with a line about it.",
+                    width: 1200,
+                    height: 2118,
                   },
                 },
               ],

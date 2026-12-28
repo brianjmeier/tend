@@ -91,7 +91,7 @@ const picture = (
         </figure>`;
 };
 
-const isTall = ({ width, height }: Shot) => height > width * 1.5;
+const isTall = ({ width, height }: Shot) => height > width * 2;
 
 const compare = (
   version: string,
