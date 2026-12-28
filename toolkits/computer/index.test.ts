@@ -12,6 +12,7 @@ import {
 import { garden, type Garden } from "tend/testing";
 import {
   allows,
+  appNamed,
   browserMac,
   calmMac,
   OLD_NOTE,
@@ -2539,7 +2540,9 @@ describe("the person's Mac", () => {
       ["computer.look", { window: 7 }],
       ["computer.click", click],
     ] as const)
-      expect(why(await tend.call(call, input))).toContain("No window");
+      expect(why(await tend.call(call, input))).toContain(
+        "That window is gone",
+      );
     expect(mac.asked).toHaveLength(before);
     mac.atQuestion(1, () => {
       pid = 70;
@@ -2547,6 +2550,173 @@ describe("the person's Mac", () => {
     expect(await tend.call("computer.windows", {})).toEqual(
       done("windows", []),
     );
+  });
+
+  test("opening an app lists its windows as the list of all does, without another app's or those of its own that nobody can look at", async () => {
+    const listed = (window_id: number, app_name: string, pid: number) => ({
+      window_id,
+      pid,
+      app_name,
+      title: "",
+      layer: 0,
+      is_on_screen: false,
+    });
+    const { tend, mac } = ready((asked) => {
+      const answer = calmMac(asked);
+      const added = {
+        launch_app: listed(11, "Notes", 70),
+        list_windows: listed(12, "Mail", 90),
+      }[asked.tool];
+      if (added === undefined || answer === "never") return answer;
+      const { windows } = answer.structuredContent as {
+        readonly windows: readonly Json[];
+      };
+      return text("windows", { windows: [...windows, added] });
+    });
+    // macOS knows whose each of them is.
+    mac.helpedBy(({ action, windows }) =>
+      action === "owners"
+        ? {
+            owners: (windows as readonly number[]).map((window) => ({
+              window,
+              pid: window === 12 ? 90 : 70,
+              app: appNamed(window === 12 ? "Mail" : "Notes"),
+              panel: false,
+            })),
+          }
+        : undefined,
+    );
+    const notes = [
+      { window: 7, app: "Notes", title: "Shopping" },
+      { window: 9, app: "Notes", title: "Recipes" },
+    ];
+    expect(await tend.call("computer.open", { app: "Notes" })).toEqual(
+      done("windows", notes),
+    );
+    expect(await tend.call("computer.windows", {})).toEqual(
+      done("windows", [
+        ...notes,
+        {
+          window: 12,
+          app: "Mail",
+          title: "Not allowed yet: looking asks the person",
+        },
+      ]),
+    );
+  });
+
+  describe("opening an app whose windows the launch and the list of all tell apart", () => {
+    const palette = {
+      window_id: 7,
+      pid: 70,
+      app_name: "Notes",
+      title: "Palette",
+      layer: 3,
+      is_on_screen: true,
+    };
+    const PALETTE = done("windows", [
+      { window: 7, app: "Notes", title: "Palette" },
+    ]);
+    const opening = async (
+      launched: readonly Json[],
+      listed: readonly Json[] | "fails",
+    ) => {
+      const { tend, mac } = ready((asked) => {
+        if (asked.tool === "launch_app")
+          return text("opened", { pid: 70, windows: launched });
+        if (asked.tool !== "list_windows") return calmMac(asked);
+        return listed === "fails"
+          ? { ...text("list_windows failed"), isError: true }
+          : text("windows", { windows: listed });
+      });
+      mac.helpedBy(({ action, windows }) =>
+        action === "owners"
+          ? {
+              owners: (windows as readonly number[]).map((window) => ({
+                window,
+                pid: 70,
+                app: appNamed("Notes"),
+                panel: false,
+              })),
+            }
+          : undefined,
+      );
+      const answer = await tend.call("computer.open", { app: "Notes" });
+      expect(mac.asked.map((one) => one.tool)).toContain("launch_app");
+      return answer;
+    };
+
+    test("keeps a floating window that is on the screen, which only the launch names", async () => {
+      expect(await opening([palette], [])).toEqual(PALETTE);
+    });
+
+    test("names a window that came up after the launch had answered", async () => {
+      expect(await opening([], [{ ...palette, layer: 0 }])).toEqual(PALETTE);
+    });
+
+    test("names a window that both know once", async () => {
+      const both = { ...palette, layer: 0 };
+      expect(await opening([both], [both])).toEqual(PALETTE);
+    });
+
+    test("says that it is open when it has no window yet, and to list the windows in a moment", async () => {
+      const answer = JSON.stringify(
+        await opening([{ ...palette, title: "", is_on_screen: false }], []),
+      );
+      expect(answer).toContain("Notes is open");
+      expect(answer).toContain("computer.windows in a moment");
+    });
+
+    test("says that it was opened when the windows could not be listed after it", async () => {
+      const answer = await opening([palette], "fails");
+      expect(answer.kind).toBe("done");
+      expect(JSON.stringify(answer)).toContain("Notes was opened");
+      expect(JSON.stringify(answer)).not.toContain("nothing was done");
+    });
+  });
+
+  test("Stop while the windows of an opened app are listed is told as Stop", async () => {
+    const { tend, mac } = ready(without("list_windows"));
+    const opening = tend.call("computer.open", { app: "Notes" });
+    await until(() => mac.asked.at(-1)?.tool === "list_windows");
+    await mac.press(own(tend));
+    expect(why(await opening)).toContain("pressed Stop");
+  });
+
+  test("a window that closed after it was listed is said to be gone, and to list the windows again", async () => {
+    let isOpen = true;
+    const { tend, mac } = ready((asked) =>
+      isOpen || asked.tool !== "list_windows"
+        ? calmMac(asked)
+        : text("windows", { windows: [] }),
+    );
+    await look(tend);
+    isOpen = false;
+    const before = mac.asked.length;
+    for (const [call, input] of [
+      ["computer.look", { window: 7 }],
+      ["computer.click", click],
+      ["computer.menu", { window: 7, path: ["File", "Save"] }],
+    ] as const) {
+      const answer = await tend.call(call, input);
+      expect(answer).toMatchObject({ refusal: { kind: { kind: "gone" } } });
+      expect(why(answer)).toContain("closed after it was listed");
+      expect(why(answer)).toContain("computer.windows");
+      expect(why(answer)).not.toContain("Try again");
+    }
+    expect(mac.asked).toHaveLength(before);
+  });
+
+  test("a window the Mac cannot place is not said to be gone, and the windows are to be listed again", async () => {
+    const { tend, mac } = ready();
+    await look(tend);
+    mac.app("Notes", "cannot say");
+    const answer = await tend.call("computer.look", { window: 7 });
+    expect(answer).toMatchObject({
+      refusal: { kind: { kind: "unreachable" } },
+    });
+    expect(why(answer)).toContain("could not tell whose window");
+    expect(why(answer)).toContain("List the windows again");
   });
 
   test("when the Mac cannot say which apps are left out, nothing is seen", async () => {
@@ -3467,7 +3637,7 @@ describe("the person's Mac", () => {
     expect((await tend.call("computer.open", { app: "Notes" })).kind).toBe(
       "done",
     );
-    expect(mac.asked.at(-1)).toMatchObject({
+    expect(mac.asked[0]).toMatchObject({
       tool: "launch_app",
       input: { name: "/Applications/Notes.app" },
     });

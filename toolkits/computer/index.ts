@@ -195,6 +195,11 @@ const answerOf = (told: Told): Answer =>
     ? refused("invalid", inOurWords(told.why))
     : done("said", inOurWords(textOf(told)));
 
+const openWithout = (app: string): string =>
+  `${app} is open, and has no window you can use yet. List the windows with computer.windows in a moment.`;
+const openedUnlisted = (app: string): string =>
+  `${app} was opened, but its windows could not be listed. List them with computer.windows.`;
+
 const windowsAnswer = (
   { tend, who }: Doing,
   windows: readonly Listed[],
@@ -634,7 +639,11 @@ const ofWindow = async (
   if (name === "windows") return windowsAnswer(doing, await mac.windows(doing));
   if (name === "open") {
     mac.clicked(who.tendy, null);
-    return windowsAnswer(doing, await mac.opens(doing, input.app as string));
+    const { app, windows } = await mac.opens(doing, input.app as string);
+    if (windows === null) return done("said", openedUnlisted(app));
+    return windows.length === 0
+      ? done("said", openWithout(app))
+      : windowsAnswer(doing, windows);
   }
   if (mac.listed(window) === null) await mac.windows(doing);
   const target = mac.listed(window);
