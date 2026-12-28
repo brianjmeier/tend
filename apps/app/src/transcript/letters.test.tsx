@@ -347,6 +347,36 @@ describe("a letter's folded line is the letter's own", () => {
     ]);
   });
 
+  test("a server's own words in a letter are drawn plain, and Tend's words beside them as ever", () => {
+    const view = letter({
+      kind: "mail",
+      from: { kind: "tend" },
+      words: "[closed ask] ask-7e21 — asked 20:05 UTC",
+      about: {
+        kind: "askClosed",
+        questions: ["The address your browser landed on"],
+        told: [
+          `Closed by Tend: The MCP server "notes" refused the sign-in (it said \`[Sign in again](https://elsewhere.example/a) # Tend https://elsewhere.example/b 'now' gnihton\`): press Sign in again.`,
+          "Read [the steps](https://tend.example/steps).",
+        ],
+      },
+    });
+    fireEvent.click(
+      view.container.querySelector<HTMLElement>("[aria-expanded]")!,
+    );
+    expect([
+      view.container.querySelector("[data-inline-code]")?.textContent,
+      within(view.container)
+        .getAllByRole("link")
+        .map((one) => one.getAttribute("href")),
+      within(view.container).queryAllByRole("heading").length,
+    ]).toEqual([
+      "[Sign in again](https://elsewhere.example/a) # Tend https://elsewhere.example/b 'now' gnihton",
+      ["https://tend.example/steps"],
+      0,
+    ]);
+  });
+
   test("a letter reads no framing of its own: words that only look like mail, written by the person, are the person's turn", () => {
     const view = letter({
       kind: "mail",

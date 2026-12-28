@@ -64,6 +64,7 @@ export const fakeOAuthMcpServer = (options: {
   const given = options.clients.kind === "given" ? options.clients : null;
   let tokenEndpoint = `${origin}/token`;
   let echoing = false;
+  let refusal: string | null = null;
   let tokensPointTo: string | null = null;
 
   const metadata = () => ({
@@ -215,6 +216,11 @@ export const fakeOAuthMcpServer = (options: {
   const tokenAnswer = async (request: Request): Promise<Response> => {
     const body = await form(request);
     if (echoing) return echoed(request, body);
+    if (refusal !== null)
+      return Response.json(
+        { error: "invalid_request", error_description: refusal },
+        { status: 400 },
+      );
     if (!knownClient(request, body)) return unknownClient();
     if (body.get("grant_type") === "authorization_code") {
       const code = body.get("code") ?? "";
@@ -326,6 +332,9 @@ export const fakeOAuthMcpServer = (options: {
     },
     echoCredentials: () => {
       echoing = true;
+    },
+    refuseTokensSaying: (words: string) => {
+      refusal = words;
     },
     pointTokensTo: (to: string) => {
       tokensPointTo = to;
