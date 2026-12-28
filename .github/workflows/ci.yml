@@ -40,7 +40,8 @@ jobs:
       - run: bun run check
       - name: Verify upgrade refusals, edited toolkits and delivery dependencies
         run: >-
-          bun test tooling/ci-workflow.test.ts tooling/release/workflow.test.ts
+          bun test tooling/workflows.test.ts tooling/ci-workflow.test.ts
+          tooling/release/workflow.test.ts
           tooling/release/cut.test.ts
           tooling/release/upgrade.test.ts tooling/release/protection.test.ts
           tooling/release/signed-artifacts.test.ts tooling/release/verify-apk.test.ts

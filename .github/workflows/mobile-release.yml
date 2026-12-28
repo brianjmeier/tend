@@ -454,7 +454,8 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: needs.ios-on-mac.outputs.verified != 'true'
         with: { bun-version: 1.5.0 }
-      - name: Require both simulator builds from this run
+      - id: require-builds
+        name: Require both simulator builds from this run
         if: needs.ios-on-mac.outputs.verified != 'true'
         env:
           OLD_ID: ${{ needs.ios-build.outputs.old }}

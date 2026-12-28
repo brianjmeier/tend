@@ -1,104 +1,59 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
-import { z } from "zod";
 
-const workflows = resolve(import.meta.dir, "../../.github/workflows");
-const source = await Bun.file(`${workflows}/phone-beta.yml`).text();
-const siblings = (
-  await Promise.all(
-    ["ci.yml", "update.yml", "mobile-release.yml"].map((name) =>
-      Bun.file(`${workflows}/${name}`).text(),
-    ),
-  )
-).join("\n");
-const step = z.looseObject({
-  id: z.string().optional(),
-  with: z.record(z.string(), z.unknown()).optional(),
-  uses: z.string().optional(),
-  run: z.string().optional(),
-  env: z.record(z.string(), z.string()).optional(),
-});
-type Step = z.infer<typeof step>;
-const job = z.looseObject({
-  needs: z.union([z.string(), z.array(z.string())]).optional(),
-  if: z.string().optional(),
-  "runs-on": z.string().optional(),
-  environment: z.string().optional(),
-  uses: z.string().optional(),
-  steps: z.array(step).optional(),
-});
-const workflow = z
-  .object({
-    on: z
-      .object({
-        workflow_call: z.object({ inputs: z.record(z.string(), z.unknown()) }),
-      })
-      .strict(),
-    permissions: z.record(z.string(), z.string()),
-    concurrency: z.object({
-      group: z.string(),
-      "cancel-in-progress": z.boolean(),
-    }),
-    env: z.record(z.string(), z.string()),
-    jobs: z.record(z.string(), job),
-  })
-  .parse(Bun.YAML.parse(source));
-const { jobs } = workflow;
-const stepsOf = (name: string): readonly Step[] => jobs[name]?.steps ?? [];
-const at = (name: string, found: (one: Step) => boolean) =>
+import {
+  holdsSecrets,
+  lineageOf,
+  workflowNamed,
+  type WorkflowStep,
+} from "../workflow-files";
+
+const workflow = await workflowNamed("phone-beta");
+const { jobs, text: source } = workflow;
+const mobile = await workflowNamed("mobile-release");
+const cut = await workflowNamed("cut-release");
+const stepsOf = (name: string) => jobs[name]!.steps;
+const at = (name: string, found: (one: WorkflowStep) => boolean) =>
   stepsOf(name).findIndex(found);
-const ran = (text: string) => (one: Step) => one.run?.includes(text) === true;
+const ran = (text: string) => (one: WorkflowStep) =>
+  one.run?.includes(text) === true;
 const secretSteps = (name: string) =>
   stepsOf(name)
-    .filter((one) => JSON.stringify(one).includes("secrets."))
+    .filter(holdsSecrets)
     .map((one) => [one.id, Object.keys(one.env ?? {}).sort()]);
-const needsOf = (name: string): readonly string[] => {
-  const needs = jobs[name]?.needs;
-  return needs === undefined ? [] : Array.isArray(needs) ? needs : [needs];
-};
-const isProtected = (name: string): boolean =>
-  name === "protections" || needsOf(name).some((one) => isProtected(one));
 
 describe("a phone app is signed only from the main commit that passed CI", () => {
-  test("signed and rehearsal builds share the supported integer Android platform", () => {
-    for (const build of [source, siblings]) {
-      expect(build).toContain('sdkmanager "platforms;android-36"');
-      expect(build).not.toContain('platforms;android-37"');
-    }
-  });
-
   test("only another workflow can ask, naming the platform and its build number", () => {
-    const { inputs } = workflow.on.workflow_call;
-    expect(inputs).toEqual({
-      platform: { required: true, type: "string" },
-      build_number: { required: true, type: "string" },
+    expect(Object.keys(workflow.on)).toEqual(["workflow_call"]);
+    expect(workflow.on.workflow_call).toMatchObject({
+      inputs: {
+        platform: { required: true, type: "string" },
+        build_number: { required: true, type: "string" },
+      },
     });
     expect(workflow.env.BUILD_NUMBER).toBe("${{ inputs.build_number }}");
     expect(workflow.permissions).toEqual({ contents: "read", actions: "read" });
-    expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
+    expect(workflow.concurrency?.["cancel-in-progress"]).toBe(false);
     expect(jobs.protections?.if).toContain("github.ref == 'refs/heads/main'");
     expect(at("protections", ran("protection.ts phones"))).toBeGreaterThan(-1);
-    expect(source).not.toMatch(
-      /run_number|continue-on-error|secrets: inherit|contents: write|git push|pull_request/,
-    );
+    expect(source).not.toMatch(/run_number|git push/);
   });
 
   test("secrets reach only one step of a protected job, and the cut asks only after CI", async () => {
     expect(jobs.android).toMatchObject({
-      needs: "protections",
+      needs: ["protections"],
       "runs-on": "ubuntu-24.04",
     });
     expect(jobs.android?.if).toContain("inputs.platform == 'android'");
     expect(jobs.android?.if).toContain("needs.protections.result == 'success'");
     expect(jobs["phone-android"]).toMatchObject({
-      needs: "android",
+      needs: ["android"],
       environment: "phone-android",
     });
     expect(jobs["phone-android"]?.if).toBe(
       "${{ !cancelled() && needs.android.result == 'success' }}",
     );
     expect(jobs["phone-ios"]).toMatchObject({
-      needs: "protections",
+      needs: ["protections"],
       environment: "phone-ios",
       "runs-on": "xcode-27",
     });
@@ -131,30 +86,13 @@ describe("a phone app is signed only from the main commit that passed CI", () =>
         ],
       ],
     ]);
-    for (const name of Object.keys(jobs)) {
-      const { steps, ...rest } = jobs[name]!;
-      expect(JSON.stringify(rest)).not.toContain("secrets.");
-      if (steps?.some((one) => JSON.stringify(one).includes("secrets.")))
-        expect(isProtected(name) && jobs[name]?.environment !== undefined).toBe(
-          true,
-        );
+    for (const [name, { steps, ...rest }] of Object.entries(jobs)) {
+      expect(holdsSecrets(rest)).toBe(false);
+      if (!steps.some(holdsSecrets)) continue;
+      expect(rest.environment).toBeDefined();
+      expect(lineageOf(jobs, name)).toContain("protections");
     }
-    const { jobs: cut } = Bun.YAML.parse(
-      await Bun.file(`${workflows}/cut-release.yml`).text(),
-    ) as { jobs: Record<string, { needs?: string[] }> };
-    expect(cut["phones"]!.needs).toContain("ci");
-    for (const [name, prefix] of [
-      ["android", "cargo-android-release-"],
-      ["phone-ios", "cargo-ios-device-"],
-    ] as const) {
-      const cache = stepsOf(name).find((one) =>
-        one.uses?.startsWith("actions/cache@"),
-      );
-      expect(cache).toBeDefined();
-      expect(String(cache?.with?.key)).toStartWith(prefix);
-      expect(String(cache?.with?.path)).toContain(".cache/cargo");
-      expect(String(cache?.with?.key)).toContain("native/shell/Cargo.toml");
-    }
+    expect(cut.jobs.phones!.needs).toContain("ci");
   });
 
   test("the page is built before each phone build, and signing follows a checked transfer", () => {
@@ -174,10 +112,10 @@ describe("a phone app is signed only from the main commit that passed CI", () =>
       "bun tooling/release/ios-identity.ts",
     );
     const order = [
-      (one: Step) =>
+      (one: WorkflowStep) =>
         one.uses?.startsWith("actions/download-artifact@") === true,
       ran("shasum -a 256 -c"),
-      (one: Step) => one.id === "sign",
+      (one: WorkflowStep) => one.id === "sign",
     ].map((found) => at("phone-android", found));
     expect(order[0]).toBeGreaterThan(-1);
     expect(order).toEqual([...order].sort((one, other) => one - other));
@@ -201,35 +139,6 @@ describe("a phone app is signed only from the main commit that passed CI", () =>
     );
   });
 
-  test("every action is pinned to the same commit its sibling workflows use", () => {
-    const allowed = new Set(
-      [...siblings.matchAll(/uses: (\S+@[0-9a-f]{40}) # v/g)].map(
-        (found) => found[1]!,
-      ),
-    );
-    allowed
-      .add("actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880")
-      .add(
-        "android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
-      );
-    const used = [...source.matchAll(/uses: (\S+)/g)].map((found) => found[1]!);
-    expect(used.length).toBeGreaterThan(0);
-    expect(used.filter((uses) => !allowed.has(uses))).toEqual([]);
-  });
-
-  test("a failed condition stops the step, even on the Mac's Bash 3.2", () => {
-    const lines = Object.keys(jobs).flatMap((name) =>
-      stepsOf(name).flatMap((one) =>
-        (one.run ?? "").split("\n").map((line) => line.trim()),
-      ),
-    );
-    const conditions = lines.filter(
-      (line) => line.startsWith("[[") || line.startsWith("! [["),
-    );
-    expect(conditions.length).toBeGreaterThan(0);
-    expect(conditions.filter((line) => !/\|\| exit 1$/.test(line))).toEqual([]);
-  });
-
   test("betas stay in short-lived artifacts, and the Mac's feed is untouched", () => {
     const uploads = Object.keys(jobs).flatMap((name) =>
       stepsOf(name).filter((one) =>
@@ -238,13 +147,9 @@ describe("a phone app is signed only from the main commit that passed CI", () =>
     );
     expect(uploads.length).toBeGreaterThan(0);
     for (const one of uploads)
-      expect(
-        Number(
-          z.object({ "retention-days": z.number() }).loose().parse(one.with)[
-            "retention-days"
-          ],
-        ),
-      ).toBeLessThanOrEqual(one.id === "play" ? 90 : 7);
+      expect(Number(one.with?.["retention-days"])).toBeLessThanOrEqual(
+        one.id === "play" ? 90 : 7,
+      );
     const named =
       "TEND_RELEASE_REPOSITORY: ${{ vars.TEND_RELEASE_REPOSITORY }}";
     expect(source.split(named).length).toBe(2);
@@ -260,54 +165,6 @@ test("the Android beta can opt into push with only its public Firebase applicati
     expect(source).toContain(`${key}: \${{ vars.${key} }}`);
   }
   expect(source).not.toContain("TEND_FCM_CREDENTIALS");
-});
-
-test("hosted Android builds resolve Kotlin and buildSrc from a runner-local mirror before the plugin portal", async () => {
-  for (const build of [source, siblings]) {
-    expect(build).toContain(
-      'cp tooling/release/maven-mirror.gradle "$GRADLE_USER_HOME/init.d/"',
-    );
-    expect(build).toContain(
-      "GRADLE_USER_HOME: ${{ runner.temp }}/android-gradle",
-    );
-    expect(build.indexOf("maven-mirror.gradle")).toBeLessThan(
-      build.indexOf('sdkmanager "platforms;android-36"'),
-    );
-  }
-  const init = await Bun.file(
-    resolve(import.meta.dir, "maven-mirror.gradle"),
-  ).text();
-  expect(init).toContain(
-    "https://maven-central.storage-download.googleapis.com/maven2/",
-  );
-  expect(init).toContain("settings.pluginManagement.repositories");
-  expect(init).toContain("gradle.projectsLoaded");
-  expect(init).toContain("build.rootProject.allprojects");
-  expect(init).not.toContain("gradle.beforeProject");
-  expect(init).toContain("project.buildscript.repositories");
-  expect(init).toContain("project.repositories");
-  expect(init).toContain("gradlePluginPortal()");
-});
-
-test("the iOS runner has Tauri's tools before it starts the disposable simulator or loads signing assets", async () => {
-  for (const [text, step] of [
-    [source, "bun tooling/release/ios-identity.ts"],
-    [siblings, "bun tooling/release/ios-upgrade.ts"],
-  ] as const) {
-    const setup = text.indexOf("bun tooling/release/apple-tools.ts all");
-    expect(setup).toBeGreaterThan(0);
-    expect(setup).toBeLessThan(text.indexOf(step));
-  }
-  const tools = await Bun.file(
-    resolve(import.meta.dir, "apple-tools.ts"),
-  ).text();
-  for (const dependency of [
-    "xcodegen",
-    "libimobiledevice",
-    "ios-deploy",
-    "idevice_id",
-  ])
-    expect(tools).toContain(dependency);
 });
 
 test("the Play bundle is verified before the keys are used and kept separate from direct updates", async () => {
@@ -328,6 +185,6 @@ test("the Play bundle is verified before the keys are used and kept separate fro
     "${{ runner.temp }}/phone-android/",
     "${{ runner.temp }}/play-bundle/",
   ]);
-  expect(siblings).toContain("bun tooling/release/verify-aab.ts");
-  expect(siblings).not.toContain(".aab");
+  expect(mobile.text).toContain("bun tooling/release/verify-aab.ts");
+  expect(mobile.text).not.toContain(".aab");
 });

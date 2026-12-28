@@ -1,62 +1,27 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { z } from "zod";
+
+import {
+  holdsSecrets,
+  lineageOf,
+  runsOf,
+  workflowNamed,
+} from "../workflow-files";
 
 const root = resolve(import.meta.dir, "../..");
-const source = await Bun.file(root + "/.github/workflows/update.yml").text();
-const mobileSource = await Bun.file(
-  root + "/.github/workflows/mobile-release.yml",
-).text();
-const cutSource = await Bun.file(
-  root + "/.github/workflows/cut-release.yml",
-).text();
-const step = z.looseObject({
-  if: z.string().optional(),
-  id: z.string().optional(),
-  uses: z.string().optional(),
-  run: z.string().optional(),
-  env: z.record(z.string(), z.string()).optional(),
-  with: z.record(z.string(), z.unknown()).optional(),
-});
-const job = z.looseObject({
-  strategy: z
-    .looseObject({ matrix: z.record(z.string(), z.unknown()) })
-    .optional(),
-  needs: z.array(z.string()).optional(),
-  if: z.string().optional(),
-  uses: z.string().optional(),
-  environment: z.string().optional(),
-  outputs: z.record(z.string(), z.string()).optional(),
-  env: z.record(z.string(), z.string()).optional(),
-  steps: z.array(step).optional(),
-});
-const schema = z.looseObject({
-  on: z.record(z.string(), z.unknown()),
-  permissions: z.record(z.string(), z.string()),
-  concurrency: z.looseObject({ "cancel-in-progress": z.boolean() }),
-  jobs: z.record(z.string(), job),
-});
-const workflow = schema.parse(Bun.YAML.parse(source));
-const mobileWorkflow = schema.parse(Bun.YAML.parse(mobileSource));
+const workflow = await workflowNamed("update");
+const mobileWorkflow = await workflowNamed("mobile-release");
+const cutWorkflow = await workflowNamed("cut-release");
+const phoneWorkflow = await workflowNamed("phone-beta");
 const { jobs } = workflow;
 const { jobs: mobileJobs } = mobileWorkflow;
-const { jobs: cutJobs } = z
-  .looseObject({ jobs: z.record(z.string(), job) })
-  .parse(Bun.YAML.parse(cutSource));
-const runsIn = (table: typeof jobs, name: string) =>
-  table[name]!.steps!.map((one) => one.run ?? "").join("\n");
-const runs = (name: string) => runsIn(jobs, name);
-const mobileRuns = (name: string) => runsIn(mobileJobs, name);
-const lineageIn = (table: typeof jobs, name: string): string[] =>
-  (table[name]!.needs ?? []).flatMap((one) => [one, ...lineageIn(table, one)]);
-const lineage = (name: string): string[] => lineageIn(jobs, name);
-const mobileLineage = (name: string): string[] => lineageIn(mobileJobs, name);
+const { jobs: cutJobs } = cutWorkflow;
+const runs = (name: string) => runsOf(jobs[name]);
+const mobileRuns = (name: string) => runsOf(mobileJobs[name]);
+const cutRuns = (name: string) => runsOf(cutJobs[name]);
 
 test("upgrade jobs run for a candidate or an explicit rehearsal, and a rehearsal can never sign", () => {
-  for (const [text, parsed, table] of [
-    [source, workflow, jobs],
-    [mobileSource, mobileWorkflow, mobileJobs],
-  ] as const) {
+  for (const parsed of [workflow, mobileWorkflow]) {
     expect(Object.keys(parsed.on).sort()).toEqual([
       "workflow_call",
       "workflow_dispatch",
@@ -66,108 +31,75 @@ test("upgrade jobs run for a candidate or an explicit rehearsal, and a rehearsal
     });
     expect(parsed.on.workflow_dispatch).toBeNull();
     expect(parsed.permissions).toEqual({ contents: "read", actions: "read" });
-    expect(parsed.concurrency["cancel-in-progress"]).toBe(false);
-    expect(runsIn(table, "plan")).toContain("protection.ts release");
-    expect(runsIn(table, "plan")).toContain("upgrade.ts plan");
-    expect(text).not.toContain("secrets.TAURI_SIGNING_PRIVATE_KEY");
-    expect(text).not.toMatch(
-      /continue-on-error|--untested|install:local|publish:local|git push|secrets: inherit|pull_request_target|--clobber/,
+    expect(parsed.concurrency?.["cancel-in-progress"]).toBe(false);
+    expect(runsOf(parsed.jobs.plan)).toContain("protection.ts release");
+    expect(runsOf(parsed.jobs.plan)).toContain("upgrade.ts plan");
+    expect(parsed.text).not.toContain("secrets.TAURI_SIGNING_PRIVATE_KEY");
+    expect(parsed.text).not.toMatch(
+      /--untested|install:local|publish:local|git push|--clobber/,
     );
-    for (const [, uses] of text.matchAll(/uses: (\S+)/g))
-      if (!uses!.startsWith("./")) expect(uses).toMatch(/@[a-f0-9]{40}$/);
   }
   expect(runs("plan")).toContain("desktop.ts key");
-  expect(source).toContain("secrets.NOTARY_API_PRIVATE_KEY");
-  expect(cutSource).toContain("secrets.TESTFLIGHT_API_PRIVATE_KEY");
-  expect(mobileSource).not.toContain("TESTFLIGHT_API_PRIVATE_KEY");
+  expect(workflow.text).toContain("secrets.NOTARY_API_PRIVATE_KEY");
+  expect(cutWorkflow.text).toContain("secrets.TESTFLIGHT_API_PRIVATE_KEY");
+  expect(mobileWorkflow.text).not.toContain("TESTFLIGHT_API_PRIVATE_KEY");
 });
 
-test("desktop and phones are checked apart: neither the desktop's draft, iOS nor Android waits for another", () => {
-  for (const gate of [
-    "package-mac",
-    "package-linux-x64",
-    "package-linux-arm64",
-    "linux-x64",
-    "linux-arm64",
-    "ready",
-    "remote",
-    "sign",
-  ]) {
-    expect(["remote", ...lineage("remote")]).toContain(gate);
-  }
-  for (const mobileJob of [
-    "android-build",
+/** A job that stopped running its check would still pass, so what each has to run is held here, in order. */
+const PACKAGED = [
+  "desktop-release.ts package",
+  "desktop-release.ts probe",
+  "desktop-release.ts forward",
+  "desktop-release.ts elder",
+];
+const FROM_OLD = 'BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/';
+test.each([
+  ["package-mac", PACKAGED],
+  ["package-linux-x64", PACKAGED],
+  ["package-linux-arm64", PACKAGED],
+  ["linux-x64", ['linux-runtime.ts "${{ matrix.distro }}"']],
+  ["linux-arm64", ['linux-runtime.ts "${{ matrix.distro }}"']],
+  ["remote", ["desktop-release.ts signed"]],
+  [
     "android",
-    "ios-build",
-    "ios-device",
-    "ios",
-    "mobile-android",
-    "mobile-ios",
+    [
+      "shasum -a 256 -c",
+      "source.ts old",
+      FROM_OLD + "android-upgrade.ts rehearse-apks",
+    ],
+  ],
+  [
     "signed-android",
-  ]) {
-    expect(jobs).not.toHaveProperty(mobileJob);
-  }
-  for (const gate of ["ios-build", "ios-device", "ios", "ios-ready"])
-    expect(mobileLineage("mobile-ios")).toContain(gate);
-  expect(mobileLineage("mobile-ios")).not.toContain("android");
-  for (const gate of [
-    "android-build",
-    "android",
-    "android-ready",
-    "mobile-android",
-  ])
-    expect(mobileLineage("signed-android")).toContain(gate);
-  expect(mobileLineage("signed-android")).not.toContain("ios");
+    [
+      "shasum -a 256 -c",
+      "source.ts old",
+      FROM_OLD + "android-upgrade.ts signed",
+    ],
+  ],
+  [
+    "ios",
+    [
+      "shasum -a 256 -c",
+      "tar -xzf",
+      "source.ts old",
+      FROM_OLD + 'ios-upgrade.ts upgrade "${{ matrix.family }}"',
+    ],
+  ],
+  ["ios-device", ["ios-unsigned.ts"]],
+])("%s runs the upgrades it is trusted for", (name, commands) => {
+  const ran = runsOf(jobs[name] ?? mobileJobs[name]);
+  const places = commands.map((command) => ran.indexOf(command));
+  expect(places).not.toContain(-1);
+  expect(places).toEqual([...places].sort((one, other) => one - other));
+});
 
-  for (const target of [
-    "macos-arm64",
-    "linux-x64",
-    "linux-arm64",
-    "debian-12",
-    "debian-13",
-    "ubuntu-22.04",
-    "ubuntu-24.04",
-    "ubuntu-26.04",
-    "fedora-43",
-    "nix",
-  ])
-    expect(source).toContain(target);
-  expect(jobs["package-mac"]?.["runs-on"]).toBe("macos-26");
-  expect(runs("package-mac")).toContain("desktop-release.ts probe");
-  expect(runs("package-linux-x64")).toContain("desktop-release.ts probe");
-  expect(runs("package-linux-arm64")).toContain("desktop-release.ts probe");
-  expect(runs("linux-x64")).toContain("linux-runtime.ts");
-  expect(runs("linux-arm64")).toContain("linux-runtime.ts");
-  expect(runs("remote")).toContain("desktop-release.ts signed");
-  expect(mobileRuns("android-build")).toContain("android-upgrade.ts build");
-  expect(mobileRuns("android-build")).not.toContain("system-images;");
-  expect(mobileRuns("android")).toContain("android-upgrade.ts rehearse-apks");
-  expect(mobileRuns("signed-android")).toContain(
-    "system-images;android-35;google_apis;x86_64",
-  );
-  expect(mobileRuns("ios")).toContain("ios-upgrade.ts upgrade");
-  expect(mobileJobs["mobile-android"]!.uses).toBe(
-    "./.github/workflows/phone-beta.yml",
-  );
-  expect(mobileJobs["mobile-ios"]!.uses).toBe(
-    "./.github/workflows/phone-beta.yml",
-  );
-  expect(runsIn(cutJobs, "testflight")).toContain("--upload-app");
-  expect(runsIn(cutJobs, "testflight")).toContain("testflight.ts");
+test("both phone families are upgraded", () => {
+  expect(mobileJobs.ios!.strategy!.matrix).toEqual({
+    family: ["iPhone", "iPad"],
+  });
 });
 
 test("the release passes each protected phone secret by its exact name and nothing else", async () => {
-  const phone = z
-    .object({
-      on: z.object({
-        workflow_call: z.object({ secrets: z.record(z.string(), z.unknown()) }),
-      }),
-    })
-    .parse(
-      Bun.YAML.parse(
-        await Bun.file(root + "/.github/workflows/phone-beta.yml").text(),
-      ),
-    );
   const names = [
     "ANDROID_KEYSTORE",
     "ANDROID_KEY_ALIAS",
@@ -184,33 +116,33 @@ test("the release passes each protected phone secret by its exact name and nothi
   );
   expect(mobileJobs["mobile-android"]?.secrets).toEqual(expectedSecrets);
   expect(mobileJobs["mobile-ios"]?.secrets).toEqual(expectedSecrets);
-  expect(phone.on.workflow_call.secrets).toEqual(
-    Object.fromEntries(names.map((key) => [key, { required: true }])),
-  );
+  expect(phoneWorkflow.on.workflow_call).toMatchObject({
+    secrets: Object.fromEntries(names.map((key) => [key, { required: true }])),
+  });
 });
 
 test("credentials are scoped to protected jobs, and signing never touches a release", () => {
   const protectedDesktop = Object.entries(jobs).filter(([, config]) =>
-    JSON.stringify(config).includes("secrets."),
+    holdsSecrets(config),
   );
   for (const [name, config] of protectedDesktop) {
     expect(config.if).toContain("github.ref == 'refs/heads/main'");
     expect(config.if).toContain("needs.plan.outputs.release == 'true'");
     expect(config.environment).toBeDefined();
-    expect(lineage(name)).toContain("ready");
+    expect(lineageOf(jobs, name)).toContain("ready");
   }
   const protectedMobile = Object.entries(mobileJobs).filter(
     ([name, config]) =>
       name === "mobile-android" ||
       name === "mobile-ios" ||
-      JSON.stringify(config).includes("secrets."),
+      holdsSecrets(config),
   );
   for (const [name, config] of protectedMobile) {
     expect(config.if).toContain("github.ref == 'refs/heads/main'");
     expect(config.if).toContain("needs.plan.outputs.release == 'true'");
     if (name !== "mobile-android" && name !== "mobile-ios")
       expect(config.environment).toBeDefined();
-    const gates = mobileLineage(name);
+    const gates = lineageOf(mobileJobs, name);
     expect(gates.includes("android-ready") || gates.includes("ios-ready")).toBe(
       true,
     );
@@ -240,9 +172,9 @@ test("credentials are scoped to protected jobs, and signing never touches a rele
   expect(mobileRuns("ios-ready")).toContain("length == 3");
   expect(runs("sign")).toContain("notarize.ts");
   expect(runs("sign")).toContain("sign-desktop.ts");
-  expect(runsIn(cutJobs, "complete")).toContain("--draft --prerelease");
-  expect(runsIn(cutJobs, "testflight")).toContain("--validate-app");
-  expect(runsIn(cutJobs, "testflight")).not.toContain("gh release");
+  expect(cutRuns("complete")).toContain("--draft --prerelease");
+  expect(cutRuns("testflight")).toContain("--validate-app");
+  expect(cutRuns("testflight")).not.toContain("gh release");
   expect(runs("sign")).not.toContain("gh release");
   expect(
     Object.keys(
@@ -265,39 +197,12 @@ test("the daemon and Computer Use may both hear the microphone", async () => {
   );
 });
 
-test("the Linux matrices require Arch x64 alongside all dual-architecture distributions without cross-arch waiting", () => {
-  expect(jobs["linux-x64"]!.strategy!.matrix.distro).toEqual([
-    "ubuntu-22.04",
-    "ubuntu-24.04",
-    "ubuntu-26.04",
-    "debian-12",
-    "debian-13",
-    "fedora-43",
-    "nix",
-    "arch",
-  ]);
-  expect(jobs["linux-arm64"]!.strategy!.matrix.distro).toEqual([
-    "ubuntu-22.04",
-    "ubuntu-24.04",
-    "ubuntu-26.04",
-    "debian-12",
-    "debian-13",
-    "fedora-43",
-    "nix",
-  ]);
-  expect(runs("linux-x64")).toContain(
-    'linux-runtime.ts "${{ matrix.distro }}"',
-  );
-  expect(runs("linux-arm64")).toContain(
-    'linux-runtime.ts "${{ matrix.distro }}"',
-  );
-});
-
 test("unsigned Apple builds stay distinct from OTA signing and TestFlight, including a failed delivery", async () => {
-  expect(mobileRuns("ios-device")).toContain(
-    "bun tooling/release/ios-unsigned.ts",
-  );
-  expect(mobileRuns("ios-device")).toContain("aarch64-apple-ios");
+  expect(
+    mobileJobs["ios-device"]!.steps.find((step) =>
+      step.uses?.startsWith("actions/upload-artifact@"),
+    )?.if,
+  ).toContain("github.event.repository.private");
   expect(runs("plan")).toContain("${TEND_APPLE_DISTRIBUTION:?}");
   expect(mobileRuns("plan")).toContain("${TEND_APPLE_DISTRIBUTION:?}");
   expect(mobileJobs["mobile-ios"]!.if).toContain(
@@ -309,41 +214,7 @@ test("unsigned Apple builds stay distinct from OTA signing and TestFlight, inclu
   expect(cutJobs.testflight!.if).toContain(
     "needs.phones.outputs.apple == 'signed'",
   );
-  expect(runsIn(cutJobs, "complete")).toContain("not notarized");
-});
-
-test("the hosted upgrade checks exercise personal edits and exact release inputs", async () => {
-  expect(mobileRuns("signed-android")).toContain(
-    "bun install --frozen-lockfile",
-  );
-  expect(
-    mobileJobs["signed-android"]!.steps!.some((one) =>
-      one.uses?.startsWith("actions/setup-java@"),
-    ),
-  ).toBeTrue();
-  const script = (name: string) =>
-    Bun.file(root + "/tooling/release/" + name).text();
-  expect(await script("desktop-upgrade.ts")).toContain("editPersonal(");
-});
-
-test("before accepting a candidate, launch it and prove it can itself install the next patch", async () => {
-  for (const name of [
-    "package-mac",
-    "package-linux-x64",
-    "package-linux-arm64",
-  ]) {
-    const packageSteps = runs(name);
-    expect(packageSteps.indexOf("desktop-release.ts probe")).toBeGreaterThan(0);
-    expect(packageSteps.indexOf("desktop-release.ts forward")).toBeGreaterThan(
-      packageSteps.indexOf("desktop-release.ts probe"),
-    );
-  }
-  const forward = await Bun.file(
-    root + "/tooling/release/desktop-release.ts",
-  ).text();
-  expect(forward).not.toMatch(
-    /install:local|publish:local|git push|TAURI_SIGNING|--untested/,
-  );
+  expect(cutRuns("complete")).toContain("not notarized");
 });
 
 test("a candidate is also updated to from the oldest candidate still offered, on every desktop target", () => {
@@ -361,9 +232,6 @@ test("a candidate is also updated to from the oldest candidate still offered, on
       ELDER_BUILD: "${{ needs.plan.outputs.elder_build }}",
       ELDER_COMMIT: "${{ needs.plan.outputs.elder_commit }}",
     });
-    expect(runs(name).indexOf("desktop-release.ts elder")).toBeGreaterThan(
-      runs(name).indexOf("desktop-release.ts forward"),
-    );
   }
   for (const output of ["elder_build", "elder_commit"])
     expect(jobs["plan"]?.outputs?.[output]).toBe(
@@ -371,8 +239,7 @@ test("a candidate is also updated to from the oldest candidate still offered, on
     );
 });
 
-test("release jobs select their Apple mode explicitly and compare build IDs before using release keys", async () => {
-  expect(runs("plan")).toContain("${TEND_APPLE_DISTRIBUTION:?}");
+test("the three desktops are held to one build ID before any release key is used", async () => {
   const prepare = runs("sign");
   expect(prepare).toContain("Tend/share/tend/build.json");
   expect(prepare.indexOf("Tend/share/tend/build.json")).toBeLessThan(
@@ -383,159 +250,9 @@ test("release jobs select their Apple mode explicitly and compare build IDs befo
   );
 });
 
-test("each Apple family gets a separate runner and both must pass before any iOS delivery", () => {
-  const apple = mobileJobs.ios!;
-  expect(apple.strategy?.matrix).toEqual({ family: ["iPhone", "iPad"] });
-  expect(apple.strategy?.["fail-fast"]).toBe(false);
-  expect(mobileJobs["ios-ready"]!.needs).toContain("ios");
-  const upgrade = apple.steps!.find((step) =>
-    step.run?.includes("ios-upgrade.ts upgrade"),
-  )!;
-  expect(upgrade.run).toContain('upgrade "${{ matrix.family }}"');
-  expect(upgrade.if).toBe("needs.ios-on-mac.outputs.verified != 'true'");
-  expect(mobileJobs["ios-device"]!.needs).toEqual(["plan"]);
-  expect(mobileJobs["ios-device"]!.strategy).toBeUndefined();
-  expect(
-    mobileJobs["ios-device"]!.steps!.find((step) =>
-      step.uses?.includes("actions/upload-artifact"),
-    )?.if,
-  ).toContain("github.event.repository.private");
-});
-
-test("the UI cache matches the actual Xcode build, simulator SDK and pairing sources, and is built once in ios-build", () => {
-  const steps = mobileJobs["ios-build"]!.steps!;
-  const xcode = steps.findIndex((step) => step.id === "ui-tools");
-  expect(xcode).toBeGreaterThan(-1);
-  const setup = steps[xcode]!.run!;
-  expect(setup.indexOf("bun tooling/release/apple-tools.ts xcode")).toBe(0);
-  expect(setup).toContain("xcodebuild -version");
-  expect(setup).toContain(
-    "xcrun --sdk iphonesimulator --show-sdk-build-version",
-  );
-  const cache = steps.findIndex((step) => step.id === "ui-runner-cache");
-  expect(cache).toBeGreaterThan(xcode);
-  const key = steps[cache]!.with!.key;
-  for (const input of [
-    "runner.arch",
-    "steps.ui-tools.outputs.build",
-    "ios-upgrade.ts",
-    "mobile-ios.swift",
-    "pairing/**",
-  ])
-    expect(key).toContain(input);
-  expect(steps[cache]!.with!["restore-keys"]).toBeUndefined();
-  expect(mobileRuns("ios-build")).toContain("ios-upgrade.ts runner");
-  expect(mobileRuns("ios")).toContain(
-    "shasum -a 256 -c ios-ui-runner.tar.gz.sha256",
-  );
-  expect(
-    mobileRuns("ios").indexOf("shasum -a 256 -c ios-ui-runner.tar.gz.sha256"),
-  ).toBeLessThan(mobileRuns("ios").indexOf("tar -xzf ios-ui-runner.tar.gz"));
-  expect(mobileRuns("ios")).not.toMatch(/brew install|xcodegen/);
-});
-
-test("both simulators consume the same two checked builds by artifact ID without recompiling either app", () => {
-  const build = mobileJobs["ios-build"]!;
-  expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] });
-  expect(build.needs).toEqual(["plan"]);
-  expect(mobileRuns("ios-build")).toContain("source.ts");
-  expect(mobileRuns("ios-build")).toContain("ios-upgrade.ts build");
-  expect(mobileJobs.ios!.needs).toEqual(["plan", "ios-build", "ios-on-mac"]);
-  expect(mobileRuns("ios")).not.toMatch(
-    /rustup|build:phone-sim|source\.ts (new|both)/,
-  );
-  const pulls = mobileJobs.ios!.steps!.filter((step) =>
-    step.uses?.includes("actions/download-artifact"),
-  );
-  expect(pulls.map((step) => step.with)).toEqual(
-    ["old", "new"].map((revision) =>
-      expect.objectContaining({
-        "artifact-ids": "${{ needs.ios-build.outputs." + revision + " }}",
-        "merge-multiple": true,
-      }),
-    ),
-  );
-  expect(mobileRuns("ios")).toContain("shasum -a 256 -c");
-  expect(mobileRuns("ios").indexOf("shasum -a 256 -c")).toBeLessThan(
-    mobileRuns("ios").indexOf("tar -x"),
-  );
-});
-
-test("Android builds old and new in parallel, caches Cargo dependencies, and tests verified APKs without recompiling", () => {
-  const build = mobileJobs["android-build"]!;
-  expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] });
-  expect(build.needs).toEqual(["plan"]);
-  const gradle = build.steps!.find((step) =>
-    String(step.with?.key).startsWith("gradle-android-"),
-  );
-  expect(String(gradle?.with?.key)).toContain("matrix.revision");
-  expect(mobileRuns("android-build")).toContain("source.ts");
-  expect(mobileRuns("android-build")).toContain("android-upgrade.ts build");
-  expect(mobileJobs.android!.needs).toEqual(["plan", "android-build"]);
-  expect(mobileRuns("android")).not.toMatch(
-    /rustup|ndk;|source\.ts (new|both)/,
-  );
-  const pulls = mobileJobs.android!.steps!.filter((step) =>
-    step.uses?.includes("actions/download-artifact"),
-  );
-  expect(pulls.map((step) => step.with)).toEqual(
-    ["old", "new"].map((revision) =>
-      expect.objectContaining({
-        "artifact-ids": "${{ needs.android-build.outputs." + revision + " }}",
-        "merge-multiple": true,
-      }),
-    ),
-  );
-  expect(mobileRuns("android")).toContain("shasum -a 256 -c");
-  expect(mobileRuns("android").indexOf("shasum -a 256 -c")).toBeLessThan(
-    mobileRuns("android").indexOf("rehearse-apks"),
-  );
-});
-
-test("every phone upgrade pairs the old app with a peer from the old release's own source", () => {
-  for (const name of ["android", "ios", "signed-android"]) {
-    const run = mobileRuns(name);
-    const checkout = mobileJobs[name]!.steps!.find((step) =>
-      step.uses?.startsWith("actions/checkout@"),
-    );
-    expect(checkout?.with?.["fetch-depth"]).toBe(0);
-    expect(run).toContain("bun tooling/release/source.ts old");
-    expect(run.indexOf("source.ts old")).toBeLessThan(
-      run.search(
-        /BASE_DIR="\$RUNNER_TEMP\/current" bun tooling\/release\/(android|ios)-upgrade\.ts/,
-      ),
-    );
-  }
-});
-
-test("Linux distro checks depend only on their own Linux desktop build and every Rust build job caches Cargo outputs", () => {
-  expect(jobs["linux-x64"]!.needs).toEqual(["plan", "package-linux-x64"]);
-  expect(jobs["linux-arm64"]!.needs).toEqual(["plan", "package-linux-arm64"]);
-  expect(jobs["linux-x64"]!.needs).not.toContain("package-mac");
-  expect(jobs["linux-x64"]!.needs).not.toContain("package-linux-arm64");
-  for (const [table, name] of [
-    [jobs, "package-mac"],
-    [jobs, "package-linux-x64"],
-    [jobs, "package-linux-arm64"],
-    [mobileJobs, "android-build"],
-    [mobileJobs, "ios-build"],
-    [mobileJobs, "ios-device"],
-  ] as const) {
-    const cache = table[name]!.steps!.find((step) =>
-      step.uses?.startsWith("actions/cache@"),
-    );
-    expect(cache).toBeDefined();
-    expect(String(cache?.with?.path)).toContain(".cache/cargo");
-    expect(String(cache?.with?.key)).toContain("native/shell/Cargo.toml");
-  }
-});
-
-test("no job of either check can write a release, and the one that does stands in the release environment", () => {
-  for (const table of [jobs, mobileJobs, cutJobs])
-    for (const one of Object.values(table))
-      expect(JSON.stringify(one.permissions ?? {})).not.toContain("write");
+test("the one job that makes a candidate stands in the release environment and names its commit", () => {
   expect(cutJobs.complete!.environment).toBe("release");
-  expect(runsIn(cutJobs, "complete")).toContain('--target "$SOURCE"');
+  expect(cutRuns("complete")).toContain('--target "$SOURCE"');
 });
 
 test("signed upgrades run on fresh native runners and exercise real SSH without long-lived host keys", async () => {
@@ -552,7 +269,7 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
       .filter(([, job]) => JSON.stringify(job).includes("TEND_GATE_GIT")),
   ).toEqual([]);
   expect(remote["runs-on"]).toBe("${{ matrix.runner }}");
-  expect(JSON.stringify(remote)).not.toContain("secrets.");
+  expect(holdsSecrets(remote)).toBe(false);
   expect(JSON.stringify(remote)).not.toMatch(/TEND_UPGRADE_|REMOTE_HOST/);
   const preflight = "bun tooling/release/hosted-linux.ts";
   expect(runs("package-linux-x64")).toContain(preflight);
@@ -576,57 +293,14 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
   }
 });
 
-test("every job that runs Bun sets it up first, at the version this repository pins", async () => {
-  const folder = `${root}/.github/workflows`;
-  const pinned = /bun = "([\d.]+)"/.exec(
-    await Bun.file(`${root}/mise.toml`).text(),
-  )![1];
-  const missing: string[] = [];
-  for (const file of new Bun.Glob("*.yml").scanSync(folder)) {
-    const parsed = z
-      .looseObject({
-        jobs: z.record(
-          z.string(),
-          z.looseObject({ steps: z.array(step).optional() }),
-        ),
-      })
-      .parse(Bun.YAML.parse(await Bun.file(`${folder}/${file}`).text()));
-    for (const [name, { steps = [] }] of Object.entries(parsed.jobs)) {
-      const uses = steps.findIndex((one) =>
-        /(^|[\s(])bunx? /.test(one.run ?? ""),
-      );
-      const setup = steps.findIndex((one) =>
-        one.uses?.startsWith("oven-sh/setup-bun@"),
-      );
-      if (uses >= 0 && (setup < 0 || setup > uses))
-        missing.push(`${file} ${name}`);
-      if (setup >= 0)
-        expect(String(steps[setup]!.with?.["bun-version"])).toBe(pinned!);
-    }
-  }
-  expect(missing).toEqual([]);
-});
-
 test("every job builds, tests and signs the one commit that started the run", async () => {
-  for (const file of [
-    "cut-release.yml",
-    "update.yml",
-    "mobile-release.yml",
-    "phone-beta.yml",
-    "ci.yml",
+  for (const one of [
+    ...[cutWorkflow, workflow, mobileWorkflow, phoneWorkflow],
+    await workflowNamed("ci"),
   ]) {
-    const text = await Bun.file(`${root}/.github/workflows/${file}`).text();
-    expect(text).not.toMatch(/^\s+(ref:|\{ ref:)/m);
-    expect(text).not.toContain("workflow_run");
+    expect(one.text).not.toMatch(/^\s+(ref:|\{ ref:)/m);
+    expect(one.text).not.toContain("workflow_run");
   }
-  for (const file of ["update.yml", "mobile-release.yml", "phone-beta.yml"]) {
-    const { env } = z
-      .looseObject({ env: z.record(z.string(), z.string()) })
-      .parse(
-        Bun.YAML.parse(
-          await Bun.file(`${root}/.github/workflows/${file}`).text(),
-        ),
-      );
+  for (const { env } of [workflow, mobileWorkflow, phoneWorkflow])
     expect(env.SOURCE).toBe("${{ github.sha }}");
-  }
 });
