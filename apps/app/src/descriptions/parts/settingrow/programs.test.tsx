@@ -1122,7 +1122,7 @@ describe("Settings › Fallbacks", () => {
     const row = poolRow("agents");
     expect(within(row).getByText("Claude Code")).toBeTruthy();
     expect(within(row).getByText("Pi")).toBeTruthy();
-    expect(within(row).getByText("Opus X (high)")).toBeTruthy();
+    expect(within(row).getByText("Opus X · high")).toBeTruthy();
   });
 
   test("reordering accounts writes the pool in the new shape, and a daemon refusal is shown under the pool", async () => {
