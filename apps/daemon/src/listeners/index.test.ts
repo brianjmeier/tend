@@ -2035,6 +2035,31 @@ describe("what a listener last did, kept beside its last look", () => {
   const ranAt = (minutes: number): string =>
     stampOf(FAKE_START + minutes * MINUTE);
 
+  test("a listener says its new interval as soon as its toolkit is loaded again", async () => {
+    const t = tallied();
+    const d = await daemonOf(tallyCode(t));
+    const before = d.schedule.ran(STOCKER).map((one) => one.every);
+    const toolkit = tally("v2", t, "look");
+    d.use(
+      registryOf(
+        [
+          {
+            ...toolkit,
+            listens: toolkit.listens.map((one) => ({
+              ...one,
+              every: 10 * MINUTE,
+            })),
+          },
+        ],
+        [picking(GARDENER, []), picking("stocker", ["tally.count"])],
+      ),
+    );
+    await settle();
+    const after = d.schedule.ran(STOCKER).map((one) => one.every);
+    await d.stop();
+    expect([before, after]).toEqual([[MINUTE], [10 * MINUTE]]);
+  });
+
   test("a listener says how often it looks, and when it last looked, last acted and last failed with the failure's words", async () => {
     const t = tallied();
     t.read = async () => ({ n: 0 });

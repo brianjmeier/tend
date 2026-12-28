@@ -1569,8 +1569,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
         unitChanged = true;
       } else if (existing !== unit) {
         unitChanged = true;
-        if (existing.kind === "listener" && existing.locked !== unit.locked)
-          ranShownCache.delete(unit.looker.entry.id);
+        ranShownCache.delete(unit.looker.entry.id);
       }
       units.set(unit.key, unit);
     }
