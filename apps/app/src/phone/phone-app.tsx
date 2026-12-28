@@ -1080,7 +1080,7 @@ export function PhoneApp({
     };
     opened();
     return links.shown(opened);
-  }, [links, linkArrived, readNative, kept, cleans, settles]);
+  }, [links, linkArrived, client, readNative, kept, cleans, settles]);
 
   const forget = useCallback(
     async (left: Unpaired): Promise<void> => {
