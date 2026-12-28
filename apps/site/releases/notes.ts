@@ -15,7 +15,7 @@ export const releases = [
       "On a Mac, a Tendy now asks before it uses an app with computer use.",
       "For open pull requests that Tend looks after, a card asks who lands them. If you lined some up to merge in order, Tend asks you about each one again.",
       "Model bans now also hold in gardens whose model settings date from before Tend 0.0.9.",
-      "If a toolkit you wrote uses something that’s gone, the update waits until that’s fixed.",
+      "The update waits if one of your own toolkits uses something that’s gone.",
     ],
     sections: [
       {
@@ -773,7 +773,7 @@ export const releases = [
           {
             title: "If you write your own toolkits",
             paragraphs: [
-              "Tend’s SDK no longer has the helpers for leases, some board parts and some older calls. Before you update, Tend checks your toolkits and tells you what they need. Tend also no longer gets stuck loading them when a folder name ends in an extra slash.",
+              "Tend’s SDK no longer has the helpers for leases, some board parts and some older calls. If a toolkit you wrote uses something that’s gone, the update waits until it’s adapted. Tend can do that for you if your folder is in Git and has no uncommitted changes.",
             ],
           },
         ],
