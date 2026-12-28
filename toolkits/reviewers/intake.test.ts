@@ -12,8 +12,11 @@ import {
 import { decodeWith } from "tend";
 
 import {
+  asksOf,
+  compactFacts,
   facts,
   intakeOf as intakeWith,
+  roundAt,
   type Facts,
   type Intake,
 } from "./intake";
@@ -282,5 +285,104 @@ test("facts the last version kept, with no times on reviews and comments, still 
   expect(read).toMatchObject({
     kind: "decoded",
     value: { reviews: [{ submittedAt: null }], comments: [{ at: null }] },
+  });
+});
+
+describe("compacting pull request facts for the board snapshot", () => {
+  test("drops non-reask comments, shrinks matching re-ask bodies, and trims unrelated reviews, reviewers and checks without changing intake or round counts", () => {
+    const bigLog = "x".repeat(20_000);
+    const full: Facts = unasked({
+      requestedReviewers: ["basil", OWNER.toUpperCase(), "team/core"],
+      ci: "green",
+      failedChecks: ["stale-check"],
+      reviews: [
+        reviewed("R-other", person("basil"), "APPROVED", HEAD),
+        reviewed("R-bot", bot("tidy-bot[bot]"), "COMMENTED", HEAD),
+        reviewed("R-pending", person(OWNER), "PENDING", HEAD),
+        reviewed("R-old-comment", person(OWNER), "COMMENTED", OLD_HEAD),
+        {
+          ...reviewed(
+            "R-old-changes",
+            person(OWNER),
+            "CHANGES_REQUESTED",
+            OLD_HEAD,
+          ),
+          submittedAt: "2026-01-04T08:00:00Z",
+        },
+        {
+          ...reviewed("R-head-comment", person(OWNER), "COMMENTED", HEAD),
+          submittedAt: "2026-01-04T09:30:00Z",
+        },
+      ],
+      comments: [
+        {
+          ...reask("C-bot", `Build report:\n${bigLog}`),
+          by: bot("ci-bot[bot]"),
+          at: "2026-01-04T07:00:00Z",
+        },
+        {
+          ...reask("C-other", `@${OWNER} review again please\n${bigLog}`),
+          by: person("basil"),
+          at: "2026-01-04T07:30:00Z",
+        },
+        {
+          ...reask("C-chatter", `Updated screenshots:\n${bigLog}`),
+          at: "2026-01-04T08:30:00Z",
+        },
+        {
+          ...reask(
+            "C-ask",
+            `${bigLog}\n@${OWNER.toUpperCase()} could you review again?`,
+          ),
+          at: "2026-01-04T09:00:00Z",
+        },
+      ],
+    });
+
+    const trimmed = compactFacts(full);
+    const decoded = decodeWith(facts, trimmed as never);
+    expect(decoded.kind).toBe("decoded");
+    expect(JSON.stringify(trimmed).length).toBeLessThan(1_500);
+    expect(trimmed.failedChecks).toEqual([]);
+    expect(trimmed.requestedReviewers).toEqual([OWNER]);
+    expect(trimmed.reviews.map((one) => [one.state, one.head])).toEqual([
+      ["CHANGES_REQUESTED", OLD_HEAD],
+      ["COMMENTED", HEAD],
+    ]);
+    expect(trimmed.comments).toHaveLength(1);
+    expect(trimmed.comments[0]!.id).toBe("C-ask");
+    expect(trimmed.comments[0]!.at).toBe("2026-01-04T09:00:00Z");
+    expect(trimmed.comments[0]!.body.length).toBeLessThan(64);
+
+    for (const taken of [[], ["C-ask"]] as const) {
+      for (const leaves of [null, "adr"] as const) {
+        expect(intakeWith(trimmed, taken, leaves)).toEqual(
+          intakeWith(full, taken, leaves),
+        );
+      }
+      expect(asksOf(trimmed, OWNER, taken)).toEqual(asksOf(full, OWNER, taken));
+    }
+    expect(roundAt(trimmed)).toBe(roundAt(full));
+  });
+
+  test("preserves failed checks when CI is red and clears comments, reviews and reviewers when tend is null", () => {
+    const red = compactFacts(
+      asked({ ci: "red", failedChecks: ["lint", "unit"] }),
+    );
+    expect(red.failedChecks).toEqual(["lint", "unit"]);
+
+    const unsigned = compactFacts(
+      asked({
+        tend: null,
+        requestedReviewers: [OWNER],
+        reviews: [reviewed("R1", person(OWNER), "APPROVED", HEAD)],
+        comments: [reask("C1", `@${OWNER} review again`)],
+      }),
+    );
+    expect([
+      unsigned.requestedReviewers,
+      unsigned.reviews,
+      unsigned.comments,
+    ]).toEqual([[], [], []]);
   });
 });

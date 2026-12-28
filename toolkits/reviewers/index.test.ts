@@ -10,6 +10,7 @@ import {
   drive,
   ends,
   signedIn,
+  startOf,
   status,
   TEND,
 } from "../github/fixtures";
@@ -785,6 +786,85 @@ describe("the Lookout's lists when GitHub refuses a look", () => {
       [new Date(until).toISOString(), new Date(until).toISOString()],
       "resting",
       true,
+    ]);
+  });
+
+  test("the saved board snapshot strips unrelated comments and reviews and shrinks re-ask bodies while keeping re-ask intake working", async () => {
+    const { g, head, look } = plantedOn(false, "reviewers.desk");
+    const garden = idOf(head);
+    const big = "z".repeat(25_000);
+    const quiet = shownWith(opened(7, 1, KIM), {
+      reviewRequests: { nodes: [] },
+      reviewDecision: "APPROVED",
+    });
+    const noisy = shownWith(quiet, {
+      reviews: startOf([
+        {
+          id: "R-other",
+          author: { __typename: "User", login: "basil" },
+          authorAssociation: "MEMBER",
+          state: "COMMENTED",
+          submittedAt: "2026-01-04T07:00:00Z",
+          body: big,
+          commit: { oid: headOf(g, 7, 1) },
+        },
+      ]),
+      comments: startOf([
+        {
+          id: "C-ci",
+          author: { __typename: "Bot", login: "ci-bot[bot]" },
+          authorAssociation: "NONE",
+          body: `CI log:\n${big}`,
+          createdAt: "2026-01-04T08:00:00Z",
+          lastEditedAt: null,
+        },
+        {
+          id: "C-reask",
+          author: KIM,
+          body: `${big}\n@${TEND} please review again`,
+          createdAt: "2026-01-04T09:00:00Z",
+          lastEditedAt: null,
+        },
+      ]),
+    });
+
+    let storedBoard: unknown = null;
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        publishes: reviewers.publishes.map((one) =>
+          one.name === "pulls"
+            ? {
+                ...one,
+                read: async (tend, params) => {
+                  storedBoard = await tend.store.get(`${garden}/board`);
+                  return one.read(tend, params);
+                },
+              }
+            : one,
+        ),
+      },
+    });
+
+    await look([quiet]);
+    await look([noisy]);
+    await g.advance(60_000);
+    expect(storedBoard).not.toBeNull();
+    expect(JSON.stringify(storedBoard).length).toBeLessThan(2_000);
+    const reading = g.reading(garden, "reviewers.pulls", {});
+    expect(reading?.kind).toBe("read");
+    const items =
+      reading?.kind === "read"
+        ? ((
+            reading.value as {
+              items: readonly { id: string; press: unknown }[];
+            }
+          ).items ?? [])
+        : [];
+    // Re-ask comment still marks PR #7 as ready to start review on the board.
+    expect(items).toMatchObject([
+      { id: "#7", press: { tool: "reviewers.start" } },
     ]);
   });
 });
