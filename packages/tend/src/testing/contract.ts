@@ -36,6 +36,7 @@ import {
   type Ruling,
   type SupervisorDeclaration,
   type Tend,
+  type Written,
   type StartAsked,
   type TendyId,
   type Toolkit,
@@ -1591,6 +1592,200 @@ export const taughtListeners = (make: MakeBench): void => {
   });
 };
 
+const JUDGED_COMMAND = "audit.script";
+
+const countsItself = (tend: Tend): Promise<Written> =>
+  tend.store.update("judged", (now) => Number(now ?? 0) + 1);
+
+const auditing = (
+  reads: string[],
+  read: (tend: Tend) => Promise<unknown>,
+  judging: (tend: Tend) => Promise<unknown>,
+): Toolkit =>
+  defineToolkit({
+    id: "audit",
+    name: "Audit",
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [
+      {
+        shownOn: "page",
+        job: "machines",
+        id: JUDGED_COMMAND,
+        label: "The script",
+        default: "script",
+        control: { kind: "text", trims: true },
+        refuses: () => null,
+        critical: { why: "it names the script run here", runs: "reviewed" },
+      },
+    ],
+    secrets: [],
+    tools: {
+      names: {
+        says: "Names what is audited.",
+        input: {},
+        onlyReads: true,
+        calledBy: "anyone",
+        call: async () => done("names", []),
+      },
+      count: {
+        says: "Counts one more judged call.",
+        input: {},
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend) => done("counted", (await countsItself(tend)).kind),
+      },
+    },
+    listens: [],
+    words: {},
+    publishes: {
+      judged: {
+        shape: "list",
+        every: MINUTE,
+        params: [],
+        read: async (tend) => {
+          reads.push("judged");
+          const judged = (await tend.store.get("judged")) ?? 0;
+          await read(tend);
+          return { from: "audit", items: [judged] };
+        },
+      },
+    },
+    base: false,
+    supervises: {
+      covers: "owner",
+      supervisors: [
+        {
+          id: "counts",
+          when: async (tend) => {
+            await judging(tend);
+            return null;
+          },
+          then: async () => ({ kind: "allow", reason: "fine", words: null }),
+        },
+      ],
+      helpers: [],
+    },
+    skills: [],
+    components: {
+      desk: [
+        {
+          id: "judged",
+          title: null,
+          component: "bound-list",
+          source: { name: "audit.judged", params: {} },
+        },
+      ],
+    },
+    results: [],
+    ended: async () => {},
+  });
+
+const showing = (id: string, tool: string, board: string): Role =>
+  defineRole({
+    id,
+    tools: [tool],
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board,
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+
+const auditor = (): Role => showing("auditor", "audit.names", "audit.desk");
+
+const ledgerReading = (during: (tend: Tend) => Promise<unknown>) => {
+  const reads: Record<"entered" | "total", number[]> = {
+    entered: [],
+    total: [],
+  };
+  const listed =
+    (name: keyof typeof reads) =>
+    async (tend: Tend): Promise<Json> => {
+      reads[name].push(tend.world.clock.now());
+      const items = (await tend.store.get("entered")) ?? [0];
+      await during(tend);
+      return { from: "ledger", items };
+    };
+  const showsOnly = (name: keyof typeof reads) => [
+    {
+      id: name,
+      title: null,
+      component: "bound-list" as const,
+      source: { name: `ledger.${name}`, params: {} },
+    },
+  ];
+  const ledger = defineToolkit({
+    id: "ledger",
+    name: "Ledger",
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {
+      enter: {
+        says: "Enters a value.",
+        input: { value: "number" },
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend, { value }) => {
+          await tend.store.put("entered", [value]);
+          return done("entered", value);
+        },
+      },
+    },
+    listens: [],
+    words: {},
+    publishes: {
+      entered: {
+        shape: "list",
+        every: MINUTE,
+        params: [],
+        read: listed("entered"),
+      },
+      total: { shape: "list", every: MINUTE, read: listed("total") },
+      knownBy: {
+        shape: "known-by",
+        every: MINUTE,
+        read: async (tend) => [
+          {
+            tendy: tend.caller.garden,
+            knownBy: [`entry ${String(await tend.store.get("entered"))}`],
+          },
+        ],
+      },
+    },
+    base: false,
+    supervises: null,
+    skills: [],
+    components: { desk: showsOnly("entered"), hall: showsOnly("total") },
+    results: [],
+    ended: async (tend, { tendy }) => {
+      await tend.store.put("entered", [tendy]);
+    },
+  });
+  return { ledger, reads };
+};
+
+const nothingElse = async (): Promise<void> => {};
+
+const CLERK = showing("clerk", "ledger.enter", "ledger.desk");
+
+const HALL = showing("hall", "ledger.enter", "ledger.hall");
+
+const enteredOn = (b: Bench, garden: TendyId): Json => {
+  const read = b.reading(garden, "ledger.entered", {});
+  return read?.kind === "read"
+    ? (read.value as { readonly items: readonly Json[] }).items[0]!
+    : null;
+};
+
 export const published = (make: MakeBench): void => {
   describe("published values", () => {
     test("a toolkit's published value is read on its schedule and found by <toolkit>.<name>, with no agent in the middle", async () => {
@@ -1877,6 +2072,193 @@ export const published = (make: MakeBench): void => {
         ).toISOString(),
         rests: null,
       });
+    });
+
+    test("a list shows what its toolkit kept for a Tendy or for the person a second later, and once a Tendy ended, and one that keeps something at every read is still read once a minute", async () => {
+      const { ledger, reads } = ledgerReading((tend) =>
+        tend.store.update("looks", (now) => Number(now ?? 0) + 1),
+      );
+      const b = await make([ledger], [CLERK]);
+      const tend = await b.wear("clerk");
+      const entered = () => enteredOn(b, tendyOf(tend));
+      await b.advance(10_000);
+      await tend.call("ledger.enter", { value: 7 });
+      await b.advance(999);
+      const early = entered();
+      await b.advance(1);
+      const soon = entered();
+      await b.advance(5_000);
+      await b.press("ledger.enter", { value: 8 });
+      await b.advance(1_000);
+      const pressed = entered();
+      const child = field(
+        await tend.start({
+          role: "clerk",
+          parent: actsFor(tend.caller),
+          name: null,
+          brief: "Keep the ledger.",
+          machine: null,
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach: "all",
+        }),
+        "started",
+      ) as TendyId;
+      await tend.end(child, "the ledger is kept");
+      await b.advance(5_000);
+      const ended = entered();
+      const before = reads.entered.length;
+      await b.advance(10 * MINUTE);
+      expect([early, soon, pressed, ended]).toEqual([0, 7, 8, child]);
+      expect(reads.entered.length - before).toBe(10);
+    });
+
+    test("a hundred changes at once are one read of the list, which shows the last of them", async () => {
+      const { ledger, reads } = ledgerReading(nothingElse);
+      const b = await make([ledger], [CLERK]);
+      const tend = await b.wear("clerk");
+      await b.advance(MINUTE / 2);
+      const before = reads.entered.length;
+      for (let value = 1; value <= 100; value += 1)
+        await tend.call("ledger.enter", { value });
+      await b.advance(10_000);
+      expect([
+        reads.entered.length - before,
+        enteredOn(b, tendyOf(tend)),
+      ]).toEqual([1, 100]);
+    });
+
+    test("a write that leaves what the list shows as it was reads nothing", async () => {
+      const { ledger, reads } = ledgerReading(nothingElse);
+      const b = await make([ledger], [CLERK]);
+      const tend = await b.wear("clerk");
+      await tend.call("ledger.enter", { value: 1 });
+      await b.advance(MINUTE / 2);
+      const before = reads.entered.length;
+      await tend.call("ledger.enter", { value: 1 });
+      await b.advance(10_000);
+      expect(reads.entered.length - before).toBe(0);
+    });
+
+    test("a change that lands while the list is being read is shown by one more read", async () => {
+      const gate = gated();
+      const { ledger, reads } = ledgerReading(() => gate);
+      const b = await make([ledger], [CLERK]);
+      const tend = await b.wear("clerk");
+      await b.advance(0);
+      await tend.call("ledger.enter", { value: 1 });
+      gate.open();
+      await b.advance(0);
+      const landed = enteredOn(b, tendyOf(tend));
+      await b.advance(10_000);
+      expect([
+        landed,
+        enteredOn(b, tendyOf(tend)),
+        reads.entered.length,
+      ]).toEqual([0, 1, 2]);
+    });
+
+    test("a value read once for everyone is read soon after a change only while a board shows it, and the words a Tendy is also found by always are", async () => {
+      const { ledger, reads } = ledgerReading(nothingElse);
+      const b = await make([ledger], [CLERK, HALL]);
+      const tend = await b.wear("clerk");
+      await b.advance(1.5 * MINUTE);
+      const totalsAfter = async (value: number): Promise<number> => {
+        const before = reads.total.length;
+        await tend.call("ledger.enter", { value });
+        await b.advance(10_000);
+        return reads.total.length - before;
+      };
+      const unshown = await totalsAfter(1);
+      const found = b.published("ledger.knownBy");
+      await b.wear("hall");
+      expect([unshown, found, await totalsAfter(2)]).toEqual([
+        0,
+        [{ tendy: b.home, knownBy: ["entry 1"] }],
+        1,
+      ]);
+    });
+
+    test("a list that rests until a time it named is not read before it for a change", async () => {
+      const { ledger, reads } = ledgerReading(async (tend) => {
+        throw resting(tend.world.clock.now() + 5 * MINUTE, "the ledger rests");
+      });
+      const b = await make([ledger], [CLERK]);
+      const tend = await b.wear("clerk");
+      const start = tend.world.clock.now();
+      await b.advance(MINUTE);
+      await tend.call("ledger.enter", { value: 1 });
+      await b.advance(5 * MINUTE);
+      expect(reads.entered.map((at) => at - start)).toEqual([0, 5 * MINUTE]);
+    });
+
+    test("a list whose read keeps failing is read no oftener for the changes its toolkit keeps, and soon after one again once it could be read", async () => {
+      let fails = true;
+      const { ledger, reads } = ledgerReading(async () => {
+        if (fails) throw new Error("the ledger is locked");
+      });
+      const b = await make([ledger], [CLERK]);
+      const tend = await b.wear("clerk");
+      const start = tend.world.clock.now();
+      for (let value = 1; value <= 60; value += 1) {
+        await tend.call("ledger.enter", { value });
+        await b.advance(10_000);
+      }
+      fails = false;
+      await tend.call("ledger.enter", { value: 61 });
+      await b.advance(4 * MINUTE + 10_000);
+      await tend.call("ledger.enter", { value: 62 });
+      await b.advance(2 * MINUTE);
+      expect(reads.entered.map((at) => at - start)).toEqual([
+        0,
+        2 * MINUTE,
+        6 * MINUTE,
+        14 * MINUTE,
+        14 * MINUTE + 11_000,
+        15 * MINUTE,
+        16 * MINUTE,
+      ]);
+    });
+
+    test("what a supervisor keeps of a call, itself or through a tool, waits for the list's own clock, so a list that calls a tool never wakes itself", async () => {
+      const ways = [
+        countsItself,
+        (tend: Tend): Promise<unknown> => tend.call("audit.count", {}),
+      ];
+      const counted = await Promise.all(
+        ways.map(async (judging) => {
+          const reads: string[] = [];
+          const b = await make(
+            [
+              auditing(
+                reads,
+                async (tend) => {
+                  expect(await tend.call("audit.names", {})).toEqual(
+                    done("names", []),
+                  );
+                },
+                judging,
+              ),
+            ],
+            [auditor()],
+          );
+          const tend = await b.wear("auditor");
+          await b.advance(MINUTE / 2);
+          const before = reads.length;
+          await b.advance(10 * MINUTE);
+          const quiet = reads.length - before;
+          await tend.call("audit.names", {});
+          await b.advance(1_000);
+          return [quiet, reads.length - before - quiet];
+        }),
+      );
+      expect(counted).toEqual([
+        [10, 0],
+        [10, 0],
+      ]);
     });
 
     type Shelf = {
@@ -13831,6 +14213,35 @@ export const keptCommands = (make: MakeKeptCommandsBench): void => {
     };
     const RUN = "keeper.run";
     const BUILDER = role("builder", [RUN], { listens: [] });
+
+    test("a list that asks about a command is not read again for what a supervisor keeps of that look", async () => {
+      const reads: string[] = [];
+      const looks: string[] = [];
+      const b = await make(
+        [
+          auditing(
+            reads,
+            (tend) =>
+              tend.keptCommand({
+                setting: JUDGED_COMMAND,
+                line: "my-script",
+                cwd: "/",
+              }),
+            async (tend) => {
+              looks.push("look");
+              await countsItself(tend);
+            },
+          ),
+        ],
+        [auditor()],
+      );
+      b.choose(JUDGED_COMMAND, "my-script");
+      await b.wear("auditor");
+      await b.advance(MINUTE / 2);
+      const before = reads.length;
+      await b.advance(10 * MINUTE);
+      expect([reads.length - before, looks.length]).toEqual([10, reads.length]);
+    });
 
     test("the setting's own default runs unjudged, and a value someone chose is judged as the calling Tendy's, saying which setting keeps it and where it was set", async () => {
       const ran: string[] = [];

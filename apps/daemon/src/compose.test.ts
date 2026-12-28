@@ -1505,7 +1505,7 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
         call: "ledger.set",
         input: { mode },
       });
-      clock.advance(60_000);
+      clock.advance(5_000);
       return until(readNow, holds);
     };
     const press = (item: string) =>

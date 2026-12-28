@@ -81,6 +81,7 @@ import {
 } from "../../../../packages/world/src/index";
 import gardener from "../../../../tests/acceptance/code/roles/gardener";
 import pantry from "../../../../tests/acceptance/code/toolkits/pantry";
+import memory from "../../../../toolkits/memory/index";
 import type { Registry } from "../registry/index";
 import type { Safety } from "../gate/index";
 import { runtime, type Runtime } from "../runtime/index";
@@ -480,6 +481,7 @@ const startOn = async (
     },
     held: (_name, work) => work(),
     listened: () => schedule.changed(),
+    stored: (toolkit, change) => schedule.stored(toolkit, change),
     listening: (tendy) => schedule.written(tendy),
     automations: setup.automations,
     root: setup.root,
@@ -1765,6 +1767,235 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     d.schedule.readShown("notes.kept");
     await settle();
     expect([unnamed, due, shelf.reads.length]).toEqual([1, 2, 3]);
+    await d.stop();
+  });
+});
+
+const jotter = (
+  reads: { count: number },
+  during: (tend: Tend) => Promise<unknown>,
+): Toolkit =>
+  defineToolkit({
+    id: "jotter",
+    name: "Jotter",
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {
+      jot: {
+        says: "Keeps a value under a key.",
+        input: { key: "string", value: "number" },
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend, input) => {
+          await tend.store.put(input.key, input.value);
+          return done("jotted", input.key);
+        },
+      },
+    },
+    listens: [],
+    words: {},
+    publishes: {
+      rows: {
+        shape: "list",
+        every: MINUTE,
+        params: [],
+        read: async (tend) => {
+          reads.count += 1;
+          const row = (await tend.store.get("row")) ?? 0;
+          await during(tend);
+          return { from: "jotter", items: [row] };
+        },
+      },
+    },
+    base: true,
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
+  });
+
+const stockerPicking = (toolkit: Toolkit, tool: string): Registry =>
+  registryOf([toolkit], [picking(GARDENER, []), picking("stocker", [tool])]);
+
+const JOTTED: SourceBinding = { name: "jotter.rows", params: {} };
+
+const jottedOn = async (
+  during: (tend: Tend) => Promise<unknown>,
+  shown: readonly Shown[],
+): Promise<{
+  readonly d: Daemon;
+  readonly jot: (key: string, value: number) => Promise<void>;
+  readonly readsOver: (run: () => Promise<void>) => Promise<number>;
+}> => {
+  const reads = { count: 0 };
+  const d = await daemonOf(stockerPicking(jotter(reads, during), "jotter.jot"));
+  d.show(shown);
+  await settle();
+  await stepped(d, MINUTE / 2);
+  return {
+    d,
+    jot: async (key, value) => {
+      const answer = await d.calls.call(
+        STOCKER,
+        "jotter.jot",
+        { key, value },
+        null,
+      );
+      expect(answer).toEqual(done("jotted", key));
+    },
+    readsOver: async (run) => {
+      const before = reads.count;
+      await run();
+      return reads.count - before;
+    },
+  };
+};
+
+const ON_STOCKER: readonly Shown[] = [{ garden: STOCKER, sources: [JOTTED] }];
+
+const readsNothingElse = async (): Promise<void> => {};
+
+describe("a list whose toolkit changed what it shows is read again soon after", () => {
+  test("a memory shows on the board that lists it a second after memory.keep, not a minute", async () => {
+    const d = await daemonOf(stockerPicking(memory, "memory.keep"));
+    const near: SourceBinding = { name: "memory.near", params: {} };
+    d.show([{ garden: STOCKER, sources: [near] }]);
+    await settle();
+    await stepped(d, 8_300);
+    const answer = await d.calls.call(
+      STOCKER,
+      "memory.keep",
+      {
+        about: "the oven runs hot",
+        words: "Bake ten minutes less.",
+        paths: [],
+      },
+      null,
+    );
+    expect(answer.kind).toBe("done");
+    const shows = (): boolean =>
+      JSON.stringify(d.schedule.readings(STOCKER, [near])).includes(
+        "the oven runs hot",
+      );
+    let waited = 0;
+    while (!shows() && waited < 2 * MINUTE) {
+      await stepped(d, STEP);
+      waited += STEP;
+    }
+    expect(waited).toBe(1_000);
+    await d.stop();
+  });
+
+  test("what a listener of its toolkit kept shows a second later", async () => {
+    const d = await daemonOf(tallyCode(tallied()));
+    d.show([
+      { garden: STOCKER, sources: [{ name: "tally.count", params: {} }] },
+    ]);
+    await stepped(d, MINUTE);
+    const atTheLook = valueOf(d, "tally.count");
+    await stepped(d, 5_000);
+    expect([atTheLook, valueOf(d, "tally.count")]).toEqual([
+      { n: 0 },
+      { n: 1 },
+    ]);
+    await d.stop();
+  });
+
+  test("with nothing changed it is read once a minute, as before", async () => {
+    const { d, readsOver } = await jottedOn(readsNothingElse, ON_STOCKER);
+    expect(await readsOver(() => stepped(d, 10 * MINUTE))).toBe(10);
+    await d.stop();
+  });
+
+  test("a toolkit that changes it every second has it read every five seconds at most", async () => {
+    const { d, jot, readsOver } = await jottedOn(readsNothingElse, ON_STOCKER);
+    const reads = await readsOver(async () => {
+      for (let value = 1; value <= 100; value += 1) {
+        await jot("row", value);
+        await stepped(d, 1_000);
+      }
+    });
+    expect(reads).toBe(21);
+    await d.stop();
+  });
+
+  test("a read that keeps something each time wakes neither itself nor the same list on another board, whether it writes itself or through a tool", async () => {
+    const twice: readonly Shown[] = [
+      ...ON_STOCKER,
+      { garden: HOME, sources: [JOTTED] },
+    ];
+    let value = 0;
+    const byItself = await jottedOn(async (tend) => {
+      value += 1;
+      await tend.store.put("row", value);
+    }, twice);
+    const byATool = await jottedOn(async (tend) => {
+      value += 1;
+      expect(await tend.call("jotter.jot", { key: "row", value })).toEqual(
+        done("jotted", "row"),
+      );
+    }, twice);
+    expect([
+      await byItself.readsOver(() => stepped(byItself.d, 10 * MINUTE)),
+      await byATool.readsOver(() => stepped(byATool.d, 10 * MINUTE)),
+    ]).toEqual([20, 20]);
+    await byItself.d.stop();
+    await byATool.d.stop();
+  });
+
+  test("a list that reads outside Tend, here through a tool, is read once a minute however often its toolkit changes it", async () => {
+    const { d, jot, readsOver } = await jottedOn(
+      (tend) => tend.call("jotter.jot", { key: "looked", value: 1 }),
+      ON_STOCKER,
+    );
+    const reads = await readsOver(async () => {
+      for (let value = 1; value <= 60; value += 1) {
+        await jot("row", value);
+        await stepped(d, 10_000);
+      }
+    });
+    expect(reads).toBe(10);
+    await d.stop();
+  });
+
+  test("a hundred boards that show one list read it early four times a second at most between them, beside their own clocks", async () => {
+    const boards: readonly Shown[] = Array.from({ length: 100 }, (_, at) => ({
+      garden: at === 0 ? STOCKER : TendyId.spelled(`t-shows-${at}`),
+      sources: [JOTTED],
+    }));
+    const { d, jot, readsOver } = await jottedOn(readsNothingElse, boards);
+    const reads = await readsOver(async () => {
+      for (let value = 1; value <= 100; value += 1) {
+        await jot("row", value);
+        await stepped(d, 1_000);
+      }
+    });
+    expect(reads).toBe(4 * 100 + 2 * boards.length);
+    await d.stop();
+  });
+
+  test("a change to what it does not read reads nothing", async () => {
+    const { d, jot, readsOver } = await jottedOn(readsNothingElse, ON_STOCKER);
+    const reads = await readsOver(async () => {
+      await jot("looked", 7);
+      await stepped(d, 10_000);
+    });
+    expect(reads).toBe(0);
+    await d.stop();
+  });
+
+  test("a list that goes over the toolkit's keys is read again for a new key", async () => {
+    const { d, jot, readsOver } = await jottedOn(async (tend) => {
+      await tend.store.keys();
+    }, ON_STOCKER);
+    const reads = await readsOver(async () => {
+      await jot("another", 1);
+      await stepped(d, 10_000);
+    });
+    expect(reads).toBe(1);
     await d.stop();
   });
 });

@@ -1,5 +1,13 @@
 import type { Json } from "../../../../packages/protocol/src/index";
-import type { Store, Written } from "../../../../packages/tend/src/tend";
+import {
+  changeBetween,
+  type StoreChange,
+} from "../../../../packages/tend/src/followed";
+import type {
+  Store,
+  Stored,
+  Written,
+} from "../../../../packages/tend/src/tend";
 import { hexOf } from "../../../../packages/world/src/index";
 import { isSegment, type Doc, type PartKey, type Writer } from "../state/index";
 
@@ -66,39 +74,45 @@ const keysUnder = (
   return keys;
 };
 
-export const storeOver = (writer: Writer, scope: readonly string[]): Store => {
+export const storeOver = (writer: Writer, scope: readonly string[]): Store =>
+  toldStoreOver(writer, scope, () => {});
+
+export const toldStoreOver = (
+  writer: Writer,
+  scope: readonly string[],
+  told: (change: StoreChange) => void,
+): Store => {
   const prefix = `${partKey(scope)}/`;
   const keyOf = (key: string): PartKey => partKey([...scope, key]);
-  const commit = async (
-    key: string,
-    change: (now: Json | null) => Json | null,
+  const storedIn = (doc: Doc): Stored => ({
+    get: (key) => doc.part(keyOf(key)),
+    keys: () => [...keysUnder(doc.keys(), prefix)],
+  });
+  const land = async (
+    change: (now: Stored) => ReadonlyMap<string, Json | null>,
   ): Promise<Written> => {
-    const part = keyOf(key);
-    await writer.commit((doc) => new Map([[part, change(doc.part(part))]]));
+    let before: ReadonlyMap<string, Json | null> = new Map();
+    const after = await writer.commit((doc) => {
+      const now = storedIn(doc);
+      const next = [...change(now)];
+      before = new Map(next.map(([key]) => [key, now.get(key)]));
+      return new Map(next.map(([key, value]) => [keyOf(key), value]));
+    });
+    const changed = changeBetween(
+      before.keys(),
+      (key) => before.get(key) ?? null,
+      storedIn(after).get,
+    );
+    if (changed !== null) told(changed);
     return WRITTEN;
   };
-  const keysIn = (doc: Doc): readonly string[] => [
-    ...keysUnder(doc.keys(), prefix),
-  ];
   return {
-    get: async (key) => writer.doc().part(keyOf(key)),
-    keys: async () => keysIn(writer.doc()),
-    transact: async (change) => {
-      await writer.commit(
-        (doc) =>
-          new Map(
-            [
-              ...change({
-                get: (key) => doc.part(keyOf(key)),
-                keys: () => keysIn(doc),
-              }),
-            ].map(([key, value]) => [keyOf(key), value] as const),
-          ),
-      );
-      return WRITTEN;
-    },
-    put: (key, value) => commit(key, () => value),
-    remove: (key) => commit(key, () => null),
-    update: (key, change) => commit(key, change),
+    get: async (key) => storedIn(writer.doc()).get(key),
+    keys: async () => storedIn(writer.doc()).keys(),
+    transact: land,
+    put: (key, value) => land(() => new Map([[key, value]])),
+    remove: (key) => land(() => new Map([[key, null]])),
+    update: (key, change) =>
+      land((now) => new Map([[key, change(now.get(key))]])),
   };
 };

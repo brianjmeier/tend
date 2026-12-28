@@ -1086,8 +1086,6 @@ export default defineToolkit({
 `;
 export const LEDGER = `import { defineToolkit, done, refused } from "tend"
 
-const shelf = { mode: "first" }
-
 const rowsOf = (items: readonly string[]) => ({ from: "ledger", groups: [{ name: "ledger", waits: false }], items: items.map((item) => ({ id: item, title: item, end: "", word: null, tone: "plain", press: { label: \`Open \${item}\`, tool: "ledger.open", input: { item }, open: [], glyph: null }, group: "ledger", tags: [], progress: null })) })
 
 export default defineToolkit({
@@ -1098,17 +1096,18 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    set: { says: "Sets what the ledger reads next.", input: { mode: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => {
-      shelf.mode = input.mode
+    set: { says: "Sets what the ledger reads next.", input: { mode: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => {
+      await tend.store.put("mode", input.mode)
       return done("set", input.mode)
     } },
     open: { says: "Opens an item, for the person alone.", input: { item: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", { item: input.item, drawnBy: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.drawnBy : null }) : refused("denied", "only the person opens an item")) },
   },
   listens: [],
   words: {}, publishes: {
-    rows: { shape: "list", every: 60_000, read: async () => {
-      if (shelf.mode === "broken") throw new Error("the ledger is locked")
-      return rowsOf(shelf.mode === "first" ? ["a", "b"] : ["c", "b"])
+    rows: { shape: "list", every: 60_000, read: async (tend) => {
+      const mode = (await tend.store.get("mode")) ?? "first"
+      if (mode === "broken") throw new Error("the ledger is locked")
+      return rowsOf(mode === "first" ? ["a", "b"] : ["c", "b"])
     } },
   },
   base: false,
