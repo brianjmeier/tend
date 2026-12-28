@@ -13,7 +13,6 @@ import { BottomSheet, SheetPresses } from "./native";
 
 export type LineHeld = {
   readonly shown: LineWordShown;
-  readonly since: number | null;
   readonly now: number;
   readonly asOf: PhoneWords["asOf"];
   readonly open: () => void;
@@ -42,9 +41,8 @@ export function LineWord() {
 
 function LineWordPress({ held }: { readonly held: LineHeld }) {
   const { viewer } = useWindowPorts();
-  const kept = useContext(ShownAsOf);
+  const since = useContext(ShownAsOf);
   const { shown, now, asOf, open } = held;
-  const since = kept ?? held.since;
   const when =
     shown.kind !== "reconnecting" && since !== null
       ? asOf(instantWords(since, now, viewer))

@@ -224,16 +224,20 @@ const useLineNotice = (
   return words.line(state, clock.now()) ?? (behind ? words.behind : null);
 };
 
-const useLeftAt = (client: RelayClient, clock: Clock): number | null => {
-  const [left, setLeft] = useState<number | null>(null);
-  useEffect(() => {
-    let was = client.state().kind;
-    return client.watch((next) => {
-      if (was === "up" && next.kind !== "up") setLeft(clock.now());
-      was = next.kind;
-    });
-  }, [client, clock]);
-  return left;
+type Waiting = Extract<RelayState, { readonly kind: "waiting" }>;
+
+const useWordedOn = (
+  state: RelayState,
+  onShown: Links["shown"],
+): { readonly on: RelayState; readonly fresh: () => void } => {
+  const [fell, setFell] = useState<Waiting | null>(null);
+  if (state.kind === "waiting" && fell !== state) setFell(state);
+  if (!comesBack(state) && fell !== null) setFell(null);
+  useEffect(() => onShown(() => setFell(null)), [onShown]);
+  return {
+    on: fell !== null && state.kind !== "waiting" ? fell : state,
+    fresh: () => setFell(null),
+  };
 };
 
 const turnedAway = ({ kind }: RelayState): boolean =>
@@ -314,8 +318,12 @@ function Paired(props: PairedProps) {
   const update = outdated ? downloadFor(versions) : null;
   const behind = last !== null && !props.fresh;
   const shown = useLineNotice(state, seen, behind, props);
-  const word = shown === null ? null : words.lineWord(state, behind);
-  const since = useLeftAt(client, clock);
+  const worded = useWordedOn(state, onShown);
+  const word = shown === null ? null : words.lineWord(worded.on, behind);
+  const tryNow = () => {
+    worded.fresh();
+    client.again();
+  };
   const [asking, setAsking] = useState(false);
   if (word === null && asking) setAsking(false);
   const line =
@@ -323,7 +331,6 @@ function Paired(props: PairedProps) {
       ? null
       : {
           shown: word,
-          since,
           now: clock.now(),
           asOf: words.asOf,
           open: () => setAsking(true),
@@ -430,7 +437,7 @@ function Paired(props: PairedProps) {
         <LineSheet
           shown={line.shown}
           waits={words.messagesWait}
-          onTry={client.again}
+          onTry={tryNow}
           onClose={() => setAsking(false)}
         />
       ) : null}

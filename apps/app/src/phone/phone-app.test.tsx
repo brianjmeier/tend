@@ -217,6 +217,11 @@ const gardenKeeping =
 
 const garden = gardenKeeping(nowhere);
 
+const gardenOnOneClock = () => {
+  const clock = manualClock(FAKE_START);
+  return gardenKeeping(nowhere, () => clock);
+};
+
 type Mounted = {
   readonly fake: FakeWorld;
   readonly daemon: SceneDaemon;
@@ -1044,7 +1049,12 @@ describe("the phone with a pairing", () => {
   });
 
   test("five seconds down across retries leaves the screen free and says Offline with the time of the last good data beside Find; pressing it says why and Try now dials", async () => {
-    const { fake, daemon } = await mounted(true);
+    const { fake, daemon } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      gardenOnOneClock(),
+    );
     await waitFor(() => expect(gardenShown()).toBe(true));
     daemon.answering(false);
     await drop(fake);
@@ -1077,6 +1087,42 @@ describe("the phone with a pairing", () => {
     await waitFor(() =>
       expect([lineWord(), body().queryByRole("dialog")]).toEqual([null, null]),
     );
+  });
+
+  test("once it says Offline, the automatic retries keep saying Offline as of the same time until the line is up, and Try now says Reconnecting", async () => {
+    const { fake, daemon } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      gardenOnOneClock(),
+    );
+    await waitFor(() => expect(gardenShown()).toBe(true));
+    daemon.answering(false);
+    await drop(fake);
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      await missRetry(fake, attempt);
+      act(() => fake.clock.advance(1));
+    }
+    const said = () => lineWord()?.getAttribute("aria-label");
+    expect(said()).toBe("Offline as of 9:00 AM");
+    daemon.answering(true);
+    daemon.quiet("proof");
+    act(() => fake.clock.advance(rungOf(5)));
+    await waitFor(() => expect(daemon.held()).toBe(1));
+    act(() => fake.clock.advance(5_000));
+    expect([said(), lineWord()?.querySelector("[data-loader]")]).toEqual([
+      "Offline as of 9:00 AM",
+      null,
+    ]);
+    fireEvent.click(lineWord()!);
+    fireEvent.click(
+      within(body().getByRole("dialog")).getByRole("button", {
+        name: "Try now",
+      }),
+    );
+    expect(said()).toBe("Reconnecting…");
+    act(() => daemon.quiet(null));
+    await waitFor(() => expect(lineWord()).toBeNull());
   });
 
   test("coming back to the front tries at once and gives even the sixth try time to finish quietly, then says Reconnecting beside Find, never a count of tries", async () => {
