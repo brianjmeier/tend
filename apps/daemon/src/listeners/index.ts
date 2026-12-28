@@ -71,6 +71,7 @@ import {
 } from "../../../../packages/world/src/index";
 import type { Diagnostics } from "../diagnostics/index";
 import { toolkitsPicked, type Registry } from "../registry/index";
+import { sameStanding } from "../tendies/standing";
 import type { From } from "../runtime/index";
 import { partKey } from "../runtime/stores";
 import {
@@ -1328,9 +1329,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
   let lastShown: {
     readonly code: Registry;
     readonly roster: Roster;
-    readonly ids: readonly TendyId[];
-    readonly roles: readonly RosterEntry["role"][];
-    readonly parents: readonly (TendyId | null)[];
     readonly boardsVer: number;
     readonly layoutVer: number;
     readonly descriptionsVer: number;
@@ -1364,23 +1362,15 @@ export const listeners = (options: ListenersOptions): Listeners => {
       lastShown.farVer === farVer
     ) {
       if (lastShown.roster === roster) return;
-      if (lastShown.ids.length === roster.entries.length) {
-        let same = true;
-        for (let i = 0; i < roster.entries.length; i += 1) {
-          const entry = roster.entries[i]!;
-          if (
-            lastShown.ids[i] !== entry.id ||
-            lastShown.roles[i] !== entry.role ||
-            lastShown.parents[i] !== entry.parent
-          ) {
-            same = false;
-            break;
-          }
-        }
-        if (same) {
-          lastShown = { ...lastShown, roster };
-          return;
-        }
+      const { entries } = lastShown.roster;
+      if (
+        entries.length === roster.entries.length &&
+        entries.every((entry, at) =>
+          sameFollowEntry(entry, roster.entries[at]!),
+        )
+      ) {
+        lastShown = { ...lastShown, roster };
+        return;
       }
     }
     showing();
@@ -1393,9 +1383,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
       lastShown = {
         code,
         roster,
-        ids: roster.entries.map((one) => one.id),
-        roles: roster.entries.map((one) => one.role),
-        parents: roster.entries.map((one) => one.parent),
         boardsVer,
         layoutVer,
         descriptionsVer,
@@ -1431,45 +1418,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
     return true;
   };
 
-  // Exhaustive classification of RosterEntry fields: adding a field to RosterEntry fails type-checking until it is classified here.
-  const FOLLOW_LIVE_FIELDS: Readonly<Record<keyof RosterEntry, boolean>> = {
-    id: false,
-    name: true,
-    role: false,
-    parent: false,
-    machine: false,
-    worktree: true,
-    state: false,
-    helping: false,
-    reach: false,
-    kept: false,
-    turns: true,
-    result: true,
-    runsOn: true,
-    snooze: false,
-    owing: true,
-    generation: true,
-    stall: true,
-  };
-  const FOLLOW_CHECKED_KEYS = (
-    Object.keys(FOLLOW_LIVE_FIELDS) as (keyof RosterEntry)[]
-  ).filter((key) => !FOLLOW_LIVE_FIELDS[key]);
-
-  const sameFollowEntry = (prev: RosterEntry, cur: RosterEntry): boolean => {
-    if (prev === cur) return true;
-    for (let i = 0; i < FOLLOW_CHECKED_KEYS.length; i += 1) {
-      const key = FOLLOW_CHECKED_KEYS[i]!;
-      if (key === "state") {
-        if (isDraftState(prev.state) !== isDraftState(cur.state)) return false;
-        continue;
-      }
-      const a = prev[key];
-      const b = cur[key];
-      if (a === b) continue;
-      if (!sameJson(a as unknown as Json, b as unknown as Json)) return false;
-    }
-    return true;
-  };
+  const sameFollowEntry = (prev: RosterEntry, cur: RosterEntry): boolean =>
+    sameStanding(prev, cur) &&
+    isDraftState(prev.state) === isDraftState(cur.state);
 
   const follow = (roster: Roster, reload = false): void => {
     if (stopped) return;

@@ -4378,6 +4378,15 @@ describe("follow skipping and remote settings version invalidation", () => {
     const withLayout = showsCalls;
     expect(withLayout).toBeGreaterThan(initialShows);
 
+    // So does the machine its garden stands on.
+    const there = { ...fern, turns: 2, name: "Fern renamed" };
+    roster.put({ ...there, machine: "devbox" as MachineId });
+    await settle();
+    expect(showsCalls).toBeGreaterThan(withLayout);
+    roster.put(there);
+    await settle();
+    const withMachine = showsCalls;
+
     // A remote settings update bumps farVersion without touching local settings/.
     carried = [
       {
@@ -4390,7 +4399,7 @@ describe("follow skipping and remote settings version invalidation", () => {
     roster.put({ ...fern, turns: 2 });
     await settle();
     expect(holdsCalls).toBeGreaterThan(initialHolds);
-    expect(showsCalls).toBeGreaterThan(withLayout);
+    expect(showsCalls).toBeGreaterThan(withMachine);
 
     fake.clock.advance(MINUTE);
     await settle();

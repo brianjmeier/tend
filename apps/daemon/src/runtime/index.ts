@@ -21,7 +21,6 @@ import {
   pageToldRefusal,
   REPOSITORY,
   RoleId,
-  sameJson,
   struct,
   TendyId as TendyIdCodec,
   text,
@@ -183,6 +182,7 @@ import {
 } from "../gate/index";
 import { outages, type HeldOutage } from "../gate/outage";
 import { toolkitsInUse, type Registry } from "../registry/index";
+import { sameStanding } from "../tendies/standing";
 import type { Report } from "../scope/task";
 import {
   sectionVersion,
@@ -2303,42 +2303,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     unfinished.forEach(tracked);
   };
 
-  // Exhaustive classification of RosterEntry fields: adding a field to RosterEntry fails type-checking until it is classified here.
-  const HELD_LIVE_FIELDS: Readonly<Record<keyof RosterEntry, boolean>> = {
-    id: false,
-    name: true,
-    role: false,
-    parent: false,
-    machine: false,
-    worktree: true,
-    state: true,
-    helping: false,
-    reach: false,
-    kept: false,
-    turns: true,
-    result: true,
-    runsOn: true,
-    snooze: false,
-    owing: true,
-    generation: true,
-    stall: true,
-  };
-  const HELD_CHECKED_KEYS = (
-    Object.keys(HELD_LIVE_FIELDS) as (keyof RosterEntry)[]
-  ).filter((key) => !HELD_LIVE_FIELDS[key]);
-
-  const sameHeldEntry = (prev: RosterEntry, cur: RosterEntry): boolean => {
-    if (prev === cur) return true;
-    for (let i = 0; i < HELD_CHECKED_KEYS.length; i += 1) {
-      const key = HELD_CHECKED_KEYS[i]!;
-      const a = prev[key];
-      const b = cur[key];
-      if (a === b) continue;
-      if (!sameJson(a as unknown as Json, b as unknown as Json)) return false;
-    }
-    return true;
-  };
-
   let known = new Map<TendyId, Known>();
   let lastWatchedRoster: Roster | null = null;
   let lastWatchedCode: Registry | null = null;
@@ -2367,7 +2331,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       reuseHeld &&
       roster.entries.some((entry) => {
         const prev = before.get(entry.id);
-        return prev !== undefined && !sameHeldEntry(prev.entry, entry);
+        return prev !== undefined && !sameStanding(prev.entry, entry);
       });
     const nextKnown = new Map<TendyId, Known>();
     for (let i = 0; i < roster.entries.length; i += 1) {
