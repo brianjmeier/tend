@@ -55,6 +55,26 @@
           These toolkits update with Tend. For code you install separately, see
           <a href="plugins.html#update">Update a plugin</a>.
         </p>
+        <h2 id="on-call">On-call</h2>
+        <p>
+          While you are on call in Better Stack, Tend starts one Agent for each
+          incident that pages your team. The Agent answers in the alert’s Slack
+          thread, follows your runbook, reads logs and code and posts what it
+          finds. You are paged as before.
+        </p>
+        <p>
+          On-call is off until you set it up. Ask Home’s Tendy to set up
+          On-call. It asks for a Better Stack API token, your email there, the
+          Slack channel your alerts are in and where your runbooks are. Safety
+          must be on.
+        </p>
+        <p>
+          An Agent is told never to acknowledge, resolve, escalate or snooze an
+          incident, and Tend refuses a command, a file it writes, a web request
+          or an MCP call that would. Tend cannot see inside a program that hides
+          what it calls, or a script it did not see written. Where the Agent can
+          use Better Stack itself, sign its tools in with a read-only token.
+        </p>
         <h2 id="board-layout">Getting a new board layout</h2>
         <p>
           On desktop, open the garden’s <b>⋯</b> menu and choose
