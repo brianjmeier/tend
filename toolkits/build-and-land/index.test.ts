@@ -52,7 +52,8 @@ import {
   PROOF,
   proves,
 } from "../pr/fixtures";
-import { mergePrefix, NOT_YET, YES, yesKey } from "../pr/yes";
+import { yesKey } from "../pr/card";
+import { NOT_YET, YES } from "../pr/yes";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
 import review from "../review/index";
@@ -3478,7 +3479,7 @@ describe("one way to land, whoever built it", () => {
     );
 
   const yesCards = (loop: ReturnType<typeof loopGarden>) =>
-    loop.g.record().asks.filter((one) => one.key === yesKey(ONE));
+    loop.g.record().asks.filter((one) => one.key?.startsWith(yesKey(ONE)));
 
   // The Reviewer reads what needs the person with the change, so it is agreed before the approval.
   const approvedNeeding = async (
@@ -6469,7 +6470,11 @@ describe("the flow on the head's board", () => {
     }
     const cards = g
       .record()
-      .asks.filter((one) => one.key?.startsWith(mergePrefix(ONE)));
+      .asks.filter(
+        (one) =>
+          one.wants.kind === "answer" &&
+          one.wants.questions[0]?.question.startsWith("Merge ") === true,
+      );
     expect(cards.map((one) => one.from)).toEqual([alder]);
   });
 
@@ -8322,7 +8327,7 @@ describe("Build and land looks at once at what its own Tendies just did", () => 
     await loop.soon();
     await loop.post(loop.reviewers()[0]!, built, "approve");
     const cards = () =>
-      loop.g.record().asks.filter((one) => one.key === yesKey(ONE));
+      loop.g.record().asks.filter((one) => one.key?.startsWith(yesKey(ONE)));
     await loop.passes(LOOK_MS - 2 * NEWS_MS);
     expect([cards().length, loop.readies()]).toEqual([0, 0]);
     await loop.passes(3 * LOOK_MS);

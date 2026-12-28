@@ -18,6 +18,13 @@ import {
 import { byClock } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import { atWrite } from "./at-write";
+import {
+  cardKey,
+  isSame,
+  isSameButRunning,
+  openCards,
+  type Card,
+} from "./card";
 import { awaitedKey, unsaid } from "./checks";
 import { unedited } from "./depends";
 import { actingOf } from "./acting";
@@ -124,21 +131,6 @@ const NOT_YOUR_TURN =
 
 export const ONLY_THE_PERSON =
   "only the person says yes or not yet to a change, on their card or on the pull request itself; nobody's word that they agreed counts";
-
-export const yesKey = (ref: PrRef): string =>
-  `yes:${ref.owner}/${ref.repo}#${ref.number}`;
-
-/** Every other card about a change says what it asks behind the same key, so one look finds them all and another question is another card. */
-const cardPrefix = (ref: PrRef): string => `${yesKey(ref)}:`;
-
-const checksKey = (
-  ref: PrRef,
-  { head }: PrFacts,
-  names: readonly string[],
-): string =>
-  `${cardPrefix(ref)}${names.map((name) => checkCovers(head, name)).join(" ")}`;
-
-export const mergePrefix = (ref: PrRef): string => `${cardPrefix(ref)}merge:`;
 
 /** What notMergedKey holds once the person lets Tend land a change with nothing agreed yet: the Tendy asked for its proof, without whom the change is the person's again. */
 export const askedOf = (tendy: TendyId): string => `asked:${tendy}`;
@@ -260,37 +252,6 @@ export const judgingNow = async (
     : { ...judging, unread: unreadWords(unread) };
 };
 
-// GitHub reads a repository's name in any case, so two gardens may write it differently.
-const isSameKey = (one: string, other: string): boolean =>
-  one.toLowerCase() === other.toLowerCase();
-
-const openCards = (tend: Tend, ref: PrRef) => {
-  const read = tend.asksOpen();
-  return read.kind === "asks"
-    ? read.asks.filter(
-        ({ key }) =>
-          isSameKey(key, yesKey(ref)) ||
-          key.toLowerCase().startsWith(cardPrefix(ref).toLowerCase()),
-      )
-    : [];
-};
-
-/** The pull requests of a repository a card is open about. */
-export const askedNumbers = (
-  tend: Tend,
-  { owner, repo }: Pick<PrRef, "owner" | "repo">,
-): readonly number[] => {
-  const read = tend.asksOpen();
-  const prefix = `yes:${owner}/${repo}#`.toLowerCase();
-  return read.kind === "asks"
-    ? read.asks.flatMap(({ key }) =>
-        key.toLowerCase().startsWith(prefix)
-          ? [Number.parseInt(key.slice(prefix.length), 10)]
-          : [],
-      )
-    : [];
-};
-
 /** Whether a card asks the person about this change now. */
 export const asksNow = (tend: Tend, ref: PrRef): boolean =>
   openCards(tend, ref).length > 0;
@@ -333,19 +294,19 @@ const askedIn = (tend: Tend, ref: PrRef, tending: Tending | null): TendyId => {
 const oneCardIn = async (
   tend: Tend,
   ref: PrRef,
-  key: string,
+  card: Card,
   garden: TendyId,
 ): Promise<boolean> => {
   const open = openCards(tend, ref);
   const kept = open.find(
-    (one) => one.from === garden && isSameKey(one.key, key),
+    (one) => one.from === garden && isSame(one.card, card),
   );
   let stays = kept !== undefined;
   for (const one of open) {
     if (one === kept) continue;
     const closed = await tend.close(
       one.ask,
-      isSameKey(one.key, key) ? ASKED_IN_ITS_GARDEN : ASKED_ANEW,
+      isSame(one.card, card) ? ASKED_IN_ITS_GARDEN : ASKED_ANEW,
       null,
     );
     if (closed.kind === "refused") stays = true;
@@ -406,17 +367,21 @@ const checkWords = (
 
 const contextOf = (
   ref: PrRef,
-  { agreement, facts }: Judging,
+  { manual, agreement, facts }: Judging,
   asks: readonly Asking[],
 ): string => {
   const evidence = evidenceLines(agreement, facts.head);
   return [
     `${titled(facts.title, linkOf(ref))} needs you for:`,
     ...asks.map((one) => `- ${one.what}. Look at ${one.look}.`),
-    ...(evidence.length === 0 ? [] : ["What proves it:", ...evidence]),
-    facts.draft
-      ? "It waits for your yes before it is marked ready for review."
-      : "Tend waits for your yes before landing it.",
+    ...(manual === null
+      ? [
+          ...(evidence.length === 0 ? [] : ["What proves it:", ...evidence]),
+          facts.draft
+            ? "It waits for your yes before it is marked ready for review."
+            : "Tend waits for your yes before landing it.",
+        ]
+      : []),
   ].join("\n");
 };
 
@@ -465,17 +430,18 @@ const raiseOne = async (
   tend: Tend,
   ref: PrRef,
   tending: Tending | null,
-  trouble: Trouble,
+  card: Card,
+  words: Omit<Trouble, "key">,
 ): Promise<Answer> => {
   const garden = askedIn(tend, ref, tending);
-  if (await oneCardIn(tend, ref, trouble.key, garden))
-    return done("asked", "already");
+  if (await oneCardIn(tend, ref, card, garden)) return done("asked", "already");
+  const trouble = { ...words, key: cardKey(ref, card) };
   // The head of a garden stands in the one above, so in its own it asks as itself.
   const raised = await (garden === tend.caller.garden
     ? tend.gardenTrouble(trouble)
     : tend.trouble(trouble));
   // Another look may have raised one meanwhile, here or in another garden, and both must keep the same one.
-  await oneCardIn(tend, ref, trouble.key, askedIn(tend, ref, tending));
+  await oneCardIn(tend, ref, card, askedIn(tend, ref, tending));
   return raised;
 };
 
@@ -549,6 +515,24 @@ const whyNoMerge = (
     : null;
 };
 
+/** While checks run again, or GitHub looks for conflicts again, no card is raised, and one that is open stays while it asks the same. */
+const keepOpen = async (
+  tend: Tend,
+  ref: PrRef,
+  card: Card,
+  why: string,
+): Promise<Answer> => {
+  if (openCards(tend, ref).some((one) => isSameButRunning(one.card, card)))
+    return done("asked", "already");
+  await closeCards(tend, ref, why);
+  return done("asked", "later");
+};
+
+const checksCover = (
+  { head }: PrFacts,
+  names: readonly string[],
+): readonly string[] => names.map((name) => checkCovers(head, name));
+
 /** The one card for a manual change that waits for the person alone: it offers the merge at this head, or the way back to Tend. */
 const askMerge = async (
   tend: Tend,
@@ -558,7 +542,11 @@ const askMerge = async (
   why: ManualWhy,
 ): Promise<Answer> => {
   const { facts } = judging;
-  const key = `${mergePrefix(ref)}${facts.head}`;
+  const card: Card = {
+    asks: "merge",
+    head: facts.head,
+    covers: checksCover(facts, facts.optionalRed),
+  };
   const held = await tend.store.get(notMergedKey(ref));
   const tender = tenderOf(tend, tending);
   const isGiven =
@@ -571,18 +559,11 @@ const askMerge = async (
     await closeCards(tend, ref, no ?? NOBODY_KNOWS);
     return done("asked", "nothing");
   }
-  // Checks that run again, or a base that moved, are no reason to take the card away and bring it back.
-  if (!mayMerge(judging)) {
-    if (openCards(tend, ref).some((one) => isSameKey(one.key, key)))
-      return done("asked", "already");
-    await closeCards(tend, ref, ASKED_ONCE_READY);
-    return done("asked", "later");
-  }
+  if (!mayMerge(judging)) return keepOpen(tend, ref, card, ASKED_ONCE_READY);
   const pull = { owner: ref.owner, repo: ref.repo, number: ref.number };
   const at = { ...pull, head: facts.head };
   const title = titled(facts.title, named(ref));
-  return raiseOne(tend, ref, tending, {
-    key,
+  return raiseOne(tend, ref, tending, card, {
     holdsUp: `${title} is ready, and only you merge it`,
     context: [
       `${titled(facts.title, linkOf(ref))} has the approvals it needs, and ${
@@ -623,6 +604,52 @@ const askMerge = async (
   });
 };
 
+/** Whether a yes is asked for now: one may be, only a card that is open may stay while checks run again, or none is, as the card that did closes with why. */
+type YesNow =
+  | { readonly kind: "asked" }
+  | { readonly kind: "running" }
+  | { readonly kind: "none"; readonly why: string };
+
+const yesNow = (judging: Judging, asks: readonly Asking[]): YesNow => {
+  const { facts, agreement, manual, turn } = judging;
+  const none = (why: string): YesNow => ({ kind: "none", why });
+  const ended = whyEnded(facts);
+  if (ended !== null) return none(ended);
+  if (agreement.notYet?.head === facts.head) return none(YOU_SAID_NOT_YET);
+  if (manual !== null) return { kind: "asked" };
+  const isRunning = facts.ci === "running";
+  if (!isRunning && !isCiIn(facts)) return none(CHECKS_FIRST);
+  if (!isRunning && asks.length === 0) return none(ANSWERED_ELSEWHERE);
+  const isLater = agreementHolds(judging).some(
+    ({ who }) =>
+      who !== "person" &&
+      !(who === "ci" && isRunning) &&
+      !(who === "ourReviewer" && agreement.review === null),
+  );
+  if (isLater || turn.length > 0) return none(NOT_YOUR_TURN);
+  return { kind: isRunning ? "running" : "asked" };
+};
+
+// On a manual change the person clears a hold, which no commit and no check changes.
+const yesCard = (
+  { manual, agreement, facts }: Judging,
+  asks: readonly Asking[],
+): Card => {
+  const covers = asks.map((one) => one.covers);
+  return manual !== null
+    ? { asks: "yes", head: null, covers }
+    : {
+        asks: "yes",
+        head: facts.head,
+        covers: [
+          ...new Set([
+            ...covers,
+            ...checksCover(facts, unsaid(agreement, facts)),
+          ]),
+        ],
+      };
+};
+
 /** Raises the one card that asks the person about a change, for their yes or, on a manual one, for the merge, and closes it once it is no longer theirs to answer. */
 export const askYes = async (
   tend: Tend,
@@ -630,50 +657,18 @@ export const askYes = async (
   tending: Tending | null,
   judging: Judging,
 ): Promise<Answer> => {
-  const { facts, agreement } = judging;
+  const { facts } = judging;
   await closeOldCards(tend, ref);
   const asks = openNeeds(judging);
   if (judging.manual !== null && asks.length === 0)
     return askMerge(tend, ref, tending, judging, judging.manual.why);
-  // Another check that starts is no reason to take the card away and bring it back.
-  if (
-    facts.state === "open" &&
-    facts.ci === "running" &&
-    openCards(tend, ref).some((one) =>
-      isSameKey(one.key, checksKey(ref, facts, unsaid(agreement, facts))),
-    )
-  )
-    return done("asked", "already");
-  const waits =
-    facts.state === "open" &&
-    asks.length > 0 &&
-    agreement.notYet?.head !== facts.head;
-  if (!waits) {
-    await closeCards(
-      tend,
-      ref,
-      whyEnded(facts) ??
-        (asks.length > 0
-          ? YOU_SAID_NOT_YET
-          : isCiIn(facts)
-            ? ANSWERED_ELSEWHERE
-            : CHECKS_FIRST),
-    );
+  const now = yesNow(judging, asks);
+  if (now.kind === "none") {
+    await closeCards(tend, ref, now.why);
     return done("asked", "nothing");
   }
-  if (
-    !judging.manual &&
-    (!isCiIn(facts) ||
-      judging.turn.length > 0 ||
-      agreementHolds(judging).some(
-        (hold) =>
-          hold.who !== "person" &&
-          !(hold.who === "ourReviewer" && agreement.review === null),
-      ))
-  ) {
-    await closeCards(tend, ref, NOT_YOUR_TURN);
-    return done("asked", "later");
-  }
+  const card = yesCard(judging, asks);
+  if (now.kind === "running") return keepOpen(tend, ref, card, CHECKS_FIRST);
   const at = {
     owner: ref.owner,
     repo: ref.repo,
@@ -683,10 +678,7 @@ export const askYes = async (
   const words = asks.every(isAboutCheck)
     ? checkWords(at, facts, facts.askedChecks)
     : yesWords(at, judging, asks);
-  return raiseOne(tend, ref, tending, {
-    key: asks.some(isAboutCheck)
-      ? checksKey(ref, facts, facts.askedChecks)
-      : yesKey(ref),
+  return raiseOne(tend, ref, tending, card, {
     holdsUp: words.holdsUp,
     context: words.context,
     questions: [
