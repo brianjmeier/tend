@@ -11,8 +11,8 @@ export type VineTone = "calm" | "near" | "out";
 export type VineLayer = {
   readonly label: string;
   readonly short: string;
-  readonly share: number | null;
-  readonly value: string | null;
+  readonly share: number;
+  readonly value: string;
   readonly tone: VineTone;
   readonly note: string | null;
 };
@@ -56,7 +56,7 @@ const UNGROWN = "var(--color-line-strong)";
 
 const layerWords = (layer: VineLayer): string =>
   [
-    `${layer.label} ${layer.value ?? "not known"}`,
+    `${layer.label} ${layer.value}`,
     ...(layer.note === null ? [] : [layer.note]),
   ].join(", ");
 
@@ -75,7 +75,7 @@ function Vine({
   readonly className: string;
 }) {
   const bare = layer.tone === "out";
-  const share = layer.share ?? 0;
+  const share = layer.share;
   const grown = share <= 0 ? 0 : Math.min(1, Math.max(share, LEAST_SHOWN));
   return (
     <svg
@@ -187,7 +187,7 @@ export function UsageVine({
           </>
         )}
         <Vine layer={vine.lead} className={shed.drawing} />
-        <span className={TONE[vine.lead.tone]}>{vine.lead.value ?? "—"}</span>
+        <span className={TONE[vine.lead.tone]}>{vine.lead.value}</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -217,10 +217,10 @@ export function UsageVine({
                   <dd
                     className={cx(
                       "m-0 text-right font-mono text-fact",
-                      layer.share === null ? "text-faint" : VALUE[layer.tone],
+                      VALUE[layer.tone],
                     )}
                   >
-                    {layer.value ?? "—"}
+                    {layer.value}
                   </dd>
                   <dd className="m-0 text-muted">{layer.note ?? ""}</dd>
                 </div>

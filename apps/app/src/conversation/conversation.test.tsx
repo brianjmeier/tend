@@ -2672,7 +2672,7 @@ describe("the conversation region", () => {
     ];
   };
 
-  test("the line under the box prints the facts and vines for the context and the subscription's limits the Tendy's hosting carries, without the cost, read again each time the data moves, with the reset on the viewer's clock", async () => {
+  test("the line under the box prints the facts and vines for the context and the subscription's reported limits the Tendy's hosting carries, without the cost, read again each time the data moves, with the reset on the viewer's clock, and drops the usage vine once nothing is reported", async () => {
     const facts = [
       {
         id: "context",
@@ -2708,20 +2708,13 @@ describe("the conversation region", () => {
         [],
         [
           "Context 6%, 12k of 200k tokens.",
-          "Claude Code: Weekly limit 18% left, resets 1:20 PM; 5h limit not known, no reading yet.",
+          "Claude Code: Weekly limit 18% left, resets 1:20 PM.",
         ],
       ]),
     );
     hosted.current = HOSTING;
     show({ ...fixture() });
-    await waitFor(() =>
-      expect(line()).toEqual([
-        [],
-        [
-          "Claude Code: Weekly limit not known, no reading yet; 5h limit not known, no reading yet.",
-        ],
-      ]),
-    );
+    await waitFor(() => expect(line()).toEqual([[], []]));
   });
 
   test("a route on a key or on Pi keeps its cost on the line and draws no subscription vine", async () => {
@@ -2767,7 +2760,16 @@ describe("the conversation region", () => {
   test("Escape with a vine's card open closes the card and leaves the turn running; the next Escape stops it", async () => {
     talking(
       {
-        ...hostingScript(HOSTING),
+        ...hostingScript({
+          ...HOSTING,
+          usage: [
+            {
+              window: "seven_day",
+              utilization: 0.82,
+              resets: "2026-11-11T13:20:00.000Z",
+            },
+          ],
+        }),
         "tendies.stop": () =>
           answered({
             kind: "stopped",
