@@ -143,6 +143,11 @@ function Evidence({
     );
   return (
     <>
+      {note?.kind === "drawn" && draw === null ? (
+        <p className="m-0 text-meta text-muted">
+          This question has a drawing. You see it in Tend’s window.
+        </p>
+      ) : null}
       {visual}
       {visual === null || report === null ? (
         report
