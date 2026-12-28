@@ -127,6 +127,7 @@ describe("the text of a field the app marks as a password field is left out", ()
     ["look", {}],
     ["look", { text: 1 }],
     ["look", { find: "Password" }],
+    ["scroll", { x: 100, y: 100, direction: "down" }],
   ] as const)("by computer.%s %j", async (tool, more) => {
     const { does } = ready(LOGIN);
     await does("look");

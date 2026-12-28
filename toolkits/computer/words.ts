@@ -53,6 +53,11 @@ const SHORTER =
 export const SOME_ROWS = `Some rows are missing: these are the first ones, whatever the picture shows. For others, name what you want in find. ${BY_TEXT}`;
 export const SOME_FOUND = `Some rows are missing, and more of them may hold what you named. Name it more closely. ${BY_TEXT}`;
 export const FIND_CUT = `The time for one reading was over before the end of the window, so what stands further down was not searched, and text reaches no further. ${SHORTER}`;
+/** What a look says that lists only what shows, as the one after a scroll does. */
+export const IN_VIEW =
+  "Rows known to be out of view are left out here. computer.look lists them too.";
+export const IN_VIEW_CUT =
+  "Rows known to be out of view are left out here, and some that show can be missing, since the page was not read this far down. Go by the picture, or give text: 1 to computer.look.";
 const BY_FIND = "What you can name may be found further down with find.";
 /** What the text of a window says where it ends before the window does. */
 export const TEXT_CUT = {

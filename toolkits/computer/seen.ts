@@ -80,6 +80,7 @@ export const mayBeOld = (facts: { readonly [key: string]: unknown }): boolean =>
 /** Where things were in the window a Tendy last looked at. */
 export type Seen = {
   readonly window: number;
+  readonly size: { readonly width: number; readonly height: number };
   /** The driver's reading of the window that later ones are held against, or null when it was not of the whole window. */
   readonly reading: string | null;
   /** Whether the look was without the rows of its page, or without any. */
@@ -159,7 +160,7 @@ export const seenIn = (
   isMissingRows: boolean,
 ): Seen | null => {
   const bounds = numbersIn(facts.window_bounds, ["x", "y", "width", "height"]);
-  const picture = numbersIn(facts, ["screenshot_width", "screenshot_height"]);
+  const pixels = numbersIn(facts, ["screenshot_width", "screenshot_height"]);
   if (bounds === null) return null;
   const bar = rowsWithin(facts.elements, (one) =>
     String(one.role).startsWith("AXMenuBar"),
@@ -206,10 +207,10 @@ export const seenIn = (
     }
   const at = (aim: Aim): Spot | null => {
     if (typeof aim === "string") return elements.get(aim) ?? null;
-    if (picture === null) return null;
+    if (pixels === null) return null;
     return {
-      x: bounds.x + (aim.x * bounds.width) / picture.screenshot_width,
-      y: bounds.y + (aim.y * bounds.height) / picture.screenshot_height,
+      x: bounds.x + (aim.x * bounds.width) / pixels.screenshot_width,
+      y: bounds.y + (aim.y * bounds.height) / pixels.screenshot_height,
     };
   };
   const inside = (aim: Aim): Spot | null => {
@@ -222,6 +223,7 @@ export const seenIn = (
   };
   return {
     window,
+    size: { width: bounds.width, height: bounds.height },
     reading:
       !isFound && typeof facts.snapshot_id === "string"
         ? facts.snapshot_id
@@ -254,21 +256,21 @@ export const seenIn = (
     },
     inPicture: (aim) => {
       const spot = lines.has(aim) ? null : inside(aim);
-      return spot === null || picture === null
+      return spot === null || pixels === null
         ? null
         : {
-            x: (spot.x * picture.screenshot_width) / bounds.width,
-            y: (spot.y * picture.screenshot_height) / bounds.height,
+            x: (spot.x * pixels.screenshot_width) / bounds.width,
+            y: (spot.y * pixels.screenshot_height) / bounds.height,
           };
     },
     shows: (aim) =>
       typeof aim === "string"
         ? elements.has(aim)
-        : picture !== null &&
+        : pixels !== null &&
           aim.x >= 0 &&
           aim.y >= 0 &&
-          aim.x < picture.screenshot_width &&
-          aim.y < picture.screenshot_height,
+          aim.x < pixels.screenshot_width &&
+          aim.y < pixels.screenshot_height,
     isPassword: (aim) => {
       if (typeof aim === "string") return secure.has(aim);
       const spot = at(aim);
@@ -332,6 +334,48 @@ export type Window = {
   readonly app: string;
   readonly title: string;
 };
+
+/** The rows without those of what is out of view, and what stands in them, or null when that cannot be told of any. A row without a place can be in view. */
+export const rowsInView = (
+  rows: string,
+  facts: { readonly [key: string]: unknown },
+): string | null => {
+  const window = numbersIn(facts.window_bounds, ["x", "y", "width", "height"]);
+  if (window === null || !Array.isArray(facts.elements)) return null;
+  const out = new Set<number>();
+  for (const one of facts.elements) {
+    const frame = isRecord(one)
+      ? numbersIn(one.frame, ["x", "y", "w", "h"])
+      : null;
+    // Chrome gives what is scrolled out of view as a line at the edge.
+    if (
+      frame !== null &&
+      (frame.w <= 1 ||
+        frame.h <= 1 ||
+        frame.x >= window.x + window.width ||
+        frame.y >= window.y + window.height ||
+        frame.x + frame.w <= window.x ||
+        frame.y + frame.h <= window.y)
+    )
+      out.add(numberOf(one.element_token));
+  }
+  /** How far the row is indented that does not show and that the line belongs to. */
+  let hidden: number | null = null;
+  return rows
+    .split("\n")
+    .filter((row) => {
+      const [, role, indent = "", number] = ROLE.exec(row) ?? [];
+      if (role === undefined) return hidden === null;
+      if (number === undefined)
+        return hidden === null || indent.length <= hidden;
+      hidden = out.has(Number(number)) ? indent.length : null;
+      return hidden === null;
+    })
+    .join("\n");
+};
+
+/** Where a row begins, how far it is indented, its number and how far its role goes. */
+const ROLE = /^((\s*)-\s+(?:\[(\d+)\]\s*)?AX\w+)/;
 
 const ROW = /^([+~-])\s+(?:-\s+)?(?:\[(\d+)\]\s*)?(\S.*)$/;
 

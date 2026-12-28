@@ -17,6 +17,7 @@ import {
   browserMac,
   calmMac,
   findBarMac,
+  inTime,
   OLD_NOTE,
   PANEL_ROWS,
   panelMac,
@@ -90,16 +91,6 @@ const click = { window: 7, element: "s00000001:1" };
 const look = async (tend: Tend) => {
   for (const window of [7, 9]) await tend.call("computer.look", { window });
 };
-/** Lets time pass for as long as a call waits. */
-const timePasses = async (g: Garden, calling: Promise<Answer>) => {
-  let isOver = false;
-  void calling.finally(() => (isOver = true));
-  for (let steps = 0; !isOver && steps < 100; steps += 1) {
-    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
-    if (!isOver) g.clock.advance(100);
-  }
-  return calling;
-};
 const until = async (is: () => boolean) => {
   for (let tries = 0; tries < 200 && !is(); tries += 1) await Promise.resolve();
   expect(is()).toBe(true);
@@ -165,8 +156,8 @@ describe.each([
 });
 
 describe("a page whose rows come late", () => {
-  const inTime = async (g: Garden, calling: Promise<Answer>) =>
-    JSON.stringify(await timePasses(g, calling));
+  const saidInTime = async (g: Garden, calling: Promise<Answer>) =>
+    JSON.stringify(await inTime(g, calling));
   /** A browser that Tend was never told is one. */
   const browsing = (page: Parameters<typeof browserMac>[1]) => {
     let now = () => 0;
@@ -186,7 +177,7 @@ describe("a page whose rows come late", () => {
       /** Looks, and says how long after the first reading each other one came. */
       looks: async (more: { readonly [key: string]: Json } = {}) => {
         const before = readAt.length;
-        const told = await inTime(
+        const told = await saidInTime(
           g,
           tend.call("computer.look", { window: 7, ...more }),
         );
@@ -260,7 +251,7 @@ describe("a page whose rows come late", () => {
   });
 
   test("without rows of the page a click by a point is refused in Tend's words, and what else is sent is to be judged by the picture", async () => {
-    const { tend, mac, looks } = browsing("missing");
+    const { g, tend, mac, looks } = browsing("missing");
     await looks();
     const at = { window: 7, x: 10, y: 20 };
     const refusal = why(await tend.call("computer.click", at));
@@ -271,12 +262,12 @@ describe("a page whose rows come late", () => {
       ["key", { window: 7, keys: ["return"] }, "press_key"],
       ["scroll", { ...at, direction: "down", notches: 3 }, "scroll"],
     ] as const) {
-      const answer = await tend.call(
-        `computer.${name}`,
-        more as unknown as Json,
+      const answer = await inTime(
+        g,
+        tend.call(`computer.${name}`, more as unknown as Json),
       );
       expect(answer.kind).toBe("done");
-      expect(mac.asked.at(-1)!.tool).toBe(tool);
+      expect(mac.asked.map((one) => one.tool)).toContain(tool);
       if (name === "scroll") continue;
       const said = JSON.stringify(answer);
       expect(said).toContain("cannot show what changed");
@@ -391,7 +382,10 @@ describe("a page whose rows come late", () => {
     "a window without rows is explained in Tend's words, when the driver says %s",
     async (reason, words) => {
       const { g, tend, mac } = ready(rowless(reason));
-      const said = await inTime(g, tend.call("computer.look", { window: 7 }));
+      const said = await saidInTime(
+        g,
+        tend.call("computer.look", { window: 7 }),
+      );
       expect(said).toContain(words);
       expect(said).toContain("image/jpeg");
       expect(said).not.toMatch(
@@ -454,8 +448,11 @@ describe("a page whose rows come late", () => {
         },
       };
     });
-    const looked = await inTime(g, tend.call("computer.look", { window: 7 }));
-    const clicked = await inTime(g, tend.call("computer.click", click));
+    const looked = await saidInTime(
+      g,
+      tend.call("computer.look", { window: 7 }),
+    );
+    const clicked = await saidInTime(g, tend.call("computer.click", click));
     for (const said of [looked, clicked]) {
       expect(said).toContain("on another space");
       expect(said).toContain("may be old");
@@ -619,10 +616,17 @@ describe("the person's Mac", () => {
       ["set", { value: "oats" }],
       ["scroll", { direction: "down", notches: 2 }],
     ] as const)("%s names that window, and works there", async (name, more) => {
-      const { tend } = ready(findBarMac());
+      const { g, tend } = ready(findBarMac());
       await look(tend);
       const acts = (window: number) =>
-        tend.call(`computer.${name}`, { ...click, window, ...more } as Json);
+        inTime(
+          g,
+          tend.call(`computer.${name}`, {
+            ...click,
+            window,
+            ...more,
+          } as Json),
+        );
       const said = why(await acts(7));
       expect(said).toContain(
         "windows 12 and 13 of the same app lie over it, the front one first",
@@ -1502,7 +1506,7 @@ describe("the person's Mac", () => {
 
   // What the driver is sent is the contract with it: no action here can show its effect.
   test("each action reaches the driver as the Tendy meant it", async () => {
-    const { tend, mac } = ready();
+    const { g, tend, mac } = ready();
     const element_token = "s00000001:1";
     for (const [name, input, tool, sent] of [
       ["look", { find: "Add|Save" }, "get_window_state", { query: "Add|Save" }],
@@ -1546,23 +1550,25 @@ describe("the person's Mac", () => {
         { x: 3, y: 4, direction: "down", amount: 5 },
       ],
     ] as const) {
-      const answer = await tend.call(`computer.${name}`, {
+      const calling = tend.call(`computer.${name}`, {
         window: 7,
         ...input,
       } as unknown as Json);
-      expect(answer.kind).toBe("done");
-      expect(mac.asked.at(-1)).toMatchObject({
-        tool,
-        input: {
-          window_id: 7,
-          pid: 70,
-          ...sent,
-          // The driver would watch for new windows for longer than the action takes.
-          ...(["look", "menu"].includes(name)
-            ? {}
-            : { post_action_wait: "none" }),
+      expect((await inTime(g, calling)).kind).toBe("done");
+      expect(mac.asked.filter((one) => one.tool === tool).at(-1)).toMatchObject(
+        {
+          tool,
+          input: {
+            window_id: 7,
+            pid: 70,
+            ...sent,
+            // The driver would watch for new windows for longer than the action takes.
+            ...(["look", "menu"].includes(name)
+              ? {}
+              : { post_action_wait: "none" }),
+          },
         },
-      });
+      );
     }
   });
 
@@ -1693,15 +1699,16 @@ describe("the person's Mac", () => {
   });
 
   test("the app is asked first for a click with the person's own pointer too, and never for a scroll or a drag", async () => {
-    const { tend, mac } = ready();
+    const { g, tend, mac } = ready();
     await look(tend);
     const asks = () =>
       mac.questions.filter((one) => (one as { asks?: boolean }).asks).length;
     const place = { window: 7, x: 240, y: 120 };
     const scroll = { ...place, direction: "down", notches: 2 };
-    expect((await tend.call("computer.scroll", scroll)).kind).toBe("done");
+    const scrolls = () => inTime(g, tend.call("computer.scroll", scroll));
+    expect((await scrolls()).kind).toBe("done");
     await tend.call("computer.takeOver", { why: "sorting" });
-    expect((await tend.call("computer.scroll", scroll)).kind).toBe("done");
+    expect((await scrolls()).kind).toBe("done");
     expect(
       (await tend.call("computer.drag", { ...place, toX: 300, toY: 130 })).kind,
     ).toBe("done");
@@ -2423,7 +2430,7 @@ describe("the person's Mac", () => {
       await all.tend.call("computer.windows", {});
       /** Its app has the time to open a window after it. */
       const choose = (input: Json = newWindow, by = all.tend) =>
-        timePasses(all.g, by.call("computer.menu", input));
+        inTime(all.g, by.call("computer.menu", input));
       const isSent = () =>
         all.mac.asked.some((one) => one.tool === "invoke_menu");
       return { ...all, choose, isSent };

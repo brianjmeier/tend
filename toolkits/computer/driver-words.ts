@@ -33,6 +33,11 @@ const AS_ASKED: readonly RegExp[] = [
   String.raw`Read the window before sending it again\.`,
   String.raw`\S+ is the key equivalent of .*?\. Key events do not reach a background app's menus, so no keys were sent\.`,
   DROPS_KEYS,
+  // A scroll. How far it went is told apart from this.
+  String.raw`✅ Scrolled native macOS control \w+ by \w+ × \d+ through AX\.`,
+  String.raw`✅ Sent \w+ scroll by \w+ × \d+ via pixel wheel(?: at \([^)]*\)(?: \(delivery_mode:foreground\))? \(background CGEvent; not driver-verified — confirm via screenshot\))?\.`,
+  String.raw`✅ Scrolled \w+(?: about \d+ pt)? in the background through accessibility \(revealed the content just past the \w+'s edge; this Electron/Chromium window drops background wheel events\)\.`,
+  String.raw`Sent a \w+ scroll in the background through accessibility \(the \w+'s content changed\), but could not confirm movement in that direction; read the window again\.`,
   // A menu.
   String.raw`Resolved the live native menu path and dispatched its final accessibility action; ${FRESH}`,
   String.raw`Invoked .*? ${BEHIND}; ${FRESH}`,

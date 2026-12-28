@@ -6,6 +6,7 @@ import {
   MCP_PROXY_RESULT,
   refused,
   sleep,
+  thrownWords,
   type Answer,
   type Json,
   type Tend,
@@ -15,6 +16,7 @@ import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
 import type { Acting } from "./bar";
 import { changedInTime, changeByThemselves } from "./changed";
 import { readBack } from "./read-back";
+import { screenIn, scrollWords, type Direction } from "./scrolled";
 import type { Told } from "./driver";
 import { mayBeDropped } from "./driver-words";
 import { textIn } from "./page";
@@ -36,9 +38,11 @@ import {
   isCutByTime,
   isPageLate,
   isPageMissing,
+  rowsInView,
   mayBeOld,
   seenIn,
   type Aim,
+  type Seen,
   type Window,
 } from "./seen";
 import { SCREEN } from "./skill";
@@ -54,6 +58,8 @@ import {
   elsewhereIn,
   FIND_CUT,
   FIND_OR_TEXT,
+  IN_VIEW,
+  IN_VIEW_CUT,
   inOurWords,
   isElsewhere,
   LASTS,
@@ -147,7 +153,7 @@ const UNCONFIRMED =
 const CLICKS: { readonly [count: number]: string } = { 2: "Double click" };
 /** What was sent, by its name. */
 const sentAs = (
-  name: Exclude<InWindow, "type"> | "menu",
+  name: Exclude<InWindow, "type" | "scroll"> | "menu",
   input: Fields,
 ): string => {
   switch (name) {
@@ -161,17 +167,16 @@ const sentAs = (
         : `${CLICKS[(input.count ?? 1) as number] ?? "Click"} sent.`;
     case "set":
       return "Value sent.";
-    case "scroll":
-      return "Scroll sent.";
     case "drag":
       return "Drag sent.";
   }
 };
 
 type Sent = Extract<Told, { readonly kind: "told" }>;
+type Refused = Extract<Told, { readonly kind: "refused" }>;
 /** An act that was sent, in Tend's words, with what the driver doubts or warns of. */
 const saysSent = (
-  name: Exclude<InWindow, "type"> | "menu",
+  name: Exclude<InWindow, "type" | "scroll"> | "menu",
   input: Fields,
   told: Sent,
   /** What Tend itself saw of it. */
@@ -214,7 +219,7 @@ const BY_TAKING_OVER =
   "Take over with computer.takeOver and do it again, or leave it to the person.";
 const ONLY_IN_FRONT: { readonly [name in InWindow]?: string } = {
   click: `This app takes no click from behind, so nothing was done. ${BY_TAKING_OVER}`,
-  scroll: `This app takes no scroll from behind, so nothing was done. What you look for may have a row without it: look with find. Otherwise: ${BY_TAKING_OVER}`,
+  scroll: `Nothing moved: that is the end in that direction, or this app takes no scroll from behind. What you look for may have a row without it: look with find, or read the whole window with text: 1. Otherwise: ${BY_TAKING_OVER}`,
 };
 /** Why the driver used no pointer in an app that is behind, in Tend's words. */
 const ofPointing = (name: InWindow, told: Told): Told => {
@@ -245,7 +250,7 @@ const textOf = (told: Extract<Told, { readonly kind: "told" }>): string =>
     .flatMap((piece) => (piece.type === "text" ? [piece.text] : []))
     .join("\n");
 
-const refusedOf = (told: Extract<Told, { readonly kind: "refused" }>): Answer =>
+const refusedOf = (told: Refused): Answer =>
   refused("invalid", inOurWords(told.why));
 
 const openWithout = (app: string): string =>
@@ -375,29 +380,26 @@ const readText = async (
   ]);
 };
 
-const looked = async (
+/** What a look shows, which the Tendy may act on from then. */
+const seesWindow = async (
   doing: Doing,
   target: Window,
-  input: Fields,
-): Promise<Answer> => {
+  find: Json | undefined,
+  /** Leaves out the rows that do not show, as those above and below in a page that was scrolled. */
+  isInView: boolean,
+): Promise<
+  Refused | { readonly kind: "seen"; readonly content: readonly Json[] }
+> => {
   const { window, app } = target;
-  if (input.text !== undefined)
-    return input.find === undefined
-      ? readText(doing, target, input.text as number)
-      : refused("invalid", FIND_OR_TEXT);
-  const told = await readsLook(doing, target, input.find);
-  if (told.kind === "refused") return refusedOf(told);
+  const told = await readsLook(doing, target, find);
+  if (told.kind === "refused") return told;
+  const image = told.pieces.find((piece) => piece.type === "image");
   const missing = isPageMissing(told.facts)
-    ? input.find === undefined
+    ? find === undefined
       ? NO_PAGE
       : NONE_FOUND
     : whyNoRows(told.facts);
-  const seen = seenIn(
-    window,
-    told.facts,
-    input.find !== undefined,
-    missing !== null,
-  );
+  const seen = seenIn(window, told.facts, find !== undefined, missing !== null);
   const mac = macOf(doing.tend);
   mac.showed(doing.who.tendy, [target]);
   if (seen !== null) mac.saw(doing.who.tendy, target, seen);
@@ -407,20 +409,25 @@ const looked = async (
     window_title: title,
     truncated,
   } = told.facts;
-  const image = told.pieces.find((piece) => piece.type === "image");
   const all = withoutPartial(String(tree ?? ""));
+  const inView = isInView ? rowsInView(all, told.facts) : null;
   const rows =
-    all === "" ? "" : `Row [N] is element ${String(snapshot)}:N.\n\n${all}`;
-  return proxied([
+    all === ""
+      ? ""
+      : `Row [N] is element ${String(snapshot)}:N.\n\n${inView ?? all}`;
+  const content: readonly Json[] = [
     {
       type: "text",
       text: [
         titled(app, title),
         ...(missing === null ? [] : [missing]),
         ...(mayBeOld(told.facts) ? [MAY_BE_OLD] : []),
-        ...(truncated === true
+        ...(inView === null
+          ? []
+          : [truncated === true ? IN_VIEW_CUT : IN_VIEW]),
+        ...(truncated === true && inView === null
           ? [
-              input.find === undefined
+              find === undefined
                 ? SOME_ROWS
                 : isCutByTime(told.facts)
                   ? FIND_CUT
@@ -432,7 +439,54 @@ const looked = async (
       ].join("\n"),
     },
     ...(image === undefined ? [] : [{ ...image }]),
-  ]);
+  ];
+  return { kind: "seen", content };
+};
+
+const looked = async (
+  doing: Doing,
+  target: Window,
+  { find, text }: Fields,
+): Promise<Answer> => {
+  if (text !== undefined)
+    return find === undefined
+      ? readText(doing, target, text as number)
+      : refused("invalid", FIND_OR_TEXT);
+  const look = await seesWindow(doing, target, find, false);
+  return look.kind === "refused" ? refusedOf(look) : proxied(look.content);
+};
+
+// A window that is still moving shows neither where it was nor where it stops.
+const SCROLLS_MS = 300;
+
+/** What a scroll came to, with the look that shows it. The scroll was sent, so nothing that ends the look makes it undone. */
+const afterScroll = async (
+  doing: Doing,
+  target: Window,
+  before: Seen,
+  direction: Direction,
+  told: Sent,
+): Promise<Answer> => {
+  const { clock } = doing.tend.world;
+  const words = [
+    scrollWords(before, direction, textOf(told)),
+    warnings(textOf(told)),
+  ]
+    .filter((one) => one !== "")
+    .join(" ");
+  const ending = AbortSignal.any([doing.tend.signal, doing.signal]);
+  try {
+    await sleep(clock, SCROLLS_MS, ending);
+    const look = await seesWindow(doing, target, undefined, true);
+    if (look.kind === "refused")
+      return done("said", `${words}\n\n${inOurWords(look.why)}`);
+    return proxied([{ type: "text", text: words }, ...look.content]);
+  } catch (error) {
+    const why =
+      heldWhy(error) ?? (ending.aborted ? thrownWords(ending.reason) : null);
+    if (why === null) throw error;
+    return done("said", `${words}\n\n${why}`);
+  }
 };
 
 const aimOf = ({ element, x, y }: Fields): Aim | null => {
@@ -654,11 +708,13 @@ const acted = async (
       if (over.length > 0)
         return refused("invalid", elsewhereIn(over.map((one) => one.window)));
     }
-    // What a scroll or a drag did is in the picture, not in the rows.
-    if (name === "scroll" || name === "drag")
-      return told.kind === "refused"
-        ? refusedOf(told)
+    // What a scroll or a drag did is in the picture, not in the rows alone.
+    if (name === "scroll" || name === "drag") {
+      if (told.kind === "refused") return refusedOf(told);
+      return name === "scroll"
+        ? afterScroll(doing, target, seen, input.direction as Direction, told)
         : saysSent(name, input, told, []);
+    }
     const stopped = told.facts.stopped as Stopped | null | undefined;
     const typed =
       stopped != null && isCut(told.facts)
@@ -717,7 +773,7 @@ const acted = async (
     case "scroll":
       return point("scroll", {
         direction: input.direction!,
-        amount: input.notches!,
+        amount: input.notches ?? screenIn(seen, input.direction as Direction),
       });
     case "type":
       return write("type_text", { text: input.text!, literal: true });
@@ -1009,14 +1065,19 @@ export default defineToolkit({
       call: onMac("menu"),
     },
     scroll: {
-      says: "Scroll what is under an element or a point.",
+      says: "Scroll what is under an element or a point, and see the window after it. The answer says how far it went where that can be told, and holds the picture and the rows, without those known to be out of view, so do not look again.",
       input: {
         window,
         element: orElement,
         x,
         y,
         direction: { type: "string", enum: ["up", "down", "left", "right"] },
-        notches: { type: "number", description: "1 to 50 turns of the wheel." },
+        notches: {
+          type: "number",
+          optional: true,
+          description:
+            "1 to 50 turns of the wheel. Leave it out to move by about a screen.",
+        },
       },
       onlyReads: false,
       calledBy: "anyone",

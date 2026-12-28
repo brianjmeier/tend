@@ -4,6 +4,7 @@ import { garden, type Garden } from "tend/testing";
 import {
   allows,
   calmMac,
+  inTime,
   personsSettings,
   playMac,
   role,
@@ -177,7 +178,7 @@ const page = async (
     act: (act: Act) =>
       tend.call(ACTS[act].call, { ...field, ...ACTS[act].input } as Json),
     uses: (call: string, input: { readonly [name: string]: Json }) =>
-      tend.call(call, input),
+      inTime(g, tend.call(call, input)),
     /** What stands in any field of the window. */
     held: () => ({ [there.name]: there.value, [NEXT]: next.value }),
     writes: () => mac.asked.filter(({ tool }) => WRITERS.includes(tool)),
