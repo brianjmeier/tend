@@ -34,6 +34,7 @@ export const besideTend: AgentLaunch = forAgents(asTend);
 
 const START_SUSPENDED = 0x0080;
 const CLOSES_FILES = 0x4000;
+const WITHOUT_WAITING = 1;
 
 // The words Bun gives the same refusals.
 const REFUSALS: Readonly<Record<number, readonly [string, string]>> = {
@@ -49,6 +50,12 @@ type Report = (what: string, error: unknown) => void;
 
 /** Why macOS would not start the program at that path from that folder, or 0. */
 type Refusing = (path: string, cwd: string) => number;
+
+/** Kills it again until it is gone. macOS loses about one in 50,000 of the kills sent to a program that was started suspended. */
+export const killUntilGone = (kill: () => void, gone: () => boolean): void => {
+  do kill();
+  while (!gone());
+};
 
 /** Asks macOS itself, with a copy that never runs. */
 export const askingMacOS = (): Refusing => {
@@ -89,8 +96,10 @@ export const askingMacOS = (): Refusing => {
         const copy = pid[0]!;
         // 0 names Tend's own group and 1 is launchd.
         if (copy <= 1) throw new Error(`the copy has the process id ${copy}`);
-        process.kill(copy, "SIGKILL");
-        c.waitpid(copy, null, 0);
+        killUntilGone(
+          () => process.kill(copy, "SIGKILL"),
+          () => c.waitpid(copy, null, WITHOUT_WAITING) !== 0,
+        );
       }
       return refused;
     } finally {
