@@ -157,7 +157,6 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       {offers.openTerminals ? (
         <span className="ml-auto flex">
           <GlyphPress
-            mark={null}
             glyph="terminal"
             words="Open terminal"
             keys={null}

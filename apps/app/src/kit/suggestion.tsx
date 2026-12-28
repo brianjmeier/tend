@@ -91,7 +91,6 @@ export function Suggestion({
         {action.label}
       </Press>
       <GlyphPress
-        mark={null}
         glyph="x"
         words={dismissLabel}
         keys={null}

@@ -188,7 +188,6 @@ export function SayTo({
     >
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <GlyphPress
-          mark={null}
           glyph="x"
           words={`Cancel message to ${name}`}
           keys={null}

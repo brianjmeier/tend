@@ -295,7 +295,6 @@ export function ListRows({
               ends={
                 isOwn(item.from) ? (
                   <GlyphPress
-                    mark={null}
                     glyph="trash"
                     words={`Remove ${title}`}
                     keys={null}

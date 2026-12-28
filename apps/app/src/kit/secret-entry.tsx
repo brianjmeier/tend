@@ -51,7 +51,6 @@ export function SecretEntry({
         Keep
       </Press>
       <GlyphPress
-        mark={null}
         glyph="x"
         words="Cancel"
         keys="Esc"

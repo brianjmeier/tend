@@ -562,7 +562,6 @@ function ShelfMenu({
   if (offered.length === 1 && only.items.length === 1)
     return (
       <GlyphPress
-        mark={null}
         glyph="arrow_ur"
         words={`Open ${only.row.name}`}
         keys={null}

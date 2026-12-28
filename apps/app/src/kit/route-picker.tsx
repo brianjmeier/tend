@@ -1005,7 +1005,6 @@ function SettingsPress({
   if (onSettings === null) return null;
   return (
     <GlyphPress
-      mark={null}
       glyph="settings"
       words={SETTINGS}
       keys={null}
@@ -1301,7 +1300,6 @@ function OrderedPicker({
           <span className="min-w-0 flex-1 truncate">{title}</span>
         )}
         <GlyphPress
-          mark={null}
           glyph="x"
           words="Close"
           keys="Esc"
@@ -2040,7 +2038,6 @@ function Picker({
             {title}
           </Drawer.Title>
           <GlyphPress
-            mark={null}
             glyph="x"
             words="Close"
             keys="Esc"

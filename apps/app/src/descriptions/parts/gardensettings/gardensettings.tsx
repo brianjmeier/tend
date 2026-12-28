@@ -525,7 +525,6 @@ function GardenIn({
     more:
       rest === 0 ? null : (
         <GlyphPress
-          mark={null}
           glyph="chevron_d"
           words={`Show the ${rest} more ${asWords(HOME_NAME)}`}
           keys={null}

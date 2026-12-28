@@ -20,7 +20,6 @@ const pressed = (glyph: IconName, { after, y }: Click): readonly string[] => {
     <TimersContext.Provider value={clock}>
       {["one", "two"].map((words) => (
         <GlyphPress
-          mark={null}
           key={words}
           glyph={glyph}
           words={words}

@@ -181,7 +181,6 @@ function Strip({
   const opensTerminal = () => void live.act(terminalOf(tendy));
   const terminal = offered.openTerminals ? (
     <GlyphPress
-      mark={null}
       glyph="terminal"
       words={OPEN_TERMINAL}
       keys={null}
@@ -198,7 +197,6 @@ function Strip({
     ? {
         press: (
           <GlyphPress
-            mark={null}
             glyph="settings"
             words={gear}
             keys={null}

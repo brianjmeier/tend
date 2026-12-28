@@ -44,7 +44,6 @@ function Line({
         </div>
         {line.menu.length === 0 ? null : (
           <GlyphPress
-            mark={null}
             glyph="dots"
             words={
               menu

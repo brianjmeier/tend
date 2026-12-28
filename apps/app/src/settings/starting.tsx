@@ -99,7 +99,6 @@ function RemovePress({
   if (removes === null) return null;
   return (
     <GlyphPress
-      mark={null}
       glyph="trash"
       words={`Remove ${line.label} from ${role}`}
       keys={null}

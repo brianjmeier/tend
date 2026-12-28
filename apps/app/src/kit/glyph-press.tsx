@@ -75,7 +75,6 @@ export function GlyphMark({
 
 export function GlyphPress({
   glyph,
-  mark,
   words,
   keys,
   look,
@@ -84,7 +83,6 @@ export function GlyphPress({
   onPress,
 }: {
   readonly glyph: IconName;
-  readonly mark: GlyphMarkTone | null;
   readonly words: string;
   readonly keys: string | null;
   readonly look: GlyphLook;
@@ -110,9 +108,7 @@ export function GlyphPress({
           else onPress();
         }}
       >
-        <GlyphMark tone={mark}>
-          <Icon name={glyph} size={NAV_GLYPH} />
-        </GlyphMark>
+        <Icon name={glyph} size={NAV_GLYPH} />
       </button>
     </Tip>
   );

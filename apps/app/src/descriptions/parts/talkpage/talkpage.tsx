@@ -161,7 +161,6 @@ function Faces({
       className="flex min-h-12 min-w-0 flex-1 items-center gap-1"
     >
       <GlyphPress
-        mark={null}
         glyph="chevron_l"
         words={CONVERSATIONS}
         keys={null}
@@ -269,7 +268,6 @@ function BoardSheet({
           </span>
           <span data-board-close="" className="flex-none">
             <GlyphPress
-              mark={null}
               glyph="x"
               words={`Close ${word.toLowerCase()}`}
               keys={null}

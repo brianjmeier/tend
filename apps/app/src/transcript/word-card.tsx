@@ -106,7 +106,6 @@ function Reference({ url, reference, provider }: Linked) {
         <span className="sr-only">{where}</span>
       </OutsideLink>
       <GlyphPress
-        mark={null}
         glyph="copy"
         words="Copy link"
         look="square"
@@ -263,7 +262,6 @@ function ConnectedPanel({
             </span>
           )}
           <GlyphPress
-            mark={null}
             glyph="retry"
             words="Refresh"
             look="square"

@@ -425,7 +425,6 @@ function Proposal({
           <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             {words === null ? (
               <GlyphPress
-                mark={null}
                 glyph="pencil"
                 words={PROPOSAL.words}
                 keys={null}

@@ -710,7 +710,6 @@ function Bubble({
           )}
         >
           <GlyphPress
-            mark={null}
             glyph="x"
             words={DISMISSES[spoken.look]}
             keys={null}

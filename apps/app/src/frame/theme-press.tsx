@@ -37,7 +37,6 @@ export function ThemePress({
     <span className={cx("contents", turned && "[&_svg]:turns-in")}>
       {shape === "glyph" ? (
         <GlyphPress
-          mark={null}
           glyph={GLYPH[other]}
           words={WORD[other]}
           keys={null}

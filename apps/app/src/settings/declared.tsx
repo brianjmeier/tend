@@ -342,7 +342,6 @@ export function SecretRow({
         {pressed === "replacing" ? null : (
           <End>
             <GlyphPress
-              mark={null}
               glyph="swap"
               words={`Replace ${setting.label}`}
               keys={null}
@@ -352,7 +351,6 @@ export function SecretRow({
               onPress={() => setPressed("replacing")}
             />
             <GlyphPress
-              mark={null}
               glyph="trash"
               words={`Remove ${setting.label}`}
               keys={null}

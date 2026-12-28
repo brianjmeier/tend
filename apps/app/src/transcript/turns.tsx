@@ -366,7 +366,6 @@ export function UserTurn({
       {edit === null ? null : (
         <span className="mt-1 flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
           <GlyphPress
-            mark={null}
             glyph="pencil"
             words={EDIT_MESSAGE}
             keys={null}

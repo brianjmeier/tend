@@ -94,7 +94,6 @@ export function HeldNotes({
               {noteText(note)}
             </pre>
             <GlyphPress
-              mark={null}
               glyph="x"
               words={`Remove note ${index + 1}`}
               keys={null}

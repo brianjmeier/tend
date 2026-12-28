@@ -188,7 +188,6 @@ function TendPress() {
   if (tendy === null) return null;
   return (
     <GlyphPress
-      mark={null}
       glyph="inbox"
       words={TEND_ACTION}
       keys={printedFor("next", "none")}
@@ -280,7 +279,6 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const jump = props.children.filter(isJump);
   const unfolds = (
     <GlyphPress
-      mark={null}
       glyph="tree"
       words={props.name}
       keys={mobile ? null : SIDEBAR_KEY}
@@ -432,7 +430,6 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
             >
               {mobile ? (
                 <GlyphPress
-                  mark={null}
                   glyph="x"
                   words={HIDE}
                   keys={null}
@@ -444,7 +441,6 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
               ) : null}
               {!mobile && screen === "window" ? (
                 <GlyphPress
-                  mark={null}
                   glyph="tree"
                   words={peek === "in" ? PIN : COLLAPSE}
                   keys={SIDEBAR_KEY}

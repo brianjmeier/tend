@@ -144,7 +144,6 @@ export function RemovePress({
 }) {
   return (
     <GlyphPress
-      mark={null}
       glyph="trash"
       words={`Remove ${name}`}
       keys={null}

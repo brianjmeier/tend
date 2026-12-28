@@ -2,9 +2,10 @@ import { createContext, useContext } from "react";
 
 import type { TendyId } from "../../../../packages/protocol/src/index";
 import { NEW_TENDY, type Choice } from "../../../../packages/view/src/index";
-import { GlyphPress } from "../kit/glyph-press";
+import { GlyphMark, glyphPressClass } from "../kit/glyph-press";
 import { Icon, cx, type IconName } from "../kit/icons";
-import { navRowClass } from "../kit/primitives";
+import { NAV_GLYPH, navRowClass } from "../kit/primitives";
+import { Tip } from "../kit/tip";
 import { KeyHint } from "./key-hint";
 import { Suggestion } from "../kit/suggestion";
 
@@ -118,18 +119,21 @@ export function NewGardenPress() {
   const start = useContext(GardenDraft);
   if (start === null || start.draft?.visible) return null;
   const face = faceOf(start.draft);
+  const words = face.state?.failed
+    ? `${face.words}: ${face.state.words}`
+    : face.words;
   return (
-    <GlyphPress
-      mark={face.state?.failed ? "trouble" : null}
-      glyph={face.glyph}
-      words={
-        face.state?.failed ? `${face.words}: ${face.state.words}` : face.words
-      }
-      keys={null}
-      look="square"
-      current={false}
-      disabled={false}
-      onPress={start.open}
-    />
+    <Tip detail={null} text={words} keys={null}>
+      <button
+        type="button"
+        aria-label={words}
+        className={glyphPressClass("square")}
+        onClick={start.open}
+      >
+        <GlyphMark tone={face.state?.failed ? "trouble" : null}>
+          <Icon name={face.glyph} size={NAV_GLYPH} />
+        </GlyphMark>
+      </button>
+    </Tip>
   );
 }

@@ -13,7 +13,6 @@ export function ClosePress({ close }: { readonly close: Acting }) {
   if (dismiss !== null)
     return (
       <GlyphPress
-        mark={null}
         glyph="x"
         words={close.word}
         keys="Esc"

@@ -364,7 +364,6 @@ function Finding({
     <>
       <div className="flex min-w-0 flex-none items-center gap-1 pr-2">
         <GlyphPress
-          mark={null}
           glyph="chevron_l"
           words="Back"
           keys={null}

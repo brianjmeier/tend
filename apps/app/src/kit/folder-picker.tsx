@@ -274,7 +274,6 @@ export function FolderPicker({
         <div className="flex h-9 flex-none items-center gap-2 border-b border-line pl-3 pr-1 text-meta font-semibold text-muted">
           <span className="min-w-0 flex-1 truncate">{title}</span>
           <GlyphPress
-            mark={null}
             glyph="x"
             words="Close"
             keys={null}
