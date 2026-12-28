@@ -51,6 +51,16 @@ export const millisecondsOf = (written: string): number => {
     : parseFloat(said) * MS_IN_A_SECOND;
 };
 
+export const sheetMotionOf = (
+  element: Element,
+): { readonly duration: number; readonly easing: string } => {
+  const motion = getComputedStyle(element.ownerDocument.documentElement);
+  return {
+    duration: millisecondsOf(motion.getPropertyValue("--duration-sheet")),
+    easing: motion.getPropertyValue("--ease-drawer") || "linear",
+  };
+};
+
 const EVEN = (done: number): number => done;
 
 const bezier = (one: number, two: number, at: number): number =>

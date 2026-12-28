@@ -33,6 +33,7 @@ import {
   TALK_WAITS,
   Talking,
 } from "./talk";
+import { OneSheet } from "./sheets";
 
 afterEach(cleanup);
 
@@ -84,7 +85,7 @@ describe("what was said to the phone", () => {
         sent={(arrival) => arrivals.push(arrival)}
       />
     );
-    const shown = render(drawn(null, true));
+    const shown = render(drawn(null, true), { wrapper: OneSheet });
     return {
       client,
       asks,
@@ -255,7 +256,7 @@ describe("the text of the screen, as the computer gets it", () => {
         said(SECOND, "Fix this one.", "The release build fails", true),
         said(THIRD, "And this?", "Another private thread", false),
       ];
-      const view = render(drawn(talks[0]!));
+      const view = render(drawn(talks[0]!), { wrapper: OneSheet });
       for (const [at, talk] of talks.entries()) {
         daemons.program(0).play([{ kind: "say", text: "Noted." }]);
         if (at > 0) view.rerender(drawn(talk));

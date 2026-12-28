@@ -15,6 +15,7 @@ import {
   type Script,
 } from "../../../../packages/client/src/fake";
 import {
+  NO_STANDING,
   questionsOf,
   TendyId,
   withQuestions,
@@ -25,8 +26,14 @@ import {
   type Data,
   type Tendy,
 } from "../../../../packages/view/src/index";
+import { stateWordsOf } from "../../../../packages/view/src/fill";
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history";
-import { boxHeightPx, PHONE_LIGHT } from "../../test-support/drawn-style";
+import {
+  boxHeightPx,
+  boxWidthPx,
+  computedStyleOf,
+  PHONE_LIGHT,
+} from "../../test-support/drawn-style";
 import { frame } from "../../test-support/dom";
 import { pageAt } from "../../test-support/page";
 import { answersBodies } from "../../test-support/pages";
@@ -106,9 +113,17 @@ const faces = (): readonly HTMLElement[] =>
   ).getAllByRole("button");
 
 const here = (): readonly string[] =>
-  faces()
-    .filter((one) => one.getAttribute("aria-current") === "page")
-    .map((one) => one.dataset.face ?? "");
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-faces] [aria-current="page"]',
+    ),
+  ].map((one) => one.dataset.face ?? "");
+
+const head = (): HTMLElement =>
+  document.querySelector<HTMLElement>('[data-faces] [aria-current="page"]')!;
+
+const without = (row: readonly string[], one: string): readonly string[] =>
+  row.filter((face) => face !== one);
 
 const field = (): HTMLTextAreaElement =>
   body().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
@@ -165,8 +180,163 @@ describe("where Tend opens on a phone", () => {
   });
 });
 
+const asking = (
+  from: string,
+  at: number,
+  question: string,
+): Data["asks"][number] => {
+  const first = DATA.asks[0]!;
+  return {
+    ...first,
+    id: `ask-${from}-${at}` as typeof first.id,
+    key: `${from}-${at}`,
+    from: TendyId.spelled(from),
+    wants: withQuestions(first.wants, [
+      { ...questionsOf(first)[0]!, question },
+    ]),
+  };
+};
+
+const ASKING: Data = {
+  ...DATA,
+  asks: [
+    ...DATA.asks,
+    asking("t-tidal-wren", 2, "Should the cap reset at **midnight**?"),
+    asking("t-tidal-wren", 3, "Which plan gets the higher cap?"),
+    asking("t-quiet-heron", 1, "Rowan's question"),
+    asking("t-dusk-otter", 1, "Willow's question"),
+    asking("t-reed", 1, "Thistle's question"),
+  ],
+  tendies: DATA.tendies.map((one) =>
+    ["t-quiet-heron", "t-dusk-otter", "t-reed"].includes(one.id)
+      ? {
+          ...one,
+          state: {
+            kind: "waitingOnYou",
+            ask: `ask-${one.id}-1`,
+            since: "2026-11-11T10:30:00Z",
+          } as Tendy["state"],
+        }
+      : one,
+  ),
+};
+
+const needs = (): HTMLElement =>
+  body().getByRole("region", { name: /^Needs you/ });
+
+const askers = (): readonly HTMLElement[] => [
+  ...needs().querySelectorAll<HTMLElement>("[data-need]"),
+];
+
+describe("what needs you on the list", () => {
+  test("each Tendy that asks stands once, with how many it asks and its first question in plain words over three lines", async () => {
+    await phone(ASKING);
+    const linden = askers().find(
+      (one) => one.dataset.needFrom === "t-tidal-wren",
+    )!;
+    const question = linden.querySelector<HTMLElement>("[data-preview]")!;
+    expect([
+      new Set(askers().map((one) => one.dataset.needFrom)).size,
+      linden.textContent?.includes("Linden"),
+      linden.querySelector("[data-talk-count]")?.textContent,
+      question.textContent,
+      question.className.includes("line-clamp-3"),
+    ]).toEqual([
+      askers().length,
+      true,
+      "3",
+      questionsOf(DATA.asks[0]!)[0]!.question,
+      true,
+    ]);
+  });
+
+  test("three Tendies stand, and one press names who else asks and shows them in place", async () => {
+    await phone(ASKING);
+    const shown = askers().map((one) => one.dataset.needFrom!);
+    const press = within(needs()).getByRole("button", { name: / ask too$/ });
+    const hidden = [
+      "t-calm-moth",
+      "t-quiet-heron",
+      "t-dusk-otter",
+      "t-reed",
+      "t-tidal-wren",
+    ]
+      .filter((one) => !shown.includes(one))
+      .map((one) => nameOf(TendyId.spelled(one)));
+    expect([shown.length, press.textContent]).toEqual([
+      3,
+      `${hidden.join(" and ")} ask too`,
+    ]);
+    fireEvent.click(press);
+    await settled();
+    expect([
+      askers().length,
+      within(needs()).queryByRole("button", { name: / ask too$/ }),
+    ]).toEqual([5, null]);
+  });
+
+  test("pressing a Tendy there raises its first question", async () => {
+    await phone(ASKING);
+    fireEvent.click(
+      askers().find((one) => one.dataset.needFrom === "t-tidal-wren")!,
+    );
+    const sheet = await waitFor(() => body().getByRole("dialog"));
+    expect(sheet.textContent).toContain(
+      questionsOf(DATA.asks[0]!)[0]!.question,
+    );
+  });
+
+  test("faces in both lists are one size, so the words start at one edge", async () => {
+    await phone(ASKING);
+    const widths = [
+      ...document.querySelectorAll<HTMLElement>(
+        "[data-need] [data-sprite], [data-talk] [data-sprite]",
+      ),
+    ].map((one) => one.style.width);
+    expect(new Set(widths).size).toBe(1);
+  });
+});
+
+describe("a conversation's line on the list", () => {
+  test("its preview reads as plain words over both lines, without the marks it was written in", async () => {
+    await phone({
+      ...DATA,
+      tendies: DATA.tendies.map((one) =>
+        one.id === MOSS
+          ? {
+              ...one,
+              line: "The preview page ([#5221](https://example.com/5221))\nlanded `a1b2c3d`",
+            }
+          : one,
+      ),
+    });
+    expect(rowOf(MOSS).querySelector("[data-preview]")?.textContent).toBe(
+      "The preview page (#5221) landed a1b2c3d",
+    );
+  });
+
+  test("what is new is marked beside its age, leaving the preview the whole width", async () => {
+    const { client } = await phone();
+    await act(async () =>
+      client.show({
+        ...DATA,
+        tendies: DATA.tendies.map((one) =>
+          one.id === MOSS ? { ...one, line: "All twelve are written." } : one,
+        ),
+      }),
+    );
+    await settled();
+    const dot = within(rowOf(MOSS)).getByRole("img", { name: "New" });
+    const preview = rowOf(MOSS).querySelector("[data-preview]")!;
+    expect([
+      dot.parentElement!.contains(preview),
+      dot.parentElement!.textContent?.includes(nameOf(MOSS)),
+    ]).toEqual([false, true]);
+  });
+});
+
 describe("one page for each Tendy", () => {
-  test("pressing a conversation opens it alone, its face marked among at most five, in the list's order", async () => {
+  test("pressing a conversation opens it alone: the head names it on the left, and the other faces of the first five stand on the right in the list's order", async () => {
     await phone();
     const order = talkRows().map((one) => one.dataset.talk!);
     const first = TendyId.spelled(order[1]!);
@@ -175,28 +345,89 @@ describe("one page for each Tendy", () => {
       body().queryByRole("region", { name: "Conversations" }),
       here(),
       faces().map((one) => one.dataset.face!),
-    ]).toEqual([null, [first], order.slice(0, 5)]);
+    ]).toEqual([null, [first], without(order.slice(0, 5), first)]);
     expect(body().getByRole("log")).toBeTruthy();
   });
 
-  test("a face is a finger high however little it shows, so it still is one with the keyboard up", async () => {
+  test("the head says whom you write to: its face, its whole name and what it is doing under it", async () => {
     await phone();
     await opened(MOSS);
-    expect(faces().filter((one) => boxHeightPx(one, PHONE_LIGHT) < 44)).toEqual(
-      [],
-    );
+    const moss = DATA.tendies.find((one) => one.id === MOSS)!;
+    expect([
+      head().querySelector("[data-sprite]") !== null,
+      within(head()).getByRole("heading").textContent,
+      head().textContent,
+    ]).toEqual([
+      true,
+      nameOf(MOSS),
+      `${nameOf(MOSS)}${stateWordsOf(DATA, moss, 0).word}`,
+    ]);
   });
 
-  test("a face goes to that Tendy's page and the faces keep their places; Back is always the list", async () => {
+  test("with the keyboard up the head stays as high, and each face still shows its questions and what is new", async () => {
+    const asker = DATA.asks[0]!.from;
+    await phone();
+    await opened(MOSS);
+    const bar = document.querySelector<HTMLElement>("[data-faces]")!;
+    const seen = (element: Element): boolean => {
+      for (let at: Element | null = element; at !== bar; at = at.parentElement)
+        if (
+          at === null ||
+          computedStyleOf(at, PHONE_LIGHT).get("display") === "none"
+        )
+          return false;
+      return true;
+    };
+    const shown = () => ({
+      high: boxHeightPx(bar, PHONE_LIGHT),
+      face: seen(head().querySelector("[data-sprite]")!),
+      faces: faces().filter(
+        (one) => !seen(one.querySelector("[data-sprite]")!),
+      ),
+      count: seen(
+        faces()
+          .find((one) => one.dataset.face === asker)!
+          .querySelector("[data-talk-count]")!,
+      ),
+    });
+    const down = shown();
+    document.documentElement.setAttribute("data-keyboard", "");
+    try {
+      expect(shown()).toEqual(down);
+    } finally {
+      document.documentElement.removeAttribute("data-keyboard");
+    }
+    expect(down).toEqual({ high: 48, face: true, faces: [], count: true });
+  });
+
+  test("a face is a finger high and wide, with the keyboard up too", async () => {
+    await phone();
+    await opened(MOSS);
+    document.documentElement.setAttribute("data-keyboard", "");
+    try {
+      expect(
+        faces().filter(
+          (one) =>
+            boxHeightPx(one, PHONE_LIGHT) < 44 ||
+            boxWidthPx(one, PHONE_LIGHT) < 44,
+        ),
+      ).toEqual([]);
+    } finally {
+      document.documentElement.removeAttribute("data-keyboard");
+    }
+  });
+
+  test("a face goes to that Tendy's page, the head names it and the others stand in the row's order; Back is always the list", async () => {
     await phone();
     const order = talkRows().map((one) => one.dataset.talk!);
     await opened(TendyId.spelled(order[0]!));
-    const standingFaces = faces().map((one) => one.dataset.face);
+    const row = order.slice(0, 5);
+    const to = faces()[2]!.dataset.face!;
     fireEvent.click(faces()[2]!);
     await settled();
     expect([here(), faces().map((one) => one.dataset.face)]).toEqual([
-      [order[2]!],
-      standingFaces,
+      [to],
+      without(row, to),
     ]);
     fireEvent.click(body().getByRole("button", { name: "Conversations" }));
     await settled();
@@ -233,8 +464,8 @@ describe("one page for each Tendy", () => {
       field().value,
       faces()
         .find((one) => one.dataset.face === MOSS)!
-        .querySelector('[aria-label="Unsent message"]') !== null,
-    ]).toEqual(["", true]);
+        .getAttribute("aria-label"),
+    ]).toEqual(["", `${nameOf(MOSS)}, unsent message`]);
     fireEvent.click(body().getByRole("button", { name: "Conversations" }));
     await settled();
     expect(rowOf(MOSS).textContent).toContain("Draft: Skip the ferry slip");
@@ -256,10 +487,31 @@ describe("one page for each Tendy", () => {
   });
 });
 
+test("the question line reads its question in plain words, as the list does", async () => {
+  const heron = TendyId.spelled("t-quiet-heron");
+  await phone({
+    ...ASKING,
+    asks: [
+      ...ASKING.asks.filter((one) => one.from !== heron),
+      asking("t-quiet-heron", 1, "Should the cap reset at **midnight**?"),
+    ],
+  });
+  await opened(heron);
+  const line = document.querySelector<HTMLElement>("[data-ask-line]")!;
+  expect([
+    line.querySelector("[data-preview]")?.textContent,
+    line.getAttribute("aria-label"),
+  ]).toEqual([
+    "Should the cap reset at midnight?",
+    "Answer: Should the cap reset at midnight?",
+  ]);
+});
+
 test("going to another face while you write leaves you writing, now to that Tendy; reading, it raises no keyboard", async () => {
   await phone();
   await opened(MOSS);
-  const other = () => faces().find((one) => one.dataset.face !== MOSS)!;
+  const away = faces().find((one) => one.dataset.face !== MOSS)!.dataset.face!;
+  const other = () => faces().find((one) => one.dataset.face === away)!;
   const goes = async (face: HTMLElement) => {
     fireEvent.pointerDown(face);
     fireEvent.click(face);
@@ -269,11 +521,7 @@ test("going to another face while you write leaves you writing, now to that Tend
   const reading = await goes(other());
   await goes(faces().find((one) => one.dataset.face === MOSS)!);
   field().focus();
-  expect([reading, await goes(other()), here()]).toEqual([
-    false,
-    true,
-    [other().dataset.face!],
-  ]);
+  expect([reading, await goes(other()), here()]).toEqual([false, true, [away]]);
 });
 
 const swiped = async (by: number, down = 0) => {
@@ -360,7 +608,7 @@ describe("going in and back", () => {
     await opened(MOSS);
     const into = [...flights];
     flights.length = 0;
-    const row = faces().map((one) => one.dataset.face!);
+    const row = [...here(), ...faces().map((one) => one.dataset.face!)];
     fireEvent.click(body().getByRole("button", { name: "Conversations" }));
     await settled();
     const listed = "translate(28px, 300px) scale(1)";
@@ -376,6 +624,38 @@ describe("going in and back", () => {
       new Set([`${listed} to ${standing}`]),
       [...row].sort(),
       new Set([`${standing} to ${listed}`]),
+      null,
+    ]);
+  });
+
+  test("the bar at the foot slides the talk in from the side over the list, ready to write, and no face flies to a row the keyboard hides", async () => {
+    await placed();
+    const moved: { readonly at: Element; readonly from: string }[] = [];
+    const landings: (() => void)[] = [];
+    Element.prototype.animate = function (this: Element, frames) {
+      const [from] = frames as { readonly transform: string }[];
+      moved.push({ at: this, from: from!.transform });
+      const finished = new Promise<void>((land) => landings.push(land));
+      return { finished, cancel: () => {} } as never;
+    };
+    fireEvent.click(
+      body().getByRole("button", { name: `Message ${nameOf(HOME)}` }),
+    );
+    await settled();
+    const page = document.querySelector("[data-goes-back]");
+    const sliding = [
+      moved.filter(({ at }) => at instanceof HTMLElement && at.dataset.flies),
+      moved.filter(({ at }) => at === page).map(({ from }) => from),
+      document.querySelector("[data-list-under] [data-talks]") !== null,
+      document.activeElement === field(),
+    ];
+    await act(async () => landings.forEach((land) => land()));
+    await settled();
+    expect([...sliding, document.querySelector("[data-list-under]")]).toEqual([
+      [],
+      ["translateX(100%)"],
+      true,
+      true,
       null,
     ]);
   });
@@ -548,6 +828,21 @@ describe("the board behind its line", () => {
     fireEvent.click(within(board).getByRole("button", { name: /^Close/ }));
     await settled();
     expect([body().queryByRole("dialog"), here()]).toEqual([null, [MOSS]]);
+  });
+
+  test("with no standing and nothing said, the line says nothing is on the board yet rather than the state the head shows", async () => {
+    await phone({
+      ...DATA,
+      tendies: DATA.tendies.map((one) =>
+        one.id === MOSS ? { ...one, line: "", standing: NO_STANDING } : one,
+      ),
+    });
+    await opened(MOSS);
+    expect(
+      body()
+        .getByRole("button", { name: /^Board/ })
+        .getAttribute("aria-label"),
+    ).toBe("Board: Nothing on it yet.");
   });
 });
 

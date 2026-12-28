@@ -23,7 +23,7 @@ import { DetailContext } from "./detail-context";
 import { WordsContext, type Words } from "./markdown";
 import { PlacesContext, type Places } from "./places";
 import { Entry, STEER_NOW, type ProgramOf, type NameOf } from "./rows";
-import { WAITS_FOR_TURN } from "./turns";
+import { NOT_READ_YET, WAITS_FOR_TURN } from "./turns";
 import { ScrollContext } from "./scroll";
 import { NO_TENDY_REFS } from "./tendy-refs";
 import { NO_BACK, TranscriptView, type Mine, type Paging } from "./transcript";
@@ -302,7 +302,7 @@ describe("a letter's folded line is the letter's own", () => {
     });
     expect(lines).toEqual([
       ["Message fromTend, by the code of the role keeperthe queue waits"],
-      ["FYI fromTend, by the code of the toolkit prthe shelf moved"],
+      ["Note fromTend, by the code of the toolkit prthe shelf moved"],
     ]);
   });
 
@@ -851,6 +851,29 @@ describe("a letter waiting in the queue", () => {
       steered,
       within(said).queryByRole("button", { name: "Take back" }),
     ]).toEqual([["mail-1"], null]);
+  });
+
+  test("a note not read yet says so on its own row, at its end, and adds no line under it", () => {
+    const view = transcript([
+      {
+        kind: "letter",
+        key: "fyi-1",
+        from: FERN_HAND,
+        words: "the shelf moved",
+        about: { kind: "fyi" },
+        waits: { kind: "fyi" },
+      },
+    ]);
+    const said = view.container.querySelector("[data-turn='said']")!;
+    expect([
+      said.querySelector("[data-trace-word]")?.textContent,
+      said.querySelector("[data-folded-action]"),
+      said.textContent,
+    ]).toEqual([
+      NOT_READ_YET,
+      null,
+      `Note fromFernthe shelf moved${NOT_READ_YET}`,
+    ]);
   });
 
   test("where it cannot be steered it still reads waiting, with no Steer now", () => {

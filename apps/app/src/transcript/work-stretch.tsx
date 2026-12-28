@@ -11,10 +11,10 @@ import { cx, Icon, type IconName } from "../kit/icons";
 import { Loader } from "../kit/loader";
 import { useNow } from "../use-now";
 import { useEvery, useTimers } from "../kit/timers";
+import { gistOf } from "../../../../packages/view/src/plain";
 import type { Step, Stretch } from "./calls";
 import {
   Entry,
-  gistOf,
   sentMailOf,
   Writing,
   type NameOf,

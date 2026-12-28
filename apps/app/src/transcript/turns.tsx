@@ -75,7 +75,9 @@ export type Caption =
     }
   | {
       readonly kind: "held";
-      readonly waitsFor: string;
+      readonly holds:
+        | { readonly kind: "waits"; readonly waitsFor: string }
+        | { readonly kind: "unread" };
       readonly onTakeBack: (() => void) | null;
     }
   | { readonly kind: "steering" };
@@ -86,7 +88,7 @@ export const STEERING = "Steering…";
 
 export const STEER_NOW = "Steer now";
 
-export const FYI_WAITS_FOR = "its next turn, without waking it";
+export const NOT_READ_YET = "Not read yet";
 
 const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   none: undefined,
@@ -297,7 +299,11 @@ function TurnCaption({
     case "held":
       return (
         <div className={BELOW}>
-          <span data-queued-caption="">Waits for {caption.waitsFor}</span>
+          <span data-queued-caption="">
+            {caption.holds.kind === "unread"
+              ? NOT_READ_YET
+              : `Waits for ${caption.holds.waitsFor}`}
+          </span>
           <TakeBack onPress={caption.onTakeBack} />
         </div>
       );

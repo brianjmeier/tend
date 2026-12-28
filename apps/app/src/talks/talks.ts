@@ -3,7 +3,13 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { ageOf } from "../../../../packages/view/src/age";
-import type { Data, Tendy } from "../../../../packages/view/src/index";
+import type {
+  AskView,
+  AskWho,
+  Data,
+  Tendy,
+} from "../../../../packages/view/src/index";
+import { plainWordsOf } from "../../../../packages/view/src/plain";
 import { isBackyard, snoozeOf } from "../../../../packages/view/src/snooze";
 
 const MOST_FACES = 5;
@@ -44,7 +50,35 @@ export const lastOf = (tendy: Tendy, draft: string, state: string): Last => {
   const typed = draft.trim();
   if (typed !== "") return { kind: "draft", words: typed };
   const standing = tendy.standing.kind === "set" ? tendy.standing.line : "";
-  return { kind: "said", words: tendy.line.trim() || standing || state };
+  return {
+    kind: "said",
+    words: plainWordsOf(tendy.line) || standing || state,
+  };
+};
+
+export type Asker = {
+  readonly who: AskWho;
+  readonly asks: readonly [AskView, ...AskView[]];
+};
+
+/** Each Tendy that asks once, in the order its first question waits. */
+export const askersOf = (asks: readonly AskView[]): readonly Asker[] => {
+  const by = new Map<string, [AskView, ...AskView[]]>();
+  for (const ask of asks) {
+    const held = by.get(ask.who.id);
+    if (held === undefined) by.set(ask.who.id, [ask]);
+    else held.push(ask);
+  }
+  return [...by.values()].map((held) => ({ who: held[0].who, asks: held }));
+};
+
+const NAMED_AT_MOST = 2;
+
+export const othersAsk = (names: readonly string[]): string => {
+  if (names.length === 1) return `${names[0]} asks too`;
+  if (names.length === NAMED_AT_MOST) return `${names.join(" and ")} ask too`;
+  const more = names.length - NAMED_AT_MOST;
+  return `${names.slice(0, NAMED_AT_MOST).join(", ")} and ${more} more ask too`;
 };
 
 export const lastMoved = (tendy: Tendy, now: number): string =>

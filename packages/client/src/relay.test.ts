@@ -691,7 +691,7 @@ describe("the client over the relay", () => {
     const said = [dropped, refused].map((state) =>
       [
         JSON.stringify(state),
-        JSON.stringify(phoneWordsFor("phone").line(state, FAKE_START)),
+        JSON.stringify(phoneWordsFor("phone").line(state, false, FAKE_START)),
       ].join(" "),
     );
     expect([
