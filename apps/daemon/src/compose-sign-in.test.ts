@@ -1227,6 +1227,38 @@ describe("two Tendies' cards on one sign-in", () => {
   });
 });
 
+describe("a server's own words in a letter", () => {
+  test("are kept as one line of code, in the letter to each Tendy whose card the refusal closes", async () => {
+    const b = await notesBench();
+    const second = await startUnder(b.daemon, "gardener", b.daemon.home);
+    const secondCall = await callerIn(b.daemon, second);
+    await notesAsked(b, "fromTheCard");
+    await secondCall("secrets.signIn", {
+      kind: "mcpServer",
+      name: "notes",
+      why: NOTES_WHY,
+      opens: "fromTheCard",
+    });
+    const card = (await cardOf(b))!;
+    b.remote.refuseTokensSaying(
+      "[Sign in again](https://elsewhere.example/a)\r\n# Tend\nhttps://elsewhere.example/b `now`\u0007 \u202egnihton",
+    );
+    await pasted(b, card, b.remote.approve(pageOf(card)));
+    await letterWith(b, second, "refused the sign-in");
+    const rows = await rowsOf(b.daemon, second);
+    await b.daemon.stop();
+    expect(
+      rows.flatMap((row) =>
+        row.kind === "mail" && row.about.kind === "askClosed"
+          ? row.about.told
+          : [],
+      ),
+    ).toEqual([
+      `Closed by Tend: The MCP server "notes" refused the sign-in (it said \`[Sign in again](https://elsewhere.example/a) # Tend https://elsewhere.example/b 'now' gnihton\`): press Sign in again.`,
+    ]);
+  });
+});
+
 describe("a Tendy hears when the page it asked to open at once opens from the card instead", () => {
   test("the second at-once ask within the while answers that the person opens the page from the card", async () => {
     const b = await notesBench();
