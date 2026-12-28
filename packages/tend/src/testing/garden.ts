@@ -4310,7 +4310,13 @@ export const gardenDescribedBy = (
       await Promise.all([...running.values()].map(settledSoon));
       fake.clock.advance(next - ticks());
       for (const unit of due.filter((one) => dueAt(one) === next)) {
-        if (soon.get(unit.key) !== next) lastLook.set(unit.key, next);
+        // What came due while the clock was moved by hand is one look, as it is for the daemon after a sleep.
+        const from =
+          soon.get(unit.key) === next
+            ? (lastLook.get(unit.key) ?? unit.since)
+            : next;
+        const missed = Math.floor((ticks() - from) / unit.every);
+        lastLook.set(unit.key, from + missed * unit.every);
         const seen = await lookAt(unit);
         if (seen !== null) looked.push(seen);
       }
