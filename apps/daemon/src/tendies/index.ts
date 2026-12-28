@@ -157,7 +157,7 @@ import {
 } from "../../../../packages/tend/src/holding";
 import { pressedIn, pressedWith } from "./pressed";
 import {
-  startedBoard,
+  startedBoardShared,
   startedFrom,
   startsOf,
   templateOf,
@@ -251,7 +251,10 @@ import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import type { Entry } from "../diagnostics/index";
 import {
+  directKeysUnder,
+  directKeysUnderIfIndexed,
   parsePartKey,
+  sectionVersion,
   type Claim,
   type Doc,
   type PartKey,
@@ -702,6 +705,7 @@ export type Tendies = {
   promiseHeld: PromiseHolder;
   executing(tendy: TendyId): boolean;
   roster(): Roster;
+  topologyRevision(): number;
   placedOf(tendy: TendyId): Placement;
   lines(): readonly TendyLine[];
   nameProposed(tendy: TendyId): NameProposed | null;
@@ -711,7 +715,7 @@ export type Tendies = {
   endedBy(tendy: TendyId): Hand | null;
   fate(owner: TendyId): Fate;
   nameOf(tendy: TendyId): string | null;
-  data(): Data;
+  data(own?: Roster): Data;
   follow(signal: AbortSignal): Promise<void>;
   cut(): readonly Cut[];
   revive(tendy: TendyId): Promise<Revived>;
@@ -1126,10 +1130,23 @@ const endingPart = struct<Ending>({
 });
 
 const ENDING = "ending";
-const endingKey = (tendy: TendyId): PartKey => partKey([ENDING, tendy]);
+const ENDING_PREFIX = `${ENDING}/`;
+const endingKeys = new Map<TendyId, PartKey>();
+const endingKey = (tendy: TendyId): PartKey => {
+  let key = endingKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey([ENDING, tendy]);
+    if (endingKeys.size > 4096) endingKeys.clear();
+    endingKeys.set(tendy, key);
+  }
+  return key;
+};
 
-const endingIn = (doc: Doc, tendy: TendyId): Ending | null =>
-  decodedOr(nullable(endingPart), doc.part(endingKey(tendy)), null);
+const endingIn = (doc: Doc, tendy: TendyId): Ending | null => {
+  const existing = directKeysUnderIfIndexed(doc, ENDING_PREFIX);
+  if (existing !== null && existing.length === 0) return null;
+  return decodedOr(nullable(endingPart), doc.part(endingKey(tendy)), null);
+};
 
 const cutStanding = (words: string): string => {
   const letters = [...words];
@@ -1270,7 +1287,7 @@ type Found =
 
 const found = (writer: Writer): Found => {
   const doc = writer.doc();
-  const stray = doc.keys().filter((key) => key.startsWith(UNDER));
+  const stray = directKeysUnder(doc, UNDER);
   const read = doc.part(INDEX);
   if (read === null)
     return stray.length === 0
@@ -1750,13 +1767,23 @@ const roster = (
 
   const gardenOf = (entry: Live): TendyId => aboveLive(entry) ?? entry.id;
 
-  const alive = (): readonly Live[] => [
-    ...order.flatMap((id) => {
-      const record = records.get(id)!;
-      return record.kind === "live" ? [record] : [];
-    }),
-    ...launching.values(),
-  ];
+  let liveCache: {
+    readonly revision: number;
+    readonly entries: readonly Live[];
+  } | null = null;
+
+  const alive = (): readonly Live[] => {
+    const now = rosterRevision.now();
+    if (liveCache?.revision === now) return liveCache.entries;
+    const entries: Live[] = [];
+    for (let i = 0; i < order.length; i += 1) {
+      const record = records.get(order[i]!);
+      if (record !== undefined && record.kind === "live") entries.push(record);
+    }
+    for (const one of launching.values()) entries.push(one);
+    liveCache = { revision: now, entries };
+    return entries;
+  };
 
   const find = (id: TendyId): Kept | null =>
     records.get(id) ?? launching.get(id) ?? null;
@@ -1972,21 +1999,56 @@ const roster = (
 
   let starters: {
     readonly doc: Doc;
+    readonly revision: number;
+    readonly finishingVer: number | null;
     readonly of: ReadonlyMap<TendyId, readonly TendyId[]>;
   } | null = null;
 
+  const EMPTY_TENDIES: readonly TendyId[] = [];
+
   const startedBy = (tendy: TendyId): readonly TendyId[] => {
     const doc = writer.doc();
-    if (starters?.doc !== doc) {
-      const of = new Map<TendyId, TendyId[]>();
-      for (const one of alive()) {
-        const part = finishingIn(writer.doc(), one.id);
-        if (part !== "none" && part.starter !== null)
-          of.set(part.starter, [...(of.get(part.starter) ?? []), one.id]);
-      }
-      starters = { doc, of };
+    const rev = rosterRevision.now();
+    const finishingKeys = directKeysUnderIfIndexed(doc, "finishing/");
+    if (finishingKeys !== null && finishingKeys.length === 0)
+      return EMPTY_TENDIES;
+    const finishingVer = sectionVersion(doc, "finishing/");
+    if (
+      starters !== null &&
+      starters.revision === rev &&
+      (starters.doc === doc ||
+        (finishingVer !== null && starters.finishingVer === finishingVer))
+    ) {
+      return starters.of.get(tendy) ?? EMPTY_TENDIES;
     }
-    return starters.of.get(tendy) ?? [];
+    const of = new Map<TendyId, TendyId[]>();
+    if (finishingKeys !== null) {
+      for (let i = 0; i < finishingKeys.length; i += 1) {
+        const key = finishingKeys[i]!;
+        const id = key.slice("finishing/".length) as TendyId;
+        const record = find(id);
+        if (record === null || record.kind !== "live") continue;
+        const part = finishingIn(doc, id);
+        if (part !== "none" && part.starter !== null) {
+          const list = of.get(part.starter);
+          if (list === undefined) of.set(part.starter, [id]);
+          else list.push(id);
+        }
+      }
+    } else {
+      const liveList = alive();
+      for (let i = 0; i < liveList.length; i += 1) {
+        const one = liveList[i]!;
+        const part = finishingIn(doc, one.id);
+        if (part !== "none" && part.starter !== null) {
+          const list = of.get(part.starter);
+          if (list === undefined) of.set(part.starter, [one.id]);
+          else list.push(one.id);
+        }
+      }
+    }
+    starters = { doc, revision: rev, finishingVer, of };
+    return starters.of.get(tendy) ?? EMPTY_TENDIES;
   };
 
   const worksInBackground = (tendy: TendyId): boolean =>
@@ -2033,6 +2095,16 @@ const roster = (
         ? null
         : rosterEntryWith(record, writer.doc(), IDLE, options.names);
     },
+    snooze: (tendy) => {
+      const record = find(tendy);
+      return record === null || record.kind !== "live"
+        ? null
+        : snoozeOf(record);
+    },
+    name: (tendy) => {
+      const record = find(tendy);
+      return record === null || record.kind !== "live" ? null : record.name;
+    },
     own: ownWork,
     background: worksInBackground,
     approving: options.approving,
@@ -2048,6 +2120,20 @@ const roster = (
 
   const state = (tendy: TendyId): WorkState =>
     restState(rests(tendy, keptPart), missedOf(tendy)) ?? IDLE;
+
+  let cachedMachineRoles: {
+    readonly roles: ReturnType<Registry["roles"]>;
+    readonly value: Data["machineRoles"];
+  } | null = null;
+
+  const machineRolesOf = (
+    roles: ReturnType<Registry["roles"]>,
+  ): Data["machineRoles"] => {
+    if (cachedMachineRoles?.roles === roles) return cachedMachineRoles.value;
+    const value: Data["machineRoles"] = [{ machine, roles }];
+    cachedMachineRoles = { roles, value };
+    return value;
+  };
 
   const line = (entry: Live): TendyLine => ({
     id: entry.id,
@@ -3592,22 +3678,50 @@ const roster = (
     return done("started", home.id);
   };
 
-  const keptHomes = (): readonly KeptOne[] => {
+  let cachedHomes: {
+    readonly raw: Json | null;
+    readonly root: TendyId | null;
+    readonly homes: readonly KeptOne[];
+    readonly mark: KeptMark;
+    readonly away: readonly HomeAway[];
+  } | null = null;
+
+  const readKeptHomes = () => {
     const read = writer.doc().part(HOME);
+    if (
+      cachedHomes !== null &&
+      cachedHomes.raw === read &&
+      cachedHomes.root === hostedRoot
+    )
+      return cachedHomes;
+    let homes: readonly KeptOne[];
     const each = read === null ? null : decodeWith(keptHomesCodec, read);
-    if (each?.kind === "decoded") return each.value.homes;
-    const one = read === null ? null : decodeWith(keptHomeCodec, read);
-    return one?.kind === "decoded" && hostedRoot !== null
-      ? [
-          {
-            home: hostedRoot,
-            ...one.value,
-            claim: UNCLAIMED,
-            seenClaim: UNCLAIMED,
-          },
-        ]
-      : [];
+    if (each?.kind === "decoded") {
+      homes = each.value.homes;
+    } else {
+      const one = read === null ? null : decodeWith(keptHomeCodec, read);
+      homes =
+        one?.kind === "decoded" && hostedRoot !== null
+          ? [
+              {
+                home: hostedRoot,
+                ...one.value,
+                claim: UNCLAIMED,
+                seenClaim: UNCLAIMED,
+              },
+            ]
+          : [];
+    }
+    const mark =
+      homes.find((one) => one.home === hostedRoot)?.mark ?? KEPT_RESTING;
+    const away: readonly HomeAway[] = homes
+      .filter((one) => one.home !== hostedRoot)
+      .map((one) => ({ home: one.home, to: awayOf(one.mark) }));
+    cachedHomes = { raw: read, root: hostedRoot, homes, mark, away };
+    return cachedHomes;
   };
+
+  const keptHomes = (): readonly KeptOne[] => readKeptHomes().homes;
 
   const keptOne = (home: TendyId): KeptOne =>
     keptHomes().find((one) => one.home === home) ?? {
@@ -3618,8 +3732,7 @@ const roster = (
       seenClaim: UNCLAIMED,
     };
 
-  const heldMark = (): KeptMark =>
-    keptHomes().find((one) => one.home === hostedRoot)?.mark ?? KEPT_RESTING;
+  const heldMark = (): KeptMark => readKeptHomes().mark;
 
   const hostedHome = (): Live | null => {
     const record =
@@ -3639,10 +3752,7 @@ const roster = (
       ? { kind: "machine", machine: mark.to }
       : { kind: "unnamed" };
 
-  const homesAway = (): readonly HomeAway[] =>
-    keptHomes()
-      .filter((one) => one.home !== hostedRoot)
-      .map((one) => ({ home: one.home, to: awayOf(one.mark) }));
+  const homesAway = (): readonly HomeAway[] => readKeptHomes().away;
 
   const homes = (): Homes => {
     const home = hostedHome();
@@ -5085,6 +5195,7 @@ const roster = (
   };
 
   const asleepAbove = (tendy: TendyId): Live | null => {
+    if (snoozed.size === 0) return null;
     const seen = new Set<TendyId>();
     let at: TendyId | null = tendy;
     while (at !== null && at !== backyardId && !seen.has(at)) {
@@ -5108,15 +5219,6 @@ const roster = (
           with: holder.id,
           grewIn: gardenOf(entry),
         };
-  };
-
-  const startsFor = (
-    entry: Pick<Live, "id" | "parent" | "role">,
-  ): readonly KeptStart[] => {
-    const kept = startsOf(entry, starts(entry.id));
-    return entry.id === backyardId
-      ? [...kept, { role: entry.role, component: SNOOZED_BOARD, at: entry.id }]
-      : kept;
   };
 
   const listed = (id: TendyId): boolean => {
@@ -7232,7 +7334,7 @@ const roster = (
     };
   };
 
-  const archivedLine = (record: Ended): ArchivedLine => ({
+  const archivedAs = (record: Ended, folder: string | null): ArchivedLine => ({
     id: record.id,
     name: record.name,
     role: record.role,
@@ -7244,19 +7346,71 @@ const roster = (
     kept: record.life.kind === "kept",
     machine,
     deletion: record.deletion,
-    leaves: leavesOf(record.worktree, givenFolderIn(writer.doc(), record.id)),
+    leaves: leavesOf(record.worktree, folder),
   });
 
-  const shelved = (): readonly Ended[] =>
-    [...records.values()]
-      .filter(
-        (record): record is Ended =>
-          record.kind === "ended" &&
-          (record.life.kind === "lost" || record.life.helping === null),
-      )
-      .sort((one, other) => other.endedAt.localeCompare(one.endedAt));
+  const archivedLineCache = new WeakMap<
+    Ended,
+    { readonly folder: string | null; readonly line: ArchivedLine }
+  >();
 
-  const archived = (): readonly ArchivedLine[] => shelved().map(archivedLine);
+  const archivedLine = (record: Ended, doc: Doc): ArchivedLine => {
+    const folder = givenFolderIn(doc, record.id);
+    const known = archivedLineCache.get(record);
+    if (known !== undefined && known.folder === folder) return known.line;
+    const line = archivedAs(record, folder);
+    archivedLineCache.set(record, { folder, line });
+    return line;
+  };
+
+  let shelfCache: {
+    readonly revision: number;
+    readonly records: readonly Ended[];
+  } | null = null;
+
+  const shelved = (): readonly Ended[] => {
+    const now = rosterRevision.now();
+    if (shelfCache?.revision !== now) {
+      const list: Ended[] = [];
+      for (const record of records.values()) {
+        if (
+          record.kind === "ended" &&
+          (record.life.kind === "lost" || record.life.helping === null)
+        )
+          list.push(record);
+      }
+      list.sort((one, other) => other.endedAt.localeCompare(one.endedAt));
+      shelfCache = { revision: now, records: list };
+    }
+    return shelfCache.records;
+  };
+
+  let archivedCache: {
+    readonly revision: number;
+    readonly folderVer: number;
+    readonly lines: readonly ArchivedLine[];
+  } | null = null;
+
+  const archived = (): readonly ArchivedLine[] => {
+    const doc = writer.doc();
+    const rev = rosterRevision.now();
+    const folderVer = sectionVersion(doc, "folder/");
+    if (
+      archivedCache !== null &&
+      archivedCache.revision === rev &&
+      folderVer !== null &&
+      archivedCache.folderVer === folderVer
+    ) {
+      return archivedCache.lines;
+    }
+    const items = shelved();
+    const lines = new Array<ArchivedLine>(items.length);
+    for (let i = 0; i < items.length; i += 1)
+      lines[i] = archivedLine(items[i]!, doc);
+    archivedCache =
+      folderVer !== null ? { revision: rev, folderVer, lines } : null;
+    return lines;
+  };
 
   const deletionsWaiting = (): readonly DeletionWaiting[] =>
     [...records.values()]
@@ -7326,6 +7480,87 @@ const roster = (
   };
 
   let built: Built | null = null;
+  let lastBuiltRoster: Roster | null = null;
+  const rosterEntryCache = new Map<
+    TendyId,
+    {
+      readonly entry: Live;
+      readonly finishing: Finishing | "none";
+      readonly rosterEntry: RosterEntry;
+    }
+  >();
+
+  const sameSnooze = (
+    one: RosterEntry["snooze"],
+    other: RosterEntry["snooze"],
+  ): boolean => {
+    if (one === other) return true;
+    if (one.kind !== other.kind) return false;
+    if (one.kind === "awake") return true;
+    const o = other as typeof one;
+    return (
+      one.until === o.until && one.with === o.with && one.grewIn === o.grewIn
+    );
+  };
+
+  const sameRunsOn = (
+    one: RosterEntry["runsOn"],
+    other: RosterEntry["runsOn"],
+  ): boolean => {
+    if (one === other) return true;
+    if (one === null || other === null) return false;
+    return (
+      one.program === other.program &&
+      one.model === other.model &&
+      one.modelShown === other.modelShown &&
+      one.effort === other.effort &&
+      sameJson(one.credential, other.credential)
+    );
+  };
+
+  const rosterEntryCached = (
+    entry: Live,
+    doc: Doc,
+    names: (garden: TendyId) => RouteNames,
+  ): RosterEntry => {
+    const currentState = state(entry.id);
+    const kept = keptHere(entry.id);
+    const runsOn = runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry)));
+    const snooze = snoozeOf(entry);
+    const finishing = finishingIn(doc, entry.id);
+    const prev = rosterEntryCache.get(entry.id);
+    if (
+      prev !== undefined &&
+      prev.entry === entry &&
+      prev.finishing === finishing &&
+      sameKeptPlace(prev.rosterEntry.kept, kept) &&
+      sameWorkState(prev.rosterEntry.state, currentState) &&
+      sameSnooze(prev.rosterEntry.snooze, snooze) &&
+      sameRunsOn(prev.rosterEntry.runsOn, runsOn)
+    ) {
+      return prev.rosterEntry;
+    }
+    const next: RosterEntry = {
+      id: entry.id,
+      name: entry.name,
+      role: entry.role,
+      parent: entry.parent,
+      machine: entry.machine as MachineId,
+      worktree: entry.worktree,
+      state: currentState,
+      helping: entry.helping,
+      reach: entry.reach,
+      kept,
+      turns: entry.turns,
+      result: entry.result,
+      runsOn,
+      snooze,
+      ...finishedOf(finishing),
+    };
+    if (rosterEntryCache.size > 4096) rosterEntryCache.clear();
+    rosterEntryCache.set(entry.id, { entry, finishing, rosterEntry: next });
+    return next;
+  };
 
   const rosterNow = (): Roster => {
     const doc = writer.doc();
@@ -7338,7 +7573,19 @@ const roster = (
       built.revision === now
     )
       return built.roster;
-    const roster: Roster = { entries: alive().map(rosterEntryOf(namesOnce())) };
+    const names = namesOnce();
+    const liveEntries = alive();
+    const entries = new Array<RosterEntry>(liveEntries.length);
+    let sameAsLast =
+      lastBuiltRoster !== null &&
+      lastBuiltRoster.entries.length === liveEntries.length;
+    for (let i = 0; i < liveEntries.length; i += 1) {
+      const one = rosterEntryCached(liveEntries[i]!, doc, names);
+      entries[i] = one;
+      if (sameAsLast && lastBuiltRoster!.entries[i] !== one) sameAsLast = false;
+    }
+    const roster: Roster = sameAsLast ? lastBuiltRoster! : { entries };
+    lastBuiltRoster = roster;
     built = { doc, touches, revision: now, roster };
     world.clock.setTimeout(() => {
       if (built?.roster === roster) built = null;
@@ -7353,9 +7600,7 @@ const roster = (
     catalogue: ReturnType<typeof loadedCatalogue>,
   ): BoardShown => {
     try {
-      const board = shownBoardOr(doc, entry.id, () =>
-        startedBoard(code, entry.role, startsFor(entry)),
-      );
+      const board = shownBoardOr(doc, entry.id, () => starterFor(entry));
       return boardShownOf(board, catalogue, (sources) =>
         options.readings(entry.id, sources),
       );
@@ -7380,6 +7625,145 @@ const roster = (
     return conversations.edge(entry.id)?.at ?? entry.startedAt;
   };
 
+  const sameWorkState = (one: WorkState, other: WorkState): boolean => {
+    if (one === other) return true;
+    if (one.kind !== other.kind) return false;
+    switch (one.kind) {
+      case "idle":
+        return true;
+      case "working": {
+        const o = other as typeof one;
+        return one.verb === o.verb && one.silentFor === o.silentFor;
+      }
+      case "waits":
+        return one.forStep === (other as typeof one).forStep;
+      case "waitingOnYou":
+        return (
+          one.ask === (other as typeof one).ask &&
+          one.since === (other as typeof one).since
+        );
+      case "held":
+        return sameJson(one.until, (other as typeof one).until);
+      case "missed": {
+        const o = other as typeof one;
+        return (
+          one.owes === o.owes &&
+          one.owedTo === o.owedTo &&
+          one.failure === o.failure &&
+          one.at === o.at
+        );
+      }
+      case "stoppedByDaemon":
+        return sameJson(one.revival, (other as typeof one).revival);
+      case "moving":
+      case "chooses":
+        return one.to === (other as typeof one).to;
+    }
+  };
+
+  const sameStanding = (one: Standing, other: Standing): boolean => {
+    if (one === other) return true;
+    if (one.kind !== other.kind) return false;
+    if (one.kind === "none") return true;
+    const o = other as typeof one;
+    return one.line === o.line && one.at === o.at;
+  };
+
+  const sameKeptPlace = (one: KeptPlace, other: KeptPlace): boolean => {
+    if (one === other) return true;
+    if (one.kind !== other.kind) return false;
+    if (one.kind === "job") return one.job === (other as typeof one).job;
+    return true;
+  };
+
+  const sameStrings = (
+    one: readonly string[],
+    other: readonly string[],
+  ): boolean => {
+    if (one === other) return true;
+    if (one.length !== other.length) return false;
+    for (let i = 0; i < one.length; i += 1)
+      if (one[i] !== other[i]) return false;
+    return true;
+  };
+
+  const sameReadings = (
+    one: Tendy["readings"],
+    other: BoardShown["readings"],
+  ): boolean => {
+    if (one === other) return true;
+    if (one === null || one.length !== other.length) return false;
+    for (let i = 0; i < one.length; i += 1) {
+      const a = one[i]!;
+      const b = other[i]!;
+      if (
+        a !== b &&
+        (a.every !== b.every ||
+          a.read !== b.read ||
+          (a.source !== b.source &&
+            (a.source.name !== b.source.name ||
+              !sameJson(
+                a.source.params as unknown as Json,
+                b.source.params as unknown as Json,
+              ))))
+      )
+        return false;
+    }
+    return true;
+  };
+
+  const sameNoteFacts = (one: NoteFacts, other: NoteFacts): boolean => {
+    if (one === other) return true;
+    if (
+      one.facts.length === 0 &&
+      other.facts.length === 0 &&
+      one.cited.length === 0 &&
+      other.cited.length === 0
+    )
+      return true;
+    return sameJson(one as unknown as Json, other as unknown as Json);
+  };
+
+  const sameHolds = (one: Tendy["holds"], other: Tendy["holds"]): boolean => {
+    if (one === other) return true;
+    if (one === null || other === null) return false;
+    if (one.toolkits !== other.toolkits) return false;
+    if (one.looking.kind !== other.looking.kind) return false;
+    if (
+      one.looking.kind === "stopped" &&
+      one.looking.garden !== (other.looking as typeof one.looking).garden
+    )
+      return false;
+    if (one.listeners === other.listeners) return true;
+    if (one.listeners.length !== other.listeners.length) return false;
+    for (let i = 0; i < one.listeners.length; i += 1) {
+      const a = one.listeners[i]!;
+      const b = other.listeners[i]!;
+      if (
+        a.every !== b.every ||
+        a.looked !== b.looked ||
+        a.acted !== b.acted ||
+        a.of.kind !== b.of.kind ||
+        a.of.id !== b.of.id ||
+        (a.failed === null) !== (b.failed === null) ||
+        (a.failed !== null &&
+          b.failed !== null &&
+          (a.failed.at !== b.failed.at ||
+            a.failed.what !== b.failed.what ||
+            a.failed.why !== b.failed.why))
+      )
+        return false;
+    }
+    return true;
+  };
+
+  type CachedTendy = {
+    readonly entry: Live;
+    readonly tendy: Tendy;
+  };
+  const tendyCache = new Map<TendyId, CachedTendy>();
+  let lastDataTendies: readonly Tendy[] | null = null;
+
   const tendyOf =
     (
       knownBy: KnownByOf,
@@ -7387,30 +7771,63 @@ const roster = (
       code: Registry,
       doc: Doc,
       catalogue: ReturnType<typeof loadedCatalogue>,
+      entriesById: ReadonlyMap<TendyId, RosterEntry>,
     ) =>
     (entry: Live): Tendy => {
-      const currentState = state(entry.id);
-      const shown = {
+      const existingRoster = entriesById.get(entry.id);
+      const currentState =
+        existingRoster !== undefined ? existingRoster.state : state(entry.id);
+      const kept =
+        existingRoster !== undefined ? existingRoster.kept : keptHere(entry.id);
+      const lineText = conversations.said(entry.id);
+      const standing = standingOf(entry);
+      const activeAt = activeOf(currentState, entry);
+      const board = boardShown(entry, code, doc, catalogue);
+      const rosterEntry =
+        existingRoster ?? rosterEntryWith(entry, doc, currentState, names);
+      const holds = options.holds(rosterEntry);
+      const known = knownBy(entry.id);
+      const notes = options.notes(entry.id);
+      const prev = tendyCache.get(entry.id);
+      if (
+        prev !== undefined &&
+        prev.entry === entry &&
+        prev.tendy.line === lineText &&
+        prev.tendy.activeAt === activeAt &&
+        sameKeptPlace(prev.tendy.kept, kept) &&
+        sameWorkState(prev.tendy.state, currentState) &&
+        sameStanding(prev.tendy.standing, standing) &&
+        prev.tendy.board === board.board &&
+        prev.tendy.troubles === board.troubles &&
+        prev.tendy.components === board.components &&
+        sameReadings(prev.tendy.readings, board.readings) &&
+        sameHolds(prev.tendy.holds, holds) &&
+        sameStrings(prev.tendy.knownBy, known) &&
+        sameNoteFacts(prev.tendy.notes, notes)
+      ) {
+        return prev.tendy;
+      }
+      const next: Tendy = {
         id: entry.id,
         name: entry.name,
         role: entry.role,
         parent: entry.parent,
         machine: entry.machine,
         helping: entry.helping,
-        kept: keptHere(entry.id),
+        kept,
         state: currentState,
-      };
-      return {
-        ...shown,
-        line: conversations.said(entry.id),
-        standing: standingOf(entry),
+        line: lineText,
+        standing,
         startedAt: entry.startedAt,
-        activeAt: activeOf(currentState, entry),
-        ...boardShown(entry, code, doc, catalogue),
-        holds: options.holds(rosterEntryWith(entry, doc, currentState, names)),
-        knownBy: knownBy(entry.id),
-        notes: options.notes(entry.id),
+        activeAt,
+        ...board,
+        holds,
+        knownBy: known,
+        notes,
       };
+      if (tendyCache.size > 4096) tendyCache.clear();
+      tendyCache.set(entry.id, { entry, tendy: next });
+      return next;
     };
 
   const leaveResult = async (
@@ -7454,21 +7871,71 @@ const roster = (
   // settings, and discard all templates when the loaded code changes.
   let starterCode: Registry | null = null;
   const starterBoards = new Map<ComponentId | null, GardenBoard>();
-  const starterFor = (record: Live): GardenBoard => {
+  const starterTemplates = new Map<ComponentId | null, string | null>();
+  const starterByTendy = new Map<
+    TendyId,
+    {
+      readonly role: RoleId;
+      readonly parent: TendyId | null;
+      readonly isBackyard: boolean;
+      readonly rawStarts: readonly KeptStart[];
+      readonly id: ComponentId | null;
+      readonly board: GardenBoard;
+      readonly template: string | null;
+    }
+  >();
+  const starterResolved = (record: Live) => {
     const code = registry();
     if (starterCode !== code) {
       starterBoards.clear();
+      starterTemplates.clear();
+      starterByTendy.clear();
       starterCode = code;
     }
-    const kept = startsFor(record);
-    const id = startedFrom(code, record.role, kept);
+    const rawStarts = starts(record.id);
+    const isBackyard = record.id === backyardId;
+    const prev = starterByTendy.get(record.id);
+    if (
+      prev !== undefined &&
+      prev.role === record.role &&
+      prev.parent === record.parent &&
+      prev.isBackyard === isBackyard &&
+      prev.rawStarts === rawStarts
+    )
+      return prev;
+    const kept = startsOf(record, rawStarts);
+    const all = isBackyard
+      ? [
+          ...kept,
+          { role: record.role, component: SNOOZED_BOARD, at: record.id },
+        ]
+      : kept;
+    const id = startedFrom(code, record.role, all);
     let board = starterBoards.get(id);
     if (!board) {
-      board = startedBoard(code, record.role, kept);
+      board = startedBoardShared(code, record.role, all);
       starterBoards.set(id, board);
     }
-    return board;
+    let tmpl = starterTemplates.get(id);
+    if (tmpl === undefined) {
+      tmpl = templateOf(code, id);
+      starterTemplates.set(id, tmpl);
+    }
+    const resolved = {
+      role: record.role,
+      parent: record.parent,
+      isBackyard,
+      rawStarts,
+      id,
+      board,
+      template: tmpl,
+    };
+    if (starterByTendy.size > 4096) starterByTendy.clear();
+    starterByTendy.set(record.id, resolved);
+    return resolved;
   };
+  const starterFor = (record: Live): GardenBoard =>
+    starterResolved(record).board;
 
   const boardPlace = (tendy: TendyId): BoardPlace => {
     const record = find(tendy);
@@ -7484,8 +7951,7 @@ const roster = (
   const template = (tendy: TendyId): string | null => {
     const record = find(tendy);
     if (record === null || record.kind === "ended") return null;
-    const code = registry();
-    return templateOf(code, startedFrom(code, record.role, startsFor(record)));
+    return starterResolved(record).template;
   };
 
   const keptSaid = new Map<TendyId, string>();
@@ -7871,6 +8337,7 @@ const roster = (
     promiseHeld,
     executing,
     roster: rosterNow,
+    topologyRevision: () => rosterRevision.now(),
     placedOf: (tendy) => {
       const kept = find(tendy);
       return kept === null || kept.kind === "ended"
@@ -7895,16 +8362,46 @@ const roster = (
     endedBy,
     fate,
     nameOf: (tendy) => find(tendy)?.name ?? null,
-    data: () => {
+    data: (ownRoster?: Roster) => {
       const code = registry();
       const roles = code.roles();
       const doc = writer.doc();
       const catalogue = loadedCatalogue(code.toolkits());
+      const entriesById = new Map<TendyId, RosterEntry>();
+      if (ownRoster !== undefined) {
+        for (let i = 0; i < ownRoster.entries.length; i += 1) {
+          const one = ownRoster.entries[i]!;
+          entriesById.set(one.id, one);
+        }
+      }
+      const builtTendies = alive().map(
+        tendyOf(
+          options.knownBy(),
+          namesOnce(),
+          code,
+          doc,
+          catalogue,
+          entriesById,
+        ),
+      );
+      let tendiesList: readonly Tendy[] = builtTendies;
+      if (
+        lastDataTendies !== null &&
+        lastDataTendies.length === builtTendies.length
+      ) {
+        let same = true;
+        for (let i = 0; i < builtTendies.length; i += 1) {
+          if (lastDataTendies[i] !== builtTendies[i]) {
+            same = false;
+            break;
+          }
+        }
+        if (same) tendiesList = lastDataTendies;
+      }
+      lastDataTendies = tendiesList;
       return {
         roles,
-        tendies: alive().map(
-          tendyOf(options.knownBy(), namesOnce(), code, doc, catalogue),
-        ),
+        tendies: tendiesList,
         asks: [],
         answered: [],
         drawn: [],
@@ -7921,7 +8418,7 @@ const roster = (
         moves: [],
         snoozes: [],
         backyards: [],
-        machineRoles: [{ machine, roles }],
+        machineRoles: machineRolesOf(roles),
       };
     },
     follow,

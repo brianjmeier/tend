@@ -14,7 +14,7 @@ import {
   type World,
 } from "../../../../packages/world/src/index";
 import type { Diagnostics } from "../diagnostics/index";
-import { isPartKey, parsePartKey, type PartKey } from "./key";
+import { isValidPartKey, type PartKey } from "./key";
 import { readOld } from "./old";
 import {
   BEFORE_SLOT,
@@ -30,17 +30,23 @@ import {
   writtenIn,
   inspected,
   land,
+  preparedThrough,
   readiedThrough,
   standingThrough,
   STEPS,
   type Readied,
-  type Written,
   type Standing,
   type Step,
   type Stored,
 } from "./store";
 
-export { isPartKey, isSegment, parsePartKey, type PartKey } from "./key";
+export {
+  isPartKey,
+  isSegment,
+  isValidPartKey,
+  parsePartKey,
+  type PartKey,
+} from "./key";
 export { OLD_DOCUMENT } from "./old";
 export { BEFORE_SLOT, beforeSlotOf, databasePath } from "./paths";
 
@@ -106,11 +112,68 @@ export type State = {
 
 type Place = Pick<World, "files" | "clock" | "databases">;
 
-type Held = {
+type RevisionNode = {
+  readonly revision: number;
   readonly doc: Doc;
-  readonly values: ReadonlyMap<PartKey, Json>;
-  readonly texts: ReadonlyMap<PartKey, string>;
+  undo: Map<PartKey, Json | null> | null;
+  next: RevisionNode | null;
   readonly listing: Listing;
+};
+
+type PrefixLookup = (prefix: string) => readonly PartKey[];
+type SectionLookup = (section: string) => number | null;
+
+const prefixLookups = new WeakMap<Doc, PrefixLookup>();
+const prefixTreeLookups = new WeakMap<Doc, PrefixLookup>();
+const sectionLookups = new WeakMap<Doc, SectionLookup>();
+
+const parentPrefixOf = (key: PartKey): string => {
+  const slash = key.lastIndexOf("/");
+  return slash < 0 ? "" : key.slice(0, slash + 1);
+};
+
+const bumpSections = (versions: Map<string, number>, key: PartKey): void => {
+  const first = key.indexOf("/");
+  if (first < 0) return;
+  const s1 = key.slice(0, first + 1);
+  versions.set(s1, (versions.get(s1) ?? 0) + 1);
+  const second = key.indexOf("/", first + 1);
+  if (second >= 0) {
+    const s2 = key.slice(0, second + 1);
+    versions.set(s2, (versions.get(s2) ?? 0) + 1);
+  }
+};
+
+/** Returns a monotonic version for a 1- or 2-segment prefix (e.g. "settings/" or "listeners/written/") on the current head doc, or null for older/mock docs. */
+export const sectionVersion = (doc: Doc, section: string): number | null => {
+  const lookup = sectionLookups.get(doc);
+  return lookup === undefined ? null : lookup(section);
+};
+
+export const directKeysUnderIfIndexed = (
+  doc: Doc,
+  prefix: string,
+): readonly PartKey[] | null => {
+  const fast = prefixLookups.get(doc);
+  return fast === undefined ? null : fast(prefix);
+};
+
+export const directKeysUnder = (doc: Doc, prefix: string): readonly PartKey[] =>
+  directKeysUnderIfIndexed(doc, prefix) ??
+  doc
+    .keys()
+    .filter(
+      (part) => part.startsWith(prefix) && !part.includes("/", prefix.length),
+    );
+
+export const keysWithPrefix = (
+  doc: Doc,
+  prefix: string,
+): readonly PartKey[] => {
+  const fast = prefixTreeLookups.get(doc);
+  return fast !== undefined
+    ? fast(prefix)
+    : doc.keys().filter((part) => part.startsWith(prefix));
 };
 
 type Live = { readonly database: Database; readonly state: State };
@@ -149,7 +212,12 @@ const writtenAs = (writing: Writing): BuildId | null =>
 // Revisions with the same keys share a listing, so it must never keep a revision's values.
 type Listing = {
   known: readonly PartKey[] | null;
-  readonly merge?: () => readonly PartKey[];
+  merge?: () => readonly PartKey[];
+  reverse?: {
+    readonly next: Listing;
+    readonly added: ReadonlySet<PartKey>;
+    readonly gone: readonly PartKey[];
+  };
 };
 
 const sortedKeys = (values: ReadonlyMap<PartKey, Json>): readonly PartKey[] =>
@@ -173,6 +241,30 @@ const merged = (
   return next < adding.length ? keys.concat(adding.slice(next)) : keys;
 };
 
+const resolveListing = (
+  listing: Listing,
+  liveValues: ReadonlyMap<PartKey, Json>,
+): readonly PartKey[] => {
+  if (listing.known !== null) return listing.known;
+  if (listing.merge !== undefined) {
+    const resolved = listing.merge();
+    listing.known = resolved;
+    listing.merge = undefined;
+    return resolved;
+  }
+  if (listing.reverse !== undefined) {
+    const rev = listing.reverse;
+    const nextKeys = resolveListing(rev.next, liveValues);
+    const resolved = merged(nextKeys, rev.gone, rev.added);
+    listing.known = resolved;
+    listing.reverse = undefined;
+    return resolved;
+  }
+  const resolved = sortedKeys(liveValues);
+  listing.known = resolved;
+  return resolved;
+};
+
 const listingAfter = (
   listing: Listing,
   added: readonly PartKey[],
@@ -180,20 +272,16 @@ const listingAfter = (
 ): Listing => {
   if (added.length === 0 && gone.size === 0) return listing;
   const before = listing.known;
-  return before === null
-    ? { known: null }
-    : { known: null, merge: () => merged(before, added, gone) };
+  if (before !== null)
+    return { known: null, merge: () => merged(before, added, gone) };
+  const next: Listing = { known: null };
+  listing.reverse = {
+    next,
+    added: new Set(added),
+    gone: [...gone],
+  };
+  return next;
 };
-
-const docOf = (
-  revision: number,
-  values: ReadonlyMap<PartKey, Json>,
-  listing: Listing,
-): Doc => ({
-  revision,
-  part: (key) => values.get(key) ?? null,
-  keys: () => (listing.known ??= listing.merge?.() ?? sortedKeys(values)),
-});
 
 const STATE_LANDING = "the state landing";
 
@@ -227,13 +315,7 @@ const take = async (
   return { kind: "held", holder: locking.by === "" ? UNNAMED : locking.by };
 };
 
-const initialTexts = (
-  values: ReadonlyMap<PartKey, Json>,
-): ReadonlyMap<PartKey, string> => {
-  const texts = new Map<PartKey, string>();
-  for (const [key, value] of values) texts.set(key, JSON.stringify(value));
-  return texts;
-};
+const EMPTY_KEYS: readonly PartKey[] = [];
 
 const writerOn = (
   database: Database,
@@ -242,49 +324,180 @@ const writerOn = (
   first: State,
   build: BuildId | null,
 ): Writer => {
-  const firstListing: Listing = { known: null };
-  let held: Held = {
-    doc: docOf(first.revision, first.values, firstListing),
-    values: first.values,
-    texts: initialTexts(first.values),
-    listing: firstListing,
+  const liveValues = new Map<PartKey, Json>(first.values);
+  // Populated lazily per key on write, avoiding a full 20+ MB JSON.stringify pass at startup.
+  const liveTexts = new Map<PartKey, string>();
+  const byPrefix = new Map<string, Set<PartKey>>();
+  const sortedByPrefix = new Map<string, readonly PartKey[]>();
+  const sectionVersions = new Map<string, number>();
+  for (const key of liveValues.keys()) {
+    const prefix = parentPrefixOf(key);
+    let bucket = byPrefix.get(prefix);
+    if (bucket === undefined) {
+      bucket = new Set<PartKey>();
+      byPrefix.set(prefix, bucket);
+    }
+    bucket.add(key);
+    bumpSections(sectionVersions, key);
+  }
+
+  const liveDirectKeys = (prefix: string): readonly PartKey[] => {
+    const cached = sortedByPrefix.get(prefix);
+    if (cached !== undefined) return cached;
+    const bucket = byPrefix.get(prefix);
+    if (bucket === undefined || bucket.size === 0) return EMPTY_KEYS;
+    const sorted = [...bucket].sort();
+    sortedByPrefix.set(prefix, sorted);
+    return sorted;
   };
+
+  const liveKeysWithPrefix = (prefix: string): readonly PartKey[] => {
+    const slash = prefix.indexOf("/");
+    if (
+      slash >= 0 &&
+      (sectionVersions.get(prefix.slice(0, slash + 1)) ?? 0) === 0
+    )
+      return EMPTY_KEYS;
+    const out: PartKey[] = [];
+    for (const [bucketPrefix, bucket] of byPrefix) {
+      if (bucket.size === 0) continue;
+      if (bucketPrefix.startsWith(prefix)) {
+        for (const key of bucket) out.push(key);
+      } else if (prefix.startsWith(bucketPrefix)) {
+        for (const key of bucket) if (key.startsWith(prefix)) out.push(key);
+      }
+    }
+    return out.length === 0 ? EMPTY_KEYS : out.sort();
+  };
+
+  const makeNode = (revision: number, listing: Listing): RevisionNode => {
+    const node: RevisionNode = {
+      revision,
+      doc: null as unknown as Doc,
+      undo: null,
+      next: null,
+      listing,
+    };
+    const doc: Doc = {
+      revision,
+      part: (key) => {
+        if (node.next === null) return liveValues.get(key) ?? null;
+        let cur: RevisionNode | null = node;
+        while (cur !== null && cur.next !== null) {
+          if (cur.undo !== null && cur.undo.has(key))
+            return cur.undo.get(key) ?? null;
+          cur = cur.next;
+        }
+        return liveValues.get(key) ?? null;
+      },
+      keys: () => resolveListing(listing, liveValues),
+    };
+    (node as { doc: Doc }).doc = doc;
+    prefixLookups.set(doc, (prefix) =>
+      node.next === null
+        ? liveDirectKeys(prefix)
+        : doc
+            .keys()
+            .filter(
+              (part) =>
+                part.startsWith(prefix) && !part.includes("/", prefix.length),
+            ),
+    );
+    prefixTreeLookups.set(doc, (prefix) =>
+      node.next === null
+        ? liveKeysWithPrefix(prefix)
+        : doc.keys().filter((part) => part.startsWith(prefix)),
+    );
+    sectionLookups.set(doc, (section) =>
+      node.next === null ? (sectionVersions.get(section) ?? 0) : null,
+    );
+    return node;
+  };
+
+  let head: RevisionNode = makeNode(first.revision, { known: null });
   let working: Doc | null = null;
   let pending: Pending[] = [];
   let flushing: Promise<void> | null = null;
   let closing: Promise<void> | null = null;
   const watchers = new Set<(doc: Doc) => void>();
 
+  const existingText = (key: PartKey): string | undefined => {
+    const known = liveTexts.get(key);
+    if (known !== undefined) return known;
+    if (!liveValues.has(key)) return undefined;
+    const text = JSON.stringify(liveValues.get(key));
+    liveTexts.set(key, text);
+    return text;
+  };
+
   const flush = (): void => {
     flushing = null;
     const batch = pending;
     pending = [];
-    let values: Map<PartKey, Json> | null = null;
-    let texts: Map<PartKey, string> | null = null;
-    const ensureMutable = (): {
-      readonly values: Map<PartKey, Json>;
-      readonly texts: Map<PartKey, string>;
-    } => {
-      if (values === null || texts === null) {
-        values = new Map(held.values);
-        texts = new Map(held.texts);
-      }
-      return { values, texts };
-    };
+    const stagedValues = new Map<PartKey, Json | null>();
+    const stagedTexts = new Map<PartKey, string | null>();
     const upserts = new Map<PartKey, string>();
     const deletes = new Set<PartKey>();
     const answered: Pending[] = [];
-    working = {
-      revision: held.doc.revision,
-      part: (key) => (values ?? held.values).get(key) ?? null,
-      keys: () => (values === null ? held.doc.keys() : sortedKeys(values)),
+
+    const workingHas = (key: PartKey): boolean =>
+      stagedValues.has(key)
+        ? stagedValues.get(key) !== null
+        : liveValues.has(key);
+
+    const workingText = (key: PartKey): string | undefined => {
+      if (stagedTexts.has(key)) return stagedTexts.get(key) ?? undefined;
+      return existingText(key);
     };
+
+    const workingDoc: Doc = {
+      revision: head.doc.revision,
+      part: (key) =>
+        stagedValues.has(key)
+          ? (stagedValues.get(key) ?? null)
+          : (liveValues.get(key) ?? null),
+      keys: () => {
+        if (stagedValues.size === 0) return head.doc.keys();
+        const added: PartKey[] = [];
+        const gone = new Set<PartKey>();
+        for (const [key, value] of stagedValues) {
+          const had = liveValues.has(key);
+          if (value === null) {
+            if (had) gone.add(key);
+          } else if (!had) {
+            added.push(key);
+          }
+        }
+        return added.length === 0 && gone.size === 0
+          ? head.doc.keys()
+          : merged(head.doc.keys(), added, gone);
+      },
+    };
+    prefixLookups.set(workingDoc, (prefix) => {
+      const base = liveDirectKeys(prefix);
+      if (stagedValues.size === 0) return base;
+      const added: PartKey[] = [];
+      const gone = new Set<PartKey>();
+      for (const [key, value] of stagedValues) {
+        if (parentPrefixOf(key) !== prefix) continue;
+        const had = liveValues.has(key);
+        if (value === null) {
+          if (had) gone.add(key);
+        } else if (!had) {
+          added.push(key);
+        }
+      }
+      return added.length === 0 && gone.size === 0
+        ? base
+        : merged(base, added, gone);
+    });
+    working = workingDoc;
     for (const one of batch) {
       let staged:
         readonly (readonly [PartKey, Json | null, string | null])[] | null =
         null;
       try {
-        const changes = one.change(working);
+        const changes = one.change(workingDoc);
         const list: (readonly [PartKey, Json | null, string | null])[] = [];
         for (const [key, value] of changes)
           list.push([
@@ -299,23 +512,17 @@ const writerOn = (
       if (staged !== null) {
         for (const [key, value, text] of staged) {
           if (value === null || text === null) {
-            const current = values ?? held.values;
-            if (current.has(key)) {
-              const mutable = ensureMutable();
-              mutable.values.delete(key);
-              mutable.texts.delete(key);
+            if (workingHas(key)) {
+              stagedValues.set(key, null);
+              stagedTexts.set(key, null);
             }
             upserts.delete(key);
-            if (held.values.has(key)) deletes.add(key);
-          } else {
-            const currentTexts = texts ?? held.texts;
-            if (currentTexts.get(key) !== text) {
-              const mutable = ensureMutable();
-              mutable.values.set(key, value);
-              mutable.texts.set(key, text);
-              upserts.set(key, text);
-              deletes.delete(key);
-            }
+            if (liveValues.has(key)) deletes.add(key);
+          } else if (workingText(key) !== text) {
+            stagedValues.set(key, value);
+            stagedTexts.set(key, text);
+            upserts.set(key, text);
+            deletes.delete(key);
           }
         }
         answered.push(one);
@@ -323,41 +530,69 @@ const writerOn = (
     }
     working = null;
     if (upserts.size === 0 && deletes.size === 0) {
-      for (const one of answered) one.resolve(held.doc);
+      for (const one of answered) one.resolve(head.doc);
       return;
     }
-    const revision = held.doc.revision + 1;
+    const revision = head.doc.revision + 1;
     try {
       land(database, { revision, build, upserts, deletes });
     } catch (error) {
       for (const one of answered) one.reject(error);
       return;
     }
-    const nextValues = values ?? held.values;
-    const nextTexts = texts ?? held.texts;
     const added: PartKey[] = [];
-    for (const key of upserts.keys()) {
-      if (!held.values.has(key)) added.push(key);
+    const undo = new Map<PartKey, Json | null>();
+    for (const [key, value] of stagedValues) {
+      const had = liveValues.has(key);
+      const prev = had ? (liveValues.get(key) ?? null) : null;
+      undo.set(key, prev);
+      bumpSections(sectionVersions, key);
+      if (value === null) {
+        if (had) {
+          liveValues.delete(key);
+          liveTexts.delete(key);
+          const prefix = parentPrefixOf(key);
+          const bucket = byPrefix.get(prefix);
+          if (bucket !== undefined) {
+            bucket.delete(key);
+            if (bucket.size === 0) byPrefix.delete(prefix);
+            sortedByPrefix.delete(prefix);
+          }
+        }
+      } else {
+        if (!had) {
+          added.push(key);
+          const prefix = parentPrefixOf(key);
+          let bucket = byPrefix.get(prefix);
+          if (bucket === undefined) {
+            bucket = new Set<PartKey>();
+            byPrefix.set(prefix, bucket);
+          }
+          bucket.add(key);
+          sortedByPrefix.delete(prefix);
+        }
+        liveValues.set(key, value);
+        const text = stagedTexts.get(key);
+        if (text !== null && text !== undefined) liveTexts.set(key, text);
+      }
     }
-    const listing = listingAfter(held.listing, added, deletes);
-    held = {
-      doc: docOf(revision, nextValues, listing),
-      values: nextValues,
-      texts: nextTexts,
-      listing,
-    };
+    const listing = listingAfter(head.listing, added, deletes);
+    const nextNode = makeNode(revision, listing);
+    head.undo = undo;
+    head.next = nextNode;
+    head = nextNode;
     const broken: unknown[] = [];
     if (watchers.size > 0) {
       for (const heard of [...watchers]) {
         try {
-          heard(held.doc);
+          heard(head.doc);
         } catch (error) {
           broken.push(error);
         }
       }
     }
     for (const one of answered) {
-      if (broken.length === 0) one.resolve(held.doc);
+      if (broken.length === 0) one.resolve(head.doc);
       else one.reject(broken[0]);
     }
   };
@@ -370,7 +605,7 @@ const writerOn = (
   };
 
   return {
-    doc: () => working ?? held.doc,
+    doc: () => working ?? head.doc,
     commit: (change) => {
       if (closing !== null)
         return Promise.reject(new Error(`the writer of ${dir} let go of it`));
@@ -403,16 +638,16 @@ const unreadable = (path: string, why: string): DatabaseError =>
 const decoded = (path: string, stored: Stored): State => {
   const values = new Map<PartKey, Json>();
   for (const part of stored.parts) {
-    const key = parsePartKey(part.key);
-    if (!isPartKey(key))
+    const rawKey = part.key;
+    if (!isValidPartKey(rawKey))
       throw unreadable(
         path,
-        `it holds a part named ${JSON.stringify(part.key)}, which is no part key`,
+        `it holds a part named ${JSON.stringify(rawKey)}, which is no part key`,
       );
     try {
-      values.set(key, JSON.parse(part.value) as Json);
+      values.set(rawKey, JSON.parse(part.value) as Json);
     } catch {
-      throw unreadable(path, `its part ${key} is not JSON`);
+      throw unreadable(path, `its part ${rawKey} is not JSON`);
     }
   }
   if (stored.build === null)
@@ -591,12 +826,15 @@ const beforeIn = (database: Database, writing: Writing): Before | null => {
     : null;
 };
 
-const wholeIn =
+type KeptResult = {
+  readonly kept: Kept;
+  readonly state: State;
+};
+
+const decodedIn =
   (path: string) =>
-  (database: Database): Written | null => {
+  (database: Database): State =>
     decoded(path, storedIn(database));
-    return writtenIn(database);
-  };
 
 const KEEPING = "keeping-";
 
@@ -609,14 +847,15 @@ const keptBefore = async (
   place: Place,
   dir: string,
   writing: Writing,
-): Promise<Kept | null> => {
+): Promise<KeptResult | null> => {
   const path = databasePath(dir);
   if (!(await isFile(place.files, path))) return null;
   await clearedLandings(place.files, dir);
-  const before = readOpened(place.databases, path, (database) =>
+  const slotCheck = readOpened(place.databases, path, (database) =>
     beforeIn(database, writing),
   );
-  if (before === null) return null;
+  if (slotCheck === null) return null;
+  const before = slotCheck;
   const slot = beforeSlotOf(dir, before.build);
   const kept = (await isFile(place.files, databasePath(slot)))
     ? readOpened(place.databases, databasePath(slot), writtenIn)
@@ -633,11 +872,12 @@ const keptBefore = async (
       : readOpened(
           place.databases,
           databasePath(landing),
-          wholeIn(databasePath(landing)),
+          decodedIn(databasePath(landing)),
         );
   if (landed === null) {
     await place.files.remove(landing);
-    if (readOpened(place.databases, path, wholeIn(path)) === null) return null;
+    if (readOpened(place.databases, path, decodedIn(path)) === null)
+      return null;
   }
   if (landed?.build !== before.build || landed.revision !== before.revision) {
     await place.files.remove(landing);
@@ -649,7 +889,7 @@ const keptBefore = async (
   await place.files.remove(slot);
   await place.files.rename(landing, slot);
   await place.files.flushFolder(dir);
-  return { build: before.build, slot };
+  return { kept: { build: before.build, slot }, state: landed };
 };
 
 const prunedBefore = async (
@@ -757,16 +997,66 @@ const withoutDatabase = async (
   return { kind: "begun", live: null, fellBack: null, imported: null };
 };
 
+const loadedWithReuse = (
+  databases: Databases,
+  path: string,
+  read: (database: Database) => Readied,
+  prepare: ((database: Database) => Standing) | null,
+  reused: State | null,
+): Load => {
+  const database = databases.open(path);
+  try {
+    if (prepare !== null && reused !== null) {
+      const standing = prepare(database);
+      if (standing.kind === "newer") {
+        database.close();
+        return standing;
+      }
+      if (standing.kind === "current") {
+        const doc = writtenIn(database);
+        if (
+          doc !== null &&
+          doc.revision === reused.revision &&
+          doc.build === reused.build
+        ) {
+          return { kind: "loaded", live: { database, state: reused } };
+        }
+      }
+    }
+    const found = read(database);
+    if (found.kind === "newer") {
+      database.close();
+      return found;
+    }
+    return {
+      kind: "loaded",
+      live: { database, state: decoded(path, found.stored) },
+    };
+  } catch (error) {
+    database.close();
+    if (isUnreadable(error)) return { kind: "unreadable" };
+    throw error;
+  }
+};
+
 const begun = async (
   place: Place,
   dir: string,
   writing: Writing,
   climbing: Climbing,
+  prepare: ((database: Database) => Standing) | null,
+  reused: State | null,
 ): Promise<Begun> => {
   const path = databasePath(dir);
   if (!(await isFile(place.files, path)))
     return withoutDatabase(place, dir, writing, climbing);
-  const found = loaded(place.databases, path, climbing.read);
+  const found = loadedWithReuse(
+    place.databases,
+    path,
+    climbing.read,
+    prepare,
+    reused,
+  );
   if (found.kind === "newer") return found;
   if (found.kind === "loaded")
     return { kind: "begun", live: found.live, fellBack: null, imported: null };
@@ -844,7 +1134,14 @@ const opening = async (
     read: readiedThrough(steps),
     standing: standingThrough(steps),
   };
-  const start = await begun(place, dir, writing, climbing);
+  const start = await begun(
+    place,
+    dir,
+    writing,
+    climbing,
+    keeping === null ? null : preparedThrough(steps),
+    keeping?.state ?? null,
+  );
   if (start.kind === "newer") return start;
   let live = start.live;
   if (live === null) {
@@ -861,7 +1158,7 @@ const opening = async (
     kind: "opened",
     writer: writerOn(live.database, dir, lock, live.state, writtenAs(writing)),
     fellBack: start.fellBack,
-    kept: keeping?.build === live.state.build ? keeping : null,
+    kept: keeping?.kept.build === live.state.build ? keeping.kept : null,
     imported: start.imported,
   };
 };

@@ -21,7 +21,16 @@ import type { DescriptionsOptions } from "./index";
 
 // A separate choice keeps the original description intact until the next
 // edit. Older descriptions without provenance always stay as written.
-const layoutKey = (tendy: TendyId): PartKey => partKey(["board-layout", tendy]);
+const layoutKeys = new Map<TendyId, PartKey>();
+const layoutKey = (tendy: TendyId): PartKey => {
+  let key = layoutKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["board-layout", tendy]);
+    if (layoutKeys.size > 4096) layoutKeys.clear();
+    layoutKeys.set(tendy, key);
+  }
+  return key;
+};
 // A null base means the saved layout is still available for undo.
 const following = struct({
   component: text,
@@ -40,6 +49,16 @@ export const layouts = (
 ) => {
   const applied = new WeakMap<Saved, Applied>();
   const marks = new WeakMap<Saved, string>();
+  const templateDescribed = new Map<string, Saved>();
+  const describedFromTemplate = (text: string): Saved => {
+    let cached = templateDescribed.get(text);
+    if (cached === undefined) {
+      cached = { kind: "described", text, kit: describer.kit };
+      if (templateDescribed.size > 512) templateDescribed.clear();
+      templateDescribed.set(text, cached);
+    }
+    return cached;
+  };
   const markOf = (saved: Saved) => {
     const mark = marks.get(saved);
     if (mark !== undefined) return mark;
@@ -82,9 +101,7 @@ export const layouts = (
     const saved = savedIn(doc, tendy);
     if (saved.kind === "none") {
       const next = template(tendy);
-      return next === null
-        ? saved
-        : { kind: "described", text: next, kit: describer.kit };
+      return next === null ? saved : describedFromTemplate(next);
     }
     if (doc.part(layoutKey(tendy)) === null) return saved;
     const at = installed(tendy);

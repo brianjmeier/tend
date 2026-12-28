@@ -113,10 +113,12 @@ export const BEAT_MS = 1_000;
 
 export const WHOLE_BEATS = 10;
 
-type Fingerprint = ReadonlyMap<
-  string,
-  { readonly stamp: string; readonly hash: bigint | number }
->;
+type FingerprintEntry = {
+  readonly stamp: string;
+  readonly hash: bigint | number | null;
+};
+
+type Fingerprint = ReadonlyMap<string, FingerprintEntry>;
 
 type Watched = (path: string) => boolean;
 
@@ -167,17 +169,26 @@ export const codeFilesIn = async (
   return walk(folder);
 };
 
+const needsEagerHash = (folder: string, path: string): boolean => {
+  if (!path.startsWith(`${folder}/`)) return true;
+  const rel = path.slice(folder.length + 1);
+  return (
+    rel === "tsconfig.json" ||
+    rel.startsWith("toolkits/") ||
+    rel.startsWith("roles/") ||
+    rel.startsWith("tools/")
+  );
+};
+
 const fingerprintOf = async (
   files: World["files"],
   folder: string,
   before: Fingerprint,
   dependencies: readonly string[],
   watched: Watched | undefined,
+  eagerHashAll = true,
 ): Promise<Fingerprint> => {
-  const found = new Map<
-    string,
-    { readonly stamp: string; readonly hash: bigint | number }
-  >();
+  const found = new Map<string, FingerprintEntry>();
   const links = new Set(dependencies);
   const paths = [
     ...(await codeFilesIn(files, folder, links, watched)),
@@ -191,16 +202,51 @@ const fingerprintOf = async (
     const stamp =
       target === null ? modified : JSON.stringify([modified, target]);
     const was = before.get(path);
+    if (was !== undefined && was.stamp === stamp) {
+      found.set(path, was);
+      return;
+    }
+    if (!eagerHashAll && was === undefined && !needsEagerHash(folder, path)) {
+      found.set(path, { stamp, hash: null });
+      return;
+    }
+    found.set(path, {
+      stamp,
+      hash: Bun.hash(
+        await files.read(path),
+        target === null ? 0 : Bun.hash(target),
+      ),
+    });
+  };
+  for (let start = 0; start < paths.length; start += READ_BATCH) {
+    await Promise.all(
+      paths
+        .slice(start, start + READ_BATCH)
+        .map((path) => read(path).catch(() => {})),
+    );
+  }
+  return found;
+};
+
+const fingerprintPaths = async (
+  files: World["files"],
+  paths: readonly string[],
+  before: Fingerprint,
+): Promise<Fingerprint> => {
+  const found = new Map<string, FingerprintEntry>();
+  const read = async (path: string): Promise<void> => {
+    const modified = await files.stamp(path);
+    if (modified === null) return;
+    const target = await files.canonicalize(path);
+    const stamp = JSON.stringify([modified, target]);
+    const was = before.get(path);
     found.set(
       path,
       was !== undefined && was.stamp === stamp
         ? was
         : {
             stamp,
-            hash: Bun.hash(
-              await files.read(path),
-              target === null ? 0 : Bun.hash(target),
-            ),
+            hash: Bun.hash(await files.read(path), Bun.hash(target)),
           },
     );
   };
@@ -214,13 +260,28 @@ const fingerprintOf = async (
   return found;
 };
 
-const same = (one: Fingerprint, other: Fingerprint): boolean =>
-  one.size === other.size &&
-  [...one].every(([path, { hash }]) => other.get(path)?.hash === hash);
+const sameEntry = (
+  one: FingerprintEntry,
+  other: FingerprintEntry | undefined,
+): boolean => {
+  if (other === undefined) return false;
+  if (one.hash !== null && other.hash !== null) return one.hash === other.hash;
+  return one.hash === other.hash && one.stamp === other.stamp;
+};
 
-const untouched = (one: Fingerprint, other: Fingerprint): boolean =>
-  one.size === other.size &&
-  [...one].every(([path, { stamp }]) => other.get(path)?.stamp === stamp);
+const same = (one: Fingerprint, other: Fingerprint): boolean => {
+  if (one.size !== other.size) return false;
+  for (const [path, entry] of one)
+    if (!sameEntry(entry, other.get(path))) return false;
+  return true;
+};
+
+const untouched = (one: Fingerprint, other: Fingerprint): boolean => {
+  if (one.size !== other.size) return false;
+  for (const [path, { stamp }] of one)
+    if (other.get(path)?.stamp !== stamp) return false;
+  return true;
+};
 
 const unwalked = async (
   files: World["files"],
@@ -239,6 +300,7 @@ const readIn = async (
   before: Fingerprint,
   dependencies: readonly string[],
   watched: Watched | undefined,
+  eagerHashAll = true,
 ): Promise<Fingerprint> => {
   const walked =
     folder.kind === "shipped" ||
@@ -250,6 +312,7 @@ const readIn = async (
         before,
         folder.kind === "shipped" ? dependencies : [],
         watched,
+        eagerHashAll,
       )
     : unwalked(files, folder.path);
 };
@@ -260,14 +323,12 @@ const fingerprintIn = async (
   before: Fingerprint,
   dependencies: readonly string[],
   watched?: Watched,
+  eagerHashAll = true,
 ): Promise<Fingerprint> => {
-  const found = new Map<
-    string,
-    { readonly stamp: string; readonly hash: bigint | number }
-  >();
+  const found = new Map<string, FingerprintEntry>();
   const parts = await Promise.all(
     foldersOf(folders).map((folder) =>
-      readIn(files, folder, before, dependencies, watched),
+      readIn(files, folder, before, dependencies, watched, eagerHashAll),
     ),
   );
   for (const part of parts)
@@ -471,8 +532,13 @@ const notesOf = (built: Built): readonly string[] =>
 
 const ENTRY_FOLDERS = ["toolkits", "roles", "tools"];
 
+const NON_ASCII = /[^\x00-\x7f]/;
+
 // A disk may answer to another spelling of a name than the one it lists.
-const spelled = (path: string): string => path.normalize("NFC").toLowerCase();
+const spelled = (path: string): string =>
+  NON_ASCII.test(path)
+    ? path.normalize("NFC").toLowerCase()
+    : path.toLowerCase();
 
 const watchedOf = (
   builds: readonly { readonly folder: Folder; readonly built: Built }[],
@@ -490,7 +556,7 @@ const watchedOf = (
         : undefined;
     const root = spelled(folder.path);
     if (reads === undefined) whole.push(root);
-    else if (folder.kind === "yours") {
+    else if (folder.kind === "yours" || reads.length > 0) {
       alone.add(root);
       whole.push(...ENTRY_FOLDERS.map((name) => `${root}/${name}`));
       for (const path of reads.map(spelled))
@@ -619,12 +685,12 @@ const settled = async (
   signal: AbortSignal,
 ): Promise<Settled> => {
   let paths = await asking();
-  let read = await fingerprintIn(files, paths, new Map(), []);
+  let read = await fingerprintIn(files, paths, new Map(), [], undefined, false);
   let tried = await attempt(files, build, paths, provided, new Map(), signal);
   let now = await asking();
   while (tried.kind === "joined" && !sameList(now, paths)) {
     paths = now;
-    read = await fingerprintIn(files, paths, read, []);
+    read = await fingerprintIn(files, paths, read, [], undefined, false);
     tried = await attempt(files, build, paths, provided, new Map(), signal);
     now = await asking();
   }
@@ -649,8 +715,32 @@ export const loadCode = async (
   let asked = settling.paths;
   let dependencies = first.joined.dependencies;
   let watched: Watched | null = first.joined.watched;
-  const after = await fingerprintIn(world.files, asked, settling.read, []);
-  let seen = await fingerprintIn(world.files, asked, after, dependencies);
+  const after = await fingerprintIn(
+    world.files,
+    asked,
+    settling.read,
+    [],
+    watched,
+    false,
+  );
+  const nearBefore = new Map(
+    [...settling.read].filter(
+      ([path]) => watched!(folderOf(path)) || watched!(path),
+    ),
+  );
+  const depEntries =
+    dependencies.length === 0
+      ? new Map<string, FingerprintEntry>()
+      : await fingerprintPaths(world.files, dependencies, after);
+  const initialSeen = new Map<string, FingerprintEntry>([
+    ...settling.read,
+    ...after,
+    ...depEntries,
+  ]);
+  for (const [path] of nearBefore) {
+    if (!after.has(path) && !depEntries.has(path)) initialSeen.delete(path);
+  }
+  let seen: Fingerprint = initialSeen;
   let current = first.joined.served;
   let alone = first.joined.alone;
   let running = asked;
@@ -661,12 +751,12 @@ export const loadCode = async (
     folders,
   };
   let near: Fingerprint | null = null;
-  let stale = !same(after, withPlacedPointers(settling.read, after, asked));
+  let stale = !same(after, withPlacedPointers(nearBefore, after, asked));
   const hearing = new Set<(registry: Registry) => void>();
   const loads = new Set<(load: LoadReport) => void>();
   const report = (files: Fingerprint): LoadReport => ({
     folders,
-    hash: (path) => files.get(path)?.hash.toString() ?? null,
+    hash: (path) => files.get(path)?.hash?.toString() ?? null,
   });
   let last = report(seen);
 

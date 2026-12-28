@@ -300,6 +300,40 @@ const layoutOf = (
   return { id: from ?? NO_ROLE, regions: [...(regions ?? [])] };
 };
 
+const sharedBoardsCache = new WeakMap<Code, Map<string, GardenBoard>>();
+
+const keptKeyOf = (role: RoleId, kept: readonly KeptStart[]): string => {
+  if (kept.length === 0) return role;
+  let key: string = role;
+  for (let i = 0; i < kept.length; i += 1) {
+    const one = kept[i]!;
+    key += `\0${one.role}:${one.component}:${one.at}`;
+  }
+  return key;
+};
+
+/** Cached immutable starter board for read-only daemon rendering (avoids repeated structuredClone). */
+export const startedBoardShared = (
+  code: Code,
+  role: RoleId,
+  kept: readonly KeptStart[],
+): GardenBoard => {
+  let byKey = sharedBoardsCache.get(code);
+  const key = keptKeyOf(role, kept);
+  const known = byKey?.get(key);
+  if (known !== undefined) return known;
+  const board = lockedBoard(
+    structuredClone(layoutOf(code, startedFrom(code, role, kept))),
+  );
+  if (byKey === undefined) {
+    byKey = new Map();
+    sharedBoardsCache.set(code, byKey);
+  }
+  if (byKey.size > 1024) byKey.clear();
+  byKey.set(key, board);
+  return board;
+};
+
 export const startedBoard = (
   code: Code,
   role: RoleId,

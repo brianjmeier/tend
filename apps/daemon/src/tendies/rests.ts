@@ -38,6 +38,8 @@ export type Rests = {
 
 export type RestPorts = {
   readonly entry: (tendy: TendyId) => RosterEntry | null;
+  readonly snooze?: (tendy: TendyId) => RosterEntry["snooze"] | null;
+  readonly name?: (tendy: TendyId) => string | null;
   readonly own: (tendy: TendyId) => WorkState | null;
   readonly background: (tendy: TendyId) => boolean;
   readonly approving: (tendy: TendyId) => Approving | null;
@@ -60,53 +62,64 @@ const NOWHERE_PROMISED = { waits: [], unkept: [] };
 export const restsOn =
   (ports: RestPorts): RestsOf =>
   (tendy, parts) => {
-    const entry = ports.entry(tendy);
+    let loadedEntry: RosterEntry | null | undefined;
+    const fullEntry = (): RosterEntry | null => {
+      if (loadedEntry === undefined) loadedEntry = ports.entry(tendy);
+      return loadedEntry;
+    };
+    const snooze = ports.snooze
+      ? ports.snooze(tendy)
+      : (fullEntry()?.snooze ?? null);
+    if (snooze === null) return NOWHERE;
     const part = parts(tendy);
-    if (entry === null) return NOWHERE;
     const now = ports.now();
     const own = ports.own(tendy);
     const approving = ports.approving(tendy);
-    const started = ports.started(tendy).flatMap((child) => {
-      const one = ports.entry(child);
-      return one !== null &&
+    const startedIds = ports.started(tendy);
+    let started: string[] | null = null;
+    for (let i = 0; i < startedIds.length; i += 1) {
+      const child = startedIds[i]!;
+      const childName = ports.name
+        ? ports.name(child)
+        : (ports.entry(child)?.name ?? null);
+      if (
+        childName !== null &&
         excuses(parts(child), ports.own(child) ?? { kind: "idle" }, tendy, part)
-        ? [one.name]
-        : [];
-    });
+      ) {
+        if (started === null) started = [];
+        started.push(childName);
+      }
+    }
     const { waits, unkept } =
-      part === "none"
+      part === "none" || part.promised.length === 0
         ? NOWHERE_PROMISED
-        : promisesNow(
-            part.promised,
-            (toolkit) => ports.holder(entry, toolkit),
-            now,
-          );
-    const { snooze } = entry;
-    const on: Rest[] = [
-      ...(own === null ? [] : [{ kind: "own", state: own } as const]),
-      ...(started.length === 0
-        ? []
-        : [{ kind: "started", names: started } as const]),
-      ...(approving === null
-        ? []
-        : [{ kind: "approval", ...approving } as const]),
-      ...(waits.length === 0
-        ? []
-        : [{ kind: "promised", held: waits } as const]),
-      ...(snooze.kind === "snoozed" && restsOnPersonsTime(entry, now)
-        ? [
-            {
-              kind: "snoozed",
-              until: snooze.until,
-              when: ports.when(snooze.until),
-            } as const,
-          ]
-        : []),
-    ];
+        : (() => {
+            const entry = fullEntry();
+            return entry === null
+              ? NOWHERE_PROMISED
+              : promisesNow(
+                  part.promised,
+                  (toolkit) => ports.holder(entry, toolkit),
+                  now,
+                );
+          })();
+    const snoozeOwner = { id: tendy, snooze };
+    const on: Rest[] = [];
+    if (own !== null) on.push({ kind: "own", state: own });
+    if (started !== null) on.push({ kind: "started", names: started });
+    if (approving !== null) on.push({ kind: "approval", ...approving });
+    if (waits.length > 0) on.push({ kind: "promised", held: waits });
+    if (snooze.kind === "snoozed" && restsOnPersonsTime(snoozeOwner, now)) {
+      on.push({
+        kind: "snoozed",
+        until: snooze.until,
+        when: ports.when(snooze.until),
+      });
+    }
     return {
       on,
       atWork: own?.kind === "working" || ports.background(tendy),
-      sleeps: sleepsInOwnGarden(entry),
+      sleeps: sleepsInOwnGarden(snoozeOwner),
       unkept,
     };
   };

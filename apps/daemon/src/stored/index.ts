@@ -18,7 +18,7 @@ import { thrownWords, type Timers } from "../../../../packages/world/src/index";
 import { choicesToStore } from "./choices";
 import { partOf, STORED } from "./parts";
 import type { Read } from "../serve/index";
-import type { Doc, Writer } from "../state/index";
+import { directKeysUnder, type Doc, type Writer } from "../state/index";
 
 export type Stored = {
   read(key: string): Read<StoredFact>;
@@ -62,8 +62,7 @@ const waitRefusal = (
 
 const valueIn = (doc: Doc, key: string): Json | null => doc.part(partOf(key));
 
-const countIn = (doc: Doc): number =>
-  doc.keys().filter((part) => part.startsWith(STORED)).length;
+const countIn = (doc: Doc): number => directKeysUnder(doc, STORED).length;
 
 const same = (one: Json | null, other: Json | null): boolean =>
   JSON.stringify(one) === JSON.stringify(other);

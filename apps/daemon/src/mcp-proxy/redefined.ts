@@ -130,11 +130,16 @@ const configuredHolding = (
   // historical settings after those gardens leave the roster.
   let last = new Map<string, Held>();
   let activeHolds = new Map<string, Held>();
+  const byRef = new WeakMap<readonly KeptCarry[], Map<string, Held>>();
   const resolve = (
     role: RoleId,
     extra: readonly KeptCarry[],
     home: boolean,
   ): Held => {
+    const refKey = home ? `1:${role}` : `0:${role}`;
+    let refMap = byRef.get(extra);
+    const refHit = refMap?.get(refKey);
+    if (refHit !== undefined) return refHit;
     const pairs =
       extra.length === 0 ? extra : extra.filter((one) => one.role === role);
     const key =
@@ -146,10 +151,26 @@ const configuredHolding = (
             ...pairs.map(({ toolkit, at }) => [toolkit, at]),
           ]);
     const current = activeHolds.get(key);
-    if (current) return current;
+    if (current) {
+      if (roles.has(role)) {
+        if (refMap === undefined) {
+          refMap = new Map();
+          byRef.set(extra, refMap);
+        }
+        refMap.set(refKey, current);
+      }
+      return current;
+    }
     const prior = last.get(key);
     if (prior) {
       activeHolds.set(key, prior);
+      if (roles.has(role)) {
+        if (refMap === undefined) {
+          refMap = new Map();
+          byRef.set(extra, refMap);
+        }
+        refMap.set(refKey, prior);
+      }
       return prior;
     }
     const worn = roleHeld(active, role, pairs);
@@ -162,7 +183,14 @@ const configuredHolding = (
             ...all,
             tools: all.tools.filter(({ call }) => !internal.has(call)),
           };
-    if (roles.has(role)) activeHolds.set(key, result);
+    if (roles.has(role)) {
+      activeHolds.set(key, result);
+      if (refMap === undefined) {
+        refMap = new Map();
+        byRef.set(extra, refMap);
+      }
+      refMap.set(refKey, result);
+    }
     return result;
   };
   return {

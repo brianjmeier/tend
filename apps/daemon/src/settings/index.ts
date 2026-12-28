@@ -42,7 +42,13 @@ import type { KeptOn } from "../gate/asked";
 import type { Safety } from "../gate/index";
 import { jobsHeld, type Registry } from "../registry/index";
 import { partKey } from "../runtime/stores";
-import type { Change, Doc, PartKey, Writer } from "../state/index";
+import {
+  sectionVersion,
+  type Change,
+  type Doc,
+  type PartKey,
+  type Writer,
+} from "../state/index";
 
 export type Owner =
   | { readonly kind: "toolkit"; readonly id: ToolkitId }
@@ -435,8 +441,24 @@ export const settingsOn = async (
   if (opening.kind === "refused") return opening;
   const { held } = opening;
 
+  const thisMachineSet = new Set(options.thisMachine);
+  const gardenAloneSet = new Set(options.gardenAlone);
+  const onlyShrinkSet = new Set(options.onlyShrink);
+  const gardenPartKeys = new Map<TendyId, PartKey>();
+
+  const partKeyOf = (garden: TendyId): PartKey => {
+    if (garden === root()) return HOME_PART;
+    let key = gardenPartKeys.get(garden);
+    if (key === undefined) {
+      key = gardenPart(garden);
+      if (gardenPartKeys.size > 4096) gardenPartKeys.clear();
+      gardenPartKeys.set(garden, key);
+    }
+    return key;
+  };
+
   const partOf = (garden: TendyId): Part => ({
-    key: garden === root() ? HOME_PART : gardenPart(garden),
+    key: partKeyOf(garden),
     at: garden,
   });
 
@@ -453,8 +475,8 @@ export const settingsOn = async (
 
   const reachOf = (id: SettingId, declared: Declared): Reach => {
     if (declared.control.kind === "secret") return "homeAlone";
-    if (options.thisMachine.includes(id)) return "thisMachine";
-    if (options.gardenAlone.includes(id)) return "gardenAlone";
+    if (thisMachineSet.has(id)) return "thisMachine";
+    if (gardenAloneSet.has(id)) return "gardenAlone";
     return "inherited";
   };
 
@@ -462,8 +484,15 @@ export const settingsOn = async (
     if (reach === "homeAlone") return topOf();
     if (reach === "thisMachine") return [];
     if (reach === "gardenAlone") return [garden];
-    const way = [garden, ...options.above(garden), ...topOf()];
-    return way.filter((one, index) => way.indexOf(one) === index);
+    const above = options.above(garden);
+    const top = root();
+    const way: TendyId[] = [garden];
+    for (let i = 0; i < above.length; i += 1) {
+      const one = above[i]!;
+      if (!way.includes(one)) way.push(one);
+    }
+    if (top !== null && !way.includes(top)) way.push(top);
+    return way;
   };
 
   const declarationsNow = (): ReadonlyMap<SettingId, Declared> =>
@@ -569,8 +598,9 @@ export const settingsOn = async (
     declared: Declared,
     reading: Reading,
     readFor: ReadFor,
+    atIndex = 0,
   ): Seen => {
-    const [at, ...rest] = way;
+    const at = way[atIndex];
     if (at === undefined)
       return reading !== "shown" && readFor === "here" && allowsHere(declared)
         ? seenHere(part, id, declared)
@@ -578,7 +608,7 @@ export const settingsOn = async (
     const from: From = { kind: "chosen", at };
     // Past a garden that does not decide, its machine says what is above it. So only Home decides from there on, and any other garden only holds back.
     const further = (next: Reading): Seen =>
-      walked(part, rest, id, declared, next, readFor);
+      walked(part, way, id, declared, next, readFor, atIndex + 1);
     const heldBack = (chosen: Seen): Seen => {
       const taken = further("past");
       if (taken.items === null)
@@ -610,7 +640,7 @@ export const settingsOn = async (
           })
         : further("past");
     }
-    const choices = choicesIn(part(partOf(at).key));
+    const choices = choicesIn(part(partKeyOf(at)));
     if (!Object.hasOwn(choices, id)) return further(reading);
     const past = reading === "past" && at !== root();
     if (listOf(declared.control) === null) {
@@ -641,6 +671,246 @@ export const settingsOn = async (
           ? itemsOf(declared, choices[id]!, from)
           : null,
     };
+  };
+
+  type CachedSeen = {
+    readonly declared: Declared;
+    readonly root: TendyId | null;
+    readonly above: readonly TendyId[] | null;
+    readonly way: readonly TendyId[];
+    readonly settingsVer: number | null;
+    readonly partValues: readonly (Json | null)[];
+    readonly checkMachine: boolean;
+    readonly machinePart: Json | null;
+    readonly result: Seen;
+  };
+  const seenCacheByReading = {
+    taken: new Map<TendyId, Map<SettingId, CachedSeen>>(),
+    shown: new Map<TendyId, Map<SettingId, CachedSeen>>(),
+    past: new Map<TendyId, Map<SettingId, CachedSeen>>(),
+  } as const;
+  const aboveCacheByReading = {
+    taken: new Map<TendyId, Map<SettingId, CachedSeen>>(),
+    shown: new Map<TendyId, Map<SettingId, CachedSeen>>(),
+  } as const;
+  let seenCacheCount = 0;
+
+  const seenAboveDoc = (
+    doc: Doc,
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): Seen => {
+    const reading: "taken" | "shown" = options.hosts(garden)
+      ? "taken"
+      : "shown";
+    const reach = reachOf(id, declared);
+    const currentRoot = root();
+    const checkMachine = reading !== "shown" && allowsHere(declared);
+    const byGarden = aboveCacheByReading[reading].get(garden);
+    const cached = byGarden?.get(id);
+    const above = reach === "inherited" ? options.above(garden) : null;
+    const sVer = sectionVersion(doc, "settings/");
+    if (
+      cached !== undefined &&
+      cached.declared === declared &&
+      cached.root === currentRoot &&
+      cached.checkMachine === checkMachine &&
+      (reach !== "inherited" || cached.above === above)
+    ) {
+      if (sVer !== null && cached.settingsVer === sVer) {
+        let stillLocal = true;
+        const way = cached.way;
+        for (let i = 0; i < way.length; i += 1) {
+          if (!options.hosts(way[i]!)) {
+            stillLocal = false;
+            break;
+          }
+        }
+        if (stillLocal) return cached.result;
+      } else if (
+        !checkMachine ||
+        doc.part(MACHINE_PART) === cached.machinePart
+      ) {
+        let matches = true;
+        const way = cached.way;
+        for (let i = 0; i < way.length; i += 1) {
+          const at = way[i]!;
+          if (
+            !options.hosts(at) ||
+            doc.part(partKeyOf(at)) !== cached.partValues[i]
+          ) {
+            matches = false;
+            break;
+          }
+        }
+        if (matches) return cached.result;
+      }
+    }
+    const part = (key: PartKey): Json | null => doc.part(key);
+    const way =
+      reach === "homeAlone"
+        ? currentRoot === null || currentRoot === garden
+          ? []
+          : [currentRoot]
+        : reach === "gardenAlone" || reach === "thisMachine"
+          ? []
+          : (() => {
+              const list: TendyId[] = [];
+              for (let i = 0; i < above!.length; i += 1) {
+                const one = above![i]!;
+                if (one !== garden && !list.includes(one)) list.push(one);
+              }
+              if (
+                currentRoot !== null &&
+                currentRoot !== garden &&
+                !list.includes(currentRoot)
+              )
+                list.push(currentRoot);
+              return list;
+            })();
+    let allLocal = true;
+    for (let i = 0; i < way.length; i += 1) {
+      if (!options.hosts(way[i]!)) {
+        allLocal = false;
+        break;
+      }
+    }
+    if (!allLocal) return walked(part, way, id, declared, reading, "here");
+    const result = walked(part, way, id, declared, reading, "here");
+    const partValues = way.map((at) => doc.part(partKeyOf(at)));
+    if (seenCacheCount > 8192) {
+      seenCacheByReading.taken.clear();
+      seenCacheByReading.shown.clear();
+      seenCacheByReading.past.clear();
+      aboveCacheByReading.taken.clear();
+      aboveCacheByReading.shown.clear();
+      seenCacheCount = 0;
+    }
+    let gardenMap = aboveCacheByReading[reading].get(garden);
+    if (gardenMap === undefined) {
+      gardenMap = new Map();
+      aboveCacheByReading[reading].set(garden, gardenMap);
+    }
+    if (!gardenMap.has(id)) seenCacheCount += 1;
+    gardenMap.set(id, {
+      declared,
+      root: currentRoot,
+      above,
+      way,
+      settingsVer: sVer,
+      partValues,
+      checkMachine,
+      machinePart: checkMachine ? doc.part(MACHINE_PART) : null,
+      result,
+    });
+    return result;
+  };
+
+  const seenDoc = (
+    doc: Doc,
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+    reading: Reading,
+  ): Seen => {
+    const reach = reachOf(id, declared);
+    if (reach === "thisMachine")
+      return seenHere((k) => doc.part(k), id, declared);
+    const currentRoot = root();
+    const checkMachine = reading !== "shown" && allowsHere(declared);
+    const byGarden = seenCacheByReading[reading].get(garden);
+    const cached = byGarden?.get(id);
+    const above = reach === "inherited" ? options.above(garden) : null;
+    const sVer = sectionVersion(doc, "settings/");
+    if (
+      cached !== undefined &&
+      cached.declared === declared &&
+      cached.root === currentRoot &&
+      cached.checkMachine === checkMachine &&
+      (reach !== "inherited" || cached.above === above)
+    ) {
+      if (sVer !== null && cached.settingsVer === sVer) {
+        let stillLocal = true;
+        const way = cached.way;
+        for (let i = 0; i < way.length; i += 1) {
+          if (!options.hosts(way[i]!)) {
+            stillLocal = false;
+            break;
+          }
+        }
+        if (stillLocal) return cached.result;
+      } else if (
+        !checkMachine ||
+        doc.part(MACHINE_PART) === cached.machinePart
+      ) {
+        let matches = true;
+        const way = cached.way;
+        for (let i = 0; i < way.length; i += 1) {
+          const at = way[i]!;
+          if (
+            !options.hosts(at) ||
+            doc.part(partKeyOf(at)) !== cached.partValues[i]
+          ) {
+            matches = false;
+            break;
+          }
+        }
+        if (matches) return cached.result;
+      }
+    }
+    const part = (key: PartKey): Json | null => doc.part(key);
+    const way =
+      reach === "homeAlone"
+        ? currentRoot === null
+          ? []
+          : [currentRoot]
+        : reach === "gardenAlone"
+          ? [garden]
+          : (() => {
+              const list: TendyId[] = [garden];
+              for (let i = 0; i < above!.length; i += 1) {
+                const one = above![i]!;
+                if (!list.includes(one)) list.push(one);
+              }
+              if (currentRoot !== null && !list.includes(currentRoot))
+                list.push(currentRoot);
+              return list;
+            })();
+    let allLocal = true;
+    for (let i = 0; i < way.length; i += 1) {
+      if (!options.hosts(way[i]!)) {
+        allLocal = false;
+        break;
+      }
+    }
+    if (!allLocal) return walked(part, way, id, declared, reading, "here");
+    const result = walked(part, way, id, declared, reading, "here");
+    const partValues = way.map((at) => doc.part(partKeyOf(at)));
+    if (seenCacheCount > 8192) {
+      seenCacheByReading.taken.clear();
+      seenCacheByReading.shown.clear();
+      seenCacheByReading.past.clear();
+      seenCacheCount = 0;
+    }
+    let gardenMap = seenCacheByReading[reading].get(garden);
+    if (gardenMap === undefined) {
+      gardenMap = new Map();
+      seenCacheByReading[reading].set(garden, gardenMap);
+    }
+    if (!gardenMap.has(id)) seenCacheCount += 1;
+    gardenMap.set(id, {
+      declared,
+      root: currentRoot,
+      above,
+      way,
+      settingsVer: sVer,
+      partValues,
+      checkMachine,
+      machinePart: checkMachine ? doc.part(MACHINE_PART) : null,
+      result,
+    });
+    return result;
   };
 
   const seen = (
@@ -676,12 +946,33 @@ export const settingsOn = async (
     garden: TendyId,
     id: SettingId,
     declared: Declared,
-  ): TendyId | null =>
-    options.hosts(garden)
-      ? (wayUp(garden, reachOf(id, declared)).find(
-          (at) => !options.hosts(at) && !decides(at, id, declared, "here"),
-        ) ?? null)
-      : null;
+  ): TendyId | null => {
+    if (!options.hosts(garden)) return null;
+    const reach = reachOf(id, declared);
+    if (reach === "gardenAlone" || reach === "thisMachine") return null;
+    if (reach === "homeAlone") {
+      const home = root();
+      return home !== null &&
+        !options.hosts(home) &&
+        !decides(home, id, declared, "here")
+        ? home
+        : null;
+    }
+    const above = options.above(garden);
+    for (let i = 0; i < above.length; i += 1) {
+      const at = above[i]!;
+      if (!options.hosts(at) && !decides(at, id, declared, "here")) return at;
+    }
+    const home = root();
+    if (
+      home !== null &&
+      home !== garden &&
+      !options.hosts(home) &&
+      !decides(home, id, declared, "here")
+    )
+      return home;
+    return null;
+  };
 
   const replacedAbove = (
     doc: Doc,
@@ -717,7 +1008,6 @@ export const settingsOn = async (
     declared: Declared,
   ): ListedSetting => {
     const doc = writer.doc();
-    const part = (key: PartKey): Json | null => doc.part(key);
     const setting = {
       id,
       path: [],
@@ -742,14 +1032,14 @@ export const settingsOn = async (
         passes: null,
       };
     }
-    const read = seen(
-      part,
+    const read = seenDoc(
+      doc,
       garden,
       id,
       declared,
       options.hosts(garden) ? "taken" : "shown",
     );
-    const above = aboveOf(part, garden, id, declared);
+    const above = seenAboveDoc(doc, garden, id, declared);
     return {
       setting: { ...setting, value: read.value },
       heading: declared.heading,
@@ -916,9 +1206,7 @@ export const settingsOn = async (
 
   // An item of a list that only shrinks was judged when it was added, so one that is refused since keeps no other from being added or taken out.
   const judgedOf = (id: SettingId, now: Json | null, whole: Json): Json =>
-    options.onlyShrink.includes(id) &&
-    Array.isArray(now) &&
-    Array.isArray(whole)
+    onlyShrinkSet.has(id) && Array.isArray(now) && Array.isArray(whole)
       ? whole.filter((item) => !now.some((one) => sameJson(one, item)))
       : whole;
 
@@ -1059,7 +1347,7 @@ export const settingsOn = async (
     now: Json | null,
     next: Json | null,
   ): Answer | null => {
-    if (!options.onlyShrink.includes(id) || next === null) return null;
+    if (!onlyShrinkSet.has(id) || next === null) return null;
     const had = Array.isArray(now) ? now : [];
     return Array.isArray(next) &&
       next.every((item) => had.some((one) => sameJson(one, item)))
@@ -1150,8 +1438,8 @@ export const settingsOn = async (
       const doc = writer.doc();
       return declared === undefined
         ? null
-        : seen(
-            (key) => doc.part(key),
+        : seenDoc(
+            doc,
             garden,
             id,
             declared,
@@ -1170,8 +1458,7 @@ export const settingsOn = async (
           id,
           label: declared.label,
           critical: declared.critical !== null,
-          from: seen((key) => doc.part(key), garden, id, declared, "taken")
-            .from,
+          from: seenDoc(doc, garden, id, declared, "taken").from,
         }));
     },
     taken: (garden, id) => {
@@ -1179,14 +1466,14 @@ export const settingsOn = async (
       const doc = writer.doc();
       return declared === undefined
         ? null
-        : seen((key) => doc.part(key), garden, id, declared, "taken");
+        : seenDoc(doc, garden, id, declared, "taken");
     },
     read: (garden, id) => {
       const declared = declarationsNow().get(id);
       if (declared === undefined || declared.control.kind === "secret")
         return null;
       const doc = writer.doc();
-      const read = seen((key) => doc.part(key), garden, id, declared, "taken");
+      const read = seenDoc(doc, garden, id, declared, "taken");
       return {
         chosen:
           read.from.kind === "default" || read.from.kind === "unheard"
@@ -1205,9 +1492,7 @@ export const settingsOn = async (
         throw new Error(`nothing declares the setting ${id}`);
       if (listOf(declared.control) === null) return [];
       const doc = writer.doc();
-      return (
-        seen((key) => doc.part(key), garden, id, declared, "taken").items ?? []
-      );
+      return seenDoc(doc, garden, id, declared, "taken").items ?? [];
     },
     here: (id) => {
       const declared = declarationsNow().get(id);
@@ -1265,13 +1550,34 @@ export const settingsOn = async (
     },
     shown: (garden, on, preferExact) => {
       const all = declarationsNow();
-      return settings.listed(garden, preferExact).filter((one) => {
-        const declared = all.get(one.setting.id);
-        return (
-          declared === undefined ||
-          (carried(declared) && (on === "agent" || declared.shownOn === "page"))
-        );
-      });
+      let used: ReadonlySet<ToolkitId> | null = null;
+      const isCarried = (declared: Declared): boolean =>
+        declared.owner.kind !== "toolkit" ||
+        (used ??= options.inUse()).has(declared.owner.id);
+      const exact = preferExact === null ? null : SettingId.parse(preferExact);
+      if (exact?.kind === "id") {
+        const declared = all.get(exact.id);
+        if (
+          declared !== undefined &&
+          declared.control.kind !== "secret" &&
+          listedIn(garden, exact.id, declared)
+        ) {
+          return isCarried(declared) &&
+            (on === "agent" || declared.shownOn === "page")
+            ? [listedOne(garden, exact.id, declared)]
+            : [];
+        }
+      }
+      const out: ListedSetting[] = [];
+      for (const [id, declared] of all) {
+        if (
+          (on === "agent" || declared.shownOn === "page") &&
+          listedIn(garden, id, declared) &&
+          isCarried(declared)
+        )
+          out.push(listedOne(garden, id, declared));
+      }
+      return out;
     },
     uncarried: (id) => {
       const declared = declarationsNow().get(id);
@@ -1391,6 +1697,7 @@ export const settingsOn = async (
     forget: async (garden) => {
       if (garden === root()) return;
       const part = partOf(garden);
+      gardenPartKeys.delete(garden);
       await writer.commit(() => new Map([[part.key, null]]));
       options.touched();
     },

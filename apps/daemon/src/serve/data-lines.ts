@@ -18,11 +18,61 @@ import type { Pulse } from "./pulse";
 
 type Latest = {
   readonly sequence: number;
+  readonly raw: Lists;
   readonly texts: Texts;
   whole: Uint8Array | null;
   packed: Uint8Array | null;
   took: number;
   readonly diffs: WeakMap<Texts, Uint8Array>;
+};
+
+const textsReusing = (
+  next: Lists,
+  prevRaw: Lists | null,
+  prevTexts: Texts | null,
+): Texts => {
+  if (prevRaw === null || prevTexts === null) return textsOf(next);
+  const out: Record<string, readonly string[]> = {};
+  for (const part in next) {
+    if (!Object.hasOwn(next, part)) continue;
+    const nextItems = next[part]!;
+    const prevItems = Object.hasOwn(prevRaw, part) ? prevRaw[part] : undefined;
+    const prevPartTexts = Object.hasOwn(prevTexts, part)
+      ? prevTexts[part]
+      : undefined;
+    if (prevItems === nextItems && prevPartTexts !== undefined) {
+      if (part === "__proto__")
+        Object.defineProperty(out, part, {
+          value: prevPartTexts,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      else out[part] = prevPartTexts;
+      continue;
+    }
+    const len = nextItems.length;
+    const arr = new Array<string>(len);
+    for (let i = 0; i < len; i += 1) {
+      const item = nextItems[i];
+      arr[i] =
+        prevItems !== undefined &&
+        prevPartTexts !== undefined &&
+        i < prevItems.length &&
+        prevItems[i] === item
+          ? prevPartTexts[i]!
+          : JSON.stringify(item);
+    }
+    if (part === "__proto__")
+      Object.defineProperty(out, part, {
+        value: arr,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    else out[part] = arr;
+  }
+  return out;
 };
 
 const encoder = new TextEncoder();
@@ -83,15 +133,22 @@ export const dataLines = (
   let streams = 0;
 
   const latestAt = (sequence: number): Latest => {
-    if (latest === null || latest.sequence < sequence)
+    if (latest === null || latest.sequence < sequence) {
+      const nextRaw = data();
       latest = {
         sequence,
-        texts: textsOf(data()),
+        raw: nextRaw,
+        texts: textsReusing(
+          nextRaw,
+          latest?.raw ?? null,
+          latest?.texts ?? null,
+        ),
         whole: null,
         packed: null,
         took: 0,
         diffs: new WeakMap(),
       };
+    }
     return latest;
   };
 

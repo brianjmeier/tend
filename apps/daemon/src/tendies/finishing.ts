@@ -30,7 +30,11 @@ import type {
   Stall,
 } from "../../../../packages/tend/src/ports";
 import { partKey } from "../runtime/stores";
-import type { Doc, PartKey } from "../state/index";
+import {
+  directKeysUnderIfIndexed,
+  type Doc,
+  type PartKey,
+} from "../state/index";
 
 export type Miss = {
   readonly at: At;
@@ -201,12 +205,25 @@ const finishingCodec = filledSince(
   }),
 );
 
-export const finishingKey = (tendy: TendyId): PartKey =>
-  partKey(["finishing", tendy]);
+const finishingKeys = new Map<TendyId, PartKey>();
+
+export const finishingKey = (tendy: TendyId): PartKey => {
+  let key = finishingKeys.get(tendy);
+  if (key === undefined) {
+    key = partKey(["finishing", tendy]);
+    if (finishingKeys.size > 4096) finishingKeys.clear();
+    finishingKeys.set(tendy, key);
+  }
+  return key;
+};
 
 const decodedFinishing = new WeakMap<object, Finishing | "none">();
 
+const FINISHING_PREFIX = "finishing/";
+
 export const finishingIn = (doc: Doc, tendy: TendyId): Finishing | "none" => {
+  const indexed = directKeysUnderIfIndexed(doc, FINISHING_PREFIX);
+  if (indexed !== null && indexed.length === 0) return "none";
   const part = doc.part(finishingKey(tendy));
   if (part === null) return "none";
   if (typeof part === "object") {

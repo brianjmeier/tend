@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
   chmod,
@@ -1368,4 +1368,80 @@ describe("your folder, however its path is typed", () => {
       ]);
     },
   );
+});
+
+describe("on-disk build cache", () => {
+  test("a second build of an unchanged folder reuses its cached outputs without calling Bun.build, and invalidates on edits, shadowing files, symlink retargets and pruning", async () => {
+    const root = await scratch();
+    const builds = join(root, "builds");
+    const entry = join(root, "code/toolkits/shelf.ts");
+    const helperDir = join(root, "code/lib/says");
+    const realTargetA = join(root, "external/a.ts");
+    const realTargetB = join(root, "external/b.ts");
+    await mkdir(helperDir, { recursive: true });
+    await mkdir(join(root, "external"), { recursive: true });
+    await writeFile(realTargetA, 'export const mark = "A"\n');
+    await writeFile(realTargetB, 'export const mark = "B"\n');
+    await symlink(realTargetA, join(root, "code/lib/link.ts"));
+    await writeFile(join(helperDir, "index.ts"), helper("From index."));
+    await writeFile(
+      entry,
+      'import { says } from "../lib/says"\nimport { mark } from "../lib/link"\nexport const value = `${says}:${mark}`\n',
+    );
+    const folder = { kind: "shipped" as const, path: join(root, "code") };
+
+    const builtSpy = spyOn(Bun, "build");
+    try {
+      const first = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(first.kind).toBe("built");
+      expect(builtSpy).toHaveBeenCalledTimes(1);
+
+      // Fresh realBuild instance hits the on-disk cache without invoking Bun.build.
+      const second = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(second.kind).toBe("built");
+      expect(builtSpy).toHaveBeenCalledTimes(1);
+      const readValue = (res: typeof first): string => {
+        if (res.kind !== "built") return res.kind;
+        const one = res.entries.get(entry);
+        return one?.kind === "built"
+          ? ((one.module as { value: string }).value ?? "")
+          : (one?.kind ?? "missing");
+      };
+      expect(readValue(first)).toBe("From index.:A");
+      expect(readValue(second)).toBe("From index.:A");
+
+      // Editing a source file invalidates the cache.
+      await writeFile(join(helperDir, "index.ts"), helper("Edited."));
+      const third = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(builtSpy).toHaveBeenCalledTimes(2);
+      expect(readValue(third)).toBe("Edited.:A");
+
+      // Adding a file that shadows directory/index.ts invalidates the cache.
+      await writeFile(join(root, "code/lib/says.ts"), helper("Shadowed."));
+      const fourth = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(builtSpy).toHaveBeenCalledTimes(3);
+      expect(readValue(fourth)).toBe("Shadowed.:A");
+
+      // Retargeting a symlink invalidates the cache.
+      await unlink(join(root, "code/lib/link.ts"));
+      await symlink(realTargetB, join(root, "code/lib/link.ts"));
+      const fifth = await realBuild(builds, SDK)(folder, [entry], never);
+      expect(builtSpy).toHaveBeenCalledTimes(4);
+      expect(readValue(fifth)).toBe("Shadowed.:B");
+
+      // Pruning a deleted folder also removes its cache manifest.
+      const otherDir = join(root, "other");
+      const otherEntry = join(otherDir, "toolkits/lamp.ts");
+      await mkdir(join(otherDir, "toolkits"), { recursive: true });
+      await writeFile(otherEntry, 'export const value = "Shines."\n');
+      const shared = realBuild(builds, SDK);
+      await shared({ kind: "shipped", path: otherDir }, [otherEntry], never);
+      await rm(otherDir, { recursive: true, force: true });
+      await shared(folder, [entry], never);
+      const cacheFiles = await readdir(`${builds}-cache`);
+      expect(cacheFiles).toHaveLength(1);
+    } finally {
+      builtSpy.mockRestore();
+    }
+  });
 });

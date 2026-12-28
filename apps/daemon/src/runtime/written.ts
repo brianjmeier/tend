@@ -12,7 +12,7 @@ import type {
   ListenerSource,
 } from "../../../../packages/tend/src/work";
 import { stampOf } from "../../../../packages/world/src/index";
-import type { Doc, PartKey } from "../state/index";
+import { directKeysUnder, type Doc, type PartKey } from "../state/index";
 import { partKey, unsegment } from "./stores";
 
 export const LISTENERS_AT_MOST = 16;
@@ -136,41 +136,23 @@ export const writtenForIn = (
     : STALLS_SINCE_SDK - 1;
 };
 
-// Documents share the sorted key list until a part is added or removed.
-// Index paths once per list, but read each listener from the current document.
-const writtenKeys = new WeakMap<readonly PartKey[], Map<string, PartKey[]>>();
-const writtenPrefix = partKey(["listeners", "written"]) + "/";
-const writtenFor = (keys: readonly PartKey[]) => {
-  const known = writtenKeys.get(keys);
-  if (known) return known;
-  const groups = new Map<string, PartKey[]>();
-  for (const key of keys) {
-    if (!key.startsWith(writtenPrefix)) continue;
-    const end = key.indexOf("/", writtenPrefix.length);
-    if (end < 0 || key.includes("/", end + 1)) continue;
-    const owner = key.slice(0, end);
-    const group = groups.get(owner);
-    if (group) group.push(key);
-    else groups.set(owner, [key]);
-  }
-  writtenKeys.set(keys, groups);
-  return groups;
-};
-
+// Read a Tendy's written listeners directly from the state engine's per-prefix index.
 export const writtenBy = (
   doc: Doc,
   tendy: TendyId,
 ): readonly ListenerSource[] => {
-  const index = writtenFor(doc.keys());
-  if (index.size === 0) return [];
-  const prefix = partKey(["listeners", "written", tendy]);
-  return (index.get(prefix) ?? []).flatMap((part) => {
+  const prefix = `${partKey(["listeners", "written", tendy])}/`;
+  const keys = directKeysUnder(doc, prefix);
+  if (keys.length === 0) return [];
+  const out: ListenerSource[] = [];
+  for (const part of keys) {
     const source = sourceOf(
-      unsegment(part.slice(part.lastIndexOf("/") + 1)),
+      unsegment(part.slice(prefix.length)),
       doc.part(part),
     );
-    return source === null ? [] : [source];
-  });
+    if (source !== null) out.push(source);
+  }
+  return out;
 };
 
 export const writtenHeld = (

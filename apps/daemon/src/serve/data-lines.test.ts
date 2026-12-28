@@ -325,4 +325,36 @@ describe("the data stream's lines", () => {
       await lengthWith("hazelnut", "qwzxvbnm"),
     );
   });
+
+  test("reusing unchanged part and item references across touches emits exact diffs including additions and removals", async () => {
+    const { changes, state, stream } = opened();
+    const reading = stream();
+    await bytes(reading);
+
+    // Mutate only index 3 while keeping every other Tendy reference and all other part arrays identical.
+    const nextTendies = state.data.tendies.slice();
+    nextTendies[3] = { ...nextTendies[3]!, line: "reused-neighbors" };
+    state.data = { ...state.data, tendies: nextTendies };
+    changes.touch();
+    expect(parsed(await bytes(reading))).toEqual({
+      kind: "changed",
+      sequence: 1,
+      parts: [
+        {
+          part: "tendies",
+          length: 20,
+          items: [{ at: 3, item: JSON.parse(JSON.stringify(nextTendies[3])) }],
+        },
+      ],
+    });
+
+    // Shrink the list by 2 items while preserving the remaining item references.
+    state.data = { ...state.data, tendies: nextTendies.slice(0, 18) };
+    changes.touch();
+    expect(parsed(await bytes(reading))).toEqual({
+      kind: "changed",
+      sequence: 2,
+      parts: [{ part: "tendies", length: 18, items: [] }],
+    });
+  });
 });
