@@ -1,123 +1,33 @@
 import { beforeAll, expect } from "bun:test";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { compile } from "tailwindcss";
 import {
   browserTest,
   hasBrowser,
 } from "../../../../packages/renderer/src/boards/test-support/browser";
-import { read } from "../../test-support/motion-bed";
+import { builtPage, onPage, type AppPage } from "../../test-support/app-page";
 
-const source = fileURLToPath(new URL("../", import.meta.url));
-const entry = fileURLToPath(
-  new URL("../../test-support/phone-page.tsx", import.meta.url),
-);
-const bundled = async () => {
-  const built = await Bun.build({
-    entrypoints: [entry],
-    target: "browser",
-    loader: { ".md": "text" },
-    plugins: [
-      {
-        name: "raw",
-        setup(build) {
-          build.onResolve({ filter: /\.md\?raw$/ }, ({ path, importer }) => ({
-            path: resolve(dirname(importer), path.slice(0, -4)),
-          }));
-        },
-      },
-    ],
-    define: { "process.env.NODE_ENV": '"production"' },
-  });
-  return built.outputs.find((one) => one.path.endsWith(".js"))!;
-};
-const styled = async () => {
-  const { build } = await compile(
-    await Bun.file(`${source}design-system.css`).text(),
-    { base: source, loadStylesheet: read },
-  );
-  const files = [...new Bun.Glob("**/*.{ts,tsx}").scanSync(source)].filter(
-    (name) => !name.includes(".test."),
-  );
-  const texts = await Promise.all(
-    files.map((file) => Bun.file(source + file).text()),
-  );
-  const classes = texts.flatMap((text) =>
-    [...text.matchAll(/"([^"\n]*)"/g)].flatMap(([, words]) =>
-      words!.split(" "),
-    ),
-  );
-  return build([...new Set(classes)]);
-};
-const CHROME = { type: "chrome", url: false } as const;
-let code: Blob;
-let css: string;
+let page: AppPage;
 beforeAll(async () => {
-  if (!hasBrowser) return;
-  const starting = new Bun.WebView({ width: 1, height: 1, backend: CHROME });
-  try {
-    [code, css] = await Promise.all([
-      bundled(),
-      styled(),
-      starting.navigate("about:blank"),
-    ]);
-  } finally {
-    starting.close();
-  }
+  if (hasBrowser) page = await builtPage("./phone-page.tsx");
 });
-const phone = async (
+const phone = (
   run: (view: Bun.WebView) => Promise<void>,
   width = 390,
   height = 844,
   engine: (css: string) => string = (css) => css,
   touch = true,
-) => {
-  const page = `<!doctype html><html data-appearance="light"><meta name="viewport" content="width=device-width"><style>${engine(css)}</style><div id="root"></div><script type="module" src="/page.js"></script>`;
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: (request) => {
-      const path = new URL(request.url).pathname;
-      if (path === "/page.js") return new Response(code);
-      if (path === "/fonts/geist-latin.woff2")
-        return new Response(
-          Bun.file(
-            new URL("../../public/fonts/geist-latin.woff2", import.meta.url),
-          ),
-        );
-      if (path === "/")
-        return new Response(page, { headers: { "content-type": "text/html" } });
-      return new Response(null, { status: 404 });
+) =>
+  onPage(
+    { ...page, css: engine(page.css) },
+    "",
+    { width, height, mobile: touch },
+    async (view) => {
+      expect(await view.evaluate("[innerWidth, innerHeight]")).toEqual([
+        width,
+        height,
+      ]);
+      await run(view);
     },
-  });
-  const view = new Bun.WebView({
-    width,
-    height,
-    backend: CHROME,
-  });
-  try {
-    await view.navigate("data:text/html,<title>Phone</title>");
-    await view.cdp("Emulation.setDeviceMetricsOverride", {
-      width,
-      height,
-      deviceScaleFactor: 1,
-      mobile: touch,
-    });
-    await view.cdp("Emulation.setTouchEmulationEnabled", { enabled: touch });
-    await view.cdp("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-    });
-    await view.navigate(`http://127.0.0.1:${server.port}/`);
-    expect(await view.evaluate("[innerWidth, innerHeight]")).toEqual([
-      width,
-      height,
-    ]);
-    await run(view);
-  } finally {
-    view.close();
-    await server.stop(true);
-  }
-};
+  );
 
 browserTest(
   "a phone board reopens at the same place as its cards grow, until you scroll elsewhere",
