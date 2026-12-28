@@ -45,24 +45,6 @@
       crossorigin
     />
     <link rel="preload" href="tendy/peek.webp" as="image" />
-    <link rel="modulepreload" href="tendy/leaving.js" />
-    <script>
-      // Tendy's emojis, for a press right after the page opens.
-      if (
-        !navigator.connection?.saveData &&
-        !matchMedia("(prefers-reduced-motion: reduce)").matches
-      )
-        for (const [rel, href, as] of [
-          ["modulepreload", "tendy/morph.js", "script"],
-          ["preload", "tendy/morph.json", "fetch"],
-          ["preload", "tendy/morph.webp", "image"],
-        ]) {
-          const link = document.createElement("link");
-          Object.assign(link, { rel, as, href, fetchPriority: "low" });
-          if (as === "fetch") link.crossOrigin = "anonymous";
-          document.head.append(link);
-        }
-    </script>
     <link rel="stylesheet" href="site.css" />
     <script src="site.js"></script>
     <style>
@@ -1644,41 +1626,6 @@
         waiting = false,
         going = null,
         errand = null;
-      // The emojis Tendy changes into on a download: docs/tendy-emojis.md.
-      const DOWNLOADS = ".site-nav .get, .get-it a, .ask-end a";
-      let emojis = null,
-        leaving = null,
-        seenFor = 0,
-        loading = null,
-        artless = false,
-        fetching = null,
-        tapping = null;
-      // Small and first, so that a press is held while the art is on its way.
-      const leavingReady = import("./tendy/leaving.js").then(
-        ({ createLeaving, SEEN }) => {
-          leaving = createLeaving({
-            page: window,
-            later: (done, ms) => {
-              const id = setTimeout(done, ms);
-              return () => clearTimeout(id);
-            },
-            now: () => performance.now(),
-          });
-          seenFor = SEEN;
-          return leaving;
-        },
-        () => null,
-      );
-      const loadEmojis = () =>
-        !REDUCED &&
-        (loading ??= import("./tendy/morph.js")
-          .then(async ({ loadTendy }) => {
-            const ready = await leavingReady;
-            return ready && loadTendy(ready);
-          })
-          .then((ready) => (emojis = ready))
-          .catch(() => (artless = true)));
-      if (!navigator.connection?.saveData) loadEmojis();
       const rush = () =>
         errand !== null || (waiting && active !== going) ? 2.4 : 1;
       const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -2054,7 +2001,6 @@
       }
       const homeKnot = () => home().knot;
       function put(at, forward) {
-        emojis?.stand();
         turn += 1;
         stow();
         Object.assign(now, at, { tilt: 0, cut: null });
@@ -2067,7 +2013,6 @@
         peek.classList.add("grip");
       };
       function snap() {
-        emojis?.stand();
         if (lowered !== null) {
           place(lowered.shown);
           return;
@@ -2232,10 +2177,6 @@
         if (moving) return;
         moving = true;
         while ((waiting || errand !== null) && lowered === null) {
-          if (emojis?.worn) {
-            await emojis.home();
-            continue;
-          }
           if (errand !== null) {
             const item = errand;
             errand = null;
@@ -2257,44 +2198,28 @@
         run();
       };
       async function fetchFor(item) {
-        const mine = ++turn,
-          download = item.matches(DOWNLOADS);
+        const mine = ++turn;
         const spot = () => {
           const b = board.getBoundingClientRect(),
             r = item.getBoundingClientRect();
           return { x: r.left - b.left + r.width / 2, y: r.bottom - b.top + 14 };
         };
-        const reach = async () => {
-          if (!(await comeOut())) return;
-          crouch();
-          if (!(await wait(190, mine))) return;
-          if (!(await reachFor(spot))) return;
-          if (
-            !(await swing(spot, (K) => ({ x: K.x, y: K.y + 10 }), {
-              size: GUIDE,
-              flip: false,
-            }))
-          )
-            return;
-          item.classList.add("tapped");
-          setTimeout(() => item.classList.remove("tapped"), 280);
-          if (!(await reelIn())) return;
-          if (download && emojis?.next({ picture: sprite, pose: "standing" }))
-            return;
-          bounce(7, 220);
-          await wait(180, mine);
-        };
-        await reach();
-        // Only downloads wait for the rocket. Navigation and theme changes
-        // run on the original click.
-        if (!download || fetching !== item) return;
-        fetching = null;
-        item.dataset.go = "tendy";
-        tapping = item;
-        item.click();
-        tapping = null;
-        while (leaving?.holding && (await wait(60, mine)));
-        await wait(260, mine);
+        if (!(await comeOut())) return;
+        crouch();
+        if (!(await wait(190, mine))) return;
+        if (!(await reachFor(spot))) return;
+        if (
+          !(await swing(spot, (K) => ({ x: K.x, y: K.y + 10 }), {
+            size: GUIDE,
+            flip: false,
+          }))
+        )
+          return;
+        item.classList.add("tapped");
+        setTimeout(() => item.classList.remove("tapped"), 280);
+        if (!(await reelIn())) return;
+        bounce(7, 220);
+        await wait(180, mine);
       }
 
       function show(name) {
@@ -2332,8 +2257,7 @@
         siteHead = document.querySelector("header.site");
       let returning = false,
         lowered = null,
-        easing = false,
-        changingBack = false;
+        easing = false;
       const toDownload = () => {
         const r = askCard.getBoundingClientRect(),
           k = clamp(
@@ -2408,16 +2332,6 @@
         }
         const goal = toDownload(),
           gap = goal - lowered.shown;
-        // On the card Tendy may stay an emoji. It leaves the card as itself.
-        if (emojis?.worn && goal < 1) {
-          if (!changingBack) {
-            changingBack = true;
-            emojis.home().then(() => (changingBack = false));
-          }
-          if (lowered.landed) place(1);
-          requestAnimationFrame(ease);
-          return;
-        }
         lowered.shown =
           REDUCED || Math.abs(gap) < 0.002 ? goal : lowered.shown + gap * 0.14;
         if (lowered.shown === 0) {
@@ -2436,13 +2350,9 @@
           }
           return;
         }
-        const mine = (lowered = { shown: 0, landed: false });
+        lowered = { shown: 0, landed: false };
         easing = true;
         turn += 1;
-        if (emojis?.worn) {
-          await emojis.home();
-          if (lowered !== mine) return;
-        }
         stow();
         board.querySelector(".lit")?.classList.remove("lit");
         peek.classList.remove("grip");
@@ -2527,86 +2437,22 @@
         snap();
       });
       addEventListener("pageshow", (event) => {
-        if (!event.persisted) return;
-        snap();
-        // Leaving may have cut the art off on its way here.
-        if (artless) {
-          artless = false;
-          loading = null;
-          loadEmojis();
-        }
+        if (event.persisted) snap();
       });
       rest();
       follow();
 
-      // The Tendy in sight, at rest or already changed.
-      const inSight = () => {
-        const picture =
-          emojis?.worn ??
-          (moving || easing
-            ? null
-            : peek.classList.contains("grip")
-              ? peek
-              : inFront() && liana.hidden
-                ? sprite
-                : null);
-        if (picture === null) return null;
-        const { top, bottom } = picture.getBoundingClientRect();
-        if (bottom <= siteHead.offsetHeight || top >= innerHeight) return null;
-        return { picture, pose: picture === peek ? "peek" : "standing" };
-      };
-      // Changes the Tendy in sight. Null while its art or Tendy is on the way.
-      const changeInSight = () => {
-        if (REDUCED || artless) return false;
-        const view = inSight();
-        if (emojis !== null && view !== null) return emojis.next(view);
-        return view !== null || moving || easing ? null : false;
-      };
-      for (const reach of ["pointerover", "pointerdown", "focusin"])
-        document.addEventListener(reach, (event) => {
-          if (event.target.closest?.(DOWNLOADS)) loadEmojis();
-        });
-      const cancelFetch = () => {
-        fetching = null;
-        errand = null;
-        turn += 1;
-      };
-      document.addEventListener("click", (event) => {
-        const link = event.target.closest(DOWNLOADS);
-        if (link === null) return;
-        if (link !== tapping && fetching !== null) {
-          // A second download during the header swing goes straight through.
-          return cancelFetch();
-        }
-        if (link === tapping)
-          emojis?.press(event, link, null, { changed: true });
-        else leaving?.press(event, link, changeInSight, seenFor);
-      });
-
       siteHead.addEventListener(
         "click",
         (event) => {
-          const item = event.target.closest("a, button");
-          if (item === null) return;
-          if (item.dataset.go) {
-            delete item.dataset.go;
-            return;
-          }
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
             return;
-          if (item.matches(".wordmark")) {
+          if (event.target.closest(".wordmark") !== null) {
             returning = scrollY > 0;
             return;
           }
-          if (leaving?.holding) return;
-          const download = item.matches(DOWNLOADS);
-          if (fetching !== null) {
-            // Let the document handle a second download, including a header press.
-            if (download) return;
-            cancelFetch();
-          }
-          if (!download && !item.matches(".theme-toggle")) return;
-          if (download && emojis?.worn) return;
+          const toggle = event.target.closest(".theme-toggle");
+          if (toggle === null) return;
           const b = board.getBoundingClientRect();
           if (
             REDUCED ||
@@ -2616,12 +2462,7 @@
             b.top > innerHeight
           )
             return;
-          if (download) {
-            event.preventDefault();
-            event.stopPropagation();
-            fetching = item;
-          }
-          errand = item;
+          errand = toggle;
           run();
         },
         true,

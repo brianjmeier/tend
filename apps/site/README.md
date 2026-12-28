@@ -55,8 +55,6 @@ desktop header and in a download card after the last section. Its QR code
 is drawn at build time and opens `phone/`. The iPhone and iPad link opens
 the App Store. Android visitors to `phone/` get the APK from the latest
 GitHub release.
-A press on a download turns Tendy into one of its emojis before the link goes;
-`docs/tendy-emojis.md` at the repository root says how.
 
 The board is drawn by the page, not by the app's own components, so it can
 drift from the app. When the app's look or words change, change the page too.
