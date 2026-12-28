@@ -90,7 +90,7 @@ export const FIELD_UNREAD =
 export const WEB_DROPDOWN =
   "That is a web dropdown, and nothing was done. Take over with computer.takeOver and click it, or leave it to the person. Once you have taken over and its app is in front, computer.set chooses an option by its name.";
 export const LASTS =
-  "One take-over holds for the whole job, as long as your turn runs and no five minutes pass without an action.";
+  "One take-over holds for the whole job, as long as your turn runs and no five minutes pass without an action. While you wait for the person or another Tendy, you keep it for a minute only.";
 const TAKE_OVER_ONCE = `Take over once with computer.takeOver for the whole job, and give the computer back when it is done. ${LASTS}`;
 export const ONLY_OVER = `That is done there only once you have taken over, since the person may be using that app, or it has to come to the front for it, so nothing was done. ${TAKE_OVER_ONCE} Or leave it to the person.`;
 export const OPEN_ALREADY = `That app is open, and the person may be using it, so it was not opened again. You can look and scroll in its windows, which computer.windows lists. Anything else there needs you to take over. ${TAKE_OVER_ONCE}`;
@@ -114,8 +114,20 @@ export const isElsewhere = (facts: {
   facts.escalation.recommended === "get_window_state";
 const ELSEWHERE =
   "That row changed since your look, or it is in another window of the app that shows in this one as well, as a Find bar does, so nothing was done. Look again once and use its new element. If that is refused too, a new look does not help: leave it to the person. To find words on a page, give them as find to computer.look.";
-export const elsewhereIn = (window: number): string =>
-  `Nothing was done. That row could not be told to be in this window, and window ${window} of the same app lies over it, as a Find bar or a bubble does. Look at window ${window} and use the row there: if it has it, a new look at this one does not help. If it does not, look at this one again. To find words on a page, give them as find to computer.look.`;
+/** What is said of a row that these windows of its app lie over, the front one first. */
+export const elsewhereIn = (windows: readonly number[]): string => {
+  const [lie, look] =
+    windows.length === 1
+      ? [
+          `window ${windows[0]} of the same app lies over it`,
+          `Look at window ${windows[0]} and use the row there: if it has it`,
+        ]
+      : [
+          `windows ${windows.join(" and ")} of the same app lie over it, the front one first`,
+          "Look at each in turn until one has the row, and use it there: if one has it",
+        ];
+  return `Nothing was done. That row could not be told to be in this window, and ${lie}, as a Find bar or a bubble does. ${look}, a new look at this one does not help. If none does, look at this one again. To find words on a page, give them as find to computer.look.`;
+};
 /** Why the driver did not do it, or not all of it, in Tend's words, or null when its own say enough. */
 export const whyRefused = (facts: {
   readonly [key: string]: unknown;

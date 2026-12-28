@@ -624,7 +624,9 @@ describe("the person's Mac", () => {
       const acts = (window: number) =>
         tend.call(`computer.${name}`, { ...click, window, ...more } as Json);
       const said = why(await acts(7));
-      expect(said).toContain("window 12 of the same app lies over it");
+      expect(said).toContain(
+        "windows 12 and 13 of the same app lie over it, the front one first",
+      );
       expect(said).toContain("Nothing was done");
       await tend.call("computer.look", { window: 12 });
       expect((await acts(12)).kind).toBe("done");
@@ -649,6 +651,14 @@ describe("the person's Mac", () => {
         expect(said).toContain("a new look does not help");
       },
     );
+
+    test("names the one window that lies over it", async () => {
+      const { tend } = ready(findBarMac({}, "get_window_state", []));
+      await look(tend);
+      expect(why(await tend.call("computer.click", click))).toContain(
+        "window 12 of the same app lies over it, as",
+      );
+    });
 
     test("keeps what the driver advises for a row of an open menu", async () => {
       const { tend } = ready(findBarMac({}, "foreground"));
@@ -754,6 +764,83 @@ describe("the person's Mac", () => {
       },
     );
 
+    test("it ends with the bar, which closes five minutes after the last call began", async () => {
+      const { g, tend, mac } = ready(without("click"));
+      const other = g.wear("driver");
+      turnIs(g, tend, WORKING);
+      await look(tend);
+      await tend.call("computer.takeOver", { why: "sorting" });
+      const clicking = tend.call("computer.click", click);
+      await until(() => mac.asked.at(-1)?.tool === "click");
+      await pass(g, 19_000);
+      await mac.driverSays(
+        `${JSON.stringify({ id: mac.asked.at(-1)!.id, result: text("ok") })}\n`,
+      );
+      await clicking;
+      await pass(g, 5 * 60_000 - 19_000);
+      await until(() => mac.running().length === 0);
+      expect(
+        (await other.call("computer.takeOver", { why: "drawing" })).kind,
+      ).toBe("done");
+      expect(mac.rows.at(-1)).toHaveLength(1);
+    });
+
+    test("a bar that closed does not end the take-over of the next bar once its program is gone", async () => {
+      const { g, tend, mac } = ready();
+      turnIs(g, tend, WORKING);
+      const hangs = mac.lingers();
+      await tend.call("computer.windows", {});
+      await pass(g, 5 * 60_000);
+      await tend.call("computer.takeOver", { why: "sorting" });
+      hangs();
+      await pass(g, 1_000);
+      expect(
+        why(await g.wear("driver").call("computer.takeOver", { why: "x" })),
+      ).toContain("has the person's computer now");
+    });
+
+    test("it ends when the bar crashes, and its Tendy hears to take over again", async () => {
+      const { g, tend, mac, isFree } = await taken(WORKING);
+      mac.now({ persons: true });
+      mac.ends("bar");
+      await pass(g, 1_000);
+      expect(why(await tend.call("computer.click", click))).toContain(
+        "only once you have taken over",
+      );
+      expect(JSON.stringify(mac.rows.at(-1))).not.toContain(
+        "is using your computer",
+      );
+      expect(await isFree()).toBe(true);
+    });
+
+    test("an action under way when the bar crashes sends nothing more, also once another Tendy has the bar up again", async () => {
+      const { tend, mac, isFree } = await taken(WORKING);
+      const go = mac.holdAnswers();
+      const asked = mac.questions.length;
+      const clicking = tend.call("computer.click", click);
+      await until(() => mac.questions.length === asked + 1);
+      mac.ends("bar");
+      const said = why(await clicking);
+      go();
+      expect(said).toContain("your take-over ended with it");
+      expect(await isFree()).toBe(true);
+      expect(mac.asked.map((one) => one.tool)).not.toContain("click");
+    });
+
+    test("one that takes over as the bar crashes does not have the computer", async () => {
+      const { g, tend, mac } = ready();
+      const other = g.wear("driver");
+      await look(tend);
+      const taking = tend.call("computer.takeOver", { why: "sorting" });
+      mac.ends("bar");
+      const first = await taking;
+      await g.settle();
+      expect(first.kind).toBe("refused");
+      expect(
+        (await other.call("computer.takeOver", { why: "drawing" })).kind,
+      ).toBe("done");
+    });
+
     test("Stop and giving back end it at once, whatever its turn does", async () => {
       for (const ends of ["stop", "giveBack"]) {
         const { tend, mac, isFree } = await taken(WORKING);
@@ -793,6 +880,7 @@ describe("the person's Mac", () => {
           "Take over once with computer.takeOver for the whole job",
         );
         expect(said).toContain("as long as your turn runs");
+        expect(said).toContain("keep it for a minute only");
       }
       expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
     });
