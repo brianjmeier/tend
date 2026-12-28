@@ -73,7 +73,13 @@ import { RESTING_APPEARANCE } from "../../test-support/appearance";
 import { boxHeightPx, PHONE_LIGHT } from "../../test-support/drawn-style";
 import { frame, openMenu } from "../../test-support/dom";
 import { UNSAID } from "../../test-support/picker";
-import { pickingNothing } from "../../test-support/files";
+import {
+  memorySends,
+  pickingNothing,
+  readFile,
+} from "../../test-support/files";
+import { uploadsKeeper } from "../../test-support/uploads";
+import type { FilePorts } from "../composer/attachments";
 import { keptGardensIn } from "../../test-support/settings-page";
 import { heldScreens } from "../../test-support/screens";
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll";
@@ -172,6 +178,7 @@ type OnPhone = {
   readonly script: Script;
   readonly scroll: () => FakeScroll;
   readonly open: (href: string) => void;
+  readonly files: FilePorts;
 };
 
 const ON_A_PHONE: OnPhone = {
@@ -181,6 +188,7 @@ const ON_A_PHONE: OnPhone = {
   script: PHONE_SCRIPT,
   scroll: fakeScroll,
   open: () => {},
+  files: pickingNothing,
 };
 
 const mountedOnPhone = (data: Data) => mountedAs({ ...ON_A_PHONE, data });
@@ -200,6 +208,7 @@ const mountedAs = ({
   script,
   scroll,
   open,
+  files,
 }: OnPhone) => {
   const client = fakeClient({
     live: [],
@@ -229,7 +238,7 @@ const mountedAs = ({
       ids={seqIds()}
       scroll={scroll()}
       visibility={fakeVisibility()}
-      files={pickingNothing}
+      files={files}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
       updates={null}
@@ -888,11 +897,11 @@ describe("the garden through the phone's door", () => {
 
     const talk = await opened(MOSS, "Moss");
     expect([
-      within(talk).queryByRole("button", { name: "Attach a file" }),
+      [...talk.querySelectorAll("[data-box-row] button")].map((one) =>
+        one.getAttribute("aria-label"),
+      ),
       talk.querySelector("[data-route-press]")?.tagName,
-      within(talk).queryByRole("button", { name: /^Stop/ }),
-      within(talk).getByRole("button", { name: "Send" }).tagName,
-    ]).toEqual([null, "BUTTON", null, "BUTTON"]);
+    ]).toEqual([["Attach a file", "Stop Moss", "Send"], "BUTTON"]);
     const box = within(talk).getByRole("textbox", { name: "Message" });
     fireEvent.change(box, { target: { value: "carry on with the limits" } });
     await act(async () => {
@@ -1481,7 +1490,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     ]).toEqual([null, true, true]);
   });
 
-  test("a Builder's page on the phone offers Send alone in its row, a glyph, with no Tend and no New Tendy", async () => {
+  test("a working Builder's page on the phone offers attach, Stop and Send in its row, as glyphs, with no Tend and no New Tendy", async () => {
     mountedOnPhone(fixture());
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     await opened(MOSS, "Moss");
@@ -1494,7 +1503,11 @@ describe("what a phone may not do is neither asked nor drawn", () => {
       (one) =>
         `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`,
     );
-    expect(presses).toEqual(["up Send"]);
+    expect(presses).toEqual([
+      "paperclip Attach a file",
+      "square Stop Moss",
+      "up Send",
+    ]);
   });
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
@@ -1702,7 +1715,46 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     ).toEqual([]);
   });
 
-  test("files dragged over a Tendy stand no drop target", async () => {
+  test("a file picked on the phone is carried to the computer through the phone's own calls, and Stop stops the working Tendy through them too", async () => {
+    const store = uploadsKeeper();
+    const client = mountedAs({
+      ...ON_A_PHONE,
+      script: { ...PHONE_SCRIPT, ...store.script },
+      files: {
+        pick: async () => [
+          new File(["jam"], "notes.txt", { type: "text/plain" }),
+        ],
+        read: readFile,
+        kept: memorySends().page(),
+      },
+    });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    const talk = await opened(MOSS, "Moss");
+    await act(async () => {
+      fireEvent.click(
+        within(talk).getByRole("button", { name: "Attach a file" }),
+      );
+      await frame();
+    });
+    await waitFor(() =>
+      expect(
+        store
+          .held()
+          .map((upload) => new TextDecoder().decode(store.bytesOf(upload))),
+      ).toEqual(["jam"]),
+    );
+    await act(async () => {
+      fireEvent.click(within(talk).getByRole("button", { name: "Stop Moss" }));
+      await frame();
+    });
+    expect([
+      client.calls.some((call) => call.name === "files.complete"),
+      client.calls.some((call) => call.name === "tendies.stop"),
+      outsideOf(client),
+    ]).toEqual([true, true, []]);
+  });
+
+  test("files dragged over a Tendy stand a drop target, since a paired phone may attach them", async () => {
     mountedOnPhone(fixture());
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     const talk = await opened(MOSS, "Moss");
@@ -1713,7 +1765,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([
       document.querySelector("[data-file-drop]") === null,
       document.body.textContent?.includes("Drop to attach"),
-    ]).toEqual([true, false]);
+    ]).toEqual([false, true]);
   });
 });
 
