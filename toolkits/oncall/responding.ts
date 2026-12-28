@@ -101,8 +101,8 @@ const saidOf = (incident: Incident): string =>
     cause: incident.cause === null ? null : shown(incident.cause),
     started: stampOf(incident.startedAt),
     monitored: incident.url === null ? null : shown(incident.url),
-    page: shown(incident.page),
-    team: shown(incident.teamName),
+    page: incident.page === null ? null : shown(incident.page),
+    team: incident.teamName === null ? null : shown(incident.teamName),
   });
 
 export const briefFor = (incident: Incident, set: SetUp): string =>

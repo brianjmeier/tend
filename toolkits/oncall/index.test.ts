@@ -254,15 +254,14 @@ describe("the watch", () => {
   test("an answer in another form starts nobody and says which part", async () => {
     const made = setUp();
     onShift(made);
-    made.stack.now.incidents = () =>
-      pageOf(
-        [incidentOf("41", KETTLE, made.g.clock.now(), { team_id: 1 })],
-        null,
-      );
+    made.stack.now.incidents = () => ({
+      status: 200,
+      body: { data: [incidentOf("41", KETTLE, made.g.clock.now())] },
+    });
     await looks(made.g, 1);
     expect(answering(made.g)).toEqual([]);
     expect(await outcomes(made)).toEqual([
-      "invalid: Better Stack answered its open incidents in a form On-call does not know: value[0].attributes.team_id must be an id",
+      "invalid: Better Stack answered its open incidents in a form On-call does not know: value.pagination must be an object",
     ]);
   });
 });
@@ -483,6 +482,7 @@ describe("oncall.check", () => {
           endsAt: new Date(now + 2 * HOUR).toISOString(),
           team: "Kettle",
         },
+        latestIncidents: { reached: true, read: 0, unread: [] },
       },
     });
   });
