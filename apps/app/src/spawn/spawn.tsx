@@ -55,6 +55,7 @@ import {
   type FoldersOn,
 } from "../kit/folder-picker";
 import { useTouched } from "../screen/on-screen";
+import { returnKeyOn } from "../composer/keys";
 import { useRoutePicks, type ReadPicks } from "./use-route-picks";
 
 export type Given =
@@ -315,7 +316,7 @@ export function SpawnComposer({
     });
   };
   const hint = useId();
-  const touched = useTouched();
+  const returnKey = returnKeyOn(useTouched());
   const purpose = brief.trim();
   const asking = role?.value ?? null;
   const {
@@ -377,6 +378,7 @@ export function SpawnComposer({
         event.ctrlKey ||
         (event.target instanceof Element &&
           event.target.tagName === "TEXTAREA" &&
+          returnKey === "send" &&
           !event.shiftKey &&
           !event.altKey))
     ) {
@@ -432,7 +434,7 @@ export function SpawnComposer({
               <span className="sr-only">What it is for</span>
               <textarea
                 autoFocus
-                enterKeyHint="send"
+                enterKeyHint={returnKey}
                 rows={3}
                 value={brief}
                 onInput={(event) => setBrief(event.currentTarget.value)}
@@ -605,9 +607,9 @@ export function SpawnComposer({
               >
                 {submits.kind === "waits"
                   ? submits.words
-                  : touched
-                    ? null
-                    : "Enter to start · Shift + Enter for a new line"}
+                  : returnKey === "send"
+                    ? "Enter to start · Shift + Enter for a new line"
+                    : null}
               </div>
               <button
                 type="button"

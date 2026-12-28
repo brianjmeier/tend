@@ -948,6 +948,48 @@ describe("the garden through the phone's door", () => {
     ]).toEqual(["plus", 0, true, ["Sort the jam jars"], [], false, null]);
   });
 
+  test("on the phone the return key in the start sheet's brief starts a new line and says so, and only the Start press starts", async () => {
+    const client = mountedAs({
+      ...ON_A_PHONE,
+      script: {
+        ...PHONE_SCRIPT,
+        "tendies.picks": () =>
+          answered({ entries: [], ladders: ["agents"], maps: [], banned: [] }),
+        "tendies.start": () =>
+          answered({ kind: "done", done: { started: SPROUT } }),
+      },
+    });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    await settled();
+    const head = () =>
+      document.querySelector<HTMLElement>("[data-side-folded]")!;
+    await act(async () => {
+      fireEvent.click(
+        within(head()).getByRole("button", { name: "New Tendy" }),
+      );
+      await frame();
+    });
+    const sheet = within(
+      await body().findByRole("region", { name: "New Tendy in Home" }),
+    );
+    await sheet.findByRole("button", {
+      name: "Runs on: The garden's fallbacks",
+    });
+    const brief = sheet.getByRole("textbox", { name: "What it is for" });
+    fireEvent.input(brief, { target: { value: "Sort the jam jars" } });
+    const kept = fireEvent.keyDown(brief, { key: "Enter" });
+    const starts = () =>
+      client.calls.filter((call) => call.name === "tendies.start").length;
+    const byKey = starts();
+    await act(async () => {
+      fireEvent.click(sheet.getByRole("button", { name: /^Start/ }));
+      await frame();
+    });
+    expect([brief.getAttribute("enterkeyhint"), kept, byKey, starts()]).toEqual(
+      ["enter", true, 0, 1],
+    );
+  });
+
   test("on the phone a start the computer refuses keeps the sheet with its reason, and once the sheet steps aside New Tendy is a resume press that says the start failed", async () => {
     mountedAs({
       ...ON_A_PHONE,
