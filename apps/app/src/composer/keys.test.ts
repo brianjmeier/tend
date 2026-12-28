@@ -7,6 +7,7 @@ import {
   type ComposerFacts,
   type ComposerKeyFacts,
   returnKeyOn,
+  sendNowKey,
 } from "./keys";
 
 const key = (
@@ -97,6 +98,15 @@ describe("the composer's keys", () => {
       { kind: "send" },
       { kind: "follow-up" },
     ]);
+  });
+
+  test("the key that sends now is the one the table answers with send, and none under a finger while a run is live", () => {
+    expect([
+      sendNowKey({ returnKey: "send", running: false }),
+      sendNowKey({ returnKey: "send", running: true }),
+      sendNowKey({ returnKey: "enter", running: false }),
+      sendNowKey({ returnKey: "enter", running: true }),
+    ]).toEqual(["send", "send", "follow-up", null]);
   });
 
   test("Tab queues the draft only while a run is live and no menu is open; idle it is ordinary traversal", () => {

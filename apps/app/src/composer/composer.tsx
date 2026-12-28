@@ -42,7 +42,12 @@ import {
   slashQueryOf,
   type CommandRow,
 } from "./commands";
-import { composerCommandOf, returnKeyOn, type ComposerCommand } from "./keys";
+import {
+  composerCommandOf,
+  returnKeyOn,
+  sendNowKey,
+  type ComposerCommand,
+} from "./keys";
 import { useTouched } from "../screen/on-screen";
 import { useScroll } from "../transcript/scroll";
 import { quotePrefix } from "./quotes";
@@ -1086,13 +1091,14 @@ export function Composer(props: ComposerProps) {
     )
       event.preventDefault();
   };
+  const sendKey = sendNowKey({ returnKey, running: working });
   const sendPress = continues ? (
     <ContinuePress carryOn={carryOn} />
   ) : (
     <GlyphPress
       glyph="up"
       words={SEND}
-      keys={printedForBox(returnKey === "send" ? "send" : "follow-up")}
+      keys={sendKey === null ? null : printedForBox(sendKey)}
       look={ready ? "filled" : "resting"}
       current={false}
       disabled={shared?.busy === true}

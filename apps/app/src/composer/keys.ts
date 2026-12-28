@@ -73,6 +73,26 @@ const answers = (
   return command;
 };
 
+const SEND_KEYS = ["send", "follow-up"] as const;
+
+export const sendNowKey = (
+  facts: Pick<ComposerFacts, "returnKey" | "running">,
+): (typeof SEND_KEYS)[number] | null =>
+  SEND_KEYS.find(
+    (kind) =>
+      answers(
+        { kind },
+        {
+          ...facts,
+          draft: "",
+          caretAtStart: false,
+          caretAtEnd: false,
+          selected: false,
+          menuOpen: false,
+        },
+      )?.kind === "send",
+  ) ?? null;
+
 export const composerCommandOf = (
   platform: Platform,
   event: ComposerKeyFacts,

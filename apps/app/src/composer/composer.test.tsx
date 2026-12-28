@@ -395,6 +395,25 @@ describe("the composer box", () => {
     ]);
   });
 
+  test("on a tablet while the Tendy works no key sends into the run, so the Send press's tooltip names none", async () => {
+    const { view, sent, field } = composing(
+      true,
+      NO_ROUTE,
+      NOT_STOPPING,
+      NO_FILES,
+      NO_PRINT_LINE,
+      NOT_FALLEN,
+      null,
+      null,
+      { kind: "tablet", layout: "one" },
+    );
+    fireEvent.change(field, { target: { value: "and also this" } });
+    fireEvent.focus(view.getByRole("button", { name: "Send" }));
+    const tip = tipSaid(await view.findByRole("tooltip"));
+    fireEvent.click(view.getByRole("button", { name: "Send" }));
+    expect([tip, sent]).toEqual([["Send", null], ["and also this"]]);
+  });
+
   test("what it runs on is named whole by the press, and its tooltip says just the route", async () => {
     const { view } = composing(
       false,
