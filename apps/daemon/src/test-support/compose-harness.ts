@@ -89,6 +89,8 @@ import {
   type HttpRequest,
   type MachineId,
   type Clock,
+  type Cryptography,
+  type Lines,
   type Output,
   type Sockets,
   type World,
@@ -118,6 +120,7 @@ import { keptListings } from "../machines/kept-listings";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import { cachedRealBuild } from "../test-support/cached-build";
 import { pointsAt } from "../loader/sdk";
+import { sealedClient, type SealedClient } from "../phone/test-support/phone";
 import { TOKEN_VARIABLE } from "../runs/index";
 import { readState, type Doc, type PartKey } from "../state/index";
 import { diagnostics, type Diagnostics } from "../diagnostics/index";
@@ -805,6 +808,53 @@ export const until = async <T>(
       `500 looks went by waiting for ${holds}, and the last look saw ${JSON.stringify(seen)}`,
     );
   return seen;
+};
+export const phoneLineOn = async (
+  daemon: Daemon,
+  lines: Lines,
+  crypto: Cryptography,
+): Promise<{
+  readonly dial: () => Promise<SealedClient>;
+  readonly pair: (phone: SealedClient) => ReturnType<SealedClient["pair"]>;
+}> => {
+  for (const [id, value] of [
+    ["phone.relay", "https://relay.test"],
+    ["phone.on", "on"],
+  ] as const)
+    await rpc(daemon, "settings.writeHere", daemon.app, {
+      id,
+      path: [],
+      value,
+    });
+  await until(
+    async () =>
+      (await rpc(daemon, "phone.state", daemon.app, { machine: "local" }))
+        .body as { line: { kind: string } },
+    (shown) => shown.line.kind === "up",
+  );
+  const link = new URL(
+    (
+      (await rpc(daemon, "phone.pair", daemon.app, { machine: "local" }))
+        .body as { link: string }
+    ).link,
+  );
+  const part = (name: string) => link.searchParams.get(name)!;
+  return {
+    dial: () =>
+      sealedClient(
+        lines,
+        crypto,
+        `https://relay.test/r/${part("route")}`,
+        part("seal"),
+      ),
+    pair: async (phone) =>
+      phone.pair(
+        part("code"),
+        await crypto.mint("sign"),
+        "the test phone",
+        part("seal"),
+      ),
+  };
 };
 export const LEAP_MS = 1_000;
 export const LOOK_LATE_MS = 20_000;

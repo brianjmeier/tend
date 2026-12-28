@@ -95,7 +95,6 @@ import { openWriter } from "./state/index";
 import { createDaemonRuntime } from "./scope/daemon-runtime";
 import { fakeSecretStore } from "./settings/fake";
 import { relayInProcess } from "../../relay/test-support/recording";
-import { sealedClient } from "./phone/test-support/phone";
 import { UNPAIRS_ITSELF } from "./phone/index";
 import { fetchOver } from "./mcp-proxy/index";
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server";
@@ -191,6 +190,7 @@ import {
   started,
   startedOn,
   tendyToken,
+  phoneLineOn,
   until,
   whyOfBody,
   writtenAtHome,
@@ -691,38 +691,9 @@ describe("the composed daemon, over its socket", () => {
       "yolo",
     );
     const dialledOff = lines.dialed().length;
-    await rpc(daemon, "settings.writeHere", daemon.app, {
-      id: "phone.relay",
-      path: [],
-      value: "https://relay.test",
-    });
-    await rpc(daemon, "settings.writeHere", daemon.app, {
-      id: "phone.on",
-      path: [],
-      value: "on",
-    });
-    const up = await until(
-      async () =>
-        (await rpc(daemon, "phone.state", daemon.app, { machine: "local" }))
-          .body as { line: { kind: string } },
-      (shown) => shown.line.kind === "up",
-    );
-    const started = await rpc(daemon, "phone.pair", daemon.app, {
-      machine: "local",
-    });
-    const link = new URL((started.body as { link: string }).link);
-    const client = await sealedClient(
-      lines,
-      real.crypto,
-      `https://relay.test/r/${link.searchParams.get("route")}`,
-      link.searchParams.get("seal")!,
-    );
-    const verdict = await client.pair(
-      link.searchParams.get("code")!,
-      await real.crypto.mint("sign"),
-      "the test phone",
-      link.searchParams.get("seal")!,
-    );
+    const line = await phoneLineOn(daemon, lines, real.crypto);
+    const client = await line.dial();
+    const verdict = await line.pair(client);
     const listed = await client.request("POST", "/v1/rpc/tendies.list", {});
     const devices = (
       await rpc(daemon, "phone.devices", daemon.app, { machine: "local" })
@@ -731,11 +702,10 @@ describe("the composed daemon, over its socket", () => {
     relay.stop();
     expect([
       dialledOff,
-      up.line.kind,
       verdict.kind,
       listed.status,
       devices.map((one) => one.name),
-    ]).toEqual([0, "up", "admitted", 200, ["the test phone"]]);
+    ]).toEqual([0, "admitted", 200, ["the test phone"]]);
   });
 
   test("a paired phone stops a Tendy's turn and attaches a file through its door to the daemon's own handlers, and a phone never paired, or revoked, reaches none of them", async () => {
@@ -764,43 +734,10 @@ describe("the composed daemon, over its socket", () => {
       NONE,
       "yolo",
     );
-    for (const [id, value] of [
-      ["phone.relay", "https://relay.test"],
-      ["phone.on", "on"],
-    ] as const)
-      await rpc(daemon, "settings.writeHere", daemon.app, {
-        id,
-        path: [],
-        value,
-      });
-    await until(
-      async () =>
-        (await rpc(daemon, "phone.state", daemon.app, { machine: "local" }))
-          .body as { line: { kind: string } },
-      (shown) => shown.line.kind === "up",
-    );
-    const link = new URL(
-      (
-        (await rpc(daemon, "phone.pair", daemon.app, { machine: "local" }))
-          .body as { link: string }
-      ).link,
-    );
-    const part = (name: string) => link.searchParams.get(name)!;
-    const dialed = () =>
-      sealedClient(
-        lines,
-        real.crypto,
-        `https://relay.test/r/${part("route")}`,
-        part("seal"),
-      );
-    const phone = await dialed();
-    const stranger = await dialed();
-    await phone.pair(
-      part("code"),
-      await real.crypto.mint("sign"),
-      "the test phone",
-      part("seal"),
-    );
+    const line = await phoneLineOn(daemon, lines, real.crypto);
+    const phone = await line.dial();
+    const stranger = await line.dial();
+    await line.pair(phone);
     const tendy = await startBuilder(daemon);
     daemon.program.play([{ kind: "call", tool: "shelf_put" }]);
     await rpc(daemon, "tendies.say", daemon.app, {
