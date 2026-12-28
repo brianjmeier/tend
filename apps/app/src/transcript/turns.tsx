@@ -75,7 +75,9 @@ export type Caption =
     }
   | {
       readonly kind: "held";
-      readonly words: string;
+      readonly holds:
+        | { readonly kind: "waits"; readonly waitsFor: string }
+        | { readonly kind: "unread" };
       readonly onTakeBack: (() => void) | null;
     }
   | { readonly kind: "steering" };
@@ -297,7 +299,11 @@ function TurnCaption({
     case "held":
       return (
         <div className={BELOW}>
-          <span data-queued-caption="">{caption.words}</span>
+          <span data-queued-caption="">
+            {caption.holds.kind === "unread"
+              ? NOT_READ_YET
+              : `Waits for ${caption.holds.waitsFor}`}
+          </span>
           <TakeBack onPress={caption.onTakeBack} />
         </div>
       );
