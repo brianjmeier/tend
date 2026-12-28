@@ -17,7 +17,7 @@ type State = {
   turn: Turn;
   paused: boolean;
   waiting: Message[];
-  prompted: { text: Message; waiting: number }[];
+  prompted: Message[];
   edges: ("opened" | "ended" | "stopped")[];
   permits: boolean[];
   stops: number;
@@ -87,10 +87,7 @@ export const step = (state: State, input: Input, at: number) => {
   }
   if (!state.paused && state.turn === "idle" && state.waiting.length) {
     state.turn = state.waiting.shift()!;
-    state.prompted.push({
-      text: state.turn,
-      waiting: state.waiting.filter(personal).length,
-    });
+    state.prompted.push(state.turn);
     state.edges.push("opened");
   }
   state.permits.push(!state.paused && state.turn !== "draining");

@@ -219,9 +219,6 @@ import realGardener from "../../../../roles/gardener/index";
 import realSafetyReviewer from "../../../../roles/safety-reviewer/index";
 import { DERIVED_PROVIDED } from "../settings/test-support/provided";
 
-const ONE_WAITS =
-  "The person sent you another message. It waits for this turn to end, and the person may still change that.";
-
 const sayOf = (words: string): SayId =>
   SayId.spelled(
     `say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`,
@@ -4428,7 +4425,7 @@ describe("what a Tendy holds is kept with it", () => {
         );
         if (order === "before") addLamp();
         b.program.carryOn();
-        for (let n = 0; n < 100 && b.program.deliveries().length < 3; n += 1)
+        for (let n = 0; n < 100 && b.program.deliveries().length < 2; n += 1)
           await settle();
         const tools = b.ran.live(tendy)?.built.tools ?? [];
         await b.stop();
@@ -4437,12 +4434,7 @@ describe("what a Tendy holds is kept with it", () => {
           b.program.launches().length,
           tools.includes("lamp.look"),
           skillNames(b),
-        ]).toEqual([
-          ["start", ONE_WAITS, "next"],
-          2,
-          true,
-          ["building", "lighting"],
-        ]);
+        ]).toEqual([["start", "next"], 2, true, ["building", "lighting"]]);
       },
     );
 
@@ -20012,7 +20004,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     expect(texts(b)).toEqual([
       "plan the shelves",
       forkedWords(b, forked, starter),
-      `${ONE_WAITS}\n\nfirst, the top shelf`,
+      "first, the top shelf",
       "then, the bottom shelf",
     ]);
     await b.stop();

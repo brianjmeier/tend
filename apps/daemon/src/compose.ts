@@ -4509,7 +4509,7 @@ const composeIn = async (
           runtime.scope("runs"),
           "telling Home that files are on their way",
           report,
-          async () => talks.of(home)?.tellWaiting(),
+          async () => talks.of(home)?.tellComing(),
         );
         return begun;
       }),
@@ -5491,7 +5491,7 @@ const composeIn = async (
       list: toolsOf,
       call: (tendy, listed, input, signal) =>
         running.call(tendy, listed.call, targetedInput(listed, input), signal),
-      waiting: (tendy) => talks.of(tendy)?.waiting() ?? null,
+      coming: (tendy) => talks.of(tendy)?.coming() ?? null,
     },
     data: joinedData,
     startingBoards: () => startingBoards(registry().toolkits()),
