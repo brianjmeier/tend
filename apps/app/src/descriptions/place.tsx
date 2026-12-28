@@ -34,7 +34,7 @@ export function OverlaysIn({
 
 export const usePlaceHere = (): Place | null => useContext(Placed);
 
-export const usePlace = (): Place => {
+const usePlace = (): Place => {
   const place = usePlaceHere();
   if (place === null) throw new Error(NO_PLACE);
   return place;

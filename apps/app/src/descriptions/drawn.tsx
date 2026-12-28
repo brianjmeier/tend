@@ -65,8 +65,6 @@ import { DrawnOpen } from "./parts/open/open";
 import { DrawnOutlet } from "./parts/outlet/outlet";
 import { DrawnSourceMark } from "./parts/sourcemark/sourcemark";
 import { DrawnCodeLine } from "./parts/codeline/codeline";
-import { DrawnFolderPick } from "./parts/folderpick/folderpick";
-import { DrawnRouteField } from "./parts/routefield/routefield";
 import { DrawnMarkdown } from "./parts/markdown/markdown";
 import { DrawnTable } from "./parts/table/table";
 import { DrawnChart } from "./parts/chart/chart";
@@ -166,8 +164,6 @@ const DRAWINGS = {
   Outlet: DrawnOutlet,
   SourceMark: DrawnSourceMark,
   CodeLine: DrawnCodeLine,
-  FolderPick: DrawnFolderPick,
-  RouteField: DrawnRouteField,
   Markdown: DrawnMarkdown,
   Table: DrawnTable,
   Chart: DrawnChart,

@@ -57,8 +57,6 @@ import { Records } from "./parts/records/records";
 import { Item } from "./parts/item/item";
 import { SourceMark } from "./parts/sourcemark/sourcemark";
 import { CodeLine } from "./parts/codeline/codeline";
-import { FolderPick } from "./parts/folderpick/folderpick";
-import { RouteField } from "./parts/routefield/routefield";
 import { Markdown } from "./parts/markdown/markdown";
 import { Table } from "./parts/table/table";
 import { Graph } from "./parts/graph/graph";
@@ -162,8 +160,6 @@ const GARDEN_PARTS = [
   Theme,
   SourceMark,
   CodeLine,
-  FolderPick,
-  RouteField,
   Markdown,
   Table,
   Chart,

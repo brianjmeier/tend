@@ -151,7 +151,6 @@ export const portsFor = (
   place: IN_THE_WINDOW,
   covered: NOTHING_COVERED,
   frame: { kind: "own", screen: "touch" },
-  offers: { folders: null, routes: null },
   listing: NO_FOLDS,
   renaming: null,
   settings: NO_SETTINGS,

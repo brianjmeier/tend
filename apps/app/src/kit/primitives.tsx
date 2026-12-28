@@ -137,7 +137,7 @@ const PRESS_BASE = cx(
   DISABLED,
 );
 
-export const PRESS_SHAPE = cx(PRESS_BASE, "min-h-8 px-2.5 py-1");
+const PRESS_SHAPE = cx(PRESS_BASE, "min-h-8 px-2.5 py-1");
 
 export const COMPACT_PRESS = cx(
   PRESS_BASE,
