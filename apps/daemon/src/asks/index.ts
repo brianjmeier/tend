@@ -2039,6 +2039,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     return awake;
   };
 
+  const argumentRefusal = checkArgumentWith(holdsPage, KIT_DESCRIBER);
+
   const raising = async (
     tendy: TendyId,
     raised: Raised,
@@ -2051,6 +2053,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   ): Promise<Answer> => {
     const unasked = questionsRefusal(raised.questions);
     if (unasked !== null) return refused("invalid", unasked);
+    const invalidArgument = argumentRefusal(tendy, raised.argument);
+    if (invalidArgument !== null) return invalidArgument;
     if (raised.map !== undefined) {
       if (
         raisedBy !== "itself" ||
@@ -2421,14 +2425,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
   };
 
-  const argumentRefusal = checkArgumentWith(holdsPage, KIT_DESCRIBER);
-
   const raisedOwn = async (tendy: TendyId, asked: Raising): Promise<Answer> => {
     const same = keyed(tendy, asked.key);
     if (same !== null)
       return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id));
-    const invalidArgument = argumentRefusal(tendy, asked.argument);
-    if (invalidArgument !== null) return invalidArgument;
     const raised = raisedOf(asked);
     return raising(
       tendy,

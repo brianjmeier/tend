@@ -374,26 +374,21 @@ const contextOf = (
   judging: Judging,
   asks: readonly Asking[],
 ): Pick<Words, "context" | "visual"> => {
-  const { manual, facts } = judging;
-  const { visual, evidence } =
-    manual === null
-      ? decisionOf(judging, asks)
-      : { visual: null, evidence: [] };
-  const context = [
+  const { facts } = judging;
+  const lines = [
     `${titled(facts.title, linkOf(ref))} needs you for:`,
     ...asks.map((one) => `- ${one.what}. Look at ${one.look}.`),
-    ...(manual === null
-      ? [
-          ...(evidence.length === 0
-            ? []
-            : [`Evidence for ${short(facts.head)}:`, ...evidence]),
-          facts.draft
-            ? "It waits for your yes before it is marked ready for review."
-            : "Tend waits for your yes before landing it.",
-        ]
-      : []),
-  ].join("\n");
-  return visual === null ? { context } : { context, visual };
+  ];
+  if (judging.manual !== null) return { context: lines.join("\n") };
+  const { visual, evidence } = decisionOf(judging, asks);
+  if (evidence.length)
+    lines.push(`Evidence for ${short(facts.head)}:`, ...evidence);
+  lines.push(
+    facts.draft
+      ? "It waits for your yes before it is marked ready for review."
+      : "Tend waits for your yes before landing it.",
+  );
+  return { context: lines.join("\n"), visual };
 };
 
 const yesWords = (
@@ -449,11 +444,11 @@ const raiseOne = async (
   ref: PrRef,
   tending: Tending | null,
   card: Card,
-  words: Omit<Trouble, "key">,
+  describe: () => Omit<Trouble, "key">,
 ): Promise<Answer> => {
   const garden = askedIn(tend, ref, tending);
   if (await oneCardIn(tend, ref, card, garden)) return done("asked", "already");
-  const trouble = { ...words, key: cardKey(ref, card) };
+  const trouble = { ...describe(), key: cardKey(ref, card) };
   // The head of a garden stands in the one above, so in its own it asks as itself.
   const raised = await (garden === tend.caller.garden
     ? tend.gardenTrouble(trouble)
@@ -644,7 +639,7 @@ const askMerge = async (
   const pull = { owner: ref.owner, repo: ref.repo, number: ref.number };
   const at = { ...pull, head: facts.head };
   const title = titled(facts.title, named(ref));
-  return raiseOne(tend, ref, tending, card, {
+  return raiseOne(tend, ref, tending, card, () => ({
     holdsUp: `${title} is ready, and only you merge it`,
     context: [
       `${titled(facts.title, linkOf(ref))} has the approvals it needs, and ${
@@ -683,7 +678,7 @@ const askMerge = async (
     ],
     wait: { kind: "blocks" },
     answerBy: stampOf(tend.world.clock.now() + DAY_MS),
-  });
+  }));
 };
 
 /** Whether a yes is asked for now: one may be, only a card that is open may stay while checks run again, or none is, as the card that did closes with why. */
@@ -761,38 +756,40 @@ export const askYes = async (
     number: ref.number,
     head: facts.head,
   };
-  const words = asks.every(isAboutCheck)
-    ? checkWords(at, facts, facts.askedChecks)
-    : yesWords(at, judging, asks, card);
-  return raiseOne(tend, ref, tending, card, {
-    holdsUp: words.holdsUp,
-    context: words.context,
-    ...(words.visual === undefined ? {} : { visual: words.visual }),
-    questions: [
-      {
-        question: words.question,
-        options: [
-          {
-            ...words.yes,
-            lean: false,
-            whole: null,
-            call: {
-              tool: "pr.sayYes",
-              input: { ...at, covers: asks.map((one) => one.covers) },
+  return raiseOne(tend, ref, tending, card, () => {
+    const words = asks.every(isAboutCheck)
+      ? checkWords(at, facts, facts.askedChecks)
+      : yesWords(at, judging, asks, card);
+    return {
+      holdsUp: words.holdsUp,
+      context: words.context,
+      ...(words.visual === undefined ? {} : { visual: words.visual }),
+      questions: [
+        {
+          question: words.question,
+          options: [
+            {
+              ...words.yes,
+              lean: false,
+              whole: null,
+              call: {
+                tool: "pr.sayYes",
+                input: { ...at, covers: asks.map((one) => one.covers) },
+              },
             },
-          },
-          {
-            ...words.notYet,
-            lean: false,
-            whole: null,
-            call: words.notYet.call,
-          },
-        ],
-        several: false,
-      },
-    ],
-    wait: { kind: "blocks" },
-    answerBy: stampOf(tend.world.clock.now() + DAY_MS),
+            {
+              ...words.notYet,
+              lean: false,
+              whole: null,
+              call: words.notYet.call,
+            },
+          ],
+          several: false,
+        },
+      ],
+      wait: { kind: "blocks" },
+      answerBy: stampOf(tend.world.clock.now() + DAY_MS),
+    };
   });
 };
 

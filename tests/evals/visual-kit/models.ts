@@ -24,6 +24,19 @@ export const askReader = (
   ]);
 };
 
+export const choiceList = (count: number, options: number) => ({
+  type: "array",
+  minItems: count,
+  maxItems: count,
+  items: {
+    type: "string",
+    enum: [
+      ...Array.from({ length: options }, (_, i) => String.fromCharCode(65 + i)),
+      "?",
+    ],
+  },
+});
+
 export async function readPicture(
   model: string,
   cwd: string,
@@ -32,18 +45,10 @@ export async function readPicture(
   count: number,
   options: number,
 ) {
-  const labels = Array.from({ length: options }, (_, i) =>
-    String.fromCharCode(65 + i),
-  );
   const schema = {
     type: "object",
     properties: {
-      choices: {
-        type: "array",
-        minItems: count,
-        maxItems: count,
-        items: { type: "string", enum: [...labels, "?"] },
-      },
+      choices: choiceList(count, options),
       from: { type: "string" },
       to: { type: "string" },
       explanation: { type: "string" },

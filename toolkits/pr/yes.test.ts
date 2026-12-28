@@ -10,9 +10,9 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import { garden, type Garden } from "tend/testing";
+import { gardenDescribedBy, type Garden } from "tend/testing";
 
-import { staticNote } from "../../packages/kit/src/index";
+import { KIT_DESCRIBER, staticNote } from "../../packages/kit/src/index";
 import branch from "../branch/index";
 import type { MergeMethod } from "../github/facts";
 import github from "../github/index";
@@ -340,10 +340,13 @@ const planted = async (
   settings: { readonly [id: string]: string | boolean } = {},
   headed = false,
 ) => {
-  const g = garden({
-    toolkits: [github, EARLIER, branch],
-    roles: [role, reader, agent],
-  });
+  const g = gardenDescribedBy(
+    {
+      toolkits: [github, EARLIER, branch],
+      roles: [role, reader, agent],
+    },
+    KIT_DESCRIBER,
+  );
   Object.entries(settings).forEach(([id, value]) => g.choose(id, value));
   onGitHub(g.world, "t0ken");
   const fixer = headed ? await startedBy(g, g.wear("fixer")) : g.wear("fixer");
@@ -995,7 +998,7 @@ describe("a change that needs the person's yes", () => {
       what: "Old readers may miss archived shelves",
       change: { before: "Two shelf names", after: "One shelf name" },
     };
-    const { look, cards, fixer, at, reviewedAs } = await planted([]);
+    const { look, cards, fixer, at, reviewedAs, lists } = await planted([]);
     const what = "Read a shelf using each name";
     doneOf(
       await fixer.call("pr.agree", {
@@ -1021,7 +1024,8 @@ describe("a change that needs the person's yes", () => {
     );
     await reviewedAs("asked");
     await reviewedAs("accepted");
-    await look({ draft: true, named: true });
+    lists("a1");
+    await look({ draft: true, named: true, files: [MIGRATION] });
     const card = cards()[0]!;
     const visual = card.wants.kind === "answer" ? card.wants.argument : null;
     if (visual?.kind !== "visual") throw new Error("No visual on the decision");
@@ -1030,6 +1034,8 @@ describe("a change that needs the person's yes", () => {
       need.change.before,
       need.change.after,
       need.what,
+      "1 SQL file needs your approval",
+      "Check the files in Full details",
       what,
       "Both returned the same shelf.",
       "unit",

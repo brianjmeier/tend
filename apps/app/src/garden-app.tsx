@@ -119,6 +119,7 @@ import {
   inViewOf,
   useLive,
   type InView,
+  type Live,
   type Moment,
 } from "./descriptions/live";
 import {
@@ -1548,16 +1549,18 @@ function Shell(props: ShellProps) {
   };
   const skipRef = useRef<Skips>(() => {});
   const skips = useCallback<Skips>((call) => skipRef.current(call), []);
-  const nextLive = () => ({
-    data,
-    now,
-    here:
-      data.asks.find((one) => one.id === questions.opened)?.from ??
-      foot ??
-      onScreen,
-    inView,
-    act: onAct,
-  });
+  let currentLive: Live | undefined;
+  const nextLive = () =>
+    (currentLive ??= {
+      data,
+      now,
+      here:
+        data.asks.find((one) => one.id === questions.opened)?.from ??
+        foot ??
+        onScreen,
+      inView,
+      act: onAct,
+    });
   const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER);
     if (act.kind === "ask") return openAsk(act);

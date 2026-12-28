@@ -12,7 +12,7 @@ import {
 } from "tend";
 import { gardenDescribedBy, type Garden } from "tend/testing";
 
-import { staticNote } from "../../packages/kit/src/index";
+import { KIT_DESCRIBER } from "../../packages/kit/src/index";
 import { questionsOf, startedBy } from "../../packages/protocol/src/index";
 import fixerRole from "../../roles/fixer/index";
 import board from "../board/index";
@@ -47,46 +47,6 @@ import stepBack, {
   ROUNDS,
   unwaitedWords,
 } from "./index";
-
-const nameOf = (line: string): string => line.slice(0, line.indexOf(" = "));
-
-const statementsIn = (text: string): readonly string[] =>
-  text.split("\n").filter((line) => line.includes(" = "));
-
-const BY_LINE: Parameters<typeof gardenDescribedBy>[1] = {
-  merged: (kept, statements) => {
-    const sent = statementsIn(statements);
-    const merged = sent.reduce(
-      (now, line) =>
-        line.endsWith(" = null")
-          ? now.filter((one) => nameOf(one) !== nameOf(line))
-          : [...now.filter((one) => nameOf(one) !== nameOf(line)), line],
-      statementsIn(kept),
-    );
-    return {
-      kind: "described",
-      text: merged.join("\n"),
-      kit: 1,
-      statements: sent.map(nameOf),
-      dropped: [],
-    };
-  },
-  pressesIn: () => [],
-  tendiesIn: () => [],
-  factsIn: () => ({ facts: [], cited: [], refusals: [] }),
-  noteHolding: () => null,
-  staticNote,
-  prepareNote: (statement, _helpers, title, statements) => ({
-    kind: "prepared",
-    card: `${statement} = Card([Title(${JSON.stringify(title)}), ${statements}])`,
-    helpers: "",
-  }),
-  drawnAsksIn: () => ({ kind: "drawn", asks: [] }),
-  askedIn: () => [],
-  boundIn: (statements) => statements,
-  valueChars: 100_000,
-  kit: 1,
-};
 
 const role = (id: string, tools: readonly string[]) =>
   defineRole({
@@ -227,7 +187,7 @@ const plantedWith = async (
       ],
       roles: [LEAD, fixer, PUSHER, agent],
     },
-    BY_LINE,
+    KIT_DESCRIBER,
   );
   onGitHub(g.world, "t0ken");
   const lead = g.wear("lead");
@@ -407,7 +367,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
     const held = holds.tools.map((one) => one.call);
     expect(holds.skills.map((one) => String(one.name))).toContain("advising");
     const statements =
-      'Graph("Lid", [["pin", "Hinge", "", "", ""], ["lid", "Lid", "", "", ""]], [["pin", "lid", "holds"]])';
+      'Graph("Lid", [["pin", "Hinge", "", "", "", ""], ["lid", "Lid", "", "", "", ""]], [["pin", "lid", "holds"]])';
     const drawn = await g.tendOf(who).call("board.note", {
       name: "design",
       title: "Where the lid fits",

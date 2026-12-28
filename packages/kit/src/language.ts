@@ -291,9 +291,10 @@ const CALLED = 1;
 export const namespaceStatements = (
   text: string,
   prefix: string,
-): { readonly statements: string; readonly entry: string } | null => {
+): { readonly statements: string; readonly entry: string } | "bare" | null => {
   const tokens = tokenize(text);
   const names = split(tokens).map((one) => one.id);
+  if (!names.length) return "bare";
   if (names.filter((name) => name === "root").length !== 1) return null;
   const defined = new Set(names);
   const renamed = tokens.flatMap((token, at) =>

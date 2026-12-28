@@ -162,7 +162,8 @@ const prepareNote = (
         "statements cannot be empty: pass OpenUI statements or part calls, such as root = Diagram(...)",
       ],
     };
-  if (statementsIn(trimmed).length === 0) {
+  const namespaced = namespaceStatements(trimmed, helpers);
+  if (namespaced === "bare") {
     if (/[\r\n]/.test(trimmed))
       return { kind: "refused", reasons: [NOTE_SYNTAX] };
     const wrapped = `root = Stack("stack", [${trimmed}])`;
@@ -184,7 +185,6 @@ const prepareNote = (
       "",
     );
   }
-  const namespaced = namespaceStatements(trimmed, helpers);
   if (namespaced === null) return { kind: "refused", reasons: [ONE_ROOT] };
   const card = cardOf(statement, title, namespaced.entry);
   const preview = [
@@ -209,12 +209,11 @@ export const staticNote: Describer["staticNote"] = (statements) => {
     };
   const source = statements.trim();
   const scoped = namespaceStatements(source, "visual__");
-  if (scoped === null) {
-    if (statementsIn(source).length) return { kind: "refused", why: ONE_ROOT };
-    if (/[\r\n]/.test(source)) return { kind: "refused", why: NOTE_SYNTAX };
-  }
+  if (scoped === null) return { kind: "refused", why: ONE_ROOT };
+  if (scoped === "bare" && /[\r\n]/.test(source))
+    return { kind: "refused", why: NOTE_SYNTAX };
   const text =
-    scoped === null
+    scoped === "bare"
       ? `root = Stack("stack", [${source}])`
       : `root = Stack("stack", [${scoped.entry}])\n${scoped.statements}`;
   const root = KIT_LANGUAGE.parse(text).root;
