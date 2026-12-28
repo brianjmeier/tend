@@ -1,6 +1,6 @@
 ID: BOARD-7
-Status: in-review
-Landed:
+Status: done
+Landed: b78d95a595
 Type: bug
 Created: 2026-12-24
 Project: boards

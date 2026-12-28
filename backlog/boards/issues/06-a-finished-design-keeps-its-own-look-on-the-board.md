@@ -1,6 +1,6 @@
 ID: BOARD-6
-Status: in-review
-Landed:
+Status: done
+Landed: 6d42a042b3
 Type: feature
 Created: 2026-12-24
 Project: boards

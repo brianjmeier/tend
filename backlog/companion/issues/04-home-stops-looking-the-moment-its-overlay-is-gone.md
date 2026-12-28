@@ -1,6 +1,6 @@
 ID: COMP-4
-Status: in-review
-Landed:
+Status: done
+Landed: 4c3d2b8cbf
 Type: bug
 Created: 2026-12-22
 Project: companion
