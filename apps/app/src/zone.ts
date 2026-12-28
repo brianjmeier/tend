@@ -1,8 +1,6 @@
-import { isRefused } from "../../../packages/client/src/index";
-
 export type ZonePorts = {
   readonly zone: () => string;
-  readonly write: (zone: string) => Promise<unknown>;
+  readonly write: (zone: string) => Promise<string | null>;
   readonly said: (why: string, error: unknown) => void;
 };
 
@@ -19,8 +17,7 @@ export const zoneTeller = (ports: ZonePorts): (() => void) => {
     ports
       .write(zone)
       .then(
-        (answer) =>
-          isRefused(answer) ? failed(new Error(answer.why)) : undefined,
+        (why) => (why === null ? undefined : failed(new Error(why))),
         failed,
       );
   };

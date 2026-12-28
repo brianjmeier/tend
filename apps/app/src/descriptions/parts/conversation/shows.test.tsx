@@ -166,7 +166,7 @@ const drawnShowing = async (shows: Shows) =>
 type View = Awaited<ReturnType<typeof drawnShowing>>;
 
 const keptIn = async (stored: Stored): Promise<Json | null> => {
-  const read = await stored.read(KEY);
+  const read = await stored.read(KEY, "once");
   return read.kind === "read" ? read.value : null;
 };
 

@@ -44,6 +44,7 @@ import {
   homeOf,
   kindOfBody,
   leapedUntil,
+  leaping,
   linesOf,
   linkKind,
   linkedAs,
@@ -2027,6 +2028,45 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       },
       "done",
       true,
+    ]);
+  });
+
+  test("with the first machine cut off, devbox does not say what Home's draft is from its older copy of Home", async () => {
+    const pair = await rootPair();
+    const root = await homeOf(pair.home);
+    await homeIdle(pair.home, root);
+    const kept = async () => {
+      const far = pair.far();
+      const read = await rpc(far, "tendies.draft", far.app, { tendy: root });
+      return [read.status, read.body];
+    };
+    const keep = (draft: string) =>
+      rpc(pair.far(), "tendies.keepDraft", pair.far().app, {
+        tendy: root,
+        draft,
+      });
+    await keep("buy milk");
+    await cycled(pair);
+    await until(
+      () => keptCopyOn(pair.far()),
+      (copy) =>
+        copy?.home.files.some((file) =>
+          Buffer.from(file.bytes, "base64").toString().includes("buy milk"),
+        ) ?? false,
+    );
+    await keep("");
+    const linked = await kept();
+    await pair.cut();
+    await leapedUntil(
+      pair.clock,
+      async () => (await firstData(pair.far())).data,
+      (data) => homeKnownOf(data).kind === "unreached",
+    );
+    const cut = await leaping(pair.clock, kept());
+    await pair.stop();
+    expect([linked, cut]).toEqual([
+      [200, ""],
+      [503, { error: { kind: "machine", why: expect.any(String) } }],
     ]);
   });
 

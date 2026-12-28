@@ -14,7 +14,7 @@ import {
   type TendyId,
 } from "../../../../../packages/protocol/src/index";
 import { useEvery, useTimers } from "../../kit/timers";
-import type { Stored } from "../../stored/stored";
+import { becomes, type Stored } from "../../stored/stored";
 import type { Seen } from "../../transcript/visibility";
 import type { Ask } from "../acts";
 import { asked } from "../parts/reports/health";
@@ -83,6 +83,23 @@ const heldAfter = (
     : { ...others, [machine]: { kinds: holding, at } };
 };
 
+const keptOf = (value: Json | null): Held => {
+  const kept = decodeWith(leasesHeld, value);
+  return kept.kind === "decoded" ? kept.value : NOTHING_HELD;
+};
+
+const heldAfterAll = (
+  was: Held,
+  reads: ReadonlyMap<string, MachineRead>,
+): Held =>
+  [...reads].reduce(
+    (held, [machine, { heard }]) =>
+      heard === null
+        ? held
+        : heldAfter(held, machine, heard.resources, heard.at),
+    was,
+  );
+
 export const useResources = (
   ask: Ask,
   stored: Stored,
@@ -102,34 +119,32 @@ export const useResources = (
   const underWay = useRef(new Map<string, symbol>());
 
   useEffect(() => {
-    let gone = false;
+    const gone = new AbortController();
     const asked = underWay.current;
-    void stored.read(heldLeasesKey(garden)).then((read) => {
-      if (gone) return;
-      const kept =
-        read.kind === "read" ? decodeWith(leasesHeld, read.value) : null;
-      setHeld(kept?.kind === "decoded" ? kept.value : NOTHING_HELD);
+    void stored.read(heldLeasesKey(garden), gone.signal).then((read) => {
+      if (gone.signal.aborted || read.kind === "refused") return;
+      setHeld(keptOf(read.value));
     });
     return () => {
-      gone = true;
+      gone.abort();
       asked.clear();
     };
   }, [stored, garden]);
 
   useEffect(() => {
     if (held === null) return;
-    const next = [...reads].reduce(
-      (was, [machine, { heard }]) =>
-        heard === null
-          ? was
-          : heldAfter(was, machine, heard.resources, heard.at),
-      held,
-    );
+    const next = heldAfterAll(held, reads);
     if (next === held) return;
     setHeld(next);
-    void stored.write(
+    void stored.change(
       heldLeasesKey(garden),
-      Object.keys(next).length === 0 ? null : (next as unknown as Json),
+      (value) => {
+        const kept = heldAfterAll(keptOf(value), reads);
+        return becomes(
+          Object.keys(kept).length === 0 ? null : (kept as unknown as Json),
+        );
+      },
+      "once",
     );
   }, [reads, held, stored, garden]);
 

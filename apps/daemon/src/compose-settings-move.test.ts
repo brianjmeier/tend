@@ -295,6 +295,13 @@ test("moving Home fences messages and drafts on every member", async () => {
         status: 404,
         body: { error: { kind: "unknown", why: WRITES_WAIT } },
       });
+      expect(
+        await rpc(pair.home, "tendies.replaceDraft", pair.home.app, {
+          tendy,
+          version: "any",
+          draft: "during",
+        }),
+      ).toEqual(blocked);
       expect(held).toMatchObject({
         status: 200,
         body: { kind: "refused", refusal: { why: WRITES_WAIT } },
@@ -370,7 +377,6 @@ test("an offline claim restores the keeper snapshot and sets aside divergent cha
       async () => (await firstData(pair.far())).data.machines,
       (machines) => machines.some((one) => one.kind === "notConnected"),
     );
-    expect(await draft(pair.far(), settings.id)).toBe("before copy draft");
     expect(personWords(await rowsOf(pair.far(), settings.id))).toEqual([
       "before copy",
     ]);
@@ -388,14 +394,15 @@ test("an offline claim restores the keeper snapshot and sets aside divergent cha
       () => textUnder(join(pair.home.under, "state", folder)),
       (t) => t.length > 0,
     );
-    const arrived = personWords(
-      await rowsOf(
-        pair.far(),
-        after.find((r) => r.kept.kind === "settings")!.id,
-      ),
-    );
-    expect({ arrived, aside: aside.includes("after disconnect") }).toEqual({
+    const claimed = after.find((r) => r.kept.kind === "settings")!.id;
+    const arrived = personWords(await rowsOf(pair.far(), claimed));
+    expect({
+      arrived,
+      draft: await draft(pair.far(), claimed),
+      aside: aside.includes("after disconnect"),
+    }).toEqual({
       arrived: ["before copy"],
+      draft: "before copy draft",
       aside: true,
     });
   } finally {

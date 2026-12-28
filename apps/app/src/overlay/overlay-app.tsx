@@ -910,6 +910,7 @@ export function OverlayApp({
       companionOf(
         companionPortsOf(
           client.call,
+          stored,
           ids,
           () => homeId.current,
           earPortsOf(client.call),
@@ -918,7 +919,7 @@ export function OverlayApp({
         ),
         clock,
       ),
-    [client, ids, clock, tray],
+    [client, stored, ids, clock, tray],
   );
   const sighting = useMemo(
     () => sightingOf(client.call, allowingOf(client.call)),

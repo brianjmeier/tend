@@ -765,6 +765,22 @@ const draftText = refined(text, (draft) =>
   isLongMessage(draft) ? DRAFT_TOO_LARGE : null,
 );
 
+/** A draft and which writing of it this is: every write makes a new version, also one of the same words. */
+export type DraftHeld = { readonly version: string; readonly draft: string };
+export const draftHeld = struct<DraftHeld>({ version: text, draft: text });
+
+/** Taken only while the computer still holds that version. The answer is what it then holds. */
+export type DraftReplacing = {
+  readonly tendy: TendyId;
+  readonly version: string;
+  readonly draft: string;
+};
+export const draftReplacing = struct<DraftReplacing>({
+  tendy: TendyId,
+  version: text,
+  draft: draftText,
+});
+
 export type DraftWriting = { readonly tendy: TendyId; readonly draft: string };
 export const draftWriting = struct<DraftWriting>({
   tendy: TendyId,
@@ -1779,6 +1795,10 @@ export const PROCEDURES = {
   "tendies.draft": reading("anyMachine", tendyOf, text, itsTendy),
   "tendies.keepDraft": unreadNext(
     procedure("talks", draftWriting, doneCodec, itsTendy, unkept),
+  ),
+  "tendies.heldDraft": reading("anyMachine", tendyOf, draftHeld, itsTendy),
+  "tendies.replaceDraft": unreadNext(
+    procedure("talks", draftReplacing, draftHeld, itsTendy, unkept),
   ),
   "tendies.sent": reading("anyMachine", tendyOf, list(text), itsTendy),
   "tendies.transcript": reading(

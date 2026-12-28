@@ -32,7 +32,7 @@ import type { Ids } from "../../../packages/world/src/index";
 import type { Every } from "./conversation/transcript";
 import type { FilePorts } from "./composer/attachments";
 import type { Stashes } from "./composer/stash";
-import { storedOver, type Stored } from "./stored/stored";
+import { becomes, storedOver, type Stored } from "./stored/stored";
 import { reportActivity } from "./asks/activity";
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts";
 import { systemNotesOf } from "./asks/system-notes";
@@ -481,10 +481,11 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
       const tellZone = zoneTeller({
         zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
         write: (zone) =>
-          bindings.client.call("stored.write", {
-            key: PERSON_ZONE,
-            value: zone,
-          }),
+          storedOf(bindings.client).change(
+            PERSON_ZONE,
+            () => becomes(zone),
+            "once",
+          ),
         said: (why, error) => console.error(why, error),
       });
       tellZone();

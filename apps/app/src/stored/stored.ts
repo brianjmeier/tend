@@ -1,40 +1,56 @@
-import type { Call, Called } from "../../../../packages/client/src/index";
+import type { Call } from "../../../../packages/client/src/index";
 import type {
   Heard,
   Json,
   StoredChange,
 } from "../../../../packages/protocol/src/index";
-import { STORED_FOLLOWS } from "../../../../packages/protocol/src/index";
-import type { Timers } from "../../../../packages/world/src/index";
-import { noticeOf, outcomeOf } from "../outcome";
+import {
+  sameJson,
+  STORED_FOLLOWS,
+} from "../../../../packages/protocol/src/index";
+import { sleep, type Timers } from "../../../../packages/world/src/index";
+import { isLineDown, noticeOf, outcomeOf, type Outcome } from "../outcome";
+import { patient, retryIn } from "../retry";
 
 export type StoredRead =
   | { readonly kind: "read"; readonly value: Json | null }
   | { readonly kind: "refused"; readonly why: string };
 
+/** What a fact becomes, given the one that was read. One that stays may say why. */
+export type Next =
+  | { readonly kind: "becomes"; readonly value: Json | null }
+  | { readonly kind: "stays"; readonly why: string | null };
+
+/** While the line is down: give up after one try, or go on until the signal ends the waiting. A try under way is always finished. */
+export type Tries = "once" | AbortSignal;
+
+/** The person's facts on the computer. A fact is only changed from the value just read, so what a page has not read it cannot save over. */
 export type Stored = {
-  readonly read: (key: string) => Promise<StoredRead>;
-  readonly write: (key: string, value: Json | null) => Promise<string | null>;
+  readonly read: (key: string, tries: Tries) => Promise<StoredRead>;
+  readonly change: (
+    key: string,
+    next: (value: Json | null) => Next,
+    tries: Tries,
+  ) => Promise<string | null>;
   readonly follow: (
     key: string,
     heard: (read: StoredRead) => void,
   ) => () => void;
 };
 
-export const STORED_PACE_MS: readonly number[] = [
-  1_000, 2_000, 4_000, 8_000, 15_000,
-];
+export const becomes = (value: Json | null): Next => ({
+  kind: "becomes",
+  value,
+});
+
+export const stays = (why: string | null): Next => ({
+  kind: "stays",
+  why,
+});
 
 type Listener = { readonly heard: (read: StoredRead) => void };
 
 type Followed = { readonly listeners: Set<Listener>; heard: Heard };
-
-const readOf = (called: Called<"stored.read">): StoredRead => {
-  const outcome = outcomeOf(called);
-  return outcome.kind === "answer"
-    ? { kind: "read", value: outcome.answer.value }
-    : { kind: "refused", why: outcome.why };
-};
 
 export const storedOver = (
   call: Call,
@@ -42,10 +58,67 @@ export const storedOver = (
   follower: string,
 ): Stored => {
   const waits = [waitOver(call, timers, follower)];
+  const turns = new Map<string, Promise<unknown>>();
+
+  const tried = async <A>(
+    attempt: () => Promise<Outcome<A>>,
+    tries: Tries,
+  ): Promise<Outcome<A>> => {
+    for (let cuts = 0; ; cuts += 1) {
+      const outcome = await attempt();
+      if (!isLineDown(outcome) || tries === "once") return outcome;
+      await sleep(timers, retryIn(cuts), tries).catch(() => null);
+      if (tries.aborted) return outcome;
+    }
+  };
+
+  const readOnce = async (key: string) =>
+    outcomeOf(await patient(timers, call("stored.read", { key }), null));
+
+  const changedOnce = async (
+    key: string,
+    next: (value: Json | null) => Next,
+  ): Promise<Outcome<string | null>> => {
+    const read = await readOnce(key);
+    if (read.kind !== "answer") return read;
+    const { value } = read.answer;
+    const change = next(value);
+    if (change.kind === "stays") return { kind: "answer", answer: change.why };
+    if (sameJson(change.value, value)) return { kind: "answer", answer: null };
+    const written = await patient(
+      timers,
+      call("stored.write", { key, value: change.value }),
+      null,
+    );
+    const outcome = outcomeOf(written);
+    return outcome.kind === "refused" && isLineDown(outcome)
+      ? outcome
+      : { kind: "answer", answer: noticeOf(written) };
+  };
+
+  // Two changes of one fact go one after the other, so the second reads what the first wrote.
+  const inTurn = <T>(key: string, run: () => Promise<T>): Promise<T> => {
+    const mine = (turns.get(key) ?? Promise.resolve()).then(run, run);
+    const over = (): void => {
+      if (turns.get(key) === mine) turns.delete(key);
+    };
+    turns.set(key, mine);
+    void mine.then(over, over);
+    return mine;
+  };
+
   return {
-    read: async (key) => readOf(await call("stored.read", { key })),
-    write: async (key, value) =>
-      noticeOf(await call("stored.write", { key, value })),
+    read: async (key, tries) => {
+      const outcome = await tried(() => readOnce(key), tries);
+      return outcome.kind === "answer"
+        ? { kind: "read", value: outcome.answer.value }
+        : { kind: "refused", why: outcome.why };
+    },
+    change: (key, next, tries) =>
+      inTurn(key, async () => {
+        const outcome = await tried(() => changedOnce(key, next), tries);
+        return outcome.kind === "answer" ? outcome.answer : outcome.why;
+      }),
     follow: (key, heard) => {
       let wait =
         waits.find((one) => one.followed.has(key)) ??
@@ -99,12 +172,8 @@ const waitOver = (call: Call, timers: Timers, follower: string) => {
         if (outcome.answer.kind !== "replaced" && followed.size > 0) ask();
         return;
       }
-      if (outcome.kind === "refused" && outcome.cause === "unreachable") {
-        if (followed.size > 0)
-          retry = timers.setTimeout(
-            ask,
-            STORED_PACE_MS[Math.min(cuts, STORED_PACE_MS.length - 1)]!,
-          );
+      if (isLineDown(outcome)) {
+        if (followed.size > 0) retry = timers.setTimeout(ask, retryIn(cuts));
         cuts += 1;
         return;
       }

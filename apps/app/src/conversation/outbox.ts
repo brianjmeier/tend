@@ -56,7 +56,8 @@ import {
   type Sends,
   type Way,
 } from "./outgoing";
-import { carry, heardOf, retryIn, stopped, toHome, toTendy } from "./upload";
+import { retryIn } from "../retry";
+import { carry, heardOf, stopped, toHome, toTendy } from "./upload";
 
 /** What the phone does for messages on their way: it holds a share's files, and keeps Tend awake. */
 export type PhonePort = {
