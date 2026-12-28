@@ -1,6 +1,6 @@
 import { Component, createRef, type ReactNode } from "react";
 
-import { millisecondsOf } from "../browser-window";
+import { sheetMotionOf } from "../browser-window";
 import type { Box, Scroll } from "../transcript/scroll";
 
 const FACES = "[data-talks] [data-talk], [data-faces] [data-face]";
@@ -52,15 +52,10 @@ const flies = (id: string, { face, box }: Stood, from: Box): void => {
     copy.remove();
     face.style.visibility = visibility;
   };
-  const motion = getComputedStyle(face.ownerDocument.documentElement);
   copy
     .animate(
       [{ transform: poseAt(from, box) }, { transform: poseAt(box, box) }],
-      {
-        duration: millisecondsOf(motion.getPropertyValue("--duration-sheet")),
-        easing: motion.getPropertyValue("--ease-drawer") || "linear",
-        fill: "forwards",
-      },
+      { ...sheetMotionOf(face), fill: "forwards" },
     )
     .finished.then(landed, landed);
 };

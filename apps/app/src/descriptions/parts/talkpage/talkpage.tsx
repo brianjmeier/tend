@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { millisecondsOf } from "../../../browser-window";
+import { sheetMotionOf } from "../../../browser-window";
 import { TalkPage } from "../../../../../../packages/kit/src/parts/talkpage/talkpage";
 import { tendyAsks } from "../../../../../../packages/view/src/asks";
 import {
@@ -330,16 +330,12 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
     if (element === null || typeof element.animate !== "function")
       return setSlidingIn(false);
     let current = true;
-    const motion = getComputedStyle(element.ownerDocument.documentElement);
     const landed = (): void => {
       if (current) setSlidingIn(false);
     };
     const sliding = element.animate(
       [{ transform: "translateX(100%)" }, { transform: "none" }],
-      {
-        duration: millisecondsOf(motion.getPropertyValue("--duration-sheet")),
-        easing: motion.getPropertyValue("--ease-drawer") || "linear",
-      },
+      sheetMotionOf(element),
     );
     sliding.finished.then(landed, landed);
     return () => {
