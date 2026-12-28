@@ -86,8 +86,11 @@ export const askingMacOS = (): Refusing => {
         env,
       );
       if (refused === 0) {
-        process.kill(pid[0]!, "SIGKILL");
-        c.waitpid(pid[0]!, null, 0);
+        const copy = pid[0]!;
+        // 0 names Tend's own group and 1 is launchd.
+        if (copy <= 1) throw new Error(`the copy has the process id ${copy}`);
+        process.kill(copy, "SIGKILL");
+        c.waitpid(copy, null, 0);
       }
       return refused;
     } finally {
