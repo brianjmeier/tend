@@ -1,4 +1,15 @@
-import type { GatedCall, Json, Tend, Toolkit } from "tend";
+import {
+  type Answer,
+  done,
+  isRecord,
+  MCP_PROXY_RESULT,
+  refused,
+  type GatedCall,
+  type Json,
+  type Tend,
+  type TendyId,
+  type Toolkit,
+} from "tend";
 import { garden, type Garden } from "tend/testing";
 
 import agent from "../../roles/agent/index";
@@ -107,16 +118,23 @@ export type Said = {
   readonly body: Json;
 };
 
-export const pageOf = (data: readonly Json[], next: string | null): Said => ({
+export const pageOf = (
+  data: readonly Json[],
+  next: string | null,
+  total: number = data.length,
+): Said => ({
   status: 200,
-  body: { data: [...data], pagination: { next, prev: null, total_count: 1 } },
+  body: {
+    data: [...data],
+    pagination: { next, prev: null, total_count: total },
+  },
 });
 
 /** Better Stack, standing in: what it answers now, and what it was asked. */
 export const betterStack = (g: Garden) => {
   const now: {
     schedules: (page: number) => Said | "unreachable";
-    incidents: (team: string) => Said | "unreachable";
+    incidents: (team: string, page: number) => Said | "unreachable";
   } = {
     schedules: () => pageOf([], null),
     incidents: () => pageOf([], null),
@@ -126,7 +144,10 @@ export const betterStack = (g: Garden) => {
     if (url.host !== HOST) return null;
     const said = url.pathname.endsWith("/on-call-schedules")
       ? now.schedules(Number(url.searchParams.get("page")))
-      : now.incidents(url.searchParams.get("team_id") ?? "");
+      : now.incidents(
+          url.searchParams.get("team_id") ?? "",
+          Number(url.searchParams.get("page")),
+        );
     return said === "unreachable"
       ? { kind: "unreachable", why: `no way to it with ${MADE_UP_TOKEN}` }
       : {
@@ -209,3 +230,105 @@ export const toolOf = (call: string, input: Json): GatedCall["gated"] => ({
   input,
   onlyReads: false,
 });
+
+type SlackPost = {
+  readonly channel: Json;
+  readonly thread: Json;
+  readonly message: Json;
+};
+
+/** Slack, standing in: it takes a post and keeps it, or refuses each. */
+export const pretendSlack = (g: Garden, takes: () => boolean) => {
+  const posts: SlackPost[] = [];
+  g.proxying(async (_toolkit, tool, input) => {
+    const said = (words: Json) =>
+      done(MCP_PROXY_RESULT, {
+        content: [{ type: "text", text: JSON.stringify(words) }],
+      });
+    if (tool !== "slack_send_message")
+      return said({ messages: "Channel: made up", results: "" });
+    if (!takes()) return refused("unreachable", "Slack is away");
+    if (isRecord(input))
+      posts.push({
+        channel: input["channel_id"] as Json,
+        thread: input["thread_ts"] as Json,
+        message: input["message"] as Json,
+      });
+    return said({ ok: true });
+  });
+  return posts;
+};
+
+export const THREAD = "1700000000.000100";
+
+export const replyTo = (
+  message: string,
+  more: { readonly [field: string]: Json } = {},
+): { readonly [field: string]: Json } => ({
+  channel_id: ALERTS,
+  message,
+  where: { kind: "thread", ts: THREAD, reply_broadcast: false },
+  needs_reply: false,
+  ...more,
+});
+
+/** As the daemon keeps it of a Tendy whose result is owed, given up or closed by a stop. */
+export const owes = (
+  g: Garden,
+  tendy: TendyId,
+  owing: "open" | "missed" | "nothing",
+): void => {
+  const entry = g.roster.roster().entries.find((one) => one.id === tendy)!;
+  g.roster.put({ ...entry, owing, generation: 1 });
+};
+
+export type Made = ReturnType<typeof setUp>;
+
+export const onShift = ({ g, stack }: Made): void => {
+  const from = g.clock.now() - HOUR;
+  stack.now.schedules = () =>
+    pageOf(
+      [
+        scheduleOf("Kettle primary", KETTLE, [
+          { from, to: from + 9 * HOUR, who: ADA },
+        ]),
+        scheduleOf("Billing primary", BILLING, [
+          { from, to: from + 9 * HOUR, who: BEN },
+        ]),
+      ],
+      null,
+    );
+};
+
+export const paged = (made: Made, ...ids: readonly string[]): void => {
+  const began = made.g.clock.now();
+  made.stack.now.incidents = (team) =>
+    pageOf(
+      ids.map((id) => incidentOf(id, team, began)),
+      null,
+    );
+};
+
+export const responding = async (
+  beside: Parameters<typeof setUp>[0] = [],
+): Promise<Made & { readonly tendy: TendyId }> => {
+  const made = setUp(beside);
+  onShift(made);
+  paged(made, "41");
+  await looks(made.g, 1);
+  return { ...made, tendy: answering(made.g)[0]!.tendy };
+};
+
+export const doneOf = (
+  answered: Answer,
+): { readonly [field: string]: Json } => {
+  if (answered.kind !== "done") throw new Error(JSON.stringify(answered));
+  return answered.done;
+};
+
+export const outcomes = async (made: Made) =>
+  (await made.g.acted()).map(({ outcome }) =>
+    outcome.kind === "failed"
+      ? `${outcome.refusal.kind.kind}: ${outcome.refusal.why}`
+      : outcome.kind,
+  );

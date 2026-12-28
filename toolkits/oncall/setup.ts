@@ -8,7 +8,9 @@ import {
   type Schedule,
 } from "./betterstack";
 import { shown } from "./data";
-import { nextShift, onShift, onUntil, windowsFor } from "./shifts";
+import { AGENTS_AT_ONCE } from "./responding";
+import { holidayOf, nextShift, onShift, onUntil, windowsFor } from "./shifts";
+import { decisionsFor } from "./slack";
 
 export const EMAIL = "oncall.betterstack.email";
 
@@ -82,7 +84,10 @@ export const missingOf = (tend: Tend, set: SetUp): readonly Missing[] => [
 ];
 
 export const SAFETY_OFF =
-  "Safety is off here, and only Safety keeps a Tendy from acknowledging an incident, so On-call starts nobody until it is on";
+  "Safety is off here, and only with Safety on can Tend refuse an Agent what On-call forbids it, so On-call starts nobody until it is on";
+
+export const AGENTS_ENDED =
+  "Safety was turned off, and without it Tend refuses an Agent nothing On-call forbids it";
 
 export const safetyOff = async (tend: Tend): Promise<boolean> =>
   (await tend.code()).active?.safety === "yolo";
@@ -101,18 +106,6 @@ const offOf = async (tend: Tend): Promise<readonly Missing[]> => {
       : []),
   ];
 };
-
-/** What Safety is told, so that On-call's Agents post in the one channel without a question. */
-const decisionsFor = (channel: string): readonly Json[] =>
-  [
-    `mcp_proxy.call {"target":"*.slack_send_message","arguments":"{\\"channel_id\\":\\"${channel}\\",*`,
-    `slack.send_message {"channel_id":"${channel}",*`,
-  ].map((pattern) => ({
-    says: `On-call: an Agent posts in the Slack channel ${channel}`,
-    grants: { kind: "allow", on: "tool", pattern },
-    role: "agent",
-    until: { kind: "never" },
-  }));
 
 const emailsIn = (users: readonly OnShift[]): readonly string[] => [
   ...new Set(users.map((one) => shown(one.email))),
@@ -144,9 +137,14 @@ const betterStackOf = async (tend: Tend, email: string): Promise<Json> => {
   const windows = email === "" ? [] : windowsFor(read.value, email);
   const until = onUntil(windows, now);
   const next = nextShift(windows, now);
+  const holiday = holidayOf(read.value, email, now);
   return {
     reached: true,
     schedules: read.value.map((one) => scheduleJson(one, now)),
+    holiday:
+      holiday === null
+        ? null
+        : { until: holiday.until === null ? null : stampOf(holiday.until) },
     onCallNow: until !== null,
     onCallUntil: until === null ? null : stampOf(until),
     forTeams: [
@@ -182,13 +180,23 @@ export const check = async (
   };
 };
 
-export const SETUP_SKILL = `On-call watches Better Stack from Home while the person is on call. For each incident of the teams they are on call for, it starts one Agent in Home's garden, which answers in the alert's Slack thread, follows the runbook and posts what it finds. It never acknowledges an incident. Only Home's Tendy sets it up. The person never edits a setting by hand.
+export const SETUP_SKILL = `On-call watches Better Stack from Home while the person is on call. For each incident of the teams they are on call for, it starts one Agent in Home's garden, which replies in the alert's Slack thread, follows the runbook and posts what it finds. Only Home's Tendy sets it up. The person never edits a setting by hand.
 
 1. Call \`oncall.check\`. It names what is missing, each with how to set it.
 2. Ask for the Better Stack API token with \`secrets.ask\`, then call \`oncall.check\` again: it now lists the on-call schedules, their teams and who has a shift in the next week.
 3. The Agents post through the Slack MCP server Tend signs in to. Search \`mcp_proxy.search\` for slack: when there is none, or it is signed out, ask for it with \`secrets.signIn\` first. Then find the id of the channel Better Stack posts its alerts in.
 4. Ask the person where the runbook of an incident is, and whether an Agent should know more, such as where the logs are.
-5. Propose in one \`settings.change\`: oncall.betterstack.email, oncall.slack.channel, oncall.runbook and, if there is any, oncall.more. When they are saved, call \`oncall.check\`: its decisions let an Agent post in that channel, and in no other, without a question. Propose them for the setting safety-rules.decisions, beside those it holds, and tell the person that they count for every Agent.
-6. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams.
+5. Propose in one \`settings.change\`: oncall.betterstack.email, oncall.slack.channel, oncall.runbook and, if there is any, oncall.more. When they are saved, call \`oncall.check\`: its decisions let a reply go out at night without a question. Propose them for the setting safety-rules.decisions, beside those it holds. Where Tend's Slack server has another name than slack, put that name in the first one's pattern.
+6. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams, and any holiday it names.
 
-Tell the person this too. An incident that is open when their shift starts, or when On-call is set up, gets an Agent if it began within the last hour. While the machine Home stands on sleeps, nothing is watched. Better Stack pages them as before. To stop On-call, propose oncall.betterstack.email as empty.`;
+Tell the person this too, in these plain words:
+
+- Better Stack pages you as before.
+- An incident gets an Agent if it began within the last hour, also when it was open before your shift or before today's set-up.
+- At most ${AGENTS_AT_ONCE} Agents look at once. The other incidents wait, and one card names them.
+- While the machine Home stands on sleeps, nothing is watched.
+- An Agent is told never to acknowledge an incident and never to post secrets or customer data. Tend refuses the calls it can read that would acknowledge, resolve, escalate or snooze one, and every Slack post that is not a plain reply in a thread of your channel. Nobody checks what a reply says before it goes out.
+- Tend cannot see into a script that was there before, a call that is hidden, or a click in a browser. So sign the Better Stack tools an Agent can reach in with a read-only token: then it cannot acknowledge anything, whatever it runs.
+- If you turn Safety off, On-call ends its Agents and starts none.
+- The decisions about Slack count for every Agent, not only On-call's.
+- To stop On-call, ask for it: oncall.betterstack.email is then proposed as empty.`;

@@ -71,7 +71,17 @@ export type Schedule = {
 
 type Rest = { readonly until: number; readonly why: string };
 
-type Page = { readonly data: readonly unknown[]; readonly next: string | null };
+type Page = {
+  readonly data: readonly unknown[];
+  readonly next: string | null;
+  readonly total: number;
+};
+
+export type Open = {
+  readonly incidents: readonly Incident[];
+  /** How many more Better Stack lists than were read. */
+  readonly leftOut: number;
+};
 
 const no = (kind: Refusing, why: string): Got<never> => ({
   kind: "refused",
@@ -113,9 +123,13 @@ const page: Decoder<Page> = {
   decode: (value, where, refuse) => {
     const read = reading({
       data: list(anything),
-      pagination: reading({ next: nullable(text) }),
+      pagination: reading({ next: nullable(text), total_count: whole }),
     }).decode(value, where, refuse);
-    return { data: read.data, next: read.pagination.next };
+    return {
+      data: read.data,
+      next: read.pagination.next,
+      total: read.pagination.total_count,
+    };
   },
 };
 
@@ -330,25 +344,42 @@ const each = async <T>(
   return no("invalid", why);
 };
 
-export const incidentsPath = (team: string): string =>
-  `/api/v8/incidents?${new URLSearchParams({ resolved: "false", from: "now-1h", per_page: "50", team_id: team })}`;
+const INCIDENT_PAGES = 4;
 
-/** The first page alone: Better Stack lists the newest first, and a look comes every few seconds. */
+export const incidentsPath = (team: string, from: number, at: number): string =>
+  `/api/v8/incidents?${new URLSearchParams({ resolved: "false", from: stampOf(from).slice(0, 10), per_page: "50", page: String(at), team_id: team })}`;
+
+/** The incidents open since then, newest first as Better Stack lists them. It reads "from" as a day, so a page ends once it holds an older one. */
 export const openIncidents = async (
   tend: Tend,
   team: string,
-): Promise<Got<readonly Incident[]>> => {
-  const read = await answered(tend, incidentsPath(team), INCIDENTS);
-  if (read.kind !== "value") return read;
-  const all = await each(tend, read.value.data, incident, INCIDENTS);
-  if (all.kind !== "value") return all;
-  // Better Stack reads "from" as a day, so what began earlier that day is listed too.
-  const since = tend.world.clock.now() - RECENT_MS;
+  since: number,
+): Promise<Got<Open>> => {
+  const open: Incident[] = [];
+  let leftOut = 0;
+  for (let at = 1, listed = 0; at <= INCIDENT_PAGES; at += 1) {
+    const read = await answered(
+      tend,
+      incidentsPath(team, since, at),
+      INCIDENTS,
+    );
+    if (read.kind !== "value") return read;
+    const page = await each(tend, read.value.data, incident, INCIDENTS);
+    if (page.kind !== "value") return page;
+    open.push(...page.value);
+    listed += page.value.length;
+    const isAll =
+      read.value.next === null ||
+      page.value.some((one) => one.startedAt < since);
+    leftOut = isAll ? 0 : Math.max(1, read.value.total - listed);
+    if (isAll) break;
+  }
   return {
     kind: "value",
-    value: all.value.filter(
-      (one) => one.startedAt >= since && (one.team === team || one.shared),
-    ),
+    value: {
+      incidents: open.filter((one) => one.team === team || one.shared),
+      leftOut,
+    },
   };
 };
 

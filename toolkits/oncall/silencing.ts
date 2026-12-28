@@ -14,7 +14,7 @@ const PAGES =
 
 const BETTER_STACK = /better[\s_.-]?(?:stack|uptime)/i;
 
-const wordsIn = (name: string): readonly string[] =>
+export const wordsIn = (name: string): readonly string[] =>
   name
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .toLowerCase()
@@ -77,10 +77,15 @@ const sendsChange = (link: string): boolean => {
   );
 };
 
-const CODE_SENDS = new RegExp(
-  `(?:\\.(?:post|put|patch|delete)\\s*\\(\\s*[^)]{0,200}(?:${HOST}|${RECORDS}))|(?:(?:fetch|request|urlopen|send)\\s*\\([^)]{0,200}(?:${HOST}|${RECORDS})[^)]{0,300}(?:POST|PUT|PATCH|DELETE)\\b)`,
+const VERB_PATH = new RegExp(`/${SILENCING}(?![A-Za-z0-9_-])`, "i");
+
+const RECORD = new RegExp(
+  `(?:incidents|uptime|api)\\.better(?:stack|uptime)\\.com|${RECORDS}`,
   "i",
 );
+
+const CODE_CHANGES =
+  /\.(?:post|put|patch|delete)\s*\(|["'`](?:POST|PUT|PATCH|DELETE)["'`\\]/i;
 
 const COMMAND_LINE = /(?:^|[\s;&|(/])better-?stack((?:\s+[\w=:.,/@-]+){1,8})/gi;
 
@@ -111,7 +116,8 @@ const codeSilences = (text: string): boolean => {
   const plain = decoded(unquoted(text.replaceAll("\\\n", "")));
   return (
     ADDRESS.test(plain) ||
-    CODE_SENDS.test(plain) ||
+    (RECORD.test(plain) &&
+      (VERB_PATH.test(plain) || CODE_CHANGES.test(text))) ||
     commandLineChanges(plain) ||
     links(text).some(sendsChange) ||
     (plain.match(TOOL_NAMES) ?? []).some(toolSilences)
@@ -147,19 +153,17 @@ const runIn = (input: Json, everything: boolean): readonly string[] => {
   );
 };
 
-const asked = (input: Json, everything: boolean): boolean => {
-  const found = runIn(input, everything);
-  return (
-    found.some(codeSilences) ||
-    (found.some((one) => WRITES.test(one.trim())) &&
-      found.some((one) => TARGET.test(one.trim())))
-  );
-};
+const STRING_OR_SPACE = /"(?:[^"\\]|\\.)*"|\s+/g;
 
+/** What a call's arguments hold when they come as text, or the text itself when it does not read, or says one field twice. */
 const parsed = (text: Json): Json => {
   if (typeof text !== "string") return text;
   try {
-    return JSON.parse(text) as Json;
+    const read = JSON.parse(text) as Json;
+    const plain = text.replace(STRING_OR_SPACE, (one) =>
+      one.startsWith('"') ? JSON.stringify(JSON.parse(one)) : "",
+    );
+    return plain === JSON.stringify(read) ? read : text;
   } catch {
     return text;
   }
@@ -168,36 +172,55 @@ const parsed = (text: Json): Json => {
 const fieldOf = (input: Json, field: string): Json =>
   isRecord(input) ? ((input[field] as Json | undefined) ?? null) : null;
 
-const serverTool = (name: string, input: Json): boolean =>
-  toolSilences(name) || asked(input, false);
+export type NamedCall = { readonly name: string; readonly input: Json };
 
-const programSilences = (
-  gated: Extract<Gated, { readonly kind: "program" }>,
-): boolean => {
+/** The tool a call reaches, by its server's name for it, or null for a command, a file or a web address. */
+export const namedCall = (gated: Gated): NamedCall | null => {
+  if (gated.kind === "command") return null;
+  if (gated.kind === "tool")
+    return gated.call === "mcp_proxy.call"
+      ? {
+          name: String(fieldOf(gated.input, "target")),
+          input: parsed(fieldOf(gated.input, "arguments")),
+        }
+      : { name: gated.call, input: gated.input };
   const named = fieldOf(gated.input, "ToolName");
   if (typeof named === "string")
-    return serverTool(
-      `${String(fieldOf(gated.input, "ServerName"))}.${named}`,
-      parsed(fieldOf(gated.input, "Arguments")),
-    );
-  if (gated.callKind === "read") return false;
-  if (gated.callKind === "edit") return asked(gated.input, true);
-  return (
-    serverTool(gated.tool, gated.input) ||
-    (gated.callKind === "web" && codeSilences(gated.subject ?? ""))
-  );
+    return {
+      name: `${String(fieldOf(gated.input, "ServerName"))}.${named}`,
+      input: parsed(fieldOf(gated.input, "Arguments")),
+    };
+  return gated.callKind === "mcp" || gated.callKind === "other"
+    ? { name: gated.tool, input: gated.input }
+    : null;
 };
 
-export const silences = (gated: Gated): boolean => {
+/** The texts of a call that run, or that a file keeps to be run, as one for what is said in two places. */
+export const textsOf = (gated: Gated): readonly string[] => {
   if (gated.kind === "command")
-    return !onlyLooks(gated.line) && codeSilences(gated.line);
-  if (gated.kind === "program") return programSilences(gated);
-  return gated.call === "mcp_proxy.call"
-    ? serverTool(
-        String(fieldOf(gated.input, "target")),
-        parsed(fieldOf(gated.input, "arguments")),
-      )
-    : !gated.onlyReads && asked(gated.input, false);
+    return onlyLooks(gated.line) ? [] : [gated.line];
+  if (gated.kind === "program" && gated.callKind === "read") return [];
+  if (gated.kind === "tool" && gated.onlyReads) return [];
+  const isEdit = gated.kind === "program" && gated.callKind === "edit";
+  const input = namedCall(gated)?.input ?? gated.input;
+  const found = [
+    ...runIn(input, isEdit || typeof input === "string"),
+    ...(gated.kind === "program" && gated.callKind === "web"
+      ? [gated.subject ?? ""]
+      : []),
+  ];
+  return found.length < 2 ? found : [...found, found.join("\n")];
+};
+
+const sendsBySaying = (texts: readonly string[]): boolean =>
+  texts.some((one) => WRITES.test(one.trim())) &&
+  texts.some((one) => TARGET.test(one.trim()));
+
+export const silences = (gated: Gated): boolean => {
+  const call = namedCall(gated);
+  if (call !== null && toolSilences(call.name)) return true;
+  const texts = textsOf(gated);
+  return texts.some(codeSilences) || sendsBySaying(texts);
 };
 
 export const NEVER_SILENCED =

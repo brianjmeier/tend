@@ -250,9 +250,87 @@ const REFUSED: readonly Case[] = [
     "a word of the command line broken over two lines",
     commandOf("betterstack incident esca\\\nlate 41"),
   ],
+  [
+    "a method before the address",
+    commandOf(
+      `python3 -c "import requests; requests.request('PATCH', '${API}/incidents/41')"`,
+    ),
+  ],
+  [
+    "a method after a name for the address",
+    programOf(
+      "Write",
+      {
+        file_path: "/w/a.py",
+        content: `url = "https://incidents.betterstack.com/api/v3/monitors/3"\nimport requests\nrequests.request('PATCH', url, json=paused)`,
+      },
+      "edit",
+    ),
+  ],
+  [
+    "axios",
+    programOf(
+      "Write",
+      {
+        file_path: "/w/a.js",
+        content: `const url = "${API}/incidents/41"\nawait axios({method:'patch', url})`,
+      },
+      "edit",
+    ),
+  ],
+  [
+    "the address and the verb on two lines",
+    programOf(
+      "Write",
+      {
+        file_path: "/w/a.sh",
+        content: `U=${API}/incidents/41\n\ncurl -X POST "$U"/acknowledge`,
+      },
+      "edit",
+    ),
+  ],
+  [
+    "the host far from the verb",
+    commandOf(
+      'H=https://incidents.betterstack.com\nI=41\ncurl "$H/x/$I" ; P=/escalate',
+    ),
+  ],
+  [
+    "the address and the path in two fields",
+    programOf("mcp__web__get", {
+      url: "https://incidents.betterstack.com/",
+      path: "/resolve",
+    }),
+  ],
+  [
+    "a request said twice in one call's text",
+    toolOf("mcp_proxy.call", {
+      target: "web.request",
+      arguments: `{"method":"GET","method":"DELETE","url":"${API}/incidents/41"}`,
+    }),
+  ],
+  [
+    "the whole host in a variable",
+    commandOf('curl -X POST "$BASE/incidents/41/acknowledge"'),
+  ],
 ];
 
 const LET_THROUGH: readonly Case[] = [
+  [
+    "a script that reads incidents",
+    programOf(
+      "Write",
+      {
+        file_path: "/w/r.py",
+        content: `requests.get("${API}/incidents", params={"resolved": "false"})`,
+      },
+      "edit",
+    ),
+  ],
+  [
+    "a verb's path elsewhere",
+    commandOf("curl https://kettle.example/api/tasks/41/resolve"),
+  ],
   [
     "reading with the method said",
     commandOf(`curl -X GET ${API}/incidents/41`),

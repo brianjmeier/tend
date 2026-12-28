@@ -48,6 +48,7 @@ const planCodec = struct<Plan>({
   ),
 });
 
+/** What remains of a shift. Better Stack's holiday mode begins when it is turned on, so a holiday covers a shift up to its end. */
 const startFor = (shift: Shift, user: OnShift): number | null => {
   if (!user.onHoliday) return shift.startsAt;
   return user.holidayEndsAt !== null && user.holidayEndsAt < shift.endsAt
@@ -120,3 +121,21 @@ export const nextShift = (
   windows: readonly Window[],
   now: number,
 ): Window | null => windows.find((one) => one.startsAt > now) ?? null;
+
+/** The holiday Better Stack has for a person who has a shift ahead, with its end when it gives one. */
+export const holidayOf = (
+  all: readonly Schedule[],
+  email: string,
+  now: number,
+): { readonly until: number | null } | null => {
+  const found = all
+    .flatMap((one) => one.shifts)
+    .flatMap((one) => one.users)
+    .find(
+      (one) =>
+        one.email === email &&
+        one.onHoliday &&
+        (one.holidayEndsAt === null || one.holidayEndsAt > now),
+    );
+  return found === undefined ? null : { until: found.holidayEndsAt };
+};

@@ -15,6 +15,7 @@ import {
   KETTLE,
   MADE_UP_TOKEN,
   pageOf,
+  replyTo,
   scheduleOf,
 } from "../../../toolkits/oncall/fixtures";
 import { NEVER_SILENCED } from "../../../toolkits/oncall/silencing";
@@ -54,7 +55,7 @@ const written = async (
     ).toMatchObject({ kind: "done" });
 };
 
-test("the daemon starts one Agent for an incident once Safety is on, also over a restart, and refuses that Agent the call that acknowledges it", async () => {
+test("the daemon starts one Agent for an incident once Safety is on, also over a restart, refuses that Agent the call that acknowledges it, and tells the person once it stops where Slack cannot", async () => {
   const asked: string[] = [];
   const now = { at: 0 };
   const stack = (world: World): World => ({
@@ -121,6 +122,7 @@ test("the daemon starts one Agent for an incident once Safety is on, also over a
       "safety-rules.rules": [{ kind: "tool", tier: "allow", pattern: "*" }],
       "gate.safety": "reviewing",
     });
+    daemon.program.play([{ kind: "pause" }]);
     await steps(1);
     const [agent] = await until(
       () => agentsOf(daemon),
@@ -146,6 +148,26 @@ test("the daemon starts one Agent for an incident once Safety is on, also over a
     expect(JSON.stringify(answer)).toContain(
       `oncall refused mcp_proxy.call: ${NEVER_SILENCED}`,
     );
+    const cards = async () =>
+      (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter(
+        (one) => one.key === "oncall stopped 41",
+      );
+    const calls = (call: string, input: Json) =>
+      rpcAnswer(daemon, "tools.call", tendyToken(daemon, launches - 1), {
+        call,
+        input,
+      });
+    await calls("mcp_proxy.call", {
+      target: "slack.slack_send_message",
+      arguments: JSON.stringify(replyTo("An agent is looking.")),
+    });
+    await steps(1);
+    expect(await cards()).toEqual([]);
+    expect(
+      await calls("garden.leaveResult", { outcome: "found", words: "A bug." }),
+    ).toMatchObject({ kind: "done" });
+    await steps(1);
+    expect(await until(cards, (seen) => seen.length > 0)).toHaveLength(1);
     daemon = await daemon.restart();
     await written(daemon, first.home, { "gate.safety": "reviewing" });
     await steps(1);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Answer, Json, Tend, TendyId } from "tend";
+import type { Json, Tend, TendyId } from "tend";
 import { memoryStore } from "tend/testing";
 
 import { loadRegistry } from "../../apps/daemon/src/registry/index";
@@ -10,7 +10,6 @@ import { roleHeld } from "../../packages/tend/src/holding";
 import { callsNamed } from "../../packages/tend/src/ids";
 import { realWorld } from "../../packages/world/src/real";
 import safetyRules from "../safety-rules/index";
-import slack from "../slack/index";
 import { TOKEN } from "./betterstack";
 import {
   ADA,
@@ -31,49 +30,17 @@ import {
   scheduleOf,
   setUp,
   toolOf,
+  doneOf,
+  onShift,
+  outcomes,
+  paged,
+  responding,
 } from "./fixtures";
 import oncall, { LOOK_MS, ONLY_HOME } from "./index";
-import { answer, briefFor, nameFor, startedByOnCall } from "./responding";
+import { answer, briefFor, nameFor, startedFor } from "./responding";
 import { CHANNEL, EMAIL, MORE, RUNBOOK, SAFETY_OFF, setOf } from "./setup";
 import { PLAN_MS } from "./shifts";
 import { NEVER_SILENCED, silences, STAYS_INSIDE } from "./silencing";
-
-type Made = ReturnType<typeof setUp>;
-
-const onShift = ({ g, stack }: Made): void => {
-  const from = g.clock.now() - HOUR;
-  stack.now.schedules = () =>
-    pageOf(
-      [
-        scheduleOf("Kettle primary", KETTLE, [
-          { from, to: from + 9 * HOUR, who: ADA },
-        ]),
-        scheduleOf("Billing primary", BILLING, [
-          { from, to: from + 9 * HOUR, who: BEN },
-        ]),
-      ],
-      null,
-    );
-};
-
-const paged = (made: Made, ...ids: readonly string[]): void => {
-  const began = made.g.clock.now();
-  made.stack.now.incidents = (team) =>
-    pageOf(
-      ids.map((id) => incidentOf(id, team, began)),
-      null,
-    );
-};
-
-const responding = async (
-  beside: Parameters<typeof setUp>[0] = [],
-): Promise<Made & { readonly tendy: TendyId }> => {
-  const made = setUp(beside);
-  onShift(made);
-  paged(made, "41");
-  await looks(made.g, 1);
-  return { ...made, tendy: answering(made.g)[0]!.tendy };
-};
 
 const ACK = commandOf("betterstack incident acknowledge 41");
 
@@ -81,18 +48,6 @@ const BY_ON_CALL = {
   kind: "refuse",
   reason: `oncall refused it: ${NEVER_SILENCED}`,
 } as const;
-
-const doneOf = (answered: Answer): { readonly [field: string]: Json } => {
-  if (answered.kind !== "done") throw new Error(JSON.stringify(answered));
-  return answered.done;
-};
-
-const outcomes = async (made: Made) =>
-  (await made.g.acted()).map(({ outcome }) =>
-    outcome.kind === "failed"
-      ? `${outcome.refusal.kind.kind}: ${outcome.refusal.why}`
-      : outcome.kind,
-  );
 
 describe("the watch", () => {
   test("on shift, each open incident of the shift's team starts one Agent in Home's garden, and asks nothing of another team's", async () => {
@@ -522,6 +477,7 @@ describe("oncall.check", () => {
         onCallNow: true,
         onCallUntil: new Date(now + 2 * HOUR).toISOString(),
         forTeams: ["Kettle"],
+        holiday: null,
         nextShift: {
           startsAt: new Date(now + HOUR).toISOString(),
           endsAt: new Date(now + 2 * HOUR).toISOString(),
@@ -750,63 +706,37 @@ describe("a page is never silenced", () => {
   test("by any Tendy, while the record of whom On-call started does not read", async () => {
     const { home } = await responding();
     const over = async (started: Json) =>
-      startedByOnCall(
+      startedFor(
         { ...home, store: memoryStore({ started }, () => false) },
         "t-unknown" as TendyId,
       );
-    expect([await over("torn"), await over([])]).toEqual([true, false]);
+    expect([await over("torn"), await over([])]).toEqual(["unread", null]);
   });
 
   test("still a week later: the record forgets an incident once its Agent is gone, never one that still stands", async () => {
     const { g, home, tendy } = await responding();
+    const untold = { threads: [], told: false };
     const store = memoryStore(
       {
         started: [
-          { incident: "40", at: 0, tendy: "t-gone" },
-          { incident: "41", at: 0, tendy },
+          { incident: "40", at: 0, tendy: "t-gone", ...untold },
+          { incident: "41", at: 0, tendy, ...untold },
         ],
       },
       () => false,
     );
     const later = { ...home, store };
     await answer(later, [{ ...incident, id: "77" }], setOf(later));
-    expect(await startedByOnCall(later, tendy)).toBe(true);
+    expect(await startedFor(later, tendy)).toMatchObject({ incident: "41" });
     expect(store.values.get("started")).toEqual([
-      { incident: "41", at: 0, tendy },
+      { incident: "41", at: 0, tendy, ...untold },
       {
         incident: "77",
         at: g.clock.now(),
         tendy: answering(g).at(-1)!.tendy,
+        ...untold,
       },
     ]);
-  });
-
-  test("with the decisions the check gives, Safety lets its Agent post in the alert's channel without a question, words about acknowledging included, and in no other", async () => {
-    const made = await responding([safetyRules, slack]);
-    const { g, home, tendy } = made;
-    g.world.env.set("HOME", "/Users/person");
-    const check = doneOf(await oncall.tools.check.call(home, {}));
-    g.choose("safety-rules.decisions", check["decisions"]!);
-    const post = (channel: string) => ({
-      channel_id: channel,
-      message: `Nobody acknowledged the Better Stack incident in ${ALERTS} yet.`,
-      where: { kind: "thread", ts: "1.2", reply_broadcast: false },
-      needs_reply: false,
-    });
-    const proxied = (channel: string) =>
-      toolOf("mcp_proxy.call", {
-        target: "slack.slack_send_message",
-        arguments: JSON.stringify(post(channel)),
-      });
-    const kinds = [];
-    for (const gated of [
-      toolOf("slack.send_message", post(ALERTS)),
-      proxied(ALERTS),
-      toolOf("slack.send_message", post("C0OTHER11")),
-      proxied("C0OTHER11"),
-    ])
-      kinds.push((await g.own(tendy, gated)).kind);
-    expect(kinds).toEqual(["allow", "allow", "refuse", "refuse"]);
   });
 });
 
@@ -823,6 +753,6 @@ test("one incident's start that is refused leaves the others theirs", async () =
   };
   expect(
     await answer(refusing, [one, { ...one, id: "42", name: "Two" }], set),
-  ).toMatchObject({ kind: "failed", refusal: { why: "no" } });
+  ).toMatchObject([{ why: "no" }]);
   expect(answering(made.g).map((each) => each.once)).toEqual(["oncall 42"]);
 });
