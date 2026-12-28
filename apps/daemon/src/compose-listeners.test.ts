@@ -7664,13 +7664,12 @@ describe("a Tendy drafts a garden with cards, through the daemon's socket, with 
       cards: ["cause", "nothing"],
       words: "Look at these.",
     });
+    // It owes a result, so it is reminded once and then rests for good.
     await until(
       () => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy: other }),
-      // At rest, also once it was reminded of the result it owes.
-      (state) => state.kind === "idle" || state.kind === "missed",
+      (state) => state.kind === "missed",
     );
-    // Other Tendies may be told something first, and each refusal is used once.
-    for (let n = 0; n < 5; n += 1) daemon.program.refuseDelivery("not now");
+    daemon.program.refuseWords("Look again.", "not now");
     const unheard = await by(fern, "board.send", {
       tendy: other,
       cards: ["cause"],
