@@ -10,8 +10,9 @@ const callFocused = (target: Element): string | null => {
   const call =
     target.closest<HTMLElement>(CALL) ??
     [
-      ...(target.closest("[data-card]")?.querySelectorAll<HTMLElement>(CALL) ??
-        []),
+      ...(target
+        .closest("[data-card], [data-shared-look-link]")
+        ?.querySelectorAll<HTMLElement>(CALL) ?? []),
     ].at(-1);
   return call === undefined ? null : keyOf(call);
 };

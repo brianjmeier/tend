@@ -647,11 +647,14 @@ const drawnLooks = (asks: readonly Call[]) =>
   );
 
 const lookCards = (container: HTMLElement) =>
-  [...container.querySelectorAll('[data-calls="looks"] [data-card]')].map(
-    (card) =>
-      [...card.querySelectorAll("[data-call]")].map((look) =>
-        look.getAttribute("data-call"),
-      ),
+  [
+    ...container.querySelectorAll(
+      '[data-calls="looks"] > :is([data-card], [role="group"])',
+    ),
+  ].map((card) =>
+    [...card.querySelectorAll("[data-call]")].map((look) =>
+      look.getAttribute("data-call"),
+    ),
   );
 
 const SUMMARY = lookOf("ask-summary", "Check the new wording", MOSS, COPY_URL);
@@ -679,6 +682,17 @@ test("a parent and child showing the same link share one card and link, with bot
   expect(seen.opened).toEqual([COPY_URL, COPY_URL]);
   fireEvent.click(within(child).getByRole("button", { name: /^Seen/ }));
   expect(seen.acts).toEqual(seenOf("ask-copy"));
+});
+
+test("a comment on the child's description targets its own notice even after the parent shares the link", () => {
+  const { view, movedTo } = drawnLooks([COPY]);
+  movedTo({ ...fixture(), asks: [COPY, SUMMARY] }, FIXTURE_NOW);
+  fireEvent.click(view.getByText("The copy is in"));
+  expect(
+    view
+      .getByRole("button", { name: /^Comment on / })
+      .getAttribute("aria-label"),
+  ).toContain("The copy is in");
 });
 
 test("Seen all on a shared link leaves each sender's other links alone", async () => {

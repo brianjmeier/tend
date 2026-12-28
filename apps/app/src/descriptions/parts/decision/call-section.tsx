@@ -1,5 +1,7 @@
 import type { FocusEvent, ReactNode } from "react";
 
+import { TendyId } from "../../../../../../packages/protocol/src/index";
+import { Card } from "../../card";
 import { AskContent, hasContent } from "../../../asks/ask-content";
 import type { Acts, AskView } from "../../../../../../packages/view/src/index";
 import { callMarks } from "../../../asks/call-parts";
@@ -9,6 +11,31 @@ import { cx } from "../../../kit/icons";
 import { RoleChip } from "../../../kit/role-chip";
 import { DrawnLive } from "../../../transcript/markdown";
 import { WaitsMark } from "../need/need";
+
+export function CallHolder({
+  ask,
+  name,
+  children,
+}: {
+  readonly ask: AskView;
+  readonly name: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Card
+      tendy={TendyId.spelled(ask.who.id)}
+      about={{ kind: "ask", ask: ask.ask }}
+      name={name}
+      proposals={[]}
+      erases={null}
+      as="div"
+      look="flex min-w-0 flex-col rounded-card"
+      marks={{}}
+    >
+      {children}
+    </Card>
+  );
+}
 
 export function CallHeader({
   view,

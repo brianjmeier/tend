@@ -19,7 +19,7 @@ import {
 import type { Live } from "../../live";
 import { CardFace } from "../card/card";
 import { PressButton } from "../../../kit/press-button";
-import { CallHeader, CallSection } from "./call-section";
+import { CallHeader, CallHolder, CallSection } from "./call-section";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 const WAITS = "For you to look at";
@@ -93,37 +93,38 @@ export function DrawnLooks({
       {sharedLink ? null : (
         <CallHeader view={first} own={own} waits={WAITS} when={null} />
       )}
-      <div
-        data-shared-look-link={sharedLink ? "" : undefined}
-        className="contents"
-      >
-        <InOneCard.Provider value={first.title}>
-          <div className="flex w-full min-w-0 flex-col divide-y divide-line">
-            {looks.map((look) => (
-              <div key={look.key} className="min-w-0 py-4 first:pt-2.5">
-                <LookEntry look={look} live={live} sharedLink={sharedLink} />
-              </div>
-            ))}
-          </div>
-        </InOneCard.Provider>
-        <div className="w-full">
-          <CallFoot ref={null} lined>
-            <PressButton
-              look="ghost"
-              glyph={going ? "busy" : "close_all"}
-              word={all.word}
-              title={all.says}
-              aria-busy={going || undefined}
-              disabled={going || all.acts.length === 0}
-              onPress={seeAll}
-            />
-            {sharedLink ? (
-              <LookTarget look={first} onAct={live.act} />
-            ) : own ? null : (
-              <OpenPress view={first} onAct={live.act} />
-            )}
-          </CallFoot>
+      <InOneCard.Provider value={first.title}>
+        <div className="flex w-full min-w-0 flex-col divide-y divide-line">
+          {looks.map((look) => (
+            <div key={look.key} className="min-w-0 py-4 first:pt-2.5">
+              {sharedLink ? (
+                <CallHolder ask={look} name={look.title}>
+                  <LookEntry look={look} live={live} sharedLink />
+                </CallHolder>
+              ) : (
+                <DrawnLook look={look} live={live} />
+              )}
+            </div>
+          ))}
         </div>
+      </InOneCard.Provider>
+      <div className="w-full">
+        <CallFoot ref={null} lined>
+          <PressButton
+            look="ghost"
+            glyph={going ? "busy" : "close_all"}
+            word={all.word}
+            title={all.says}
+            aria-busy={going || undefined}
+            disabled={going || all.acts.length === 0}
+            onPress={seeAll}
+          />
+          {sharedLink ? (
+            <LookTarget look={first} onAct={live.act} />
+          ) : own ? null : (
+            <OpenPress view={first} onAct={live.act} />
+          )}
+        </CallFoot>
       </div>
     </CardFace>
   );
