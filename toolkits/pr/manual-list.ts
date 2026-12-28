@@ -55,10 +55,9 @@ import {
   askYes,
   closeCards,
   judgingNow,
+  MONTH_MS,
   notMergedKey,
 } from "./yes";
-
-const MONTH_MS = 30 * 24 * 60 * 60_000;
 
 const ONLY_THE_PERSON = "Only the person says who lands manual changes.";
 
@@ -347,7 +346,11 @@ export const manualCard = async (
   for (const pull of pulls) {
     const ref = { ...repo, number: pull.number };
     const agreed = await isAgreed(tend, repo, pull);
-    if (agreed === true && (await takerListed(tend, ref)) === "unknown")
+    if (
+      agreed === true &&
+      (await takerListed(tend, ref)) === "unknown" &&
+      !asksNow(tend, ref)
+    )
       unknown.push(pull);
     const isDue =
       kept === null ||

@@ -726,12 +726,11 @@ const notOpenKeep = async (
 
 const shownOf = (
   facts: PrFacts,
-  drafted: boolean,
   { made, seen, wasReady }: DraftHistory,
 ): Shown => ({
   head: facts.head,
   draft: facts.draft,
-  draftBy: draftBy(facts, made, drafted, seen, wasReady),
+  draftBy: draftBy(facts, made, seen, wasReady),
   queued: facts.queuePosition !== null,
   autoMerge: facts.autoMerge,
   autoMergeMethod: facts.autoMergeMethod,
@@ -774,7 +773,7 @@ export const planned = (
   const book = record.blocked === null ? null : { ...record.blocked, merged };
   const judged = book === null ? [] : judge(book, facts, new Set(merged));
   const blocks = draftBlocks(facts, rulings, false);
-  const shown = shownOf(facts, book?.drafted === true, history);
+  const shown = shownOf(facts, history);
   const mergesOverRed =
     approvalStop(own, facts, rulings).length > 0 &&
     mergesByItself(shown) !== null;
