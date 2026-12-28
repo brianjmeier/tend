@@ -1,6 +1,6 @@
 ID: PULL-6
-Status: in-review
-Landed:
+Status: done
+Landed: fc6a71754d
 Type: bug
 Created: 2026-12-24
 Project: pull-requests

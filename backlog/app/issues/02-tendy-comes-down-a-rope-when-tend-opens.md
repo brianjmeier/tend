@@ -1,6 +1,6 @@
 ID: APP-2
-Status: in-progress
-Landed:
+Status: done
+Landed: f1729be1e5
 Type: feature
 Created: 2026-12-25
 Project: app

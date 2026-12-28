@@ -1,6 +1,6 @@
 ID: PHONE-3
-Status: in-review
-Landed:
+Status: done
+Landed: 836bf242a1
 Type: bug
 Created: 2026-12-25
 Project: phone

@@ -1,6 +1,6 @@
 ID: COMP-6
-Status: in-review
-Landed:
+Status: done
+Landed: d15d1478f1
 Type: feature
 Created: 2026-12-23
 Project: companion

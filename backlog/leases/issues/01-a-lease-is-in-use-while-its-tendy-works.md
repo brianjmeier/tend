@@ -1,6 +1,6 @@
 ID: LEASE-1
-Status: in-review
-Landed:
+Status: done
+Landed: 6fa97b360f
 Type: bug
 Created: 2026-12-25
 Project: leases

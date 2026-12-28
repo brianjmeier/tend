@@ -1,6 +1,6 @@
 ID: APP-1
-Status: in-review
-Landed:
+Status: done
+Landed: c517b4a51f
 Type: task
 Created: 2026-12-25
 Project: app
