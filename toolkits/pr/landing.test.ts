@@ -1108,7 +1108,7 @@ describe("a pull request waits for one person's review", () => {
     ] as never);
   });
 
-  test("while it waits only for a person's review, a draft may be marked ready and still does not turn auto-merge on", async () => {
+  test("while it waits only for a person's review, a draft may be marked ready", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     const person = g.press(g.home);
@@ -1120,15 +1120,8 @@ describe("a pull request waits for one person's review", () => {
     shows(g, asked("kim"), DRAFT);
     mutates(g, 1);
     const readied = doneOf(await call(person, "pr.ready", ONE));
-    shows(g, asked("kim"));
-    const on = await call(person, "pr.autoMerge", { ...ONE, on: true });
-    expect([
-      readied,
-      why(on),
-      did(g).filter((one) => one !== "comment"),
-    ]).toEqual([
+    expect([readied, did(g).filter((one) => one !== "comment")]).toEqual([
       { ready: 1, sent: true },
-      "#1 waits for review: kim: it does not merge, close or turn auto-merge on, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one",
       ["ready"],
     ]);
   });
@@ -1683,32 +1676,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     expect(did(g)).toEqual(["dequeue", "draft"]);
   });
 
-  test("the Auto merge press is the person's: anyone else is refused, and it does not turn on for a draft or one that is blocked", async () => {
-    const { g } = planted();
-    const person = g.press(g.home);
-    const theirs = await call(g.wear("fixer"), "pr.autoMerge", {
-      ...ONE,
-      on: false,
-    });
-    expect([kindOf(theirs), why(theirs)]).toEqual([
-      "denied",
-      "only the person turns #1's auto-merge on or off",
-    ]);
-    shows(g, DRAFT);
-    expect(why(await call(person, "pr.autoMerge", { ...ONE, on: true }))).toBe(
-      "#1 is a draft: mark it ready first",
-    );
-    shows(g, DRAFT);
-    comments(g, 1);
-    await blockAs(person, "approvals: 9");
-    shows(g);
-    expect(why(await call(person, "pr.autoMerge", { ...ONE, on: true }))).toBe(
-      blockedWords("approvals: 9"),
-    );
-    expect(did(g)).toEqual(["comment"]);
-  });
-
-  test("the person takes over with Auto merge off even if it is already off: the keep neither readies nor restores", async () => {
+  test("the person takes over with Draft even if it is already one: the keep neither readies nor restores", async () => {
     const { g } = planted();
     await plantAccepted(g, head(1, 1), "robin/pr-1");
     const person = g.press(g.home);
@@ -1718,9 +1686,11 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     comments(g, 2);
     await blockAs(fixer, "approvals: 2");
     shows(g, DRAFT);
-    expect(
-      doneOf(await call(person, "pr.autoMerge", { ...ONE, on: false })),
-    ).toEqual({ autoMerge: false, sent: false, dequeued: false });
+    expect(doneOf(await call(person, "pr.draft", ONE))).toEqual({
+      draft: 1,
+      sent: false,
+      dequeued: false,
+    });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     comments(g, 1);

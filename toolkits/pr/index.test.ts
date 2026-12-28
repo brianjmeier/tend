@@ -208,7 +208,6 @@ describe("the pr toolkit", () => {
       "merge",
       "ready",
       "draft",
-      "autoMerge",
       "askBot",
       "resolveBot",
       "agree",

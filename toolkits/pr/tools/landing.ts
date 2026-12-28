@@ -10,7 +10,6 @@ import {
 
 import { BLOCK_FORMS } from "../blocks";
 import {
-  autoMerge,
   waitFor,
   BOT_NUDGE,
   draft,
@@ -115,14 +114,6 @@ export const landingTools = {
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => answered(await draft(tend, refOf(input))),
-  }),
-  autoMerge: defineTool({
-    says: "The person's Auto merge press: GitHub merges the pull request once it may, or no longer does. Either press takes the change over. Refused to anyone but the person, and turning on is refused to a draft or one anything blocks.",
-    input: { ...PR, on: "boolean" },
-    onlyReads: false,
-    calledBy: "anyone",
-    call: async (tend, input) =>
-      answered(await autoMerge(tend, refOf(input), input.on)),
   }),
   askBot: defineTool({
     says: "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. Up to three asks the bot answers with its review limit reached spend none of the three, and the next waits until the time the bot names if that is later. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",

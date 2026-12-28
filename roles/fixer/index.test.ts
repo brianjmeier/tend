@@ -79,13 +79,7 @@ const ROOT = resolve(import.meta.dir, "../..");
 const FIXER = RoleId.spelled("fixer");
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g;
 
-const NOT_PICKED = [
-  "pr.resolve",
-  "pr.block",
-  "pr.review",
-  "pr.draft",
-  "pr.autoMerge",
-];
+const NOT_PICKED = ["pr.resolve", "pr.block", "pr.review", "pr.draft"];
 
 const registry = async (): Promise<Registry> => {
   const loaded = await loadRegistry(

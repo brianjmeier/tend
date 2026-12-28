@@ -76,6 +76,8 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
   "pr.requestAgreement": WHO_LANDS,
   "pr.waitForChecks":
     "the person keeps waiting for a red check with pr.sayNotYet, which names the check",
+  "pr.autoMerge":
+    "an agreed change lands by itself, the person merges a manual one with pr.merge, and auto-merge is turned on or off on GitHub",
   "pr.block":
     "use pr.agree for what proves a change or needs the person, or pr.waitFor for what must land first",
   "build-and-land.merge":

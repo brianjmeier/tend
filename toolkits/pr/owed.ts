@@ -55,7 +55,7 @@ export type Owed = {
 };
 
 export const UNKEPT_METHOD =
-  "auto-merge was on before Tend turned it off, but which way it merged was not kept, so Tend leaves it off rather than pick one: turn it on again with pr.autoMerge or on GitHub";
+  "auto-merge was on before Tend turned it off, but which way it merged was not kept, so Tend leaves it off rather than pick one: turn it on again on GitHub";
 
 export const STACKED_WORDS =
   "stacked: auto-merge stays off until its base is the default branch";

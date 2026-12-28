@@ -2,9 +2,7 @@ import {
   decodeWith,
   flag,
   refusesNothing,
-  struct,
   tendyAbove,
-  whole,
   type Answer,
   type Json,
   type SettingDeclaration,
@@ -786,7 +784,6 @@ type Sent = {
   readonly answeredNo: readonly AnsweredNo[];
   readonly failed: readonly Failure[];
   readonly changed: boolean;
-  readonly undone: boolean;
 };
 
 type ReadNow = { readonly facts: PrFacts; readonly merged: readonly number[] };
@@ -846,22 +843,7 @@ const stillOwed = (
   return now.owed.writes.includes(write);
 };
 
-type Pressed = { readonly on: boolean; readonly presses: number };
-
-const pressedKey = (ref: PrRef): string => `auto-merge-pressed:${keyOf(ref)}`;
-
-const pressedIn = (local: Local): Pressed => {
-  const read = decodeWith(
-    struct<Pressed>({ on: flag, presses: whole }),
-    local.kept(pressedKey(local.pull)),
-  );
-  return read.kind === "decoded" ? read.value : { on: false, presses: 0 };
-};
-
-type Standing = {
-  readonly pressed: Pressed;
-  readonly draft: FinishDraft | null;
-};
+type Standing = { readonly draft: FinishDraft | null };
 
 const holdsStand = async (
   tend: Tend,
@@ -875,31 +857,9 @@ const holdsStand = async (
       write === "draft"
         ? reserveDraft(tend, local, seen.facts, "tend")
         : unedited(null);
-    return { ...edit, value: { pressed: pressedIn(local), draft: edit.value } };
+    return { ...edit, value: { draft: edit.value } };
   });
   return cleared.kind === "committed" ? cleared.value : null;
-};
-
-const PRESSED_OFF =
-  "auto-merge off, which the person pressed while Tend's auto-merge on was on its way";
-
-const pressedOffSince = async (
-  tend: Tend,
-  github: Client,
-  ref: PrRef,
-  facts: PrFacts,
-  before: Pressed,
-): Promise<"kept" | "undone" | Failure> => {
-  const local = await localNow(tend, ref);
-  const now = local.kind === "committed" ? pressedIn(local.value) : before;
-  if (now.presses === before.presses || now.on) return "kept";
-  const off = await sendWrite(tend, github, facts, "autoMergeOff");
-  return off.kind === "read"
-    ? "undone"
-    : {
-        what: PRESSED_OFF,
-        why: `${wroteRefusal(off.fault, ref, WRITE_WORDS.autoMergeOff).why}: auto-merge is on, so turn it off again`,
-      };
 };
 
 const written = async (
@@ -929,7 +889,7 @@ const written = async (
       });
     const stood = skipped ? null : await holdsStand(tend, ref, seen, write);
     if (!skipped && stood === null)
-      return { accepted, answeredNo, failed, changed: true, undone: false };
+      return { accepted, answeredNo, failed, changed: true };
     const sent = skipped ? null : await sendWrite(tend, github, facts, write);
     if (sent !== null) await stood?.draft?.(sent);
     if (sent !== null && sent.kind === "fault" && isAnsweredNo(sent.fault))
@@ -946,20 +906,13 @@ const written = async (
     if (sent !== null && sent.kind === "read") {
       accepted.push(write);
       if (write === "ready") await rememberReady(tend, ref, facts);
-      const pressed =
-        write === "autoMergeOn" && stood !== null
-          ? await pressedOffSince(tend, github, ref, facts, stood.pressed)
-          : "kept";
-      if (pressed === "undone")
-        return { accepted, answeredNo, failed, changed: true, undone: true };
-      if (pressed !== "kept") failed.push(pressed);
       const note = movedNote(plan.judged, write, facts.head, namesOf(tend));
       const claim =
         note === null || note.id === state.noted
           ? "taken"
           : await claimNote(tend, ref, note.id, seen, write);
       if (claim === "changed")
-        return { accepted, answeredNo, failed, changed: true, undone: false };
+        return { accepted, answeredNo, failed, changed: true };
       const ours = note !== null && claim === "claimed";
       const trouble =
         note === null || !ours ? null : await posted(tend, github, ref, note);
@@ -970,7 +923,7 @@ const written = async (
         failed.push({ what: "the comment saying why", why: trouble });
     }
   }
-  return { accepted, answeredNo, failed, changed: false, undone: false };
+  return { accepted, answeredNo, failed, changed: false };
 };
 
 const onRefusedWords = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string =>
@@ -1125,7 +1078,7 @@ const keepOnce = async (tend: Tend, ref: PrRef): Promise<Pass> => {
     const notice = await tend.show({
       key: `manual-wait:${keyOf(ref)}`,
       what: `${facts.title}: automatic landing stopped`,
-      context: `${facts.url} is manual. Tend stopped automatic landing because ${plan.owed.waits.join("; ")}. After the wait ends, only you can turn auto-merge back on or rejoin the queue in Tend.`,
+      context: `${facts.url} is manual. Tend stopped automatic landing because ${plan.owed.waits.join("; ")}. After the wait ends, only you can merge it in Tend, or turn auto-merge back on or rejoin the queue on GitHub.`,
       at: { kind: "none" },
     });
     if (notice.kind === "refused")
@@ -1155,10 +1108,7 @@ const keepOnce = async (tend: Tend, ref: PrRef): Promise<Pass> => {
     says: saysOf(ref, facts, no),
   }));
   const said = {
-    wrote: [
-      ...sent.accepted,
-      ...(sent.undone ? ["autoMergeOff" as const] : []),
-    ].map((write) => WRITE_WORDS[write]),
+    wrote: sent.accepted.map((write) => WRITE_WORDS[write]),
     answeredNo: answered,
     lifted: lifted.lifted,
     blockedBy: unmetOf(plan.judged).map((block) => byWords(block)),
@@ -2109,71 +2059,6 @@ export const draft = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   return made.kind === "refused"
     ? made
     : wrote({ draft: ref.number, sent: made.sent, dequeued: made.dequeued });
-};
-
-export const autoMerge = async (
-  tend: Tend,
-  ref: PrRef,
-  on: boolean,
-): Promise<Wrote> => {
-  if (!thePerson(tend))
-    return denied(
-      `only the person turns #${ref.number}'s auto-merge on or off`,
-    );
-  const github = client(tend);
-  const found = await fresh(tend, ref, "all", github);
-  if (found.kind !== "found") return found;
-  const facts = found.facts;
-  if (on && facts.draft)
-    return denied(`#${ref.number} is a draft: mark it ready first`);
-  const cleared = await atPress(tend, ref, (local) => {
-    const book = local.record.blocked;
-    const older = on ? olderRefusal(tend, local, facts) : null;
-    if (older !== null) return older;
-    const held = on ? blockedRefusal(ref.number, book, facts.head) : null;
-    if (held !== null) return denied(held);
-    const pressed = new Map<string, Json | null>([
-      [pressedKey(ref), { on, presses: pressedIn(local).presses + 1 }],
-    ]);
-    const records =
-      on || book === null
-        ? []
-        : [
-            {
-              pull: ref,
-              before: local.record,
-              after: { ...local.record, blocked: { ...book, requeue: false } },
-            },
-          ];
-    return { ...unedited(null), records, others: pressed };
-  });
-  if (cleared.kind === "refused") return cleared;
-  const stuck = on
-    ? null
-    : await outOfQueue(tend, github, ref, facts, cleared.finish);
-  if (stuck !== null) return stuck;
-  const write: Write = on ? "autoMergeOn" : "autoMergeOff";
-  const sent =
-    facts.autoMerge === on ? null : await sendWrite(tend, github, facts, write);
-  if (on || facts.queuePosition === null) await cleared.finish(sent);
-  if (sent !== null && sent.kind === "fault")
-    return wroteRefusal(sent.fault, ref, WRITE_WORDS[write]);
-  const changed = on
-    ? await change(tend, ref, (now) => ({
-        record: {
-          ...now,
-          blocked:
-            now.blocked === null ? null : { ...now.blocked, requeue: false },
-        },
-        value: null,
-      }))
-    : null;
-  if (changed !== null && changed.kind === "refused") return changed;
-  return wrote({
-    autoMerge: on,
-    sent: sent !== null,
-    dequeued: !on && facts.queuePosition !== null,
-  });
 };
 
 export const BOT_NUDGE = "pr.botNudge";

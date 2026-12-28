@@ -13,7 +13,7 @@ import {
 import { spottedKey } from "./hazards";
 import { endOnTrain } from "./old-trains";
 import type { PrRef, Refused } from "./reads";
-import { change, type PrRecord, type Tending } from "./record";
+import { change, keyOf, type PrRecord, type Tending } from "./record";
 import { finishWord } from "./word-status";
 import { closeCards, MERGED, notMergedKey } from "./yes";
 
@@ -44,6 +44,8 @@ const merged = async (
     notMergedKey(ref),
     verifiedKey(ref),
     returnedKey(ref),
+    // A press that is gone kept its own count of these.
+    `auto-merge-pressed:${keyOf(ref)}`,
   ])
     await tend.store.remove(key);
   await endOnTrain(tend, ref);

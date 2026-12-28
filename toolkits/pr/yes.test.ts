@@ -947,8 +947,9 @@ test("an agreement requested on the proof card waits visibly for review and lets
 
 test("when a separate wait disarms a manual change, the person sees why and auto-merge stays off", async () => {
   const { g, fixer, shows } = await planted([]);
+  shows({ draft: true });
   takes(g);
-  doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
+  doneOf(await g.press(g.home).call("pr.ready", ONE));
   for (const _ of [1, 2, 3])
     g.world.http.respond(
       "POST",
@@ -961,7 +962,7 @@ test("when a separate wait disarms a manual change, the person sees why and auto
   doneOf(await fixer.call("pr.waitFor", { ...ONE, on: "approvals: 2" }));
   shows({ draft: true, drafts: ["ConvertToDraft"] });
   doneOf(await fixer.call("pr.unblock", { ...ONE, by: "approvals: 2" }));
-  expect(mutations(g)).toEqual(["enablePullRequestAutoMerge", OFF, DRAFT]);
+  expect(mutations(g)).toEqual([READY, OFF, DRAFT]);
   expect(
     g
       .record()
@@ -1672,8 +1673,6 @@ describe("manual changes", () => {
   test.each([
     ["pr.draft", {}, DRAFT],
     ["pr.ready", { draft: true }, READY],
-    ["pr.autoMerge", {}, "enablePullRequestAutoMerge"],
-    ["pr.autoMerge", { autoMerge: true }, OFF],
     ["pr.merge", { queue: "open" }, "enqueuePullRequest"],
   ] as const)(
     "the person's %s (%s) takes over through pushes and bot changes",
@@ -1692,11 +1691,7 @@ describe("manual changes", () => {
         );
       } else takes(g);
       const input =
-        tool === "pr.merge"
-          ? { ...ONE, how: "queue", head: at.head }
-          : tool === "pr.autoMerge"
-            ? { ...ONE, on: mutation !== OFF }
-            : ONE;
+        tool === "pr.merge" ? { ...ONE, how: "queue", head: at.head } : ONE;
       doneOf(await g.press(g.home).call(tool, input));
       expect(mutations(g)).toContain(mutation);
       expect((await gates()).manual).toBe(true);
@@ -1774,9 +1769,10 @@ describe("manual changes", () => {
   });
 
   test("handing back a taken-over change restores what it still needs, not a yes from the press", async () => {
-    const { g, look, cards, gates } = await planted([LOOK]);
+    const { g, look, cards, gates, shows } = await planted([LOOK]);
+    shows({ draft: true });
     takes(g);
-    doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
+    doneOf(await g.press(g.home).call("pr.ready", ONE));
     await look({ autoMerge: true });
     expect(cards()).toHaveLength(0);
     doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
@@ -1791,9 +1787,7 @@ describe("manual changes", () => {
       g.world.http,
       ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
     );
-    const pressed = await g
-      .press(g.home)
-      .call("pr.autoMerge", { ...ONE, on: true });
+    const pressed = await g.press(g.home).call("pr.draft", ONE);
     expect(pressed.kind).toBe("refused");
     expect(await gates()).toMatchObject({
       manual: false,
@@ -1802,21 +1796,17 @@ describe("manual changes", () => {
   });
 
   test.each([
-    ["pr.autoMerge", { autoMerge: true }, OFF],
-    ["pr.draft", { autoMerge: true }, DRAFT],
-    ["pr.autoMerge", { queue: "joined" }, "dequeuePullRequest"],
+    [{ autoMerge: true }, DRAFT],
+    [{ queue: "joined" }, "dequeuePullRequest"],
   ] as const)(
-    "the person's %s can still stop %p when the agreement cannot be read",
-    async (tool, now, sent) => {
+    "the person's Draft can still stop %p when the agreement cannot be read",
+    async (now, sent) => {
       const { g, me, shows } = await planted([]);
       doneOf(await g.press(g.home).call("pr.plantNewer", { branch: me }));
       shows(now);
       takes(g);
-      doneOf(
-        await g
-          .press(g.home)
-          .call(tool, tool === "pr.draft" ? ONE : { ...ONE, on: false }),
-      );
+      takes(g);
+      doneOf(await g.press(g.home).call("pr.draft", ONE));
       expect(mutations(g)).toContain(sent);
     },
   );
@@ -1898,7 +1888,7 @@ describe("a manual change that only the person can land", () => {
       "Squash and merge",
     ],
   ] as const)(
-    "where the repository allows %j, the card, the pull request's own button and the auto-merge press all go by %s, and say so",
+    "where the repository allows %j, the card and the pull request's own button both go by %s, and say so",
     async (allows, how, says, label) => {
       const pressed = async (press: "card" | "button") => {
         const { g, at, look, yours, takesOver } = await taken();
@@ -1921,18 +1911,6 @@ describe("a manual change that only the person can land", () => {
       };
       await pressed("card");
       await pressed("button");
-      const { g, look, takesOver } = await taken();
-      await takesOver();
-      await look({ allows });
-      takes(g);
-      doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
-      expect(
-        allSent(g).flatMap(({ body }) =>
-          JSON.stringify(body).includes("enablePullRequestAutoMerge")
-            ? [(body as { readonly variables: Json }).variables]
-            : [],
-        ),
-      ).toEqual([{ id: "PR1", method: how.toUpperCase() }]);
     },
   );
 
@@ -3481,12 +3459,7 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
         head: at.head,
         how: "squash",
       });
-      const auto = await person.call("pr.autoMerge", { ...ONE, on: true });
-      expect([kindOf(ready), kindOf(merge), kindOf(auto)]).toEqual([
-        "denied",
-        "denied",
-        "denied",
-      ]);
+      expect([kindOf(ready), kindOf(merge)]).toEqual(["denied", "denied"]);
       expect(mutations(g)).toEqual([]);
     });
 
@@ -4004,6 +3977,15 @@ describe("the next pull request of the same branch", () => {
     doneOf(await fixer.call("pr.keepBlocks", { ...ONE }));
     expect(await keptOf(all, key)).toEqual(before);
     expect(await nextOf(all)).toMatchObject({ manual: false });
+  });
+
+  test("one that merged leaves nothing of a press an earlier version kept", async () => {
+    const all = await planted([]);
+    const key = `auto-merge-pressed:${keyOf(ONE)}`;
+    const value = JSON.stringify({ on: true, presses: 1 });
+    doneOf(await all.g.press(all.g.home).call("pr.plant", { key, value }));
+    await all.look({ merged: all.g.clock.now() });
+    expect(await keptOf(all, key)).toBeNull();
   });
 
   test("one that merged with its card open and nobody noted on it leaves nothing agreed for it", async () => {
