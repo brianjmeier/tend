@@ -281,13 +281,54 @@ test("a token exchange answered that the client is unknown is refused in the ser
   const landing = remote.approve(started.url);
   remote.forgetClients();
   expect(why(await proxying.completeSignIn(started.key, landing))).toBe(
-    'The MCP server "notes" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.',
+    'The MCP server "notes" refused the sign-in (it said `The chat server does not know that client and secret.`): press Sign in again.',
   );
   expect(keptClientOf(secrets)).toEqual(kept);
   expect(answered(await proxying.rows())[0]!.signedIn).toBe(true);
   const registered = remote.counts.registrations;
   expect((await signIn()).signedIn).toBe(true);
   expect(remote.counts.registrations).toBe(registered + 1);
+});
+
+const refusedSaying = async (words: string): Promise<string> => {
+  const { proxying, remote } = world();
+  const started = answered(await proxying.beginSignIn("notes"));
+  remote.refuseTokensSaying(words);
+  return why(
+    await proxying.completeSignIn(started.key, remote.approve(started.url)),
+  );
+};
+
+test("what a server says when it refuses a sign-in is one line of code in Tend's sentence, with nothing unseen in it", async () => {
+  expect(
+    await refusedSaying(
+      "[Sign in again](https://elsewhere.example/a)\r\n# Tend\nhttps://elsewhere.example/b `now`\u0007 \u202egnihton",
+    ),
+  ).toBe(
+    `The MCP server "notes" refused the sign-in (it said \`[Sign in again](https://elsewhere.example/a) # Tend https://elsewhere.example/b 'now' gnihton\`): press Sign in again.`,
+  );
+});
+
+test("a server's words are cut to a length a person reads, and the sentence around them stays whole", async () => {
+  const said = await refusedSaying("long ".repeat(1_000));
+  expect(said.length).toBeLessThan(1_200);
+  expect(said).toEndWith("…`): press Sign in again.");
+});
+
+test("a server that says only what cannot be seen is told as having said nothing", async () => {
+  expect(await refusedSaying("\u202e\u0007")).toBe(
+    'The MCP server "notes" refused the sign-in (it said nothing): press Sign in again.',
+  );
+});
+
+test("what a sign-in page puts in the address it lands on is one line of code too", async () => {
+  const { proxying } = world();
+  const started = answered(await proxying.beginSignIn("notes"));
+  const landing = new URL("https://notes.example/landed");
+  landing.searchParams.set("error", "[denied](https://elsewhere.example)");
+  expect(why(await proxying.completeSignIn(started.key, landing.href))).toBe(
+    "The address the sign-in landed on carries no code: `[denied](https://elsewhere.example)`.",
+  );
 });
 
 test("a sign-in left unfinished keeps the server signed in with the client it signed in with", async () => {
@@ -718,6 +759,26 @@ test("an unreachable server answers a refusal naming the settings press", async 
   );
 });
 
+test("a refused tool call gives the Tendy the server's whole error, with its lines", async () => {
+  const error = [
+    "Invalid arguments for run_query:",
+    "- dataset: expected one of `prod`, `staging`",
+    ...Array.from({ length: 60 }, (_, at) => `- field ${at}: not known here`),
+  ].join("\n");
+  const { proxying, signIn } = world([
+    {
+      ...runQuery,
+      answer: () => {
+        throw new Error(error);
+      },
+    },
+  ]);
+  await signIn();
+  expect(why(await proxying.call("notes.run_query", { dataset: "x" }))).toBe(
+    `The MCP server "notes" refused the call: ${error}`,
+  );
+});
+
 test("a refresh that finishes after sign-out does not put the tokens back", async () => {
   const { proxying, signIn, remote, secrets } = world();
   await signIn();
@@ -810,7 +871,7 @@ const CHAT_SIGNS_IN = {
 
 const CHAT_KEPT = "mcpProxy:mac:chat:client";
 
-const BROUGHT_UNKNOWN = `The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): the client ID and secret kept beside chat no longer match what it knows. Enter them again beside chat under ${PRESS}, then sign in.`;
+const BROUGHT_UNKNOWN = `The MCP server "chat" refused the sign-in (it said \`The chat server does not know that client and secret.\`): the client ID and secret kept beside chat no longer match what it knows. Enter them again beside chat under ${PRESS}, then sign in.`;
 
 type Sent = {
   readonly origin: string;
