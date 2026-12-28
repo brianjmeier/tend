@@ -33,10 +33,10 @@ const SEAT: VineShown = {
     {
       label: "5h limit",
       short: "5h",
-      share: null,
-      value: null,
+      share: 0.7,
+      value: "70% left",
       tone: "calm",
-      note: "no reading yet",
+      note: "resets 14:00",
     },
   ],
 };
@@ -85,18 +85,18 @@ test("the press reads the window with least left beside one vine, with a short w
     ],
     "16% left",
     1,
-    "Claude Code · team-seat: Weekly limit 16% left, resets Sat 8:00; 5h limit not known, no reading yet.",
+    "Claude Code · team-seat: Weekly limit 16% left, resets Sat 8:00; 5h limit 70% left, resets 14:00.",
     "near",
   ]);
 });
 
-test("a vine lights one leaf per fifth of its share, none before a reading, and hangs them all bare once the limit is spent", () => {
-  const vine = (share: number | null, tone: VineLayer["tone"]) => {
+test("a vine lights one leaf per fifth of its share and hangs them all bare once the limit is spent", () => {
+  const vine = (share: number, tone: VineLayer["tone"]) => {
     const layer: VineLayer = {
       label: "5h limit",
       short: "5h",
       share,
-      value: null,
+      value: `${Math.round(share * 100)}% left`,
       tone,
       note: null,
     };
@@ -106,15 +106,9 @@ test("a vine lights one leaf per fifth of its share, none before a reading, and 
     cleanup();
     return shown;
   };
-  expect([
-    vine(1, "calm"),
-    vine(0.59, "calm"),
-    vine(null, "calm"),
-    vine(0, "out"),
-  ]).toEqual([
+  expect([vine(1, "calm"), vine(0.59, "calm"), vine(0, "out")]).toEqual([
     ["lit", "lit", "lit", "lit", "lit"],
     ["lit", "lit", "unlit", "unlit", "unlit"],
-    ["unlit", "unlit", "unlit", "unlit", "unlit"],
     ["bare", "bare", "bare", "bare", "bare"],
   ]);
 });
@@ -132,7 +126,7 @@ test("hovering opens the card once the tip delay has passed, with the account an
     rowsOf(card()!),
   ]).toEqual([
     true,
-    ["Weekly limit|16% left|resets Sat 8:00", "5h limit|—|no reading yet"],
+    ["Weekly limit|16% left|resets Sat 8:00", "5h limit|70% left|resets 14:00"],
   ]);
 });
 

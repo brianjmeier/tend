@@ -10,7 +10,7 @@ import {
   CONTEXT_NEAR,
   NO_PRINT_LINE,
   printLineOf,
-  subscriptionWindows,
+  paidOn,
   USAGE_NEAR,
   type Teller,
 } from "./print-line";
@@ -20,9 +20,13 @@ const CLOCK = { timeZone: "UTC", locale: "en-GB" };
 const SEAT: Teller = {
   program: "Claude Code",
   account: "team-seat",
-  windows: ["weekly", "five-hour"],
+  paid: "subscription",
 };
-const KEYED: Teller = { program: "Pi", account: "key tag work", windows: [] };
+const KEYED: Teller = {
+  program: "Pi",
+  account: "key tag work",
+  paid: "metered",
+};
 
 const context = (
   percent: number,
@@ -134,21 +138,21 @@ describe("the print line under the box", () => {
 });
 
 describe("which accounts are subscriptions", () => {
-  test("Claude Code on a seat or the machine's own sign-in counts weekly and five-hour; a key tag, Pi and an unknown program count none", () => {
+  test("Claude Code on a seat or the machine's own sign-in is a subscription; a key tag, Pi and an unknown program are metered", () => {
     expect([
-      subscriptionWindows("claude-code", { kind: "home", name: "team-seat" }),
-      subscriptionWindows("claude-code", { kind: "own" }),
-      subscriptionWindows("claude-code", null),
-      subscriptionWindows("claude-code", { kind: "tag", name: "work" }),
-      subscriptionWindows("pi", { kind: "own" }),
-      subscriptionWindows(null, { kind: "own" }),
+      paidOn("claude-code", { kind: "home", name: "team-seat" }),
+      paidOn("claude-code", { kind: "own" }),
+      paidOn("claude-code", null),
+      paidOn("claude-code", { kind: "tag", name: "work" }),
+      paidOn("pi", { kind: "own" }),
+      paidOn(null, { kind: "own" }),
     ]).toEqual([
-      ["weekly", "five-hour"],
-      ["weekly", "five-hour"],
-      ["weekly", "five-hour"],
-      [],
-      [],
-      [],
+      "subscription",
+      "subscription",
+      "subscription",
+      "metered",
+      "metered",
+      "metered",
     ]);
   });
 });
@@ -201,21 +205,27 @@ describe("the limit vine", () => {
     );
   });
 
-  test("a subscription always lists weekly then five-hour, each unread until the program reports it, and draws weekly until one is read", () => {
-    const unread = (label: string, short: string): VineLayer => ({
-      label,
-      short,
-      share: null,
-      value: null,
-      tone: "calm",
-      note: "no reading yet",
-    });
-    expect(vinesOf([], [], null, SEAT)).toEqual([
+  test("a subscription with nothing reported draws no usage vine", () => {
+    expect(vinesOf(PI_FACTS, [], null, SEAT).map((vine) => vine.kind)).toEqual([
+      "context",
+    ]);
+  });
+
+  test("a card lists only the windows the program reported", () => {
+    const near: VineLayer = {
+      label: "Weekly limit",
+      short: "Week",
+      share: 0.15,
+      value: "15% left",
+      tone: "near",
+      note: "resets 22 Nov 9:00",
+    };
+    expect(vinesOf([], [weekly(0.85)], null, SEAT)).toEqual([
       {
         kind: "usage",
         title: "Claude Code · team-seat",
-        lead: unread("Weekly limit", "Week"),
-        layers: [unread("Weekly limit", "Week"), unread("5h limit", "5h")],
+        lead: near,
+        layers: [near],
       },
     ]);
   });
@@ -272,15 +282,7 @@ describe("the limit vine", () => {
     });
   });
 
-  test("a reading whose window has reset, or that never said when it resets, is unread again", () => {
-    const unread: VineLayer = {
-      label: "Weekly limit",
-      short: "Week",
-      share: null,
-      value: null,
-      tone: "calm",
-      note: "no reading yet",
-    };
+  test("a reading whose window has reset, or that never said when it resets, says nothing", () => {
     expect([
       vinesOf(
         [],
@@ -293,27 +295,20 @@ describe("the limit vine", () => {
         ],
         null,
         SEAT,
-      )[0]?.layers[0],
+      ),
       vinesOf(
         [],
         [{ window: "seven_day", utilization: 0.9, resets: null }],
         null,
         SEAT,
-      )[0]?.layers[0],
-    ]).toEqual([unread, unread]);
+      ),
+    ]).toEqual([[], []]);
   });
 
   test("a limit spent on the account it moved away from is not drawn on the account it runs on now", () => {
-    expect(
-      vinesOf([], [], spent({ kind: "moved", to: "Pi" }), SEAT)[0]?.layers[1],
-    ).toEqual({
-      label: "5h limit",
-      short: "5h",
-      share: null,
-      value: null,
-      tone: "calm",
-      note: "no reading yet",
-    });
+    expect(vinesOf([], [], spent({ kind: "moved", to: "Pi" }), SEAT)).toEqual(
+      [],
+    );
     expect(vinesOf([], [], spent({ kind: "moved", to: "Pi" }), KEYED)).toEqual(
       [],
     );
