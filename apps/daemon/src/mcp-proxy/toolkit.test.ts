@@ -486,6 +486,7 @@ describe("an MCP server a toolkit redefines", () => {
           mcp: "notes_run_query",
           says: kettle.tools.ask.says,
           input: expandToJsonSchema(kettle.tools.ask.input),
+          upfront: true,
         },
         {
           call: MCP_PROXY_CALL,
@@ -493,6 +494,7 @@ describe("an MCP server a toolkit redefines", () => {
           mcp: "notes_list_tables",
           says: listTables.description,
           input: listTables.inputSchema,
+          upfront: true,
         },
       ],
       ["run_query", "drop_table", "list_tables"],

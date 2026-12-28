@@ -42,6 +42,12 @@ export const toolkitOf = (call: CallName): ToolkitId =>
 export const toolOf = (call: CallName): ToolName =>
   call.slice(call.indexOf(".") + 1) as ToolName;
 
+export const callsNamed = (words: string): readonly CallName[] =>
+  [...words.matchAll(/`([^`\s]+)`/g)].flatMap(([, spelled]) => {
+    const parsed = CallName.parse(spelled!);
+    return parsed.kind === "refused" ? [] : [parsed.id];
+  });
+
 export const sourceName = (
   toolkit: ToolkitId,
   published: PublishedName,

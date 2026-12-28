@@ -134,6 +134,29 @@ describe("defineTool checks one tool where it is declared", () => {
     ).toThrow(why);
   });
 
+  test("a tool says that it is meant to be called unasked, and one that only toolkits call, or that says it any other way, is refused", () => {
+    const recalling = {
+      says: "Read this before you start.",
+      input: {},
+      onlyReads: true,
+      calledUnasked: true,
+      calledBy: "anyone",
+      call: async () => done("read", true),
+    } as const;
+    expect([defineTool(recalling).calledUnasked, add.calledUnasked]).toEqual([
+      true,
+      undefined,
+    ]);
+    const why =
+      "a tool: calledUnasked must be true, on a tool anyone calls, or left out";
+    expect(() => defineTool({ ...recalling, calledBy: "toolkits" })).toThrow(
+      why,
+    );
+    expect(() =>
+      defineTool({ ...recalling, calledUnasked: false as never }),
+    ).toThrow(why);
+  });
+
   test("the tool comes back deeply frozen", () => {
     expect([
       Object.isFrozen(add),

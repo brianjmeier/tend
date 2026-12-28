@@ -373,9 +373,10 @@ export const gardenWith = (limits: SourceLimits) =>
     secrets: [],
     tools: {
       about: {
-        says: `Explains one word of Tend: what it is, the tool for it, and what only the person does. Call it when a word below meets you in a brief, a mail or a refusal and you are unsure what it asks of you. For how Tend implements a behavior, use garden.source. The words: ${KEYS.join(", ")}. Pass "you" for your own name and role, the garden you stand in and those above it, and the roles you can start. It names tools as toolkit.tool: one that is not among your tools is not yours to call.`,
+        says: `Explains one word of Tend: what it is, the tool for it, and what only the person does. Call it when a word below meets you in a brief, a mail or a refusal and you are unsure what it asks of you. For how Tend implements a behavior, use garden.source. The words: ${KEYS.join(", ")}. Pass "you" for your own name and role, the garden you stand in and those above it, and the roles you can start. It names tools as toolkit.tool, for every role: you may not have all of them.`,
         input: { word: "string" },
         onlyReads: true,
+        calledUnasked: true,
         calledBy: "anyone",
         call: async (tend, input) => about(tend, input.word),
       },
@@ -469,6 +470,7 @@ export const gardenWith = (limits: SourceLimits) =>
         input: { outcome: "string", words: "string" },
         onlyReads: false,
         reachesTendies: false,
+        calledUnasked: true,
         calledBy: "anyone",
         call: async (tend, input) =>
           tend.leaveResult(input.outcome, input.words),

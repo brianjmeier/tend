@@ -15,7 +15,7 @@ import {
   TendyId,
   ToolkitId,
 } from "../../packages/protocol/src/index";
-import { CallName } from "../../packages/tend/src/ids";
+import { CallName, callsNamed } from "../../packages/tend/src/ids";
 import {
   holding,
   type Code,
@@ -112,7 +112,6 @@ const unknownIn = (
         !SDK_WORDS.includes(word),
     );
 const BUILDER = RoleId.spelled("builder");
-const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g;
 
 const registry = async (): Promise<Registry> => {
   const loaded = await loadRegistry(
@@ -437,9 +436,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     const unpicked = builder.skills.map(
       (skill): readonly [string, readonly string[]] => [
         skill.name,
-        [...skill.body.matchAll(CALLS_NAMED)]
-          .map((found) => found[1]!)
-          .filter((call) => !picked.includes(call)),
+        callsNamed(skill.body).filter((call) => !picked.includes(call)),
       ],
     );
     expect(unpicked).toEqual([

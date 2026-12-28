@@ -54,6 +54,7 @@ import {
 } from "../../../../packages/tend/src/helpers";
 import {
   baseFor,
+  neededAtStart,
   roleHeld,
   toolOfCall,
   toolsHeld,
@@ -90,6 +91,7 @@ export type Listed = {
   readonly mcp: string;
   readonly says: string;
   readonly input: ToolJsonSchema;
+  readonly upfront: boolean;
 };
 
 export type Registry = {
@@ -125,14 +127,17 @@ export const toolkitsInUse = (
   ]),
 ];
 
-export const listedOf = (held: Holds): readonly Listed[] =>
-  toolsHeld(held).map(({ call, tool }) => ({
+export const listedOf = (held: Holds): readonly Listed[] => {
+  const needed = neededAtStart(held);
+  return toolsHeld(held).map(({ call, tool }) => ({
     call,
     target: null,
     mcp: mcpName(call),
     says: tool.says,
     input: expandToJsonSchema(tool.input),
+    upfront: needed.has(call),
   }));
+};
 
 export type FolderCame = {
   readonly names: FolderNames;

@@ -188,7 +188,7 @@ export async function author(
     mcp,
     JSON.stringify({
       mcpServers: {
-        // Tend asks for its tools to be always loaded, so an eval does too.
+        // An eval loads every tool at the start. In Tend, a Claude Code Tendy searches for those its work does not start with.
         tend: {
           command,
           args: serves,

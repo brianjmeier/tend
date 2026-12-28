@@ -5,6 +5,7 @@ import { garden, gardenDescribedBy } from "tend/testing";
 import { isOpening, skillDescription } from "../../packages/tend/src/role";
 import { KIT_DESCRIBER } from "../../packages/kit/src/index";
 import { PROCEDURES } from "../../packages/protocol/src/index";
+import { callsNamed } from "../../packages/tend/src/ids";
 
 import github from "../../toolkits/github/index";
 import {
@@ -43,8 +44,6 @@ const builder = defineRole({
   palette: "role-1",
   offeredFirst: false,
 });
-
-const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g;
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), listens to nothing and starts no helper", () => {
@@ -120,9 +119,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 
   test("the role skill names only the calls the role picks", () => {
     const [role] = gardener.skills;
-    const named = [...role!.body.matchAll(CALLS_NAMED)].map(
-      (found) => found[1],
-    );
+    const named = callsNamed(role!.body);
     const held = [
       ...gardener.tools,
       ...Object.keys(board.tools).map((tool) => `board.${tool}`),
@@ -131,7 +128,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     ] as readonly string[];
     expect([
       gardener.skills.map((skill) => skill.name),
-      [...new Set(named)].filter((call) => !held.includes(call!)),
+      [...new Set(named)].filter((call) => !held.includes(call)),
     ]).toEqual([["role", "mcp-servers"], []] as never);
   });
 

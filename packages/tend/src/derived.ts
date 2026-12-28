@@ -3,6 +3,7 @@ import {
   type Answer,
   type InputOf,
   type Schemed,
+  type ToolOf,
   type ToolProcedureName,
 } from "../../protocol/src/index";
 import { inputRead, toolSchemaOf } from "./procedure-input";
@@ -56,7 +57,7 @@ export const derivedAsking = <N extends ToolProcedureName, A>(
   asked: Schemed<A>,
   port: (tend: Tend, asked: A) => Promise<Answer>,
 ): Toolkit => {
-  const { tool } = PROCEDURES[name];
+  const { call: named, ...declared }: ToolOf = PROCEDURES[name].tool;
   const call = (
     tend: Tend,
     given: InferToolInput<ToolInputSchema>,
@@ -67,23 +68,19 @@ export const derivedAsking = <N extends ToolProcedureName, A>(
       : Promise.resolve(read.answer);
   };
   const derived: ToolDeclaration<ToolInputSchema> = {
-    says: tool.says,
+    ...declared,
     input: toolSchemaOf(asked),
-    onlyReads: tool.onlyReads,
-    ...(tool.reachesTendies === undefined
-      ? {}
-      : { reachesTendies: tool.reachesTendies }),
     calledBy: "anyone",
     call,
   };
   const toolkit = defineToolkit({
-    id: toolkitIdOf(tool.call),
+    id: toolkitIdOf(named),
     name: toolkitName,
     jobs: [],
     needs: NEEDS[carriedBy],
     settings: [],
     secrets: [],
-    tools: { [tool.call.slice(tool.call.indexOf(".") + 1)]: derived },
+    tools: { [named.slice(named.indexOf(".") + 1)]: derived },
     listens: [],
     words: {},
     publishes: {},
