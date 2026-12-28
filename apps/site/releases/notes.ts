@@ -568,6 +568,23 @@ export const releases = [
             },
           },
           {
+            title: "A Tendy fills in the form while you write",
+            paragraphs: [
+              "You’re writing a letter on your Mac. Behind it, a Tendy fills in the sign-up form for the school fair in your browser. In 0.0.25, a Tendy could also click and type in the very app you were using. Now it first has to take over your Mac. It doesn’t ask you for that, but the bar on your screen says so, and you can press Take it back. If you switch to the browser while it’s typing in the background, it stops. It can go on once it has taken over, or once you’re in another app again.",
+              "As long as you can see part of the browser window, it also stops if the form jumps to another field halfway through a text. And when a Tendy double-clicks an item in a list, the app now gets two clicks. In 0.0.25, it got only one.",
+            ],
+            flow: {
+              title: "While a Tendy fills in a form",
+              steps: [
+                "Type a little",
+                "Are you using the app now?",
+                "Is it still the right field?",
+                "Type on",
+              ],
+              stop: "If you’re using the app, the Tendy has to take over first. If it sees that it’s no longer the right field, it stops typing.",
+            },
+          },
+          {
             title: "When macOS blocks notifications",
             paragraphs: [
               "You step away from your Mac, and a Tendy needs an answer. macOS used to ask whether Tend may notify you when the first notification came, while you were away. Tend now asks when it opens.",
