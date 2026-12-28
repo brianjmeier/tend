@@ -70,6 +70,44 @@ const poolOf = (id: string, read: () => Promise<Json>): Toolkit =>
     ended: async () => {},
   });
 
+test("a kind is named as its own list says, and by its toolkit while that list cannot be read", async () => {
+  const { world } = fakeWorld(FAKE_START);
+  const resources = openResources({
+    world,
+    under: "/tend",
+    toolkits: () => [
+      poolOf("resources", async () => ({
+        from: "Heavy commands",
+        groups: [],
+        items: [],
+      })),
+      poolOf("looms", async () => {
+        throw new Error("no loom answers");
+      }),
+    ],
+    hand: (garden, toolkit) =>
+      ({
+        caller: toolkitCaller(garden),
+        madeBy: { kind: "toolkit", toolkit },
+        world,
+        toolkit,
+      }) as Opening,
+    inputOf: () => null,
+    press: () => {
+      throw new Error("nothing is pressed");
+    },
+    report: () => {},
+  });
+  expect(
+    (await resources.kinds(TendyId.spelled("t-home"))).map(
+      ({ toolkit, name }) => [String(toolkit), name],
+    ),
+  ).toEqual([
+    ["resources", "Heavy commands"],
+    ["looms", "looms"],
+  ]);
+});
+
 test("a list that hangs is said not to answer after 8 seconds and holds up no other, and an address loses the login it carries", async () => {
   const { world, clock } = fakeWorld(FAKE_START);
   const resources = openResources({

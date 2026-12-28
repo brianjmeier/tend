@@ -33,8 +33,8 @@ permissions and translates MCP results to existing tool outputs and
 board rows. [Browsers](../toolkits/browsers/index.ts),
 [databases](../toolkits/databases/index.ts) and
 [servers](../toolkits/servers/index.ts) declare tool descriptions, connection
-fields and the settings that are theirs alone, such as the command of a server. The SDK has no pool for custom toolkits:
-`defineLeasePool` went with SDK 95.
+fields and the settings that are theirs alone, such as the command of a server.
+The SDK has no pool for custom toolkits: `defineLeasePool` went with SDK 95.
 
 Leasehold owns the queue, limits, port reservations, readiness checks, seed
 commands, environment file edits, credential checks, idle stops, recovery
@@ -70,9 +70,10 @@ lease cannot reach the next one on its port.
 most at once, how long one may sit unused, and the most cores and memory for each
 one. The [Resources toolkit](../toolkits/resources/index.ts) declares them as
 settings, `resources.<kind>.<limit>`. They belong to a machine: each has its own,
-under Machines in Settings, and no garden holds one. A database has no limit
-on its cores and memory while those are 0. The most at once counts at the next ask. The other limits go
-with a lease as it is made, so one that is held keeps those it was made with.
+under Machines in Settings, and no garden holds one. A database has no limit on its
+cores and memory while those are 0. The most at once counts at the next ask. The
+other limits go with a lease as it is made, so one that is held keeps those it was
+made with.
 
 They used to be settings of a garden, such as `databases.maxRunning`. A machine
 takes over what Home had chosen [at its first start](../apps/daemon/src/settings/carried-limits.ts)
@@ -142,20 +143,16 @@ it would delete that one's data.
 ## Heavy commands
 
 Builds, test runs and type checks fill a machine when many Tendies run them at
-once. With `commands.held` turned on, so many of them run at a time on each
-machine as `commands.maxRunning` says, and the rest wait in line. It is off until
-someone turns it on.
+once. With `resources.queue` turned on, so many of them run at a time on the
+machine as `resources.commands.maxRunning` says, and the rest wait in line. It is
+off until someone turns it on, and a command then costs one look at that setting.
 
-Both are under Development resources in Settings, and chosen there they count
-for every machine. A garden can hold its own: the gear at the top of its board
-opens its settings, where both are under Development resources too and follow
-Home until they are set there. Those count for the garden and the gardens in
-it, so the switch can be on for the gardens of one machine alone. No role carries
-this and no Tendy asks for it:
+Both are [limits of the machine](#limits), so the switch can be on for one machine
+alone and not for one garden. No role carries this and no Tendy asks for it:
 [the queue](../apps/daemon/src/commands/turns.ts) looks at each command after
 Safety allowed it, also where Safety is off.
 
-A command on [the list](../toolkits/commands/heavy.ts) is held for up to 40
+A command on [the list](../toolkits/resources/heavy.ts) is held for up to 40
 seconds. When no slot frees up in that time it does not run, and its Tendy reads
 its place in line, waits, and is written to once it is its turn. It then has
 three minutes to run the command. One Tendy runs one heavy command at a time,

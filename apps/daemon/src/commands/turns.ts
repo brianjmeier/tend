@@ -10,7 +10,7 @@ import {
   within,
   type Clock,
 } from "../../../../packages/world/src/index";
-import { heavyIn } from "../../../../toolkits/commands/heavy";
+import { heavyIn } from "../../../../toolkits/resources/heavy";
 import type { Report } from "../scope/task";
 import { CALLED_FOR_MS, letters, type LetterPorts } from "./letters";
 import type { Running } from "./running";
@@ -47,9 +47,9 @@ export type TurnsOptions = LetterPorts & {
   readonly programs: () => ReadonlyMap<TendyId, readonly number[]>;
   /** The Tendy with this id while it lives on this machine. */
   readonly living: (owner: string) => TendyId | null;
-  /** Whether the person lets this Tendy's commands be held at all. */
-  readonly holds: (tendy: TendyId) => boolean;
-  readonly mostAtOnce: (tendy: TendyId) => Promise<number>;
+  /** Whether the person lets commands be held on this machine at all. */
+  readonly holds: () => boolean;
+  readonly mostAtOnce: () => number;
   readonly report: Report;
 };
 
@@ -137,11 +137,9 @@ export const commandTurns = ({
   const isBroken = (): boolean => misses >= FAILS_AT_MOST;
 
   // Where nobody turned it on, Leasehold is asked for nothing.
-  const isUsed = (): boolean =>
-    asked > 0 || [...programs().keys()].some((tendy) => holds(tendy));
+  const isUsed = (): boolean => asked > 0 || (holds() && programs().size > 0);
 
-  const isHeld = (tendy: TendyId): boolean =>
-    !blind && !isBroken() && holds(tendy);
+  const isHeld = (): boolean => !blind && !isBroken() && holds();
 
   const answered = async <T>(work: Promise<T>, waitMs: number): Promise<T> => {
     over.signal.throwIfAborted();
@@ -163,15 +161,14 @@ export const commandTurns = ({
   };
 
   // A command nobody knew to be heavy takes the room of one while it fills the machine.
-  const roomFor = async (tendy: TendyId): Promise<number> =>
-    Math.max(1, (await mostAtOnce(tendy)) - work.fillers());
+  const room = (): number => Math.max(1, mostAtOnce() - work.fillers());
 
   const ask = async (
     tendy: TendyId,
     named: string,
     waitMs: number,
   ): Promise<Lease> => {
-    const limit = await roomFor(tendy);
+    const limit = room();
     asked += 1;
     mayKeep = true;
     const lease = leaseOf(
@@ -224,9 +221,7 @@ export const commandTurns = ({
 
   const lookAtCommands = async (): Promise<void> => {
     const at = now();
-    const held = new Map<TendyId, readonly number[]>();
-    for (const [tendy, leads] of programs())
-      if (holds(tendy)) held.set(tendy, leads);
+    const held: ReturnType<typeof programs> = holds() ? programs() : new Map();
     const commands = new Map(
       [...slots].flatMap(([tendy, slot]) =>
         slot.kind === "running" ? [[tendy, slot.command] as const] : [],
@@ -248,24 +243,14 @@ export const commandTurns = ({
     for (const tendy of owed.all())
       await tried(LETTER, async () => {
         if (living(tendy) === null) owed.forget(tendy);
-        else if (!asking.has(tendy) && !isHeld(tendy)) await owed.free(tendy);
+        else if (!asking.has(tendy) && !isHeld()) await owed.free(tendy);
       });
   };
 
   const rowsNow = async (): Promise<ReadonlyMap<string, string> | null> => {
-    const [first] = [...owed.all(), ...slots.keys()];
     try {
-      const limit = first === undefined ? null : await roomFor(first);
       const rows = await answered(
-        client(
-          "held",
-          {},
-          {
-            owner: "board",
-            summary: true,
-            ...(limit === null ? {} : { limit }),
-          },
-        ),
+        client("held", {}, { owner: "board", summary: true, limit: room() }),
         0,
       );
       if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
@@ -397,7 +382,7 @@ export const commandTurns = ({
     let failures = 0;
     for (;;) {
       signal.throwIfAborted();
-      if (!isHeld(tendy)) return letThrough(tendy, named);
+      if (!isHeld()) return letThrough(tendy, named);
       const slot = slots.get(tendy);
       let reason: string;
       if (slot?.kind === "starting" || slot?.kind === "running") {
@@ -438,7 +423,7 @@ export const commandTurns = ({
 
   return {
     take: async (tendy, line, signal) => {
-      if (!holds(tendy) && owed.of(tendy).length === 0) return ALLOW;
+      if (!holds() && owed.of(tendy).length === 0) return ALLOW;
       const ran = heavyIn(line);
       if (ran.length === 0) return ALLOW;
       const named = ran.join(" && ");

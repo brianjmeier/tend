@@ -5,7 +5,7 @@ import {
   TendyId,
   type Json,
 } from "../../../../packages/protocol/src/index";
-import { LIMITS } from "../../../../packages/tend/src/leases/kinds";
+import { SETTINGS } from "../../../../packages/tend/src/leases/kinds";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import resources from "../../../../toolkits/resources/index";
 import type { Registry } from "../registry/index";
@@ -62,7 +62,7 @@ const starts = async (writer: Writer, home: HomeAt) => {
     above: () => [HOME],
     root: () => (home === "nowhere" ? null : HOME),
     secrets: fakeSecretStore(),
-    thisMachine: LIMITS.map(({ id }) => SettingId.spelled(id)),
+    thisMachine: SETTINGS.map(({ id }) => SettingId.spelled(id)),
     chosenElsewhere: new Map(),
     gardenAlone: [],
     onlyShrink: [],
@@ -110,12 +110,19 @@ const listedBefore =
 
 test("where Home runs, its limits become the machine's at the first start, and Home keeps the old ones for the build before", async () => {
   const writer = await writerOn();
-  const old = { "databases.maxRunning": 12, "databases.idleLimit": HOUR };
+  const old = {
+    "databases.maxRunning": 12,
+    "databases.idleLimit": HOUR,
+    "commands.held": true,
+    "commands.maxRunning": 5,
+  };
   await chooses(writer, old);
   const first = await starts(writer, "here");
   expect(first.limits()).toEqual({
     "resources.databases.maxRunning": 12,
     "resources.databases.idleLimit": HOUR,
+    "resources.queue": true,
+    "resources.commands.maxRunning": 5,
   });
   expect(writer.doc().part(HOME_PART)).toEqual(old);
   const { revision } = writer.doc();

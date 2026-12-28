@@ -117,7 +117,7 @@ import {
 import type { Limits, Repo } from "../../../packages/repo/src/index";
 import { checkBranch } from "../../../packages/tend/src/branch";
 import type { CallName } from "../../../packages/tend/src/ids";
-import { LIMITS } from "../../../packages/tend/src/leases/kinds";
+import { SETTINGS } from "../../../packages/tend/src/leases/kinds";
 import { admission } from "../../../packages/tend/src/admission";
 import {
   knownBySources,
@@ -440,7 +440,7 @@ import {
 import { dropHeldLeases } from "./stored/held-leases";
 import { UPGRADES, upgradedAtStart, type Upgrade } from "./upgrades/index";
 import { openResources } from "./resources/index";
-import { COMMANDS_HELD, openCommands } from "./commands/index";
+import { openCommands } from "./commands/index";
 import { tellKeptToolkits } from "./settings/kept-toolkits";
 import {
   chosenAt,
@@ -2146,7 +2146,7 @@ const composeIn = async (
       PHONE_ON,
       PHONE_RELAY,
       PHONE_RELAY_HERE,
-      ...LIMITS.map(({ id }) => SettingId.spelled(id)),
+      ...SETTINGS.map(({ id }) => SettingId.spelled(id)),
       ...OVERLAY_HERE,
     ],
     chosenElsewhere:
@@ -3215,15 +3215,14 @@ const composeIn = async (
   const commandsInLine = openCommands({
     world,
     socket,
-    client: composition.resourcePool?.("commands"),
-    loaded: (toolkit) => registry().toolkit(toolkit) !== null,
+    client: composition.resourcePool?.("resources"),
+    chosenHere: settings.here,
     running,
     programs: () => ran.programs(),
     living: (owner) => {
       const entry = getTendy(roster.roster(), owner as TendyId);
       return entry?.machine === machine ? entry.id : null;
     },
-    holds: (tendy) => valueOf(settings.read(tendy, COMMANDS_HELD)) === true,
     promised: () =>
       roster
         .roster()

@@ -73,7 +73,7 @@ const machine = (
     programs: () => new Map([...LEADS].map(([tendy, lead]) => [tendy, [lead]])),
     living: (owner) => (living.has(owner) ? (owner as TendyId) : null),
     holds: () => holds,
-    mostAtOnce: async () => most,
+    mostAtOnce: () => most,
     waits: async (tendy, forMs) => {
       if (!promised.has(tendy)) told.push(`${tendy} waits`);
       promised.set(tendy, clock.monotonic() + forMs);

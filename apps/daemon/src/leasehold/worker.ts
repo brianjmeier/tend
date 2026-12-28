@@ -165,7 +165,7 @@ export function superviseLeases(
     ["browsers", "chrome"],
     ["databases", "supabase"],
     ["servers", "server"],
-    ["commands", "commands"],
+    ["resources", "commands"],
   ]);
   function port(toolkit: string): ResourceClient | undefined {
     const pool = pools.get(toolkit);
