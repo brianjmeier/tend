@@ -90,7 +90,6 @@ async function observe(
         owing: "nothing",
         generation: 0,
         stall: null,
-        restsOn: "nothing",
       },
     ]),
   );

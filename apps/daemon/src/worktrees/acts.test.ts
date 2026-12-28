@@ -51,7 +51,6 @@ const entry = (worktree: string | null): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
-  restsOn: "nothing",
 });
 
 type Bench = {

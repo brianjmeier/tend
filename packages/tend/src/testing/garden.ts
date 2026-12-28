@@ -1002,7 +1002,6 @@ export const gardenDescribedBy = (
       owing: "nothing",
       generation: 0,
       stall: null,
-      restsOn: "nothing",
     },
   ]);
   const words = fakeWords(roster);
@@ -1630,7 +1629,6 @@ export const gardenDescribedBy = (
       snooze: { kind: "awake" },
       ...owesAt(role, reach, getTendy(roster.roster(), parent)),
       stall: null,
-      restsOn: "nothing",
     });
     since.set(`tendy:${tendy}`, ticks());
     return tendy;

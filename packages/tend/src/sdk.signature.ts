@@ -396,7 +396,7 @@ export const SHAPES: readonly (readonly [
   ["RoleDeclaration", 96, "e7b6ea2e376dc35b"],
   ["RoleId", 23, "3d79fb8ac45bbacc"],
   ["Roster", 23, "f118442693fcfd3d"],
-  ["RosterEntry", 93, "504d4739ceef3868"],
+  ["RosterEntry", 96, "1514da7cba319a11"],
   ["RowTone", 23, "156f4ecb99370525"],
   ["Ruled", 23, "454e13daae836aff"],
   ["Ruling", 64, "abccbce9ca221efd"],

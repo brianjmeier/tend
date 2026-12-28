@@ -6601,7 +6601,6 @@ describe("the flow on the head's board", () => {
         ...entry(tendy)!,
         owing,
         stall: owing === "missed" ? stallAt(stampOf(g.clock.now())) : null,
-        restsOn: "nothing",
         state: onYou
           ? {
               kind: "waitingOnYou",
@@ -6641,7 +6640,6 @@ describe("the flow on the head's board", () => {
       ...entry(built)!,
       owing: "missed",
       stall: stallAt(stampOf(g.clock.now())),
-      restsOn: "nothing",
       state: { kind: "stoppedByDaemon", revival: { kind: "untried" } },
     });
     expect(stepOf(await flow(), "shelf")).toBe("stalled" as never);
@@ -6657,7 +6655,6 @@ describe("the flow on the head's board", () => {
         ...entry(built)!,
         owing: "missed",
         stall: stalled,
-        restsOn: "nothing",
         state,
       });
       return stepOf(await flow(), "shelf");

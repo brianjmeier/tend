@@ -296,7 +296,6 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
     owing: "nothing",
     generation: 0,
     stall: null,
-    restsOn: "nothing",
   });
   const benchWith = (homeOn: string) =>
     homeCopy({
