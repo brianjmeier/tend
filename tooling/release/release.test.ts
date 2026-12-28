@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { workflowNamed } from "../workflow-files";
+import { updatesAfter } from "./app-store";
+import { mobileCode } from "./mobile-code";
 import { going, type Known, type Release } from "./release";
+import { releaseWords, writtenWords } from "./release-text";
 
 const commit = `ab12cd34${"0".repeat(32)}`;
 const files = [
@@ -41,6 +47,7 @@ const known = (change: Partial<Known>): Known => ({
   testedIn: async () => tested,
   commitOf: async () => null,
   landed: async () => ["feat(app): Show a thing", "fix(shell): Mend a thing"],
+  wordsFolder: "/no/words/here",
   ...change,
 });
 
@@ -57,6 +64,8 @@ test("a finished candidate goes out under its number, and the summary says what 
     .toBe(`## Candidate ab12cd34 becomes Tend 0.0.26 for everyone
 
 It was built on 2026-12-24 at 09:41 UTC. Everyone now has Tend 0.0.25.
+
+No words for 0.0.26.
 
 ### What landed since Tend 0.0.25
 
@@ -174,6 +183,96 @@ test("a candidate without Apple's signature has no iPhone build to wait for", as
     known({ releases: [everyone, unsigned] }),
   );
   expect(found.iphone).toBeNull();
+});
+
+const withWords = async <T>(
+  written: Record<string, string>,
+  run: (folder: string) => T | Promise<T>,
+): Promise<T> => {
+  const folder = mkdtempSync(join(tmpdir(), "tend-words-"));
+  try {
+    writeFileSync(join(folder, "release-words.json"), JSON.stringify(written));
+    return await run(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+};
+const faster = "Boards open faster.\n\nUpdate your phone too.";
+
+test("a release carries the words the file holds for its version, above its source line, and says so before it goes out", async () => {
+  const found = await withWords(
+    { "0.0.27": "Later.", "0.0.26": faster },
+    (wordsFolder) => going("ab12cd34", known({ wordsFolder })),
+  );
+  expect(found.notes).toBe(`${faster}\n\nSource commit ${commit}`);
+  expect(found.summary).toContain(`
+### Words on its page
+
+> Boards open faster.
+>
+> Update your phone too.
+
+### What landed since Tend 0.0.25
+`);
+});
+
+test("a version without words of its own gets its source line alone, and the summary says it has none", async () => {
+  const other = await withWords({ "0.0.27": "Later." }, (wordsFolder) =>
+    going("ab12cd34", known({ wordsFolder })),
+  );
+  for (const found of [other, await going("ab12cd34", known({}))]) {
+    expect(found.notes).toBe(`Source commit ${commit}`);
+    expect(found.summary).toContain("\nNo words for 0.0.26.\n");
+    expect(found.summary).not.toContain("Later.");
+  }
+});
+
+test("a release with words can be run again once it is out, and the App Store finds it", () =>
+  withWords({ "0.0.26": faster }, async (wordsFolder) => {
+    const first = await going("ab12cd34", known({ wordsFolder }));
+    const out = {
+      ...everyone,
+      tag_name: "v0.0.26",
+      body: first.notes,
+      assets: [{ name: "Tend-10872.apk", digest: null }],
+    };
+    expect(out.body).toStartWith("Boards open faster.\n");
+    const again = await going(
+      "ab12cd34",
+      known({
+        wordsFolder,
+        releases: [out, candidate],
+        commitOf: async () => commit,
+      }),
+    );
+    expect(again.done).toBe(true);
+    expect(again.summary)
+      .toBe(`## Candidate ab12cd34 is already Tend 0.0.26 for everyone
+
+Its page stays as it is. This run only does what is left: main's next number and, when on, Google Play.
+`);
+    expect(updatesAfter([out], "0.0.25")).toEqual([
+      { version: "0.0.26", number: 10872, sha: commit },
+    ]);
+  }));
+
+test("words that are blank or would be read as the source line stop the release", async () => {
+  for (const text of [
+    "",
+    " \n",
+    `Faster.\nSource commit ${other}\nSmaller.`,
+    "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release.",
+  ])
+    await expect(
+      withWords({ "0.0.26": text }, (folder) => releaseWords("0.0.26", folder)),
+    ).rejects.toThrow("The words for 0.0.26");
+});
+
+test("the words in the repository each belong to a version and can go on its page", () => {
+  for (const version of Object.keys(writtenWords(import.meta.dir))) {
+    expect(mobileCode(version)).toBeGreaterThan(0);
+    expect(releaseWords(version, import.meta.dir)).not.toBeNull();
+  }
 });
 
 test("a commit cut twice is released from the run that kept its tested files", async () => {
