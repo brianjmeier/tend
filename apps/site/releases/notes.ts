@@ -263,7 +263,7 @@ export const releases = [
       {
         id: "ui",
         title: "UI",
-        summary: "Interactive boards, gardens for later and the Mac overlay",
+        summary: "Interactive boards, tickets and the Mac overlay",
         changes: [
           {
             title: "Try a design before you keep it",
@@ -292,11 +292,31 @@ export const releases = [
             },
           },
           {
-            title: "Prepare a garden for later",
+            title: "Prepare work for later",
             paragraphs: [
-              "You’re moving house next month and want help with it, but not today. Ask your Tendy to prepare a garden for the move. It sets one up with its cards, such as what to sort out first, and leaves it on its board with a Begin button. Nothing runs in it until you press Begin, say something to it, or let the Tendy that prepared it begin it.",
-              "You can also press Begin on your paired phone. A Tendy can now put a note from its own board on another Tendy’s, with a message that says why.",
+              "You’re moving house next month and want help with it, but not today. Ask your Tendy to prepare a garden for the move. It sets one up with its cards, such as what to sort out first. Nothing runs in it until you press Begin, on your computer or your paired phone, say something to it, or let the Tendy that prepared it begin it.",
+              "Or you spot a few things to change on your website. With the Build and land toolkit, Tend offers a garden that starts Builders a board of tickets. If the garden already shows the graph of who builds what, it keeps that. Each ticket gets its own garden. Once a ticket begins, its card moves by itself: to Ongoing, In review, and Done once the change is merged, or Cancelled if it ends without that.",
+              "On your computer, press New ticket, open the new ticket and write what’s missing. Then press Begin there or on the board. On your phone, you can open a ticket, write on it and begin it too.",
             ],
+            screens: {
+              title: "Write a ticket and begin it from your phone",
+              shots: [
+                {
+                  key: "ticket-phone-written",
+                  label: "Write it",
+                  caption: "Say what’s missing, why, and how you’ll check it.",
+                  width: 780,
+                  height: 1688,
+                },
+                {
+                  key: "ticket-phone",
+                  label: "Begin it",
+                  caption: "Press Begin on a ticket under New.",
+                  width: 780,
+                  height: 1688,
+                },
+              ],
+            },
           },
           {
             title: "Progress without switching windows",
@@ -715,7 +735,7 @@ export const releases = [
             title: "GitHub reviews that remember a commit",
             paragraphs: [
               "A Tendy reviews a change to your website on GitHub. You try another edit, then undo it. Tend remembers that it reviewed this exact commit, so you don’t get the same feedback twice. You can still ask for a new round.",
-              "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, Tend leaves it one until you say otherwise. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives.",
+              "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, Tend leaves it one until you say otherwise. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives. Tend also asks GitHub less about drafts nobody touches.",
             ],
             flow: {
               title: "When an edit is undone",
@@ -730,18 +750,6 @@ export const releases = [
             title: "Merge trains are gone",
             paragraphs: [
               "To merge pull requests in order, one now simply waits for another, and Build and land takes care of the order. Each open one from a train waits for your yes on its own card, even if you gave one before the update.",
-            ],
-          },
-          {
-            title: "Fewer GitHub requests for unchanged drafts",
-            paragraphs: [
-              "Tendies watching pull requests in one repository share a list for a minute, and a draft nobody touches is no longer read in full again and again. That leaves more of your GitHub limit for other work.",
-            ],
-            sources: [
-              {
-                label: "How Tend saves GitHub requests",
-                path: "blob/d42ab35a363d3e145a05285d0714f2375675ef10/roles/fixer/allowance.test.ts",
-              },
             ],
           },
           {
