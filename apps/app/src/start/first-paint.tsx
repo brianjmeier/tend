@@ -32,7 +32,7 @@ type Reached<R> =
 
 const REACHING: Reached<never> = { kind: "reaching" };
 
-const lateWords = (limitMs: number): string =>
+export const lateWords = (limitMs: number): string =>
   `Tend on this machine has not answered in ${Math.round(limitMs / 1000)} seconds`;
 
 const refusedWords = (error: unknown): string =>
