@@ -10,14 +10,16 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+const CHECKOUT = join(import.meta.dir, "..");
 const RUNNER_FILES = [
-  "bun-version.ts",
-  "checks.ts",
-  "lint-shell.ts",
-  "test-shell.ts",
-  "tests.ts",
-  "toolchain.ts",
-  "worktree-cache.ts",
+  "apps/install/src/minimum-bun.ts",
+  "tooling/bun-version.ts",
+  "tooling/checks.ts",
+  "tooling/lint-shell.ts",
+  "tooling/test-shell.ts",
+  "tooling/tests.ts",
+  "tooling/toolchain.ts",
+  "tooling/worktree-cache.ts",
 ];
 const LAST_ROW = "the last row of the report";
 const printsAndFails = (stream: "stdout" | "stderr"): string =>
@@ -32,9 +34,10 @@ const repo = async (
 ): Promise<string> => {
   const dir = join(root, name);
   await mkdir(join(dir, "tooling"), { recursive: true });
+  await mkdir(join(dir, "apps/install/src"), { recursive: true });
   await mkdir(join(dir, "bin"));
   for (const runner of RUNNER_FILES)
-    await copyFile(join(import.meta.dir, runner), join(dir, "tooling", runner));
+    await copyFile(join(CHECKOUT, runner), join(dir, runner));
   await writeFile(join(dir, "package.json"), JSON.stringify({ scripts }));
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(dir, path)), { recursive: true });

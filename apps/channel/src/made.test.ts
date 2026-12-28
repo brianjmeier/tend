@@ -18,11 +18,11 @@ import type {
   Processes,
 } from "../../../packages/world/src/index";
 import { VERSION_PIN } from "../../../packages/world/src/install";
-import { releaseOverlay, type Updates } from "../../pack/src/app";
+import { releaseOverlay } from "../../pack/src/app";
 import { FIXED_DIGEST, scriptedDigest } from "../../pack/src/digest-fixture";
 import { SOURCE_FOLDERS, type PackWorld } from "../../pack/src/index";
 import { wholeRelay, wholeSdk } from "../../pack/src/sdk-fixture";
-import { madeApp, type Made, type Making } from "./index";
+import { madeApp, type Made, type Making } from "./made";
 
 const REPO = "/checkout";
 const BUN = "/opt/bun/bin/bun";
@@ -176,25 +176,17 @@ const benched = async (fails: Fails): Promise<Bench> => {
 
 const NONE: Fails = { page: false, target: null };
 
-const made = async (
-  fails: Fails,
-  updates: Updates,
-): Promise<Bench & { readonly made: Made }> => {
+const made = async (fails: Fails): Promise<Bench & { readonly made: Made }> => {
   const held = await benched(fails);
-  return { ...held, made: await madeApp(held.world, MAKING, updates) };
+  return {
+    ...held,
+    made: await madeApp(held.world, MAKING, FEED, "public-test"),
+  };
 };
 
-describe("the app publish:local and a release both make", () => {
-  test("a release builds the page, the daemons told the commit, then the window told only the release feed, sharing the cargo cache", async () => {
-    const {
-      made: answer,
-      ran,
-      bench,
-    } = await made(NONE, {
-      kind: "release",
-      feed: FEED,
-      publicKey: "public-test",
-    });
+describe("the app a release makes", () => {
+  test("builds the page, the daemons told the commit, then the window told only the release feed, sharing the cargo cache", async () => {
+    const { made: answer, ran, bench } = await made(NONE);
     expect(answer).toEqual({
       kind: "made",
       build: BuildId.spelled(BUILD),
@@ -245,28 +237,12 @@ describe("the app publish:local and a release both make", () => {
     ).toEqual([]);
   });
 
-  test("publish:local's window takes no TAURI_CONFIG and keeps its cargo folder", async () => {
-    const { made: answer, ran } = await made(NONE, { kind: "local" });
-    expect(answer.kind).toBe("made");
-    const cargo = ran.find((cmd) => cmd.program === CARGO)!;
-    expect([
-      cargo.args.at(-1),
-      ran.filter((cmd) => cmd.env.some(([name]) => name.startsWith("TAURI_"))),
-    ]).toEqual([`${REPO}/.cache/cargo`, []]);
-  });
-
   test("a target that did not build is named, and a page that did not build stops before any compile", async () => {
-    const partial = await made(
-      { page: false, target: "linux-arm64" },
-      { kind: "release", feed: FEED, publicKey: "public-test" },
-    );
+    const partial = await made({ page: false, target: "linux-arm64" });
     expect(
       partial.made.kind === "made" ? partial.made.failed : partial.made,
     ).toEqual(["linux-arm64"]);
-    const page = await made(
-      { page: true, target: null },
-      { kind: "release", feed: FEED, publicKey: "public-test" },
-    );
+    const page = await made({ page: true, target: null });
     expect(page.made).toEqual({
       kind: "refused",
       why: "the page did not build: vite: boom",

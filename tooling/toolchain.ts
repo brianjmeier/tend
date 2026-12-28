@@ -1,12 +1,9 @@
+import { MINIMUM_BUN_VERSION } from "../apps/install/src/minimum-bun";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import {
-  bunVersionRefusal,
-  meetsMinimumBun,
-  MINIMUM_BUN_VERSION,
-} from "./bun-version";
+import { bunVersionRefusal, meetsMinimumBun } from "./bun-version";
 
 export const REPO_ROOT = resolve(import.meta.dir, "..");
 const REEXEC_ENV = "TEND_BUN_REEXEC";

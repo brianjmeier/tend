@@ -188,54 +188,6 @@ const publishedBeside = async (
   for (const each of fetched) if (each.status === "rejected") throw each.reason;
 };
 
-/** What a repository that has released nothing yet upgrades from: a snapshot, built here. */
-const BEFORE_RELEASES = "0.0.0";
-
-const buildFirst = async (
-  target: Target,
-  source: string,
-  out: string,
-): Promise<void> => {
-  if (needed("RELEASE") === "true")
-    await Bun.write(
-      join(out, "pubkey"),
-      await $`bun tooling/release/desktop.ts key`.text(),
-    );
-  await build(source);
-  const made = buildIn(source, BEFORE_RELEASES);
-  // The first Mac build shipped the Linux peer, but kept its Mac peer beside the app.
-  const beside = ["manifest.json", "macos-arm64", "macos-arm64.tar.gz", "code"];
-  for (const file of [
-    TARGETS[target].app,
-    ...(target === "macos-arm64" ? beside : []),
-  ])
-    await $`mv ${join(made, file)} ${out}`;
-};
-
-/** The installed updater decides what it can accept, so the old source builds it. */
-const driverSource = async (
-  target: Target,
-  old: string,
-  previous: string,
-): Promise<string> => {
-  if (old !== BEFORE_RELEASES) return previous;
-  if (target !== "macos-arm64") {
-    // Linux could not update itself yet, so there an outside installer does it.
-    const linux = join(previous, "native/shell/src/platform/linux.rs");
-    if (!readFileSync(linux, "utf8").includes("Err(LINUX_UPDATES.into())"))
-      throw new Failed(
-        `Linux ${old} can update itself, and is not made to here`,
-      );
-    return process.cwd();
-  }
-  const example = "native/shell/examples/upgrade.rs";
-  if (!existsSync(join(previous, example))) {
-    mkdirSync(join(previous, "native/shell/examples"), { recursive: true });
-    copyFileSync(example, join(previous, example));
-  }
-  return previous;
-};
-
 const buildCandidate = async (
   target: Target,
   version: string,
@@ -267,10 +219,7 @@ const pack = async (): Promise<void> => {
   const { old, next } = versionsFor();
   const temp = needed("RUNNER_TEMP");
   const here = process.cwd();
-  const isPublished = needed("PUBLISHED") === "true";
-  if (!isPublished && old !== BEFORE_RELEASES)
-    throw new Refused(`${old} is not published`);
-  if (isPublished) needed("DISTRIBUTION");
+  needed("DISTRIBUTION");
   if (
     needed("RELEASE") === "true" &&
     (await $`git status --porcelain`.text()) !== ""
@@ -286,9 +235,7 @@ const pack = async (): Promise<void> => {
   for (const folder of Object.values(folders))
     mkdirSync(folder, { recursive: true });
 
-  if (isPublished) {
-    await publishedBeside(target, old, previous, folders.old);
-  } else await buildFirst(target, previous, folders.old);
+  await publishedBeside(target, old, previous, folders.old);
   await buildCandidate(target, next, folders.new);
   await requestsBeside(previous, folders.old);
   await requestsBeside(here, folders.new);
@@ -297,10 +244,8 @@ const pack = async (): Promise<void> => {
     folders.new,
     TARGETS[target].app,
   );
-  await buildDriver(
-    await driverSource(target, old, previous),
-    join(out, "driver"),
-  );
+  // The installed updater decides what it can accept, so the old source builds it.
+  await buildDriver(previous, join(out, "driver"));
   // The distro containers hold neither Bun nor this checkout.
   if (target !== "macos-arm64")
     await $`bun build --compile --target=${`bun-${target}`} --outfile ${join(out, "check")} tooling/release/desktop-upgrade.ts`;

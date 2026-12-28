@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   minisignPublicKey,
+  productionKey,
   verifyMinisign,
 } from "../../apps/channel/src/minisign";
 import { feedOf, releaseAskedOf } from "../../apps/channel/src/release";
@@ -13,7 +14,6 @@ import {
 } from "../../apps/pack/src/app";
 import { realWorld } from "../../packages/world/src/real";
 import { PINS, pinnedIn } from "../../apps/channel/src/pins";
-import { productionKey } from "../../apps/channel/src/index";
 import { LINUX, publicManifest, type Cutting, type Linux } from "./upgrade";
 
 const fail = (why: string): never => {
@@ -91,7 +91,6 @@ const linux = async (publicKey: string) => {
   if (
     !window.includes(publicKey) ||
     !window.includes(feed) ||
-    window.includes("http://127.0.0.1:5197/latest.json") ||
     !daemon.includes(commit) ||
     !daemon.includes(result.manifest.build)
   )
@@ -153,11 +152,7 @@ const writeManifest = (folder: string, key: string) => {
 
 if (import.meta.main) {
   const [verb, path] = process.argv.slice(2);
-  const key = await productionKey(
-    realWorld().files,
-    process.cwd(),
-    env("TEND_UPDATER_PUBLIC_KEY"),
-  );
+  const key = productionKey(env("TEND_UPDATER_PUBLIC_KEY"));
   if (verb === "linux") await linux(key);
   else if (verb === "assemble" && path) writeManifest(path, key);
   else if (verb === "verify" && path)

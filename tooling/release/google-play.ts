@@ -368,12 +368,9 @@ if (import.meta.main) {
   const version = needed("VERSION");
   const number = needed("BUILD_NUMBER");
   if (!/^[1-9]\d*$/.test(number)) throw new Error("Invalid BUILD_NUMBER");
-  await verifyDeployment(
-    needed("GITHUB_REPOSITORY"),
-    needed("SOURCE"),
-    ["deliver-android"],
-    { kind: "candidate" },
-  );
+  await verifyDeployment(needed("GITHUB_REPOSITORY"), needed("SOURCE"), [
+    "deliver-android",
+  ]);
   const work: Work = {
     send: fetch,
     now: () => Date.now(),

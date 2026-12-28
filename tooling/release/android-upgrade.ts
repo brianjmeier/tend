@@ -588,13 +588,11 @@ const signedAlike = async (
   return { old, next };
 };
 
-/** The published old APK, or the one signed for a first release, beside the release candidate. */
+/** The published old APK beside the release candidate. */
 const releaseSigned = async (scratch: string, asked: Asked) => {
   const old = join(scratch, "old.apk");
   const name = `Tend-${asked.old.number}.apk`;
-  if (needed("PUBLISHED") === "true")
-    await $`curl --proto =https --proto-redir =https -fsSL --retry 3 ${`https://github.com/${needed("DISTRIBUTION")}/releases/download/v${asked.old.version}/${name}`} -o ${old}`;
-  else cpSync(join(".cache/tend/phone/android", name), old);
+  await $`curl --proto =https --proto-redir =https -fsSL --retry 3 ${`https://github.com/${needed("DISTRIBUTION")}/releases/download/v${asked.old.version}/${name}`} -o ${old}`;
   const next = join(
     needed("RUNNER_TEMP"),
     "phone-android",

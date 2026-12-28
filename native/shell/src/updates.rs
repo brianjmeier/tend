@@ -404,7 +404,7 @@ pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) 
     let pubkey = updater.and_then(|plugin| plugin.get("pubkey")).and_then(|value| value.as_str()).unwrap_or("");
     let endpoints = updater.and_then(|plugin| plugin.get("endpoints")).and_then(|value| value.as_array()).map(Vec::len).unwrap_or(0);
     if pubkey.trim().is_empty() || endpoints == 0 {
-        return Some("This build has no update channel.".into());
+        return Some("This Tend was built from source, so it has no update channel. Update the checkout and run bun run install:local again.".into());
     }
     if crate::platform::is_translocated(executable) {
         return Some("Move Tend to the Applications folder first, then check for updates.".into());
@@ -735,7 +735,7 @@ mod tests {
         let feed = "https://github.com/example/tend/releases/latest/download/latest.json";
         assert_eq!(list(vec![feed]), Some(Releases { list: "https://api.github.com/repos/example/tend/releases?per_page=30".into(), downloads: "https://github.com/example/tend/releases/download".into(), pages: "https://github.com/example/tend/releases/tag".into(), search: CANDIDATE_SEARCH }));
         assert_eq!(list(vec![feed, feed]), None);
-        assert_eq!(list(vec!["http://127.0.0.1:5197/latest.json"]), None);
+        assert_eq!(list(vec!["http://example.test/latest.json"]), None);
         assert_eq!(list(vec!["https://example.com/owner/repo/releases/latest/download/latest.json"]), None);
         assert_eq!(list(vec!["https://github.com/example/tend/releases/latest/download/other.json"]), None);
     }
@@ -1108,12 +1108,10 @@ mod tests {
     }
 
     #[test]
-    fn the_committed_updater_block_names_the_loopback_channel_and_starts_the_shell_ready_to_check() {
+    fn a_window_built_from_source_has_no_update_address_and_starts_saying_so() {
         let committed: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let block = committed["plugins"]["updater"].clone();
-        assert_eq!(block["endpoints"], serde_json::json!(["http://127.0.0.1:5197/latest.json"]));
-        assert_eq!(block["dangerousInsecureTransportProtocol"], true);
-        assert!(block["pubkey"].as_str().is_some_and(|key| !key.is_empty()));
+        assert_eq!(block, serde_json::json!({ "pubkey": "", "endpoints": [] }));
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
         context.config_mut().plugins.0.insert("updater".into(), block);
         let app = tauri::test::mock_builder()
@@ -1123,8 +1121,9 @@ mod tests {
         let world = World::new();
         let door = Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") };
         install_updates_on(app.handle(), Ok(world.stager()), Ok(RUNNING_ID.into()), Choice::in_folder(&world.layout.data), door, Arc::new(|_| None));
-        let owner = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.clone();
-        assert_eq!(owner.read().unwrap().phase, Phase::Idle);
+        let state = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.read().unwrap();
+        assert_eq!(state.phase, Phase::Unavailable);
+        assert!(state.message.as_deref().unwrap().contains("no update channel"));
     }
 
     #[test]
@@ -1134,7 +1133,7 @@ mod tests {
         std::fs::write(world.layout.application.join("Contents/Info.plist"), "<dict>\n\t<key>TendBuild</key>\n\t<string>0.1.1+abcdef012345</string>\n</dict>").unwrap();
         assert_eq!(window_build(&world.layout.application).unwrap(), "0.1.1+abcdef012345");
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
-        context.config_mut().plugins.0.insert("updater".into(), serde_json::json!({ "pubkey": "RWT", "endpoints": ["http://127.0.0.1:5197/latest.json"] }));
+        context.config_mut().plugins.0.insert("updater".into(), serde_json::json!({ "pubkey": "RWT", "endpoints": ["https://example.test/latest.json"] }));
         let app = tauri::test::mock_builder().plugin(tauri_plugin_updater::Builder::new().build()).build(context).unwrap();
         let door = Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") };
         install_updates_on(app.handle(), Ok(world.stager()), Err("The window names no build.".into()), Choice::in_folder(&world.layout.data), door, Arc::new(|_| None));

@@ -6,10 +6,6 @@ import type { HomeRequest, HomeRequests } from "./requests";
 export const USAGE =
   "bun tooling/release/requests-beside.ts <absolute source folder> <absolute build folder>";
 
-export const BEFORE = `${import.meta.dir}/requests-before.ts`;
-
-export const BEFORE_VERSIONS = ["0.0.8", "0.0.9", "0.0.10"] as const;
-
 export const RENDERED = "requests.json";
 
 export const sourceRequests = (source: string): string =>
@@ -48,10 +44,8 @@ export const requestsOf = async (
     return refused(`${source} pins no Tend version in ${PINS[0]!.path}`);
   if ((await files.kind(sourceRequests(source))).kind === "file")
     return { kind: "chosen", module: sourceRequests(source), version };
-  if ((BEFORE_VERSIONS as readonly string[]).includes(version))
-    return { kind: "chosen", module: BEFORE, version };
   return refused(
-    `Tend ${version} at ${source} carries no tooling/release/requests.ts, and requests-before.ts speaks only for Tend ${BEFORE_VERSIONS.join(", ")}`,
+    `Tend ${version} at ${source} carries no tooling/release/requests.ts`,
   );
 };
 

@@ -21,7 +21,7 @@ import {
   type State,
   UPGRADES,
 } from "./mac-result";
-import { askedOf, plannedFor, rehearsed } from "./rehearse";
+import { plannedFor, rehearsed } from "./rehearse";
 import { ensurePinnedBun, withBunOnPath, REPO_ROOT } from "./toolchain";
 
 const JOBS = ["mac-shell", "mac"] as const;
@@ -188,7 +188,7 @@ const upgradesOf = async (
         description: describesUpgrades(tree, planned.current),
         run: async () => {
           const started = performance.now();
-          const ended = await rehearsed(planned, askedOf(["--ios"]));
+          const ended = await rehearsed(planned);
           console.log(
             `iPhone and iPad upgrades ${ended.toUpperCase()} in ${tookWords(performance.now() - started)}`,
           );

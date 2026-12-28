@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { runAgents, WAVES } from "../../bench-agents";
+import { runAgents, WAVES } from "./agents";
 import { observed } from "../support/bench";
 import { withDaemon, bounded } from "../support/daemon";
 import { rpcFor } from "../support/client";
@@ -110,8 +110,6 @@ async function worker(count: number, target: number | null) {
             return await runAgents(
               home,
               under,
-              count,
-              false,
               count,
               () => {
                 started();

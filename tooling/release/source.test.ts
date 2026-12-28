@@ -45,7 +45,6 @@ const envFor = (
   SOURCE: commits["new"]!,
   CURRENT: "0.1.77",
   VERSION: "0.1.78",
-  PUBLISHED: "true",
   REPIN: "false",
   ...change,
 });
@@ -94,8 +93,6 @@ test("a commit the plan did not name is refused before anything of either releas
       { BASELINE: commits["new"]! },
       `${commits["new"]} is not the commit of v0.1.77`,
     ],
-    [{ PUBLISHED: "false" }, "0.1.77 is not published"],
-    [{ PUBLISHED: "false", CURRENT: "0.0.0" }, "0.0.0 is not published"],
     [{ VERSION: "" }, "VERSION is required"],
     [{ REPIN: "" }, "REPIN is required"],
   ] as const)

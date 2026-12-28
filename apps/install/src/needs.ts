@@ -5,8 +5,8 @@ import {
   type Output,
   type Processes,
 } from "../../../packages/world/src/index";
-import { MINIMUM_BUN_VERSION } from "../../channel/src/index";
 import { SHELL } from "../../pack/src/app";
+import { MINIMUM_BUN_VERSION } from "./minimum-bun";
 
 export type Need = { readonly name: string; readonly fix: string | null };
 
