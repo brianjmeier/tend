@@ -31,7 +31,6 @@ import {
   type ListedSetting,
   type Pickable,
   type PicksOf,
-  type PickAsked,
   type SettingChoice,
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
@@ -266,23 +265,6 @@ const daemon = (
             },
           },
         });
-      },
-      "tendy.pick": ({ tendy, change }: PickAsked) => {
-        if (change.kind !== "defaults")
-          throw new Error("expected a defaults change");
-        const why = refuse({
-          tendy,
-          id: SettingId.spelled("models.ladders"),
-          path: [],
-          value: change.value,
-        });
-        if (why)
-          return answered({
-            kind: "refused",
-            refusal: { kind: { kind: "invalid" }, why },
-          });
-        held.ladders = change.value;
-        return answered({ kind: "done", done: { written: "models.ladders" } });
       },
       "machines.programs": (asked: { readonly machine: string }) =>
         answered(FOUND[asked.machine] ?? []),
@@ -951,11 +933,7 @@ describe("Settings › Fallbacks", () => {
   const written = (
     shown: ReturnType<typeof daemon>,
   ): readonly Readonly<Record<string, unknown>>[] => {
-    const { change } = shown.client.calls
-      .filter((c) => c.name === "tendy.pick")
-      .at(-1)!.input as PickAsked;
-    if (change.kind !== "defaults") throw new Error("expected model defaults");
-    const value = change.value;
+    const { value } = shown.writes().at(-1)!;
     return Array.isArray(value) ? value.filter(isRecord) : [];
   };
 
@@ -1006,9 +984,7 @@ describe("Settings › Fallbacks", () => {
         "Pi → Claude Code · work",
       );
       expect(within(poolRow("Studio")).queryByRole("alert")).toBeNull();
-      expect(
-        shown.client.calls.filter((c) => c.name === "tendy.pick"),
-      ).toHaveLength(result === "refused" ? 2 : 1);
+      expect(shown.writes()).toHaveLength(result === "refused" ? 2 : 1);
     },
   );
 
@@ -1028,9 +1004,7 @@ describe("Settings › Fallbacks", () => {
       card.getByRole("button", { name: "Accounts" }).textContent,
     ).toContain("Claude Code · work → Pi");
     expect(card.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(
-      shown.client.calls.filter((c) => c.name === "tendy.pick"),
-    ).toHaveLength(0);
+    expect(shown.writes()).toHaveLength(0);
   });
 
   test("a second rename waits for the old name to be released and can retry after a refusal", async () => {
@@ -1204,9 +1178,7 @@ describe("Settings › Fallbacks", () => {
         expect(text).toContain("Opus X · low");
         expect(text).toContain("Pi → Claude Code · work");
       }
-      expect(
-        shown.client.calls.filter((c) => c.name === "tendy.pick"),
-      ).toHaveLength(1);
+      expect(shown.writes()).toHaveLength(1);
       await edit("Save");
       expect(written(shown).map((one) => one["name"])).toEqual(
         result === "refused" ? ["other", "agents"] : ["agents"],
@@ -1239,11 +1211,8 @@ describe("Settings › Fallbacks", () => {
     await press(
       view.getByRole("button", { name: /Claude Code · account work/ }),
     );
-    expect(
-      shown.client.calls.filter((c) => c.name === "tendy.pick"),
-    ).toHaveLength(0);
-    await press(view.getByRole("button", { name: "Create defaults" }));
     expect(shown.writes()).toHaveLength(0);
+    await press(view.getByRole("button", { name: "Create defaults" }));
     expect(written(shown)).toEqual([
       {
         kind: "fallbacks",
@@ -1281,9 +1250,7 @@ describe("Settings › Fallbacks", () => {
       ).toBe(query === "Model defaults");
       await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
       expect(document.activeElement).toBe(field);
-      expect(
-        shown.client.calls.some((call) => call.name === "tendy.pick"),
-      ).toBe(false);
+      expect(shown.writes()).toHaveLength(0);
       await edit("Save");
       expect(written(shown)[0]).toMatchObject({
         accounts: [{ program: "work-pi" }, { program: "claude" }],

@@ -467,28 +467,6 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       asked.path === UNPAIR
     )
       return unpaired(who.device);
-    if (asked.method === "POST" && asked.path === `${RPC}tendy.pick`) {
-      try {
-        const pick = decodeWith(
-          PROCEDURES["tendy.pick"].input,
-          JSON.parse(new TextDecoder().decode(body)),
-        );
-        if (pick.kind === "decoded" && pick.value.change.kind === "defaults")
-          return Promise.resolve(
-            staying(
-              refusalServed(
-                403,
-                "denied",
-                "Change shared model defaults on the computer.",
-              ),
-            ),
-          );
-      } catch {
-        return Promise.resolve(
-          staying(refusalServed(400, "invalid", "The choice is not JSON.")),
-        );
-      }
-    }
     if (asked.method === "POST" && asked.path === CHANGE) {
       const refused = changeRefusal(body);
       if (refused !== null) return Promise.resolve(staying(refused));

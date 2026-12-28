@@ -15,6 +15,7 @@ import {
   type ProposedRow,
   type Question,
   type WaitingCall,
+  isKept,
 } from "../../protocol/src/index";
 import {
   answeredBy,
@@ -34,9 +35,12 @@ import {
   tookAside,
   wroteOwn,
   wroteUnder,
+  askViewOf,
+  cardOfAsk,
+  mapKeyOf,
 } from "./asks";
 import type { AskQuestionView } from "./index";
-import { FIXTURE_NOW, fixture, snoozedFixture } from "./fake";
+import { FIXTURE_NOW, fixture, sharedMapFixture, snoozedFixture } from "./fake";
 import type { Data } from "./index";
 import { KIT_VERSION } from "../../kit/src/version";
 
@@ -960,4 +964,37 @@ test("an ask card from a Safety reviewer names it for the Tendy it reviews, neve
     askWhoOf(data, reviewer).role,
     askWhoOf(data, reviewer).garden,
   ]).toEqual(["Safety reviewer for Fern", null, "Fern"]);
+});
+
+test("asks on one shared map have one card, and each its own while an author is snoozed or when the map cannot be joined", () => {
+  const data = sharedMapFixture();
+  const [first, second] = data.asks;
+  const cards = (now: Data) => now.asks.map((ask) => cardOfAsk(now, ask));
+  const drawn = (now: Data) =>
+    now.asks.filter(isKept).map((ask) =>
+      mapKeyOf(
+        askViewOf(
+          now,
+          now.tendies.find((one) => one.id === ask.from)!,
+          ask,
+          FIXTURE_NOW,
+        ),
+      ),
+    );
+  const own = [first!.id, second!.id];
+  const snoozes = [{ garden: second!.from, until: "2026-12-24T10:00:00Z" }];
+  const lost = {
+    ask: CallId.spelled("ask-lost"),
+    version: 1,
+    question: 1,
+    option: "Per plan",
+  };
+  const broken = {
+    ...data,
+    asks: [first!, { ...second!, map: { ...second!.map!, after: lost } }],
+  };
+  expect(new Set(cards(data)).size).toBe(1);
+  expect([cards({ ...data, snoozes }), cards(broken)]).toEqual([own, own]);
+  for (const now of [data, { ...data, snoozes }, broken])
+    expect(cards(now)).toEqual(drawn(now));
 });
