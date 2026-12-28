@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { cx, Icon, type IconName } from "./icons";
 import {
   FOCUS_RING,
@@ -47,8 +49,33 @@ export const glyphPressClass = (look: GlyphLook): string =>
     look === "filled" ? STANDING_OFF_RING : FOCUS_RING,
   );
 
+export type GlyphMarkTone = "trouble" | "news";
+
+export function GlyphMark({
+  tone,
+  children,
+}: {
+  readonly tone: GlyphMarkTone | null;
+  readonly children: ReactNode;
+}) {
+  if (tone === null) return children;
+  return (
+    <span className="relative inline-flex">
+      {children}
+      <span
+        data-glyph-mark={tone}
+        className={cx(
+          "absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-chrome",
+          tone === "trouble" ? "bg-red" : "bg-accent",
+        )}
+      />
+    </span>
+  );
+}
+
 export function GlyphPress({
   glyph,
+  mark,
   words,
   keys,
   look,
@@ -57,6 +84,7 @@ export function GlyphPress({
   onPress,
 }: {
   readonly glyph: IconName;
+  readonly mark: GlyphMarkTone | null;
   readonly words: string;
   readonly keys: string | null;
   readonly look: GlyphLook;
@@ -82,7 +110,9 @@ export function GlyphPress({
           else onPress();
         }}
       >
-        <Icon name={glyph} size={NAV_GLYPH} />
+        <GlyphMark tone={mark}>
+          <Icon name={glyph} size={NAV_GLYPH} />
+        </GlyphMark>
       </button>
     </Tip>
   );

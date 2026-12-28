@@ -13,6 +13,7 @@ export const DrawnJump = drawn(Jump, ({ props }) => {
   const live = useLive();
   return (
     <GlyphPress
+      mark={null}
       glyph="search"
       words={onPhone ? FIND : props.word}
       keys={mobile ? null : printedFor("palette", "⌘")}

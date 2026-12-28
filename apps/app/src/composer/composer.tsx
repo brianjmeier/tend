@@ -841,6 +841,7 @@ function Quotes({ reply }: { readonly reply: Reply }) {
             {words}
           </blockquote>
           <GlyphPress
+            mark={null}
             glyph="x"
             words={`Remove quote ${index + 1}`}
             look="row"
@@ -1104,6 +1105,7 @@ export function Composer(props: ComposerProps) {
     <ContinuePress carryOn={carryOn} />
   ) : (
     <GlyphPress
+      mark={null}
       glyph="up"
       words={SEND}
       keys={sendKey === null ? null : printedForBox(sendKey)}
@@ -1156,6 +1158,7 @@ export function Composer(props: ComposerProps) {
           {shared !== null || onAttach === null ? null : (
             <div className={SLOT}>
               <GlyphPress
+                mark={null}
                 glyph="paperclip"
                 words={ATTACH}
                 keys={null}
@@ -1236,6 +1239,7 @@ export function Composer(props: ComposerProps) {
           <div className={cx(SLOT, "gap-1")}>
             {shared === null && talk !== null ? (
               <GlyphPress
+                mark={null}
                 glyph="mic"
                 words={talk.listening ? STOP_LISTENING : TALK}
                 keys={null}
@@ -1247,6 +1251,7 @@ export function Composer(props: ComposerProps) {
             ) : null}
             {shared === null && onStop !== null ? (
               <GlyphPress
+                mark={null}
                 glyph="square"
                 words={`Stop ${garden.name}`}
                 keys={garden.escStops ? printedFor("out", "none") : null}

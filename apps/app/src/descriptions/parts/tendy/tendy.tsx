@@ -485,6 +485,7 @@ export const Corner = memo(function Corner({
                 <>
                   <BubbleTitle tendy={planted} name={named} at="the bar" />
                   <GlyphPress
+                    mark={null}
                     glyph={step.grows ? "grow" : "shrink"}
                     words={step.words}
                     keys={null}
@@ -494,6 +495,7 @@ export const Corner = memo(function Corner({
                     onPress={() => keep(step.to)}
                   />
                   <GlyphPress
+                    mark={null}
                     glyph="fold"
                     words={`Fold ${named}'s bubble`}
                     keys={foldKeys}
@@ -526,6 +528,7 @@ export const Corner = memo(function Corner({
                 <BubbleTitle tendy={planted} name={named} at="the chat" />
                 <TipGroup>
                   <GlyphPress
+                    mark={null}
                     glyph={step.grows ? "grow" : "shrink"}
                     words={step.words}
                     keys={null}
@@ -535,6 +538,7 @@ export const Corner = memo(function Corner({
                     onPress={() => keep(step.to)}
                   />
                   <GlyphPress
+                    mark={null}
                     glyph="fold"
                     words={`Fold ${named}'s bubble`}
                     keys={foldKeys}

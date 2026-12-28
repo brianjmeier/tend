@@ -256,6 +256,7 @@ export function BannedModelsEditor({
               )}
               {readOnly || row.ownIndex === null ? null : (
                 <GlyphPress
+                  mark={null}
                   glyph="trash"
                   words={`Remove ban ${row.ban.model}`}
                   keys={null}

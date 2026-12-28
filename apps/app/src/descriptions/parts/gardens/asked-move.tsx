@@ -43,6 +43,7 @@ export function AskedMove({
         ))}
       </span>
       <GlyphPress
+        mark={null}
         glyph="check"
         words={`Agree to move ${moving}`}
         keys={null}
@@ -60,6 +61,7 @@ export function AskedMove({
         }
       />
       <GlyphPress
+        mark={null}
         glyph="x"
         words={`Refuse moving ${moving}…`}
         keys={null}

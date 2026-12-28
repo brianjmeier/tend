@@ -289,6 +289,7 @@ function Schedule({
         </Press>
       )}
       <GlyphPress
+        mark={null}
         glyph="x"
         words={`Cancel the daily reset of ${name}`}
         keys={null}
@@ -347,6 +348,7 @@ function AddForm({
           Add
         </Press>
         <GlyphPress
+          mark={null}
           glyph="x"
           words={`Cancel the new ${program} ${kind}`}
           keys={null}

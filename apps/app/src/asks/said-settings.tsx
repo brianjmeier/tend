@@ -178,6 +178,7 @@ export function HeldSecret({
         <span className="flex flex-none items-center gap-2">
           {left ? null : <span className="text-meta text-muted">{HIDDEN}</span>}
           <GlyphPress
+            mark={null}
             glyph={left ? "undo" : "x"}
             words={left ? `Keep ${row.label}` : `Leave out ${row.label}`}
             keys={null}

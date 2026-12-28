@@ -318,6 +318,7 @@ export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
             step === null ? words.none : `${words.toward} ${labelOf(step)}`;
           return (
             <GlyphPress
+              mark={null}
               key={words.delta}
               glyph={words.icon}
               words={said}

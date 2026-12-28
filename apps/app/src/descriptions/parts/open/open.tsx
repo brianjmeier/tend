@@ -32,6 +32,7 @@ export function OpenPress({ word, glyph, page }: PropsOf<typeof Open>) {
   if (shape === "glyph")
     return (
       <GlyphPress
+        mark={null}
         glyph={glyph}
         words={word}
         keys={

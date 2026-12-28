@@ -73,6 +73,7 @@ export function FindBar({
           ) : null}
         </span>
         <GlyphPress
+          mark={null}
           glyph="chevron_u"
           words="Older message"
           keys="↵"
@@ -82,6 +83,7 @@ export function FindBar({
           onPress={finding.older}
         />
         <GlyphPress
+          mark={null}
           glyph="chevron_d"
           words="Newer message"
           keys="⇧↵"
@@ -91,6 +93,7 @@ export function FindBar({
           onPress={finding.newer}
         />
         <GlyphPress
+          mark={null}
           glyph="x"
           words="Close find"
           keys="Esc"

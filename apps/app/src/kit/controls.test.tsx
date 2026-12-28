@@ -82,6 +82,7 @@ describe("a glyph press on a row", () => {
     const view = render(
       <>
         <GlyphPress
+          mark={null}
           glyph="trash"
           words="Remove north"
           keys={null}

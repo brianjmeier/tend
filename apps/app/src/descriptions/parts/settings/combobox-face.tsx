@@ -123,6 +123,7 @@ function Dismiss() {
     );
   return (
     <GlyphPress
+      mark={null}
       glyph="x"
       words="Close"
       keys="Esc"

@@ -89,6 +89,7 @@ function Alone({
       >
         <header className="flex min-w-0 flex-none items-center gap-1 border-b border-line px-2 pb-1">
           <GlyphPress
+            mark={null}
             glyph="chevron_l"
             words="Back"
             keys={null}

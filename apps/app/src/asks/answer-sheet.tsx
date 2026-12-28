@@ -476,6 +476,7 @@ function Answer({
           items={items}
         />
         <GlyphPress
+          mark={null}
           glyph="inbox"
           look="action"
           words={TEND_ACTION}
@@ -485,6 +486,7 @@ function Answer({
           onPress={() => onNext?.()}
         />
         <GlyphPress
+          mark={null}
           glyph="x"
           look="action"
           words="Close"

@@ -120,6 +120,7 @@ export function NewGardenPress() {
   const face = faceOf(start.draft);
   return (
     <GlyphPress
+      mark={face.state?.failed ? "trouble" : null}
       glyph={face.glyph}
       words={
         face.state?.failed ? `${face.words}: ${face.state.words}` : face.words

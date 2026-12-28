@@ -1003,8 +1003,13 @@ describe("the garden through the phone's door", () => {
       shownAfter,
       within(head())
         .queryAllByRole("button", { name: /^Resume/ })
-        .map((press) => press.getAttribute("aria-label")),
-    ]).toEqual([true, ["Resume New Tendy: Start failed"]]);
+        .map((press) => [
+          press.getAttribute("aria-label"),
+          press
+            .querySelector("[data-glyph-mark]")
+            ?.className.includes("bg-red"),
+        ]),
+    ]).toEqual([true, [["Resume New Tendy: Start failed", true]]]);
   });
 
   test("on the phone the start sheet calls the computer the computer, in its Machine field, in why Start waits and in the picker's line when no program is on there", async () => {

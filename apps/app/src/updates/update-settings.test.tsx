@@ -347,7 +347,7 @@ test("a failed download offers one Retry: the Updates row's while Settings shows
   const buttons = [...footer.querySelectorAll("button")];
   expect(buttons).toHaveLength(4);
   expect(buttons[3]?.getAttribute("aria-label")).toBe("Updates");
-  expect(buttons[3]?.querySelector("[data-update-dot]")).toBeTruthy();
+  expect(buttons[3]?.querySelector("[data-glyph-mark]")).toBeTruthy();
   fireEvent.click(buttons[3]!);
   const slot = await view.findByRole("status", { name: "Update" });
   expect(slot.closest('nav[aria-label="Gardens"]')).not.toBeNull();
@@ -968,7 +968,7 @@ test("the sidebar's dot waits while Tend checks, downloads and prepares, and sho
   const dot = () =>
     view
       .getByRole("button", { name: "Updates" })
-      .querySelector("[data-update-dot]");
+      .querySelector("[data-glyph-mark]");
   await view.findByRole("button", { name: "Updates" });
   expect(dot()).toBeNull();
   world.emit({ ...under, revision: 2, phase: "downloading", downloaded: 9 });

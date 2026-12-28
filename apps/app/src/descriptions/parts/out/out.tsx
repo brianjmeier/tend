@@ -26,6 +26,7 @@ export function OutPress({
   if (around === undefined) return null;
   return (
     <GlyphPress
+      mark={null}
       glyph="chevron_l"
       words={word}
       keys={OUT_KEY}
