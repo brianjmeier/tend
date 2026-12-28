@@ -458,7 +458,7 @@ export const readTools = {
             gates: report.gates,
             reviewers: report.reviewers,
             blocked: blockedBy(tend, record, judging),
-            draftBy: await draftByNow(tend, refOf(input), record, found.facts),
+            draftBy: await draftByNow(tend, refOf(input), found.facts),
             mergesByItself: mergesByItself({
               autoMerge: found.facts.autoMerge,
               queued: found.facts.queuePosition !== null,

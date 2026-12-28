@@ -13,7 +13,7 @@ import {
 import { isAboutCheck } from "./agreement";
 import type { PrRef } from "./reads";
 
-const QUESTIONS = ["yes", "merge"] as const;
+const QUESTIONS = ["yes", "merge", "lands"] as const;
 
 /** What the question on a card depends on. One that depends on anything else now is another card. */
 export type Card = {

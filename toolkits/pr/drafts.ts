@@ -115,6 +115,16 @@ export const markPersonalDraft = async (
   );
 };
 
+/** The mark the record of a version before the marks proves: that Tend made the draft shown, where GitHub logged no other. */
+const provenMark = (facts: PrFacts, record: PrRecord): DraftMark | null =>
+  record.blocked?.drafted === true &&
+  !isLogBehind(facts) &&
+  facts.draft &&
+  facts.drafts.whole &&
+  facts.drafts.log.filter((one) => !one.ready).length === 1
+    ? handedBackMark(facts)
+    : null;
+
 export type FinishDraft = (sent: Read<Json>) => Promise<void>;
 
 export const reserveDraft = (
@@ -181,7 +191,6 @@ const MARKED: { readonly [M in Maker]: DraftBy } = {
 export const draftBy = (
   { draft, drafts }: Pick<PrFacts, "draft" | "drafts">,
   made: DraftMark | null,
-  drafted: boolean,
   seen: Seen | null,
   wasReady: boolean,
 ): DraftBy => {
@@ -195,9 +204,6 @@ export const draftBy = (
   if (last === undefined) return wasReady ? "unread" : "opened";
   // GitHub shows a draft its log does not tell of yet.
   if (last.ready) return "unread";
-  // A version before the mark kept only that it made one, so it is the draft shown only where GitHub logged no other.
-  const only = whole && log.filter((one) => !one.ready).length === 1;
-  if (made === null && drafted && only) return "tend";
   return made !== null || loggedSinceSeen(drafts, seen, last.id)
     ? "hand"
     : "unknown";
@@ -206,13 +212,11 @@ export const draftBy = (
 export const draftByNow = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
-  record: PrRecord,
   facts: PrFacts,
 ): Promise<DraftBy> =>
   draftBy(
     facts,
     draftMark(await tend.store.get(draftKey(ref))),
-    record.blocked?.drafted === true,
     seenOf(await tend.store.get(seenKey(ref))),
     (await tend.store.get(seenKey(ref))) !== null ||
       (await tend.store.get(verifiedKey(ref))) !== null,
@@ -238,7 +242,6 @@ export const handedBackMark = (facts: PrFacts): DraftMark | null => {
 const takerOnGitHub = (
   { drafts }: PrFacts,
   made: DraftMark | null,
-  drafted: boolean,
   seen: Seen | null,
 ): Taker | null => {
   const { log, whole } = drafts;
@@ -248,7 +251,7 @@ const takerOnGitHub = (
   const isOld = whole && marked < 0 && made !== null && made.after !== null;
   if (lastDraft < 0 || isOld || marked > lastDraft) return null;
   const upTo = { whole, log: log.slice(0, lastDraft + 1) };
-  const by = draftBy({ draft: true, drafts: upTo }, made, drafted, seen, true);
+  const by = draftBy({ draft: true, drafts: upTo }, made, seen, true);
   if (by === "hand") return "person";
   return by === "unknown" ? "unknown" : null;
 };
@@ -278,18 +281,14 @@ const takerRead = (
 ): Taker | null => {
   const before = kept(manualKey(ref));
   if (before === "person") return "person";
-  const made = draftMark(kept(draftKey(ref)));
+  const mark = draftMark(kept(draftKey(ref)));
+  const made = mark ?? provenMark(facts, record);
   const shown =
     made?.by === "person"
       ? "person"
-      : takerOnGitHub(
-          facts,
-          made,
-          record.blocked?.drafted === true,
-          seenOf(kept(seenKey(ref))),
-        );
+      : takerOnGitHub(facts, made, seenOf(kept(seenKey(ref))));
   if (before === true && isLogged(facts.drafts))
-    return takerKeptBefore(facts, made, shown);
+    return takerKeptBefore(facts, mark, shown);
   return shown ?? (before === "unknown" ? "unknown" : null);
 };
 
@@ -302,7 +301,7 @@ export const takerNow = (
 ): Taker | null =>
   takerRead(kept, ref, facts, record) ?? keptTaker(kept(manualKey(ref)));
 
-/** Keeps who took a change over, as a look that reads only its branch sees no log, and what GitHub had logged at the first look. */
+/** Keeps who took a change over, as a look that reads only its branch sees no log, the mark its record proves, as that word ends with the draft, and what GitHub had logged at the first look. */
 export const keepTaker = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
@@ -316,6 +315,9 @@ export const keepTaker = async (
     const taker = takerRead(kept, ref, facts, record);
     if (taker !== null && taker !== kept(manualKey(ref)))
       writes.set(manualKey(ref), taker);
+    const proven =
+      kept(draftKey(ref)) === null ? provenMark(facts, record) : null;
+    if (proven !== null) writes.set(draftKey(ref), proven);
     if (
       isLogged(facts.drafts) &&
       !isLogBehind(facts) &&
