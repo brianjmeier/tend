@@ -3,7 +3,7 @@ import {
   candidateIdOf,
   versionOfBuild,
 } from "../../protocol/src/index";
-import type { Paired, PairStep } from "../../client/src/pairing";
+import type { Paired, PairStep, Unpaired } from "../../client/src/pairing";
 import type { RelayState } from "../../client/src/relay";
 import type { Differs, Down, Refusal } from "../../client/src/sealed";
 import {
@@ -27,7 +27,12 @@ export type PairingTone = "working" | "said" | "refused";
 export type PairingEnded =
   | Exclude<Paired, { readonly kind: "paired" }>
   | { readonly kind: "spoiled" }
-  | { readonly kind: "unkept"; readonly why: string };
+  | { readonly kind: "unread"; readonly why: string }
+  | {
+      readonly kind: "unkept";
+      readonly why: string;
+      readonly left: Unpaired;
+    };
 
 export type Route = "link" | "list" | "scan" | "code";
 
@@ -45,7 +50,14 @@ export type Progress =
 
 export type Unconfirmed = { readonly kind: "unconfirmed" };
 
-export type Pairing = Progress | Unconfirmed;
+export type Uncleared = {
+  readonly kind: "uncleared";
+  readonly why: string;
+  /** Whether the computer said it took the phone off its list. */
+  readonly left: Unpaired;
+};
+
+export type Pairing = Progress | Unconfirmed | Uncleared;
 
 export type PairingShown = {
   readonly tone: PairingTone;
@@ -196,6 +208,8 @@ export type PhoneWords = {
   readonly scriptsHeld: string;
 };
 
+const TRIES_AGAIN = "Tend tries again each time you open it.";
+
 export const phoneWordsFor = (device: Device): PhoneWords => {
   const it = `this ${device}`;
   const It = `This ${device}`;
@@ -277,8 +291,10 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     const { again, anew, denied } = TAILS[route];
     if (ended.kind === "spoiled")
       return `The pairing ${it} kept could not be read, so pair ${it} again. ${STAYS_LISTED}`;
+    if (ended.kind === "unread")
+      return `${sentence(`${It} could not read its pairing: ${ended.why}`)} Nothing was removed. Close Tend on ${it} and open it again, or pair it again.`;
     if (ended.kind === "unkept")
-      return `${sentence(`${It} could not keep the pairing: ${ended.why}`)} ${anew} ${STAYS_LISTED}`;
+      return `${sentence(`${It} could not keep the pairing: ${ended.why}`)} ${anew}${ended.left === "confirmed" ? "" : ` ${STAYS_LISTED}`}`;
     if (ended.kind === "not-a-link")
       return `That is not a pairing link. ${anew}`;
     if (ended.kind === "too-long")
@@ -302,6 +318,11 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
       };
     if (shown.kind === "unconfirmed")
       return { tone: "said", words: unconfirmed };
+    if (shown.kind === "uncleared")
+      return {
+        tone: "refused",
+        words: `${sentence(`${It} forgot its pairing, but could not remove everything it kept: ${shown.why}`)} ${TRIES_AGAIN}${shown.left === "confirmed" ? "" : ` The computer ${MAY_LIST}`}`,
+      };
     return { tone: "refused", words: endedWords(shown.ended, shown.route) };
   };
 
@@ -333,6 +354,14 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
         title: "Paired with the new link",
         code: null,
         words: `The computer ${it} was paired with before ${MAY_LIST}`,
+        tone: "said",
+        presses: ["close"],
+      };
+    if (offered.kind === "uncleared")
+      return {
+        title: "Paired with the computer",
+        code: null,
+        words: `${sentence(`${It} could not remove everything it kept before this pairing: ${offered.why}`)} ${TRIES_AGAIN}${offered.left === "confirmed" ? "" : ` The computer ${it} was paired with before ${MAY_LIST}`}`,
         tone: "said",
         presses: ["close"],
       };

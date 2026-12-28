@@ -37,7 +37,7 @@ const visiting = async (run: (visit: Visit) => Promise<void>) => {
         clearTimeout: (timer) => clearTimeout(timer),
       };
       const said = [];
-      const last = await lastSeenIn(indexedDB, clock, (why) => said.push(why));
+      const last = await lastSeenIn(indexedDB, clock, (why) => said.push(why), "last");
       const stored = () => new Promise((resolve) => {
         const opening = indexedDB.open("tend.phone.last");
         opening.onupgradeneeded = () => opening.transaction.abort();

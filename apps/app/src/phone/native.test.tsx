@@ -20,7 +20,6 @@ import {
 import type { Client } from "../../../../packages/client/src/index";
 import {
   keepPairing,
-  keptPairing,
   memoryKeep,
   type MemoryKeep,
 } from "../../../../packages/client/src/pairing";
@@ -72,6 +71,7 @@ import { answersBodies } from "../../test-support/pages";
 import { heldScreens } from "../../test-support/screens";
 import { fakeScroll } from "../../test-support/scroll";
 import { memoryNotes } from "../../test-support/starts";
+import { keptInMemory, pairingOn } from "../../test-support/kept";
 import { fakeVisibility } from "../../test-support/visibility";
 import type { Shell } from "../shell-bridge";
 import { KEEPS_AFTER_MS, memoryLast, type LastSeen } from "./last-seen";
@@ -302,8 +302,7 @@ const drawn = (
   render(
     <PhoneApp
       visibility={fakeVisibility()}
-      keep={keep}
-      last={last}
+      kept={keptInMemory(keep, last)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -355,7 +354,7 @@ const ticketFor = async (
   tendy: TendyId,
   device: string,
 ): Promise<string> => {
-  const kept = keptPairing(keep);
+  const kept = pairingOn(keep);
   if (kept.kind !== "kept") throw new Error("nothing is kept");
   const key = await pushKey(fake.world.crypto, kept.pairing.key.secret, device);
   return sealTicket(
@@ -751,7 +750,7 @@ describe("alerts on this phone", () => {
     const { fake, keep, daemon, links, surface } = await mounted({
       push: { kind: "fcm", token: "fcm-token-1" },
     });
-    const kept = keptPairing(keep);
+    const kept = pairingOn(keep);
     const key =
       kept.kind === "kept"
         ? await pushKey(fake.world.crypto, kept.pairing.key.secret, "d-1")
@@ -1485,8 +1484,7 @@ describe("a design's scripts on this phone", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={memoryLast(null)}
+        kept={keptInMemory(keep)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
