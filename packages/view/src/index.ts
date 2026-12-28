@@ -444,6 +444,7 @@ export type AskView<W extends CallWants = CallWants> = {
   readonly clearAll: ClearAll | null;
   readonly open: AskOpen;
   readonly argument: ShownPage | null;
+  readonly visual?: string;
   readonly waitsFor: string | null;
   readonly wentAheadOn: string | null;
 };

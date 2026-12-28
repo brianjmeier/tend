@@ -1,5 +1,7 @@
 import {
   actsFor,
+  askArgument,
+  TABLE_CELLS,
   askUnnamed,
   lookUnnamed,
   revisionUnnamed,
@@ -56,15 +58,6 @@ type WaitInput =
 const waitInput = union<WaitInput>({
   blocks: {},
   assumption: { assumption: text },
-});
-
-type ArgumentInput =
-  | { readonly kind: "none" }
-  | { readonly kind: "page"; readonly region: string };
-
-const argumentInput = union<ArgumentInput>({
-  none: {},
-  page: { region: text },
 });
 
 const answeredElsewhereInput = nullable(text);
@@ -212,20 +205,10 @@ const NO_WAIT =
 const TOO_SOON = `answerWithinMinutes is how many whole minutes the person has before you are past your time, at least ${FLOOR_MINUTES} minutes: give that and ask again`;
 
 const TOO_LATE = `answerWithinMinutes is at most ${CEILING_MINUTES} minutes, seven days: give that or fewer and ask again`;
-const NO_ARGUMENT =
-  "argument is kind none with no region, or kind page with the region of your board that holds the page you put up with board.page: give one of the two and ask again";
+const ARGUMENT = `Use { kind: "visual", statements } to draw on the question itself. Choose read-only OpenUI parts from board.kit. For a direct comparison put each condition in its own row or column: Table("Venues", ["Room", "Seats", "Access"], [["Atrium", "48", "No stairs"], ["Studio", "60", "Two flights of stairs"]], false). ${TABLE_CELLS} For several parts use one root = Stack("stack", [a, b]) and define a and b on separate lines. Tend provides the choices; omit actions, live data and nested asks. Use { kind: "none" } for a simple preference or { kind: "page", region } for an existing board.page.`;
 
 const NO_WHOLE =
   "whole is this option's wider form, { label, consequence }, or null when it has none: give one of the two and ask again";
-
-const argumentOf = (written: Json): Raising["argument"] | null => {
-  const read = decodeWith(argumentInput, written);
-  if (read.kind === "refused") return null;
-  if (read.value.kind === "none") return read.value;
-  return read.value.region.trim() === ""
-    ? null
-    : { kind: "page", region: read.value.region as RegionId };
-};
 
 type Options =
   | { readonly kind: "options"; readonly options: readonly CallOption[] }
@@ -270,8 +253,9 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   if (input.answerWithinMinutes > CEILING_MINUTES) return TOO_LATE;
   const waiting = waitOf(input.wait);
   if (waiting === null) return NO_WAIT;
-  const argument = argumentOf(input.argument);
-  if (argument === null) return NO_ARGUMENT;
+  const argument = decodeWith(askArgument, input.argument);
+  if (argument.kind === "refused")
+    return `argument: ${argument.why}. ${ARGUMENT}`;
   const questions: RaisedQuestion[] = [];
   for (const one of input.questions) {
     const options = optionsOf(one.options);
@@ -284,7 +268,7 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
     });
   }
   return {
-    argument,
+    argument: argument.value,
     key: input.key,
     ...(name === undefined
       ? {}
@@ -437,9 +421,8 @@ const option = {
 const asking = {
   argument: {
     type: "schema",
-    schema: argumentInput.schema,
-    description:
-      '{ kind: "none" } or { kind: "page", region } naming the region of your board that holds the page you put up with board.page',
+    schema: askArgument.schema,
+    description: ARGUMENT,
   },
   key: "string",
   holdsUp: "string",
@@ -468,13 +451,20 @@ const asking = {
     description:
       "Name the work, page or change to inspect. For one question on a shared map, name what that decision changes, such as Audience. This labels its node.",
   },
-  context: "string",
+  context: {
+    type: "string",
+    description:
+      "With a visual, this is hidden under Full details. Put only sources, logs or extra background here, or leave it empty. Never put the only copy of a result or risk here.",
+  },
   questions: {
     type: "array",
     items: {
       type: "object",
       properties: {
-        question: "string",
+        question: {
+          type: "string",
+          description: "The question in words, not its number.",
+        },
         when: {
           type: "object",
           optional: true,
@@ -536,7 +526,7 @@ export default defineToolkit({
         addressed(tend, input.to, (tendy) => tend.unfyi(tendy, input.fyi)),
     },
     ask: {
-      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. The person knows a pull request or a ticket by its title, never its number: name it “its title” (#41), title first, or the ask is refused. A question about parts of your board is drawn beside them as an Ask in board.note instead, the same ask. Lead with the work. Give subject its short title, context what the person needs to see, and put related questions below it in one ask. When a choice changes what to ask next, map each follow-up with when, e.g. { question: 1, option: “Publish” } for the first question’s Publish option. Only that pick opens it. Other branches do not apply and grant no permission. Keep unrelated asks separate. For work shared with other Tendies, check garden.peers for maps. Give map the same name to add your questions or a new name to start one. Peers see the questions and options on a shared map. Use after to depend on a peer’s pick, with its ask, version, question number and option. You receive your answers and the earlier decisions your branch depends on, even if they rule it out. Check what those choices change in your work. Notes under a choice go only to its asker. Give the ask a key, say what waiting holds up and whether it blocks you or you work on an assumption. The person may write words under the option they pick, which reach you with it. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. Use this to show the work itself. A Markdown or HTML page appears above the questions. When the question changes, revise it by its key instead of asking again.",
+      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. If the choice depends on evidence, risk or trade-offs, use argument kind visual. The person should be able to choose without opening anything. Show how the options differ, what you observed under each condition, and what remains uncertain. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. The person knows a pull request or a ticket by its title, never its number: name it “its title” (#41), title first, or the ask is refused. Only use an Ask in board.note instead when the question points to existing board parts. Give subject a short title and group related questions below it. When a choice changes what to ask next, map each follow-up with when, e.g. { question: 1, option: “Publish” } for the first question’s Publish option. Only that pick opens it. Other branches do not apply and grant no permission. Keep unrelated asks separate. For work shared with other Tendies, check garden.peers for maps. Give map the same name to add your questions or a new name to start one. Peers see the questions and options on a shared map. Use after to depend on a peer’s pick, with its ask, version, question number and option. You receive your answers and the earlier decisions your branch depends on, even if they rule it out. Check what those choices change in your work. Notes under a choice go only to its asker. Give the ask a key, say what waiting holds up and whether it blocks you or you work on an assumption. The person may write words under the option they pick, which reach you with it. Past answerWithinMinutes the person is told once that it waits; you are not woken. For a separate page, name your board.page region with kind page: a board with a Conversation offers Show, with Markdown or HTML above the questions. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
       reachesTendies: false,

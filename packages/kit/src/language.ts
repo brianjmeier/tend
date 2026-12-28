@@ -292,9 +292,10 @@ export const namespaceStatements = (
   text: string,
   prefix: string,
 ): { readonly statements: string; readonly entry: string } | null => {
-  const defined = new Set(statementsIn(text).map((one) => one.name));
-  if (!defined.has("root")) return null;
   const tokens = tokenize(text);
+  const names = split(tokens).map((one) => one.id);
+  if (names.filter((name) => name === "root").length !== 1) return null;
+  const defined = new Set(names);
   const renamed = tokens.flatMap((token, at) =>
     NAMED.has(token.t) &&
     typeof token.v === "string" &&

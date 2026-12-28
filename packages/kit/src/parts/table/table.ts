@@ -1,5 +1,7 @@
 import { z } from "zod/v4";
 
+import { CELL_WORDS } from "../../../../protocol/src/described";
+
 import {
   all,
   thisOneIs,
@@ -23,7 +25,7 @@ import {
 import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./table.signature";
 
-export const CELL_WORDS = 12;
+export { CELL_WORDS };
 
 export const TABLE_ROWS = 200;
 

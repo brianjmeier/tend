@@ -17,8 +17,12 @@ import {
   AGREED_PREFIX,
   branchKey,
   decodeAgreement,
+  describesNeed,
   ourReview,
   shownAt,
+  needsResult,
+  shownProof,
+  proofDetails,
   termsId,
   unshown,
   type Agreement,
@@ -78,6 +82,12 @@ const wrongIn = (named: Naming): string | null => {
     ...named.proof.map((one) => oneLine("a proof", proofName(one))),
     ...named.needsYou.flatMap((one) => [
       oneLine("what needs the person", one.what),
+      ...(one.change === undefined
+        ? []
+        : [
+            oneLine("before the change", one.change.before),
+            oneLine("after the change", one.change.after),
+          ]),
       oneLine("what the person looks at", one.look),
       one.files.length === 0 ? NO_FILES : null,
       ...one.files.map((path) => oneLine("a path", path)),
@@ -90,7 +100,7 @@ const wrongIn = (named: Naming): string | null => {
   const wrong = lines.find((one) => one !== null);
   if (wrong !== undefined) return wrong;
   const unnamed = unnamedReference(
-    named.needsYou.flatMap((one) => [one.what, one.look]),
+    named.needsYou.flatMap((one) => [describesNeed(one), one.look]),
   );
   return unnamed === null ? null : unnamedWords(unnamed);
 };
@@ -224,6 +234,7 @@ export const prove = async (
     readonly what: string;
     readonly head: string;
     readonly evidence: string;
+    readonly result?: string;
   },
 ): Promise<Wrote> => {
   const on = await onBranch(tend);
@@ -236,14 +247,29 @@ export const prove = async (
     return invalid(
       `the evidence says what you ran and what it showed, with a link where there is one, in at most ${EVIDENCE_AT_MOST} characters`,
     );
+  if (one.result !== undefined) {
+    const wrong = oneLine("the result", one.result);
+    if (wrong !== null) return invalid(wrong);
+  }
   const at = tend.world.clock.now();
-  const changed = await changeAgreement(tend, on.key, (kept) =>
-    (kept.terms?.proof ?? []).some(
-      (proof) => proof.kind === "shown" && proof.what === one.what,
+  const changed = await changeAgreement(tend, on.key, (kept) => {
+    if (
+      !kept.terms?.proof.some(
+        (proof) => proof.kind === "shown" && proof.what === one.what,
+      )
     )
-      ? shownAt(kept, { ...one, evidence: one.evidence.trim(), by: on.by, at })
-      : invalid(notAgreedWords(one.what, kept)),
-  );
+      return invalid(notAgreedWords(one.what, kept));
+    if (needsResult(kept) && one.result === undefined)
+      return invalid(
+        "Give result for the decision card: what happened when you tried it, in plain words. Keep commands and logs in evidence.",
+      );
+    return shownAt(kept, {
+      ...one,
+      evidence: one.evidence.trim(),
+      by: on.by,
+      at,
+    });
+  });
   if (changed.kind === "refused") return changed;
   headMoved(tend);
   return wrote({
@@ -276,10 +302,8 @@ export const owedAtHandIn = async (
 const proofLine = (kept: Agreement, head: string, proof: Proof): string => {
   if (proof.kind === "check")
     return `- the check ${proof.check}, which Tend reads on GitHub itself`;
-  const shown = kept.shown.find(
-    (one) => one.what === proof.what && one.head === head,
-  );
-  return `- ${proof.what}: ${shown?.evidence ?? "not shown at this head"}`;
+  const shown = shownProof(kept, head, proof.what);
+  return `- ${proof.what}: ${proofDetails(shown)}`;
 };
 
 /** The agreement as its Reviewer reads it, with what was shown at the head it reads. */
@@ -293,7 +317,9 @@ const agreementWords = (kept: Agreement, head: string): string => {
       ? ["It says it does not need the person."]
       : [
           "It needs the person for:",
-          ...terms.needsYou.map((one) => `- ${one.what} (${one.why})`),
+          ...terms.needsYou.map(
+            (one) => `- ${describesNeed(one)} (${one.why})`,
+          ),
         ]),
     ...(terms.safe.length === 0
       ? []

@@ -16,7 +16,10 @@ import {
 } from "tend";
 import { garden, gardenDescribedBy } from "tend/testing";
 
-import { KIT_DESCRIBER } from "../../packages/kit/src/index";
+import { KIT_DESCRIBER, staticNote } from "../../packages/kit/src/index";
+import { expandToJsonSchema } from "../../packages/tend/src/tool-schema";
+import { NAME_WORDS, STATE_WORDS } from "../../packages/kit/src/given";
+import { CELL_WORDS } from "../../packages/kit/src/parts/table/table";
 
 import board from "../board/index";
 import gardenTools from "../garden/index";
@@ -593,9 +596,67 @@ const NEXT = {
 };
 
 describe("where an ask's argument is", () => {
-  test("the ask tool tells the Tendy a page argument is for reasons longer than a line, that it is a page of its own board, and that the person's card offers to show it only when its board draws a Conversation", () => {
+  test("a Tendy can put a comparison directly on a question, then revise the drawing without a board or a second ask", async () => {
+    const g = gardenDescribedBy(
+      {
+        toolkits: [messages],
+        roles: [role("talker", ["messages.ask", "messages.revise"])],
+      },
+      KIT_DESCRIBER,
+    );
+    const talker = g.wear("talker");
+    const argument = {
+      kind: "visual",
+      statements:
+        'Compare("Refunds", [Side("Hourly", "plain", [Text("24 runs a day")]), Side("Nightly", "plain", [Text("One run a day")])])',
+    };
+    expect(
+      (await talker.call("messages.ask", { ...ASKING, argument })).kind,
+    ).toBe("queued");
+    const first = g.record().asks[0]!;
+    expect(first.wants).toMatchObject({ argument });
+    const revision = { ...ASKING, change: "We measured each run." };
+    const rejected = await talker.call("messages.revise", {
+      ...revision,
+      argument: {
+        kind: "visual",
+        statements: 'Press("Send now", "x", @Do("Send"))',
+      },
+    });
+    expect(rejected.kind === "refused" && rejected.refusal.why).toContain(
+      "Press",
+    );
+    expect(g.record().asks).toEqual([first]);
+    const measured = {
+      kind: "visual",
+      statements:
+        'root = Stack("stack", [times])\ntimes = Table("Duration", ["Schedule", "Time"], [["Hourly", "41 seconds"], ["Nightly", "6 minutes"]], false)',
+    };
+    await talker.call("messages.revise", { ...revision, argument: measured });
+    expect(g.record().asks).toMatchObject([
+      { id: first.id, version: 2, wants: { argument: measured } },
+    ]);
+    await g.answer(first.id, "Nightly");
+    expect(talker.openAsks()).toEqual({ kind: "asks", asks: [] });
+  });
+
+  test("before asking or revising, the agent sees a working table and the limits the kit enforces", () => {
+    for (const tool of [messages.tools.ask, messages.tools.revise]) {
+      const help =
+        expandToJsonSchema(tool.input).properties?.argument?.description ?? "";
+      const example = help.match(/Table\(.*?false\)/)?.[0];
+      expect(staticNote(example ?? "").kind).toBe("drawn");
+      expect(help).toContain(`1–${NAME_WORDS} words`);
+      expect(help).toContain(`${CELL_WORDS} words`);
+      expect(help).toContain(`${STATE_WORDS} words`);
+    }
+  });
+
+  test("the ask tool distinguishes a drawing on the question from a page to open", () => {
+    expect(messages.tools.ask.says).toContain("argument kind visual");
+    expect(messages.tools.ask.says).toContain("board.page");
     expect(messages.tools.ask.says).toContain(
-      "When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page.",
+      "a board with a Conversation offers Show",
     );
   });
 

@@ -1650,6 +1650,40 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     ).toEqual([ask.id]);
   });
 
+  test("the phone sheet draws the decision diagram and opens the supporting report", async () => {
+    const data = templated(fixture());
+    const ask = data.asks[0]!;
+    mountedOnPhone({
+      ...data,
+      asks: [
+        {
+          ...ask,
+          context: "Rollback rehearsal",
+          wants: {
+            ...answersOf(ask.wants)!,
+            argument: {
+              kind: "visual",
+              statements:
+                'Diagram("Order status", "flow", [Node("a", "Two names", [], "", "same"), Node("b", "One name", [], "", "changed"), Edge("a", "b", "", "solid", "", "same")])',
+            },
+          },
+        },
+      ],
+    });
+    await waitFor(() => expect(gardenLine(WREN)).not.toBeNull());
+    fireEvent.click(gardenLine(WREN)!);
+    await settled();
+    fireEvent.click(document.querySelector<HTMLElement>("[data-ask-line]")!);
+    await settled();
+    const sheet = within(body().getByRole("dialog"));
+    expect(sheet.getByText("Two names")).toBeTruthy();
+    expect(sheet.getByText("One name")).toBeTruthy();
+    fireEvent.click(sheet.getByText("Full details"));
+    expect(sheet.getByText("Rollback rehearsal").closest("details")?.open).toBe(
+      true,
+    );
+  });
+
   test("on the phone a Tendy's ask naming a page of words on its board offers Show on its sheet, which puts the sheet away and opens the board with that page's card in view, marked", async () => {
     const notes: PhonePage = {
       kind: "crossed",

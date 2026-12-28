@@ -26,6 +26,8 @@ export type TroubleIn = "tendy" | "garden" | "machine";
 export type Trouble = Omit<CodeRaising, "questions"> & {
   readonly questions: readonly TroubleQuestion[];
   readonly whenGone?: WhenGone;
+  /** A read-only OpenUI summary. The full context stays available beside it. */
+  readonly visual?: string;
 };
 
 export const callsOfTrouble = (trouble: Trouble): readonly OfferedCall[] =>
@@ -37,9 +39,14 @@ export const callsOfTrouble = (trouble: Trouble): readonly OfferedCall[] =>
 
 export const raisingOf = ({
   whenGone: _whenGone,
+  visual,
   ...trouble
-}: Trouble): CodeRaising => ({
+}: Trouble): Raising => ({
   ...trouble,
+  argument:
+    visual === undefined
+      ? { kind: "none" }
+      : { kind: "visual", statements: visual },
   questions: trouble.questions.map((one) => ({
     ...one,
     options: one.options.map(({ call: _call, ...option }) => option),

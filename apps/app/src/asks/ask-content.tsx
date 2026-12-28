@@ -1,3 +1,5 @@
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { staticNote } from "../../../../packages/kit/src/index";
 import type { Acts, AskView } from "../../../../packages/view/src/index";
 import { PagePreview } from "../descriptions/page-preview";
 import { DrawnLive } from "../transcript/markdown";
@@ -5,10 +7,15 @@ import { ShowPress } from "./call-parts";
 import { AskStanding } from "./standing";
 import { cx } from "../kit/icons";
 
+export const DrawEvidence = createContext<((text: string) => ReactNode) | null>(
+  null,
+);
+
 export const hasContent = (view: AskView): boolean =>
   view.wants.kind === "answer" &&
   (view.titleIsSubject === true ||
     view.argument !== null ||
+    view.visual !== undefined ||
     (view.raisedBy === "itself" && view.why !== null) ||
     view.questions.some((one) => one.when !== undefined));
 
@@ -32,7 +39,12 @@ export function AskContent({
     view.shared !== undefined ||
     view.questions.some((one) => one.when !== undefined);
   return (
-    <div className={cx("flex min-w-0 flex-col gap-2.5", compact && "mt-2")}>
+    <div
+      className={cx(
+        "flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere]",
+        compact && "mt-2",
+      )}
+    >
       {view.titleIsSubject ? (
         <Heading
           id={heading}
@@ -55,6 +67,7 @@ export function AskContent({
                 source.title !== view.title) ||
               source.why !== null ||
               source.argument !== null ||
+              source.visual !== undefined ||
               source.holdsUp !== null ||
               source.changed !== null ||
               source.overdue !== null,
@@ -111,15 +124,34 @@ function Evidence({
 }) {
   const shown = view.argument;
   const Context = compact ? "div" : "p";
+  const draw = useContext(DrawEvidence);
+  const note = useMemo(
+    () => (view.visual === undefined ? null : staticNote(view.visual)),
+    [view.visual],
+  );
+  const visual =
+    note?.kind === "drawn" && draw !== null ? draw(note.text) : null;
+  const report =
+    why === null ? null : (
+      <Context
+        data-ask-why=""
+        className="m-0 max-w-[72ch] whitespace-pre-wrap text-prose text-ink [overflow-wrap:anywhere]"
+      >
+        <DrawnLive text={why} drawn={view.wordsDrawn} />
+      </Context>
+    );
   return (
     <>
-      {why === null ? null : (
-        <Context
-          data-ask-why=""
-          className="m-0 max-w-[72ch] whitespace-pre-wrap text-prose text-ink [overflow-wrap:anywhere]"
-        >
-          <DrawnLive text={why} drawn={view.wordsDrawn} />
-        </Context>
+      {visual}
+      {visual === null || report === null ? (
+        report
+      ) : (
+        <details className="min-w-0 text-ui text-muted">
+          <summary className="cursor-pointer py-1 font-medium touch:py-3">
+            Full details
+          </summary>
+          {report}
+        </details>
       )}
       {shown === null ? null : (
         <>

@@ -7,6 +7,7 @@ flag and a fresh directory. They can incur model charges.
 ```sh
 bun test --isolate=modules ./tests/evals
 bun tests/evals/run.ts --live --suite visual-kit --id iterate-map --out .cache/evals/edit
+bun tests/evals/run.ts --live --suite visual-asks --model haiku --reader haiku --out .cache/evals/visual-asks
 bun tests/evals/run.ts --live --suite listeners --id room- --out .cache/evals/room
 bun tests/evals/run.ts --live --suite ask-or-proceed --out .cache/evals/choice
 bun tests/evals/run.ts --live --suite computer-use --repeat 5 --jobs 8 --out .cache/evals/computer
@@ -36,6 +37,16 @@ fixture or committed file. The client can contact its provider. The author
 has native skill discovery and the role's real MCP inventory, with only
 allowlisted local fixture calls enabled. The runner does not install, send
 external messages, publish, or mutate real pull requests.
+
+## Can I decide from the question alone?
+
+`visual-asks` runs a Builder in the disposable messages garden. The [cases](visual-asks/cases.ts) ask for a rollout decision, a refund schedule and a draft recovery policy. The ordinary requests do not name the drawing tool. A separate diagnostic explicitly asks for a visual, and the naming control asks for text only.
+
+There must be one open, answerable question, with no blocked calls. For a visual case, a separate note, prose stack or badge alone does not qualify. A fresh reader gets the rendered question with **Full details** closed, not the prompt, chat, underlying OpenUI or reference answer. All three private questions about outcomes, trade-offs and the choice must be answered correctly. Inspect the JPEG beside the trial JSON to see exactly what the reader saw. This measures first-glance understanding, not what can be learned by opening another tab. An image-capable reader and Bun WebView are needed for live runs.
+
+`firstTry` reports whether the Builder produced the open question with a single `messages.ask` or `messages.revise` attempt. Reading the kit first costs no attempt. Report this separately from `passed`: a corrected card may be clear, and a first draft may omit a crucial fact. Older recordings keep their original grades.
+
+The [authored examples](visual-asks/examples.ts) exercise `messages.ask` in offline tests. They are not given to the live author or reader. Replay the saved trials with `bun tests/evals/run.ts --replay .cache/evals/visual-asks --suite visual-asks`.
 
 ## Make the next change start red
 

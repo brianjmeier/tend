@@ -273,7 +273,7 @@ const shownPageOf = (
   tendy: Tendy,
   argument: CallArgument,
 ): ShownPage | null => {
-  if (argument.kind === "none" || !drawsCanvas(data, tendy)) return null;
+  if (argument.kind !== "page" || !drawsCanvas(data, tendy)) return null;
   const { region } = argument;
   const shown = shownRegions(tendy.board).find((one) => one.id === region);
   const drawn = data.drawn.find(
@@ -520,6 +520,9 @@ const oneAskView = (
     open: { kind: "ask", tendy: tendy.id, ask: ask.id },
     argument:
       answers === null ? null : shownPageOf(data, tendy, answers.argument),
+    ...(answers?.argument.kind === "visual"
+      ? { visual: answers.argument.statements }
+      : {}),
     waitsFor: waitsFor(data, ask),
     wentAheadOn: wentAheadOn(waitOf(ask)),
   };

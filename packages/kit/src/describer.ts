@@ -49,6 +49,9 @@ const tendiesIn = (text: string): readonly string[] => {
   return [...new Set([...fromGraph, ...looseTendy])];
 };
 
+const ONE_ROOT =
+  'Define exactly one root. To show multiple parts, use root = Stack("stack", [trial, risks]) and define trial and risks on separate lines.';
+
 const NOTE_SYNTAX =
   "statements must be OpenUI Lang (either multi-line statements starting with root = ..., or one or more part calls like Diagram(...), Code(...), Compare(...), Branches(...), Split(...), Table(...), Graph(...), Board(...), Explain(...)): call board.kit for examples";
 
@@ -182,13 +185,7 @@ const prepareNote = (
     );
   }
   const namespaced = namespaceStatements(trimmed, helpers);
-  if (namespaced === null)
-    return {
-      kind: "refused",
-      reasons: [
-        "multi-statement notes must define root = ... as the entry statement",
-      ],
-    };
+  if (namespaced === null) return { kind: "refused", reasons: [ONE_ROOT] };
   const card = cardOf(statement, title, namespaced.entry);
   const preview = [
     `root = Stack("stack", [${statement}])`,
@@ -204,13 +201,18 @@ const prepareNote = (
 
 // A visual embedded in a decision is part of what the person approves.
 // Use the note language, but keep actions and live data outside that snapshot.
-export const staticNote = (
-  statements: string,
-): { kind: "drawn"; text: string } | { kind: "refused"; why: string } => {
+export const staticNote: Describer["staticNote"] = (statements) => {
+  if (statements.length > DESCRIPTION_CHARS)
+    return {
+      kind: "refused",
+      why: `A visual holds at most ${DESCRIPTION_CHARS} characters.`,
+    };
   const source = statements.trim();
   const scoped = namespaceStatements(source, "visual__");
-  if (scoped === null && (statementsIn(source).length || /[\r\n]/.test(source)))
-    return { kind: "refused", why: NOTE_SYNTAX };
+  if (scoped === null) {
+    if (statementsIn(source).length) return { kind: "refused", why: ONE_ROOT };
+    if (/[\r\n]/.test(source)) return { kind: "refused", why: NOTE_SYNTAX };
+  }
   const text =
     scoped === null
       ? `root = Stack("stack", [${source}])`
@@ -225,7 +227,7 @@ export const staticNote = (
   if (active)
     return {
       kind: "refused",
-      why: `${active.part} cannot appear in a read-only explanation. Tend provides the approval controls.`,
+      why: `${active.part} cannot appear in a read-only explanation. Tend provides the answer controls.`,
     };
   if (!parts.some((part) => part.part !== "Stack"))
     return { kind: "refused", why: NOTE_SYNTAX };
@@ -242,6 +244,7 @@ export const KIT_DESCRIBER: Describer = {
   pressesIn,
   tendiesIn,
   prepareNote,
+  staticNote,
   drawnAsksIn,
   askedIn,
   boundIn,

@@ -364,7 +364,9 @@ export const cardFrom = (
           ? own(written[2]!)
           : own(
               [
-                `root = ${written[2]!}`,
+                ...(written[2] === `${prefix}root`
+                  ? []
+                  : [`root = ${written[2]!}`]),
                 ...helpers.map((one) => `${one.name} = ${one.value}`),
               ].join("\n"),
             ),
@@ -589,6 +591,9 @@ export type Describer = {
   readonly noteHolding: (text: string, about: string) => string | null;
   readonly pressesIn: (text: string) => readonly Pressable[];
   readonly tendiesIn: (text: string) => readonly string[];
+  readonly staticNote: (
+    statements: string,
+  ) => { kind: "drawn"; text: string } | { kind: "refused"; why: string };
   readonly prepareNote: (
     statement: string,
     helpers: string,

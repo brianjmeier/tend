@@ -308,10 +308,12 @@ export type CallTrouble =
     };
 
 export type CallArgument =
+  | { readonly kind: "visual"; readonly statements: string }
   | { readonly kind: "none" }
   | { readonly kind: "page"; readonly region: RegionId };
 
 export const askArgument = union<CallArgument>({
+  visual: { statements: text },
   none: {},
   page: { region: RegionId },
 });

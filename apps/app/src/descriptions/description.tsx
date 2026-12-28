@@ -21,6 +21,7 @@ import {
   type Writer,
 } from "../../../../packages/kit/src/index";
 import { Fold } from "../kit/fold";
+import { DrawEvidence } from "../asks/ask-content";
 import { usePairedApp } from "../kit/offered";
 import { Icon } from "../kit/icons";
 import { KIT_DRAWN } from "./drawn";
@@ -344,7 +345,9 @@ function LiveWordsHere({
       draw={draw}
       access={phone ? null : access}
     >
-      {children}
+      <DrawEvidence.Provider value={drawStaticNote}>
+        {children}
+      </DrawEvidence.Provider>
     </LiveWordsIn>
   );
 }

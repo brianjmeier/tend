@@ -1,4 +1,6 @@
 import { resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+import type { Call } from "../../../packages/protocol/src/index";
 import { realWorld } from "../../../packages/world/src/real";
 
 const compile = async () => {
@@ -31,7 +33,13 @@ const compile = async () => {
 };
 let bundle: ReturnType<typeof compile> | undefined;
 
-export const pictureOf = async (text: string) => {
+export const savePicture = async (content: string | Call, file: string) => {
+  const jpeg = await pictureOf(content);
+  writeFileSync(file, Buffer.from(jpeg, "base64"), { mode: 0o600 });
+  return jpeg;
+};
+
+export const pictureOf = async (text: string | Call) => {
   const { js, css } = await (bundle ??= compile());
   const view = realWorld().openWebView(980, 960);
   try {
@@ -57,8 +65,9 @@ export const pictureOf = async (text: string) => {
       window.draw(${JSON.stringify(text)});
       for (let i = 0; i < 6; i++) await frame();
       const main = document.querySelector("main");
-      if (!main.querySelector("[data-diagram-room], [data-graph-room]"))
-        return "No graph or diagram rendered";
+      if (${typeof text !== "string"}) {
+        if (!main.querySelector("[data-ask] [data-question]") || main.querySelector("[data-could-not-draw]")) return "No usable question rendered";
+      } else if (!main.querySelector("[data-diagram-room], [data-graph-room]")) return "No graph or diagram rendered";
       const height = Math.ceil(main.getBoundingClientRect().height);
       if (height > 2400) {
         main.style.transformOrigin = "top center";

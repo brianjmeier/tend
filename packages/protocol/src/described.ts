@@ -33,6 +33,12 @@ const calls = NOTE_PARTS.map((part) => `${part}(...)`);
 
 export const NOTE_PART_CALLS = `${calls.slice(0, -1).join(", ")} and ${calls.at(-1)}`;
 
+export const NAME_WORDS = 4;
+export const STATE_WORDS = 3;
+export const CELL_WORDS = 12;
+
+export const TABLE_CELLS = `Give every column a heading of 1–${NAME_WORDS} words, including the first. Use plain quoted strings for data, even numbers and results (up to ${CELL_WORDS} words per cell). A pair like ["Open", "good"] is a status chip, at most ${STATE_WORDS} words, not a way to color a sentence.`;
+
 export type SetValue = string | number | boolean | readonly string[];
 
 export type PressDone =

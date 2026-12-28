@@ -1,5 +1,6 @@
 import {
   decodeWith,
+  isRecord,
   list,
   nullable,
   struct,
@@ -7,6 +8,7 @@ import {
   union,
   whole,
   words,
+  type Decoder,
   type Json,
 } from "tend";
 
@@ -37,6 +39,7 @@ export type NeedWhy = (typeof NEED_WHYS)[number];
 
 export type Need = {
   readonly why: NeedWhy;
+  readonly change?: { readonly before: string; readonly after: string };
   readonly what: string;
   readonly look: string;
   /** The files it is in, as paths where ** is any folders and * any name: a yes covers their content. */
@@ -57,6 +60,7 @@ export type Shown = {
   readonly what: string;
   readonly head: string;
   readonly evidence: string;
+  readonly result?: string;
   readonly by: string;
   readonly at: number;
 };
@@ -142,14 +146,37 @@ export const proofCodec = list(
   union<Proof>({ check: { check: text }, shown: { what: text } }),
 );
 
+const needFields = {
+  why: words<NeedWhy>(NEED_WHYS),
+  what: text,
+  look: text,
+  files: list(text),
+};
+const extended = <T>(
+  field: keyof T,
+  plain: Decoder<T>,
+  full: Decoder<T>,
+): Decoder<T> => ({
+  decode: (value, where, refuse) =>
+    (isRecord(value) && Object.hasOwn(value, field) ? full : plain).decode(
+      value,
+      where,
+      refuse,
+    ),
+});
 export const needsCodec = list(
-  struct<Need>({
-    why: words<NeedWhy>(NEED_WHYS),
-    what: text,
-    look: text,
-    files: list(text),
-  }),
+  extended<Need>(
+    "change",
+    struct(needFields),
+    struct<Required<Need>>({
+      ...needFields,
+      change: struct({ before: text, after: text }),
+    }),
+  ),
 );
+
+export const describesNeed = ({ what, change }: Need): string =>
+  change === undefined ? what : `${change.before} → ${change.after}: ${what}`;
 
 export const safeCodec = list(struct<Safe>({ path: text, why: text }));
 
@@ -161,16 +188,21 @@ const terms = struct<Terms>({
   at: whole,
 });
 
+const shownFields = {
+  what: text,
+  head: text,
+  evidence: text,
+  by: text,
+  at: whole,
+};
 const agreement = struct<Agreement>({
   terms: nullable(terms),
   shown: list(
-    struct<Shown>({
-      what: text,
-      head: text,
-      evidence: text,
-      by: text,
-      at: whole,
-    }),
+    extended<Shown>(
+      "result",
+      struct(shownFields),
+      struct<Required<Shown>>({ ...shownFields, result: text }),
+    ),
   ),
   review: nullable(
     struct<OurReview>({
@@ -264,6 +296,9 @@ export type Hold = {
 
 /** One thing the person says yes to. covers names what the yes is about, so the same thing is never asked twice and a new one is. */
 export type Asking = {
+  readonly detail?:
+    | { readonly kind: "need"; readonly need: Need }
+    | { readonly kind: "file"; readonly path: string };
   readonly covers: string;
   readonly what: string;
   readonly look: string;
@@ -423,14 +458,29 @@ const drafts = (who: Who, line: string): Hold => ({
 
 const stays = (who: Who, line: string): Hold => ({ who, line, holds: "merge" });
 
+export const needsResult = (kept: Agreement) =>
+  kept.terms?.needsYou.some((need) => need.change !== undefined) === true;
+
+export const shownProof = (kept: Agreement, head: string, what: string) =>
+  kept.shown.find(
+    (one) =>
+      one.head === head &&
+      one.what === what &&
+      (one.result !== undefined || !needsResult(kept)),
+  );
+
+export const proofDetails = (shown: Shown | undefined): string =>
+  shown === undefined
+    ? "not shown at this head"
+    : [shown.result, shown.evidence].filter(Boolean).join("\n");
+
 export const unshown = (
   kept: Agreement,
   head: string,
 ): readonly Extract<Proof, { readonly kind: "shown" }>[] =>
   (kept.terms?.proof ?? []).filter(
     (one): one is Extract<Proof, { readonly kind: "shown" }> =>
-      one.kind === "shown" &&
-      !kept.shown.some((had) => had.what === one.what && had.head === head),
+      one.kind === "shown" && shownProof(kept, head, one.what) === undefined,
   );
 
 export const acceptedNow = (kept: Agreement, head: string): boolean =>

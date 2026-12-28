@@ -1105,6 +1105,45 @@ test("a program's ask waiting further in names the Tendy that asks once in its N
   ]);
 });
 
+const withVisual = (statements: string) =>
+  asking((ask) => ({
+    ...ask,
+    context: "The complete report",
+    wants: {
+      ...answersOf(ask.wants)!,
+      argument: { kind: "visual", statements },
+    },
+  }));
+
+test("the decision draws read-only evidence before the choices with the report folded", () => {
+  const { view, seen } = drawnLive(
+    DECIDES,
+    withVisual(
+      'Compare("Limits", [Side("Endpoint", "plain", [Text("Applies to one route")]), Side("Plan", "plain", [Text("Shared across routes")])])',
+    ),
+  );
+  fireEvent.click(view.getByRole("button", { name: "Switch to Flip view" }));
+  fireEvent.click(view.getByRole("tab", { name: "Plan" }));
+  expect(view.getByText("Shared across routes")).toBeTruthy();
+  expect(view.queryByText("Applies to one route")).toBeNull();
+  expect(seen.acts).toEqual([]);
+  const details = view.getByText("The complete report").closest("details");
+  expect(details?.open).toBe(false);
+  fireEvent.click(view.getByText("Full details"));
+  expect(details?.open).toBe(true);
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  expect(seen.acts).toEqual([answer("Per plan")]);
+});
+
+test("an active visual falls back to the visible report, not a second set of actions", () => {
+  const { view } = drawnLive(
+    DECIDES,
+    withVisual('Press("Other answer", "x", @Do("Act"))'),
+  );
+  expect(view.queryByText("Other answer")).toBeNull();
+  expect(view.getByText("The complete report").closest("details")).toBeNull();
+});
+
 const CANVAS = RegionId.spelled("canvas");
 
 const showingNotes = (data: Data): Data => ({

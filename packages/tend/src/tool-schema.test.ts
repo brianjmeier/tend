@@ -359,6 +359,23 @@ describe("expandToJsonSchema", () => {
     });
   });
 
+  test("a custom field describes its own use without changing the shared schema for other fields", () => {
+    const mode = { type: "string", enum: ["visual", "none"] } as const;
+    const schema = { ...mode, description: "How to present the work." };
+    const description = "Draw the trade-offs on the question.";
+    const expanded = expandToJsonSchema({
+      argument: { type: "schema", schema: mode, description },
+      decision: { type: "schema", schema, description },
+      report: { type: "schema", schema, optional: true },
+    });
+    expect(expanded.properties).toEqual({
+      argument: { ...mode, description },
+      decision: { ...mode, description },
+      report: { ...mode, description: "How to present the work." },
+    });
+    expect(expanded.required).toEqual(["argument", "decision"]);
+  });
+
   test("nesting and enums survive the trip", () => {
     expect(
       expandToJsonSchema({

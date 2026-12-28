@@ -17,6 +17,7 @@ import {
 } from "./computer-reach/suite";
 import { choice } from "./ask-or-proceed/suite";
 import { named } from "./named-work/suite";
+import { visualAsks } from "./visual-asks/suite";
 import { noRepeat } from "./no-repeat/suite";
 import { slackVoice } from "./slack-voice/suite";
 const released = [visual, listeners];
@@ -29,6 +30,7 @@ const suites = [
   reachGardener,
   reachGardenerWithout,
   named,
+  visualAsks,
   noRepeat,
   slackVoice,
 ];

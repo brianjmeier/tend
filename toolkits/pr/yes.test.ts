@@ -12,6 +12,7 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { staticNote } from "../../packages/kit/src/index";
 import branch from "../branch/index";
 import type { MergeMethod } from "../github/facts";
 import github from "../github/index";
@@ -987,6 +988,63 @@ test("when a separate wait disarms a manual change, the person sees why and auto
 });
 
 describe("a change that needs the person's yes", () => {
+  test("the decision shows the change, hazard and current proof without opening the full report", async () => {
+    const need = {
+      ...LOOK,
+      why: "hazard",
+      what: "Old readers may miss archived shelves",
+      change: { before: "Two shelf names", after: "One shelf name" },
+    };
+    const { look, cards, fixer, at, reviewedAs } = await planted([]);
+    const what = "Read a shelf using each name";
+    doneOf(
+      await fixer.call("pr.agree", {
+        needsYou: [need],
+        safe: [],
+        proof: [
+          { kind: "shown", what },
+          { kind: "check", check: "unit" },
+        ],
+      }),
+    );
+    const record = {
+      what,
+      head: at.head,
+      evidence: "bun test shelf\n" + "log ".repeat(300),
+    };
+    expect((await fixer.call("pr.proved", record)).kind).toBe("refused");
+    doneOf(
+      await fixer.call("pr.proved", {
+        ...record,
+        result: "Both returned the same shelf.",
+      }),
+    );
+    await reviewedAs("asked");
+    await reviewedAs("accepted");
+    await look({ draft: true, named: true });
+    const card = cards()[0]!;
+    const visual = card.wants.kind === "answer" ? card.wants.argument : null;
+    if (visual?.kind !== "visual") throw new Error("No visual on the decision");
+    expect(staticNote(visual.statements).kind).toBe("drawn");
+    for (const words of [
+      need.change.before,
+      need.change.after,
+      need.what,
+      what,
+      "Both returned the same shelf.",
+      "unit",
+      "Passed",
+      "With your yes",
+    ])
+      expect(visual.statements).toContain(words);
+    expect(visual.statements).not.toContain(at.head.slice(0, 7));
+    expect(visual.statements).not.toContain("bun test");
+    expect(visual.statements).not.toContain("log log");
+    expect(card.context).toContain(at.head.slice(0, 7));
+    expect(card.context).toContain("log log");
+    expect(card.context).not.toContain("12 pass");
+  });
+
   test("a ready change goes back to draft before the people on GitHub approve it", async () => {
     const { g, shows } = await planted([LOOK]);
     shows({ approved: false, requested: ["kim"] });
