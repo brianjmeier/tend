@@ -6210,7 +6210,7 @@ describe("the person goes back to an earlier message, through the daemon's socke
     await restarted.stop();
     expect([asTendy.status, back, again, sent, draft]).toEqual([
       401,
-      { kind: "done", done: { wentBack: "two" } },
+      { kind: "done", done: { wentBack: "two", replaced: "" } },
       {
         kind: "refused",
         refusal: {

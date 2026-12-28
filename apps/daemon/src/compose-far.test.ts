@@ -742,6 +742,30 @@ describe("a Tendy on another machine, started and worked with through Home", () 
         draft: "and then the jam",
       })
     ).body;
+    const held = await rpcAnswer(
+      pair.home,
+      "tendies.heldDraft",
+      pair.home.app,
+      {
+        tendy: far,
+      },
+    );
+    const replace = (version: string, draft: string) =>
+      rpcAnswer(pair.home, "tendies.replaceDraft", pair.home.app, {
+        tendy: far,
+        version,
+        draft,
+      });
+    const honey = await replace(held.version, "and then the honey");
+    const replaced = [
+      held,
+      await replace("not what is kept", "lost"),
+      honey,
+      ...(await Promise.all([
+        replace(honey.version, "one screen"),
+        replace(honey.version, "another screen"),
+      ])),
+    ].map(({ draft }) => draft);
     const throughHome = (
       await rpc(pair.home, "tendies.draft", pair.home.app, { tendy: far })
     ).body;
@@ -752,10 +776,17 @@ describe("a Tendy on another machine, started and worked with through Home", () 
       await rpc(pair.home, "tendies.sent", pair.home.app, { tendy: far })
     ).body;
     await pair.stop();
-    expect([kept, throughHome, onDevbox, sent]).toEqual([
+    expect([kept, replaced, throughHome, onDevbox, sent]).toEqual([
       { kept: far },
-      "and then the jam",
-      "and then the jam",
+      [
+        "and then the jam",
+        "and then the honey",
+        "and then the honey",
+        "one screen",
+        "one screen",
+      ],
+      "one screen",
+      "one screen",
       ["hello devbox"],
     ]);
   });

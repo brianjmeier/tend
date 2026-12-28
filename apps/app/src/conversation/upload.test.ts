@@ -1,3 +1,4 @@
+import { NO_ANSWER, retryIn } from "../retry";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -25,8 +26,6 @@ import {
   carry,
   discarded,
   heardOf,
-  NO_ANSWER,
-  RETRY_LADDER_MS,
   SEND_PIECE_BYTES,
   stopped,
   toHome,
@@ -132,8 +131,8 @@ describe("a file on its way to its machine", () => {
         const { clock, ended, told } = carrying(toTendy(dropping, MOSS));
         await settle();
         expect(told.at(-1)?.stalled ?? null).not.toBeNull();
-        expect(clock.pending()).toEqual([RETRY_LADDER_MS[0]!]);
-        clock.advance(RETRY_LADDER_MS[0]!);
+        expect(clock.pending()).toEqual([retryIn(0)]);
+        clock.advance(retryIn(0));
         expect(await ended).toEqual(KEPT);
         expect(machine.bytesOf(ONE)).toEqual(BYTES);
         expect(machine.taken()).toBe(BYTES.byteLength);
@@ -153,7 +152,7 @@ describe("a file on its way to its machine", () => {
           : through(procedure, input);
       }, MOSS),
     );
-    for (const wait of [...RETRY_LADDER_MS, 15_000, 15_000]) {
+    for (const wait of [0, 1, 2, 3, 4, 5, 6].map(retryIn)) {
       await settle();
       expect(clock.pending()).toEqual([wait]);
       if (clock.now() === 45_000) down = false;
@@ -200,7 +199,7 @@ describe("a file on its way to its machine", () => {
       }, MOSS),
     );
     await settle();
-    clock.advance(RETRY_LADDER_MS[0]!);
+    clock.advance(retryIn(0));
     expect(await ended).toEqual(KEPT);
     expect(machine.bytesOf(ONE)).toEqual(BYTES);
   });

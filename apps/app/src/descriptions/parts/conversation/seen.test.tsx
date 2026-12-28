@@ -23,7 +23,7 @@ import {
 import { GARDEN_IN_VIEW } from "../../live";
 import { keptStill } from "./seen";
 import { windowOf } from "../../window";
-import { fakeStored } from "../../../stored/fake";
+import { fakeStored, storedOn, type Facts } from "../../../stored/fake";
 import type { Stored } from "../../../stored/stored";
 import type { Box } from "../../../transcript/scroll";
 import type { Size } from "../../../kit/measure";
@@ -39,6 +39,7 @@ import {
   MOSS_GARDEN,
 } from "../../../../test-support/descriptions/seen-live";
 import { fakeScroll } from "../../../../test-support/scroll";
+import { computer } from "../../../../test-support/stored";
 import {
   fakeVisibility,
   type FakeVisibility,
@@ -101,17 +102,17 @@ const BELOW: Boxes = {
   bubble: NOTHING,
 };
 
-const recording = (stored: Stored) => {
+const recording = (stored: Facts) => {
   const writes: (readonly [string, Json | null])[] = [];
   const refusing = { now: null as string | null };
-  const port: Stored = {
+  const port = storedOn({
     ...stored,
     write: async (key, value) => {
       writes.push([key, value]);
       if (refusing.now !== null) return refusing.now;
       return stored.write(key, value);
     },
-  };
+  });
   return { port, writes, refusing };
 };
 
@@ -232,7 +233,7 @@ const cameraOf = (view: View) => {
 };
 
 const keptIn = async (stored: Stored): Promise<Json | null> => {
-  const read = await stored.read(KEY);
+  const read = await stored.read(KEY, "once");
   return read.kind === "read" ? read.value : null;
 };
 
@@ -241,6 +242,11 @@ const seeded = async (value: Json) => {
   await stored.write(KEY, value);
   return stored;
 };
+
+const settledAfter = (
+  clock: ReturnType<typeof manualClock>,
+  ms: number,
+): Promise<void> => act(async () => clock.advance(ms));
 
 const after = (clock: ReturnType<typeof manualClock>, ms: number): void =>
   act(() => clock.advance(ms));
@@ -338,10 +344,10 @@ test("a window that opens hidden marks nothing seen until it is shown, and then 
     visibility,
     WIDE,
   );
-  after(clock, 3000);
+  await settledAfter(clock, 3000);
   const hidden = [outlinedIn(view), writes.length];
   act(() => visibility.show());
-  after(clock, 1000);
+  await settledAfter(clock, 1000);
   expect([hidden, outlinedIn(view), await keptIn(port)]).toEqual([
     [["plan"], 0],
     [],
@@ -578,6 +584,85 @@ test("a write adds to the latest map heard, so another window's seen stays, and 
   ]);
 });
 
+test("a drawing seen just after the line came back keeps what another window saw while it was down", async () => {
+  const facts = computer();
+  facts.put(KEY, { plan: STALE, canvas: STALE });
+  const lineClock = manualClock(0);
+  const line = facts.line("this window", lineClock);
+  const { view, clock } = drawnOn(line.stored, withNotes(1), BELOW);
+  await act(async () => {});
+  const before = outlinedIn(view);
+  line.cut();
+  await act(async () => {});
+  facts.put(KEY, { plan: STALE, canvas: NOTES_MARK });
+  line.mend();
+  await act(async () => clock.advance(1000));
+  await act(async () => lineClock.advance(1000));
+  expect([before, facts.at(KEY), outlinedIn(view)]).toEqual([
+    ["canvas", "plan"],
+    { plan: PLAN_AT, canvas: NOTES_MARK },
+    [],
+  ]);
+});
+
+test("a drawing seen while the line is down is recorded once it is back, beside what another window saw", async () => {
+  const facts = computer();
+  facts.put(KEY, { plan: STALE, canvas: STALE });
+  const lineClock = manualClock(0);
+  const line = facts.line("this window", lineClock);
+  const { clock } = drawnOn(line.stored, withNotes(1), BELOW);
+  await act(async () => {});
+  line.cut();
+  await act(async () => clock.advance(1000));
+  facts.put(KEY, { plan: STALE, canvas: NOTES_MARK });
+  line.mend();
+  await act(async () => lineClock.advance(1000));
+  expect(facts.at(KEY)).toEqual({ plan: PLAN_AT, canvas: NOTES_MARK });
+});
+
+test("a board that is behind never puts back a mark another window moved on", async () => {
+  const facts = computer();
+  facts.put(KEY, { plan: STALE, canvas: NOTES_MARK });
+  const line = facts.line("this window", manualClock(0));
+  const { clock } = drawnOn(line.stored, withNotes(1), BELOW);
+  await act(async () => {});
+  const later = "2026-11-12T08:00:00.000Z";
+  line.cut();
+  facts.put(KEY, { plan: later, canvas: NOTES_MARK });
+  line.mend();
+  await settledAfter(clock, 1000);
+  expect(facts.at(KEY)).toEqual({ plan: later, canvas: NOTES_MARK });
+});
+
+test("a drawing whose time is behind the mark kept for it still loses its outline once it is seen", async () => {
+  const stored = await seeded({
+    plan: "2026-11-12T08:00:00.000Z",
+    canvas: NOTES_MARK,
+  });
+  const { view, clock } = drawnOn(stored, withNotes(1), BELOW);
+  const before = outlinedIn(view);
+  await settledAfter(clock, 1000);
+  expect([before, outlinedIn(view), await keptIn(stored)]).toEqual([
+    ["plan"],
+    [],
+    { plan: PLAN_AT, canvas: NOTES_MARK },
+  ]);
+});
+
+test("a board that is closed stops asking a line that is down", async () => {
+  const facts = computer();
+  facts.put(KEY, { plan: STALE, canvas: NOTES_MARK });
+  const lineClock = manualClock(0);
+  const line = facts.line("this window", lineClock);
+  const { view, clock } = drawnOn(line.stored, withNotes(1), BELOW);
+  await act(async () => {});
+  line.cut();
+  await settledAfter(clock, 1000);
+  view.unmount();
+  await act(async () => {});
+  expect(lineClock.pending()).toEqual([]);
+});
+
 test("a write the store refuses leaves the outline and says nothing", async () => {
   const { port, writes, refusing } = recording(
     await seeded({ plan: STALE, canvas: NOTES_MARK }),
@@ -585,7 +670,7 @@ test("a write the store refuses leaves the outline and says nothing", async () =
   refusing.now =
     "This person keeps 256 facts already, so nothing more is kept.";
   const { view, clock } = drawnOn(port, withNotes(1), BELOW);
-  after(clock, 3000);
+  await settledAfter(clock, 3000);
   expect([
     outlinedIn(view),
     writes.length,
@@ -663,8 +748,8 @@ test("two changed drawings that come into view in the same second are both recor
     bubble: NOTHING,
   });
   const before = outlinedIn(view);
-  after(clock, 1000);
-  after(clock, 1000);
+  await settledAfter(clock, 1000);
+  await settledAfter(clock, 1000);
   expect([before, outlinedIn(view), await keptIn(port), writes.length]).toEqual(
     [["canvas", "plan"], [], { plan: PLAN_AT, canvas: NOTES_MARK }, 1],
   );
@@ -687,7 +772,7 @@ test("ten changed drawings that come into view in the same second are all record
     bubble: NOTHING,
   });
   const before = outlinedIn(view).length;
-  after(clock, 1000);
+  await settledAfter(clock, 1000);
   expect([
     before,
     outlinedIn(view),
@@ -713,13 +798,13 @@ test("a drawing seen a second after another, before the store has echoed the fir
   });
   await act(async () => {});
   held.now = true;
-  after(clock, 1000);
+  await settledAfter(clock, 1000);
   fireEvent.wheel(view.container.querySelector("[data-conversation]")!, {
     deltaX: 0,
     deltaY: 400,
     deltaMode: 0,
   });
-  after(clock, 1000);
+  await settledAfter(clock, 1000);
   expect([writes.length, await keptIn(port)]).toEqual([
     2,
     { plan: PLAN_AT, canvas: NOTES_MARK },

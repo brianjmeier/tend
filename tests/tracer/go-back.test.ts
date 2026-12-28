@@ -217,7 +217,10 @@ describe("the tracer: the person goes back to an earlier message of a Builder on
       seen.after.pid !== seen.before.pid,
       seen.after.args.includes("--resume"),
     ]).toEqual([
-      { kind: "done", done: { wentBack: "second wind" } as never },
+      {
+        kind: "done",
+        done: { wentBack: "second wind", replaced: "" } as never,
+      },
       true,
       false,
     ]);

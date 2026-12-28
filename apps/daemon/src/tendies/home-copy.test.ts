@@ -370,7 +370,7 @@ test("a copy from an older claim that arrives after a newer one is not kept over
   expect([answered, await copy.read()]).toEqual(["r2", newer]);
 });
 
-test("while Home is cut off, its conversation, draft and pages are read from the copy kept here; another Tendy and a read the copy does not hold answer nothing, and a copy whose files climb out of its folder is refused, leaving the one before", async () => {
+test("while Home is cut off, its conversation and pages are read from the copy kept here; its draft is not, as a copy cannot say what Home keeps now; another Tendy and a read the copy does not hold answer nothing, and a copy whose files climb out of its folder is refused, leaving the one before", async () => {
   const world = fakeWorld(FAKE_START);
   const written = transcript(
     world.files,
@@ -453,10 +453,10 @@ test("while Home is cut off, its conversation, draft and pages are read from the
       () => "kept",
       () => "refused",
     );
-  const still = await read("tendies.draft", { tendy: FERN });
+  const still = await read("boards.page", { tendy: FERN, page: "notes" });
   expect([nothing, words]).toEqual([null, ["plant the beans"]]);
   expect(answers).toEqual([
-    { kind: "read", answer: "water at dusk" },
+    null,
     {
       kind: "read",
       answer: {
@@ -471,26 +471,42 @@ test("while Home is cut off, its conversation, draft and pages are read from the
   expect([
     others,
     climbed,
-    still,
+    still?.kind,
     await world.files.kind("/loft/escape").then((one) => one.kind),
-  ]).toEqual([
-    [null, null],
-    "refused",
-    { kind: "read", answer: "water at dusk" },
-    "missing",
-  ]);
+  ]).toEqual([[null, null], "refused", "read", "missing"]);
 });
 
-const drafted = (revision: string, draft: string): Copy => ({
+const noted = (revision: string, words: string): Copy => ({
   revision,
   home: {
     ...copyAt(revision, "", 0).home,
-    files: [{ path: "draft.txt", bytes: btoa(draft) }],
+    parts: [
+      {
+        key: drawsKey(FERN),
+        value: {
+          revision: 1,
+          draws: [],
+          pages: [
+            {
+              page: "notes",
+              body: { kind: "markdown", markdown: words },
+              revision: 1,
+            },
+          ],
+        },
+      },
+    ],
   },
 });
 
-const draftOf = (copy: HomeCopy): Promise<unknown> =>
-  copy.reads("tendies.draft", { tendy: FERN });
+const noteOf = async (copy: HomeCopy): Promise<unknown> => {
+  const read = await copy.reads("boards.page", { tendy: FERN, page: "notes" });
+  if (read?.kind !== "read") return read;
+  const { body } = read.answer as {
+    readonly body: { readonly markdown: string };
+  };
+  return { kind: "read", answer: body.markdown };
+};
 
 test("a read while a copy is being kept is answered from that copy, also when it is the first", async () => {
   const world = fakeWorld(FAKE_START);
@@ -511,9 +527,9 @@ test("a read while a copy is being kept is answered from that copy, also when it
   ] as const) {
     held = Promise.withResolvers();
     written = Promise.withResolvers();
-    const keeping = copy.keep(drafted(revision, draft), "the shed");
+    const keeping = copy.keep(noted(revision, draft), "the shed");
     await written.promise;
-    const reading = draftOf(copy);
+    const reading = noteOf(copy);
     held.resolve();
     expect(await keeping).toBe(revision);
     expect(await reading).toEqual({ kind: "read", answer: draft });
@@ -523,12 +539,12 @@ test("a read while a copy is being kept is answered from that copy, also when it
 test("a copy whose file is gone answers nothing, and the same copy kept again is read", async () => {
   const world = fakeWorld(FAKE_START);
   const { copy } = await benchOn(world.files);
-  const kept = drafted("r-1", "water at dusk");
+  const kept = noted("r-1", "water at dusk");
   await copy.keep(kept, "the shed");
   await world.files.remove(`${STATE}/home-copy.json`);
-  expect(await draftOf(copy)).toBeNull();
+  expect(await noteOf(copy)).toBeNull();
   await copy.keep(kept, "the shed");
-  expect(await draftOf(copy)).toEqual({
+  expect(await noteOf(copy)).toEqual({
     kind: "read",
     answer: "water at dusk",
   });
@@ -536,12 +552,12 @@ test("a copy whose file is gone answers nothing, and the same copy kept again is
 
 test("copies that come one after another never leave a read without an answer", async () => {
   const { copy } = await benchOn(fakeWorld(FAKE_START).files);
-  await copy.keep(drafted("r-0", "0"), "the shed");
+  await copy.keep(noted("r-0", "0"), "the shed");
   const reads: Promise<unknown>[] = [];
   const keeps: Promise<string>[] = [];
   for (let n = 1; n <= 40; n += 1) {
-    keeps.push(copy.keep(drafted(`r-${n}`, String(n)), "the shed"));
-    reads.push(draftOf(copy));
+    keeps.push(copy.keep(noted(`r-${n}`, String(n)), "the shed"));
+    reads.push(noteOf(copy));
   }
   await Promise.all(keeps);
   expect(await Promise.all(reads)).toEqual(
@@ -552,33 +568,25 @@ test("copies that come one after another never leave a read without an answer", 
 test("a newer copy is read from its own folder and the older one's folder is cleared, and a copy naming no Home is refused and never offered to move", async () => {
   const world = fakeWorld(FAKE_START);
   const { copy } = await benchOn(world.files);
-  const read = copy.reads;
-  const draftOf = (revision: string, words: string): Copy => ({
-    revision,
-    home: {
-      ...copyAt(revision, "", 0).home,
-      files: [{ path: "draft.txt", bytes: btoa(words) }],
-    },
-  });
-  await copy.keep(draftOf("r1", "sow"), "the shed");
-  const first = await read("tendies.draft", { tendy: FERN });
+  await copy.keep(noted("r1", "sow"), "the shed");
+  const first = await noteOf(copy);
   await copy.keep(
     {
-      ...draftOf("r2", "reap"),
+      ...noted("r2", "reap"),
       home: {
-        ...draftOf("r2", "reap").home,
+        ...noted("r2", "reap").home,
         at: { epoch: 1, by: "the loft", generation: 3 },
       },
     },
     "the shed",
   );
-  const second = await read("tendies.draft", { tendy: FERN });
+  const second = await noteOf(copy);
   const folders = (await world.files.list(`${STATE}/home-copy`)).length;
   const nameless = await copy
     .keep(
       {
-        ...draftOf("r3", "x"),
-        home: { ...draftOf("r3", "x").home, record: { name: "Fern" } },
+        ...noted("r3", "x"),
+        home: { ...noted("r3", "x").home, record: { name: "Fern" } },
       },
       "the shed",
     )

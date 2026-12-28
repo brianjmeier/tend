@@ -46,6 +46,7 @@ import { RESTING_APPEARANCE } from "../../test-support/appearance";
 import { pickingNothing } from "../../test-support/files";
 import { answersBodies } from "../../test-support/pages";
 import { heldScreens } from "../../test-support/screens";
+import { keptDraft } from "../../test-support/drafts";
 import { fakeScroll } from "../../test-support/scroll";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeVisibility } from "../../test-support/visibility";
@@ -107,6 +108,7 @@ const opened = async ({
 } = {}) => {
   const fake = fakeWorld(FAKE_START);
   const clock = manualClock(FIXTURE_NOW);
+  const box = keptDraft(DRAFT);
   const values = new Map(Object.entries(stored));
   const drafts: string[] = [];
   const script: Script = {
@@ -114,10 +116,11 @@ const opened = async ({
       answered({ rows: [], older: null, newer: null }),
     "boards.page": answersBodies(fixtureBodies()),
     "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
-    "tendies.draft": () => answered(DRAFT),
-    "tendies.keepDraft": ({ draft }) => {
-      drafts.push(draft);
-      return answered({ kind: "done", done: { kept: true } });
+    "tendies.heldDraft": () => answered(box.held()),
+    "tendies.replaceDraft": ({ version, draft }) => {
+      const held = box.replace(version, draft);
+      if (held.draft === draft) drafts.push(draft);
+      return answered(held);
     },
     "tendies.say": () => answered({ kind: "done", done: { said: true } }),
     "stored.read": ({ key }) => answered({ value: values.get(key) ?? null }),
@@ -313,7 +316,7 @@ test.each([
     expect(phone.banner()).toBeNull();
     const once = (call: string): number =>
       phone.calls().filter((name) => name === call).length;
-    expect([once("tendies.draft"), once("/v1/live")]).toEqual([1, 1]);
+    expect([once("tendies.heldDraft"), once("/v1/live")]).toEqual([1, 1]);
     expect(phone.streams()).toEqual(
       packs === null ? [DATA_STREAM] : [PACKED_DATA_STREAM, DATA_STREAM],
     );

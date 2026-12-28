@@ -225,7 +225,8 @@ import {
 } from "./outgoing";
 import { escStops, useStop, type Stops } from "./stop";
 import { SharedContext } from "../phone/share";
-import { useKeptDraft } from "./use-draft";
+import { draftWithout } from "./draft";
+import { useKeptDraft, type BoxKeeper } from "./use-draft";
 import { useLive } from "./use-live";
 import { nameIn, useTendyWholes } from "./transcript";
 import { starterOpener, useAbove } from "./above";
@@ -263,6 +264,8 @@ import { WAITS } from "../kit/waits";
 
 export type Held = {
   readonly draft: string;
+  /** Keeps the draft on the computer. Null until the chat is first opened. */
+  readonly keeper: BoxKeeper | null;
   readonly quotes: readonly string[];
   readonly files: readonly Slot[];
   readonly takenBack: BroughtBack | null;
@@ -272,6 +275,7 @@ export type Held = {
 
 export const NOTHING_HELD: Held = {
   draft: "",
+  keeper: null,
   quotes: [],
   files: [],
   takenBack: null,
@@ -815,14 +819,13 @@ export function Talk({
 
   const refused = (why: string) => notice({ words: why, tone: "error" });
 
-  useKeptDraft(
-    client,
-    tendy.id,
-    held.draft,
-    (draft) => onHeld((now) => ({ ...now, ...restoredDraft(draft) })),
-    lost,
+  const drafting = useKeptDraft(client, tendy.id, lost, {
+    draft: held.draft,
+    keeper: held.keeper,
+    changed: (draft) => onHeld((now) => ({ ...now, ...restoredDraft(draft) })),
+    holds: (one) => onHeld((now) => ({ ...now, keeper: one })),
     refused,
-  );
+  });
   const sentBefore = useSent(client, tendy.id, lastSaid(rows));
   const browse = useRef<HistoryBrowse | null>(null);
   const [stash, setStashHeld] = useState<readonly SavedDraft[]>(() =>
@@ -872,7 +875,7 @@ export function Talk({
       () =>
         onHeld((now) => ({
           ...now,
-          draft: now.draft === words ? "" : now.draft,
+          draft: draftWithout(now.draft, words),
         })),
       () => undefined,
     );
@@ -1108,14 +1111,15 @@ export function Talk({
       onHeld((was) => ({ ...was, goingBack: null }));
   }, [going, epoch, onHeld]);
 
-  const answeredBack = (at: GoingBack, words: string, typed: string): void => {
+  const stashed = (words: string): void =>
+    setStash([...loadStash(stashAt), words]);
+
+  const answeredBack = (at: GoingBack, words: string): void => {
     onHeld((was) => wentBack(was, at, words));
-    if (at.was.trim() !== "") setStash([...loadStash(stashAt), at.was.trim()]);
+    if (at.was.trim() !== "") stashed(at.was.trim());
     at.waiting.forEach((one) =>
       dispatch(one.words, one.goes, one.pointed, one.sight, one.slots),
     );
-    if (typed !== at.words)
-      void client.call("tendies.keepDraft", { tendy: tendy.id, draft: typed });
   };
 
   const goBack = async (row: number, words: string): Promise<void> => {
@@ -1126,15 +1130,23 @@ export function Talk({
     browse.current = null;
     setBackRefusal(null);
     onHeld((was) => pressed(was, row, words, epoch));
-    const restored = restoredOf(
-      await client.call("tendies.goBack", { tendy: tendy.id, row }),
+    const going = client
+      .call("tendies.goBack", { tendy: tendy.id, row })
+      .then(restoredOf);
+    const unseen = await drafting.replacing(
+      words,
+      going.then((one) => {
+        if (one.kind === "wentBack") return one;
+        return one.mayBeDone ? "no answer" : "refused";
+      }),
     );
+    const restored = await going;
+    if (unseen !== null) stashed(unseen);
     backing.current = false;
     const at = latest.current;
     const now = at.goingBack;
     if (now === null) return;
-    if (restored.kind === "wentBack")
-      return answeredBack(now, restored.words, at.draft);
+    if (restored.kind === "wentBack") return answeredBack(now, restored.words);
     onHeld((was) => refusedBack(was, now));
     setBackRefusal(restored.why);
   };
@@ -2067,7 +2079,10 @@ export function Talk({
               />
             ) : null}
           </div>
-          <div className="mx-auto flex w-full max-w-[800px] flex-col">
+          <div
+            className="mx-auto flex w-full max-w-[800px] flex-col"
+            {...drafting.field}
+          >
             {lined.length > 0 ? (
               <Guard name="The asks" given={[lined]} failing={IN_PLACE}>
                 <div className="-mx-4 flex-none">

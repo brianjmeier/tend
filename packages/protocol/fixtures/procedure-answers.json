@@ -551,6 +551,14 @@
   "tendies.keepDraft": {
     "kept": "t-builder-1"
   },
+  "tendies.heldDraft": {
+    "version": "3f0c2a7e",
+    "draft": "Then look"
+  },
+  "tendies.replaceDraft": {
+    "version": "9b1d44c0",
+    "draft": "Then look at the index"
+  },
   "tendies.sent": ["Start with the slowest query.", "Now the index."],
   "tendies.transcript": {
     "rows": [

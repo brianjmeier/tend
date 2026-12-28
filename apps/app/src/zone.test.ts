@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 
-import { refusal } from "../../../packages/client/src/index";
 import { zoneTeller } from "./zone";
 
 const teller = (
@@ -15,9 +14,7 @@ const teller = (
     write: async (one) => {
       written.push(one);
       if (failing.includes(one)) throw new Error("the daemon is restarting");
-      return refused.includes(one)
-        ? refusal("unreachable", "Tend is not reachable")
-        : null;
+      return refused.includes(one) ? "Tend is not reachable" : null;
     },
     said: (why) => said.push(why),
   });

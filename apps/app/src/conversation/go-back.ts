@@ -7,7 +7,8 @@ import type {
   WorkState,
 } from "../../../../packages/protocol/src/index";
 import type { Slot } from "../composer/attachments";
-import { outcomeOf } from "../outcome";
+import { mayBeDone, outcomeOf } from "../outcome";
+import { surelyNotDone } from "./outgoing";
 
 export const EDIT_AFTER_RUN = "Edit after the current run settles.";
 
@@ -44,8 +45,18 @@ export type Boxed = {
 export type Point = { readonly n: number; readonly words: string };
 
 export type Restored =
-  | { readonly kind: "wentBack"; readonly words: string }
-  | { readonly kind: "refused"; readonly why: string };
+  | {
+      readonly kind: "wentBack";
+      readonly words: string;
+      /** The draft that stood where the words stand now. */
+      readonly replaced: string;
+    }
+  | {
+      readonly kind: "refused";
+      readonly why: string;
+      /** Whether it may have been done all the same, as only its answer was lost. */
+      readonly mayBeDone: boolean;
+    };
 
 export const pointsOf = (rows: readonly Row[]): readonly Point[] => {
   const over =
@@ -71,16 +82,25 @@ export const settledBack = (going: GoingBack, epoch: string | null): boolean =>
 
 export const restoredOf = (called: Answer | Refused | Waits): Restored => {
   const outcome = outcomeOf(called);
-  if (outcome.kind !== "answer") return { kind: "refused", why: outcome.why };
+  if (outcome.kind !== "answer")
+    return { kind: "refused", why: outcome.why, mayBeDone: mayBeDone(outcome) };
   if (outcome.answer.kind === "refused")
-    return { kind: "refused", why: outcome.answer.refusal.why };
-  const words =
-    outcome.answer.kind === "done"
-      ? outcome.answer.done["wentBack"]
-      : undefined;
+    return {
+      kind: "refused",
+      why: outcome.answer.refusal.why,
+      mayBeDone: !surelyNotDone(outcome.answer.refusal),
+    };
+  const done: Readonly<Record<string, unknown>> =
+    outcome.answer.kind === "done" ? outcome.answer.done : {};
+  const words = done["wentBack"];
+  const replaced = done["replaced"];
   return typeof words === "string"
-    ? { kind: "wentBack", words }
-    : { kind: "refused", why: NOT_RESTORED };
+    ? {
+        kind: "wentBack",
+        words,
+        replaced: typeof replaced === "string" ? replaced : "",
+      }
+    : { kind: "refused", why: NOT_RESTORED, mayBeDone: true };
 };
 
 export const pressed = <H extends Boxed>(

@@ -21,6 +21,7 @@ import { stampOf } from "../../../../packages/world/src/index";
 import { companionOf, companionPortsOf } from "../overlay/companion";
 import { stayHere } from "../overlay/here";
 import { keptOverlay, overlayKept } from "../overlay/switch";
+import { storedOver } from "../stored/stored";
 import { OVERLAY_LISTEN, OVERLAY_ON, WAKE_HOLD_MS } from "../overlay/watch";
 import {
   earPortsOf,
@@ -442,6 +443,7 @@ describe("talking once through the Mac's ear", () => {
     const companion = companionOf(
       companionPortsOf(
         call,
+        storedOver(call, clock, "overlay"),
         seqIds(),
         () => home.id,
         earPortsOf(call),

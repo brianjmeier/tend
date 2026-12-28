@@ -6169,7 +6169,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
       launches[1]!.resume,
       typeof token,
     ]).toEqual([
-      { kind: "done", done: { wentBack: "two" } } as never,
+      { kind: "done", done: { wentBack: "two", replaced: "" } } as never,
       2,
       null,
       "string",
