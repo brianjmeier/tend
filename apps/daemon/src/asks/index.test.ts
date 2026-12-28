@@ -2524,6 +2524,16 @@ describe("a look, which calls the person to see something and asks nothing", () 
     ]).toEqual([[ask, other], [[look, "wrote"]], [], []]);
   });
 
+  test("the person writing to the Tendy leaves its save waiting for their approval, and clears the look beside it", async () => {
+    const b = await bench(recording().send);
+    await b.asks.show(handOf(FERN), DEMO);
+    await b.asks.show(handOf(FERN), { ...DEMO, key: SAVE_REVIEW });
+    const save = b.asks.open().find((one) => one.key === SAVE_REVIEW)!.id;
+    await b.asks.wroteTo(FERN.id);
+    await settle();
+    expect(b.asks.open().map((one) => one.id)).toEqual([save]);
+  });
+
   test("the Tendy withdraws its own, and its looks close when it ends", async () => {
     const b = await bench(recording().send);
     await b.asks.show(handOf(FERN), DEMO);

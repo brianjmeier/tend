@@ -15,6 +15,8 @@ import {
   PRESSER,
   cleanupScratch,
   farBuilder,
+  rowsOf,
+  sayOf,
   homeTendyIn,
   settingsCard,
   pressCard,
@@ -172,6 +174,38 @@ test("a linked Builder's board saves only the reviewed snapshot on the Mac, once
       kind: "current",
       toolkits: expect.arrayContaining(["Lamp"]),
     });
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("a save still waits for the approval after the person writes to its Builder, and approving it saves the files", async () => {
+  const { pair, mac, folder, path, propose } = await open();
+  try {
+    const kit = "toolkits/presser.ts";
+    await writeFile(path + "/" + kit, PRESSER + "\n");
+    const { review, decide } = await propose([kit]);
+    const result = await review();
+    if (result.kind !== "done") throw new Error(JSON.stringify(result));
+    const seen = decodeWith(saveReview, result.done.review);
+    if (seen.kind === "refused") throw new Error(seen.why);
+    const builder = (await firstData(mac)).data.asks.find(
+      (one) => one.key === SAVE_REVIEW,
+    )!.from;
+    await rpcAnswer(mac, "tendies.say", mac.app, {
+      tendy: builder,
+      words: "Does it work on a phone?",
+      id: sayOf("phone"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    await until(
+      () => rowsOf(mac, builder),
+      (rows) => rows.some((row) => row.kind === "person"),
+    );
+    expect(await decide(seen.value.approval)).toMatchObject({ kind: "done" });
+    expect(await readFile(folder + "/" + kit, "utf8")).toBe(PRESSER + "\n");
   } finally {
     await pair.stop();
   }

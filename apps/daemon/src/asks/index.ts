@@ -3257,7 +3257,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const wroteTo = (tendy: TendyId): Promise<void> =>
     serial(async () => {
       const looks = openParts.filter(
-        (part) => part.ask.from === tendy && isLook(part.ask),
+        (part) =>
+          part.ask.from === tendy && isLook(part.ask) && !isApproval(part.ask),
       );
       if (looks.length > 0)
         await settleAll(looks, (_part, at, order) => ({
