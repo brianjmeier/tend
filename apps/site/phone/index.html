@@ -6,119 +6,93 @@
     <title>Tend on your phone</title>
     <link rel="icon" href="../tendy/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
-    <script src="../theme-toggle.js"></script>
+    <link rel="stylesheet" href="../site.css" />
+    <script src="../site.js"></script>
     <style>
-      :root {
-        color-scheme: light dark;
-        --paper: light-dark(#f4f7f4, #101e18);
-        --node: light-dark(#ffffff, #1d3026);
-        --ink: light-dark(#132b22, #e6ede0);
-        --muted: light-dark(#4a5950, #aebbae);
-        --line-strong: light-dark(#b4c2a9, #42564a);
-        --accent: light-dark(#0c6046, #91dcbc);
-        --on-accent: light-dark(#ffffff, #10190f);
-      }
-      body {
-        margin: 0;
-        min-height: 100vh;
-        display: grid;
-        place-items: center;
-        background: var(--paper);
-        color: var(--ink);
-        font:
-          17px/1.5 system-ui,
-          sans-serif;
-      }
       main {
-        max-width: 340px;
-        padding: 24px;
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        min-height: calc(100dvh - var(--head-height));
+        padding: 24px 20px calc(24px + var(--head-height));
         text-align: center;
       }
       img {
-        width: 120px;
+        width: 104px;
         height: auto;
       }
       h1 {
-        margin: 8px 0 6px;
-        font-size: 26px;
-        letter-spacing: -0.02em;
+        margin: 16px 0 8px;
+        font-size: 32px;
+        line-height: 1.12;
+        letter-spacing: -0.035em;
+        text-wrap: balance;
       }
       p {
-        margin: 0 0 18px;
+        margin: 0 0 20px;
+        max-width: 38ch;
         color: var(--muted);
+        text-wrap: balance;
       }
-      .cta {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        min-height: 48px;
-        margin: 0 0 10px;
-        padding: 10px 18px;
-        border: 1px solid var(--line-strong);
-        border-radius: 12px;
-        background: var(--node);
-        color: var(--ink);
-        font-weight: 600;
-        text-decoration: none;
+      .phone-apps {
+        display: grid;
+        gap: 10px;
+        width: min(100%, 320px);
       }
-      .cta.lead {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: var(--on-accent);
+      .phone-apps a {
+        min-height: 50px;
+        font-size: 16px;
       }
-      .g {
-        width: 16px;
-        height: 16px;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 1.6;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-      [hidden] {
+      :root[data-os="android"] .ios,
+      :root[data-os="ios"] .android {
         display: none;
+      }
+      .pair {
+        padding: 14px 10px;
+        font-size: 15px;
       }
     </style>
   </head>
   <body>
+    <header class="site-head">
+      <div class="bar">
+        <a class="wordmark" href="../" aria-label="Tend home"
+          ><i class="sprout-t"></i>end</a
+        >
+        <nav class="site-nav" aria-label="Site">
+          <a href="../docs/">Docs</a>
+          <a href="../docs/support.html">Support</a>
+        </nav>
+      </div>
+    </header>
     <main>
       <img src="../tendy/standing.png" alt="" width="240" height="256" />
-      <h1>Tend on your phone or tablet</h1>
+      <h1>Tend on your phone</h1>
       <p>
-        Pair with Tend on your Mac or Linux computer to see what’s waiting and
-        answer your Tendies on the go.
+        Pair your phone or tablet with Tend on your Mac or Linux computer to
+        answer your agents’ questions.
       </p>
-      <a
-        class="cta lead"
-        id="ios"
-        href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"
-        >Get Tend for iPhone and iPad</a
-      >
-      <a
-        class="cta lead"
-        id="android"
-        href="https://github.com/brianjmeier/tend/releases/latest"
-        ><svg class="g" viewBox="0 0 16 16">
-          <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" /></svg
-        >Download for Android</a
-      >
-      <a class="cta" href="../docs/phone.html"
-        >How to pair with your computer</a
-      >
+      <div class="phone-apps">
+        <a
+          class="cta ios"
+          href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"
+          >Get Tend for iPhone and iPad</a
+        >
+        <a
+          class="cta android"
+          href="https://github.com/brianjmeier/tend/releases/latest"
+          >Download for Android</a
+        >
+      </div>
+      <a class="pair" href="../docs/phone.html">How to pair your device</a>
     </main>
     <script>
-      const android = /Android/i.test(navigator.userAgent);
-      const ios =
-        /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-        (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1);
       const RELEASE =
         "https://api.github.com/repos/brianjmeier/tend/releases/latest";
       const apkOf = (release) =>
         release.assets.find((asset) => asset.name.endsWith(".apk"))
           ?.browser_download_url;
-      if (android) {
-        document.getElementById("ios").hidden = true;
+      if (document.documentElement.dataset.os === "android") {
         fetch(RELEASE)
           .then((answer) => (answer.ok ? answer.json() : null))
           .then((release) => {
@@ -126,7 +100,7 @@
             if (apk) location.replace(apk);
           })
           .catch(() => {});
-      } else if (ios) document.getElementById("android").hidden = true;
+      }
     </script>
   </body>
 </html>

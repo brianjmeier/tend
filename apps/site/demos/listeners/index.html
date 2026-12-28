@@ -30,8 +30,8 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/tendy/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/tendy/touch-icon.png" />
-    <link rel="stylesheet" href="/docs/docs.css" />
-    <script src="/theme-toggle.js"></script>
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js"></script>
     <style>
       main {
         width: min(100% - 36px, 1000px, max(720px, 108svh));
@@ -55,7 +55,6 @@
         height: auto;
         background: #101915;
         border-radius: 14px;
-        box-shadow: var(--shadow-pop);
       }
       .chapters {
         display: flex;
@@ -84,7 +83,8 @@
       }
       .chapters span {
         color: var(--accent-text);
-        font: 600 13px var(--mono);
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
       }
       section {
         border-top: 1px solid var(--line);
@@ -96,6 +96,9 @@
         letter-spacing: -0.025em;
       }
       @media (max-width: 650px) {
+        .site-nav a:not(.keep) {
+          display: none;
+        }
         .chapters {
           flex-direction: column;
         }
@@ -107,12 +110,10 @@
   </head>
   <body>
     <header class="site-head">
-      <div class="wrap">
-        <a class="brand" href="/" aria-label="Tend home">
-          <span class="wordmark" aria-hidden="true"
-            ><i class="sprout-t"></i>end</span
-          >
-        </a>
+      <div class="bar">
+        <a class="wordmark" href="/" aria-label="Tend home"
+          ><i class="sprout-t"></i>end</a
+        >
         <nav class="site-nav" aria-label="Site">
           <a href="/docs/">Docs</a>
           <a href="https://github.com/brianjmeier/tend">GitHub</a>
