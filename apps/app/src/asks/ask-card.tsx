@@ -37,7 +37,7 @@ import { cx, Icon } from "../kit/icons";
 import { Loader } from "../kit/loader";
 import { choiceClass } from "../kit/primitives";
 import { KeyHint } from "../shell/key-hint";
-import { Drawn } from "../transcript/markdown";
+import { Drawn, namedAs } from "../transcript/markdown";
 import { linksByName } from "../../../../packages/protocol/src/index";
 
 export type QuestionProps = {
@@ -195,7 +195,7 @@ export function QuestionInputs({
         <div className="@container/choices min-w-0">
           <div
             role={question.several ? "group" : "radiogroup"}
-            aria-label={linksByName(question.words)}
+            aria-label={namedAs(question.words, view.wordsDrawn)}
             className={detailed ? OPTIONS_WITH_WORDS : OPTIONS_IN_A_ROW}
           >
             {question.options.map((option, index) => (

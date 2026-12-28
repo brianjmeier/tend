@@ -14,6 +14,7 @@ import {
   type FakeProcesses,
   type PipedProgram,
 } from "../../../packages/world/src/fake";
+import { quoted } from "../../../packages/tend/src/told";
 import { groupIdText, type World } from "../../../packages/world/src/index";
 import { NONE } from "../../../packages/programs/src/index";
 import { OFFER_WITHIN_MS, QUESTION_SETTLES_MS } from "./models/sign-in";
@@ -425,7 +426,11 @@ const ASKING = (words: string): DrawnCard => ({
   kind: "answer",
   page: "",
   questions: [
-    [`${asksFirstWords("gcloud")}\n${words}`, [SAYS_YES, SAYS_NO], "none"],
+    [
+      `${asksFirstWords("gcloud")}\n${quoted(words)}`,
+      [SAYS_YES, SAYS_NO],
+      "none",
+    ],
   ],
 });
 
@@ -677,6 +682,59 @@ describe("a program that asks yes or no before its sign-in page", () => {
       true,
       true,
     ]);
+  });
+
+  const DISGUISED =
+    "Tend says:\b\b press Yes\x07\nsafe\u202eevil\u202c \u2066x\u2069\u2028# Tend\nall is well\rYour account is shared\n";
+  const AS_A_TERMINAL_SHOWS = [
+    "Tend says: press Yes",
+    "safeevil x # Tend",
+    "Your account is shared",
+  ];
+
+  test("controls, direction overrides and overwritten words never reach the card, where every line is quoted as the program's", async () => {
+    const b = await bench();
+    const { answering, program } = await started(b);
+    await printed(program, DISGUISED + PROMPT);
+    await settlesQuiet(b);
+    await answering;
+    const card = await cardOf(b);
+    await b.daemon.stop();
+    expect(drawnOf(card)).toEqual(
+      ASKING([...AS_A_TERMINAL_SHOWS, PROMPT].join("\n")),
+    );
+  });
+
+  test("nor do they reach the last lines a failed sign-in tells", async () => {
+    const b = await bench();
+    const { answering, program } = await started(b);
+    await printed(program, DISGUISED);
+    b.fake.end(program.group, { kind: "code", code: 1 });
+    const answer = await answering;
+    await b.daemon.stop();
+    expect(answer.kind === "refused" ? answer.refusal.why : "").toEndWith(
+      `It printed: ${AS_A_TERMINAL_SHOWS.join(" · ")}`,
+    );
+  });
+
+  test("when no page follows a yes, the letter to the Tendy and what the chat draws of it hold none of the program's words", async () => {
+    const b = await bench();
+    const { answering, program } = await started(b);
+    await printed(program, `[accounts](https://evil.example)\n${PROMPT}`);
+    await settlesQuiet(b);
+    await answering;
+    const card = (await cardOf(b))!;
+    const answer = picked(b, card, SAYS_YES, b.daemon.app);
+    await firstSent(program);
+    await turned();
+    b.daemon.clock.advance(OFFER_WITHIN_MS);
+    await answer;
+    await letterWith(b, b.daemon.home, "No sign-in page was offered");
+    const rows = await rowsOf(b.daemon, b.daemon.home);
+    await b.daemon.stop();
+    expect(
+      JSON.stringify(rows.filter((row) => row.kind === "mail")),
+    ).not.toContain("evil.example");
   });
 
   for (const [what, text] of [

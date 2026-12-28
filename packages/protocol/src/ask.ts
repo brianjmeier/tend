@@ -419,6 +419,12 @@ export const withQuestions = <W extends Wants>(
   questions: readonly Question[],
 ): W => (answersOf(wants) === null ? wants : { ...wants, questions });
 
+/** What a card asks, as it is called anywhere but on the card. What a program said stays on its sign-in card, which draws it plain. */
+export const askedIn = (call: Pick<Call, "key" | "wants">): readonly string[] =>
+  questionsOf(call).map(({ question }) =>
+    isSignIn(call) ? question.split("\n")[0]! : question,
+  );
+
 export const arguedPage = (call: Pick<Call, "wants">): RegionId | null => {
   const answers = answersOf(call.wants);
   return answers !== null && answers.argument.kind === "page"

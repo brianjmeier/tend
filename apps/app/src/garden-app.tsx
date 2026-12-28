@@ -32,7 +32,7 @@ import {
   type Waits,
 } from "../../../packages/client/src/index";
 import {
-  questionsOf,
+  askedIn,
   DIALING_MACHINE,
   SayId,
   shownRegions,
@@ -1808,9 +1808,7 @@ function Shell(props: ShellProps) {
       kind: "takeBack",
       targets: all.map((one) => ({
         asker: one.from,
-        question: questionsOf(one)
-          .map((question) => question.question)
-          .join(" "),
+        question: askedIn(one).join(" "),
       })),
     });
   };

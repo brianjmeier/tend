@@ -81,7 +81,7 @@ import {
   useDrawnHere,
   useRevealAsk,
 } from "../../asked-about";
-import { Drawn, Linked } from "../../../transcript/markdown";
+import { Drawn, Linked, namedAs } from "../../../transcript/markdown";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 type Asked = {
@@ -120,7 +120,7 @@ const questionStop = (
   words: string,
 ) => ({
   role: "group",
-  "aria-label": `${what}: ${linksByName(words)}`,
+  "aria-label": `${what}: ${namedAs(words, view.wordsDrawn)}`,
   "data-need": taken ? undefined : "",
   "data-need-from": view.who.id,
   tabIndex: -1,

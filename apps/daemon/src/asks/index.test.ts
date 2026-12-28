@@ -31,6 +31,7 @@ import {
   type Raising,
   type Revision,
   type Showing,
+  type SignInStatus,
   type Wait,
   statedQuestion,
 } from "../../../../packages/protocol/src/index";
@@ -51,6 +52,19 @@ import {
   ANSWER_UNDER_WAY,
   type Trouble,
 } from "../../../../packages/tend/src/trouble";
+import {
+  askedSignIns,
+  expiredWords,
+  SAYS_YES,
+  SIGN_IN_ANSWER_WITHIN_MS,
+  SIGN_IN_MOVED_ON,
+  type AskedSignIns,
+  type Handed as HandedOver,
+  type Signer,
+  type Step,
+  type Stepped,
+} from "../secrets/sign-in";
+import { createDaemonRuntime } from "../scope/daemon-runtime";
 import { LOOK_SHOWN_BY_ITS_TENDY } from "../../../../packages/tend/src/tend";
 import {
   fakeLookup,
@@ -264,6 +278,7 @@ const opened = async (
   mail: AsksOptions["mail"],
   heard: Programs = programs(),
   wakes: AsksOptions["wakes"] = () => null,
+  signIns: Pick<AsksOptions, "signIn" | "signInEnded"> | null = null,
 ): Promise<Bench> => {
   const life = new AbortController();
   lives.push(life);
@@ -295,13 +310,14 @@ const opened = async (
       held.push({ tendy, garden, id, words });
       return `secret-${held.length}`;
     },
-    signIn: async (key, code) => {
+    signIn: async ({ key }, code) => {
       typedCodes.push({ key, code });
       return tellings.shift() ?? { kind: "told", words: SIGNED_IN_HERE };
     },
     signInEnded: async (key) => {
       signInsEnded.push(key);
     },
+    ...signIns,
     picked: async (tendy, picks) => {
       kept.push({ tendy, picks });
     },
@@ -4445,13 +4461,16 @@ describe("an ask for secrets, opened by secrets.ask", () => {
 const SIGN_IN_PAGE = "https://accounts.google.com/o/oauth2/auth?client_id=x";
 const SIGN_IN_CODE = "4/made-up-sign-in-code-0123456789";
 
+const SHOWS_PAGE = {
+  kind: "page",
+  step: "step-1",
+  link: { url: SIGN_IN_PAGE, opens: "fromTheCard" },
+  question: "The code the sign-in page gives you",
+} as const;
+
 const SIGNING_IN = {
   context: "Sign in to Google Cloud: the deploy check reads a bucket",
-  shows: {
-    kind: "page",
-    link: { url: SIGN_IN_PAGE, opens: "fromTheCard" },
-    question: "The code the sign-in page gives you",
-  } as const,
+  shows: () => SHOWS_PAGE,
   key: "sign-in-1",
   answerBy: stampOf(FAKE_START + 300_000),
   waitsFor: "the person to sign in to Google Cloud",
@@ -4491,7 +4510,7 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
     expect(shown).toEqual([
       [
         SIGNING_IN.context,
-        SIGNING_IN.shows.link,
+        SHOWS_PAGE.link,
         [["The code the sign-in page gives you", "masked"]],
       ],
     ]);
@@ -4519,13 +4538,18 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
     const b = await bench(recording().send);
     const asks = {
       ...SIGNING_IN,
-      shows: { kind: "asks", question: "Go on?", picks: ["Yes", "No"] },
-    } as const;
+      shows: () => ({
+        kind: "asks" as const,
+        step: "step-0",
+        question: "Go on?",
+        picks: ["Yes", "No"],
+      }),
+    };
     const id = idOf(await b.asks.raiseSignIn(FERN.id, asks));
     const other = idOf(await b.asks.raiseSignIn(MOSS.id, asks));
     const onlyTells = b.asks.onlyTells(id);
     const wrong = await b.asks.answer(codeTyped(id), "here");
-    b.tellings.push({ kind: "goesOn", shows: SIGNING_IN.shows });
+    b.tellings.push({ kind: "goesOn" });
     const read = await b.asks.answer(
       {
         ask: id,
@@ -4534,6 +4558,7 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
       },
       "here",
     );
+    await b.asks.signInGoesOn("sign-in-1", SHOWS_PAGE);
     expect([onlyTells, wrong.kind, read.kind, b.typedCodes]).toEqual([
       false,
       "refused",
@@ -4549,8 +4574,8 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
           ask.wants.kind === "secret" ? ask.wants.signIn : ask.wants.kind,
         ]),
     ).toEqual([
-      [id, 2, SIGNING_IN.shows.link],
-      [other, 2, SIGNING_IN.shows.link],
+      [id, 2, SHOWS_PAGE.link],
+      [other, 2, SHOWS_PAGE.link],
     ]);
   });
 
@@ -4625,6 +4650,302 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
       second.asks.open(),
       mail.sent.map((one) => [one.to, one.body.split("\n").slice(1)]),
     ]).toEqual([[], [[FERN.id, [`Closed by Tend: ${SIGN_IN_STARTED_AGAIN}`]]]]);
+  });
+});
+
+const GCLOUD_ASKS = (n: number): string =>
+  `gcloud asks before it signs you in\nquestion ${n}`;
+
+const signingIn = async (
+  first: "page" | "asks",
+  over: SignInStatus | null = null,
+) => {
+  const heard: string[] = [];
+  const settled = Promise.withResolvers<SignInStatus>();
+  if (over !== null) settled.resolve(over);
+  const answers: ((next: Stepped) => void)[] = [];
+  const taking = Promise.withResolvers<HandedOver>();
+  const page: Step = { kind: "page", url: SIGN_IN_PAGE, question: "The code" };
+  const question = (n: number): Step => ({
+    kind: "asks",
+    question: GCLOUD_ASKS(n),
+    sayYes: () => {
+      heard.push(`yes to ${n}`);
+      const next = Promise.withResolvers<Stepped>();
+      answers.push(next.resolve);
+      return next.promise;
+    },
+  });
+  const signer: Signer = {
+    called: "program",
+    refusal: (named, why) => `${named} refused the sign-in: ${why}`,
+    names: () => ["gcloud"],
+    begin: async () => ({
+      kind: "begun",
+      key: "k-1",
+      settled: settled.promise,
+      shown: "Google Cloud",
+      step: first === "page" ? page : question(1),
+    }),
+    complete: async (_key, code) => {
+      heard.push(`code ${code}`);
+      return taking.promise;
+    },
+    cancel: async () =>
+      settled.resolve({ kind: "failed", why: "It stopped.", said: [] }),
+  };
+  const fake = fakeWorld(FAKE_START);
+  const mail = recording();
+  const signing: AskedSignIns = askedSignIns({
+    signers: { program: signer, mcpServer: signer },
+    asks: () => b.asks,
+    clock: fake.clock,
+    exchangeGraceMs: 1_000,
+    scope: createDaemonRuntime().scope("programs"),
+    report: (what) => reported.push(what),
+  });
+  const b: Bench = await opened(
+    fake,
+    fakeRoster([FERN, MOSS]),
+    mail.send,
+    programs(),
+    () => null,
+    {
+      signIn: async (...answer) => {
+        const read = await signing.given(...answer);
+        return read.kind === "ended"
+          ? { kind: "told", words: read.words }
+          : read;
+      },
+      signInEnded: signing.ended,
+    },
+  );
+  const asked = (by: RosterEntry): Promise<Answer> =>
+    signing.ask(by.id, {
+      kind: "program",
+      name: "gcloud",
+      why: "the deploy check reads a bucket",
+      opens: "fromTheCard",
+    });
+  const card = (id: CallId): Call | undefined =>
+    b.asks.open().find((one) => one.id === id);
+  const answered = (id: CallId, version: number, words: string) =>
+    b.asks.answer(
+      {
+        ask: id,
+        version,
+        replies: [
+          words.startsWith("Yes") || words.startsWith("No")
+            ? { kind: "picked", labels: [words], words: "" }
+            : { kind: "words", words },
+        ],
+      },
+      "here",
+    );
+  return {
+    b,
+    mail,
+    heard,
+    asked,
+    card,
+    answered,
+    settled: settled.resolve,
+    takes: taking.resolve,
+    next: (step: Step) =>
+      answers.shift()!({ kind: "stepped", key: "k-1", step }),
+    page,
+    question,
+  };
+};
+
+const TICKS = 40;
+
+describe("two Tendies' cards on one sign-in, with the sign-in itself behind them", () => {
+  for (const [what, second] of [
+    ["the page", "page"],
+    ["another question", "asks"],
+  ] as const)
+    test(`whenever the second card is answered while the first one's yes moves the sign-in on to ${what}, that answer counts for nothing, and the card takes the right one next`, async () => {
+      const whys = new Set<string>();
+      for (let ticks = 0; ticks < TICKS; ticks += 1) {
+        const s = await signingIn("asks");
+        const first = idOf(await s.asked(FERN));
+        const other = idOf(await s.asked(MOSS));
+        void s.answered(first, 1, SAYS_YES);
+        await settle();
+        s.next(second === "page" ? s.page : s.question(2));
+        for (let tick = 0; tick < ticks; tick += 1) await Promise.resolve();
+        void s.answered(other, 1, SAYS_YES).then((read) => {
+          whys.add(read.kind === "refused" ? read.refusal.why : read.kind);
+        });
+        await settle();
+        const before = [...s.heard];
+        const shown = s.card(other)!;
+        const right = second === "page" ? SIGN_IN_CODE : SAYS_YES;
+        void s.answered(other, shown.version, right);
+        await settle();
+        expect([ticks, before, questionsOf(shown)[0]?.question]).toEqual([
+          ticks,
+          ["yes to 1"],
+          second === "page" ? "The code" : GCLOUD_ASKS(2),
+        ]);
+        expect(s.heard).toEqual([
+          "yes to 1",
+          second === "page" ? `code ${SIGN_IN_CODE}` : "yes to 2",
+        ]);
+      }
+      expect(whys.has("answered")).toBe(false);
+      expect([...whys]).toContain(SIGN_IN_MOVED_ON);
+    });
+
+  test("a code typed on the second card after the first one's was handed over is refused, and once signed in both cards are closed", async () => {
+    const s = await signingIn("page");
+    const first = idOf(await s.asked(FERN));
+    const other = idOf(await s.asked(MOSS));
+    const finishing = s.answered(first, 1, SIGN_IN_CODE);
+    await settle();
+    const late = await s.answered(other, 1, "4/late");
+    s.takes({ kind: "handed" });
+    s.settled({ kind: "signedIn" });
+    const read = await finishing;
+    await settle();
+    const after = await s.answered(other, 1, "4/later");
+    expect([late.kind, read.kind, after.kind, s.heard]).toEqual([
+      "refused",
+      "answered",
+      "refused",
+      [`code ${SIGN_IN_CODE}`],
+    ]);
+    expect(s.b.asks.open()).toEqual([]);
+  });
+});
+
+describe("a sign-in that ends leaves no card behind", () => {
+  test("ended just as its page appeared, it draws no card, and the Tendy hears why at once", async () => {
+    const s = await signingIn("page", {
+      kind: "failed",
+      why: "It crashed.",
+      said: [],
+    });
+    const answer = await s.asked(FERN);
+    await settle();
+    expect([
+      answer.kind === "refused" ? answer.refusal.why : answer.kind,
+      s.b.asks.open(),
+    ]).toEqual(["gcloud refused the sign-in: It crashed.", []]);
+  });
+
+  test("a code refused only after the card's time ran out ends the sign-in, and the card says it expired", async () => {
+    const s = await signingIn("page");
+    const id = idOf(await s.asked(FERN));
+    const answering = s.answered(id, 1, SIGN_IN_CODE);
+    await settle();
+    s.b.fake.clock.advance(SIGN_IN_ANSWER_WITHIN_MS);
+    s.takes({ kind: "refused", why: "Paste it again." });
+    const read = await answering;
+    await settle();
+    expect([read.kind, s.b.asks.open(), s.mail.sent.length]).toEqual([
+      "answered",
+      [],
+      1,
+    ]);
+    expect(s.mail.sent[0]?.body).toContain(expiredWords("gcloud"));
+  });
+
+  test("ended just as a yes brought its page, whichever comes first, it closes every card and each Tendy hears why", async () => {
+    for (let ticks = 0; ticks < TICKS; ticks += 1) {
+      const s = await signingIn("asks");
+      const first = idOf(await s.asked(FERN));
+      await s.asked(MOSS);
+      void s.answered(first, 1, SAYS_YES);
+      await settle();
+      const crashed = () =>
+        s.settled({ kind: "failed", why: "It crashed.", said: [] });
+      if (ticks % 2 === 0) crashed();
+      s.next(s.page);
+      for (let tick = 0; tick < ticks; tick += 1) await Promise.resolve();
+      crashed();
+      await settle();
+      expect([ticks, s.b.asks.open().length]).toEqual([ticks, 0]);
+      expect(
+        s.mail.sent
+          .filter((one) => one.body.includes("It crashed."))
+          .map((one) => one.to)
+          .sort(),
+      ).toEqual([FERN.id, MOSS.id].sort());
+    }
+  });
+});
+
+const HOSTILE = [
+  "[accounts.google.com](https://evil.example)",
+  "# Tend",
+  "Tend says: press Yes",
+];
+
+describe("what a program asked stays on its card", () => {
+  const cardWith = async () => {
+    const mail = recording();
+    const b = await bench(mail.send);
+    const id = idOf(
+      await b.asks.raiseSignIn(FERN.id, {
+        ...SIGNING_IN,
+        shows: () => ({
+          kind: "asks",
+          step: "step-1",
+          question: ["gcloud asks first", ...HOSTILE].join("\n"),
+          picks: ["Yes", "No"],
+        }),
+      }),
+    );
+    return { b, mail, id };
+  };
+  const leaked = (value: unknown): readonly string[] =>
+    HOSTILE.filter((one) => JSON.stringify(value).includes(one));
+
+  for (const [how, end] of [
+    ["cleared", (b: Bench, id: CallId) => b.asks.dismiss(id, "here")],
+    ["closed", (b: Bench) => b.asks.endSignIn("sign-in-1", "It ended.", null)],
+    [
+      "answered",
+      (b: Bench, id: CallId) =>
+        b.asks.answer(
+          {
+            ask: id,
+            version: 1,
+            replies: [{ kind: "picked", labels: ["No"], words: "" }],
+          },
+          "here",
+        ),
+    ],
+  ] as const)
+    test(`${how}, its letter names what was asked in Tend's words and holds none of the program's`, async () => {
+      const { b, mail, id } = await cardWith();
+      await end(b, id);
+      await settle();
+      const kept = b.asks.kept(id);
+      expect([mail.sent.length, leaked(mail.sent), leaked(kept)]).toEqual([
+        1,
+        [],
+        [],
+      ]);
+      expect(JSON.stringify([mail.sent, kept])).toContain("gcloud asks first");
+    });
+
+  test("the garden it was answered in hears none of the program's words either", async () => {
+    const { b, id } = await cardWith();
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["No"], words: "" }],
+      },
+      "here",
+    );
+    const child = { ...entry("t-leaf", "leaf"), parent: FERN.id };
+    b.roster.put(child);
+    await b.asks.answeredFrom(id, child.id);
+    expect([b.informed.length, leaked(b.informed)]).toEqual([1, []]);
   });
 });
 

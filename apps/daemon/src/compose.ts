@@ -2387,8 +2387,8 @@ const composeIn = async (
     fyi: (garden, words) => letters.fyi(TEND_HAND, garden, words, null),
     hold: (tendy, garden, id, words) =>
       typedSecrets.hold({ tendy, garden, id }, words),
-    signIn: async (key, words, ask) => {
-      const exchanged = await askedSigning.given(key, words, ask);
+    signIn: async (at, words, ask) => {
+      const exchanged = await askedSigning.given(at, words, ask);
       return exchanged.kind === "ended"
         ? { kind: "told", words: exchanged.words }
         : exchanged;

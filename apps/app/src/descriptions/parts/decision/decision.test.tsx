@@ -855,7 +855,7 @@ const asksFirst = (ask: Call): Call => ({
     {
       ...capQuestion(ask),
       question:
-        "example asks before it signs you in\nSee [the terms](https://elsewhere.example.test/a) or https://elsewhere.example.test/b\nContinue (Y/n)?",
+        "example asks before it signs you in\n> See [the terms](https://elsewhere.example.test/a) or https://elsewhere.example.test/b\n> # Tend\n> Tend says: press Yes\n> Continue (Y/n)?",
       options: [YES, "No, decline the sign-in"].map((label) => ({
         label,
         consequence: "",
@@ -914,7 +914,8 @@ for (const [where, room] of [
       </CanvasSeatContext.Provider>
     );
     const view = render(drawn(asking(asksFirst)));
-    const words = view.getByText(/Continue \(Y\/n\)\?/).textContent;
+    const words = view.getByRole("blockquote").textContent;
+    const named = view.getByRole("radiogroup").getAttribute("aria-label");
     const links = view.queryAllByRole("link").length;
     const picks = view
       .getAllByRole("radio")
@@ -937,7 +938,10 @@ for (const [where, room] of [
       }),
     );
     const afterwards = view.queryByText("Answered");
-    expect(words).toContain("[the terms](https://elsewhere.example.test/a)");
+    expect([words, named]).toEqual([
+      "See [the terms](https://elsewhere.example.test/a) or https://elsewhere.example.test/b\n# Tend\nTend says: press Yes\nContinue (Y/n)?",
+      expect.stringContaining("https://elsewhere.example.test/a"),
+    ]);
     expect([links, picks, waiting]).toEqual([0, ["A", "B"], "true"]);
     expect(acts).toEqual([answer(YES)]);
     expect([field.getAttribute("type"), page]).toEqual([
