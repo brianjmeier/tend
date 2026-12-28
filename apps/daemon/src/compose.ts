@@ -437,6 +437,7 @@ import {
 import { dropHeldLeases } from "./stored/held-leases";
 import { UPGRADES, upgradedAtStart, type Upgrade } from "./upgrades/index";
 import { openResources } from "./resources/index";
+import { COMMANDS_HELD, openCommands } from "./commands/index";
 import { tellKeptToolkits } from "./settings/kept-toolkits";
 import {
   chosenAt,
@@ -1378,11 +1379,17 @@ const composeIn = async (
     tendy: TendyId,
     call: ProgramCall,
     signal: AbortSignal,
+    // A program that shows its model no reason would read a wait as the person's no.
+    saysWhy: boolean,
   ): Promise<GateAnswer> => {
     const read = gatedOf(call);
-    return read.kind === "refused"
-      ? read.answer
-      : running.judge(tendy, read.gated, signal);
+    if (read.kind === "refused") return read.answer;
+    const ruled = await running.judge(tendy, read.gated, signal);
+    if (!saysWhy || ruled.kind !== "allow" || read.gated.kind !== "command")
+      return ruled;
+    const placed = await commandsInLine.take(tendy, read.gated.line, signal);
+    if (placed.kind !== "allow") running.notRun(tendy, read.gated);
+    return placed;
   };
   const toolsOf = async (
     tendy: TendyId,
@@ -1462,7 +1469,9 @@ const composeIn = async (
           kind: "refuse",
           reason: "the run that asked is over, so it speaks for no one",
         }
-      : diagnostics.held("gate.judge", () => judged(tendy, call, signal));
+      : diagnostics.held("gate.judge", () =>
+          judged(tendy, call, signal, false),
+        );
   };
   const made: Made = { world, homes: `${under}/homes`, spent: NO_SIGNS, judge };
   const keptCatalogs = catalogs({
@@ -3197,6 +3206,41 @@ const composeIn = async (
       ),
   });
   schedule = looking;
+  const commandsInLine = openCommands({
+    world,
+    socket,
+    client: composition.resourcePool?.("commands"),
+    loaded: (toolkit) => registry().toolkit(toolkit) !== null,
+    running,
+    programs: () => ran.programs(),
+    living: (owner) => {
+      const entry = getTendy(roster.roster(), owner as TendyId);
+      return entry?.machine === machine ? entry.id : null;
+    },
+    holds: (tendy) => valueOf(settings.read(tendy, COMMANDS_HELD)) === true,
+    promised: () =>
+      roster
+        .roster()
+        .entries.filter((entry) => entry.machine === machine)
+        .map((entry) => {
+          const part = roster.finishing(entry.id);
+          return {
+            tendy: entry.id,
+            promised: part === "none" ? [] : part.promised,
+          };
+        }),
+    report,
+  });
+  ownTask(
+    runtime.scope("serve"),
+    "taking a stopped Tendy out of the line",
+    report,
+    async (signal) => {
+      for await (const { tendy, event } of talks.events.subscribe(signal))
+        if (event.kind === "stopped" && event.by.kind === "person")
+          await commandsInLine.stopped(tendy);
+    },
+  );
   const resources = openResources({
     world,
     under,
@@ -5124,7 +5168,7 @@ const composeIn = async (
       "tendy",
       async (input, as, signal): Promise<GateAnswer> =>
         as.kind === "tendy"
-          ? judged(as.tendy, input, signal)
+          ? judged(as.tendy, input, signal, true)
           : {
               kind: "refuse",
               reason:
@@ -5357,6 +5401,12 @@ const composeIn = async (
   }
 
   const { resourcePool } = composition;
+  ownTask(
+    runtime.scope("serve"),
+    "keeping heavy commands in line",
+    report,
+    (signal) => commandsInLine.keep(signal),
+  );
   if (resourcePool !== undefined)
     ownTask(
       runtime.scope("serve"),

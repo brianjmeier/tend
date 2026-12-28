@@ -538,6 +538,7 @@ export const LEASE_WORKER = [
   "src/standalone/engine/views.ts",
   "src/standalone/runner.ts",
   "src/standalone/runtime.ts",
+  "src/supervised/commands.ts",
   "src/supervised/worker.ts",
   "src/system/env.ts",
   "src/system/memory.ts",

@@ -15,7 +15,8 @@ External MCP client → session ticket ─┤
                               One Leasehold worker
                               ├─ Chrome / Chromium
                               ├─ Supabase
-                              └─ Development servers
+                              ├─ Development servers
+                              └─ Slots for heavy commands
 ```
 
 ## What the client does
@@ -120,6 +121,41 @@ A database that comes back is as it was. If its project or its recipe changed si
 the answers that hand it out (`lease`, `held` and `run`) say so. Asking for other needs is refused while one is held, since
 it would delete that one's data.
 
+## Heavy commands
+
+Builds, test runs and type checks fill a machine when many Tendies run them at
+once. With `commands.held` turned on, so many of them run at a time on each
+machine as `commands.maxRunning` says, and the rest wait in line. It is off until
+someone turns it on.
+
+Both are under Machines and phone in Settings, and chosen there they count for
+every machine. A garden can hold its own: the gear at the top of its board opens
+its settings, where they are among the rows that read as Home. Those count for
+the garden and the gardens in it, so the switch can be on for the gardens of one
+machine alone. No role carries this and no Tendy asks for it:
+[the queue](../apps/daemon/src/commands/turns.ts) looks at each command after
+Safety allowed it, also where Safety is off.
+
+A command on [the list](../toolkits/commands/heavy.ts) is held for up to 40
+seconds. When no slot frees up in that time it does not run, and its Tendy reads
+its place in line, waits, and is written to once it is its turn. It then has
+three minutes to run the command. One Tendy runs one heavy command at a time,
+also when slots are free.
+
+What a Tendy's program starts right after its command was allowed is that
+command. The slot is given back when all of it is gone, when the Tendy ends, when
+it used less than half a core for two minutes, as a watcher does, and after half
+an hour at the latest. Docker and Gradle do their work elsewhere, so they have
+fifteen quiet minutes. A command that is on
+no list takes the room of one while it keeps more than one and a half cores
+busy, and no longer. One heavy command may always run, and nothing that already
+runs is stopped or slowed down.
+
+The queue sees what a Tendy's program runs beneath it. It does not see a command
+that detached from that program, the work of a container, or the commands Tend
+runs for a toolkit. Without Node.js, without `ps`, or when Leasehold does not
+answer, no command is held.
+
 ## State and upgrades
 
 The worker keeps private state under `leasehold/` in the Tend data folder.
@@ -136,7 +172,7 @@ blocks startup to prevent two owners from managing the same stack.
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/8e56fba508998043718d0241801768ace40aa981/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/c2974077f29782d15659be68cd3fa4e66342c1cd/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 
