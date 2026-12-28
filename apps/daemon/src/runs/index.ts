@@ -154,6 +154,8 @@ export type Runs = {
   over(run: RunId): Promise<void>;
   end(tendy: TendyId, by: Hand): Promise<void>;
   holder(credential: string): TendyId | null;
+  /** The process each running program of a Tendy leads. */
+  programs(): ReadonlyMap<TendyId, readonly number[]>;
   all(): readonly RunRecord[];
   forks(tendy: TendyId, route: Route): boolean;
   accepting(): boolean;
@@ -284,6 +286,27 @@ export const runs = (options: RunsOptions): Runs => {
     ...world,
     processes: endingLeftRunning(world, `${under}/programs`, scope, report),
   };
+  const leading = new Map<TendyId, readonly number[]>();
+  const notedFor = (tendy: TendyId): World => ({
+    ...programsWorld,
+    processes: {
+      ...programsWorld.processes,
+      pipe: async (cmd) => {
+        const started = await programsWorld.processes.pipe(cmd);
+        if (started.kind !== "started") return started;
+        const { group } = started.piped;
+        const { pgid } = group.id;
+        leading.set(tendy, [...(leading.get(tendy) ?? []), pgid]);
+        const over = (): void => {
+          const left = leading.get(tendy)!.filter((one) => one !== pgid);
+          if (left.length === 0) leading.delete(tendy);
+          else leading.set(tendy, left);
+        };
+        void group.wait().then(over, over);
+        return started;
+      },
+    },
+  });
   const records: RunRecord[] = [];
   const credentials = new Map<string, TendyId>();
   const { pending: starting, track: trackStart } = inFlight<TendyId, void>();
@@ -330,7 +353,7 @@ export const runs = (options: RunsOptions): Runs => {
       ? programOf(
           adapters,
           {
-            world: programsWorld,
+            world: notedFor(tendy),
             homes: `${under}/homes`,
             spent: () => options.spent(tendy),
             judge: options.judge,
@@ -800,6 +823,7 @@ export const runs = (options: RunsOptions): Runs => {
       await finishing;
     },
     holder: (token) => credentials.get(token) ?? null,
+    programs: () => leading,
     forks,
     accepting: () => scope.accepting,
     all: () => [...records],

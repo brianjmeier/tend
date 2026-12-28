@@ -12,7 +12,7 @@ import type { DaemonScope } from "../scope/daemon-runtime";
 import { ownTask, type Report } from "../scope/task";
 
 const NODE_REQUIRED =
-  "Browser, database and server leases need Node.js 22.18 or newer on Tend's PATH.";
+  "Browser, database, server and command leases need Node.js 22.18 or newer on Tend's PATH.";
 
 const ACTIVE = new Set(["queued", "starting", "ready", "stopped"]);
 
@@ -165,6 +165,7 @@ export function superviseLeases(
     ["browsers", "chrome"],
     ["databases", "supabase"],
     ["servers", "server"],
+    ["commands", "commands"],
   ]);
   function port(toolkit: string): ResourceClient | undefined {
     const pool = pools.get(toolkit);

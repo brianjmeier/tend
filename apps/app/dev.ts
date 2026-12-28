@@ -127,6 +127,7 @@ const HELD = [
   "packages",
   "toolkits/browsers",
   "toolkits/computer",
+  "toolkits/commands",
   "toolkits/databases",
   "toolkits/garden",
   "toolkits/servers",

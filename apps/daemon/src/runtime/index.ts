@@ -592,6 +592,7 @@ export type Runtime = {
     gated: Gated,
     signal: AbortSignal | null,
   ): Promise<GateAnswer>;
+  notRun(tendy: TendyId, gated: Gated): void;
   live(): readonly LiveCall[];
   cancel(check: CheckId): boolean;
   journal(): readonly Check[];
@@ -2448,6 +2449,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     },
     run: ownRun,
     judge: judgeOwn,
+    notRun: judged.notRun,
     live: () => [...live.values()].map((one) => one.line),
     cancel: (check) => {
       const found = live.get(check);

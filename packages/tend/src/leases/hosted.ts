@@ -147,6 +147,32 @@ function visible(tend: Tend, owner: string) {
     treeBelow(tend.roster(), id).some((one) => one.id === owner)
   );
 }
+/** Who holds a lease of this pool, or waits for one, as far as the garden that reads it sees. */
+export const holdersOf = async (tend: Tend) => {
+  const rows =
+    (await tend.resources?.("held", {}, { owner: "board", summary: true })) ??
+    [];
+  if (!Array.isArray(rows)) throw new Error("Expected a resource inventory");
+  return rows.flatMap((row) => {
+    if (
+      !isRecord(row) ||
+      typeof row.owner !== "string" ||
+      !visible(tend, row.owner)
+    )
+      return [];
+    const { owner } = row;
+    return [
+      isGuest(owner)
+        ? { owner, title: "MCP client " + owner.slice(-6), opens: null, row }
+        : {
+            owner,
+            title: entry(tend, owner)?.name ?? owner,
+            opens: owner,
+            row,
+          },
+    ];
+  });
+};
 function view(value: unknown): View {
   if (
     !isRecord(value) ||
@@ -575,74 +601,58 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     return settled;
   };
   const published = async (tend: Tend): Promise<Json> => {
-    const rows =
-      (await tend.resources?.("held", {}, { owner: "board", summary: true })) ??
-      [];
-    if (!Array.isArray(rows)) throw new Error("Expected a resource inventory");
-    const items = rows.flatMap((row): Record<string, Json>[] => {
-      if (
-        !isRecord(row) ||
-        typeof row.owner !== "string" ||
-        !visible(tend, row.owner)
-      )
-        return [];
-      const owner = row.owner;
-      const title = isGuest(owner)
-        ? "MCP client " + owner.slice(-6)
-        : (entry(tend, owner)?.name ?? owner);
-      return [
-        {
-          id: owner,
-          title,
-          opens: isGuest(owner) ? null : owner,
-          end: String(row.label ?? row.variant) + (row.keep ? " · kept" : ""),
-          word: row.position
-            ? "waiting · " + String(row.position)
-            : row.state === "stopped"
-              ? stoppedWords(row.stoppedForMs, row.diskMb)
-              : String(row.state),
-          tone:
-            row.state === "ready"
-              ? "ok"
-              : row.state === "failed"
-                ? "warn"
-                : row.position
-                  ? "waits"
-                  : "plain",
-          address: row.port ? "127.0.0.1:" + String(row.port) : null,
-          asks: {
-            question: "Release " + title + "'s " + singular + "?",
-            says: "The resource and its disposable data will be removed.",
-          },
-          press: {
-            label: "Release",
-            tool: id + ".releaseFor",
-            input: { tendy: owner, lease: String(row.id) },
-            open: [],
-            glyph: "trash",
-          },
-          also:
-            row.state === "stopped"
-              ? {
-                  label: "Start again",
-                  tool: id + ".using",
-                  input: { tendy: owner },
-                  open: [],
-                  glyph: "play",
-                }
-              : {
-                  label: row.keep ? "Stop keeping" : "Keep",
-                  tool: id + ".keep",
-                  input: { tendy: owner, kept: !row.keep },
-                  open: [],
-                  glyph: row.keep ? "off" : "on",
-                },
-          group: name,
-          tags: [],
-          progress: null,
+    const items = (await holdersOf(tend)).map(
+      ({ owner, title, opens, row }): Record<string, Json> => ({
+        id: owner,
+        title,
+        opens,
+        end: String(row.label ?? row.variant) + (row.keep ? " · kept" : ""),
+        word: row.position
+          ? "waiting · " + String(row.position)
+          : row.state === "stopped"
+            ? stoppedWords(row.stoppedForMs, row.diskMb)
+            : String(row.state),
+        tone:
+          row.state === "ready"
+            ? "ok"
+            : row.state === "failed"
+              ? "warn"
+              : row.position
+                ? "waits"
+                : "plain",
+        address: row.port ? "127.0.0.1:" + String(row.port) : null,
+        asks: {
+          question: "Release " + title + "'s " + singular + "?",
+          says: "The resource and its disposable data will be removed.",
         },
-      ];
-    });
+        press: {
+          label: "Release",
+          tool: id + ".releaseFor",
+          input: { tendy: owner, lease: String(row.id) },
+          open: [],
+          glyph: "trash",
+        },
+        also:
+          row.state === "stopped"
+            ? {
+                label: "Start again",
+                tool: id + ".using",
+                input: { tendy: owner },
+                open: [],
+                glyph: "play",
+              }
+            : {
+                label: row.keep ? "Stop keeping" : "Keep",
+                tool: id + ".keep",
+                input: { tendy: owner, kept: !row.keep },
+                open: [],
+                glyph: row.keep ? "off" : "on",
+              },
+        group: name,
+        tags: [],
+        progress: null,
+      }),
+    );
     return { from: name, groups: [{ name, waits: false }], items };
   };
   const runInput = {

@@ -464,6 +464,16 @@ describe("the registry", () => {
     expect(toolkitsPicked(registry)).toEqual(["lamp", "shelf"] as never);
   });
 
+  test("a base toolkit without a tool is in use, though no role can pick it", async () => {
+    const { files, load } = await planted({
+      "/code/toolkits/shelf.ts": { default: shelf },
+      "/code/toolkits/lamp.ts": { default: { ...lamp, tools: {} } },
+      "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+    });
+    const registry = registryOf(await loadRegistry(files, load, ["/code"], []));
+    expect(toolkitsPicked(registry)).toEqual(["lamp"] as never);
+  });
+
   test("a role that names its tools as only is listed those alone, one of a base toolkit too, and may carry a base toolkit whole", async () => {
     const { files, load } = await planted({
       "/code/toolkits/shelf.ts": { default: shelf },

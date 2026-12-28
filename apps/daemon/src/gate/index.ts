@@ -264,6 +264,8 @@ export type Gate = {
   // The person's answer about a value. Tend's own hand only ends a refusal of theirs, once the setting holds another value.
   answerKept(value: string, allows: boolean, by: Hand): Answer;
   late(check: CheckId, signal: AbortSignal | null): Promise<Judgment | null>;
+  /** A call that was allowed did not run after all, so the pass it used is there for the next one. */
+  notRun(tendy: TendyId, gated: Gated): void;
   allowOnce(check: CheckId, by: Hand): Answer;
   dismiss(check: CheckId, by: Hand): Answer;
   journal(): readonly Check[];
@@ -300,6 +302,7 @@ type Held = {
   readonly heldUntilSpoken: Set<string>;
   stopped: boolean;
   passes: Pass[];
+  readonly spent: Map<string, Pass>;
   readonly standing: Map<string, readonly Allowed[]>;
   deciding: Deciding[];
   readonly serial: Serial;
@@ -404,6 +407,7 @@ export const gate = (
       heldUntilSpoken: new Set(),
       stopped: false,
       passes: [],
+      spent: new Map(),
       standing: new Map(),
       deciding: [],
       serial: serially(),
@@ -441,6 +445,7 @@ export const gate = (
     h.heldUntilSpoken.clear();
     h.stopped = false;
     h.passes = [];
+    h.spent.clear();
     h.standing.clear();
   };
 
@@ -698,8 +703,10 @@ export const gate = (
       (one) =>
         one.key === key && (taking === "every pass" || one.until === null),
     );
+    h.spent.delete(key);
     if (pass === undefined) return null;
     h.passes = h.passes.filter((one) => one !== pass);
+    h.spent.set(key, pass);
     put(call, pass.decided);
     return { kind: "allowed", allowed: pass.allowed };
   };
@@ -918,6 +925,8 @@ export const gate = (
         safety(who.kind === "tendy" ? who.tendy : call.caller.garden) === "yolo"
       ) {
         put(call, { kind: "yolo" });
+        if (who.kind === "tendy")
+          held.get(who.tendy)?.spent.delete(keyOf(call.gated));
         return { kind: "allowed", allowed: [] };
       }
       const deadline = clock.now() + CHECK_WAIT_MS;
@@ -944,6 +953,13 @@ export const gate = (
       return commands.answer(value, allows)
         ? done(allows ? "allowed" : "refused", value)
         : refused("gone", NO_VERDICT);
+    },
+    notRun: (tendy, gated) => {
+      const h = held.get(tendy);
+      const pass = h?.spent.get(keyOf(gated));
+      if (h === undefined || pass === undefined) return;
+      h.spent.delete(pass.key);
+      h.passes.push(pass);
     },
     late: (check, signal) => {
       if (signal !== null && signal.aborted)

@@ -209,7 +209,12 @@ import {
   type Models,
   type Spawn,
 } from "../models/index";
-import { jobsHeld, loadedCatalogue, type Registry } from "../registry/index";
+import {
+  heldByAll,
+  jobsHeld,
+  loadedCatalogue,
+  type Registry,
+} from "../registry/index";
 import {
   opensRole,
   type History,
@@ -2093,7 +2098,10 @@ const roster = (
 
   const promiseHeld = promiseHolder(
     (toolkit) => options.registry().toolkit(toolkit) !== null,
-    (entry) => options.holding.holds(entry).toolkits,
+    (entry) => [
+      ...options.holding.holds(entry).toolkits,
+      ...heldByAll(options.registry()),
+    ],
   );
 
   const rests = restsOn({

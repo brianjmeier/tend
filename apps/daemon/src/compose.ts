@@ -437,6 +437,7 @@ import {
 import { dropHeldLeases } from "./stored/held-leases";
 import { UPGRADES, upgradedAtStart, type Upgrade } from "./upgrades/index";
 import { openResources } from "./resources/index";
+import { openCommands } from "./commands/index";
 import { tellKeptToolkits } from "./settings/kept-toolkits";
 import {
   chosenAt,
@@ -1380,9 +1381,12 @@ const composeIn = async (
     signal: AbortSignal,
   ): Promise<GateAnswer> => {
     const read = gatedOf(call);
-    return read.kind === "refused"
-      ? read.answer
-      : running.judge(tendy, read.gated, signal);
+    if (read.kind === "refused") return read.answer;
+    const ruled = await running.judge(tendy, read.gated, signal);
+    if (ruled.kind !== "allow" || read.gated.kind !== "command") return ruled;
+    const placed = await commandsInLine.take(tendy, read.gated.line, signal);
+    if (placed.kind !== "allow") running.notRun(tendy, read.gated);
+    return placed;
   };
   const toolsOf = async (
     tendy: TendyId,
@@ -3197,6 +3201,15 @@ const composeIn = async (
       ),
   });
   schedule = looking;
+  const commandsInLine = openCommands({
+    world,
+    client: composition.resourcePool?.("commands"),
+    loaded: (toolkit) => registry().toolkit(toolkit) !== null,
+    running,
+    programs: () => ran.programs(),
+    living: (owner) => getTendy(roster.roster(), owner as TendyId)?.id ?? null,
+    report,
+  });
   const resources = openResources({
     world,
     under,
@@ -5357,6 +5370,12 @@ const composeIn = async (
   }
 
   const { resourcePool } = composition;
+  ownTask(
+    runtime.scope("serve"),
+    "keeping heavy commands in line",
+    report,
+    (signal) => commandsInLine.keep(signal),
+  );
   if (resourcePool !== undefined)
     ownTask(
       runtime.scope("serve"),
