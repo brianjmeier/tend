@@ -652,6 +652,27 @@ describe("where an ask's argument is", () => {
     }
   });
 
+  test("a visual names its pull request by title just like the rest of the question", async () => {
+    const g = gardenDescribedBy(
+      { toolkits: [messages], roles: [role("talker", ["messages.ask"])] },
+      KIT_DESCRIBER,
+    );
+    const talker = g.wear("talker");
+    const draw = (title: string) =>
+      talker.call("messages.ask", {
+        ...ASKING,
+        argument: {
+          kind: "visual",
+          statements: `Text(${JSON.stringify(title)})`,
+        },
+      });
+    const unnamed = await draw("Ready: #41");
+    expect(unnamed.kind === "refused" && unnamed.refusal.why).toEqual(
+      unnamedWords("#41"),
+    );
+    expect((await draw("Ready: “Send refunds” (#41)")).kind).toBe("queued");
+  });
+
   test("the ask tool distinguishes a drawing on the question from a page to open", () => {
     expect(messages.tools.ask.says).toContain("argument kind visual");
     expect(messages.tools.ask.says).toContain("board.page");
