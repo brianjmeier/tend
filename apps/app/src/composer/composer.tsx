@@ -243,9 +243,11 @@ const SLOT = "flex h-8 flex-none items-center touch:h-11";
 
 const Highlight = memo(function Highlight({
   draft,
+  placeholder,
   layer,
 }: {
   readonly draft: string;
+  readonly placeholder: string;
   readonly layer: RefObject<HTMLDivElement | null>;
 }) {
   return (
@@ -258,6 +260,11 @@ const Highlight = memo(function Highlight({
         BOX_TEXT,
       )}
     >
+      {draft === "" ? (
+        <span data-preview="" className="block truncate text-faint">
+          {placeholder}
+        </span>
+      ) : null}
       {markdownSpans(draft).map((span, at) => (
         <span
           key={at}
@@ -1092,6 +1099,7 @@ export function Composer(props: ComposerProps) {
       event.preventDefault();
   };
   const sendKey = sendNowKey({ returnKey, running: working });
+  const hint = reply === null ? placeholder : "Reply…";
   const sendPress = continues ? (
     <ContinuePress carryOn={carryOn} />
   ) : (
@@ -1166,7 +1174,7 @@ export function Composer(props: ComposerProps) {
               >{`To ${to}`}</span>
             )}
             <div className="relative">
-              <Highlight draft={draft} layer={layer} />
+              <Highlight draft={draft} placeholder={hint} layer={layer} />
               <textarea
                 ref={field}
                 aria-label="Message"
@@ -1174,7 +1182,7 @@ export function Composer(props: ComposerProps) {
                 enterKeyHint={returnKey}
                 autoCapitalize="sentences"
                 rows={1}
-                placeholder={reply === null ? placeholder : "Reply…"}
+                placeholder={hint}
                 value={draft}
                 onChange={(event) => {
                   setAt(event.target.selectionStart);
@@ -1212,7 +1220,7 @@ export function Composer(props: ComposerProps) {
                     layer.current.scrollTop = event.currentTarget.scrollTop;
                 }}
                 className={cx(
-                  "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
+                  "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:truncate placeholder:text-transparent touch:min-h-11",
                   // In a short bubble the limits wrap below the route. Keep room
                   // for that row and, when spent, the notice and recovery press.
                   printLine.vines.length < 2
