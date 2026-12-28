@@ -6,7 +6,7 @@ type Policy = "read" | "receipt" | "once" | "person" | "inspect";
 export function policy(call: string, onlyReads: boolean): Policy {
   if (onlyReads) return "read";
   if (call === "memory.keep") return "receipt";
-  if (call === "garden.start" || call === "garden.startOnce") return "once";
+  if (call === "garden.start") return "once";
   if (call === "reviewers.resolveSubmission") return "person";
   return "inspect";
 }

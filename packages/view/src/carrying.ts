@@ -83,7 +83,8 @@ const sourceWords = (seen: Seen, one: Carrying): string => {
 const faultWords = (seen: Seen, one: Carrying): string | null => {
   if (one.fault === "toolkit")
     return `No toolkit called ${one.name} is loaded now.`;
-  if (one.fault === "base") return `Every role has ${one.name} already.`;
+  if (one.fault === "base")
+    return `${roleName(seen, one.role)} has ${one.name} already.`;
   return one.fault === "always"
     ? `${roleName(seen, one.role)} always carries it, so adding it here changes nothing.`
     : null;

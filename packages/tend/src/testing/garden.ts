@@ -263,7 +263,12 @@ import {
 } from "../role";
 import { checkBranch } from "../branch";
 import { type Tool } from "../tool";
-import { defineToolkit, type Ending, type Toolkit } from "../toolkit";
+import {
+  defineToolkit,
+  startersOf,
+  type Ending,
+  type Toolkit,
+} from "../toolkit";
 import {
   callName,
   sourceName,
@@ -438,11 +443,10 @@ import {
   type Sent,
 } from "../press";
 import {
-  basePicks,
+  basePickRefusal,
   helperStartWords,
   holdingBase,
   notAHelperWords,
-  startersOf,
 } from "../helpers";
 import { onceOf, startedAgain, type StartedOnce } from "../once";
 import { memoryStore } from "./store";
@@ -887,8 +891,9 @@ export const gardenDescribedBy = (
   const given = unique("role", planted.roles) as Map<RoleId, Role>;
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER);
   given.forEach((role) =>
-    basePicks(role, toolkits.values()).forEach((why) => {
-      throw new Error(why);
+    role.tools.forEach((call) => {
+      const why = basePickRefusal(role, call, toolkits.get(toolkitOf(call)));
+      if (why !== null) throw new Error(why);
     }),
   );
   given.forEach((role) => {

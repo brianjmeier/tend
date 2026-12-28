@@ -72,8 +72,8 @@ const toolWords = (code: Registry, call: CallName): string => {
     .filter(({ id }) =>
       roleHeld(code, id).tools.some((one) => one.call === call),
     );
-  const procedure = Object.entries(PROCEDURES).find(([, one]) =>
-    one.tool?.calls.some((name) => name === call),
+  const procedure = Object.entries(PROCEDURES).find(
+    ([, one]) => one.tool?.call === call,
   );
   const source =
     procedure === undefined

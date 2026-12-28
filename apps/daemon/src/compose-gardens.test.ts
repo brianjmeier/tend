@@ -1412,6 +1412,28 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     );
   });
 
+  test("no toolkit is added to the Safety reviewer, whether every role holds it or none does, and nothing is asked of the person", async () => {
+    const { daemon, call, shed } = await homeTendyIn();
+    const adding = (toolkit: string): Promise<Answer> =>
+      call("settings.change", {
+        garden: shed,
+        changes: [
+          {
+            id: "roles.carry",
+            value: [{ role: "safety-reviewer", toolkit }],
+            was: null,
+          },
+        ],
+      });
+    const answers = [await adding("garden"), await adding("github")];
+    await daemon.stop();
+    const refusing = refused(
+      "invalid",
+      "Each role's toolkits here cannot take that value: safety-reviewer is a helper safety-rules starts for the Tendies it supervises, so a garden adds no toolkit to it.",
+    );
+    expect(answers).toEqual([refusing, refusing]);
+  });
+
   test("a Tendy changing the settings of a garden above its own is refused, and a secret named in a set is refused in words that say what to do instead", async () => {
     const { daemon, call, shed } = await homeTendyIn();
     const shedToken = tendyToken(daemon, daemon.program.launches().length - 1);

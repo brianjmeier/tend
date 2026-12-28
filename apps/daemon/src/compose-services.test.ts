@@ -4230,7 +4230,7 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     ]);
   });
 
-  test("once by key holds for either caller: the same key and input answer the first Tendy, another brief under it is refused, and garden.startOnce is the same tool", async () => {
+  test("once by key holds for either caller: the same key and input answer the first Tendy, another brief under it is refused, and a call by the old name garden_startOnce starts nothing and is told to call garden_start", async () => {
     const daemon = await buildersAtHome();
     const own = tendyToken(daemon, 0);
     const keyed = oneStart(daemon.home, NAMED.first, "second shelf", "local");
@@ -4254,8 +4254,13 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
       await mcpCalled(daemon, own, "garden_start", keyedByTendy),
     );
     const byTendyAgain = startedBy(
-      await mcpCalled(daemon, own, "garden_startOnce", keyedByTendy),
+      await mcpCalled(daemon, own, "garden_start", keyedByTendy),
     );
+    const byOldName = await mcpCalled(daemon, own, "garden_startOnce", {
+      ...keyedByTendy,
+      name: NAMED.third,
+      once: "by the old name",
+    });
     const started = (await linesOf(daemon)).filter(
       (one) => one.parent === daemon.home && isListed(one),
     ).length;
@@ -4266,8 +4271,11 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
       otherBrief.kind,
       byTendy !== null && byTendy !== first,
       byTendyAgain === byTendy,
+      JSON.stringify(byOldName).includes(
+        "garden.startOnce is now garden.start, so call garden_start with the same input",
+      ),
       started,
-    ]).toEqual([true, true, "refused", true, true, 3]);
+    ]).toEqual([true, true, "refused", true, true, true, 3]);
   });
 
   test("a once key stands for one whole ask: the same ask on this machine named or not answers the first Tendy, and another name under the key is refused in words, for the person and a Tendy alike", async () => {

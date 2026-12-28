@@ -262,7 +262,7 @@ describe("what each role carries in a garden, as rows", () => {
         "offers",
         [
           ["dusk", "No toolkit called dusk is loaded now.", true],
-          ["Clock", "Every role has Clock already.", false],
+          ["Clock", "Fixer has Clock already.", false],
         ],
       ],
       [

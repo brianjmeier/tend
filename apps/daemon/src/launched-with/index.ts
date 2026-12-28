@@ -21,6 +21,7 @@ import {
 import type { Files } from "../../../../packages/world/src/index";
 import { launchGuidance } from "../runs/index";
 import { serially } from "../scope/serial";
+import { unknownCallWords } from "../settings/old-calls";
 
 export type Word = { readonly word: string; readonly says: string };
 
@@ -229,7 +230,10 @@ const lineOf = (change: Change, guidance: Guidance, how: Heard): Line => {
     };
   if (kind === "tool") {
     if (change.kind === "removed")
-      return { short: `You no longer hold \`${name}\`.`, quote: null };
+      return {
+        short: `${unknownCallWords(name, `You no longer hold \`${name}\``)}.`,
+        quote: null,
+      };
     const named =
       change.kind === "added"
         ? `You now hold \`${name}\``

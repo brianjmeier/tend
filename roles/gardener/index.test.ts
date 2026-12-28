@@ -127,7 +127,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
       ...gardener.tools,
       ...Object.keys(board.tools).map((tool) => `board.${tool}`),
       ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`),
-      ...PROCEDURES["machines.held"].tool.calls,
+      PROCEDURES["machines.held"].tool.call,
     ] as readonly string[];
     expect([
       gardener.skills.map((skill) => skill.name),
