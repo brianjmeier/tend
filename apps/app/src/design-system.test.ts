@@ -221,6 +221,28 @@ describe("the design system sheet", () => {
     ).toEqual(["#101915", "#edf6ef", "#bcccc2", "#304139", "#244836"]);
   });
 
+  test("an Android phone's window under the page is the ground a phone's page draws, light and dark, so a keyboard coming up never shows black", async () => {
+    const groundOn = async (folder: string) =>
+      (
+        await Bun.file(
+          new URL(
+            `../../../native/shell/android/src/main/res/${folder}/tend_ground.xml`,
+            import.meta.url,
+          ),
+        ).text()
+      ).match(/<color name="tend_ground">(#[0-9a-f]{6})<\/color>/)?.[1];
+    const touch = blockOf(":root:is([data-phone], [data-tablet])");
+    expect({
+      window: [await groundOn("values"), await groundOn("values-night")],
+      chrome: touch.includes("--color-chrome: var(--color-paper);"),
+      ground: stylesheet.includes("--color-ground: var(--color-paper);"),
+    }).toEqual({
+      window: [hexIn("@theme", "paper"), hexIn(DARK, "paper")],
+      chrome: true,
+      ground: true,
+    });
+  });
+
   test("the working pulse and the wash after a move rest for a person who asks for reduced motion", () => {
     expect(stylesheet.replaceAll(/\s+/g, " ")).toContain(
       "@media (prefers-reduced-motion: reduce) { :root { --animate-working: none; --animate-route-moved: none; } }",

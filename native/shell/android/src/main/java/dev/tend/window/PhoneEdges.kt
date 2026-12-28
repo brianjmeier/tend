@@ -35,6 +35,7 @@ object PhoneEdges {
     val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
     controller.isAppearanceLightStatusBars = light
     controller.isAppearanceLightNavigationBars = light
+    activity.window.setBackgroundDrawableResource(R.color.tend_ground)
   }
 
   fun watch(webView: WebView) {
