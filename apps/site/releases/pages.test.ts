@@ -279,6 +279,25 @@ test("a wide and a tall pair can sit in one comparison, each at its own size", (
   ]);
 });
 
+test("a wide screen in a sequence stands apart from the tall ones", () => {
+  const shot = (key: string, width: number, height: number) => ({
+    key,
+    label: key,
+    caption: key,
+    width,
+    height,
+  });
+  const shots = [shot("mac", 1328, 780), shot("phone", 780, 1688)];
+  const note = releaseWith({ screens: { title: "One card", shots } });
+  const html = releasePages([note]).get("releases/1.1.0/index.html")!;
+  const doc = new browser.DOMParser().parseFromString(html, "text/html");
+  expect(
+    [...doc.querySelectorAll(".screens li")].map((one) =>
+      one.classList.contains("wide"),
+    ),
+  ).toEqual([true, false]);
+});
+
 test("a sequence shows its screens in order, each with its own words and a full-size link", () => {
   const shot = (key: string, label: string, caption: string) => ({
     key,

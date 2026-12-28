@@ -119,7 +119,10 @@ const compare = (
 const sequence = (version: string, { title, shots }: Screens) =>
   `<ol class="screens" aria-label="${text(title)}">
     ${shots
-      .map((shot) => `<li>${picture(version, shot.key, shot.label, shot)}</li>`)
+      .map(
+        (shot) =>
+          `<li${isTall(shot) ? "" : ' class="wide"'}>${picture(version, shot.key, shot.label, shot)}</li>`,
+      )
       .join("")}
   </ol>`;
 
