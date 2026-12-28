@@ -34,6 +34,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
   private var token: String?
   private var registration = Registration.idle
   private var patched = false
+  private var cameraHidden = false
   private let preferences: TendCoordinatedFile<TendPreferences>
   private let group: URL?
   private let shares: TendCoordinatedFile<[TendShareItem]>?
@@ -304,6 +305,8 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   private func launched(_ options: [AnyHashable: Any]?) {
     UNUserNotificationCenter.current().delegate = self
+    hideCamera()
+    keepPageOutOfBackups()
     if let delegate = UIApplication.shared.delegate { patch(object_getClass(delegate as AnyObject)) }
     if let url = options?[UIApplication.LaunchOptionsKey.url] as? URL { _ = opened(url) }
     if let push = options?[UIApplication.LaunchOptionsKey.remoteNotification] as? [AnyHashable: Any] { tapped(push) }
@@ -350,6 +353,33 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     chainToken(type)
     chainFailure(type)
     chainOpen(type)
+  }
+
+  // WebKit's file panel offers to take a photo or video whenever the camera is available, and Tend asks the camera only to scan a pairing code, so the picker is told there is none.
+  private func hideCamera() {
+    let first: Bool = held {
+      let was = cameraHidden
+      cameraHidden = true
+      return !was
+    }
+    guard first, let type = object_getClass(UIImagePickerController.self) else { return }
+    typealias Previous = @convention(c) (AnyObject, Selector, Int) -> Bool
+    let selector = #selector(UIImagePickerController.isSourceTypeAvailable(_:))
+    guard let method = class_getClassMethod(UIImagePickerController.self, selector) else { return }
+    let previous = unsafeBitCast(method_getImplementation(method), to: Previous.self)
+    let block: @convention(block) (AnyObject, Int) -> Bool = { picker, source in
+      source != UIImagePickerController.SourceType.camera.rawValue && previous(picker, selector, source)
+    }
+    install(type, selector, imp_implementationWithBlock(block), "B@:q")
+  }
+
+  private func keepPageOutOfBackups() {
+    let folder = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("WebKit", isDirectory: true)
+    do {
+      try TendShared.makePrivateFolder(folder)
+    } catch {
+      NSLog("Tend could not keep its page out of backups: %@", "\(error)")
+    }
   }
 
   private func install(_ type: AnyClass, _ selector: Selector, _ implementation: IMP, _ types: String) {

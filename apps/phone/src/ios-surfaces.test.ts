@@ -217,6 +217,50 @@ describe("the spec that joins Tend's iOS surfaces to the generated project", () 
     );
   });
 
+  test("from launch, the image picker says the camera is missing and asks the system about every other source", () => {
+    const surface = swift("App/TendSurface.swift");
+    const launched = surface.slice(
+      surface.indexOf("private func launched("),
+      surface.indexOf("fileprivate func opened("),
+    );
+    expect(launched).toContain("hideCamera()");
+    const hiding = surface.slice(
+      surface.indexOf("private func hideCamera()"),
+      surface.indexOf("private func install("),
+    );
+    expect(hiding).toContain("object_getClass(UIImagePickerController.self)");
+    expect(hiding).toContain(
+      "#selector(UIImagePickerController.isSourceTypeAvailable(_:))",
+    );
+    expect(hiding).toContain(
+      "source != UIImagePickerController.SourceType.camera.rawValue && previous(picker, selector, source)",
+    );
+    expect(hiding).toContain(
+      'install(type, selector, imp_implementationWithBlock(block), "B@:q")',
+    );
+  });
+
+  test("from launch, what WebKit keeps for the page is left out of backups through the shared private folder", () => {
+    const surface = swift("App/TendSurface.swift");
+    const launched = surface.slice(
+      surface.indexOf("private func launched("),
+      surface.indexOf("fileprivate func opened("),
+    );
+    expect(launched).toContain("keepPageOutOfBackups()");
+    const keeping = surface.slice(
+      surface.indexOf("private func keepPageOutOfBackups()"),
+      surface.indexOf("private func install("),
+    );
+    expect(keeping).toContain(
+      'FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("WebKit", isDirectory: true)',
+    );
+    expect(keeping).toContain("try TendShared.makePrivateFolder(folder)");
+    expect(keeping).toContain("NSLog(");
+    expect(swift("Shared/TendShared.swift")).toContain(
+      "values.isExcludedFromBackup = true",
+    );
+  });
+
   test("the widget opens tend://pinned, and the surface takes only that link and a push's ticket", () => {
     expect(swift("Widget/TendWidget.swift")).toContain(
       'URL(string: "tend://pinned")',
