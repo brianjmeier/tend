@@ -6,7 +6,7 @@ import {
   type Call,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
-import { askLineOf } from "../../../../packages/view/src/asks";
+import { askLineOf, distinctMaps } from "../../../../packages/view/src/asks";
 import { Suggestion, SUGGESTION_MS } from "../kit/suggestion";
 import type { AskNote, AskNotifier, WindowFocus } from "./alerts";
 import { cx } from "../kit/icons";
@@ -16,10 +16,14 @@ export const NOTE_LINE_AT_MOST = 1_000;
 
 type AskRow = {
   readonly key: string;
+  readonly card: string;
   readonly tendy: TendyId;
   readonly name: string;
   readonly ask: Call;
 };
+
+const onePerCard = (rows: readonly AskRow[]): readonly AskRow[] =>
+  distinctMaps(rows, (row) => row.card);
 
 const noticeKeyOf = (ask: Call): string =>
   `${ask.id} ${ask.changes.filter((change) => change.options === "changed").length}`;
@@ -49,6 +53,7 @@ export const askNoteOf = (name: string, ask: Call): AskNote => ({
 export type AskNoticesProps = {
   readonly asks: readonly Call[];
   readonly quiet: (ask: Call) => boolean;
+  readonly cardOf: (ask: Call) => string;
   readonly connected: boolean;
   readonly nameOf: (tendy: TendyId) => string;
   readonly inView: ReadonlySet<TendyId>;
@@ -63,6 +68,7 @@ export type AskNoticesProps = {
 export function AskNotices({
   asks,
   quiet,
+  cardOf,
   connected,
   nameOf,
   inView,
@@ -80,8 +86,17 @@ export function AskNotices({
   const pastTime = useRef(new Set<string>());
   const pastTimeTaken = useRef(false);
   const primed = useRef(false);
-  const latest = useRef({ quiet, nameOf, inView, inSettings, notifier, focus });
-  latest.current = { quiet, nameOf, inView, inSettings, notifier, focus };
+  const given = {
+    quiet,
+    cardOf,
+    nameOf,
+    inView,
+    inSettings,
+    notifier,
+    focus,
+  };
+  const latest = useRef(given);
+  latest.current = given;
 
   const viewing = [...inView].sort().join(" ");
   const settings = inSettings.join(" ");
@@ -98,6 +113,7 @@ export function AskNotices({
     const now = latest.current;
     const all = asks.map((ask): AskRow => ({
       key: noticeKeyOf(ask),
+      card: now.cardOf(ask),
       tendy: ask.from,
       name: now.nameOf(ask.from),
       ask,
@@ -105,30 +121,30 @@ export function AskNotices({
     const rows = all.filter((row) => !now.quiet(row.ask));
     const unknown = rows.filter((row) => !known.current.has(row.key));
     all.forEach((row) => known.current.add(row.key));
-    const late = asks.filter(
-      (one) =>
-        answersOf(one.wants)?.overdue === true && !pastTime.current.has(one.id),
-    );
-    late.forEach((one) => pastTime.current.add(one.id));
+    const isLate = ({ ask }: AskRow) =>
+      answersOf(ask.wants)?.overdue === true && !pastTime.current.has(ask.id);
+    const late = all.filter(isLate);
     if (pastTimeTaken.current)
-      late
-        .filter((one) => !now.quiet(one))
-        .forEach(
-          (one) =>
-            void now.notifier
-              .notify(pastTimeNoteOf(now.nameOf(one.from), one))
-              .catch(() => {}),
-        );
+      onePerCard(rows.filter(isLate)).forEach(
+        (row) =>
+          void now.notifier
+            .notify(pastTimeNoteOf(row.name, row.ask))
+            .catch(() => {}),
+      );
+    late.forEach(({ ask }) => pastTime.current.add(ask.id));
     pastTimeTaken.current = true;
+    const cardsOf = (there: (tendy: TendyId) => boolean) =>
+      new Set(rows.filter((row) => there(row.tendy)).map((row) => row.card));
+    const seen = cardsOf((tendy) => now.inView.has(tendy));
     // Reconcile existing actions even on reconnect, without announcing backlog.
     const fresh = primed.current
-      ? unknown.filter((row) => !now.inView.has(row.tendy))
+      ? unknown.filter((row) => !seen.has(row.card))
       : [];
     primed.current = true;
     // An open Settings chat already draws its questions. Keep system
     // notifications independent of the in-window notice.
-    const covered = (row: AskRow) => now.inSettings.includes(row.tendy);
-    const arrivals = fresh.filter((row) => !covered(row));
+    const covered = cardsOf((tendy) => now.inSettings.includes(tendy));
+    const arrivals = fresh.filter((row) => !covered.has(row.card));
     // An expired notice can still be visible while it fades out.
     const expired = exiting.current;
     setNotices((current) => {
@@ -137,23 +153,27 @@ export function AskNotices({
       const kept = rows.filter(
         (row) =>
           standing.has(row.key) &&
-          !now.inView.has(row.tendy) &&
-          !covered(row) &&
+          !seen.has(row.card) &&
+          !covered.has(row.card) &&
           !expired.has(row.key),
       );
       return [...kept, ...arrivals];
     });
     if (fresh.length === 0 || now.focus.focused()) return;
-    fresh.forEach(
+    onePerCard(fresh).forEach(
       (row) =>
         void now.notifier.notify(askNoteOf(row.name, row.ask)).catch(() => {}),
     );
   }, [asks, connected, viewing, settings, hushed]);
 
   // Keep an individual action pointed at the same agent while it has focus.
-  const held = notices.find((row) => row.key === focused);
-  const visible = held ? [held] : notices;
-  const only = visible.length === 1 ? visible[0] : undefined;
+  const held = notices.find((row) => row.card === focused);
+  const visible = held
+    ? notices.filter((row) => row.card === held.card)
+    : notices;
+  const cards = onePerCard(visible).length;
+  const more = onePerCard(notices).length - cards;
+  const only = cards === 1 ? (held ?? visible[0]) : undefined;
   const waiting = visible.some(waits);
   const keys = new Set(visible.map((row) => row.key));
   const drop = () => {
@@ -172,10 +192,10 @@ export function AskNotices({
     >
       {visible.length === 0 ? null : (
         <div
-          key={only?.key ?? "group"}
+          key={only?.card ?? "group"}
           data-ask-notice=""
           className="pointer-events-auto flex min-h-0 max-w-full flex-col"
-          onFocus={() => setFocused(only?.key ?? null)}
+          onFocus={() => setFocused(only?.card ?? null)}
           onBlur={(event) => {
             if (
               !(event.relatedTarget instanceof Node) ||
@@ -199,7 +219,7 @@ export function AskNotices({
                 {only ? (
                   <span className="mr-2 font-medium">{only.name}</span>
                 ) : (
-                  <span className="mr-2">{visible.length} new questions</span>
+                  <span className="mr-2">{cards} new questions</span>
                 )}
                 {waiting ? (
                   <span
@@ -211,9 +231,9 @@ export function AskNotices({
                     waiting
                   </span>
                 ) : null}
-                {held && notices.length > 1 ? (
+                {more > 0 ? (
                   <span className="ml-2 text-meta text-muted">
-                    {notices.length - 1} more pending
+                    {more} more pending
                   </span>
                 ) : null}
               </>

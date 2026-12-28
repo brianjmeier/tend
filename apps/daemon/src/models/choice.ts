@@ -143,7 +143,7 @@ export function modelChoices(p: ModelPorts) {
     },
     pick: async (
       tendy: TendyId,
-      change: Exclude<PickChange, { kind: "defaults" }>,
+      change: PickChange,
       by: Hand,
     ): Promise<Answer> => {
       if (by.kind === "tendy" && tendy === by.tendy)

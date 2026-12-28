@@ -109,12 +109,9 @@ export const toldOf = (
 
 type Choices = Pickable & { readonly options?: ModelOptions };
 
-// Older machines serve the previous catalog call. Never retry a denial or an
-// uncertain write via another procedure.
-export const notServed = (
-  result: Answer | Refused | Waits,
-  name: "tendy.options" | "tendy.pick",
-): boolean => {
+// Older machines serve the previous catalog call.
+const optionsNotServed = (result: Answer | Refused | Waits): boolean => {
+  const name = "tendy.options";
   if (isRefused(result))
     return (
       (result.kind === "unknown" &&
@@ -137,7 +134,7 @@ export const readModelOptions = async (
   of: PicksOf,
 ): Promise<Choices | Refused | Waits> => {
   const reply = await call("tendy.options", { of });
-  if (notServed(reply, "tendy.options")) return call("tendies.picks", of);
+  if (optionsNotServed(reply)) return call("tendies.picks", of);
   if (isRefused(reply) || isWaits(reply)) return reply;
   if (reply.kind !== "done")
     return refusal(

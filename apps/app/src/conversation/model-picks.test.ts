@@ -254,7 +254,7 @@ const saveDefaults = (call: Call) =>
     ],
   });
 
-test("a linked older daemon can still serve choices and save model defaults through its earlier procedures", async () => {
+test("a linked older daemon can still serve choices through its earlier procedure, and saving model defaults is one change of settings", async () => {
   const peer = fakeClient({
     live: [],
     reachable: true,
@@ -262,7 +262,6 @@ test("a linked older daemon can still serve choices and save model defaults thro
     script: {
       "tendy.options": () => oldDevbox("tendy.options"),
       "tendies.picks": () => listed("devbox"),
-      "tendy.pick": () => oldDevbox("tendy.pick"),
       "settings.change": () =>
         answered({ kind: "done", done: { changed: ["models.ladders"] } }),
     },
@@ -276,41 +275,10 @@ test("a linked older daemon can still serve choices and save model defaults thro
   expect(peer.calls.map((c) => c.name)).toEqual([
     "tendy.options",
     "tendies.picks",
-    "tendy.pick",
     "settings.change",
   ]);
   expect(peer.calls.at(-1)?.input).toEqual({
     garden: REED.parent,
     changes: [{ id: "models.ladders", was: ["before"], value: ["after"] }],
   });
-});
-
-test("a denied, uncertain or unrelated failure never sends a second write", async () => {
-  for (const reply of [
-    failed(403, "denied", "no procedure tendy.pick"),
-    failed(503, "unreachable", "the link closed"),
-    failed(400, "unknown", "no such model"),
-    oldDevbox("tendy.options"),
-    answered({
-      kind: "refused",
-      refusal: {
-        kind: { kind: "denied" },
-        why: "devbox runs an older Tend, which serves no tendy.pick: update Tend there",
-      },
-    }),
-    answered({
-      kind: "refused",
-      refusal: { kind: { kind: "unknown", closest: [] }, why: "unknown Tendy" },
-    }),
-    waiting("c-1", "devbox"),
-  ]) {
-    const peer = fakeClient({
-      live: [],
-      reachable: true,
-      stream: [],
-      script: { "tendy.pick": () => reply },
-    });
-    expect((await saveDefaults(peer.call)).kind).not.toBe("done");
-    expect(peer.calls.map((c) => c.name)).toEqual(["tendy.pick"]);
-  }
 });

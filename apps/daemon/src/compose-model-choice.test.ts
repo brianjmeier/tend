@@ -5,6 +5,7 @@ import {
   ModelId,
   TendyId,
   isRecord,
+  SettingId,
 } from "../../../packages/protocol/src/index";
 import { CONTINUE_WORDS } from "./turns/index";
 import { fakeSecretStore } from "./settings/fake";
@@ -339,7 +340,7 @@ test("a Gardener can change an open choice twice and can never remove the person
   }
 });
 
-test("the Gardener can promote an approved backup but cannot add a third model, change itself or write defaults", async () => {
+test("the Gardener can promote an approved backup but cannot add a third model or change itself", async () => {
   const { daemon, call } = await homeCallerOn(
     await realRolesCode(),
     fakeSecretStore(),
@@ -358,12 +359,6 @@ test("the Gardener can promote an approved backup but cannot add a third model, 
     });
     expect(
       await call("tendy.pick", { tendy: daemon.home, program: "stand-in" }),
-    ).toMatchObject({ kind: "refused" });
-    expect(
-      await call("tendy.pick", {
-        tendy,
-        change: { kind: "defaults", value: [], was: [] },
-      }),
     ).toMatchObject({ kind: "refused" });
     expect(await call("tendy.pick", { tendy, model: "backup" })).toMatchObject({
       kind: "done",
@@ -435,9 +430,9 @@ test("saving Home's model order on devbox includes the committed values even whi
     ];
     pair.holdListingsOut();
     let answered = false;
-    const pending = rpcAnswer(pair.home, "tendy.pick", pair.home.app, {
-      tendy,
-      change: { kind: "defaults", was, value },
+    const pending = rpcAnswer(pair.home, "settings.change", pair.home.app, {
+      garden: tendy,
+      changes: [{ id: SettingId.spelled("models.ladders"), was, value }],
     }).then((answer) => {
       answered = true;
       return answer;
@@ -477,7 +472,7 @@ test("an older devbox reports a missing picker procedure in the answer while sti
     expect(
       await rpcAnswer(pair.home, "tendy.pick", pair.home.app, {
         tendy,
-        change: { kind: "defaults", was: [], value: [] },
+        change: { kind: "inherit" },
       }),
     ).toMatchObject(missing("tendy.pick"));
     expect(

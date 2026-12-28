@@ -49,6 +49,7 @@ import {
   FIXTURE_NOW,
   fixture,
   planted,
+  sharedMapFixture,
   fromDevboxFixture,
   linkDownFixture,
   snoozedFixture,
@@ -5266,6 +5267,23 @@ describe("a question from a Tendy you are not looking at", () => {
       said[0]?.includes('Safety refused "make deploy-docs"'),
       selected(),
     ]).toEqual([1, true, "Poppy"]);
+  });
+
+  test("a map two Tendies share raises one corner notice", async () => {
+    const { show } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT);
+    await waitFor(() =>
+      expect(document.querySelector("[data-app]")).not.toBeNull(),
+    );
+    const shared = sharedMapFixture();
+    await show({ ...shared, waiting: [], asks: [] });
+    const fresh = shared.asks.map((ask, at) => ({
+      ...ask,
+      id: CallId.spelled(`ask-shared-${at}`),
+    }));
+    await show({ ...shared, waiting: [], asks: fresh });
+    expect(notices().map((notice) => notice.textContent)).toEqual([
+      expect.not.stringContaining("new questions"),
+    ]);
   });
 
   test("a phone asking to pair opens the confirm over whatever page is showing, tells the system while Tend is not in front, and Pair answers it; a window of one board shows nothing", async () => {

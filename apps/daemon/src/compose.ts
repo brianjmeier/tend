@@ -4824,24 +4824,9 @@ const composeIn = async (
               read.kind === "refused" ? read.why : "Waiting on a machine.",
             );
       }),
-      procedure("tendy.pick", opens, async ({ tendy, change }, as) => {
-        if (change.kind !== "defaults")
-          return picker.pick(tendy, change, handOf(as));
-        if (as.kind !== "app")
-          return refused(
-            "denied",
-            "Propose shared changes through settings.change.",
-          );
-        return changeByPerson(
-          {
-            garden: tendy,
-            changes: [
-              { id: MODELS_LADDERS, was: change.was, value: change.value },
-            ],
-          },
-          as,
-        );
-      }),
+      procedure("tendy.pick", opens, async ({ tendy, change }, as) =>
+        picker.pick(tendy, change, handOf(as)),
+      ),
     ]),
     procedure("models.askAgain", "app", async (input) => {
       const at = gardenPicked(input.of);

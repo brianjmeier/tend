@@ -9,7 +9,7 @@ import {
   type TendyId,
 } from "../../protocol/src/index";
 import { automationsIn } from "./automations";
-import { capitalised, mapPaused } from "./asks";
+import { capitalised, cardOfAsk, mapPaused } from "./asks";
 import {
   faceOf,
   homeOf,
@@ -292,43 +292,45 @@ export const stateTroublesOf = (
         ];
   });
 
-export type Alert = { readonly key: string; readonly from: TendyId };
+export type Alert = {
+  readonly key: string;
+  /** What the person sees of it: alerts on one card are told as one. */
+  readonly card: string;
+  readonly from: TendyId;
+};
 
-const askAlert = (ask: Call): Alert => ({
-  key: JSON.stringify([
+const askKey = (ask: Call): string =>
+  JSON.stringify([
     ask.from,
     ask.id,
     ask.changes.filter((one) => one.options === "changed").length,
     answersOf(ask.wants)?.overdue ?? false,
-  ]),
-  from: ask.from,
-});
+  ]);
 
 const stallAlerts = (data: Data, tendies: readonly Tendy[]): readonly Alert[] =>
   tendies.flatMap((tendy) =>
-    stateTroubles(data, tendy).flatMap((trouble) =>
-      trouble.kind === "stalled"
-        ? [
-            {
-              key: JSON.stringify(["stalled", tendy.id, trouble.state.at]),
-              from: tendy.id,
-            },
-          ]
-        : [],
-    ),
+    stateTroubles(data, tendy).flatMap((trouble) => {
+      if (trouble.kind !== "stalled") return [];
+      const key = JSON.stringify(["stalled", tendy.id, trouble.state.at]);
+      return [{ key, card: key, from: tendy.id }];
+    }),
   );
 
 // What may alert the person's phone: each ask and each stall told to nobody, in gardens awake now.
 export const alertsCalling = (data: Data): readonly Alert[] => [
-  ...asksCalling(data).map(askAlert),
+  ...asksCalling(data).map((ask) => ({
+    key: askKey(ask),
+    card: cardOfAsk(data, ask),
+    from: ask.from,
+  })),
   ...stallAlerts(
     data,
     data.tendies.filter((tendy) => snoozeOf(data, tendy.id) === null),
   ),
 ];
 
-// Every alert there is, awake or asleep: one a snooze held back is not new when its garden wakes.
-export const alertsKnown = (data: Data): readonly Alert[] => [
-  ...data.asks.map(askAlert),
-  ...stallAlerts(data, data.tendies),
+// The key of every alert there is, awake or asleep: one a snooze held back is not new when its garden wakes.
+export const alertsKnown = (data: Data): readonly string[] => [
+  ...data.asks.map(askKey),
+  ...stallAlerts(data, data.tendies).map(({ key }) => key),
 ];
