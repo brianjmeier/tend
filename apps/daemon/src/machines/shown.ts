@@ -1,9 +1,11 @@
 import {
   markOf,
+  sameJson,
   type GardenBackyard,
   type Automations,
   type GardenAutomations,
   type GardenRepository,
+  type Json,
   type TendyId,
   type TendyLine,
 } from "../../../../packages/protocol/src/index";
@@ -294,10 +296,7 @@ export const shown = ({
     const prev = repoCache.get(next.garden);
     if (
       prev !== undefined &&
-      prev.repository === next.repository &&
-      prev.from.kind === next.from.kind &&
-      (prev.from.kind !== "chosen" ||
-        (next.from.kind === "chosen" && prev.from.at === next.from.at))
+      sameJson(prev as unknown as Json, next as unknown as Json)
     )
       return prev;
     if (repoCache.size > 4096) repoCache.clear();

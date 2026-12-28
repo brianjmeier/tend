@@ -1866,6 +1866,7 @@ const composeIn = async (
     starts: (() => {
       let ver = -1;
       let topo = -1;
+      let farVer = -1;
       let startsCache = new Map<
         TendyId,
         readonly ReturnType<typeof keptStarts>[number][]
@@ -1873,12 +1874,14 @@ const composeIn = async (
       return (tendy: TendyId) => {
         const sVer = sectionVersion(writer.doc(), "settings/");
         const tRev = rosterOpened?.topologyRevision?.() ?? -1;
-        if (sVer === null || tRev < 0 || farListings.tendies().length > 0)
+        const fVer = farListings.version();
+        if (sVer === null || tRev < 0)
           return keptStarts(settings.items(tendy, ROLES_BOARD));
-        if (sVer !== ver || tRev !== topo) {
+        if (sVer !== ver || tRev !== topo || fVer !== farVer) {
           startsCache = new Map();
           ver = sVer;
           topo = tRev;
+          farVer = fVer;
         }
         let cached = startsCache.get(tendy);
         if (cached === undefined) {
@@ -1919,6 +1922,7 @@ const composeIn = async (
           readonly code: Registry;
           readonly sVer: number;
           readonly tRev: number;
+          readonly fVer: number;
           readonly ran: readonly ReturnType<Listeners["ran"]>[number][];
           readonly value: ReturnType<typeof heldShown>;
         }
@@ -1928,7 +1932,8 @@ const composeIn = async (
         const ran = schedule === null ? EMPTY_RAN : schedule.ran(entry.id);
         const sVer = sectionVersion(writer.doc(), "settings/");
         const tRev = rosterOpened?.topologyRevision?.() ?? -1;
-        if (sVer !== null && tRev >= 0 && farListings.tendies().length === 0) {
+        const fVer = farListings.version();
+        if (sVer !== null && tRev >= 0) {
           const prev = holdsCache.get(entry.id);
           if (
             prev !== undefined &&
@@ -1936,6 +1941,7 @@ const composeIn = async (
             prev.code === code &&
             prev.sVer === sVer &&
             prev.tRev === tRev &&
+            prev.fVer === fVer &&
             prev.ran === ran
           )
             return prev.value;
@@ -1946,7 +1952,15 @@ const composeIn = async (
             lookingFor(entry.id),
           );
           if (holdsCache.size > 4096) holdsCache.clear();
-          holdsCache.set(entry.id, { entry, code, sVer, tRev, ran, value });
+          holdsCache.set(entry.id, {
+            entry,
+            code,
+            sVer,
+            tRev,
+            fVer,
+            ran,
+            value,
+          });
           return value;
         }
         return heldShown(code, held.holds(entry), ran, lookingFor(entry.id));
@@ -2038,6 +2052,7 @@ const composeIn = async (
   let lastAppearances: Data["appearances"] = [];
   let dataSettingsVer = -1;
   let dataTopoRev = -1;
+  let dataFarVer = -1;
   let autoCache = new Map<TendyId, ReturnType<typeof automationsOf>>();
   let repoCache = new Map<TendyId, ReturnType<typeof repositoryOf>>();
   const joinedData = (): Data => {
@@ -2053,16 +2068,17 @@ const composeIn = async (
     }
     const sVer = sectionVersion(writer.doc(), "settings/");
     const tRev = roster.topologyRevision?.() ?? -1;
-    const canCacheGardenSettings =
-      sVer !== null && tRev >= 0 && farListings.tendies().length === 0;
+    const fVer = farListings.version();
+    const canCacheGardenSettings = sVer !== null && tRev >= 0;
     if (
       canCacheGardenSettings &&
-      (sVer !== dataSettingsVer || tRev !== dataTopoRev)
+      (sVer !== dataSettingsVer || tRev !== dataTopoRev || fVer !== dataFarVer)
     ) {
       autoCache = new Map();
       repoCache = new Map();
       dataSettingsVer = sVer;
       dataTopoRev = tRev;
+      dataFarVer = fVer;
     }
     return showing.data(
       {
@@ -3079,6 +3095,7 @@ const composeIn = async (
     stored: (toolkit, change) => schedule?.stored(toolkit, change),
     locked: (role, id) =>
       lockedListeners().some((l) => l.role === role && l.id === id),
+    farVersion: farListings.version,
     listening: (tendy) => (schedule === null ? [] : schedule.written(tendy)),
     automations: automationsFor,
     root: roster.root,
@@ -3152,6 +3169,7 @@ const composeIn = async (
   };
   const looking = listeners({
     locked: lockedListeners,
+    farVersion: farListings.version,
     world,
     root: roster.root,
     registry,

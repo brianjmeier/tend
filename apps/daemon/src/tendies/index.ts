@@ -1998,7 +1998,7 @@ const roster = (
   };
 
   let starters: {
-    readonly doc: Doc;
+    readonly doc: Doc | null;
     readonly revision: number;
     readonly finishingVer: number | null;
     readonly of: ReadonlyMap<TendyId, readonly TendyId[]>;
@@ -2010,14 +2010,17 @@ const roster = (
     const doc = writer.doc();
     const rev = rosterRevision.now();
     const finishingKeys = directKeysUnderIfIndexed(doc, "finishing/");
-    if (finishingKeys !== null && finishingKeys.length === 0)
+    if (finishingKeys !== null && finishingKeys.length === 0) {
+      starters = null;
       return EMPTY_TENDIES;
+    }
     const finishingVer = sectionVersion(doc, "finishing/");
     if (
       starters !== null &&
       starters.revision === rev &&
-      (starters.doc === doc ||
-        (finishingVer !== null && starters.finishingVer === finishingVer))
+      (finishingVer !== null
+        ? starters.finishingVer === finishingVer
+        : starters.doc === doc)
     ) {
       return starters.of.get(tendy) ?? EMPTY_TENDIES;
     }
@@ -2047,7 +2050,12 @@ const roster = (
         }
       }
     }
-    starters = { doc, revision: rev, finishingVer, of };
+    starters = {
+      doc: finishingVer === null ? doc : null,
+      revision: rev,
+      finishingVer,
+      of,
+    };
     return starters.of.get(tendy) ?? EMPTY_TENDIES;
   };
 

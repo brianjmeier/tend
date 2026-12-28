@@ -1554,4 +1554,39 @@ describe("persistent snapshots, prefix indexing and section versions", () => {
 
     await writer.close();
   });
+
+  test("holding an old document across many replacements does not retain intermediate replaced values", async () => {
+    const { place } = bench();
+    const { writer } = openedOf(await openWriter(place, DIR, "the test"));
+    const target = key("tools/demo/blob");
+    await writer.commit(
+      () => new Map([[target, { version: 0, text: "initial" }]]),
+    );
+    const oldDoc = writer.doc();
+
+    let midRef: WeakRef<object> | null = null;
+    for (let i = 1; i <= 150; i += 1) {
+      const val = { version: i, text: `v${i}-` + "x".repeat(4096) };
+      if (i === 75) midRef = new WeakRef(val);
+      await writer.commit(() => new Map([[target, val]]));
+    }
+
+    for (
+      let round = 0;
+      round < 5 && midRef?.deref() !== undefined;
+      round += 1
+    ) {
+      Bun.gc(true);
+      await Bun.sleep(5);
+    }
+
+    expect([
+      oldDoc.part(target),
+      (writer.doc().part(target) as { readonly version: number } | null)
+        ?.version,
+      midRef?.deref(),
+    ]).toEqual([{ version: 0, text: "initial" }, 150, undefined]);
+
+    await writer.close();
+  });
 });

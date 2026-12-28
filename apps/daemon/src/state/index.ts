@@ -112,12 +112,18 @@ export type State = {
 
 type Place = Pick<World, "files" | "clock" | "databases">;
 
-type RevisionNode = {
-  readonly revision: number;
-  readonly doc: Doc;
-  undo: Map<PartKey, Json | null> | null;
-  next: RevisionNode | null;
-  readonly listing: Listing;
+const SHARD_COUNT = 128;
+const SHARD_MASK = SHARD_COUNT - 1;
+
+type Shards = readonly ReadonlyMap<PartKey, Json>[];
+
+const shardOf = (key: string): number => {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash & SHARD_MASK;
 };
 
 type PrefixLookup = (prefix: string) => readonly PartKey[];
@@ -213,15 +219,17 @@ const writtenAs = (writing: Writing): BuildId | null =>
 type Listing = {
   known: readonly PartKey[] | null;
   merge?: () => readonly PartKey[];
-  reverse?: {
-    readonly next: Listing;
-    readonly added: ReadonlySet<PartKey>;
-    readonly gone: readonly PartKey[];
-  };
 };
 
-const sortedKeys = (values: ReadonlyMap<PartKey, Json>): readonly PartKey[] =>
-  [...values.keys()].sort();
+const sortedKeysOf = (shards: Shards): readonly PartKey[] => {
+  const keys: PartKey[] = [];
+  for (let i = 0; i < shards.length; i += 1) {
+    const shard = shards[i]!;
+    if (shard.size === 0) continue;
+    for (const key of shard.keys()) keys.push(key);
+  }
+  return keys.sort();
+};
 
 const merged = (
   before: readonly PartKey[],
@@ -243,7 +251,7 @@ const merged = (
 
 const resolveListing = (
   listing: Listing,
-  liveValues: ReadonlyMap<PartKey, Json>,
+  shards: Shards,
 ): readonly PartKey[] => {
   if (listing.known !== null) return listing.known;
   if (listing.merge !== undefined) {
@@ -252,15 +260,7 @@ const resolveListing = (
     listing.merge = undefined;
     return resolved;
   }
-  if (listing.reverse !== undefined) {
-    const rev = listing.reverse;
-    const nextKeys = resolveListing(rev.next, liveValues);
-    const resolved = merged(nextKeys, rev.gone, rev.added);
-    listing.known = resolved;
-    listing.reverse = undefined;
-    return resolved;
-  }
-  const resolved = sortedKeys(liveValues);
+  const resolved = sortedKeysOf(shards);
   listing.known = resolved;
   return resolved;
 };
@@ -272,15 +272,12 @@ const listingAfter = (
 ): Listing => {
   if (added.length === 0 && gone.size === 0) return listing;
   const before = listing.known;
-  if (before !== null)
-    return { known: null, merge: () => merged(before, added, gone) };
-  const next: Listing = { known: null };
-  listing.reverse = {
-    next,
-    added: new Set(added),
-    gone: [...gone],
-  };
-  return next;
+  if (before === null) {
+    // Drop any unresolved merge closure so superseded listings retain no prior key arrays.
+    listing.merge = undefined;
+    return { known: null };
+  }
+  return { known: null, merge: () => merged(before, added, gone) };
 };
 
 const STATE_LANDING = "the state landing";
@@ -324,13 +321,19 @@ const writerOn = (
   first: State,
   build: BuildId | null,
 ): Writer => {
-  const liveValues = new Map<PartKey, Json>(first.values);
+  // Partition values into fixed copy-on-write shards so commits clone only
+  // touched shards (~1/128th of keys) and old Docs never retain later values.
+  const initialShards: Map<PartKey, Json>[] = Array.from(
+    { length: SHARD_COUNT },
+    () => new Map<PartKey, Json>(),
+  );
   // Populated lazily per key on write, avoiding a full 20+ MB JSON.stringify pass at startup.
   const liveTexts = new Map<PartKey, string>();
   const byPrefix = new Map<string, Set<PartKey>>();
   const sortedByPrefix = new Map<string, readonly PartKey[]>();
   const sectionVersions = new Map<string, number>();
-  for (const key of liveValues.keys()) {
+  for (const [key, value] of first.values) {
+    initialShards[shardOf(key)]!.set(key, value);
     const prefix = parentPrefixOf(key);
     let bucket = byPrefix.get(prefix);
     if (bucket === undefined) {
@@ -340,6 +343,7 @@ const writerOn = (
     bucket.add(key);
     bumpSections(sectionVersions, key);
   }
+  let headShards: Shards = initialShards;
 
   const liveDirectKeys = (prefix: string): readonly PartKey[] => {
     const cached = sortedByPrefix.get(prefix);
@@ -370,31 +374,15 @@ const writerOn = (
     return out.length === 0 ? EMPTY_KEYS : out.sort();
   };
 
-  const makeNode = (revision: number, listing: Listing): RevisionNode => {
-    const node: RevisionNode = {
-      revision,
-      doc: null as unknown as Doc,
-      undo: null,
-      next: null,
-      listing,
-    };
+  let headDoc: Doc = null as unknown as Doc;
+  const makeDoc = (revision: number, shards: Shards, listing: Listing): Doc => {
     const doc: Doc = {
       revision,
-      part: (key) => {
-        if (node.next === null) return liveValues.get(key) ?? null;
-        let cur: RevisionNode | null = node;
-        while (cur !== null && cur.next !== null) {
-          if (cur.undo !== null && cur.undo.has(key))
-            return cur.undo.get(key) ?? null;
-          cur = cur.next;
-        }
-        return liveValues.get(key) ?? null;
-      },
-      keys: () => resolveListing(listing, liveValues),
+      part: (key) => shards[shardOf(key)]!.get(key) ?? null,
+      keys: () => resolveListing(listing, shards),
     };
-    (node as { doc: Doc }).doc = doc;
     prefixLookups.set(doc, (prefix) =>
-      node.next === null
+      doc === headDoc
         ? liveDirectKeys(prefix)
         : doc
             .keys()
@@ -404,28 +392,35 @@ const writerOn = (
             ),
     );
     prefixTreeLookups.set(doc, (prefix) =>
-      node.next === null
+      doc === headDoc
         ? liveKeysWithPrefix(prefix)
         : doc.keys().filter((part) => part.startsWith(prefix)),
     );
     sectionLookups.set(doc, (section) =>
-      node.next === null ? (sectionVersions.get(section) ?? 0) : null,
+      doc === headDoc ? (sectionVersions.get(section) ?? 0) : null,
     );
-    return node;
+    return doc;
   };
 
-  let head: RevisionNode = makeNode(first.revision, { known: null });
+  let headListing: Listing = { known: null };
+  headDoc = makeDoc(first.revision, headShards, headListing);
   let working: Doc | null = null;
   let pending: Pending[] = [];
   let flushing: Promise<void> | null = null;
   let closing: Promise<void> | null = null;
   const watchers = new Set<(doc: Doc) => void>();
 
+  const headHas = (key: PartKey): boolean => headShards[shardOf(key)]!.has(key);
+
+  const headGet = (key: PartKey): Json | undefined =>
+    headShards[shardOf(key)]!.get(key);
+
   const existingText = (key: PartKey): string | undefined => {
     const known = liveTexts.get(key);
     if (known !== undefined) return known;
-    if (!liveValues.has(key)) return undefined;
-    const text = JSON.stringify(liveValues.get(key));
+    const value = headGet(key);
+    if (value === undefined) return undefined;
+    const text = JSON.stringify(value);
     liveTexts.set(key, text);
     return text;
   };
@@ -441,9 +436,7 @@ const writerOn = (
     const answered: Pending[] = [];
 
     const workingHas = (key: PartKey): boolean =>
-      stagedValues.has(key)
-        ? stagedValues.get(key) !== null
-        : liveValues.has(key);
+      stagedValues.has(key) ? stagedValues.get(key) !== null : headHas(key);
 
     const workingText = (key: PartKey): string | undefined => {
       if (stagedTexts.has(key)) return stagedTexts.get(key) ?? undefined;
@@ -451,17 +444,17 @@ const writerOn = (
     };
 
     const workingDoc: Doc = {
-      revision: head.doc.revision,
+      revision: headDoc.revision,
       part: (key) =>
         stagedValues.has(key)
           ? (stagedValues.get(key) ?? null)
-          : (liveValues.get(key) ?? null),
+          : (headGet(key) ?? null),
       keys: () => {
-        if (stagedValues.size === 0) return head.doc.keys();
+        if (stagedValues.size === 0) return headDoc.keys();
         const added: PartKey[] = [];
         const gone = new Set<PartKey>();
         for (const [key, value] of stagedValues) {
-          const had = liveValues.has(key);
+          const had = headHas(key);
           if (value === null) {
             if (had) gone.add(key);
           } else if (!had) {
@@ -469,8 +462,8 @@ const writerOn = (
           }
         }
         return added.length === 0 && gone.size === 0
-          ? head.doc.keys()
-          : merged(head.doc.keys(), added, gone);
+          ? headDoc.keys()
+          : merged(headDoc.keys(), added, gone);
       },
     };
     prefixLookups.set(workingDoc, (prefix) => {
@@ -480,7 +473,7 @@ const writerOn = (
       const gone = new Set<PartKey>();
       for (const [key, value] of stagedValues) {
         if (parentPrefixOf(key) !== prefix) continue;
-        const had = liveValues.has(key);
+        const had = headHas(key);
         if (value === null) {
           if (had) gone.add(key);
         } else if (!had) {
@@ -517,7 +510,7 @@ const writerOn = (
               stagedTexts.set(key, null);
             }
             upserts.delete(key);
-            if (liveValues.has(key)) deletes.add(key);
+            if (headHas(key)) deletes.add(key);
           } else if (workingText(key) !== text) {
             stagedValues.set(key, value);
             stagedTexts.set(key, text);
@@ -530,10 +523,10 @@ const writerOn = (
     }
     working = null;
     if (upserts.size === 0 && deletes.size === 0) {
-      for (const one of answered) one.resolve(head.doc);
+      for (const one of answered) one.resolve(headDoc);
       return;
     }
-    const revision = head.doc.revision + 1;
+    const revision = headDoc.revision + 1;
     try {
       land(database, { revision, build, upserts, deletes });
     } catch (error) {
@@ -541,15 +534,24 @@ const writerOn = (
       return;
     }
     const added: PartKey[] = [];
-    const undo = new Map<PartKey, Json | null>();
+    const nextShards: ReadonlyMap<PartKey, Json>[] = headShards.slice();
+    const cloned = new Set<number>();
+    const mutableShard = (idx: number): Map<PartKey, Json> => {
+      if (!cloned.has(idx)) {
+        const copy = new Map(headShards[idx]);
+        nextShards[idx] = copy;
+        cloned.add(idx);
+        return copy;
+      }
+      return nextShards[idx] as Map<PartKey, Json>;
+    };
     for (const [key, value] of stagedValues) {
-      const had = liveValues.has(key);
-      const prev = had ? (liveValues.get(key) ?? null) : null;
-      undo.set(key, prev);
+      const idx = shardOf(key);
+      const had = headShards[idx]!.has(key);
       bumpSections(sectionVersions, key);
       if (value === null) {
         if (had) {
-          liveValues.delete(key);
+          mutableShard(idx).delete(key);
           liveTexts.delete(key);
           const prefix = parentPrefixOf(key);
           const bucket = byPrefix.get(prefix);
@@ -571,28 +573,28 @@ const writerOn = (
           bucket.add(key);
           sortedByPrefix.delete(prefix);
         }
-        liveValues.set(key, value);
+        mutableShard(idx).set(key, value);
         const text = stagedTexts.get(key);
         if (text !== null && text !== undefined) liveTexts.set(key, text);
       }
     }
-    const listing = listingAfter(head.listing, added, deletes);
-    const nextNode = makeNode(revision, listing);
-    head.undo = undo;
-    head.next = nextNode;
-    head = nextNode;
+    const nextListing = listingAfter(headListing, added, deletes);
+    const nextDoc = makeDoc(revision, nextShards, nextListing);
+    headShards = nextShards;
+    headListing = nextListing;
+    headDoc = nextDoc;
     const broken: unknown[] = [];
     if (watchers.size > 0) {
       for (const heard of [...watchers]) {
         try {
-          heard(head.doc);
+          heard(headDoc);
         } catch (error) {
           broken.push(error);
         }
       }
     }
     for (const one of answered) {
-      if (broken.length === 0) one.resolve(head.doc);
+      if (broken.length === 0) one.resolve(headDoc);
       else one.reject(broken[0]);
     }
   };
@@ -605,7 +607,7 @@ const writerOn = (
   };
 
   return {
-    doc: () => working ?? head.doc,
+    doc: () => working ?? headDoc,
     commit: (change) => {
       if (closing !== null)
         return Promise.reject(new Error(`the writer of ${dir} let go of it`));

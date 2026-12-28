@@ -1444,4 +1444,98 @@ describe("on-disk build cache", () => {
       builtSpy.mockRestore();
     }
   });
+
+  test("a damaged cached output file heals automatically and runtime version changes invalidate the build cache", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-loader-cache-heal-"));
+    folders.push(root);
+    const builds = join(root, "builds");
+    const entryA = join(root, "code/toolkits/alpha.ts");
+    const entryB = join(root, "code/toolkits/beta.ts");
+    const sharedLib = join(root, "code/lib/shared.ts");
+    await mkdir(join(root, "code/toolkits"), { recursive: true });
+    await mkdir(join(root, "code/lib"), { recursive: true });
+    await writeFile(sharedLib, 'export const shared = "ok"\n');
+    await writeFile(
+      entryA,
+      'import { shared } from "../lib/shared"\nexport const value = `a:${shared}`\n',
+    );
+    await writeFile(
+      entryB,
+      'import { shared } from "../lib/shared"\nexport const value = `b:${shared}`\n',
+    );
+    const folder = { kind: "shipped" as const, path: join(root, "code") };
+    const entries = [entryA, entryB];
+    const valueOf = (
+      res: Awaited<ReturnType<ReturnType<typeof realBuild>>>,
+      entry: string,
+    ): string => {
+      if (res.kind !== "built") return res.kind;
+      const one = res.entries.get(entry);
+      return one?.kind === "built"
+        ? ((one.module as { value: string }).value ?? "")
+        : (one?.kind ?? "missing");
+    };
+
+    const builtSpy = spyOn(Bun, "build");
+    try {
+      const sdkV1 = { ...SDK, runtime: "0.1.0:digest-a" };
+      const first = await realBuild(builds, sdkV1)(folder, entries, never);
+      expect([
+        valueOf(first, entryA),
+        valueOf(first, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 1]);
+
+      // Locate the cached manifest and truncate one of the emitted outputs.
+      const cacheFiles = await readdir(`${builds}-cache`);
+      expect(cacheFiles).toHaveLength(1);
+      const manifestPath = join(`${builds}-cache`, cacheFiles[0]!);
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+        readonly files: readonly (readonly [string, string])[];
+        bunVersion: string;
+      };
+      expect(manifest.files.length).toBeGreaterThanOrEqual(2);
+      await writeFile(manifest.files[0]![0], "export const broken =");
+
+      // A fresh realBuild detects the damaged output, rebuilds, and loads cleanly.
+      const healed = await realBuild(builds, sdkV1)(folder, entries, never);
+      expect([
+        valueOf(healed, entryA),
+        valueOf(healed, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 2]);
+
+      // Subsequent call hits the healed cache.
+      const hit = await realBuild(builds, sdkV1)(folder, entries, never);
+      expect([
+        valueOf(hit, entryA),
+        valueOf(hit, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 2]);
+
+      // Changing the Tend runtime version invalidates the cache.
+      const sdkV2 = { ...SDK, runtime: "0.2.0:digest-b" };
+      const upgraded = await realBuild(builds, sdkV2)(folder, entries, never);
+      expect([
+        valueOf(upgraded, entryA),
+        valueOf(upgraded, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 3]);
+
+      // A cache manifest recorded under a different Bun version is rejected.
+      const manifestV2 = JSON.parse(await readFile(manifestPath, "utf8")) as {
+        bunVersion: string;
+      };
+      manifestV2.bunVersion = "0.0.0-other";
+      await writeFile(manifestPath, JSON.stringify(manifestV2));
+      const rebuilt = await realBuild(builds, sdkV2)(folder, entries, never);
+      expect([
+        valueOf(rebuilt, entryA),
+        valueOf(rebuilt, entryB),
+        builtSpy.mock.calls.length,
+      ]).toEqual(["a:ok", "b:ok", 4]);
+    } finally {
+      builtSpy.mockRestore();
+    }
+  });
 });

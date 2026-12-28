@@ -3,6 +3,7 @@ import {
   isRecord,
   KNOWN_BY,
   PAUSED,
+  sameJson,
   sourceKey,
   type AgainAnswer,
   type Answer,
@@ -102,6 +103,7 @@ export type Hands = {
 
 export type ListenersOptions = {
   readonly locked?: () => readonly LockedListener[];
+  readonly farVersion?: () => number;
   readonly world: World;
   readonly root: () => TendyId | null;
   readonly registry: () => Registry;
@@ -1321,14 +1323,18 @@ export const listeners = (options: ListenersOptions): Listeners => {
       });
   };
 
+  const currentFarVersion = (): number => options.farVersion?.() ?? 0;
+
   let lastShown: {
     readonly code: Registry;
     readonly roster: Roster;
     readonly ids: readonly TendyId[];
     readonly roles: readonly RosterEntry["role"][];
+    readonly parents: readonly (TendyId | null)[];
     readonly boardsVer: number;
     readonly descriptionsVer: number;
     readonly settingsVer: number;
+    readonly farVer: number;
   } | null = null;
 
   const maybeShow = (
@@ -1340,6 +1346,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const boardsVer = sectionVersion(doc, "boards/");
     const descriptionsVer = sectionVersion(doc, "descriptions/");
     const settingsVer = sectionVersion(doc, "settings/");
+    const farVer = currentFarVersion();
     if (
       !reload &&
       lastShown !== null &&
@@ -1349,7 +1356,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
       settingsVer !== null &&
       lastShown.boardsVer === boardsVer &&
       lastShown.descriptionsVer === descriptionsVer &&
-      lastShown.settingsVer === settingsVer
+      lastShown.settingsVer === settingsVer &&
+      lastShown.farVer === farVer
     ) {
       if (lastShown.roster === roster) return;
       if (lastShown.ids.length === roster.entries.length) {
@@ -1358,7 +1366,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
           const entry = roster.entries[i]!;
           if (
             lastShown.ids[i] !== entry.id ||
-            lastShown.roles[i] !== entry.role
+            lastShown.roles[i] !== entry.role ||
+            lastShown.parents[i] !== entry.parent
           ) {
             same = false;
             break;
@@ -1381,9 +1390,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
         roster,
         ids: roster.entries.map((one) => one.id),
         roles: roster.entries.map((one) => one.role),
+        parents: roster.entries.map((one) => one.parent),
         boardsVer,
         descriptionsVer,
         settingsVer,
+        farVer,
       };
     } else {
       lastShown = null;
@@ -1394,18 +1405,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
     readonly code: Registry;
     readonly roster: Roster;
     readonly settingsVer: number;
+    readonly farVer: number;
     readonly writtenVer: number;
     readonly locked: readonly LockedListener[];
   } | null = null;
-
-  const sameKeptPlace = (
-    one: RosterEntry["kept"],
-    other: RosterEntry["kept"],
-  ): boolean => {
-    if (one === other) return true;
-    if (one.kind !== other.kind) return false;
-    return one.kind !== "job" || one.job === (other as typeof one).job;
-  };
 
   const sameLocked = (
     one: readonly LockedListener[],
@@ -1416,15 +1419,48 @@ export const listeners = (options: ListenersOptions): Listeners => {
     for (let i = 0; i < one.length; i += 1) {
       const a = one[i]!;
       const b = other[i]!;
-      if (
-        a.role !== b.role ||
-        a.id !== b.id ||
-        a.every !== b.every ||
-        a.when !== b.when ||
-        a.then !== b.then ||
-        a.sdk !== b.sdk
-      )
-        return false;
+      if (a === b) continue;
+      if (!sameJson(a as unknown as Json, b as unknown as Json)) return false;
+    }
+    return true;
+  };
+
+  // Exhaustive classification of RosterEntry fields: adding a field to RosterEntry fails type-checking until it is classified here.
+  const FOLLOW_LIVE_FIELDS: Readonly<Record<keyof RosterEntry, boolean>> = {
+    id: false,
+    name: true,
+    role: false,
+    parent: false,
+    machine: false,
+    worktree: true,
+    state: false,
+    helping: false,
+    reach: false,
+    kept: false,
+    turns: true,
+    result: true,
+    runsOn: true,
+    snooze: true,
+    owing: true,
+    generation: true,
+    stall: true,
+  };
+  const FOLLOW_CHECKED_KEYS = (
+    Object.keys(FOLLOW_LIVE_FIELDS) as (keyof RosterEntry)[]
+  ).filter((key) => !FOLLOW_LIVE_FIELDS[key]);
+
+  const sameFollowEntry = (prev: RosterEntry, cur: RosterEntry): boolean => {
+    if (prev === cur) return true;
+    for (let i = 0; i < FOLLOW_CHECKED_KEYS.length; i += 1) {
+      const key = FOLLOW_CHECKED_KEYS[i]!;
+      if (key === "state") {
+        if (isDraftState(prev.state) !== isDraftState(cur.state)) return false;
+        continue;
+      }
+      const a = prev[key];
+      const b = cur[key];
+      if (a === b) continue;
+      if (!sameJson(a as unknown as Json, b as unknown as Json)) return false;
     }
     return true;
   };
@@ -1436,6 +1472,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const doc = writer.doc();
     const locked = options.locked?.() ?? [];
     const settingsVer = sectionVersion(doc, "settings/");
+    const farVer = currentFarVersion();
     const writtenVer = sectionVersion(doc, "listeners/written/");
     if (
       !reload &&
@@ -1444,6 +1481,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       settingsVer !== null &&
       writtenVer !== null &&
       lastFollow.settingsVer === settingsVer &&
+      lastFollow.farVer === farVer &&
       lastFollow.writtenVer === writtenVer &&
       sameLocked(lastFollow.locked, locked)
     ) {
@@ -1460,16 +1498,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
           const prev = prevEntries[i]!;
           const cur = nextEntries[i]!;
           if (prev === cur) continue;
-          if (
-            prev.id !== cur.id ||
-            prev.role !== cur.role ||
-            prev.parent !== cur.parent ||
-            prev.machine !== cur.machine ||
-            prev.helping !== cur.helping ||
-            !sameKeptPlace(prev.kept, cur.kept) ||
-            prev.reach !== cur.reach ||
-            isDraftState(prev.state) !== isDraftState(cur.state)
-          ) {
+          if (!sameFollowEntry(prev, cur)) {
             onlyLiveFieldsChanged = false;
             break;
           }
@@ -1564,7 +1593,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     }
     lastFollow =
       settingsVer !== null && writtenVer !== null
-        ? { code, roster, settingsVer, writtenVer, locked }
+        ? { code, roster, settingsVer, farVer, writtenVer, locked }
         : null;
     if (fresh.length === 0 && gone.length === 0 && adopted.size === 0)
       return maybeShow(code, roster, doc, reload);

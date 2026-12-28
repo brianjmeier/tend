@@ -21,6 +21,7 @@ import {
   pageToldRefusal,
   REPOSITORY,
   RoleId,
+  sameJson,
   struct,
   TendyId as TendyIdCodec,
   text,
@@ -480,6 +481,7 @@ export type RuntimeOptions = {
   readonly listened: () => void;
   readonly stored: (toolkit: ToolkitId, change: StoreChange) => void;
   readonly locked?: (role: string, id: string) => boolean;
+  readonly farVersion?: () => number;
   readonly listening: (tendy: TendyId) => readonly ListenerHeld[];
   readonly automations: (tendy: TendyId) => Automations;
   readonly root: () => TendyId | null;
@@ -2301,43 +2303,70 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     unfinished.forEach(tracked);
   };
 
+  // Exhaustive classification of RosterEntry fields: adding a field to RosterEntry fails type-checking until it is classified here.
+  const HELD_LIVE_FIELDS: Readonly<Record<keyof RosterEntry, boolean>> = {
+    id: false,
+    name: true,
+    role: false,
+    parent: false,
+    machine: false,
+    worktree: true,
+    state: true,
+    helping: false,
+    reach: false,
+    kept: false,
+    turns: true,
+    result: true,
+    runsOn: true,
+    snooze: true,
+    owing: true,
+    generation: true,
+    stall: true,
+  };
+  const HELD_CHECKED_KEYS = (
+    Object.keys(HELD_LIVE_FIELDS) as (keyof RosterEntry)[]
+  ).filter((key) => !HELD_LIVE_FIELDS[key]);
+
+  const sameHeldEntry = (prev: RosterEntry, cur: RosterEntry): boolean => {
+    if (prev === cur) return true;
+    for (let i = 0; i < HELD_CHECKED_KEYS.length; i += 1) {
+      const key = HELD_CHECKED_KEYS[i]!;
+      const a = prev[key];
+      const b = cur[key];
+      if (a === b) continue;
+      if (!sameJson(a as unknown as Json, b as unknown as Json)) return false;
+    }
+    return true;
+  };
+
   let known = new Map<TendyId, Known>();
   let lastWatchedRoster: Roster | null = null;
   let lastWatchedCode: Registry | null = null;
   let lastWatchedSettingsVer: number | null = null;
+  let lastWatchedFarVer: number | null = null;
   lookup.watch((roster) => {
     const code = registry();
     const settingsVer = sectionVersion(writer.doc(), "settings/");
+    const farVer = options.farVersion?.() ?? 0;
     if (
       roster === lastWatchedRoster &&
       code === lastWatchedCode &&
       settingsVer !== null &&
-      settingsVer === lastWatchedSettingsVer
+      settingsVer === lastWatchedSettingsVer &&
+      farVer === lastWatchedFarVer
     )
       return;
     const reuseHeld =
       code === lastWatchedCode &&
       settingsVer !== null &&
-      settingsVer === lastWatchedSettingsVer;
+      settingsVer === lastWatchedSettingsVer &&
+      farVer === lastWatchedFarVer;
     const before = known;
     const nextKnown = new Map<TendyId, Known>();
     for (let i = 0; i < roster.entries.length; i += 1) {
       const entry = roster.entries[i]!;
       const prev = before.get(entry.id);
-      if (
-        reuseHeld &&
-        prev !== undefined &&
-        (prev.entry === entry ||
-          (prev.entry.role === entry.role &&
-            prev.entry.parent === entry.parent &&
-            prev.entry.machine === entry.machine &&
-            prev.entry.helping === entry.helping &&
-            prev.entry.reach === entry.reach &&
-            prev.entry.kept.kind === entry.kept.kind &&
-            (prev.entry.kept.kind !== "job" ||
-              (entry.kept.kind === "job" &&
-                prev.entry.kept.job === entry.kept.job))))
-      ) {
+      if (reuseHeld && prev !== undefined && sameHeldEntry(prev.entry, entry)) {
         nextKnown.set(
           entry.id,
           prev.entry === entry ? prev : { entry, held: prev.held },
@@ -2353,6 +2382,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     lastWatchedRoster = roster;
     lastWatchedCode = code;
     lastWatchedSettingsVer = settingsVer;
+    lastWatchedFarVer = farVer;
     if (before.size === 0) return;
     const left: Known[] = [];
     for (const one of before.values()) {

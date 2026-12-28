@@ -47,7 +47,20 @@ const leaderStarts = async (
       throw late;
     },
   );
-  if (!succeeded(listed)) throw new Error(outputWords(listed));
+  if (!succeeded(listed)) {
+    const out = new TextDecoder().decode(listed.stdout).trim();
+    const err = new TextDecoder().decode(listed.stderr).trim();
+    // `ps -p <pid>` exits 1 with no output when the process has already exited.
+    if (
+      which[0] === "-p" &&
+      listed.exit.kind === "code" &&
+      listed.exit.code === 1 &&
+      out === "" &&
+      err === ""
+    )
+      return new Map();
+    throw new Error(outputWords(listed));
+  }
   return new Map(
     new TextDecoder()
       .decode(listed.stdout)

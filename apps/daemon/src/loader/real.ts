@@ -3,6 +3,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   writeFile,
@@ -10,6 +11,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 
 import { isRecord } from "../../../../packages/protocol/src/index";
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { thrownWords } from "../../../../packages/world/src/index";
 import { entryName } from "../registry/index";
 import { oldNameNotes } from "../settings/old-calls";
@@ -19,6 +21,7 @@ import type { Point } from "./sdk";
 export type Sdk = {
   readonly modules: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly point: Point;
+  readonly runtime?: string;
 };
 
 const HELD = "tend.sdk";
@@ -284,7 +287,7 @@ type Bundled = {
   readonly built: Bun.BuildOutput;
 };
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 const CANDIDATE_SUFFIXES = [
   ".tsx",
@@ -326,17 +329,43 @@ type CachedOutput = {
 
 type BuildCache = {
   readonly version: number;
+  readonly bunVersion: string;
+  readonly bunRevision: string;
+  readonly sdkInterface: number;
+  readonly runtime: string;
   readonly sdkHash: string;
   readonly root: string;
   readonly realRoot: string;
   readonly entries: readonly string[];
   readonly inputs: readonly (readonly [string, string, string])[];
   readonly missing: readonly string[];
+  readonly files: readonly (readonly [string, string])[];
   readonly outputs: readonly CachedOutput[];
   readonly duplicates: readonly (readonly [string, string])[];
   readonly gone: readonly string[];
   readonly reads: readonly string[];
   readonly dependencies: readonly string[];
+};
+
+const hashBytes = async (path: string): Promise<string | null> => {
+  try {
+    const info = await stat(path);
+    if (!info.isFile()) return null;
+    const bytes = await readFile(path);
+    return Bun.hash(bytes).toString(36);
+  } catch {
+    return null;
+  }
+};
+
+const writeJsonAtomic = async (path: string, value: unknown): Promise<void> => {
+  const tmp = `${path}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(value));
+    await rename(tmp, path);
+  } catch {
+    await rm(tmp, { force: true }).catch(() => {});
+  }
 };
 
 const hashFile = async (
@@ -360,6 +389,7 @@ const sameStrings = (
 
 const readCache = async (
   cachePath: string,
+  runtime: string,
   sdkHash: string,
   root: string,
   realRoot: string,
@@ -373,6 +403,10 @@ const readCache = async (
   }
   if (!isRecord(raw) || raw.version !== CACHE_VERSION) return null;
   if (
+    raw.bunVersion !== Bun.version ||
+    raw.bunRevision !== Bun.revision ||
+    raw.sdkInterface !== SDK_INTERFACE ||
+    raw.runtime !== runtime ||
     raw.sdkHash !== sdkHash ||
     raw.root !== root ||
     raw.realRoot !== realRoot ||
@@ -383,6 +417,7 @@ const readCache = async (
   if (
     !Array.isArray(raw.inputs) ||
     !Array.isArray(raw.missing) ||
+    !Array.isArray(raw.files) ||
     !Array.isArray(raw.outputs) ||
     !Array.isArray(raw.duplicates) ||
     !Array.isArray(raw.gone) ||
@@ -391,8 +426,22 @@ const readCache = async (
   )
     return null;
   const cache = raw as unknown as BuildCache;
+  const hashedOutputs = new Set<string>();
+  for (const item of cache.files) {
+    if (
+      !Array.isArray(item) ||
+      item.length !== 2 ||
+      typeof item[0] !== "string" ||
+      typeof item[1] !== "string"
+    )
+      return null;
+    hashedOutputs.add(item[0]);
+  }
+  if (cache.outputs.some((one) => !hashedOutputs.has(one.output))) return null;
   const outputChecks = await Promise.all(
-    cache.outputs.map((one) => there(one.output)),
+    cache.files.map(
+      async ([file, expectedHash]) => (await hashBytes(file)) === expectedHash,
+    ),
   );
   if (outputChecks.some((ok) => !ok)) return null;
   const missingChecks = await Promise.all(
@@ -420,6 +469,7 @@ const readCache = async (
 
 export const realBuild = (outdir: string, sdk: Sdk): Build => {
   const roots = new Map<string, string>();
+  const runtime = sdk.runtime ?? "";
   const sources = new Map(
     Object.entries(sdk.modules).map(([specifier, module]) => [
       specifier,
@@ -427,10 +477,15 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     ]),
   );
   const sdkHash = Bun.hash(
-    [...sources]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([specifier, text]) => `${specifier}\0${text}`)
-      .join("\0"),
+    [
+      Bun.version,
+      Bun.revision,
+      String(SDK_INTERFACE),
+      runtime,
+      ...[...sources]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([specifier, text]) => `${specifier}\0${text}`),
+    ].join("\0"),
   ).toString(36);
   return async (folder, entries, signal) => {
     const notes = folder.kind === "yours" ? await sdk.point(folder.path) : [];
@@ -454,32 +509,42 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     const within = [root, realRoot];
     const cachePath = join(cacheDir, `${name}.json`);
 
-    const cached = await readCache(cachePath, sdkHash, root, realRoot, entries);
+    const cached = await readCache(
+      cachePath,
+      runtime,
+      sdkHash,
+      root,
+      realRoot,
+      entries,
+    );
     if (cached !== null) {
       if (signal.aborted)
         return { kind: "refused", why: "the build was cancelled" };
-      const found = new Map<string, BuiltEntry>();
-      for (const [entry, same] of cached.duplicates) {
-        found.set(entry, {
-          kind: "refused",
-          why: `is a link to ${entryName(root, same)}, which Tend already reads: remove the link`,
-          needs: [],
-        });
-      }
       const loaded = await Promise.all(
         cached.outputs.map(
           async (one) =>
             [one.entry, await imported(one.output, one.needs)] as const,
         ),
       );
-      for (const [entry, built] of loaded) found.set(entry, built);
-      return {
-        kind: "built",
-        entries: found,
-        notes: [...notes, ...cached.gone],
-        reads: cached.reads,
-        dependencies: cached.dependencies,
-      };
+      if (loaded.every(([, built]) => built.kind === "built")) {
+        const found = new Map<string, BuiltEntry>();
+        for (const [entry, same] of cached.duplicates) {
+          found.set(entry, {
+            kind: "refused",
+            why: `is a link to ${entryName(root, same)}, which Tend already reads: remove the link`,
+            needs: [],
+          });
+        }
+        for (const [entry, built] of loaded) found.set(entry, built);
+        return {
+          kind: "built",
+          entries: found,
+          notes: [...notes, ...cached.gone],
+          reads: cached.reads,
+          dependencies: cached.dependencies,
+        };
+      }
+      await rm(cachePath, { force: true }).catch(() => {});
     }
 
     const imports: Imports = new Map();
@@ -537,6 +602,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     const gone: string[] = [];
     const cachedOutputs: CachedOutput[] = [];
     const duplicates: (readonly [string, string])[] = [];
+    let allImported = true;
     for (const { entries: built, built: output } of builds) {
       if (!output.success)
         for (const entry of built)
@@ -602,6 +668,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       );
       for (const item of importedEntries) {
         found.set(item.entry, item.read);
+        if (item.read.kind !== "built") allImported = false;
         gone.push(...item.extra);
         cachedOutputs.push({
           entry: item.entry,
@@ -614,7 +681,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       ? readsOf(root, within, asked, together)
       : undefined;
     const deps = [...dependencies];
-    if (together.success && reads !== undefined) {
+    if (together.success && reads !== undefined && allImported) {
       const inputSet = new Set<string>([
         ...entries,
         ...deps,
@@ -641,17 +708,32 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         if (one.hashed === null) missing.push(one.file);
         else extraInputs.push([one.file, one.hashed[0], one.hashed[1]]);
       }
-      const hashed = await Promise.all(
-        [...inputSet].map(async (file) => {
-          const result = await hashFile(file);
-          return result === null
-            ? null
-            : ([file, result[0], result[1]] as const);
-        }),
-      );
-      if (hashed.every((one) => one !== null)) {
+      const [hashed, hashedFiles] = await Promise.all([
+        Promise.all(
+          [...inputSet].map(async (file) => {
+            const result = await hashFile(file);
+            return result === null
+              ? null
+              : ([file, result[0], result[1]] as const);
+          }),
+        ),
+        Promise.all(
+          together.outputs.map(async (artifact) => {
+            const hash = await hashBytes(artifact.path);
+            return hash === null ? null : ([artifact.path, hash] as const);
+          }),
+        ),
+      ]);
+      if (
+        hashed.every((one) => one !== null) &&
+        hashedFiles.every((one) => one !== null)
+      ) {
         const cache: BuildCache = {
           version: CACHE_VERSION,
+          bunVersion: Bun.version,
+          bunRevision: Bun.revision,
+          sdkInterface: SDK_INTERFACE,
+          runtime,
           sdkHash,
           root,
           realRoot,
@@ -661,6 +743,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
             ...extraInputs,
           ],
           missing,
+          files: hashedFiles as (readonly [string, string])[],
           outputs: cachedOutputs,
           duplicates,
           gone,
@@ -668,7 +751,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
           dependencies: deps,
         };
         await mkdir(cacheDir, { recursive: true, mode: 0o700 }).catch(() => {});
-        await writeFile(cachePath, JSON.stringify(cache)).catch(() => {});
+        await writeJsonAtomic(cachePath, cache);
       }
     }
     await sweep(
