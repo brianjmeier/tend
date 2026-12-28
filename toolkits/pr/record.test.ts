@@ -458,7 +458,7 @@ describe("a wait kept before Tend recorded why it stands", () => {
       : read.why;
   };
 
-  test("a 0.0.7 wait reads as one earlier reason by its author, and one of the branch before reads as the reasons it named, a train's with no steps", () => {
+  test("a 0.0.7 wait reads as one earlier reason by its author, and one of the branch before as set by hand, also where an arrow of a merge train set it", () => {
     const sets: readonly Json[] = [
       { block, by: "tendy:t-1", at: 10 },
       { block: { kind: "pr", pr: 2 }, by: "tendy:t-1", at: 11, reason: "set" },
@@ -473,11 +473,30 @@ describe("a wait kept before Tend recorded why it stands", () => {
     expect(reasonsOf(blockedWith(sets))).toEqual([
       [{ kind: "earlier", by: "tendy:t-1", at: 10 }],
       [{ kind: "hand", by: "tendy:t-1", at: 11 }],
-      [{ kind: "train", by: "tendy:t-2", at: 12, steps: [] }],
-      [
-        { kind: "hand", by: "person", at: 13 },
-        { kind: "train", by: "person", at: 13, steps: [] },
-      ],
+      [{ kind: "hand", by: "tendy:t-2", at: 12 }],
+      [{ kind: "hand", by: "person", at: 13 }],
+    ]);
+  });
+
+  test("a wait an arrow of a merge train set, with steps kept, reads as an ordinary one, and beside another reason leaves that reason alone unless the person drew it", () => {
+    const steps = [{ call: "pr.view", input: {} }];
+    const drawn = { kind: "train", by: "tendy:t-1", at: 9, steps };
+    const byHand = { kind: "hand", by: "person", at: 5 };
+    const earlier = { kind: "earlier", by: "tendy:t-1", at: 4 };
+    expect([
+      reasonsOf(blockedWith([{ block, reasons: [drawn] }])),
+      reasonsOf(blockedWith([{ block, reasons: [drawn, byHand] }])),
+      reasonsOf(blockedWith([{ block, reasons: [earlier, drawn] }])),
+      reasonsOf(
+        blockedWith([
+          { block, reasons: [earlier, { ...drawn, by: "person" }] },
+        ]),
+      ),
+    ]).toEqual([
+      [[{ kind: "hand", by: "tendy:t-1", at: 9 }]],
+      [[byHand]],
+      [[earlier]],
+      [[earlier, { kind: "hand", by: "person", at: 9 }]],
     ]);
   });
 

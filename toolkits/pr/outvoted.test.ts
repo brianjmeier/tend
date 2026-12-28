@@ -31,6 +31,9 @@ import {
   type Pull,
 } from "../github/fixtures";
 import {
+  allSent,
+  doneOf,
+  oldTrain,
   plantAccepted,
   keeping,
   graphqlOk,
@@ -722,11 +725,9 @@ describe("watch authority and reconciliation", () => {
   const pending = shown(APPROVALS, false, QUEUED);
   const dismissed = shown(APPROVALS, true, QUEUED);
 
-  test("a train that waits for the person precludes automatic dismissal and enqueue", async () => {
-    const { g, me } = await held();
-    answer(g.world.http, pending);
-    const added = await g.tendOf(me).call("pr.trainAdd", ONE);
-    expect(added.kind).toBe("done");
+  test("a pull request an older version kept on a merge train is neither dismissed nor enqueued by itself: it goes back to draft for the person's yes", async () => {
+    const { g } = await held();
+    doneOf(await plantsTrain(g));
     await look(g, [
       pending,
       pending,
@@ -736,7 +737,13 @@ describe("watch authority and reconciliation", () => {
       dismissed,
       ENQUEUE_OK,
     ]);
-    expect(writesSent(g)).toEqual([]);
+    const sent = JSON.stringify(allSent(g).map((one) => one.body));
+    expect([
+      writesSent(g).length,
+      sent.includes("convertPullRequestToDraft"),
+      sent.includes("dismissPullRequestReview"),
+      sent.includes("enqueuePullRequest"),
+    ]).toEqual([1, true, false, false]);
   });
 
   test("the final read sees a person's dismissal and a single approval at this head", async () => {
@@ -893,6 +900,9 @@ const ALLOW: Ruling = {
   words: null,
 };
 
+const plantsTrain = (g: Garden): ReturnType<Tend["call"]> =>
+  g.press(g.home).call("pr.plant", oldTrain(g.home, [1], []));
+
 const judgedBy = async (
   rule: (call: GatedCall, g: Garden, me: TendyId) => Promise<Ruling>,
   on: readonly string[],
@@ -960,11 +970,11 @@ describe("the watch decides from one plan, and each write judges it again at its
   const pending = shown(APPROVALS, false, QUEUED);
   const dismissed = shown(APPROVALS, true, QUEUED);
 
-  test("a train added while the dismissal waits on Safety stops it at the dismissal's own read: nothing is dismissed, nothing lands and nobody is told", async () => {
+  test("a merge train of an older version, first seen while the dismissal waits on Safety, stops it at the dismissal's own read: nothing is dismissed, nothing lands and nobody is told", async () => {
     const added: string[] = [];
     const { g, me, heard } = await judgedBy(
-      async (_call, g, me) => {
-        added.push((await g.tendOf(me).call("pr.trainAdd", ONE)).kind);
+      async (_call, g) => {
+        added.push((await plantsTrain(g)).kind);
         return ALLOW;
       },
       ["pr.dismiss"],
@@ -990,11 +1000,11 @@ describe("the watch decides from one plan, and each write judges it again at its
     ]).toEqual([[], [], [["listener", "pr.dismiss"]]]);
   });
 
-  test("a train added while the landing waits on Safety stops it at the merge's own read, without a merge queue too", async () => {
+  test("a merge train of an older version, first seen while the landing waits on Safety, stops it at the merge's own read, without a merge queue too", async () => {
     const added: string[] = [];
     const { g, me } = await judgedBy(
-      async (_call, g, me) => {
-        added.push((await g.tendOf(me).call("pr.trainAdd", ONE)).kind);
+      async (_call, g) => {
+        added.push((await plantsTrain(g)).kind);
         return ALLOW;
       },
       ["pr.merge"],
@@ -1166,25 +1176,6 @@ describe("the watch decides from one plan, and each write judges it again at its
       ["People can look", ["merge queue"]],
     ]);
   });
-
-  test("while a train holds it, the outvoted reviewer of a pull request Tend wrote is asked again as usual", async () => {
-    const { g, me } = await held();
-    g.world.http.respond("POST", `${REST}/pulls/1/requested_reviewers`, ok({}));
-    const byTend: Pull = {
-      ...QUEUED,
-      author: { __typename: "User", login: TEND },
-    };
-    const before = shown(APPROVALS, false, byTend);
-    answer(g.world.http, before);
-    await g.tendOf(me).call("pr.trainAdd", ONE);
-    await look(g, [before, before, before]);
-    expect(writesSent(g).map((one) => [one.url, one.body])).toEqual([
-      [
-        `${REST}/pulls/1/requested_reviewers`,
-        { reviewers: ["wren"], team_reviewers: [] },
-      ],
-    ]);
-  });
 });
 
 describe("what the person decides and what GitHub refused hold until the evidence changes", () => {
@@ -1221,62 +1212,6 @@ describe("what the person decides and what GitHub refused hold until the evidenc
         },
       ]),
     });
-
-  test("the person put it on the train, so the tender's pr.trainOff is refused and the watch still sends nothing", async () => {
-    const { g, me } = await held();
-    answer(g.world.http, pending);
-    expect((await g.press(g.home).call("pr.trainAdd", ONE)).kind).toBe("done");
-    const off = await g.tendOf(me).call("pr.trainOff", ONE);
-    await look(g, [
-      pending,
-      pending,
-      pending,
-      DISMISS_OK,
-      dismissed,
-      dismissed,
-      ENQUEUE_OK,
-    ]);
-    expect([
-      off.kind,
-      off.kind === "refused" ? off.refusal.why : null,
-      writesSent(g),
-    ]).toEqual([
-      "refused",
-      "the person put o/r#1 on the train: keep it, or ask the person",
-      [],
-    ]);
-  });
-
-  test("the person put it on the train, so the tender's own pr.merge is refused and nothing is sent; the person's press merges it", async () => {
-    const { g, me } = await held();
-    g.world.http.respond("PUT", MERGE, ok({ merged: true }));
-    const green = shown(APPROVALS, true, {
-      reviews: startOf([...APPROVALS]),
-      timelineItems: startOf([]),
-    });
-    answer(g.world.http, green);
-    expect((await g.press(g.home).call("pr.trainAdd", ONE)).kind).toBe("done");
-    answer(g.world.http, green);
-    const tender = await g.tendOf(me).call("pr.merge", {
-      ...ONE,
-      how: "squash",
-      head: AT,
-    });
-    const refused = [
-      tender.kind,
-      tender.kind === "refused" ? tender.refusal.why : null,
-      writesSent(g).length,
-    ];
-    answer(g.world.http, green);
-    const person = await g.press(g.home).call("pr.merge", {
-      ...ONE,
-      how: "squash",
-      head: AT,
-    });
-    expect([refused, person.kind, writesSent(g).map((one) => one.url)]).toEqual(
-      [["refused", "fixer does not pick pr.merge", 0], "done", [MERGE]],
-    );
-  });
 
   test("after GitHub answers no to the dismissal, a later dismissal at that head by another bot or under Tend's own login grants nothing: nothing lands", async () => {
     for (const actor of [

@@ -1,6 +1,7 @@
 import { thrownWords } from "../../../../packages/world/src/index";
 import { forgetSavedTemplates } from "../boards/index";
 import { turnLeaseLists } from "../boards/lease-lists";
+import { forgetTrains } from "../boards/old-trains";
 import { keepAutomations } from "../settings/kept-automations";
 import { restoreDroppedToolkits } from "../settings/kept-toolkits";
 import {
@@ -28,6 +29,12 @@ export const UPGRADES: readonly Upgrade[] = [
     failing: "waits for the next start",
     unfinished: "the templates main saved could not be removed",
     step: forgetSavedTemplates,
+  },
+  {
+    runs: "as the state opens",
+    failing: "waits for the next start",
+    unfinished: "the merge trains on kept boards could not be removed",
+    step: forgetTrains,
   },
   {
     runs: "as the state opens",

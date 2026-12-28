@@ -556,7 +556,6 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "pr.requestReview",
         "garden.start",
         "pr.keepBlocks",
-        "pr.trainEdge",
       ]),
     );
     expect(seen.words.body).toMatchObject({
@@ -565,7 +564,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "open",
         "orphans",
         "afters",
-        "place-train",
+        "old-trains",
         "far-checks",
         "browsers-status",
         "servers-status",

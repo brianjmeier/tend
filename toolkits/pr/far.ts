@@ -19,10 +19,7 @@ import { sameBlock, withSet } from "./blocks";
 import {
   commitWaits,
   loopRefusal,
-  prBlock,
-  prRef,
   recordOf,
-  same,
   unedited,
   waitsIn,
   type Committed,
@@ -31,7 +28,15 @@ import {
   type Repo,
   type Rewritten,
 } from "./depends";
-import { keyOf, reasonOf, type PrRecord, type Reason } from "./record";
+import {
+  keyOf,
+  reasonOf,
+  type PrRecord,
+  type Reason,
+  prBlock,
+  prRef,
+  same,
+} from "./record";
 import type { PrRef, Refused } from "./reads";
 import { named, wrote, type Wrote } from "./send";
 

@@ -1250,25 +1250,19 @@ describe("a pull request that waits for work upstream owes its tender nothing un
     ]);
   });
 
-  test("a pull request it waits for pauses it too, but an arrow the merge train drew does not, nor a block kept from before reasons were, nor one already met", () => {
+  test("a pull request it waits for pauses it too, but a block kept from before reasons were does not, nor one already met", () => {
     const pr: Block = { kind: "pr", pr: 41 };
-    const train: Reason = { kind: "train", by: "t-fixer", at: 1, steps: [] };
     const earlier: Reason = { kind: "earlier", by: "t-fixer", at: 1 };
     const met: PrRecord = {
       ...waitingFor(pr, byHand),
       blocked: { ...waitingFor(pr, byHand).blocked!, unmet: [] },
     };
     expect(
-      [
-        waitingFor(pr, byHand),
-        waitingFor(pr, train),
-        waitingFor(pr, earlier),
-        met,
-      ].map(
+      [waitingFor(pr, byHand), waitingFor(pr, earlier), met].map(
         (record) =>
           owedFindings(handFacts(owing), DEFAULT_RULINGS, record, 0).owed.kind,
       ),
-    ).toEqual(["nothing", "owed", "owed", "owed"]);
+    ).toEqual(["nothing", "owed", "owed"]);
   });
 
   test("a wait excuses its tender for a while only: once it is older than that, what stands is owed again and the wait reads expired", () => {

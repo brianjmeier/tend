@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { defineRole, type Answer, type Json, type Tend } from "tend";
-import { garden, type Garden } from "tend/testing";
+import { garden, memoryStore, type Garden } from "tend/testing";
 
 import github from "../github/index";
 import {
@@ -28,11 +28,15 @@ import {
   graphqlOk,
   keeping as plantable,
   lostAnswer,
+  oldTrain,
   planted,
   ONE,
   plantAccepted,
   waits,
 } from "./fixtures";
+import { atWrite } from "./at-write";
+import { unedited } from "./depends";
+import { CARRIED, wasOnTrain } from "./old-trains";
 import pr from "./index";
 import { outvotedChangeRequests } from "./outvoted";
 import { keyOf } from "./record";
@@ -227,7 +231,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     expect(writes(g).slice(2)).toEqual([]);
   });
 
-  test("a pull request on a merge train that waits for the person does not get auto-merge back from a Tendy's keep", async () => {
+  test("a pull request an older version kept on a merge train does not get auto-merge back from a Tendy's keep, and stays a draft for the person's yes", async () => {
     const g = garden({ toolkits: [github, plantable], roles: [role("fixer")] });
     onGitHub(g.world, "t0ken");
     await plantAccepted(g, head(1, 1), "robin/pr-1");
@@ -237,8 +241,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     mutates(g, 2);
     comments(g, 2);
     await waits(fixer, { ...ONE, on: "approvals: 2" });
-    shows(g, DRAFT);
-    doneOf(await fixer.call("pr.trainAdd", ONE));
+    doneOf(await g.press(g.home).call("pr.plant", oldTrain(g.home, [1], [])));
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 2);
@@ -246,43 +249,40 @@ describe("the hold keeper's writes are judged again at the write", () => {
     expect(did(g).filter((one) => one !== "comment")).toEqual([
       "autoMergeOff",
       "draft",
-      "ready",
     ]);
   });
 
-  test("the same, with the train membership added while the keep reads GitHub", async () => {
-    const gate = newGate();
-    const g = garden({
-      toolkits: [
-        github,
-        gatedTool("keepBlocks", gate, (url) => url === GRAPHQL, "afterAnswer"),
-      ],
-      roles: [role("fixer")],
-    });
+  test("auto-merge that was on goes off at the first look at a pull request that was on a merge train, also where its branch is not known", async () => {
+    const g = garden({ toolkits: [github, plantable], roles: [role("fixer")] });
     onGitHub(g.world, "t0ken");
     await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     doneOf(await fixer.call("pr.take", ONE));
-    shows(g, AUTO);
+    doneOf(await g.press(g.home).call("pr.plant", oldTrain(g.home, [1], [])));
+    shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 2);
-    await waits(fixer, { ...ONE, on: "approvals: 2" });
-    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
-    const keeping = fixer.call("pr.keepBlocks", {
-      ...ONE,
-      from: { kind: "github" },
-    });
-    await reached(gate, keeping);
-    shows(g, DRAFT);
-    doneOf(await fixer.call("pr.trainAdd", ONE));
-    mutates(g, 2);
-    comments(g, 2);
-    gate.resume.resolve();
-    await keeping;
+    await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } });
     expect(did(g).filter((one) => one !== "comment")).toEqual([
       "autoMergeOff",
       "draft",
-      "ready",
+    ]);
+  });
+
+  test("every decision at a write reads a store that is carried over, and is not made where that could not be kept", async () => {
+    const { key, value } = oldTrain("t-garden", [1], []);
+    const decided = async (broken: boolean) => {
+      const store = memoryStore({ [key]: JSON.parse(value) }, () => broken);
+      const seen: boolean[] = [];
+      const kept = await atWrite({ store }, ONE, (local) => {
+        seen.push(wasOnTrain(local.kept(CARRIED), ONE));
+        return unedited(null);
+      });
+      return [kept.kind, seen, store.values.has(key)];
+    };
+    expect([await decided(false), await decided(true)]).toEqual([
+      ["committed", [true], false],
+      ["refused", [], true],
     ]);
   });
 
