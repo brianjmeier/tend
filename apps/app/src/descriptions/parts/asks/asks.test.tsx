@@ -608,17 +608,33 @@ test("a look to approve and save is never dismissed by Enter", () => {
   ]).toEqual([[], null]);
 });
 
-const lookOf = (id: string, what: string, from: TendyId): Call => ({
+const lookOf = (
+  id: string,
+  what: string,
+  from: TendyId,
+  url: string,
+): Call => ({
   ...LOOK_IN,
   id: CallId.spelled(id),
   key: id,
   from,
-  wants: { ...LOOK_IN.wants, what } as Call["wants"],
+  wants: { kind: "look", what, at: { kind: "link", url } },
 });
 
-const COPY = lookOf("ask-copy", "The copy is in", WREN);
-const PLAN = lookOf("ask-plan", "The plan is in", WREN);
-const THIRD = lookOf("ask-third", "The page is up", MOSS);
+const COPY_URL = "https://example.com/refunds#copy";
+const COPY = lookOf("ask-copy", "The copy is in", WREN, COPY_URL);
+const PLAN = lookOf(
+  "ask-plan",
+  "The plan is in",
+  WREN,
+  "https://example.com/refunds#plan",
+);
+const THIRD = lookOf(
+  "ask-third",
+  "The page is up",
+  MOSS,
+  "https://example.com/refunds",
+);
 
 const seenOf = (...ids: readonly string[]): Act[] =>
   ids.map((id) => ({ kind: "dismiss", ask: CallId.spelled(id) }));
@@ -631,12 +647,77 @@ const drawnLooks = (asks: readonly Call[]) =>
   );
 
 const lookCards = (container: HTMLElement) =>
-  [...container.querySelectorAll('[data-calls="looks"] [data-card]')].map(
-    (card) =>
-      [...card.querySelectorAll("[data-call]")].map((look) =>
-        look.getAttribute("data-call"),
-      ),
+  [
+    ...container.querySelectorAll(
+      '[data-calls="looks"] > :is([data-card], [role="group"])',
+    ),
+  ].map((card) =>
+    [...card.querySelectorAll("[data-call]")].map((look) =>
+      look.getAttribute("data-call"),
+    ),
   );
+
+const SUMMARY = lookOf("ask-summary", "Check the new wording", MOSS, COPY_URL);
+
+test("a parent and child showing the same link share one card and link, with both senders and their own Seen", () => {
+  const { view, seen } = drawnLooks([COPY, SUMMARY]);
+  expect(lookCards(view.container)).toEqual([["ask-summary", "ask-copy"]]);
+  const looks = looksIn(view.container);
+  expect(
+    looks.getByRole("link", { name: "Open link" }).getAttribute("href"),
+  ).toBe(COPY_URL);
+  expect(looks.getByText("Moss")).toBeTruthy();
+  expect(looks.getByText("Linden")).toBeTruthy();
+  expect(looks.getByRole("button", { name: "Open Linden" })).toBeTruthy();
+  const parent = looks.getByRole("region", {
+    name: "Moss shows: Check the new wording",
+  });
+  const child = looks.getByRole("region", {
+    name: "Linden shows: The copy is in",
+  });
+  for (const row of [parent, child]) {
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: "o" });
+  }
+  expect(seen.opened).toEqual([COPY_URL, COPY_URL]);
+  fireEvent.click(within(child).getByRole("button", { name: /^Seen/ }));
+  expect(seen.acts).toEqual(seenOf("ask-copy"));
+});
+
+test("a comment on the child's description targets its own notice even after the parent shares the link", () => {
+  const { view, movedTo } = drawnLooks([COPY]);
+  movedTo({ ...fixture(), asks: [COPY, SUMMARY] }, FIXTURE_NOW);
+  fireEvent.click(view.getByText("The copy is in"));
+  expect(
+    view
+      .getByRole("button", { name: /^Comment on / })
+      .getAttribute("aria-label"),
+  ).toContain("The copy is in");
+});
+
+test("Seen all on a shared link leaves each sender's other links alone", async () => {
+  const { view, seen } = drawnLooks([SUMMARY, THIRD, PLAN, COPY]);
+  expect(lookCards(view.container)).toEqual([
+    ["ask-summary", "ask-copy"],
+    ["ask-third"],
+    ["ask-plan"],
+  ]);
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Seen all 2" }));
+  });
+  expect(seen.acts).toEqual(seenOf("ask-summary", "ask-copy"));
+});
+
+test("siblings showing the same link keep separate cards", () => {
+  const sibling = lookOf(
+    "ask-sibling",
+    "Review the wording",
+    TendyId.spelled("t-quiet-heron"),
+    COPY_URL,
+  );
+  const { view } = drawnLooks([COPY, sibling]);
+  expect(lookCards(view.container)).toEqual([["ask-copy"], ["ask-sibling"]]);
+});
 
 test("looks from one Tendy share a card, each with its own Seen, and another Tendy's look keeps its own card", () => {
   const { view, seen } = drawnLooks([COPY, THIRD, PLAN]);
@@ -789,8 +870,18 @@ const lookNamed = (
   what: string,
 ) => view.getByRole("region", { name: `Linden shows: ${what}` });
 
-const NOTES = lookOf("ask-notes", "The notes are in", WREN);
-const DEMO = lookOf("ask-tour", "The tour is in", WREN);
+const NOTES = lookOf(
+  "ask-notes",
+  "The notes are in",
+  WREN,
+  "https://example.com/notes",
+);
+const DEMO = lookOf(
+  "ask-tour",
+  "The tour is in",
+  WREN,
+  "https://example.com/tour",
+);
 
 test("a focused look keeps the focus when the look before it goes, down to the last one", () => {
   const { view, movedTo } = drawnLooks([COPY, PLAN, NOTES]);

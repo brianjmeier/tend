@@ -1,5 +1,7 @@
 import type { FocusEvent, ReactNode } from "react";
 
+import { TendyId } from "../../../../../../packages/protocol/src/index";
+import { Card } from "../../card";
 import { AskContent, hasContent } from "../../../asks/ask-content";
 import type { Acts, AskView } from "../../../../../../packages/view/src/index";
 import { callMarks } from "../../../asks/call-parts";
@@ -10,6 +12,31 @@ import { RoleChip } from "../../../kit/role-chip";
 import { DrawnLive } from "../../../transcript/markdown";
 import { WaitsMark } from "../need/need";
 
+export function CallHolder({
+  ask,
+  name,
+  children,
+}: {
+  readonly ask: AskView;
+  readonly name: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Card
+      tendy={TendyId.spelled(ask.who.id)}
+      about={{ kind: "ask", ask: ask.ask }}
+      name={name}
+      proposals={[]}
+      erases={null}
+      as="div"
+      look="flex min-w-0 flex-col rounded-card"
+      marks={{}}
+    >
+      {children}
+    </Card>
+  );
+}
+
 export function CallHeader({
   view,
   own,
@@ -18,15 +45,16 @@ export function CallHeader({
 }: {
   readonly view: AskView;
   readonly own: boolean;
-  readonly waits: string;
+  readonly waits: string | null;
   readonly when: string | null;
 }) {
   const { who } = view;
+  const mark = waits === null ? null : <WaitsMark words={waits} />;
   const since = when === null ? null : <span className="min-w-0">{when}</span>;
   if (own)
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-meta text-muted">
-        <WaitsMark words={waits} />
+        {mark}
         {since}
       </div>
     );
@@ -45,7 +73,7 @@ export function CallHeader({
         <RoleChip role={who.role} palette={who.palette} />
         {since}
       </div>
-      <WaitsMark words={waits} />
+      {mark}
     </>
   );
 }

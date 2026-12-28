@@ -1,9 +1,4 @@
-import {
-  useLayoutEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks";
 import {
@@ -11,7 +6,7 @@ import {
   countOfCalls,
   countedCalls,
   SHARED_CALLS,
-  TendyId,
+  type TendyId,
   type CallPlace,
 } from "../../../../../../packages/protocol/src/index";
 import {
@@ -20,7 +15,6 @@ import {
   distinctMaps,
   mapKeyOf,
   isLook,
-  lookCardKey,
   lookCardsOf,
   tendyAsks,
   type Group,
@@ -50,6 +44,7 @@ import {
   type Live,
 } from "../../live";
 import { Decided, InContext, AnswerDecision } from "../decision/decision";
+import { CallHolder } from "../decision/call-section";
 import { DrawnLook, DrawnLooks } from "../decision/look";
 import { useGoesOn } from "../../../asks/goes-on";
 import { SkipPress } from "../../../asks/skip";
@@ -59,7 +54,7 @@ import { stateTroublesOf } from "../../../../../../packages/view/src/calls";
 import { drawn } from "../drawing";
 import { AlertMark, NeedLine, NeedPress } from "../need/need";
 import { PressButton } from "../../../kit/press-button";
-import { Card, InOneCard, useCard } from "../../card";
+import { InOneCard, useCard } from "../../card";
 import { DrawingCard, RegionHeading } from "../../region-kinds/regions";
 import { useNotesOfAsks } from "../../asked-about";
 import { useOnBoard } from "../../canvas-holds";
@@ -252,31 +247,6 @@ type Opens = {
   readonly opening: (ask: AskView) => () => void;
 };
 
-function CallHolder({
-  ask,
-  name,
-  children,
-}: {
-  readonly ask: AskView;
-  readonly name: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Card
-      tendy={TendyId.spelled(ask.who.id)}
-      about={{ kind: "ask", ask: ask.ask }}
-      name={name}
-      proposals={[]}
-      erases={null}
-      as="div"
-      look="flex min-w-0 flex-col rounded-card"
-      marks={{}}
-    >
-      {children}
-    </Card>
-  );
-}
-
 function Own({
   ask,
   open,
@@ -390,18 +360,31 @@ function Looks({
   return (
     <section data-calls={place.id} className="flex min-w-0 flex-col gap-3">
       <PlaceHeading place={place} asks={looks} />
-      {lookCardsOf(looks).map((here) => {
-        const [first, ...rest] = here;
-        return (
-          <CallHolder key={lookCardKey(first)} ask={first} name={first.title}>
-            {rest.length === 0 ? (
+      {lookCardsOf(looks, (id) => tendyIn(live.data, id)?.parent ?? null).map(
+        ({ key, looks: here, sharedLink }) => {
+          const [first, ...rest] = here;
+          const card =
+            rest.length === 0 ? (
               <DrawnLook look={first} live={live} />
             ) : (
-              <DrawnLooks looks={here} live={live} />
-            )}
-          </CallHolder>
-        );
-      })}
+              <DrawnLooks looks={here} sharedLink={sharedLink} live={live} />
+            );
+          return sharedLink ? (
+            <div
+              key={key}
+              role="group"
+              aria-label="Shared link"
+              data-shared-look-link=""
+            >
+              {card}
+            </div>
+          ) : (
+            <CallHolder key={key} ask={first} name={first.title}>
+              {card}
+            </CallHolder>
+          );
+        },
+      )}
     </section>
   );
 }

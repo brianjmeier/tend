@@ -388,18 +388,49 @@ export const grouped = <T>(
   return [...groups.values()];
 };
 
-export const lookCardKey = (look: LookView): string =>
-  look.wants.shows.kind === "save"
-    ? `look ${look.key}`
-    : `tendy ${look.who.id}`;
-
 export const lookCardsOf = (
   looks: readonly LookView[],
-): readonly Group<LookView>[] => grouped(looks, lookCardKey);
+  parentOf: (id: string) => string | null,
+) => {
+  const links = looks.flatMap((look) => {
+    const { shows } = look.wants;
+    return shows.kind === "link" ? [{ look, url: shows.url }] : [];
+  });
+  const shared = new Map<LookView, string>();
+  for (const entries of grouped(links, (entry) => entry.url)) {
+    const senders = new Set(entries.map(({ look }) => look.who.id));
+    if (senders.size < 2) continue;
+    const families = grouped(entries, ({ look }) => {
+      let root = look.who.id;
+      for (
+        let id = parentOf(root);
+        id !== null && senders.has(id);
+        id = parentOf(id)
+      )
+        root = id;
+      return root;
+    });
+    for (const family of families) {
+      const [first] = family;
+      if (family.every(({ look }) => look.who.id === first.look.who.id))
+        continue;
+      for (const { look } of family) shared.set(look, `link ${first.look.key}`);
+    }
+  }
+  const keyOf = (look: LookView) =>
+    look.wants.shows.kind === "save"
+      ? `look ${look.key}`
+      : (shared.get(look) ?? `tendy ${look.who.id}`);
+  return grouped(looks, keyOf).map((group) => ({
+    key: keyOf(group[0]),
+    looks: group,
+    sharedLink: shared.has(group[0]),
+  }));
+};
 
 export const seenAllOf = (looks: Group<LookView>) => ({
   word: `Seen all ${looks.length}`,
-  says: `Seen: all ${looks.length} clear, and ${looks[0].who.name} is not told`,
+  says: `Seen: all ${looks.length} clear, and nobody is told`,
   acts: looks
     .filter((look) => look.waitsFor === null)
     .map((look) => look.clear.act),

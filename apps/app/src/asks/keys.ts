@@ -302,7 +302,9 @@ export const useLookKeys = (clear: (() => void) | null) => {
       return;
     }
     if (key.toUpperCase() !== LOOK_KEY) return;
-    const shown = ref.current?.querySelector<HTMLElement>(
+    const scope =
+      ref.current?.closest("[data-shared-look-link]") ?? ref.current;
+    const shown = scope?.querySelector<HTMLElement>(
       `[${LOOK_SHOWS}] :is(a, button)`,
     );
     if (!shown) return;

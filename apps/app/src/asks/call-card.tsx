@@ -22,7 +22,13 @@ export function LookCard({ call: look, onAct, opens }: CardProps<"look">) {
       stop
       keys={looking.keys}
     >
-      <LookBody look={look} looking={looking} opens={opens} onAct={onAct} />
+      <LookBody
+        look={look}
+        looking={looking}
+        sharedLink={false}
+        opens={opens}
+        onAct={onAct}
+      />
     </CallRow>
   );
 }
