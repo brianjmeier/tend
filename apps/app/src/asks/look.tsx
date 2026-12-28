@@ -79,14 +79,30 @@ export const useLooking = (look: LookView, onAct: Acts) => {
   };
 };
 
+export function LookTarget({
+  look,
+  onAct,
+}: {
+  readonly look: LookView;
+  readonly onAct: Acts;
+}) {
+  return (
+    <span {...{ [LOOK_SHOWS]: "" }} className="contents">
+      <Shows shows={look.wants.shows} asker={look.who.name} onAct={onAct} />
+    </span>
+  );
+}
+
 export function LookBody({
   look,
+  sharedLink,
   looking: { seen, going, disabled },
   opens,
   onAct,
 }: {
   readonly look: LookView;
   readonly looking: ReturnType<typeof useLooking>;
+  readonly sharedLink: boolean;
   readonly opens: boolean;
   readonly onAct: Acts;
 }) {
@@ -124,9 +140,7 @@ export function LookBody({
             >
               <KeyHint keys="↵" />
             </PressButton>
-            <span {...{ [LOOK_SHOWS]: "" }} className="contents">
-              <Shows shows={shows} asker={look.who.name} onAct={onAct} />
-            </span>
+            {sharedLink ? null : <LookTarget look={look} onAct={onAct} />}
           </>
         )}
         <SkipPress call={look.key} />

@@ -8,7 +8,7 @@ import {
 } from "../../../../../../packages/view/src/asks";
 import { CallFoot, OpenPress } from "../../../asks/call-parts";
 import { clearTogether } from "../../../asks/clear-all";
-import { LookBody, useLooking } from "../../../asks/look";
+import { LookBody, LookTarget, useLooking } from "../../../asks/look";
 import { FOCUS_RING, RING_ROUND } from "../../../kit/primitives";
 import {
   InOneCard,
@@ -24,13 +24,17 @@ import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 const WAITS = "For you to look at";
 
-export function DrawnLook({
+type LookProps = { readonly look: LookView; readonly live: Live };
+
+export function DrawnLook(props: LookProps) {
+  return <LookEntry {...props} sharedLink={false} />;
+}
+
+function LookEntry({
   look,
   live,
-}: {
-  readonly look: LookView;
-  readonly live: Live;
-}) {
+  sharedLink,
+}: LookProps & { readonly sharedLink: boolean }) {
   const shared = useOneCardTitle() !== null;
   const selected = useCardSelected();
   const looking = useLooking(look, live.act);
@@ -42,7 +46,9 @@ export function DrawnLook({
         view={look}
         name={`${askerWords(look.who.name, "look")}: ${linksByName(look.title)}`}
         header={
-          shared ? (
+          sharedLink ? (
+            <CallHeader view={look} own={false} waits={null} when={when} />
+          ) : shared ? (
             <p className="m-0 text-meta text-muted">{when}</p>
           ) : (
             <CallHeader view={look} own={own} waits={WAITS} when={when} />
@@ -56,7 +62,8 @@ export function DrawnLook({
         <LookBody
           look={look}
           looking={looking}
-          opens={!shared && !own}
+          sharedLink={sharedLink}
+          opens={!own && (!shared || sharedLink)}
           onAct={live.act}
         />
       </CallSection>
@@ -66,8 +73,10 @@ export function DrawnLook({
 
 export function DrawnLooks({
   looks,
+  sharedLink,
   live,
 }: {
+  readonly sharedLink: boolean;
   readonly looks: Group<LookView>;
   readonly live: Live;
 }) {
@@ -81,29 +90,40 @@ export function DrawnLooks({
   };
   return (
     <CardFace stop={false}>
-      <CallHeader view={first} own={own} waits={WAITS} when={null} />
-      <InOneCard.Provider value={first.title}>
-        <div className="flex w-full min-w-0 flex-col divide-y divide-line">
-          {looks.map((look) => (
-            <div key={look.key} className="min-w-0 py-4 first:pt-2.5">
-              <DrawnLook look={look} live={live} />
-            </div>
-          ))}
+      {sharedLink ? null : (
+        <CallHeader view={first} own={own} waits={WAITS} when={null} />
+      )}
+      <div
+        data-shared-look-link={sharedLink ? "" : undefined}
+        className="contents"
+      >
+        <InOneCard.Provider value={first.title}>
+          <div className="flex w-full min-w-0 flex-col divide-y divide-line">
+            {looks.map((look) => (
+              <div key={look.key} className="min-w-0 py-4 first:pt-2.5">
+                <LookEntry look={look} live={live} sharedLink={sharedLink} />
+              </div>
+            ))}
+          </div>
+        </InOneCard.Provider>
+        <div className="w-full">
+          <CallFoot ref={null} lined>
+            <PressButton
+              look="ghost"
+              glyph={going ? "busy" : "close_all"}
+              word={all.word}
+              title={all.says}
+              aria-busy={going || undefined}
+              disabled={going || all.acts.length === 0}
+              onPress={seeAll}
+            />
+            {sharedLink ? (
+              <LookTarget look={first} onAct={live.act} />
+            ) : own ? null : (
+              <OpenPress view={first} onAct={live.act} />
+            )}
+          </CallFoot>
         </div>
-      </InOneCard.Provider>
-      <div className="w-full">
-        <CallFoot ref={null} lined>
-          <PressButton
-            look="ghost"
-            glyph={going ? "busy" : "close_all"}
-            word={all.word}
-            title={all.says}
-            aria-busy={going || undefined}
-            disabled={going || all.acts.length === 0}
-            onPress={seeAll}
-          />
-          {own ? null : <OpenPress view={first} onAct={live.act} />}
-        </CallFoot>
       </div>
     </CardFace>
   );

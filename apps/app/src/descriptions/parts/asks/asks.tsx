@@ -20,7 +20,6 @@ import {
   distinctMaps,
   mapKeyOf,
   isLook,
-  lookCardKey,
   lookCardsOf,
   tendyAsks,
   type Group,
@@ -390,18 +389,20 @@ function Looks({
   return (
     <section data-calls={place.id} className="flex min-w-0 flex-col gap-3">
       <PlaceHeading place={place} asks={looks} />
-      {lookCardsOf(looks).map((here) => {
-        const [first, ...rest] = here;
-        return (
-          <CallHolder key={lookCardKey(first)} ask={first} name={first.title}>
-            {rest.length === 0 ? (
-              <DrawnLook look={first} live={live} />
-            ) : (
-              <DrawnLooks looks={here} live={live} />
-            )}
-          </CallHolder>
-        );
-      })}
+      {lookCardsOf(looks, (id) => tendyIn(live.data, id)?.parent ?? null).map(
+        ({ key, looks: here, sharedLink }) => {
+          const [first, ...rest] = here;
+          return (
+            <CallHolder key={key} ask={first} name={first.title}>
+              {rest.length === 0 ? (
+                <DrawnLook look={first} live={live} />
+              ) : (
+                <DrawnLooks looks={here} sharedLink={sharedLink} live={live} />
+              )}
+            </CallHolder>
+          );
+        },
+      )}
     </section>
   );
 }
