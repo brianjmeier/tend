@@ -78,7 +78,7 @@ test("each role links to the same skill files it receives, with separate role in
   );
 });
 
-test("the launch story leads to the dependency guide and the shared skill is available to each role", async () => {
+test("the launch story leads to the dependency guide and the shared skill is available to each role that holds every role's toolkits", async () => {
   const guide = await Bun.file(new URL("board.html", import.meta.url)).text();
   const html = new browser.DOMParser().parseFromString(guide, "text/html");
   expect(files.get("index.html")).toContain(
@@ -92,7 +92,10 @@ test("the launch story leads to the dependency guide and the shared skill is ava
   const library = JSON.parse(files.get("library.json")!);
   const path = "skills/toolkits/garden/work-and-dependencies/SKILL.md";
   for (const { id } of registry.roles())
-    expect(library.roles[id]).toContain(path);
+    expect([id, library.roles[id].includes(path)]).toEqual([
+      id,
+      registry.role(id)!.baseTools === "all",
+    ]);
   expect(files.get(path)).toContain("garden.peers");
 });
 

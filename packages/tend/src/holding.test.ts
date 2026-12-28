@@ -16,7 +16,7 @@ import {
   type KeptCarry,
 } from "./holding";
 import type { Gated, RosterEntry } from "./ports";
-import { defineRole, type Role } from "./role";
+import { defineRole, type Role, type RoleDeclaration } from "./role";
 import { defineToolkit, type Toolkit } from "./toolkit";
 import { derivedToolkit } from "./derived";
 import { CallName } from "./ids";
@@ -51,10 +51,43 @@ const kit = (id: string, base: boolean): Toolkit =>
     ended: async () => {},
   });
 
+const speaking = (id: string, base: Toolkit["base"]): Toolkit =>
+  defineToolkit({
+    id,
+    name: id,
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: Object.fromEntries(
+      ["look", "speak"].map((name) => [
+        name,
+        {
+          says: "Says it.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async () => done("said", 0),
+        } as const,
+      ]),
+    ),
+    listens: [],
+    words: {},
+    publishes: {},
+    base,
+    supervises: null,
+    skills: [
+      { name: `${id}-words`, description: "How it speaks.", body: "Speak." },
+    ],
+    components: {},
+    results: [],
+    ended: async () => {},
+  });
+
 const role = (
   id: string,
   carries: readonly string[],
-  tools: readonly string[] = [],
+  tools: RoleDeclaration["tools"] = [],
 ): Role =>
   defineRole({
     id,
@@ -112,6 +145,60 @@ const keptAt = (
 });
 
 const NEAR = TendyId.spelled("t-near");
+describe("a role that names its tools as only", () => {
+  const kits = [
+    speaking("garden", true),
+    speaking("slack", "withProgramTools"),
+    speaking("shelf", false),
+  ];
+  const seen = (
+    tools: RoleDeclaration["tools"],
+    kept: readonly KeptCarry[] = [],
+  ) => {
+    const code = codeOf(kits, [holdingBase(role("judge", [], tools), kits)]);
+    const held = holding(
+      () => code,
+      () => kept,
+    ).holds(wearing("judge"));
+    return {
+      tools: held.tools.map((one): string => one.call),
+      skills: held.skills.map((one): string => one.name),
+      why: held.why.map((one) => [String(one.toolkit), one.from.kind]),
+    };
+  };
+
+  test("holds those tools and nothing of a toolkit every role holds, while a role that lists its tools holds both", () => {
+    expect(seen({ only: ["shelf.look"] })).toEqual({
+      tools: ["shelf.look"],
+      skills: [],
+      why: [["shelf", "role"]],
+    });
+    expect(seen(["shelf.look"])).toEqual({
+      tools: [
+        "shelf.look",
+        "garden.look",
+        "garden.speak",
+        "slack.look",
+        "slack.speak",
+      ],
+      skills: ["garden-words", "slack-words"],
+      why: [
+        ["shelf", "role"],
+        ["garden", "base"],
+        ["slack", "base"],
+      ],
+    });
+  });
+
+  test("names one tool of a toolkit every role holds and holds that one alone, as its own pick", () => {
+    expect(seen({ only: ["garden.speak"] })).toEqual({
+      tools: ["garden.speak"],
+      skills: [],
+      why: [["garden", "role"]],
+    });
+  });
+});
+
 describe("what a Tendy holds of what its role carries, and what the settings page says it carries, are one answer", () => {
   test("a Tendy holds exactly the toolkits whose lines carry no fault: its file's and a garden's, and none of a pair naming a role gone, a toolkit every role holds, or one its file already carries", () => {
     const code = codeOf(

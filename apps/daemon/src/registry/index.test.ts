@@ -18,6 +18,7 @@ import {
   done,
   SDK_INTERFACE,
 } from "../../../../packages/tend/src/index";
+import type { RoleDeclaration } from "../../../../packages/tend/src/role";
 import { boardOfRole, componentOf } from "../../../../packages/tend/src/starts";
 import { memFiles } from "../../../../packages/world/src/fake";
 import { realWorld } from "../../../../packages/world/src/real";
@@ -57,7 +58,7 @@ const registryOf = (loaded: Loaded): Registry => {
 
 const carrying = (
   id: string,
-  tools: readonly string[],
+  tools: RoleDeclaration["tools"],
   carries: readonly string[],
 ) =>
   defineRole({
@@ -76,7 +77,8 @@ const carrying = (
     offeredFirst: false,
   });
 
-const bare = (id: string, tools: readonly string[]) => carrying(id, tools, []);
+const bare = (id: string, tools: RoleDeclaration["tools"]) =>
+  carrying(id, tools, []);
 
 const shelf = defineToolkit({
   id: "shelf",
@@ -457,6 +459,28 @@ describe("the registry", () => {
       registry.listing(RoleId.spelled("keeper")).map((one) => one.mcp),
     ).toEqual(["shelf_peek", "lamp_dim", "lamp_light"]);
     expect(toolkitsPicked(registry)).toEqual(["lamp", "shelf"] as never);
+  });
+
+  test("a role that names its tools as only is listed those alone, one of a base toolkit too, and may carry a base toolkit whole", async () => {
+    const { files, load } = await planted({
+      "/code/toolkits/shelf.ts": { default: shelf },
+      "/code/toolkits/lamp.ts": { default: lamp },
+      "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+      "/code/roles/judge.ts": {
+        default: bare("judge", { only: ["shelf.peek", "lamp.dim"] }),
+      },
+      "/code/roles/keeper.ts": {
+        default: carrying("keeper", { only: ["shelf.peek"] }, ["lamp"]),
+      },
+    });
+    const registry = registryOf(await loadRegistry(files, load, ["/code"], []));
+    const listed = (role: string): readonly string[] =>
+      registry.listing(RoleId.spelled(role)).map((one) => one.mcp);
+    expect([listed("judge"), listed("keeper"), listed(GARDENER)]).toEqual([
+      ["shelf_peek", "lamp_dim"],
+      ["shelf_peek", "lamp_dim", "lamp_light"],
+      ["lamp_dim", "lamp_light"],
+    ]);
   });
 
   test("refuses a role that picks a tool of a base toolkit, naming the file, the role and the tool", async () => {

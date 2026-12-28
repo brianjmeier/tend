@@ -48,7 +48,7 @@ test("each shipped role shows the actual launch instructions and the effective s
     const held = roleHeld(code, id);
     const launch = guidance(code, [id]);
     expect(launch).not.toContain("You are a Tendy:");
-    expect(launch).toContain("garden.start");
+    expect(launch).toEndWith(held.tools.map((one) => one.call).join(", "));
     for (const skill of held.skills) {
       expect(guidance(code, [id, skill.name])).toContain(skill.body);
       if (code.role(id)!.programTools === "none") {

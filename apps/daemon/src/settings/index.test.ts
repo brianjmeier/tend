@@ -25,6 +25,7 @@ import {
   defineRole,
   shownWorksIn,
   type Role,
+  type RoleDeclaration,
 } from "../../../../packages/tend/src/role";
 import {
   defineToolkit,
@@ -53,6 +54,7 @@ import {
   ROLES_CARRY,
   ROLES_CARRY_SETTING,
   keptStarts,
+  keptIn,
   rolesCarriedOf,
   rolesStartedOf,
 } from "./tend";
@@ -151,7 +153,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
 
 const role = (
   name: string,
-  tools: readonly string[],
+  tools: RoleDeclaration["tools"],
   settings: readonly SettingDeclaration[],
 ): Role =>
   defineRole({
@@ -3220,6 +3222,27 @@ describe("what each role carries in a garden, and where each comes from", () => 
       ["keeper", "Working hours", OUTER, "always"],
       ["night-owl", "Working hours", OUTER, "role"],
       [GARDENER, "Working hours", HOME, null],
+    ]);
+  });
+
+  test("a pair for every role adds its toolkit to each role, one that names its tools as only too", async () => {
+    const code = registryOf(
+      [hours([]), kit("dusk", "Dusk", false)],
+      [
+        role(GARDENER, [], []),
+        role("keeper", [], []),
+        role("judge", { only: ["dusk.look"] }, []),
+      ],
+    );
+    const kept = (items: readonly Json[]): readonly string[] =>
+      keptIn(
+        items.map((value) => ({ value, from: { kind: "chosen", at: HOME } })),
+        code,
+      ).map((one) => `${one.role} ${one.toolkit}`);
+    expect(kept([{ role: "*", toolkit: "hours" }])).toEqual([
+      `${GARDENER} hours`,
+      "keeper hours",
+      "judge hours",
     ]);
   });
 
