@@ -2492,7 +2492,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       merging.stepOf(await merging.flow(), "shelf"),
       closing.toHead(),
       closing.stepOf(await closing.flow(), "shelf"),
-    ]).toEqual([[landedLetter(LINK)], "landed", [], "stopped"] as never);
+    ]).toEqual([[landedLetter(LINK)], "landed", [], "closed"] as never);
   });
 
   test("over one whole run, from start through a round of changes to approval, ready and merged, the head's mail holds one letter: landed", async () => {
@@ -2865,7 +2865,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       again,
       openLands().length,
       loop.stepOf(await loop.flow(), "shelf"),
-    ]).toEqual([1, 0, 1, 0, "stopped"] as never);
+    ]).toEqual([1, 0, 1, 0, "closed"] as never);
   });
 
   test("a base that merges through a queue: the look joins it and it reads in the merge queue, then landed once GitHub merges it; a queue that refuses it tells its holder once in GitHub's words and raises one ask", async () => {
@@ -6643,6 +6643,21 @@ describe("the tickets on the head's board", () => {
     ]);
   });
 
+  test("one whose pull request closed unmerged goes back to Ongoing while its Builder is there, and says it closed", async () => {
+    const loop = ticketGarden();
+    const builder = await loop.start("shelf", "Build the shelf.");
+    await firstRound(loop, builder);
+    loop.shows(builder, { state: "CLOSED" });
+    await loop.look();
+    const row = (await shownIn(loop)).items.find(
+      (one) => one.opens === builder,
+    );
+    expect([row?.group, row?.word]).toEqual([
+      "Ongoing",
+      `Closed: ${CLOSED_LINE}`,
+    ]);
+  });
+
   test("one whose Builder ended with its pull request open is Cancelled, also while its Reviewer still stands", async () => {
     const loop = ticketGarden();
     const builder = await loop.start("shelf", "Build the shelf.");
@@ -6859,7 +6874,7 @@ describe("the flow on the head's board", () => {
     ]);
   });
 
-  test("a pull request closed unmerged reads stopped; a merged one reads landed, and stays drawn after its Builder ends", async () => {
+  test("a pull request closed unmerged reads closed; a merged one reads landed, and stays drawn after its Builder ends", async () => {
     const merging = loopGarden();
     const merged = await merging.start("shelf", "Build the shelf.");
     await firstRound(merging, merged);
@@ -6876,8 +6891,52 @@ describe("the flow on the head's board", () => {
       closing.standOf(await closing.flow(), "shelf"),
     ]).toEqual([
       ["landed", "round 1", LINK],
-      ["stopped", CLOSED_LINE, LINK],
+      ["closed", CLOSED_LINE, LINK],
     ] as never);
+  });
+
+  test("a closed pull request reads closed in a plain tone, also once its Builder stopped, and the garden waits for it no more", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    await firstRound(loop, built);
+    loop.shows(built, { state: "CLOSED" });
+    await loop.look();
+    const drawn = async () =>
+      (
+        (await loop.flow()) as {
+          readonly nodes: readonly (readonly Json[])[];
+        }
+      ).nodes.find((one) => one[5] === LINK)?.[3];
+    const closed = await drawn();
+    doneOf(await loop.g.tendOf(built).call("build.stop", { why: "No wall." }));
+    await loop.look();
+    expect([closed, await drawn(), loop.g.promised(loop.head)]).toEqual([
+      ["closed", "plain"],
+      ["closed", "plain"],
+      [],
+    ] as never);
+  });
+
+  test("a closed pull request opened again reads closed under the Tendy that had it, and moves on once another one is put in for it", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    await firstRound(loop, built);
+    loop.shows(built, { state: "CLOSED" });
+    await loop.look();
+    for (const _ of [1, 2]) {
+      loop.shows(built);
+      await loop.look();
+    }
+    const opened = loop.stepOf(await loop.flow(), "shelf");
+    await loop.g.leave(built, { kind: "person" });
+    const fixer = await fixerStarted(loop, "Kettle");
+    doneOf(await loop.takes(fixer, ONE));
+    shownTo(loop, built, {}, 3);
+    await loop.lead.call("build-and-land.take", { tendy: fixer, ...ONE });
+    expect([opened, loop.stepOf(await loop.flow(), "shelf")]).toEqual([
+      "closed",
+      "our Reviewer",
+    ]);
   });
 
   test("a manual change with no card open reads manual in its garden and the garden above, and raises no landing ask", async () => {
@@ -8996,43 +9055,55 @@ describe("the flow on the head's board", () => {
     ]).toEqual([40, ["k1", "k2"], leftOutName(2, 2)] as never);
   });
 
-  test("past 40 changes under a garden above, landed changes leave first, the one that landed first before the other, then stopped ones, and the name says how many were left out", async () => {
-    const loop = loopGarden();
-    const { g, flow, shows, look } = loop;
-    const alder = await gardenUnder(loop, "Alder");
-    const stopped = await startIn(loop, alder, "k1");
-    doneOf(
-      await g.tendOf(stopped).call("build.stop", { why: "Nothing to build." }),
-    );
-    const later = await startIn(loop, alder, "k2");
-    const sooner = await startIn(loop, alder, "k3");
-    for (const builder of [sooner, later]) {
-      await firstRound(loop, builder);
-      shows(builder, { state: "MERGED" });
-      await look();
-    }
-    for (const n of Array.from({ length: 38 }, (_, at) => at + 4))
-      await startIn(loop, alder, `k${n}`);
-    const drawn = async (): Promise<readonly Json[]> => {
-      const read = (await flow()) as {
-        readonly name: string;
-        readonly nodes: readonly (readonly Json[])[];
+  test.each([
+    ["MERGED", "MERGED"],
+    ["CLOSED", "MERGED"],
+    ["MERGED", "CLOSED"],
+  ])(
+    "past 40 changes under a garden above, one %s leaves first, then one %s after it, before one that stopped, and the name says how many were left out",
+    async (first, second) => {
+      const loop = loopGarden();
+      const { g, flow, shows, look } = loop;
+      const alder = await gardenUnder(loop, "Alder");
+      const stopped = await startIn(loop, alder, "k1");
+      doneOf(
+        await g
+          .tendOf(stopped)
+          .call("build.stop", { why: "Nothing to build." }),
+      );
+      const later = await startIn(loop, alder, "k2");
+      const sooner = await startIn(loop, alder, "k3");
+      for (const [builder, state] of [
+        [sooner, first],
+        [later, second],
+      ] as const) {
+        await firstRound(loop, builder);
+        shows(builder, { state });
+        await look();
+      }
+      for (const n of Array.from({ length: 38 }, (_, at) => at + 4))
+        await startIn(loop, alder, `k${n}`);
+      const drawn = async (): Promise<readonly Json[]> => {
+        const read = (await flow()) as {
+          readonly name: string;
+          readonly nodes: readonly (readonly Json[])[];
+        };
+        return [
+          read.nodes.length,
+          ["k1", "k2", "k3"].filter((key) =>
+            read.nodes.some((one) => String(one[1]).split(" #")[0] === key),
+          ),
+          read.name,
+        ];
       };
-      return [
-        read.nodes.length,
-        ["k1", "k2", "k3"].filter((key) =>
-          read.nodes.some((one) => String(one[1]).split(" #")[0] === key),
-        ),
-        read.name,
-      ];
-    };
-    const one = await drawn();
-    await startIn(loop, alder, "k42");
-    expect([one, await drawn()]).toEqual([
-      [40, ["k1", "k2"], leftOutName(1, 0)],
-      [40, ["k1"], leftOutName(2, 0)],
-    ] as never);
-  });
+      const one = await drawn();
+      await startIn(loop, alder, "k42");
+      expect([one, await drawn()]).toEqual([
+        [40, ["k1", "k2"], leftOutName(1, 0)],
+        [40, ["k1"], leftOutName(2, 0)],
+      ] as never);
+    },
+  );
 
   const fixerIn = async (starter: Tend, name: string): Promise<TendyId> =>
     String(
