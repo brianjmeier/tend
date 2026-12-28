@@ -377,6 +377,11 @@ export const keptStill = (
   covered: Box | null,
 ): Camera => {
   if (sameCards(before, after)) return camera;
+  const reading = before.find(({ box }) =>
+    halfShown(onScreen(box, camera), pane, covered ?? NO_BOX),
+  );
+  if (reading && !after.some((card) => card.region === reading.region))
+    return camera;
   const moved = after.flatMap((card) => {
     const was = before.find((one) => one.region === card.region);
     return was === undefined ? [] : [{ was: was.box, now: card.box }];

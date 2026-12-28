@@ -1421,6 +1421,21 @@ test("an arrow that would stand on a card's words, selected or not, moves along 
   ]).toEqual([true, "moved"]);
 });
 
+test("the next question opens where the answered one was, even if its folded row was out of view", () => {
+  const camera = { x: 25, y: 24, scale: 1 };
+  const box = { x: 0, y: 0, width: 720, height: 378 };
+  const before = [
+    { region: "first", box },
+    { region: "next", box: { ...box, y: 390, height: 36 } },
+  ];
+  const after = [{ region: "next", box }];
+  for (const height of [546, 400]) {
+    expect(
+      keptStill(before, after, camera, { width: 770, height }, null),
+    ).toEqual(camera);
+  }
+});
+
 test("a card below the phone's controls cannot anchor the board after a question is answered", () => {
   const camera = { x: 24, y: 6, scale: 1 };
   const asked = {
