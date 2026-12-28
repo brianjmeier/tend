@@ -217,6 +217,29 @@ describe("the spec that joins Tend's iOS surfaces to the generated project", () 
     );
   });
 
+  test("from launch, the image picker says the camera is missing and asks the system about every other source", () => {
+    const surface = swift("App/TendSurface.swift");
+    const launched = surface.slice(
+      surface.indexOf("private func launched("),
+      surface.indexOf("fileprivate func opened("),
+    );
+    expect(launched).toContain("hideCamera()");
+    const hiding = surface.slice(
+      surface.indexOf("private func hideCamera()"),
+      surface.indexOf("private func install("),
+    );
+    expect(hiding).toContain("object_getClass(UIImagePickerController.self)");
+    expect(hiding).toContain(
+      "#selector(UIImagePickerController.isSourceTypeAvailable(_:))",
+    );
+    expect(hiding).toContain(
+      "source != UIImagePickerController.SourceType.camera.rawValue && previous(picker, selector, source)",
+    );
+    expect(hiding).toContain(
+      'install(type, selector, imp_implementationWithBlock(block), "B@:q")',
+    );
+  });
+
   test("the widget opens tend://pinned, and the surface takes only that link and a push's ticket", () => {
     expect(swift("Widget/TendWidget.swift")).toContain(
       'URL(string: "tend://pinned")',
