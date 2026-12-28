@@ -58,30 +58,23 @@ const useLineSaid = (): LineSaid | null => {
 
 const MARKS = { waiting: "retry", behind: "clock" } as const;
 
-function LineSaying({ said }: { readonly said: LineSaid }) {
-  const { kind, word } = said.shown;
-  return (
-    <>
-      {kind === "reconnecting" ? (
-        <Loader />
-      ) : (
-        <span className="flex flex-none text-muted [&_[data-glyph]]:size-3.5!">
-          <Icon name={MARKS[kind]} size={14} />
-        </span>
-      )}
-      <span className="flex-none font-medium text-ink">{word}</span>
-      {said.time === null ? null : (
-        <span className="truncate tabular-nums">· {said.time}</span>
-      )}
-    </>
+function LineMark({ kind }: { readonly kind: LineWordShown["kind"] }) {
+  return kind === "reconnecting" ? (
+    <Loader />
+  ) : (
+    <span className="flex flex-none text-muted [&_[data-glyph]]:size-3.5!">
+      <Icon name={MARKS[kind]} size={14} />
+    </span>
   );
 }
 
 function LinePress({
   said,
+  marked,
   className,
 }: {
   readonly said: LineSaid;
+  readonly marked: boolean;
   readonly className: string;
 }) {
   return (
@@ -98,7 +91,17 @@ function LinePress({
         )}
         onClick={said.open}
       >
-        <LineSaying said={said} />
+        {marked ? <LineMark kind={said.shown.kind} /> : null}
+        <span className="flex h-[1lh] min-w-0 flex-wrap gap-x-1 overflow-hidden">
+          <span className="min-w-0 truncate font-medium text-ink">
+            {said.shown.word}
+          </span>
+          {said.time === null ? null : (
+            <span data-line-time="" className="flex-none tabular-nums">
+              · {said.time}
+            </span>
+          )}
+        </span>
       </button>
     </Tip>
   );
@@ -109,8 +112,22 @@ export function LineWord() {
   return said === null ? null : (
     <LinePress
       said={said}
+      marked
       className="inline-flex gap-1.5 rounded-press px-2 hover:bg-hover touch:min-h-11"
     />
+  );
+}
+
+export function LineOnFace() {
+  const said = useLineSaid();
+  return said === null ? null : (
+    <span
+      aria-hidden="true"
+      data-line-mark={said.shown.kind}
+      className="absolute right-0 -bottom-1 flex size-5 items-center justify-center rounded-full bg-chrome"
+    >
+      <LineMark kind={said.shown.kind} />
+    </span>
   );
 }
 
@@ -121,7 +138,8 @@ export function LineInPlaceOf({ word }: { readonly word: string }) {
   ) : (
     <LinePress
       said={said}
-      className="relative flex gap-1 rounded-press p-0 text-left leading-tight after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-['']"
+      marked={false}
+      className="relative flex rounded-press p-0 text-left leading-tight after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-['']"
     />
   );
 }

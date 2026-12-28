@@ -14,7 +14,11 @@ import type { Scene, Stage } from "./timeline";
 
 export const NOT_IN_THIS_PREVIEW = "Not in this preview.";
 
-export type SceneClient = { readonly client: Client; readonly stage: Stage };
+export type SceneClient = {
+  readonly client: Client;
+  readonly stage: Stage;
+  readonly breaks: (why: string) => void;
+};
 
 const PRESS_TRY_MS = 50;
 
@@ -181,5 +185,6 @@ export const sceneClient = (
       live: (ask, signal, seen) => talkOf(ask.tendy).live(ask, signal, seen),
     },
     stage,
+    breaks: board.breaks,
   };
 };

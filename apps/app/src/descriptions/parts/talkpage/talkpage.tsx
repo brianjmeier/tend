@@ -23,7 +23,7 @@ import { FOCUS_RING } from "../../../kit/primitives";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useTalksHeld, useUnsent } from "../../../talks/held";
 import { besideOf, Pages } from "../../../talks/pages";
-import { LineInPlaceOf } from "../../../phone/line-word";
+import { LineInPlaceOf, LineOnFace } from "../../../phone/line-word";
 import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import { saidNew } from "../../../talks/talks";
@@ -122,10 +122,11 @@ function FaceHere({
     <div
       data-face={tendy.id}
       aria-current="page"
-      className="flex min-w-[45%] flex-1 items-center gap-2 py-1"
+      className="flex min-w-32 flex-1 items-center gap-1 py-1"
     >
-      <span className="flex flex-none">
+      <span className="relative flex flex-none">
         <TalkFace live={live} tendy={tendy.id} size="asker" />
+        <LineOnFace />
       </span>
       <span className="flex min-w-0 flex-col">
         <h2
