@@ -40,7 +40,7 @@ const view = {
 };
 const outcomes = ["accepted", "refused", "unknown", "posted", "retry"] as const;
 type Outcome = (typeof outcomes)[number];
-type Head = 1 | 2;
+type Head = 1 | 2 | 3;
 type Press = {
   label: string;
   tool: string;
@@ -274,6 +274,23 @@ for (const a of outcomes)
         );
       }
     });
+
+test("A → B → C → A at the original round sends nothing again", async () => {
+  const f = await subject();
+  await f.attempt(1, "accepted");
+  await f.move(2);
+  await f.attempt(2, "accepted");
+  await f.move(3);
+  await f.attempt(3, "accepted");
+  await f.seeA(view);
+  const reply = await f.submit(1, "accepted");
+  expect(reviewsSent(f.g).map(([, head]) => head)).toEqual(
+    ([1, 2, 3] as const).map((version) => headOf(f.g, 7, version)),
+  );
+  expect(refusal(reply)).toBe(
+    "invalid: " + notTheNewestWords(headOf(f.g, 7, 1), headOf(f.g, 7, 3)),
+  );
+});
 
 test("a confirmed review permits a genuine later round at the same head", async () => {
   const f = await subject();
