@@ -1,5 +1,7 @@
 import { isRecord } from "tend";
 
+import { newsIn, withoutNote } from "./driver-words";
+
 /** An app's words on one line and no longer than this, so they cannot pose as a line of Tend's. */
 export const plain = (words: string, atMost: number): string => {
   const line = words
@@ -169,6 +171,8 @@ const OURS: readonly (readonly [RegExp, string])[] = [
   [/element_token/g, "element"],
   [/window_id/g, "window"],
 ];
+/** The driver's way to the front, which Tend never takes for it. */
+export const TO_THE_FRONT = /foreground|delivery_mode/i;
 // It quotes labels of the app, which can be of any length.
 const LONGEST_ANSWER = 2_000;
 // Its warnings come last.
@@ -182,23 +186,34 @@ const DRIVERS_WINDOWS =
 // A name in the driver's way of writing, such as set_window_frame.
 const THEIRS = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
 const THEIR_CODE = new RegExp(`\\s*\\((?:${THEIRS.source})\\)`, "g");
+const eachSentence = (words: string): readonly string[] =>
+  words.split(/(?<=[.!?])(?=\s)|(?=\n)/);
+/** The driver's words without the sentences that name something, each other one where it stood. */
+export const without = (words: string, named: RegExp): string =>
+  eachSentence(words)
+    .filter((one) => !named.test(one))
+    .join("")
+    .trim();
 const NO_WORDS =
   "The Mac driver gave no reason that helps here. Look, and judge by that what came of it.";
 /** Without the sentences that still name something only the driver has. What it quotes of an app may be written so too. */
 const withoutTheirs = (words: string): string =>
-  words
-    .replace(THEIR_CODE, "")
-    .split(/(?<=[.!?])(?=\s)|(?=\n)/)
+  eachSentence(words.replace(THEIR_CODE, ""))
     .filter((one) => !THEIRS.test(one.replace(/"[^"]*"/g, "")))
     .join("")
     .trim();
-/** What the driver says, in the names a Tendy has. */
-export const inOurWords = (text: string): string => {
-  const words = text
-    .replace(/\s*[^\n]*post_action_wait "none"[^\n]*/g, "")
-    .replace(DRIVERS_WINDOWS, "");
-  const ours = withoutTheirs(
-    OURS.reduce((said, [theirs, name]) => said.replace(theirs, name), words),
+/** What the driver says, in the names a Tendy has, or "" when it says nothing a Tendy can use. */
+const ours = (text: string): string => {
+  const words = withoutNote(text).replace(DRIVERS_WINDOWS, "");
+  return middleCut(
+    withoutTheirs(
+      OURS.reduce((said, [theirs, name]) => said.replace(theirs, name), words),
+    ),
   );
-  return ours === "" ? NO_WORDS : middleCut(ours);
 };
+/** Why the driver refused something. */
+export const inOurWords = (why: string): string => ours(why) || NO_WORDS;
+
+/** What the driver says of an act that was sent, beside that it was. */
+export const warnings = (text: string): string =>
+  ours(without(newsIn(text), TO_THE_FRONT));

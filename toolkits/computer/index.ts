@@ -16,6 +16,7 @@ import type { Acting } from "./bar";
 import { changedInTime, changeByThemselves } from "./changed";
 import { readBack } from "./read-back";
 import type { Told } from "./driver";
+import { mayBeDropped } from "./driver-words";
 import {
   macOf,
   NO_WINDOW,
@@ -55,8 +56,11 @@ import {
   PASSWORD,
   plain,
   quoted,
+  TO_THE_FRONT,
   tryAgain,
+  warnings,
   whyNoRows,
+  without,
 } from "./words";
 
 const MAC = "local";
@@ -101,8 +105,6 @@ type Name = (typeof READS)[number] | (typeof ACTS)[number];
 type OnMac = Exclude<Name, "takeOver" | "giveBack">;
 type InWindow = Exclude<OnMac, "windows" | "look" | "open" | "menu">;
 
-// The driver would have keys sent to the front, which Tend never does.
-const TO_THE_FRONT = /foreground|delivery_mode/i;
 /** The same, and Tend's own advice to take over, for a Tendy that has. */
 const ANY_FRONT = /foreground|delivery_mode|computer\.takeOver/i;
 const NOT_FROM_BEHIND =
@@ -110,26 +112,76 @@ const NOT_FROM_BEHIND =
 const MAY_NOT_ARRIVE =
   "Keys may not have arrived. Look before you send them again, and never repeat them unseen. For a field that has a row, try computer.set with its element.";
 
-/** What the driver says without its advice to go to the front, and what Tend says in its place. */
+/** Why the driver refused, without its advice to go to the front, and with what Tend says in its place. */
 const withoutFront = (
   told: Told,
   front: RegExp,
-  refusal: readonly string[],
-  sent: readonly string[],
+  instead: readonly string[],
 ): Told => {
-  const words = told.kind === "refused" ? told.why : textOf(told);
-  const sentences = words.split(/(?<=[.!?])\s+/);
-  const kept = sentences.filter((one) => !front.test(one));
-  if (kept.length === sentences.length) return told;
-  return told.kind === "refused"
-    ? { ...told, why: [...kept, ...refusal].join(" ") }
-    : {
-        ...told,
-        pieces: [{ type: "text", text: [...kept, ...sent].join(" ") }],
-      };
+  if (told.kind !== "refused" || !front.test(told.why)) return told;
+  return {
+    ...told,
+    why: [without(told.why, front), ...instead].join(" ").trim(),
+  };
 };
 const ofWriting = (told: Told): Told =>
-  withoutFront(told, TO_THE_FRONT, [NOT_FROM_BEHIND], [MAY_NOT_ARRIVE]);
+  withoutFront(told, TO_THE_FRONT, [NOT_FROM_BEHIND]);
+
+const UNCONFIRMED =
+  "Tend could not confirm what it did. Look, and judge by that, before you go on.";
+
+const CLICKS: { readonly [count: number]: string } = { 2: "Double click" };
+/** What was sent, by its name. */
+const sentAs = (
+  name: Exclude<InWindow, "type"> | "menu",
+  input: Fields,
+): string => {
+  switch (name) {
+    case "key":
+      return `Key sent: ${(input.keys as readonly string[]).map((one) => one.trim().toLowerCase()).join("+")}.`;
+    case "menu":
+      return `Menu choice sent: ${plain((input.path as readonly string[]).join(" > "), 200)}.`;
+    case "click":
+      return input.button === "right"
+        ? "Right click sent."
+        : `${CLICKS[(input.count ?? 1) as number] ?? "Click"} sent.`;
+    case "set":
+      return "Value sent.";
+    case "scroll":
+      return "Scroll sent.";
+    case "drag":
+      return "Drag sent.";
+  }
+};
+
+type Sent = Extract<Told, { readonly kind: "told" }>;
+/** An act that was sent, in Tend's words, with what the driver doubts or warns of. */
+const saysSent = (
+  name: Exclude<InWindow, "type"> | "menu",
+  input: Fields,
+  told: Sent,
+  /** What Tend itself saw of it. */
+  seen: readonly string[],
+): Answer => {
+  const { effect, verified } = told.facts;
+  // The person closed the app meanwhile, and nothing more is told of it.
+  if (textOf(told) === SENT) return done("said", SENT);
+  const mayNotArrive = mayBeDropped(textOf(told));
+  const isConfirmed = effect === "confirmed" || verified === true;
+  return done(
+    "said",
+    [
+      sentAs(name, input),
+      warnings(textOf(told)),
+      mayNotArrive ? MAY_NOT_ARRIVE : "",
+      ...(seen.length > 0 || isConfirmed || mayNotArrive
+        ? seen
+        : [UNCONFIRMED]),
+    ]
+      .filter((one) => one !== "")
+      .join("\n\n"),
+  );
+};
 
 const ONLY_REAL_POINTER =
   "Some apps take only the real pointer. If a look shows that nothing changed, click the same place again: that click goes with it.";
@@ -193,10 +245,8 @@ const withoutNotes = (told: Extract<Told, { readonly kind: "told" }>) => {
   };
 };
 
-const answerOf = (told: Told): Answer =>
-  told.kind === "refused"
-    ? refused("invalid", inOurWords(told.why))
-    : done("said", inOurWords(textOf(told)));
+const refusedOf = (told: Extract<Told, { readonly kind: "refused" }>): Answer =>
+  refused("invalid", inOurWords(told.why));
 
 const openWithout = (app: string): string =>
   `${app} is open, and has no window you can use yet. List the windows with computer.windows in a moment.`;
@@ -426,12 +476,9 @@ const chosen = async (
   const told = ofWriting(
     await mac.act(doing, target, "invoke_menu", { path }, null, null),
   );
-  if (told.kind === "refused") return answerOf(told);
+  if (told.kind === "refused") return refusedOf(told);
   const { words } = await changedInTime(doing, target);
-  return done(
-    "said",
-    [inOurWords(textOf(told)), ...(words === null ? [] : [words])].join("\n\n"),
-  );
+  return saysSent("menu", { path }, told, words === null ? [] : [words]);
 };
 
 const acted = async (
@@ -536,7 +583,10 @@ const acted = async (
         return refused("invalid", elsewhereIn(over.map((one) => one.window)));
     }
     // What a scroll or a drag did is in the picture, not in the rows.
-    if (["scroll", "drag"].includes(name)) return answerOf(told);
+    if (name === "scroll" || name === "drag")
+      return told.kind === "refused"
+        ? refusedOf(told)
+        : saysSent(name, input, told, []);
     const stopped = told.facts.stopped as Stopped | null | undefined;
     const typed =
       stopped != null && isCut(told.facts)
@@ -558,8 +608,8 @@ const acted = async (
           ? ofTyping(ofWriting(told))
           : front === null
             ? ofWriting(told)
-            : withoutFront(told, ANY_FRONT, [], []);
-    if (said.kind === "refused") return answerOf(said);
+            : withoutFront(told, ANY_FRONT, []);
+    if (said.kind === "refused") return refusedOf(said);
     const { words, isSeen, rows } = await changedInTime(doing, target);
     mac.clicked(
       tendy,
@@ -567,19 +617,19 @@ const acted = async (
         ? null
         : { ...click, rows: isSeen && rows.size === 0 ? null : rows },
     );
-    return done(
-      "said",
-      [
-        inOurWords(textOf(said)),
-        ...(name === "set" && typeof aim === "string"
-          ? [await readBack(doing, target, aim, input.value as string)]
-          : []),
-        ...(words === null ? [] : [words]),
-        ...(click !== null && !isSeen && front === "app"
-          ? [ONLY_REAL_POINTER]
-          : []),
-      ].join("\n\n"),
-    );
+    const seenOfIt = [
+      ...(name === "set" && typeof aim === "string"
+        ? [await readBack(doing, target, aim, input.value as string)]
+        : []),
+      ...(words === null ? [] : [words]),
+      ...(click !== null && !isSeen && front === "app"
+        ? [ONLY_REAL_POINTER]
+        : []),
+    ];
+    // What typing came to is told in Tend's words already.
+    return name === "type"
+      ? done("said", [textOf(said), ...seenOfIt].join("\n\n"))
+      : saysSent(name, input, said, seenOfIt);
   };
   // The driver would watch for new windows after each of these, longer than most of them take.
   const point = (tool: string, fields: Fields) =>

@@ -933,7 +933,7 @@ describe("the card that asks for an app", () => {
         element: "s00000001:1",
       }),
     );
-    expect(said).toContain("Pressed");
+    expect(said).toContain("Click sent.");
     expect(said).not.toMatch(/Diary|Dear me|Mail|letter|opened new window/);
   });
 

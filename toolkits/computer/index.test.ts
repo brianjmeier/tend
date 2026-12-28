@@ -1943,14 +1943,14 @@ describe("the person's Mac", () => {
     const { tend, mac } = ready((asked) =>
       asked.tool === "click"
         ? text(
-            'Sent.\n\n⏭️ Window changes not observed: post_action_wait "none" returned without waiting. A later one may be reported.',
+            '✅ Performed AXPress on [1] AXButton "Add".\n\n⏭️ Window changes not observed: post_action_wait "none" returned without waiting. A later window change may be reported on the same caller\'s next action for that process.',
           )
         : calmMac(asked),
     );
     await look(tend);
-    expect(await tend.call("computer.click", click)).toEqual(
-      done("said", "Sent."),
-    );
+    expect(
+      JSON.stringify(await tend.call("computer.click", click)),
+    ).not.toMatch(/post_action|observed|waiting|reported/);
     expect(mac.asked.at(-1)!.input.post_action_wait).toBe("none");
   });
 
@@ -2176,7 +2176,7 @@ describe("the person's Mac", () => {
           if (left === "cannot say") mac.app("Notes", left);
         };
         const answer = said(await tend.call("computer.click", click));
-        expect(answer).toContain("Sent.");
+        expect(answer).toContain("Click sent.");
         expect(answer).not.toContain("secret plan");
       }
     });
@@ -2211,7 +2211,7 @@ describe("the person's Mac", () => {
         await until(() => mac.after.at(-1)?.tool === hangs);
         g.clock.advance(2_000);
         const answer = await clicking;
-        expect(said(answer)).toContain("Sent.");
+        expect(said(answer)).toContain("Click sent.");
         const looking = other.call("computer.look", { window: 9 });
         await g.settle();
         g.clock.advance(18_000);
@@ -2230,7 +2230,7 @@ describe("the person's Mac", () => {
       const clicking = tend.call("computer.click", click);
       await until(() => mac.after.length === 1);
       await mac.press(own(tend) as string);
-      expect(said(await clicking)).toContain("Sent.");
+      expect(said(await clicking)).toContain("Click sent.");
       expect(why(await tend.call("computer.click", click))).toContain(
         "pressed Stop",
       );
@@ -3928,18 +3928,20 @@ describe("the person's Mac", () => {
     });
   });
 
-  test("a long answer of the driver keeps its beginning and its warning at the end", async () => {
+  test("what the driver adds to an act keeps its beginning and its warning at the end, however long it is", async () => {
     const { tend } = ready((asked) =>
       asked.tool === "click"
-        ? text(`Pressed "${"x".repeat(9_000)}". ⚠️ The page did not change.`)
+        ? text(
+            `✅ Performed AXPress on [1] AXPopUpButton "Town".\n\nIts menu is open. Available options: ["${"x".repeat(9_000)}"].\n⚠️ The page did not change.`,
+          )
         : calmMac(asked),
     );
     await look(tend);
     const answer = await tend.call("computer.click", click);
     const told = answer.kind === "done" ? String(answer.done.said) : "";
-    expect(told).toStartWith('Pressed "xxx');
+    expect(told).toStartWith("Click sent.\n\nIts menu is open.");
     expect(told).toContain("⚠️ The page did not change.");
-    expect(told.length).toBeLessThan(2_100);
+    expect(told.length).toBeLessThan(2_200);
   });
 
   test("a password field is the person's, whether it is named or pointed at", async () => {
