@@ -717,7 +717,7 @@ export const releases = [
             paragraphs: [
               "The more work you have going on, the more Tend has to read and draw. It now reads Home’s data once instead of starting over with every piece that arrives, and updates one task on a board without laying out the rest, if everything still fits. In a small garden, it may feel the same.",
               "Tend answers sooner when other apps keep your Mac busy. On a Mac that already has it, this starts the next time you log in after opening the new version.",
-              "When you send a large file to a linked computer, its pieces now share one connection.",
+              "If connecting to a linked computer takes a moment, a large file you send from your computer now gets there sooner. Tend reuses the connection, while 0.0.25 connected again for every piece.",
             ],
             sources: [
               { label: "Home test", path: "pull/501" },
