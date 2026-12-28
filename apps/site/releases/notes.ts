@@ -55,8 +55,8 @@ export const releases = [
           {
             title: "What needs an answer?",
             paragraphs: [
-              "You have a minute between stops. Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
-              "Find has its own screen for gardens and Tendies. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone.",
+              "You have a minute between stops. Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top, in one row for each Tendy that asks. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
+              "Find has its own screen for gardens and Tendies. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone. The return key now starts a new line there, and Send sends.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -93,13 +93,12 @@ export const releases = [
                   key: "conversation",
                   title: "Chat",
                   before: {
-                    caption: "The header names the Tendy.",
+                    caption: "The header shows only this Tendy.",
                     width: 780,
                     height: 1688,
                   },
                   after: {
-                    caption:
-                      "Switch Tendies or open the board from the header.",
+                    caption: "Other Tendies and the board are one tap away.",
                     width: 780,
                     height: 1688,
                   },
@@ -181,7 +180,7 @@ export const releases = [
           {
             title: "Switch apps while a file sends",
             paragraphs: [
-              "On Android, sending carries on while you use another app or lock your phone. A notification shows the progress and lets you stop it. On iPhone and iPad, it continues for about half a minute, and from iOS and iPadOS 26 the system may give it longer. If it pauses, open Tend to finish the rest.",
+              "On Android, sending carries on while you use another app or lock your phone. A notification shows the progress and lets you stop it. On iPhone and iPad, it continues for about half a minute, or longer if the system allows it. If it pauses, open Tend to finish the rest.",
             ],
             sources: [
               {
@@ -242,10 +241,30 @@ export const releases = [
           {
             title: "Open Tend and start reading",
             paragraphs: [
-              "Your phone used to show nothing until your computer had sent everything again. Now you see your gardens as your phone last had them, for up to seven days. Chats, boards and questions open once it’s connected. The first time you open Tend after updating, you still wait as before.",
-              "Large gardens catch up sooner on a slow connection. And when a network drops your phone’s attempts to connect, it comes back sooner.",
-              "Tend also keeps up to eight recent chats ready while you move between them. An older one can reopen at its latest 50 entries.",
+              "Your phone used to show nothing until your computer had sent everything again. Now you see your gardens as your phone last had them, for up to seven days. Chats, boards and questions open once it’s connected. The first time after updating, you still wait.",
+              "Large gardens catch up sooner on a slow connection. If the connection stays down, a small “Not connected” at the top says so, instead of a notice over the message field. Tap it to see why and choose Try now. When a network drops your phone’s attempts to connect, it also comes back sooner.",
+              "Up to eight recent chats stay ready while you move between them. An older one can reopen at its latest 50 entries.",
             ],
+            comparison: {
+              labels: ["0.0.25", "0.1.0 Alpha"],
+              pairs: [
+                {
+                  key: "line",
+                  title: "Connection",
+                  before: {
+                    caption: "A notice covers the message field.",
+                    width: 780,
+                    height: 1688,
+                  },
+                  after: {
+                    caption:
+                      "A small “Not connected” at the top. The message field stays free.",
+                    width: 780,
+                    height: 1688,
+                  },
+                },
+              ],
+            },
             sources: [
               { label: "How recent chats stay ready", path: "pull/526" },
             ],
