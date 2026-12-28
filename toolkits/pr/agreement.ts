@@ -262,7 +262,7 @@ const CHECK = "check:";
 export const checkCovers = (head: string, name: string): string =>
   `${CHECK}${head}:${name}`;
 
-export const isAboutCheck = ({ covers }: Asking): boolean =>
+export const isAboutCheck = ({ covers }: Pick<Asking, "covers">): boolean =>
   covers.startsWith(CHECK);
 
 export const provenBy = (kept: Agreement, name: string): boolean =>
