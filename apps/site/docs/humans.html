@@ -3,28 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>For Humans &#183; Tend docs</title>
+    <title>How Tend works &#183; Tend docs</title>
     <link rel="icon" href="../tendy/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
+    <link rel="stylesheet" href="../site.css" />
     <link rel="stylesheet" href="docs.css" />
-    <script src="../theme-toggle.js"></script>
+    <script src="../site.js"></script>
   </head>
   <body data-page="humans">
     <header class="site-head">
-      <div class="wrap">
-        <a class="brand" href="index.html"
-          ><span class="wordmark"
-            ><span class="sr-only">Tend</span
-            ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
-          ><span class="section">Docs</span></a
+      <div class="bar">
+        <a class="wordmark" href="../" aria-label="Tend home"
+          ><i class="sprout-t"></i>end</a
         >
+        <a class="docs-link" href="index.html">Docs</a>
         <nav class="site-nav" aria-label="Site">
-          <a href="../index.html"
-            ><span class="wordmark"
-              ><span class="sr-only">Tend</span
-              ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
-            ></a
-          >
           <a href="https://github.com/brianjmeier/tend">GitHub</a>
         </nav>
       </div>
@@ -32,27 +25,21 @@
     <div class="docs">
       <nav class="sidebar" aria-label="Pages"></nav>
       <main class="page wide-page">
-        <h1>Tend, one level at a time</h1>
+        <h1>How Tend works</h1>
         <div class="tendy-line first">
           <img src="../tendy/standing.png" alt="" width="72" height="77" />
           <p>
-            <span class="sr-only">Tendy says: </span>Hi, I’m Tendy. I’ll walk
-            you through Tend in four levels. Each one builds on the one before,
-            so start at the top and stop when you have what you need. Tend is in
-            alpha, so expect rough edges.
+            Follow Moss as he builds a CSV export, asks for your input and gets
+            a review.
           </p>
         </div>
-
         <section class="level" aria-labelledby="level-1">
-          <h2 id="level-1">
-            <span class="step">Level 1</span> Answer what is waiting
-          </h2>
+          <h2 id="level-1">1. Answer a question</h2>
           <div class="tendy-line">
             <img src="../tendy/mini-sage.png" alt="" width="45" height="48" />
             <p>
-              <span class="sr-only">Tendy says: </span>Most days, this is all
-              you need. Your Tendies do the work. When one needs you, it asks,
-              and you answer.
+              Press <kbd>T</kbd> to find the next question. Press
+              <kbd>Enter</kbd> to open it.
             </p>
           </div>
           <div class="map">
@@ -80,8 +67,8 @@
               <article class="node" id="c-ask">
                 <h3><a href="board.html#asks">Ask</a></h3>
                 <p>
-                  An ask is a question only you can answer. Your answer goes
-                  back to the Tendy that asked.
+                  An ask is a question from a Tendy. Your answer goes straight
+                  back to it.
                 </p>
                 <div class="eg">
                   <img
@@ -105,15 +92,9 @@
                 ></span>
                 <article class="node" id="c-t-key">
                   <h3>
-                    <a href="board.html#t"
-                      >The
-                      <i class="sprout-t" role="img" aria-label="T"></i> key</a
-                    >
+                    <a href="board.html#t">The T key</a>
                   </h3>
-                  <p>
-                    Press T to find what needs you. Press Enter to open it.
-                    Answer and press T again.
-                  </p>
+                  <p>Press T again to move to the next question.</p>
                   <div class="eg">
                     <img
                       src="../tendy/mini-ochre.png"
@@ -133,15 +114,12 @@
         </section>
 
         <section class="level" aria-labelledby="level-2">
-          <h2 id="level-2">
-            <span class="step">Level 2</span> Gardens and Tendies
-          </h2>
+          <h2 id="level-2">2. Gardens and Tendies</h2>
           <div class="tendy-line">
             <img src="../tendy/mini-teal.png" alt="" width="45" height="48" />
             <p>
-              <span class="sr-only">Tendy says: </span>You answered Fern. Now,
-              who is Fern, and where does she work? Every Tendy has a garden of
-              its own, and every garden grows inside Home.
+              Each agent is a Tendy. Each Tendy has a garden for its work and
+              the agents it starts.
             </p>
           </div>
           <div class="map">
@@ -282,15 +260,12 @@
         </section>
 
         <section class="level" aria-labelledby="level-3">
-          <h2 id="level-3">
-            <span class="step">Level 3</span> Roles, toolkits and flows
-          </h2>
+          <h2 id="level-3">3. Roles, toolkits and flows</h2>
           <div class="tendy-line">
             <img src="../tendy/mini-indigo.png" alt="" width="45" height="48" />
             <p>
-              <span class="sr-only">Tendy says: </span>Moss builds and Clover
-              reviews. What makes each one good at its job? Its role. Then come
-              the limits you set around your Tendies, and where they run.
+              Moss builds the feature. Clover reviews it. Their roles determine
+              which tools they can use.
             </p>
           </div>
           <div class="map">
@@ -493,14 +468,12 @@
         </section>
 
         <section class="level" aria-labelledby="level-4">
-          <h2 id="level-4"><span class="step">Level 4</span> Make your own</h2>
+          <h2 id="level-4">4. Create roles and toolkits</h2>
           <div class="tendy-line">
             <img src="../tendy/mini-ochre.png" alt="" width="45" height="48" />
             <p>
-              <span class="sr-only">Tendy says: </span>You have met the roles
-              and toolkits Tend ships. When they are not enough, write your own.
-              A tool is code, so it does the same thing every time. Words stay
-              only for judgement.
+              Write a role to set an agent’s responsibilities, or build a
+              toolkit to give it new tools.
             </p>
           </div>
           <div class="map">
@@ -623,25 +596,20 @@
         <div class="tendy-line last">
           <img src="../tendy/standing.png" alt="" width="72" height="77" />
           <p>
-            <span class="sr-only">Tendy says: </span>That’s the whole map. To
-            try it, <a href="install.html">download Tend and start Home</a>. If
-            a word is new, <a href="words.html">the glossary</a> has it exactly
-            as every Tendy reads it.
+            <a href="install.html">Install Tend</a> to try it yourself, or
+            <a href="words.html">open the glossary</a> to look up a term.
           </p>
         </div>
       </main>
     </div>
     <footer>
       <div class="wrap">
-        <span class="wordmark"
-          ><span class="sr-only">Tend</span
-          ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+        <span>© 2026 Tend</span>
+        <a href="https://github.com/brianjmeier/tend/blob/main/LICENSE"
+          >MIT license</a
         >
-        <span
-          >MIT licence &#183;
-          <a href="https://github.com/brianjmeier/tend">GitHub</a></span
-        >
-        <span>&#169; 2026</span>
+        <a href="support.html">Support</a>
+        <a href="privacy.html">Privacy</a>
       </div>
     </footer>
     <script src="../landed.js"></script>

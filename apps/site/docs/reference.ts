@@ -106,18 +106,26 @@ export const reference = async (registry: Registry) => {
   };
   const cards = skills.map((s) => {
     const label = `${s.owner} / ${s.name}`;
+    const title = s.name === "role" ? `${s.owner} role` : s.name;
+    const words = title.replaceAll("-", " ");
+    const heading = (words.charAt(0).toUpperCase() + words.slice(1))
+      .replace(/^Mcp /, "MCP ")
+      .replace(/\bcloudflare\b/, "Cloudflare")
+      .replace(/\btendy\b/, "Tendy");
     const uses = s.roles.length
       ? `Used by ${s.roles.join(", ")}`
-      : "Available when the toolkit is added";
-    return `<article class="way" id="${s.path.split("/").slice(1, -1).join("-")}">
-      <h3>${escape(label)}</h3>
-      <p>${marked(s.description)}</p>
-      <p class="used-by">${escape(uses)}</p>
-      <div class="cta-row">
-        <button type="button" class="cta" data-skill="../${s.path}" aria-label="Copy skill for ${escape(label)}"><svg class="g"><use href="#g-copy"/></svg><span aria-live="polite">Copy skill</span></button>
-        <a class="cta" href="../${s.path}" aria-label="SKILL.md for ${escape(label)}"><svg class="g"><use href="#g-code"/></svg>SKILL.md</a>
-      </div>
-      <details><summary>Read instructions</summary><pre>${escape(files.get(s.path)!)}</pre></details>
+      : `Available with the ${s.owner} toolkit`;
+    return `<article class="skill" id="${s.path.split("/").slice(1, -1).join("-")}">
+      <details>
+        <summary><svg class="g" aria-hidden="true"><use href="#g-right"/></svg>${escape(heading)}</summary>
+        <p>${marked(s.description)}</p>
+        <div class="skill-info">
+          <span>${escape(uses)}</span>
+          <a href="../${s.path}" aria-label="SKILL.md for ${escape(label)}">SKILL.md</a>
+        </div>
+        <pre>${escape(files.get(s.path)!)}</pre>
+      </details>
+      <button type="button" data-skill="../${s.path}" aria-label="Copy skill for ${escape(label)}" hidden><svg class="g" aria-hidden="true"><use href="#g-copy"/></svg><span aria-live="polite">Copy</span></button>
     </article>`;
   });
   await render(
@@ -163,7 +171,8 @@ export const reference = async (registry: Registry) => {
 export const COPIED = [
   "index.html",
   "landed.js",
-  "theme-toggle.js",
+  "site.css",
+  "site.js",
   "fonts",
   "tendy",
   "scenes",
