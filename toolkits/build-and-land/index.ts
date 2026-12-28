@@ -2755,6 +2755,7 @@ const landsKeyOf = (head: TendyId): string => `lands/${head}`;
 
 const UNWAITED: ReadonlySet<Step> = new Set<Step>([
   "landed",
+  "closed",
   "stopped",
   "stalled",
 ]);
@@ -3085,6 +3086,7 @@ type Step =
   | "Tend"
   | "merge queue"
   | "landed"
+  | "closed"
   | "stalled"
   | "stopped";
 
@@ -3103,6 +3105,7 @@ const TONES: { readonly [step in Step]: "plain" | "good" | "warn" | "waits" } =
     Tend: "plain",
     "merge queue": "good",
     landed: "good",
+    closed: "plain",
     stalled: "warn",
     stopped: "warn",
   };
@@ -3199,7 +3202,7 @@ const standsOf = (
   if (loop.pull?.state === "merged")
     return { step: "landed", line: roundLine(loop.round) };
   if (loop.pull?.state === "closed")
-    return { step: "stopped", line: CLOSED_LINE };
+    return { step: "closed", line: CLOSED_LINE };
   if (loop.pull?.state === "queued") return { step: "merge queue", line: "" };
   if (result?.kind === "stopped")
     return { step: "stopped", line: clipped(result.why, LINE_WORDS) };
@@ -3345,11 +3348,12 @@ const titleOf = ({ pull, assigned, tendy }: Loop): string => {
 
 const OPEN_LEAVES = 2;
 
-const isOpenStep = (step: Step): boolean =>
-  step !== "landed" && step !== "stopped";
+const leavesOf = (step: Step): number => {
+  if (step === "landed" || step === "closed") return 0;
+  return step === "stopped" ? 1 : OPEN_LEAVES;
+};
 
-const leavesOf = (step: Step): number =>
-  step === "landed" ? 0 : step === "stopped" ? 1 : OPEN_LEAVES;
+const isOpenStep = (step: Step): boolean => leavesOf(step) === OPEN_LEAVES;
 
 const changeOf = async (
   tend: Tend,
@@ -3545,6 +3549,7 @@ const IN_REVIEW: { readonly [step in Step]: boolean } = {
   Tend: true,
   "merge queue": true,
   landed: false,
+  closed: false,
   stalled: false,
   stopped: false,
 };
