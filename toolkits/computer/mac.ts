@@ -41,6 +41,7 @@ import {
   type Use,
 } from "./bar";
 import { stopsIn, type Heard } from "./stops";
+import type { Text } from "./page";
 import {
   windowsOver,
   windowsIn,
@@ -96,6 +97,14 @@ const SHOWN_MS = 4_000;
 const SHOWN_AFTER_MS = 2_000;
 // Most of the time that the reading after an action gets, and all others wait behind it.
 const SLOW_MS = 1_500;
+/** What the search for a panel gets in a long window, where the driver would stop after one second. */
+const SEARCH_MS = 10_000;
+/** How long a look may take in all, with every wait and second reading in it. A machine that asks from afar gives up after 45 s. */
+export const LOOKS_WITHIN_MS = 32_000;
+/** What is left of that for what comes after the rows were read. */
+const AFTER_ROWS_MS = 3_000;
+// The driver takes this long for a window when nothing else is said.
+const LEAST_MS = 1_000;
 
 export type Who = {
   readonly tendy: TendyId;
@@ -186,16 +195,22 @@ const NO_APP =
 const PANEL =
   "An Open or Save panel of that app is up, or another panel that macOS itself draws, and it can show any file. While it is there, nothing in that app's windows is seen or done. Ask the person to choose in it or close it, then look again.";
 
+/** What a look says that could read nothing in its time. */
+export const NOT_IN_TIME =
+  "The Mac driver was busy with something else, or that app took too long to answer, so nothing was read. Try again in a moment.";
+
 const PANEL_UNTOLD =
   "Tend could not tell whether an Open or Save panel is up in that app, so nothing was seen or done. Try again in a moment. If it stays so, ask the person to bring the window to the front.";
 
-/** What to say of a reading after an action that was refused: only that a panel is up or may be, which the person has to see to. */
-export const panelOver = (error: unknown): string | null =>
-  error instanceof Held &&
-  error.answer.kind === "refused" &&
-  [PANEL, PANEL_UNTOLD].includes(error.answer.refusal.why)
+/** Why Tend itself ended a call, or null when something else did. */
+export const heldWhy = (error: unknown): string | null =>
+  error instanceof Held && error.answer.kind === "refused"
     ? error.answer.refusal.why
     : null;
+
+/** What to say of a reading after an action that was refused: only that a panel is up or may be, which the person has to see to. */
+export const panelOver = (error: unknown): string | null =>
+  [PANEL, PANEL_UNTOLD].find((one) => one === heldWhy(error)) ?? null;
 
 const SECURE =
   "An app has secure keyboard entry on, as while a password is typed, and nothing goes into any field until it is off, so nothing was done.";
@@ -351,7 +366,12 @@ const standingIn = (said: Said | null): Standing | null => {
         ? said.keyboard
         : "none",
     cursor: cursorIn(said?.cursor),
-    holds: typeof said?.holds === "string" ? said.holds : null,
+    // Only of a field that is still the one that was looked at, and that the app does not mark as a password field.
+    holds:
+      (field === "same" || field === "renamed") &&
+      typeof said?.holds === "string"
+        ? said.holds
+        : null,
   };
 };
 
@@ -361,7 +381,13 @@ export type Doing = {
   /** Whether a card may ask the person for an app they have not allowed. Else the answer says that one is needed. */
   readonly mayRaise: boolean;
   readonly signal: AbortSignal;
+  /** When a look has to have ended. */
+  readonly until: number;
 };
+
+/** How long the driver may still read the rows of a window for a look. */
+export const timeForRows = ({ tend, until }: Doing): number =>
+  until - tend.world.clock.now() - AFTER_ROWS_MS;
 
 /** A window of the list. Its title is told only when the person allowed its app. */
 export type Listed = Window & {
@@ -384,8 +410,15 @@ export type Click = {
   readonly rows: ReadonlySet<string> | null;
 };
 
-/** A window an answer showed a Tendy, with its latest look at it, or null when it has none since the driver started. */
-type Shown = { readonly pid: number; readonly seen: Seen | null };
+/** A window an answer showed a Tendy. */
+type Shown = {
+  readonly pid: number;
+  /** Its latest look, or null when it has none since the driver started. */
+  readonly seen: Seen | null;
+  /** The text it reads part by part, or null when it reads none. */
+  readonly text: Text | null;
+};
+const UNSEEN = { seen: null, text: null } as const;
 
 /** Where in a window something goes. */
 export type Aimed = {
@@ -423,6 +456,8 @@ export type Mac = {
   clears(doing: Doing, target: Window): Promise<void>;
   /** Reads a window, and drops what was read when its app was closed to the Tendy meanwhile. */
   look(doing: Doing, target: Window, input: Fields): Promise<Told>;
+  /** Reads a window beside the look, whose elements stay as they are. */
+  reads(doing: Doing, target: Window, input: Fields): Promise<Told>;
   /** Sends one action. It is the only way to act on this Mac. */
   act(
     doing: Doing,
@@ -480,13 +515,12 @@ export type Mac = {
   showed(tendy: TendyId, windows: readonly Window[]): void;
   /** What each Tendy last saw in each window. */
   seen(tendy: TendyId, window: number): Seen | null;
-  saw(tendy: TendyId, { pid }: Window, seen: Seen): void;
+  saw(tendy: TendyId, window: Window, seen: Seen): void;
+  /** The text of a window that a Tendy reads part by part. It is kept until that Tendy gives the Mac back, is stopped or nobody uses the Mac for five minutes. */
+  text(tendy: TendyId, window: number): Text | null;
+  readText(tendy: TendyId, window: Window, text: Text): void;
   /** Keeps a newer reading for the next comparison, unless the Tendy looked again meanwhile. */
-  readAfter(
-    tendy: TendyId,
-    seen: Seen,
-    now: Pick<Seen, "reading" | "secrets">,
-  ): void;
+  readAfter(tendy: TendyId, seen: Seen, now: Pick<Seen, "reading">): void;
   /** Shows the Tendy that has the computer acting, without waiting for it. */
   showActing(tendy: TendyId, act: Acting): void;
   /** Runs one call of a Tendy, told to end when the person stops it or it gives the computer back. */
@@ -503,9 +537,19 @@ const macOn = (tend: Tend): Mac => {
   const shown = new Map<TendyId, Map<number, Shown>>();
   const seenBy = (tendy: TendyId, window: number): Seen | null =>
     shown.get(tendy)?.get(window)?.seen ?? null;
-  const shows = (tendy: TendyId, window: number, one: Shown): void => {
-    const kept = shown.get(tendy) ?? new Map<number, Shown>();
-    shown.set(tendy, kept.set(window, one));
+  const shows = (
+    tendy: TendyId,
+    { window, pid }: Pick<Window, "window" | "pid">,
+    more: Partial<Shown>,
+  ): void => {
+    const windows = shown.get(tendy) ?? new Map<number, Shown>();
+    const kept = windows.get(window);
+    const was = kept?.pid === pid ? kept : { ...UNSEEN, pid };
+    shown.set(tendy, windows.set(window, { ...was, ...more }));
+  };
+  const forgets = (tendy: TendyId, what: Partial<typeof UNSEEN>): void => {
+    for (const [window, { pid }] of shown.get(tendy) ?? [])
+      shows(tendy, { window, pid }, what);
   };
   /** The windows whose reading after an action was slow, given up or refused, and none quick since. */
   const slow = new Set<number>();
@@ -637,6 +681,7 @@ const macOn = (tend: Tend): Mac => {
     );
     for (const one of new Set([tendy, ...inside])) {
       stopOf(one).abort(new Error(STOPPED));
+      forgets(one, { text: null });
       void hide(one);
     }
   };
@@ -654,6 +699,7 @@ const macOn = (tend: Tend): Mac => {
     const [was, up] = [driver, bar];
     driver = null;
     bar = null;
+    for (const tendy of shown.keys()) forgets(tendy, { text: null });
     await Promise.all([was?.close(), up?.close()]);
   };
 
@@ -678,9 +724,7 @@ const macOn = (tend: Tend): Mac => {
       if (typeof made === "string") return made;
       driver = made;
       // It numbers its looks from the start again.
-      for (const [tendy, windows] of shown)
-        for (const [window, { pid }] of windows)
-          shows(tendy, window, { pid, seen: null });
+      for (const tendy of shown.keys()) forgets(tendy, { seen: null });
     }
     return null;
   };
@@ -875,6 +919,7 @@ const macOn = (tend: Tend): Mac => {
         query: PANEL_MARKS,
         include_screenshot: false,
         tree_format: "both",
+        timeout_ms: SEARCH_MS,
       },
     );
     if (told.kind === "told" && hasPanel(told.facts))
@@ -987,15 +1032,24 @@ const macOn = (tend: Tend): Mac => {
 
   /** What is read is dropped when the person closed the app to this Tendy meanwhile. */
   const reads = async (
-    doing: Doing,
+    { signal, ...rest }: Doing,
     target: Window,
-    /** Reads what an action did, in a session of its own. */
-    isAfter: boolean,
+    /** The look keeps its elements only while nothing else is read in its session. */
+    session: "look" | "after" | "text",
     tool: string,
     input: Fields,
     begins: () => void,
-  ): Promise<Told> =>
-    inDriversTurn(doing, async () => {
+  ): Promise<Told> => {
+    const late = new AbortController();
+    const doing = { ...rest, signal: AbortSignal.any([signal, late.signal]) };
+    const isLook = session !== "after";
+    const timer = isLook
+      ? world.clock.setTimeout(
+          () => late.abort(held("unreachable", NOT_IN_TIME)),
+          Math.max(0, doing.until - world.clock.now()),
+        )
+      : null;
+    return inDriversTurn(doing, async () => {
       begins();
       const { tendy } = doing.who;
       // What is asked about a panel first holds the others up as well.
@@ -1005,19 +1059,26 @@ const macOn = (tend: Tend): Mac => {
         if (tool !== "get_window_state") return;
         if (isQuick) slow.delete(target.window);
         // The first look at an app is slow by itself, so none sets this.
-        else if (isAfter) slow.add(target.window);
+        else if (session === "after") slow.add(target.window);
       };
       const { app } = await stands(doing, target, {}).catch((error) => {
         if (tookLong() || doing.signal.aborted) marks(false);
         throw error;
       });
+      const left = timeForRows(doing);
+      if (isLook && left < LEAST_MS) throw held("unreachable", NOT_IN_TIME);
+      const { timeout_ms: wanted } = input;
+      const given: Fields =
+        isLook && typeof wanted === "number"
+          ? { timeout_ms: Math.min(wanted, left) }
+          : {};
       let isQuick = false;
       const { told, closed } = await watched(
         doing,
         app,
-        isAfter ? `${tendy}-after` : tendy,
+        session === "look" ? tendy : `${tendy}-${session}`,
         tool,
-        { pid: target.pid, ...input },
+        { pid: target.pid, ...input, ...given },
       )
         .then((read) => {
           isQuick = read.told.kind === "told" && !tookLong();
@@ -1030,7 +1091,8 @@ const macOn = (tend: Tend): Mac => {
       if (hasPanel(told.facts)) throw held("denied", PANEL);
       await stands(doing, target, {});
       return told;
-    });
+    }).finally(() => world.clock.clearTimeout(timer));
+  };
 
   /** What the driver says of an action may quote the app, so that is dropped when the person closed the app meanwhile. */
   const unlessClosed = ({
@@ -1251,10 +1313,7 @@ const macOn = (tend: Tend): Mac => {
         reads: true,
         ...(readCursor ? { cursor: true } : {}),
       }).catch(() => null);
-      const isRead =
-        now?.panel === "none" &&
-        (now.field === "same" || now.field === "renamed");
-      const text = isRead ? now.holds : null;
+      const text = now?.panel === "none" ? now.holds : null;
       const at = clock.now();
       if (last !== undefined && text !== last) changedAt = at;
       last = text;
@@ -1389,10 +1448,7 @@ const macOn = (tend: Tend): Mac => {
           await isAllThere(true);
           return { kind: "moved", moved: error.moved, stopped };
         }
-        const refusal =
-          error instanceof Held && error.answer.kind === "refused"
-            ? error.answer.refusal.why
-            : null;
+        const refusal = heldWhy(error);
         if (refusal !== null && isBegun)
           return {
             kind: "ended",
@@ -1480,7 +1536,22 @@ const macOn = (tend: Tend): Mac => {
     input: Fields,
     begins: () => void,
   ): Promise<Told> =>
-    reads({ ...doing, mayRaise: false }, target, true, tool, input, begins);
+    reads({ ...doing, mayRaise: false }, target, "after", tool, input, begins);
+
+  const readsWindow = (
+    doing: Doing,
+    target: Window,
+    session: "look" | "text",
+    input: Fields,
+  ): Promise<Told> =>
+    reads(
+      doing,
+      target,
+      session,
+      "get_window_state",
+      { window_id: target.window, ...input },
+      () => {},
+    );
 
   /** The ordinary windows and dialogs that app shows now, as the driver lists them. */
   const shownBy = async (doing: Doing, target: Window) => {
@@ -1496,15 +1567,8 @@ const macOn = (tend: Tend): Mac => {
     clears: async (doing, target) => {
       await inDriversTurn(doing, () => stands(doing, target, {}));
     },
-    look: (doing, target, input) =>
-      reads(
-        doing,
-        target,
-        false,
-        "get_window_state",
-        { window_id: target.window, ...input },
-        () => {},
-      ),
+    look: (doing, target, input) => readsWindow(doing, target, "look", input),
+    reads: (doing, target, input) => readsWindow(doing, target, "text", input),
     act: (doing, target, tool, input, aimed, front) =>
       tool === "type_text"
         ? types(doing, target, input)
@@ -1652,6 +1716,7 @@ const macOn = (tend: Tend): Mac => {
       return { app: plain(app.name, 60), windows };
     },
     giveBack: (tendy) => {
+      forgets(tendy, { text: null });
       acts(tendy);
       return leave(tendy);
     },
@@ -1670,17 +1735,21 @@ const macOn = (tend: Tend): Mac => {
     isShown: (tendy, { window, pid }) =>
       shown.get(tendy)?.get(window)?.pid === pid,
     showed: (tendy, windows) => {
-      for (const { window, pid } of windows)
-        if (shown.get(tendy)?.get(window)?.pid !== pid)
-          shows(tendy, window, { pid, seen: null });
+      for (const window of windows) shows(tendy, window, {});
     },
     seen: seenBy,
-    saw: (tendy, { pid }, seen) => shows(tendy, seen.window, { pid, seen }),
+    saw: (tendy, window, seen) => shows(tendy, window, { seen }),
+    text: (tendy, window) => shown.get(tendy)?.get(window)?.text ?? null,
+    readText: (tendy, window, text) => shows(tendy, window, { text }),
     readAfter: (tendy, seen, now) => {
       const kept = shown.get(tendy)?.get(seen.window);
       // What it may act on stays what its look showed.
       if (kept?.seen?.elements === seen.elements)
-        shows(tendy, seen.window, { ...kept, seen: { ...kept.seen, ...now } });
+        shows(
+          tendy,
+          { window: seen.window, pid: kept.pid },
+          { seen: { ...kept.seen, ...now } },
+        );
     },
     showActing: (tendy, act) => {
       if (hereNow(tendy)?.mode.kind === "front")

@@ -911,7 +911,7 @@ describe("a reading after an action that nobody waits for any more", () => {
       asked.input.since === undefined ? calmMac(asked) : "never",
     );
     const clicked = await timed(g, tend.call("computer.click", field), 5_000);
-    expect(wordsOf(clicked.answer)).toStartWith("Sent.");
+    expect(wordsOf(clicked.answer)).toStartWith("Click sent.");
     expect(wordsOf(clicked.answer)).toContain(SLOW);
   });
 

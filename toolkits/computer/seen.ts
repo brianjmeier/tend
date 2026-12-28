@@ -36,14 +36,26 @@ export const isPageMissing = (facts: {
   if (isPageLate(facts)) return true;
   const rows = String(facts.tree_markdown ?? "").split("\n");
   const at = rows.findIndex((row) => PAGE.test(row));
-  // The driver says this of a browser's window alone. A list that was cut may have ended before the page.
+  // A list that was cut may have ended before the page.
   return (
-    isRecord(facts.capture_coverage) &&
-    facts.capture_coverage.browser_chrome !== undefined &&
+    isBrowser(facts) &&
     facts.truncated !== true &&
     (at === -1 || depthOf(rows[at + 1] ?? "") <= depthOf(rows[at]!))
   );
 };
+
+/** Whether that is a browser's window, of which alone the driver says this. */
+export const isBrowser = (facts: {
+  readonly [key: string]: unknown;
+}): boolean =>
+  isRecord(facts.capture_coverage) &&
+  facts.capture_coverage.browser_chrome !== undefined;
+
+/** Whether the driver stopped reading because its time ran out. The next reading may stop at another row. */
+export const isCutByTime = (facts: {
+  readonly [key: string]: unknown;
+}): boolean =>
+  facts.truncated === true && facts.truncation_reason === "timeout";
 
 /** Whether the driver says that the page has no rows yet. */
 export const isPageLate = (facts: {
@@ -68,12 +80,11 @@ export const mayBeOld = (facts: { readonly [key: string]: unknown }): boolean =>
 /** Where things were in the window a Tendy last looked at. */
 export type Seen = {
   readonly window: number;
+  readonly size: { readonly width: number; readonly height: number };
   /** The driver's reading of the window that later ones are held against, or null when it was not of the whole window. */
   readonly reading: string | null;
   /** Whether the look was without the rows of its page, or without any. */
   readonly isMissingRows: boolean;
-  /** The numbers of its password rows, and of those later readings showed. */
-  readonly secrets: ReadonlySet<number>;
   readonly elements: ReadonlyMap<string, Spot>;
   /** Whether the look showed that element, or that point is inside its picture. */
   shows(aim: Aim): boolean;
@@ -109,10 +120,6 @@ const numbersIn = <Key extends string>(
     ? (value as { readonly [key in Key]: number })
     : null;
 
-const isSecure = (one: { readonly [key: string]: unknown }): boolean =>
-  one.is_password === true ||
-  [one.role, one.subrole].includes("AXSecureTextField");
-
 /** The numbers of the rows that are of a kind, and of what is inside them. A row is listed after what holds it. */
 const rowsWithin = (
   elements: unknown,
@@ -144,10 +151,6 @@ const holds = ({ x, y, w, h }: Frame, spot: Spot): boolean =>
 const numberOf = (element: unknown): number =>
   Number(/:(\d+)$/.exec(String(element))?.[1] ?? -1);
 
-/** The rows the driver marks as password fields, and what is inside them. */
-export const secretsIn = (elements: unknown): ReadonlySet<number> =>
-  rowsWithin(elements, isSecure);
-
 /** What a look tells about where things are on the person's screens. */
 export const seenIn = (
   window: number,
@@ -157,13 +160,12 @@ export const seenIn = (
   isMissingRows: boolean,
 ): Seen | null => {
   const bounds = numbersIn(facts.window_bounds, ["x", "y", "width", "height"]);
-  const picture = numbersIn(facts, ["screenshot_width", "screenshot_height"]);
+  const pixels = numbersIn(facts, ["screenshot_width", "screenshot_height"]);
   if (bounds === null) return null;
   const bar = rowsWithin(facts.elements, (one) =>
     String(one.role).startsWith("AXMenuBar"),
   );
   const elements = new Map<string, Spot>();
-  const secrets = secretsIn(facts.elements);
   const secure = new Map<string, Frame>();
   const things: { readonly frame: Frame; readonly is: Looked }[] = [];
   const areas = new Set<Aim>();
@@ -200,16 +202,15 @@ export const seenIn = (
         !WITHOUT_KEYBOARD.includes(String(one.role))
       )
         forKeyboard.add(one.element_token);
-      if (secrets.has(numberOf(one.element_token)))
-        secure.set(one.element_token, frame);
+      if (one.is_password === true) secure.set(one.element_token, frame);
       if (one.role === "AXTextArea") areas.add(one.element_token);
     }
   const at = (aim: Aim): Spot | null => {
     if (typeof aim === "string") return elements.get(aim) ?? null;
-    if (picture === null) return null;
+    if (pixels === null) return null;
     return {
-      x: bounds.x + (aim.x * bounds.width) / picture.screenshot_width,
-      y: bounds.y + (aim.y * bounds.height) / picture.screenshot_height,
+      x: bounds.x + (aim.x * bounds.width) / pixels.screenshot_width,
+      y: bounds.y + (aim.y * bounds.height) / pixels.screenshot_height,
     };
   };
   const inside = (aim: Aim): Spot | null => {
@@ -222,12 +223,12 @@ export const seenIn = (
   };
   return {
     window,
+    size: { width: bounds.width, height: bounds.height },
     reading:
       !isFound && typeof facts.snapshot_id === "string"
         ? facts.snapshot_id
         : null,
     isMissingRows,
-    secrets,
     elements,
     at,
     fieldOf: (aim) => fields.get(aim) ?? null,
@@ -255,21 +256,21 @@ export const seenIn = (
     },
     inPicture: (aim) => {
       const spot = lines.has(aim) ? null : inside(aim);
-      return spot === null || picture === null
+      return spot === null || pixels === null
         ? null
         : {
-            x: (spot.x * picture.screenshot_width) / bounds.width,
-            y: (spot.y * picture.screenshot_height) / bounds.height,
+            x: (spot.x * pixels.screenshot_width) / bounds.width,
+            y: (spot.y * pixels.screenshot_height) / bounds.height,
           };
     },
     shows: (aim) =>
       typeof aim === "string"
         ? elements.has(aim)
-        : picture !== null &&
+        : pixels !== null &&
           aim.x >= 0 &&
           aim.y >= 0 &&
-          aim.x < picture.screenshot_width &&
-          aim.y < picture.screenshot_height,
+          aim.x < pixels.screenshot_width &&
+          aim.y < pixels.screenshot_height,
     isPassword: (aim) => {
       if (typeof aim === "string") return secure.has(aim);
       const spot = at(aim);
@@ -334,27 +335,47 @@ export type Window = {
   readonly title: string;
 };
 
-const NUMBERED = /^(\s*-\s+(?:\[(\d+)\]\s*)?\S+(?:\s+"[^"]*")?)/;
-
-const isSecret = (
-  secrets: ReadonlySet<number>,
-  number: string | undefined,
-  row: string,
-): boolean => secrets.has(Number(number ?? -1)) || row.includes("AXSecure");
-
-/** The rows, with what a password field holds left out. */
-export const withoutSecrets = (rows: string, elements: unknown): string => {
-  const secrets = secretsIn(elements);
+/** The rows without those of what is out of view, and what stands in them, or null when that cannot be told of any. A row without a place can be in view. */
+export const rowsInView = (
+  rows: string,
+  facts: { readonly [key: string]: unknown },
+): string | null => {
+  const window = numbersIn(facts.window_bounds, ["x", "y", "width", "height"]);
+  if (window === null || !Array.isArray(facts.elements)) return null;
+  const out = new Set<number>();
+  for (const one of facts.elements) {
+    const frame = isRecord(one)
+      ? numbersIn(one.frame, ["x", "y", "w", "h"])
+      : null;
+    // Chrome gives what is scrolled out of view as a line at the edge.
+    if (
+      frame !== null &&
+      (frame.w <= 1 ||
+        frame.h <= 1 ||
+        frame.x >= window.x + window.width ||
+        frame.y >= window.y + window.height ||
+        frame.x + frame.w <= window.x ||
+        frame.y + frame.h <= window.y)
+    )
+      out.add(numberOf(one.element_token));
+  }
+  /** How far the row is indented that does not show and that the line belongs to. */
+  let hidden: number | null = null;
   return rows
     .split("\n")
-    .map((row) => {
-      const [, head, number] = NUMBERED.exec(row) ?? [];
-      return head !== undefined && isSecret(secrets, number, row)
-        ? `${head} (value not shown)`
-        : row;
+    .filter((row) => {
+      const [, role, indent = "", number] = ROLE.exec(row) ?? [];
+      if (role === undefined) return hidden === null;
+      if (number === undefined)
+        return hidden === null || indent.length <= hidden;
+      hidden = out.has(Number(number)) ? indent.length : null;
+      return hidden === null;
     })
     .join("\n");
 };
+
+/** Where a row begins, how far it is indented, its number and how far its role goes. */
+const ROLE = /^((\s*)-\s+(?:\[(\d+)\]\s*)?AX\w+)/;
 
 const ROW = /^([+~-])\s+(?:-\s+)?(?:\[(\d+)\]\s*)?(\S.*)$/;
 
@@ -377,25 +398,14 @@ export const rowsTouched = ({
   );
 
 /** The rows a reading says are new, changed or gone. They carry no number: a Tendy acts only on what a look showed. */
-export const changedRows = (
-  { tree_diff, elements }: { readonly [key: string]: unknown },
-  /** The password rows the window had before. */
-  before: ReadonlySet<number>,
-): readonly string[] => {
-  if (typeof tree_diff !== "string") return [];
-  const secrets = secretsIn(elements);
-  return tree_diff.split("\n").flatMap((line) => {
-    const [, sign, number, row = ""] = ROW.exec(line) ?? [];
-    if (sign === undefined) return [];
-    const isGone = sign === "-";
-    if (
-      isSecret(secrets, number, row) ||
-      (isGone && isSecret(before, number, row))
-    )
-      return [`${sign} a password field (value not shown)`];
-    // Rows are numbered anew as others come and go, so a gone one may be a password field all the same.
-    return isGone && before.size > 0
-      ? [`- ${/^\S+(?:\s+"[^"]*")?/.exec(row)![0]} (value not shown)`]
-      : [`${sign} ${row}`];
-  });
-};
+export const changedRows = ({
+  tree_diff,
+}: {
+  readonly [key: string]: unknown;
+}): readonly string[] =>
+  String(tree_diff ?? "")
+    .split("\n")
+    .flatMap((line) => {
+      const [, sign, , row] = ROW.exec(line) ?? [];
+      return sign === undefined ? [] : [`${sign} ${row}`];
+    });

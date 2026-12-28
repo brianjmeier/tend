@@ -1,5 +1,7 @@
 import { isRecord } from "tend";
 
+import { newsIn, withoutNote } from "./driver-words";
+
 /** An app's words on one line and no longer than this, so they cannot pose as a line of Tend's. */
 export const plain = (words: string, atMost: number): string => {
   const line = words
@@ -38,6 +40,40 @@ export const NO_ROWS_BEFORE =
 export const MAY_BE_OLD =
   "This window is on another space of the Mac, where an app can stop drawing, so its picture and rows may be old.";
 export const OLD_AFTER = `${MAY_BE_OLD} What you did can have worked without showing here.`;
+
+/** How the driver ends the rows of a window it did not read to its end. */
+const PARTIAL = /\n*⚠️ PARTIAL TREE:[^\n]*\s*$/;
+export const withoutPartial = (rows: string): string =>
+  rows.replace(PARTIAL, "");
+const BY_TEXT =
+  "To read all that stands in the window, a long page or table to its end, look with text: 1.";
+const SHORTER =
+  "Make the page itself shorter and read it again: use its own search, filter or pages, or sort it the other way round. What still does not fit can only be read from the picture, by scrolling.";
+/** What a look says when it does not list every row. */
+export const SOME_ROWS = `Some rows are missing: these are the first ones, whatever the picture shows. For others, name what you want in find. ${BY_TEXT}`;
+export const SOME_FOUND = `Some rows are missing, and more of them may hold what you named. Name it more closely. ${BY_TEXT}`;
+export const FIND_CUT = `The time for one reading was over before the end of the window, so what stands further down was not searched, and text reaches no further. ${SHORTER}`;
+/** What a look says that lists only what shows, as the one after a scroll does. */
+export const IN_VIEW =
+  "Rows known to be out of view are left out here. computer.look lists them too.";
+export const IN_VIEW_CUT =
+  "Rows known to be out of view are left out here, and some that show can be missing, since the page was not read this far down. Go by the picture, or give text: 1 to computer.look.";
+const BY_FIND = "What you can name may be found further down with find.";
+/** What the text of a window says where it ends before the window does. */
+export const TEXT_CUT = {
+  rows: `One reading takes no more rows than this, up to the line above, and the window goes on. ${BY_FIND} ${SHORTER}`,
+  size: `One reading keeps no more text than this, up to the line above, and the window goes on. ${BY_FIND} ${SHORTER}`,
+  time: `The time for one reading was over here, after the line above, and the window goes on. No look reaches further down, not with find either. ${SHORTER}`,
+  app: "The app stopped answering here, after the line above, and the window goes on. Read it again in a moment with text: 1.",
+} as const;
+export const ONLY_BUILT =
+  "A page that builds only the rows in view gives only those. If rows are missing here, scroll, and read it again with text: 1.";
+export const TEXT_GONE =
+  "The text that was read of that window is not kept any more, and a new reading can have other parts. Start again with text: 1.";
+export const NO_TEXT =
+  "No text could be read in this window. Look without text, and read it from the picture.";
+export const FIND_OR_TEXT =
+  "Give find or text, not both. With text you get all that stands in the window, so look for it there.";
 
 const NO_ROWS =
   "This window gave no rows. Look again if the app has only just opened. Without rows you can click by the points of the picture, but not type: tell the person what has to be typed there.";
@@ -169,6 +205,8 @@ const OURS: readonly (readonly [RegExp, string])[] = [
   [/element_token/g, "element"],
   [/window_id/g, "window"],
 ];
+/** The driver's way to the front, which Tend never takes for it. */
+export const TO_THE_FRONT = /foreground|delivery_mode/i;
 // It quotes labels of the app, which can be of any length.
 const LONGEST_ANSWER = 2_000;
 // Its warnings come last.
@@ -182,23 +220,34 @@ const DRIVERS_WINDOWS =
 // A name in the driver's way of writing, such as set_window_frame.
 const THEIRS = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
 const THEIR_CODE = new RegExp(`\\s*\\((?:${THEIRS.source})\\)`, "g");
+const eachSentence = (words: string): readonly string[] =>
+  words.split(/(?<=[.!?])(?=\s)|(?=\n)/);
+/** The driver's words without the sentences that name something, each other one where it stood. */
+export const without = (words: string, named: RegExp): string =>
+  eachSentence(words)
+    .filter((one) => !named.test(one))
+    .join("")
+    .trim();
 const NO_WORDS =
   "The Mac driver gave no reason that helps here. Look, and judge by that what came of it.";
 /** Without the sentences that still name something only the driver has. What it quotes of an app may be written so too. */
 const withoutTheirs = (words: string): string =>
-  words
-    .replace(THEIR_CODE, "")
-    .split(/(?<=[.!?])(?=\s)|(?=\n)/)
+  eachSentence(words.replace(THEIR_CODE, ""))
     .filter((one) => !THEIRS.test(one.replace(/"[^"]*"/g, "")))
     .join("")
     .trim();
-/** What the driver says, in the names a Tendy has. */
-export const inOurWords = (text: string): string => {
-  const words = text
-    .replace(/\s*[^\n]*post_action_wait "none"[^\n]*/g, "")
-    .replace(DRIVERS_WINDOWS, "");
-  const ours = withoutTheirs(
-    OURS.reduce((said, [theirs, name]) => said.replace(theirs, name), words),
+/** What the driver says, in the names a Tendy has, or "" when it says nothing a Tendy can use. */
+const ours = (text: string): string => {
+  const words = withoutNote(text).replace(DRIVERS_WINDOWS, "");
+  return middleCut(
+    withoutTheirs(
+      OURS.reduce((said, [theirs, name]) => said.replace(theirs, name), words),
+    ),
   );
-  return ours === "" ? NO_WORDS : middleCut(ours);
 };
+/** Why the driver refused something. */
+export const inOurWords = (why: string): string => ours(why) || NO_WORDS;
+
+/** What the driver says of an act that was sent, beside that it was. */
+export const warnings = (text: string): string =>
+  ours(without(newsIn(text), TO_THE_FRONT));

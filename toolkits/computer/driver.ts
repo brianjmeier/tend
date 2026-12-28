@@ -1,8 +1,11 @@
 import { isRecord, thrownWords, type Json, type World } from "tend";
+import { passwordsOut } from "./passwords";
 import { tryAgain, whyRefused } from "./words";
 
-// The driver runs one call at a time and hears nothing meanwhile, so whoever comes next waits this long at most.
+// The driver runs one call at a time and hears nothing meanwhile, so whoever comes next waits this long at most, unless a reading was given more.
 const ANSWER_MS = 20_000;
+// What a reading takes beside the time it was given for its rows.
+const BESIDE_MS = 10_000;
 // Once the person stopped a call or its Tendy gave the Mac back. Only the end of the driver stops what it does, and nothing reaches an app a second after Stop.
 const ENDS_MS = 800;
 // A reading reaches no app, and the end of the driver costs everyone their looks. The first one of a browser took 2.2 s.
@@ -88,7 +91,11 @@ const pieceOf = (value: unknown): readonly Piece[] => {
   return [];
 };
 
-const toldOf = (message: { readonly [key: string]: unknown }): Told => {
+const toldOf = (
+  message: { readonly [key: string]: unknown },
+  /** Leaves out the text of fields the app marks as password fields. */
+  cleans: (facts: Told["facts"]) => Told["facts"],
+): Told => {
   const { result, error } = message;
   if (!isRecord(result) || !Array.isArray(result.content))
     return refusedFor(
@@ -96,10 +103,16 @@ const toldOf = (message: { readonly [key: string]: unknown }): Told => {
         ? error.message
         : "The Mac driver gave no readable answer.",
     );
-  const pieces = result.content.flatMap(pieceOf);
-  const facts = isRecord(result.structuredContent)
-    ? result.structuredContent
-    : {};
+  const facts = cleans(
+    isRecord(result.structuredContent) ? result.structuredContent : {},
+  );
+  // The words of a reading are its rows once more.
+  const isReading =
+    typeof facts.tree_markdown === "string" ||
+    typeof facts.tree_diff === "string";
+  const pieces = result.content
+    .flatMap(pieceOf)
+    .filter((piece) => !isReading || piece.type === "image");
   return result.isError === true
     ? {
         kind: "refused",
@@ -152,8 +165,14 @@ export const openDriver = async (
   const { piped } = started;
   const waiting = new Map<
     number,
-    { readonly settle: (told: Told) => void; readonly isInFront: boolean }
+    {
+      readonly settle: (told: Told) => void;
+      readonly isInFront: boolean;
+      /** The earlier reading it was asked to tell the changes by. */
+      readonly since: unknown;
+    }
   >();
+  const clean = passwordsOut();
   let free: Promise<unknown> = Promise.resolve();
   let asked = 0;
   let over = false;
@@ -180,8 +199,8 @@ export const openDriver = async (
   };
   void eachLine(piped.output, (line) => {
     const message = saidIn(line);
-    if (typeof message.id === "number")
-      waiting.get(message.id)?.settle(toldOf(message));
+    const one = waiting.get(Number(message.id));
+    one?.settle(toldOf(message, (facts) => clean(facts, one.since)));
   }).then(lost, close);
 
   const write = (message: { readonly [key: string]: Json }): Promise<void> =>
@@ -223,7 +242,9 @@ export const openDriver = async (
       };
       signal.addEventListener("abort", giveUp, { once: true });
       stop.addEventListener("abort", cutShort, { once: true });
-      waiting.set(id, { settle, isInFront });
+      const { arguments: input } = params;
+      const since = isRecord(input) ? input.since : undefined;
+      waiting.set(id, { settle, isInFront, since });
       write({ id, method, params }).catch((error: unknown) =>
         settle(
           refusedFor(
@@ -257,7 +278,7 @@ export const openDriver = async (
         "tools/call",
         { name: tool, arguments: input },
         signal,
-        ANSWER_MS,
+        Math.max(ANSWER_MS, Number(input.timeout_ms ?? 0) + BESIDE_MS),
         stop,
         READINGS.includes(tool) ? READING_ENDS_MS : ENDS_MS,
         input.delivery_mode === "foreground",

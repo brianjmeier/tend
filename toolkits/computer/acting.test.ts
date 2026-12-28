@@ -5,6 +5,7 @@ import {
   allows,
   personsSettings,
   calmMac,
+  inTime,
   playMac,
   role,
   text,
@@ -230,16 +231,19 @@ describe("no answer names a tool or an argument of the driver, which a Tendy doe
         for (const isError of [false, true])
           for (const words of [...SAYS, SAYS.join(" "), SAYS[2]!])
             for (const code of ["", "background_unavailable"]) {
-              const { tend } = await plays(isFront, (asked) =>
+              const { g, tend } = await plays(isFront, (asked) =>
                 asked.tool === "get_window_state" ||
                 asked.tool === "list_windows"
                   ? calmMac(asked)
                   : { ...text(words, { code }), isError },
               );
-              const answer = await tend.call(`computer.${name}`, {
-                ...(input as object),
-                ...(name === "type" ? { text: "Ana" } : {}),
-              });
+              const answer = await inTime(
+                g,
+                tend.call(`computer.${name}`, {
+                  ...(input as object),
+                  ...(name === "type" ? { text: "Ana" } : {}),
+                }),
+              );
               expect({ words, theirs: theirs(answer) }).toEqual({
                 words,
                 theirs: [],
@@ -269,11 +273,15 @@ describe("no answer names a tool or an argument of the driver, which a Tendy doe
   });
 
   test.each([
-    ["scroll", { direction: "down", notches: 3 }],
-    ["click", {}],
+    [
+      "scroll",
+      { direction: "down", notches: 3 },
+      "Nothing moved: that is the end in that direction, or this app takes no scroll from behind",
+    ],
+    ["click", {}, "This app takes no click from behind, so nothing was done"],
   ] as const)(
     "a %s that an app takes only in front says to take over",
-    async (name, more) => {
+    async (name, more, words) => {
       const { tend } = await plays(false, (asked) =>
         asked.tool === name
           ? {
@@ -291,8 +299,7 @@ describe("no answer names a tool or an argument of the driver, which a Tendy doe
         ...more,
       });
       const why = answer.kind === "refused" ? answer.refusal.why : "";
-      expect(why).toStartWith(`This app takes no ${name} from behind`);
-      expect(why).toContain("nothing was done");
+      expect(why).toStartWith(words);
       expect(why).toContain("computer.takeOver");
       expect(why).not.toMatch(/Electron|wheel/);
     },
