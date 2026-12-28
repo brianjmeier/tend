@@ -78,7 +78,7 @@ export const githubRepositoryOf = (
 // A remote already configured in a worktree may use a different transport
 // or user. Only identify its project. Never return an address for a Git call.
 const PROJECT = new RegExp(
-  `^(?:(?:https?|ssh|git)://(?:[^/@\\s]+@)?${literal(GITHUB.ssh)}/|${USER}${literal(GITHUB.ssh)}:)${NAMED}`,
+  `^(?:(?:https?|ssh|git)://(?:[^/@\\s]+@)?(?:www\\.)?${literal(GITHUB.ssh)}/|(?:${USER})?${literal(GITHUB.ssh)}:)${NAMED}`,
   "i",
 );
 

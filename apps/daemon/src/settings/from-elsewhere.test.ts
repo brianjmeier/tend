@@ -128,7 +128,7 @@ const openedWith = async (made: {
     gardenAlone: [],
     onlyShrink: [],
     safety: () => "reviewing",
-    inUse: () => new Set(),
+    inUse: () => new Set(shipped.map((t) => t.id)),
     hosts: (at) => !made.far.has(at),
     satAt: made.satAt,
     sitsHere: made.sitsHere,
@@ -268,6 +268,19 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
       kind: "unheard",
       at: KITCHEN,
     });
+    // settings.read refuses a remote read if any offered row is unheard,
+    // even for an exact lookup of a different setting.
+    const offered = settings.shown(KITCHEN, "agent", null);
+    expect(offered.some((row) => row.from.kind === "unheard")).toBe(false);
+    expect(offered.some((row) => row.setting.id === "automations")).toBe(true);
+    expect(offered.some((row) => row.setting.id === "reviewers.watch")).toBe(
+      true,
+    );
+    expect(offered.some((row) => row.setting.id === id)).toBe(false);
+    expect(
+      settings.shown(KITCHEN, "agent", id).some((row) => row.setting.id === id),
+    ).toBe(false);
+    expect(settings.shown(SHELF, "agent", id)).toHaveLength(1);
     expect(settings.shownAt(SHELF, id)?.from).toEqual({ kind: "default" });
   });
 

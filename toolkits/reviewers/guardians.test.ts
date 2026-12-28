@@ -640,6 +640,8 @@ test("a local folder that ends like a GitHub URL still needs its origin checked"
 test.each([
   "https://example:placeholder@github.com/o/shed.git",
   "org-123@github.com:o/shed.git",
+  "github.com:o/shed.git",
+  "https://www.github.com/o/shed",
   "http://github.com/o/shed",
   "ssh://moss@github.com/o/shed.git",
 ])("reviewers keep recognizing a GitHub project in origin %s", (address) => {

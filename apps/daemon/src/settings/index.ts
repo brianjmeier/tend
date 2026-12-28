@@ -1075,6 +1075,15 @@ export const settingsOn = async (
   ): boolean => {
     const reach = reachOf(id, declared);
     if (reach === "thisMachine") return false;
+    // An older peer can answer without declaring a newer garden-only
+    // setting. Do not offer it in the form or block unrelated settings.read
+    // calls. A missing listing still means the link has not answered.
+    if (
+      declared.gardenOnly &&
+      !options.hosts(garden) &&
+      options.far(garden)?.some((one) => one.id === id) === false
+    )
+      return false;
     if (id === ROLE_LISTENERS) {
       if (garden !== root()) return false;
       const value = seen(
