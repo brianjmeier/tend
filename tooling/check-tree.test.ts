@@ -82,7 +82,7 @@ test("a tree that imports only itself, installed packages and the platform passe
     ROOT,
     memory({
       "tsconfig.json": TSCONFIG,
-      "apps/site/page.ts": `import { helper } from "../../tooling/helper"\nexport const station = helper\n`,
+      "apps/site/page.ts": `import { helper } from "../../tooling/helper"\nexport const page = helper\n`,
       "packages/tend/src/index.ts": `export { defineTool } from "./tool"\n`,
       "packages/tend/src/tool.ts": `import { readFile } from "node:fs/promises"\nimport { z } from "zod"\nimport { Menu } from "@base-ui/react/menu"\nimport { test } from "bun:test"\nexport const defineTool = () => [readFile, z, Menu, test]\n`,
       "roles/builder/role.ts": `import { defineTool } from "tend"\nimport type { Cx } from "tend/cx"\nexport const role = defineTool as unknown as Cx\n`,
@@ -156,66 +156,6 @@ test("the root settings may map a name only into the tree, and settings inside t
   });
 });
 
-test("no file in the tree says the old word, in its text or its name, whatever its kind or its capitals", async () => {
-  expect(
-    await violations({
-      "packages/a/src/a.ts": `export const a = 1\nexport const stationId = 2\nexport const otherStations = 3\n`,
-      "packages/a/notes.md": `# Notes\n\nNothing here.\n`,
-      "packages/a/data.json": `{ "kind": "STATION" }\n`,
-      "packages/a/src/station-host.ts": `export const b = 1\n`,
-    }),
-  ).toEqual([
-    `packages/a/data.json:1: says "station"`,
-    `packages/a/src/a.ts:2: says "station" (2 lines)`,
-    `packages/a/src/station-host.ts: its name says "station"`,
-  ]);
-});
-
-test("no file in the tree, in tooling or in package.json says the product's old name, in any spelling, in its text or its name", async () => {
-  expect(
-    await violations({
-      "package.json": `${PACKAGE.slice(0, -1)}, "scripts": { "install:gardens": "bun run x" } }\n`,
-      "apps/a/src/a.ts": `export const title = "Tend Gardens"\nexport const quiet = "[tend gardens]"\nexport const program = "tend-gardens"\n`,
-      "apps/a/src/asset.ts":
-        "export const asset = (version: string) => `Tend-Gardens-${version}.app.tar.gz`\nexport const tag = (version: string) => `gardens-v${version}`\n",
-      "apps/a/src/url.ts": `export const app = "file:///Applications/Tend%20Gardens.app"\nexport const kind = "TendGardens"\n`,
-      "native/shell/src/lib.rs": `use tend_gardens::window;\npub const ID: &str = "dev.tend.gardens";\n`,
-      "apps/app/proxy.ts": `export const SOCKET = "TEND_GARDENS_SOCKET"\n`,
-      "tests/by-hand/notes.md": "Run `bun run rollback:gardens --yes`.\n",
-      "tooling/release.ts":
-        'export const OUT = ".cache/gardens/build"\nexport const TAG = "gardens-v0.1.3"\n',
-      "packages/a/Tend Gardens.json": `{}\n`,
-    }),
-  ).toEqual([
-    `apps/a/src/a.ts:1: says "Tend Gardens", the product's old name (3 lines)`,
-    `apps/a/src/asset.ts:1: says "Tend-Gardens", the product's old name (2 lines)`,
-    `apps/a/src/url.ts:1: says "Tend%20Gardens", the product's old name (2 lines)`,
-    `apps/app/proxy.ts:1: says "TEND_GARDENS", the product's old name`,
-    `native/shell/src/lib.rs:1: says "tend_gardens", the product's old name (2 lines)`,
-    `package.json:1: says "install:gardens", the product's old name`,
-    `packages/a/Tend Gardens.json: its name says "Tend Gardens", the product's old name`,
-    `tests/by-hand/notes.md:1: says "rollback:gardens", the product's old name`,
-    `tooling/release.ts:1: says ".cache/gardens", the product's old name (2 lines)`,
-  ]);
-});
-
-test("the domain word garden stays, in every form it takes, and the site and this check may say the old name", async () => {
-  expect(
-    await violations({
-      "apps/app/src/regions.tsx": `export const regions = { gardens: Gardens }\nexport const GardenShell = () => gardensOf("home")\n`,
-      "packages/protocol/src/boards.ts": `export const region = { id: "gardens", source: "garden.tendies" }\nexport const needs = ["gardens/gardens", "gardens/boards"]\n`,
-      "tests/own/notes.md":
-        "The plan is in backlog/gardens/rebuild.md; tend gardens of agents with gardens-view.\n",
-      "native/shell/src/a.rs": `pub fn gardens_of() -> &'static str { "tend:pair" }\n`,
-      "apps/site/page.ts": `export const was = "Tend Gardens"\n`,
-      "tooling/check-tree.ts": `export const OLD = "tend-gardens"\n`,
-      "tooling/check-tree.test.ts": `export const OLD = "dev.tend.gardens"\n`,
-    }),
-  ).toEqual([
-    `tests/own/notes.md:1: says "tend gardens", the product's old name`,
-  ]);
-});
-
 test("only the programs package's adapters module imports an adapter: an adapter imports its own folder and the package, never another adapter, and nothing else imports one", async () => {
   expect(
     await violations({
@@ -247,13 +187,13 @@ test("the shell's generated projects are not read, since Tauri makes them, git i
     await violations(
       {
         "packages/a/src/a.ts": `export const a = 1\n`,
-        "native/shell/gen/apple/build/arm64-sim/Tend.app/Tend": `old_station_symbol\n`,
+        "native/shell/gen/apple/build/arm64-sim/Tend.app/heap.ts": `import { heapStats } from "bun:jsc"\n`,
         "native/shell/gen/apple/tauri": `#!/usr/bin/env node\nimport("/elsewhere/tauri.js")\n`,
-        "native/other/gen/notes.md": `the station\n`,
+        "native/other/gen/heap.ts": `import { heapStats } from "bun:jsc"\n`,
       },
       ["native/shell/gen/apple/assets"],
     ),
-  ).toEqual([`native/other/gen/notes.md:1: says "station"`]);
+  ).toEqual(["native/other/gen/heap.ts: walks the heap"]);
 });
 
 test("a tree that is not there, or holds no code, does not pass", async () => {
