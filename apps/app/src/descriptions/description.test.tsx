@@ -3,10 +3,10 @@ import "../../test-support/dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, within } from "@testing-library/react";
 
+import { onCanvas } from "../../../../packages/kit/src/presses";
 import {
   GONE_LISTED,
   KEPT_BOARD,
-  listedShort,
 } from "../../../../packages/kit/src/test-support/kept-board";
 import {
   drawnFrom,
@@ -67,14 +67,20 @@ describe("a description drawn with the kit", () => {
     expect(view.getByText("And this")).toBeTruthy();
   });
 
-  test("a kept board that names parts the kit no longer has draws the rest of it, and lists each of them", () => {
-    const view = drawnFrom(KEPT_BOARD);
-    expect([
-      view.getByText("Above").isConnected,
-      view.getByText("Below").isConnected,
-      problemsOf(view).map(listedShort),
-    ]).toEqual([true, true, [...GONE_LISTED]]);
-  });
+  test.each([
+    ["as written", KEPT_BOARD],
+    ["on its garden's canvas", onCanvas(KEPT_BOARD)],
+  ])(
+    "a kept board that names parts the kit no longer has, drawn %s, draws the rest of it and lists each of them",
+    (_, written) => {
+      const view = drawnFrom(written);
+      expect([
+        view.getByText("Above").isConnected,
+        view.getByText("Below").isConnected,
+        problemsOf(view),
+      ]).toEqual([true, true, [...GONE_LISTED]]);
+    },
+  );
 
   test("each problem says where it is: the statement, the part in it, or the whole description", () => {
     const view = drawnFrom(

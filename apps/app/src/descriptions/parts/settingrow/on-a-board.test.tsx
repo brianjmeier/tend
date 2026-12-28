@@ -27,7 +27,6 @@ import {
   fixture,
   settingsFixture,
 } from "../../../../../../packages/view/src/fake";
-import { listedShort } from "../../../../../../packages/kit/src/test-support/kept-board";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import { problemsOf } from "../../../../test-support/descriptions/seen";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
@@ -317,8 +316,11 @@ test("a kept board whose SettingsPage names the sections JobSection replaced dra
     ).toEqual(["Machines", "Pull requests and review"]),
   );
   expect(view.getByText("After")).toBeTruthy();
-  expect(problemsOf(view).map(listedShort)).toEqual(
-    gone.map((name) => `In page, ${name} Unknown component "${name}"`),
+  expect(problemsOf(view)).toEqual(
+    gone.map(
+      (name) =>
+        `In page, ${name} is a part Tend no longer has, so it is left out`,
+    ),
   );
 });
 

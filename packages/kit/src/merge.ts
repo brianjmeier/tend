@@ -74,7 +74,7 @@ const introduced = (
   let newNames: ReadonlyMap<string, number> | null = null;
   return found.filter((one) => {
     const problem = one.problem;
-    if (problem.about !== "part") return true;
+    if (problem.about === "text") return true;
     if (one.props === null) {
       if (changed.has(problem.statement)) return true;
       if (oldNames === null) oldNames = nameCounts(kept);

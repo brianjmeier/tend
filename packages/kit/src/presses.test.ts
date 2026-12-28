@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { placedIn } from "./language";
 import { lines } from "./part";
 import { onCanvas, partsIn, pressesIn } from "./presses";
+import { said } from "./said";
 import { inStack } from "./test-support/stack";
 
 const PRESSED = { kind: "pressed" } as const;
@@ -128,6 +129,19 @@ test("a root whose parts are written in place goes on the canvas whole", () => {
       .map((one) => one.part)
       .filter((part) => part === "Head" || part === "Plots"),
   ]).toEqual([["Conversation"], ["Stack"], ["Head", "Plots"]]);
+});
+
+test("a root that writes a part the kit no longer has in place goes on the canvas whole, so the part is still listed", () => {
+  const drawn = onCanvas(
+    lines(
+      'root = Stack("stack", [head, Says("Two gardens growing.")])',
+      "head = Head([])",
+    ),
+  );
+  expect([childrenOf(drawn, "Conversation"), said(drawn)]).toEqual([
+    ["Stack"],
+    ["In onCanvas, Says is a part Tend no longer has, so it is left out"],
+  ]);
 });
 
 test("a description that names a Conversation anywhere is drawn as written", () => {

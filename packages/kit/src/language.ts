@@ -335,26 +335,37 @@ const canvasRoot = (
 ): string =>
   `root = Stack("stack", [${[...outside, `Conversation("Talk", [${inside.join(", ")}])`].join(", ")}])`;
 
-export const canvasedText = (text: string, parsed: unknown): string => {
-  const root = placedIn(parsed);
-  if (
-    root === null ||
-    placedDeepIn(parsed).some((one) => one.part === "Conversation")
-  )
+export const canvasedText = (text: string, parsed: Parsed): string => {
+  const root = placedIn(parsed.root);
+  const placed = placedDeepIn(parsed.root);
+  if (root === null || placed.some((one) => one.part === "Conversation"))
     return text;
+  const reached = new Set(placed.map((one) => one.statement));
+  const faults = parsed.problems.filter((one) => one.about === "part");
+  const undrawn = new Set(
+    faults.map((one) => one.statement).filter((name) => !reached.has(name)),
+  );
   const children = rootChildrenOf(root);
   const named = children.flatMap((child) =>
     child === null || child.statement === null || child.statement === "root"
       ? []
       : [{ part: child.part, statement: child.statement }],
   );
-  if (named.length < children.length)
+  if (
+    named.length < children.length ||
+    faults.some((one) => one.statement === "root" && one.part !== root.part)
+  )
     return mergedText(rootRenamed(text), canvasRoot([], [ON_CANVAS]));
   return mergedText(
     text,
     canvasRoot(
       named.filter((one) => one.part === "Head").map((one) => one.statement),
-      named.filter((one) => one.part !== "Head").map((one) => one.statement),
+      [
+        ...named
+          .filter((one) => one.part !== "Head")
+          .map((one) => one.statement),
+        ...undrawn,
+      ],
     ),
   );
 };

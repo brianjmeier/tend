@@ -209,6 +209,38 @@ const GARDEN_PARTS = [
 
 const OWN_PARTS = [Reports, Archived] as const;
 
+export const GONE_PARTS = [
+  "Busy",
+  "Combobox",
+  "FolderField",
+  "FolderPick",
+  "GardensSection",
+  "KeyField",
+  "LongText",
+  "LookSection",
+  "Menu",
+  "MenuCheck",
+  "MenuGroup",
+  "MenuNote",
+  "MomentField",
+  "PhoneSection",
+  "Piece",
+  "ProgramMark",
+  "QrCode",
+  "ReadField",
+  "Record",
+  "RouteField",
+  "SafetySection",
+  "Says",
+  "SecretsSection",
+  "SignInsSection",
+  "Terminal",
+  "TimeField",
+  "Tip",
+  "Toast",
+  "UpdatesSection",
+] as const;
+
 export const STATIC_NOTE_PARTS: readonly Part[] = [
   Stack,
   Section,

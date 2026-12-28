@@ -1,3 +1,4 @@
+import { GONE_PARTS } from "../kit";
 import { lines } from "../part";
 
 const GONE = [
@@ -9,7 +10,10 @@ const GONE = [
   ["ReadField", 'ReadField("Machine", "devbox")'],
   ["Terminal", 'Terminal("Tests", ["12 pass"])'],
   ["Says", 'Says("Two gardens growing.")'],
-  ["Piece", 'Piece("Rate limiter", "t-reed", "Written.", "#482", 11, 12, [])'],
+  [
+    "Piece",
+    'Piece("Rate limiter", "t-reed", "Written.", "#482", 11, 12, [inPiece])',
+  ],
   ["QrCode", 'QrCode("https://example.org", "The page")'],
   ["TimeField", 'TimeField("Reset", "09:00", @Do("Reset at the time set."))'],
   [
@@ -18,36 +22,54 @@ const GONE = [
   ],
   ["LongText", 'LongText("Notes", "", false, @Do("Keep the notes written."))'],
   ["ProgramMark", 'ProgramMark("pi", "Pi")'],
-  ["Menu", 'Menu("More", @Do("Close the menu."), [])'],
+  ["Menu", 'Menu("More", @Do("Close the menu."), [inMenu])'],
   ["MenuNote", 'MenuNote("Boards a role carries are shown everywhere.")'],
   ["MenuCheck", 'MenuCheck("Reviews", "list", true, @Do("Show Reviews."))'],
-  ["MenuGroup", 'MenuGroup("Shown here", [])'],
+  ["MenuGroup", 'MenuGroup("Shown here", [inMenuGroup])'],
   [
     "Toast",
     'Toast("Answered.", "Take back", "retry", @Do("Take it back."), @Do("Let it stand."))',
   ],
-  ["Combobox", 'Combobox("Jump", @Do("Close the jump box."), [])'],
+  ["Combobox", 'Combobox("Jump", @Do("Close the jump box."), [inCombobox])'],
   [
     "FolderPick",
     'FolderPick("Repository", "", "folder", @Do("Work in the folder chosen."))',
   ],
   ["RouteField", 'RouteField("Runs on", "", @Do("Run on what was chosen."))'],
-] as const;
+  ["SignInsSection", "SignInsSection()"],
+  ["SecretsSection", "SecretsSection()"],
+  ["SafetySection", "SafetySection()"],
+  ["GardensSection", "GardensSection()"],
+  ["PhoneSection", "PhoneSection()"],
+  ["LookSection", "LookSection()"],
+  ["UpdatesSection", "UpdatesSection()"],
+] as const satisfies readonly (readonly [
+  (typeof GONE_PARTS)[number],
+  string,
+])[];
 
-export const GONE_PARTS: readonly string[] = GONE.map(([name]) => name);
+const HELD = ["inPiece", "inMenu", "inMenuGroup", "inCombobox"] as const;
+
+export const GONE_WRITTEN: readonly string[] = GONE.map(([name]) => name);
 
 const nameOf = (part: string): string => `kept${part}`;
 
 export const KEPT_BOARD = lines(
-  `root = Stack("stack", [above, ${GONE_PARTS.map(nameOf).join(", ")}, below])`,
+  `root = Stack("stack", [above, ${GONE_WRITTEN.map(nameOf).join(", ")}, below])`,
   'above = Text("Above")',
   ...GONE.map(([name, written]) => `${nameOf(name)} = ${written}`),
+  ...HELD.map((name) => `${name} = Press("Open", "plus", @Do("Open it."))`),
   'below = Text("Below")',
 );
 
-export const GONE_LISTED: readonly string[] = GONE_PARTS.map(
-  (name) => `In ${nameOf(name)}, ${name} Unknown component "${name}"`,
-);
+const said = (after: string): readonly string[] => [
+  ...GONE_WRITTEN.map(
+    (name) =>
+      `In ${nameOf(name)}, ${name} is a part Tend no longer has${after}`,
+  ),
+  ...HELD.map((name) => `${name} is not reached from root, so it is not drawn`),
+];
 
-export const listedShort = (problem: string): string =>
-  problem.split(" \u2014 ")[0]!;
+export const GONE_LISTED: readonly string[] = said(", so it is left out");
+
+export const GONE_REMAINING: readonly string[] = said("");
