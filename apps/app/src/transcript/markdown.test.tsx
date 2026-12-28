@@ -1310,14 +1310,13 @@ describe("markdown autolinks", () => {
     ).toHaveLength(0);
   });
 
-  test("mailto is authored, not autolinked; the authored link still stands", () => {
-    const { view } = md(
+  test("mailto is authored, not autolinked; the authored link opens outside Tend as a web link does", () => {
+    const { view, opened } = md(
       "mailto:someone@example.com and [mail](mailto:someone@example.com)",
     );
     expect(anchors(view)).toHaveLength(1);
-    expect(anchors(view)[0]?.getAttribute("href")).toBe(
-      "mailto:someone@example.com",
-    );
+    expect(fireEvent.click(anchors(view)[0]!)).toBe(false);
+    expect(opened).toEqual(["mailto:someone@example.com"]);
   });
 
   test("a scheme with nothing behind it is not yet a link", () => {

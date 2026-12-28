@@ -1,5 +1,7 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -20,6 +22,11 @@ import {
 } from "./parts/conversation/camera";
 import { useBoardGestures } from "./parts/conversation/gestures";
 import { READABLE_SCALE } from "./parts/graph/layout";
+
+const AloneContext = createContext(false);
+
+/** Whether this is drawn over everything, where a press is for the drawing itself and never picks its card. */
+export const useAlone = (): boolean => useContext(AloneContext);
 
 const openedAt = (drawing: Size, pane: Size, minimum: number): Camera => {
   const across = (pane.width - 2 * CANVAS_IN_PX) / drawing.width;
@@ -132,7 +139,9 @@ function Alone({
               transform: cameraTransformOf(camera),
             }}
           >
-            {children}
+            <AloneContext.Provider value={true}>
+              {children}
+            </AloneContext.Provider>
           </div>
         </div>
       </ModalPanel>

@@ -1,4 +1,5 @@
 import "../../test-support/dom";
+import type { OutsideSaying } from "../transcript/words-context";
 import {
   SPROUT,
   sprout,
@@ -181,7 +182,7 @@ type OnPhone = {
   readonly screens: Screens;
   readonly script: Script;
   readonly scroll: () => FakeScroll;
-  readonly open: (href: string) => void;
+  readonly open: OutsideSaying["open"];
   readonly files: FilePorts;
 };
 
@@ -2099,7 +2100,7 @@ const SEEDS_CROSSED: PhonePage = {
 };
 
 const onMoss = async (
-  open: (href: string) => void,
+  open: OutsideSaying["open"],
   scroll: () => FakeScroll,
   seeds: PhonePage,
 ): Promise<FakeClient> => {
@@ -2125,6 +2126,11 @@ const frameShown = (): Promise<HTMLIFrameElement> =>
     expect(frame).not.toBeNull();
     return frame!;
   });
+
+const placed = (frame: HTMLIFrameElement): void => {
+  frame.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+  Object.defineProperty(frame, "offsetWidth", { value: 300 });
+};
 
 const SCRIPTED_SAID =
   "This page is drawn on the computer only: it runs a script, and scripts do not run on this phone.";
@@ -2167,7 +2173,7 @@ describe("a page a Tendy drew, on the phone", () => {
     ]);
   });
 
-  test("a page of words takes neither the pointer nor the focus, and a link in it opens only through the phone's own opener and only over http(s)", async () => {
+  test("a page of words takes neither the pointer nor the focus, and a link in it opens only through the phone's own opener and never to a file", async () => {
     const opened: string[] = [];
     await onMoss((href) => void opened.push(href), fakeScroll, SEEDS_CROSSED);
     const frame = await frameShown();
@@ -2180,19 +2186,7 @@ describe("a page a Tendy drew, on the phone", () => {
     links[0]!.setAttribute("href", "https://example.test/beans");
     links[1]!.setAttribute("href", "file:///etc/hosts");
     links.forEach((link) => inside.body.append(link));
-    frame.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        top: 0,
-        right: 300,
-        bottom: 200,
-        width: 300,
-        height: 200,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    Object.defineProperty(frame, "offsetWidth", { value: 300 });
+    placed(frame);
     const pressAt = (link: HTMLAnchorElement) => {
       inside.elementFromPoint = () => link as never;
       fireEvent.click(frame.parentElement!, { clientX: 10, clientY: 10 });
@@ -2205,6 +2199,34 @@ describe("a page a Tendy drew, on the phone", () => {
       frame.getAttribute("tabindex"),
       opened,
     ]).toEqual([true, true, "-1", ["https://example.test/beans"]]);
+  });
+
+  test("a mail link in a page of words goes to the phone too, and when nothing on it sends email the garden says so", async () => {
+    await onMoss(
+      (href, refused) =>
+        refused(
+          href === "mailto:rose@example.test"
+            ? "No app on this phone sends email."
+            : href,
+        ),
+      fakeScroll,
+      SEEDS_CROSSED,
+    );
+    const frame = await frameShown();
+    await settled();
+    await act(
+      async () =>
+        void fireEvent.click(frame.closest<HTMLElement>("[data-card]")!),
+    );
+    await act(async () => void fireEvent.load(frame));
+    const link = frame.contentDocument!.createElement("a");
+    link.setAttribute("href", "mailto:rose@example.test");
+    placed(frame);
+    frame.contentDocument!.elementFromPoint = () => link as never;
+    await act(async () => void fireEvent.click(frame.parentElement!));
+    expect(document.body.textContent).toContain(
+      "No app on this phone sends email.",
+    );
   });
 
   test("a page of words taller than the ceiling is held at 40,000 px with the press for the rest, as on the computer", async () => {

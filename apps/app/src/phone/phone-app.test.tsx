@@ -2300,7 +2300,10 @@ describe("the page in the phone app's shell", () => {
   });
 
   test("the preview has no native data to clear before pairing", async () => {
-    const start = await startOf(devPhoneShell("?phone", true), () => () => {});
+    const start = await startOf(
+      devPhoneShell("?phone", true, () => {}),
+      () => () => {},
+    );
     if (start.kind !== "phone") throw new Error("expected a phone");
     expect(await start.links.surface.ask({ kind: "clear" })).toEqual({
       kind: "done",
@@ -2310,9 +2313,9 @@ describe("the page in the phone app's shell", () => {
 
   test("the phone shell for trying it out is made only when the build says it is the dev server", () => {
     expect([
-      devPhoneShell("?phone", false),
-      devPhoneShell("?phone", true) === null,
-      devPhoneShell("", true),
+      devPhoneShell("?phone", false, () => {}),
+      devPhoneShell("?phone", true, () => {}) === null,
+      devPhoneShell("", true, () => {}),
     ]).toEqual([null, false, null]);
   });
 

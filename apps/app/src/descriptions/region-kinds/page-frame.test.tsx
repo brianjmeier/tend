@@ -28,6 +28,7 @@ import {
   type Script,
 } from "../../../../../packages/client/src/fake";
 import { drawnWith } from "../../../test-support/boards";
+import { wordsGiven } from "../../../test-support/words";
 import { memoryNotes, type MemoryNotes } from "../../../test-support/starts";
 import type { Keep } from "../../../../../packages/client/src/pairing";
 import {
@@ -1299,7 +1300,9 @@ const measuredFrame = (
   measure: Measuring,
   body: FramedBody,
   screen: Screen = DESKTOP,
+  opened: string[] = [],
 ) => {
+  const WordsGiven = wordsGiven(opened);
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -1314,13 +1317,15 @@ const measuredFrame = (
           <ScrollContext.Provider value={measure.scroll}>
             <PressesIn presses={recordedPresses(client.call).presses}>
               <StartNotesContext.Provider value={memoryNotes().notes}>
-                <PageFrame
-                  title="Pick"
-                  name="Pick"
-                  body={shown}
-                  on={ON}
-                  tendyName="Willow"
-                />
+                <WordsGiven>
+                  <PageFrame
+                    title="Pick"
+                    name="Pick"
+                    body={shown}
+                    on={ON}
+                    tendyName="Willow"
+                  />
+                </WordsGiven>
               </StartNotesContext.Provider>
             </PressesIn>
           </ScrollContext.Provider>
@@ -1962,6 +1967,36 @@ describe("a page's frame", () => {
         .getByRole("dialog", { name: "Pick" })
         .querySelector("iframe") !== null,
     ]).toEqual([null, "0.4", true]);
+  });
+
+  test("on a phone a link in a page of words opened alone opens with one press, though its card was never picked", async () => {
+    const measure = measuring();
+    const opened: string[] = [];
+    const { frame, container } = measuredFrame(
+      {
+        ...measure,
+        scroll: { ...measure.scroll, place: () => ({ width: 360, height: 0 }) },
+      },
+      { kind: "html", html: "<p>Birch waits on Cedar</p>" },
+      { kind: "phone", layout: "one" },
+      opened,
+    );
+    fireEvent.load(frame());
+    runsTo(frame(), 900, 360);
+    measure.reads({ width: 900, height: 600 });
+    fireEvent.click(
+      within(container).getByRole("button", { name: "Open Pick" }),
+    );
+    const alone = document.querySelector<HTMLIFrameElement>(
+      "[data-alone] iframe",
+    )!;
+    fireEvent.load(alone);
+    const link = alone.contentDocument!.createElement("a");
+    link.setAttribute("href", "https://example.test/read");
+    alone.contentDocument!.elementFromPoint = () => link as never;
+    alone.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+    fireEvent.click(alone.parentElement!);
+    expect(opened).toEqual(["https://example.test/read"]);
   });
 
   test("without scripts keeps its words to the reading width of 720 px when a drawing in it makes the frame wider, and nothing in it scrolls sideways", () => {

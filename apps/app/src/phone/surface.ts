@@ -39,6 +39,7 @@ import {
 import { thrownWords } from "../../../../packages/world/src/index";
 import type { PhonePort } from "../conversation/outbox";
 import type { Shell } from "../shell-bridge";
+import type { OutsideSaying } from "../transcript/words-context";
 
 export const PHONE_SURFACE = "phone_surface";
 
@@ -107,6 +108,7 @@ export type SurfaceAsk =
   | { readonly kind: "talked"; readonly id: string }
   | { readonly kind: "assistant" }
   | { readonly kind: "errand"; readonly errand: Errand }
+  | { readonly kind: "open"; readonly href: string }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
   /** Something is on its way: Tend is to stay awake for it, also off the screen. Said again, more of it has arrived, or Stop could not reach it. */
@@ -336,6 +338,15 @@ export const shellSurface = (
         why: thrownWords(error),
       })),
 });
+
+export const opensOn =
+  (surface: Pick<Surface, "ask">): OutsideSaying["open"] =>
+  (href, refused) =>
+    void surface
+      .ask({ kind: "open", href })
+      .then((asked) =>
+        asked.kind === "refused" ? refused(asked.why) : undefined,
+      );
 
 export type Opened =
   | { readonly kind: "pinned" }

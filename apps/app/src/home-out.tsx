@@ -28,7 +28,8 @@ import {
 import { noticeOf } from "./outcome";
 import type { Notice } from "./kit/refusal";
 import { NO_TENDY_REFS } from "./transcript/tendy-refs";
-import { WordsContext, type Outside, type Words } from "./transcript/markdown";
+import { WordsContext, type Words } from "./transcript/markdown";
+import { outsideWith, type OutsideSaying } from "./transcript/words-context";
 import { SHIPPED_FILLS } from "./shell/shell";
 import { linksOf, useMachineLinks } from "./use-machine-links";
 
@@ -331,7 +332,7 @@ type OutScreenProps = {
   readonly now: number;
   readonly every: Every;
   readonly settings: ReactNode;
-  readonly outside: Outside;
+  readonly outside: OutsideSaying;
   readonly onSetUp: () => void;
   readonly onOpen: (tendy: TendyId) => void;
 };
@@ -339,7 +340,7 @@ type OutScreenProps = {
 export function HomeOutScreen({ outside, ...props }: OutScreenProps) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const words: Words = {
-    ...outside,
+    ...outsideWith(outside, setNotice),
     notice: setNotice,
     tendies: NO_TENDY_REFS,
     machine: null,

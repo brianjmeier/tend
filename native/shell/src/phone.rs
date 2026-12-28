@@ -2,6 +2,8 @@ use std::sync::{Mutex, PoisonError};
 
 use tauri::{Builder, Runtime, State, Url};
 
+use crate::outside::{link_refusal, openable};
+
 pub const SCHEME: &str = "tend";
 
 pub const KIND: &str = "phone";
@@ -33,6 +35,11 @@ fn opened_link(opened: State<'_, Opened>) -> Option<String> {
     opened.take()
 }
 
+fn openable_link<'de, D: serde::Deserializer<'de>>(read: D) -> Result<String, D::Error> {
+    let href = <String as serde::Deserialize>::deserialize(read)?;
+    if openable(&href) { Ok(href) } else { Err(serde::de::Error::custom(link_refusal(&href))) }
+}
+
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SurfaceRequest {
@@ -45,6 +52,10 @@ pub enum SurfaceRequest {
     Talked { id: String },
     Assistant,
     Errand { errand: Errand },
+    Open {
+        #[serde(deserialize_with = "openable_link")]
+        href: String,
+    },
     Nearby,
     StopNearby,
     Clear,

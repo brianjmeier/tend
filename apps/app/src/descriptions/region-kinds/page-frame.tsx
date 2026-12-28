@@ -33,7 +33,7 @@ import { pageLook } from "./page-look";
 import type { Size } from "../../kit/measure";
 import { useOnPhone } from "../../screen/on-screen";
 import { useScroll } from "../../transcript/scroll";
-import { OpensAlone } from "../alone";
+import { OpensAlone, useAlone } from "../alone";
 import { FOCUS_RING, Press as PressButton } from "../../kit/primitives";
 import { useTimers } from "../../kit/timers";
 import type { TellAnswer } from "../acts";
@@ -51,7 +51,7 @@ import { useFace } from "../../kit/face";
 import { useCardSeat, useCardSelected } from "../card";
 import { Marked } from "../../comments/spots";
 import { useWords } from "../../transcript/markdown";
-import { WEB } from "../../transcript/markdown-inline";
+import { OUTSIDE } from "../../transcript/markdown-inline";
 import type { ShownBody, ShownFile } from "../../pages/book";
 import { useDesignScripts } from "../../kit/offered";
 
@@ -563,13 +563,13 @@ const linkAt = (
   );
 };
 
-const webLinkAt = (
+const outsideLinkAt = (
   frame: HTMLIFrameElement,
   root: HTMLElement,
   event: MouseEvent,
 ): string | null => {
   const link = linkAt(frame, root, event);
-  return link !== null && WEB.test(link.href) ? link.href : null;
+  return link !== null && OUTSIDE.test(link.href) ? link.href : null;
 };
 
 function FrameLinks({
@@ -580,17 +580,19 @@ function FrameLinks({
   readonly root: HTMLElement;
 }) {
   const { open } = useWords();
+  const alone = useAlone();
+  const follows = useCardSelected() || alone;
   useEffect(() => {
     const holder = frame.parentElement;
-    if (holder === null) return;
+    if (!follows || holder === null) return;
     const pressed = (event: MouseEvent): void => {
       const href =
-        event.target === holder ? webLinkAt(frame, root, event) : null;
+        event.target === holder ? outsideLinkAt(frame, root, event) : null;
       if (href !== null) open(href);
     };
     const pointed = (event: PointerEvent): void => {
       holder.style.cursor =
-        event.target === holder && webLinkAt(frame, root, event) !== null
+        event.target === holder && outsideLinkAt(frame, root, event) !== null
           ? "pointer"
           : "";
     };
@@ -601,7 +603,7 @@ function FrameLinks({
       holder.removeEventListener("pointermove", pointed);
       holder.style.cursor = "";
     };
-  }, [frame, root, open]);
+  }, [frame, root, open, follows]);
   return null;
 }
 
@@ -615,7 +617,6 @@ function WordsFrame({
   readonly html: string;
 }) {
   const face = useFace();
-  const selected = useCardSelected();
   const look = usePageLook();
   const words = useMemo(
     () => wordsFraming(html, face, look),
@@ -672,6 +673,9 @@ function WordsFrame({
         />
       </Marked>
       {root === null ? null : <FoldPresses root={root} follow={follow} />}
+      {loaded === null || root === null ? null : (
+        <FrameLinks frame={loaded.frame} root={root} />
+      )}
     </div>
   );
   return (
@@ -684,9 +688,6 @@ function WordsFrame({
         page
       )}
       <Rest name={name} rest={rest} />
-      {selected && loaded !== null && root !== null ? (
-        <FrameLinks frame={loaded.frame} root={root} />
-      ) : null}
     </>
   );
 }

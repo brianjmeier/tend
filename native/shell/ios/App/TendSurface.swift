@@ -95,6 +95,9 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     case "push":
       try setPush(try flag(request))
       return [:]
+    case "open":
+      try openOutside(request["href"] as? String)
+      return [:]
     case "nearby":
       return TendNearby.shared.look()
     case "stopNearby":
@@ -120,6 +123,21 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
       throw TendRefusal(description: "\(name) must be text of 1 to \(longestPinField) characters")
     }
     return value
+  }
+
+  // iOS opens a link only from the main thread, and this is never called on it.
+  private func openOutside(_ href: String?) throws {
+    guard let href, let url = URL(string: href) else { throw TendRefusal(description: "href must be a link") }
+    let answered = DispatchSemaphore(value: 0)
+    var isOpened = false
+    DispatchQueue.main.async {
+      UIApplication.shared.open(url) { opened in
+        isOpened = opened
+        answered.signal()
+      }
+    }
+    answered.wait()
+    guard isOpened else { throw TendRefusal(description: url.scheme == "mailto" ? "No app on this device sends email." : "No app on this device opens web pages.") }
   }
 
   private func whole(_ request: [String: Any], _ name: String) throws -> Int {
