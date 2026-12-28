@@ -21,6 +21,7 @@ import { GlyphPress } from "../kit/glyph-press";
 import { cx, Icon } from "../kit/icons";
 import { PressMenu } from "../kit/menu";
 import { Breakable, FOCUS_RING, labelledPress } from "../kit/primitives";
+import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal";
 import { NO_TENDY_REFS } from "./tendy-refs";
 import { useWords, WordsContext } from "./words-context";
 import { OutsideLink } from "./outside-link";
@@ -185,7 +186,7 @@ function ConnectedPanel({
   const [choice, select] = useState<string | null>(null);
   const selected = actions.find((action) => action.id === choice);
   const body = detail && selected ? opened.draft(detail.url, selected) : "";
-  const [refusal, show] = useState<string | null>(null);
+  const [feedback, show] = useState<Notice | null>(null);
   const current = useRef<typeof opened | null>(null);
   const refreshed = useRef(onRefresh);
   refreshed.current = onRefresh;
@@ -216,16 +217,23 @@ function ConnectedPanel({
     choose(null);
     const outcome = await opened.press(detail.url, selected, text);
     if (!outcome) return;
-    if (outcome.kind !== "refused") return onRefresh();
-    const message = `${detail.reference} · ${selected.label}: ${outcome.words}`;
-    if (current.current !== opened) {
-      words.notice({ tone: "error", words: message });
-      return;
-    }
-    show(message);
-    if (text !== null) select((next) => next ?? selected.id);
+    if (outcome.kind !== "refused") onRefresh();
+    if (outcome.kind === "ran") return;
+    const message =
+      outcome.kind === "waits"
+        ? `Waits for ${outcome.waitsFor}`
+        : outcome.words;
+    const notice: Notice = {
+      tone: outcome.kind === "waits" ? "info" : "error",
+      words: `${detail.reference} · ${selected.label}: ${message}`,
+    };
+    if (current.current !== opened) return words.notice(notice);
+    show(notice);
+    if (outcome.kind === "refused" && text !== null)
+      select((next) => next ?? selected.id);
   };
-  const result = refusal ?? error;
+  const result: Notice | null =
+    feedback ?? (error ? { tone: "error", words: error } : null);
   const link: Linked | null = detail
     ? detail
     : found.url === null
@@ -284,8 +292,14 @@ function ConnectedPanel({
           className="flex max-h-[calc(var(--available-height)*0.8)] flex-none flex-col gap-2 overflow-y-auto overscroll-contain border-t border-line bg-paper px-4 py-2.5 touch:px-3"
         >
           {result && (
-            <div role="alert" className="text-meta wrap-anywhere text-red">
-              {result}
+            <div
+              role={noticeRole(result.tone)}
+              className={cx(
+                "text-meta wrap-anywhere",
+                NOTICE_LOOK[result.tone],
+              )}
+            >
+              {result.words}
             </div>
           )}
           {selected && detail ? (

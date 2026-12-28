@@ -136,7 +136,8 @@ export const openedWord = (ask: Ask, garden: TendyId, said: string) => {
       });
       if (answer.kind !== "refused") {
         if (body !== null) write(url, action, "");
-        await reread();
+        if (answer.kind === "ran") await reread();
+        else void reread();
       }
       return answer;
     } catch {

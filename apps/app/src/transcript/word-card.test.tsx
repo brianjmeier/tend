@@ -15,6 +15,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
 import type { Ask, PressAnswer } from "../descriptions/acts";
+import type { Notice } from "../kit/refusal";
 import { TimersContext } from "../kit/timers";
 import { WordsContext } from "./markdown";
 import { NO_TENDY_REFS } from "./tendy-refs";
@@ -69,7 +70,7 @@ const askOf = (
 const mountWith = (ask: Ask, shown: FoundWord) => {
   const opened: string[] = [];
   const copied: string[] = [];
-  const errors: string[] = [];
+  const notices: Notice[] = [];
   const tree = (asking: Ask) => (
     <TimersContext.Provider value={manualClock(0)}>
       <WordsContext.Provider
@@ -79,7 +80,7 @@ const mountWith = (ask: Ask, shown: FoundWord) => {
             copied.push(url);
           },
           notice: (notice) => {
-            if (notice.tone === "error") errors.push(notice.words);
+            notices.push(notice);
           },
           file: async () => ({ kind: "desktop" }),
           machine: null,
@@ -101,7 +102,7 @@ const mountWith = (ask: Ask, shown: FoundWord) => {
     swap: (next: Ask) => view.rerender(tree(next)),
     opened,
     copied,
-    errors,
+    notices,
     click: (name: string) =>
       fireEvent.click(view.getByRole("button", { name })),
   };
@@ -218,9 +219,9 @@ const pr = {
 
 const openPr = async () => {
   const reply = Promise.withResolvers<PressAnswer>();
-  let card = pr;
+  let card: WordCard | Promise<WordCard> = pr;
   const { ask } = askOf(
-    () => ({ kind: "card", detail: card }),
+    async () => ({ kind: "card", detail: await card }),
     () => reply.promise,
   );
   const reopen = (said: string) =>
@@ -231,7 +232,7 @@ const openPr = async () => {
     ...panel,
     reply,
     reopen,
-    change: (next: typeof pr) => {
+    change: (next: WordCard | Promise<WordCard>) => {
       card = next;
     },
   };
@@ -281,17 +282,47 @@ test("a refused comment keeps its text without replacing a newer confirmation", 
 });
 
 test("reopening cannot repeat a pending squash and a lost reply still identifies the PR", async () => {
-  const { view, errors, reply, reopen } = await squash();
+  const { view, notices, reply, reopen } = await squash();
   view.unmount();
   const again = reopen(pr.reference);
   await again.view.findByText(pr.title);
   expect(again.view.queryByText("Squash commits")).toBeNull();
   await act(async () => reply.reject(new Error("offline")));
-  expect(errors).toHaveLength(1);
-  expect(errors[0]).toContain(pr.reference);
-  expect(errors[0]).toContain("Squash commits");
-  expect(errors[0]).toContain("No confirmation arrived");
+  expect(notices).toHaveLength(1);
+  expect(notices[0]?.tone).toBe("error");
+  expect(notices[0]?.words).toContain(pr.reference);
+  expect(notices[0]?.words).toContain("Squash commits");
+  expect(notices[0]?.words).toContain("No confirmation arrived");
   expect(again.view.getByText("Squash commits")).toBeTruthy();
+});
+
+test("a queued action names the condition without blocking the card", async () => {
+  const { view, reply, notices, click, change } = await squash();
+  change(Promise.withResolvers<WordCard>().promise);
+  await act(async () =>
+    reply.resolve({ kind: "waits", waitsFor: "approval from Home" }),
+  );
+  expect(view.getByRole("status").textContent).toContain(
+    "Squash commits: Waits for approval from Home",
+  );
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(notices).toEqual([]);
+  click("Comment");
+  expect(view.getByRole("textbox")).toBeTruthy();
+});
+
+test("a queued action names the PR and condition after dismissal", async () => {
+  const { view, reply, notices } = await squash();
+  view.unmount();
+  await act(async () =>
+    reply.resolve({ kind: "waits", waitsFor: "approval from Home" }),
+  );
+  expect(notices).toEqual([
+    {
+      tone: "info",
+      words: "orchard/trees#12 · Squash commits: Waits for approval from Home",
+    },
+  ]);
 });
 
 test("a changed revision keeps the draft but requires a fresh confirmation", async () => {
