@@ -216,7 +216,6 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     const keeping = fixer.call("pr.keepBlocks", {
       ...ONE,
-      from: { kind: "github" },
     });
     await reached(gate, keeping);
     shows(g, DRAFT);
@@ -245,7 +244,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } });
+    await fixer.call("pr.keepBlocks", { ...ONE });
     expect(did(g).filter((one) => one !== "comment")).toEqual([
       "autoMergeOff",
       "draft",
@@ -262,7 +261,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } });
+    await fixer.call("pr.keepBlocks", ONE);
     expect(did(g).filter((one) => one !== "comment")).toEqual([
       "autoMergeOff",
       "draft",
@@ -312,7 +311,6 @@ describe("the hold keeper's writes are judged again at the write", () => {
     mutates(g, 1);
     const keeping = fixer.call("pr.keepBlocks", {
       ...ONE,
-      from: { kind: "github" },
     });
     await reached(gate, keeping);
     shows(g);
@@ -385,7 +383,6 @@ describe("the keeper plans each write again from the rules and the record at the
       comments(g, 2);
       const keeping = fixer.call("pr.keepBlocks", {
         ...ONE,
-        from: { kind: "github" },
       });
       await reached(gate, keeping);
       if (relabel) g.choose("pr.adrLabel", "adr");
@@ -423,7 +420,6 @@ describe("the keeper plans each write again from the rules and the record at the
     comments(g, 2);
     const keeping = fixer.call("pr.keepBlocks", {
       ...ONE,
-      from: { kind: "github" },
     });
     await reached(gate, keeping);
     await lifts();
@@ -465,7 +461,6 @@ describe("the keeper plans each write again from the rules and the record at the
       comments(g, 2);
       const keeping = fixer.call("pr.keepBlocks", {
         ...ONE,
-        from: { kind: "github" },
       });
       await reached(gate, keeping);
       shows(
@@ -521,7 +516,6 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
         (
           await fixer.call("pr.keepBlocks", {
             ...ONE,
-            from: { kind: "github" },
           })
         ).kind,
       ).toBe("refused");
@@ -535,7 +529,6 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       if (pause === "afterAnswer") mutates(g, 1);
       const keeping = fixer.call("pr.keepBlocks", {
         ...ONE,
-        from: { kind: "github" },
       });
       await reached(gate, keeping);
       shows(
@@ -580,7 +573,6 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     comments(g, 2);
     const keeping = fixer.call("pr.keepBlocks", {
       ...ONE,
-      from: { kind: "github" },
     });
     await reached(gate, keeping);
     shows(g, free);
@@ -629,7 +621,6 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     comments(g, 2);
     const keeping = fixer.call("pr.keepBlocks", {
       ...ONE,
-      from: { kind: "github" },
     });
     await reached(gate, keeping);
     shows(g, approvedAt(head(1, 1), "ana", "kim"));
@@ -803,7 +794,7 @@ describe("draft attribution at dispatch", () => {
       );
     const pending =
       tool === "keepBlocks"
-        ? fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
+        ? fixer.call("pr.keepBlocks", { ...ONE })
         : fixer.call("pr.draft", ONE);
     await reached(gate, pending);
     return {

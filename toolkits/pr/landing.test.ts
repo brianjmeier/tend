@@ -218,7 +218,7 @@ const plantedWith = (
 ): { readonly g: Garden; readonly heard: Heard; readonly linear: Linear } => {
   const heard: Heard = {
     answers: [],
-    input: { ...ONE, from: { kind: "github" } },
+    input: ONE,
   };
   const linear: Linear = { answer: NONE_CLOSED };
   const g = garden({
@@ -350,14 +350,6 @@ const did = (g: Garden): readonly string[] =>
     return [`${sent.method} ${sent.url}`];
   });
 
-const readsOf = (g: Garden): number =>
-  allSent(g).filter(
-    (sent) =>
-      sent.method === "GET" ||
-      (sent.url === GRAPHQL &&
-        queryOf(sent.body).trimStart().startsWith("query")),
-  ).length;
-
 const said = (g: Garden): readonly string[] =>
   allSent(g)
     .filter((sent) => sent.method === "POST" && sent.url === COMMENTS)
@@ -377,7 +369,7 @@ const idOf = (tend: Tend): TendyId => {
 };
 
 const keepAs = (tend: Tend): Promise<Answer> =>
-  call(tend, "pr.keepBlocks", { ...ONE, from: { kind: "github" } });
+  call(tend, "pr.keepBlocks", { ...ONE });
 
 // A Tendy says what a pull request waits for once it tends it.
 const blockAs = async (tend: Tend, on: string): Promise<Answer> => {
@@ -682,7 +674,6 @@ describe("blocks: what a keep does", () => {
         await call(fixer, "pr.keepBlocks", {
           ...ONE,
           number: 4,
-          from: { kind: "github" },
         }),
       ).wrote,
     ).toEqual([]);
@@ -1790,77 +1781,28 @@ describe("a pull request that is no longer open", () => {
   });
 });
 
-describe("facts Tend's own code passes", () => {
-  const factsJson = (changes: Parameters<typeof handFacts>[0]): string =>
-    JSON.stringify(
-      handFacts({
-        id: NODE,
-        number: 1,
-        url: "https://github.com/o/r/pull/1",
-        ...changes,
-      }),
-    );
-
-  test("a keep given the pull request's facts and its repository's open pull requests reads no pull request again, a block naming an open one included", async () => {
+describe("pr.keepBlocks", () => {
+  test("a keep that still sends facts, as an older caller does, is judged from GitHub's own read, Tend's own code included", async () => {
     const { g, heard } = planted();
-    shows(g, DRAFT);
-    mergedState(g, 2, false);
-    comments(g, 1);
-    await blockAs(g.press(g.home), "#2");
-    const before = readsOf(g);
-    heard.input = {
-      ...ONE,
-      from: { kind: "given", facts: factsJson({ autoMerge: true }), open: [2] },
-    };
-    mutates(g, 2);
-    comments(g, 1);
-    await g.advance(60_000);
-    const done = doneOf(
-      heard.answers[0] ??
-        ({
-          kind: "refused",
-          refusal: { kind: { kind: "gone" }, why: "no keep ran" },
-        } as never),
-    );
-    expect([done.judgedFrom, done.wrote, readsOf(g) - before]).toEqual([
-      "the facts given",
-      ["auto-merge off", "draft"],
-      0,
-    ]);
-  });
-
-  test("a Tendy's keep is judged from GitHub's own read, never from the facts it passes", async () => {
-    const { g } = planted();
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
     await blockAs(fixer, "approvals: 9");
+    const from = {
+      kind: "given",
+      facts: JSON.stringify(handFacts({ draft: true, number: 1 })),
+      open: [],
+    };
     shows(g);
     mutates(g, 1);
     comments(g, 1);
-    const done = doneOf(
-      await call(fixer, "pr.keepBlocks", {
-        ...ONE,
-        from: { kind: "given", facts: factsJson({ draft: true }), open: [] },
-      }),
-    );
-    expect([done.judgedFrom, done.wrote]).toEqual([
-      "GitHub, read now",
-      ["draft"],
-    ]);
-  });
-
-  test("facts that are not this pull request's facts are refused", async () => {
-    const { g, heard } = planted();
+    expect(
+      doneOf(await call(fixer, "pr.keepBlocks", { ...ONE, from })),
+    ).toMatchObject({ judgedFrom: "GitHub, read now", wrote: ["draft"] });
     shows(g, DRAFT);
-    comments(g, 1);
-    await blockAs(g.press(g.home), "approvals: 9");
-    heard.input = {
-      ...ONE,
-      from: { kind: "given", facts: JSON.stringify({ number: 1 }), open: [] },
-    };
+    heard.input = { ...ONE, from };
     await g.advance(60_000);
-    expect(kindOf(heard.answers[0] as Answer)).toBe("invalid");
+    expect(doneOf(heard.answers[0]!).judgedFrom).toBe("GitHub, read now");
   });
 });
 

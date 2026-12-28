@@ -14,8 +14,6 @@ import {
   waitFor,
   BOT_NUDGE,
   draft,
-  GIVEN_SCHEMA,
-  givenCodec,
   keepBlocks,
   merge,
   ready,
@@ -68,26 +66,20 @@ export const landingTools = {
       answered(await unblock(tend, refOf(input), input.by)),
   }),
   keepBlocks: defineTool({
-    says: 'Judge what blocks a pull request at its head now and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops holding it and its setter is told. from is { kind: "github" } to read GitHub now, or { kind: "given", facts, open } with facts (github.pulls\' facts as JSON) and open (its repository\'s open pull request numbers), which are read again by no one only when Tend\'s own code passes them; from a Tendy they are ignored and GitHub is read.',
+    says: "Judge what blocks a pull request at its head now, as GitHub shows it, and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops holding it and its setter is told.",
     input: {
       ...PR,
       from: {
         type: "schema",
-        schema: GIVEN_SCHEMA,
-        description: '{ kind: "github" } or { kind: "given", facts, open }',
+        schema: { type: "object" },
+        optional: true,
+        description:
+          "Left out: GitHub is always read. Still taken from an older caller, and ignored.",
       },
     },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => {
-      const from = decodeWith(givenCodec, input.from);
-      if (from.kind === "refused")
-        return refused(
-          "invalid",
-          `from is { kind: "github" } or { kind: "given", facts, open }: ${from.why}`,
-        );
-      return answered(await keepBlocks(tend, refOf(input), from.value));
-    },
+    call: async (tend, input) => answered(await keepBlocks(tend, refOf(input))),
   }),
   merge: defineTool({
     says: "The person merges at a head or joins the queue. Only Tend's own looks can do so automatically, after the agreed verification, review, any required yes, waits and GitHub gates pass at that head. A manual change is the person's alone: a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing.",

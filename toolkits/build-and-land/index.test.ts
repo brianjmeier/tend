@@ -2732,7 +2732,6 @@ describe("the flow lands what it approved, from the head's look", () => {
         owner: "o",
         repo: "r",
         number: 1,
-        from: { kind: "github" },
       }),
     );
     loop.shows(built, LANDABLE);
@@ -2955,7 +2954,6 @@ describe("the flow lands what it approved, from the head's look", () => {
         owner: "o",
         repo: "r",
         number: 1,
-        from: { kind: "github" },
       }),
     );
     Array.from({ length: 3 }).forEach(() =>
@@ -3098,7 +3096,6 @@ describe("the flow lands what it approved, from the head's look", () => {
         owner: "o",
         repo: "r",
         number: 1,
-        from: { kind: "github" },
       }),
     );
     Array.from({ length: 3 }).forEach(() =>
@@ -7106,7 +7103,6 @@ describe("the flow on the head's board", () => {
       doneOf(
         await pressed(loop, "pr.keepBlocks", {
           ...ONE,
-          from: { kind: "github" },
         }),
       );
     expect((await keep()).wrote).toEqual(["auto-merge off", "draft"]);

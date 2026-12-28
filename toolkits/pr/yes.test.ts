@@ -3795,7 +3795,6 @@ describe("the next pull request of the same branch", () => {
         doneOf(
           await fixer.call("pr.keepBlocks", {
             ...ONE,
-            from: { kind: "github" },
           }),
         );
       else if (seen === "a look with nobody on it") {
@@ -3863,9 +3862,7 @@ describe("the next pull request of the same branch", () => {
     await all.showsProof();
     const before = await keptOf(all, key);
     all.shows(merged);
-    doneOf(
-      await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } }),
-    );
+    doneOf(await fixer.call("pr.keepBlocks", { ...ONE }));
     expect(await keptOf(all, key)).toEqual(before);
     expect(await nextOf(all)).toMatchObject({ manual: false });
   });
