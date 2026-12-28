@@ -31,7 +31,6 @@ import {
   keyOf,
   LEAVE,
   notUsedLines,
-  renamedLines,
   unreadLine,
   USE,
   type Asked,
@@ -182,9 +181,6 @@ export const projectAnswers = (options: Options) => {
             code: unseenEscaped(server),
           })),
         ]),
-        ...renamedLines(
-          read.renamed.filter((one) => !one.asks || use.kind === "agreed"),
-        ),
       ]);
       if (fresh.length > 0) await options.note(tendy, fresh.join(" "));
       return takes(use);

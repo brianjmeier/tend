@@ -159,9 +159,6 @@ export const readsClaudeProject: ReadsProject = async (
     notUsed: project.parts.flatMap((one) =>
       one.kind === "notUsed" ? [one.row] : [],
     ),
-    renamed: project.parts.flatMap((one) =>
-      one.kind === "renamed" ? [one.renamed] : [],
-    ),
   };
   READ.set(read, project);
   return read;

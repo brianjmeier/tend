@@ -797,7 +797,7 @@ const opening = async (
     project: async (tendy) => {
       setup.lookedFor.push(tendy);
       const taken: ProjectTaken = {
-        read: { brings: { kind: "none", at: null }, notUsed: [], renamed: [] },
+        read: { brings: { kind: "none", at: null }, notUsed: [] },
         use: { kind: "leftOut" },
         missed: () => {},
       };

@@ -11,7 +11,6 @@ import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import type {
   Brings,
   ProjectPrint,
-  Renamed,
 } from "../../../../packages/programs/src/project-settings";
 import type { Asks, Stated } from "../asks/index";
 import { done } from "../../../../packages/tend/src/answers";
@@ -80,7 +79,6 @@ const held = (
   let trusts = isTrusted;
   let notUsed: readonly ProjectLine[] = NOT_USED;
   const notes: string[] = [];
-  let renamed: readonly Renamed[] = [];
   let chosen: readonly Json[] = [];
   const goesOn: TendyId[] = [];
   let writes = 0;
@@ -108,7 +106,6 @@ const held = (
               })
             : now.here,
         notUsed,
-        renamed,
       }),
       knownProjects: async () => {
         await looks();
@@ -179,9 +176,6 @@ const held = (
     answers,
     answer,
     writes: () => writes,
-    renames: (all: readonly Renamed[]) => {
-      renamed = all;
-    },
     goesOn,
     store: kept,
     looksFor: (look: () => Promise<void>) => {
@@ -524,26 +518,24 @@ test("one that helps another never waits: it starts without what needs a word, r
   expect(quiet.notes).toHaveLength(1);
 });
 
-test("a command that is written another way here is told once, and only where it is there", async () => {
-  const { use, renames, notes, answer, says, becomes } = held(A, false);
-  renames([
-    { from: "/team:look", to: "/team-look", asks: true },
-    { from: "/team:ship", to: "/team-ship", asks: false },
-  ]);
-  await use();
-  await answer("Leave them out");
-  await use();
-  await use();
-  const once = [
-    `${TENDY}: Commands in a folder have a dash in their name here: /team-ship for /team:ship.`,
-  ];
-  expect(notes).toEqual(once);
-  says([]);
-  becomes(brings([print("b")], async () => []));
-  await use();
-  await answer("Leave them out");
-  await use();
-  expect(notes).toEqual(once);
+test("a project whose kept lines hold one that Tend says no more gets no other note, and is still told what is new", async () => {
+  const quiet = brings([], async () => []);
+  const first = held(quiet, false);
+  await first.use();
+  expect(first.notes).toHaveLength(1);
+  const [[key, told]] = [...first.store].filter(([, value]) =>
+    JSON.stringify(value).includes("The setting later"),
+  ) as [[string, Record<string, readonly string[]>]];
+  const earlier =
+    "Commands in a folder have a dash in their name here: /team-ship for /team:ship.";
+  first.store.set(key, { [SHOP]: [...told[SHOP]!, earlier] });
+  const next = held(quiet, false, [], first.store);
+  await next.use();
+  await next.use(OTHER);
+  expect(next.notes).toEqual([]);
+  next.brings([...NOT_USED, { says: "The setting newer", code: null }]);
+  await next.use();
+  expect(next.notes).toEqual([expect.stringContaining("The setting newer")]);
 });
 
 test("the later of two kept answers counts, as where Tend stopped between keeping one and dropping the other, and the next answer leaves one", async () => {
