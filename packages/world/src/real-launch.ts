@@ -26,7 +26,7 @@ export type AgentStarts = AgentProcesses & { readonly words: AgentLaunch };
 
 export const asTend: Launch = (cmd) => [cmd.program, ...cmd.args];
 
-const forAgents = (launch: Launch): AgentLaunch =>
+export const forAgents = (launch: Launch): AgentLaunch =>
   Object.assign((cmd: Command) => launch(cmd), { isForAgents: true as const });
 
 /** For a daemon that runs at its agents' own priority. */

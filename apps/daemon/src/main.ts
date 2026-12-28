@@ -1,4 +1,5 @@
 import { superviseLeases } from "./leasehold/worker";
+import { userInfo } from "node:os";
 import { resolve } from "node:path";
 
 import { LISTENING } from "../../helper/src/start";
@@ -26,11 +27,7 @@ import {
   processesForAgents,
   realWorld,
 } from "../../../packages/world/src/real";
-import {
-  askingMacOS,
-  behindTend,
-  besideTend,
-} from "../../../packages/world/src/real-launch";
+import { launchForAgents } from "../../../packages/world/src/agent-launch";
 import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose";
 import { diagnostics } from "./diagnostics/index";
 import { gitReach } from "./git-reach";
@@ -185,8 +182,6 @@ const heldSdkOf = (itself: Itself, code: string): HeldSdk =>
     ? { kind: "carried", root: resolve(code), digest: itself.sdk }
     : { kind: "tree", root: resolve(itself.entry, "../../../..") };
 
-const LAUNCHD = 1;
-
 const fetchedBy =
   (itself: Itself, env: Env, processes: RunsBehind): FetchArchive =>
   async (url, path, archive, signal) => {
@@ -292,10 +287,18 @@ export const runDaemon = async (
       log: diagnosing.log,
       report,
     }),
-    // Only the launch agent raises Tend, and launchd is process 1. Started by hand, or over ssh on a linked Mac, Tend and its agents share one priority already.
-    flags.here.kind === "dialing" && process.ppid === LAUNCHD
-      ? behindTend(world, askingMacOS, report)
-      : besideTend,
+    launchForAgents(
+      world,
+      {
+        platform: process.platform,
+        pid: process.pid,
+        parent: process.ppid,
+        uid: process.getuid?.() ?? 0,
+        user: () => userInfo().username,
+        linked: flags.here.kind === "linked",
+      },
+      report,
+    ),
   ]);
   if (!asking.accepting) return;
   const launchWorld = { ...world, env: launching };
