@@ -1,5 +1,6 @@
 import {
   isRecord,
+  TENDS_SERVER,
   type Json,
   type ToolKind,
 } from "../../../protocol/src/index";
@@ -110,10 +111,10 @@ export const callInput = (call: Fields): Fields =>
 const isMcpTool = (name: string): boolean =>
   name === "call_mcp_tool" || name.startsWith("mcp_");
 
-const TEND_SERVER = "tend_[0-9a-f]{16}";
-
 const serverPattern = (server: string | null): string =>
-  server === null ? TEND_SERVER : server.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  server === null
+    ? TENDS_SERVER
+    : server.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const tendToolOf = (
   server: string | null,

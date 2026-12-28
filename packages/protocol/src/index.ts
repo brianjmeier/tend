@@ -51,6 +51,7 @@ export * from "./plant-words";
 export * from "./given";
 export * from "./palette-history";
 export * from "./mcp-proxy";
+export * from "./tend-tool";
 export * from "./accounts";
 export * from "./your-folder";
 export * from "./folders";

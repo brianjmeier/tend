@@ -1,6 +1,7 @@
 import {
   inReach,
   tendiesNamed,
+  tendTool,
   type Gated,
   type GatedCall,
   type Json,
@@ -37,7 +38,7 @@ export const NATIVE_ASK_GOES =
   "A program's own question goes to the person as a Tend ask.";
 
 export const READS_IN_REACH =
-  "A Tendy reads its own result, peers, listeners and ended Tendies, the results of the Tendies beside it and below it, and the values of its garden and the gardens above it, without a reviewer: a reviewer sees the call, never the words it reads. A rule or decision that names the read still holds.";
+  "A Tendy reads its own result, peers, listeners and ended Tendies, the results of the Tendies beside it and below it, the values of its garden and the gardens above it, and what Tend's own tools say they do, without a reviewer: a reviewer sees the call, never the words it reads. A rule or decision that names the read still holds.";
 
 const READS_OWN_REACH: readonly string[] = [
   "garden.peers",
@@ -48,6 +49,10 @@ const READS_OWN_REACH: readonly string[] = [
 
 const RESULT = "garden.result";
 
+const TOOL_SEARCH = "ToolSearch";
+
+const BY_NAME = "select:";
+
 export type Judged =
   | Extract<Answered, { readonly kind: "ruled" }>
   | {
@@ -56,22 +61,34 @@ export type Judged =
       readonly needsWords: boolean;
     };
 
-const ofField = (input: Json): string | null => {
+const textIn = (input: Json, field: string): string | null => {
   if (input === null || typeof input !== "object" || Array.isArray(input))
     return null;
-  const of = (input as { readonly [key: string]: Json })["of"];
-  return typeof of === "string" ? of : null;
+  const value = (input as { readonly [key: string]: Json })[field];
+  return typeof value === "string" ? value : null;
 };
+
+const looksUpTends = (query: string): boolean =>
+  query.startsWith(BY_NAME) &&
+  query
+    .slice(BY_NAME.length)
+    .split(",")
+    .every((name) => tendTool(name.trimStart()) !== null);
 
 const readsInReach = (
   gated: Gated,
   caller: GatedCall["caller"],
   roster: Roster,
 ): boolean => {
+  if (gated.kind === "program")
+    return (
+      gated.tool === TOOL_SEARCH &&
+      looksUpTends(textIn(gated.input, "query") ?? "")
+    );
   if (gated.kind !== "tool") return false;
   if (READS_OWN_REACH.includes(gated.call)) return true;
   if (gated.call !== RESULT) return false;
-  const of = ofField(gated.input);
+  const of = textIn(gated.input, "of");
   return (
     of !== null && tendiesNamed(of, inReach(roster, caller.who)).length === 1
   );
