@@ -193,6 +193,7 @@ import { eraser } from "../../../../../packages/tend/src/erase";
 import { placer } from "../../../../../packages/tend/src/place";
 import { listeners, type Listeners } from "../../listeners/index";
 import { mail } from "../../mail/index";
+import { takesSentCards } from "../../descriptions/sent";
 import {
   ANYTHING,
   itemsOf,
@@ -726,6 +727,7 @@ const daemon = async (
       backyardsElsewhere: () => [],
       endedElsewhere: () => null,
       unanswered: () => [],
+      cards: (tendy) => describing.cards(tendy),
       homeGoes: async () => {},
       setAside: async () => {},
       worktrees: trees,
@@ -776,6 +778,8 @@ const daemon = async (
           () => null,
         ),
       fenced: () => null,
+      prepareRefusal: (by, draft, brief) =>
+        calls.prepareRefusal(by, draft, brief),
       proposed: () => {},
       pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
       pacedWords: () => "a free turn",
@@ -801,6 +805,7 @@ const daemon = async (
       roles: { roles: () => registry.roles().map((info) => info.id) },
       conversations: talks,
       wake: roster.wake,
+      waitsToBegin: roster.waitsToBegin,
       asked: (by, letter) => letters.deliver(by, letter),
       under: `${UNDER}/mail`,
       machine,
@@ -979,6 +984,15 @@ const daemon = async (
       shown: () => String,
       root: roster.root,
     });
+    const takesSent = takesSentCards({
+      get: (tendy) => getTendy(roster.roster(), tendy),
+      refusing: (by, to) =>
+        roster.isDraft(to)
+          ? roster.cardRefusal(to, { kind: "tendy", tendy: by }, null)
+          : null,
+      take: describing.take,
+      mail: (by, { to, body, key, about }) => send(by, to, body, key, about),
+    });
     const calls = runtime({
       ...(resourcePool === undefined ? {} : { resourcePool }),
       world,
@@ -1027,6 +1041,36 @@ const daemon = async (
           },
           starter,
         ),
+      draft: async (starter, parent, role, name, cards) =>
+        roster.startDraft(
+          { name, role, parent },
+          { kind: "tendy", tendy: starter },
+          describing.opening(cards),
+        ),
+      begin: async (by, made, tendy, brief) =>
+        roster.begin(tendy, brief, {
+          by,
+          pressed: made.kind === "pressed" ? made.pressed : null,
+          from: "here",
+        }),
+      draftCard: async (by, made, tendy, card) => {
+        const refusing = (): Answer | null =>
+          roster.cardRefusal(
+            tendy,
+            by,
+            made.kind === "pressed" ? made.pressed : null,
+          );
+        return refusing() ?? describing.card(tendy, card, refusing);
+      },
+      sendCards: async (by, to, names, words) => {
+        const lifted = describing.lift(by, names);
+        return lifted.kind === "refused"
+          ? lifted.answer
+          : takesSent(
+              { kind: "tendy", tendy: by },
+              { to, words, cards: lifted.cards },
+            );
+      },
       end: (by, tendy, why) => roster.end(tendy, by, why),
       moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
       readingOf: (tendy) => roster.readingOf(tendy),

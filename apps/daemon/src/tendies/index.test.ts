@@ -16,6 +16,7 @@ import { resolve } from "node:path";
 
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import {
+  type Maker,
   ITS_RESULT,
   tendJobId,
   TEND_JOB_IDS,
@@ -187,6 +188,8 @@ import {
   intoBackyardWords,
   openTendies,
   roleChangedWords,
+  type DraftStart,
+  type TendiesOptions,
   type OpenedTendies,
   type Tendies,
   ENDS_WITHIN_MS,
@@ -365,11 +368,14 @@ type Setup = {
   readonly name: ProgramName;
   readonly names: boolean;
   readonly launches: "every" | "first" | "none" | "where-held" | HeldLaunch;
+  readonly updating: TendiesOptions["fenced"];
+  readonly prepares: TendiesOptions["prepareRefusal"];
   readonly registry: Registry;
   readonly elsewhere: readonly RosterEntry[];
   readonly endedElsewhere: ReadonlyMap<TendyId, string>;
   readonly backyardsElsewhere: readonly TendyId[];
   readonly unanswered: () => readonly string[];
+  readonly cards: () => readonly string[];
   readonly repo: FakeRepo;
   readonly chosen: Map<string, Json>;
   readonly starts: Map<TendyId, readonly KeptStart[]>;
@@ -423,11 +429,14 @@ const OPEN: Setup = {
   name: STAND_IN,
   names: true,
   launches: "every",
+  updating: () => null,
+  prepares: () => null,
   registry: REGISTRY,
   elsewhere: [],
   endedElsewhere: new Map(),
   backyardsElsewhere: [],
   unanswered: () => [],
+  cards: () => [],
   repo: fakeRepo(),
   chosen: new Map(),
   starts: new Map(),
@@ -886,6 +895,7 @@ const opening = async (
     backyardsElsewhere: () => setup.backyardsElsewhere,
     endedElsewhere: (tendy) => setup.endedElsewhere.get(tendy) ?? null,
     unanswered: setup.unanswered,
+    cards: setup.cards,
     homeGoes: async () => {},
     setAside: async (tendy, by) => {
       if (setup.asides === "cut") throw new Error("the power went out");
@@ -950,7 +960,8 @@ const opening = async (
         (one) => one,
         () => null,
       ),
-    fenced: () => null,
+    fenced: setup.updating,
+    prepareRefusal: setup.prepares,
     proposed: (tendy) => void proposed.push(tendy),
     pointedLines: (_to, pointed) =>
       pointed.map((one) => `${one.tendy} ${one.about.kind}`),
@@ -7214,6 +7225,865 @@ const recordOf = (
   };
 
 const branchOf = (tendy: TendyId): Branch => parseBranch(tendy) as Branch;
+
+describe("a draft: a garden that waits to begin", () => {
+  const texts = (b: Bench): readonly string[] =>
+    b.program.deliveries().map((one) => one.text);
+  const drafting = (b: Bench, over: Partial<DraftStart>): DraftStart => ({
+    name: "Tidy the shelf",
+    role: BUILDER,
+    parent: b.roster.root()!,
+    ...over,
+  });
+  const inARepository = async (fake: FakeWorld, setup: Setup) => {
+    const b = await bench(fake, setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    return b;
+  };
+  const drafted = async (b: Bench): Promise<TendyId> =>
+    startedTendy(await b.roster.startDraft(drafting(b, {}), PERSON, BLANK));
+  const BY_PERSON = { by: PERSON, pressed: null, from: "here" } as const;
+  const BLANK = () => ({ kind: "opens", parts: new Map() }) as const;
+  const says = (tendy: TendyId, words: string) =>
+    ({
+      tendy,
+      words,
+      id: sayOf(words),
+      goes: "now",
+      files: [],
+      pointed: [],
+    }) as const;
+
+  test("it stands on the roster under its name, waits for someone to begin it, and holds no worktree and runs no program", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const launches = b.program.launches().length;
+    const tendy = await drafted(b);
+    const entry = b.roster.roster().entries.find((one) => one.id === tendy)!;
+    expect([entry.name, entry.worktree, entry.state]).toEqual([
+      "Tidy the shelf",
+      null,
+      { kind: "waits", forStep: "someone to begin it" },
+    ]);
+    expect([await heldOwners(b), b.program.launches().length]).toEqual([
+      [],
+      launches,
+    ]);
+    await b.stop();
+  });
+
+  test("begun with a brief, it is placed in a worktree of its repository, launched once and told the brief, and is a draft no more", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const begun = await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    const again = await b.roster.begin(tendy, "Tidy it by size.", BY_PERSON);
+    const entry = b.roster.roster().entries.find((one) => one.id === tendy)!;
+    expect([begun, entry.worktree, b.roster.isDraft(tendy)]).toEqual([
+      { kind: "done", done: { begun: tendy } as never },
+      `${TREES}/${tendy}`,
+      false,
+    ]);
+    expect(texts(b)).toEqual(["Tidy it by colour."]);
+    expect(again).toEqual(
+      refused(
+        "invalid",
+        "Tidy the shelf is not a draft: it has begun already, so say it to Tidy the shelf instead",
+      ),
+    );
+    await b.stop();
+  });
+
+  test("the person's words begin it and are what it hears", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const said = await b.roster.say(
+      says(tendy, "Start with books"),
+      [],
+      "here",
+    );
+    const entry = b.roster.roster().entries.find((one) => one.id === tendy)!;
+    expect([kindOf(said), entry.worktree, texts(b)]).toEqual([
+      "done",
+      `${TREES}/${tendy}`,
+      ["Start with books"],
+    ]);
+    await b.stop();
+  });
+
+  test("anything else that would wake it, such as mail, is told it is a draft, and it stays one", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const woken = await b.roster.wake(tendy);
+    expect([woken, b.roster.isDraft(tendy), await heldOwners(b)]).toEqual([
+      {
+        kind: "asleep",
+        why: "Tidy the shelf is a draft and waits for someone to begin it",
+      },
+      true,
+      [],
+    ]);
+    await b.stop();
+  });
+
+  test("two begins at once place it once, launch it once and tell it one brief; the other is refused", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const before = b.program.launches().length;
+    const both = await Promise.all([
+      b.roster.begin(tendy, "One", BY_PERSON),
+      b.roster.begin(tendy, "Two", BY_PERSON),
+    ]);
+    expect([
+      both.map(kindOf).filter((one) => one === "done").length,
+      b.program.launches().length - before,
+      (await heldOwners(b)).length,
+      texts(b).length,
+    ]).toEqual([1, 1, 1, 1]);
+    await b.stop();
+  });
+
+  test("after a restart it is still a draft, launches nothing, and begins as before", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const setup = worktreeSetup();
+    const b = await inARepository(fake, setup);
+    const tendy = await drafted(b);
+    await b.stop();
+    const again = await inARepository(fake, setup);
+    const stood = [
+      again.roster.isDraft(tendy),
+      again.program.launches().length,
+      again.roster.state(tendy),
+    ];
+    const begun = await again.roster.begin(
+      tendy,
+      "Tidy it by colour.",
+      BY_PERSON,
+    );
+    expect(stood).toEqual([
+      true,
+      0,
+      { kind: "waits", forStep: "someone to begin it" },
+    ]);
+    expect([kindOf(begun), texts(again)]).toEqual([
+      "done",
+      ["Tidy it by colour."],
+    ]);
+    await again.stop();
+  });
+
+  test("ended before it began, it goes to the archive, and brought back it is a draft again", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const ended = await b.roster.end(tendy, PERSON, "not now");
+    const gone = b.roster.roster().entries.some((one) => one.id === tendy);
+    const back = await b.roster.restore(tendy, PERSON);
+    expect([
+      kindOf(ended),
+      gone,
+      kindOf(back),
+      b.roster.isDraft(tendy),
+    ]).toEqual(["done", false, "done", true]);
+    await b.stop();
+  });
+
+  test("a role that does not exist and a name already taken are refused, and nothing stands on the roster", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const before = b.roster.roster().entries.length;
+    const refusals = await Promise.all([
+      b.roster.startDraft(
+        drafting(b, { role: RoleId.spelled("nobody") }),
+        PERSON,
+        BLANK,
+      ),
+      b.roster.startDraft(
+        drafting(b, { name: nameIn(b, b.roster.root()!) }),
+        PERSON,
+        BLANK,
+      ),
+    ]);
+    expect(refusals.map((one) => one.kind)).toEqual(["refused", "refused"]);
+    expect(b.roster.roster().entries.length).toBe(before);
+    await b.stop();
+  });
+
+  const launchHeld = (): {
+    readonly launches: HeldLaunch;
+    readonly reached: Promise<void>;
+    readonly go: () => void;
+  } => {
+    const reached = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    return {
+      launches: { reached: reached.resolve, go: go.promise },
+      reached: reached.promise,
+      go: () => go.resolve(),
+    };
+  };
+  const stands = async (b: Bench, tendy: TendyId) => ({
+    draft: b.roster.isDraft(tendy),
+    worktree: recordOf(b, tendy).worktree,
+    brief: recordOf(b, tendy).brief,
+    routes: recordOf(b, tendy).routes,
+    run: b.ran.live(tendy) === null ? "none" : "running",
+    held: await heldOwners(b),
+  });
+  const UNTOUCHED = {
+    draft: true,
+    worktree: null,
+    brief: "",
+    routes: null,
+    run: "none",
+    held: [],
+  };
+  const told = (b: Bench): Promise<TendyId> =>
+    b.roster
+      .startDraft(
+        drafting(b, {}),
+        {
+          kind: "tendy",
+          tendy: b.roster.root()!,
+        },
+        BLANK,
+      )
+      .then(startedTendy);
+  const owesResult = (record: { readonly [field: string]: Json }): boolean =>
+    "obligations" in record;
+  const readingSetup = (): Setup => {
+    const setup = worktreeSetup();
+    return {
+      ...setup,
+      registry: changed(setup.registry, BUILDER, (role) => ({
+        ...role,
+        worksIn: { kind: "reading" },
+      })),
+    };
+  };
+
+  test("begun while its program cannot be launched, it says so and is a draft that holds nothing; begun again, it hears its brief", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const setup = worktreeSetup();
+    const b = await inARepository(fake, { ...setup, launches: "none" });
+    const tendy = await drafted(b);
+    const begun = [
+      await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON),
+      await b.roster.begin(tendy, "Tidy it by size.", BY_PERSON),
+      await b.roster.say(says(tendy, "Start with books"), [], "here"),
+    ];
+    const stood = await stands(b, tendy);
+    await b.stop();
+    const again = await inARepository(fake, setup);
+    const second = await again.roster.begin(
+      tendy,
+      "Tidy it by colour.",
+      BY_PERSON,
+    );
+    expect([begun.map(kindOf), stood]).toEqual([
+      ["unreachable", "unreachable", "unreachable"],
+      UNTOUCHED,
+    ]);
+    expect([kindOf(second), again.roster.isDraft(tendy), texts(again)]).toEqual(
+      ["done", false, ["Tidy it by colour."]],
+    );
+    await again.stop();
+  });
+
+  test("a stop of Tend while its program is launched leaves it a draft, and begun after the restart it hears its brief once", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const setup = worktreeSetup();
+    const held = launchHeld();
+    const b = await inARepository(fake, { ...setup, launches: held.launches });
+    const tendy = await drafted(b);
+    const beginning = b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    await held.reached;
+    const stopping = b.stop();
+    held.go();
+    await stopping;
+    const cut = await beginning;
+    const again = await inARepository(fake, setup);
+    const draft = again.roster.isDraft(tendy);
+    const begun = await again.roster.begin(
+      tendy,
+      "Tidy it by colour.",
+      BY_PERSON,
+    );
+    expect([kindOf(cut), draft, kindOf(begun), texts(again)]).toEqual([
+      "unreachable",
+      true,
+      "done",
+      ["Tidy it by colour."],
+    ]);
+    await again.stop();
+  });
+
+  test("ended while its worktree is being kept, it is ended with no run and leaves no worktree", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const keeping = b.paused(
+      (record) => record.id === tendy && typeof record.worktree === "string",
+    );
+    const beginning = b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    await keeping.reached;
+    const ending = b.roster.end(tendy, PERSON, "not now");
+    await settle();
+    keeping.go();
+    expect([
+      kindOf(await beginning),
+      kindOf(await ending),
+      recordOf(b, tendy).kind,
+      await heldOwners(b),
+      b.program.launches().length,
+    ]).toEqual(["gone", "done", "ended", [], 0]);
+    await b.stop();
+  });
+
+  test("ended while its program is launched, it is ended, hears no brief and leaves no worktree", async () => {
+    const held = launchHeld();
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...worktreeSetup(),
+      launches: held.launches,
+    });
+    const tendy = await drafted(b);
+    const beginning = b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    await held.reached;
+    const ending = b.roster.end(tendy, PERSON, "not now");
+    await settle();
+    held.go();
+    expect([
+      kindOf(await beginning),
+      kindOf(await ending),
+      recordOf(b, tendy).kind,
+      await heldOwners(b),
+      texts(b),
+    ]).toEqual(["gone", "done", "ended", [], []]);
+    await b.stop();
+  });
+
+  test("a begin whose record cannot be kept is refused, and it is a draft that holds nothing and can begin later", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    b.unkept(
+      (record) => record.id === tendy && typeof record.worktree === "string",
+    );
+    const begun = await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    const stood = await stands(b, tendy);
+    b.unkept(() => false);
+    const second = await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    expect([kindOf(begun), stood, kindOf(second), texts(b)]).toEqual([
+      "unreachable",
+      UNTOUCHED,
+      "done",
+      ["Tidy it by colour."],
+    ]);
+    await b.stop();
+  });
+
+  test("two begins at once of one that cannot be launched both hear why, and neither that it has begun", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...worktreeSetup(),
+      launches: "none",
+    });
+    const tendy = await drafted(b);
+    const both = await Promise.all([
+      b.roster.begin(tendy, "One", BY_PERSON),
+      b.roster.begin(tendy, "Two", BY_PERSON),
+    ]);
+    expect(both.map(kindOf)).toEqual(["unreachable", "unreachable"]);
+    expect(both[1]).toEqual(both[0]!);
+    await b.stop();
+  });
+
+  test("a begin that cannot be kept once its program runs ends that program, and it is a draft that holds nothing and can begin later", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await told(b);
+    b.unkept(owesResult);
+    const begun = await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    const stood = await stands(b, tendy);
+    b.unkept(() => false);
+    const second = await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    expect([kindOf(begun), stood, kindOf(second), texts(b)]).toEqual([
+      "unreachable",
+      UNTOUCHED,
+      "done",
+      ["Tidy it by colour."],
+    ]);
+    await b.stop();
+  });
+
+  test("ended while its begin is being kept, it is ended, hears no brief and owes nobody", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await told(b);
+    const keeping = b.paused(owesResult);
+    const beginning = b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    await keeping.reached;
+    const ended = await b.roster.end(tendy, PERSON, "not now");
+    keeping.go();
+    expect([
+      kindOf(await beginning),
+      kindOf(ended),
+      b.roster.finishing(tendy),
+      await heldOwners(b),
+      texts(b),
+    ]).toEqual(["gone", "done", "none", [], []]);
+    await b.stop();
+  });
+
+  test("it has not begun until it was told its brief, so what waits for it waits until then", async () => {
+    const held = launchHeld();
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...worktreeSetup(),
+      launches: held.launches,
+    });
+    const tendy = await told(b);
+    const before = b.roster.waitsToBegin(tendy);
+    const keeping = b.paused(owesResult);
+    const beginning = b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    await held.reached;
+    held.go();
+    await keeping.reached;
+    const during = [
+      b.talks.of(tendy) === null ? "closed" : "open",
+      b.roster.waitsToBegin(tendy),
+      (await b.roster.wake(tendy)).kind,
+    ];
+    keeping.go();
+    await beginning;
+    expect([before, during, b.roster.waitsToBegin(tendy), texts(b)]).toEqual([
+      true,
+      ["open", true, "asleep"],
+      false,
+      ["Tidy it by colour."],
+    ]);
+    await b.stop();
+  });
+
+  test("the person's words said while its brief is on its way are heard after the brief, and mail waits meanwhile", async () => {
+    const setup = readingSetup();
+    const go = Promise.withResolvers<void>();
+    const reading = Promise.withResolvers<void>();
+    const running = { yet: () => false };
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...setup,
+      repo: {
+        ...setup.repo,
+        read: async (dir, at, pin, signal) => {
+          if (running.yet()) {
+            reading.resolve();
+            await go.promise;
+          }
+          return setup.repo.read(dir, at, pin, signal);
+        },
+      },
+    });
+    const tendy = await drafted(b);
+    choose(setup, tendy, REMOTE);
+    running.yet = () => b.program.launches().length > 0;
+    const beginning = b.roster.begin(tendy, "Read it.", BY_PERSON);
+    await reading.promise;
+    const during = [
+      b.roster.isDraft(tendy),
+      b.roster.waitsToBegin(tendy),
+      (await b.roster.wake(tendy)).kind,
+    ];
+    const saying = b.roster.say(says(tendy, "Start with books"), [], "here");
+    go.resolve();
+    expect([during, kindOf(await beginning), kindOf(await saying)]).toEqual([
+      [false, true, "asleep"],
+      "done",
+      "done",
+    ]);
+    expect(texts(b)).toEqual(["Read it.", "Start with books"]);
+    await b.stop();
+  });
+
+  test("only the person, the Tendy that drafted it and the one whose garden it stands in begin it or write on it", async () => {
+    const setup = worktreeSetup();
+    const b = await inARepository(fakeWorld(FAKE_START), setup);
+    const home = b.roster.root()!;
+    choose(setup, home, REMOTE);
+    const other = await builderUnder(b, home);
+    const starter = await builderUnder(b, home);
+    const by = (tendy: TendyId): Hand => ({ kind: "tendy", tendy });
+    const tendy = startedTendy(
+      await b.roster.startDraft(drafting(b, {}), by(starter), BLANK),
+    );
+    const may = [PERSON, by(starter), by(home), by(other)].map(
+      (hand) => b.roster.cardRefusal(tendy, hand, null) === null,
+    );
+    const begun = await b.roster.begin(tendy, "Mine now.", {
+      ...BY_PERSON,
+      by: by(other),
+    });
+    expect([may, kindOf(begun), b.roster.isDraft(tendy)]).toEqual([
+      [true, true, true, false],
+      "denied",
+      true,
+    ]);
+    await b.stop();
+  });
+
+  test("once it has begun Tend looks again, so the mail that waited is let in", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const beginning = b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    let whileWaiting = b.touches();
+    while (b.roster.waitsToBegin(tendy)) {
+      whileWaiting = b.touches();
+      await Promise.resolve();
+    }
+    await beginning;
+    expect(b.touches()).toBeGreaterThan(whileWaiting);
+    await b.stop();
+  });
+
+  test("begun by a press, it hears its brief as that press of the person's, and a press drawn by a Tendy that may not begin it is refused", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const pressed = (drawnBy: Maker) =>
+      ({
+        label: "Go",
+        tool: "garden.begin",
+        input: {},
+        region: RegionId.spelled("canvas"),
+        drawnBy,
+        at: b.fake.clock.now() as never,
+      }) as const;
+    const press = (drawnBy: Maker) =>
+      b.roster.begin(tendy, "Tidy it by colour.", {
+        ...BY_PERSON,
+        pressed: pressed(drawnBy),
+      });
+    const stranger = await press({
+      kind: "tendy",
+      tendy: TendyId.spelled("t-stranger"),
+    });
+    const card = b.roster.cardRefusal(
+      tendy,
+      PERSON,
+      pressed({ kind: "tendy", tendy: TendyId.spelled("t-stranger") }),
+    );
+    const home = await press({ kind: "tendy", tendy: b.roster.root()! });
+    const said = (await b.rows(tendy)).filter(
+      (row) => (row as { kind: string }).kind === "person",
+    ) as unknown as readonly { how: { kind: string } }[];
+    expect([
+      kindOf(stranger),
+      card === null ? "taken" : kindOf(card),
+      kindOf(home),
+      said.map((row) => row.how.kind),
+    ]).toEqual(["denied", "denied", "done", ["pressed"]]);
+    await b.stop();
+  });
+
+  test("no mail is let in between its begin and the person's words that began it", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    let said = false;
+    let gap = false;
+    const saying = b.roster
+      .say(says(tendy, "Start with books"), [], "here")
+      .finally(() => {
+        said = true;
+      });
+    while (!said) {
+      if (!b.roster.waitsToBegin(tendy) && texts(b).length === 0) gap = true;
+      await Promise.resolve();
+    }
+    await saying;
+    expect([gap, b.roster.waitsToBegin(tendy), texts(b)]).toEqual([
+      false,
+      false,
+      ["Start with books"],
+    ]);
+    await b.stop();
+  });
+
+  test("its brief is kept with where the person who began it sat", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    await b.roster.begin(tendy, "Tidy it by colour.", {
+      ...BY_PERSON,
+      from: "linked",
+    });
+    const said = (await b.rows(tendy)).find(
+      (row) => (row as { kind: string }).kind === "person",
+    ) as unknown as { how: Json };
+    expect(said.how).toEqual({ kind: "typed", from: "linked" });
+    await b.stop();
+  });
+
+  test("words stopped while it begins do not let mail in ahead of the words said after them", async () => {
+    const held = launchHeld();
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...worktreeSetup(),
+      launches: held.launches,
+    });
+    const tendy = await drafted(b);
+    const one = b.roster.say(says(tendy, "One"), [], "here");
+    await held.reached;
+    await b.roster.stop(tendy, PERSON);
+    let heard = false;
+    let gap = false;
+    const two = b.roster.say(says(tendy, "Two"), [], "here").finally(() => {
+      heard = true;
+    });
+    held.go();
+    while (!heard) {
+      if (!b.roster.waitsToBegin(tendy) && texts(b).length === 0) gap = true;
+      await Promise.resolve();
+    }
+    expect([kindOf(await one), kindOf(await two), gap, texts(b)]).toEqual([
+      "denied",
+      "done",
+      false,
+      ["Two"],
+    ]);
+    await b.stop();
+  });
+
+  test("a draft refused for its cards leaves nothing behind", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const kept = () => [...b.writer.doc().keys()].sort();
+    const before = kept();
+    const refusal = await b.roster.startDraft(drafting(b, {}), PERSON, () => ({
+      kind: "refused",
+      answer: refused("invalid", "no such part"),
+    }));
+    const again = await drafted(b);
+    expect([kindOf(refusal), b.roster.isDraft(again)]).toEqual([
+      "invalid",
+      true,
+    ]);
+    await b.roster.end(again, PERSON, "not now");
+    expect(
+      kept().filter((key) => !before.includes(key) && !key.includes(again)),
+    ).toEqual([]);
+    await b.stop();
+  });
+
+  test("begun with no words, it is told by Tend to do what its cards say; with no cards either it is refused and stays a draft", async () => {
+    const setup = worktreeSetup();
+    const bare = await inARepository(fakeWorld(FAKE_START), setup);
+    const empty = await drafted(bare);
+    const refusal = await bare.roster.begin(empty, " ", BY_PERSON);
+    const stood = await stands(bare, empty);
+    await bare.stop();
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...worktreeSetup(),
+      cards: () => ["ticket"],
+    });
+    const tendy = await drafted(b);
+    const begun = await b.roster.begin(tendy, "", BY_PERSON);
+    const rows = (await b.rows(tendy)) as unknown as readonly {
+      kind: string;
+    }[];
+    expect([kindOf(refusal), stood]).toEqual(["invalid", UNTOUCHED]);
+    expect([
+      kindOf(begun),
+      texts(b),
+      rows.some((row) => row.kind === "person"),
+    ]).toEqual([
+      "done",
+      [
+        "The person began you with no brief. Your board held a card before you began: ticket. What it says is what you are asked to do. Read it with board.description, then do it.",
+      ],
+      false,
+    ]);
+    await b.stop();
+  });
+
+  test("two drafts at once under one name make one draft", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const both = await Promise.all([
+      b.roster.startDraft(drafting(b, {}), PERSON, BLANK),
+      b.roster.startDraft(drafting(b, {}), PERSON, BLANK),
+    ]);
+    expect(both.map(kindOf).sort()).toEqual(["done", "invalid"]);
+    await b.stop();
+  });
+
+  test("one started to tell its starter owes it a result from when it begins, and nothing before", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const home = b.roster.root()!;
+    const tendy = await told(b);
+    const before = b.roster.finishing(tendy);
+    await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    const after = b.roster.finishing(tendy);
+    expect([before, after === "none" ? null : after.starter]).toEqual([
+      "none",
+      home,
+    ]);
+    await b.stop();
+  });
+
+  test("what Tend saw on the screen does not begin it", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const heard = await b.roster.say(
+      {
+        ...says(tendy, "The shelf app is open"),
+        seen: { app: "Shelf", window: "Books" } as never,
+      },
+      [],
+      "here",
+    );
+    expect([kindOf(heard), await stands(b, tendy)]).toEqual([
+      "unreachable",
+      UNTOUCHED,
+    ]);
+    await b.stop();
+  });
+
+  test("one an older Tend already woke has a conversation, so it is a draft no more", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    await b.talks.marked(tendy, "opened");
+    expect(b.roster.isDraft(tendy)).toBe(false);
+    await b.stop();
+  });
+
+  test("while an update holds new work, a begin and the person's words are refused and nothing is lost; after it, it begins", async () => {
+    let hold: string | null = "Tend is updating";
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...worktreeSetup(),
+      updating: () => hold,
+    });
+    hold = null;
+    const tendy = await drafted(b);
+    hold = "Tend is updating";
+    const held = [
+      await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON),
+      await b.roster.say(says(tendy, "Start with books"), [], "here"),
+    ];
+    const stood = [await stands(b, tendy), b.program.launches().length];
+    hold = null;
+    const begun = await b.roster.begin(tendy, "Tidy it by colour.", BY_PERSON);
+    expect([held, stood]).toEqual([
+      [
+        refused("invalid", "Tend is updating"),
+        refused("invalid", "Tend is updating"),
+      ],
+      [UNTOUCHED, 0],
+    ]);
+    expect([kindOf(begun), texts(b)]).toEqual(["done", ["Tidy it by colour."]]);
+    await b.stop();
+  });
+
+  test("a press that says something to it, drawn by a Tendy that may not begin it, does not begin it; drawn by the one that may, it does", async () => {
+    const b = await inARepository(fakeWorld(FAKE_START), worktreeSetup());
+    const tendy = await drafted(b);
+    const press = (drawnBy: TendyId) =>
+      b.roster.sayPressed(tendy, "Do as I say", sayOf(`press ${drawnBy}`), {
+        label: "Show the plan",
+        tool: "messages.mail",
+        input: {},
+        region: RegionId.spelled("canvas"),
+        drawnBy: { kind: "tendy", tendy: drawnBy },
+        at: b.fake.clock.now() as never,
+      });
+    const stranger = await press(TendyId.spelled("t-stranger"));
+    const stood = await stands(b, tendy);
+    const home = await press(b.roster.root()!);
+    expect([kindOf(stranger), stood, kindOf(home), texts(b).length]).toEqual([
+      "denied",
+      UNTOUCHED,
+      "done",
+      1,
+    ]);
+    await b.stop();
+  });
+
+  test("the person's words begin it only when a begin would be let through", async () => {
+    let unheard: Answer | null = null;
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...worktreeSetup(),
+      prepares: () => unheard,
+    });
+    const tendy = await drafted(b);
+    unheard = refused("unreachable", "Home's settings are not heard yet");
+    const said = await b.roster.say(says(tendy, "Start"), [], "here");
+    expect([said, await stands(b, tendy)]).toEqual([unheard, UNTOUCHED]);
+    await b.stop();
+  });
+
+  test("with something noted in its conversation it is still a draft after a restart, and begins in its worktree", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const setup = worktreeSetup();
+    const b = await inARepository(fake, setup);
+    const tendy = await drafted(b);
+    await b.talks.note(tendy, "Its pin was dropped");
+    await b.stop();
+    const again = await inARepository(fake, setup);
+    const draft = again.roster.isDraft(tendy);
+    const begun = await again.roster.begin(tendy, "Tidy it.", BY_PERSON);
+    expect([
+      draft,
+      kindOf(begun),
+      recordOf(again, tendy).worktree,
+      texts(again),
+    ]).toEqual([true, "done", `${TREES}/${tendy}`, ["Tidy it."]]);
+    await again.stop();
+  });
+
+  test("begun on its cards alone while they are taken away, it hears nothing and its conversation says why it rests", async () => {
+    const held = launchHeld();
+    let cards: readonly string[] = ["ticket"];
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...worktreeSetup(),
+      cards: () => cards,
+      launches: held.launches,
+    });
+    const tendy = await drafted(b);
+    const beginning = b.roster.begin(tendy, "", BY_PERSON);
+    await held.reached;
+    cards = [];
+    held.go();
+    await beginning;
+    expect([texts(b), JSON.stringify(await b.rows(tendy))]).toEqual([
+      [],
+      expect.stringContaining(
+        "Tidy the shelf began with no brief and its board holds no card any more",
+      ),
+    ]);
+    await b.stop();
+  });
+
+  test("while its checkout is made its role stays; ended then, it is brought back only once that begin has stopped, and is a draft that did not begin", async () => {
+    const setup = worktreeSetup();
+    const reached = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    const b = await inARepository(fakeWorld(FAKE_START), {
+      ...setup,
+      repo: {
+        ...setup.repo,
+        addWorktree: async (...asked) => {
+          reached.resolve();
+          await go.promise;
+          return setup.repo.addWorktree(...asked);
+        },
+      },
+    });
+    const tendy = await drafted(b);
+    const beginning = b.roster.begin(tendy, "Tidy it.", BY_PERSON);
+    await reached.promise;
+    const during = await b.roster.takeRole(
+      { tendy, role: FIXER },
+      PERSON,
+      CALLER,
+    );
+    const ended = await b.roster.end(tendy, PERSON, "not now");
+    const early = await b.roster.restore(tendy, PERSON);
+    go.resolve();
+    expect([
+      kindOf(during),
+      kindOf(ended),
+      kindOf(early),
+      kindOf(await beginning),
+      kindOf(await b.roster.restore(tendy, PERSON)),
+      await stands(b, tendy),
+      texts(b),
+    ]).toEqual(["invalid", "done", "invalid", "gone", "done", UNTOUCHED, []]);
+    await b.stop();
+  });
+});
 
 describe("a start given a repository", () => {
   const startWith = (b: Bench, repository: string): Promise<Answer> =>

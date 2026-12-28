@@ -1,4 +1,5 @@
 import { modelIssues } from "./models/issues";
+import type { Mailing } from "../../../packages/protocol/src/procedures";
 import { modelChoices } from "./models/choice";
 import { ToolkitId } from "../../../packages/tend/src/ids";
 import { toldSince } from "./settings/since";
@@ -210,6 +211,7 @@ import { draws, drawnIn, forgotten } from "./draws/index";
 import { pageFiles } from "./draws/files";
 import { KIT_DESCRIBER, refusedIn } from "../../../packages/kit/src/index";
 import { descriptions } from "./descriptions/index";
+import { takesSentCards } from "./descriptions/sent";
 import { notes, withNoteSources } from "./notes/index";
 import { isolate, type IsolateCommand } from "./isolate/index";
 import { listeners, type Listeners } from "./listeners/index";
@@ -233,6 +235,7 @@ import {
 } from "./machines/far";
 import { endedRefusal } from "./machines/forwarded";
 import {
+  doneHereWords,
   isFromHere,
   personHere,
   saidFrom,
@@ -394,6 +397,7 @@ import {
   doorOf,
   handOf,
   madeBy,
+  pressedBy,
   procedure,
   reading,
   serve,
@@ -1812,6 +1816,7 @@ const composeIn = async (
     rootElsewhere: farListings.root,
     backyardsElsewhere: () => farListings.backyards().map((one) => one.garden),
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
+    cards: (tendy) => describing.cards(tendy),
     unanswered: () =>
       machines.reaches().filter((one) => !farListings.homeAnswered(one)),
     setAside: (tendy, by, gardens) => copy.setAside(tendy, by, gardens),
@@ -1873,6 +1878,8 @@ const composeIn = async (
     },
     names: gardenNames,
     fenced: () => updating.fence(),
+    prepareRefusal: (by, draft, brief) =>
+      running.prepareRefusal(by, draft, brief),
     proposed: (tendy) => proposals.later(tendy),
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
     pacedWords: () => pacedWords(atOnceNow()),
@@ -2081,6 +2088,7 @@ const composeIn = async (
     },
     conversations: fencedTalks,
     wake: roster.wake,
+    waitsToBegin: roster.waitsToBegin,
     asked: async (by, letter) =>
       outcomeIn(await asked("mail.deliver", letter, by)),
     under: `${under}/mail`,
@@ -2633,6 +2641,49 @@ const composeIn = async (
         },
         starter,
       ),
+    draft: async (starter, parent, role, name, cards) =>
+      roster.startDraft(
+        { name, role, parent },
+        { kind: "tendy", tendy: starter },
+        describing.opening(cards),
+      ),
+    begin: async (by, made, tendy, brief, signal) =>
+      linkWaited(
+        outcomeIn(
+          await askedAs(
+            "tendies.begin",
+            { tendy, brief },
+            callerOf(by, made, null, "here"),
+            signal,
+          ),
+        ),
+      ),
+    draftCard: async (by, made, tendy, card, signal) =>
+      linkWaited(
+        outcomeIn(
+          await askedAs(
+            "tendies.card",
+            { tendy, ...card },
+            callerOf(by, made, null, "here"),
+            signal,
+          ),
+        ),
+      ),
+    sendCards: async (by, to, names, words, signal) => {
+      const lifted = describing.lift(by, names);
+      if (lifted.kind === "refused") return lifted.answer;
+      const sender: Hand = { kind: "tendy", tendy: by };
+      return linkWaited(
+        outcomeIn(
+          await askedAs(
+            "tendies.takeCards",
+            { to, words, cards: lifted.cards },
+            callerOf(sender, ASKED, null, "here"),
+            signal,
+          ),
+        ),
+      );
+    },
     end: async (by, tendy, why) =>
       linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
     moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
@@ -3641,6 +3692,23 @@ const composeIn = async (
           why: `no Tendy ${tendy} is kept here`,
         };
 
+  const mailedBy = (by: Hand, letter: Mailing): Promise<Answer> => {
+    const deliver = () => letters.deliver(by, letter).catch(recoveryRefusal);
+    return by.kind === "tendy" && letter.about.kind === "nothing"
+      ? followers.mailed(by.tendy, letter.to, letter.body, deliver)
+      : deliver();
+  };
+
+  const takesSent = takesSentCards({
+    get: (tendy) => getTendy(showing.roster(), tendy),
+    refusing: (by, to) =>
+      roster.isDraft(to)
+        ? roster.cardRefusal(to, { kind: "tendy", tendy: by }, null)
+        : null,
+    take: describing.take,
+    mail: mailedBy,
+  });
+
   // A snoozed garden takes the settings of the garden it goes back into, so it takes others from the moment that one ends.
   const endedBy = async (
     tendy: TendyId,
@@ -3671,6 +3739,8 @@ const composeIn = async (
     procedure("tendies.say", "app", async (input, as) => {
       const held = await handed.held(input.tendy, input.files);
       if (held.kind === "refused") return refused("invalid", held.why);
+      if (roster.isDraft(input.tendy) && !isFromHere(as))
+        return refused("denied", doneHereWords("tendies.begin"));
       const answer = await roster.say(
         input,
         held.files.map((file) => ({
@@ -3769,6 +3839,20 @@ const composeIn = async (
     procedure("tendies.state", "app", async (input) =>
       roster.state(input.tendy),
     ),
+    ...(["app", "runtime"] as const).flatMap((opens) => [
+      procedure("tendies.begin", opens, async (input, as) =>
+        roster.begin(input.tendy, input.brief, {
+          by: handOf(as),
+          pressed: pressedBy(as),
+          from: saidFrom(as),
+        }),
+      ),
+      procedure("tendies.card", opens, async ({ tendy, ...card }, as) => {
+        const refusing = (): Answer | null =>
+          roster.cardRefusal(tendy, handOf(as), pressedBy(as));
+        return refusing() ?? describing.card(tendy, card, refusing);
+      }),
+    ]),
     ...(["app", "runtime"] as const).map((opens) =>
       procedure("tendies.end", opens, (input, as) =>
         endedBy(input.tendy, as, input.why),
@@ -4890,13 +4974,12 @@ const composeIn = async (
           )
         : refused("denied", RUN_IN_TENDS_HAND),
     ),
-    procedure("mail.deliver", "runtime", (input, as) => {
-      const by = handOf(as);
-      const deliver = () => letters.deliver(by, input).catch(recoveryRefusal);
-      return by.kind === "tendy" && input.about.kind === "nothing"
-        ? followers.mailed(by.tendy, input.to, input.body, deliver)
-        : deliver();
-    }),
+    procedure("tendies.takeCards", "runtime", (input, as) =>
+      takesSent(handOf(as), input),
+    ),
+    procedure("mail.deliver", "runtime", (input, as) =>
+      mailedBy(handOf(as), input),
+    ),
     procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
     reading("files.given", "runtime", async (input, as, signal) =>
       inTendsHand(as)

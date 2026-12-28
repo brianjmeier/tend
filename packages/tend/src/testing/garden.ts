@@ -7,6 +7,7 @@ import {
 } from "../allowed-apps";
 import {
   askedFor,
+  draftCardRefusal,
   drawnBy,
   knownOf as knownAskOf,
   raisingOf as drawnRaising,
@@ -149,6 +150,7 @@ import {
   type AskStanding,
   type AuthoredWords,
   writtenAgainst,
+  TO_BEGIN,
 } from "../../../protocol/src/index";
 import {
   fakeWorld,
@@ -183,6 +185,10 @@ import {
   helperTellsRefusal,
   onceRefusal,
   startsByTheTool,
+  limitedStartRefusal,
+  notADraftWords,
+  nothingToGoOnWords,
+  preparerRefusal,
   tendyStartRefusal,
 } from "../starting";
 import { derivedIn, derivedToolkit } from "../derived";
@@ -329,6 +335,7 @@ import {
   type Words as WordSources,
 } from "../live-words";
 import {
+  tendyDrawer,
   ASK_RAISED_BY_ITS_TENDY,
   ASK_REVISED_BY_ITS_TENDY,
   AUTOMATIONS_OFF,
@@ -417,6 +424,15 @@ import {
   type FakeWords,
 } from "./fakes";
 import {
+  cardFrom,
+  cardsFromAfter,
+  cardsTwiceWords,
+  landing,
+  notesIn,
+  notTakenWords,
+  type CardFrom,
+  sentCardsWords,
+  type NewCard,
   describedBy,
   keptText,
   NO_FACTS,
@@ -1689,6 +1705,42 @@ export const gardenDescribedBy = (
     return done("started", tendy);
   };
 
+  const drafts = new Map<TendyId, TendyId>();
+
+  const cardsFrom = new Map<TendyId, readonly CardFrom[]>();
+
+  const ownStartRefusal = (by: TendyId, role: RoleId): Answer | null => {
+    const own = getTendy(roster.roster(), by);
+    return (
+      (own === null ? null : limitedStartRefusal(own)) ??
+      givenRoleRefusal(code, roleNow(by), role)
+    );
+  };
+
+  const preparingRefusal = (tend: Tend, tendy: TendyId): Answer | null => {
+    const entry = getTendy(roster.roster(), tendy);
+    if (entry === null) return refused("gone", `${tendy} has ended already`);
+    const starter = drafts.get(tendy);
+    if (starter === undefined)
+      return refused("invalid", notADraftWords(entry.name));
+    const { who } = tend.caller;
+    const pressed =
+      tend.madeBy.kind === "pressed" ? tendyDrawer(tend.madeBy.pressed) : null;
+    const above = tendyAbove(entry);
+    return (
+      (who.kind === "tendy" ? ownStartRefusal(who.tendy, entry.role) : null) ??
+      preparerRefusal(
+        {
+          name: entry.name,
+          startedBy: { kind: "tendy", tendy: starter },
+          above:
+            above === null ? null : { id: above, name: entryOf(above).name },
+        },
+        pressed ?? who,
+      )
+    );
+  };
+
   const oneLevelDown = (
     who: Hand,
     target: Pick<RosterEntry, "parent" | "snooze" | "helping">,
@@ -2583,6 +2635,14 @@ export const gardenDescribedBy = (
         ),
       );
       descriptions.set(tendy, written.described);
+      cardsFrom.set(
+        tendy,
+        cardsFromAfter(
+          cardsFrom.get(tendy) ?? [],
+          notesIn(keptText(written.described)),
+          read.describing,
+        ),
+      );
     }
     return writtenAnswer(written.answer, read.raised);
   };
@@ -2796,6 +2856,84 @@ export const gardenDescribedBy = (
         kept.forks.push(started.done.started as TendyId);
       return started;
     },
+    draft: async (tend, by, role, name, place, cards) => {
+      const parent = parentOf(tend.caller, place);
+      if (!roles.has(role))
+        return refused(
+          { kind: "unknown", closest: closest(role, roles.keys()) },
+          noRoleWords(role, startable()),
+        );
+      const ungiven = ownStartRefusal(by, role);
+      if (ungiven !== null) return ungiven;
+      const twice = cardsTwiceWords(cards.map((card) => card.name));
+      if (twice !== null) return refused("invalid", twice);
+      const asking = cards
+        .map((card) => draftCardRefusal(describer, card.statements))
+        .find((why) => why !== null);
+      if (asking !== undefined && asking !== null)
+        return refused("invalid", asking);
+      const tidied = tidiedName(name);
+      const misnamed = nameRefused(tidied, "the new Tendy", null);
+      if (misnamed !== null) return refused("invalid", misnamed);
+      const tendy = plant(role, parent, null, "all", tidied, null);
+      for (const card of [...cards].reverse()) {
+        const written = await describeOn(
+          tendy,
+          { kind: "note", ...card },
+          "its Tendy",
+        );
+        if (written.kind === "refused") {
+          roster.remove(tendy);
+          forget(tendy);
+          return written;
+        }
+      }
+      drafts.set(tendy, by);
+      roster.put({
+        ...entryOf(tendy),
+        state: { kind: "waits", forStep: TO_BEGIN },
+      });
+      return done("started", tendy);
+    },
+    begin: async (tend, tendy, brief) => {
+      const refusing = preparingRefusal(tend, tendy);
+      if (refusing !== null) return refusing;
+      const entry = entryOf(tendy);
+      const wrong = briefFor(
+        entry.role,
+        entry.reach,
+        brief,
+        tendyAbove(entry) ?? tendy,
+      );
+      if (wrong !== null) return wrong;
+      if (
+        brief.trim() === "" &&
+        notesIn(keptText(describedOf(tendy))).length === 0
+      )
+        return refused("invalid", nothingToGoOnWords(entry.name));
+      const by = drafts.get(tendy)!;
+      drafts.delete(tendy);
+      roster.put({ ...entry, state: { kind: "idle" } });
+      kept.starts.push({
+        by: { kind: "tendy", tendy: by },
+        tendy,
+        role: entry.role,
+        brief,
+        place: tendyAbove(entry) === by ? "inside" : "beside",
+        once: null,
+        tells: "starter",
+      });
+      words.brief(tendy, brief);
+      return done("begun", tendy);
+    },
+    draftCard: async (tend, tendy, card) => {
+      const refusing = preparingRefusal(tend, tendy);
+      if (refusing !== null) return refusing;
+      const asking = draftCardRefusal(describer, card.statements);
+      return asking === null
+        ? describeOn(tendy, { kind: "note", ...card }, "its Tendy")
+        : refused("invalid", asking);
+    },
     end: async (tend, tendy, why) => {
       if (brokeOnce("end")) return BROKE;
       if (getTendy(roster.roster(), tendy) === null)
@@ -2943,6 +3081,51 @@ export const gardenDescribedBy = (
       kept.closes.push({ ask, why, answeredElsewhere });
       return done("closed", ask);
     },
+    sendCards: async (tend, by, to, names, words) => {
+      const gone = roster.live(to);
+      if (gone !== null) return { kind: "refused", refusal: gone };
+      const own = getTendy(roster.roster(), by);
+      const limited = own === null ? null : limitedStartRefusal(own);
+      if (limited !== null) return limited;
+      if (drafts.has(to)) {
+        const refusing = preparingRefusal(tend, to);
+        if (refusing !== null) return refusing;
+      }
+      const lifted: NewCard[] = [];
+      for (const name of names) {
+        const card = cardFrom(describer, keptText(gardenShows(by)), name);
+        if (card.kind === "refused") return card.answer;
+        lifted.push(card.card);
+      }
+      const from = entryOf(by).name;
+      const before = descriptions.get(to);
+      const { cards, after } = landing(
+        { by, from },
+        lifted,
+        notesIn(keptText(gardenShows(to))),
+        cardsFrom.get(to) ?? [],
+      );
+      for (const card of [...cards].reverse()) {
+        const written = await describeOn(to, { kind: "note", ...card }, "code");
+        if (written.kind === "refused") {
+          if (before === undefined) descriptions.delete(to);
+          else descriptions.set(to, before);
+          return refused(
+            "invalid",
+            notTakenWords(entryOf(to).name, written.refusal.why),
+          );
+        }
+      }
+      cardsFrom.set(to, after);
+      kept.mails.push({
+        by: { kind: "tendy", tendy: by },
+        to,
+        body: sentCardsWords(from, words, cards),
+      });
+      return drafts.has(to)
+        ? queued(`${to} to begin`, "tendy")
+        : done("mailed", to);
+    },
     mail: async (tend, _toolkit, to, body) => {
       if (brokeOnce("mail")) return BROKE;
       const refusing = roster.live(to);
@@ -2963,7 +3146,9 @@ export const gardenDescribedBy = (
       const by = mailHandOf(tend.caller, tend.madeBy);
       if (by.kind === "person") return refused("invalid", PERSON_MAILS_NOTHING);
       kept.mails.push({ by, to, body });
-      return done("mailed", to);
+      return drafts.has(to)
+        ? queued(`${to} to begin`, "tendy")
+        : done("mailed", to);
     },
     assign: async (tend, toolkit, to, words, about) => {
       const held = about === null ? null : `${to} ${toolkit} ${about.key}`;

@@ -1,6 +1,8 @@
 import {
+  sameHand,
   startAsk,
   type Answer,
+  type Hand,
   type RoleId,
   type TendyId,
   type TendyReach,
@@ -122,3 +124,29 @@ export const helperParentRefusal = (
 
 export const forkWaitingWords = (name: string, starter: string): string =>
   `${name} starts as a fork of ${starter} once ${starter}'s turn ends: speak to it then`;
+
+export type DraftOf = {
+  readonly name: string;
+  readonly startedBy: Hand;
+  readonly above: { readonly id: TendyId; readonly name: string } | null;
+};
+
+/** Who writes on a draft and begins it: the person, the Tendy that drafted it and the one whose garden it stands in. */
+export const preparerRefusal = (
+  { name, startedBy, above }: DraftOf,
+  by: Hand,
+): Answer | null =>
+  by.kind === "person" ||
+  sameHand(startedBy, by) ||
+  (by.kind === "tendy" && by.tendy === above?.id)
+    ? null
+    : refused(
+        "denied",
+        `${name} is a draft of another's: only the person, the Tendy that drafted it and ${above === null ? "the Tendy above it" : above.name}, whose garden it stands in, write on it and begin it`,
+      );
+
+export const notADraftWords = (name: string): string =>
+  `${name} is not a draft: it has begun already, so say it to ${name} instead`;
+
+export const nothingToGoOnWords = (name: string): string =>
+  `${name} has nothing to go on: write what it is for on its board first, or say it in the brief`;

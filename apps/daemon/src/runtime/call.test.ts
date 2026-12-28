@@ -341,6 +341,22 @@ const planted = (
         calledBy: "anyone",
         call: async (tend) => tend.call("probe.who", {}),
       },
+      send: {
+        says: "Sends a card to Home.",
+        input: {},
+        onlyReads: false,
+        reachesTendies: false,
+        calledBy: "anyone",
+        call: async (tend) => tend.sendCards(HOME, ["plan"], "Look."),
+      },
+      begin: {
+        says: "Begins a draft on devbox.",
+        input: {},
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend) =>
+          tend.begin(TendyId.spelled("t-far"), "Build the shelf."),
+      },
       far: {
         says: "Runs probe.who on devbox.",
         input: {},
@@ -682,6 +698,8 @@ const planted = (
     "probe.resolve",
     "probe.threads",
     "probe.far",
+    "probe.begin",
+    "probe.send",
     "probe.real",
     "git.push",
     "git.squash",
@@ -931,6 +949,13 @@ const benchOn = async (
     },
     holding: holding(registry, () => []),
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
+    draft: async () =>
+      refused("unreachable", "nothing is drafted in this test"),
+    begin: async () => refused("unreachable", "nothing begins in this test"),
+    sendCards: async () =>
+      refused("unreachable", "no card is sent in this test"),
+    draftCard: async () =>
+      refused("unreachable", "nothing is drafted in this test"),
     homeUnheard: () => null,
     startIn: async (by, made, input) =>
       calls.startKeyed(by, made, input, (bare, claim) =>
@@ -2727,6 +2752,41 @@ describe("the person's press", () => {
   });
 });
 
+describe("a draft on another machine", () => {
+  test("a press does not reach it, since the link does not carry who drew the press; a Tendy's own call does", async () => {
+    const b = await bench(asIs);
+    const far = TendyId.spelled("t-far");
+    b.roster.put(entry(far, "builder", HOME, null, "devbox" as MachineId));
+    b.c.drawn = {
+      kind: "press",
+      label: "Go",
+      tool: "probe.begin",
+      input: {},
+      open: [],
+      glyph: null,
+    };
+    const pressed = await b.calls.pressOn(
+      { kind: "tendy", tendy: BUILDER },
+      {
+        region: RegionId.spelled("canvas"),
+        at: 0,
+        label: "Go",
+        tool: "probe.begin",
+        input: {},
+      },
+      null,
+    );
+    const called = await call(b, "probe.begin", {});
+    await b.calls.stop();
+    expect([whyOf(pressed), whyOf(called)]).toEqual([
+      expect.stringContaining(
+        "a press reaches only a draft on the machine its board is on",
+      ),
+      "nothing begins in this test",
+    ]);
+  });
+});
+
 describe("a Tendy proposes a change to its own board", () => {
   test("a Tendy's proposal reaches the boards with the Tendy and the edit", async () => {
     const b = await bench(asIs);
@@ -3233,6 +3293,11 @@ describe("a Tendy started with limited reach", () => {
     });
     return b;
   };
+
+  test("its toolkit's code sends no card to another Tendy for it", async () => {
+    const b = await limited();
+    expect(kindOf(await call(b, "probe.send", {}))).toBe("denied");
+  });
 
   test("its toolkit's code neither mails another Tendy nor starts one for it, and its mail to itself still goes", async () => {
     const b = await limited();

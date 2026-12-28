@@ -13,6 +13,7 @@ import {
   type Json,
   type LockedListener,
   type MachineReason,
+  TO_BEGIN,
   type RefusalKind,
   type RoleInfo,
   type SourceBinding,
@@ -398,6 +399,10 @@ const startOn = async (
     homeUnheard: () => null,
     startIn: async () => done("started", "t-none"),
     fork: async () => done("started", "t-none"),
+    draft: async () => done("started", "t-none"),
+    sendCards: async () => done("mailed", "t-none"),
+    begin: async () => done("begun", "t-none"),
+    draftCard: async () => done("described", "t-none"),
     moveReading: async (tendy) =>
       refused("invalid", `${tendy} reads no checkout on this bench`),
     readingOf: () => ({ kind: "tip" }),
@@ -742,6 +747,31 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     still.on = false;
     await stepped(d, MINUTE + STEP);
     expect([whileMoving, t.looks.length > 0, d.reports]).toEqual([0, true, []]);
+    await d.stop();
+  });
+
+  test("a draft does not look before it has begun, and looks on its own timing once it has", async () => {
+    const t = tallied();
+    const draft: RosterEntry = {
+      ...named(FERN, "Fern", "stocker", HOME, localMachine()),
+      state: { kind: "waits", forStep: TO_BEGIN },
+    };
+    const d = await wearing(
+      registryOf(
+        [tally("v1", t, "look")],
+        [picking(GARDENER, []), picking("stocker", ["tally.count"])],
+      ),
+      [draft],
+      YOLO,
+    );
+    await stepped(d, 2 * MINUTE);
+    const before = t.hands.length;
+    d.roster.put({ ...draft, state: { kind: "idle" } });
+    await stepped(d, MINUTE + STEP);
+    expect([before, t.hands]).toEqual([
+      0,
+      [expect.objectContaining({ caller: tendyCaller(draft) })],
+    ]);
     await d.stop();
   });
 

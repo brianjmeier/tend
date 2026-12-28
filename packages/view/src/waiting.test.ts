@@ -46,6 +46,9 @@ const ABOUT: { readonly [N in KeptName]: Address } = {
   "boards.propose": toFern,
   "boards.drop": toFern,
   "boards.keep": toFern,
+  "tendies.begin": toFern,
+  "tendies.card": toFern,
+  "tendies.takeCards": toFern,
   "tendies.end": toFern,
   "tendies.say": toFern,
   "overlay.say": toFern,
@@ -83,12 +86,15 @@ describe("the words for a call that waits", () => {
         ),
       ),
     ]);
-    expect(KEPT_NAMES).toHaveLength(24);
+    expect(KEPT_NAMES).toHaveLength(27);
     expect(Object.fromEntries(worded)).toEqual({
       "settings.write": "A setting for Fern",
       "boards.propose": "A change proposed to Fern's board",
       "boards.drop": "A proposal dropped from Fern's board",
       "boards.keep": "A proposal kept on Fern's board",
+      "tendies.begin": "Begin Fern",
+      "tendies.card": "A card for Fern",
+      "tendies.takeCards": "Cards from you to Fern",
       "tendies.end": "End Fern",
       "tendies.say": "Words to Fern",
       "overlay.say": "Words to Fern",

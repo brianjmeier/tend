@@ -6028,12 +6028,40 @@
         }
       }
     },
+    "tendies.begin": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "brief": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "tendies.bringBack": {
       "input": {
         "struct": {
           "tendy": {
             "id": "TendyId"
           }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.card": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "name": "text",
+          "title": "text",
+          "statements": "text"
         }
       },
       "answer": {
@@ -7730,6 +7758,28 @@
         "struct": {
           "choice": {
             "words": ["ask", "keep", "leave"]
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.takeCards": {
+      "input": {
+        "struct": {
+          "to": {
+            "id": "TendyId"
+          },
+          "words": "text",
+          "cards": {
+            "list": {
+              "struct": {
+                "name": "text",
+                "title": "text",
+                "statements": "text"
+              }
+            }
           }
         }
       },

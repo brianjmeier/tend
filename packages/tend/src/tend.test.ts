@@ -29,6 +29,7 @@ import type { Trouble } from "./trouble";
 import {
   COMPACTED_BY_ITS_TENDY,
   FORKED_BY_ITS_TENDY,
+  SENT_BY_ITS_TENDY,
   NAME_PROPOSED_BY_ITS_TENDY,
   noWorktreeWords,
   PROMISE_WITHIN,
@@ -264,6 +265,11 @@ describe("a verb only a Tendy may ask", () => {
       "startForked",
       (tend) => tend.startForked("fixer", "Fix the shelf.", "inside", null),
       denied(FORKED_BY_ITS_TENDY),
+    ],
+    [
+      "sendCards",
+      (tend) => tend.sendCards(TENDY, ["plan"], "Look."),
+      denied(SENT_BY_ITS_TENDY),
     ],
     [
       "trouble",

@@ -1,6 +1,6 @@
 import "../../../../test-support/dom";
 
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
   act,
   cleanup,
@@ -9,14 +9,21 @@ import {
   within,
 } from "@testing-library/react";
 
+import { done } from "../../../../../../packages/tend/src/answers";
 import {
   answered,
   fakeClient,
 } from "../../../../../../packages/client/src/fake";
-import { CallId, TendyId } from "../../../../../../packages/protocol/src/index";
+import {
+  CallId,
+  TendyId,
+  type Answer,
+  type WaitingCall,
+} from "../../../../../../packages/protocol/src/index";
 import {
   BACKYARD,
   backyardsFixture,
+  draftsIn,
   fixture,
   FIXTURE_NOW,
   SNOOZED_DESCRIPTION,
@@ -223,6 +230,107 @@ test("each state's Tendies are laid on the plots' own grid, so each card is a pl
     [true, false],
     [true, false],
   ]);
+});
+
+describe("drafts", () => {
+  const KANBAN = 'root = Stack("stack", [Tendies("Working here")])';
+  const drawnWithBegin = (answer: Answer) => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: { "tendies.begin": () => answered(answer) },
+    });
+    const recorded = recordedPresses(client.call);
+    const view = drawnWith(
+      KANBAN,
+      portsFor(
+        {
+          data: draftsIn(fixture()),
+          now: FIXTURE_NOW,
+          here: MOSS,
+          inView: GARDEN_IN_VIEW,
+        },
+        recorded.presses,
+        () => {},
+      ),
+    );
+    return { client, view };
+  };
+
+  test("one stands last, in a column of its own, as a card that waits to begin; one that also has a question for the person stands with those that need them; each has a press that begins it, and no other card has one", () => {
+    const { view } = drawnLiveAt(KANBAN, draftsIn(fixture()), MOSS);
+    const drawn = columns(view);
+    const begins = view.getAllByRole("button", { name: /^Begin / });
+    expect([drawn.at(-1), drawn[0]?.[0]]).toEqual([
+      ["new", ["Willow"]],
+      "needs",
+    ]);
+    expect(drawn[0]?.[1]).toContain("Thistle");
+    expect(begins.map((one) => one.getAttribute("aria-label")).sort()).toEqual([
+      "Begin Thistle",
+      "Begin Willow",
+    ]);
+    expect(
+      view.getByRole("button", { name: "Begin Willow" }).closest("article")
+        ?.textContent,
+    ).toContain("Waits to begin");
+  });
+
+  test("the press begins it on what its cards say, once", async () => {
+    const { client, view } = drawnWithBegin(done("begun", "t-reed"));
+    const press = view.getByRole("button", { name: "Begin Thistle" });
+    await act(async () => {
+      fireEvent.click(press);
+      fireEvent.click(press);
+    });
+    expect(
+      client.calls
+        .filter((call) => call.name === "tendies.begin")
+        .map((call) => call.input),
+    ).toEqual([{ tendy: "t-reed", brief: "" }]);
+  });
+
+  test("one whose begin waits for a link has its press off until nothing waits any more, and the others keep theirs", () => {
+    const data = draftsIn(fixture());
+    const kept = { ...data.waiting[0]!, id: "call-9" };
+    const offOn = (over: Partial<WaitingCall>) => {
+      const { view } = drawnLiveAt(
+        KANBAN,
+        { ...data, waiting: [{ ...kept, ...over }] },
+        MOSS,
+      );
+      const off = view
+        .getAllByRole("button", { name: /^Begin / })
+        .filter((one) => (one as HTMLButtonElement).disabled)
+        .map((one) => one.getAttribute("aria-label"));
+      view.unmount();
+      return off;
+    };
+    const begin = { procedure: "tendies.begin" } as const;
+    expect([
+      offOn(begin),
+      offOn({}),
+      offOn({ ...begin, refused: { kind: { kind: "invalid" }, why: "No." } }),
+    ]).toEqual([["Begin Thistle"], [], []]);
+  });
+
+  test("one that cannot begin says why on its card, and the press is there to try again", async () => {
+    const why =
+      "Thistle has nothing to go on: write what it is for on its board first";
+    const { view } = drawnWithBegin({
+      kind: "refused",
+      refusal: { kind: { kind: "invalid" }, why },
+    });
+    const press = view.getByRole("button", {
+      name: "Begin Thistle",
+    }) as HTMLButtonElement;
+    await act(async () => void fireEvent.click(press));
+    expect(view.getByText(why).closest("article")?.textContent).toContain(
+      "Thistle",
+    );
+    expect(press.disabled).toBe(false);
+  });
 });
 
 test("a card that changes column while its Say… field is open keeps the field, its words and the id they go under, and Enter sends them once", async () => {

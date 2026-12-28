@@ -15,12 +15,14 @@ import {
   type Toolkit,
   type ToolkitId,
 } from "tend";
-import { contract, garden as planting } from "tend/testing";
+import { contract, garden as planting, gardenDescribedBy } from "tend/testing";
 
 import { PROCEDURES } from "../../packages/protocol/src/index";
 import { NAMED_BY_A_TENDY } from "../../packages/tend/src/starting";
 import { ADVISING } from "./advising";
 import { SPEAKING } from "./voice";
+import { KIT_DESCRIBER } from "../../packages/kit/src/index";
+import board from "../board/index";
 import gardenToolkit from "./index";
 import { WORDS } from "./words";
 
@@ -44,6 +46,9 @@ const ALL = [
   "garden.about",
   "garden.source",
   "garden.start",
+  "garden.draft",
+  "garden.card",
+  "garden.begin",
   "garden.fork",
   "garden.forkedFrom",
   "garden.peers",
@@ -935,6 +940,96 @@ describe("garden.start", () => {
       g.record().starts.map((one) => one.role),
       parentOf(g, startedOf(answer)),
     ]).toEqual(["done", ["gardener"], tendyOf(builder)] as never);
+  });
+});
+
+describe("a draft: garden.draft, garden.card and garden.begin", () => {
+  const drafting = () =>
+    gardenDescribedBy(
+      {
+        toolkits: [gardenToolkit, board],
+        roles: [role("builder", []), helperRole],
+      },
+      KIT_DESCRIBER,
+    );
+  const PLAN = {
+    name: "plan",
+    title: "Plan",
+    statements: 'Markdown("Three shelves.")',
+  };
+  const draft = {
+    name: "Build the shelf",
+    role: "helper",
+    place: "inside",
+    cards: [PLAN],
+  };
+
+  test("a draft starts nothing until it begins, takes cards until then, and is told its brief when it does", async () => {
+    const g = drafting();
+    const builder = g.wear("builder");
+    const drafted = await builder.call("garden.draft", draft);
+    const before = g.record().starts.length;
+    const card = await builder.call("garden.card", {
+      of: "Build the shelf",
+      ...PLAN,
+      statements: 'Markdown("Four shelves.")',
+    });
+    const begun = await builder.call("garden.begin", {
+      of: "Build the shelf",
+      brief: "Build it.",
+    });
+    const late = await builder.call("garden.card", {
+      of: "Build the shelf",
+      ...PLAN,
+    });
+    expect(
+      [drafted, before, card, begun, late].map((one) =>
+        typeof one === "number" ? one : kindOf(one),
+      ),
+    ).toEqual(["done", 0, "done", "done", "invalid"]);
+    expect(g.record().starts.map((one) => [one.role, one.brief])).toEqual([
+      ["helper", "Build it."],
+    ] as never);
+  });
+
+  test("with cards that say it all, it begins with no brief", async () => {
+    const g = drafting();
+    const builder = g.wear("builder");
+    await builder.call("garden.draft", draft);
+    const begun = await builder.call("garden.begin", {
+      of: "Build the shelf",
+      brief: "",
+    });
+    expect([kindOf(begun), g.record().starts.length]).toEqual(["done", 1]);
+  });
+
+  test("a Tendy beside the one that drafted it may neither write on it nor begin it", async () => {
+    const g = drafting();
+    await g.wear("builder").call("garden.draft", { ...draft, place: "beside" });
+    const other = g.wear("helper");
+    const kinds = [
+      await other.call("garden.card", { of: "Build the shelf", ...PLAN }),
+      await other.call("garden.begin", {
+        of: "Build the shelf",
+        brief: "Build it.",
+      }),
+    ].map(kindOf);
+    expect([kinds, g.record().starts]).toEqual([["denied", "denied"], []]);
+  });
+
+  test("a place that is neither, an empty brief and a name nobody has are refused", async () => {
+    const g = drafting();
+    const builder = g.wear("builder");
+    await builder.call("garden.draft", { ...draft, cards: [] });
+    const kinds = await Promise.all([
+      builder.call("garden.draft", { ...draft, place: "below" }),
+      builder.call("garden.begin", { of: "Build the shelf", brief: " " }),
+      builder.call("garden.begin", { of: "Nobody", brief: "Build it." }),
+    ]);
+    expect([kinds.map(kindOf), g.record().starts]).toEqual([
+      ["invalid", "invalid", "unknown"],
+      [],
+    ]);
   });
 });
 

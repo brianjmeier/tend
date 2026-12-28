@@ -49,6 +49,12 @@ export type WorkState =
   | { readonly kind: "moving"; readonly to: string }
   | { readonly kind: "chooses"; readonly to: string };
 
+/** What a draft waits for: a garden that runs nothing until it is begun. Machines on other versions tell a draft by these words, so they stay as they are. */
+export const TO_BEGIN = "someone to begin it";
+
+export const isDraftState = (state: WorkState): boolean =>
+  state.kind === "waits" && state.forStep === TO_BEGIN;
+
 const workStateNow = kindFilledSince(
   "working",
   { silentFor: null },
