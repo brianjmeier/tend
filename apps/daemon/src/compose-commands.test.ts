@@ -7,6 +7,7 @@ import {
   manualClock,
   resting,
 } from "../../../packages/world/src/fake";
+import type { Output } from "../../../packages/world/src/index";
 import { fakeSecretStore } from "./settings/fake";
 import { lineOf } from "./test-support/commands-line";
 import {
@@ -25,9 +26,15 @@ import {
 
 afterEach(cleanupScratch);
 
+const NOTHING_RUNS: Output = {
+  exit: { kind: "code", code: 0 },
+  stdout: new Uint8Array(),
+  stderr: new Uint8Array(),
+};
+
 const inLine = async () => {
   const manual = manualClock(FAKE_START);
-  const clock = resting(manual, manual.advance, 1_000);
+  const clock = resting(manual, manual.advance, 5_000);
   const line = lineOf(0);
   const daemon = await postedInWorld(
     await scratch(),
@@ -36,7 +43,19 @@ const inLine = async () => {
     NONE,
     await staticRealRolesCode(),
     fakeSecretStore(),
-    (world) => clock.world({ ...world, clock }),
+    (world) =>
+      clock.world({
+        ...world,
+        clock,
+        processes: {
+          ...world.processes,
+          // Nothing runs on this machine, and it says so without a look at the real one.
+          run: (cmd, signal) =>
+            cmd.program === "ps"
+              ? Promise.resolve(NOTHING_RUNS)
+              : world.processes.run(cmd, signal),
+        },
+      }),
     (toolkit) => (toolkit === "commands" ? line.client : undefined),
   );
   const home = await homeOf(daemon);
