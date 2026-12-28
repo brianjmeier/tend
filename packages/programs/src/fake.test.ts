@@ -521,6 +521,23 @@ describe("the fake program's turns", () => {
     });
   });
 
+  test("words it was told to refuse are refused every time, whatever else is said before", async () => {
+    const w = fakeWorld(FAKE_START);
+    const program = fake(w, BLOCKING);
+    program.refuseWords("again", "not now");
+    const opened = await launched(program, plan(hook()));
+    const said = await Promise.all(
+      ["Look again.", "Hello.", "Once again."].map((text) =>
+        opened.running.deliver(prompt(text)),
+      ),
+    );
+    expect(said.map((one) => one.kind)).toEqual([
+      "refused",
+      "taken",
+      "refused",
+    ]);
+  });
+
   test("a request the program does not advertise never reaches it", async () => {
     const w = fakeWorld(FAKE_START);
     const program = fake(w, BLOCKING);

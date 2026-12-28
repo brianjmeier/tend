@@ -107,6 +107,8 @@ export const GUIDANCE_FILE = "guidance.md";
 export type FakeProgram = Program & {
   play(turn: readonly Step[]): void;
   refuseDelivery(why: string): void;
+  /** Refuses every delivery that holds these words, also in a turn and however many others come before it. */
+  refuseWords(words: string, why: string): void;
   refuseStop(why: string): void;
   refuseAnswer(why: string): void;
   answers(): readonly Answering[];
@@ -137,6 +139,7 @@ type Shared = {
   readonly can: Capabilities;
   readonly turns: (readonly Step[])[];
   readonly refusedDeliveries: string[];
+  readonly refusedWords: Map<string, string>;
   readonly refusedStops: string[];
   readonly refusedAnswers: string[];
   readonly answers: Answering[];
@@ -490,6 +493,10 @@ const startRunning = (
   return {
     deliver: async (delivery): Promise<Delivered> => {
       if (ended) return { kind: "gone", beforeSend: true };
+      const unheard = [...shared.refusedWords].find(([words]) =>
+        delivery.text.includes(words),
+      );
+      if (unheard !== undefined) return { kind: "refused", why: unheard[1] };
       if (!supports(shared.can, delivery))
         return { kind: "unsupported", mode: delivery.mode };
       if (delivery.mode === "prompt" && busy) return { kind: "busy" };
@@ -579,6 +586,7 @@ export const fakeProgram = (
     can,
     turns: [],
     refusedDeliveries: [],
+    refusedWords: new Map(),
     refusedStops: [],
     refusedAnswers: [],
     answers: [],
@@ -666,6 +674,9 @@ export const fakeProgram = (
     },
     refuseDelivery: (why) => {
       shared.refusedDeliveries.push(why);
+    },
+    refuseWords: (words, why) => {
+      shared.refusedWords.set(words, why);
     },
     refuseStop: (why) => {
       shared.refusedStops.push(why);
