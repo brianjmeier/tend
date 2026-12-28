@@ -68,6 +68,15 @@ export const tenderOf = (
 ): TendyId | null =>
   tending !== null && alive(tend, tending.tendy) ? tending.tendy : null;
 
+export const rewriteBy = (
+  tend: Tend,
+  tending: Tending | null,
+  branch: string,
+): TendyId | null =>
+  tending?.branch === branch && tending.left === null
+    ? tenderOf(tend, tending)
+    : null;
+
 export const nameOf = (tend: Tend, tendy: TendyId): string =>
   getTendy(tend.roster(), tendy)?.name ?? tendy;
 

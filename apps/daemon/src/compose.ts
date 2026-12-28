@@ -3158,7 +3158,9 @@ const composeIn = async (
     ...strayGroups(unowned.shown(), (tendy) => roster.nameOf(tendy)),
   ];
   calls = running;
+  const presses: Words["presses"] = new Set();
   const wordsFor = (garden: TendyId): Words => ({
+    presses,
     timers: world.clock,
     toolkits: () => {
       const members = gardenMembers(roster.roster(), garden);

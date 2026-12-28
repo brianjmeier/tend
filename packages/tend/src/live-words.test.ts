@@ -130,6 +130,7 @@ const bench = (
     });
   let current = load();
   const words: Words = {
+    presses: new Set(),
     timers: fake.clock,
     toolkits: () => [current, SHELF],
     report: () => {},
@@ -341,6 +342,14 @@ test("two presses from one card run in press order even when the first action ch
   ).toEqual(["done", "done"]);
   expect(gate.picked.at(-1)?.input).toEqual({ shelf: "bottom", jar: "2" });
   expect((await gate.press(two!.id)).kind).toBe("refused");
+});
+
+test("an action failure is not reported as a failed card read", async () => {
+  const gate = bench(async () => offered);
+  gate.answer(() => {
+    throw new Error("Lost the reply");
+  });
+  await expect(gate.press(await gate.id())).rejects.toThrow("Lost the reply");
 });
 
 const stack = { tool: "shelf.stack", input: {} };

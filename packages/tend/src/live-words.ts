@@ -28,6 +28,7 @@ import type { LiveWords, Toolkit } from "./toolkit";
 const WORDS_AT_ONCE = 40;
 
 export type Words = {
+  readonly presses: Set<Press>;
   readonly timers: Timers;
   readonly toolkits: () => readonly Toolkit[];
   readonly hand: (toolkit: ToolkitId) => Opening;
@@ -174,13 +175,22 @@ const validUrl = (text: string): boolean => {
   return url.protocol === "https:" && !url.username && !url.password;
 };
 
-export const detailOfWord = async (
-  words: Words,
-  said: string,
-): Promise<Offer | null | undefined> => {
-  if (!said || said.length > 2048) return null;
+const sourceOf = (words: Words, said: string) => {
   const toolkits = words.toolkits();
-  const match = saidIn(toolkits, [said]).find((one) => one.said === said);
+  const match =
+    said && said.length <= 2048
+      ? saidIn(toolkits, [said]).find((one) => one.said === said)
+      : undefined;
+  return { toolkits, match, said };
+};
+
+export const detailOfWord = (words: Words, said: string) =>
+  readOffer(words, sourceOf(words, said));
+
+const readOffer = async (
+  words: Words,
+  { toolkits, match, said }: ReturnType<typeof sourceOf>,
+): Promise<Offer | null | undefined> => {
   const detail = match?.word.detail;
   if (!match) return null;
   if (!detail) return undefined;
@@ -303,7 +313,6 @@ type Press = {
   choice: Promise<Choice | null>;
   result: Promise<Answer>;
 };
-const pressing = new WeakMap<Timers, Set<Press>>();
 const gone = () =>
   refused("gone", "This card has changed. Refresh it before trying again.");
 
@@ -333,42 +342,39 @@ export const pressChoice = async (
   matches: (offer: Offer, action: WordAction) => boolean,
   pick: Pick,
 ): Promise<Answer> => {
-  const active = pressing.get(words.timers) ?? new Set<Press>();
-  pressing.set(words.timers, active);
-  const earlier = [...active];
+  const source = sourceOf(words, asked.said);
+  const active = words.presses;
+  const queues = body === null && !!source.match?.word.follows;
+  const earlier = queues ? [...active] : [];
   const choose = async (): Promise<Choice | null> => {
-    const offer = await detailOfWord(words, asked.said);
+    // A button ID proves which offer the person saw. A label alone does not.
+    if ("id" in asked) {
+      for (const prior of earlier) {
+        if (
+          prior.asked.garden !== asked.garden ||
+          prior.asked.said !== asked.said
+        )
+          continue;
+        const before = await prior.choice;
+        if (!before?.offer.current() || before.action.by === null) continue;
+        const old = before.offer.detail.actions.find(
+          (one) =>
+            one.prompt === null &&
+            one.by === before.action.by &&
+            matches(before.offer, one),
+        );
+        if (old) return { offer: before.offer, action: old };
+      }
+    }
+    const offer = await readOffer(words, source);
     if (!offer?.current()) return null;
     const action = offer.detail.actions.find((one) => matches(offer, one));
-    if (action) return { offer, action };
-    if (!offer.follows || body !== null) return null;
-    // The first press may already have changed the card while this one was being read.
-    for (const prior of earlier) {
-      if (
-        prior.asked.garden !== asked.garden ||
-        prior.asked.said !== asked.said
-      )
-        continue;
-      const before = await prior.choice;
-      if (
-        !before?.offer.follows ||
-        !before.offer.current() ||
-        before.action.by === null
-      )
-        continue;
-      const old = before.offer.detail.actions.find(
-        (one) =>
-          one.prompt === null &&
-          one.by === before.action.by &&
-          matches(before.offer, one),
-      );
-      if (old) return { offer: before.offer, action: old };
-    }
-    return null;
+    return action ? { offer, action } : null;
   };
   const choice = choose();
   const run = async (): Promise<Answer> => {
-    const selected = await choice;
+    const selected = await choice.catch(() => false as const);
+    if (selected === false) return refused("unreachable", READ_FAILED);
     if (!selected) return gone();
     const { offer, action } = selected;
     if (
@@ -402,7 +408,10 @@ export const pressChoice = async (
           ? `Queued action cancelled: ${priorResult.refusal.why}`
           : `Queued action cancelled: the previous change waits for ${priorResult.condition.waitsFor}.`,
       );
-    const fresh = await detailOfWord(words, asked.said);
+    const fresh = await detailOfWord(words, asked.said).catch(
+      () => false as const,
+    );
+    if (fresh === false) return refused("unreachable", READ_FAILED);
     if (
       !offer.current() ||
       !fresh ||
@@ -427,11 +436,10 @@ export const pressChoice = async (
     return dispatch({ offer: fresh, action: next }, body, pick);
   };
   const pending = { asked, choice: choice.catch(() => null), result: run() };
+  if (!queues) return pending.result;
   active.add(pending);
   try {
     return await pending.result;
-  } catch {
-    return refused("unreachable", READ_FAILED);
   } finally {
     active.delete(pending);
   }

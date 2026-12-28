@@ -11,7 +11,7 @@ import {
 
 import { PR_TOOLKIT } from "./acting";
 import { readRecord } from "./record";
-import { forTender, isRepository } from "./tender";
+import { isRepository, rewriteBy } from "./tender";
 import { PR, refusing, refOf } from "./tools/answers";
 
 export const followsRewrite: NonNullable<WordsDeclaration["follows"]> = (
@@ -67,17 +67,14 @@ export const rewrite = defineTool({
         "gone",
         "This pull request changed. Refresh the card before trying again.",
       );
-    const here = await tend.worktree();
+    const [here, kept] = await Promise.all([
+      tend.worktree(),
+      readRecord(tend, ref),
+    ]);
     if (here.kind !== "worktree") return refused("invalid", here.why);
     if (!isRepository(here.remote, ref)) return changed();
-    const kept = await readRecord(tend, ref);
     if (kept.kind !== "kept") return refusing(kept);
-    if (
-      !forTender(tend, kept.record) ||
-      kept.record.tending?.branch !== branch ||
-      kept.record.tending.left !== null
-    )
-      return changed();
+    if (rewriteBy(tend, kept.record.tending, branch) !== by) return changed();
     if (here.branch !== branch) {
       const moved = await tend.moveWorktree(
         by,

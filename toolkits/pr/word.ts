@@ -46,6 +46,7 @@ import {
   knownNumbered,
   linkOf,
   nameOf as tendyName,
+  rewriteBy,
   sameRef,
   tenderOf,
 } from "./tender";
@@ -560,14 +561,9 @@ export const pullDetail = async (
   if (tender !== null) await markStand(tend, ref, stand);
   const left = kept.record.tending?.left ?? null;
   const tending = kept.record.tending;
-  const holder = tenderOf(tend, tending);
+  const holder = facts.fork ? null : rewriteBy(tend, tending, facts.headRef);
   const worker: Worker | null =
-    holder !== null &&
-    left === null &&
-    !facts.fork &&
-    tending?.branch === facts.headRef
-      ? { tendy: holder, name: tendyName(tend, holder) }
-      : null;
+    holder !== null ? { tendy: holder, name: tendyName(tend, holder) } : null;
   const status: Chip =
     facts.state === "open"
       ? { words: stand?.short ?? "open", tone: stand?.tone ?? "plain" }

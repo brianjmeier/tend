@@ -3563,19 +3563,16 @@ export const gardenDescribedBy = (
       const left = lineOf(own.head).filter(
         (commit) => !remoteLines.includes(commit),
       ).length;
+      const switching = to.kind === "branch" && own.branch !== target;
       if (
-        to.kind === "branch" &&
-        own.branch !== target &&
-        leaving === "open" &&
-        left > 0
+        left > 0 &&
+        ((switching && leaving === "open") ||
+          (to.kind === "make" && pushedOn(own.remote).has(target)))
       )
         return refused("denied", strandedOntoWords(own.branch, target, left));
-      if (to.kind === "make" && pushedOn(own.remote).has(target) && left > 0)
-        return refused("denied", strandedOntoWords(own.branch, target, left));
-      const head =
-        to.kind === "branch" && own.branch !== target
-          ? (pushedOn(own.remote).get(target) ?? mainTip(own.remote))
-          : own.head;
+      const head = switching
+        ? (pushedOn(own.remote).get(target) ?? mainTip(own.remote))
+        : own.head;
       worktrees.set(tendy, { ...own, branch: target, on: target, head });
       kept.moves.push({ by: tend.caller.who, tendy, to: target, leaving });
       return done("on", target);
@@ -4446,7 +4443,9 @@ export const gardenDescribedBy = (
     chosen.set(setting as SettingId, value);
   };
 
+  const presses: WordSources["presses"] = new Set();
   const wordSources = (garden: TendyId): WordSources => ({
+    presses,
     timers: fake.clock,
     toolkits: () => [...toolkits.values()],
     hand: (toolkit) => toolkitOpening(garden, toolkit, machineOf(garden)),

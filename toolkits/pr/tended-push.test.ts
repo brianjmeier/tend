@@ -8,6 +8,7 @@ import {
   TOOL_DEADLINE_MS,
   type Answer,
   type Json,
+  type Toolkit,
   type Tend,
   type TendyId,
   type Written,
@@ -60,8 +61,11 @@ const fixerRole = defineRole({
   offeredFirst: false,
 });
 
-const plantedOf = (kit: typeof pr): Garden => {
-  const g = garden({ toolkits: [github, kit, branch], roles: [fixerRole] });
+const plantedOf = (kit: typeof pr, ...extra: Toolkit[]): Garden => {
+  const g = garden({
+    toolkits: [github, kit, branch, ...extra],
+    roles: [fixerRole],
+  });
   onGitHub(g.world, "t0ken");
   return g;
 };
@@ -1095,14 +1099,18 @@ describe("a tended pull request's card rebases and squashes it in its tender's w
   });
 });
 
-describe("a card press rewrites only the branch its tender's worktree stands on, at the head the card read", () => {
+const takenWithCommit = async (g: Garden) => {
+  const taker = fixer(g, ORIGIN);
+  shows(g, 1, {});
+  doneOf(await taker.call("pr.take", ONE));
+  return { taker, at: g.commitIn(idOf(taker)) };
+};
+
+describe("a card press rewrites the selected branch at the confirmed head", () => {
   for (const label of ["Squash commits", "Rebase on main"]) {
     test(`${label} finds the right branch after the tender took another PR`, async () => {
       const g = planted();
-      const taker = fixer(g, ORIGIN);
-      shows(g, 1, {});
-      await taker.call("pr.take", ONE);
-      const at = g.commitIn(idOf(taker));
+      const { taker, at } = await takenWithCommit(g);
       await pushes(taker, "robin/pr-1");
       shows(g, 2, {});
       await taker.call("pr.take", TWO);
@@ -1127,15 +1135,8 @@ describe("a card press rewrites only the branch its tender's worktree stands on,
         await sleep(g.clock, TOOL_DEADLINE_MS * 0.6, null);
         return { kind: "allow", words: null, reason: "Reviewed" };
       });
-      const g: Garden = garden({
-        toolkits: [github, keeping, branch, slow],
-        roles: [fixerRole],
-      });
-      onGitHub(g.world, "t0ken");
-      const taker = fixer(g, ORIGIN);
-      shows(g, 1, {});
-      await taker.call("pr.take", ONE);
-      const at = g.commitIn(idOf(taker));
+      const g: Garden = plantedOf(keeping, slow);
+      const { at } = await takenWithCommit(g);
       g.world.http.respondAlways(() => {
         const pushed = g.record().pushes.at(-1)?.push;
         const headRefOid =
@@ -1167,10 +1168,7 @@ describe("a card press rewrites only the branch its tender's worktree stands on,
 
   test("a tender already on its branch still pushes while a linked machine is silent", async () => {
     const g = planted();
-    const taker = fixer(g, ORIGIN);
-    shows(g, 1, {});
-    await taker.call("pr.take", ONE);
-    const at = g.commitIn(idOf(taker));
+    const { at } = await takenWithCommit(g);
     g.link("devbox", { kind: "hangs" });
     shows(g, 1, { headRefOid: at });
     const { answer } = await drive(
@@ -1185,10 +1183,7 @@ describe("a card press rewrites only the branch its tender's worktree stands on,
 
   test("only identical presses share the same push", async () => {
     const g = planted();
-    const taker = fixer(g, ORIGIN);
-    shows(g, 1, {});
-    await taker.call("pr.take", ONE);
-    const at = g.commitIn(idOf(taker));
+    const { at } = await takenWithCommit(g);
     shows(g, 1, { headRefOid: at });
     shows(g, 1, { headRefOid: at });
     shows(g, 1, { headRefOid: at, title: "Different squash message" });
@@ -1204,15 +1199,8 @@ describe("a card press rewrites only the branch its tender's worktree stands on,
       reason: "Review the change first",
       stands: "until the person speaks",
     }));
-    const g = garden({
-      toolkits: [github, keeping, branch, hold],
-      roles: [fixerRole],
-    });
-    onGitHub(g.world, "t0ken");
-    const taker = fixer(g, ORIGIN);
-    shows(g, 1, {});
-    await taker.call("pr.take", ONE);
-    const at = g.commitIn(idOf(taker));
+    const g = plantedOf(keeping, hold);
+    const { at } = await takenWithCommit(g);
     shows(g, 1, { headRefOid: at });
     shows(g, 1, { headRefOid: at });
     const [first, next] = await Promise.all([
@@ -1228,10 +1216,7 @@ describe("a card press rewrites only the branch its tender's worktree stands on,
 
   test("a push from elsewhere cancels the queued squash", async () => {
     const g = planted();
-    const taker = fixer(g, ORIGIN);
-    shows(g, 1, {});
-    await taker.call("pr.take", ONE);
-    const at = g.commitIn(idOf(taker));
+    const { at } = await takenWithCommit(g);
     g.world.http.respondAlways(() =>
       detailOf(
         {
