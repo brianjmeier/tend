@@ -1,4 +1,5 @@
 {
   "0.0.17": "Pair with a nearby computer over Wi-Fi by confirming the same number on both screens. You can also scan or type a pairing code.",
-  "0.0.18": "When you return from a notification, Tend keeps your active tab in view. Answers stay clear of board controls."
+  "0.0.18": "When you return from a notification, Tend keeps your active tab in view. Answers stay clear of board controls.",
+  "0.1.0": "Tend opens at once on what you last saw, then catches up. Your conversations come first, with whatever needs you at the top. Files keep their place when a connection drops, and a ring shows how far they are. Type /find to search a conversation. Start a decision on your computer and finish it on your phone. Update Tend on your computer too: this version doesn't connect to an older one."
 }
