@@ -31,7 +31,6 @@
   --accent-wash: light-dark(#dceee4, #1e3f31);
   --accent-text: light-dark(#0c6046, #b6eacb);
   --hover: light-dark(#dee5d4, #26332b);
-  --selected: light-dark(#d6dfcb, #2f3e35);
   --focus: light-dark(#0c6046, #91dcbc);
   --terminal: light-dark(#16221b, #0b120e);
   --terminal-ink: light-dark(#e1e9db, #dbe4d5);
@@ -94,15 +93,6 @@ svg.g {
   font-weight: 600;
   font-size: 36px;
   line-height: 1;
-  white-space: nowrap;
-}
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
   white-space: nowrap;
 }
 .sprout-t {

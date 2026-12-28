@@ -179,9 +179,6 @@
   grid-column: 2;
   margin: 0;
 }
-.page ol.steps > li > * + * {
-  margin-top: 8px;
-}
 .page code {
   font: 500 0.9em/1.4 var(--mono);
   background: var(--surface);
@@ -205,11 +202,6 @@
   color: inherit;
   font: inherit;
   overflow-wrap: normal;
-}
-.page pre.diagram {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
 }
 .page kbd {
   font: 500 12px/1 var(--sans);

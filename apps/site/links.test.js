@@ -223,7 +223,7 @@ test("a press on a download is never held back, at rest or while Tendy moves", a
       return event.defaultPrevented;
     };
     const downloads = [
-      ...document.querySelectorAll(".site-nav .get, .get-it a, .ask-end a"),
+      ...document.querySelectorAll(".site-nav .get, .downloads a"),
     ];
     expect(downloads.length).toBeGreaterThan(3);
     for (const link of downloads) link.setAttribute("href", "#download");
