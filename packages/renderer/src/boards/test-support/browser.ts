@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import { realWorld } from "../../../../world/src/real";
 
-const hasBrowser =
+export const hasBrowser =
   process.platform === "darwin" ||
   [
     "chromium",

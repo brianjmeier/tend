@@ -1,8 +1,11 @@
-import { expect } from "bun:test";
+import { beforeAll, expect } from "bun:test";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
-import { browserTest } from "../../../../packages/renderer/src/boards/test-support/browser";
+import {
+  browserTest,
+  hasBrowser,
+} from "../../../../packages/renderer/src/boards/test-support/browser";
 import { read } from "../../test-support/motion-bed";
 
 const source = fileURLToPath(new URL("../", import.meta.url));
@@ -46,15 +49,28 @@ const styled = async () => {
   );
   return build([...new Set(classes)]);
 };
-const bundle = () => Promise.all([bundled(), styled()]);
-let built: ReturnType<typeof bundle> | undefined;
+const CHROME = { type: "chrome", url: false } as const;
+let code: Blob;
+let css: string;
+beforeAll(async () => {
+  if (!hasBrowser) return;
+  const starting = new Bun.WebView({ width: 1, height: 1, backend: CHROME });
+  try {
+    [code, css] = await Promise.all([
+      bundled(),
+      styled(),
+      starting.navigate("about:blank"),
+    ]);
+  } finally {
+    starting.close();
+  }
+});
 const phone = async (
   run: (view: Bun.WebView) => Promise<void>,
   width = 390,
   height = 844,
   engine: (css: string) => string = (css) => css,
 ) => {
-  const [code, css] = await (built ??= bundle());
   const page = `<!doctype html><html data-appearance="light"><meta name="viewport" content="width=device-width"><style>${engine(css)}</style><div id="root"></div><script type="module" src="/page.js"></script>`;
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -76,7 +92,7 @@ const phone = async (
   const view = new Bun.WebView({
     width,
     height,
-    backend: { type: "chrome", url: false },
+    backend: CHROME,
   });
   try {
     await view.navigate("data:text/html,<title>Phone</title>");
