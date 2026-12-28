@@ -68,6 +68,7 @@ import {
   type TendyReach,
   type TendyResult,
   type Thread,
+  type Kept,
 } from "../../../../packages/protocol/src/index";
 import { HAND_FLOOR_MS } from "../../../../packages/pipe/src/index";
 import {
@@ -152,8 +153,6 @@ export type FarListing = {
   readonly listed: ListedAt;
 };
 
-export type KeptByTendy = "ask" | "thread";
-
 export type FarArchivedOn = FarArchived & { readonly machine: MachineId };
 
 export type FarEnded = { readonly machine: MachineId; readonly name: string };
@@ -173,7 +172,7 @@ export type Listed = {
   views(): readonly ViewAsked[];
   roles(): readonly MachineRoles[];
   offered(machine: MachineId): FarOffered | null;
-  keeping(what: KeptByTendy, id: string): MachineId | null;
+  keeping(what: Kept, id: string): MachineId | null;
   relayable(): Relayed | null;
   backyards(): readonly GardenBackyard[];
   snoozes(): readonly GardenSnooze[];
@@ -1186,11 +1185,7 @@ export const listings = (options: ListingsOptions): Listings => {
       )
       .sort((one, other) => other.endedAt.localeCompare(one.endedAt));
 
-  const keepsIt = (
-    listing: FarListing,
-    what: KeptByTendy,
-    id: string,
-  ): boolean =>
+  const keepsIt = (listing: FarListing, what: Kept, id: string): boolean =>
     what === "ask"
       ? listing.asks.some((one) => one.id === id) ||
         listing.answered.some((one) => one.ask.id === id)

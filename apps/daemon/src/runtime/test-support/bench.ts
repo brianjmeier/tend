@@ -166,8 +166,6 @@ import {
   type Asks,
   type InName,
 } from "../../asks/index";
-import { openProposals } from "../../proposals/index";
-import { toolkitOffers } from "../../proposals/toolkits";
 import { secretHandles } from "../../settings/handles";
 import {
   decidedOf,
@@ -878,23 +876,6 @@ const daemon = async (
       clearing: (ask) => refusals.cleared(ask),
       ended: () => {},
     };
-    const offers = toolkitOffers({
-      pick: (garden, toolkit, call) =>
-        calls.pickOffered(garden, toolkit, call, null, ""),
-      alive: (tendy) => getTendy(roster.roster(), tendy) !== null,
-      changed: (tendy) => proposals.changed(tendy),
-    });
-    const proposals = openProposals({
-      sources: [offers.source],
-      asks: () => asking,
-      tendies: () => roster.roster().entries.map((entry) => entry.id),
-      tell: async (tendy, words) => {
-        const told = await send(TEND_HAND, tendy, words, null, ABOUT_NOTHING);
-        if (told.kind === "refused") throw new Error(told.refusal.why);
-      },
-      clock: world.clock,
-      report,
-    });
     const typed = secretHandles(world);
     const asks = await openAsks({
       machine: "local" as MachineId,
@@ -923,7 +904,7 @@ const daemon = async (
       hasLeft: (tendy) => lookup.ended(tendy),
       gone: (toolkit, call) => calls.run(toolkit, call.tool, call.input, null),
       inName: {
-        proposal: proposals,
+        proposal: refusedHeld,
         safety: refusedHeld,
         reminder: refusedHeld,
       },
@@ -1205,8 +1186,6 @@ const daemon = async (
       give: async () => refused("unreachable", "no file is given in this test"),
       raiseOn: (toolkit, owner, trouble, named) =>
         asks.raiseFor(toolkit, owner, trouble, named),
-      offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
-      offered: (toolkit, by) => offers.offered(toolkit, by),
       lastWrote: () => "",
       computer: {
         allowApp: async () => {

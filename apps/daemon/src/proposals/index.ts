@@ -37,7 +37,6 @@ export type Choice = {
   readonly question: string;
   readonly yes: Offer | null;
   readonly no: Offer;
-  readonly tells: boolean;
   readonly settings: ProposedSettings | null;
   readonly decide: (
     yes: boolean,
@@ -201,7 +200,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
       );
       if (decision.kind === "refused")
         return { done, under, refusal: decision.refusal };
-      if (choice.tells) done.push(`${headOf(choice)} → ${label}`);
+      done.push(`${headOf(choice)} → ${label}`);
       under.push(decision.said);
     }
     return { done, under, refusal: null };
@@ -245,7 +244,6 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     const kept: string[] = [];
     for (const choice of await choicesOf(tendy)) {
       const decision = await choice.decide(false, [], "");
-      if (!choice.tells) continue;
       if (decision.kind === "refused")
         kept.push(`${headOf(choice)} (${decision.refusal.why})`);
       else dropped.push(headOf(choice));

@@ -70,7 +70,6 @@ const SCRIPT: Script = {
       by: "person",
       at: "2026-11-11T11:31:00.000Z",
       replies: input.replies,
-      undoUntil: "2026-11-11T11:31:10.000Z",
     }),
 };
 

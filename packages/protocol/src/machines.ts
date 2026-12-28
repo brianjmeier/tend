@@ -160,55 +160,6 @@ export const machineEntry: Shaped<MachineEntry> = droppedSince(
   ),
 );
 
-export type StorageSizes = MessageOf<typeof storageSizes>;
-const storageSizes = variants({
-  measured: { heldBytes: whole, diskBytes: whole },
-  unmeasured: { why: text },
-});
-
-export type StorageLine = MessageOf<typeof storageLine>;
-export const storageLine = variants({
-  read: {
-    machine: text,
-    live: whole,
-    archived: whole,
-    worktrees: whole,
-    sizes: storageSizes,
-  },
-  unread: { machine: text, why: text },
-});
-
-export type KeptReport = {
-  readonly number: number;
-  readonly title: string;
-  readonly build: string;
-  readonly fold: string | null;
-  readonly count: number;
-};
-
-export type MachineReports = MessageOf<typeof machineReports>;
-export const machineReports = variants({
-  read: {
-    machine: text,
-    reports: list(
-      struct<KeptReport>({
-        number: whole,
-        title: text,
-        build: text,
-        fold: nullable(text),
-        count: whole,
-      }),
-    ),
-  },
-  unread: { machine: text, why: text },
-});
-
-export type MemoryFloor = MessageOf<typeof memoryFloor>;
-export const memoryFloor = message({
-  machine: text,
-  floorBytes: nullable(whole),
-});
-
 export type MachineVerb =
   "reconnect" | "restart" | "reload" | "sync" | "stop" | "start" | "forceStop";
 

@@ -491,9 +491,6 @@ const startOn = async (
     give: async () => refused("unreachable", "no file is given in this test"),
     raiseOn: async () =>
       refused("unreachable", "no trouble is shown in this test"),
-    offer: async () =>
-      refused("unreachable", "no choice is offered in this test"),
-    offered: () => [],
     lastWrote: () => "",
     computer: {
       allowApp: async () => {

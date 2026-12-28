@@ -84,7 +84,7 @@ export type {
 } from "./tool-schema";
 export { expandToJsonSchema } from "./tool-schema";
 export type { Trouble, TroubleIn, WhenGone } from "./trouble";
-export type { Offered, OfferedCall, OfferedOption } from "./offer";
+export type { OfferedCall } from "./offer";
 export type { Assignment, BoardScope } from "./tend";
 export type {
   BoardRead,

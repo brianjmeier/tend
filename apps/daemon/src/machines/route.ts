@@ -15,6 +15,7 @@ import {
   type ProcedureName,
   type Refusal,
   type TendyId,
+  type Kept,
 } from "../../../../packages/protocol/src/index";
 import { refusal } from "../../../../packages/tend/src/answers";
 import { FAR_CALL_MS, FAR_READ_MS } from "../../../../packages/tend/src/far";
@@ -38,7 +39,6 @@ import { callerOf, unreadWords } from "./far";
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
 import { HELPER_UNREACHED, isFromHere } from "./from-here";
 import { peerRows, type JobOf } from "./settings-rows";
-import type { KeptByTendy } from "./listings";
 import {
   withoutScreen,
   type AskAgain,
@@ -71,7 +71,7 @@ export type RouteOptions = {
   readonly jobOf: JobOf;
   readonly machine: MachineId;
   readonly host: (tendy: TendyId) => Host;
-  readonly keeps: (what: KeptByTendy, id: string) => MachineId | null;
+  readonly keeps: (what: Kept, id: string) => MachineId | null;
   readonly root: () => TendyId | null;
   readonly link: (machine: MachineId) => Link | null;
   readonly linked: () => readonly MachineId[];
@@ -96,7 +96,7 @@ export type RouteOptions = {
     as: Caller,
   ) => Promise<void>;
   readonly report: Report;
-  readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null;
+  readonly keptFor: (what: Kept, id: string) => TendyId | null;
   readonly moving: (tendy: TendyId) => string | null;
   readonly copied: (
     name: ProcedureName,
@@ -126,16 +126,6 @@ const addressOf = (
     };
   return { kind: "address", address: { kind: "tendy", tendy } };
 };
-
-type KeptAddress = {
-  readonly kind: "kept";
-  readonly what: KeptByTendy;
-  readonly id: string;
-};
-
-const isKeptByTendy = (address: Address): address is KeptAddress =>
-  address.kind === "kept" &&
-  (address.what === "ask" || address.what === "thread");
 
 type Target =
   | { readonly kind: "here" }
@@ -226,7 +216,7 @@ const targetOf = (
       refusal: refusal({ kind: "unknown", closest: [] }, resolved.why),
     };
   const address = resolved.address;
-  if (isKeptByTendy(address)) {
+  if (address.kind === "kept") {
     const keeper = options.keeps(address.what, address.id);
     return keeper === null || keeper === options.machine
       ? HERE
@@ -533,14 +523,12 @@ const WRITES_UNKEPT: readonly ProcedureName[] = [
   "boards.discard",
   "boards.lock",
   "boards.layout",
-  "boards.saveFilter",
   "boards.press",
   "boards.tell",
   "tendies.keepDraft",
   "tendies.replaceDraft",
   "tendies.withdraw",
   "tendies.steer",
-  "files.write",
   "files.begin",
   "files.append",
   "files.complete",
@@ -688,7 +676,7 @@ type Peers = {
 export type PeerOptions = Peers & {
   /** Whether that garden is still on the machine the person sits at. */
   readonly satAt: (garden: TendyId) => boolean;
-  readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null;
+  readonly keptFor: (what: Kept, id: string) => TendyId | null;
   /** Whether a toolkit started this Tendy to help it, as Safety does its reviewer. */
   readonly helper: (tendy: TendyId) => boolean;
 };
@@ -710,7 +698,7 @@ const aboutOf = (
   keptFor: PeerOptions["keptFor"],
 ): TendyId | null => {
   if (address.kind === "tendy") return address.tendy;
-  return isKeptByTendy(address) ? keptFor(address.what, address.id) : null;
+  return address.kind === "kept" ? keptFor(address.what, address.id) : null;
 };
 
 const peerRefusal = (
@@ -738,9 +726,9 @@ const peerRefusal = (
       return null;
     return aboutRefusal(name, about, options);
   }
-  if (isKeptByTendy(address))
+  if (address.kind === "kept")
     return `${machine} keeps no ${address.what} ${address.id}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`;
-  return `${machine} answers no ${name} from a peer: it is about ${address.kind === "kept" ? `a kept ${address.what}` : `the ${address.kind}`}, and ${PEER_FORWARDS}`;
+  return `${machine} answers no ${name} from a peer: it is about the ${address.kind}, and ${PEER_FORWARDS}`;
 };
 
 const handsItSomething = (name: ProcedureName): boolean =>

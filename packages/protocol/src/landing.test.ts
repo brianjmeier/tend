@@ -7,10 +7,7 @@ import {
   modelChoiceWords,
   PROGRAMS_OWN_CHOICE,
   untilWords,
-  USAGE_LIMIT_DETAIL,
-  usageLimitNote,
   type Landing,
-  type UsageLimitNote,
 } from "./landing";
 
 const choice = (program: string, model: string | null) => ({
@@ -104,21 +101,5 @@ describe("where a model choice landed", () => {
     expect(
       decodeWith(landing, { ...moved, landed: { program: "pi" } }).kind,
     ).toBe("refused");
-  });
-});
-
-describe("a usage limit's note", () => {
-  test("A usage limit's note names the account, the provider's reason and what Tend did", () => {
-    expect(USAGE_LIMIT_DETAIL).toBe("usageLimit");
-    const note: UsageLimitNote = {
-      account: "work",
-      limit: "five-hour usage limit",
-      reason: "You've hit your limit",
-      then: { kind: "held", until: { kind: "at", at: "2026-10-28T14:10:00Z" } },
-    };
-    expect(decodeWith(usageLimitNote, note)).toEqual({
-      kind: "decoded",
-      value: note,
-    });
   });
 });

@@ -1291,7 +1291,7 @@ describe("raising an ask", () => {
 });
 
 describe("answering an ask", () => {
-  test("the person's answer settles it at once: it leaves the list, undo ends when it is given, and the asker is told once, by mail from Tend under a key of the ask's id", async () => {
+  test("the person's answer settles it at once: it leaves the list, and the asker is told once, by mail from Tend under a key of the ask's id", async () => {
     const mail = recording();
     const b = await bench(mail.send);
     const id = await raised(b, FERN, BLOCKS);
@@ -1313,7 +1313,6 @@ describe("answering an ask", () => {
         by: "person",
         at,
         replies: [pickedReply("Hourly", "")],
-        undoUntil: at,
       },
     });
     await settle();
@@ -1434,28 +1433,6 @@ describe("answering an ask", () => {
     expect(
       never.kind === "refused" ? never.refusal.kind.kind : never.kind,
     ).toBe("unknown");
-  });
-
-  test("undo is refused in words: an answer goes at once", async () => {
-    const b = await bench(recording().send);
-    const id = await raised(b, FERN, BLOCKS);
-    const open = await b.asks.undo(id);
-    await b.asks.answer(
-      {
-        ask: id,
-        version: 1,
-        replies: [pickedReply("Nightly", "")],
-      },
-      "here",
-    );
-    expect(await b.asks.undo(id)).toEqual({
-      kind: { kind: "gone" },
-      why: "the answer has already gone to quiet fern",
-    });
-    expect(open).toEqual({
-      kind: { kind: "invalid" },
-      why: `${id} has no answer to take back`,
-    });
   });
 });
 
@@ -2547,6 +2524,16 @@ describe("a look, which calls the person to see something and asks nothing", () 
     ]).toEqual([[ask, other], [[look, "wrote"]], [], []]);
   });
 
+  test("the person writing to the Tendy leaves its save waiting for their approval, and clears the look beside it", async () => {
+    const b = await bench(recording().send);
+    await b.asks.show(handOf(FERN), DEMO);
+    await b.asks.show(handOf(FERN), { ...DEMO, key: SAVE_REVIEW });
+    const save = b.asks.open().find((one) => one.key === SAVE_REVIEW)!.id;
+    await b.asks.wroteTo(FERN.id);
+    await settle();
+    expect(b.asks.open().map((one) => one.id)).toEqual([save]);
+  });
+
   test("the Tendy withdraws its own, and its looks close when it ends", async () => {
     const b = await bench(recording().send);
     await b.asks.show(handOf(FERN), DEMO);
@@ -3581,7 +3568,6 @@ describe("a question a Tendy's program asks", () => {
         by: "person",
         at: NOW,
         replies: kept,
-        undoUntil: NOW,
       },
     });
     expect(b.programs.handed).toEqual([
@@ -3604,10 +3590,6 @@ describe("a question a Tendy's program asks", () => {
           .map((key) => b.writer.doc().part(key)),
       ),
     ).not.toContain("npm_s3cret_token");
-    expect(await b.asks.undo(id)).toEqual({
-      kind: { kind: "gone" },
-      why: "the answer has already gone to quiet fern's program",
-    });
   });
 
   test("an answer that does not fit is refused in words before the program hears it, and the ask stays open", async () => {

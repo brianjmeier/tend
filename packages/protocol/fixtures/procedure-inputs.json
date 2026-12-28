@@ -93,56 +93,6 @@
   "machines.programs": {
     "machine": "mac"
   },
-  "memory.configure": {
-    "machine": "mac",
-    "floorBytes": null
-  },
-  "boards.saveFilter": {
-    "board": {
-      "kind": "home"
-    },
-    "filter": {
-      "text": "",
-      "clauses": {},
-      "options": {
-        "group": "tendy"
-      }
-    }
-  },
-  "boards.filter": {
-    "board": {
-      "kind": "tendy",
-      "tendy": "t-quiet-heron"
-    }
-  },
-  "boards.drawn": {
-    "board": {
-      "kind": "tendy",
-      "tendy": "t-quiet-heron"
-    }
-  },
-  "boards.presence": {
-    "board": {
-      "kind": "home"
-    }
-  },
-  "boards.look": {
-    "board": {
-      "kind": "home"
-    }
-  },
-  "boards.captureListen": {
-    "board": {
-      "kind": "home"
-    }
-  },
-  "boards.captureAnswer": {
-    "ask": "cap-1",
-    "shot": {
-      "kind": "png",
-      "png": "iVBORw0KGgo="
-    }
-  },
   "boards.page": {
     "tendy": "t-quiet-heron",
     "page": "notes"
@@ -446,9 +396,6 @@
   "tendies.told": {
     "tendy": "t-quiet-heron"
   },
-  "tendies.landed": {
-    "tendy": "t-quiet-heron"
-  },
   "tendies.hosting": {
     "tendy": "t-quiet-heron"
   },
@@ -476,9 +423,6 @@
     "program": "pi",
     "model": "lab/sonnet"
   },
-  "tendies.holdings": {
-    "tendy": "t-quiet-heron"
-  },
   "tendies.settings": {
     "tendy": "t-quiet-heron"
   },
@@ -488,8 +432,6 @@
   "tendies.starts": {
     "tendy": "t-quiet-heron"
   },
-  "tendies.storage": {},
-  "reports.kept": {},
   "asks.list": {},
   "asks.answer": {
     "ask": "ask-7",
@@ -508,18 +450,6 @@
   },
   "asks.dismiss": {
     "ask": "ask-7"
-  },
-  "asks.undo": {
-    "ask": "ask-7"
-  },
-  "refusals.list": {},
-  "refusals.dismiss": {
-    "check": "check-31"
-  },
-  "files.write": {
-    "tendy": "t-quiet-heron",
-    "path": "notes.md",
-    "text": "# Notes\n"
   },
   "files.begin": {
     "tendy": "t-quiet-heron",
@@ -545,19 +475,6 @@
   "files.discard": {
     "tendy": "t-quiet-heron",
     "file": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md"
-  },
-  "runs.list": {},
-  "runs.cancel": {
-    "run": "run-4"
-  },
-  "workflows.run": {
-    "source": "export default async () => {}",
-    "args": {
-      "ticket": "PAY-12"
-    }
-  },
-  "workflows.view": {
-    "run": "run-4"
   },
   "comments.send": {
     "letter": {

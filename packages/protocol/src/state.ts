@@ -106,9 +106,3 @@ export const linkRuns = (link: LinkState): boolean =>
   link.kind === "connected" ||
   link.kind === "slow" ||
   link.kind === "devboxBusy";
-
-export type HoldLine = MessageOf<typeof holdLine>;
-export const holdLine = variants({
-  waiting: { working: whole },
-  held: {},
-});

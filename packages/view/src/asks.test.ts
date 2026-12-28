@@ -839,11 +839,10 @@ describe("an ask's one line, what is being asked", () => {
         kind: "secret",
         signIn: { url: page, opens: "fromTheCard" },
       }),
-      asked({ ...answers, kind: "signIn", url: page }),
       asked({ ...answers, kind: "secret", signIn: null }),
       asked({ ...answers, kind: "answer" }),
       viewsOf(holding([{ ...WORDS, key: SIGN_IN_ASKS }]), WREN)[0]?.wordsDrawn,
-    ]).toEqual(["plain", "plain", "linked", "linked", "plain"]);
+    ]).toEqual(["plain", "linked", "linked", "plain"]);
   });
 });
 

@@ -81,7 +81,6 @@ export const regionsProposed = (
         choices.push({
           ...said(proposal, garden.name, name),
           generation: null,
-          tells: true,
           settings: null,
           decide: async (yes) => {
             if (waits(proposal.id))

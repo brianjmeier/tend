@@ -162,7 +162,6 @@ const PHONE_SCRIPT: Script = {
       by: "person",
       at: "2026-11-11T11:00:00.000Z",
       replies: input.replies,
-      undoUntil: "2026-11-11T11:00:10.000Z",
     }),
 };
 

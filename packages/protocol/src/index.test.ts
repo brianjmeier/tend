@@ -48,13 +48,9 @@ describe("the wire's public surface", () => {
       }).kind,
     ).toBe("refused");
     expect(
-      decodeWith(wire.PROCEDURES["memory.configure"].input, { machine: "mac" })
-        .kind,
-    ).toBe("refused");
-    expect(
-      decodeWith(wire.PROCEDURES["boards.saveFilter"].input, {
+      decodeWith(wire.PROCEDURES["boards.lock"].input, {
         board: { kind: "home" },
-        filter: { text: "", clauses: {} },
+        force: true,
       }).kind,
     ).toBe("refused");
   });

@@ -269,37 +269,6 @@
       "called": "Pi"
     }
   ],
-  "memory.configure": {
-    "floor": "a quarter of memory"
-  },
-  "boards.saveFilter": {
-    "saved": true
-  },
-  "boards.filter": null,
-  "boards.drawn": {
-    "plan": {
-      "kind": "face",
-      "tendy": "t-bold-finch"
-    }
-  },
-  "boards.presence": [
-    {
-      "kind": "person"
-    },
-    {
-      "kind": "tendy",
-      "tendy": "t-quiet-heron"
-    }
-  ],
-  "boards.look": {
-    "looked": "home"
-  },
-  "boards.captureListen": {
-    "ask": "cap-1"
-  },
-  "boards.captureAnswer": {
-    "captured": "cap-1"
-  },
   "boards.page": {
     "revision": 3,
     "body": {
@@ -889,20 +858,6 @@
       ]
     }
   },
-  "tendies.landed": {
-    "requested": {
-      "program": "pi",
-      "model": "anthropic/claude-sonnet"
-    },
-    "landed": {
-      "program": "pi",
-      "model": "anthropic/claude-sonnet"
-    },
-    "reason": "asAsked",
-    "until": {
-      "kind": "checking"
-    }
-  },
   "tendies.hosting": {
     "displayName": "Rowan",
     "alive": true,
@@ -1139,10 +1094,6 @@
   "models.recent": {
     "kept": "pi lab/sonnet"
   },
-  "tendies.holdings": {
-    "fills": 2,
-    "files": 0
-  },
   "tendies.settings": [
     {
       "setting": {
@@ -1265,20 +1216,6 @@
       }
     ]
   },
-  "tendies.storage": [
-    {
-      "kind": "unread",
-      "machine": "gpu",
-      "why": "away"
-    }
-  ],
-  "reports.kept": [
-    {
-      "kind": "read",
-      "machine": "mac",
-      "reports": []
-    }
-  ],
   "asks.list": [],
   "asks.answer": {
     "ask": "ask-7",
@@ -1290,24 +1227,13 @@
         "labels": ["Linear"],
         "words": ""
       }
-    ],
-    "undoUntil": "2026-10-28T10:20:30Z"
+    ]
   },
   "asks.answeredFrom": {
     "dismissed": "ask-7"
   },
   "asks.dismiss": {
     "dismissed": "ask-7"
-  },
-  "asks.undo": {
-    "undone": "ask-7"
-  },
-  "refusals.list": [],
-  "refusals.dismiss": {
-    "dismissed": "check-31"
-  },
-  "files.write": {
-    "written": "notes.md"
   },
   "files.begin": {
     "kind": "begun",
@@ -1337,26 +1263,6 @@
       },
       "why": "Tend keeps no file 0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md for t-quiet-heron."
     }
-  },
-  "runs.list": [
-    {
-      "run": "run-4",
-      "what": "PAY-12 build"
-    }
-  ],
-  "runs.cancel": {
-    "cancelled": "run-4"
-  },
-  "workflows.run": {
-    "kind": "done",
-    "done": {
-      "run": "run-4"
-    }
-  },
-  "workflows.view": {
-    "phases": [],
-    "nodes": [],
-    "edges": []
   },
   "comments.send": {
     "sent": 1

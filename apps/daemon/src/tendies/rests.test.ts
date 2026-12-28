@@ -120,6 +120,7 @@ const promising = (words: string, until: number): Finishing => ({
       key: words,
       words,
       until: new Date(until).toISOString(),
+      excuses: "everything",
     },
   ],
 });
@@ -217,6 +218,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
           key: "lease",
           words: "its database",
           until: new Date(AT + 1).toISOString(),
+          excuses: "everything",
         },
       ],
     };
@@ -232,6 +234,15 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
       true,
       true,
     ]);
+  });
+
+  test("two promises in the same words read once", () => {
+    const [jam] = promising("its jam", AT + 1).promised;
+    const twice = { ...OWES, promised: [jam!, { ...jam!, key: "other" }] };
+    expect(restState(restsIn({}, twice), null)).toEqual({
+      kind: "waits",
+      forStep: "its jam",
+    });
   });
 
   test("a garden snoozed by another, or past the time the person gave, is no rest; only its own garden's snooze holds work a toolkit gave, past its time too", () => {
@@ -264,7 +275,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     ]).toEqual([null, ["ranOut"], null, ["unheld"]]);
   });
 
-  test("only a toolkit's promise excuses work a toolkit gave under its own key; its own work and a Tendy it started do not", () => {
+  test("only a toolkit's promise excuses work a toolkit gave under its own key; one that excuses the result alone, its own work and a Tendy it started do not", () => {
     const busy = restsIn(
       {
         own: new Map([[LEAD, WORKING]]),
@@ -272,11 +283,23 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
       },
       OWES,
     );
-    const promised = restsIn({}, promising("its jam", AT + 1));
+    const promised = promising("its jam", AT + 1);
+    const resultOnly = restsIn(
+      {},
+      {
+        ...promised,
+        promised: promised.promised.map((one) => ({
+          ...one,
+          excuses: "result",
+        })),
+      },
+    );
     expect([
       excusesObligation(busy, LID_WORK),
-      excusesObligation(promised, LID_WORK),
-    ]).toEqual([false, true]);
+      excusesObligation(restsIn({}, promised), LID_WORK),
+      excusesObligation(resultOnly, LID_WORK),
+      excusesResult(resultOnly),
+    ]).toEqual([false, true, false, true]);
   });
 
   test("a Tendy it started that a restart stopped and could not revive is no rest", () => {

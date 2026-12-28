@@ -1282,7 +1282,6 @@ describe("Settings on the phone through the relay", () => {
             by: "person",
             at: "2026-11-11T11:00:00.000Z",
             replies: input.replies,
-            undoUntil: "2026-11-11T11:00:00.000Z",
           }),
       },
       IPHONE,
@@ -2053,7 +2052,6 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
             by: "person",
             at: "2026-11-11T11:00:00.000Z",
             replies: input.replies,
-            undoUntil: "2026-11-11T11:00:00.000Z",
           }),
       },
     );
@@ -2418,7 +2416,6 @@ const answeredWith = (answers: Script): Script => ({
       by: "person",
       at: "2026-11-11T11:00:00.000Z",
       replies: input.replies,
-      undoUntil: "2026-11-11T11:00:00.000Z",
     }),
 });
 
