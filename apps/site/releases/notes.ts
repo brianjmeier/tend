@@ -513,6 +513,7 @@ export const releases = [
             title: "A backup when an account reaches its limit",
             paragraphs: [
               "You asked for a summary of a long report. Halfway through, the account you’re using hits its limit. Under Model defaults in Settings, choose a model, its backups and one order of accounts for all of them. You can change the same three things from a conversation.",
+              "With Claude Code, an empty weekly limit used to sit under the message field nearly all the time, on a phone as “Week —”. Now a limit only shows up there when it’s close, such as “14% left”, or used up.",
               "Tend now tries every account that can run your first model before it moves to the next model. In the pictures, the first account can’t run GPT-6.3 Astra, so 0.0.25 started with Claude Sonnet. Tend now starts with Pi, which can. If nothing can continue, Tend alerts you and your Gardener, who can switch that Tendy among the choices you approved.",
               "A model ban now also holds in gardens whose model settings date from before Tend 0.0.9. A few cases still get past a ban, such as a Tendy that’s already running on that model.",
             ],
@@ -547,6 +548,20 @@ export const releases = [
                       "The first model runs, on an account that offers it.",
                     width: 976,
                     height: 594,
+                  },
+                },
+                {
+                  key: "usage",
+                  title: "No limit close",
+                  before: {
+                    caption: "“Week —” shows, though there’s nothing to say.",
+                    width: 780,
+                    height: 318,
+                  },
+                  after: {
+                    caption: "Only the model shows.",
+                    width: 780,
+                    height: 318,
                   },
                 },
               ],
