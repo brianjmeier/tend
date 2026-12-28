@@ -25,7 +25,13 @@ export type ComposerCommand =
   | { readonly kind: "history"; readonly delta: 1 | -1 }
   | { readonly kind: "mark"; readonly mark: Mark };
 
+export type ReturnKey = "send" | "enter";
+
+export const returnKeyOn = (touched: boolean): ReturnKey =>
+  touched ? "enter" : "send";
+
 export type ComposerFacts = {
+  readonly returnKey: ReturnKey;
   readonly running: boolean;
   readonly draft: string;
   readonly caretAtStart: boolean;
@@ -55,6 +61,8 @@ const answers = (
     return facts.caretAtStart ? command : null;
   if (command.kind === "history") return facts.caretAtEnd ? command : null;
   if (command.kind === "abort") return facts.running ? command : null;
+  if (command.kind === "send")
+    return facts.returnKey === "send" ? command : null;
   if (command.kind === "mark") return facts.selected ? command : null;
   if (command.kind === "follow-up")
     return facts.running ? command : { kind: "send" };
@@ -64,6 +72,26 @@ const answers = (
       : null;
   return command;
 };
+
+const SEND_KEYS = ["send", "follow-up"] as const;
+
+export const sendNowKey = (
+  facts: Pick<ComposerFacts, "returnKey" | "running">,
+): (typeof SEND_KEYS)[number] | null =>
+  SEND_KEYS.find(
+    (kind) =>
+      answers(
+        { kind },
+        {
+          ...facts,
+          draft: "",
+          caretAtStart: false,
+          caretAtEnd: false,
+          selected: false,
+          menuOpen: false,
+        },
+      )?.kind === "send",
+  ) ?? null;
 
 export const composerCommandOf = (
   platform: Platform,

@@ -6,6 +6,8 @@ import {
   composerShortcutOf,
   type ComposerFacts,
   type ComposerKeyFacts,
+  returnKeyOn,
+  sendNowKey,
 } from "./keys";
 
 const key = (
@@ -30,6 +32,7 @@ const facts = (
   draft: string,
   more: Partial<ComposerFacts> = {},
 ): ComposerFacts => ({
+  returnKey: "send",
   running,
   draft,
   caretAtStart: false,
@@ -75,6 +78,35 @@ describe("the composer's keys", () => {
         facts(false, "hi"),
       ),
     ).toEqual({ kind: "send" });
+  });
+
+  test("under a finger the return key starts a new line and sends nothing, while ⌘Enter from a keyboard still sends", () => {
+    const touch = (running: boolean) =>
+      facts(running, "hi", { returnKey: returnKeyOn(true) });
+    expect([
+      returnKeyOn(true),
+      returnKeyOn(false),
+      composerCommandOf("other", key("Enter"), touch(false)),
+      composerCommandOf("other", key("Enter"), touch(true)),
+      composerCommandOf("other", key("Enter", { ctrl: true }), touch(false)),
+      composerCommandOf("other", key("Enter", { ctrl: true }), touch(true)),
+    ]).toEqual([
+      "enter",
+      "send",
+      null,
+      null,
+      { kind: "send" },
+      { kind: "follow-up" },
+    ]);
+  });
+
+  test("the key that sends now is the one the table answers with send, and none under a finger while a run is live", () => {
+    expect([
+      sendNowKey({ returnKey: "send", running: false }),
+      sendNowKey({ returnKey: "send", running: true }),
+      sendNowKey({ returnKey: "enter", running: false }),
+      sendNowKey({ returnKey: "enter", running: true }),
+    ]).toEqual(["send", "send", "follow-up", null]);
   });
 
   test("Tab queues the draft only while a run is live and no menu is open; idle it is ordinary traversal", () => {

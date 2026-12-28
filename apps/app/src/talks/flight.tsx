@@ -1,9 +1,14 @@
 import { Component, createRef, type ReactNode } from "react";
 
-import { millisecondsOf } from "../browser-window";
+import { sheetMotionOf } from "../browser-window";
 import type { Box, Scroll } from "../transcript/scroll";
 
 const FACES = "[data-talks] [data-talk], [data-faces] [data-face]";
+
+const SLIDING_IN = "data-sliding-in";
+
+export const slidingInMark = (sliding: boolean) =>
+  sliding ? { [SLIDING_IN]: "" } : {};
 
 type Stood = { readonly face: HTMLElement; readonly box: Box };
 
@@ -51,20 +56,15 @@ const flies = (id: string, { face, box }: Stood, from: Box): void => {
     copy.remove();
     face.style.visibility = visibility;
   };
-  const motion = getComputedStyle(face.ownerDocument.documentElement);
   copy
     .animate(
       [{ transform: poseAt(from, box) }, { transform: poseAt(box, box) }],
-      {
-        duration: millisecondsOf(motion.getPropertyValue("--duration-sheet")),
-        easing: motion.getPropertyValue("--ease-drawer") || "linear",
-        fill: "forwards",
-      },
+      { ...sheetMotionOf(face), fill: "forwards" },
     )
     .finished.then(landed, landed);
 };
 
-/** The faces on the list are the faces over a page: going from one to the other, each flies between its two places. A page dragged off by hand has moved already. */
+/** The faces on the list are the faces over a page: going from one to the other, each flies between its two places. A page dragged off by hand has moved already, and a page that slides in, opened to write in, rises with a keyboard that hides where the faces would land. */
 export class Flights extends Component<Props> {
   private readonly within = createRef<HTMLDivElement>();
 
@@ -88,7 +88,12 @@ export class Flights extends Component<Props> {
     from: Standing | null,
   ): void {
     const app = this.app();
-    if (from === null || app === null || typeof app.animate !== "function")
+    if (
+      from === null ||
+      app === null ||
+      typeof app.animate !== "function" ||
+      app.querySelector(`[${SLIDING_IN}]`) !== null
+    )
       return;
     const { scroll } = this.props;
     const page = scroll.box(app, app.ownerDocument.documentElement);

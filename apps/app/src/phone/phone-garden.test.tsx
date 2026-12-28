@@ -904,7 +904,7 @@ describe("the garden through the phone's door", () => {
     const box = within(talk).getByRole("textbox", { name: "Message" });
     fireEvent.change(box, { target: { value: "carry on with the limits" } });
     await act(async () => {
-      fireEvent.keyDown(box, { key: "Enter" });
+      fireEvent.click(within(talk).getByRole("button", { name: "Send" }));
       await frame();
     });
     await boardShown();
@@ -1314,7 +1314,7 @@ const typed = async (talk: HTMLElement, words: string): Promise<void> => {
   const box = within(talk).getByRole("textbox", { name: "Message" });
   fireEvent.change(box, { target: { value: `${words} ` } });
   await act(async () => {
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(within(talk).getByRole("button", { name: "Send" }));
     await frame();
   });
 };
@@ -2123,7 +2123,7 @@ test("on an iPad an empty board offers the current Tendy’s conversation withou
   expect(client.calls.filter((one) => one.name === "tendies.say")).toEqual([]);
 });
 
-test("a question tapped on Home opens the specific question even when its Tendy has another one waiting", async () => {
+test("a Tendy with two questions stands once on Home, and tapping it opens its first question", async () => {
   const data = templated(fixture());
   const first = data.asks[0]!;
   const next = {
@@ -2135,28 +2135,33 @@ test("a question tapped on Home opens the specific question even when its Tendy 
     ]),
   };
   const client = mountedOnPhone({ ...data, asks: [first, next] });
-  const question = await waitFor(() =>
-    body().getByRole("button", { name: /Ship tonight/ }),
-  );
-  fireEvent.click(question);
+  const rows = await waitFor(() => {
+    const found = document.querySelectorAll<HTMLElement>(
+      `[data-need-from='${first.from}']`,
+    );
+    expect(found).toHaveLength(1);
+    return found;
+  });
+  expect([
+    rows[0]!.querySelector("[data-talk-count]")?.textContent,
+    body().queryByRole("button", { name: /Ship tonight/ }),
+  ]).toEqual(["2", null]);
+  fireEvent.click(rows[0]!);
   await settled();
   const sheet = within(body().getByRole("dialog"));
   expect([
     document.querySelector("[data-answering]")?.getAttribute("data-answering"),
     sheet.getByRole("heading", { level: 2 }).textContent,
-  ]).toEqual(["ask-date", "Ship tonight?"]);
+  ]).toEqual([String(first.id), questionsOf(first)[0]!.question]);
   fireEvent.click(sheet.getByRole("radio", { name: "Per plan" }));
   await settled();
-  expect(client.calls.filter((call) => call.name === "asks.answer")).toEqual(
-    [],
-  );
   fireEvent.click(sheet.getByRole("button", { name: "Answer Linden" }));
   await settled();
   expect(
     client.calls
       .filter((call) => call.name === "asks.answer")
       .map((call) => (call.input as { readonly ask: string }).ask),
-  ).toEqual(["ask-date"]);
+  ).toEqual([String(first.id)]);
 });
 
 test("Save on a machine's settings from a computer with an older Tend, answered in the phone's sheet, asks first over the sheet: Cancel sends nothing and keeps the question, and Change sends it", async () => {

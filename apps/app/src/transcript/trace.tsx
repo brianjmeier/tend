@@ -350,6 +350,7 @@ export function FoldedTurn({
   verb,
   party,
   gist,
+  word,
   action,
   open,
   onToggle,
@@ -359,6 +360,7 @@ export function FoldedTurn({
   readonly verb: string;
   readonly party: ReactNode;
   readonly gist: string;
+  readonly word: TraceWord | null;
   readonly action: ReactNode;
   readonly open: boolean;
   readonly onToggle: () => void;
@@ -386,7 +388,7 @@ export function FoldedTurn({
               open={open}
             />
           }
-          word={null}
+          word={word}
           fold={{ open, onToggle, body }}
         />
         {action === null ? null : (

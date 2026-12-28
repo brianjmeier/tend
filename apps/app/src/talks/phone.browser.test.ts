@@ -482,3 +482,84 @@ browserTest(
       ).toBe(true);
     }),
 );
+
+browserTest(
+  "a keyboard the page has not measured yet hides neither the message field nor the end of the conversation",
+  () =>
+    phone(async (view) => {
+      const { tap } = finger(view);
+      await tap("[data-home-bar]");
+      await view.evaluate(`phone.ready('[data-talk-page] [data-transcript]')`);
+      await view.cdp("Emulation.setDeviceMetricsOverride", {
+        width: 390,
+        height: 544,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+      expect(
+        await view.evaluate(`(async () => {
+          await phone.until(() => innerHeight === 544);
+          document.getElementById("root").style.setProperty("--screen-height", "844px");
+          await phone.frame();
+          await phone.frame();
+          const log = document.querySelector("[data-talk-page] [data-transcript]");
+          const field = document.querySelector("[data-talk-page] [data-composer] textarea");
+          return {
+            written: document.activeElement === field,
+            field: field.getBoundingClientRect().bottom <= 544,
+            end: log.getBoundingClientRect().bottom <= 544,
+            atEnd: log.scrollHeight - log.clientHeight - log.scrollTop < 2,
+          };
+        })()`),
+      ).toEqual({ written: true, field: true, end: true, atEnd: true });
+    }),
+);
+
+browserTest(
+  "the head keeps a readable part of a long name, says Not connected whole under it in place of its state with its time whole or not at all, and leaves four other faces their whole room with their question counts",
+  () =>
+    phone(async (view) => {
+      await view.evaluate(
+        `(() => { phone.renamed("t-moss", "Moss who keeps the northern harbour tide tables"); phone.offline(); })()`,
+      );
+      await view.evaluate("phone.talk()");
+      expect(
+        await view.evaluate(`(() => {
+          const bar = document.querySelector("[data-faces]");
+          const name = bar.querySelector("[aria-current=page] h2");
+          const nav = bar.querySelector("nav");
+          const edge = nav.getBoundingClientRect();
+          const inside = (one) => {
+            const box = one.getBoundingClientRect();
+            return box.left >= edge.left && box.right <= edge.right && box.top >= edge.top && box.bottom <= edge.bottom;
+          };
+          const press = name.parentElement.querySelector("[data-line-word]");
+          const said = press.querySelector(".truncate");
+          const time = press.querySelector("[data-line-time]");
+          const room = time.parentElement.getBoundingClientRect();
+          const drawn = time.getBoundingClientRect();
+          return {
+            name: name.textContent,
+            readable: name.getBoundingClientRect().width >= 90,
+            word: press.getAttribute("aria-label"),
+            whole: said.scrollWidth <= said.clientWidth,
+            time: drawn.top >= room.bottom || (time.scrollWidth <= time.clientWidth && drawn.right <= room.right),
+            faces: nav.querySelectorAll("[data-face]").length,
+            fits: bar.scrollWidth <= bar.clientWidth && nav.scrollWidth <= nav.clientWidth,
+            facesWhole: [...nav.querySelectorAll("[data-face]")].every(inside),
+            counts: [...nav.querySelectorAll("[data-talk-count]")].map(inside),
+          };
+        })()`),
+      ).toEqual({
+        name: "Moss who keeps the northern harbour tide tables",
+        readable: true,
+        word: "Not connected as of 11:30 AM",
+        whole: true,
+        time: true,
+        faces: 4,
+        fits: true,
+        facesWhole: true,
+        counts: [true, true],
+      });
+    }),
+);

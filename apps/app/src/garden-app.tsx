@@ -276,7 +276,7 @@ import {
 import { NextDialog, type Here } from "./frame/next-dialog";
 import { ThemePress } from "./frame/theme-press";
 import { QuietLinesGiven } from "./quiet-lines";
-import { dataOf, useDaemon } from "./use-daemon";
+import { dataOf, ShownAsOf, useDaemon } from "./use-daemon";
 import { NOW_EVERY_MS, useNow } from "./use-now";
 import { FindSeatContext, type FindSeat } from "./screen/find-seat";
 import { usePaletteHistory } from "./palette/use-palette-history";
@@ -3825,21 +3825,25 @@ export function GardenApp(props: GardenAppProps) {
       <ScreenContext.Provider value={screen ?? DESKTOP}>
         <TimersContext.Provider value={props.clock}>
           <QuietLinesGiven lines={quiet} data={data}>
-            <WindowRoom>
-              {props.updates === null ? (
-                page()
-              ) : (
-                <BuildsGate
-                  port={props.updates}
-                  clock={props.clock}
-                  again={older}
-                  refreshing={refreshing}
-                  reached={daemon.kind === "ready" || daemon.kind === "lost"}
-                >
-                  {page()}
-                </BuildsGate>
-              )}
-            </WindowRoom>
+            <ShownAsOf.Provider
+              value={daemon.kind === "lost" ? daemon.since : null}
+            >
+              <WindowRoom>
+                {props.updates === null ? (
+                  page()
+                ) : (
+                  <BuildsGate
+                    port={props.updates}
+                    clock={props.clock}
+                    again={older}
+                    refreshing={refreshing}
+                    reached={daemon.kind === "ready" || daemon.kind === "lost"}
+                  >
+                    {page()}
+                  </BuildsGate>
+                )}
+              </WindowRoom>
+            </ShownAsOf.Provider>
           </QuietLinesGiven>
         </TimersContext.Provider>
       </ScreenContext.Provider>

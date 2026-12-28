@@ -1,12 +1,18 @@
 import { expect, test } from "bun:test";
 
 import type { RelayState } from "../../client/src/relay";
+import type { Refusal } from "../../client/src/sealed";
 import {
   deviceNameOf,
+  lineHeard,
+  lineWorded,
   phoneWordsFor,
+  wordedOn,
   phraseText,
   REPLACES,
+  asOf,
   type Held,
+  type LineWordShown,
   type PairingEnded,
   type Route,
 } from "./phone-line";
@@ -14,14 +20,35 @@ import {
 const PHONE = phoneWordsFor("phone");
 const {
   unconfirmed: UNCONFIRMED,
-  line: lineShown,
+  line,
   offer: offerShown,
   outdated: outdatedWords,
   pairing: pairingShown,
   find: FIND,
 } = PHONE;
 
+const lineShown = (state: RelayState, now: number) => {
+  const said = line(state, false, now);
+  if (said === null) return null;
+  const { title, words, doing, press } = said.shown;
+  return { title, words, doing, press };
+};
+
+const lineWord = (state: RelayState, kept: boolean, now: number) => {
+  const said = line(state, kept, now);
+  return said?.kind === "word" ? said.shown : null;
+};
+
 const RELAY = "https://relay.example:8443";
+
+const REFUSALS = [
+  "closed",
+  "unsealed",
+  "unread",
+  "unproved",
+  "broken",
+  "failed",
+] as const satisfies readonly Refusal[];
 
 const AT = 1_000_000;
 
@@ -391,35 +418,36 @@ test("a line that is up shows nothing; one that is down says why, what the app i
     ),
   ]).toEqual([
     {
-      title: "The relay cannot be reached",
-      words: "This phone cannot reach the relay. Check it is online.",
-      doing: "Dialling again in 8 seconds.",
-      press: "try",
-    },
-    {
-      title: "The computer is not on the relay",
+      title: "Cannot reach your computer",
       words:
-        "The relay answers, but Tend on the computer is not there: it may be asleep or stopped, or have the phone turned off.",
-      doing: "Dialling again in 8 seconds.",
+        "Check this phone has Wi-Fi or mobile data. If it does, the connection to your computer may be down for a moment.",
+      doing: "Trying again in 8 seconds.",
       press: "try",
     },
     {
-      title: "The line to the computer dropped",
+      title: "Your computer is not answering",
       words:
-        "The line to the computer closed. The garden shows what it last had until the line is back.",
-      doing: "Dialling again in 8 seconds.",
+        "Tend on your computer is not reachable: the computer may be asleep, Tend may be closed, or Phone may be off in Tend's Settings.",
+      doing: "Trying again in 8 seconds.",
       press: "try",
     },
     {
-      title: "The line to the computer was refused",
-      words: "The line closed before the computer sealed it.",
-      doing: "Dialling again in 8 seconds.",
+      title: "The connection to your computer dropped",
+      words: "Tend tries again by itself and shows what came last until then.",
+      doing: "Trying again in 8 seconds.",
       press: "try",
     },
     {
-      title: "Reaching the computer again",
-      words: "The line to the computer is being opened again.",
-      doing: "Try 3.",
+      title: "Your computer did not open the connection",
+      words: "Tend on your computer closed the connection before it was ready.",
+      doing: "Trying again in 8 seconds.",
+      press: "try",
+    },
+    {
+      title: "Reconnecting to your computer",
+      words:
+        "The connection to your computer dropped, and Tend is opening it again.",
+      doing: null,
       press: null,
     },
     {
@@ -439,6 +467,175 @@ test("a line that is up shows nothing; one that is down says why, what the app i
   ]);
 });
 
+test("a line coming back is one short word for a bar, never on the first try, with what its sheet says, the press that fits, and no count of tries", () => {
+  const waiting = (
+    down: Extract<RelayState, { readonly kind: "waiting" }>["down"],
+  ) =>
+    lineWord(
+      { kind: "waiting", down, attempt: 3, again: AT + 8_000 },
+      false,
+      AT,
+    );
+  expect([
+    lineWord({ kind: "up", computer: "0.0.1" }, false, AT),
+    lineWord({ kind: "dialling", attempt: 1 }, false, AT),
+    lineWord({ kind: "stopped" }, false, AT),
+    line({ kind: "unpaired", why: "revoked" }, false, AT)?.kind,
+    line(
+      {
+        kind: "outdated",
+        met: {
+          kind: "differs",
+          behind: "daemon",
+          ours: "0.1.4",
+          theirs: "0.1.1",
+        },
+      },
+      false,
+      AT,
+    )?.kind,
+  ]).toEqual([null, null, null, "notice", "notice"]);
+  const WAITS =
+    "Messages you write now wait here and go once the connection is back.";
+  expect([
+    lineWord({ kind: "dialling", attempt: 2 }, false, AT),
+    lineWord({ kind: "sealing", attempt: 3 }, false, AT),
+    lineWord({ kind: "proving", attempt: 4 }, false, AT),
+  ]).toEqual(
+    Array(3).fill({
+      kind: "reconnecting",
+      word: "Reconnecting…",
+      title: "Reconnecting to your computer",
+      words:
+        "The connection to your computer dropped, and Tend is opening it again.",
+      doing: null,
+      press: null,
+      waits: WAITS,
+    }),
+  );
+  const shown = [
+    waiting({ kind: "no-relay" }),
+    waiting({ kind: "away" }),
+    waiting({ kind: "dropped" }),
+    waiting({ kind: "refused", refusal: "closed" }),
+  ];
+  expect(
+    shown.map((one) => [
+      one?.kind,
+      one?.word,
+      one?.doing,
+      one?.press,
+      one?.waits,
+    ]),
+  ).toEqual(
+    Array(4).fill([
+      "waiting",
+      "Not connected",
+      "Trying again in 8 seconds.",
+      "try",
+      WAITS,
+    ]),
+  );
+  expect(shown.map((one) => one?.title)).toEqual([
+    "Cannot reach your computer",
+    "Your computer is not answering",
+    "The connection to your computer dropped",
+    "Your computer did not open the connection",
+  ]);
+  expect(asOf("17:21")).toBe("as of 17:21");
+});
+
+test("a waiting line's sheet never blames this phone alone, never names the relay, and names the phone at most once", () => {
+  const said = (
+    down: Extract<RelayState, { readonly kind: "waiting" }>["down"],
+  ) => {
+    const shown = lineWord(
+      { kind: "waiting", down, attempt: 3, again: AT + 8_000 },
+      false,
+      AT,
+    )!;
+    return [
+      shown.word,
+      shown.title,
+      shown.words,
+      shown.doing,
+      shown.waits,
+    ].join(" ");
+  };
+  const all = [
+    said({ kind: "no-relay" }),
+    said({ kind: "away" }),
+    said({ kind: "dropped" }),
+    ...REFUSALS.map((refusal) => said({ kind: "refused", refusal })),
+  ];
+  expect(
+    all.map((words) => [
+      /offline|relay|\bline\b|seal/i.test(words),
+      words.match(/this phone/gi)?.length ?? 0,
+    ]),
+  ).toEqual([
+    [false, 1],
+    [false, 0],
+    [false, 0],
+    ...REFUSALS.map(() => [false, 0]),
+  ]);
+});
+
+test("once the line falls, it is worded as fallen through the retries, until it is up, turned away or tried", () => {
+  const fell: RelayState = {
+    kind: "waiting",
+    down: { kind: "away" },
+    attempt: 2,
+    again: AT + 4_000,
+  };
+  const dialling: RelayState = { kind: "dialling", attempt: 3 };
+  const after = (...heard: Parameters<typeof lineHeard>[1][]) =>
+    wordedOn(heard.reduce(lineHeard, lineWorded(fell)));
+  const state = (one: RelayState) => ({ kind: "state", state: one }) as const;
+  expect([
+    after(state(dialling)),
+    after(state(dialling), state({ kind: "sealing", attempt: 3 })),
+    after(state(dialling), state({ kind: "up", computer: "0.1.0" })),
+    after(state(dialling), state({ kind: "stopped" })),
+    after(state(dialling), { kind: "tried" }),
+    after({ kind: "tried" }, state(dialling)),
+    wordedOn(lineHeard(lineWorded(dialling), state(dialling))),
+  ]).toEqual([
+    fell,
+    fell,
+    { kind: "up", computer: "0.1.0" },
+    { kind: "stopped" },
+    dialling,
+    dialling,
+    dialling,
+  ]);
+});
+
+test("gardens kept from before say they are catching up until the computer's own arrive, unless the line has a word of its own or turned the phone away", () => {
+  const behind: LineWordShown = {
+    kind: "behind",
+    word: "Catching up",
+    title: "Catching up with the computer",
+    words:
+      "This is what came from your computer last. What is new is on its way.",
+    doing: null,
+    press: null,
+    waits: null,
+  };
+  expect([
+    lineWord({ kind: "up", computer: "0.0.1" }, true, AT),
+    lineWord({ kind: "dialling", attempt: 1 }, true, AT),
+    lineWord({ kind: "stopped" }, true, AT),
+    lineWord({ kind: "dialling", attempt: 2 }, true, AT)?.kind,
+    lineWord(
+      { kind: "waiting", down: { kind: "dropped" }, attempt: 2, again: AT },
+      true,
+      AT,
+    )?.kind,
+    line({ kind: "unpaired", why: "revoked" }, true, AT)?.kind,
+  ]).toEqual([behind, behind, behind, "reconnecting", "waiting", "notice"]);
+});
+
 test("the time before the next dial is said in whole seconds and never below one", () => {
   const shown = (left: number) =>
     lineShown(
@@ -452,11 +649,11 @@ test("the time before the next dial is said in whole seconds and never below one
     shown(-400),
     shown(30_000),
   ]).toEqual([
-    "Dialling again in 1 second.",
-    "Dialling again in 2 seconds.",
-    "Dialling again now.",
-    "Dialling again now.",
-    "Dialling again in 30 seconds.",
+    "Trying again in 1 second.",
+    "Trying again in 2 seconds.",
+    "Trying again now.",
+    "Trying again now.",
+    "Trying again in 30 seconds.",
   ]);
 });
 
@@ -627,8 +824,9 @@ test("one word names the device in every sentence about it: an iPad and a tablet
     IPAD.offer({ kind: "offered", link: LINK }, { kind: "none" }).words,
     IPAD.line(
       { kind: "unpaired", why: "this pairing was revoked or never made" },
+      false,
       AT,
-    ),
+    )?.shown,
     phraseText(phoneWordsFor("tablet").find.paired("Studio desk")),
   ]).toEqual([
     "This iPad",

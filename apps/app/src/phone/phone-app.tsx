@@ -35,8 +35,15 @@ import {
 import { HOME_NAME } from "../../../../packages/view/src/index";
 import {
   hostOf,
+  lineHeard,
+  lineWorded,
   NOT_THE_CODE,
   phoneWordsFor,
+  sameLineWord,
+  turnedAway,
+  wordedOn,
+  type LineHeard,
+  type LineSaid,
   type Route,
   type Held,
   type LineShown,
@@ -69,6 +76,7 @@ import { heldArrivals, type HeldArrivals } from "./arrivals";
 import { backAtOnce, comesBack, onLineBack } from "./line-back";
 import type { KeptOnPhone, PairingKeeps } from "./kept";
 import { remembering } from "./last-seen";
+import { LineSheet, LineWordGiven } from "./line-word";
 import type { Visibility } from "../transcript/visibility";
 import { Errands } from "./errand";
 import { Sharing } from "./share";
@@ -93,6 +101,7 @@ import {
 } from "./surface";
 import type { Camera } from "./camera";
 import { useNearby, type Looked } from "./nearby";
+import { OneSheet, useSheet } from "./sheets";
 import {
   codeLetters,
   PairingScreen,
@@ -194,7 +203,7 @@ const useLineNotice = (
   seen: boolean,
   behind: boolean,
   { clock, every, onShown, words }: PairedProps,
-): LineShown | null => {
+): LineSaid | null => {
   const reconnecting = seen && (behind || comesBack(state));
   const [elapsed, setElapsed] = useState(false);
   useEffect(() => {
@@ -220,11 +229,31 @@ const useLineNotice = (
     [counting, every],
   );
   if (quiet) return null;
-  return words.line(state, clock.now()) ?? (behind ? words.behind : null);
+  return words.line(state, behind, clock.now());
 };
 
-const turnedAway = ({ kind }: RelayState): boolean =>
-  kind === "unpaired" || kind === "outdated";
+const useWordedOn = (
+  state: RelayState,
+  onShown: Links["shown"],
+  again: RelayClient["again"],
+): { readonly on: RelayState; readonly tryNow: () => void } => {
+  const [worded, setWorded] = useState(() => lineWorded(state));
+  const now =
+    worded.state === state
+      ? worded
+      : lineHeard(worded, { kind: "state", state });
+  if (now !== worded) setWorded(now);
+  const heard = useCallback(
+    (one: LineHeard) => setWorded((was) => lineHeard(was, one)),
+    [],
+  );
+  const tryNow = useCallback(() => {
+    again();
+    heard({ kind: "tried" });
+  }, [again, heard]);
+  useEffect(() => onShown(tryNow), [onShown, tryNow]);
+  return { on: wordedOn(now), tryNow };
+};
 
 const pinnedArrival = (pin: Pin | null): Arrival =>
   pin === null ? { kind: "home" } : { kind: "tendy", tendy: pin.id };
@@ -299,11 +328,26 @@ function Paired(props: PairedProps) {
     [here, computer, outdated],
   );
   const update = outdated ? downloadFor(versions) : null;
-  const shown = useLineNotice(
-    state,
-    seen,
-    last !== null && !props.fresh,
-    props,
+  const behind = last !== null && !props.fresh;
+  const worded = useWordedOn(state, onShown, client.again);
+  const said = useLineNotice(worded.on, seen, behind, props);
+  const word = said?.kind === "word" ? said.shown : null;
+  const [asking, setAsking] = useState<{
+    readonly time: string | null;
+  } | null>(null);
+  const lineInFront = useSheet("line", asking !== null);
+  if ((word === null || !lineInFront) && asking !== null) setAsking(null);
+  const [steady, setSteady] = useState(word);
+  if (!sameLineWord(steady, word)) setSteady(word);
+  const line = useMemo(
+    () =>
+      steady === null
+        ? null
+        : {
+            shown: steady,
+            open: (time: string | null) => setAsking({ time }),
+          },
+    [steady],
   );
   const onBack = useMemo(() => onLineBack(client), [client]);
   const read = native.kind === "native" ? native.read : null;
@@ -348,7 +392,7 @@ function Paired(props: PairedProps) {
       ),
     [pairing, words, versions, onLeave, native, arrivals, pushFailure, last],
   );
-  if (!seen && shown !== null)
+  if (!seen && said !== null)
     return (
       <main
         data-app=""
@@ -357,14 +401,14 @@ function Paired(props: PairedProps) {
       >
         <WindowShows kind="notice" />
         <LineWords
-          shown={shown}
+          shown={said.shown}
           heading="h1"
           native={native}
           update={update}
-          onTry={client.again}
+          onTry={worded.tryNow}
           onPair={onForget}
         />
-        {shown.press === "pair" ? null : (
+        {said.shown.press === "pair" ? null : (
           <ForgetPairing name={pairing.name} words={words} onForget={onLeave} />
         )}
       </main>
@@ -379,7 +423,9 @@ function Paired(props: PairedProps) {
         onBack={onBack}
         later={setLater}
       >
-        {garden(client, reach, keeps)}
+        <LineWordGiven held={line}>
+          {garden(client, reach, keeps)}
+        </LineWordGiven>
       </Sharing>
       <Talking
         talk={read === null ? null : read.talk}
@@ -403,18 +449,26 @@ function Paired(props: PairedProps) {
           onOpen={() => arrivals.hand(pinnedArrival(pin))}
         />
       ) : null}
-      {shown === null ? null : (
+      {line !== null && asking !== null ? (
+        <LineSheet
+          shown={line.shown}
+          time={asking.time}
+          onTry={worded.tryNow}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {said?.kind !== "notice" ? null : (
         <section
           data-phone-line=""
-          aria-label={shown.title}
+          aria-label={said.shown.title}
           className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong floating-quiet bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
         >
           <LineWords
-            shown={shown}
+            shown={said.shown}
             heading="h2"
             native={native}
             update={update}
-            onTry={client.again}
+            onTry={worded.tryNow}
             onPair={onForget}
           />
         </section>
@@ -491,6 +545,7 @@ function OfferSheet({
   readonly onPress: (press: OfferPress) => void;
 }) {
   const dismissal = shown.presses.find(isDismissal);
+  useSheet("offer", true);
   return (
     <BottomSheet
       title={shown.title}
@@ -1025,10 +1080,7 @@ export function PhoneApp({
       else settles({ kind: "done" });
     };
     opened();
-    return links.shown(() => {
-      opened();
-      client?.again();
-    });
+    return links.shown(opened);
   }, [links, linkArrived, client, readNative, kept, cleans, settles]);
 
   const forget = useCallback(
@@ -1088,31 +1140,21 @@ export function PhoneApp({
       />
     );
 
-  if (pairing === null || beat !== null)
-    return (
-      <>
-        <PairingScreen
-          words={words}
-          card={card}
-          looked={looked}
-          progress={progress === null ? null : words.pairing(progress)}
-          paired={pairing === null ? null : beat}
-          camera={camera}
-          every={every}
-          acts={acts}
-        />
-        {offerSheet}
-      </>
-    );
-  if (client === null || keeps === null || moving)
-    return (
-      <>
-        <WindowWaits waits={WAITS_THERE}>{null}</WindowWaits>
-        {offerSheet}
-      </>
-    );
-  return (
-    <>
+  const page =
+    pairing === null || beat !== null ? (
+      <PairingScreen
+        words={words}
+        card={card}
+        looked={looked}
+        progress={progress === null ? null : words.pairing(progress)}
+        paired={pairing === null ? null : beat}
+        camera={camera}
+        every={every}
+        acts={acts}
+      />
+    ) : client === null || keeps === null || moving ? (
+      <WindowWaits waits={WAITS_THERE}>{null}</WindowWaits>
+    ) : (
       <Paired
         key={pairing.device + pairing.route}
         words={words}
@@ -1136,7 +1178,11 @@ export function PhoneApp({
         onForget={() => void forget("confirmed")}
         onLeave={leave}
       />
+    );
+  return (
+    <OneSheet>
+      {page}
       {offerSheet}
-    </>
+    </OneSheet>
   );
 }

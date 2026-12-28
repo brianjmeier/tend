@@ -134,6 +134,28 @@ describe("a question on an iPad", () => {
     ]).toEqual([true, null, "Message Linden"]);
   });
 
+  test("the line holds a mark, the first question's first line and where it stands among them, with nothing beside it to read as a second number", async () => {
+    await chatOpened({
+      ...DATA,
+      asks: [CAP, { ...CAP, id: CallId.spelled("ask-cap-again") }, GATE],
+    });
+    const first = CAP_ASKS.split("\n")[0]!;
+    expect([
+      line()?.textContent,
+      line()?.getAttribute("aria-label"),
+      line()?.querySelectorAll("[data-talk-count]").length,
+    ]).toEqual([`${first}1 of 2`, `Answer: ${first}, 1 of 2`, 0]);
+  });
+
+  test("one question alone says no count", async () => {
+    await chatOpened({ ...DATA, asks: [CAP] });
+    const first = CAP_ASKS.split("\n")[0]!;
+    expect([line()?.textContent, line()?.getAttribute("aria-label")]).toEqual([
+      first,
+      `Answer: ${first}`,
+    ]);
+  });
+
   test("rises on the same sheet from that line, and the garden under it stays", async () => {
     await chatOpened();
     fireEvent.click(line()!);
