@@ -231,3 +231,73 @@ export const intakeOf = (
   if (one.ci === "red") return { kind: "failing", checks: one.failedChecks };
   return { kind: "review", round, asks };
 };
+
+/** Keeps only the parts of a pull request's facts that intake and the board read, so the snapshot stays small and older builds still read it. */
+export const compactFacts = (one: Facts): Facts => {
+  const owner = one.tend;
+  const base = {
+    number: one.number,
+    url: one.url,
+    title: one.title,
+    head: one.head,
+    headRef: one.headRef,
+    fork: one.fork,
+    state: one.state,
+    author: { login: one.author.login, bot: one.author.bot },
+    tend: owner,
+    draft: one.draft,
+    labels: one.labels,
+    baseRef: one.baseRef,
+    mergeable: one.mergeable,
+    decision: one.decision,
+    ci: one.ci,
+    failedChecks: one.ci === "red" ? one.failedChecks : [],
+  };
+  if (owner === null)
+    return {
+      ...base,
+      requestedReviewers: [],
+      reviews: [],
+      comments: [],
+    };
+  const canonicalAsk = `@${loginKey(owner)} re-review`;
+  return {
+    ...base,
+    requestedReviewers: one.requestedReviewers.some((login) =>
+      byTend({ login, bot: false }, owner),
+    )
+      ? [owner]
+      : [],
+    reviews: one.reviews.flatMap((review) =>
+      byTend(review.by, owner) &&
+      review.state !== "PENDING" &&
+      (review.head === one.head || VERDICTS.includes(review.state))
+        ? [
+            {
+              by:
+                review.by === null
+                  ? null
+                  : { login: review.by.login, bot: review.by.bot },
+              state: review.state,
+              head: review.head,
+              submittedAt: review.submittedAt,
+            },
+          ]
+        : [],
+    ),
+    comments: one.comments.flatMap((comment) =>
+      same(comment.by.login, one.author.login) &&
+      mentions(comment.body, owner) &&
+      REASK.test(comment.body)
+        ? [
+            {
+              id: comment.id,
+              by: { login: comment.by.login, bot: comment.by.bot },
+              body: canonicalAsk,
+              at: comment.at,
+            },
+          ]
+        : [],
+    ),
+  };
+};
