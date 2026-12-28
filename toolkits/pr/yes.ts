@@ -3,10 +3,13 @@ import {
   callerOf,
   done,
   getTendy,
+  list,
   refused,
   stampOf,
   standsIn,
+  text,
   titled,
+  union,
   type Answer,
   type Json,
   type OfferedCall,
@@ -25,7 +28,7 @@ import {
   openCards,
   type Card,
 } from "./card";
-import { awaitedKey, unsaid } from "./checks";
+import { checksCover, unsaid } from "./checks";
 import { actingOf } from "./acting";
 import { changeAgreement } from "./agreeing";
 import { openAt } from "./blocks";
@@ -41,6 +44,7 @@ import {
   mergeWaits,
   openNeeds,
   saidNotYet,
+  saidToWait,
   saidYes,
   type Agreement,
   type Asking,
@@ -362,7 +366,10 @@ const checkWords = (
     notYet: {
       label: "Keep waiting",
       consequence: `${facts.draft ? "It stays a draft" : "It does not land"} until ${these} pass${names.length === 1 ? "es" : ""} or a new commit comes. Whoever works on it is told.`,
-      call: { tool: "pr.waitForChecks", input: { ...ref, checks: [...names] } },
+      call: {
+        tool: "pr.sayNotYet",
+        input: { ...ref, about: { kind: "checks", checks: [...names] } },
+      },
     },
   };
 };
@@ -415,7 +422,11 @@ const yesWords = (
         "It stays open and does not merge. Whoever works on it is told, and you are asked again at its next head.",
       call: {
         tool: "pr.sayNotYet",
-        input: { ...ref, head, asked: asks.map((one) => one.what) },
+        input: {
+          ...ref,
+          head,
+          about: { kind: "change", asked: asks.map((one) => one.what) },
+        },
       },
     },
   };
@@ -528,11 +539,6 @@ const keepOpen = async (
   return done("asked", "later");
 };
 
-const checksCover = (
-  { head }: PrFacts,
-  names: readonly string[],
-): readonly string[] => names.map((name) => checkCovers(head, name));
-
 /** The one card for a manual change that waits for the person alone: it offers the merge at this head, or the way back to Tend. */
 const askMerge = async (
   tend: Tend,
@@ -545,7 +551,7 @@ const askMerge = async (
   const card: Card = {
     asks: "merge",
     head: facts.head,
-    covers: checksCover(facts, facts.optionalRed),
+    covers: checksCover(facts.head, facts.optionalRed),
   };
   const held = await tend.store.get(notMergedKey(ref));
   const tender = tenderOf(tend, tending);
@@ -591,7 +597,10 @@ const askMerge = async (
               "Nothing merges. You are asked again at its next commit.",
             lean: false,
             whole: null,
-            call: { tool: "pr.sayNotYet", input: { ...at, asked: [] } },
+            call: {
+              tool: "pr.sayNotYet",
+              input: { ...at, about: { kind: "merge" } },
+            },
           },
         ],
         several: false,
@@ -642,7 +651,7 @@ const yesCard = (
         covers: [
           ...new Set([
             ...covers,
-            ...checksCover(facts, unsaid(agreement, facts)),
+            ...checksCover(facts.head, unsaid(agreement, facts)),
           ]),
         ],
       };
@@ -736,10 +745,33 @@ export type Said = PrRef & {
   readonly covers: readonly string[];
 };
 
+/** What a not yet is about: what the person was asked of the change, red checks alone, or the merge of a manual one. */
+export type NotYetAbout =
+  | { readonly kind: "change"; readonly asked: readonly string[] }
+  | { readonly kind: "checks"; readonly checks: readonly string[] }
+  | { readonly kind: "merge" };
+
+const names = list(text);
+
+const lines = {
+  ...names,
+  decode: ((value, where, refuse) => {
+    const named = names.decode(value, where, refuse);
+    return named.length === 0 ? refuse(`${where} names nothing`) : named;
+  }) satisfies typeof names.decode,
+  schema: { type: "array", items: { type: "string" }, minItems: 1 },
+};
+
+export const notYetAbout = union<NotYetAbout>({
+  change: { asked: lines },
+  checks: { checks: lines },
+  merge: {},
+});
+
 export type SaidNotYet = PrRef & {
   /** The commit the card was about, or null for the one GitHub shows now. */
   readonly head: string | null;
-  readonly asked: readonly string[];
+  readonly about: NotYetAbout;
 };
 
 const factsFor = async (tend: Tend, ref: PrRef) => {
@@ -757,8 +789,6 @@ export const sayYes = async (tend: Tend, said: Said): Promise<Wrote> => {
     (kept) => saidYes(kept, said.covers, tend.world.clock.now()),
   );
   if (changed.kind === "refused") return changed;
-  // The later word counts, also about a check they kept waiting for.
-  await tend.store.remove(awaitedKey(ref));
   await closeCards(tend, ref, YOU_SAID_YES);
   return wrote({ yes: said.covers });
 };
@@ -789,6 +819,12 @@ const told = async (
     : wrote({ notYet: head, told: to });
 };
 
+export const keepWaitingWords = (
+  link: string,
+  checks: readonly string[],
+): string =>
+  `The person looked at ${link} and keeps waiting for ${together(checks)}, which failed at its head and which GitHub does not require. It goes on once ${checks.length === 1 ? "that check passes" : "those checks pass"}. If the change broke ${checks.length === 1 ? "it" : "them"}, fix it and push; if a rerun is enough, ask for one; if it cannot pass before the merge, tell the person why.`;
+
 export const sayNotYet = async (
   tend: Tend,
   said: SaidNotYet,
@@ -797,42 +833,30 @@ export const sayNotYet = async (
   const found = await factsFor(tend, ref);
   if (found.kind !== "found") return found;
   const head = said.head ?? found.facts.head;
-  // Nothing asked of the change itself, so it is the merge of a manual one, which is the person's alone.
-  if (said.asked.length === 0) {
+  const { about } = said;
+  // Each is kept where an older version reads it. The key of a merge also says that Tend may land the change, which is said on a list that knows its number and not its branch.
+  if (about.kind === "merge") {
     await tend.store.put(notMergedKey(ref), head);
     await closeCards(tend, ref, YOU_SAID_NOT_YET);
     return wrote({ notYet: head, told: null });
   }
-  const key = agreementKey(changeOf(ref, found.facts));
-  const changed = await changeAgreement(tend, key, (kept) =>
-    saidNotYet(kept, head, tend.world.clock.now()),
+  const at = tend.world.clock.now();
+  const changed = await changeAgreement(
+    tend,
+    agreementKey(changeOf(ref, found.facts)),
+    (kept) =>
+      about.kind === "checks"
+        ? saidToWait(kept, checksCover(head, about.checks), at)
+        : saidNotYet(kept, head, at),
   );
   if (changed.kind === "refused") return changed;
-  await closeCards(tend, ref, YOU_SAID_NOT_YET);
-  return told(tend, ref, head, notYetWords(linkOf(ref), said.asked));
-};
-
-export type WaitForChecks = PrRef & {
-  readonly head: string;
-  readonly checks: readonly string[];
-};
-
-export const keepWaitingWords = (
-  link: string,
-  checks: readonly string[],
-): string =>
-  `The person looked at ${link} and keeps waiting for ${together(checks)}, which failed at its head and which GitHub does not require. It goes on once ${checks.length === 1 ? "that check passes" : "those checks pass"}. If the change broke ${checks.length === 1 ? "it" : "them"}, fix it and push; if a rerun is enough, ask for one; if it cannot pass before the merge, tell the person why.`;
-
-export const waitForChecks = async (
-  tend: Tend,
-  { owner, repo, number, head, checks }: WaitForChecks,
-): Promise<Wrote> => {
-  const ref = { owner, repo, number };
-  const found = await factsFor(tend, ref);
-  if (found.kind !== "found") return found;
-  await tend.store.put(awaitedKey(ref), { head, checks });
-  await closeCards(tend, ref, YOU_KEEP_WAITING);
-  return told(tend, ref, head, keepWaitingWords(linkOf(ref), checks));
+  const link = linkOf(ref);
+  const [why, words] =
+    about.kind === "checks"
+      ? [YOU_KEEP_WAITING, keepWaitingWords(link, about.checks)]
+      : [YOU_SAID_NOT_YET, notYetWords(link, about.asked)];
+  await closeCards(tend, ref, why);
+  return told(tend, ref, head, words);
 };
 
 export const heldBy = (judging: Judging): readonly string[] =>

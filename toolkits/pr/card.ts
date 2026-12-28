@@ -25,7 +25,7 @@ export type Card = {
 };
 
 // Raised when an answer on a card comes to call another tool, so a card from before is asked anew at the next look.
-const ANSWERS = 2;
+const ANSWERS = 3;
 
 const cardCodec = struct<Card & { readonly answers: number }>({
   answers: whole,

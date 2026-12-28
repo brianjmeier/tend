@@ -2364,6 +2364,67 @@ describe("a red check GitHub does not require", () => {
     expect((await all.gates()).holds).toEqual([]);
   });
 
+  test("Keep waiting for a check leaves another question open at that commit, and its card comes once the check passed", async () => {
+    const all = await planted([]);
+    await all.look(RED);
+    await all.says(WAIT_FOR_IT);
+    all.g.choose("pr.nothingWithoutYou", "always");
+    await all.look(RED);
+    expect((await all.gates(RED)).holds).toEqual([
+      expect.objectContaining({
+        who: "person",
+        line: expect.stringMatching(/^your yes: .*nothing lands without you/),
+      }),
+    ]);
+    await all.look({ draft: true });
+    expect(asked(all)).toMatchObject([{ options: [YES, NOT_YET] }]);
+  });
+
+  test("a not yet that says two things at once is refused, and keeps neither", async () => {
+    const all = await planted([]);
+    await all.look(RED);
+    const said = await all.g.press(all.g.home).call("pr.sayNotYet", {
+      ...ONE,
+      head: all.at.head,
+      about: { kind: "checks", checks: ["browser"], asked: ["a new look"] },
+    });
+    expect(kindOf(said)).toBe("invalid");
+    expect(asked(all)).toHaveLength(1);
+  });
+
+  test("a not yet about no check is refused, and leaves the card open", async () => {
+    const all = await planted([]);
+    await all.look(RED);
+    const said = await all.g.press(all.g.home).call("pr.sayNotYet", {
+      ...ONE,
+      head: all.at.head,
+      about: { kind: "checks", checks: [] },
+    });
+    expect(kindOf(said)).toBe("invalid");
+    expect(asked(all)).toHaveLength(1);
+  });
+
+  test("a wait for a check kept under a key of its own still counts, and only at its commit", async () => {
+    const all = await planted([]);
+    const person = all.g.press(all.g.home);
+    const key = `awaited-checks:${keyOf(ONE)}`;
+    const keeps = async (head: string) => {
+      const value = JSON.stringify({ head, checks: ["browser"] });
+      doneOf(await person.call("pr.plant", { key, value }));
+    };
+    await keeps(all.at.head);
+    await all.look(RED);
+    await all.look(RED);
+    expect(asked(all)).toEqual([]);
+    expect(all.g.owed(all.me)).toHaveLength(1);
+    expect(doneOf(await person.call("pr.peek", { key })).value).toBeNull();
+    all.pushes();
+    await all.proves();
+    await keeps("0".repeat(40));
+    await all.look(RED);
+    expect(asked(all)).toHaveLength(1);
+  });
+
   test("Keep waiting is about that check alone: once it passes, another red one is asked about", async () => {
     const all = await planted([]);
     await all.look(RED);

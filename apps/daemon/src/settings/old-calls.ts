@@ -74,6 +74,8 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
   "pr.handBack": WHO_LANDS,
   "pr.letTendLand": WHO_LANDS,
   "pr.requestAgreement": WHO_LANDS,
+  "pr.waitForChecks":
+    "the person keeps waiting for a red check with pr.sayNotYet, which names the check",
   "pr.block":
     "use pr.agree for what proves a change or needs the person, or pr.waitFor for what must land first",
   "build-and-land.merge":
@@ -95,6 +97,11 @@ export const goneToolWords = (name: string): string | null =>
 const CHANGED_TOOLS: Readonly<
   Record<string, { readonly field: string; readonly instead: string }>
 > = {
+  "pr.sayNotYet": {
+    field: "asked",
+    instead:
+      "this card is from before an update, so Tend asks it anew at its next look: nothing was kept of this answer",
+  },
   "pr.proved": {
     field: "block",
     instead:

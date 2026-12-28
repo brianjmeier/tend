@@ -3,7 +3,6 @@ import { callerOf, type Tend } from "tend";
 import type { PrFacts } from "../github/facts";
 import { endAgreedFor } from "./agreed-for";
 import { agreementKey, changeOf } from "./agreement";
-import { awaitedKey } from "./checks";
 import {
   draftKey,
   manualKey,
@@ -43,7 +42,6 @@ const merged = async (
     seenKey(ref),
     manualKey(ref),
     notMergedKey(ref),
-    awaitedKey(ref),
     verifiedKey(ref),
     returnedKey(ref),
   ])

@@ -215,7 +215,6 @@ describe("the pr toolkit", () => {
       "proved",
       "sayYes",
       "sayNotYet",
-      "waitForChecks",
       "whoLands",
       "askYes",
       "agreed",

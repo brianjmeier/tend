@@ -11,7 +11,7 @@ import { agree, agreedOn, keepOurReview, prove } from "../agreeing";
 import { needsCodec, proofCodec, REVIEW_KINDS, safeCodec } from "../agreement";
 import { whoLands } from "../manual-list";
 import { olderOnBranch } from "../landing";
-import { askYesOn, sayNotYet, sayYes, waitForChecks } from "../yes";
+import { askYesOn, notYetAbout, sayNotYet, sayYes } from "../yes";
 import { answered, PR } from "./answers";
 
 const SAID = {
@@ -93,27 +93,29 @@ export const agreementTools = {
         description:
           "The commit the card is about, or null where it is about none: then the one GitHub shows now.",
       },
-      asked: { type: "array", items: "string" },
+      about: {
+        type: "schema",
+        schema: notYetAbout.schema,
+        description:
+          "What it is about. change: what was asked of the change, in the words of its card. checks: red checks alone, each its Tendy's until it passes; another question stays open, and its card comes once the checks are in. merge: the merge of a manual change, of which nobody is told.",
+      },
     },
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => {
       const head = decodeWith(headOrNull, input.head);
-      return head.kind === "refused"
-        ? misread("head", head.why)
-        : answered(await sayNotYet(tend, { ...input, head: head.value }));
+      if (head.kind === "refused") return misread("head", head.why);
+      const about = decodeWith(notYetAbout, input.about);
+      return about.kind === "refused"
+        ? misread("about", about.why)
+        : answered(
+            await sayNotYet(tend, {
+              ...input,
+              head: head.value,
+              about: about.value,
+            }),
+          );
     },
-  }),
-  waitForChecks: defineTool({
-    says: "The person keeps waiting for red checks GitHub does not require, at this head. Whoever works on the change is told. Refused to anyone but the person.",
-    input: {
-      ...PR,
-      head: "string",
-      checks: { type: "array", items: "string" },
-    },
-    onlyReads: false,
-    calledBy: "anyone",
-    call: async (tend, input) => answered(await waitForChecks(tend, input)),
   }),
   whoLands: defineTool({
     says: "The person says who lands manual pull requests. tend gives each to Tend, which lands it once its agreed proof, review and any yes are in, and first asks the Tendy on one with nothing agreed to name its proof. takenToo is true for a press on that very change, which gives back also one the person took over; left out, one they took over since stays theirs. person keeps each manual until they give it back.",

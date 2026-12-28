@@ -72,6 +72,7 @@ export type OurReview = {
   readonly terms: string;
 };
 
+/** What the person answered about one thing: covers names it, behind waits: where they keep waiting for a red check. A version that does not know that word passes over it. */
 export type Yes = { readonly covers: string; readonly at: number };
 
 /** The person looked and did not say yes: they are asked again at a new head. */
@@ -283,19 +284,11 @@ export const provenBy = (kept: Agreement, name: string): boolean =>
     (one) => one.kind === "check" && one.check === name,
   ) === true;
 
-export const saidYes = (
-  kept: Agreement,
-  covers: readonly string[],
-  at: number,
-): Agreement => ({
-  ...kept,
-  yes: [
-    ...kept.yes.filter((yes) => !covers.includes(yes.covers)),
-    ...covers.map((one) => ({ covers: one, at })),
-  ],
-  notYet: null,
-});
+const WAITS = "waits:";
 
+const waitsAbout = (covers: string): string => `${WAITS}${covers}`;
+
+/** Leaves out what was answered in just these words. */
 export const withoutYes = (
   kept: Agreement,
   covers: readonly string[],
@@ -303,6 +296,47 @@ export const withoutYes = (
   ...kept,
   yes: kept.yes.filter((yes) => !covers.includes(yes.covers)),
 });
+
+// The later word about a thing counts.
+const answered = (
+  kept: Agreement,
+  covers: readonly string[],
+  at: number,
+  word: (covers: string) => string,
+): Agreement => {
+  const { yes, ...rest } = withoutYes(kept, [
+    ...covers,
+    ...covers.map(waitsAbout),
+  ]);
+  return {
+    ...rest,
+    yes: [...yes, ...covers.map((one) => ({ covers: word(one), at }))],
+  };
+};
+
+export const saidYes = (
+  kept: Agreement,
+  covers: readonly string[],
+  at: number,
+): Agreement => ({
+  ...answered(kept, covers, at, (one) => one),
+  notYet: null,
+});
+
+/** A not yet about red checks alone. Another question stays open, and its card comes once the checks are in. */
+export const saidToWait = (
+  kept: Agreement,
+  covers: readonly string[],
+  at: number,
+): Agreement => answered(kept, covers, at, waitsAbout);
+
+export const doneWaiting = (
+  kept: Agreement,
+  covers: readonly string[],
+): Agreement => withoutYes(kept, covers.map(waitsAbout));
+
+export const waitsFor = (kept: Agreement, covers: string): boolean =>
+  kept.yes.some((one) => one.covers === waitsAbout(covers));
 
 export const saidNotYet = (
   kept: Agreement,
