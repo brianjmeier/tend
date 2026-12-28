@@ -35,7 +35,11 @@ import {
   tendJobOf,
 } from "../../../../packages/protocol/src/index";
 import { GATE_SAFETY_SETTING, MODELS_LADDERS_SETTING } from "../settings/tend";
-import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone";
+import {
+  DATA_STREAM,
+  PACKED_DATA_STREAM,
+  PHONE_REVOKED,
+} from "../../../../packages/protocol/src/phone";
 import { TOLD } from "./told";
 import { relayLink } from "./link";
 import { relayInProcess } from "../../../relay/test-support/recording";
@@ -152,6 +156,14 @@ test("a paired phone may read and change Home's settings, ask where its reviewer
       },
     ],
   ]);
+});
+
+test("a phone may read the gardens packed, and an older phone reads them plain as it always has", () => {
+  expect(
+    [PACKED_DATA_STREAM, DATA_STREAM, "/v1/data/stream/other"].map(
+      (path) => phoneWay("GET", path).kind,
+    ),
+  ).toEqual(["app", "app", "refused"]);
 });
 
 test("a device that stops being held is refused its next call in words, even while its line stays open", async () => {

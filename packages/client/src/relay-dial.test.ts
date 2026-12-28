@@ -48,7 +48,7 @@ const browsed = async (silentDials: number) => {
   };
   const client = relayClient(
     daemon.sealed,
-    { lines, crypto: fake.world.crypto, clock: fake.clock },
+    { lines, crypto: fake.world.crypto, clock: fake.clock, unpack: null },
     { wire: WIRE_MARK, version: "0.1.1" },
     "too big",
     null,

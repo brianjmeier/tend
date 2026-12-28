@@ -1,3 +1,5 @@
+import { deflateRawSync } from "node:zlib";
+
 import type { LiveAsk, LiveLine, Since } from "../../protocol/src/index";
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys";
 import {
@@ -13,6 +15,8 @@ import {
   readLineAsk,
   type LineAsk,
   type LineTold,
+  DATA_STREAM,
+  PACKED_DATA_STREAM,
 } from "../../protocol/src/phone";
 import {
   daemonSeal,
@@ -21,6 +25,7 @@ import {
   type Seal,
   type Welcomed,
 } from "../../protocol/src/seal";
+import { packedFirst, takenApart } from "../../protocol/src/packed";
 import { WIRE_MARK } from "../../protocol/src/wire";
 import type { FakeWorld, FarEnd } from "../../world/src/fake";
 import type { KeyPair } from "../../world/src/index";
@@ -55,6 +60,11 @@ export type SceneDaemon = {
   held(): number;
   cut(code: number, reason: string): void;
   bare(name: string): void;
+  /** Refuses the packed stream; a computer from before it answers 404. */
+  refusePacked(status: number): void;
+  /** Says the packed first line's frame comes to this many bytes, whatever it does. */
+  packedSays(length: number): void;
+  readonly aborted: readonly number[];
 };
 
 export type Quiet = "health" | "proof" | null;
@@ -95,6 +105,20 @@ type Filling = {
   have: number;
 };
 
+const packedLines = (
+  [first, ...after]: readonly string[],
+  says: number | null,
+): readonly Uint8Array[] => {
+  if (first === undefined) return [];
+  const { frame, values } = takenApart(first, () => true);
+  const line = packedFirst({
+    bytes: deflateRawSync(frame),
+    length: says ?? Buffer.byteLength(frame),
+    values: Buffer.from(values),
+  });
+  return [Buffer.concat([line, ...after.map((one) => Buffer.from(one))])];
+};
+
 export const sceneDaemon = async (
   fake: FakeWorld,
   scene: Scene,
@@ -109,6 +133,9 @@ export const sceneDaemon = async (
   const finishers = new Set<() => void>();
   let pipes = 0;
   let mark: string | null = WIRE_MARK;
+  let packedStatus = 200;
+  let packedLength: number | null = null;
+  const aborted: number[] = [];
   const known = new Set<string>([deviceKeyOf(device)]);
   let spent = false;
   let silent: Quiet = null;
@@ -137,12 +164,15 @@ export const sceneDaemon = async (
     const reply = (
       id: number,
       status: number,
-      lines: readonly string[],
+      lines: readonly (string | Uint8Array)[],
       ends: boolean,
     ): void => {
       tell({ kind: "answer", id, status });
       for (const line of lines)
-        for (const piece of linePieces(id, new TextEncoder().encode(line)))
+        for (const piece of linePieces(
+          id,
+          typeof line === "string" ? new TextEncoder().encode(line) : line,
+        ))
           send(piece);
       if (ends) tell({ kind: "end", id });
     };
@@ -170,11 +200,21 @@ export const sceneDaemon = async (
           ],
           true,
         );
-      if (request.path === "/v1/data/stream") {
+      if (request.path === PACKED_DATA_STREAM && packedStatus !== 200)
+        return reply(
+          request.id,
+          packedStatus,
+          [JSON.stringify({ error: { kind: "unknown", why: "nothing" } })],
+          true,
+        );
+      if (request.path === DATA_STREAM || request.path === PACKED_DATA_STREAM) {
+        const lines = wireLines(scene.stream).map((line) => `${line}\n`);
         reply(
           request.id,
           200,
-          wireLines(scene.stream).map((line) => `${line}\n`),
+          request.path === DATA_STREAM
+            ? lines
+            : packedLines(lines, packedLength),
           false,
         );
         streams.add((line) =>
@@ -216,6 +256,7 @@ export const sceneDaemon = async (
           (said?.kind === "prove" || said?.kind === "pair"))
       )
         return void heldBack.push(() => control(text));
+      if (said?.kind === "abort") return void aborted.push(said.id);
       if (said?.kind === "request" && said.bytes === 0) return served(said, "");
       if (said?.kind === "request")
         return void filling.set(said.id, { asked: said, pieces: [], have: 0 });
@@ -360,6 +401,13 @@ export const sceneDaemon = async (
     answering,
     cut: (code, reason) => ends.forEach((far) => far.close(code, reason)),
     bare: (name) => void bares.add(name),
+    refusePacked: (status) => {
+      packedStatus = status;
+    },
+    packedSays: (length) => {
+      packedLength = length;
+    },
+    aborted,
     held: () => heldBack.length,
     quiet: (stage) => {
       silent = stage;

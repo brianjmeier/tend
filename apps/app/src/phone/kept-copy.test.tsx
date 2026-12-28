@@ -68,6 +68,11 @@ import { NO_CAMERA } from "./camera";
 import { GOES_EARLY, memoryLast } from "./last-seen";
 import { PhoneApp } from "./phone-app";
 import { NO_SURFACE } from "./surface";
+import {
+  DATA_STREAM,
+  PACKED_DATA_STREAM,
+} from "../../../../packages/protocol/src/phone";
+import { realUnpack } from "../../../../packages/world/src/real-unpack";
 
 afterEach(cleanup);
 
@@ -92,10 +97,13 @@ const opened = async ({
   stored = {},
   kept = {},
   copy = older(fixture()),
+  packs = null,
 }: {
   readonly stored?: Record<string, Json>;
   readonly kept?: Record<string, string>;
   readonly copy?: Data;
+  /** What the computer answers a phone that asks for the gardens packed; null is a phone that never asks. */
+  readonly packs?: 404 | null;
 } = {}) => {
   const fake = fakeWorld(FAKE_START);
   const clock = manualClock(FIXTURE_NOW);
@@ -134,6 +142,7 @@ const opened = async ({
     { reachable: false, script, stream: [], live: [] },
     [],
   );
+  if (packs !== null) daemon.refusePacked(packs);
   const keep = memoryKeep();
   keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" });
   const notes = new Map(Object.entries(kept));
@@ -162,6 +171,7 @@ const opened = async ({
         lines: fake.lines,
         crypto: fake.world.crypto,
         clock: fake.clock,
+        unpack: packs === null ? null : realUnpack(),
       }}
       ours={{ wire: WIRE_MARK, version: "0.1.1" }}
       named={{ name: "iPhone", device: "phone" }}
@@ -219,12 +229,16 @@ const opened = async ({
   };
   const calls = (): readonly string[] =>
     daemon.asked.flatMap(({ path }) =>
-      path === "/v1/health" || path === "/v1/data/stream"
+      path === "/v1/health" || path.startsWith(DATA_STREAM)
         ? []
         : [path.replace("/v1/rpc/", "")],
     );
   return {
     calls,
+    streams: () =>
+      daemon.asked
+        .map(({ path }) => path)
+        .filter((path) => path.startsWith(DATA_STREAM)),
     drafts,
     values,
     notes,
@@ -261,40 +275,50 @@ const opened = async ({
   };
 };
 
-test("on a kept copy, a chat, a board and a question wait for the computer, and nothing the phone does by itself reaches the computer before the gardens do", async () => {
-  const phone = await opened();
-  await phone.presses(/^Moss/);
-  expect([
-    body().getByText("Moss’s chat opens when the computer answers.") !== null,
-    box(),
-    waits(),
-  ]).toEqual([true, null, 1]);
-  await phone.presses(/^Board/);
-  expect(
-    body().getByText("Moss’s board opens when the computer answers."),
-  ).toBeDefined();
-  await phone.presses("Close board");
-  await phone.presses("Conversations");
-  await phone.presses(/^Cap per endpoint/);
-  expect([
-    body().getByText("Linden’s chat opens when the computer answers.") !== null,
-    body().queryByRole("dialog"),
-  ]).toEqual([true, null]);
-  await phone.lineUp();
-  await phone.rests(120_000);
-  await phone.late();
-  expect(phone.calls().filter((name) => !(name in GOES_EARLY))).toEqual([]);
-  expect(phone.banner()?.textContent).toContain("Catching up");
-  await phone.gardens();
-  await waitFor(() =>
-    expect(body().queryByRole("dialog", { name: "Question" })).not.toBeNull(),
-  );
-  await waitFor(() => expect(box()?.value).toBe(DRAFT));
-  expect(phone.banner()).toBeNull();
-  const once = (call: string): number =>
-    phone.calls().filter((name) => name === call).length;
-  expect([once("tendies.draft"), once("/v1/live")]).toEqual([1, 1]);
-});
+test.each([
+  ["", null],
+  [" of an older version, which has no packed stream", 404],
+] as const)(
+  "on a kept copy, a chat, a board and a question wait for the computer%s, and nothing the phone does by itself reaches the computer before the gardens do",
+  async (_version, packs) => {
+    const phone = await opened({ packs });
+    await phone.presses(/^Moss/);
+    expect([
+      body().getByText("Moss’s chat opens when the computer answers.") !== null,
+      box(),
+      waits(),
+    ]).toEqual([true, null, 1]);
+    await phone.presses(/^Board/);
+    expect(
+      body().getByText("Moss’s board opens when the computer answers."),
+    ).toBeDefined();
+    await phone.presses("Close board");
+    await phone.presses("Conversations");
+    await phone.presses(/^Cap per endpoint/);
+    expect([
+      body().getByText("Linden’s chat opens when the computer answers.") !==
+        null,
+      body().queryByRole("dialog"),
+    ]).toEqual([true, null]);
+    await phone.lineUp();
+    await phone.rests(120_000);
+    await phone.late();
+    expect(phone.calls().filter((name) => !(name in GOES_EARLY))).toEqual([]);
+    expect(phone.banner()?.textContent).toContain("Catching up");
+    await phone.gardens();
+    await waitFor(() =>
+      expect(body().queryByRole("dialog", { name: "Question" })).not.toBeNull(),
+    );
+    await waitFor(() => expect(box()?.value).toBe(DRAFT));
+    expect(phone.banner()).toBeNull();
+    const once = (call: string): number =>
+      phone.calls().filter((name) => name === call).length;
+    expect([once("tendies.draft"), once("/v1/live")]).toEqual([1, 1]);
+    expect(phone.streams()).toEqual(
+      packs === null ? [DATA_STREAM] : [PACKED_DATA_STREAM, DATA_STREAM],
+    );
+  },
+);
 
 test("a draft the computer kept is in the box before a word can be typed over it, though its chat was opened before the line first failed to come up", async () => {
   const phone = await opened();

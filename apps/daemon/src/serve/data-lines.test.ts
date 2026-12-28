@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { inflateRawSync } from "node:zlib";
 
 import { TendyId } from "../../../../packages/protocol/src/index";
+import {
+  packedReader,
+  putTogether,
+  type PackedFirst,
+} from "../../../../packages/protocol/src/packed";
 import { fixture } from "../../../../packages/view/src/fake";
 import type { Data, Tendy } from "../../../../packages/view/src/index";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
@@ -44,8 +50,9 @@ const opened = () => {
     },
   );
   const leave = new AbortController();
-  const stream = () => lines(leave.signal)[Symbol.asyncIterator]();
-  return { changes, state, stream, leave };
+  const stream = () => lines("plain", leave.signal)[Symbol.asyncIterator]();
+  const packed = () => lines("packed", leave.signal)[Symbol.asyncIterator]();
+  return { changes, state, stream, packed, leave };
 };
 
 const bytes = async (stream: AsyncIterator<Uint8Array>): Promise<Uint8Array> =>
@@ -135,5 +142,76 @@ describe("the data stream's lines", () => {
     await bytes(reading);
     leave.abort();
     expect((await reading.next()).done).toBe(true);
+  });
+
+  test("a packed stream opens with the same first line in fewer bytes, and goes on with the same lines as a plain one", async () => {
+    const { changes, state, stream, packed } = opened();
+    const [plain, small] = [stream(), packed()];
+    const [line, first] = [await bytes(plain), await bytes(small)];
+    const read = (packedReader()(first) as PackedFirst).packed;
+    const frame = inflateRawSync(read.bytes);
+    expect(frame.length).toBe(read.length);
+    expect(
+      putTogether({
+        frame: frame.toString(),
+        values: new TextDecoder().decode(read.values),
+      }),
+    ).toBe(new TextDecoder().decode(line));
+    expect(first.length).toBeLessThan(line.length * 0.7);
+    state.data = busy(state.data, 4, "reading the plan");
+    changes.touch();
+    expect(await bytes(small)).toEqual(await bytes(plain));
+  });
+
+  test("a state is packed once, however many phones ask for it", async () => {
+    const { changes, packed } = opened();
+    const once = await bytes(packed());
+    expect(await bytes(packed())).toBe(once);
+    changes.touch();
+    expect(await bytes(packed())).not.toBe(once);
+  });
+
+  test("how long a packed first line is says how long its texts are, and never whether two of them are alike", async () => {
+    const secret = "Waits for the offer to Hazelnut before noon on Friday";
+    const lengthWith = async (guess: string): Promise<number> => {
+      const { state, packed } = opened();
+      state.data = busy(busy(state.data, 3, secret), 4, guess);
+      return (await bytes(packed())).length;
+    };
+    const other = "zq".repeat(secret.length).slice(0, secret.length);
+    expect(await lengthWith(secret)).toBe(await lengthWith(other));
+  });
+
+  test("a name Tend does not know is as hidden as a text, so two alike make the line no shorter", async () => {
+    const lengthWith = async (one: string, other: string): Promise<number> => {
+      const { state, packed } = opened();
+      const named = (tendy: Tendy, name: string): Tendy => ({
+        ...tendy,
+        board: {
+          ...tendy.board,
+          template: {
+            ...tendy.board.template,
+            regions: tendy.board.template.regions.map((region) =>
+              "source" in region
+                ? {
+                    ...region,
+                    source: { ...region.source, params: { [name]: "x" } },
+                  }
+                : region,
+            ),
+          },
+        },
+      });
+      state.data = {
+        ...state.data,
+        tendies: state.data.tendies.map((tendy, at) =>
+          at === 3 ? named(tendy, one) : at === 4 ? named(tendy, other) : tendy,
+        ),
+      };
+      return (await bytes(packed())).length;
+    };
+    expect(await lengthWith("hazelnutOffer", "hazelnutOffer")).toBe(
+      await lengthWith("hazelnutOffer", "qwzxvbnmkjhgf"),
+    );
   });
 });

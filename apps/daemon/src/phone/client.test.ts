@@ -27,6 +27,7 @@ import {
   DOOR_REQUESTS,
   LINE_REQUEST_BYTES_BOUND,
   NOT_THE_CODE,
+  PACKED_DATA_STREAM,
   readPairingLink,
   pairingLinkOf,
   type PhoneAsk,
@@ -54,6 +55,7 @@ import {
 import { relayInProcess } from "../../../relay/test-support/recording";
 import { relayHereIn } from "./test-support/relay-here";
 import { NOTHING_REACHED } from "./test-support/reach";
+import { realUnpack } from "../../../../packages/world/src/real-unpack";
 
 const TOO_BIG = phoneWordsFor("phone").tooBig;
 
@@ -148,7 +150,8 @@ type Side = {
   holdSigns(): Held;
 };
 
-const sideOf = async (): Promise<Side> => {
+/** A computer from before the packed stream answers 404 where it is now. */
+const sideOf = async (packs = true): Promise<Side> => {
   const fake = fakeWorld(FAKE_START);
   relayInProcess(fake.lines, RELAY, {
     clock: fake.clock,
@@ -217,7 +220,10 @@ const sideOf = async (): Promise<Side> => {
   const owner = phone({
     world: { ...fake.world, crypto: signs },
     folder: FOLDER,
-    serve: front,
+    serve: async (asked) =>
+      packs || asked.path !== PACKED_DATA_STREAM
+        ? front(asked)
+        : { kind: "whole", status: 404, headers: [], body: new Uint8Array() },
     app: APP,
     reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
@@ -244,7 +250,12 @@ const sideOf = async (): Promise<Side> => {
     client: (pairing, ours = OURS) =>
       relayClient(
         pairing,
-        { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock },
+        {
+          lines: fake.lines,
+          crypto: fake.world.crypto,
+          clock: fake.clock,
+          unpack: realUnpack(),
+        },
         ours,
         TOO_BIG,
         null,
@@ -268,6 +279,7 @@ const reach = (side: Side) => ({
   lines: side.fake.lines,
   crypto: side.fake.world.crypto,
   clock: side.fake.clock,
+  unpack: realUnpack(),
 });
 
 const paired = async (side: Side): Promise<Pairing> => {
@@ -654,6 +666,26 @@ test("with two streams open the phone asks more at once than the door takes, and
     client.state().kind,
     side.fake.lines.dialed().length,
   ]).toEqual([[], "up", 3]);
+  client.stop();
+  side.owner.stop();
+});
+
+test("an older computer refuses no call while the phone goes back to the plain stream with every place taken", async () => {
+  const side = await sideOf(false);
+  const client = side.client(await paired(side));
+  await until(() => client.state().kind === "up");
+  const stop = new AbortController();
+  const seen: Data[] = [];
+  const reading = client.data(stop.signal, (data) => seen.push(data));
+  const calls = Array.from({ length: DOOR_REQUESTS + 4 }, () =>
+    client.call("asks.list", {}),
+  );
+  await until(() => seen.length === 1);
+  side.release();
+  const answers = await Promise.all(calls);
+  stop.abort();
+  await reading;
+  expect(answers.filter((answer) => isRefused(answer))).toEqual([]);
   client.stop();
   side.owner.stop();
 });

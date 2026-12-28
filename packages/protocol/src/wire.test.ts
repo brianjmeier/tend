@@ -100,6 +100,13 @@ test("the sentences both ends compare as text are part of the mark, and rewordin
   expect(reworded).not.toBe(WIRE_MARK);
 });
 
+test("the packed stream is not part of the mark, so a phone and a computer of which only one knows it still meet", () => {
+  expect(THIS_WIRE.streams).toEqual([
+    ["GET", "/v1/data/stream"],
+    ["POST", "/v1/live"],
+  ]);
+});
+
 test("the order keys are written in does not move the mark", () => {
   const turned = {
     line: THIS_WIRE.line,
