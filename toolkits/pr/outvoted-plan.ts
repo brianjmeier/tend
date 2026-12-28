@@ -19,7 +19,7 @@ import {
 } from "../github/facts";
 import { byWatch } from "./acting";
 import { among, askedKey, askedOf, dueOf, type Asked } from "./asked";
-import { ridingWords, type Local, type Riding } from "./at-write";
+import type { Local } from "./at-write";
 import { openAt } from "./blocks";
 import { gates, standingChangeRequests } from "./gates";
 import { wayFor, whyUnsettled, type MergeWay } from "./merge-method";
@@ -41,7 +41,6 @@ export type Attempt = {
 export type Evidence = {
   readonly facts: PrFacts;
   readonly record: PrRecord;
-  readonly riding: Riding;
   readonly attempts: readonly Attempt[];
   readonly rulings: Rulings;
   readonly tender: boolean;
@@ -51,7 +50,7 @@ export type Evidence = {
   readonly own: readonly string[];
 };
 
-export type WaitOn = "train" | "blocks" | "gates" | "method" | "asks";
+export type WaitOn = "blocks" | "gates" | "method" | "asks";
 
 export type Plan =
   | { readonly kind: "dismiss"; readonly review: Review; readonly head: string }
@@ -120,8 +119,6 @@ export const plan = (evidence: Evidence): Plan => {
   );
   if (pending.length === 0 && facts.decision === "CHANGES_REQUESTED")
     return NONE;
-  if (evidence.riding !== "free")
-    return wait("train", ridingWords(facts.number, evidence.riding));
   if (openAt(evidence.record.blocked, facts.head).length > 0)
     return wait(
       "blocks",
@@ -292,7 +289,6 @@ export const evidenceAt = (
   own: ownWords(tend, local, facts, rulings),
   facts,
   record: local.record,
-  riding: local.riding,
   attempts: attemptsIn(local.kept(attemptKey(local.pull))),
   rulings,
   tender: forTender(tend, local.record),

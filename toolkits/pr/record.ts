@@ -37,29 +37,15 @@ export type Block =
   | { readonly kind: "review"; readonly login: string }
   | { readonly kind: "until"; readonly at: number };
 
-export const REASON_KINDS = ["hand", "train", "earlier"] as const;
+export const REASON_KINDS = ["hand", "earlier"] as const;
 
 export type ReasonKind = (typeof REASON_KINDS)[number];
 
-export type Step = { readonly call: string; readonly input: Json };
-
-export type TrainReason = {
-  readonly kind: "train";
+export type Reason = {
+  readonly kind: ReasonKind;
   readonly by: string;
   readonly at: number;
-  readonly steps: readonly Step[];
 };
-
-export type Reason =
-  | {
-      readonly kind: Exclude<ReasonKind, "train">;
-      readonly by: string;
-      readonly at: number;
-    }
-  | TrainReason;
-
-export const isTrain = (reason: Reason): reason is TrainReason =>
-  reason.kind === "train";
 
 export type Reasons = readonly [Reason, ...Reason[]];
 
@@ -208,6 +194,24 @@ export const refOfKey = (key: string): PrRef | null => {
 export const keyOf = (ref: PrRef): string =>
   `${RECORD_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`;
 
+export const prRef: Decoder<PrRef> = struct<PrRef>({
+  owner: text,
+  repo: text,
+  number: whole,
+});
+
+export const same = (one: PrRef, other: PrRef): boolean =>
+  keyOf(one) === keyOf(other);
+
+export const sameRepository = (one: PrRef, other: PrRef): boolean =>
+  one.owner.toLowerCase() === other.owner.toLowerCase() &&
+  one.repo.toLowerCase() === other.repo.toLowerCase();
+
+export const prBlock = (from: PrRef): Block => ({
+  kind: "pr",
+  pr: from.number,
+});
+
 const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
   pr: struct<Extract<Block, { readonly kind: "pr" }>>({
     kind: words(["pr"]),
@@ -244,35 +248,50 @@ const block: Decoder<Block> = {
   },
 };
 
-const handReason = struct<Exclude<Reason, TrainReason>>({
-  kind: words<Exclude<ReasonKind, "train">>(["hand", "earlier"]),
+const reasonNow = struct<Reason>({
+  kind: words<ReasonKind>(REASON_KINDS),
   by: text,
   at: whole,
 });
 
-export const steps: Decoder<readonly Step[]> = list(
-  struct<Step>({ call: text, input: json }),
-);
+const isArrow = (reason: unknown): boolean =>
+  isRecord(reason) && reason.kind === "train";
 
-const trainReason = struct<TrainReason>({
-  kind: words(["train"]),
-  by: text,
-  at: whole,
-  steps,
-});
-
+// Versions before 0.1.0 told a wait an arrow of a merge train set apart, with steps nothing ran. It is a wait as any other.
 export const reasonOf: Decoder<Reason> = {
   decode: (value, where, refuse) =>
-    isRecord(value) && value.kind === "train"
-      ? trainReason.decode({ steps: [], ...value }, where, refuse)
-      : handReason.decode(value, where, refuse),
+    reasonNow.decode(
+      isRecord(value) && isArrow(value)
+        ? { kind: "hand", by: value.by, at: value.at }
+        : value,
+      where,
+      refuse,
+    ),
 };
 
 const listedReasons = list(reasonOf);
 
+const isPersons = (reason: unknown): boolean =>
+  isRecord(reason) && reason.by === "person";
+
+// An arrow beside another reason adds nothing to it, but where the person drew it, only they lift that wait.
+const withoutArrows = (value: unknown): unknown => {
+  if (!Array.isArray(value)) return value;
+  const others = value.filter((one) => !isArrow(one));
+  return others.length === 0
+    ? value
+    : value.filter(
+        (one) => !isArrow(one) || (isPersons(one) && !others.some(isPersons)),
+      );
+};
+
 const reasons: Decoder<Reasons> = {
   decode: (value, where, refuse) => {
-    const [first, ...more] = listedReasons.decode(value, where, refuse);
+    const [first, ...more] = listedReasons.decode(
+      withoutArrows(value),
+      where,
+      refuse,
+    );
     return first === undefined
       ? refuse(`${where} names no reason the wait stands for`)
       : [first, ...more];
@@ -283,28 +302,22 @@ type StoredSet = { readonly block: Block; readonly reasons: Reasons };
 
 const storedSet = struct<StoredSet>({ block, reasons });
 
-const BRANCH_REASONS: { readonly [reason: string]: readonly ReasonKind[] } = {
-  set: ["hand"],
-  drawn: ["train"],
-  both: ["hand", "train"],
-};
+const BRANCH_REASONS: readonly unknown[] = ["set", "drawn", "both"];
 
-const kindsOf = (reason: unknown): readonly ReasonKind[] | null => {
-  if (reason === undefined) return ["earlier"];
-  return typeof reason === "string" && Object.hasOwn(BRANCH_REASONS, reason)
-    ? BRANCH_REASONS[reason]!
-    : null;
+const kindNow = (reason: unknown): ReasonKind | null => {
+  if (reason === undefined) return "earlier";
+  return BRANCH_REASONS.includes(reason) ? "hand" : null;
 };
 
 const withReasons = (value: unknown): unknown => {
   if (!isRecord(value)) return value;
   if ("reasons" in value) return { block: value.block, reasons: value.reasons };
-  const kinds = kindsOf(value.reason);
-  return kinds === null
+  const kind = kindNow(value.reason);
+  return kind === null
     ? value
     : {
         block: value.block,
-        reasons: kinds.map((kind) => ({ kind, by: value.by, at: value.at })),
+        reasons: [{ kind, by: value.by, at: value.at }],
       };
 };
 

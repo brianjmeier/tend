@@ -42,7 +42,6 @@ import {
   blocksView,
   byWords,
   changedNote,
-  drawnOnly,
   judge,
   lifted,
   liftedMail,
@@ -65,7 +64,6 @@ import {
   loopRefusal,
   NO_FAR,
   recordOf,
-  sameRepository,
   unedited,
   type Edited,
   type Far,
@@ -73,6 +71,7 @@ import {
   type Rewritten,
 } from "./depends";
 import { changeClosed, changeEnded } from "./ended";
+import { isCarried } from "./old-trains";
 import { keptChecked, stillChecking } from "./far";
 import { changesStand, draftBlocks, landBlocks } from "./gates";
 import {
@@ -92,7 +91,7 @@ import {
   mergesByItself,
 } from "./owed";
 import { madeSinceHead } from "./owes";
-import { atWrite, localNow, ridingWords, type Local } from "./at-write";
+import { atWrite, localNow, type Local } from "./at-write";
 import { replanned, unmoved, watchNo } from "./outvoted-plan";
 import {
   fresh,
@@ -105,7 +104,6 @@ import {
 } from "./reads";
 import {
   change,
-  isTrain,
   keyOf,
   NOT_BLOCKED,
   readRecord,
@@ -117,6 +115,7 @@ import {
   type Carried,
   type PrRecord,
   type SetBlock,
+  sameRepository,
 } from "./record";
 import { sameReviewer, together } from "./reviewers";
 import { spot, spottedKey } from "./hazards";
@@ -933,10 +932,7 @@ const stillOwed = (
     ownAt(tend, local, seen.facts, read.rulings),
     historyOf(local.kept, local.pull, seen.facts),
   );
-  return (
-    now.owed.writes.includes(write) &&
-    (write !== "autoMergeOn" || local.riding === "free" || thePerson(tend))
-  );
+  return now.owed.writes.includes(write);
 };
 
 type Pressed = { readonly on: boolean; readonly presses: number };
@@ -1134,7 +1130,11 @@ export const mayHoldItself = async (
   record: PrRecord,
   rulings: Rulings,
 ): Promise<boolean> => {
-  if (everyChangeAsks(rulings, tend.world.clock.now()) || asksNow(tend, ref))
+  if (
+    everyChangeAsks(rulings, tend.world.clock.now()) ||
+    asksNow(tend, ref) ||
+    (await isCarried(tend, ref))
+  )
     return true;
   const fork = record.tending?.fork === true;
   const branch = await branchOf(tend, ref, record);
@@ -1389,14 +1389,6 @@ export const settingOf = (
   names: namesOf(tend),
 });
 
-const drawnOnlyWords = (
-  pull: PrRef,
-  on: number,
-  by: string,
-  names: Names,
-): string =>
-  `${named(pull)} waits for #${on} only because ${names(by)} drew it on the merge train: take the arrow off with pr.trainUnedge`;
-
 const blocksWritten = (
   pull: PrRef,
   record: PrRecord,
@@ -1407,11 +1399,7 @@ const blocksWritten = (
   records: [{ pull, before: record, after: { ...record, blocked: next } }],
 });
 
-export const stillWaitsWords = (
-  pull: PrRef,
-  set: SetBlock,
-  names: Names,
-): string =>
+const stillWaitsWords = (pull: PrRef, set: SetBlock, names: Names): string =>
   `${named(pull)} still waits for ${byWords(set.block)}: ${set.reasons.map((one) => reasonWords(one, names)).join(", ")}`;
 
 const removed = (
@@ -1421,16 +1409,6 @@ const removed = (
   setting: Setting,
 ): Edited<string | null> | Refused => {
   const book = record.blocked ?? NOT_BLOCKED;
-  const kept = book.blocks.find((set) => sameBlock(set.block, target));
-  const drawer = kept?.reasons.find(isTrain);
-  if (
-    target.kind === "pr" &&
-    !setting.person &&
-    kept !== undefined &&
-    drawnOnly(kept) &&
-    drawer !== undefined
-  )
-    return denied(drawnOnlyWords(pull, target.pr, drawer.by, setting.names));
   const result = lifted(book, target, setting);
   if (result.kind === "refused") return denied(result.why);
   const left = result.blocked.blocks.find((set) =>
@@ -2004,11 +1982,6 @@ export const merge = async (
       (waits === null ? null : denied(waits)) ??
       (gated === null ? null : denied(gated)) ??
       (held === null ? null : denied(held)) ??
-      (person || local.riding === "free"
-        ? null
-        : denied(
-            `${ridingWords(ref.number, local.riding)}: ask the person; nothing was merged`,
-          )) ??
       (facts.queuePosition === null && !facts.mergeQueue && how === "queue"
         ? invalid(noQueueWords(ref.number))
         : unedited(null))

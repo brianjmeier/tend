@@ -115,6 +115,15 @@ export const branchKey = (
   branch: string,
 ): string => `${repositoryKey(owner, repo)}:${branch}`;
 
+/** Whether something agreed is kept under a key for a change of that repository. */
+export const isAgreedIn = (
+  key: string,
+  { owner, repo }: Pick<PrRef, "owner" | "repo">,
+): boolean => {
+  const kept = repositoryKey(owner, repo);
+  return key.startsWith(`${kept}:`) || key.startsWith(`${kept}#`);
+};
+
 export const changeOf = (
   ref: PrRef,
   { fork, headRef }: Pick<PrFacts, "fork" | "headRef">,
@@ -257,6 +266,10 @@ export type Asking = {
   readonly look: string;
 };
 
+/** An agreement is kept for the branch, so a yes to a change as such names its pull request. */
+export const everyChangeCovers = (number: number): string =>
+  `every-change:${number}`;
+
 const CHECK = "check:";
 
 export const checkCovers = (head: string, name: string): string =>
@@ -281,6 +294,14 @@ export const saidYes = (
     ...covers.map((one) => ({ covers: one, at })),
   ],
   notYet: null,
+});
+
+export const withoutYes = (
+  kept: Agreement,
+  covers: readonly string[],
+): Agreement => ({
+  ...kept,
+  yes: kept.yes.filter((yes) => !covers.includes(yes.covers)),
 });
 
 export const saidNotYet = (

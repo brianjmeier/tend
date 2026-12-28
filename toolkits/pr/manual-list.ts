@@ -21,6 +21,7 @@ import {
 import { askedNumbers } from "./card";
 import { changeEnded } from "./ended";
 import { keepTaker, keptTaker, manualKey, type Taker } from "./drafts";
+import { CARRIED, isCarried, wasOnTrain } from "./old-trains";
 import { listCards, listKey, manualNow, onListOf, type OnList } from "./manual";
 import {
   failedOf,
@@ -38,6 +39,7 @@ import {
   askedOf,
   asksNow,
   askYes,
+  givenWord,
   handedBack,
   judgingNow,
   notMergedKey,
@@ -129,9 +131,12 @@ const givenToTend = async (tend: Tend, ref: PrRef): Promise<string | null> => {
 export const letTendLand = async (tend: Tend, ref: PrRef): Promise<Answer> => {
   if (!thePerson(tend)) return refused("denied", ONLY_THE_PERSON);
   const why = await givenToTend(tend, ref);
-  return why === null
-    ? doneAll({ lands: "tend", number: ref.number })
-    : refused("unreachable", why);
+  if (why !== null) return refused("unreachable", why);
+  if (await isCarried(tend, ref)) {
+    const found = await fresh(tend, ref, "review");
+    if (found.kind === "found") await givenWord(tend, ref, found.facts);
+  }
+  return doneAll({ lands: "tend", number: ref.number });
 };
 
 // GitHub's log may say more by now than what is kept of who took it over.
@@ -224,6 +229,7 @@ const raiseList = (
   unknown: readonly Listed[],
   unagreed: readonly Listed[],
   more: number,
+  asksFirst: boolean,
 ): Promise<Answer> => {
   const lands = (who: "tend" | "person") => ({
     tool: "pr.whoLands",
@@ -266,6 +272,9 @@ const raiseList = (
                     "Where nothing was agreed, its Tendy is first asked how to verify it. One without a Tendy stays manual.",
                   ]),
               "Each lands once its agreed proof, review and checks are in.",
+              ...(asksFirst
+                ? ["One that was on a merge train asks for your yes first."]
+                : []),
             ].join(" "),
             call: lands("tend"),
             lean: false,
@@ -341,7 +350,17 @@ export const manualCard = async (
     if (closed.kind === "refused") return SETTLED;
   }
   if (isAsked) {
-    const raised = await raiseList(tend, repo, unknown, unagreed, more);
+    const carried = await tend.store.get(CARRIED);
+    const raised = await raiseList(
+      tend,
+      repo,
+      unknown,
+      unagreed,
+      more,
+      [...unknown, ...unagreed].some((one) =>
+        wasOnTrain(carried, { ...repo, number: one.number }),
+      ),
+    );
     if (raised.kind === "refused")
       return { kind: "failed", refusal: raised.refusal };
   }

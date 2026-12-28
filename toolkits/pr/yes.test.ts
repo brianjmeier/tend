@@ -41,6 +41,7 @@ import {
   doneOf,
   graphqlOk,
   keeping,
+  oldTrain,
   ONE,
   PROOF,
   REST,
@@ -2001,6 +2002,31 @@ describe("a manual change that only the person can land", () => {
     expect(yours()).toEqual([]);
   });
 
+  test("giving Tend a change that was on a merge train, on its own card, is the person's yes to it", async () => {
+    const given = async (
+      needsYou: readonly Json[] | null,
+      label: string,
+    ): Promise<Json> => {
+      const { g, look, yours, takesOver, agrees, gates } =
+        await taken(needsYou);
+      const { key, value } = oldTrain("carried", [1], []);
+      doneOf(await g.press(g.home).call("pr.plant", { key, value }));
+      if (needsYou !== null) await takesOver();
+      await look();
+      doneOf(await g.answer(yours()[0]!.id, label));
+      if (needsYou === null) await agrees();
+      const { manual, holds } = await gates();
+      return [manual, JSON.stringify(holds).includes("without you")] as Json;
+    };
+    expect([
+      await given([], "Hand back to Tend"),
+      await given(null, "Let Tend land it"),
+    ]).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+  });
+
   test("Not yet to the merge is no answer to the yes, nor the other way round, and a hand-back ends it", async () => {
     const { g, look, cards, yours, takesOver } = await taken([LOOK]);
     await look({ draft: true });
@@ -2725,6 +2751,22 @@ describe("a draft from a version that did not note who made it", () => {
       expect(raised()).toHaveLength(1);
     },
   );
+
+  test("the list says that one from a merge train asks first, and Tend on it is no yes to that one", async () => {
+    const { g, look, sweeps, listed, gates } = await updated(true);
+    const { key, value } = oldTrain("carried", [1], []);
+    doneOf(await g.press(g.home).call("pr.plant", { key, value }));
+    await look(DRAFTED);
+    await sweeps();
+    const said = JSON.stringify(listed()[0]!.wants);
+    doneOf(await g.answer(listed()[0]!.id, "Tend"));
+    const { manual, holds } = await gates();
+    expect([
+      said.includes("One that was on a merge train asks for your yes first."),
+      manual,
+      JSON.stringify(holds).includes("without you"),
+    ]).toEqual([true, false, true]);
+  });
 
   test("one card asks about all of them, and a later one asks only about what is new", async () => {
     const { g, look, keeps, sweeps, listed } = await updated(true);

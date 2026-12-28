@@ -82,6 +82,24 @@ export const keeping = {
   },
 } as typeof pr;
 
+/** A merge train as 0.0.25 kept one, under the garden of whoever had it. */
+export const oldTrain = (
+  garden: string,
+  members: readonly number[],
+  edges: readonly Json[],
+): { readonly key: string; readonly value: string } => ({
+  key: `train:${garden}`,
+  value: JSON.stringify({
+    members: members.map((number) => ({
+      pull: { owner: "o", repo: "r", number },
+      by: "tendy:t-fern",
+      at: 5,
+      merges: { kind: "waitsForPerson" },
+    })),
+    edges,
+  }),
+});
+
 const CALLS = [
   ...Object.keys(pr.tools).map((name) => `pr.${name}`),
   "github.pulls",

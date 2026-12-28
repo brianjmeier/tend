@@ -77,7 +77,7 @@ import {
   thrownWords,
   type Files,
 } from "../../../../packages/world/src/index";
-import { isGoneTool, unknownCallWords } from "../settings/old-calls";
+import { goneToolWords, unknownCallWords } from "../settings/old-calls";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { JOB_SKILLS } from "../settings/job-skills";
 import { SETTINGS_ROLE, TEND_PLANTS } from "../tendies/kept";
@@ -800,6 +800,32 @@ const withProvided = (
   return toolkits;
 };
 
+type GonePick = { readonly code: string; readonly words: string };
+
+/** The roles of the person's folders without the tools a release took away, and what is said of each, so the rest of such a role still works. A shipped role that names one is a mistake of ours, and is refused. */
+const withoutGoneTools = (
+  roles: ReadonlyMap<string, Found<Role>>,
+): {
+  readonly roles: ReadonlyMap<string, Found<Role>>;
+  readonly gone: readonly GonePick[];
+} => {
+  const gone: GonePick[] = [];
+  const kept = [...roles].map(([id, one]): readonly [string, Found<Role>] => {
+    if (!one.yours) return [id, one];
+    const tools = one.value.tools.filter((call) => {
+      const instead = goneToolWords(call);
+      if (instead !== null)
+        gone.push({
+          code: one.code,
+          words: `${one.value.id} picks ${call}, which Tend no longer has, so it works without it: ${instead}`,
+        });
+      return instead === null;
+    });
+    return [id, { ...one, value: { ...one.value, tools } }];
+  });
+  return { roles: new Map(kept), gone };
+};
+
 type Missing = (id: string) => string | null;
 
 type Said = { readonly why: string; readonly needs: string | null };
@@ -863,9 +889,10 @@ const pickRefusal = (
   call: CallName,
 ): PickRefusal | null => {
   const id = toolkitOf(call);
-  const ofBase = isGoneTool(call)
-    ? null
-    : basePickRefusal(role, call, toolkits.get(id));
+  const ofBase =
+    goneToolWords(call) !== null
+      ? null
+      : basePickRefusal(role, call, toolkits.get(id));
   if (ofBase !== null) return { because: "of a base toolkit", ...own(ofBase) };
   const tool = toolOfCall(toolkitsIn(toolkits), call);
   if (tool === null)
@@ -1159,8 +1186,9 @@ export const loadRegistry = async (
       "role",
       new Set(),
     );
+    const { roles: rolesNow, gone } = withoutGoneTools(rolesPlaced.found);
     const { checked, refused } = checkedOf(
-      { toolkits: toolkitsPlaced.found, roles: rolesPlaced.found },
+      { toolkits: toolkitsPlaced.found, roles: rolesNow },
       [
         ...locked.flatMap((one) => one.refused),
         ...toolkitsRead.refused,
@@ -1216,6 +1244,7 @@ export const loadRegistry = async (
         },
         toolkits: idsFrom(foundToolkits, code),
         notes: [
+          ...gone.filter((one) => one.code === code).map((one) => one.words),
           ...offeredFirstNotes(infos, found, code),
           ...jobNotes(
             held,

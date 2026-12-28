@@ -196,9 +196,7 @@ const waitedOn = (looked: readonly Looked[]): ReadonlyMap<string, PrRef> =>
   );
 
 const removersOf = (set: SetBlock, number: number): string => {
-  const theirs = set.reasons.some(
-    (one) => one.by === "person" || one.kind === "train",
-  );
+  const theirs = set.reasons.some((one) => one.by === "person");
   return `${theirs ? "the person" : "the person, or whoever tends it,"} removes it with pr.unblock #${number}`;
 };
 

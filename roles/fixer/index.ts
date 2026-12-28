@@ -757,11 +757,6 @@ export default defineRole({
     "pr.waitFor",
     "pr.unblock",
     "pr.keepBlocks",
-    "pr.train",
-    "pr.trainAdd",
-    "pr.trainEdge",
-    "pr.trainUnedge",
-    "pr.trainOff",
   ],
   listens: [
     {

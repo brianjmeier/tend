@@ -153,21 +153,16 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     ]);
   });
 
-  test("it picks the calls to listen for itself and to keep blocks and a merge train", () => {
+  test("it picks the calls to listen for itself and to keep blocks", () => {
     expect(
       ["tendy.listen", "tendy.unlisten", "tendy.listeners"].filter(
         (call) => !builder.tools.includes(call as never),
       ),
     ).toEqual([]);
     expect(
-      [
-        "pr.keepBlocks",
-        "pr.train",
-        "pr.trainAdd",
-        "pr.trainEdge",
-        "pr.trainUnedge",
-        "pr.trainOff",
-      ].filter((call) => !builder.tools.includes(call as never)),
+      ["pr.keepBlocks"].filter(
+        (call) => !builder.tools.includes(call as never),
+      ),
     ).toEqual([]);
   });
 

@@ -24,8 +24,7 @@ import {
   SETTLED,
   type PrRef,
 } from "./reads";
-import type { PrRecord } from "./record";
-import { sameRepository } from "./depends";
+import { type PrRecord, sameRepository } from "./record";
 import { askUntended, manualCard } from "./manual-list";
 import { gardenRepository } from "./reviewing";
 import { canKeep, known, lookerOf } from "./tender";
