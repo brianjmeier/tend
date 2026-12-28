@@ -304,6 +304,29 @@ export const releases = [
         summary: "Interactive boards, tickets and the Mac overlay",
         changes: [
           {
+            title: "Tendy comes down on a rope",
+            paragraphs: [
+              "You open Tend, and Tendy comes down on a rope. When your garden is there, Tendy lands in its corner while the rest eases in around it. On your computer, 0.0.25 only showed a small sprout beside a line of text: first “Reaching Tend on this machine”, then “Connecting to Tend”. Tendy comes down on your phone too.",
+              "If your computer takes a while to answer, Tendy hangs there and tells you what it’s waiting for. A key or a tap skips the landing. If your device is set to show less motion, Tendy is already standing in its corner. And if you chose Dark on a light computer, Tend’s first page is now dark too.",
+            ],
+            clips: [
+              {
+                key: "opening",
+                label: "On your computer",
+                caption: "Tendy comes down to the bottom right corner.",
+                width: 2240,
+                height: 1400,
+              },
+              {
+                key: "opening-phone",
+                label: "On your phone",
+                caption: "Tendy comes down to the message bar.",
+                width: 780,
+                height: 1688,
+              },
+            ],
+          },
+          {
             title: "Try a design before you keep it",
             paragraphs: [
               "You’re making plans for the weekend. Friday has food stalls, but a friend wants to dance. Tap Saturday on the poster to see what’s on that night.",
