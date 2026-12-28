@@ -5,15 +5,27 @@ const QUOTE = 0x22;
 const BACKSLASH = 0x5c;
 const COLON = 0x3a;
 const MINUS = 0x2d;
+const OPENS: ReadonlySet<number> = new Set([0x7b, 0x5b]);
+const CLOSES: ReadonlySet<number> = new Set([0x7d, 0x5d]);
 const NAME = /^[A-Za-z]+$/;
 const NUMBER = /-?[\d.eE+-]+/y;
-const EMPTIED = /""|0/g;
+const EMPTIED = /""|0|@/g;
+const WHICH = /^\d+$/;
 
-/** The most any part of a packed first line may come to. */
+/** The most any part of a packed first line may come to, and all that its shared texts add. */
 export const PART_BOUND = 32 * 1024 * 1024;
 
 /** A line of JSON taken apart: its frame, with every text and number emptied, and what was in them, a line for each. */
 export type Apart = { readonly frame: string; readonly values: string };
+
+/**
+ * What may cross once and then as which one it was: for a place in the
+ * gardens, written as `.data.descriptions.text`, the JSON texts and objects that
+ * Tend's code or the person's own toolkits put there. Whoever carries the
+ * line can see that something was one of these, so nothing that was written
+ * in a garden may be among them.
+ */
+export type Shared = ReadonlyMap<string, readonly string[]>;
 
 const quoteAfter = (line: string, at: number): number => {
   let end = at;
@@ -30,13 +42,18 @@ const quoteAfter = (line: string, at: number): number => {
  * carries the line sees how long it is. So only the frame may be packed. It
  * holds how things nest, true, false and null, and the names that are Tend's
  * own. Every text, every number and any other name is among the values, which
- * cross as they are.
+ * cross as they are. A shared text is a value like any other the first time,
+ * and after that only which one it was.
  */
 export const takenApart = (
   line: string,
   isOwn: (name: string) => boolean,
+  shared: Shared,
 ): Apart => {
   const values: string[] = [];
+  const used: string[] = [];
+  const within: string[] = [];
+  let place = "";
   let frame = "";
   let kept = 0;
   let at = 0;
@@ -46,14 +63,31 @@ export const takenApart = (
     kept = end;
     at = end;
   };
+  const share = (): boolean => {
+    const text = shared.get(place)?.find((one) => line.startsWith(one, at));
+    if (text === undefined) return false;
+    const which = used.indexOf(text);
+    if (which === -1) used.push(text);
+    empty(which === -1 ? text : `${which}`, at + text.length, "@");
+    return true;
+  };
   while (at < line.length) {
     const code = line.charCodeAt(at);
     if (code === QUOTE) {
       const end = quoteAfter(line, at);
       const text = line.slice(at + 1, end);
-      const isName = line.charCodeAt(end + 1) === COLON;
-      if (isName && NAME.test(text) && isOwn(text)) at = end + 1;
-      else empty(text, end + 1, '""');
+      if (line.charCodeAt(end + 1) === COLON) {
+        place = `${within.at(-1)}.${text}`;
+        if (NAME.test(text) && isOwn(text)) at = end + 1;
+        else empty(text, end + 1, '""');
+      } else if (!share()) empty(text, end + 1, '""');
+    } else if (OPENS.has(code)) {
+      if (share()) continue;
+      within.push(place);
+      at += 1;
+    } else if (CLOSES.has(code)) {
+      place = within.pop()!;
+      at += 1;
     } else if (code === MINUS || (code >= 0x30 && code <= 0x39)) {
       NUMBER.lastIndex = at;
       const number = NUMBER.exec(line)![0];
@@ -65,10 +99,26 @@ export const takenApart = (
 
 export const putTogether = ({ frame, values }: Apart): string => {
   const each = values.split("\n");
+  const used: string[] = [];
+  let added = 0;
+  const given = (value: string): string => {
+    if (!WHICH.test(value)) {
+      used.push(value);
+      return value;
+    }
+    const text = used[Number(value)];
+    if (text === undefined)
+      throw new Error("a packed line names a shared text it has not given");
+    added += text.length;
+    if (added > PART_BOUND)
+      throw new Error("the shared texts of a packed line come to too much");
+    return text;
+  };
   let at = 0;
   const line = frame.replace(EMPTIED, (left) => {
     const value = each[at]!;
     at += 1;
+    if (left === "@") return given(value);
     return left === "0" ? value : `"${value}"`;
   });
   if (at !== each.length)

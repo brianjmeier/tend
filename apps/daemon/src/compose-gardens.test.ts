@@ -1,3 +1,6 @@
+import { packedReader } from "../../../packages/protocol/src/packed";
+import { plainOf } from "./serve/test-support/packed";
+import { PACKED_DATA_STREAM } from "../../../packages/protocol/src/phone";
 import {
   questionsOf,
   type WordCard,
@@ -7800,6 +7803,45 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
       stop: () => runtime.dispose(),
     });
   };
+
+  test("a phone is sent the board two Tendies started with once, and reads what the window reads", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch());
+    const home = await homeOf(daemon);
+    const builders = [
+      await startUnder(daemon, "builder", home),
+      await startUnder(daemon, "builder", home),
+    ];
+    const response = await fetch(`http://tend${PACKED_DATA_STREAM}`, {
+      unix: daemon.socket,
+      headers: { authorization: `Bearer ${daemon.app}` },
+    });
+    let sent = new Uint8Array();
+    for await (const piece of response.body!) {
+      sent = Buffer.concat([sent, piece]);
+      if (packedReader()(sent) !== null) break;
+    }
+    const read = JSON.parse(plainOf(sent)) as { readonly data: Data };
+    const plain = await firstData(daemon);
+    await daemon.stop();
+    const programs = plain.data.descriptions.filter((one) =>
+      builders.includes(one.tendy),
+    );
+    const program = JSON.stringify(programs[0]!.text).slice(1, -1);
+    expect(programs.map((one) => one.text)).toEqual([
+      programs[0]!.text,
+      programs[0]!.text,
+    ]);
+    const layout = JSON.stringify(
+      plain.data.tendies.find((one) => one.id === builders[0])!.board.template,
+    );
+    const timesSent = (text: string): number =>
+      new TextDecoder().decode(sent).split(text).length - 1;
+    expect([timesSent(program), timesSent(layout)]).toEqual([1, 1]);
+    expect(read.data.descriptions).toEqual(plain.data.descriptions);
+    expect(read.data.tendies.map((one) => one.board)).toEqual(
+      plain.data.tendies.map((one) => one.board),
+    );
+  });
 
   const frames = async (daemon: Daemon) => {
     const stream = await dataLines(daemon);

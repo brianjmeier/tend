@@ -264,6 +264,8 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const inbound = serially();
   const outbound = serially();
   const flights = new Map<number, AbortController>();
+  // A stopped answer gives its place back at once, and still counts here until it has wound down.
+  let answering = 0;
   const filling = new Map<number, Filling>();
   const dropping = new Map<number, number>();
   let held = 0;
@@ -321,17 +323,12 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     served: Served,
     signal: AbortSignal,
   ): Promise<void> => {
+    if (signal.aborted) return;
     if (!(await tell({ kind: "answer", id, status: served.status }))) return;
-    if (served.kind === "whole") {
-      for (const piece of linePieces(id, served.body))
-        if (!(await sendPlain(piece))) return;
-    } else {
-      for await (const line of served.lines) {
-        if (signal.aborted) break;
-        for (const piece of linePieces(id, line))
-          if (!(await sendPlain(piece))) return;
-      }
-    }
+    const parts = served.kind === "whole" ? [served.body] : served.lines;
+    for await (const part of parts)
+      for (const piece of linePieces(id, part))
+        if (signal.aborted || !(await sendPlain(piece))) return;
     if (!signal.aborted) await tell({ kind: "end", id });
   };
 
@@ -494,6 +491,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const answer = async (asked: Request, body: Uint8Array): Promise<void> => {
     const flight = new AbortController();
     flights.set(asked.id, flight);
+    answering += 1;
     try {
       const answered = await servedFor(asked, body, flight.signal);
       await sendServed(asked.id, answered.served, flight.signal);
@@ -508,6 +506,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
         why: "Tend could not answer that",
       });
     } finally {
+      answering -= 1;
       if (flights.get(asked.id) === flight) flights.delete(asked.id);
     }
   };
@@ -531,7 +530,10 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       finish(BROKEN_CODE, TOLD.idInUse);
       return;
     }
-    if (flights.size + filling.size >= DOOR_REQUESTS) {
+    if (
+      flights.size + filling.size >= DOOR_REQUESTS ||
+      answering + filling.size >= 2 * DOOR_REQUESTS
+    ) {
       if (asked.bytes > 0 && dropping.size < DOOR_REQUESTS)
         dropping.set(asked.id, asked.bytes);
       sendServed(
@@ -539,7 +541,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
         refusalServed(
           503,
           "machine",
-          `a phone asks at most ${DOOR_REQUESTS} things at once`,
+          "this phone asked for more than Tend does for one phone at once",
         ),
         new AbortController().signal,
       ).catch((error: unknown) =>
@@ -815,6 +817,8 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     else if (asked.kind === "confirm") await confirm(asked);
     else {
       flights.get(asked.id)?.abort();
+      // The phone counts the place as free from here on, so the door does too.
+      flights.delete(asked.id);
       held -= filling.get(asked.id)?.have ?? 0;
       filling.delete(asked.id);
       dropping.delete(asked.id);
