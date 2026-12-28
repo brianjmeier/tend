@@ -1345,6 +1345,7 @@ const kept = (what: "ask" | "thread", id: string): Address => ({
 });
 
 const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
+  "settings.compare": DAEMON,
   "settings.list": DAEMON,
   "settings.write": tendy("home"),
   "settings.read": tendy("home"),

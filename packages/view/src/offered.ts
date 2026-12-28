@@ -69,6 +69,7 @@ export const OFFERS = {
   readArchive: ["tendies.archived", "tendies.restore"],
   readSettings: [
     "settings.list",
+    "settings.compare",
     "settings.listHere",
     "settings.listOn",
     "settings.write",

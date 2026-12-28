@@ -86,6 +86,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
     readArchive: ["tendies.archived", "tendies.restore"],
     readSettings: [
       "settings.list",
+      "settings.compare",
       "settings.listHere",
       "settings.listOn",
       "settings.write",

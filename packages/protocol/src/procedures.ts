@@ -122,6 +122,8 @@ import {
 } from "./machines";
 import { machineResources, resourcePress, resourcesAsked } from "./resources";
 import {
+  compareSettings,
+  comparedSettings,
   listedSetting,
   rolesCarried,
   rolesStarted,
@@ -1089,6 +1091,12 @@ const keptBy =
   (input: I): Address => ({ kind: "kept", what, id: id(input) });
 
 export const PROCEDURES = {
+  "settings.compare": reading(
+    "anyMachine",
+    compareSettings,
+    list(comparedSettings),
+    daemon,
+  ),
   "settings.list": reading("anyMachine", noInput, list(listedSetting), daemon),
   "settings.write": procedure(
     "judgedWhereItLands",

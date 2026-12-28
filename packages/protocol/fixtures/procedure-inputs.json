@@ -1,4 +1,5 @@
 {
+  "settings.compare": { "ids": ["automations"] },
   "settings.list": {},
   "settings.add": {
     "tendy": "home",
