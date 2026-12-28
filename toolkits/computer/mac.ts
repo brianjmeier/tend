@@ -1,4 +1,5 @@
 import {
+  atRest,
   flag,
   isRecord,
   listedWords,
@@ -12,6 +13,7 @@ import {
   type Answer,
   type Tend,
   type TendyId,
+  type WorkState,
   type World,
 } from "tend";
 import {
@@ -84,7 +86,10 @@ export const SHOWS_WITHIN_MS = 700;
 // How soon a letter that went as a key is looked for once more.
 const SHOWS_EVERY_MS = 20;
 const LAPSE_MS = 60_000;
+/** How long the bar and the driver stay up without a call, and a take-over in the middle of a turn. */
 const IDLE_MS = 5 * 60_000;
+// How soon it is noticed that a turn ended or that a Tendy's time is over.
+const NOTICED_MS = 1_000;
 // A person needs this long to read a row and press Stop on it.
 const SHOWN_MS = 4_000;
 const SHOWN_AFTER_MS = 2_000;
@@ -97,6 +102,8 @@ export type Who = {
   readonly heard: Heard;
   // The colours it wears: its role's palette, or "home".
   readonly face: string;
+  /** What it does now, whatever machine it runs on, or null once it is gone. */
+  readonly state: () => WorkState | null;
 };
 
 /** A Tendy on the bar. Its row outlasts its use of the Mac by long enough to be read and pressed. */
@@ -110,6 +117,9 @@ type OnBar = Use & {
   readonly bar: Bar | null;
   readonly since: number;
   readonly lastAct: number;
+  readonly state: Who["state"];
+  /** Whether its turn was seen to run since its last call began. A program that runs outside Tend has none, and a linked machine can tell of one late. */
+  readonly hasTurn: boolean;
   /** Ends its use of the Mac, and after that its row. */
   readonly timer: unknown;
 };
@@ -586,13 +596,32 @@ const macOn = (tend: Tend): Mac => {
     if (one !== null) onBar.set(tendy, { ...one, lastAct: world.clock.now() });
   };
 
+  /** How long after its last action a Tendy still has the Mac. Taking over lasts for the job, which its turn tells, and what waits for somebody is no work on the Mac. */
+  const staysFor = (
+    { mode, hasTurn }: OnBar,
+    state: WorkState | null,
+  ): number => {
+    if (mode.kind !== "front") return LAPSE_MS;
+    if (state?.kind === "working") return IDLE_MS;
+    return hasTurn && (state === null || atRest(state)) ? 0 : LAPSE_MS;
+  };
+
   const lapsesFrom = (tendy: TendyId): unknown =>
     world.clock.setTimeout(() => {
       const one = hereNow(tendy);
       if (one === null) return;
-      if ((running.get(tendy) ?? 0) === 0) void leave(tendy);
-      else onBar.set(tendy, { ...one, timer: lapsesFrom(tendy) });
-    }, LAPSE_MS);
+      const state = one.state();
+      const isOver =
+        (running.get(tendy) ?? 0) === 0 &&
+        world.clock.now() - one.lastAct >= staysFor(one, state);
+      if (isOver) void leave(tendy);
+      else
+        onBar.set(tendy, {
+          ...one,
+          hasTurn: one.hasTurn || state?.kind === "working",
+          timer: lapsesFrom(tendy),
+        });
+    }, NOTICED_MS);
 
   // The bar names only Tendies it showed. A press counts even when its row has just left.
   const stop = (tendy: TendyId): void => {
@@ -736,6 +765,8 @@ const macOn = (tend: Tend): Mac => {
       bar,
       since: kept !== undefined && kept.bar === bar ? kept.since : now,
       lastAct: now,
+      state: who.state,
+      hasTurn: who.state()?.kind === "working",
       timer: lapsesFrom(who.tendy),
     });
   };

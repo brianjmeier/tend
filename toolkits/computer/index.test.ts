@@ -8,6 +8,7 @@ import {
   type Answer,
   type Json,
   type Tend,
+  type WorkState,
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 import {
@@ -64,6 +65,14 @@ const own = ({ caller }: Tend) => {
 };
 const shown = (g: Garden, tend: Tend) =>
   getTendy(g.roster.roster(), own(tend))!.name;
+/** What the roster says of a Tendy's turn from now on. */
+const turnIs = (g: Garden, tend: Tend, state: WorkState) =>
+  g.roster.put({ ...getTendy(g.roster.roster(), own(tend))!, state });
+const WORKING: WorkState = {
+  kind: "working",
+  verb: "working",
+  silentFor: null,
+};
 const say = (g: Garden, tend: Tend, line: string) =>
   g.words.say(own(tend), {
     line,
@@ -601,6 +610,145 @@ describe("the person's Mac", () => {
     );
   });
 
+  describe("a take-over lasts for the job", () => {
+    const pass = async (g: Garden, ms: number) => {
+      g.clock.advance(ms);
+      await g.settle();
+    };
+    /** One that took over in its turn, and whether another may now. */
+    const taken = async (state: WorkState) => {
+      const at = ready();
+      const other = at.g.wear("driver");
+      turnIs(at.g, at.tend, state);
+      await look(at.tend);
+      await at.tend.call("computer.takeOver", { why: "sorting" });
+      return {
+        ...at,
+        isFree: async () =>
+          (await other.call("computer.takeOver", { why: "drawing" })).kind ===
+          "done",
+      };
+    };
+
+    test("while its turn runs it may think for minutes, and acts on without taking over again", async () => {
+      const { g, tend, mac, isFree } = await taken(WORKING);
+      mac.now({ persons: true });
+      for (let step = 0; step < 3; step += 1) {
+        await pass(g, 4 * 60_000);
+        expect((await tend.call("computer.click", click)).kind).toBe("done");
+      }
+      await pass(g, 4 * 60_000);
+      expect(await isFree()).toBe(false);
+    });
+
+    test("it ends five minutes after the last action all the same, also while others keep the bar open", async () => {
+      const { g, tend, mac } = await taken(WORKING);
+      const watcher = g.wear("driver");
+      mac.now({ persons: true });
+      await pass(g, 3 * 60_000);
+      await watcher.call("computer.look", { window: 9 });
+      await pass(g, 2 * 60_000);
+      expect(mac.running()).toContain("bar");
+      expect(why(await tend.call("computer.click", click))).toContain(
+        "only once you have taken over",
+      );
+    });
+
+    test.each([
+      ["idle", { kind: "idle" }],
+      ["over without its result", { kind: "missed" }],
+      ["gone", null],
+    ] as const)(
+      "it ends with its turn, once its Tendy is %s",
+      async (_what, state) => {
+        const ends = (g: Garden, tend: Tend) =>
+          state === null
+            ? g.roster.remove(own(tend))
+            : turnIs(g, tend, state as WorkState);
+        const { g, tend, isFree } = await taken(WORKING);
+        await pass(g, 5_000);
+        expect(await isFree()).toBe(false);
+        ends(g, tend);
+        await pass(g, 1_000);
+        expect(await isFree()).toBe(true);
+        const quick = await taken(WORKING);
+        ends(quick.g, quick.tend);
+        await pass(quick.g, 1_000);
+        expect(await quick.isFree()).toBe(true);
+      },
+    );
+
+    test("it ends with its turn where a linked machine tells of that turn late", async () => {
+      const { g, tend, isFree } = await taken({ kind: "idle" });
+      turnIs(g, tend, WORKING);
+      await pass(g, 20_000);
+      expect(await isFree()).toBe(false);
+      turnIs(g, tend, { kind: "idle" });
+      await pass(g, 1_000);
+      expect(await isFree()).toBe(true);
+    });
+
+    test.each([
+      ["waits for the person", WORKING, { kind: "waitingOnYou" }],
+      ["waits for another Tendy", WORKING, { kind: "waits" }],
+      ["runs no turn that Tend sees", { kind: "idle" }, { kind: "idle" }],
+    ] as const)(
+      "one that %s has it for a minute after its last action",
+      async (_what, first, then) => {
+        const { g, tend, isFree } = await taken(first as WorkState);
+        await pass(g, 5_000);
+        turnIs(g, tend, then as WorkState);
+        await pass(g, 54_000);
+        expect(await isFree()).toBe(false);
+        await pass(g, 1_000);
+        expect(await isFree()).toBe(true);
+      },
+    );
+
+    test("Stop and giving back end it at once, whatever its turn does", async () => {
+      for (const ends of ["stop", "giveBack"]) {
+        const { tend, mac, isFree } = await taken(WORKING);
+        if (ends === "stop") await mac.press(own(tend));
+        else await tend.call("computer.giveBack", {});
+        await until(
+          () =>
+            !JSON.stringify(mac.rows.at(-1)).includes("is using your computer"),
+        );
+        expect(await isFree()).toBe(true);
+      }
+    });
+
+    test("work in the background still frees its windows after a minute, also in the middle of a turn", async () => {
+      const { g, tend } = ready();
+      const other = g.wear("driver");
+      turnIs(g, tend, WORKING);
+      await look(tend);
+      await look(other);
+      await tend.call("computer.click", click);
+      await pass(g, 60_000);
+      expect((await other.call("computer.click", click)).kind).toBe("done");
+    });
+
+    test("opening an app the person has in front, and acting there, both say to take over once for the whole job", async () => {
+      const { tend, mac } = ready();
+      await look(tend);
+      mac.now({ persons: true });
+      for (const [name, input] of [
+        ["open", { app: "Notes" }],
+        ["click", click],
+        ["key", { window: 7, keys: ["return"] }],
+      ] as const) {
+        const said = why(await tend.call(`computer.${name}`, input as Json));
+        expect(said).toContain("the person may");
+        expect(said).toContain(
+          "Take over once with computer.takeOver for the whole job",
+        );
+        expect(said).toContain("as long as your turn runs");
+      }
+      expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
+    });
+  });
+
   test("of two Tendies that take over at the same moment, one gets the computer", async () => {
     const { g, tend, mac } = ready();
     const other = g.wear("driver");
@@ -699,7 +847,7 @@ describe("the person's Mac", () => {
       expect(words(mac)).toEqual([]);
     });
 
-    test("two seconds after a long action ends, when its minute is over just then", async () => {
+    test("a minute after a long action ends, not after it began", async () => {
       const { g, tend, mac } = ready(without("bring_to_front", "click"));
       await look(tend);
       await tend.call("computer.takeOver", { why: "sorting" });
@@ -730,11 +878,11 @@ describe("the person's Mac", () => {
       await pass(g, 19_800);
       await answers();
       expect((await clicking).kind).toBe("done");
-      await pass(g, 1_999);
+      await pass(g, 59_999);
       expect(words(mac)).toEqual([
-        `${shown(g, tend)} used your computer: sorting`,
+        `${shown(g, tend)} is using your computer: sorting`,
       ]);
-      await pass(g, 1);
+      await pass(g, 1_000);
       expect(words(mac)).toEqual([]);
     });
 
