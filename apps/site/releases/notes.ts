@@ -16,6 +16,7 @@ export const releases = [
       "For open pull requests that Tend looks after, a card asks who lands them. If you lined some up to merge in order, Tend asks you about each one again.",
       "Model bans now also hold in gardens whose model settings date from before Tend 0.0.9.",
       "If you changed or cleared the label for architecture decisions (ADRs) in the pull request settings and Auto Review is on, Tend now also reviews other people’s pull requests labelled “adr”, and may approve them in your name. To keep those for yourself, give them the label you set. If you cleared the setting, set it to “adr”.",
+      "If Tendies on Claude Code are at work in a project with hooks or tool servers of its own, they wait after the update until you answer a card about it, unless you already trust that project in Claude Code. Commands that a project keeps in a folder are now written with a dash: /team-ship instead of /team:ship.",
       "The update waits if one of your own toolkits uses something that’s gone.",
     ],
     sections: [
@@ -493,7 +494,8 @@ export const releases = [
       {
         id: "quality-of-life",
         title: "Quality of life",
-        summary: "Chat search, model backups, notifications and updates",
+        summary:
+          "Chat search, model backups, notifications, project settings and updates",
         changes: [
           {
             title: "Find the detail you remember",
@@ -634,6 +636,42 @@ export const releases = [
                     height: 552,
                   },
                 },
+              ],
+            },
+          },
+          {
+            title: "What a project brings with it",
+            paragraphs: [
+              "You and a friend work on the school fair’s website. A project like that can bring settings of its own for Claude Code, such as commands that run whenever a Tendy changes a file, or tool servers. Before a Tendy on Claude Code starts there, a card shows you what they do. Choose Use them or Leave them out, on your computer or your phone. The Tendy waits for your answer and keeps what you send it.",
+              "If you use them, Tend asks again when what the card shows changes, and usually when a script changes that a command there names by its path. Other files, installed packages and what a script calls can change unnoticed. If you leave them out, that holds for later versions too, until you remove your answer in Settings. Instructions, rules and skills that run nothing work without asking. If you trusted the project in Claude Code before Tend first looked, it starts without the card until Tend notices a change. Trusting it there later doesn’t skip the card.",
+            ],
+            screens: {
+              title: "The card about a project’s own settings",
+              shots: [
+                {
+                  key: "project-settings",
+                  label: "On your computer",
+                  caption:
+                    "The card lists what would run, with both answers below.",
+                  width: 1328,
+                  height: 894,
+                },
+                {
+                  key: "project-settings-phone",
+                  label: "On your phone",
+                  caption: "The same question, with both answers.",
+                  width: 780,
+                  height: 1688,
+                },
+              ],
+            },
+            flow: {
+              title: "Before a Tendy starts in a project",
+              steps: [
+                "Does it bring settings that run something?",
+                "See on a card what they do",
+                "Use them, or leave them out",
+                "The Tendy starts",
               ],
             },
           },
@@ -901,7 +939,7 @@ export const releases = [
             title: "A first look while you’re on call",
             paragraphs: [
               "You’re on call, and a page wakes you up. If your team uses Better Stack and Slack, Tend can now start an Agent when an incident comes in for your team during your shift, for up to five at once. It reads your runbook, logs and code, and replies in the alert’s Slack thread with what it finds. If it can’t find the thread, its result stays in Tend. It’s told to leave out secrets and private data, but nobody checks a post before it goes out, so think about who reads that channel.",
-              "This is a first version, so treat it as extra help and don’t rely on it. It’s off until you ask Home’s Tendy to set it up, and it needs Safety and Automations on. The computer Home runs on has to stay awake: while it sleeps, nothing is watched, and an incident that’s more than an hour old by the time it wakes gets no Agent. Better Stack pages you as before. The Agent is told not to acknowledge an incident, and Tend refuses that where it recognises it. It can’t recognise every way, so give your Agents read-only access to Better Stack.",
+              "This is a first version, so treat it as extra help and don’t rely on it. It’s off until you ask Home’s Tendy to set it up, and it needs Safety and Automations on. If Home works in a project with settings of its own, answer the card about them before your shift, because the Agent waits for that too. If you use them and Tend notices a change, it waits again. The computer Home runs on has to stay awake: while it sleeps, nothing is watched, and an incident that’s more than an hour old by the time it wakes gets no Agent. Better Stack pages you as before. The Agent is told not to acknowledge an incident, and Tend refuses that where it recognises it. It can’t recognise every way, so give your Agents read-only access to Better Stack.",
             ],
             flow: {
               title: "When an incident pages your team",

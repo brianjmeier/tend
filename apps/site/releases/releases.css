@@ -373,6 +373,16 @@ section p {
   counter-increment: screen;
   content: counter(screen) " ";
 }
+/* One screen on a computer and on a phone, which are no steps. */
+.screens:has(.wide) {
+  grid-template-columns: minmax(0, 268px) minmax(0, 1fr);
+}
+.screens .wide {
+  grid-column: 1 / -1;
+}
+.screens:has(.wide) strong::before {
+  content: none;
+}
 .pair figure,
 .screens li {
   display: grid;
