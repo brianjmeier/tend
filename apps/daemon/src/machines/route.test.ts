@@ -2471,7 +2471,11 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
   const VERBS: readonly ProcedureName[] = [
     "tendies.say",
     "tendies.transcript",
+    "tendies.above",
+    "tendies.find",
     "tendies.whole",
+    "tendies.restore",
+    "tendies.forget",
     "tendies.state",
     "tendies.end",
     "tendies.stop",
@@ -2500,6 +2504,10 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
             kind: "read",
             answer: { rows: [], older: null, newer: null },
           };
+        if (verb === "tendies.above")
+          return { kind: "read", answer: { kind: "none" } };
+        if (verb === "tendies.find")
+          return { kind: "read", answer: { found: [], near: [] } };
         if (verb === "tendies.whole")
           return {
             kind: "read",
@@ -2765,6 +2773,27 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
       error: "unknown",
       why: "no such Tendy on devbox",
     });
+    b.life.abort();
+  });
+
+  test("everything the conversation of a Tendy that ended on devbox asks is answered by devbox", async () => {
+    const b = await servedBench();
+    await settle();
+    const asked = [
+      ["tendies.transcript", { tendy: GONE, at: null }],
+      ["tendies.above", { tendy: GONE, at: null }],
+      ["tendies.find", { tendy: GONE, words: "beans" }],
+      ["tendies.whole", { tendy: GONE, row: 4, part: "output", from: 0 }],
+      ["tendies.restore", { tendy: GONE }],
+      ["tendies.forget", { tendy: GONE }],
+    ] as const;
+    const answers = [];
+    for (const [name, input] of asked)
+      answers.push([name, (await b.run(name, input)).kind]);
+    expect(answers).toEqual(asked.map(([name]) => [name, "read"]));
+    expect(b.heard.map((one) => [one.on, one.verb])).toEqual(
+      asked.map(([name]) => [devbox, name]),
+    );
     b.life.abort();
   });
 
