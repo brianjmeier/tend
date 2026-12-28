@@ -100,7 +100,10 @@ export const watchBackground = (): BackgroundWatch => {
         session = frame.state === "idle" ? "idle" : "running";
         return session === "idle" && unread ? over() : read;
       }
-      const goesOn = frame.type === "system" && frame.subtype === "init";
+      const goesOn =
+        (frame.type === "system" && frame.subtype === "init") ||
+        (frame.type === "command_lifecycle" && frame.state === "started") ||
+        (frame.type === "user" && frame.isReplay === true);
       return [...(goesOn ? release() : []), ...read.filter(passes)];
     },
     starts: () => starts,

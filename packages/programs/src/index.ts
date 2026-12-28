@@ -341,7 +341,11 @@ export type ProgramEvent =
   | { readonly kind: "launched"; readonly launched: Launched }
   | { readonly kind: "resumable"; readonly token: ResumeToken }
   | { readonly kind: "turn-started" }
+  /** It answers something no one handed over, and may do so before it reads the prompt that was. */
+  | { readonly kind: "own-turn-started" }
   | { readonly kind: "steered-in" }
+  /** What it read so far has its result, and what still waits comes next in the same run. */
+  | { readonly kind: "goes-on" }
   | {
       readonly kind: "item-opened";
       readonly item: ItemRef;

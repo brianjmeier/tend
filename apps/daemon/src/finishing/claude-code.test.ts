@@ -235,10 +235,13 @@ const fixerOnClaudeCode = async () => {
     ]);
   processes();
   const prompted: string[] = [];
+  let sent = "";
   void (async () => {
     for await (const line of lines(piped.sent)) {
       const frame = JSON.parse(line);
-      if (frame.type === "user") prompted.push(JSON.stringify(frame.message));
+      if (frame.type !== "user") continue;
+      prompted.push(JSON.stringify(frame.message));
+      sent = frame.uuid;
     }
   })();
 
@@ -340,14 +343,20 @@ const fixerOnClaudeCode = async () => {
       );
     await settle();
   };
+  /** Claude Code begins the turn of what it was sent last. */
+  const starts = (): Promise<void> =>
+    says(
+      session("running"),
+      { type: "command_lifecycle", state: "started", command_uuid: sent },
+      ...goesOn,
+      { type: "user", isReplay: true, uuid: sent, message: { content: [] } },
+    );
   await talk.deliver(letter(BY_LEAD, "tend the pull request", null));
-  await says(session("running"), ...goesOn, {
-    type: "user",
-    isReplay: true,
-    message: { role: "user", content: [{ type: "text", text: "tend it" }] },
-  });
+  await settle();
+  await starts();
   return {
     says,
+    starts,
     reported,
     toLead,
     state: () => ({ turn: talk.state().kind, background: talk.background() }),
@@ -460,7 +469,8 @@ describe("background work Claude Code never says is over", () => {
     const young = [b.reminders(), b.state().background];
     await b.passes(1);
     const aged = [b.reminders(), b.state().background];
-    await b.says(session("running"), ...goesOn, ...answers("second"));
+    await b.starts();
+    await b.says(...answers("second"));
     await b.says(RESULT, session("idle"));
     expect({ young, aged, toLead: b.toLead, reported: b.reported }).toEqual({
       young: [0, "running"],

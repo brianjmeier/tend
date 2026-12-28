@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   ABOUT_NOTHING,
   RegionId,
+  ModelId,
   ProgramName,
   SayId,
   TEND_HAND,
@@ -14,6 +15,8 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments";
 import {
+  CONVERSATION_HANDED,
+  itemRef,
   NONE,
   type Capabilities,
   type Delivery as Given,
@@ -32,6 +35,7 @@ import {
   routeNamesOf,
   type Delivery,
 } from "./index";
+import { CUT_OFF_AFTER_WORK, ofItselfCutOff } from "./hand-off";
 
 const BUILDER = TendyId.spelled("t-builder");
 const ROWAN = TendyId.spelled("t-rowan");
@@ -44,6 +48,11 @@ const ON: Route = {
 };
 const STARTED: ProgramEvent = { kind: "turn-started" };
 const ENDED: ProgramEvent = { kind: "turn-ended" };
+const REFUSED: ProgramEvent = {
+  kind: "model-refused",
+  refusal: { kind: "overloaded" },
+  said: null,
+};
 
 const lives: AbortController[] = [];
 
@@ -195,6 +204,12 @@ const shown = async (now: Started): Promise<readonly string[]> =>
     row.kind === "person" || row.kind === "mail" ? [row.words] : [],
   );
 
+const cutOffs = async (now: Started): Promise<number> =>
+  (await now.talks.pages(BUILDER).page(null)).rows.filter(
+    ({ row }) =>
+      row.kind === "note" && row.words === ofItselfCutOff(ON.program),
+  ).length;
+
 const again = (...words: readonly string[]): string =>
   [GIVEN_AGAIN, ...words, CONTINUE_WORDS].join("\n\n");
 
@@ -209,6 +224,336 @@ const cutAfter = async (
   await first.cut();
   return b.starts();
 };
+
+describe("what a turn was asked is asked again once where it was cut off, never where it was answered, and never lost", () => {
+  const MAIL = "send the letter";
+  const OF_PROGRAM: ProgramEvent = { kind: "own-turn-started" };
+  const GOES_ON: ProgramEvent = { kind: "goes-on" };
+  const EXITED: ProgramEvent = { kind: "exited", code: 1 };
+  const READ_IN: ProgramEvent = { kind: "steered-in" };
+  const CUT = "a restart of Tend";
+  type Done = ProgramEvent | typeof CUT;
+  const letter = mailFrom(ROWAN, MAIL);
+
+  const given = async (now: Started): Promise<void> => {
+    await now.conversation.deliver(letter);
+  };
+  const steeredInto = async (
+    now: Started,
+    start: ProgramEvent,
+  ): Promise<void> => {
+    if (start === STARTED)
+      await now.conversation.deliver(personSays("water the ferns"));
+    await now.program.feed(start);
+    await now.conversation.deliver(letter);
+  };
+
+  /** How the letter reached the program. */
+  const REACHED: Readonly<Record<string, (now: Started) => Promise<void>>> = {
+    "began the turn": given,
+    "was steered into a turn": (now) => steeredInto(now, STARTED),
+    "was steered into a turn of the program's own": (now) =>
+      steeredInto(now, OF_PROGRAM),
+  };
+
+  const table: readonly (readonly [
+    how: keyof typeof REACHED,
+    then: string,
+    events: readonly Done[],
+    letters: number,
+    notes: number,
+  ])[] = [
+    ["began the turn", "answered", [STARTED, ENDED], 0, 0],
+    ["began the turn", "refused", [STARTED, REFUSED, ENDED], 1, 0],
+    ["began the turn", "refused before any start", [REFUSED, ENDED], 1, 0],
+    ["began the turn", "exit after the start", [STARTED, EXITED], 0, 0],
+    ["began the turn", "exit before the start", [EXITED], 1, 0],
+    ["began the turn", "restart after the start", [STARTED, CUT], 0, 0],
+    ["began the turn", "restart before the start", [CUT], 1, 0],
+    [
+      "began the turn",
+      "answered, then a turn of the program's own refused",
+      [STARTED, ENDED, OF_PROGRAM, REFUSED, ENDED],
+      0,
+      1,
+    ],
+    [
+      "began the turn",
+      "answered, then a turn nobody can place refused",
+      [STARTED, ENDED, STARTED, REFUSED, ENDED],
+      0,
+      1,
+    ],
+    [
+      "began the turn",
+      "overtaken by the program's own turn, then answered",
+      [OF_PROGRAM, GOES_ON, STARTED, ENDED],
+      0,
+      0,
+    ],
+    [
+      "began the turn",
+      "overtaken by the program's own turn, then refused",
+      [OF_PROGRAM, GOES_ON, STARTED, REFUSED, ENDED],
+      1,
+      0,
+    ],
+    [
+      "began the turn",
+      "read inside a turn of the program's own that is refused",
+      [OF_PROGRAM, STARTED, REFUSED, ENDED],
+      1,
+      0,
+    ],
+    [
+      "began the turn",
+      "overtaken by a refused turn of the program's own, then answered",
+      [OF_PROGRAM, REFUSED, GOES_ON, STARTED, ENDED],
+      0,
+      1,
+    ],
+    [
+      "began the turn",
+      "overtaken by a refused turn of the program's own, and refused too",
+      [OF_PROGRAM, REFUSED, GOES_ON, STARTED, REFUSED, ENDED],
+      1,
+      1,
+    ],
+    [
+      "began the turn",
+      "overtaken by a refused turn of the program's own, and never read",
+      [OF_PROGRAM, REFUSED, ENDED],
+      1,
+      1,
+    ],
+    [
+      "began the turn",
+      "overtaken by the program's own turn, then an exit",
+      [OF_PROGRAM, EXITED],
+      1,
+      0,
+    ],
+    [
+      "began the turn",
+      "overtaken by the program's own turn, then a restart",
+      [OF_PROGRAM, CUT],
+      1,
+      0,
+    ],
+    [
+      "began the turn",
+      "overtaken by an answered turn of the program's own, then an exit",
+      [OF_PROGRAM, GOES_ON, EXITED],
+      1,
+      0,
+    ],
+    ["was steered into a turn", "answered", [READ_IN, ENDED], 0, 0],
+    ["was steered into a turn", "refused", [READ_IN, REFUSED, ENDED], 1, 0],
+    ["was steered into a turn", "refused unread", [REFUSED, ENDED], 1, 0],
+    [
+      "was steered into a turn",
+      "answered after a refused one",
+      [REFUSED, GOES_ON, READ_IN, ENDED],
+      0,
+      0,
+    ],
+    [
+      "was steered into a turn",
+      "refused after an answered one",
+      [GOES_ON, READ_IN, REFUSED, ENDED],
+      1,
+      0,
+    ],
+    [
+      "was steered into a turn",
+      "read by a run of its own that is refused",
+      [ENDED, STARTED, REFUSED, ENDED],
+      1,
+      0,
+    ],
+    [
+      "was steered into a turn",
+      "read by a run of its own that is refused, after a refused turn",
+      [REFUSED, ENDED, STARTED, REFUSED, ENDED],
+      1,
+      0,
+    ],
+    [
+      "was steered into a turn",
+      "answered by a run of its own, after a refused turn",
+      [REFUSED, ENDED, STARTED, ENDED],
+      0,
+      0,
+    ],
+    [
+      "was steered into a turn",
+      "unread at its end, then a turn of the program's own refused",
+      [ENDED, OF_PROGRAM, REFUSED, ENDED],
+      0,
+      1,
+    ],
+    [
+      "was steered into a turn of the program's own",
+      "unread, and that turn refused twice before it ended",
+      [REFUSED, REFUSED, ENDED],
+      1,
+      1,
+    ],
+    [
+      "was steered into a turn of the program's own",
+      "refused",
+      [READ_IN, REFUSED, ENDED],
+      1,
+      1,
+    ],
+    [
+      "was steered into a turn of the program's own",
+      "answered",
+      [READ_IN, ENDED],
+      0,
+      0,
+    ],
+  ];
+
+  test.each(table)(
+    "a letter that %s, %s",
+    async (how, _then, done, letters, notes) => {
+      const b = bench({ ...NONE, steer: true });
+      const now = await b.starts();
+      await REACHED[how]!(now);
+      const before = now.texts().length;
+      for (const one of done) if (one !== CUT) await now.program.feed(one);
+      const isOver = done.includes(EXITED) || done.includes(CUT);
+      if (!isOver) await now.conversation.again();
+      if (isOver) await now.cut();
+      const next = isOver ? await b.starts() : null;
+      if (next !== null) {
+        await carriesOn(next);
+        await next.program.feed(STARTED, ENDED);
+      }
+      const heard = [...now.texts().slice(before), ...(next?.texts() ?? [])];
+      const times = (words: string): number =>
+        heard.join("\n").split(words).length - 1;
+      expect([
+        times(MAIL),
+        await cutOffs(next ?? now),
+        (await shown(next ?? now)).filter((words) => words === MAIL).length,
+      ]).toEqual([letters, notes, 1]);
+    },
+  );
+});
+
+test("a person's Stop calls off a letter the program did not say it read, so a run it begins later does not ask for it", async () => {
+  const now = await bench({ ...NONE, steer: true }).starts();
+  await now.conversation.deliver(personSays("water the ferns"));
+  await now.program.feed(STARTED);
+  await now.conversation.deliver(mailFrom(ROWAN, "send the letter"));
+  await now.program.feed(ENDED);
+  await now.conversation.stop({ kind: "person" });
+  await now.conversation.resume({ kind: "person" });
+  await now.program.feed(STARTED, REFUSED, ENDED);
+  expect(await now.conversation.again()).toBeNull();
+});
+
+test("the word to check first what is done goes only with a message whose own turn had begun to act", async () => {
+  const tool: ProgramEvent = {
+    kind: "item-opened",
+    item: itemRef("one"),
+    what: { kind: "tool", tool: "shelf_peek" },
+  };
+  const speaks: ProgramEvent = {
+    kind: "item-opened",
+    item: itemRef("two"),
+    what: { kind: "message" },
+  };
+  const own: ProgramEvent = { kind: "own-turn-started" };
+  const checks: boolean[] = [];
+  for (const events of [
+    [STARTED, tool],
+    [STARTED, speaks],
+    [own, tool, { kind: "goes-on" } as const, STARTED],
+  ]) {
+    const now = await bench().starts();
+    await now.conversation.deliver(mailFrom(ROWAN, "send the letter"));
+    await now.program.feed(...events, REFUSED, ENDED);
+    await now.conversation.again();
+    checks.push(now.texts().at(-1)!.includes(CUT_OFF_AFTER_WORK));
+  }
+  expect(checks).toEqual([true, false, false]);
+});
+
+test("a person's Stop during a turn of the program's own gives back the message that waited behind it", async () => {
+  const now = await bench().starts();
+  await now.conversation.deliver(personSays("deploy the shop"));
+  await now.program.feed(
+    { kind: "own-turn-started" },
+    { kind: "item-opened", item: itemRef("one"), what: { kind: "message" } },
+  );
+  const stopped = await now.conversation.stop({ kind: "person" });
+  expect(stopped.withdrawn.map((one) => one.words)).toEqual([
+    "deploy the shop",
+  ]);
+});
+
+test("words the program would not take when they were asked again are still there to ask", async () => {
+  const now = await bench().starts();
+  await now.conversation.deliver(mailFrom(ROWAN, "send the letter"));
+  await now.program.feed(STARTED, REFUSED, ENDED);
+  now.program.refuses();
+  expect((await now.conversation.again())?.kind).toBe("refused");
+  await now.conversation.again();
+  expect(now.texts()).toEqual(Array(3).fill(now.texts()[0]));
+});
+
+test("words lost in a restart, given again with a message that then waits behind a turn of the program's own, are not lost to a move there", async () => {
+  const now = await cutAfter(bench(), mailFrom(ROWAN, "send the letter"), []);
+  await now.conversation.deliver(mailFrom(ROWAN, "water the ferns"));
+  const [both] = now.texts();
+  await now.program.feed({ kind: "own-turn-started" });
+  void now.talks.events.switch(
+    BUILDER,
+    { ...ON, model: ModelId.spelled("other") },
+    CONVERSATION_HANDED,
+    "afterToolCall",
+  );
+  await settle();
+  await now.program.feed(
+    {
+      kind: "item-opened",
+      item: itemRef("one"),
+      what: { kind: "tool", tool: "shelf_peek" },
+    },
+    { kind: "item-closed", item: itemRef("one"), outcome: { kind: "done" } },
+    ENDED,
+  );
+  expect([both!.includes("send the letter"), now.texts()]).toEqual([
+    true,
+    [both!, both!],
+  ]);
+});
+
+test("a compaction that ends between two refused turns leaves the first to be asked again with the second", async () => {
+  const now = await bench({ ...NONE, compact: true }).starts();
+  await now.conversation.deliver(mailFrom(ROWAN, "send the letter"));
+  await now.program.feed(STARTED, REFUSED, ENDED);
+  await now.conversation.compact();
+  await now.program.feed(STARTED, ENDED);
+  await now.conversation.deliver(mailFrom(ROWAN, "water the ferns"));
+  await now.program.feed(STARTED, REFUSED, ENDED);
+  const [first, second] = now.texts();
+  await now.conversation.again();
+  expect(now.texts().at(-1)).toBe(`${first}\n\n${second}`);
+});
+
+test("a restart that cuts a turn the program started itself says only to continue, not the mail an earlier turn answered", async () => {
+  const now = await cutAfter(bench(), mailFrom(ROWAN, "send the letter"), [
+    STARTED,
+    ENDED,
+    STARTED,
+  ]);
+  await carriesOn(now);
+  expect(now.texts()).toEqual([CONTINUE_WORDS]);
+});
 
 describe("a turn cut by a restart before its program showed any sign of it", () => {
   test("hears the person's words again with the words to continue, and the chat shows them once", async () => {
@@ -622,12 +967,12 @@ describe("once the person took an app back, nothing that was read of it goes out
 
   test("a turn that is asked again is asked without it, also when that waits already or was never read", async () => {
     const asked = async () => {
-      const b = bench(STEERS);
+      const b = bench({ ...STEERS, compact: true });
       const now = await b.starts();
       await now.conversation.deliver(spoken("why?"));
       await now.program.feed(STARTED);
       await now.conversation.deliver(spoken("and this?"));
-      await now.program.feed({ kind: "steered-in" }, ENDED);
+      await now.program.feed({ kind: "steered-in" }, REFUSED, ENDED);
       return { b, now };
     };
     const once = await asked();
@@ -636,7 +981,7 @@ describe("once the person took an app back, nothing that was read of it goes out
     expect(once.now.texts().at(-1)).toBe("why?\n\nand this?");
 
     const waits = await asked();
-    await waits.now.conversation.stop({ kind: "person" });
+    await waits.now.conversation.compact();
     await waits.now.conversation.again();
     await waits.now.conversation.forgetScreen();
     await waits.now.cut();
@@ -660,9 +1005,63 @@ describe("once the person took an app back, nothing that was read of it goes out
     await now.program.feed(STARTED);
     await now.conversation.deliver(spoken("why?"));
     await now.conversation.forgetScreen();
-    await now.program.feed({ kind: "steered-in" }, ENDED);
+    await now.program.feed({ kind: "steered-in" }, REFUSED, ENDED);
     await now.conversation.again();
     expect(now.texts().at(-1)).toBe("water the ferns\n\nwhy?");
+  });
+
+  test("a turn refused only after that is asked again without it", async () => {
+    const now = await bench().starts();
+    await now.conversation.deliver(spoken("why?"));
+    await now.program.feed(STARTED);
+    await now.conversation.forgetScreen();
+    await now.program.feed(REFUSED, ENDED);
+    await now.conversation.again();
+    expect(now.texts().at(-1)).toBe("why?");
+  });
+
+  test("words the program begins a run for only after that are asked again without it", async () => {
+    const now = await bench({ ...NONE, steer: true }).starts();
+    await now.conversation.deliver(personSays("water the ferns"));
+    await now.program.feed(STARTED);
+    await now.conversation.deliver(spoken("why?"));
+    await now.program.feed(ENDED);
+    await now.conversation.forgetScreen();
+    await now.program.feed(STARTED, REFUSED, ENDED);
+    await now.conversation.again();
+    expect(now.texts().at(-1)).toBe("why?");
+  });
+
+  test("words asked again, and steered into a turn the program had begun, are asked once more without it", async () => {
+    const now = await bench({ ...NONE, steer: true }).starts();
+    await now.conversation.deliver(spoken("why?"));
+    await now.program.feed(STARTED, REFUSED, ENDED);
+    await now.program.feed({ kind: "own-turn-started" });
+    await now.conversation.again();
+    await now.conversation.forgetScreen();
+    await now.program.feed({ kind: "steered-in" }, REFUSED, ENDED);
+    await now.conversation.again();
+    expect(now.texts().at(-1)).toBe("why?");
+  });
+
+  test("a sight alone that a program had begun to act on goes nowhere once it waits to be asked again", async () => {
+    const now = await bench({ ...NONE, compact: true }).starts();
+    await now.conversation.deliver(sight);
+    await now.program.feed(
+      STARTED,
+      {
+        kind: "item-opened",
+        item: itemRef("one"),
+        what: { kind: "tool", tool: "shelf_peek" },
+      },
+      REFUSED,
+      ENDED,
+    );
+    await now.conversation.compact();
+    await now.conversation.again();
+    await now.conversation.forgetScreen();
+    await now.program.feed({ kind: "context-reset", summary: null });
+    expect(now.texts()).toHaveLength(1);
   });
 
   test("what the person sent beside it stays, also when they said nothing", async () => {
@@ -683,9 +1082,9 @@ describe("once the person took an app back, nothing that was read of it goes out
   test("a sight alone leaves nothing to ask again", async () => {
     const now = await bench().starts();
     await now.conversation.deliver(sight);
-    await now.program.feed(STARTED, ENDED);
+    await now.program.feed(STARTED, REFUSED, ENDED);
     await now.conversation.forgetScreen();
-    expect((await now.conversation.again()).kind).toBe("refused");
+    expect(await now.conversation.again()).toBeNull();
     expect(now.texts()).toHaveLength(1);
   });
 });

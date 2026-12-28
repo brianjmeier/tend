@@ -41,7 +41,11 @@ import {
   queued,
   refused,
 } from "../../../packages/tend/src/answers";
-import { NONE, type Capabilities } from "../../../packages/programs/src/index";
+import {
+  NONE,
+  WindowName,
+  type Capabilities,
+} from "../../../packages/programs/src/index";
 import type { Pipe } from "../../../packages/pipe/src/index";
 import { fakeRepo, type FakeRepo } from "../../../packages/repo/src/fake";
 import { parseRemote, type Remote } from "../../../packages/repo/src/index";
@@ -198,6 +202,10 @@ import {
   type Peer,
   type Severable,
   LEAP_MS,
+  asMaps,
+  ownRung,
+  STAND_IN_PROGRAMS,
+  writtenAtHome,
 } from "./test-support/compose-harness";
 
 afterEach(cleanupScratch);
@@ -2677,6 +2685,73 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     );
     await daemon.stop();
     expect([woke.length, toParent.length]).toEqual([1, 1]);
+  });
+
+  test("a child whose own turn is cut off and moves to another program, where nothing of it is sent, is still reminded of its result", async () => {
+    const daemon = await openedOn(
+      await resultCode(),
+      await scratch(),
+      manualClock(FAKE_START),
+      sourcesCounted(),
+    );
+    try {
+      await writtenAtHome(daemon, "programs", [
+        ...(STAND_IN_PROGRAMS as readonly Json[]),
+        {
+          name: "second-stand-in",
+          kind: "claude-code",
+          machine: "local",
+          executable: "/programs/second-stand-in",
+          on: true,
+        },
+      ]);
+      await writtenAtHome(daemon, "models.ladders", [
+        ...asMaps({
+          name: "stand-in",
+          rungs: [ownRung("stand-in"), ownRung("second-stand-in")],
+          onWarning: "stay",
+          returnOnReset: true,
+          onRefusal: null,
+          serves: ["rest"],
+        }),
+      ]);
+      const parent = await startUnder(daemon, "builder", await homeOf(daemon));
+      const name = (await linesOf(daemon)).find(
+        (one) => one.id === parent,
+      )!.name;
+      daemon.program.play([
+        { kind: "say", text: "The build runs." },
+        { kind: "tell", event: { kind: "background", work: "running" } },
+        { kind: "tell", event: { kind: "turn-ended" } },
+        { kind: "tell", event: { kind: "own-turn-started" } },
+        { kind: "tell", event: { kind: "background", work: "none" } },
+        {
+          kind: "refused",
+          refusal: {
+            kind: "spent",
+            window: WindowName.spelled("five_hour"),
+            resets: new Date(FAKE_START + 3_600_000).toISOString(),
+            reason: null,
+          },
+        },
+      ]);
+      const child = await startChild(
+        daemon,
+        tendyToken(daemon, 0),
+        parent,
+        "Build watcher",
+      );
+      const reminded = await deliveredWith(daemon, idleReminder([], name));
+      const rows = await rowsOf(daemon, child);
+      expect([
+        reminded.length,
+        rows.flatMap((row) =>
+          row.kind === "switched" ? [row.to.program as string] : [],
+        ),
+      ]).toEqual([1, ["second-stand-in"]]);
+    } finally {
+      await daemon.stop();
+    }
   });
 
   test("an authored listener that is looking cannot excuse a child ending a turn without a result: it is reminded once, then its starter is told", async () => {

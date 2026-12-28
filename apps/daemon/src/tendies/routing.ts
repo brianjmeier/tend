@@ -66,6 +66,8 @@ export type RoutingOptions = {
   readonly initialIssues?: ReadonlyMap<TendyId, string>;
   readonly onIssue?: (tendy: TendyId, why: string | null) => void;
   readonly roleOf: (tendy: TendyId) => RoleId | null;
+  /** A refused turn left nothing to ask again, so no turn follows whose end others wait for. */
+  readonly nothingFollows: (tendy: TendyId) => void;
   readonly touched: () => void;
   readonly report: Report;
   readonly names: (tendy: TendyId) => RouteNames;
@@ -92,6 +94,11 @@ const switchWhyOf = (why: Why): SwitchWhy =>
 
 const stoppedWords = (refused: number): string =>
   `Tend stopped moving this conversation: it was refused ${refused} times this turn. Your next message is asked where it is now.`;
+
+export const STILL_WAITS =
+  "An earlier message here was refused and still waits. Tend asks it again as soon as it can.";
+
+export const GIVEN_UP = `Tend gave up on an earlier message here: it was refused more than ${RETRIES_PER_TURN} times.`;
 
 const movedWords = (
   from: Route,
@@ -147,6 +154,7 @@ export const routing = (options: RoutingOptions): Routing => {
     runs,
     conversations,
     roleOf,
+    nothingFollows,
     touched,
     report,
     names,
@@ -237,10 +245,27 @@ export const routing = (options: RoutingOptions): Routing => {
 
   const again = async (tendy: TendyId): Promise<void> => {
     holding(tendy, null);
-    const asked = await conversations.of(tendy)?.again();
+    const talk = conversations.of(tendy);
+    if (await talk?.callOff(RETRIES_PER_TURN)) {
+      problem(tendy, GIVEN_UP);
+      await talk?.note(GIVEN_UP, null);
+    }
+    const asked = await talk?.again();
+    if (asked === null) {
+      refusedTurn.delete(tendy);
+      settle(tendy);
+      resolved(tendy);
+      return nothingFollows(tendy);
+    }
     paid(tendy);
     if (asked?.kind === "refused")
       report(`asking ${tendy}'s turn again`, asked.refusal.why);
+  };
+
+  const dropped = async (tendy: TendyId): Promise<void> => {
+    paid(tendy);
+    streaks.delete(tendy);
+    await conversations.of(tendy)?.callOff(0);
   };
 
   const settle = (tendy: TendyId): void => {
@@ -338,6 +363,7 @@ export const routing = (options: RoutingOptions): Routing => {
             // There is no run left to receive a retry.
             moving.delete(tendy);
             redecide.delete(tendy);
+            await dropped(tendy);
             settle(tendy);
             problem(
               tendy,
@@ -444,16 +470,18 @@ export const routing = (options: RoutingOptions): Routing => {
   ): Promise<void> => {
     const run = runs.live(tendy);
     const role = roleOf(tendy);
-    const dropped = (why: string): void =>
+    const ignored = (why: string): void =>
       report(`dropping a refusal for ${tendy}`, new Error(why));
-    if (run === null) return dropped("it has no live run");
-    if (role === null) return dropped("it has no role");
+    if (run === null || role === null) {
+      await dropped(tendy);
+      return ignored(run === null ? "it has no live run" : "it has no role");
+    }
     const from = run.plan.route;
     await models.mark(accountOf(on), refusal);
     refusedTurn.add(tendy);
     owe(tendy);
     if (moving.has(tendy))
-      return dropped("a move to another account is underway");
+      return ignored("a move to another account is underway");
     models.refusedOn(tendy, accountOf(on), refusal);
     lastRefusal.set(tendy, { refusal, said });
     const retried = streaks.get(tendy) ?? 0;
@@ -464,7 +492,7 @@ export const routing = (options: RoutingOptions): Routing => {
       refusal,
     });
     if (decision.kind === "move" && retried >= RETRIES_PER_TURN) {
-      paid(tendy);
+      await dropped(tendy);
       act(tendy, from, { kind: "stay" });
       problem(tendy, stoppedWords(retried + 1));
       await conversations.of(tendy)?.note(stoppedWords(retried + 1), null);
@@ -473,7 +501,7 @@ export const routing = (options: RoutingOptions): Routing => {
     if (decision.kind === "stay" && retry.kind === "at")
       ticking.at(tendy, "retry", retry.at);
     if (decision.kind === "stay" && retry.kind === "never") {
-      paid(tendy);
+      await dropped(tendy);
       problem(
         tendy,
         "The turn could not continue (" + refusal.kind + "). " + retry.why,
@@ -499,7 +527,11 @@ export const routing = (options: RoutingOptions): Routing => {
     }
     if (event.kind === "person-said") {
       resolved(tendy);
-      return settle(tendy);
+      if (needsChoice(tendy)) await dropped(tendy);
+      if (!pending.has(tendy)) return settle(tendy);
+      holding(tendy, null);
+      streaks.delete(tendy);
+      return conversations.of(tendy)?.note(STILL_WAITS, null);
     }
     if (event.kind !== "ended") return;
     const refusedHere = refusedTurn.delete(tendy);
@@ -518,6 +550,8 @@ export const routing = (options: RoutingOptions): Routing => {
     if (event.programIssue) problem(tendy, event.programIssue);
     if (event.of === "compaction" && (pending.has(tendy) || holds.has(tendy)))
       return;
+    const owed = pending.has(tendy);
+    const declined = needsChoice(tendy);
     settle(tendy);
     // A pick can arrive during work. Its switch waits for the old turn to end.
     const expired =
@@ -530,7 +564,9 @@ export const routing = (options: RoutingOptions): Routing => {
       resolved(tendy);
       await models.answered(accountOf(event.on));
       await wakeHeld();
-    }
+      if (declined) await dropped(tendy);
+      else if (owed) await again(tendy);
+    } else if (owed) await dropped(tendy);
     if (expired) {
       await route(tendy, RESTORED);
       return;

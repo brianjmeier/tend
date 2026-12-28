@@ -4472,6 +4472,7 @@ describe("what a Tendy holds is kept with it", () => {
         registry: withLamp(OWN.registry),
         carried,
       });
+      b.program.play([{ kind: "refused", refusal: { kind: "overloaded" } }]);
       const tendy = await builderUnder(b, b.roster.root()!);
       await conversed(b, tendy);
       b.holds.set(tendy, { kind: "at", at: "2026-01-05T21:00:00.000Z" });
@@ -4520,6 +4521,7 @@ describe("what a Tendy holds is kept with it", () => {
           can: { ...NONE, holdsNone: true },
           registry,
         });
+        b.program.play([{ kind: "refused", refusal: { kind: "overloaded" } }]);
         const tendy = await builderUnder(b, b.roster.root()!);
         await conversed(b, tendy);
         b.holds.set(tendy, { kind: "at", at: "2026-01-05T21:00:00.000Z" });
@@ -4576,6 +4578,7 @@ describe("what a Tendy holds is kept with it", () => {
           },
         ],
       });
+      b.program.play([{ kind: "refused", refusal: { kind: "overloaded" } }]);
       const tendy = await builderUnder(b, b.roster.root()!);
       await conversed(b, tendy);
       b.holds.set(tendy, { kind: "at", at: "2026-01-05T21:00:00.000Z" });

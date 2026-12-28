@@ -445,6 +445,10 @@ const bench = (shape: Shape) => {
       parts.delete(tendy);
       owned.forget(tendy);
     },
+    nothingFollows: async (tendy: Tendy): Promise<void> => {
+      owned.nothingFollows(tendy);
+      await settle();
+    },
     endedUnder: async (tendy: Tendy, starter: Tendy): Promise<void> => {
       entries.delete(tendy);
       parts.delete(tendy);
@@ -1472,6 +1476,33 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.stop();
     expect(b.sent).toEqual([]);
   });
+});
+
+test("one held back while its refused turn was owed is reminded once nothing of that turn is asked again, and not while its next turn runs", async () => {
+  const b = family(null);
+  await settle();
+  const begins: TurnEvent = {
+    kind: "started",
+    of: "work",
+    begun: { kind: "tend" },
+  };
+  b.runs.add(CHILD);
+  await b.turn(CHILD, begins, ended({ kind: "program" }, "nothing"));
+  b.runs.delete(CHILD);
+  await b.turn(CHILD, begins);
+  await b.nothingFollows(CHILD);
+  const whileOneRuns = b.sent.length;
+  b.runs.add(CHILD);
+  await b.turn(CHILD, ended({ kind: "program" }, "nothing"));
+  b.runs.delete(CHILD);
+  const whileOwed = b.sent.length;
+  await b.nothingFollows(CHILD);
+  await b.stop();
+  expect([whileOneRuns, whileOwed, b.sent.map((one) => one.to)]).toEqual([
+    0,
+    0,
+    [CHILD],
+  ]);
 });
 
 const owing = () => {

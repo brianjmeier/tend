@@ -123,6 +123,12 @@ export const HANDOFF_ASKED =
 export const NO_HANDOFF_WRITTEN =
   "The agent wrote no handoff, so the whole conversation is handed over.";
 
+export const CUT_OFF_AFTER_WORK =
+  "You had begun to act on the words below when your turn was cut off. Check first what is already done, and do only what is left.";
+
+export const ofItselfCutOff = (program: string): string =>
+  `${program} had started a turn by itself, and that turn was cut off. Tend does not ask for it again.`;
+
 export const writtenText = (
   why: Extract<HandOffWhy, { readonly kind: "written" }>,
 ): string =>

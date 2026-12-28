@@ -77,7 +77,7 @@ const kept = (secrets: readonly string[]): Recorder =>
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 describe("a recorded scenario", () => {
-  test("every program port records the same eleven scenarios", () => {
+  test("every program port records the same eighteen scenarios", () => {
     expect(SCENARIOS).toEqual([
       "approval-allow",
       "approval-deny",
@@ -90,6 +90,13 @@ describe("a recorded scenario", () => {
       "question",
       "auth-failure",
       "tools-changed",
+      "steer-two",
+      "stop-queued",
+      "slash-command",
+      "overtaken",
+      "overtaken-late",
+      "scheduled",
+      "scheduled-refused",
     ]);
   });
 

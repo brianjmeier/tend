@@ -2699,6 +2699,7 @@ const composeIn = async (
     conversations: talks,
     roleOf: (tendy) =>
       roster.roster().entries.find((entry) => entry.id === tendy)?.role ?? null,
+    nothingFollows: (tendy) => finishedLater?.nothingFollows(tendy),
     touched: changes.touch,
     report,
     names: routeNames,
