@@ -719,7 +719,6 @@ describe("the design system sheet", () => {
       "descriptions/parts/sidebar/sidebar.tsx: the pop shadow alone",
       "descriptions/parts/sidebar/sidebar.tsx: the pop shadow alone",
       "descriptions/parts/tendy/tendy.tsx: the pop shadow alone",
-      "descriptions/parts/toast/toast.tsx: the pop shadow alone",
       "overlay/overlay-app.tsx: the pop shadow alone",
       "phone/pairing-screen.tsx: the pop shadow alone",
       "terminal/panel.tsx: the pop shadow alone",
@@ -736,18 +735,6 @@ describe("the design system sheet", () => {
       dark.includes("--color-chrome-chip-ink: currentColor;"),
       kbd.includes("bg-chip text-chip-ink"),
     ]).toEqual([true, true, true]);
-  });
-
-  test("a terminal's focus line stands out from the terminal in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) =>
-      expect([
-        appearance,
-        contrastRatio(
-          hexIn(selector, "terminal-focus"),
-          hexIn(selector, "terminal"),
-        ) >= 3,
-      ]).toEqual([appearance, true]),
-    );
   });
 
   test("a role's mark stands out from every solid surface in both appearances", () => {
@@ -777,40 +764,6 @@ describe("the design system sheet", () => {
           hexIn(selector, "accent"),
         ) >= 4.5,
       ]).toEqual([appearance, true]),
-    );
-  });
-
-  test("a terminal's words read on the terminal surface in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) =>
-      ["terminal-ink", "terminal-muted"].forEach((foreground) =>
-        expect([
-          appearance,
-          foreground,
-          contrastRatio(
-            hexIn(selector, foreground),
-            hexIn(selector, "terminal"),
-          ) >= 4.5,
-        ]).toEqual([appearance, foreground, true]),
-      ),
-    );
-  });
-
-  test("a toast's words read on it and on its raised press, and the toast stands apart from the page, in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) =>
-      expect([
-        appearance,
-        contrastRatio(hexIn(selector, "toast-ink"), hexIn(selector, "toast")) >=
-          4.5,
-        contrastRatio(
-          hexIn(selector, "toast-muted"),
-          hexIn(selector, "toast"),
-        ) >= 4.5,
-        contrastRatio(
-          hexIn(selector, "toast-ink"),
-          hexIn(selector, "toast-raised"),
-        ) >= 4.5,
-        contrastRatio(hexIn(selector, "toast"), hexIn(selector, "paper")) >= 3,
-      ]).toEqual([appearance, true, true, true, true]),
     );
   });
 

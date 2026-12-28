@@ -52,12 +52,10 @@ import { PressButton } from "../kit/press-button";
 import {
   CallId,
   BuildId,
-  LadderName,
   type Call,
   type Json,
   type Question,
   PageId,
-  ProgramName,
   SettingId,
   TendyId,
   ToolkitId,
@@ -75,7 +73,6 @@ import type { Words } from "../transcript/markdown";
 import { NO_TENDY_REFS } from "../transcript/tendy-refs";
 import { IN_THE_BOX } from "./box";
 import type { FoldersOn } from "../kit/folder-picker";
-import type { RoutesOffered } from "../descriptions/parts/routefield/routefield";
 
 const SAMPLE_BOX =
   "relative isolate flex min-h-[120px] max-h-[min(calc(var(--screen-height,100dvh)-160px),880px)] min-w-0 flex-col overflow-auto [&>div]:flex-1 [&>div>div]:flex-1";
@@ -288,40 +285,6 @@ const KIT_FOLDERS: FoldersOn = {
       known: ["/Users/reed/work/shop"],
     },
   }),
-};
-
-const KIT_ROUTES: RoutesOffered = {
-  picks: {
-    kind: "read",
-    readFor: new Map(),
-    pickable: {
-      entries: [
-        {
-          name: ProgramName.spelled("pi"),
-          kind: "pi",
-          shown: "Pi",
-          on: true,
-          models: null,
-          accounts: [],
-        },
-      ],
-      ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")],
-      maps: [],
-      banned: [],
-    },
-  },
-  ladders: "each",
-  host: {
-    recents: { read: async () => [], note: () => {} },
-    askAgain: async () => ({
-      picks: {
-        kind: "refused",
-        why: "this page asks no program for its models",
-      },
-      notice: null,
-    }),
-  },
-  onSettings: () => {},
 };
 
 const HOLDING = TendyId.spelled("t-fern");
@@ -781,8 +744,6 @@ export const kitHere = (part: string): TendyId =>
 
 const KIT_FRAME = { kind: "own", screen: "touch" } as const;
 
-const KIT_OFFERS = { folders: KIT_FOLDERS, routes: KIT_ROUTES } as const;
-
 const NOOP = (): void => {};
 
 const KIT_DRAFTING: Drafting = {
@@ -942,7 +903,6 @@ export function KitPage() {
             place: IN_THE_BOX,
             covered: NOTHING_COVERED,
             frame: KIT_FRAME,
-            offers: KIT_OFFERS,
             listing,
             renaming: null,
             settings: NO_SETTINGS,

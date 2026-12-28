@@ -29,7 +29,7 @@ export const partsIn = (text: string): readonly Placed[] =>
   placedDeepIn(KIT_LANGUAGE.parse(text).root);
 
 export const onCanvas = (text: string): string =>
-  canvasedText(text, KIT_LANGUAGE.parse(text).root);
+  canvasedText(text, KIT_LANGUAGE.parse(text));
 
 export const pressesIn = (text: string): readonly Pressable[] =>
   partsIn(text).flatMap(pressesOf);

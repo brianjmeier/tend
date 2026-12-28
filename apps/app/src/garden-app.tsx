@@ -140,7 +140,6 @@ import {
   type OpensAt,
   type FrameHeld,
   type SettingsPort,
-  type Offers,
   type Ports,
   type Pressed,
   type Writer,
@@ -520,8 +519,6 @@ const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
 
 const NOTHING_TOLD = (): void => {};
 
-const NOTHING_OFFERED: Offers = { folders: null, routes: null };
-
 type Nexting =
   | { readonly kind: "closed" }
   | {
@@ -646,7 +643,6 @@ const portsOf = (
   place,
   covered,
   frame: held,
-  offers: NOTHING_OFFERED,
   listing,
   renaming: drawing.renaming,
   settings,

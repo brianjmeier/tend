@@ -188,7 +188,7 @@ test("on a board, saving the phone's relay asks first naming the relay, this mac
   const client = daemon();
   const { view } = await onBoard(
     client,
-    'root = Stack("stack", [PhoneSection()])',
+    'root = Stack("stack", [JobSection("machines")])',
   );
   const field = await waitFor(() =>
     view.getByRole("textbox", { name: "The relay's address" }),

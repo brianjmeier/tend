@@ -218,22 +218,6 @@ export const pickedWords = (
     .filter((one) => one !== null)
     .join(" · ");
 
-export const routeChoiceWords = (choice: RouteChoice, picks: Picks): string => {
-  if (choice.kind === "picked")
-    return pickedWords(choice.picked, entriesOf(picks));
-  if (choice.kind === "model") {
-    const offers = entriesOf(picks).flatMap(
-      (entry) => entry.models?.listed?.models ?? [],
-    );
-    const name =
-      offers.find((one) => one.id === choice.model)?.name ?? choice.model;
-    return [name, choice.effort, choice.pool]
-      .filter((one) => one !== null)
-      .join(" · ");
-  }
-  return choice.kind === "garden" ? GARDENS_LADDER : choice.ladder;
-};
-
 export function ChosenRoute({
   kind,
   words,

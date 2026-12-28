@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 
 import type { MachineEntry } from "../../../../../../packages/protocol/src/index";
-import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection";
 import { machineHeadingOf } from "../../../../../../packages/view/src/machines";
 import { reachStatusOf, type DaemonStatus } from "../../../settings/daemon-row";
 import { SettingsCard } from "../../../settings/group";
@@ -10,10 +9,8 @@ import { StatusRow } from "../../../settings/status-row";
 import type { ViewerClock } from "../../../transcript/turn-time";
 import { useLive } from "../../live";
 import type { SectionCalls } from "../../settings-port";
-import { drawn } from "../drawing";
 import { AccountsSection, type AccountsWhere } from "../settings/accounts";
-import { everyMachineOf, InSettings, type Opened } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settings-section";
+import { everyMachineOf, type Opened } from "../settings/opened";
 
 function Accounts({
   sections,
@@ -105,13 +102,3 @@ export function SignIns({ port, at, here }: Opened) {
     </SettingsCard>
   );
 }
-
-export const DrawnSignInsSection = drawn(SignInsSection, () => (
-  <InSettings>
-    {(opened) => (
-      <SettingsSection section="signins" words="Sign-ins" named="seen">
-        <SignIns {...opened} />
-      </SettingsSection>
-    )}
-  </InSettings>
-));

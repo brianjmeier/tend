@@ -9,10 +9,10 @@ import {
 } from "react";
 
 import type { Told } from "../../../../packages/kit/src/index";
-import { cx, Icon, type IconName } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { Loader } from "./loader";
 import { TipAt } from "./tip";
-import { labelledPress, PRESS_SHAPE, SIDE_PRESS } from "./primitives";
+import { labelledPress, SIDE_PRESS } from "./primitives";
 
 export type PressShape = "words" | "glyph";
 
@@ -20,28 +20,13 @@ export const PressShapeContext = createContext<PressShape>("words");
 
 export const usePressShape = (): PressShape => useContext(PressShapeContext);
 
-export type PressLook =
-  "plain" | "row" | "primary" | "ghost" | "toast" | "toast-quiet";
-
-const TOAST_FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-toast-focus focus-visible:outline-offset-0";
-
-const TOAST_PRESS = cx(
-  PRESS_SHAPE,
-  "whitespace-normal text-left",
-  TOAST_FOCUS_RING,
-);
+export type PressLook = "plain" | "row" | "primary" | "ghost";
 
 const LOOKS: Readonly<Record<PressLook, string>> = {
   plain: labelledPress("quiet"),
   row: SIDE_PRESS,
   primary: labelledPress("primary"),
   ghost: labelledPress("ghost"),
-  toast: cx(TOAST_PRESS, "bg-toast-raised text-toast-ink hover:bg-toast-high"),
-  "toast-quiet": cx(
-    TOAST_PRESS,
-    "bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink",
-  ),
 };
 
 type Native = Pick<ClassAttributes<HTMLButtonElement>, "ref"> &

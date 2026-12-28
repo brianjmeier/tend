@@ -7,9 +7,7 @@ import { KIT } from "../../../../packages/kit/src/index";
 import type { Call } from "../../../../packages/client/src/index";
 import {
   formatOf,
-  LadderName,
   PAGE_CONTRACT,
-  ProgramName,
 } from "../../../../packages/protocol/src/index";
 import { frameFor } from "../../../../apps/app/src/shipped/frame";
 import {
@@ -40,14 +38,12 @@ import {
   windowOf,
   WindowGiven,
 } from "../../../../apps/app/src/descriptions/window";
-import type { RoutesOffered } from "../../../../apps/app/src/descriptions/parts/routefield/routefield";
 import type { Drafting } from "../../../../apps/app/src/comments/book";
 import {
   KIT_HERE,
   KIT_SEATS,
 } from "../../../../apps/app/src/kit-page/kit-page";
 import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box";
-import type { FoldersOn } from "../../../../apps/app/src/kit/folder-picker";
 import { WINDOW_REACH } from "../../../../apps/app/src/kit/offered";
 import { pageBook, WHOLE_PAGES } from "../../../../apps/app/src/pages/book";
 import {
@@ -202,53 +198,6 @@ const WINDOW = windowOf({
   shows: showsOf(),
 });
 
-const FOLDERS: FoldersOn = {
-  kind: "on",
-  where: "the seal bed",
-  browse: async (at) => ({
-    kind: "read",
-    listing: {
-      at: at ?? "/Users/reed",
-      folders: ["notes", "shop", "work"],
-      known: ["/Users/reed/work/shop"],
-    },
-  }),
-};
-
-const ROUTES: RoutesOffered = {
-  picks: {
-    kind: "read",
-    readFor: new Map(),
-    pickable: {
-      entries: [
-        {
-          name: ProgramName.spelled("pi"),
-          kind: "pi",
-          shown: "Pi",
-          on: true,
-          models: null,
-          accounts: [],
-        },
-      ],
-      ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")],
-      maps: [],
-      banned: [],
-    },
-  },
-  ladders: "each",
-  host: {
-    recents: { read: async () => [], note: () => {} },
-    askAgain: async () => ({
-      picks: {
-        kind: "refused",
-        why: "this page asks no program for its models",
-      },
-      notice: null,
-    }),
-  },
-  onSettings: () => {},
-};
-
 const NO_FOLDS: Listing = { current: null, folds: new Map(), fold: () => {} };
 
 const HOME: Moment = {
@@ -270,7 +219,6 @@ const portsIn = (place: Place, toTendy: (pressed: Pressed) => void): Ports => ({
   place,
   covered: NOTHING_COVERED,
   frame: { kind: "own", screen: "touch" },
-  offers: { folders: FOLDERS, routes: ROUTES },
   listing: NO_FOLDS,
   renaming: null,
   settings: NO_SETTINGS,

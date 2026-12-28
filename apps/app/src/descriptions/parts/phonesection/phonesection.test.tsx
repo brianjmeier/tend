@@ -39,7 +39,7 @@ const phone = () =>
 
 const drawnPhone = async (client: ReturnType<typeof phone>) => {
   const drawn = drawnOnBoard(
-    'root = Stack("stack", [PhoneSection()])',
+    'root = Stack("stack", [JobSection("machines")])',
     settingsData(HOME, [], "mac", []),
     HOME,
     client.call,
@@ -59,11 +59,11 @@ const reads = (client: ReturnType<typeof phone>): number =>
 const waited = (drawn: Awaited<ReturnType<typeof drawnPhone>>, ms: number) =>
   act(async () => drawn.clock.advance(ms));
 
-test("a drawn PhoneSection whose box is not on screen asks phone.state once and no more, and asks every second from when its box shows", async () => {
+test("a phone's box, drawn on a board, is not on screen asks phone.state once and no more, and asks every second from when its box shows", async () => {
   const client = phone();
   const drawn = await act(async () => {
     const made = drawnOnBoard(
-      'root = Stack("stack", [PhoneSection()])',
+      'root = Stack("stack", [JobSection("machines")])',
       settingsData(HOME, [], "mac", []),
       HOME,
       client.call,
@@ -82,7 +82,7 @@ test("a drawn PhoneSection whose box is not on screen asks phone.state once and 
   expect([hidden, shown, reads(client)]).toEqual([1, 1, 3]);
 });
 
-test("a drawn PhoneSection on screen asks every second, and stops when its box leaves the screen", async () => {
+test("a phone's box on screen asks every second, and stops when its box leaves the screen", async () => {
   const client = phone();
   const drawn = await drawnPhone(client);
   await waited(drawn, PHONE_EVERY_MS);

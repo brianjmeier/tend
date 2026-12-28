@@ -25,13 +25,12 @@ const heightOf = (text: string): string => {
   return height;
 };
 
-test("the Tendy is drawn at the prototype's size in each of Tend's own parts: 56 in a Plot, 40 in a Piece, 44 in a Decision, 30 in a Hold", () => {
+test("the Tendy is drawn at the prototype's size in each of Tend's own parts: 56 in a Plot, 44 in a Decision, 30 in a Hold", () => {
   expect([
     heightOf('Plot("t-moss", [])'),
-    heightOf('Piece("Rate limiter", "t-reed", "Written.", "", 0, 0, [])'),
     heightOf('Decision("ask-cap", [])'),
     heightOf(
       'Hold("t-pale-rush", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))',
     ),
-  ]).toEqual(["56px", "40px", "44px", "30px"]);
+  ]).toEqual(["56px", "44px", "30px"]);
 });

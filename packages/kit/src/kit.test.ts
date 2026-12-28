@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod/v4";
 
-import { KIT, TENDS_OWN } from "./kit";
+import { GONE_PARTS, KIT, TENDS_OWN } from "./kit";
 import { Do } from "./language";
 import { actionsOf, part, shown, words, type Control } from "./part";
 import { pressesIn } from "./presses";
 import { said, saidShipped } from "./said";
 import { goneIn, KIT_NUMBERED, signatureProblems } from "./signature";
+import { GONE_WRITTEN } from "./test-support/kept-board";
 import { KIT_VERSION } from "./version";
 
 describe("the part list", () => {
@@ -18,6 +19,12 @@ describe("the part list", () => {
         (part) => part.name,
       ),
     ).toEqual([]);
+  });
+
+  test("no part takes the name of one that is gone, which a kept board may still name", () => {
+    const names = new Set<string>(KIT.map((part) => part.name));
+    expect(GONE_PARTS.filter((name) => names.has(name))).toEqual([]);
+    expect([...GONE_WRITTEN].sort()).toEqual([...GONE_PARTS].sort());
   });
 
   test("a part that holds only some parts names parts the kit has", () => {

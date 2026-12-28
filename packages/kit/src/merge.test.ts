@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { describedAnswer } from "../../tend/src/describe";
 import { DESCRIPTION_CHARS, merged, refusedIn } from "./merge";
 import { said } from "./said";
+import { GONE_REMAINING, KEPT_BOARD } from "./test-support/kept-board";
 import { KIT_VERSION } from "./version";
 
 const GARDEN = [
@@ -123,6 +124,36 @@ describe("a garden's description, merged by statement name", () => {
             reason.includes("Stack, Section, Card"),
         ),
     ).toBe(true);
+  });
+
+  test("a kept board that names parts the kit no longer has takes a change to any other statement, and its writer is told what is still not drawn", () => {
+    const changed = merged(KEPT_BOARD, 'below = Text("After")');
+    expect(changed.kind).toBe("described");
+    expect(
+      changed.kind === "described"
+        ? [changed.text.includes('below = Text("After")'), changed.remaining]
+        : [],
+    ).toEqual([true, [...GONE_REMAINING]]);
+  });
+
+  test("a statement the kept board already left unreached is no reason to refuse a change to root, while one the change writes or leaves unreached is", () => {
+    const root = merged(
+      KEPT_BOARD,
+      'root = Stack("stack", [above, keptMenu, note])\nnote = Text("A note")',
+    );
+    const reasonsOf = (sent: string): readonly string[] => {
+      const answer = merged(KEPT_BOARD, sent);
+      return answer.kind === "refused" ? answer.reasons : [];
+    };
+    expect([
+      root.kind === "described" && root.text.includes("inMenu = Press("),
+      reasonsOf('inMenu = Text("Written again")'),
+      reasonsOf('above = Section("Above", "cards", [missing])'),
+    ]).toEqual([
+      true,
+      ["inMenu is not reached from root, so it is not drawn"],
+      ["missing is used but never written"],
+    ]);
   });
 
   test("a description with no root is refused, whether never written or taken out, and so is one that would hold nothing", () => {
