@@ -3,24 +3,29 @@ import {
   faceOf,
   type FaceState,
 } from "../../../../../../packages/view/src/index";
+import { isDraftState } from "../../../../../../packages/protocol/src/index";
 import { useLive, type Live } from "../../live";
 import { drawn } from "../drawing";
 import { Card } from "../../card";
 import { Grows, type Grown } from "../plot/plot";
 import { growingIn } from "../plots/plots";
 
-const COLUMNS: readonly { readonly state: FaceState; readonly name: string }[] =
-  [
-    { state: "needs", name: "Needs you" },
-    { state: "working", name: "Working" },
-    { state: "idle", name: "Idle" },
-  ];
+type Stands = FaceState | "new";
 
-const stateOf = (grown: Grown): FaceState =>
-  faceOf(
+const COLUMNS: readonly { readonly state: Stands; readonly name: string }[] = [
+  { state: "needs", name: "Needs you" },
+  { state: "working", name: "Working" },
+  { state: "idle", name: "Idle" },
+  { state: "new", name: "New" },
+];
+
+const stateOf = (grown: Grown): Stands => {
+  const { state } = faceOf(
     grown.tendy.state,
     grown.needs.some((need) => need.on === "you"),
-  ).state;
+  );
+  return state !== "needs" && isDraftState(grown.tendy.state) ? "new" : state;
+};
 
 type Column = (typeof COLUMNS)[number] & { readonly held: readonly Grown[] };
 

@@ -67,6 +67,7 @@ export type MailOptions = {
   readonly roles: Pick<RoleBook, "roles">;
   readonly conversations: Pick<Conversations, "of" | "fyi" | "unfyi">;
   readonly wake: (tendy: TendyId) => Promise<Woken>;
+  readonly waitsToBegin: (tendy: TendyId) => boolean;
   readonly asked: (by: Hand, letter: Mailing) => Promise<Answer | Waited>;
   readonly under: string;
   readonly machine: MachineId;
@@ -196,6 +197,7 @@ export const mail = (options: MailOptions): Mail => {
     roles,
     conversations,
     wake,
+    waitsToBegin,
     asked,
     under,
     machine,
@@ -345,7 +347,8 @@ export const mail = (options: MailOptions): Mail => {
     tendy: TendyId,
   ): Promise<{ readonly sender: TendyId; readonly words: string }[]> => {
     const conversation = conversations.of(tendy);
-    if (!parked.has(tendy) || conversation === null) return [];
+    if (!parked.has(tendy) || conversation === null || waitsToBegin(tendy))
+      return [];
     const waiting = (await readJson(parkedAt(tendy), parkedCodec)) ?? [];
     const tellings: { readonly sender: TendyId; readonly words: string }[] = [];
     for (const { by, words, letter, reminder } of waiting) {
@@ -418,8 +421,12 @@ export const mail = (options: MailOptions): Mail => {
       const framed = await wordsFor(to, `Mail from ${sender}`, body);
       const words = framed.words;
       const letter: LetterRow = { words: framed.letter, about };
+      const waited = waitsToBegin(to);
       const woken = await wake(to);
-      const conversation = woken.kind === "awake" ? conversations.of(to) : null;
+      const conversation =
+        woken.kind === "awake" && !waitsToBegin(to)
+          ? conversations.of(to)
+          : null;
       if (conversation === null) {
         const waiting = (await readJson(parkedAt(to), parkedCodec)) ?? [];
         await writeJson(parkedAt(to), [
@@ -427,6 +434,7 @@ export const mail = (options: MailOptions): Mail => {
           { by, words, letter, reminder },
         ]);
         parked.add(to);
+        if (waited && !waitsToBegin(to)) tell(await flush(to));
         return queued(
           `${to} to have a run on ${machine}${woken.kind === "asleep" ? `: ${woken.why}` : ""}`,
           "tendy",

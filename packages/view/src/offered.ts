@@ -17,6 +17,7 @@ export const OFFERS = {
     "models.recents",
     "models.recent",
   ],
+  beginTendies: ["tendies.begin"],
   tendTendies: [
     "tendies.rename",
     "tendies.end",

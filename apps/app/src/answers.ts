@@ -314,6 +314,15 @@ export const answersOn = (call: Call): Answering => ({
         why: `Your line was not sent: ${FAILED}: ${why}`,
       }),
     ),
+  beginTendy: ({ tendy }) =>
+    asked(
+      () => call("tendies.begin", { tendy, brief: "" }),
+      sayAnswerOf,
+      (why) => ({
+        kind: "refused",
+        why: `It did not begin: ${FAILED}: ${why}`,
+      }),
+    ),
   readLinks: () =>
     asked(
       () => call("machines.links", {}),

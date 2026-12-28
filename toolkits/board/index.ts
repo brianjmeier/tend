@@ -793,6 +793,26 @@ export default defineToolkit({
         );
       },
     },
+    send: {
+      says: "Puts cards from your own board on another Tendy's, with mail that says why you send them. Send one when a drawing says it better than mail can, or to hand over what you found. tendy is who gets it, as garden.peers lists it; cards are the names of notes you wrote with board.note, and words say what they are for. They land as the other Tendy's own cards, under your name, and take no card's place there; sending one again replaces the one you sent before. A card holding a question to the person, or something to press, stays yours.",
+      input: {
+        tendy: "string",
+        cards: { type: "array", items: "string" },
+        words: "string",
+      },
+      onlyReads: false,
+      reachesTendies: true,
+      calledBy: "anyone",
+      call: async (tend, input) => {
+        const roster = tend.roster();
+        const twice = ambiguousTendy(roster, input.tendy);
+        if (twice !== null) return refused("invalid", twice);
+        const found = findTendy(roster, input.tendy);
+        return found === null
+          ? refused("invalid", NO_TENDY(input.tendy))
+          : tend.sendCards(found.id, input.cards, input.words);
+      },
+    },
     comment: {
       says: "Leaves a comment on another Tendy's board. Name the Tendy as garden.peers lists it. For a page, region or ask, give its id as name. For a part, give its visible name. Quote the words or name the element by its mark, such as question 2 or option Per plan of question 2. Leave both empty for the whole card. For empty space, use card board and name x,y in board pixels, with element and quote empty. The Tendy gets your comment and you get replies by letter.",
       input: {

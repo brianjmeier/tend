@@ -7,6 +7,7 @@ import {
 } from "../../../../../../packages/view/src/fill";
 import {
   countedCalls,
+  isDraftState,
   type At,
 } from "../../../../../../packages/protocol/src/index";
 import {
@@ -19,6 +20,10 @@ import {
   heardWords,
   machineToName,
 } from "../../../../../../packages/view/src/machines";
+import {
+  isAboutTendy,
+  isWaiting,
+} from "../../../../../../packages/view/src/waiting";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { useMachineWords } from "../../../kit/offered";
@@ -40,6 +45,7 @@ import { drawn } from "../drawing";
 import { NeedLine } from "../need/need";
 import { NO_GARDEN } from "../garden/garden";
 import { OpensWith } from "../../frame-state";
+import { Begin } from "../../region-kinds/begin";
 import { SayTo } from "../../region-kinds/say";
 import { useSnoozeClock, wakeWhen } from "../../region-kinds/snooze-menu";
 
@@ -282,6 +288,18 @@ export const Grows = memo(function Grows({
           ) : null}
           {ties}
         </div>
+      ) : null}
+      {isDraftState(grown.tendy.state) ? (
+        <Begin
+          tendy={grown.tendy.id}
+          name={grown.who.name}
+          waits={live.data.waiting.some(
+            (call) =>
+              call.procedure === "tendies.begin" &&
+              isWaiting(call) &&
+              isAboutTendy(call, grown.tendy.id),
+          )}
+        />
       ) : null}
       <SayTo tendy={grown.tendy.id} name={grown.who.name} />
       <OpensWith act={opens}>

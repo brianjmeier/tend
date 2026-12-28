@@ -2445,7 +2445,7 @@ describe("with the link down, what each entry of the table says", () => {
       ]);
     life.abort();
     const kept = away.filter((name) => PROCEDURES[name].silent === "kept");
-    expect(kept.length).toBe(21);
+    expect(kept.length).toBe(24);
     expect(answers).toEqual(
       away.map((name) => [
         name,

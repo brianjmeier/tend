@@ -154,10 +154,10 @@ export const nativeReach = (
 export const relayReach = (phone: ThisPhone): GardenReach =>
   nativeReach(phone, NO_NATIVE, NO_ARRIVALS, null);
 
-/** What a client may do while it shows a kept copy: no Stop, since a turn it shows may have ended since. */
+/** What a client may do while it shows a kept copy: no Stop and no Begin, since a turn it shows may have ended and a draft may have begun since. */
 export const keptReach = (reach: GardenReach): GardenReach => ({
   ...reach,
-  offered: { ...reach.offered, stopTurns: false },
+  offered: { ...reach.offered, stopTurns: false, beginTendies: false },
 });
 
 export const ReachContext = createContext<GardenReach | null>(null);

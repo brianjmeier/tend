@@ -57,7 +57,7 @@ Every press a part makes goes through one required pair, `Presses` in
   app has already shown why.
 - `ask(question)` asks something that answers: `pressBoard`, `readFields`,
   `tellBoard`, `setRepository`, `browseFolders`, `replyComment`,
-  `resolveComment`, `deleteComment`, `clearComments`, `sayTo`, `readLinks`, `readReport`, `readArchive`,
+  `resolveComment`, `deleteComment`, `clearComments`, `sayTo`, `beginTendy`, `readLinks`, `readReport`, `readArchive`,
   `restoreTendy` and `forgetTendy`. It resolves with that question's own
   answer, a union in the domain's words (`PressAnswer`, `OpenFields`,
   `TellAnswer`, `RepositoryAnswer`, `FolderAnswer`, `CommentAnswer`,
@@ -71,6 +71,8 @@ Every press a part makes goes through one required pair, `Presses` in
   field mints the line's id from `ids` when it opens and when its words
   change, and sends that id with each try, so a try whose answer was lost
   and the next one are heard once.
+  `beginTendy` begins a draft on what its cards say. It answers as `sayTo`
+  does.
 - `ids` mints ids, handed in from where the page is put together.
 
 `pressesOf(send, answering, ids)` is the one way to build the pair, so neither half

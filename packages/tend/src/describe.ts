@@ -12,14 +12,15 @@ import {
 } from "../../protocol/src/index";
 import { doneAll, refused } from "./answers";
 
+export type NewCard = {
+  readonly name: string;
+  readonly title: string;
+  readonly statements: string;
+};
+
 export type Describing =
   | { readonly kind: "statements"; readonly statements: string }
-  | {
-      readonly kind: "note";
-      readonly name: string;
-      readonly title: string;
-      readonly statements: string;
-    }
+  | ({ readonly kind: "note" } & NewCard)
   | { readonly kind: "unnote"; readonly name: string };
 
 export type PreparedNote =
@@ -42,6 +43,8 @@ const statementOf = (name: string): string =>
     .replace(/-([0-9])/g, "_$1");
 
 const HELPER_MARK = "__";
+
+const STATEMENT_START = /^([A-Za-z_][A-Za-z0-9_]*) = /gm;
 
 const helpersOf = (statement: string): string => `${statement}${HELPER_MARK}`;
 
@@ -145,18 +148,14 @@ const holderWith = (lines: readonly string[], name: string): string | null => {
 };
 
 const withoutListed = (line: string, name: string): string => {
-  const quoted = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g;
   const later = new RegExp(`,\\s*${name}(?=\\s*[,\\]])`, "g");
   const first = new RegExp(
     `(?<=\\[)\\s*${name}(?=\\s*[,\\]])\\s*(,\\s*)?`,
     "g",
   );
-  return line
-    .split(quoted)
-    .map((piece, at) =>
-      at % 2 === 1 ? piece : piece.replace(later, "").replace(first, ""),
-    )
-    .join("");
+  return outsideQuotes(line, (piece) =>
+    piece.replace(later, "").replace(first, ""),
+  );
 };
 
 const refusedWith = (why: string): Statements => ({
@@ -255,6 +254,221 @@ export const notesOn = (
     ? describedFrom(merged)
     : null;
 };
+
+const QUOTED = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g;
+
+const outsideQuotes = (
+  text: string,
+  change: (code: string) => string,
+): string =>
+  text
+    .split(QUOTED)
+    .map((piece, at) => (at % 2 === 1 ? piece : change(piece)))
+    .join("");
+
+const CARD_WITH_TITLE = /^Card\(\[Title\(("(?:\\.|[^"\\])*")\), ([\s\S]*)\]\)$/;
+
+export type Lifted =
+  | { readonly kind: "card"; readonly card: NewCard }
+  | { readonly kind: "refused"; readonly answer: Answer };
+
+type Statement = { readonly name: string; readonly value: string };
+
+// A quoted text may hold a line that looks like a statement, so quotes are blanked before looking for one.
+const statementsOf = (text: string): readonly Statement[] => {
+  const blanked = text.replace(QUOTED, (quoted) =>
+    quoted.replace(/[^"']/g, " "),
+  );
+  const starts = [...blanked.matchAll(STATEMENT_START)];
+  return starts.map((found, at) => ({
+    name: found[1]!,
+    value: text
+      .slice(found.index + found[0].length, starts[at + 1]?.index)
+      .trimEnd(),
+  }));
+};
+
+// OpenUI takes a few texts JSON does not: real line breaks and tabs, and a backslash before any letter.
+const titleOf = (quoted: string): string =>
+  JSON.parse(
+    quoted
+      .replace(/\p{Cc}+/gu, " ")
+      .replace(/\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\/g, (whole, known) =>
+        known === undefined ? "" : whole,
+      ),
+  ) as string;
+
+/** A note taken off a board as it was given, so it can be written on another. */
+export const cardFrom = (
+  describer: Describer,
+  text: string,
+  name: string,
+): Lifted => {
+  const refusing = (why: string): Lifted => ({
+    kind: "refused",
+    answer: refused("invalid", why),
+  });
+  const notes = notesIn(text);
+  if (!notes.includes(name))
+    return refusing(noNoteWords(name, notes, "sent", "your"));
+  const statement = statementOf(name);
+  const prefix = helpersOf(statement);
+  const alone = describer.merged(text, `root = Stack("stack", [${statement}])`);
+  if (
+    alone.kind === "refused" ||
+    alone.statements.some(
+      (one) => one !== "root" && one !== statement && !one.startsWith(prefix),
+    )
+  )
+    return refusing(
+      `the card ${name} uses parts of your board outside it, so it cannot be sent alone: write it again with board.note`,
+    );
+  const { facts, cited } = describer.factsIn(alone.text);
+  if (
+    describer.askedIn(alone.text).length > 0 ||
+    facts.some((fact) => fact.source.kind === "ask")
+  )
+    return refusing(
+      `the card ${name} shows a question of yours to the person, which only your board can show: send a card without it`,
+    );
+  if (describer.pressesIn(alone.text).length > 0)
+    return refusing(
+      `the card ${name} holds something to press, which on another board would reach its Tendy as the person's own word: send a card without it`,
+    );
+  if (
+    cited.some((one) =>
+      one.facts.some((id) => !facts.some((fact) => fact.id === id)),
+    )
+  )
+    return refusing(
+      `the card ${name} cites a Fact on another of your cards, which the other board does not hold: put that Fact on this card, or take the citation out`,
+    );
+  const statements = statementsOf(alone.text);
+  const written = CARD_WITH_TITLE.exec(
+    statements.find((one) => one.name === statement)?.value ?? "",
+  );
+  if (written === null)
+    return refusing(
+      `the card ${name} was not written with board.note, so it cannot be sent: write it again with board.note`,
+    );
+  const helpers = statements.filter((one) => one.name.startsWith(prefix));
+  const own = (code: string): string =>
+    outsideQuotes(code, (piece) => piece.replaceAll(prefix, ""));
+  return {
+    kind: "card",
+    card: {
+      name,
+      title: titleOf(written[1]!),
+      statements:
+        helpers.length === 0
+          ? own(written[2]!)
+          : own(
+              [
+                `root = ${written[2]!}`,
+                ...helpers.map((one) => `${one.name} = ${one.value}`),
+              ].join("\n"),
+            ),
+    },
+  };
+};
+
+/** A card on a board that another Tendy sent: its name there, who sent it and what they call it. */
+export type CardFrom = {
+  readonly here: string;
+  readonly by: string;
+  readonly name: string;
+};
+
+const slugOf = (from: string): string =>
+  from
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/** A card sent again takes the place of the one sent before; any other gets a name no card on the board has. */
+export const landing = (
+  sender: { readonly by: string; readonly from: string },
+  cards: readonly NewCard[],
+  notes: readonly string[],
+  before: readonly CardFrom[],
+): {
+  readonly cards: readonly NewCard[];
+  readonly after: readonly CardFrom[];
+} => {
+  const { by, from } = sender;
+  const taken = new Set(notes);
+  const freeName = (name: string): string => {
+    const base = ["from", slugOf(from), name]
+      .filter((one) => one !== "")
+      .join("-");
+    let free = base;
+    for (let n = 2; taken.has(free); n += 1) free = `${base}-${n}`;
+    return free;
+  };
+  const landed = cards.map((card) => {
+    const again = before.find(
+      (one) =>
+        one.by === by && one.name === card.name && notes.includes(one.here),
+    );
+    const here = again?.here ?? freeName(card.name);
+    taken.add(here);
+    return { here, card };
+  });
+  const names = landed.map((one) => one.here);
+  return {
+    cards: landed.map(({ here, card }) => ({
+      ...card,
+      name: here,
+      title: `${card.title}, from ${from}`,
+    })),
+    after: [
+      ...before.filter((one) => !names.includes(one.here)),
+      ...landed.map(({ here, card }) => ({ here, by, name: card.name })),
+    ],
+  };
+};
+
+const cardsWrittenBy = (describing: Describing): readonly string[] => {
+  if (describing.kind === "note") return [describing.name];
+  if (describing.kind === "unnote") return [];
+  return statementsOf(describing.statements).map((one) =>
+    noteNameOf(one.name.split(HELPER_MARK)[0]!),
+  );
+};
+
+/** What is left of it once the board's own Tendy has written: a card it wrote itself, or a part of it, is its own. */
+export const cardsFromAfter = (
+  before: readonly CardFrom[],
+  notes: readonly string[],
+  describing: Describing,
+): readonly CardFrom[] => {
+  const written = cardsWrittenBy(describing);
+  return before.filter(
+    (one) => !written.includes(one.here) && notes.includes(one.here),
+  );
+};
+
+export const cardsTwiceWords = (cards: readonly string[]): string | null => {
+  const twice = cards.find((name, at) => cards.indexOf(name) !== at);
+  return twice === undefined
+    ? null
+    : `two cards are named ${twice}, and the second would replace the first: give each a name of its own`;
+};
+
+export const notTakenWords = (name: string, why: string): string =>
+  `None of the cards landed. ${name}'s board refused them, in words written to ${name}: ${why}`;
+
+export const sentCardsWords = (
+  from: string,
+  words: string,
+  cards: readonly NewCard[],
+): string =>
+  [
+    words,
+    "",
+    `${from} put ${cards.length === 1 ? "this card" : "these cards"} on your board, in ${from}'s own words. Read ${cards.length === 1 ? "it" : "them"} with board.description; keep or erase ${cards.length === 1 ? "it" : "them"} as you like:`,
+    ...cards.map((card) => `- ${card.title} (${card.name})`),
+  ].join("\n");
 
 const unnoteStatements = (
   lines: readonly string[],

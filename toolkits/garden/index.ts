@@ -171,6 +171,31 @@ const pickLive = (
   return pick(of, own, inSight(tend, own), { verb, may });
 };
 
+const pickSeen = (tend: Tend, of: string): Picked => {
+  const seen = inReach(tend.roster(), tend.caller.who).filter(isListed);
+  const found = tendiesNamed(of, seen);
+  if (found.length === 1) return { kind: "picked", id: found[0]! };
+  return {
+    kind: "refused",
+    answer:
+      found.length > 1
+        ? refused(
+            "invalid",
+            `${of} names ${found.length} Tendies you see: ${each(seen.filter((one) => found.includes(one.id)))}. Name one by its full id.`,
+          )
+        : refused(
+            {
+              kind: "unknown",
+              closest: closest(
+                of,
+                seen.map((one) => one.name),
+              ),
+            },
+            `${of} names no Tendy you see`,
+          ),
+  };
+};
+
 const KEYS = WORDS.map((one) => one.word);
 
 type StandsOn = NonNullable<NonNullable<RosterEntry["runsOn"]>["credential"]>;
@@ -378,6 +403,59 @@ export const gardenWith = (limits: SourceLimits) =>
             ? tend.startForked(input.role, input.brief, place, input.name)
             : place;
         },
+      },
+      draft: {
+        says: "Makes a garden that waits: it stands on the board under its name, with the cards you give it, and runs nothing until it begins. Draft instead of starting when the work should wait, such as a ticket for later, or when its cards say more than a brief can, such as a handoff. name is what the person will know it by, role who will do it, and place inside your own garden or beside you. Each card has a name, a title and statements, written as board.note takes them, and the first given stands on top. Until it begins you, the person and the Tendy whose garden it stands in may write on it with garden.card and begin it with garden.begin; the person's words to it begin it too, and mail to it waits.",
+        input: {
+          name: "string",
+          role: "string",
+          place: "string",
+          cards: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                name: "string",
+                title: "string",
+                statements: "string",
+              },
+            },
+          },
+        },
+        onlyReads: false,
+        reachesTendies: true,
+        calledBy: "anyone",
+        call: async (tend, input) => {
+          const place = parsePlace(input.place);
+          return place === null
+            ? refused("invalid", placeWords(input.place))
+            : tend.draft(input.role, input.name, place, input.cards);
+        },
+      },
+      card: {
+        says: "Writes a card on the board of a draft made with garden.draft, before it begins: one sent again under the same name replaces it. of is the draft's id or its name; name, title and statements are as board.note takes them. Once it has begun its board is its own, and you send it a comment or mail instead.",
+        input: {
+          of: "string",
+          name: "string",
+          title: "string",
+          statements: "string",
+        },
+        onlyReads: false,
+        reachesTendies: true,
+        calledBy: "anyone",
+        call: async (tend, { of, ...card }) =>
+          onPicked(pickSeen(tend, of), (id) => tend.draftCard(id, card)),
+      },
+      begin: {
+        says: "Begins a draft made with garden.draft: it is given its folder, launched and told your brief, and it is told which cards its board already held. of is its id or its name. Leave brief empty when its cards say all there is to do: it is then told to do what they say. If it cannot begin, it stays the draft it was and the answer says why.",
+        input: { of: "string", brief: "string" },
+        onlyReads: false,
+        reachesTendies: true,
+        calledBy: "anyone",
+        call: async (tend, input) =>
+          onPicked(pickSeen(tend, input.of), (id) =>
+            tend.begin(id, input.brief),
+          ),
       },
       forkedFrom: {
         says: "Reads, a page at a time, the conversation you were forked from, up to your fork: the turns the person sees above your own first words. conversation is whose it was, forkedAt when you were forked, rows its turns oldest first, older the page before them or null. page is first for the page just before your fork, then the older the last answer gave; past the start of that conversation it reads on into the one your starter was forked from, if it was. Your program already holds these turns: read them to quote them exactly. It answers none when you started fresh.",
