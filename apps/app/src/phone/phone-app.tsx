@@ -319,7 +319,8 @@ function Paired(props: PairedProps) {
   const behind = last !== null && !props.fresh;
   const shown = useLineNotice(state, seen, behind, props);
   const worded = useWordedOn(state, onShown);
-  const word = shown === null ? null : words.lineWord(worded.on, behind);
+  const word =
+    shown === null ? null : words.lineWord(worded.on, behind, clock.now());
   const tryNow = () => {
     worded.fresh();
     client.again();
@@ -327,14 +328,7 @@ function Paired(props: PairedProps) {
   const [asking, setAsking] = useState(false);
   if (word === null && asking) setAsking(false);
   const line =
-    word === null
-      ? null
-      : {
-          shown: word,
-          now: clock.now(),
-          asOf: words.asOf,
-          open: () => setAsking(true),
-        };
+    word === null ? null : { shown: word, open: () => setAsking(true) };
   const onBack = useMemo(() => onLineBack(client), [client]);
   const read = native.kind === "native" ? native.read : null;
   const keyOf = useCallback(
@@ -436,7 +430,6 @@ function Paired(props: PairedProps) {
       {line !== null && asking ? (
         <LineSheet
           shown={line.shown}
-          waits={words.messagesWait}
           onTry={tryNow}
           onClose={() => setAsking(false)}
         />

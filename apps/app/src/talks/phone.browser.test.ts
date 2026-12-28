@@ -516,7 +516,7 @@ browserTest(
 );
 
 browserTest(
-  "the head keeps a readable part of a long name beside Offline and four other faces, and their question counts show whole",
+  "the head keeps a readable part of a long name, says Not connected under it in place of its state, and leaves four other faces their whole room with their question counts",
   () =>
     phone(async (view) => {
       await view.evaluate(
@@ -533,7 +533,7 @@ browserTest(
           return {
             name: name.textContent,
             readable: name.getBoundingClientRect().width >= 90,
-            word: bar.querySelector("[data-line-word]") !== null,
+            word: name.parentElement.querySelector("[data-line-word]")?.getAttribute("aria-label") ?? null,
             faces: nav.querySelectorAll("[data-face]").length,
             fits: bar.scrollWidth <= bar.clientWidth,
             counts: counts.length > 0 && counts.every((count) => count.top >= edge.top && count.bottom <= edge.bottom),
@@ -542,7 +542,7 @@ browserTest(
       ).toEqual({
         name: "Moss who keeps the northern harbour tide tables",
         readable: true,
-        word: true,
+        word: "Not connected as of 12:00 PM",
         faces: 4,
         fits: true,
         counts: true,

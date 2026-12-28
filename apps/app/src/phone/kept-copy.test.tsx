@@ -428,8 +428,10 @@ test("a chat that waits shows what the person wrote for it that has not gone yet
   expect([
     phone.banner(),
     phone.word(),
-    document.querySelectorAll("[data-faces] [data-line-word]").length,
-  ]).toEqual([null, expect.stringMatching(/^Offline as of /), 1]);
+    document.querySelectorAll(
+      "[data-faces] [aria-current=page] [data-line-word]",
+    ).length,
+  ]).toEqual([null, expect.stringMatching(/^Not connected as of /), 1]);
   await phone.lineUp();
   for (let turn = 0; turn < 40 && phone.calls().length === 0; turn += 1)
     await phone.rests(5_000);

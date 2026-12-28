@@ -23,7 +23,7 @@ import { FOCUS_RING } from "../../../kit/primitives";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useTalksHeld, useUnsent } from "../../../talks/held";
 import { besideOf, Pages } from "../../../talks/pages";
-import { LineWord } from "../../../phone/line-word";
+import { LineInPlaceOf } from "../../../phone/line-word";
 import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import { saidNew } from "../../../talks/talks";
@@ -136,9 +136,7 @@ function FaceHere({
         >
           {name}
         </h2>
-        <span className="text-meta leading-tight text-muted">
-          {stateWordsOf(live.data, tendy, live.now).word}
-        </span>
+        <LineInPlaceOf word={stateWordsOf(live.data, tendy, live.now).word} />
       </span>
     </div>
   );
@@ -172,9 +170,6 @@ function Faces({
         onPress={leave}
       />
       <FaceHere live={live} tendy={tendy} />
-      <span data-talk-line="" className="contents">
-        <LineWord />
-      </span>
       {others.length === 0 ? null : (
         <nav
           aria-label={CONVERSATIONS}

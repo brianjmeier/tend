@@ -728,7 +728,13 @@ describe("the phone with a pairing", () => {
   });
 
   test("says beside Find that it is catching up, with the time of the gardens it shows, when the computer takes long, and stops once it has", async () => {
-    const { fake, daemon } = await openedOn(memoryLast(seenBy("d-1")), true);
+    const { fake, daemon } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      gardenOnOneClock(),
+      memoryLast(seenBy("d-1")),
+    );
     daemon.quiet("proof");
     await waitFor(() => expect(gardenShown()).toBe(true));
     await waitFor(() => expect(daemon.held()).toBe(1));
@@ -753,7 +759,7 @@ describe("the phone with a pairing", () => {
   });
 
   test("while its stream is cut again and again before any garden comes, the phone stays on what it saw, says it is catching up, and is current with the first gardens", async () => {
-    const asleep = manualClock(FIXTURE_NOW);
+    const asleep = manualClock(FAKE_START);
     const { fake, daemon } = await mounted(
       true,
       OURS,
@@ -1048,7 +1054,7 @@ describe("the phone with a pairing", () => {
     expect(banner()).toBeNull();
   });
 
-  test("five seconds down across retries leaves the screen free and says Offline with the time of the last good data beside Find; pressing it says why and Try now dials", async () => {
+  test("five seconds down across retries leaves the screen free and says Not connected with the time of the last good data beside Find; pressing it says why and Try now dials", async () => {
     const { fake, daemon } = await mounted(
       true,
       OURS,
@@ -1069,17 +1075,24 @@ describe("the phone with a pairing", () => {
       lineWord()?.closest("[data-side-folded]") !== null,
       gardenShown(),
       document.querySelector("[data-board-lost]"),
-    ]).toEqual([null, "Offline as of 9:00 AM", true, true, null]);
+    ]).toEqual([null, "Not connected as of 9:00 AM", true, true, null]);
     fireEvent.click(lineWord()!);
     const sheet = within(body().getByRole("dialog"));
     expect([
       sheet.getByRole("heading").textContent,
       sheet.queryByText(
-        "This phone cannot reach the relay. Check this phone has Wi-Fi or mobile data.",
+        "Check this phone has Wi-Fi or mobile data. If it does, the connection to your computer may be down for a moment.",
       ) !== null,
-      sheet.queryByText(PHONE_WORDS.messagesWait) !== null,
-      sheet.queryByText(/Try \d/) === null,
-    ]).toEqual(["This phone is offline", true, true, true]);
+      sheet.getByRole("status").textContent,
+      sheet.queryByText(
+        "Messages you write now wait here and go once the connection is back.",
+      ) !== null,
+    ]).toEqual([
+      "Cannot reach your computer",
+      true,
+      expect.stringMatching(/^Trying again (in \d+ seconds?|now)\.$/),
+      true,
+    ]);
     const dialled = fake.lines.dialed().length;
     daemon.answering(true);
     fireEvent.click(sheet.getByRole("button", { name: "Try now" }));
@@ -1089,7 +1102,7 @@ describe("the phone with a pairing", () => {
     );
   });
 
-  test("once it says Offline, the automatic retries keep saying Offline as of the same time until the line is up, and Try now says Reconnecting", async () => {
+  test("once it says Not connected, the automatic retries keep saying it as of the same time until the line is up, and Try now says Reconnecting", async () => {
     const { fake, daemon } = await mounted(
       true,
       OURS,
@@ -1104,14 +1117,14 @@ describe("the phone with a pairing", () => {
       act(() => fake.clock.advance(1));
     }
     const said = () => lineWord()?.getAttribute("aria-label");
-    expect(said()).toBe("Offline as of 9:00 AM");
+    expect(said()).toBe("Not connected as of 9:00 AM");
     daemon.answering(true);
     daemon.quiet("proof");
     act(() => fake.clock.advance(rungOf(5)));
     await waitFor(() => expect(daemon.held()).toBe(1));
     act(() => fake.clock.advance(5_000));
     expect([said(), lineWord()?.querySelector("[data-loader]")]).toEqual([
-      "Offline as of 9:00 AM",
+      "Not connected as of 9:00 AM",
       null,
     ]);
     fireEvent.click(lineWord()!);
@@ -1132,7 +1145,7 @@ describe("the phone with a pairing", () => {
     await drop(fake);
     for (let attempt = 1; attempt <= 4; attempt += 1)
       await missRetry(fake, attempt);
-    expect(lineWord()?.getAttribute("aria-label")).toStartWith("Offline");
+    expect(lineWord()?.getAttribute("aria-label")).toStartWith("Not connected");
     daemon.answering(true);
     daemon.quiet("proof");
     act(() => links.front());
@@ -1146,9 +1159,11 @@ describe("the phone with a pairing", () => {
       lineWord()?.querySelector("[data-loader]") !== null,
     ]).toEqual([null, "Reconnecting…", true]);
     fireEvent.click(lineWord()!);
-    expect(
-      within(body().getByRole("dialog")).getByRole("heading").textContent,
-    ).toBe("Reconnecting to your computer");
+    const sheet = within(body().getByRole("dialog"));
+    expect([
+      sheet.getByRole("heading").textContent,
+      sheet.getAllByRole("button").map((one) => one.textContent),
+    ]).toEqual(["Reconnecting to your computer", ["Close"]]);
     act(() => daemon.quiet(null));
     await waitFor(() =>
       expect([lineWord(), body().queryByRole("dialog")]).toEqual([null, null]),
@@ -1467,7 +1482,7 @@ describe("the phone with a pairing", () => {
     );
     await waitFor(() =>
       expect(body().getByRole("heading", { level: 1 }).textContent).toBe(
-        "This phone is offline",
+        "Cannot reach your computer",
       ),
     );
     expect(

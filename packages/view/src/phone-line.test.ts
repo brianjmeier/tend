@@ -6,6 +6,7 @@ import {
   phoneWordsFor,
   phraseText,
   REPLACES,
+  asOf,
   type Held,
   type LineWordShown,
   type PairingEnded,
@@ -393,36 +394,35 @@ test("a line that is up shows nothing; one that is down says why, what the app i
     ),
   ]).toEqual([
     {
-      title: "This phone is offline",
+      title: "Cannot reach your computer",
       words:
-        "This phone cannot reach the relay. Check this phone has Wi-Fi or mobile data.",
-      doing: "Dialling again in 8 seconds.",
+        "Check this phone has Wi-Fi or mobile data. If it does, the connection to your computer may be down for a moment.",
+      doing: "Trying again in 8 seconds.",
       press: "try",
     },
     {
       title: "Your computer is not answering",
       words:
         "Tend on your computer is not reachable: the computer may be asleep, Tend may be closed, or Phone may be off in Tend's Settings.",
-      doing: "Dialling again in 8 seconds.",
+      doing: "Trying again in 8 seconds.",
       press: "try",
     },
     {
-      title: "The line to your computer dropped",
-      words:
-        "This phone tries again by itself and shows what it had last until then.",
-      doing: "Dialling again in 8 seconds.",
+      title: "The connection to your computer dropped",
+      words: "Tend tries again by itself and shows what came last until then.",
+      doing: "Trying again in 8 seconds.",
       press: "try",
     },
     {
-      title: "Your computer did not open the line",
+      title: "Your computer did not open the connection",
       words: "The line closed before the computer sealed it.",
-      doing: "Dialling again in 8 seconds.",
+      doing: "Trying again in 8 seconds.",
       press: "try",
     },
     {
       title: "Reconnecting to your computer",
       words:
-        "This phone lost its line to your computer and is opening it again.",
+        "The connection to your computer dropped, and Tend is opening it again.",
       doing: null,
       press: null,
     },
@@ -443,16 +443,20 @@ test("a line that is up shows nothing; one that is down says why, what the app i
   ]);
 });
 
-test("a line coming back is one short word for a bar, never on the first try, with the title and sentence of its state and no count of tries", () => {
+test("a line coming back is one short word for a bar, never on the first try, with what its sheet says, the press that fits, and no count of tries", () => {
   const waiting = (
     down: Extract<RelayState, { readonly kind: "waiting" }>["down"],
   ) =>
-    lineWord({ kind: "waiting", down, attempt: 3, again: AT + 8_000 }, false);
+    lineWord(
+      { kind: "waiting", down, attempt: 3, again: AT + 8_000 },
+      false,
+      AT,
+    );
   expect([
-    lineWord({ kind: "up", computer: "0.0.1" }, false),
-    lineWord({ kind: "dialling", attempt: 1 }, false),
-    lineWord({ kind: "stopped" }, false),
-    lineWord({ kind: "unpaired", why: "revoked" }, false),
+    lineWord({ kind: "up", computer: "0.0.1" }, false, AT),
+    lineWord({ kind: "dialling", attempt: 1 }, false, AT),
+    lineWord({ kind: "stopped" }, false, AT),
+    lineWord({ kind: "unpaired", why: "revoked" }, false, AT),
     lineWord(
       {
         kind: "outdated",
@@ -464,58 +468,92 @@ test("a line coming back is one short word for a bar, never on the first try, wi
         },
       },
       false,
+      AT,
     ),
   ]).toEqual([null, null, null, null, null]);
+  const WAITS =
+    "Messages you write now wait here and go once the connection is back.";
   expect([
-    lineWord({ kind: "dialling", attempt: 2 }, false),
-    lineWord({ kind: "sealing", attempt: 3 }, false),
-    lineWord({ kind: "proving", attempt: 4 }, false),
+    lineWord({ kind: "dialling", attempt: 2 }, false, AT),
+    lineWord({ kind: "sealing", attempt: 3 }, false, AT),
+    lineWord({ kind: "proving", attempt: 4 }, false, AT),
   ]).toEqual(
     Array(3).fill({
       kind: "reconnecting",
       word: "Reconnecting…",
       title: "Reconnecting to your computer",
       words:
-        "This phone lost its line to your computer and is opening it again.",
+        "The connection to your computer dropped, and Tend is opening it again.",
+      doing: null,
+      press: null,
+      waits: WAITS,
     }),
   );
-  expect([
+  const shown = [
     waiting({ kind: "no-relay" }),
     waiting({ kind: "away" }),
     waiting({ kind: "dropped" }),
     waiting({ kind: "refused", refusal: "closed" }),
-  ]).toEqual([
-    {
-      kind: "offline",
-      word: "Offline",
-      title: "This phone is offline",
-      words:
-        "This phone cannot reach the relay. Check this phone has Wi-Fi or mobile data.",
-    },
-    {
-      kind: "offline",
-      word: "Offline",
-      title: "Your computer is not answering",
-      words:
-        "Tend on your computer is not reachable: the computer may be asleep, Tend may be closed, or Phone may be off in Tend's Settings.",
-    },
-    {
-      kind: "offline",
-      word: "Offline",
-      title: "The line to your computer dropped",
-      words:
-        "This phone tries again by itself and shows what it had last until then.",
-    },
-    {
-      kind: "offline",
-      word: "Offline",
-      title: "Your computer did not open the line",
-      words: "The line closed before the computer sealed it.",
-    },
+  ];
+  expect(
+    shown.map((one) => [
+      one?.kind,
+      one?.word,
+      one?.doing,
+      one?.press,
+      one?.waits,
+    ]),
+  ).toEqual(
+    Array(4).fill([
+      "waiting",
+      "Not connected",
+      "Trying again in 8 seconds.",
+      "try",
+      WAITS,
+    ]),
+  );
+  expect(shown.map((one) => one?.title)).toEqual([
+    "Cannot reach your computer",
+    "Your computer is not answering",
+    "The connection to your computer dropped",
+    "Your computer did not open the connection",
   ]);
-  expect([PHONE.asOf("17:21"), PHONE.messagesWait]).toEqual([
-    "as of 17:21",
-    "Messages you write now wait on this phone and go once the line is back.",
+  expect(asOf("17:21")).toBe("as of 17:21");
+});
+
+test("a waiting line's sheet never blames this phone alone, never names the relay, and names the phone at most once", () => {
+  const said = (
+    down: Extract<RelayState, { readonly kind: "waiting" }>["down"],
+  ) => {
+    const shown = lineWord(
+      { kind: "waiting", down, attempt: 3, again: AT + 8_000 },
+      false,
+      AT,
+    )!;
+    return [
+      shown.word,
+      shown.title,
+      shown.words,
+      shown.doing,
+      shown.waits,
+    ].join(" ");
+  };
+  const all = [
+    said({ kind: "no-relay" }),
+    said({ kind: "away" }),
+    said({ kind: "dropped" }),
+    said({ kind: "refused", refusal: "closed" }),
+  ];
+  expect(
+    all.map((words) => [
+      /offline|relay/i.test(words),
+      words.match(/this phone/gi)?.length ?? 0,
+    ]),
+  ).toEqual([
+    [false, 1],
+    [false, 0],
+    [false, 0],
+    [false, 0],
   ]);
 });
 
@@ -524,19 +562,24 @@ test("gardens kept from before say they are catching up until the computer's own
     kind: "behind",
     word: "Catching up",
     title: "Catching up with the computer",
-    words: "This is what this phone saw last. What is new is on its way.",
+    words:
+      "This is what came from your computer last. What is new is on its way.",
+    doing: null,
+    press: null,
+    waits: null,
   };
   expect([
-    lineWord({ kind: "up", computer: "0.0.1" }, true),
-    lineWord({ kind: "dialling", attempt: 1 }, true),
-    lineWord({ kind: "stopped" }, true),
-    lineWord({ kind: "dialling", attempt: 2 }, true)?.kind,
+    lineWord({ kind: "up", computer: "0.0.1" }, true, AT),
+    lineWord({ kind: "dialling", attempt: 1 }, true, AT),
+    lineWord({ kind: "stopped" }, true, AT),
+    lineWord({ kind: "dialling", attempt: 2 }, true, AT)?.kind,
     lineWord(
       { kind: "waiting", down: { kind: "dropped" }, attempt: 2, again: AT },
       true,
+      AT,
     )?.kind,
-    lineWord({ kind: "unpaired", why: "revoked" }, true),
-  ]).toEqual([behind, behind, behind, "reconnecting", "offline", null]);
+    lineWord({ kind: "unpaired", why: "revoked" }, true, AT),
+  ]).toEqual([behind, behind, behind, "reconnecting", "waiting", null]);
 });
 
 test("the time before the next dial is said in whole seconds and never below one", () => {
@@ -552,11 +595,11 @@ test("the time before the next dial is said in whole seconds and never below one
     shown(-400),
     shown(30_000),
   ]).toEqual([
-    "Dialling again in 1 second.",
-    "Dialling again in 2 seconds.",
-    "Dialling again now.",
-    "Dialling again now.",
-    "Dialling again in 30 seconds.",
+    "Trying again in 1 second.",
+    "Trying again in 2 seconds.",
+    "Trying again now.",
+    "Trying again now.",
+    "Trying again in 30 seconds.",
   ]);
 });
 

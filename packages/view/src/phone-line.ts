@@ -143,15 +143,27 @@ export type LineShown = {
 
 type Said = { readonly title: string; readonly words: string };
 
-export type LineWordShown = Said & {
-  readonly kind: "reconnecting" | "offline" | "behind";
+export type LineWordShown = LineShown & {
+  readonly kind: "reconnecting" | "waiting" | "behind";
   readonly word: string;
+  readonly waits: string | null;
+};
+
+export const asOf = (time: string): string => `as of ${time}`;
+
+const WAITS =
+  "Messages you write now wait here and go once the connection is back.";
+
+const LINE_WORDS: Readonly<Record<LineWordShown["kind"], string>> = {
+  reconnecting: "Reconnecting…",
+  waiting: "Not connected",
+  behind: "Catching up",
 };
 
 const secondsWords = (left: number): string => {
   const seconds = Math.ceil(left / 1_000);
-  if (seconds <= 0) return "Dialling again now.";
-  return `Dialling again in ${seconds} second${seconds === 1 ? "" : "s"}.`;
+  if (seconds <= 0) return "Trying again now.";
+  return `Trying again in ${seconds} second${seconds === 1 ? "" : "s"}.`;
 };
 
 type Waiting = Extract<RelayState, { readonly kind: "waiting" }>;
@@ -208,9 +220,11 @@ export type PhoneWords = {
   readonly offer: (offer: Offer, held: Held) => OfferShown;
   readonly line: (state: RelayState, now: number) => LineShown | null;
   readonly behind: LineShown;
-  readonly lineWord: (state: RelayState, kept: boolean) => LineWordShown | null;
-  readonly asOf: (time: string) => string;
-  readonly messagesWait: string;
+  readonly lineWord: (
+    state: RelayState,
+    kept: boolean,
+    now: number,
+  ) => LineWordShown | null;
   readonly notCrossed: string;
   readonly scriptsHeld: string;
 };
@@ -395,14 +409,15 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
 
   const RECONNECTING: Said = {
     title: "Reconnecting to your computer",
-    words: `${It} lost its line to your computer and is opening it again.`,
+    words:
+      "The connection to your computer dropped, and Tend is opening it again.",
   };
 
   const waitingWords = ({ down }: Waiting): Said => {
     if (down.kind === "no-relay")
       return {
-        title: `${It} is offline`,
-        words: `${UNREACHED} Check ${it} has Wi-Fi or mobile data.`,
+        title: "Cannot reach your computer",
+        words: `Check ${it} has Wi-Fi or mobile data. If it does, the connection to your computer may be down for a moment.`,
       };
     if (down.kind === "away")
       return {
@@ -412,11 +427,12 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
       };
     if (down.kind === "dropped")
       return {
-        title: "The line to your computer dropped",
-        words: `${It} tries again by itself and shows what it had last until then.`,
+        title: "The connection to your computer dropped",
+        words:
+          "Tend tries again by itself and shows what came last until then.",
       };
     return {
-      title: "Your computer did not open the line",
+      title: "Your computer did not open the connection",
       words: REFUSAL_WORDS[down.refusal],
     };
   };
@@ -450,24 +466,25 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
 
   const behind: LineShown = {
     title: "Catching up with the computer",
-    words: `This is what ${it} saw last. What is new is on its way.`,
+    words:
+      "This is what came from your computer last. What is new is on its way.",
     doing: null,
     press: null,
   };
 
-  const lineWord = (state: RelayState, kept: boolean): LineWordShown | null => {
+  const lineWord = (
+    state: RelayState,
+    kept: boolean,
+    now: number,
+  ): LineWordShown | null => {
     if (state.kind === "unpaired" || state.kind === "outdated") return null;
-    if (state.kind === "waiting")
-      return { kind: "offline", word: "Offline", ...waitingWords(state) };
-    if (state.kind !== "up" && state.kind !== "stopped" && state.attempt > 1)
-      return { kind: "reconnecting", word: "Reconnecting…", ...RECONNECTING };
-    if (!kept) return null;
-    return {
-      kind: "behind",
-      word: "Catching up",
-      title: behind.title,
-      words: behind.words,
-    };
+    const shown = line(state, now);
+    if (shown === null)
+      return kept
+        ? { ...behind, kind: "behind", word: LINE_WORDS.behind, waits: null }
+        : null;
+    const kind = state.kind === "waiting" ? "waiting" : "reconnecting";
+    return { ...shown, kind, word: LINE_WORDS[kind], waits: WAITS };
   };
 
   const itMatches = "Yes";
@@ -547,8 +564,6 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     line,
     behind,
     lineWord,
-    asOf: (time) => `as of ${time}`,
-    messagesWait: `Messages you write now wait on ${it} and go once the line is back.`,
     notCrossed: `This page is drawn on the computer only: it runs a script, and scripts do not run on ${it}.`,
     scriptsHeld: `Its scripts run only where Tend can keep them sealed, and it cannot on ${it}, so it shows as it first draws and does not click through.`,
   };

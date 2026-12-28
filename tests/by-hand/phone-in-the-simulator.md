@@ -163,11 +163,13 @@ $U dev.tend.window`: the app opens on the list, the Builder marked, still
    bun tests/by-hand/phone-in-the-simulator.ts relay-stop "$scratch"
    ```
 
-   The top bar says "Offline as of" a time; the garden still shows what it
-   had. Pressing it opens a sheet, clear of the home bar: "This phone is
-   offline", "This phone cannot reach the relay. Check this phone has Wi-Fi
-   or mobile data.", "Messages you write now wait on this phone and go once
-   the line is back." and "Try now". Then `relay-start`, and press nothing:
+   The top bar says "Not connected as of" a time, and in a conversation the
+   line under the Tendy's name says it in place of its state; the garden
+   still shows what it had. Pressing it opens a sheet, clear of the home bar:
+   "Cannot reach your computer", "Check this phone has Wi-Fi or mobile data.
+   If it does, the connection to your computer may be down for a moment.",
+   "Trying again in" some seconds, "Messages you write now wait here and go
+   once the connection is back." and "Try now". Then `relay-start`, and press nothing:
    within the next dial (at most 30 seconds) the word goes, and words sent
    with `say` read on.
 
@@ -196,7 +198,7 @@ $U dev.tend.window`: the app opens on the list, the Builder marked, still
 
    A phone whose Mac is gone can forget its pairing too. With the Mac's
    daemon stopped before the app starts, the app opens on what the line
-   says ("Your computer is not answering", or "This phone is offline")
+   says ("Your computer is not answering", or "Cannot reach your computer")
    with "Try now" and, beside it, "Forget this pairing". That press forgets
    the same way, and ends on the pairing screen with the same words.
 

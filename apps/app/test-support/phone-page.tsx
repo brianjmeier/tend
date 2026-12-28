@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { KIT_VERSION } from "../../../packages/kit/src/index";
 import { TendyId } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
-import { phoneWordsFor } from "../../../packages/view/src/phone-line";
+import { asOf, phoneWordsFor } from "../../../packages/view/src/phone-line";
 import { manualClock } from "../../../packages/world/src/manual-clock";
 import { sceneClient } from "../scenes/client";
 import { agent, heardFrom } from "../scenes/decide";
@@ -83,11 +83,10 @@ const offline = () => {
   const shown = words.lineWord(
     { kind: "waiting", down: { kind: "no-relay" }, attempt: 3, again: 0 },
     false,
+    clock.now(),
   )!;
   line = {
-    shown: { ...shown, word: `${shown.word} ${words.asOf("12:00 PM")}` },
-    now: clock.now(),
-    asOf: words.asOf,
+    shown: { ...shown, word: `${shown.word} ${asOf("12:00 PM")}` },
     open: () => {},
   };
   for (const changed of lineWatchers) changed();
