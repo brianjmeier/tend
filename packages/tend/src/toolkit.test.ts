@@ -1074,8 +1074,8 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ tools: dated }))).toThrow(
       'toolkit "hours": tools.now.input',
     );
-    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow(
-      'toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill, a job or a component',
+    expect(() => defineToolkit(toolkit({ tools: {}, settings: [] }))).toThrow(
+      'toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill, a job, a setting or a component',
     );
   });
 

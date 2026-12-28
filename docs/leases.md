@@ -32,8 +32,8 @@ Tend’s [toolkit adapter](../packages/tend/src/leases/hosted.ts) checks
 permissions and translates MCP results to existing tool outputs and
 board rows. [Browsers](../toolkits/browsers/index.ts),
 [databases](../toolkits/databases/index.ts) and
-[servers](../toolkits/servers/index.ts) declare settings, tool descriptions
-and connection fields. The SDK has no pool for custom toolkits:
+[servers](../toolkits/servers/index.ts) declare tool descriptions, connection
+fields and the settings that are theirs alone, such as the command of a server. The SDK has no pool for custom toolkits:
 `defineLeasePool` went with SDK 95.
 
 Leasehold owns the queue, limits, port reservations, readiness checks, seed
@@ -63,6 +63,24 @@ and name other database roles:
 `{dbUrl:app_user}` logs in as `app_user`, a role the migrations or the seed
 create. Its password belongs to that lease alone, so a URL left from an ended
 lease cannot reach the next one on its port.
+
+## Limits
+
+[One table](../packages/tend/src/leases/kinds.ts) holds each kind Tend limits: the
+most at once, how long one may sit unused, and the most cores and memory for each
+one. The [Resources toolkit](../toolkits/resources/index.ts) declares them as
+settings, `resources.<kind>.<limit>`. They belong to a machine: each has its own,
+under Machines in Settings, and no garden holds one. A database has no limit
+on its cores and memory while those are 0. The most at once counts at the next ask. The other limits go
+with a lease as it is made, so one that is held keeps those it was made with.
+
+They used to be settings of a garden, such as `databases.maxRunning`. A machine
+takes over what Home had chosen [at its first start](../apps/daemon/src/settings/carried-limits.ts)
+with this build. Home keeps the old values and lists them to the other machines,
+for a build from before and for a linked machine that updates later. A value changed
+there on an earlier build is taken over at the next start. A machine linked later
+starts with the defaults. Home is told once which gardens held limits of their own,
+which no longer count.
 
 ## On a board
 
@@ -213,8 +231,8 @@ Clients use MCP at `/v1/mcp` on [the daemon’s Unix socket](../apps/daemon/src/
 No Leasehold daemon runs in this mode.
 
 - An independent client uses the private `credentials/leasehold` file to open a
-  session. Its ticket is scoped to its own resources. The session uses Home's
-  capacity, memory and idle limits with its own workspace. Executables and
+  session. Its ticket is scoped to its own resources. The session uses the
+  machine's limits with its own workspace. Executables and
   server commands come from Leasehold's configuration. The session never runs
   a garden's checkout command or edits a Tendy's env file. Closing the connection requests cleanup.
   If the bridge crashes, its session expires after 45 seconds without a heartbeat.

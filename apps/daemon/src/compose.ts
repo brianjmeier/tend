@@ -117,6 +117,7 @@ import {
 import type { Limits, Repo } from "../../../packages/repo/src/index";
 import { checkBranch } from "../../../packages/tend/src/branch";
 import type { CallName } from "../../../packages/tend/src/ids";
+import { LIMITS } from "../../../packages/tend/src/leases/kinds";
 import { admission } from "../../../packages/tend/src/admission";
 import {
   knownBySources,
@@ -380,6 +381,8 @@ import { leaseDoor } from "./leasehold";
 import { sayWhoIsAtWork } from "./leasehold/at-work";
 import { warnLegacyLeases } from "./leasehold/legacy";
 import { tellOlderGit } from "./older-git/index";
+import { tellOwnLimits } from "./settings/carried-limits";
+import type { Noticing } from "./upgrades/notice";
 import { RENAMES, tellRenames } from "./settings/renamed-toolkits";
 import { ownTask, type Report } from "./scope/task";
 import { finishing, type Finished } from "./finishing/index";
@@ -2143,6 +2146,7 @@ const composeIn = async (
       PHONE_ON,
       PHONE_RELAY,
       PHONE_RELAY_HERE,
+      ...LIMITS.map(({ id }) => SettingId.spelled(id)),
       ...OVERLAY_HERE,
     ],
     chosenElsewhere:
@@ -5454,19 +5458,29 @@ const composeIn = async (
           signal,
         ),
     );
+  const noticing = (signal: AbortSignal): Noticing => ({
+    writer,
+    home: () =>
+      roster.homeOn() === machine || homeReached() ? roster.root() : null,
+    tell: inform,
+    changes,
+    signal,
+  });
   ownTask(
     runtime.scope("serve"),
     "notifying Home about older leases",
     report,
+    (signal) => warnLegacyLeases(noticing(signal), machine),
+  );
+  ownTask(
+    runtime.scope("serve"),
+    "telling Home which gardens held limits of their own",
+    report,
     (signal) =>
-      warnLegacyLeases(
-        writer,
+      tellOwnLimits(
+        noticing(signal),
         machine,
-        () =>
-          roster.homeOn() === machine || homeReached() ? roster.root() : null,
-        inform,
-        changes,
-        signal,
+        (garden) => getTendy(roster.roster(), garden as TendyId)?.name ?? null,
       ),
   );
   ownTask(
@@ -5474,16 +5488,7 @@ const composeIn = async (
     "telling Home that Git here is older than 2.41",
     report,
     (signal) =>
-      tellOlderGit(
-        writer,
-        machine,
-        (until) => repo.olderGit(until),
-        () =>
-          roster.homeOn() === machine || homeReached() ? roster.root() : null,
-        inform,
-        changes,
-        signal,
-      ),
+      tellOlderGit(noticing(signal), machine, (until) => repo.olderGit(until)),
   );
 
   const readOrThrown = <A>(read: Answered<A>): A => {

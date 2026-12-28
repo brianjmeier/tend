@@ -26,17 +26,19 @@ test("Home hears once per machine, after Tend first isolates a clone through old
   const sent: string[] = [];
   const told = () =>
     tellOlderGit(
-      writer,
+      {
+        writer,
+        home: () => (connected ? HOME : null),
+        tell: async (to, words) => {
+          expect(to).toBe(HOME);
+          sent.push(words);
+          if (sent.length === 1) throw new Error("disconnected");
+        },
+        changes,
+        signal: stop.signal,
+      },
       "devbox",
       () => isolated.promise,
-      () => (connected ? HOME : null),
-      async (to, words) => {
-        expect(to).toBe(HOME);
-        sent.push(words);
-        if (sent.length === 1) throw new Error("disconnected");
-      },
-      changes,
-      stop.signal,
     );
   try {
     const pending = told();
@@ -70,15 +72,17 @@ test("a machine whose Git never needs the older isolation tells nothing", async 
   const sent: string[] = [];
   try {
     const pending = tellOlderGit(
-      opened.writer,
+      {
+        writer: opened.writer,
+        home: () => HOME,
+        tell: async (_, words) => {
+          sent.push(words);
+        },
+        changes: pulse(),
+        signal: stop.signal,
+      },
       "devbox",
       async () => null,
-      () => HOME,
-      async (_, words) => {
-        sent.push(words);
-      },
-      pulse(),
-      stop.signal,
     );
     await pending;
     expect(sent).toEqual([]);
