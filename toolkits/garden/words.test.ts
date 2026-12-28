@@ -251,7 +251,7 @@ describe("the texts a Tendy reads about Tend", () => {
 
   test("the result word says the Tendy that started one is woken by its result once, and garden.start says a starter is woken once, so it ends its turn rather than wait in it", () => {
     expect(WORDS.find((one) => one.word === "result")?.says).toBe(
-      "What a Tendy leaves when its work is finished: an outcome and a few words. It leaves it with `garden.leaveResult`, or, when its role holds a unit that owes one, with that unit's own call, such as `build.handIn`. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.",
+      "What a Tendy leaves when its work is finished: an outcome and a few words. It leaves it with `garden.leaveResult`, or, when its role holds a unit that owes one, with that unit's own call, such as `build.handIn`. The Tendy that started it is woken by it once; anyone reads its opening in `garden.peers` and all of it in `garden.result`.",
     );
     expect([
       PROCEDURES["tendies.start"].tool.says.includes(

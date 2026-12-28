@@ -12,6 +12,7 @@ import {
   type RoleId,
   type Tend,
   type TendyId,
+  type Toolkit,
   type ToolkitId,
 } from "tend";
 import { contract, garden as planting } from "tend/testing";
@@ -1038,6 +1039,216 @@ describe("garden.fork", () => {
   });
 });
 
+const listedAll = (peers: Json): Answer => doneAll({ peers, next: null });
+
+type Listed = {
+  readonly peers: readonly {
+    readonly id: string;
+    readonly result: { readonly id: string; readonly words: string } | null;
+  }[];
+  readonly next: string | null;
+};
+
+const listing = (answer: Answer): Listed => {
+  if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
+  return answer.done as unknown as Listed;
+};
+
+const LONG = "Landed the change and pushed it. ".repeat(120).trim();
+
+const crowded = (
+  beside: number,
+  words: string,
+  toolkits: readonly Toolkit[] = [],
+) => {
+  const g = planting({
+    toolkits: [gardenToolkit, ...toolkits],
+    roles: [
+      role("builder", []),
+      role("bare", []),
+      role(
+        "looker",
+        toolkits.map((one) => `${one.id}.look`),
+      ),
+    ],
+  });
+  const home = g.roster.roster().entries[0]!;
+  const ids = Array.from({ length: beside }, (_, at) => `t-beside-${at}`);
+  const put = (id: string) =>
+    g.roster.put({
+      ...home,
+      id: id as TendyId,
+      name: id,
+      role: "bare" as RoleId,
+      parent: g.home,
+      result: {
+        id: `result-${id}`,
+        outcome: "done",
+        words,
+        at: "2026-12-14T09:00:00.000Z",
+      } as never,
+    });
+  ids.forEach(put);
+  return { g, ids, put };
+};
+
+const pagesFrom = async (tend: Tend): Promise<readonly Listed[]> => {
+  const pages = [listing(await tend.call("garden.peers", {}))];
+  while (pages.at(-1)!.next !== null)
+    pages.push(
+      listing(await tend.call("garden.peers", { from: pages.at(-1)!.next })),
+    );
+  return pages;
+};
+
+describe("garden.peers in a big garden", () => {
+  test("a long result is cut to its opening words and ends in …, a short one is whole, and garden.result still reads all of it", async () => {
+    const { g, ids } = crowded(1, LONG);
+    const reader = g.wear("builder");
+    const cut = listing(await reader.call("garden.peers", {})).peers.find(
+      (one) => one.id === ids[0],
+    )!.result!;
+    expect(cut.words.endsWith("…")).toBe(true);
+    expect(LONG.startsWith(cut.words.slice(0, -1))).toBe(true);
+    expect(cut.words.length).toBeLessThanOrEqual(160);
+    expect(cut).toEqual({
+      id: `result-${ids[0]}`,
+      outcome: "done",
+      words: cut.words,
+      at: "2026-12-14T09:00:00.000Z",
+    } as never);
+    const whole = await reader.call("garden.result", { of: ids[0]! });
+    expect(whole.kind === "done" ? whole.done.result : null).toMatchObject({
+      words: LONG,
+    });
+  });
+
+  test("an opening is never cut inside a character", async () => {
+    const { g, ids } = crowded(1, "🌱".repeat(400));
+    const words = listing(
+      await g.wear("builder").call("garden.peers", {}),
+    ).peers.find((one) => one.id === ids[0])!.result!.words;
+    expect(words).toMatch(/^(🌱)+…$/u);
+  });
+
+  test("a crowd comes in pages a program shows whole, and following next lists every Tendy once, the caller first", async () => {
+    const { g, ids } = crowded(200, LONG);
+    const reader = g.wear("builder");
+    const pages = await pagesFrom(reader);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(
+      pages.filter((page) => JSON.stringify(page).length > 20_000),
+    ).toEqual([]);
+    expect(pages.flatMap((page) => page.peers.map((one) => one.id))).toEqual([
+      tendyOf(reader),
+      ...ids,
+    ]);
+  });
+
+  test("a Tendy that ends between two pages hides no other", async () => {
+    const { g, ids } = crowded(200, LONG);
+    const reader = g.wear("builder");
+    const first = listing(await reader.call("garden.peers", {}));
+    const entry = getTendy(g.roster.roster(), ids[0]! as TendyId)!;
+    g.roster.put({ ...entry, parent: "t-elsewhere" as TendyId });
+    const second = listing(
+      await reader.call("garden.peers", { from: first.next }),
+    );
+    expect(second.peers[0]!.id).toBe(ids[first.peers.length - 1]!);
+  });
+
+  test("a Tendy too big for a page has one of its own, and the next page goes on after it", async () => {
+    const { g, ids, put } = crowded(2, "done");
+    put("t-big");
+    const big = getTendy(g.roster.roster(), "t-big" as TendyId)!;
+    g.roster.put({ ...big, name: "x".repeat(40_000) });
+    put("t-last");
+    const reader = g.wear("builder");
+    const pages = await pagesFrom(reader);
+    expect(pages.map((page) => page.peers.map((one) => one.id))).toEqual([
+      [tendyOf(reader), ...ids],
+      ["t-big"],
+      ["t-last"],
+    ]);
+  });
+
+  test("a from that names nobody listed is refused, saying how to start again", async () => {
+    const { g } = crowded(3, LONG);
+    const answer = await g
+      .wear("builder")
+      .call("garden.peers", { from: "t-gone" });
+    expect([kindOf(answer), whyOf(answer)]).toEqual([
+      "invalid",
+      "t-gone is not among the Tendies you see now: call garden.peers without from to start again.",
+    ]);
+  });
+
+  test("a listener gets every Tendy at once with its whole words, since its code looks for one by id", async () => {
+    const heard: Answer[] = [];
+    const watch = defineToolkit({
+      id: "watch",
+      name: "Watch",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        look: {
+          says: "Looks.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async () => done("looked", true),
+        },
+      },
+      listens: [
+        {
+          id: "beside",
+          every: 60_000,
+          when: async () => heard.length === 0,
+          then: async (tend) => {
+            heard.push(await tend.call("garden.peers", {}));
+            return { kind: "settled" };
+          },
+        },
+      ],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+    const { g, ids } = crowded(200, LONG, [watch]);
+    g.wear("looker");
+    await g.advance(60_000);
+    await g.acted();
+    const all = listing(heard[0]!);
+    expect([all.next, all.peers.length]).toEqual([null, ids.length + 1]);
+    expect(all.peers.at(-1)!.result!.words).toBe(LONG);
+  });
+
+  test("a listener a Tendy wrote itself gets them all at once too", async () => {
+    const { g, ids } = crowded(200, LONG);
+    const heard: Answer[] = [];
+    const looks = "async (tend) => tend.call('garden.peers', {})";
+    g.isolate.teach(looks, async (tend) => {
+      heard.push(await tend.call("garden.peers", {}));
+      return null;
+    });
+    await g
+      .wear("builder")
+      .listen({ id: "beside", every: 60_000, when: looks, then: looks });
+    await g.advance(60_000);
+    await g.acted();
+    const all = listing(heard[0]!);
+    expect([all.next, all.peers.length]).toEqual([null, ids.length + 1]);
+    expect(all.peers.at(-1)!.result!.words).toBe(LONG);
+  });
+});
+
 describe("garden.peers", () => {
   test("answers the caller, the Tendies beside it in its garden and those below it, never a helper or a Tendy of another garden", async () => {
     const g = planted();
@@ -1068,7 +1279,7 @@ describe("garden.peers", () => {
     });
     const answer = await builder.call("garden.peers", {});
     expect(answer).toEqual(
-      done("peers", [
+      listedAll([
         {
           id: tendyOf(builder),
           name: "sprout 1",
@@ -1847,7 +2058,7 @@ describe("a result", () => {
   const atOf = (tend: Tend): string =>
     new Date(tend.world.clock.now()).toISOString();
 
-  test("garden.leaveResult leaves the caller's own and names its id; garden.peers lists each one's whole result, words included; garden.result reads it by id or name", async () => {
+  test("garden.leaveResult leaves the caller's own and names its id; garden.peers lists each one's result, short words whole; garden.result reads it by id or name", async () => {
     const g = planted();
     const builder = g.wear("builder");
     const peer = g.wear("bare");
@@ -1911,7 +2122,7 @@ describe("a result", () => {
     const { leaveResult, result } = gardenToolkit.tools;
     expect(
       leaveResult.says.startsWith(
-        "Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read it in garden.peers and garden.result.",
+        "Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read its opening in garden.peers and all of it in garden.result.",
       ),
     ).toBe(true);
     expect(

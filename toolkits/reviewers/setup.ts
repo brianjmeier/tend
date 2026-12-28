@@ -1,15 +1,18 @@
 import {
   callerOf,
   doneAll,
+  isListed,
   isRecord,
   json,
   list,
   refused,
+  tendyAbove,
   text,
   valueOf,
   type Answer,
   type Json,
   type Tend,
+  type TendyId,
 } from "tend";
 
 import {
@@ -97,28 +100,21 @@ export const choicesOf = async (
   return doneAll({ repositories, guardians });
 };
 
-const gardenIdOf = async (
-  tend: Tend,
-  me: string,
-  name: string,
-): Promise<Read<string | null>> => {
-  const peers = recordsIn(await tend.call("garden.peers", {}), "peers");
-  if (peers.kind === "refused") return peers;
-  const found = peers.value.find(
-    (one) => one.name === name && one.parent === me,
-  );
-  return { kind: "read", value: found === undefined ? null : String(found.id) };
-};
+const gardenIdOf = (tend: Tend, me: TendyId, name: string): TendyId | null =>
+  tend
+    .roster()
+    .entries.find(
+      (one) => isListed(one) && one.name === name && tendyAbove(one) === me,
+    )?.id ?? null;
 
 const gardenFor = async (
   tend: Tend,
-  me: string,
+  me: TendyId,
   asked: SetUp,
 ): Promise<Read<string>> => {
   const name = gardenOf(asked.repository);
-  const found = await gardenIdOf(tend, me, name);
-  if (found.kind === "refused" || found.value !== null)
-    return found as Read<string>;
+  const found = gardenIdOf(tend, me, name);
+  if (found !== null) return { kind: "read", value: found };
   const started = valueOf(
     await tend.call("garden.start", {
       role: "gardener",
@@ -294,12 +290,11 @@ export const tearDownOf = async (
   const me = callerOf(tend);
   if (me === null) return refused("denied", NOT_FROM_A_TENDY);
   const name = gardenOf(repository);
-  const found = await gardenIdOf(tend, me, name);
-  if (found.kind === "refused") return found.answer;
-  if (found.value === null)
+  const found = gardenIdOf(tend, me, name);
+  if (found === null)
     return doneAll({ tornDown: name, says: nothingToTakeDownWords(name) });
   return tend.call("garden.end", {
-    of: found.value,
+    of: found,
     why: endedWhy(repository),
   });
 };
