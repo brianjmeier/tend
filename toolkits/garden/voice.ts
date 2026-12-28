@@ -45,7 +45,7 @@ export const CATCHES: readonly string[] = [
 
 export type Reply =
   | { readonly kind: "fixed"; readonly commit: string }
-  | { readonly kind: "left as it is" }
+  | { readonly kind: "left as it is"; readonly sentBy: "tendy" | "person" }
   | { readonly kind: "asked"; readonly login: string | null };
 
 export type Stance = "approve" | "request-changes" | "comment";
@@ -64,6 +64,8 @@ const sentence = (words: string): string => words.replace(/[.\s]+$/, "");
 export const goodbyeOf = (seed: number): string =>
   `Bye for now, I'll ${pick(CLOSING_VERBS, seed)} away ${pick(SIGN_OFFS, seed)}`;
 
+const LEFT = `${OPENING}: leaving this one as it is for this pull request.`;
+
 const askedOf = (login: string | null): string =>
   login === null ? "the person's" : `@${login}'s`;
 
@@ -71,7 +73,9 @@ const openingOf = (reply: Reply, seed: number): string => {
   if (reply.kind === "fixed")
     return `${OPENING}: fixed in ${short(reply.commit)}, ${pick(CATCHES, seed)}.`;
   if (reply.kind === "left as it is")
-    return `${OPENING}: leaving this one as it is.`;
+    return reply.sentBy === "person"
+      ? LEFT
+      : `${LEFT} A Tendy wrote this, not the person whose account this is.`;
   return `${OPENING}: that one is ${askedOf(reply.login)} call, so I've asked.`;
 };
 
