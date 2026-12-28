@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 
 import type { Drafts } from "../github/facts";
-import { draftBy, type DraftBy, type DraftMark, type Maker } from "./drafts";
+import {
+  draftBy,
+  draftMark,
+  type DraftBy,
+  type DraftMark,
+  type Maker,
+} from "./drafts";
 
 const logOf = (events: string, whole = true): Drafts => ({
   log: [...events].map((event, at) => ({
@@ -14,6 +20,12 @@ const logOf = (events: string, whole = true): Drafts => ({
 const after = (at: number, by: Maker): DraftMark => ({
   after: at === 0 ? null : `E${at}`,
   by,
+  outOfDraft: false,
+});
+
+const outOfDraft = (at: number, by: Maker): DraftMark => ({
+  ...after(at, by),
+  outOfDraft: true,
 });
 
 const CASES: readonly (readonly [string, string, DraftMark | null, DraftBy])[] =
@@ -40,6 +52,26 @@ const CASES: readonly (readonly [string, string, DraftMark | null, DraftBy])[] =
     ["opened ready, then drafted on GitHub", "d", null, "hand"],
     ["readied and drafted again on GitHub", "drd", null, "hand"],
     ["readied, and GitHub's log is behind", "dr", after(0, "tend"), "unread"],
+    [
+      "Tend's, the ready before it logged late",
+      "drd",
+      outOfDraft(1, "tend"),
+      "tend",
+    ],
+    ["Tend's, only that ready logged yet", "dr", outOfDraft(1, "tend"), "tend"],
+    [
+      "that one, readied, then drafted on GitHub",
+      "drdrd",
+      outOfDraft(1, "tend"),
+      "hand",
+    ],
+    ["read before the mark", "d", after(2, "tend"), "unread"],
+    [
+      "given to Tend as a draft, readied, then drafted on GitHub",
+      "drd",
+      after(1, "tend"),
+      "hand",
+    ],
   ];
 
 test.each(CASES)(
@@ -77,7 +109,7 @@ test("with no log nothing is told, and where the log does not reach back to the 
   const at = (events: string) =>
     draftBy(
       { draft: true, drafts: logOf(events, false) },
-      { after: "E0", by: "tend" },
+      after(9, "tend"),
       null,
       false,
     );
@@ -88,4 +120,8 @@ test("one Tend had out of draft was not opened as a draft: GitHub's log is behin
   const by = (wasReady: boolean) =>
     draftBy({ draft: true, drafts: logOf("") }, null, null, wasReady);
   expect([by(false), by(true)]).toEqual(["opened", "unread"]);
+});
+
+test("a mark an earlier version kept reads as one that does not say it was out of draft", () => {
+  expect(draftMark({ after: "E1", by: "tend" })).toEqual(after(1, "tend"));
 });

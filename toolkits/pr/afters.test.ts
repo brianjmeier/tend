@@ -921,8 +921,8 @@ describe("every waiting record is read on every look, each wait write is done on
     shows(g);
     shows(g);
     stands(g, 4, "open", 1);
-    mutates(g, 1);
     shows(g);
+    mutates(g, 1);
     comments(g, 2);
     const [kept, cleared] = await Promise.all([
       tender.call("pr.keepBlocks", { ...B }),

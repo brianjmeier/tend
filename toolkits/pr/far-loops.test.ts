@@ -323,6 +323,59 @@ describe("the second read of the linked machines is owed until it is kept", () =
     ]).toEqual([["done", CHECKING], 1, [], ["refused", LOOPS_BACK]]);
   });
 
+  test("a wait that is to take the place of another leaves that one standing while the linked machines are still read, and where they turn it down", async () => {
+    const g = plantable();
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] });
+    onDevbox(g);
+    const near = g.wear("fixer");
+    shows(g, 1, { isDraft: true });
+    comments(g, 1);
+    doneOf(
+      await says(near, {
+        owner: "o",
+        repo: "r",
+        number: 1,
+        on: "approvals: 9",
+      }),
+    );
+    const replacing = () => {
+      stands(g, 2);
+      return near.call("pr.waitFor", {
+        owner: "o",
+        repo: "r",
+        number: 1,
+        on: "#2",
+        insteadOf: "approvals: 9",
+      });
+    };
+    const standing = async () =>
+      (
+        (await peeked(near, keyOf(A))) as {
+          readonly blocked: { readonly blocks: readonly { block: Json }[] };
+        }
+      ).blocked.blocks.map((one) => one.block);
+    g.breakOnce("onMachine", 1);
+    const turnedDown = await replacing();
+    const after = await standing();
+    g.breakOnce({ keep: "pr" }, 3);
+    stands(g, 2);
+    shows(g, 1, { isDraft: true });
+    comments(g, 1);
+    const kept = await replacing();
+    expect(doneOf(kept).stillWaits).toBe(
+      "o/r#1 may still wait for approvals: 9, too, as it was not taken off: lift it with pr.unblock once the new wait is sure to stay",
+    );
+    expect([turnedDown.kind, after, checking(kept), await standing()]).toEqual([
+      "refused",
+      [{ kind: "approvals", count: 9 }],
+      ["done", CHECKING],
+      [
+        { kind: "approvals", count: 9 },
+        { kind: "pr", pr: 2 },
+      ],
+    ]);
+  });
+
   test("a wait kept just before a restart, its second read never run, while the devbox kept the other half, is read again after the restart and taken back off; its setter is told once", async () => {
     const g = plantable();
     g.link(DEVBOX, { kind: "answers", held: [], lacks: [] });

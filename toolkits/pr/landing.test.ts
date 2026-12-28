@@ -974,6 +974,222 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
   });
 });
 
+describe("a hold replaced, or lifted by mistake", () => {
+  const HOUR = 60 * 60_000;
+  const untilIn = (g: Garden, ms: number): string =>
+    `until ${new Date(g.clock.now() + ms).toISOString().slice(0, 19)}Z`;
+
+  // Everything but the hold is in, so only the hold keeps it a draft.
+  const heldUntil = async (ms: number, more: Pull = {}) => {
+    const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    const fixer = g.wear("fixer");
+    const until = untilIn(g, ms);
+    shows(g, more);
+    mutates(g, more === AUTO ? 2 : 1);
+    comments(g, 2);
+    doneOf(await blockAs(fixer, until));
+    const before = did(g).length;
+    const told = said(g).length;
+    return {
+      g,
+      fixer,
+      until,
+      since: () => did(g).slice(before),
+      words: () => said(g).slice(told),
+      drafted: (...more: readonly Pull[]) =>
+        shows(g, DRAFT, { drafts: draftsOf(["ConvertToDraft"]) }, ...more),
+    };
+  };
+
+  const replacedBy = (tend: Tend, on: string, insteadOf: string) =>
+    call(tend, "pr.waitFor", { ...ONE, on, insteadOf });
+
+  test("a wait takes the place of another in one step: it stays a draft, one comment says both, and the old time ends nothing", async () => {
+    const held = await heldUntil(HOUR);
+    const { g, fixer, until } = held;
+    const later = untilIn(g, 16 * HOUR);
+    held.drafted();
+    comments(g, 1);
+    const set = doneOf(await replacedBy(fixer, later, until));
+    await g.advance(HOUR);
+    held.drafted();
+    doneOf(await keepAs(fixer));
+    expect([
+      (set.blocks as readonly { readonly by: string }[]).map((one) => one.by),
+      held.since(),
+    ]).toEqual([[later], ["comment"]]);
+    expect(held.words()[0]).toContain(
+      `removed ${until} and added ${later}. It waits for ${later}.`,
+    );
+  });
+
+  test("a wait of another kind takes its place too, and without a word of what it replaces both stand", async () => {
+    const held = await heldUntil(HOUR);
+    const { g, fixer, until } = held;
+    held.drafted();
+    comments(g, 1);
+    const both = doneOf(await blockAs(fixer, "approvals: 9"));
+    held.drafted();
+    comments(g, 1);
+    const one = doneOf(await replacedBy(fixer, "check: lint", until));
+    const waits = (answered: { readonly [field: string]: Json }) =>
+      (answered.blocks as readonly { readonly by: string }[]).map(
+        ({ by }) => by,
+      );
+    expect([waits(both), waits(one)]).toEqual([
+      [until, "approvals: 9"],
+      ["approvals: 9", "check: lint"],
+    ]);
+  });
+
+  test("a wait told to take its own place stays", async () => {
+    const held = await heldUntil(HOUR);
+    held.drafted();
+    const set = doneOf(await replacedBy(held.fixer, held.until, held.until));
+    expect([
+      (set.blocks as readonly { readonly by: string }[]).map((one) => one.by),
+      held.since(),
+    ]).toEqual([[held.until], []]);
+  });
+
+  test("a wait that is not there, or that the person set, is not replaced: nothing changes and nothing is sent", async () => {
+    const held = await heldUntil(HOUR);
+    const { g, fixer, until } = held;
+    const later = untilIn(g, 16 * HOUR);
+    held.drafted();
+    comments(g, 1);
+    doneOf(await blockAs(g.press(g.home), "approvals: 9"));
+    const sent = did(g).length;
+    const absent = await replacedBy(fixer, later, "#4");
+    const theirs = await replacedBy(fixer, later, "approvals: 9");
+    held.drafted();
+    const { blocked } = doneOf(await call(fixer, "pr.gates", ONE));
+    expect([kindOf(absent), why(absent)]).toEqual([
+      "invalid",
+      `#1 does not wait for #4; it waits for ${until}, approvals: 9`,
+    ]);
+    expect(kindOf(theirs)).toBe("denied");
+    expect(
+      (blocked as readonly { readonly by: string }[]).map((one) => one.by),
+    ).toEqual([until, "approvals: 9"]);
+    expect(did(g)).toHaveLength(sent);
+  });
+
+  test("a lifted hold frees nothing in the same call: a wait set next still finds a draft, and with none the next look marks it ready and turns auto-merge on", async () => {
+    const held = await heldUntil(HOUR, AUTO);
+    const { g, fixer, until } = held;
+    const lift = async (by: string) => {
+      held.drafted(approvedAt(head(1, 1), "ana", "kim"));
+      comments(g, 1);
+      return doneOf(await unblockAs(fixer, by));
+    };
+    const lifted = await lift(until);
+    const later = untilIn(g, 16 * HOUR);
+    held.drafted();
+    comments(g, 1);
+    doneOf(await blockAs(fixer, later));
+    await lift(later);
+    const slipped = held.since();
+    held.drafted();
+    mutates(g, 2);
+    doneOf(await keepAs(fixer));
+    expect(lifted.waits).toEqual([
+      "ready, auto-merge on: left to Tend's next look, so a wait set before then still holds it; pr.keepBlocks does it now",
+    ]);
+    expect([slipped, held.since().slice(slipped.length)]).toEqual([
+      ["comment", "comment", "comment"],
+      ["ready", "autoMergeOn"],
+    ]);
+  });
+});
+
+describe("a hold lifted where nobody looks at the pull request again", () => {
+  test("it is marked ready in the same call, as no look would", async () => {
+    const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    const person = g.press(g.home);
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    doneOf(await blockAs(person, "approvals: 9"));
+    shows(g, DRAFT, { drafts: draftsOf(["ConvertToDraft"]) });
+    mutates(g, 1);
+    comments(g, 1);
+    expect(doneOf(await unblockAs(person, "approvals: 9")).wrote).toEqual([
+      "ready",
+    ]);
+  });
+});
+
+describe("whose a draft is when Tend marks it ready and drafts it again within seconds", () => {
+  type Log = Parameters<typeof draftsOf>[0];
+
+  // Tend held it, marked it ready at a look, and holds it again; that last read shows a log of its own.
+  const heldAgain = async (opened: Pull, first: Log, shown: Log) => {
+    const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    const fixer = g.wear("fixer");
+    shows(g, opened);
+    if (opened.isDraft !== true) mutates(g, 1);
+    comments(g, 2);
+    doneOf(await blockAs(fixer, "approvals: 9"));
+    shows(g, DRAFT, { drafts: draftsOf(first) });
+    comments(g, 1);
+    doneOf(await unblockAs(fixer, "approvals: 9"));
+    shows(g, DRAFT, { drafts: draftsOf(first) });
+    mutates(g, 1);
+    doneOf(await keepAs(fixer));
+    shows(g, { drafts: draftsOf(shown) });
+    mutates(g, 1);
+    comments(g, 2);
+    doneOf(await blockAs(fixer, "approvals: 8"));
+    expect(did(g).filter((one) => one !== "comment")).toEqual(
+      opened.isDraft === true
+        ? ["ready", "draft"]
+        : ["draft", "ready", "draft"],
+    );
+    return async (log: Log) => {
+      shows(g, DRAFT, { drafts: draftsOf(log) });
+      const { manual, draftBy } = doneOf(await call(fixer, "pr.gates", ONE));
+      return [manual, draftBy];
+    };
+  };
+
+  const CASES: readonly (readonly [string, Pull, Log, Log])[] = [
+    [
+      "one Tend had drafted",
+      {},
+      ["ConvertToDraft"],
+      ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"],
+    ],
+    ["one opened as a draft", DRAFT, [], ["ReadyForReview", "ConvertToDraft"]],
+  ];
+
+  test.each(CASES)(
+    "%s stays Tend's though GitHub's log did not tell of the ready yet, and a draft the person makes after is theirs at once",
+    async (_name, opened, first, whole) => {
+      const judged = await heldAgain(opened, first, first);
+      expect([
+        await judged(whole),
+        await judged([...whole, "ReadyForReview", "ConvertToDraft"]),
+      ]).toEqual([
+        [false, "tend"],
+        [true, "hand"],
+      ]);
+    },
+  );
+
+  test("a look that read GitHub before all of it names nobody", async () => {
+    const judged = await heldAgain(
+      {},
+      ["ConvertToDraft"],
+      ["ConvertToDraft", "ReadyForReview"],
+    );
+    expect(await judged(["ConvertToDraft"])).toEqual([false, "unread"]);
+  });
+});
+
 describe("a pull request waits for one person's review", () => {
   const asked = (...logins: readonly string[]): Pull => ({
     reviewRequests: {

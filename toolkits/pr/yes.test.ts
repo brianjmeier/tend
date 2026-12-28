@@ -71,6 +71,7 @@ import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
 import { ORPHAN_LOOK_MS } from "./orphans";
 import { yesKey } from "./card";
 import { AFTERS_LOOK_MS } from "./until";
+import { carriedStaysWords } from "./landing";
 import { keepOurReview } from "./agreeing";
 import { LISTED_SHORT } from "./hazards";
 import { MOST_FILE_PAGES } from "./reads";
@@ -4169,6 +4170,23 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     return { ...all, fern, lifts };
   };
 
+  test("no wait takes the place of an older hold: it is refused, and says how to do both without a gap", async () => {
+    const { g, fixer, gates } = await holding((one) => [
+      doneBy(`tendy:${one}`, PASSES_ON, "person"),
+    ]);
+    const by = `Fern: ${PASSES_ON}`;
+    const set = await fixer.call("pr.waitFor", {
+      ...ONE,
+      on: "approvals: 2",
+      insteadOf: by,
+    });
+    expect([
+      set.kind === "refused" ? set.refusal.why : null,
+      mutations(g),
+      (await gates()).blocked,
+    ]).toMatchObject([carriedStaysWords(by), [], [{ by }]]);
+  });
+
   test("Not yet on an older hold never releases an upgraded takeover, even after restart", async () => {
     const { g, me, at, look, says, gates } = await holding(() => [
       doneBy("person", "legal agrees", "person"),
@@ -4277,8 +4295,10 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
         ]),
       });
       expect(mutations(g)).not.toContain(READY);
-      if (!manual) takes(g);
       doneOf(await lifts(g.press(g.home), second));
+      expect(mutations(g)).not.toContain(READY);
+      if (!manual) takes(g);
+      await look({ draft: true });
       expect(mutations(g).includes(READY)).toBe(!manual);
       await merge({}, manual);
     });

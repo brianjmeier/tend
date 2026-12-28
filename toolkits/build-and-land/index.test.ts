@@ -3299,6 +3299,29 @@ describe("the flow lands what it approved, from the head's look", () => {
     });
   });
 
+  test("one Tend marked ready and drafted again for a wait, before GitHub's log told of the ready, says its turn and never manual", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const logged = (...log: Parameters<typeof draftsOf>[0]) => ({
+      more: { drafts: draftsOf(log) },
+    });
+    shownTo(loop, built, { ...HELD, ...logged() }, 3);
+    mutated(loop);
+    await loop.look();
+    loop.shows(built, { ...LANDABLE, ...logged() });
+    mutated(loop);
+    commented(loop, 2);
+    const until = `until ${new Date(loop.g.clock.now() + 24 * 60 * 60_000).toISOString().slice(0, 16)}Z`;
+    doneOf(await pressed(loop, "pr.waitFor", { ...ONE, on: until }));
+    const log = ["ReadyForReview", "ConvertToDraft"] as const;
+    shownTo(loop, built, { ...HELD, ...logged(...log) }, 4);
+    await loop.look();
+    expect([
+      loop.readies(),
+      loop.standOf(await loop.flow(), "shelf")?.slice(0, 2),
+    ]).toEqual([1, ["its turn", "draft · after 2026-01-06 09:06 UTC"]]);
+  });
+
   test("a push after the person's Draft press owes proof only while handed back", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);

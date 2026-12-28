@@ -517,15 +517,20 @@ describe("a wait set while Tend's own auto-merge on is on its way", () => {
     expect(
       (await person.call("pr.unblock", { ...ONE, by: "approvals: 9" })).kind,
     ).toBe("done");
-    expect(writes(g)).toEqual([
-      "autoMergeOff",
-      "draft",
-      "ready",
-      "autoMergeOn",
-      "autoMergeOff",
-      "draft",
-      "ready",
-      "autoMergeOn",
+    const lifted = writes(g).length;
+    expect((await fixer.call("pr.keepBlocks", ONE)).kind).toBe("done");
+    expect([lifted, writes(g)]).toEqual([
+      6,
+      [
+        "autoMergeOff",
+        "draft",
+        "ready",
+        "autoMergeOn",
+        "autoMergeOff",
+        "draft",
+        "ready",
+        "autoMergeOn",
+      ],
     ]);
   });
 });

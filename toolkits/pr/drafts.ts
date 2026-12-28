@@ -1,5 +1,6 @@
 import {
   decodeWith,
+  flag,
   list,
   nullable,
   struct,
@@ -10,7 +11,13 @@ import {
 } from "tend";
 
 import { isAnsweredNo, type Read } from "../github/client";
-import { loggedSince, type Drafts, type PrFacts } from "../github/facts";
+import {
+  absentOr,
+  loggedSince,
+  shape,
+  type Drafts,
+  type PrFacts,
+} from "../github/facts";
 import {
   acceptedNow,
   agreementKey,
@@ -30,16 +37,22 @@ const MAKERS = ["tend", "tendy", "person"] as const;
 
 export type Maker = (typeof MAKERS)[number];
 
-/** The last draft made through Tend, as GitHub may name one login for all three: who made it, and what GitHub had logged last before it, null for nothing. */
+/** The last draft made through Tend, as GitHub may name one login for all three: who made it, what GitHub had logged last before it, null for nothing, and whether GitHub showed it out of draft then. */
 export type DraftMark = {
   readonly after: string | null;
   readonly by: Maker;
+  readonly outOfDraft: boolean;
 };
 
 /** Kept beside the record, which a version before this one reads with no field it does not know. */
 export const draftKey = (ref: PrRef): string => `tends-draft:${keyOf(ref)}`;
 
-const mark = struct<DraftMark>({ after: nullable(text), by: words(MAKERS) });
+// A mark an earlier version kept does not say whether it was out of draft.
+const mark = shape<DraftMark>({
+  after: nullable(text),
+  by: words(MAKERS),
+  outOfDraft: absentOr(flag, false),
+});
 
 const pending = struct({
   previous: nullable(mark),
@@ -61,7 +74,14 @@ export const draftMark = (kept: Json | null): DraftMark | null => {
 const intentOf = (facts: PrFacts, by: Maker): DraftMark => ({
   after: facts.drafts.log.at(-1)?.id ?? null,
   by,
+  outOfDraft: !facts.draft,
 });
+
+// Of what GitHub logged after a mark made out of draft, a ready that comes first was there before it: the log only told of it late.
+const loggedSinceMade = (drafts: Drafts, { after, outOfDraft }: DraftMark) => {
+  const since = loggedSince(drafts, after);
+  return outOfDraft && since?.[0]?.ready ? since.slice(1) : since;
+};
 
 /** The last conversion GitHub had logged when Tend first looked, null for none: every draft Tend makes from then on has a mark, so one with none is the person's. */
 type Seen = { readonly last: string | null };
@@ -198,7 +218,9 @@ export const draftBy = (
   const { log, whole } = drafts;
   const last = log.at(-1);
   if (last === undefined && !whole) return "unread";
-  const since = made === null ? null : loggedSince(drafts, made.after);
+  const since = made === null ? null : loggedSinceMade(drafts, made);
+  // A log that does not reach the mark was read before it.
+  if (made !== null && since === null && whole) return "unread";
   if (made !== null && since !== null && !since.some((one) => one.ready))
     return MARKED[made.by];
   if (last === undefined) return wasReady ? "unread" : "opened";
@@ -232,10 +254,9 @@ const lastConversionId = (drafts: Drafts): string | null =>
 
 /** Makes the draft shown Tend's own, also one GitHub's log does not tell of yet. */
 export const handedBackMark = (facts: PrFacts): DraftMark | null => {
-  if (isLogBehind(facts))
-    return { after: facts.drafts.log.at(-1)?.id ?? null, by: "tend" };
+  if (isLogBehind(facts)) return intentOf(facts, "tend");
   const after = lastConversionId(facts.drafts);
-  return after === null ? null : { after, by: "tend" };
+  return after === null ? null : { after, by: "tend", outOfDraft: false };
 };
 
 /** Whoever made the last conversion on GitHub still has the change when the next look sees it ready again. */
@@ -247,9 +268,7 @@ const takerOnGitHub = (
   const { log, whole } = drafts;
   const lastDraft = lastConversion(drafts);
   const marked = log.findIndex((event) => event.id === made?.after);
-  // A log that does not reach the mark yet was read before it.
-  const isOld = whole && marked < 0 && made !== null && made.after !== null;
-  if (lastDraft < 0 || isOld || marked > lastDraft) return null;
+  if (lastDraft < 0 || marked > lastDraft) return null;
   const upTo = { whole, log: log.slice(0, lastDraft + 1) };
   const by = draftBy({ draft: true, drafts: upTo }, made, seen, true);
   if (by === "hand") return "person";
