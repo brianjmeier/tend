@@ -581,7 +581,7 @@ test("a waiting line's sheet never blames this phone alone, never names the rela
   ]);
 });
 
-test("once the line falls, it is worded as fallen through the retries, until it is up, turned away, shown again or tried", () => {
+test("once the line falls, it is worded as fallen through the retries, until it is up, turned away or tried", () => {
   const fell: RelayState = {
     kind: "waiting",
     down: { kind: "away" },
@@ -597,7 +597,6 @@ test("once the line falls, it is worded as fallen through the retries, until it 
     after(state(dialling), state({ kind: "sealing", attempt: 3 })),
     after(state(dialling), state({ kind: "up", computer: "0.1.0" })),
     after(state(dialling), state({ kind: "stopped" })),
-    after(state(dialling), { kind: "shown" }),
     after(state(dialling), { kind: "tried" }),
     after({ kind: "tried" }, state(dialling)),
     wordedOn(lineHeard(lineWorded(dialling), state(dialling))),
@@ -606,7 +605,6 @@ test("once the line falls, it is worded as fallen through the retries, until it 
     fell,
     { kind: "up", computer: "0.1.0" },
     { kind: "stopped" },
-    dialling,
     dialling,
     dialling,
     dialling,

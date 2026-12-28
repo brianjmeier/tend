@@ -246,11 +246,11 @@ const useWordedOn = (
     (one: LineHeard) => setWorded((was) => lineHeard(was, one)),
     [],
   );
-  useEffect(() => onShown(() => heard({ kind: "shown" })), [onShown, heard]);
   const tryNow = useCallback(() => {
     again();
     heard({ kind: "tried" });
   }, [again, heard]);
+  useEffect(() => onShown(tryNow), [onShown, tryNow]);
   return { on: wordedOn(now), tryNow };
 };
 
@@ -1079,11 +1079,8 @@ export function PhoneApp({
       else settles({ kind: "done" });
     };
     opened();
-    return links.shown(() => {
-      opened();
-      client?.again();
-    });
-  }, [links, linkArrived, client, readNative, kept, cleans, settles]);
+    return links.shown(opened);
+  }, [links, linkArrived, readNative, kept, cleans, settles]);
 
   const forget = useCallback(
     async (left: Unpaired): Promise<void> => {

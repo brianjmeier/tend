@@ -194,7 +194,6 @@ type Waiting = Extract<RelayState, { readonly kind: "waiting" }>;
 
 export type LineHeard =
   | { readonly kind: "state"; readonly state: RelayState }
-  | { readonly kind: "shown" }
   | { readonly kind: "tried" };
 
 export type LineWorded = {
