@@ -585,6 +585,12 @@
   --shadow-speech: drop-shadow(0 6px 14px rgb(15 43 28 / 13%))
     drop-shadow(0 1px 2px rgb(15 43 28 / 8%));
 
+  --animate-working: tend-working 1.6s ease-in-out infinite;
+  @keyframes tend-working {
+    50% {
+      opacity: 0.35;
+    }
+  }
   --animate-suggestion-in: tend-suggestion-in 200ms ease;
   --animate-suggestion-out: tend-suggestion-out 160ms ease forwards;
   --animate-time-left: tend-time-left 1s linear forwards;
@@ -903,6 +909,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     :root {
+      --animate-working: none;
       --animate-route-moved: none;
     }
   }
