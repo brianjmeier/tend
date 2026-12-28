@@ -159,3 +159,12 @@ describe("databases.lease promises its holder the mail it says it sends", () => 
     expect([kind, g.promised(owner)]).toEqual(["ready", []]);
   });
 });
+
+test("what a Tendy reads before it leases or gives back a database says which of the two ends its data", () => {
+  const { lease, release } = databases.tools;
+  expect(lease.says).toContain(
+    "it stops by itself with its data kept, and asking again gives you back the one you hold as it was",
+  );
+  expect(lease.says).toContain("databases.release removes its data");
+  expect(release.says).toContain("remove its data");
+});
