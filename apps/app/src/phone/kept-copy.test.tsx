@@ -477,7 +477,8 @@ test("New Tendy is not offered on a kept copy, where the garden it would start i
   const kept = offered();
   await phone.lineUp();
   await phone.gardens();
-  expect([kept, offered()]).toEqual([false, true]);
+  await waitFor(() => expect(offered()).toBe(true));
+  expect(kept).toBe(false);
 });
 
 test("the list says nothing is new, and marks nothing as looked at, from an older copy", async () => {
