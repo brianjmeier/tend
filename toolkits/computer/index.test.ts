@@ -2845,6 +2845,61 @@ describe("the person's Mac", () => {
     );
   });
 
+  describe("what a look showed counts only while the window belongs to the same process", () => {
+    const at = { window: 7, x: 10, y: 20 };
+    const TWO_PARTS = ["a", "b"]
+      .map((letter) => `- AXStaticText = "${letter.repeat(20_000)}"`)
+      .join("\n");
+    /** One Tendy looked at window 7. Its number is another program's by now, as a second Tendy was told. */
+    const passedOn = async () => {
+      let pid = 70;
+      const all = ready((asked) =>
+        asked.tool === "list_windows"
+          ? text("windows", {
+              windows: [
+                { window_id: 7, pid, app_name: "Notes", title: "Shopping" },
+              ],
+            })
+          : String(asked.input.session).endsWith("-text")
+            ? text("read", { tree_markdown: TWO_PARTS })
+            : calmMac(asked),
+      );
+      await all.tend.call("computer.look", { window: 7 });
+      await all.tend.call("computer.look", { window: 7, text: 1 });
+      pid = 71;
+      await all.g.wear("driver").call("computer.windows", {});
+      return all;
+    };
+
+    test.each<[string, string, { readonly [key: string]: Json }, string]>([
+      ["a click on a row", "click", click, "click"],
+      ["a click at a place", "click", at, "click"],
+      ["typing", "type", { ...click, text: "a" }, "type_text"],
+      ["a key", "key", { window: 7, keys: ["return"] }, "press_key"],
+      ["a value", "set", { ...click, value: "a" }, "set_value"],
+      ["a scroll", "scroll", { ...at, direction: "down" }, "scroll"],
+      ["a drag", "drag", { ...at, toX: 30, toY: 40 }, "drag"],
+    ])("%s", async (_what, name, input, tool) => {
+      const { g, tend, mac } = await passedOn();
+      await tend.call("computer.takeOver", { why: "sorting" });
+      const act = () => inTime(g, tend.call(`computer.${name}`, input));
+      const sent = () => mac.asked.filter((one) => one.tool === tool).length;
+      expect(why(await act())).toContain("latest look");
+      expect(sent()).toBe(0);
+      await tend.call("computer.look", { window: 7 });
+      expect((await act()).kind).toBe("done");
+      expect(sent()).toBe(1);
+    });
+
+    test("and so does a part of a text", async () => {
+      const { tend } = await passedOn();
+      const more = { window: 7, text: 2 };
+      expect(why(await tend.call("computer.look", more))).toContain(
+        "Start again with text: 1",
+      );
+    });
+  });
+
   test("opening an app lists its windows as the list of all does, without another app's or those of its own that nobody can look at", async () => {
     const listed = (window_id: number, app_name: string, pid: number) => ({
       window_id,

@@ -646,6 +646,8 @@ export type PlayedMac = {
   atQuestion(later: number, then: () => void): void;
   /** Keeps the bar's answers back, each as it was when asked, until the returned call sends them. */
   holdAnswers(): () => void;
+  /** Keeps back only the bar's answer about the windows listed next, as it was when asked, until the returned call sends it. The bar answers later questions meanwhile. */
+  holdsListing(): () => void;
   press(tendy: string): Promise<void>;
   allow(allowed: Allowed): void;
   /** What the helper reads of the app of that name, or that it cannot tell. */
@@ -864,6 +866,7 @@ export const playMac = (
   const acts: Json[] = [];
   const questions: Json[] = [];
   let holding: (() => void)[] | null = null;
+  let listing: (() => void)[] | null = null;
   let due: readonly { readonly later: number; readonly then: () => void }[] =
     [];
   const up = new Map<"bar" | "driver", PipedProgram>();
@@ -911,7 +914,9 @@ export const playMac = (
             `${JSON.stringify({ kind: "answer", ask: told.ask, ...(said === "cannot say" ? {} : { said }) })}\n`,
           ),
         );
-      if (holding === null) answer();
+      if (told.action === "owners" && listing?.length === 0)
+        listing.push(answer);
+      else if (holding === null) answer();
       else holding.push(answer);
     } else {
       keptOut.push((told.outOfCaptures ?? null) as Json);
@@ -1025,6 +1030,14 @@ export const playMac = (
       return () => {
         for (const answer of holding?.splice(0) ?? []) answer();
         holding = null;
+      };
+    },
+    holdsListing: () => {
+      const held: (() => void)[] = [];
+      listing = held;
+      return () => {
+        listing = null;
+        for (const answer of held) answer();
       };
     },
     allow,
