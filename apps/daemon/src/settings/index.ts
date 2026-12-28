@@ -891,6 +891,8 @@ export const settingsOn = async (
       seenCacheByReading.taken.clear();
       seenCacheByReading.shown.clear();
       seenCacheByReading.past.clear();
+      aboveCacheByReading.taken.clear();
+      aboveCacheByReading.shown.clear();
       seenCacheCount = 0;
     }
     let gardenMap = seenCacheByReading[reading].get(garden);

@@ -1,4 +1,5 @@
 import {
+  lstat,
   mkdir,
   readdir,
   readFile,
@@ -381,6 +382,29 @@ const hashFile = async (
   }
 };
 
+/** When the build starts, by the clock that stamps files, or null when that cannot be read. */
+const stampIn = async (folder: string): Promise<number | null> => {
+  const stamp = join(folder, ".started");
+  try {
+    await writeFile(stamp, "");
+    return (await stat(stamp)).ctimeMs;
+  } catch {
+    return null;
+  } finally {
+    await rm(stamp, { force: true }).catch(() => {});
+  }
+};
+
+/** Whether neither the file nor the link to it was written or put there since. */
+const untouchedSince = async (path: string, at: number): Promise<boolean> => {
+  try {
+    const [file, link] = await Promise.all([stat(path), lstat(path)]);
+    return file.ctimeMs < at && link.ctimeMs < at;
+  } catch {
+    return false;
+  }
+};
+
 const sameStrings = (
   one: readonly string[],
   other: readonly string[],
@@ -509,14 +533,11 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     const within = [root, realRoot];
     const cachePath = join(cacheDir, `${name}.json`);
 
-    const cached = await readCache(
-      cachePath,
-      runtime,
-      sdkHash,
-      root,
-      realRoot,
-      entries,
-    );
+    // Only the shipped folder is kept: a start builds it before it knows of the person's own.
+    const keeps = folder.kind === "shipped";
+    const cached = keeps
+      ? await readCache(cachePath, runtime, sdkHash, root, realRoot, entries)
+      : null;
     if (cached !== null) {
       if (signal.aborted)
         return { kind: "refused", why: "the build was cancelled" };
@@ -567,6 +588,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         plugins: [plugin],
         throw: false,
       });
+    const startedAt = keeps ? await stampIn(into) : null;
     const together = await bundled(entries);
     const dependencies = await importPaths(external, together, within[1]!);
     if (!together.success && folder.kind === "shipped")
@@ -681,7 +703,12 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       ? readsOf(root, within, asked, together)
       : undefined;
     const deps = [...dependencies];
-    if (together.success && reads !== undefined && allImported) {
+    if (
+      startedAt !== null &&
+      together.success &&
+      reads !== undefined &&
+      allImported
+    ) {
       const inputSet = new Set<string>([
         ...entries,
         ...deps,
@@ -724,7 +751,14 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
           }),
         ),
       ]);
+      // What was saved since the build started may not be what it read, so the next start builds again.
+      const untouched = await Promise.all(
+        [...inputSet, ...extraInputs.map(([file]) => file)].map((file) =>
+          untouchedSince(file, startedAt),
+        ),
+      );
       if (
+        untouched.every((one) => one) &&
         hashed.every((one) => one !== null) &&
         hashedFiles.every((one) => one !== null)
       ) {

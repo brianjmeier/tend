@@ -1332,6 +1332,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     readonly roles: readonly RosterEntry["role"][];
     readonly parents: readonly (TendyId | null)[];
     readonly boardsVer: number;
+    readonly layoutVer: number;
     readonly descriptionsVer: number;
     readonly settingsVer: number;
     readonly farVer: number;
@@ -1344,6 +1345,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     reload: boolean,
   ): void => {
     const boardsVer = sectionVersion(doc, "boards/");
+    const layoutVer = sectionVersion(doc, "board-layout/");
     const descriptionsVer = sectionVersion(doc, "descriptions/");
     const settingsVer = sectionVersion(doc, "settings/");
     const farVer = currentFarVersion();
@@ -1352,9 +1354,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
       lastShown !== null &&
       lastShown.code === code &&
       boardsVer !== null &&
+      layoutVer !== null &&
       descriptionsVer !== null &&
       settingsVer !== null &&
       lastShown.boardsVer === boardsVer &&
+      lastShown.layoutVer === layoutVer &&
       lastShown.descriptionsVer === descriptionsVer &&
       lastShown.settingsVer === settingsVer &&
       lastShown.farVer === farVer
@@ -1382,6 +1386,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     showing();
     if (
       boardsVer !== null &&
+      layoutVer !== null &&
       descriptionsVer !== null &&
       settingsVer !== null
     ) {
@@ -1392,6 +1397,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
         roles: roster.entries.map((one) => one.role),
         parents: roster.entries.map((one) => one.parent),
         boardsVer,
+        layoutVer,
         descriptionsVer,
         settingsVer,
         farVer,

@@ -4344,6 +4344,15 @@ describe("follow skipping and remote settings version invalidation", () => {
       0,
     ]);
 
+    // The layout of a board decides which sources it reads.
+    await opened.writer.commit(
+      () => new Map([[partKey(["board-layout", FERN]), { of: "a test" }]]),
+    );
+    roster.put({ ...fern, turns: 2, name: "Fern renamed" });
+    await settle();
+    const withLayout = showsCalls;
+    expect(withLayout).toBeGreaterThan(initialShows);
+
     // A remote settings update bumps farVersion without touching local settings/.
     carried = [
       {
@@ -4356,7 +4365,7 @@ describe("follow skipping and remote settings version invalidation", () => {
     roster.put({ ...fern, turns: 2 });
     await settle();
     expect(holdsCalls).toBeGreaterThan(initialHolds);
-    expect(showsCalls).toBeGreaterThan(initialShows);
+    expect(showsCalls).toBeGreaterThan(withLayout);
 
     fake.clock.advance(MINUTE);
     await settle();

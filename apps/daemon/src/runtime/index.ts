@@ -2362,11 +2362,18 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       settingsVer === lastWatchedSettingsVer &&
       farVer === lastWatchedFarVer;
     const before = known;
+    // What a Tendy holds also depends on the gardens above it, so when one moves or changes its role nothing is taken over.
+    const moved =
+      reuseHeld &&
+      roster.entries.some((entry) => {
+        const prev = before.get(entry.id);
+        return prev !== undefined && !sameHeldEntry(prev.entry, entry);
+      });
     const nextKnown = new Map<TendyId, Known>();
     for (let i = 0; i < roster.entries.length; i += 1) {
       const entry = roster.entries[i]!;
       const prev = before.get(entry.id);
-      if (reuseHeld && prev !== undefined && sameHeldEntry(prev.entry, entry)) {
+      if (reuseHeld && !moved && prev !== undefined) {
         nextKnown.set(
           entry.id,
           prev.entry === entry ? prev : { entry, held: prev.held },
