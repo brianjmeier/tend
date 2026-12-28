@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import type { Client } from "../../../packages/client/src/index";
 import { KIT_VERSION } from "../../../packages/kit/src/index";
 import { TendyId } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
@@ -74,12 +75,26 @@ const scene = {
     ]),
   ),
 };
-const { client, stage, breaks } = sceneClient(
-  scene,
-  clock,
-  document,
-  () => document,
-);
+const scened = sceneClient(scene, clock, document, () => document);
+const { stage } = scened;
+const drops = new Set<(why: string) => void>();
+const client: Client = {
+  ...scened.client,
+  data: (signal, seen) =>
+    new Promise((resolve, reject) => {
+      const held = new AbortController();
+      const drop = (why: string) => {
+        held.abort();
+        reject(new Error(why));
+      };
+      drops.add(drop);
+      scened.client
+        .data(AbortSignal.any([signal, held.signal]), seen)
+        .then(resolve, reject)
+        .finally(() => drops.delete(drop));
+    }),
+};
+const breaks = (why: string) => drops.forEach((drop) => drop(why));
 
 const words = phoneWordsFor("phone");
 let line: LineHeld | null = null;
