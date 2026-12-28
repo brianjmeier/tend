@@ -1,0 +1,128 @@
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, expect, test } from "bun:test";
+
+import {
+  bridgeClient,
+  type Bridge,
+  type Ended,
+} from "../../../../packages/client/src/bridge";
+import { wireLines } from "../../../../packages/client/src/fake";
+import { fixture } from "../../../../packages/view/src/fake";
+import { manualClock } from "../../../../packages/world/src/manual-clock";
+import { useDaemon } from "../use-daemon";
+import { firstLineWithin } from "./first-line";
+
+afterEach(cleanup);
+
+const LIMIT_MS = 15_000;
+
+type Line = {
+  readonly says: () => void;
+  readonly ends: () => void;
+  readonly stopped: () => boolean;
+};
+
+const opened = (takesMs = Infinity) => {
+  const clock = manualClock(0);
+  const lines: Line[] = [];
+  // A window's line that lost a message hands on nothing after it, not even its end.
+  const bridge: Bridge = {
+    call: async () => ({ kind: "unreachable" }),
+    stream: (_route, signal, seen) =>
+      new Promise<Ended>((resolve) => {
+        const says = () => wireLines([fixture()]).forEach(seen);
+        lines.push({
+          says,
+          ends: () => resolve({ kind: "closed" }),
+          stopped: () => signal.aborted,
+        });
+        if (takesMs === Infinity) return;
+        const coming = clock.setTimeout(says, takesMs);
+        signal.addEventListener("abort", () => clock.clearTimeout(coming));
+      }),
+  };
+  const client = firstLineWithin(bridgeClient(bridge), clock, LIMIT_MS);
+  const page = renderHook(() => useDaemon(client, clock, null));
+  const step = (does: () => void) => act(async () => does());
+  return {
+    lines,
+    daemon: () => page.result.current.daemon,
+    passes: (ms: number) => step(() => clock.advance(ms)),
+    says: (nth: number) => step(() => lines[nth]!.says()),
+    ends: (nth: number) => step(() => lines[nth]!.ends()),
+  };
+};
+
+test("a data stream whose first line never comes is given up in words and asked for again until the garden comes", async () => {
+  const page = opened();
+  await page.passes(LIMIT_MS - 1);
+  expect(page.daemon().kind).toBe("connecting");
+  await page.passes(1);
+  expect(page.daemon()).toEqual({
+    kind: "down",
+    why: "Tend on this machine has not answered in 15 seconds",
+  });
+  expect(page.lines[0]!.stopped()).toBe(true);
+  await page.passes(1_000);
+  await page.passes(2 * LIMIT_MS);
+  await page.passes(2_000);
+  expect(page.lines).toHaveLength(3);
+  await page.says(2);
+  expect(page.daemon().kind).toBe("ready");
+});
+
+test("a stream given up changes nothing when its first line comes after all", async () => {
+  const page = opened();
+  await page.passes(LIMIT_MS);
+  await page.says(0);
+  expect(page.daemon().kind).toBe("down");
+});
+
+test("a stream that has begun may be silent for as long as nothing changes", async () => {
+  const page = opened();
+  await page.says(0);
+  await page.passes(10 * LIMIT_MS);
+  expect([page.daemon().kind, page.lines.length]).toEqual(["ready", 1]);
+});
+
+test("after a stream breaks, the next one is held to the same limit", async () => {
+  const page = opened();
+  await page.says(0);
+  await page.ends(0);
+  await page.passes(1_000);
+  await page.passes(LIMIT_MS);
+  await page.passes(2_000);
+  expect([page.daemon().kind, page.lines.length]).toEqual(["lost", 3]);
+  await page.says(2);
+  expect(page.daemon().kind).toBe("ready");
+});
+
+const readyAfter = async (takesMs: number): Promise<number | null> => {
+  const page = opened(takesMs);
+  for (let seconds = 1; seconds <= 600; seconds += 1) {
+    await page.passes(1_000);
+    if (page.daemon().kind === "ready") return seconds;
+  }
+  return null;
+};
+
+test("a machine whose first line takes longer than the limit every time still opens", async () => {
+  expect([
+    await readyAfter(14_000),
+    await readyAfter(16_000),
+    await readyAfter(40_000),
+  ]).toEqual([14, 32, 88]);
+});
+
+test("a first line that came brings the limit back to where it started", async () => {
+  const page = opened();
+  await page.passes(LIMIT_MS);
+  await page.passes(1_000);
+  await page.says(1);
+  await page.ends(1);
+  await page.passes(1_000);
+  await page.passes(LIMIT_MS - 1);
+  expect(page.lines[2]!.stopped()).toBe(false);
+  await page.passes(1);
+  expect(page.lines[2]!.stopped()).toBe(true);
+});

@@ -91,6 +91,7 @@ import {
   type OverlayShell,
   type OverlaySwitch,
 } from "./overlay/switch";
+import { firstLineWithin } from "./start/first-line";
 import {
   START_LIMIT_MS,
   startDrawn,
@@ -436,6 +437,10 @@ const startPorts: StartPorts = {
   draw: drawn,
 };
 
+// Not for a phone: over a slow link the first line may rightly take longer.
+const answering = (client: Client): Client =>
+  firstLineWithin(client, clock, START_LIMIT_MS);
+
 const NEVER_FIRST: Claims = async () => false;
 
 const OPENED_KEY = "tend.opened";
@@ -525,7 +530,7 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
             {
               ...bindings,
               notifier: notes?.over(bindings.notifier) ?? bindings.notifier,
-              client: hearing(bindings.client, appearance),
+              client: hearing(answering(bindings.client), appearance),
             },
             openingFor(bindings.windows, stashes),
             appearance,
@@ -564,7 +569,7 @@ const startOverlay = (shell: Shell): void => {
       <>
         <Activity client={client} kind="window" />
         <OverlayApp
-          client={hearing(client, appearance)}
+          client={hearing(answering(client), appearance)}
           outside={outside}
           clock={clock}
           ids={ids}
