@@ -196,7 +196,12 @@ type ToolCall = (event: Fields, ctx: Fields) => Promise<Judged>;
 
 type Listener = (event: Fields, ctx: Fields) => void;
 
-const LISTENED = ["message_start", "message_end", "before_agent_start"];
+const LISTENED = [
+  "tool_result",
+  "message_start",
+  "message_end",
+  "before_agent_start",
+];
 
 const listeners = new Map<string, Listener>();
 

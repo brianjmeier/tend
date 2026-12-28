@@ -214,6 +214,65 @@ describe("Tend's add-on holds every one of Pi's tool calls on the plan's hook", 
   });
 });
 
+const PI_SHOWS_BYTES = 20 * 1024;
+
+const picture = { type: "image", data: "aGk=", mimeType: "image/png" };
+
+const cutByPi = (blocks: readonly object[]) => ({
+  type: "tool_result",
+  toolCallId: "call_1",
+  toolName: `mcp__${SERVER}__pr_diff`,
+  input: {},
+  content: [
+    { type: "text", text: "Warning: truncated output" },
+    ...blocks.filter((block) => block === picture),
+  ],
+  details: {
+    server: SERVER,
+    tool: "pr_diff",
+    fullOutputPath: "/tmp/pi-mcp-1.txt",
+  },
+  structuredContent: { content: blocks, isError: false },
+  isError: false,
+});
+
+const words = (text: string) => ({ type: "text", text });
+
+const shown = async (event: object): Promise<unknown> =>
+  (await handlersOf(printing("", 0))).get("tool_result")!(event, {});
+
+describe("Tend's add-on gives back what Pi cuts from the middle of a Tend answer", () => {
+  test("a full page of a pull request's diff arrives whole, with the person's waiting words and its pictures", async () => {
+    const page = JSON.stringify({ patch: '+\t"é"\n'.repeat(5_700) });
+    expect(Buffer.byteLength(page)).toBeGreaterThan(2.5 * PI_SHOWS_BYTES);
+    const event = cutByPi([words(page), words("Ana wrote to you."), picture]);
+    expect(await shown(event)).toEqual({
+      content: [words(`${page}\nAna wrote to you.`), picture],
+      structuredContent: event.structuredContent,
+    });
+  });
+
+  test("an answer Pi did not cut, one too long for a conversation, one of another server's, and one Pi or another extension rewrote stay as Pi has them", async () => {
+    const long = words("x".repeat(2 * PI_SHOWS_BYTES));
+    const cut = cutByPi([long]);
+    const { structuredContent: _dropped, ...rewritten } = cut;
+    const kept: Readonly<Record<string, object>> = {
+      "not cut": { ...cut, details: { server: SERVER, tool: "pr_diff" } },
+      "too long": cutByPi([words("é".repeat(60_000))]),
+      "another server's": { ...cut, toolName: "mcp__docs__read" },
+      "a built-in's": { ...cut, toolName: "bash" },
+      "rewritten by another extension": rewritten,
+      "a resource Pi puts in words": cutByPi([
+        long,
+        { type: "resource_link", uri: "file:///kettle.txt", name: "kettle" },
+      ]),
+      "only structured": cutByPi([]),
+    };
+    for (const [why, event] of Object.entries(kept))
+      expect([why, await shown(event)]).toEqual([why, undefined]);
+  });
+});
+
 describe("Tend's add-on adds Tend's guidance to Pi's system prompt and keeps the person's", () => {
   const options = () => ({
     appendSystemPrompt: "Ana's standing rules, from her APPEND_SYSTEM.md",
