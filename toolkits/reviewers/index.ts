@@ -1596,15 +1596,20 @@ const reviewed = async (
   const lost = lostOf(tend, was, review, found);
   if (lost !== null)
     return movedHere(tend, key, was, at, lost, lostWords(lost.name));
+  const ours =
+    living &&
+    (found === null || found.kind === "here" || found.kind === "would");
   if (review !== null && isAt(review, at.head, at.round))
-    return done("already", review.tendy);
+    return ours
+      ? tend.call("review.deliver", {
+          reviewer: review.tendy,
+          head: review.head,
+          round: review.assigned,
+        })
+      : done("already", review.tendy);
   if (living && found?.kind === "taken" && found.reviewer === review.tendy)
     return handed(tend, key, was, at, { ...found, kind: "guardian" });
-  if (
-    living &&
-    (found === null || found.kind === "here" || found.kind === "would")
-  )
-    return moved(tend, key, was, review, at);
+  if (ours) return moved(tend, key, was, review, at);
   return guarded(tend, look, key, was, at, guardAt(found, at));
 };
 

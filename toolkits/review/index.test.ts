@@ -10,7 +10,9 @@ import {
   json,
   list,
   nullable,
+  queued,
   refused,
+  stampOf,
   struct,
   text,
   whole,
@@ -18,11 +20,13 @@ import {
   type Answer,
   type CommitId,
   type Json,
+  type ResultId,
   type Tend,
   type TendyId,
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { assigningWith, LETTERS_HANG, startedAgain } from "./fixtures";
 import review, {
   behindWords,
   KEEP,
@@ -32,6 +36,7 @@ import review, {
   EMPTY_SUMMARY,
   FINDING_WORDS,
   NO_ASSIGNMENT,
+  notAssignedWords,
   notTheNewestWords,
   otherRepositoryWords,
   otherReviewWords,
@@ -53,6 +58,8 @@ const received: Json[] = [];
 const refusing = { now: false };
 
 const held: { gate: Promise<void> | null } = { gate: null };
+
+const waits: { why: string | null } = { why: null };
 
 const SEAM = defineToolkit({
   id: "seam",
@@ -78,6 +85,13 @@ const SEAM = defineToolkit({
       call: async (tend, input) =>
         tend.call("review.assign", input as unknown as Json),
     },
+    look: {
+      says: "Looks after a round it gave before, as a look does.",
+      input: { reviewer: "string", head: "string", round: "number" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend, input) => tend.call("review.deliver", input),
+    },
     receive: {
       says: "Receives a review.",
       input: {
@@ -91,6 +105,7 @@ const SEAM = defineToolkit({
       call: async (tend, input) => {
         if (held.gate !== null) await held.gate;
         if (refusing.now) return refused("invalid", "the seam is not ready");
+        if (waits.why !== null) return done("reviewWait", waits.why);
         received.push({
           input: input as unknown as Json,
           by: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null,
@@ -135,13 +150,14 @@ const planted = (): Garden => {
   received.length = 0;
   refusing.now = false;
   held.gate = null;
+  waits.why = null;
   const g = garden({
     toolkits: [review, SEAM],
     roles: [
       role("reviewer", ["review.post"], "reading"),
       role("desk", ["review.post"], "folder"),
       role("glancer", [], "reading"),
-      role("lead", ["seam.go", "review.reviewed"], "folder"),
+      role("lead", ["seam.go", "seam.look", "review.reviewed"], "folder"),
     ],
   });
   g.choose("repository", REMOTE);
@@ -819,6 +835,635 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
       2,
       offered.commit,
     ] as never);
+  });
+});
+
+type Step = "moveReading" | "unpromise" | "assign" | "start";
+
+type Around = "before" | "after";
+
+/** From here on review.assign stands still right before or right after one of its steps, until it is let go. */
+const standsStillAt = (g: Garden, step: Step, around: Around) => {
+  const there = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const still = async (): Promise<void> => {
+    there.resolve();
+    await gate.promise;
+  };
+  const slowed = (tend: Tend): Tend => ({
+    ...tend,
+    [step]: async (...given: readonly unknown[]): Promise<Answer> => {
+      if (around === "before") await still();
+      const answer = await (
+        tend[step] as (...given: readonly unknown[]) => Promise<Answer>
+      )(...given);
+      if (around === "after") await still();
+      return answer;
+    },
+  });
+  g.swap({
+    kind: "toolkit",
+    toolkit: assigningWith((tend, input) =>
+      review.tools.assign.call(slowed(tend), input),
+    ),
+  });
+  return {
+    there: there.promise,
+    goesOn: () => {
+      g.swap({ kind: "toolkit", toolkit: review });
+      gate.resolve();
+    },
+  };
+};
+
+const restarts = (g: Garden): void => {
+  g.swap({ kind: "toolkit", toolkit: startedAgain() });
+  g.restart();
+};
+
+const letters = (g: Garden, reviewer: TendyId): readonly string[] =>
+  g
+    .record()
+    .mails.filter((one) => one.to === reviewer)
+    .map((one) => one.body);
+
+/** A Reviewer that approved a first head and stands by for the next. */
+const standingBy = async (then: Receiver = KEEP) => {
+  const g = planted();
+  const lead = g.wear("lead");
+  const first = g.offer(REMOTE);
+  const reviewer = reviewerOf(await assigned(lead, first, 1, then));
+  await posted(g.tendOf(reviewer), first.commit, "approve", []);
+  return { g, lead, first, reviewer, next: g.offer(REMOTE) };
+};
+
+/** Tend cuts the call that gives the round at one of its steps, as on a machine too busy to answer. */
+const cutAt = async (
+  g: Garden,
+  step: Step,
+  around: Around,
+  give: () => Promise<Answer>,
+): Promise<void> => {
+  const slow = standsStillAt(g, step, around);
+  const cut = give();
+  await slow.there;
+  g.clock.advance(TOOL_DEADLINE_MS);
+  expect(why(await cut)).toContain("cancelled");
+  slow.goesOn();
+  await g.settle();
+};
+
+const STEPS: readonly (readonly [Step, Around])[] = [
+  ["moveReading", "before"],
+  ["moveReading", "after"],
+  ["unpromise", "before"],
+  ["unpromise", "after"],
+  ["assign", "before"],
+  ["assign", "after"],
+];
+
+describe("a round that is kept reaches its Reviewer once", () => {
+  test.each(STEPS)(
+    "cut at %s, %s it, the round given again reaches the Reviewer at its head, and a third time sends nothing",
+    async (step, around) => {
+      const { g, lead, reviewer, next } = await standingBy();
+      const give = () => assigned(lead, next, 2, KEEP);
+      await cutAt(g, step, around, give);
+      expect(reviewerOf(await give())).toBe(reviewer);
+      expect(reviewerOf(await give())).toBe(reviewer);
+      expect([
+        letters(g, reviewer).length,
+        letters(g, reviewer)[0]?.includes(next.commit),
+        g.standsAt(reviewer),
+        getTendy(lead.roster(), reviewer)?.owing,
+        g.promised(reviewer),
+        reviewers(g).length,
+      ]).toEqual([1, true, next.commit, "open", [], 1] as never);
+      expect(
+        (await posted(g.tendOf(reviewer), next.commit, "approve", [])).kind,
+      ).toBe("done");
+    },
+  );
+
+  test.each(STEPS)(
+    "two calls at once, the first slow at %s, %s it, send one letter",
+    async (step, around) => {
+      const { g, lead, reviewer, next } = await standingBy();
+      const slow = standsStillAt(g, step, around);
+      const first = assigned(lead, next, 2, KEEP);
+      await slow.there;
+      const second = assigned(lead, next, 2, KEEP);
+      slow.goesOn();
+      expect([reviewerOf(await first), reviewerOf(await second)]).toEqual([
+        reviewer,
+        reviewer,
+      ]);
+      expect(letters(g, reviewer)).toHaveLength(1);
+    },
+  );
+
+  test("a call that waits for one Tend cut sends nothing more where that letter still came, though Tend has not counted it yet", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const before = getTendy(lead.roster(), reviewer)!;
+    const slow = standsStillAt(g, "assign", "after");
+    const cut = assigned(lead, next, 2, KEEP);
+    await slow.there;
+    g.clock.advance(TOOL_DEADLINE_MS);
+    expect(why(await cut)).toContain("cancelled");
+    g.roster.put(before);
+    const again = assigned(lead, next, 2, KEEP);
+    slow.goesOn();
+    expect(reviewerOf(await again)).toBe(reviewer);
+    expect(letters(g, reviewer)).toHaveLength(1);
+  });
+
+  test("while a letter hangs, the same round is answered for at once and a newer head goes out, each once", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    g.swap({ kind: "toolkit", toolkit: LETTERS_HANG });
+    const hangs = assigned(lead, next, 2, KEEP);
+    await g.settle();
+    g.clock.advance(TOOL_DEADLINE_MS);
+    expect(why(await hangs)).toContain("cancelled");
+    g.swap({ kind: "toolkit", toolkit: review });
+    expect(reviewerOf(await assigned(lead, next, 2, KEEP))).toBe(reviewer);
+    expect(letters(g, reviewer)).toEqual([]);
+    const newest = g.offer(REMOTE);
+    expect(reviewerOf(await assigned(lead, newest, 3, KEEP))).toBe(reviewer);
+    await assigned(lead, newest, 3, KEEP);
+    expect(letters(g, reviewer)).toHaveLength(1);
+    expect(letters(g, reviewer)[0]).toContain(newest.commit);
+  });
+
+  test("of two calls at once, the second gives the round where the first one's letter is refused", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const slow = standsStillAt(g, "assign", "before");
+    g.breakOnce("mail", 0);
+    const first = assigned(lead, next, 2, KEEP);
+    await slow.there;
+    const second = assigned(lead, next, 2, KEEP);
+    slow.goesOn();
+    expect(kindOf(await first)).toBe("unreachable");
+    expect(reviewerOf(await second)).toBe(reviewer);
+    expect(letters(g, reviewer)).toHaveLength(1);
+    expect(await keptOf(lead)).toMatchObject({ rounds: [{}, { round: 2 }] });
+  });
+
+  test.each(["moveReading", "unpromise", "assign"] as const)(
+    "a round whose %s breaks off with an error is given at the next try, once",
+    async (step) => {
+      const { g, lead, reviewer, next } = await standingBy();
+      const give = () => assigned(lead, next, 2, KEEP);
+      const breaks = async (): Promise<Answer> => {
+        throw new Error("git was stopped");
+      };
+      g.swap({
+        kind: "toolkit",
+        toolkit: assigningWith((tend, input) =>
+          review.tools.assign.call({ ...tend, [step]: breaks }, input),
+        ),
+      });
+      expect(why(await give())).toContain("git was stopped");
+      g.swap({ kind: "toolkit", toolkit: review });
+      await give();
+      await give();
+      expect(letters(g, reviewer)).toHaveLength(1);
+    },
+  );
+
+  test("a look at a round another call gives at that moment does not wait for it", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const slow = standsStillAt(g, "assign", "before");
+    const first = assigned(lead, next, 2, KEEP);
+    await slow.there;
+    const looked = await lead.call("seam.look", {
+      reviewer,
+      head: next.commit,
+      round: 2,
+    });
+    expect(looked.kind).toBe("done");
+    slow.goesOn();
+    await first;
+    expect(letters(g, reviewer)).toHaveLength(1);
+  });
+
+  test("cut before its letter, a round is given after Tend started again; cut after it, it is not given twice", async () => {
+    for (const around of ["before", "after"] as const) {
+      const { g, lead, reviewer, next } = await standingBy();
+      const give = () => assigned(lead, next, 2, KEEP);
+      await cutAt(g, "assign", around, give);
+      restarts(g);
+      await give();
+      restarts(g);
+      await give();
+      expect(letters(g, reviewer)).toHaveLength(1);
+    }
+  });
+
+  test("a Reviewer ended and restored, whose work Tend counts from nothing, is not given the round again at each start of Tend", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const give = () => assigned(lead, next, 2, KEEP);
+    await give();
+    for (let start = 0; start < 3; start++) {
+      g.roster.put({
+        ...getTendy(g.roster.roster(), reviewer)!,
+        owing: "nothing",
+        generation: 0,
+      });
+      restarts(g);
+      await give();
+    }
+    expect(letters(g, reviewer)).toHaveLength(1);
+  });
+
+  test("a second try cut too leaves the round for the third", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const give = () => assigned(lead, next, 2, KEEP);
+    await cutAt(g, "moveReading", "before", give);
+    await cutAt(g, "unpromise", "after", give);
+    expect(letters(g, reviewer)).toEqual([]);
+    await give();
+    expect(letters(g, reviewer)).toHaveLength(1);
+  });
+
+  test("cut while its checkout moves, a Reviewer still says it waits for the next head", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    await cutAt(g, "moveReading", "before", () =>
+      assigned(lead, next, 2, KEEP),
+    );
+    expect(g.promised(reviewer).map((one) => one.words)).toEqual([
+      STANDS_BY_APPROVED,
+    ]);
+  });
+
+  test("a letter refused at the second try is refused in words and keeps the round, which the next try gives", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const give = () => assigned(lead, next, 2, KEEP);
+    await cutAt(g, "unpromise", "after", give);
+    g.breakOnce("mail", 0);
+    expect(kindOf(await give())).toBe("unreachable");
+    expect(await keptOf(lead)).toMatchObject({ rounds: [{}, { round: 2 }] });
+    expect(reviewerOf(await give())).toBe(reviewer);
+    expect(letters(g, reviewer)).toHaveLength(1);
+  });
+
+  test("a round whose letter is refused leaves what is known of the one before it: a Reviewer let rest there is not woken", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const first = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP));
+    g.roster.put({
+      ...getTendy(g.roster.roster(), reviewer)!,
+      owing: "nothing",
+      result: {
+        id: "r-rest" as ResultId,
+        outcome: "stopped",
+        words: "The person let it rest.",
+        at: stampOf(g.clock.now()),
+      },
+    });
+    g.breakOnce("mail", 0);
+    expect(kindOf(await assigned(lead, g.offer(REMOTE), 2, KEEP))).toBe(
+      "unreachable",
+    );
+    await assigned(lead, first, 1, KEEP);
+    expect(letters(g, reviewer)).toEqual([]);
+  });
+
+  test("a letter that waits for its Reviewer, as while it compacts its context, is on its way: the round stays, and it is not sent again", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    g.swap({
+      kind: "toolkit",
+      toolkit: assigningWith((tend, input) =>
+        review.tools.assign.call(
+          {
+            ...tend,
+            assign: async (...letter) => {
+              const sent = await tend.assign(...letter);
+              return sent.kind === "done"
+                ? queued(
+                    `${reviewer} to finish compacting its context`,
+                    "tendy",
+                  )
+                : sent;
+            },
+          },
+          input,
+        ),
+      ),
+    });
+    expect(reviewerOf(await assigned(lead, next, 2, KEEP))).toBe(reviewer);
+    expect(reviewerOf(await assigned(lead, next, 2, KEEP))).toBe(reviewer);
+    expect([letters(g, reviewer).length, g.standsAt(reviewer)]).toEqual([
+      1,
+      next.commit,
+    ]);
+  });
+
+  test("a Reviewer in a turn on an earlier round is given the next one once, and is told its checkout was not moved", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const first = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP));
+    g.roster.put({
+      ...getTendy(g.roster.roster(), reviewer)!,
+      state: { kind: "working", verb: "reading", silentFor: null },
+    });
+    const next = g.offer(REMOTE);
+    const give = () => assigned(lead, next, 2, KEEP);
+    await cutAt(g, "assign", "before", give);
+    await give();
+    await give();
+    expect(letters(g, reviewer)).toHaveLength(1);
+    expect(letters(g, reviewer)[0]).toContain("was not moved");
+    expect(g.standsAt(reviewer)).toBe(first.commit);
+  });
+
+  test("new terms at the same head, cut on their way, reach the Reviewer as they were first given", async () => {
+    const { g, lead, first, reviewer } = await standingBy();
+    const give = (against: string, terms: string) =>
+      assigned(lead, first, 2, KEEP, against, terms);
+    await cutAt(g, "assign", "before", () => give("Hold jars.", "terms B"));
+    await give("Hold lids.", "terms C");
+    expect(letters(g, reviewer)).toHaveLength(1);
+    expect(letters(g, reviewer)[0]).toContain("Hold jars.");
+    expect(await keptOf(lead)).toMatchObject({
+      rounds: [{}, { round: 2, revision: "terms B", review: null }],
+    });
+  });
+
+  test("a round another head took the place of meanwhile is never sent, only the newest", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    await cutAt(g, "assign", "before", () => assigned(lead, next, 2, KEEP));
+    const newest = g.offer(REMOTE);
+    await cutAt(g, "assign", "before", () => assigned(lead, newest, 3, KEEP));
+    await assigned(lead, next, 2, KEEP);
+    expect(letters(g, reviewer)).toEqual([]);
+    await assigned(lead, newest, 3, KEEP);
+    expect(letters(g, reviewer)).toHaveLength(1);
+    expect(letters(g, reviewer)[0]).toContain(newest.commit);
+    expect(g.standsAt(reviewer)).toBe(newest.commit);
+  });
+
+  test("where the Reviewer ended after the cut, one new Reviewer starts with the round, and gets no letter besides", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const give = () => assigned(lead, next, 2, KEEP);
+    await cutAt(g, "assign", "before", give);
+    await g.leave(reviewer, { kind: "person" });
+    const fresh = reviewerOf(await give());
+    expect(reviewerOf(await give())).toBe(fresh);
+    expect([
+      reviewers(g).length,
+      reviewers(g)[1]?.brief.includes(next.commit),
+      letters(g, fresh),
+      letters(g, reviewer),
+    ]).toEqual([2, true, [], []] as never);
+  });
+
+  test.each(["before", "after"] as const)(
+    "a start cut right %s it is asked for again under the same key: one Reviewer, with one brief and no letter",
+    async (around) => {
+      const g = planted();
+      const lead = g.wear("lead");
+      const first = g.offer(REMOTE);
+      const give = () => assigned(lead, first, 1, KEEP);
+      await cutAt(g, "start", around, give);
+      const reviewer = reviewerOf(await give());
+      expect(reviewerOf(await give())).toBe(reviewer);
+      expect([
+        reviewers(g).length,
+        g.standsAt(reviewer),
+        letters(g, reviewer),
+      ]).toEqual([1, first.commit, []] as never);
+    },
+  );
+});
+
+/** What the released version, Tend 0.0.25, reads and writes of an assignment. It refuses a record with one field more. */
+const released = struct({
+  key: text,
+  role: text,
+  change: struct({
+    repository: text,
+    base: text,
+    head: text,
+    from: json,
+  }),
+  against: text,
+  then: json,
+  reviewer: nullable(text),
+  starts: whole,
+  starting: json,
+  receiving: json,
+  rounds: legacyRounds,
+});
+
+/** Runs with review's own store, as review of any version would. */
+const inStore = async (
+  g: Garden,
+  work: (tend: Tend) => Promise<Json>,
+): Promise<Json> => {
+  const looks = {
+    ...review,
+    tools: {
+      ...review.tools,
+      look: {
+        says: "Reads and writes review's store.",
+        input: {},
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend: Tend) => done("seen", await work(tend)),
+      },
+    },
+  } as typeof review;
+  g.swap({ kind: "toolkit", toolkit: looks });
+  const seen = await g.press(g.home).call("review.look", {});
+  g.swap({ kind: "toolkit", toolkit: review });
+  if (seen.kind !== "done") throw new Error(why(seen));
+  return seen.done["seen"]!;
+};
+
+describe("a round an earlier version kept and never delivered", () => {
+  /** The earlier version kept round 2 and was cut before its letter, and took back what its Reviewer stood by for. */
+  const stuck = async (then: Receiver = KEEP) => {
+    const at = await standingBy(then);
+    await strand(at.g, at.next, 2);
+    const look = () =>
+      at.lead.call("seam.look", {
+        reviewer: at.reviewer,
+        head: at.next.commit,
+        round: 2,
+      });
+    return { ...at, look };
+  };
+
+  const strand = async (g: Garden, offered: Offered, round: number) => {
+    await earlierWrite(g, (record, rounds) => ({
+      ...record,
+      change: changeAt(offered),
+      rounds: [
+        ...rounds,
+        { head: offered.commit, round, review: null, answered: null },
+      ],
+    }));
+  };
+
+  test("the next look gives it to its Reviewer with no new round, and later looks and another start of Tend send nothing more", async () => {
+    const { g, lead, reviewer, next, look } = await stuck();
+    expect((await look()).kind).toBe("done");
+    expect((await look()).kind).toBe("done");
+    restarts(g);
+    expect((await look()).kind).toBe("done");
+    expect([
+      letters(g, reviewer).length,
+      letters(g, reviewer)[0]?.includes(next.commit),
+      g.standsAt(reviewer),
+      getTendy(lead.roster(), reviewer)?.owing,
+    ]).toEqual([1, true, next.commit, "open"] as never);
+    expect(await keptOf(lead)).toMatchObject({
+      rounds: [{ round: 1 }, { round: 2, review: null }],
+    });
+  });
+
+  test("given again with review.assign it reaches its Reviewer once as well", async () => {
+    const { g, lead, reviewer, next } = await stuck();
+    await assigned(lead, next, 2, KEEP);
+    await assigned(lead, next, 2, KEEP);
+    expect(letters(g, reviewer)).toHaveLength(1);
+  });
+
+  test("a look is not where a round is reviewed, gave way to a newer one, was never kept, or its Reviewer ended", async () => {
+    const { g, lead, first, reviewer, next, look } = await stuck();
+    const lookAt = (head: string, round: number) =>
+      lead.call("seam.look", { reviewer, head, round });
+    await lookAt(first.commit, 1);
+    await lookAt(next.commit, 3);
+    expect(letters(g, reviewer)).toEqual([]);
+    await look();
+    await posted(g.tendOf(reviewer), next.commit, "approve", []);
+    await look();
+    const newest = g.offer(REMOTE);
+    await strand(g, newest, 3);
+    await look();
+    expect(letters(g, reviewer)).toHaveLength(1);
+    await g.leave(reviewer, { kind: "person" });
+    expect((await lookAt(newest.commit, 3)).kind).toBe("done");
+    expect([letters(g, reviewer).length, reviewers(g).length]).toEqual([1, 1]);
+  });
+
+  /** A Reviewer's first round, as an earlier version started it. */
+  const startedEarlier = async (then: Receiver = KEEP) => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const first = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, first, 1, then));
+    await inStore(g, async (tend) => {
+      await tend.store.remove("letter/shelf");
+      return null;
+    });
+    const look = (head: string, round: number) =>
+      lead.call("seam.look", { reviewer, head, round });
+    return { g, lead, first, reviewer, look };
+  };
+
+  test("a Reviewer that still owes the round has its letter and gets no second one", async () => {
+    const { g, reviewer, look } = await stuck();
+    g.roster.put({
+      ...getTendy(g.roster.roster(), reviewer)!,
+      owing: "open",
+    });
+    await look();
+    expect(letters(g, reviewer)).toEqual([]);
+  });
+
+  test("a Reviewer whose first round the person let rest, with nothing left yet, is not woken", async () => {
+    const { g, first, reviewer, look } = await startedEarlier();
+    g.roster.put({
+      ...getTendy(g.roster.roster(), reviewer)!,
+      owing: "nothing",
+    });
+    expect((await look(first.commit, 1)).kind).toBe("done");
+    expect(letters(g, reviewer)).toEqual([]);
+  });
+
+  test("a Reviewer whose round is reviewed is not given it again", async () => {
+    const { g, first, reviewer, look } = await startedEarlier();
+    await posted(g.tendOf(reviewer), first.commit, "approve", []);
+    await look(first.commit, 1);
+    expect(letters(g, reviewer)).toEqual([]);
+  });
+
+  test("a Reviewer whose review waits at the round's head is left waiting; one that waited at an earlier head is given the round", async () => {
+    const { g, first, reviewer, look } = await startedEarlier(RECEIVE);
+    waits.why = "Its checks are still running.";
+    expect(
+      why(await posted(g.tendOf(reviewer), first.commit, "approve", [])),
+    ).toBe(waits.why);
+    await look(first.commit, 1);
+    expect(letters(g, reviewer)).toEqual([]);
+    const next = g.offer(REMOTE);
+    await strand(g, next, 2);
+    await look(next.commit, 2);
+    expect(letters(g, reviewer)).toHaveLength(1);
+  });
+
+  test("a Reviewer an earlier version started in place of one that ended has the round as its brief, whatever was noted of the one before", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const give = () => assigned(lead, next, 2, KEEP);
+    await cutAt(g, "assign", "before", give);
+    const noted = await inStore(g, (tend) => tend.store.get("letter/shelf"));
+    await g.leave(reviewer, { kind: "person" });
+    const fresh = reviewerOf(await give());
+    await inStore(g, async (tend) => {
+      await tend.store.put("letter/shelf", noted);
+      return null;
+    });
+    await give();
+    expect(letters(g, fresh)).toEqual([]);
+  });
+
+  test("a Reviewer let rest after its letter came is not woken by later looks", async () => {
+    const { g, reviewer, look } = await stuck();
+    await look();
+    restarts(g);
+    g.roster.put({
+      ...getTendy(g.roster.roster(), reviewer)!,
+      owing: "nothing",
+    });
+    await look();
+    expect(letters(g, reviewer)).toHaveLength(1);
+  });
+
+  test("a Tendy review never gave a change is refused in words", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const other = idOf(g.wear("reviewer"));
+    expect(
+      why(
+        await lead.call("seam.look", { reviewer: other, head: BASE, round: 1 }),
+      ),
+    ).toBe(notAssignedWords(other));
+  });
+
+  test("the released version still reads the record after a cut, after the letter and after the review, and what it writes back is read here", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const give = () => assigned(lead, next, 2, KEEP, "Hold jars.", "terms B");
+    const readByReleased = async (): Promise<string> =>
+      decodeWith(
+        released,
+        await inStore(g, (tend) => tend.store.get("assigned/shelf")),
+      ).kind;
+    await cutAt(g, "unpromise", "after", give);
+    const read = [await readByReleased()];
+    await give();
+    read.push(await readByReleased());
+    await posted(g.tendOf(reviewer), next.commit, "approve", []);
+    read.push(await readByReleased());
+    expect(read).toEqual(["decoded", "decoded", "decoded"]);
+    const newest = g.offer(REMOTE);
+    await strand(g, newest, 3);
+    await assigned(lead, newest, 3, KEEP);
+    await assigned(lead, newest, 3, KEEP);
+    expect(letters(g, reviewer)).toHaveLength(2);
   });
 });
 

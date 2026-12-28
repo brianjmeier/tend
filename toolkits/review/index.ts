@@ -1,8 +1,8 @@
 import {
   actsFor,
-  alive,
   atRest,
   callerOf,
+  decodedOr,
   decodeWith,
   defineToolkit,
   done,
@@ -32,10 +32,13 @@ import {
   type ReadingAt,
   type ReadingHere,
   type RefName,
+  type RosterEntry,
   type Tend,
   type TendyId,
   type WorkState,
 } from "tend";
+
+import { inTurn, type Turns } from "./in-turn";
 
 export type Finding = {
   readonly path: string;
@@ -91,6 +94,14 @@ type Receiving = {
   readonly at: number;
 };
 
+/** The newest round's letter. given is null once it went out. Until then it is how often its Reviewer had been given work as the round was kept: Tend counts one more as the letter arrives, which tells of one whose call was cut. */
+type Letter = {
+  readonly reviewer: string;
+  readonly head: string;
+  readonly round: number;
+  readonly given: number | null;
+};
+
 type Kept = {
   readonly key: string;
   readonly role: string;
@@ -101,6 +112,7 @@ type Kept = {
   readonly starts: number;
   readonly starting: Starting | null;
   readonly receiving: Receiving | null;
+  readonly letter: Letter | null;
   readonly rounds: readonly Round[];
 };
 
@@ -135,7 +147,7 @@ const roundFields = {
 
 type StoredRound = Omit<Round, "revision">;
 
-type Assignment = Omit<Kept, "rounds"> & {
+type Assignment = Omit<Kept, "rounds" | "letter"> & {
   readonly rounds: readonly StoredRound[];
 };
 
@@ -199,10 +211,23 @@ const revisionsKey = (key: string): string => `revisions/${key}`;
 
 const revisionsCodec = struct({ stamp: text, values: list(nullable(text)) });
 
+const letterKey = (key: string): string => `letter/${key}`;
+
+const letterCodec = struct<Letter>({
+  reviewer: text,
+  head: text,
+  round: whole,
+  given: nullable(whole),
+});
+
 const stampOf = (raw: Json, values: readonly (string | null)[]) =>
   shownKey(JSON.stringify([raw, values]));
 
-const keptIn = (raw: Json | null, side: Json | null): Kept | null => {
+const keptIn = (
+  raw: Json | null,
+  side: Json | null,
+  letter: Json | null,
+): Kept | null => {
   const read = decodeWith(keptCodec, thenSince(raw, KEEP));
   if (read.kind !== "decoded") return null;
   const record = read.value;
@@ -215,6 +240,7 @@ const keptIn = (raw: Json | null, side: Json | null): Kept | null => {
       : [];
   return {
     ...record,
+    letter: decodedOr<Letter | null>(letterCodec, letter, null),
     rounds: record.rounds.map((one, i) => ({
       ...one,
       revision: values[i] ?? null,
@@ -223,11 +249,12 @@ const keptIn = (raw: Json | null, side: Json | null): Kept | null => {
 };
 
 const keptAt = async (tend: Tend, key: string): Promise<Kept | null> => {
-  const [raw, side] = await Promise.all([
+  const [raw, side, letter] = await Promise.all([
     tend.store.get(assignedKey(key)),
     tend.store.get(revisionsKey(key)),
+    tend.store.get(letterKey(key)),
   ]);
-  return keptIn(raw, side);
+  return keptIn(raw, side, letter);
 };
 
 const editAssignment = async (
@@ -235,25 +262,31 @@ const editAssignment = async (
   key: string,
   change: (now: Kept | null) => Kept | null,
 ): Promise<boolean> => {
-  const record = assignedKey(key);
+  const at = assignedKey(key);
   const versions = revisionsKey(key);
+  const letters = letterKey(key);
   const written = await tend.store.transact((store) => {
-    const raw = store.get(record);
-    const now = raw === null ? null : keptIn(raw, store.get(versions));
+    const raw = store.get(at);
+    const now =
+      raw === null
+        ? null
+        : keptIn(raw, store.get(versions), store.get(letters));
     if (raw !== null && now === null) return new Map();
     const next = change(now);
     if (next === null || next === now) return new Map();
+    const { letter, ...record } = next;
     const rounds = next.rounds.map(
       ({ revision: _revision, ...round }) => round,
     );
-    const assignment: Assignment = { ...next, rounds };
+    const assignment: Assignment = { ...record, rounds };
     const values = next.rounds.map((one) => one.revision);
     const side = values.some((one) => one !== null)
       ? { stamp: stampOf(assignment, values), values }
       : null;
     return new Map<string, Json | null>([
-      [record, assignment],
+      [at, assignment],
       [versions, side],
+      [letters, letter],
     ]);
   });
   return written.kind === "written";
@@ -313,6 +346,11 @@ export const behindWords = (newest: string, base: string): string =>
 
 export const unmovedWords = (newest: string, why: string): string =>
   `nothing was kept: your checkout could not be put at ${newest}, the newest head you were assigned: ${why}`;
+
+export const notAssignedWords = (reviewer: string): string =>
+  `${reviewer} was assigned no change by review.assign, so there is no round to give it`;
+
+export const GIVING_CUT = "Tend cut the call that gives this round";
 
 export const receivingWords = (head: string, round: number): string =>
   `round ${round} at ${head} is being received in a call still running: post again once it answers`;
@@ -397,6 +435,9 @@ const sameRound = (
   round: number,
 ): boolean => one.head === head && one.round === round;
 
+const sameLetter = (one: Letter, other: Letter): boolean =>
+  one.reviewer === other.reviewer && sameRound(one, other.head, other.round);
+
 const LOST_MS = 5 * TOOL_DEADLINE_MS;
 
 type Claimed =
@@ -405,7 +446,7 @@ type Claimed =
       readonly kind: "again";
       readonly reviewer: TendyId;
       readonly kept: Kept;
-      readonly was: Kept;
+      readonly was: Kept | null;
       readonly earlier: readonly Finding[];
     }
   | {
@@ -435,6 +476,7 @@ const fresh = (asked: Asked): Kept => ({
   starts: 0,
   starting: null,
   receiving: null,
+  letter: null,
   rounds: [],
 });
 
@@ -445,6 +487,52 @@ const opened = (asked: Asked): Round => ({
   review: null,
   answered: null,
 });
+
+// In memory alone, for the daemon that runs now.
+type Sending = {
+  /** The call that gives a change's rounds, by the change's key, until it settles or Tend cuts it. */
+  readonly turns: Turns;
+  /** The last letter of a change that is on its way or went out. What a cut call began goes on, and it can no longer keep that. */
+  readonly out: Map<string, Letter>;
+};
+
+const sendings = new WeakMap<Tend["world"], Sending>();
+
+const sendingOf = ({ world }: Pick<Tend, "world">): Sending => {
+  const sending = sendings.get(world) ?? { turns: new Map(), out: new Map() };
+  sendings.set(world, sending);
+  return sending;
+};
+
+const addressed = (to: TendyId, given: number | null, kept: Kept): Kept => {
+  const { head, round } = kept.rounds.at(-1)!;
+  return { ...kept, letter: { reviewer: to, head, round, given } };
+};
+
+const arrived = (tend: Tend, to: RosterEntry, kept: Kept): boolean => {
+  const { head, round } = kept.rounds.at(-1)!;
+  const ofRound = (one: Letter | null | undefined): one is Letter =>
+    one?.reviewer === to.id && sameRound(one, head, round);
+  if (ofRound(sendingOf(tend).out.get(kept.key))) return true;
+  if (ofRound(kept.letter))
+    return kept.letter.given === null || to.generation > kept.letter.given;
+  // An earlier version kept this round and nothing of its letter. The Reviewer was told where it still owes a review, never left a result, or left that this round waits.
+  if (to.owing !== "nothing" || to.result === null) return true;
+  return (
+    to.result.outcome === WAITING &&
+    standsOn(tend.readingOf(to.id), kept.change)
+  );
+};
+
+/** The change with a letter to send for its newest round, or null where none is owed: it is reviewed, its Reviewer ended, or the letter arrived. */
+const unsent = (tend: Tend, now: Kept): Kept | null => {
+  const to = getTendy(tend.roster(), now.reviewer as TendyId);
+  return to === null ||
+    now.rounds.at(-1)?.review !== null ||
+    arrived(tend, to, now)
+    ? null
+    : addressed(to.id, to.generation, now);
+};
 
 const claimedOf = (
   tend: Tend,
@@ -468,12 +556,18 @@ const claimedOf = (
     last !== undefined &&
     sameRound(last, asked.change.head, asked.round) &&
     last.review === null;
-  if (alive(tend, now.reviewer)) {
-    if (matched) return { kind: "same", reviewer: now.reviewer };
+  const living = getTendy(tend.roster(), now.reviewer as TendyId);
+  if (living !== null) {
+    const reviewer = living.id;
+    const owed = reopens ? unsent(tend, now) : null;
+    if (owed !== null)
+      return { kind: "again", reviewer, kept: owed, was: null, earlier };
+    if (matched) return { kind: "same", reviewer };
+    const rounds = [...now.rounds, opened(asked)];
     return {
       kind: "again",
-      reviewer: now.reviewer,
-      kept: { ...updated, rounds: [...now.rounds, opened(asked)] },
+      reviewer,
+      kept: addressed(reviewer, living.generation, { ...updated, rounds }),
       was: now,
       earlier,
     };
@@ -554,7 +648,9 @@ const start = async (
   const id = reviewer.value as TendyId;
   const indexed = await tend.store.put(reviewerKey(id), kept.key);
   const written = await settled(tend, kept.key, (now) =>
-    now.starts === n ? { ...now, reviewer: id, starting: null } : now,
+    now.starts === n
+      ? addressed(id, null, { ...now, reviewer: id, starting: null })
+      : now,
   );
   return indexed.kind === "written" && written
     ? done("reviewer", id)
@@ -565,12 +661,36 @@ const again = async (
   tend: Tend,
   reviewer: TendyId,
   kept: Kept,
-  was: Kept,
+  was: Kept | null,
+  earlier: readonly Finding[],
+): Promise<Answer> => {
+  const { out } = sendingOf(tend);
+  const letter = kept.letter!;
+  out.set(kept.key, letter);
+  const seen = { went: false };
+  try {
+    const answer = await sent(tend, reviewer, kept, was, earlier);
+    seen.went = answer.kind !== "refused";
+    if (seen.went)
+      await settled(tend, kept.key, (now) =>
+        now.letter !== null && sameLetter(now.letter, letter)
+          ? { ...now, letter: { ...letter, given: null } }
+          : now,
+      );
+    return answer;
+  } finally {
+    if (!seen.went && out.get(kept.key) === letter) out.delete(kept.key);
+  }
+};
+
+const sent = async (
+  tend: Tend,
+  reviewer: TendyId,
+  kept: Kept,
+  was: Kept | null,
   earlier: readonly Finding[],
 ): Promise<Answer> => {
   const round = kept.rounds.at(-1)!;
-  const unstood = await tend.unpromise(reviewer, STANDS_BY, null);
-  if (unstood.kind === "refused") return unstood;
   const entry = getTendy(tend.roster(), reviewer);
   const idle =
     entry !== null && (atRest(entry.state) || standsByOnly(entry.state));
@@ -582,17 +702,25 @@ const again = async (
     move && !standsOn(before, kept.change)
       ? await tend.moveReading(reviewer, readingOf(kept.change))
       : null;
-  const assigned =
-    moved !== null && moved.kind !== "done"
+  // It stands by until its checkout is there, the one step that can take long, so a call cut in it leaves no Reviewer that looks finished.
+  const freed =
+    moved?.kind === "refused"
       ? moved
+      : await tend.unpromise(reviewer, STANDS_BY, null);
+  const assigned =
+    freed.kind === "refused"
+      ? freed
       : await tend.assign(
           reviewer,
           againWords(kept, round.round, earlier, move),
           null,
         );
-  if (assigned.kind !== "done") {
+  // A letter that waits for its Reviewer is kept by Tend and comes by itself.
+  if (assigned.kind === "refused") {
     if (moved?.kind === "done" && before.kind !== "refused")
       await tend.moveReading(reviewer, before);
+    // One already kept is given again at the next look.
+    if (was === null) return assigned;
     await settled(tend, kept.key, (now) => {
       const last = now.rounds.at(-1);
       return last !== undefined &&
@@ -603,6 +731,7 @@ const again = async (
             change: was.change,
             against: was.against,
             then: was.then,
+            letter: was.letter,
             rounds: now.rounds.slice(0, -1),
           }
         : now;
@@ -636,6 +765,26 @@ const repositoryRefusal = async (
     ? null
     : refused("denied", otherRepositoryWords(asked, mine));
 };
+
+const untilCut = (tend: Tend, work: Promise<Answer>): Promise<Answer> =>
+  Promise.race([
+    work,
+    new Promise<Answer>((go) => {
+      tend.signal.addEventListener(
+        "abort",
+        () => go(refused("gone", GIVING_CUT)),
+        { once: true },
+      );
+    }),
+  ]);
+
+/** One call at a time gives a change's rounds, so a second one sees whether the letter of the first went out, or was refused and its round taken back. A cut call takes nothing back, so nobody waits for it. */
+const giving = (
+  tend: Tend,
+  key: string,
+  work: () => Promise<Answer>,
+): Promise<Answer> =>
+  inTurn(sendingOf(tend).turns, key, () => untilCut(tend, work()));
 
 const assign = async (
   tend: Tend,
@@ -671,19 +820,25 @@ const assign = async (
   if (elsewhere !== null) return elsewhere;
   if (!posts(tend, input.role))
     return refused("invalid", roleWords(input.role));
-  const claimed = await claim(tend, {
-    revision: input.revision ?? null,
-    key: input.key,
-    role: input.role,
-    change: change.value,
-    round: input.round,
-    against: input.against,
-    then: then.value,
-  });
+  return giving(tend, input.key, () =>
+    assigning(tend, {
+      revision: input.revision ?? null,
+      key: input.key,
+      role: input.role,
+      change: change.value,
+      round: input.round,
+      against: input.against,
+      then: then.value,
+    }),
+  );
+};
+
+const assigning = async (tend: Tend, asked: Asked): Promise<Answer> => {
+  const claimed = await claim(tend, asked);
   if (claimed === null) return refused("unreachable", UNKEPT_START);
   if (claimed.kind === "same") return done("reviewer", claimed.reviewer);
   if (claimed.kind === "starting")
-    return refused("invalid", startingWords(input.key));
+    return refused("invalid", startingWords(asked.key));
   if (claimed.kind === "again")
     return again(
       tend,
@@ -693,6 +848,38 @@ const assign = async (
       claimed.earlier,
     );
   return start(tend, claimed.kept, claimed.earlier);
+};
+
+const deliver = async (
+  tend: Tend,
+  input: {
+    readonly reviewer: string;
+    readonly head: string;
+    readonly round: number;
+  },
+): Promise<Answer> => {
+  const reviewer = input.reviewer as TendyId;
+  const key = await keyOf(tend, reviewer);
+  if (key === null) return refused("invalid", notAssignedWords(reviewer));
+  // Whoever has the turn gives a round now, and the next look sees how that went.
+  if (sendingOf(tend).turns.has(key)) return done("reviewer", reviewer);
+  return giving(tend, key, async () => {
+    const seen: { owed: Kept | null } = { owed: null };
+    const written = await editAssignment(tend, key, (now) => {
+      const newest = now?.rounds.at(-1);
+      seen.owed =
+        now?.reviewer === reviewer &&
+        newest !== undefined &&
+        sameRound(newest, input.head, input.round)
+          ? unsent(tend, now)
+          : null;
+      return seen.owed;
+    });
+    if (!written) return refused("unreachable", UNKEPT_START);
+    return seen.owed === null
+      ? done("reviewer", reviewer)
+      : again(tend, reviewer, seen.owed, null, earlierOf(seen.owed));
+  });
 };
 
 const shapeRefusal = (review: Review): string | null => {
@@ -810,7 +997,9 @@ const leave = async (
   me: TendyId,
   key: string,
   round: Round,
-  review: Pick<Review, "summary"> & { readonly verdict: Verdict | "waiting" },
+  review: Pick<Review, "summary"> & {
+    readonly verdict: Verdict | typeof WAITING;
+  },
   answer: Answer,
 ): Promise<Answer> => {
   const current = await keptAt(tend, key);
@@ -824,6 +1013,8 @@ const leave = async (
   const left = await tend.leaveResult(review.verdict, review.summary);
   return left.kind === "refused" ? left : answer;
 };
+
+const WAITING = "waiting";
 
 const STANDS_BY = "next-head";
 
@@ -935,7 +1126,7 @@ const post = async (
           me,
           kept.key,
           newest,
-          { verdict: "waiting", summary: wait },
+          { verdict: WAITING, summary: wait },
           refused("invalid", wait),
         )
       : answer;
@@ -970,14 +1161,7 @@ const pause = async (tend: Tend, why: string): Promise<Answer> => {
   const paused = done("paused", why);
   return getTendy(tend.roster(), me)?.owing === "nothing"
     ? paused
-    : leave(
-        tend,
-        me,
-        key,
-        newest,
-        { verdict: "waiting", summary: why },
-        paused,
-      );
+    : leave(tend, me, key, newest, { verdict: WAITING, summary: why }, paused);
 };
 
 const reviewed = async (tend: Tend, key: string): Promise<Answer> => {
@@ -1008,7 +1192,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: 'Gives a change to a Reviewer under a key. The first assign starts one Reviewer in the role named, under you, telling nobody, its checkout at the change\'s head with its base beside it. The same key, head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer, with its earlier findings, and its checkout moves to the head when it is idle, or when it next posts naming that head. change is { repository, base, head, from }: the garden\'s own repository, two commits, and from { kind: "clone" } or { kind: "remote", refs }. against says what the change is for. revision identifies the exact requirements for this round, when versioned. A retry keeps the original revision. then is { kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives each review as { key, change, round, review }. Its answer names the Reviewer.',
+      says: 'Gives a change to a Reviewer under a key. The first assign starts one Reviewer in the role named, under you, telling nobody, its checkout at the change\'s head with its base beside it. The same key, head and round again answer the same Reviewer, and give it the round where its letter never arrived; a new head or a higher round goes to that Reviewer, with its earlier findings, and its checkout moves to the head when it is idle, or when it next posts naming that head. change is { repository, base, head, from }: the garden\'s own repository, two commits, and from { kind: "clone" } or { kind: "remote", refs }. against says what the change is for. revision identifies the exact requirements for this round, when versioned. A retry keeps the original revision. then is { kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives each review as { key, change, round, review }. Its answer names the Reviewer.',
       input: {
         key: "string",
         role: "string",
@@ -1030,6 +1214,13 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: assign,
+    },
+    deliver: {
+      says: "Gives a Reviewer the round it was assigned at that head where its letter never arrived. Where it arrived, was reviewed or gave way to a newer round, nothing is sent.",
+      input: { reviewer: "string", head: "string", round: "number" },
+      onlyReads: false,
+      calledBy: "any-toolkit",
+      call: deliver,
     },
     post: {
       says: 'Leaves your review of the change you were assigned: head is the commit your checkout stands at, round is the number your assignment names when given, verdict "approve" or "changes", summary what you checked and found, findings [{ path, line, body }], each a file, a line on the new side and what goes wrong. A finding is one example of a kind of mistake: ask what made it possible, and name in its body that kind and every place in the change where it holds. "changes" needs a finding. This is your result: nothing else leaves it. Its answer says what received it.',
