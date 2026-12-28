@@ -316,8 +316,14 @@ export const openingOn = (ports: OpeningPorts): Opening => {
       return true;
     }
     const next = nearest(roomNow());
-    if (next !== null && near(next.box(), target)) changes({ corner: next });
-    else over();
+    if (next === null) over();
+    else {
+      changes({ corner: next });
+      steady(() => {
+        if (shown.kind !== "opening" || shown.corner !== next) return;
+        if (target !== null && !near(next.box(), target)) over();
+      });
+    }
     return false;
   };
   const looks = (): void => {
