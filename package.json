@@ -15,6 +15,7 @@
     "build": "bun run build:page && bun apps/pack/src/main.ts",
     "build:page": "bun tooling/build-page.ts",
     "build:scenes": "vite build --config apps/app/scenes/vite.config.ts && bun tooling/check-built.ts apps/site/scenes",
+    "build:site": "bun run build:scenes && bun apps/site/docs/reference.ts",
     "build:phone-sim": "bun run build:page && bun apps/phone/src/main.ts build",
     "build:phone-android": "bun run build:page && bun apps/phone/src/main.ts build-android",
     "phone": "bun apps/phone/src/main.ts",
