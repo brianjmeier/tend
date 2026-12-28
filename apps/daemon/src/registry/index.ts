@@ -51,6 +51,7 @@ import {
   startersOf,
 } from "../../../../packages/tend/src/helpers";
 import {
+  baseFor,
   roleHeld,
   toolOfCall,
   toolsHeld,
@@ -821,7 +822,7 @@ const saidOf = (
 const carryRefusal = (
   toolkits: ReadonlyMap<string, Toolkit>,
   missing: Missing,
-  role: RoleId,
+  role: Role,
   id: ToolkitId,
 ): readonly Said[] => {
   const carried = toolkits.get(id);
@@ -830,11 +831,13 @@ const carryRefusal = (
       saidOf(
         missing,
         id,
-        `${role} carries ${id}`,
+        `${role.id} carries ${id}`,
         `, which no toolkit is: the closest is ${closest(id, toolkits.keys()).join(", ")}`,
       ),
     ];
-  return carried.base === false ? [] : [own(baseCarryWords(role, carried))];
+  return baseFor(role, carried) === false
+    ? []
+    : [own(baseCarryWords(role.id, carried))];
 };
 
 const toolkitsIn = (toolkits: ReadonlyMap<string, Toolkit>) => ({
@@ -993,7 +996,7 @@ const problemsOf = (
         at(
           one,
           one.value.carries.flatMap((id) =>
-            carryRefusal(toolkits, missing, one.value.id, id),
+            carryRefusal(toolkits, missing, one.value, id),
           ),
         ),
       ),

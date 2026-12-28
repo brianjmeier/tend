@@ -17,7 +17,6 @@ import safetyRulesToolkit from "./index";
 import gardenToolkit from "../garden/index";
 import tendyToolkit from "../tendy/index";
 import reviewer from "../../roles/safety-reviewer/index";
-import { REVIEWER_RUNS_NOTHING } from "./judging";
 import github from "../github/index";
 import { answer, detail, ok, signedIn } from "../github/fixtures";
 import { ONE, REST, writesSent } from "../pr/fixtures";
@@ -407,86 +406,29 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     );
   });
 
-  test("the reviewer holds the garden toolkit as every role does, and its own rule refuses each of its tools: it answers checks and runs nothing else", async () => {
+  test("the reviewer holds none of the garden's tools a Builder holds: each is refused before the tool's supervisors hear it", async () => {
     const { g, tend } = planted();
     await ruled(g, tend, LEFT_OPEN);
     const check = await held(g, () =>
       tend.call("pr.requestReview", { reviewers: ["someone"] }),
     );
     const own = g.tendOf(check.reviewer);
-    const calls: readonly [string, Json][] = [
-      ["garden.about", { word: "you" }],
-      ["garden.source", { path: "", find: "test", from: 1 }],
-      [
-        "garden.start",
-        {
-          role: "builder",
-          parent: actsFor(own.caller),
-          name: "Build the shelf",
-          brief: "build the shelf",
-          machine: null,
-          route: null,
-          works: { kind: "garden" },
-          once: null,
-        },
-      ],
-      [
-        "garden.startOnce",
-        {
-          role: "builder",
-          parent: actsFor(own.caller),
-          name: "Build the shelf",
-          brief: "build the shelf",
-          machine: null,
-          route: null,
-          works: { kind: "garden" },
-          once: "shelf",
-        },
-      ],
-      [
-        "garden.fork",
-        {
-          name: "Build the shelf",
-          role: "builder",
-          brief: "build the shelf",
-          place: "inside",
-        },
-      ],
-      ["garden.forkedFrom", { page: "first" }],
-      ["garden.peers", {}],
-      ["garden.leaveResult", { outcome: "done", words: "checked" }],
-      ["garden.result", { of: "anyone" }],
-      ["garden.end", { of: "anyone", why: "tidy" }],
-      ["garden.rename", { of: "anyone", name: "shelf" }],
-      ["garden.move", { tendy: "t-anyone", parent: "t-home" }],
-      [
-        "garden.answerMove",
-        { tendy: "t-anyone", head: "t-home", answer: "agree", words: "yes" },
-      ],
-      ["garden.order", { tendy: "t-anyone", after: "first" }],
-      ["garden.changeRole", { of: "anyone", role: "builder" }],
-      ["garden.archived", {}],
-      ["garden.repositories", {}],
-      [
-        "garden.chooseRepository",
-        { garden: "anyone", repository: "/work/orchard" },
-      ],
-      ["garden.machines", {}],
-    ];
+    const calls = (g.role(builder.id)?.tools ?? []).filter((call) =>
+      call.startsWith("garden."),
+    );
     const answers: string[] = [];
-    for (const [call, input] of calls)
-      answers.push(whyOf(await own.call(call, input)));
-    expect([
-      [...(g.role(reviewer.id)?.tools ?? [])].filter((call) =>
-        call.startsWith("garden."),
-      ).length,
-      answers,
-    ]).toEqual([
-      calls.length,
-      calls.map(
-        ([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`,
-      ),
-    ]);
+    for (const call of calls) answers.push(whyOf(await own.call(call, {})));
+    expect(calls).toContain("garden.start" as never);
+    expect(answers).toEqual(
+      calls.map((call) => `safety-reviewer does not pick ${call}`),
+    );
+    expect(
+      g
+        .holds(
+          g.roster.roster().entries.find((one) => one.id === check.reviewer)!,
+        )
+        .tools.map((one): string => one.call),
+    ).toEqual(["safety-rules.verdict"]);
   });
 
   test("with no HOME, Safety cannot tell where Tend's data folder is: every call a Tendy makes is refused in words naming HOME, a read and one left to a reviewer too, and no reviewer starts", async () => {

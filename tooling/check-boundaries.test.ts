@@ -475,6 +475,25 @@ test("a role's words that name a tool it does not pick fail the check at that li
   ]);
 });
 
+test("a role that names its tools as only holds no toolkit every role holds, so its words may not name one", async () => {
+  const keeper = roleFile(
+    "keeper",
+    [],
+    "Count with \\`jars.count\\`, look with \\`shelf.look\\`.",
+  );
+  const root = await tree({
+    ...anApp,
+    "toolkits/shelf/index.ts": shelf,
+    "roles/keeper/index.ts": keeper.replace(
+      "tools: []",
+      'tools: { only: ["jars.count"] }',
+    ),
+  });
+  expect((await check(root)).violations).toEqual([
+    "roles/keeper/index.ts:3: names shelf.look, which the role does not pick, carry or hold from a toolkit every role holds: a role's words name only the tools it is listed",
+  ]);
+});
+
 test("a role's words that name another role fail the check at each line, in any case and in the plural; its own name and a longer role's name holding it pass", async () => {
   const root = await tree({
     ...anApp,
