@@ -238,7 +238,7 @@ describe("the Settings tab", () => {
 });
 
 describe("settings opened for the programs", () => {
-  test("with no program on, the start's press to the garden's settings opens Settings at Models and accounts, where the programs are", async () => {
+  test("with no program on, the start's press to the garden's settings opens Settings at Programs and models, where the programs are", async () => {
     mounted({ stream: [fixture()] });
     await waitFor(() => gardenLine(MOSS));
     startTendy();
@@ -258,7 +258,7 @@ describe("settings opened for the programs", () => {
 });
 
 describe("settings reopened in the same run", () => {
-  test("closed at Machines and phone and opened again from the sidebar, Settings scrolls to Machines and phone", async () => {
+  test("closed at Machines and opened again from the sidebar, Settings scrolls to Machines", async () => {
     const { scroll } = mountedOn(
       { stream: [fixture()] },
       openingOf([{ kind: "settings" }], { kind: "settings" }),
@@ -345,7 +345,7 @@ describe("the gear in a garden's header", () => {
     );
   });
 
-  test("the garden it opened for stays shown after going to Machines and phone and back to Gardens and roles", async () => {
+  test("the garden it opened for stays shown after going to Machines and back to Garden settings", async () => {
     mountedOn(
       { stream: [fixture()] },
       openingOf([{ kind: "tendy", tendy: MOSS }], {
@@ -4052,7 +4052,7 @@ describe("the garden shell on the daemon's data", () => {
       const SAYS =
         "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it.";
       const SKIPPED =
-        "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Safety.";
+        "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Safety and permissions.";
       const safetyQuestion = () =>
         body().findByRole("heading", { name: SAFETY_QUESTION });
       const WRITTEN = (input: unknown) =>
@@ -5473,7 +5473,7 @@ describe("a question from a Tendy you are not looking at", () => {
     );
     await frame();
     const bubble = await body().findByRole("dialog", {
-      name: "Talking to Safety",
+      name: "Talking to Safety and permissions",
     });
     expect([
       selected(),
@@ -5481,7 +5481,7 @@ describe("a question from a Tendy you are not looking at", () => {
       document
         .querySelector('[data-settings-section="safety"] > [data-asks]')
         ?.textContent?.includes("Review with Opus from now on?"),
-      body().queryByRole("tab", { name: "Safety" }),
+      body().queryByRole("tab", { name: "Safety and permissions" }),
     ]).toEqual(["Settings", true, true, null]);
   });
 

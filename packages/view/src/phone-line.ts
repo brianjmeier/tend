@@ -1,4 +1,5 @@
 import {
+  SETTINGS_TOPICS,
   buildCalled,
   candidateIdOf,
   versionOfBuild,
@@ -92,8 +93,7 @@ const STEP_WORDS: Readonly<Record<PairStep, (host: string) => string>> = {
 const sentence = (words: string): string =>
   /[.!?]$/.test(words) ? words : `${words}.`;
 
-const THE_PHONE_ON_THE_COMPUTER =
-  "On the computer, open Settings, then Phone, find the computer's name";
+const THE_PHONE_ON_THE_COMPUTER = `On the computer, open Settings, then ${SETTINGS_TOPICS.phone}, find the computer's name`;
 
 const NEW_CODE = `${THE_PHONE_ON_THE_COMPUTER}, and make a new pairing code.`;
 
@@ -592,8 +592,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     foundCode: (computers) =>
       `Found ${new Intl.ListFormat("en", { type: "conjunction" }).format(computers)}`,
     wrongCode: "Hmm, that's not the code the computer shows.",
-    noCode:
-      "No computer on this Wi-Fi is showing a code. Make one on the computer in Settings, then Phone, or scan it instead.",
+    noCode: `No computer on this Wi-Fi is showing a code. Make one on the computer in Settings, then ${SETTINGS_TOPICS.phone}, or scan it instead.`,
     paired: (computer) => [
       said(`Paired! ${It} reaches `),
       named(computer),

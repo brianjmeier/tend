@@ -350,7 +350,7 @@ a signed Debian or RPM repository.
 | You want to                   | Do this                                                                                              |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Cut a candidate               | Nothing: a landing on main does it. To start one yourself, run **Cut a candidate**.                  |
-| Try it                        | Choose **Candidates too** in **Settings**, **Updates**.                                              |
+| Try it                        | Choose **Candidates too** in **Settings**, **Updates and setup**.                                    |
 | Release it to everyone        | Run **Release to everyone** with its 8 characters.                                                   |
 | Go on after a stopped cut     | Rerun the failed jobs within 3 days. If its page is not out yet, a new cut works too.                |
 | Go on after a stopped release | Run **Release to everyone** again with the same 8 characters. What is done already is left as it is. |
@@ -390,7 +390,7 @@ their build number.
 
 ### Get candidates
 
-In **Settings**, under **Updates**, choose **Candidates too**. This applies to that
+In **Settings**, under **Updates and setup**, choose **Candidates too**. This applies to that
 computer. Released versions are the default, also when the choice cannot be read.
 Tend then offers the newest of both, and never an older build. Someone who switches
 back keeps the candidate until a newer version is released.
@@ -406,7 +406,7 @@ what landed since the last release.
 
 ### Release a candidate to everyone
 
-1. Copy the candidate's 8 characters from **Settings**, **Updates**, or its page.
+1. Copy the candidate's 8 characters from **Settings**, **Updates and setup**, or its page.
 2. Open [Release to everyone](../.github/workflows/release.yml), choose **Run
    workflow** and paste them. This works on a phone too.
 

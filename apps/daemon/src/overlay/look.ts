@@ -1,6 +1,6 @@
 import {
   MCP_PROXY_RESULT,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
   type Answer,
   type Hand,
   type Json,
@@ -33,7 +33,7 @@ export const lookToolkit = (
   look: (tend: Tend, asked: LookAsked) => Promise<Answer>,
 ): Toolkit => derivedToolkit("overlay.look", "Screen", "home", look);
 
-export const OVERLAY_OFF = `Home's Tendy is not over the person's other windows, so there is no overlay to look with. The person turns it on in Settings, under ${TEND_JOBS.look.name}.`;
+export const OVERLAY_OFF = `Home's Tendy is not over the person's other windows, so there is no overlay to look with. The person turns it on in Settings, under ${SETTINGS_TOPICS.look}.`;
 
 export const OVERLAY_AWAY =
   "Tend is closed or hidden on the person's computer, so Home's Tendy is not on their screen to look with. They open Tend to have it over their other windows.";

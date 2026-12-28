@@ -1,5 +1,6 @@
 import {
   plainOf,
+  topicNameOf,
   type Control,
   type ListedSetting,
 } from "../../protocol/src/index";
@@ -33,10 +34,12 @@ export const controlWords = (control: Control): readonly string[] => {
 
 export const findableSetting = (
   listed: ListedSetting,
-  by: "owner" | "job",
+  by: "owner" | "topic",
 ): Findable => {
   const [section, also] =
-    by === "job" ? [listed.job.name, [listed.heading]] : [listed.heading, []];
+    by === "topic"
+      ? [topicNameOf(listed), [listed.heading]]
+      : [listed.heading, []];
   return {
     id: listed.setting.id,
     label: listed.setting.label,

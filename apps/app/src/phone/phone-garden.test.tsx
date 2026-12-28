@@ -1164,7 +1164,7 @@ describe("the garden through the phone's door", () => {
       within(body().getByRole("navigation", { name: "Settings sections" }))
         .getAllByRole("button")
         .map((one) => one.textContent),
-    ).toEqual(["This phone", "Safety"]);
+    ).toEqual(["This phone", "Safety and permissions"]);
 
     expect(
       client.calls.filter((call) => call.name === "tendies.say").length,
@@ -1187,12 +1187,16 @@ describe("the garden through the phone's door", () => {
     const sections = await body().findByRole("navigation", {
       name: "Settings sections",
     });
-    fireEvent.click(within(sections).getByRole("button", { name: "Safety" }));
+    fireEvent.click(
+      within(sections).getByRole("button", { name: "Safety and permissions" }),
+    );
     const talk = () =>
-      body().getByRole("button", { name: "Say something to Safety" });
+      body().getByRole("button", {
+        name: "Say something to Safety and permissions",
+      });
     fireEvent.click(await waitFor(talk));
     const sheet = await body().findByRole("dialog", {
-      name: "Talking to Safety",
+      name: "Talking to Safety and permissions",
     });
     const field = await within(sheet).findByRole("textbox", {
       name: "Message",
@@ -1228,10 +1232,14 @@ describe("the garden through the phone's door", () => {
     const sections = await body().findByRole("navigation", {
       name: "Settings sections",
     });
-    fireEvent.click(within(sections).getByRole("button", { name: "Safety" }));
+    fireEvent.click(
+      within(sections).getByRole("button", { name: "Safety and permissions" }),
+    );
     fireEvent.click(
       await waitFor(() =>
-        body().getByRole("button", { name: "Say something to Safety" }),
+        body().getByRole("button", {
+          name: "Say something to Safety and permissions",
+        }),
       ),
     );
     await settled();
@@ -1240,7 +1248,7 @@ describe("the garden through the phone's door", () => {
       bar.querySelector("[data-bubble-name]")?.textContent,
       bar.textContent?.includes(long),
       bar.querySelector("[aria-expanded]"),
-    ]).toEqual(["Safety", false, null]);
+    ]).toEqual(["Safety and permissions", false, null]);
   });
 
   test("on the phone Settings is the design's page: its title, then This phone as a card holding Paired as, Through and Forget this pairing", async () => {

@@ -38,10 +38,8 @@ import {
 } from "../../../../packages/protocol/src/phone";
 import { PROCEDURES } from "../../../../packages/protocol/src/procedures";
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay";
-import {
-  TEND_JOBS,
-  type ListedJob,
-} from "../../../../packages/protocol/src/settings";
+import type { ListedJob } from "../../../../packages/protocol/src/settings";
+import { SETTINGS_TOPICS } from "../../../../packages/protocol/src/settings-topics";
 import type { SettingsChange } from "../../../../packages/protocol/src/settings-change";
 import type {
   SettingId,
@@ -135,7 +133,7 @@ export type PhoneReach = {
   ) => { readonly label: string; readonly job: ListedJob } | null;
 };
 
-const REACHED_WORDS = PHONE_JOBS.map((job) => TEND_JOBS[job].name).join(", ");
+const REACHED_WORDS = PHONE_JOBS.map((job) => SETTINGS_TOPICS[job]).join(", ");
 
 export const NOT_HOME_FROM_A_PHONE =
   "A phone changes only Home's settings, so nothing was changed.";

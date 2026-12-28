@@ -1,4 +1,5 @@
 import {
+  SETTINGS_TOPICS,
   shaped,
   sameHand,
   sameJson,
@@ -1193,7 +1194,7 @@ const HELD: Readonly<
   switching: (name) => `${name} to finish switching its program`,
   ended: (name) => `${name}'s program to start again`,
   signedOut: (name) =>
-    `${name}'s account to be signed in again in Settings, Accounts`,
+    `${name}'s account to be signed in again in Settings, ${SETTINGS_TOPICS.accounts}`,
 };
 
 type Refused = Extract<Answer, { readonly kind: "refused" }>;
@@ -1439,10 +1440,10 @@ const keptAnew = async (
 const NEW_HOME_OFFERED: NewHome = { kind: "offered" };
 
 const homeWaitsWords = (machines: readonly string[]): string =>
-  `no answer yet from ${machines.map(placeWordsOf).join(", ")} on whether it holds Home: wait for it, bring it back if it is out of reach, or unlink it in Settings, under Machines`;
+  `no answer yet from ${machines.map(placeWordsOf).join(", ")} on whether it holds Home: wait for it, bring it back if it is out of reach, or unlink it in Settings, under ${SETTINGS_TOPICS.machines}`;
 
 export const homeRunsWords = (machine: string): string =>
-  `Home already runs on ${placeWordsOf(machine)}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`;
+  `Home already runs on ${placeWordsOf(machine)}. To have it run on another machine, press Move Home here on that machine's row in Settings, under ${SETTINGS_TOPICS.machines}.`;
 
 export const homeRunsThereWords = (machine: string): string =>
   `${homeRunsWords(machine)} If ${placeWordsOf(machine)} is out of reach, bring it back, or unlink it there.`;
@@ -1570,13 +1571,13 @@ export const homeWritesWaitWords = (to: string): string =>
   `Home is moving to ${placeWordsOf(to)}, so nothing is written to it here until it has arrived or the move is stopped: try again then.`;
 
 export const homeChoosesWords = (to: string, here: string): string =>
-  `Home waits for you to leave it on ${placeWordsOf(to)} or keep it on ${placeWordsOf(here)}: until you choose on its row in Settings, under Machines, it takes no turn on either machine and nothing is written to it.`;
+  `Home waits for you to leave it on ${placeWordsOf(to)} or keep it on ${placeWordsOf(here)}: until you choose on its row in Settings, under ${SETTINGS_TOPICS.machines}, it takes no turn on either machine and nothing is written to it.`;
 
 export const homeArrivingWords = (from: string): string =>
   `Home is arriving here from ${placeWordsOf(from)}, so nothing is written to it until ${placeWordsOf(from)} has let it go: try again then.`;
 
 export const homeAlreadyMovingWords = (to: string): string =>
-  `Home is already moving to ${placeWordsOf(to)}: wait for it to answer, or press Stop the move on its row in Settings, under Machines.`;
+  `Home is already moving to ${placeWordsOf(to)}: wait for it to answer, or press Stop the move on its row in Settings, under ${SETTINGS_TOPICS.machines}.`;
 
 const HOME = partKey([ROSTER, "home"]);
 

@@ -1007,7 +1007,7 @@ describe("alerts on this phone", () => {
     await waitFor(() =>
       expect(
         body()
-          .getByRole("region", { name: "Safety" })
+          .getByRole("region", { name: "Safety and permissions" })
           .querySelector('[data-setting="gate.safety"]'),
       ).not.toBeNull(),
     );

@@ -8,7 +8,7 @@ import {
   SETTINGS_SAVE,
   tendJobId,
   TEND_JOB_IDS,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
   startedBy,
   type Answer,
   type Json,
@@ -123,7 +123,7 @@ const shapeOf = (lines: readonly TendyLine[]): readonly Shape[] => {
 const PLANTED: readonly Shape[] = [
   ["Settings", "Home", "settings-keeper", 0],
   ...TEND_JOB_IDS.map((job): Shape => [
-    TEND_JOBS[job].name,
+    SETTINGS_TOPICS[job],
     "Settings",
     "settings-keeper",
     0,
@@ -172,7 +172,7 @@ describe("the gardens Tend keeps for Settings", () => {
   test("wake their Tendy on its first message, as any Tendy no program has started yet", async () => {
     const daemon = await buildersAtHome();
     const safety = (await linesOf(daemon)).find(
-      (one) => one.name === "Safety",
+      (one) => one.name === "Safety and permissions",
     )!;
     const was = daemon.program.launches().length;
     daemon.program.play([{ kind: "say", text: "here" }]);
@@ -238,7 +238,7 @@ describe("the gardens Tend keeps for Settings, when Home moves", () => {
       before.map((one) => one.machine),
       after.map((one) => one.name),
       settings?.parent,
-      after.find((one) => one.name === "Safety")?.parent,
+      after.find((one) => one.name === "Safety and permissions")?.parent,
       after.map((one) => one.id),
     ]).toEqual([
       "done",
@@ -354,7 +354,7 @@ const keptCallers = async () => {
   const lines = await linesOf(home.daemon);
   const keptNamed = (name: string): TendyId =>
     lines.find((one) => one.name === name && one.kept.kind !== "none")!.id;
-  const safety = keptNamed("Safety");
+  const safety = keptNamed("Safety and permissions");
   const settings = keptNamed("Settings");
   return {
     ...home,
@@ -405,7 +405,7 @@ const reachesGeneral = (role: string, job: string): Answer =>
   );
 
 const notThisGardens = (label: string): string =>
-  `${label} is not this garden's to change: it keeps only Home's settings for Safety, and the Settings page or Home's Tendy changes this one, so nothing was changed`;
+  `${label} is not this garden's to change: it keeps only Home's settings for Safety and permissions, and the Settings page or Home's Tendy changes this one, so nothing was changed`;
 
 describe("who hears of a proposal beside the Tendy that made it", () => {
   const lettersOf = async (
@@ -424,7 +424,7 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
   const mails = (daemon: Builders, body: string): Promise<Answer> =>
     rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), {
       call: "messages.mail",
-      input: { to: "Safety", body },
+      input: { to: "Safety and permissions", body },
     });
 
   test("a Tendy mails a keeper by its name, and it and Home's Tendy are each told once that the set waits and where, and once that the person saved it", async () => {
@@ -451,12 +451,12 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
     await daemon.stop();
     const expected = [
       proposedWords(
-        "Safety",
+        "Safety and permissions",
         "Change 1 setting in Home: Safety",
         "Home",
         false,
       ),
-      savedWords("Safety", "Change 1 setting in Home: Safety", {
+      savedWords("Safety and permissions", "Change 1 setting in Home: Safety", {
         altered: false,
         unkept: [],
       }),
@@ -469,17 +469,21 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
 
   test("a keeper whose turn ends with nothing proposed leaves the Tendy that asked told so, once", async () => {
     const { daemon } = await keptCallers();
-    for (const _ of [daemon.builder, "Safety"])
+    for (const _ of [daemon.builder, "Safety and permissions"])
       daemon.program.play([{ kind: "say", text: "I will not" }]);
     await mails(daemon, "Propose the gate.");
-    await toldOf(daemon, daemon.builder, "Safety ended its turn");
+    await toldOf(
+      daemon,
+      daemon.builder,
+      "Safety and permissions ended its turn",
+    );
     const letters = await lettersOf(daemon, daemon.builder);
     const builder = (await linesOf(daemon)).find(
       (one) => one.id === daemon.builder,
     );
     await daemon.stop();
     expect(letters).toEqual([
-      `Safety ended its turn and proposed no settings for ${builder?.name}, so no card waits for the person.`,
+      `Safety and permissions ended its turn and proposed no settings for ${builder?.name}, so no card waits for the person.`,
     ]);
   });
 });
@@ -525,7 +529,7 @@ describe("what a keeper is launched with", () => {
 });
 
 describe("what each job's garden reaches at Home", () => {
-  test("each job's Tendy reads exactly the settings of its job and is refused another job's in words; Safety holds the reviewer's picks and reads Fallbacks, and Models and accounts every other role's", async () => {
+  test("each job's Tendy reads exactly the settings of its job and is refused another job's in words; Safety holds the reviewer's picks and reads Fallbacks, and Programs and models every other role's", async () => {
     const { daemon } = await homeCallerOn(
       await realRolesCode(),
       fakeSecretStore(),
@@ -564,7 +568,7 @@ describe("what each job's garden reaches at Home", () => {
         refusals.push(
           refused(
             "denied",
-            `${other.setting.label} is not this garden's to change: it keeps only Home's settings for ${TEND_JOBS[job].name}, and the Settings page or Home's Tendy changes this one, so nothing was changed`,
+            `${other.setting.label} is not this garden's to change: it keeps only Home's settings for ${SETTINGS_TOPICS[job]}, and the Settings page or Home's Tendy changes this one, so nothing was changed`,
           ),
         );
       }
@@ -631,11 +635,11 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
         : answer;
     expect([
       sections.map((one) => one.section),
-      idsIn("Safety").filter(
+      idsIn("Safety and permissions").filter(
         (id) => id !== "gate.safety" && !id.startsWith("safety-rules."),
       ),
-      idsIn("Safety").includes("safety-rules.rules"),
-      idsIn("Models and accounts").filter((id) => id.startsWith("roles.")),
+      idsIn("Safety and permissions").includes("safety-rules.rules"),
+      idsIn("Programs and models").filter((id) => id.startsWith("roles.")),
       firstOf(gate, "settings"),
       firstOf(rules, "settings"),
       reviewer.kind === "done"
@@ -643,7 +647,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
         : reviewer,
       landing,
     ]).toEqual([
-      ["Safety", "Models and accounts"],
+      ["Safety and permissions", "Programs and models"],
       [],
       true,
       ["roles.safety-reviewer.models", "roles.safety-reviewer.accounts"],
@@ -743,7 +747,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       refused("denied", notThisGardens(label)),
       refused(
         "denied",
-        "Fireflies API key is not this garden's to ask for: it keeps only Home's settings for Safety, and the Settings page or Home's Tendy changes this one, so nothing was asked",
+        "Fireflies API key is not this garden's to ask for: it keeps only Home's settings for Safety and permissions, and the Settings page or Home's Tendy changes this one, so nothing was asked",
       ),
       refused(
         "denied",
@@ -836,7 +840,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       card.words,
     ]).toEqual([
       refused("denied", notThisGardens("roles.gardener.models")),
-      reachesGeneral("Agent", "Models and accounts"),
+      reachesGeneral("Agent", "Programs and models"),
       refused("denied", notThisGardens("no.such")),
       none("pull request"),
       none("databases.checkout"),
@@ -945,9 +949,9 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     await daemon.stop();
     expect([answers, cards]).toEqual([
       [
-        reachesNamed("Safety reviewer", "Safety"),
-        reachesGeneral("Safety reviewer", "Safety"),
-        reachesNamed("Builder", "Models and accounts"),
+        reachesNamed("Safety reviewer", "Safety and permissions"),
+        reachesGeneral("Safety reviewer", "Safety and permissions"),
+        reachesNamed("Builder", "Programs and models"),
         done("proposed", SETTINGS_PROPOSED),
         done("proposed", SETTINGS_PROPOSED),
       ],
@@ -1013,37 +1017,37 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     const proposed = done("proposed", "");
     const cases: readonly (readonly [string, Answer, Answer])[] = [
       [
-        "Models and accounts changes a map naming only Builder",
+        "Programs and models changes a map naming only Builder",
         await propose(modelsCall, swapped(builder, moved(builder))),
         proposed,
       ],
       [
-        "Models and accounts adds a map naming only Gardener",
+        "Programs and models adds a map naming only Gardener",
         await propose(modelsCall, [...stored, servingOnly("gardener")]),
         proposed,
       ],
       [
-        "Models and accounts changes the general models map, the reviewer having models of its own",
+        "Programs and models changes the general models map, the reviewer having models of its own",
         await propose(modelsCall, swapped(models, moved(models))),
         proposed,
       ],
       [
-        "Models and accounts changes the general accounts map, the reviewer having no accounts of its own",
+        "Programs and models changes the general accounts map, the reviewer having no accounts of its own",
         await propose(modelsCall, swapped(accounts, moved(accounts))),
-        reachesGeneral("Safety reviewer", "Safety"),
+        reachesGeneral("Safety reviewer", "Safety and permissions"),
       ],
       [
-        "Models and accounts removes the general accounts map",
+        "Programs and models removes the general accounts map",
         await propose(
           modelsCall,
           stored.filter((one) => !sameJson(one, accounts)),
         ),
-        reachesGeneral("Safety reviewer", "Safety"),
+        reachesGeneral("Safety reviewer", "Safety and permissions"),
       ],
       [
-        "Models and accounts changes the reviewer's own map",
+        "Programs and models changes the reviewer's own map",
         await propose(modelsCall, swapped(reviewer, moved(reviewer))),
-        reachesNamed("Safety reviewer", "Safety"),
+        reachesNamed("Safety reviewer", "Safety and permissions"),
       ],
       [
         "Safety changes the reviewer's own map",
@@ -1053,7 +1057,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       [
         "Safety changes a map naming only Builder",
         await propose(safetyCall, swapped(builder, moved(builder))),
-        reachesNamed("Builder", "Models and accounts"),
+        reachesNamed("Builder", "Programs and models"),
       ],
     ];
     await daemon.stop();

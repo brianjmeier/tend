@@ -14,7 +14,7 @@ export const PERSON_ONLY =
   "safety-rules.alwaysAllow is the person's Always allow on an ask about a refused call";
 
 export const READS_AS_PATTERN =
-  "This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the decision you mean in Settings › Safety rules.";
+  "This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the decision you mean in Settings › Safety and permissions.";
 
 export const noDecisionWords = (reason: string): string =>
   `A decision cannot let this exact call through (${reason}), so nothing was kept. Allow it once instead.`;

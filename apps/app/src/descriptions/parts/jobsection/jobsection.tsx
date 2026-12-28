@@ -5,7 +5,7 @@ import {
   APPEARANCE_CHOICES,
   idRefusalWords,
   JobId,
-  TEND_JOBS,
+  SETTINGS_TOPICS,
   tendJobOf,
   type ListedJob,
   type TendJob,
@@ -51,7 +51,7 @@ const rowsThen =
 const SIGN_INS = ["Sign-ins", "Accounts"];
 
 const LOOKS = [
-  TEND_JOBS.look.name,
+  SETTINGS_TOPICS.look,
   "Appearance",
   // A joined alias matches "dark mode" and "darkmode" without treating
   // "model" as a typo for "mode".
@@ -114,7 +114,7 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     holds: "rows and more",
     placed: rowsThen((opened) => (
       <>
-        <SectionGroup name="Machines" finds={[]}>
+        <SectionGroup name={null} finds={[]}>
           <MachineLinks port={opened.port} />
         </SectionGroup>
         <SectionGroup name="Phone" finds={["Phone", "The relay's address"]}>
@@ -156,7 +156,7 @@ export const jobNameOf = (
   known: readonly ListedJob[],
 ): string | null => {
   const own = tendJobOf(job);
-  if (own !== null) return TEND_JOBS[own].name;
+  if (own !== null) return SETTINGS_TOPICS[own];
   return known.find((one) => one.id === job)?.name ?? null;
 };
 

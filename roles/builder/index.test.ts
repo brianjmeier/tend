@@ -12,6 +12,7 @@ import { DERIVED_PROVIDED } from "../../apps/daemon/src/settings/test-support/pr
 import {
   PROCEDURES,
   RoleId,
+  SETTINGS_TOPICS,
   TendyId,
   ToolkitId,
 } from "../../packages/protocol/src/index";
@@ -668,7 +669,7 @@ test("its relay-on-cloudflare skill names the Worker, its migration and its Dura
     0,
   ).words;
   const labels = [
-    PHONE_SETTINGS[0]!.label,
+    SETTINGS_TOPICS.phone,
     PHONE_SETTINGS[1]!.label,
     phoneReachesOf("<computer>"),
     relayHereOf("<computer>"),

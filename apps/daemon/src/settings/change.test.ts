@@ -616,13 +616,13 @@ describe("a Tendy's set with a setting the question says as code or not in words
         garden: "Home",
         sections: [
           {
-            section: "Models and accounts",
+            section: "Accounts and secrets",
             items: [
               { id: "models.spent", label: "Errors that mean a key is spent" },
             ],
           },
           {
-            section: "Gardens and roles",
+            section: "Garden settings",
             items: [{ id: "hours.limits", label: "Limits" }],
           },
           { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] },
@@ -637,7 +637,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     );
   });
 
-  test("a read with no search lists settings under the job they do, so Tend's gate and the rules toolkit's rules are both under Safety", async () => {
+  test("a read with no search lists settings under their topic, so Tend's gate and the rules toolkit's rules are both under Safety and permissions", async () => {
     const rules = safetyRules.settings.find(
       (one) => one.id === "safety-rules.rules",
     )!;
@@ -673,7 +673,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         garden: "Home",
         sections: [
           {
-            section: "Safety",
+            section: "Safety and permissions",
             items: [
               { id: "gate.safety", label: "Safety" },
               {
@@ -878,7 +878,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
           {
             id: "code.own",
             label: "Your folder of toolkits/ and roles/",
-            section: "Gardens and roles",
+            section: "Roles and toolkits",
             now: "",
             here: null,
             takes: "a folder's whole path",

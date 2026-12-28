@@ -1457,7 +1457,7 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, and 
     await pair.stop();
     await (await asked).answer.catch(() => null);
     expect(JSON.stringify(card)).toContain(
-      "Safety allows this exact call from now on in the gardens on this computer, as your decision in Settings › Safety › On this computer, where you can remove it",
+      "Safety allows this exact call from now on in the gardens on this computer, as your decision in Settings › Safety and permissions › On this computer, where you can remove it",
     );
     expect(answered.status).toBe(200);
     expect([first, again, beside].map(kindOfBody)).toEqual([

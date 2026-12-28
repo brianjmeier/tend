@@ -1,16 +1,19 @@
 import {
+  SETTINGS_TOPICS,
   tendJobId,
   tendJobOf,
+  topicOfJob,
   type JobId,
   type ListedJob,
-  type ListedSetting,
+  type SettingsTopic,
   type TendJob,
+  type TopicKey,
 } from "../../../../packages/protocol/src/index";
 import type { IconName } from "../kit/icons";
 
 // Topic names describe the decision. Jobs still own the settings and their keepers.
 export type Topic = {
-  readonly key: string;
+  readonly key: TopicKey;
   readonly title: string;
   readonly group: string;
   readonly glyph: IconName;
@@ -20,15 +23,22 @@ export type Topic = {
 };
 
 function topic(
-  key: string,
-  title: string,
+  key: SettingsTopic,
   group: string,
   glyph: IconName,
   job: TendJob,
   words: string,
   scoped = false,
 ): Topic {
-  return { key, title, group, glyph, job: tendJobId(job), words, scoped };
+  return {
+    key,
+    title: SETTINGS_TOPICS[key],
+    group,
+    glyph,
+    job: tendJobId(job),
+    words,
+    scoped,
+  };
 }
 
 const WORK = "How Tend works";
@@ -36,12 +46,9 @@ const GARDENS = "Gardens";
 const LINKS = "Connections";
 const APP = "Personal";
 
-export const PROGRAMS_TITLE = "Programs and models";
-
 const core = [
   topic(
     "models",
-    PROGRAMS_TITLE,
     WORK,
     "users",
     "models",
@@ -50,7 +57,6 @@ const core = [
   ),
   topic(
     "safety",
-    "Safety and permissions",
     WORK,
     "shield",
     "safety",
@@ -59,7 +65,6 @@ const core = [
   ),
   topic(
     "pullRequests",
-    "Pull requests and reviews",
     WORK,
     "comment",
     "pullRequests",
@@ -68,7 +73,6 @@ const core = [
   ),
   topic(
     "automations",
-    "Automations and Backyard",
     WORK,
     "clock",
     "gardens",
@@ -77,7 +81,6 @@ const core = [
   ),
   topic(
     "gardens",
-    "Garden settings",
     GARDENS,
     "sprout",
     "gardens",
@@ -85,7 +88,6 @@ const core = [
   ),
   topic(
     "roles",
-    "Roles and toolkits",
     GARDENS,
     "package",
     "gardens",
@@ -94,7 +96,6 @@ const core = [
   ),
   topic(
     "repositories",
-    "Repositories and storage",
     GARDENS,
     "folder",
     "gardens",
@@ -103,7 +104,6 @@ const core = [
   ),
   topic(
     "resources",
-    "Development resources",
     GARDENS,
     "terminal",
     "machines",
@@ -112,7 +112,6 @@ const core = [
   ),
   topic(
     "accounts",
-    "Accounts and secrets",
     LINKS,
     "key",
     "models",
@@ -120,7 +119,6 @@ const core = [
   ),
   topic(
     "mcp",
-    "MCP servers",
     LINKS,
     "grid",
     "machines",
@@ -128,7 +126,6 @@ const core = [
   ),
   topic(
     "machines",
-    "Machines",
     LINKS,
     "monitor",
     "machines",
@@ -136,7 +133,6 @@ const core = [
   ),
   topic(
     "phone",
-    "Phone and relay",
     LINKS,
     "phone",
     "machines",
@@ -144,7 +140,6 @@ const core = [
   ),
   topic(
     "look",
-    "Appearance and shortcuts",
     APP,
     "keyboard",
     "look",
@@ -152,7 +147,6 @@ const core = [
   ),
   topic(
     "voice",
-    "Voice and screen",
     APP,
     "mic",
     "look",
@@ -160,7 +154,6 @@ const core = [
   ),
   topic(
     "updates",
-    "Updates and setup",
     APP,
     "download",
     "look",
@@ -173,7 +166,7 @@ export const topicsFor = (jobs: readonly ListedJob[]): readonly Topic[] => [
   ...jobs
     .filter((job) => tendJobOf(job.id) === null)
     .map(({ id, name }) => ({
-      key: "job/" + id,
+      key: topicOfJob(id),
       title: name,
       group: "Toolkits",
       glyph: "package" as const,
@@ -186,48 +179,3 @@ export const topicsFor = (jobs: readonly ListedJob[]): readonly Topic[] => [
 export const AUTO_FOR = "reviewers.autoReviewFor";
 export const WATCH_HERE = "reviewers.watch";
 export const PROGRESS = "reviewers.liveProgress";
-
-const topicIds: Readonly<Record<string, string>> = {
-  "roles.carry": "roles",
-  "roles.listeners": "roles",
-  "roles.board": "roles",
-  "code.own": "roles",
-  "models.spent": "accounts",
-  "mcpProxy.servers": "mcp",
-  "mcpProxy.offInPrograms": "mcp",
-  automations: "automations",
-  "snooze.role": "automations",
-  "snooze.atOnce": "automations",
-  repository: "repositories",
-  "rebuildable.folders": "repositories",
-  "rebuildable.freeUnder": "repositories",
-  appearance: "look",
-  "overlay.keys": "look",
-  "overlay.on": "look",
-  "overlay.excluded": "safety",
-  "overlay.allowed": "safety",
-  "first-run": "updates",
-  "phone.on": "phone",
-  "phone.relay": "phone",
-  "phone.relay-here": "phone",
-};
-
-export const topicOf = (id: string, job?: JobId): string => {
-  if (job && tendJobOf(job) === null) return "job/" + job;
-  if (Object.hasOwn(topicIds, id)) return topicIds[id]!;
-  if (id === "programs" || id.startsWith("models.")) return "models";
-  if (id === "gate.safety" || id.startsWith("safety-rules.")) return "safety";
-  if (id.startsWith("pr.") || id.startsWith("reviewers."))
-    return "pullRequests";
-  if (id.startsWith("overlay.")) return "voice";
-  if (/^(browsers|servers|databases|tunnels)\./.test(id)) return "resources";
-  return job ?? "machines";
-};
-
-export function destination(row: ListedSetting): string {
-  if (row.setting.control.kind === "secret") return "accounts";
-  if (row.from.kind === "machine") return topicOf(row.setting.id);
-  return topicOf(row.setting.id, row.job.id);
-}
-
-export const jobTopic = (job: JobId): string => tendJobOf(job) ?? "job/" + job;

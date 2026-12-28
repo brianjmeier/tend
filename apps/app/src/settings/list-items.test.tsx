@@ -986,9 +986,10 @@ describe("a list item while its save is still running", () => {
 
   test("a slow save finishing after moving to another section leaves focus there", async () => {
     const { answer } = await saving();
-    const other = render(
-      <button type="button">Machines and phone</button>,
-    ).getByRole("button", { name: "Machines and phone" });
+    const other = render(<button type="button">Machines</button>).getByRole(
+      "button",
+      { name: "Machines" },
+    );
     other.focus();
     await act(async () => answer.resolve(null));
     expect(entry()).toBeNull();

@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 
 import {
   SAT_AT_WORDS,
+  topicOfSetting,
   type ListedSetting,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
@@ -10,7 +11,7 @@ import { HomeOnHaikuRow } from "../../../settings/home-on-haiku";
 import { Group, GROUPS } from "../../../settings/group";
 import { isHere, shown } from "../../../settings/edits";
 import { Note } from "../../../settings/note";
-import { destination, type Topic } from "../../../settings/topics";
+import type { Topic } from "../../../settings/topics";
 import { FIELD, ROW, ROW_LINE, SETTING } from "../../../settings/row";
 import { RowLabel } from "../../../settings/row-label";
 import {
@@ -283,7 +284,7 @@ function GardenLinks({
       {topics
         .filter((t) => t.scoped)
         .map((t) => {
-          const items = listed.filter((one) => destination(one) === t.key);
+          const items = listed.filter((one) => topicOfSetting(one) === t.key);
           if (!items.length) return null;
           const own = items.filter((one) => isHere(one.from, here.here));
           return (
@@ -339,7 +340,7 @@ export function TopicBody({
       ? state.listing.listed.filter(
           (one) =>
             one.setting.control.kind !== "secret" &&
-            destination(one) === topic.key,
+            topicOfSetting(one) === topic.key,
         )
       : [];
   const picks = useRouted(state, scope, items.some(routesPicks));

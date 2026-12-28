@@ -1,9 +1,10 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 
-import type {
-  BuildId,
-  ListedSetting,
-  TendyId,
+import {
+  topicOfSetting,
+  type BuildId,
+  type ListedSetting,
+  type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import type { Choice } from "../../../../../../packages/view/src/index";
 import {
@@ -40,7 +41,6 @@ import { useMoveHome, type HomeMoves } from "../../../settings/move-home";
 import { FindingContext, useFindingScope } from "../../../settings/finding";
 import { drawnOnThePage } from "../../../settings/on-the-page";
 import { isSafetys } from "../../../settings/safetys";
-import { destination } from "../../../settings/topics";
 import { shownApart } from "../../../settings/shown-apart";
 import type { MachineRowAt } from "../../../settings/row-at";
 import { ROW } from "../../../settings/row";
@@ -112,7 +112,7 @@ const withoutShownApart = <T,>(
 
 export const onTopic = (one: ListedSetting, topic: string | undefined) => {
   if (!topic) return true;
-  const destinationKey = destination(one);
+  const destinationKey = topicOfSetting(one);
   const where = [
     "mcp",
     "roles",

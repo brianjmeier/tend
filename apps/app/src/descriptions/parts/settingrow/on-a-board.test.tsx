@@ -313,7 +313,7 @@ test("a kept board whose SettingsPage names the sections JobSection replaced dra
       [...view.container.querySelectorAll("[data-settings-section] h2")].map(
         (one) => one.textContent,
       ),
-    ).toEqual(["Machines", "Pull requests and review"]),
+    ).toEqual(["Machines", "Pull requests and reviews"]),
   );
   expect(view.getByText("After")).toBeTruthy();
   expect(problemsOf(view)).toEqual(

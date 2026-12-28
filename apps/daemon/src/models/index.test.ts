@@ -609,7 +609,7 @@ describe("spawn resolution", () => {
     });
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null);
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(
-      "The Accounts map main starts the role builder on claude-code with the account one, and this machine has no claude-code account named one: add it under Accounts in this machine's settings, or change the card.",
+      "The Accounts map main starts the role builder on claude-code with the account one, and this machine has no claude-code account named one: add it under Accounts and secrets in this machine's settings, or change the card.",
     );
     const { models: tagged } = await bench({
       ...standard(),
@@ -618,7 +618,7 @@ describe("spawn resolution", () => {
     });
     const onTag = tagged().resolveSpawn(GARDEN, BUILDER, null);
     expect(onTag.kind === "refused" && onTag.refusal.why).toBe(
-      "The Accounts map main starts the role builder on pi with the key tag two, and this machine has no pi key tag named two: add it under Accounts in this machine's settings, or change the card.",
+      "The Accounts map main starts the role builder on pi with the key tag two, and this machine has no pi key tag named two: add it under Accounts and secrets in this machine's settings, or change the card.",
     );
   });
 
@@ -2086,7 +2086,7 @@ describe("pins", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "invalid" },
-        why: "Picking claude-code with the account gone was refused: this machine has no claude-code account named gone: add it under Accounts in this machine's settings.",
+        why: "Picking claude-code with the account gone was refused: this machine has no claude-code account named gone: add it under Accounts and secrets in this machine's settings.",
       },
     });
     expect((await models().pin(tendy("b"), BUILDER, onGone, PERSON)).kind).toBe(

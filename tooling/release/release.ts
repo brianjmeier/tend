@@ -6,6 +6,7 @@ import {
   candidateTag,
 } from "../../packages/protocol/src/candidate";
 import { newerVersion } from "../../packages/protocol/src/health";
+import { SETTINGS_TOPICS } from "../../packages/protocol/src/settings-topics";
 import { $, Failed, hashOf, needed, Refused, runCheck } from "./gate";
 import { landedBetween, landedLines } from "./landed";
 import { phoneBuild } from "./mobile-code";
@@ -86,7 +87,7 @@ export const feedFor = (feed: string, id: string, version: string): string => {
 export const going = async (id: string, known: Known): Promise<Going> => {
   if (!/^[0-9a-f]{8}$/.test(id))
     throw new Refused(
-      `"${id}" is not a candidate. Its 8 characters are in Tend under Settings, Updates, and on its page here.`,
+      `"${id}" is not a candidate. Its 8 characters are in Tend under Settings, ${SETTINGS_TOPICS.updates}, and on its page here.`,
     );
   const tag = candidateTag(id);
   const candidate = known.releases.find(
