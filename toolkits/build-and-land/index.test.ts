@@ -3735,6 +3735,7 @@ describe("one way to land, whoever built it", () => {
     const pushed = pullHead(9, 9);
     loop.heads.set(built, pushed);
     const before = loop.toHead().length;
+    loop.shows(built, LANDABLE);
     for (const _ of [1, 2]) {
       shownTo(loop, built, LANDABLE, 1);
       await loop.look();
@@ -3994,7 +3995,7 @@ describe("one way to land, whoever built it", () => {
     doneOf(await g.tendOf(next).call("seam.take", ONE));
     const pushed = g.offer(REMOTE).commit;
     loop.heads.set(built, pushed);
-    shownTo(loop, built, LANDABLE, 3);
+    shownTo(loop, built, LANDABLE, 4);
     await loop.look();
     // Its agreement is kept by branch, so what proves it stands; the head it pushed owes it again.
     const letters = mailedTo(loop, next).filter((one) =>
@@ -8210,6 +8211,49 @@ describe("the flow on the head's board", () => {
       third,
       ["Round 2", "Round 3"],
     ] as never);
+  });
+
+  // Taken at a second head, approved there and left by its Fixer, all since the looks last read it.
+  const endedAfterApproval = async () => {
+    const taken = await listedAt();
+    const { loop, fixer, reviewer, stands, takes } = taken;
+    const second = loop.g.commitIn(fixer);
+    stands(second);
+    await takes();
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await takes();
+    await loop.g.leave(fixer, { kind: "person" });
+    return { ...taken, second };
+  };
+
+  test("a change whose Fixer ended right after its approval is not called moved by a look at what GitHub listed before", async () => {
+    const { loop, lists, second } = await endedAfterApproval();
+    await loop.look();
+    expect(loop.toHead()).toEqual([]);
+    lists(second);
+    await loop.look();
+    expect(loop.toHead()).toEqual([]);
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("checks");
+  });
+
+  test("a branch that nobody carries and that stands at its approved head again goes on from there", async () => {
+    const { loop, fixer, lists, stands, second } = await endedAfterApproval();
+    const moved = loop.g.commitIn(fixer);
+    stands(moved);
+    lists(moved);
+    await loop.look();
+    expect(loop.toHead()).toEqual([unreviewedLetter(LINK, moved)]);
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("stopped");
+    const reads = (): number =>
+      loop.g.world.http.sent().filter((one) => one.url === GRAPHQL).length;
+    const before = reads();
+    await loop.look();
+    expect(reads() - before).toBe(1);
+    stands(second);
+    lists(second);
+    for (const _ of [1, 2]) await loop.look();
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("checks");
+    expect(loop.toHead()).toHaveLength(1);
   });
 
   test("a branch its author moved back to an earlier commit is reviewed there again", async () => {

@@ -2049,7 +2049,8 @@ const headTaken = async (
     viewed.value.state === "open" &&
     !viewed.value.live &&
     !builds &&
-    viewed.value.head !== loop.handedIn?.head
+    viewed.value.head !== loop.handedIn?.head &&
+    viewed.value.head !== loop.handedBackAt
     ? headFrom(tend, pull, "headNow")
     : viewed;
 };
@@ -2608,7 +2609,7 @@ const settled = async (
     !acting.isBy(key)
   )
     return LOOKED;
-  const viewed = await currentHead(tend, pull);
+  const viewed = await headTaken(tend, loop, pull, false);
   if (viewed.kind !== "value") return viewed;
   const facts = viewed.value;
   if (facts.state !== "open")
@@ -2630,8 +2631,13 @@ const settled = async (
   if (tender.kind !== "value") return tender;
   if (tender.value !== null) return tookUp(tend, head, tender.value, pull);
   if (loop.verdict !== "approve") return LOOKED;
-  if (facts.head === loop.handedIn?.head)
-    return landing(tend, head, key, loop, pull, facts);
+  if (facts.head === loop.handedIn?.head) {
+    const back: Loop = { ...loop, handedBackAt: null };
+    const kept = await keptAs(tend, key, loop, back);
+    return kept.kind === "done"
+      ? landing(tend, head, key, back, pull, facts)
+      : kept;
+  }
   if (loop.handedBackAt === facts.head) return LOOKED;
   const told = await tend.mail(head, unreviewedLetter(pull.url, facts.head));
   return told.kind === "refused"
