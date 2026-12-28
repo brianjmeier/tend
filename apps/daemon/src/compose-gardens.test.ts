@@ -5022,7 +5022,6 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
   test("messages.ask answers queued on an id Tend minted; asks.list and a data frame hold it with the caller as asker, who waits on the person; the person's answer leaves the list and reaches the asker once as mail from Tend, and a second answer is gone", async () => {
     const daemon = await asking();
     const asker = await startUnder(daemon, "asker", await homeOf(daemon));
-    const askerName = await nameOn(daemon, asker);
     const token = tendyToken(daemon, 0);
     const raised = await raiseAsk(daemon, token);
     const listed = await listedAsks(daemon);
@@ -5042,7 +5041,6 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
       version: 1,
       replies: [{ kind: "picked", labels: ["Yes"], words: "" }],
     });
-    const undo = await rpc(daemon, "asks.undo", daemon.app, { ask: raised.id });
     await settleFor(50);
     const later = await mailRows(daemon, asker);
     await daemon.stop();
@@ -5076,7 +5074,6 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
         by: "person",
         at,
         replies: [{ kind: "picked", labels: ["No"], words: "" }],
-        undoUntil: at,
       },
       [],
     ]);
@@ -5090,16 +5087,12 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
         about: { kind: "answer" },
       },
     ]);
-    expect([
-      again.status,
-      errorOf(again.body).kind,
-      undo.status,
-      errorOf(undo.body).why,
-    ]).toEqual([
+    expect([again.status, errorOf(again.body)]).toEqual([
       410,
-      "gone",
-      410,
-      `the answer has already gone to ${askerName}`,
+      expect.objectContaining({
+        kind: "gone",
+        why: "this question was already answered",
+      }),
     ]);
   });
 

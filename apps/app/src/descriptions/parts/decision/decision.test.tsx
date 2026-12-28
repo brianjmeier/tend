@@ -951,25 +951,6 @@ for (const [where, room] of [
     expect([answered, afterwards]).toEqual([null, null]);
   });
 
-test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {
-  const signIn = (ask: Call): Call => ({
-    ...ask,
-    wants: {
-      ...answersOf(ask.wants)!,
-      kind: "signIn",
-      url: "https://login.example.test/device?code=WREN-42",
-      questions: [{ ...capQuestion(ask), options: [], ownWords: "none" }],
-    },
-  });
-  const { view } = drawnLive(DECIDES, asking(signIn));
-  expect([
-    view.getByText("https://login.example.test/device?code=WREN-42") !== null,
-    view.queryByRole("radio"),
-    view.queryByRole("textbox"),
-    view.queryByRole("button", { name: /Answer|Write/ }),
-  ]).toEqual([true, null, null, null]);
-});
-
 test("a program's ask is cleared through the asks call", () => {
   const { view, seen } = drawnLive(
     DECIDES,

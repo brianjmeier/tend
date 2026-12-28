@@ -175,7 +175,6 @@ const wentAheadOn = (waited: Wait): string | null =>
 const CALLED: { readonly [K in CallWants["kind"]]: string } = {
   answer: "asks",
   secret: "asks",
-  signIn: "asks",
   look: "shows",
 };
 

@@ -5,6 +5,7 @@ import { cleanup, fireEvent } from "@testing-library/react";
 
 import {
   questionsOf,
+  SIGN_IN_ASKS,
   withQuestions,
   CallId,
   TendyId,
@@ -84,13 +85,10 @@ test("a link in a sign-in question, whose words a program writes, stays plain wo
         ask.id === "ask-cap"
           ? {
               ...ask,
-              wants: {
-                ...withQuestions(ask.wants, [
-                  { ...questionsOf(ask)[0]!, question: words },
-                ]),
-                kind: "signIn",
-                url: "https://example.org/sign-in",
-              } as typeof ask.wants,
+              key: SIGN_IN_ASKS,
+              wants: withQuestions(ask.wants, [
+                { ...questionsOf(ask)[0]!, question: words },
+              ]),
             }
           : ask,
       ),

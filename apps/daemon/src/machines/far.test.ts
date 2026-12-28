@@ -439,7 +439,7 @@ describe("a procedure forwarded over the link", () => {
     ]);
   });
 
-  test("one the daemon does not serve is refused in words, and nothing runs", async () => {
+  test("one this daemon does not serve, as an older machine may still ask, is refused in words, and nothing runs", async () => {
     ran.length = 0;
     expect(
       await call({ kind: "person" }, "tendies.landed", { tendy: "t-ash" }),
@@ -1801,6 +1801,44 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
 });
 
 describe("what a peer on Tend 0.0.25 is sent", () => {
+  test("its answered ask says until when it could be undone, which that peer needs to read it, and one from that peer reads here without it", async () => {
+    const answeredHere = {
+      ask: CallId.spelled("ask-1"),
+      by: "person" as const,
+      at: stampOf(FAKE_START),
+      replies: [],
+    };
+    const before = { ...answeredHere, undoUntil: answeredHere.at };
+    const peer = farServed(
+      {},
+      [
+        reading("asks.answer", "app", async () => ({
+          kind: "read",
+          answer: answeredHere,
+        })),
+      ],
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      CAUGHT_UP,
+    );
+    expect([
+      await peer.call(
+        "s",
+        { kind: "person" },
+        "asks.answer",
+        { ask: "ask-1", version: 1, replies: [] },
+        new AbortController().signal,
+        home,
+        LISTED,
+      ),
+      decodeWith(PROCEDURES["asks.answer"].answer, before),
+    ]).toEqual([
+      { kind: "answered", value: { kind: "read", answer: before } },
+      { kind: "decoded", value: answeredHere },
+    ]);
+  });
+
   const READS_0_0_25 = {
     reads: "stalls",
     quiet: "working",

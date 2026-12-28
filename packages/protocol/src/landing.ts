@@ -107,13 +107,3 @@ export const limitThen = variants({
   moved: { to: text },
   held: { until },
 });
-
-export type UsageLimitNote = MessageOf<typeof usageLimitNote>;
-export const usageLimitNote = message({
-  account: text,
-  limit: text,
-  reason: nullable(text),
-  then: limitThen,
-});
-
-export const USAGE_LIMIT_DETAIL = "usageLimit";

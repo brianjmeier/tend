@@ -2,16 +2,12 @@ import answer from "../fixtures/answer.json";
 import answered from "../fixtures/answered.json";
 import archivedLine from "../fixtures/archived-line.json";
 import ask from "../fixtures/ask.json";
-import boardFilter from "../fixtures/board-filter.json";
 import cursor from "../fixtures/cursor.json";
 import data from "../fixtures/data.json";
 import daemonReport from "../fixtures/daemon-report.json";
 import fill from "../fixtures/fill.json";
-import filter from "../fixtures/filter.json";
 import hand from "../fixtures/hand.json";
 import health from "../fixtures/health.json";
-import holdLine from "../fixtures/hold-line.json";
-import landing from "../fixtures/landing.json";
 import letter from "../fixtures/letter.json";
 import lineAsk from "../fixtures/line-ask.json";
 import lineTold from "../fixtures/line-told.json";
@@ -20,26 +16,20 @@ import listedSetting from "../fixtures/listed-setting.json";
 import listed from "../fixtures/listed.json";
 import liveLine from "../fixtures/live-line.json";
 import machineLink from "../fixtures/machine-link.json";
-import machineReports from "../fixtures/machine-reports.json";
-import memoryFloor from "../fixtures/memory-floor.json";
 import personLine from "../fixtures/person-line.json";
 import reading from "../fixtures/reading.json";
 import procedureAnswers from "../fixtures/procedure-answers.json";
 import procedureCodecs from "../fixtures/procedure-codecs.json";
 import procedureInputs from "../fixtures/procedure-inputs.json";
-import refusalRecord from "../fixtures/refusal-record.json";
 import roleInfo from "../fixtures/role-info.json";
 import settingChoice from "../fixtures/setting-choice.json";
 import skill from "../fixtures/skill.json";
-import storageLine from "../fixtures/storage-line.json";
 import tendyLine from "../fixtures/tendy-line.json";
 import thread from "../fixtures/thread.json";
 import transcriptPage from "../fixtures/transcript-page.json";
 import transcriptRow from "../fixtures/transcript-row.json";
-import usageLimitNote from "../fixtures/usage-limit-note.json";
 import view from "../fixtures/view.json";
 import workState from "../fixtures/work-state.json";
-import workflowShape from "../fixtures/workflow-shape.json";
 import sealCases from "./seal-framing-cases.json";
 import { NAMED, type Shaped, type CodecShape } from "./decode";
 import { MARK_LETTERS, markOf } from "./marked";
@@ -161,16 +151,12 @@ export const WIRE_SHAPES: Readonly<Record<string, unknown>> = {
   answered,
   "archived-line": archivedLine,
   ask,
-  "board-filter": boardFilter,
   cursor,
   data,
   "daemon-report": daemonReport,
   fill,
-  filter,
   hand,
   health,
-  "hold-line": holdLine,
-  landing,
   letter,
   "line-ask": lineAsk,
   "line-told": lineTold,
@@ -179,23 +165,17 @@ export const WIRE_SHAPES: Readonly<Record<string, unknown>> = {
   listed,
   "live-line": liveLine,
   "machine-link": machineLink,
-  "machine-reports": machineReports,
-  "memory-floor": memoryFloor,
   "person-line": personLine,
   reading,
-  "refusal-record": refusalRecord,
   "role-info": roleInfo,
   "setting-choice": settingChoice,
   skill,
-  "storage-line": storageLine,
   "tendy-line": tendyLine,
   thread,
   "transcript-page": transcriptPage,
   "transcript-row": transcriptRow,
-  "usage-limit-note": usageLimitNote,
   view,
   "work-state": workState,
-  "workflow-shape": workflowShape,
 };
 
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);

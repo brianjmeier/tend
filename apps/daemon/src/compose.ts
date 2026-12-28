@@ -16,6 +16,7 @@ import {
   SAVE_REVIEW,
   ROLE_LISTENERS,
   tendJobId,
+  type Kept,
 } from "../../../packages/protocol/src/index";
 import { checkExplanation, readDraft, savingOn } from "./saving";
 import { storeOver } from "./runtime/stores";
@@ -244,7 +245,6 @@ import {
   listingFor,
   listingOf,
   listings,
-  type KeptByTendy,
   type Relayed,
 } from "./machines/listings";
 import { listingsSent } from "./machines/listing-changes";
@@ -4009,11 +4009,11 @@ const composeIn = async (
     }),
   ];
 
-  const keptHere = (what: KeptByTendy, id: string): TendyId | null =>
+  const keptHere = (what: Kept, id: string): TendyId | null =>
     what === "ask"
       ? asks.belongsTo(id as CallId)
       : commenting.belongsTo(id as ThreadId);
-  const keeps = (what: KeptByTendy, id: string): MachineId | null =>
+  const keeps = (what: Kept, id: string): MachineId | null =>
     keptHere(what, id) === null ? farListings.keeping(what, id) : machine;
 
   strayed = showing.followStrays(changes, unrouting.signal);
@@ -4744,9 +4744,6 @@ const composeIn = async (
     }),
     reading("asks.answeredFrom", "app", async (input) =>
       doneRead(await asks.answeredFrom(input.ask, input.garden)),
-    ),
-    reading("asks.undo", "app", async (input) =>
-      unread(await asks.undo(input.ask)),
     ),
     reading("asks.dismiss", "app", async (input, as) => {
       const afar = person.answerRefusal(as, input.ask);

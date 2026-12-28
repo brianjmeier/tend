@@ -2521,7 +2521,6 @@ describe("a card that a Tendy in Home raises after words over your other windows
             ask: "ask-chrome",
             by: "person",
             at: "2026-11-11T10:51:00Z",
-            undoUntil: "2026-11-11T10:51:10Z",
             replies: [{ kind: "picked", labels: ["Save"], words: "" }],
           }),
         "asks.answeredFrom": () => answered({ kind: "done", done: {} }),

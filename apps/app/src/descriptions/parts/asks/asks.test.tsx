@@ -58,8 +58,7 @@ const CHOICES = [
 
 type Wanted =
   | { readonly kind: "answer" }
-  | { readonly kind: "secret"; readonly signIn: SignInLink | null }
-  | { readonly kind: "signIn"; readonly url: string };
+  | { readonly kind: "secret"; readonly signIn: SignInLink | null };
 
 const asked = (
   id: string,

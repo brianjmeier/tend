@@ -429,7 +429,6 @@ export type Asks = {
     note?: NoteWritten,
   ): Promise<AnswerRead>;
   answeredFrom(ask: CallId, garden: TendyId): Promise<Answer>;
-  undo(ask: CallId): Promise<Refusal>;
   dismiss(ask: CallId, from: SaidFrom): Promise<Answer>;
   /** Whether an answer to it only gives the words back to the Tendy that asked, or closing it only takes a notice away. Where it does not, something is done because of it. */
   onlyTells(ask: CallId): boolean;
@@ -2803,7 +2802,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     }
     return read({
       kind: "answered",
-      answered: { ask: given.ask, by: "person", at, replies, undoUntil: at },
+      answered: { ask: given.ask, by: "person", at, replies },
     });
   };
 
@@ -2954,7 +2953,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         by: "person",
         at: now,
         replies: given.replies,
-        undoUntil: now,
       },
     };
   };
@@ -3008,7 +3006,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     replies: readonly KeptReply[],
   ): AnswerRead => ({
     kind: "answered",
-    answered: { ask: part.ask.id, by: "person", at, replies, undoUntil: at },
+    answered: { ask: part.ask.id, by: "person", at, replies },
   });
 
   const answeredHidden = async (
@@ -3078,7 +3076,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         by: "person",
         at: now,
         replies: kept,
-        undoUntil: now,
       },
     };
   };
@@ -3110,25 +3107,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       ? fyi(garden, answeredFromBody(ask, askerNow(part), state.replies))
       : refused("invalid", `${id} has no answer to tell ${garden}`);
   };
-
-  const undo = (id: CallId): Promise<Refusal> =>
-    serial(async () => {
-      const seen = found(id);
-      if (!isPart(seen)) return seen;
-      if (seen.state.kind === "answered")
-        return refusal(
-          "gone",
-          `the answer has already gone to ${askerNow(seen)}`,
-        );
-      if (seen.state.kind === "handed")
-        return refusal(
-          "gone",
-          `the answer has already gone to ${askerNow(seen)}'s program`,
-        );
-      if (seen.state.kind !== "open")
-        return refusal("gone", settledWords(named(seen), seen.state));
-      return refusal("invalid", `${id} has no answer to take back`);
-    });
 
   const withdrawNow = async (part: Part, why: string): Promise<Answer> => {
     await settle(part, {
@@ -3432,7 +3410,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     draw,
     answer,
     answeredFrom,
-    undo,
     dismiss,
     onlyTells: (id) => {
       const part = openOf(id);

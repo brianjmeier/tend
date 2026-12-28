@@ -161,7 +161,7 @@ const CALLS = [
     component: "needs-you",
     source: {
       name: "garden.calls",
-      params: { kinds: "answer secret signIn trouble" },
+      params: { kinds: "answer secret trouble" },
     },
   },
   {

@@ -224,8 +224,9 @@ export const farServed = (
       if (doubted !== null) return failed(doubted);
       const { handler } = door;
       const run = () => answering(handler, as, input, signal);
-      if (keptNames.includes(handler.name)) return applied.once(from, id, run);
       const read = readBy(from, sent);
+      if (keptNames.includes(handler.name))
+        return linesFor(read, procedure, await applied.once(from, id, run));
       return settingsRead(procedure)
         ? rowsFor(read, await run())
         : linesFor(read, procedure, await run());
