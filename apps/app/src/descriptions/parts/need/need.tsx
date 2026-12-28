@@ -1,3 +1,5 @@
+import { useId, type ReactNode } from "react";
+
 import { Need } from "../../../../../../packages/kit/src/parts/need/need";
 import { cx, Icon } from "../../../kit/icons";
 import {
@@ -15,10 +17,9 @@ import { HOME_NAME, listedAt } from "../../../../../../packages/view/src/index";
 import { FOCUS_RING, ROW_PRESS } from "../../../kit/primitives";
 import { useOnPhone } from "../../../screen/on-screen";
 import { drawn } from "../drawing";
-import { PressButton } from "../../../kit/press-button";
-import { OpensWith } from "../../frame-state";
-import { Linked } from "../../../transcript/markdown";
-import { linksByName } from "../../../../../../packages/protocol/src/index";
+import { Drawn } from "../../../transcript/markdown";
+import { mayHoldLink } from "../../../transcript/markdown-links";
+import type { WordsDrawn } from "../../../../../../packages/view/src/index";
 import { WAITS } from "../../../kit/waits";
 
 export function AlertMark({ size }: { readonly size: number }) {
@@ -80,50 +81,79 @@ export const noAsk = (live: Live, ask: string): Missing => {
   };
 };
 
-export function NeedLine({
-  need,
-  live,
+export function NeedPress({
+  on,
+  askers,
+  text,
+  drawn,
+  open,
+  children,
 }: {
-  readonly need: Needed;
-  readonly live: Live;
+  readonly on: Needed["on"] | "expand";
+  readonly askers: Needed["askers"];
+  readonly text: string;
+  readonly drawn: WordsDrawn;
+  readonly open: () => void;
+  readonly children?: ReactNode;
 }) {
-  const onYou = need.on === "you";
-  const short = useOnPhone() && onYou;
-  const open = () => void live.act(need.open);
-  return (
-    <button
-      type="button"
-      data-stop=""
-      data-need={need.on}
-      data-need-from={need.askers.join(" ")}
-      className={cx(
-        "relative z-[1] flex min-w-0 items-center gap-2 border-0 text-ui touch:mx-0 touch:w-full touch:min-h-11 touch:px-3 touch:py-2",
-        onYou
-          ? cx(
-              "w-full cursor-pointer rounded-row px-2.5 py-1.5 text-left font-medium hover:bg-hover",
-              WAITS.line,
-              FOCUS_RING,
-            )
-          : cx(ROW_PRESS, "bg-transparent text-muted"),
-      )}
-      onClick={open}
-    >
-      {onYou ? <AlertMark size={15} /> : <Icon name="clock" size={13} />}
+  const label = useId();
+  const short = useOnPhone() && on === "you";
+  const link = on === "link";
+  const press = {
+    "data-stop": "",
+    "data-need": on === "expand" ? "" : on,
+    "data-need-from": askers.join(" "),
+    onClick: open,
+  };
+  const look = cx(
+    "relative z-[1] flex min-h-9 min-w-0 items-center gap-2 border-0 text-ui touch:mx-0 touch:w-full touch:min-h-11 touch:px-3 touch:py-2",
+    link
+      ? cx(ROW_PRESS, "bg-transparent text-muted")
+      : cx(
+          "w-full cursor-pointer rounded-row px-2.5 py-1.5 text-left font-medium hover:bg-hover",
+          WAITS.line,
+          FOCUS_RING,
+        ),
+    on === "expand" && "flex-1 basis-[11rem] touch:basis-[16rem]",
+  );
+  const content = (
+    <>
+      {link ? <Icon name="clock" size={13} /> : <AlertMark size={15} />}
       <span
+        id={label}
         data-preview={short ? "" : undefined}
-        className={cx(
-          "min-w-0 flex-1 [overflow-wrap:anywhere]",
-          short && "line-clamp-2",
-        )}
+        className={cx("min-w-0 flex-1 wrap-anywhere", short && "line-clamp-2")}
       >
-        {linksByName(need.line)}
+        <Drawn text={text} drawn={drawn} />
+        {children}
       </span>
-      <Icon name="chevron_r" size={16} />
+      <Icon name={on === "expand" ? "chevron_d" : "chevron_r"} size={16} />
+    </>
+  );
+  // Keep web links above the full-row press without nesting them in a button.
+  if (drawn === "linked" && mayHoldLink(text))
+    return (
+      <div className={cx(look, "[&_a]:relative [&_a]:z-[1]")}>
+        <button
+          type="button"
+          {...press}
+          aria-labelledby={label}
+          className={cx(
+            "absolute inset-0 cursor-pointer rounded-row",
+            FOCUS_RING,
+          )}
+        />
+        {content}
+      </div>
+    );
+  return (
+    <button type="button" {...press} className={look}>
+      {content}
     </button>
   );
 }
 
-export function NeedBox({
+export function NeedLine({
   need,
   own,
   live,
@@ -132,38 +162,14 @@ export function NeedBox({
   readonly own: string | null;
   readonly live: Live;
 }) {
-  const onYou = need.on === "you";
   return (
-    <div
-      data-stop=""
-      data-need={need.on}
-      data-need-from={need.askers.join(" ")}
-      tabIndex={0}
-      className={cx(
-        "relative z-[1] flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press px-2.5 py-2 text-ui text-ink",
-        onYou ? WAITS.line : "bg-paper-deep",
-        FOCUS_RING,
-      )}
-    >
-      {onYou ? (
-        <AlertMark size={15} />
-      ) : (
-        <span className="flex-none text-muted">
-          <Icon name="clock" size={13} />
-        </span>
-      )}
-      <span className="min-w-[140px] flex-1 font-semibold [overflow-wrap:anywhere]">
-        <Linked text={need.askers[0] === own ? need.alone : need.line} />
-      </span>
-      <OpensWith act={() => void live.act(need.open)}>
-        <PressButton
-          look="plain"
-          word="Open"
-          glyph="chevron_r"
-          onPress={() => void live.act(need.open)}
-        />
-      </OpensWith>
-    </div>
+    <NeedPress
+      on={need.on}
+      askers={need.askers}
+      open={() => void live.act(need.open)}
+      text={need.askers[0] === own ? need.alone : need.line}
+      drawn={need.wordsDrawn}
+    />
   );
 }
 
@@ -172,6 +178,6 @@ export const DrawnNeed = drawn(Need, ({ props }) => (
     find={(live) => ownAskIn(live, props.ask)}
     missing={noAsk(useLive(), props.ask)}
   >
-    {(ask, live) => <NeedBox need={neededOfAsk(ask)} own={null} live={live} />}
+    {(ask, live) => <NeedLine need={neededOfAsk(ask)} own={null} live={live} />}
   </Reading>
 ));

@@ -20,13 +20,11 @@ export function SettingsSection({
   section,
   words,
   named,
-  note,
   children,
 }: {
   readonly section: SectionKey;
   readonly words: string;
   readonly named: "seen" | "unseen";
-  readonly note: string | null;
   readonly children: ReactNode;
 }) {
   const heading = useId();
@@ -44,7 +42,7 @@ export function SettingsSection({
           level="h2"
           id={heading}
           name={words}
-          note={note}
+          note={null}
           press={null}
         />
       ) : (
@@ -63,13 +61,11 @@ export function SettingsSection({
 export function SectionGroup({
   name,
   finds,
-  note,
   children,
 }: {
   readonly name: string | null;
   // The words that find this group whole, for what it draws that is no listed setting.
   readonly finds: readonly string[];
-  readonly note: string | null;
   readonly children: ReactNode;
 }) {
   const heading = useId();
@@ -88,7 +84,7 @@ export function SectionGroup({
     );
   return (
     <section aria-labelledby={heading} hidden={hidden} className={GROUP}>
-      <Eyebrow level="h3" id={heading} name={name} note={note} press={null} />
+      <Eyebrow level="h3" id={heading} name={name} note={null} press={null} />
       {within}
     </section>
   );

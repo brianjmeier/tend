@@ -27,7 +27,7 @@ import { Look } from "../looksection/looksection";
 import { MachineLinks } from "../machinessection/machinessection";
 import { Phones } from "../phonesection/phonesection";
 import { SafetyAround } from "../safetysection/safety";
-import { ONLY_KEPT, Secrets } from "../secretssection/secretssection";
+import { Secrets } from "../secretssection/secretssection";
 import { Refused, type SettingsAt } from "../settingrow/settingrow";
 import { InSettings, SectionHeard, type Opened } from "../settings/opened";
 import {
@@ -82,7 +82,7 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     icon: "users",
     holds: "rows and more",
     placed: rowsThen((opened) => (
-      <SectionGroup name="Sign-ins" finds={SIGN_INS} note={null}>
+      <SectionGroup name="Sign-ins" finds={SIGN_INS}>
         <SignIns {...opened} />
       </SectionGroup>
     )),
@@ -103,7 +103,7 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     placed: rowsThen((opened) => (
       <>
         <GardensOwn {...opened} between={null} />
-        <SectionGroup name="Secrets" finds={["Secrets"]} note={ONLY_KEPT}>
+        <SectionGroup name="Secrets" finds={["Secrets"]}>
           <Secrets secrets={opened.port.sections.secrets} at={opened.at} />
         </SectionGroup>
       </>
@@ -114,14 +114,10 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     holds: "rows and more",
     placed: rowsThen((opened) => (
       <>
-        <SectionGroup name="Machines" finds={[]} note={null}>
+        <SectionGroup name="Machines" finds={[]}>
           <MachineLinks port={opened.port} />
         </SectionGroup>
-        <SectionGroup
-          name="Phone"
-          finds={["Phone", "The relay's address"]}
-          note={null}
-        >
+        <SectionGroup name="Phone" finds={["Phone", "The relay's address"]}>
           <Phones {...opened} />
         </SectionGroup>
       </>
@@ -132,14 +128,14 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     holds: "rows and more",
     placed: rowsThen((opened) => (
       <>
-        <SectionGroup name={null} finds={LOOKS} note={null}>
+        <SectionGroup name={null} finds={LOOKS}>
           <Look
             appearance={opened.port.appearance}
             overlay={opened.port.overlay}
           />
         </SectionGroup>
         {opened.port.updates === null ? null : (
-          <SectionGroup name="Updates" finds={["Updates"]} note={null}>
+          <SectionGroup name="Updates" finds={["Updates"]}>
             <UpdatesOf {...opened} updates={opened.port.updates} />
           </SectionGroup>
         )}
@@ -223,7 +219,7 @@ export function JobSectionOf({
     />
   );
   return (
-    <SettingsSection section={job} words={name} named="seen" note={null}>
+    <SettingsSection section={job} words={name} named="seen">
       <SectionHeard />
       {own === null ? rows : TEND_JOB_PLACES[own].placed(opened, rows)}
     </SettingsSection>

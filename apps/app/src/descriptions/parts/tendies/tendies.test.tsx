@@ -67,7 +67,7 @@ test("Tendies sets each Tendy working directly inside the garden in view in the 
   ).toBeTruthy();
 });
 
-test("a card that holds a question from a Tendy inside it carries it in a need box saying who asks, whose Open goes to where it arose, with no Step in beside it", () => {
+test("a card that holds a question from a Tendy inside it carries it in a need box saying who asks, which opens where it arose, with no Step in beside it", () => {
   const { view, seen } = drawnLiveAt(
     'root = Stack("stack", [Tendies("Working here")])',
     fixture(),
@@ -80,7 +80,12 @@ test("a card that holds a question from a Tendy inside it carries it in a need b
   expect(heron.queryByRole("button", { name: "Step in" })).toBeNull();
   fireEvent.click(heron.getByRole("button", { name: "Rowan" }));
   seen.acts.splice(0);
-  fireEvent.click(within(need).getByRole("button", { name: "Open" }));
+  expect(need).toBe(
+    heron.getByRole("button", {
+      name: "Maple asks: Let Maple run bun install?",
+    }),
+  );
+  fireEvent.click(need);
   expect(seen.acts).toEqual([
     {
       kind: "ask",
@@ -118,10 +123,10 @@ test("a card's own question is the box's whole text, without its own name again;
       (box) => box.textContent,
     );
   expect([boxes(0), boxes(2)]).toEqual([
-    ["Cap per endpoint, or per plan?Open"],
+    ["Cap per endpoint, or per plan?"],
     [
-      "Rename Thistle was refused on devbox: Thistle has ended on devboxOpen",
-      "Words to Thistle waits for the link to devboxOpen",
+      "Rename Thistle was refused on devbox: Thistle has ended on devbox",
+      "Words to Thistle waits for the link to devbox",
     ],
   ]);
 });
@@ -138,11 +143,7 @@ test("a card's line is its Tendy's own state, short and quiet, without its colum
     line(0).textContent,
     line(1).textContent,
     line(3).textContent,
-  ]).toEqual([
-    "1 question · 10m · this machine",
-    "Waits for spec · 1 question · 10m · this machine",
-    "10m · this machine",
-  ]);
+  ]).toEqual(["1 question 10m", "Waits for spec 1 question 10m", "10m"]);
   expect(line(0).className.split(" ")).toContain("text-muted");
 });
 
@@ -171,11 +172,8 @@ test("a card counts a look apart from its questions and says who shows it, not w
     linden.querySelector("p")!.textContent,
     [...linden.querySelectorAll("[data-need]")].map((box) => box.textContent),
   ]).toEqual([
-    "1 question · 1 to look at · 10m · this machine",
-    [
-      "Cap per endpoint, or per plan?Open",
-      "The refunds page with the new copyOpen",
-    ],
+    "1 question 1 to look at 10m",
+    ["Cap per endpoint, or per plan?", "The refunds page with the new copy"],
   ]);
 });
 
@@ -425,10 +423,10 @@ test("a garden's card says how many questions wait in it, first on its state lin
     view.container.querySelector('[data-column="needs"] h4')!.textContent,
   ]).toEqual([
     [
-      ["Linden", "1 question · 10m · this machine"],
-      ["Rowan", "Waits for spec · 1 question · 10m · this machine"],
-      ["Thistle", "1 question · 10m · this machine"],
-      ["Willow", "10m · this machine"],
+      ["Linden", "1 question 10m"],
+      ["Rowan", "Waits for spec 1 question 10m"],
+      ["Thistle", "1 question 10m"],
+      ["Willow", "10m"],
     ],
     "Needs you3",
   ]);
@@ -502,14 +500,14 @@ test("on a board of sleeping gardens each question waits once, in the questions 
     view.getAllByText(/Ship the notes with the release/).length,
     view.getAllByText(/Let Maple run bun install\?/).length,
     view.container.querySelectorAll("article [data-need]").length,
-    rowan.getByText(/2 questions/).textContent,
-    fern.getByText(/wakes/).textContent,
+    rowan.getByText(/2 questions/).closest("p")!.textContent,
+    fern.getByText(/wakes/).closest("p")!.textContent,
   ]).toEqual([
     1,
     1,
     0,
-    "Waits for the wake · 2 questions · wakes Fri 9:00 · 10m · this machine",
-    "Working · quiet 18 min · wakes 25 Nov 9:00 · this machine",
+    "Waits for the wake 2 questions wakes Fri 9:00 10m",
+    "Working · quiet 18 min wakes 25 Nov 9:00",
   ]);
 });
 

@@ -57,14 +57,13 @@ import { useWindowPorts } from "../../window";
 import { TroubleCard } from "../../../asks/trouble-card";
 import { stateTroublesOf } from "../../../../../../packages/view/src/calls";
 import { drawn } from "../drawing";
-import { AlertMark, NeedLine } from "../need/need";
+import { AlertMark, NeedLine, NeedPress } from "../need/need";
 import { PressButton } from "../../../kit/press-button";
 import { Card, InOneCard, useCard } from "../../card";
 import { DrawingCard, RegionHeading } from "../../region-kinds/regions";
 import { useNotesOfAsks } from "../../asked-about";
 import { useOnBoard } from "../../canvas-holds";
 import { CardFace, CardTitle } from "../card/card";
-import { Drawn } from "../../../transcript/markdown";
 
 type Reach = "own" | "inside";
 
@@ -156,19 +155,21 @@ function Closed({
     <div
       data-asks-line={ask.title}
       data-call-line={ask.key}
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-card border border-line bg-card px-3 py-2.5"
+      className="flex min-w-0 flex-wrap items-center gap-2"
     >
-      <AlertMark size={15} />
-      <span className="flex min-w-0 flex-1 basis-[11rem] flex-col touch:basis-[16rem]">
-        <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <Drawn text={ask.title} drawn={ask.wordsDrawn} />
-        </span>
+      <NeedPress
+        on="expand"
+        askers={[ask.who.id]}
+        open={open}
+        text={ask.title}
+        drawn={ask.wordsDrawn}
+      >
         {own ? null : (
-          <span className="text-meta text-muted">
+          <span className="block text-meta font-normal">
             {askerWords(ask.who.name, ask.wants.kind)}
           </span>
         )}
-      </span>
+      </NeedPress>
       <SkipPress call={ask.key} />
       <PressButton
         look="ghost"
@@ -187,14 +188,6 @@ function Closed({
         />
       )}
       <InContext ask={ask.ask} />
-      <PressButton
-        look="plain"
-        glyph="chevron_d"
-        word="Open"
-        data-stop=""
-        data-need=""
-        onPress={open}
-      />
       {clearing.confirm}
       {clearingOne.confirm}
     </div>
@@ -467,7 +460,12 @@ function Shared({
       {inside.length === 0 ? null : (
         <div className="flex min-w-0 flex-col">
           {inside.map((ask) => (
-            <NeedLine key={ask.key} need={neededOfAsk(ask)} live={live} />
+            <NeedLine
+              key={ask.key}
+              need={neededOfAsk(ask)}
+              own={null}
+              live={live}
+            />
           ))}
         </div>
       )}

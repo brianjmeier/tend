@@ -351,7 +351,6 @@ function TendyBox({
             live={live}
             ties={null}
             as="card"
-            needs="lines"
             column={null}
           />
           {node.line === "" ? null : (
@@ -403,7 +402,7 @@ function GroupBox({
           look="flex items-center gap-1.5 rounded-press px-1 py-0.5"
           marks={{}}
         >
-          <span className="text-eyebrow uppercase tracking-wide text-muted [overflow-wrap:anywhere]">
+          <span className="text-group text-muted [overflow-wrap:anywhere]">
             {group.title}
           </span>
           {change === null ? null : (
@@ -715,7 +714,7 @@ function DiagramCanvas({
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
           {name}
         </h3>
-        <span className="font-mono text-fact uppercase text-muted">{kind}</span>
+        <span className="text-meta text-muted">{kind}</span>
       </div>
       <DrawingRoom
         name={name}

@@ -43,8 +43,9 @@ describe("the bring scene on the landing page", () => {
         within(
           document.querySelector<HTMLElement>('[data-program="claude"]')!,
         ).getByRole("status").textContent,
-      ).toBe("3 models · checked 4m ago"),
+      ).toBe("3 models"),
     );
+    expect(document.querySelector("[data-your-folder]")).toBeNull();
     for (const name of programRows()) {
       const opener = document.querySelector(
         `[data-program-row="${name}"] [aria-expanded]:not([aria-haspopup])`,

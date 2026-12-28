@@ -116,7 +116,7 @@ test("the shipped settings draw Tend's six jobs under their names and a rail of 
   ]);
 });
 
-test("the page's title is the page heading with one line under it saying these are Home's settings, every garden starts from them, and Tendies and a person change them", async () => {
+test("the settings heading explains which gardens inherit these choices", async () => {
   const client = daemonOf({});
   const { view } = await openPage(SETTINGS, client.call);
   const title =
@@ -126,11 +126,11 @@ test("the page's title is the page heading with one line under it saying these a
     title.nextElementSibling?.textContent,
   ]).toEqual([
     ["text-page-heading", "text-ink"],
-    "These are Home's settings, and every garden starts from them. Tendies change them for you, and you can change any of them by hand.",
+    "Every garden starts with Home’s settings.",
   ]);
 });
 
-test("Secrets sit under Gardens and roles, headed as a group that notes it lists only the ones already kept", async () => {
+test("Secrets sit under Gardens and roles, without a redundant heading note", async () => {
   const client = daemonOf({});
   const { view } = await openPage(SETTINGS, client.call);
   const gardens = view.container.querySelector<HTMLElement>(
@@ -141,7 +141,7 @@ test("Secrets sit under Gardens and roles, headed as a group that notes it lists
     within(gardens).getByRole("heading", { level: 2 }).textContent,
     within(secrets).getByRole("heading", { level: 3 }).textContent,
     secrets.querySelector("[data-heading-note]")?.textContent,
-  ]).toEqual(["Gardens and roles", "Secrets", "only ones already kept"]);
+  ]).toEqual(["Gardens and roles", "Secrets", undefined]);
 });
 
 test("the page's title is read before the list of its sections", async () => {

@@ -122,8 +122,7 @@ const ranks = (menu: HTMLElement) => {
     within(menu).getByText("Shown here"),
   ].map((heading) => computedStyleOf(heading, DESKTOP_LIGHT));
   return [
-    title!.get("text-transform") === "uppercase",
-    group!.get("text-transform") === "uppercase",
+    title!.get("font-size") === group!.get("font-size"),
     title!.get("color") === group!.get("color"),
   ];
 };
@@ -142,7 +141,7 @@ test("a Menu's own name is its title, drawn unlike the headings of its groups, i
   );
   const inBox = ranks(box.getByRole("menu", { name: "Boards" }));
   expect([inWindow, inBox]).toEqual([
-    [false, true, false],
-    [false, true, false],
+    [false, false],
+    [false, false],
   ]);
 });

@@ -57,7 +57,7 @@ export function Phones({ port, at, here }: Opened) {
 export const DrawnPhoneSection = drawn(PhoneSection, () => (
   <InSettings>
     {(opened) => (
-      <SettingsSection section="phone" words="Phone" named="seen" note={null}>
+      <SettingsSection section="phone" words="Phone" named="seen">
         <Phones {...opened} />
       </SettingsSection>
     )}

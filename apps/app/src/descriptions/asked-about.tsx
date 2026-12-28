@@ -62,7 +62,7 @@ function AskMark({ ask }: { readonly ask: string }) {
     <button
       type="button"
       data-asked-about={ask}
-      className={`${chipLook(standing.tone)} cursor-pointer border-0`}
+      className={`${chipLook(standing.tone)} cursor-pointer border-0 underline underline-offset-2`}
       onClick={() => reveal(ask)}
     >
       {standing.words}

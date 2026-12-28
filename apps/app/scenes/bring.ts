@@ -196,7 +196,7 @@ export const BRING: Scene = {
       });
     return {
       "tendies.settings": () => answered([]),
-      "code.yours": () => answered({ kind: "unnamed" }),
+      "code.yours": () => answered({ kind: "unnamed", from: "here" }),
       "settings.listHere": () => answered([]),
       "machines.links": () => answered([]),
       "daemon.report": () =>

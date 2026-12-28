@@ -689,7 +689,7 @@ describe("the board filled for a Tendy", () => {
       gardenTreeOf(missed, FIXTURE_NOW)!.gardens[0]!.line,
       facts.header.facts[0],
     ]).toEqual([said, "12m", "idle", said, said]);
-    expect(facts.details.state.startsWith(`${said} · 12m`)).toBe(true);
+    expect(facts.details.state.slice(0, 2)).toEqual([said, "12m"]);
   });
 
   test("a row stalled with no Tendy told of it reads as needing the person, says Stalled on its row, and is listed among the troubles on its garden's asks", () => {
@@ -800,7 +800,7 @@ describe("the board filled for a Tendy", () => {
     expect([
       waiting.tendies.find((each) => each.id === MOSS)!.state.kind,
       facts.header.facts[0],
-      facts.details.state.split(" · ")[0],
+      facts.details.state[0],
       row.line,
       row.state,
     ]).toEqual([
@@ -4802,7 +4802,9 @@ describe("a Tendy on a linked machine, by the roles that machine lists", () => {
 
 test("the time beside a Tendy's state in its head is how long it has been in that state, not how long since it started", () => {
   const given = fixture();
-  const stated = (state: Data["tendies"][number]["state"]): string => {
+  const stated = (
+    state: Data["tendies"][number]["state"],
+  ): readonly string[] => {
     const data: Data = {
       ...given,
       tendies: given.tendies.map((one) =>
@@ -4816,15 +4818,18 @@ test("the time beside a Tendy's state in its head is how long it has been in tha
           : one,
       ),
     };
-    return gardenFactsOf(opened(MOSS), data, FIXTURE_NOW)
-      .details.state.split(" · ")
-      .slice(0, 2)
-      .join(" · ");
+    return gardenFactsOf(opened(MOSS), data, FIXTURE_NOW).details.state.slice(
+      0,
+      2,
+    );
   };
   expect([
     stated({ kind: "idle" }),
     stated({ kind: "working", verb: "Reading", silentFor: null }),
-  ]).toEqual(["Idle · 1m", "Working · 1m"]);
+  ]).toEqual([
+    ["Idle", "1m"],
+    ["Working", "1m"],
+  ]);
 });
 
 test("a Tendy started 16 hours ago whose last turn ended a minute ago counts 1m in its head and its tree row", () => {
@@ -4856,25 +4861,23 @@ test("a Tendy started 16 hours ago whose last turn ended a minute ago counts 1m 
       mossOf(aged({ kind: "working", verb: "Reading", silentFor: null })),
       FIXTURE_NOW,
     ),
-    gardenFactsOf(opened(MOSS), aged({ kind: "idle" }), FIXTURE_NOW)
-      .details.state.split(" · ")
-      .slice(0, 2)
-      .join(" · "),
+    gardenFactsOf(
+      opened(MOSS),
+      aged({ kind: "idle" }),
+      FIXTURE_NOW,
+    ).details.state.slice(0, 2),
     gardenFactsOf(
       opened(MOSS),
       aged({ kind: "working", verb: "Reading", silentFor: null }),
       FIXTURE_NOW,
-    )
-      .details.state.split(" · ")
-      .slice(0, 2)
-      .join(" · "),
+    ).details.state.slice(0, 2),
     mossRow(aged({ kind: "idle" })).age,
     mossRow(aged({ kind: "working", verb: "Reading", silentFor: null })).age,
   ]).toEqual([
     { word: "Idle", age: ["1m"] },
     { word: "Working", age: ["1m"] },
-    "Idle · 1m",
-    "Working · 1m",
+    ["Idle", "1m"],
+    ["Working", "1m"],
     "1m",
     "1m",
   ]);

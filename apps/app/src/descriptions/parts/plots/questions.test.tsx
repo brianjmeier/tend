@@ -358,7 +358,7 @@ describe("questions first on the phone's garden board", () => {
       within(view.getByRole("radiogroup", { name: "Show" }))
         .getAllByRole("radio")
         .map((one) => one.textContent),
-    ).toEqual(["2 questions · 1 to look at", "Tendies 2"]);
+    ).toEqual(["2 questions, 1 to look at", "Tendies 2"]);
     const list = view.getByRole("list", { name: "Needs you" });
     const shown = within(list).getByRole("article", {
       name: "Linden shows: The refunds page with the new copy",
@@ -397,7 +397,7 @@ describe("questions first on the phone's garden board", () => {
       within(view.getByRole("radiogroup", { name: "Show" }))
         .getAllByRole("radio")
         .map((one) => one.textContent),
-    ).toEqual(["2 questions · 1 to look at", "Tendies 2"]);
+    ).toEqual(["2 questions, 1 to look at", "Tendies 2"]);
   });
 
   test("a call holding three questions counts as three questions beside one look", () => {
@@ -427,7 +427,7 @@ describe("questions first on the phone's garden board", () => {
       within(view.getByRole("radiogroup", { name: "Show" }))
         .getAllByRole("radio")
         .map((one) => one.textContent),
-    ).toEqual(["3 questions · 1 to look at", "Tendies 2"]);
+    ).toEqual(["3 questions, 1 to look at", "Tendies 2"]);
   });
 
   test("a call holding one question counts as one question", () => {
@@ -700,7 +700,7 @@ describe("questions first on the phone's garden board", () => {
     fireEvent.click(sheet().getByRole("button", { name: "Close" }));
     expect(
       page().getByRole("button", { name: /^Linden/ }).textContent,
-    ).toContain("Draft · Cap per endpoint");
+    ).toContain("Draft Cap per endpoint");
     openAsk(/^Maple/);
     expect(
       sheet()
@@ -772,10 +772,7 @@ describe("questions first on the phone's garden board", () => {
     expect([
       panel().querySelector("[data-answering]")?.getAttribute("data-answering"),
       within(layer).getByRole("button", { name: /^Linden/ }).textContent,
-    ]).toEqual([
-      "ask-gate",
-      expect.stringContaining("Draft · Cap per endpoint"),
-    ]);
+    ]).toEqual(["ask-gate", expect.stringContaining("Draft Cap per endpoint")]);
     fireEvent.keyDown(within(panel()).getByRole("radio", { name: "Allow" }), {
       key: "Escape",
     });

@@ -90,12 +90,7 @@ export const DrawnUpdatesSection = drawn(UpdatesSection, () => (
   <InSettings>
     {(opened) =>
       opened.port.updates === null ? null : (
-        <SettingsSection
-          section="updates"
-          words="Updates"
-          named="seen"
-          note={null}
-        >
+        <SettingsSection section="updates" words="Updates" named="seen">
           <UpdatesOf {...opened} updates={opened.port.updates} />
         </SettingsSection>
       )

@@ -1111,9 +1111,7 @@ export const gardenFactsOf = (
     ...words.age,
     inside === 0 ? "" : tendiesWords(inside),
     heard ?? "",
-  ]
-    .filter(isWords)
-    .join(" · ");
+  ].filter(isWords);
   const result: GardenFacts = {
     header,
     details: {

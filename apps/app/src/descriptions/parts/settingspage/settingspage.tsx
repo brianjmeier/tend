@@ -164,8 +164,7 @@ const SETTINGS_ENTRY: Entry = {
   icon: "settings",
 };
 
-const SETTINGS_SUB =
-  "These are Home's settings, and every garden starts from them. Tendies change them for you, and you can change any of them by hand.";
+const SETTINGS_SUB = "Every garden starts with Home’s settings.";
 
 const placedAt = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
   switch (first.kind) {
@@ -302,7 +301,7 @@ function Rail({
                     navRowClass("page"),
                     "min-h-9 gap-2.5 px-3",
                     key === current
-                      ? "bg-selected font-semibold [&_svg]:text-accent-text"
+                      ? "bg-selected [&_svg]:text-accent-text"
                       : "hover:bg-hover hover:text-ink",
                   )}
                   onClick={() => onGo(key)}

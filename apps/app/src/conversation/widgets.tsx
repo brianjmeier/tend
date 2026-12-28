@@ -92,8 +92,8 @@ export const readWidgetHeading = (lines: readonly string[]): WidgetReading => {
 };
 
 const DOT_LOOK: Readonly<Record<LineState, string>> = {
-  working: "rounded-full border-[1.5px] border-green bg-green animate-working",
-  settled: "rounded-full border-[1.5px] border-green bg-green",
+  working: "rounded-full border-[1.5px] border-green bg-green",
+  settled: "rounded-full border-[1.5px] border-line-strong bg-line-strong",
   queued: "rounded-full border-[1.5px] border-green bg-transparent",
   returned: "rounded-full border-[1.5px] border-transparent bg-transparent",
   broken: "rounded-full border-[1.5px] border-red bg-red",
@@ -138,7 +138,7 @@ function WidgetRow({ line }: { readonly line: WidgetLine }) {
     );
   if (line.kind === "stamped")
     return (
-      <div className="flex h-6 min-w-0 items-center gap-2 font-mono text-fact">
+      <div className="flex h-6 min-w-0 items-center gap-2 tabular-nums text-fact">
         <span className="shrink-0 text-faint">{line.time}</span>
         <span className="min-w-0 truncate text-muted" title={line.text}>
           {line.text}
@@ -147,7 +147,7 @@ function WidgetRow({ line }: { readonly line: WidgetLine }) {
     );
   if (line.kind === "more")
     return (
-      <div className="flex h-6 items-center font-mono text-fact text-faint">
+      <div className="flex h-6 items-center tabular-nums text-fact text-faint">
         {line.text}
       </div>
     );
@@ -203,7 +203,7 @@ function Fold({
       {heading === null ? null : (
         <span
           data-widget-facts=""
-          className="ml-[6px] truncate font-mono text-fact font-normal text-faint"
+          className="ml-[6px] truncate tabular-nums text-fact font-normal text-faint"
         >
           {heading.word} <span className="text-muted">{heading.count}</span>
         </span>
