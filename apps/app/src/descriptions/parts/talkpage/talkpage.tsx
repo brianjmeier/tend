@@ -24,6 +24,7 @@ import { useCover } from "../../../kit/use-overlay-focus";
 import { useTalksHeld, useUnsent } from "../../../talks/held";
 import { besideOf, Pages } from "../../../talks/pages";
 import { LineInPlaceOf, LineOnFace } from "../../../phone/line-word";
+import { slidingInMark } from "../../../talks/flight";
 import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import { saidNew } from "../../../talks/talks";
@@ -374,7 +375,7 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
         ref={page}
         data-goes-back=""
         data-dragged-off={dragged.kind === "off" ? "" : undefined}
-        data-sliding-in={slidingIn ? "" : undefined}
+        {...slidingInMark(slidingIn)}
         className={cx(
           "relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper transition-transform duration-(--duration-sheet) ease-(--ease-drawer) motion-reduce:transition-none",
           under && DRAG_EDGE,

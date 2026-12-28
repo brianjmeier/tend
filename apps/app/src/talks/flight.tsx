@@ -5,6 +5,11 @@ import type { Box, Scroll } from "../transcript/scroll";
 
 const FACES = "[data-talks] [data-talk], [data-faces] [data-face]";
 
+const SLIDING_IN = "data-sliding-in";
+
+export const slidingInMark = (sliding: boolean) =>
+  sliding ? { [SLIDING_IN]: "" } : {};
+
 type Stood = { readonly face: HTMLElement; readonly box: Box };
 
 type Standing = ReadonlyMap<string, Stood>;
@@ -87,7 +92,7 @@ export class Flights extends Component<Props> {
       from === null ||
       app === null ||
       typeof app.animate !== "function" ||
-      app.querySelector("[data-sliding-in]") !== null
+      app.querySelector(`[${SLIDING_IN}]`) !== null
     )
       return;
     const { scroll } = this.props;
