@@ -73,7 +73,7 @@ test("the pull request list gives the available space to the groups in use", () 
     reviewer: "t-moss",
     posted: { head: "abc", verdict: "approve", by: "person" },
   };
-  expect(boardOf("fern/garden", true, [posted])).toMatchObject({
+  expect(boardOf("fern/garden", "on", [posted])).toMatchObject({
     groups: [{ name: GROUPS.posted, waits: false }],
   });
 });

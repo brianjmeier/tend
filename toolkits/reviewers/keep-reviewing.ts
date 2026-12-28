@@ -63,6 +63,16 @@ const proposalOf = (tend: Tend): string | null => {
   return read.asks.find(({ key }) => key === PROPOSALS)?.ask ?? null;
 };
 
+/** Whether the card that asks still waits. A set of the agent's own that replaced it there reads the same. */
+export const isAsked = async (tend: Tend, me: TendyId): Promise<boolean> => {
+  const kept = decodeWith(askedCodec, await tend.store.get(keyOf(me)));
+  return (
+    kept.kind === "decoded" &&
+    kept.value.ask !== null &&
+    kept.value.ask === proposalOf(tend)
+  );
+};
+
 const answersOf = async (tend: Tend, me: TendyId) => {
   const telling = await tend.told(me);
   if (telling.kind === "refused") throw new Error(telling.refusal.why);

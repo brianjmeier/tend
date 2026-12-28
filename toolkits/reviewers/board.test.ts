@@ -73,7 +73,8 @@ type Board = {
 };
 
 const one = (auto: boolean, it: Standing): Row => {
-  const [row] = (boardOf("fernway/pantry", auto, [it]) as Board).items;
+  const [row] = (boardOf("fernway/pantry", auto ? "on" : "off", [it]) as Board)
+    .items;
   if (row === undefined) throw new Error("no row");
   return row;
 };
@@ -81,16 +82,19 @@ const one = (auto: boolean, it: Standing): Row => {
 const HEAD = OLIVE.head;
 
 describe("the garden's board of pull requests, from what the toolkit kept", () => {
-  test("says the repository and whether Auto Review is on, and only Not started waits on nothing while Held for you is the one band", () => {
-    const on = boardOf("fernway/pantry", true, []) as Board;
-    const off = boardOf("fernway/pantry", false, []) as Board;
+  test("says the repository and whether automatic reviews are on, off or wait for the person, and only Not started waits on nothing while Held for you is the one band", () => {
+    const on = boardOf("fernway/pantry", "on", []) as Board;
+    const asked = boardOf("fernway/pantry", "asked", []) as Board;
+    const off = boardOf("fernway/pantry", "off", []) as Board;
     expect([
       on.from,
+      asked.from,
       off.from,
       on.groups,
       off.groups.map((group) => group.name),
     ]).toEqual([
       "fernway/pantry, automatic reviews on",
+      "fernway/pantry, automatic reviews wait for your answer in Needs you",
       "fernway/pantry, automatic reviews off",
       [
         { name: GROUPS.held, waits: true },
@@ -304,7 +308,7 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
 
   test("with Auto Review on, nothing offers a start, and a pull request with nothing to show is not listed", () => {
     expect(
-      (boardOf("fernway/pantry", true, [standing({})]) as Board).items,
+      (boardOf("fernway/pantry", "on", [standing({})]) as Board).items,
     ).toEqual([]);
   });
 

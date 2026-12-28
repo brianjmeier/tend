@@ -16,6 +16,7 @@ import {
   callerIn,
   cleanupScratch,
   FAKE_REPO,
+  firstData,
   GITHUB_SHED,
   githubStandIn,
   homeOf,
@@ -74,6 +75,7 @@ const watches = async (daemon: Daemon, garden: TendyId): Promise<void> => {
         toolkit,
       })),
     ],
+    ["roles.board", [{ role: "gardener", component: "reviewers.desk" }]],
     ["repository", GITHUB_SHED],
     ["reviewers.watch", true],
     ["automations", "on"],
@@ -179,6 +181,26 @@ const lookOn =
     );
   };
 
+/** Waits until the garden's board says this of automatic reviews. */
+const boardSays = async (
+  daemon: Restarting,
+  garden: TendyId,
+  words: string,
+): Promise<void> => {
+  await until(
+    async () => {
+      daemon.clock.advance(30_000);
+      const { data } = await firstData(daemon);
+      return JSON.stringify(
+        data.tendies
+          .find(({ id }) => id === garden)
+          ?.readings?.filter(({ source }) => source.name === "reviewers.pulls"),
+      );
+    },
+    (read) => read?.includes(`"o/shed, automatic reviews ${words}"`) === true,
+  );
+};
+
 const answer = async (
   daemon: Daemon,
   garden: TendyId,
@@ -225,7 +247,7 @@ test("a garden that reviewed by itself before the update gets the ordinary setti
                   label: "Automatic reviews",
                   to: "o/shed",
                   critical: {
-                    why: "it posts reviews of pull requests in your name",
+                    why: "it posts reviews of pull requests in your name. Each repository needs your yes, also where automatic reviews were on before Tend was updated",
                   },
                 },
               },
@@ -235,6 +257,7 @@ test("a garden that reviewed by itself before the update gets the ordinary setti
       ],
     });
     expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+    await boardSays(daemon, garden, "wait for your answer in Needs you");
     await look(daemon);
     daemon = await daemon.restart();
     await look(daemon);
@@ -251,6 +274,7 @@ test("a garden that reviewed by itself before the update gets the ordinary setti
     expect(heard).toContain("do not propose or ask it again");
     await look(daemon);
     expect(await proposalsOf(daemon, garden)).toBeNull();
+    await boardSays(daemon, garden, "on");
   } finally {
     await daemon.stop();
   }
@@ -273,6 +297,7 @@ for (const how of ["Drop", "closing the card"] as const)
       await look(daemon);
       expect(await proposalsOf(daemon, garden)).toBeNull();
       expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+      await boardSays(daemon, garden, "off");
     } finally {
       await daemon.stop();
     }

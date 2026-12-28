@@ -3360,7 +3360,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
         to: "o/r",
         effect: null,
         critical: {
-          why: "it posts reviews of pull requests in your name",
+          why: "it posts reviews of pull requests in your name. Each repository needs your yes, also where automatic reviews were on before Tend was updated",
           runs: "never",
         },
       },

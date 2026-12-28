@@ -90,6 +90,7 @@ import {
   askToKeepReviewing,
   AUTO_REVIEW,
   AUTO_REVIEW_LABEL,
+  isAsked,
   noteOlder,
   OLD_AUTO_REVIEW,
 } from "./keep-reviewing";
@@ -4274,14 +4275,18 @@ const pullsOf = async (tend: Tend): Promise<Json> => {
   const seen = await snapshotOf(tend, garden);
   const repository = seen === null ? null : repositoryOf(seen);
   if (seen === null || repository === null)
-    return boardOf("this garden's repository", false, []);
+    return boardOf("this garden's repository", "off", []);
   const adrLabel = adrLabelHere(tend);
   const roster = tend.roster();
   const isAlive = (tendy: string): boolean =>
     getTendy(roster, tendy as TendyId) !== null;
   return boardOf(
     seen.repository,
-    seen.automatic && autoReview(tend, repository),
+    seen.automatic && autoReview(tend, repository)
+      ? "on"
+      : (await isAsked(tend, garden))
+        ? "asked"
+        : "off",
     await Promise.all(
       seen.pulls.map((one) =>
         standingOf(tend, isAlive, garden, repository, one, adrLabel),
@@ -4585,7 +4590,7 @@ export default defineToolkit({
           ? null
           : "Choose off or the GitHub owner/repository in the garden that watches it.",
       critical: {
-        why: "it posts reviews of pull requests in your name",
+        why: "it posts reviews of pull requests in your name. Each repository needs your yes, also where automatic reviews were on before Tend was updated",
         runs: "never",
       },
     },
