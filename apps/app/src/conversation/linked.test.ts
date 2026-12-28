@@ -14,12 +14,18 @@ import {
   movedTo,
 } from "../../../daemon/src/test-support/compose-peer-harness";
 import { answerOf, type Call } from "../../../../packages/client/src/index";
-import { SayId, UploadId } from "../../../../packages/protocol/src/index";
+import {
+  base64Bytes,
+  PIECE_BYTES,
+  SayId,
+  UploadId,
+} from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
 import { pickingNothing, readFile } from "../../test-support/files";
 import { attaching, base64Of, pickedOf } from "../composer/attachments";
 import { NOWHERE } from "../shell/tabs";
 import { outboxOf, shareKey } from "./outbox";
+import { SEND_PIECE_BYTES } from "./upload";
 
 const SHARE = SayId.spelled("share-1");
 const WORDS = SayId.spelled("say-1");
@@ -31,7 +37,7 @@ const DOWN = {
   words: "Waiting for the connection to devbox",
 };
 
-test("with Home on a linked machine and the link cut, a share and a message with a file wait for the link and each arrives once when it is back, in the order last sent, also a share taken back and sent again meanwhile", async () => {
+const homeOnDevbox = async () => {
   const pair = await devboxPair();
   const root = await homeOf(pair.home);
   await movedTo(pair.home, "devbox");
@@ -45,6 +51,58 @@ test("with Home on a linked machine and the link cut, a share and a message with
     );
     return answerOf(name, status, body);
   };
+  return { pair, root, call };
+};
+
+test("a large file from a computer crosses the link in pieces that grow to the most a machine takes, and arrives byte for byte", async () => {
+  const { pair, root, call } = await homeOnDevbox();
+  const film = new Uint8Array(PIECE_BYTES * 2).map((_, n) => n % 251);
+  const pieces: number[] = [];
+  const outbox = outboxOf({
+    call: (name, input) => {
+      if (name === "files.append")
+        pieces.push(base64Bytes((input as { readonly data: string }).data));
+      return call(name, input);
+    },
+    timers: manualClock(0),
+    stashes: () => NOWHERE,
+    from: "window",
+    files: pickingNothing,
+    phone: null,
+  });
+  outbox.start();
+  const read = pickedOf(
+    new File([film], "film.mov", { type: "video/quicktime" }),
+    readFile,
+  );
+  if (read.kind === "refused") throw new Error(read.why);
+  outbox.send(root, {
+    id: WORDS,
+    way: "talk",
+    words: "Watch this",
+    goes: "after",
+    pointed: [],
+    sight: null,
+    slots: [attaching(UploadId.spelled("film-1"), read.picked)],
+  });
+  const given = () =>
+    pair
+      .far()
+      .program.deliveries()
+      .flatMap(({ attachments }) => attachments);
+  await leapedUntil(
+    pair.clock,
+    async () => given().length,
+    (count) => count === 1,
+  );
+  expect(pieces.map((size) => size / SEND_PIECE_BYTES)).toEqual([1, 2, 4, 1]);
+  expect(Buffer.compare(film, await Bun.file(given()[0]!.path).bytes())).toBe(
+    0,
+  );
+});
+
+test("with Home on a linked machine and the link cut, a share and a message with a file wait for the link and each arrives once when it is back, in the order last sent, also a share taken back and sent again meanwhile", async () => {
+  const { pair, root, call } = await homeOnDevbox();
   const clock = manualClock(0);
   const outbox = outboxOf({
     call,

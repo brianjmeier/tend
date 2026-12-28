@@ -8,8 +8,10 @@ import {
 } from "../../../../packages/client/src/fake";
 import { refusal, type Call } from "../../../../packages/client/src/index";
 import {
+  base64Bytes,
   FileId,
   machineFaultWords,
+  PIECE_BYTES,
   startingWords,
   TendyId,
   UploadId,
@@ -26,6 +28,7 @@ import {
   carry,
   discarded,
   heardOf,
+  QUICK_PIECE_MS,
   SEND_PIECE_BYTES,
   stopped,
   toHome,
@@ -40,7 +43,7 @@ const MOSS = TendyId.spelled("t-moss");
 const ONE = UploadId.spelled("upload-1");
 
 const BYTES = Uint8Array.from(
-  { length: SEND_PIECE_BYTES * 2 + 5 },
+  { length: SEND_PIECE_BYTES * 3 + 5 },
   (_, n) => n % 251,
 );
 
@@ -63,6 +66,7 @@ const settle = async (): Promise<void> => {
 const carrying = (
   carrier: Carrier,
   picked: Picked = pickedOf(BYTES),
+  mostPiece: number = PIECE_BYTES,
 ): {
   readonly clock: ManualClock;
   readonly told: Sent[];
@@ -80,6 +84,7 @@ const carrying = (
       clock,
       ONE,
       picked,
+      mostPiece,
       (sent) => told.push(sent),
       life.signal,
     ),
@@ -107,10 +112,69 @@ describe("a file on its way to its machine", () => {
       expect(told).toEqual([
         { sent: 0, stalled: null },
         { sent: SEND_PIECE_BYTES, stalled: null },
-        { sent: SEND_PIECE_BYTES * 2, stalled: null },
+        { sent: SEND_PIECE_BYTES * 3, stalled: null },
         { sent: BYTES.byteLength, stalled: null },
       ]);
     }
+  });
+
+  const LONG = new Uint8Array(PIECE_BYTES * 3);
+
+  /** Sends a long file over a line that takes this long for each piece, and gives back the pieces' sizes. */
+  const sizesOver = async (
+    mostPiece: number,
+    answersIn: (piece: number) => number | "lost",
+  ): Promise<readonly number[]> => {
+    const machine = uploadsKeeper();
+    const through = calling(machine.script);
+    const sizes: number[] = [];
+    const { clock, ended } = carrying(
+      toTendy(async (procedure, input) => {
+        if (procedure !== "files.append") return through(procedure, input);
+        const { data } = input as { readonly data: string };
+        const takes = answersIn(sizes.push(base64Bytes(data)));
+        if (takes === "lost") {
+          void settle().then(() => clock.advance(retryIn(0)));
+          return refusal("unreachable", "down");
+        }
+        clock.advance(takes);
+        return through(procedure, input);
+      }, MOSS),
+      pickedOf(LONG),
+      mostPiece,
+    );
+    expect((await ended).kind).toBe("kept");
+    expect(machine.taken()).toBe(LONG.byteLength);
+    return sizes.map((size) => size / SEND_PIECE_BYTES);
+  };
+
+  test("a line that answers quickly gets larger pieces, up to the most a machine takes", async () => {
+    expect(await sizesOver(PIECE_BYTES, () => QUICK_PIECE_MS)).toEqual([
+      1, 2, 4, 4, 1,
+    ]);
+  });
+
+  test("a slow line keeps the small pieces, and a piece that is lost makes them small again", async () => {
+    expect(await sizesOver(PIECE_BYTES, () => QUICK_PIECE_MS + 1)).toEqual(
+      Array.from({ length: 12 }, () => 1),
+    );
+    expect(
+      await sizesOver(PIECE_BYTES, (piece) => (piece === 3 ? "lost" : 0)),
+    ).toEqual([1, 2, 4, 1, 2, 4, 2]);
+  });
+
+  test("a line that turns slow gets small pieces again before any is given up", async () => {
+    expect(
+      await sizesOver(PIECE_BYTES, (piece) =>
+        piece === 3 ? QUICK_PIECE_MS + 1 : 0,
+      ),
+    ).toEqual([1, 2, 4, 1, 2, 2]);
+  });
+
+  test("pieces never grow past the most they may be", async () => {
+    expect(await sizesOver(SEND_PIECE_BYTES, () => 0)).toEqual(
+      Array.from({ length: 12 }, () => 1),
+    );
   });
 
   const CALLS = ["begin", "append 0", "append 1", "append 2", "complete"];
