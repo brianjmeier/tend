@@ -8,7 +8,7 @@ Project: own-toolkits
 # One owner per toolkit: what is generic ships in Tend, a person's folder only configures it
 
 **Why**: An audit on 16 December found that a person's folder was copies of
-`tests/own` examples (reviewers, step-back, upkeep), patched by hand and
+`tests/own` examples (reviewers, step-back and others), patched by hand and
 moved forward by a three-way merge at each install. Copies drift. The
 follow-ups example was never copied at all, so a behavior its owner
 believed was running never ran. Some toolkits and roles are personal and
@@ -27,9 +27,8 @@ code, and each has one source of truth.
     people's pull requests), `step-back`, `slack`, the `agent` role, and
     `follow-ups` (built on 16 Dec). `draft-checks` shipped too, until
     ROLE-3 gave its work to `reading`.
-  - Stays in a person's folder: a flow for their own backlog, such as
-    `upkeep` and its roles, plus their settings, skill text and repository
-    names.
+  - Stays in a person's folder: a flow for their own backlog, with its
+    roles, plus their settings, skill text and repository names.
 - Three guards, all of them:
   - **No copies.** Tend refuses a toolkit or role in a person's folder whose
     id matches one it ships, or whose file matches a Tend file, when it

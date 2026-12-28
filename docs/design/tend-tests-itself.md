@@ -5,7 +5,7 @@ checkout, with its own data, socket, ports and page, that never touches an
 installed one.
 
 ```
- main moves ──▶ Upkeep runs a journey ──▶ fails twice ──▶ report with pictures
+ main moves ──▶ code runs a journey ───▶ fails twice ──▶ report with pictures
      ▲              (a Tend in development)                      │
      │                                                           ▼
    lands ◀── review ◀── Builder changes code, sees it ◀──── ticket
@@ -16,10 +16,10 @@ installed one.
 
 | #   | Question                                              | Recommendation                                                                                                                                                 |
 | --- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Turn on journeys in the Upkeep garden?                | Yes, on the Mac, once 0.0.25 is on main. Each commit costs about 10 seconds a journey.                                                                         |
+| 1   | Run the journeys on every commit?                     | Yes, on the Mac, once 0.0.25 is on main. Each commit costs about 10 seconds a journey.                                                                         |
 | 2   | Does a failing journey stop a release?                | No. It files a report. Decide again once ten journeys have run for a week without a false failure.                                                             |
 | 3   | May computer use operate a development Tend's window? | Yes, only a window with a development label. The installed Tend stays closed to it.                                                                            |
-| 4   | Who approves a feature Upkeep builds?                 | As today: a ticket with no product decision lands after review. One that changes what the person sees waits for them, with pictures from the development Tend. |
+| 4   | Who approves a feature built from a ticket?           | As today: a ticket with no product decision lands after review. One that changes what the person sees waits for them, with pictures from the development Tend. |
 | 5   | Which agent program runs in a development Tend?       | Journeys use the stand-in, so they are free and repeatable. A feature Builder may use the machine's own sign-in, as `bun run dev` does now.                    |
 
 ## What works now
@@ -29,7 +29,7 @@ installed one.
   second and the page stays open.
 - `bun run test journeys first-run` starts that Tend for a person who does not
   exist, uses it in a WebKit page, and keeps pictures, text, log and result.
-- An Upkeep toolkit can run it: a listener picks the journey, runs it on main,
+- A toolkit can run it: a listener picks the journey, runs it on main,
   files a failure, and closes the report when the journey passes.
 
 ## The QA plan
@@ -83,29 +83,29 @@ is P: a person's path through the real page and real daemon together.
 Five rows need a real window. They wait for the new computer use. Every other
 row runs without it.
 
-## How Upkeep runs it
+## How a toolkit runs it
 
 Code decides all of this. No agent chooses, remembers or routes.
 
 1. **What and when.** A listener looks every five minutes. For each commit on
    main every journey runs once, one at a time. A failing one goes first, then
    one never run, then the longest unrun.
-2. **Where.** In a checkout Upkeep keeps for this alone, not the keeper's.
+2. **Where.** In a checkout kept for this alone.
 3. **Failure.** A busy computer can fail a run, so the first failure is only
    run again, on that same commit even when main has moved. A second files a
    report. A journey that never ends counts as run, so the others go on.
 4. **The same trouble.** A report is known by its journey and the step that
    failed. The same one again joins it and counts up.
-5. **Evidence.** The keeper is handed what was expected, what happened, and the
+5. **Evidence.** Whoever writes the ticket is handed what was expected, what happened, and the
    paths of the pictures, page text and log.
-6. **From there it is today's flow.** Keeper, ticket, Builder, Reviewer, land.
+6. **From there it is today's flow.** Ticket, Builder, Reviewer, land.
 7. **Closing.** The next commit runs the journey again. When it passes, the
    report closes by itself. No agent says that it is fixed.
 
 A run that gives no result, such as a computer with no browser, is told as
 the listener's own failure and never as a fault in Tend.
 
-This part lives in the maintainer's folder beside the rest of Upkeep. The
+This part lives in the maintainer's own folder. The
 journeys and the Tend in development are in this repository, for everyone.
 
 ## Building features
