@@ -46,6 +46,7 @@ export const NEWER_THAN_THE_LOWEST_WEB_VIEW = [
   "RegExp.escape",
   "URL.canParse",
   "URL.parse",
+  "image-set",
 ] as const;
 
 const LOADED = /<script src="\/([^"]+)"><\/script>/g;
@@ -65,7 +66,7 @@ export const tooNewIn = (built: readonly Built[]): readonly string[] => {
   const loaded = loadedIn(built);
   const unfilled = NEWER_THAN_THE_LOWEST_WEB_VIEW.map((name) => ({
     name,
-    called: new RegExp(`\\b${RegExp.escape(name)}\\(`),
+    called: new RegExp(`(?<![\\w-])${RegExp.escape(name)}\\(`),
     filled: new RegExp(`\\b${RegExp.escape(name)}\\s*=(?!=)`),
   })).filter(({ filled }) => !loaded.some((one) => filled.test(one.text)));
   return built.flatMap((one) =>
