@@ -235,7 +235,7 @@ const sourceShown = (one: PublishedSource): Json => ({
 });
 
 const COLUMNS_DRAW =
-  "bound-columns draws its rows as cards in a column for each group, in the order the source gives its groups, and bound-list draws them as rows";
+  "bound-columns draws its rows as cards in a column for each group, in the order the source gives its groups, bound-gardens draws them so too but each row as the garden it opens, with a row that opens none and is titled as its press as that press alone, and bound-list draws them as rows";
 
 const PAGED_IN =
   "region is a region of your board whose source is garden.canvas or garden.drawing";

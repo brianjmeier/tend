@@ -37,6 +37,8 @@ import {
   type Seen,
   type Standing,
   type Ending,
+  isDraftState,
+  tendyAbove,
   type Json,
   type Outcome,
   type Region,
@@ -47,6 +49,7 @@ import {
   type TendyId,
   type Trouble,
 } from "tend";
+import { columnOf, COLUMNS, type Column, type TicketFacts } from "./tickets";
 
 import { resultCodec, type Result } from "../build/index";
 import { mayPass } from "../github/client";
@@ -98,7 +101,10 @@ import {
   ENDED_LINE,
   resumedWhy,
   FLOW_NAME,
-  FLOW_PROPOSED,
+  TICKETS_PROPOSED,
+  NEW_TICKET_SAYS,
+  BLANK_TICKET,
+  DRAFT_IT_YOURSELF,
   FLOW_SAYS,
   GITHUB_HOLDS_WHY,
   githubHeldLetter,
@@ -534,29 +540,34 @@ const KEPT_NOTHING = refused(
 
 const FLOW = "build-and-land.flow";
 
-const showsFlow = (regions: readonly Region[]): boolean =>
-  regions.some(
-    (region) =>
-      region.component === FLOW ||
-      ("source" in region && region.source.name === FLOW),
+const TICKETS = "build-and-land.tickets";
+
+const showsWork = (regions: readonly Region[]): boolean =>
+  regions.some((region) =>
+    [FLOW, TICKETS].some(
+      (one) =>
+        region.component === one ||
+        ("source" in region && region.source.name === one),
+    ),
   );
 
+// Kept under the name of the graph, which was proposed first, so nobody is asked twice.
 const proposedKey = (head: TendyId): string => `flow/${head}`;
 
-const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
+const placeTickets = async (tend: Tend, head: TendyId): Promise<void> => {
   const board = tend.board(head);
   if (
     board.kind !== "board" ||
-    showsFlow(board.shown) ||
+    showsWork(board.shown) ||
     (await tend.store.get(proposedKey(head))) !== null
   )
     return;
   const proposed = await tend.propose({
     kind: "add",
     region: {
-      id: "flow",
-      title: FLOW_PROPOSED,
-      component: ComponentId.spelled(FLOW),
+      id: "tickets",
+      title: TICKETS_PROPOSED,
+      component: ComponentId.spelled(TICKETS),
     },
   });
   if (proposed.kind === "done")
@@ -2489,7 +2500,7 @@ const begin = async (
     return KEPT_NOTHING;
   const closed = await waitAskClosed(tend, key, startedWhy(key));
   if (closed.kind === "refused") return closed;
-  await placeFlow(tend, head);
+  await placeTickets(tend, head);
   return started;
 };
 
@@ -2901,7 +2912,7 @@ const start = async (
   if (!sameWait(seen.now, fresh))
     return refused("invalid", otherBriefWords(key));
   if (free) return begin(tend, head, key, brief, seen.now);
-  await placeFlow(tend, head);
+  await placeTickets(tend, head);
   return done(
     seen.was === null || sameWait(seen.was, fresh) ? "waits" : "replaced",
     { key, on: [...waitsOn] },
@@ -3057,7 +3068,7 @@ const take = async (
       ),
     );
     if (kept.kind !== "done") return kept;
-    await placeFlow(tend, head);
+    await placeTickets(tend, head);
   }
   const assigned = await lookAt(tend, head, key, "clock");
   if (
@@ -3494,6 +3505,301 @@ const changesIn = async (
   }));
 };
 
+// Whether who has it now has a change that was handed in and not sent back.
+const IN_REVIEW: { readonly [step in Step]: boolean } = {
+  waiting: false,
+  "its turn": true,
+  "its Builder": false,
+  "its Fixer": false,
+  "our Reviewer": true,
+  checks: true,
+  "the review bot": true,
+  "people on GitHub": true,
+  you: true,
+  Tend: true,
+  "merge queue": true,
+  landed: false,
+  stalled: false,
+  stopped: false,
+};
+
+const ENDED_TICKETS = 60;
+
+type TicketStands = {
+  readonly change: TicketFacts["change"];
+  readonly stands: Stands | null;
+  readonly url: string | null;
+};
+
+const NO_CHANGE: TicketStands = { change: "none", stands: null, url: null };
+
+const ticketStands = (stands: Stands, url: string | null): TicketStands => ({
+  change:
+    stands.step === "landed"
+      ? "merged"
+      : IN_REVIEW[stands.step]
+        ? "in review"
+        : "none",
+  stands,
+  url,
+});
+
+const OWN_STEPS: ReadonlySet<Step> = new Set<Step>([
+  "its Builder",
+  "its Fixer",
+]);
+
+const sentence = (words: string): string | null =>
+  words === "" ? null : `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
+
+// Its column and its garden's own state say the rest.
+const ticketWord = (group: Column, stands: Stands | null): string | null => {
+  if (stands === null || (group !== "Ongoing" && group !== "In review"))
+    return null;
+  const { step, line } = stands;
+  return sentence(
+    OWN_STEPS.has(step)
+      ? line
+      : [step, line].filter((one) => one !== "").join(": "),
+  );
+};
+
+const ticketRow = (
+  id: string,
+  title: string,
+  facts: TicketFacts,
+  { stands, url }: TicketStands,
+) => {
+  const group = columnOf(facts);
+  const tone = TONES[stands?.step ?? "waiting"];
+  return {
+    id,
+    reference: url === null ? null : `Pull request ${url.split("/").at(-1)}`,
+    title,
+    end: "",
+    word: ticketWord(group, stands),
+    tone: group === "Done" || tone === "good" ? "ok" : tone,
+    press: null,
+    also: null,
+    address: url,
+    opens: null,
+    asks: null,
+    group,
+    tags: [],
+    progress: null,
+  };
+};
+
+const NEW_TICKET = "New ticket";
+
+const newTicket = (tend: Tend): Promise<Answer> =>
+  tend.caller.kind === "person"
+    ? tend.draft(BUILDER_ROLE, null, "inside", [
+        {
+          name: "ticket",
+          title: "Ticket",
+          statements: BLANK_TICKET,
+        },
+      ])
+    : Promise.resolve(refused("invalid", DRAFT_IT_YOURSELF));
+
+const gardenRow = (
+  { id, name }: { readonly id: TendyId; readonly name: string },
+  facts: TicketFacts,
+  stands: TicketStands,
+) => ({ ...ticketRow(id, name, facts, stands), opens: id });
+
+/** Every garden here that is a ticket: a draft, or a Builder's, as it stands now or as it ended. */
+const ticketsShown = async (tend: Tend, garden: TendyId): Promise<Json> => {
+  const keys = await tend.store.keys();
+  const changes = await changesIn(tend, garden, keys, true, true);
+  const loops = (
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith(`${garden}/`))
+        .map((key) => loopAt(tend, key)),
+    )
+  ).flatMap((loop) => (loop === null ? [] : [loop]));
+  const roster = tend.roster();
+  const isTicket = (tendy: string): boolean =>
+    loops.some(
+      (loop) => loop.tendy === tendy && loop.assigned.kind !== "taken",
+    ) ||
+    [...roster.entries, ...tend.archived()].some(
+      (one) => one.id === tendy && String(one.role) === BUILDER_ROLE,
+    );
+  // A change that no ticket's garden holds stands with whoever holds it now, else held it last.
+  const helperOf = (url: string): string | undefined => {
+    const holders = loops.filter((loop) => loop.pull?.url === url);
+    if (holders.some((loop) => isTicket(loop.tendy))) return undefined;
+    const stands = (loop: Loop): number =>
+      getTendy(roster, loop.tendy as TendyId) === null ? 0 : 1;
+    return holders.sort(
+      (one, other) =>
+        stands(other) - stands(one) || other.movedAt - one.movedAt,
+    )[0]?.tendy;
+  };
+  const ownOf = (tendy: string): readonly Loop[] => {
+    const held = loops.filter((loop) => loop.tendy === tendy);
+    return isTicket(tendy)
+      ? held
+      : held.filter(
+          (loop) => loop.pull !== null && helperOf(loop.pull.url) === tendy,
+        );
+  };
+  const hasTicket = (tendy: string): boolean => ownOf(tendy).length > 0;
+  // The work a garden was started for: its own, and what whoever took it on made of it.
+  const workOf = (tendy: TendyId) => {
+    const own = ownOf(tendy);
+    const tickets = own.flatMap((loop) => ticketKeyOf(loop) ?? []);
+    const urls = own.flatMap((loop) => loop.pull?.url ?? []);
+    const all = loops.filter(
+      (loop) =>
+        own.includes(loop) ||
+        (loop.tookOver !== null && tickets.includes(loop.tookOver)) ||
+        (loop.pull !== null && urls.includes(loop.pull.url)),
+    );
+    return { all, tickets, pulls: all.flatMap((loop) => loop.pull ?? []) };
+  };
+  const standsNow = (tendy: TendyId): TicketStands => {
+    const { all, tickets, pulls } = workOf(tendy);
+    const merged = pulls.filter((pull) => pull.state === "merged");
+    const held = changes.filter(
+      (one) =>
+        !merged.some((pull) => pull.url === one.address) &&
+        (pulls.some((pull) => pull.url === one.address) ||
+          (one.ticket !== null && tickets.includes(one.ticket))) &&
+        one.beside.some(
+          (by) =>
+            by.words !== "reviews" &&
+            all.some((loop) => loop.tendy === by.tendy),
+        ),
+    );
+    // A change still under way says where it stands now, also after another of its own has merged.
+    const change =
+      held.find((one) => isOpenStep(one.stands.step)) ??
+      (merged.length === 0 ? held[0] : undefined);
+    if (change !== undefined) {
+      const url = change.address || (pulls.at(-1)?.url ?? null);
+      const stands = ticketStands(change.stands, url);
+      // One that stalled stays where it was: with the review, unless it was sent back.
+      const underReview = all.some(
+        (loop) =>
+          loop.pull?.url === change.address &&
+          loop.handedIn !== null &&
+          loop.owes?.head !== loop.handedIn.head &&
+          loop.verdict !== "changes",
+      );
+      return change.stands.step === "stalled" && underReview
+        ? { ...stands, change: "in review" }
+        : stands;
+    }
+    const last = merged.at(-1);
+    return last === undefined
+      ? { ...NO_CHANGE, url: pulls.at(-1)?.url ?? null }
+      : ticketStands({ step: "landed", line: "" }, last.url);
+  };
+  const standing = roster.entries
+    .filter(
+      (one) =>
+        tendyAbove(one) === garden &&
+        one.helping === null &&
+        (isDraftState(one.state) ||
+          String(one.role) === BUILDER_ROLE ||
+          hasTicket(one.id)),
+    )
+    .map((one) => {
+      const now = standsNow(one.id);
+      return gardenRow(
+        one,
+        {
+          garden: isDraftState(one.state) ? "draft" : "begun",
+          archived: false,
+          change: now.change,
+        },
+        now,
+      );
+    });
+  const titleOnceEnded = (tendy: TendyId, name: string): string => {
+    const own = ownOf(tendy);
+    const last = own.find((loop) => loop.pull !== null) ?? own[0];
+    return last === undefined ? name : titleOf(last);
+  };
+  const archived = tend
+    .archived()
+    .filter((one) => String(one.role) === BUILDER_ROLE || hasTicket(one.id))
+    .map(({ id, name, endedAt }) => ({
+      id,
+      name: titleOnceEnded(id, name),
+      at: Date.parse(endedAt),
+    }));
+  // The archive holds only the gardens of this machine; one of a linked machine is known by its record.
+  const elsewhere = [...new Set(loops.map((loop) => loop.tendy as TendyId))]
+    .filter(
+      (tendy) =>
+        hasTicket(tendy) &&
+        getTendy(roster, tendy) === null &&
+        !archived.some((one) => one.id === tendy),
+    )
+    .map((id) => ({
+      id,
+      name: titleOnceEnded(id, id),
+      at: Math.max(
+        ...loops
+          .filter((loop) => loop.tendy === id)
+          .map((loop) => loop.movedAt),
+      ),
+    }));
+  const ended = [...archived, ...elsewhere]
+    .sort((one, other) => other.at - one.at)
+    .slice(0, ENDED_TICKETS)
+    .map((one) => {
+      const last = standsNow(one.id);
+      return gardenRow(
+        one,
+        {
+          garden: "begun",
+          // Its garden ended, and the work goes on in the garden of whoever took it.
+          archived: last.stands === null,
+          change: last.change,
+        },
+        last,
+      );
+    });
+  // One that waits on another ticket has no garden yet: its Builder starts once that one lands.
+  const waiting = changes
+    .filter((one) => one.waitsOn.length > 0 && one.beside.length === 0)
+    .map((one) => ({
+      ...ticketRow(
+        `waits/${one.ticket}`,
+        one.title,
+        { garden: "draft", archived: false, change: "none" },
+        NO_CHANGE,
+      ),
+      word: one.stands.line,
+    }));
+  const fresh = {
+    ...ticketRow(
+      "new",
+      NEW_TICKET,
+      { garden: "draft", archived: false, change: "none" },
+      NO_CHANGE,
+    ),
+    press: {
+      label: NEW_TICKET,
+      tool: "build-and-land.newTicket",
+      input: {},
+      open: [],
+      glyph: null,
+    },
+  };
+  return {
+    from: "Tickets",
+    groups: COLUMNS.map((name) => ({ name, waits: false })),
+    items: [fresh, ...waiting, ...standing, ...ended],
+  };
+};
+
 const reviewedHead = async (
   tend: Tend,
   url: string,
@@ -3874,6 +4180,13 @@ export default defineToolkit({
       calledBy: "anyone",
       call: reviewAgain,
     },
+    newTicket: {
+      says: NEW_TICKET_SAYS,
+      input: {},
+      onlyReads: false,
+      calledBy: "anyone",
+      call: newTicket,
+    },
     flow: {
       says: FLOW_SAYS,
       input: {},
@@ -3911,6 +4224,12 @@ export default defineToolkit({
       params: [],
       read: async (tend) => flowOf(tend, tend.caller.garden),
     },
+    tickets: {
+      shape: "list",
+      every: FLOW_EVERY_MS,
+      params: [],
+      read: async (tend) => ticketsShown(tend, tend.caller.garden),
+    },
   },
   base: false,
   supervises: null,
@@ -3924,6 +4243,14 @@ export default defineToolkit({
   components: {
     flow: [
       { id: "flow", title: null, component: "bound-graph", source: own(FLOW) },
+    ],
+    tickets: [
+      {
+        id: "tickets",
+        title: "Tickets",
+        component: "bound-gardens",
+        source: own(TICKETS),
+      },
     ],
     head: {
       params: [],

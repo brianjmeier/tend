@@ -145,6 +145,8 @@ import {
   type CodeHere,
   type Assignment,
   type ComputerUse,
+  drafterOf,
+  type DraftedBy,
   type Host,
   type PublishedSource,
   type Opening,
@@ -318,10 +320,10 @@ export type RuntimeOptions = {
     brief: string,
   ) => Promise<Answer>;
   readonly draft: (
-    starter: TendyId,
+    by: DraftedBy,
     parent: TendyId,
     role: RoleId,
-    name: string,
+    name: string | null,
     cards: readonly NewCard[],
   ) => Promise<Answer>;
   readonly begin: (
@@ -1660,8 +1662,17 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         ? options.fork(by, parent, role, name, brief)
         : parent;
     },
-    draft: async (tend, by, role, name, place, cards) => {
-      const parent = ownStart(by, tend.caller.garden, role, place);
+    draft: async (tend, asked, role, name, place, cards) => {
+      const by = drafterOf(asked, tend.madeBy);
+      const parent =
+        by.kind === "person"
+          ? tend.caller.garden
+          : ownStart(
+              by.tendy,
+              tend.caller.garden,
+              role,
+              asked.kind === "person" ? "beside" : place,
+            );
       return typeof parent === "string"
         ? options.draft(by, parent, role, name, cards)
         : parent;

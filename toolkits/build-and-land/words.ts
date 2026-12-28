@@ -289,10 +289,19 @@ export const notTenderWords = (
     ? `Nobody tends ${link}. ${name} can go into Build and land once it takes the pull request with pr.take.`
     : `${holder} tends ${link}. Only the Tendy that tends it can go into Build and land for it. ${name} was not added.`;
 
-export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds the person's words as they said them, where the ticket lives, and what the Builder needs that the ticket does not hold, since it starts from that brief. Asked again with the same key and brief it answers the Builder it started and starts none. A ticket that still waits takes a new brief under its key, and its Builder starts from the brief kept last. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. The Builder names with pr.agree how its change is proven and whether it needs the person. At each head a Reviewer checks the change, its terms and the proof shown. Tend keeps it in draft until those pass, checks and dependencies clear and the person says yes where needed. It then opens for review on GitHub and lands once approved, unless the person takes over. Start each ticket's Builder with this; a Tendy already started that tends a pull request goes in with build-and-land.take. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`;
+export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds the person's words as they said them, where the ticket lives, and what the Builder needs that the ticket does not hold, since it starts from that brief. Asked again with the same key and brief it answers the Builder it started and starts none. A ticket that still waits takes a new brief under its key, and its Builder starts from the brief kept last. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. The Builder names with pr.agree how its change is proven and whether it needs the person. At each head a Reviewer checks the change, its terms and the proof shown. Tend keeps it in draft until those pass, checks and dependencies clear and the person says yes where needed. It then opens for review on GitHub and lands once approved, unless the person takes over. Start each ticket's Builder with this; a Tendy already started that tends a pull request goes in with build-and-land.take. After your last start, tell the person in one line that the Builders stand on your board, where they speak to each one: do not relay what a Builder says. What waits on what is drawn by the graph build-and-land.flow, which the person can have beside the tickets.`;
+
+export const NEW_TICKET_SAYS =
+  "Runs when the person presses New ticket on the ticket board: a Builder's garden stands in New with an empty ticket on it, which the person writes and begins. It runs on the person's press only.";
+
+export const BLANK_TICKET =
+  'Writing("", "What is wrong, or missing?", [["Why", "Who runs into it, and when?", ""], ["What", "What should be true instead?", ""], ["How to verify", "What would you look at to know it is fixed?", ""]])';
+
+export const DRAFT_IT_YOURSELF =
+  "only the person's press makes an empty ticket: draft one with its words on it with garden.draft, giving it a card that holds a Writing";
 
 export const DROP_SAYS =
-  "Drops a ticket of yours that waits, by its key, once the person asks you to: it starts no Builder, leaves your board's graph, and the ask about it closes. A ticket another one waits on is dropped after that one.";
+  "Drops a ticket of yours that waits, by its key, once the person asks you to: it starts no Builder, leaves your board, and the ask about it closes. A ticket another one waits on is dropped after that one.";
 
 export const TAKE_SAYS =
   "Puts work already in progress in Build and land: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. A ticket it built here that stopped before a pull request goes on with this one. It keeps its role. With terms agreed through pr.agree, a Reviewer checks the change and proof at each new head before Tend marks it ready and lands it. Without terms, or if the person took over, it is manual: only the person marks it ready and merges it.";
@@ -302,7 +311,8 @@ export const REVIEW_AGAIN_SAYS =
 
 export const FLOW_NAME = "Who builds what";
 
-export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where it stands`;
+export const TICKETS_PROPOSED =
+  "Tickets: the garden of each, in the column where it stands";
 
 export const NOTHING_STARTED =
   "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket.";
@@ -414,4 +424,4 @@ Each start takes:
 - brief: the person's words as they said them, and where the ticket lives when it has one, then what the Builder needs that the ticket does not hold: where in the code to begin, and what must not change. It starts from the brief and not from this conversation. Keep decisions in the ticket, so a Builder that starts later reads them there; when one is made while a ticket waits, start it again under its key with the brief changed.
 - waitsOn: the keys of the tickets it waits on, empty when it waits on none. Start those first. A ticket that waits starts its Builder by itself once the last one it waits on lands.
 
-Start every ticket asked for in one turn. The Builder and Reviewer handle ordinary corrections. If a step-back review sends you a blocker, settle it with the worker and agree on a concrete next step. Bring the person only a decision that requires them. Each Builder agrees how to prove its change. Tend keeps it in draft for review of that proof and asks for the person's yes where needed before opening it for GitHub review. Unless the person takes over, Tend lands it once all checks and reviews pass. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not forward routine reviews or answer for the workers: the person speaks to each one directly. When you need to know where each stands, read \`build-and-land.flow\`.`;
+Start every ticket asked for in one turn. The Builder and Reviewer handle ordinary corrections. If a step-back review sends you a blocker, settle it with the worker and agree on a concrete next step. Bring the person only a decision that requires them. Each Builder agrees how to prove its change. Tend keeps it in draft for review of that proof and asks for the person's yes where needed before opening it for GitHub review. Unless the person takes over, Tend lands it once all checks and reviews pass. Tell the person in one line that the Builders stand on this garden's board, then stop. Do not forward routine reviews or answer for the workers: the person speaks to each one directly. When you need to know where each stands, read \`build-and-land.flow\`.`;

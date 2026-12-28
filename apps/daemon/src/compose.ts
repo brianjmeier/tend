@@ -2641,12 +2641,8 @@ const composeIn = async (
         },
         starter,
       ),
-    draft: async (starter, parent, role, name, cards) =>
-      roster.startDraft(
-        { name, role, parent },
-        { kind: "tendy", tendy: starter },
-        describing.opening(cards),
-      ),
+    draft: async (by, parent, role, name, cards) =>
+      roster.startDraft({ name, role, parent }, by, describing.opening(cards)),
     begin: async (by, made, tendy, brief, signal) =>
       linkWaited(
         outcomeIn(

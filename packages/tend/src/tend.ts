@@ -400,9 +400,10 @@ export type Tend = {
     place: Place,
     name: string | null,
   ): Promise<Answer>;
+  /** A null name is a Tendy's own, as when the person starts one. */
   draft(
     role: string,
-    name: string,
+    name: string | null,
     place: Place,
     cards: readonly NewCard[],
   ): Promise<Answer>;
@@ -546,9 +547,9 @@ export type Host = {
   ): Promise<Answer>;
   draft(
     tend: Tend,
-    by: TendyId,
+    by: DraftedBy,
     role: RoleId,
-    name: string,
+    name: string | null,
     place: Place,
     cards: readonly NewCard[],
   ): Promise<Answer>;
@@ -815,8 +816,16 @@ export const SENT_BY_ITS_TENDY =
 
 export const SENT_TO_ITSELF = "those cards are on your board already";
 
+export type DraftedBy = Extract<Hand, { readonly kind: "tendy" | "person" }>;
+
+/** Whose draft it is: one the person presses is of the Tendy that drew the press. */
+export const drafterOf = (asked: DraftedBy, madeBy: MadeBy): DraftedBy => {
+  const drawer = madeBy.kind === "pressed" ? tendyDrawer(madeBy.pressed) : null;
+  return drawer?.kind === "tendy" ? drawer : asked;
+};
+
 export const DRAFTED_BY_A_TENDY =
-  "a draft stands in the garden of the Tendy that makes it, so only a Tendy makes one";
+  "a draft stands in the garden of the Tendy that makes it, or on whose board the person presses, so nobody else makes one";
 
 const WORDS_UNSAID = `a draw says whose words it draws, after its view: "own" when its toolkit made them from the input by its code, "caller" when they are its caller's`;
 
@@ -1231,8 +1240,10 @@ export const openTend = (opening: Opening): Opened => {
     draft: (role, name, place, cards) =>
       spelled(RoleId, role, (id) =>
         placed(place, () =>
-          byATendy(refused("denied", DRAFTED_BY_A_TENDY), (by) =>
-            host.draft(tend, by, id, name, place, cards),
+          act(() =>
+            caller.kind === "tendy" || caller.kind === "person"
+              ? host.draft(tend, caller.who, id, name, place, cards)
+              : Promise.resolve(refused("denied", DRAFTED_BY_A_TENDY)),
           ),
         ),
       ),
