@@ -173,6 +173,7 @@ const LIST_AGAIN =
   "so nothing was done. List the windows again with computer.windows.";
 const UNREAD_APPS = `The Mac could not tell whose window that is, ${LIST_AGAIN}`;
 const CLOSED = `That window is gone: it closed after it was listed, ${LIST_AGAIN}`;
+const ANOTHERS = `That window was listed as another program's after you looked at it, ${LIST_AGAIN}`;
 
 export const NO_WINDOW =
   "No window you can use has that number. List them again with computer.windows. Tend's own windows, and apps the person leaves out, are never yours to use.";
@@ -534,9 +535,18 @@ const macOn = (tend: Tend): Mac => {
   const { world, folder } = tend;
   const helper = macHelperOf(world.program);
   const onBar = new Map<TendyId, OnBar>();
+  /** The windows as the driver listed them last. */
+  const listed = new Map<number, Window>();
   const shown = new Map<TendyId, Map<number, Shown>>();
+  /** What a Tendy was shown of a window, as long as the window belongs to the process it was shown in. */
+  const shownTo = (tendy: TendyId, window: number): Shown | null => {
+    const kept = shown.get(tendy)?.get(window);
+    return kept !== undefined && kept.pid === listed.get(window)?.pid
+      ? kept
+      : null;
+  };
   const seenBy = (tendy: TendyId, window: number): Seen | null =>
-    shown.get(tendy)?.get(window)?.seen ?? null;
+    shownTo(tendy, window)?.seen ?? null;
   const shows = (
     tendy: TendyId,
     { window, pid }: Pick<Window, "window" | "pid">,
@@ -1169,10 +1179,12 @@ const macOn = (tend: Tend): Mac => {
     };
   };
 
-  /** What was seen is forgotten when the driver starts anew, since it gives the same numbers again. */
-  const stillSeen = ({ who }: Doing, { window }: Window): void => {
-    if (seenBy(who.tendy, window) === null)
-      throw held("unreachable", DRIVER_ANEW);
+  /** The latest look, while an action may go by it. It is forgotten when the driver starts anew, since that gives the same numbers again. */
+  const stillSeen = ({ who }: Doing, { window, pid }: Window): Seen => {
+    if (listed.get(window)?.pid !== pid) throw held("gone", ANOTHERS);
+    const seen = seenBy(who.tendy, window);
+    if (seen === null) throw held("unreachable", DRIVER_ANEW);
+    return seen;
   };
 
   /** Lets nothing through but the field of the look. */
@@ -1242,7 +1254,7 @@ const macOn = (tend: Tend): Mac => {
     /** Whether the driver types it by keys, which go wherever the cursor is. */
     isByKeys: boolean,
   ): Promise<Standing> => {
-    const seen = seenBy(doing.who.tendy, target.window)!;
+    const seen = stillSeen(doing, target);
     const isDropdown = !TYPES.includes(tool) && seen.isWebDropdown(element);
     const read = (gives: (isAsked: boolean) => string | null) =>
       standsClear(
@@ -1371,7 +1383,6 @@ const macOn = (tend: Tend): Mac => {
     };
     const once = (piece: string, doing: Doing, isByKeys: boolean) =>
       inDriversTurn(doing, async () => {
-        stillSeen(doing, target);
         const { app, holds } = await onceShown(doing, isByKeys);
         if (!isBegun) before = holds;
         last = isByKeys ? holds : null;
@@ -1526,8 +1537,6 @@ const macOn = (tend: Tend): Mac => {
         ) === at,
     );
   };
-
-  const listed = new Map<number, Window>();
 
   const after = (
     doing: Doing,
@@ -1732,14 +1741,13 @@ const macOn = (tend: Tend): Mac => {
         ? said.titles.map(String)
         : null;
     },
-    isShown: (tendy, { window, pid }) =>
-      shown.get(tendy)?.get(window)?.pid === pid,
+    isShown: (tendy, { window }) => shownTo(tendy, window) !== null,
     showed: (tendy, windows) => {
       for (const window of windows) shows(tendy, window, {});
     },
     seen: seenBy,
     saw: (tendy, window, seen) => shows(tendy, window, { seen }),
-    text: (tendy, window) => shown.get(tendy)?.get(window)?.text ?? null,
+    text: (tendy, window) => shownTo(tendy, window)?.text ?? null,
     readText: (tendy, window, text) => shows(tendy, window, { text }),
     readAfter: (tendy, seen, now) => {
       const kept = shown.get(tendy)?.get(seen.window);
