@@ -138,7 +138,7 @@ describe("a search over settings, the palette's own matcher, the same for a Tend
   });
 
   test("a surface that shows the owner's heading finds nothing by the topic's words, and one that shows the topic does", () => {
-    const scored = findScorer("accounts");
+    const scored = findScorer("programs");
     expect([
       scored(findableSetting(SPENT, "owner")) === null,
       scored(findableSetting(SPENT, "topic")) === null,

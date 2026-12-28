@@ -49,7 +49,6 @@ const TOPIC_BY_ID: ReadonlyMap<string, SettingsTopic> = new Map([
   ["roles.listeners", "roles"],
   ["roles.board", "roles"],
   ["code.own", "roles"],
-  ["models.spent", "accounts"],
   ["mcpProxy.servers", "mcp"],
   ["mcpProxy.offInPrograms", "mcp"],
   ["automations", "automations"],
@@ -85,7 +84,8 @@ export const topicOfId = (id: string, job: JobId | null): TopicKey => {
   if (id.startsWith("pr.") || id.startsWith("reviewers."))
     return "pullRequests";
   if (id.startsWith("overlay.")) return "voice";
-  if (/^(browsers|servers|databases|tunnels)\./.test(id)) return "resources";
+  if (/^(browsers|servers|databases|tunnels|commands)\./.test(id))
+    return "resources";
   return job === null ? "machines" : topicOfJob(job);
 };
 

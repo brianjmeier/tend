@@ -36,7 +36,7 @@ Draw this job's section on a board with JobSection("pullRequests").`,
   },
   gardens: {
     name: "gardens-and-roles",
-    description: `${SETTINGS_TOPICS.gardens}: what each role carries and starts from, Automations, the Backyard, and settings whose job nobody declares.`,
+    description: `How gardens and roles behave at Home: what each role carries and starts from, Automations, the Backyard, repositories, and settings whose job nobody declares.`,
     body: `This job keeps how gardens and roles behave at Home. On the Settings page the toolkits each role carries and the board it starts from are under ${SETTINGS_TOPICS.roles}, Automations and the Backyard under ${SETTINGS_TOPICS.automations}, and a garden's repository under ${SETTINGS_TOPICS.repositories}.
 
 What a role carries changes every Tendy wearing that role, so name the role in what you propose.
@@ -47,8 +47,8 @@ Draw this job's section on a board with JobSection("gardens").`,
   },
   machines: {
     name: "machines-and-phone",
-    description: `${SETTINGS_TOPICS.machines}: how many browsers and servers each machine runs for its Tendies, and how long it keeps them.`,
-    body: `This job keeps what each machine runs for its Tendies, such as browsers and servers, and when it takes them back. On the Settings page those limits are under ${SETTINGS_TOPICS.resources}.
+    description: `What each machine runs for its Tendies, under ${SETTINGS_TOPICS.resources} in Settings: how many browsers, servers, databases and heavy commands run at once, and how long an idle browser, server or database is kept.`,
+    body: `This job keeps what each machine runs for its Tendies: browsers, servers and databases, and when it takes them back, and whether heavy commands, such as builds and test runs, wait in line and how many run at once. On the Settings page all of these are under ${SETTINGS_TOPICS.resources}.
 
 Linking another machine, moving Home and pairing a phone are not settings: the person does them on the Settings page, so send them there: to ${SETTINGS_TOPICS.machines} for the first two, to ${SETTINGS_TOPICS.phone} for a phone.
 

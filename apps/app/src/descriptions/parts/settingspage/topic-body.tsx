@@ -97,8 +97,6 @@ const groupOf = (topic: Topic, one: ListedSetting) => {
         : id === "models.banned"
           ? "Blocked models"
           : "When work stops";
-    case "accounts":
-      return "Account limits";
     case "roles":
       return "Roles";
     case "repositories":

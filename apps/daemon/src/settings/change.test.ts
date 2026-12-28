@@ -616,7 +616,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         garden: "Home",
         sections: [
           {
-            section: "Accounts and secrets",
+            section: "Programs and models",
             items: [
               { id: "models.spent", label: "Errors that mean a key is spent" },
             ],

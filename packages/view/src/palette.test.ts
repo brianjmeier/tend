@@ -894,14 +894,14 @@ describe("settings in the palette", () => {
       [
         [
           "Errors that mean a key is spent",
-          "Home (Accounts and secrets)",
+          "Home (Programs and models)",
           { kind: "setting", id: SettingId.spelled("models.spent") },
         ],
       ],
       [
         [
           "Errors that mean a key is spent",
-          "Home (Accounts and secrets)",
+          "Home (Programs and models)",
           { kind: "setting", id: SettingId.spelled("models.spent") },
         ],
       ],

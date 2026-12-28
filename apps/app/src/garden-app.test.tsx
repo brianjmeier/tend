@@ -818,37 +818,24 @@ describe("the palette", () => {
   });
 
   test("a second ⌘K pick focuses the requested topic, removing inactive account controls", async () => {
-    const spent = {
+    const token = {
       setting: {
-        id: "models.spent",
+        id: "linear.token",
         path: [],
-        label: "Errors that mean a key is spent",
-        value: [],
-        control: {
-          kind: "list",
-          titledBy: "status",
-          shows: [],
-          starts: { status: 0 },
-          fields: [
-            {
-              path: ["status"],
-              label: "Status",
-              control: { kind: "count", least: 100, most: 599 },
-              when: null,
-            },
-          ],
-        },
+        label: "Linear token",
+        value: null,
+        control: { kind: "secret" },
       },
-      heading: "Models",
-      job: tendJobListed("models"),
+      heading: "Linear",
+      job: tendJobListed("gardens"),
       chosen: true,
-      from: { kind: "default" },
+      from: { kind: "chosen", at: JUNIPER },
       above: { kind: "default" },
       critical: null,
       passes: null,
-      aboveValue: [],
-      default: [],
-      items: [],
+      aboveValue: null,
+      default: null,
+      items: null,
     };
     const sound = {
       setting: {
@@ -872,7 +859,7 @@ describe("the palette", () => {
     const { scroll } = mounted({
       script: {
         ...NO_TRANSCRIPT,
-        "settings.list": () => answered([sound, spent, ...HOME_RUNS]),
+        "settings.list": () => answered([sound, token, ...HOME_RUNS]),
         "settings.listHere": () => answered([]),
       },
     });
@@ -893,9 +880,9 @@ describe("the palette", () => {
         ),
       );
     };
-    await picked("spent", "Errors that mean a key is spent");
+    await picked("linear", "Linear token");
     const first = await waitFor(() =>
-      document.querySelector<HTMLElement>('[data-setting="models.spent"]')!,
+      document.querySelector<HTMLElement>('[data-setting="linear.token"]')!,
     );
     await picked("sound", "Sound");
     const landed = await waitFor(() => {

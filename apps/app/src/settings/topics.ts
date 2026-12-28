@@ -107,7 +107,7 @@ const core = [
     GARDENS,
     "terminal",
     "machines",
-    "Set limits for browsers, servers and databases.",
+    "Set limits for browsers, servers, databases and heavy commands.",
     true,
   ),
   topic(
