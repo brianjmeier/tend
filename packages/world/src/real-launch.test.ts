@@ -20,7 +20,7 @@ import {
 } from "./index";
 import { FAKE_START, fakeWorld, manualClock } from "./fake";
 import { processesForAgents, realProcesses, realWorld } from "./real";
-import { askingMacOS, asTend, behindTend } from "./real-launch";
+import { askingMacOS, asTend, behindTend, killUntilGone } from "./real-launch";
 import { bunWhich } from "./real-which";
 
 const world = realWorld();
@@ -44,6 +44,19 @@ const holding = () =>
   behindTend(world, askingMacOS, (_what, error) => {
     throw error;
   });
+
+test("a copy macOS lost the first kills of is killed again until it is gone", () => {
+  let lost = 2;
+  let alive = true;
+  killUntilGone(
+    () => {
+      if (lost === 0) alive = false;
+      else lost -= 1;
+    },
+    () => !alive,
+  );
+  expect(alive).toBe(false);
+});
 
 describe.if(process.platform === "darwin")(
   "what Tend starts for agents",
