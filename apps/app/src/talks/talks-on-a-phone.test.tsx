@@ -486,6 +486,26 @@ describe("one page for each Tendy", () => {
   });
 });
 
+test("the question line reads its question in plain words, as the list does", async () => {
+  const heron = TendyId.spelled("t-quiet-heron");
+  await phone({
+    ...ASKING,
+    asks: [
+      ...ASKING.asks.filter((one) => one.from !== heron),
+      asking("t-quiet-heron", 1, "Should the cap reset at **midnight**?"),
+    ],
+  });
+  await opened(heron);
+  const line = document.querySelector<HTMLElement>("[data-ask-line]")!;
+  expect([
+    line.querySelector("[data-preview]")?.textContent,
+    line.getAttribute("aria-label"),
+  ]).toEqual([
+    "Should the cap reset at midnight?",
+    "Answer: Should the cap reset at midnight?",
+  ]);
+});
+
 test("going to another face while you write leaves you writing, now to that Tendy; reading, it raises no keyboard", async () => {
   await phone();
   await opened(MOSS);

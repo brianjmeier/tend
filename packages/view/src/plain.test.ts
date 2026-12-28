@@ -16,6 +16,16 @@ describe("words read without their marks", () => {
       plainWordsOf(
         "> Landed `a1b2c3d` on *main*\n\n- See [the preview](https://example.com) and ``run it``",
       ),
-    ).toBe("Landed a1b2c3d on main - See the preview and run it");
+    ).toBe("Landed a1b2c3d on main See the preview and run it");
+  });
+
+  test("the list markers the open message draws are read as words; underscores, tildes and plus signs stay as it shows them", () => {
+    expect(
+      plainWordsOf(
+        "1. Fixed _the_ test\n2) Dropped ~~the old~~ path\n* Kept read_only_flag\n+ Done",
+      ),
+    ).toBe(
+      "Fixed _the_ test Dropped ~~the old~~ path Kept read_only_flag + Done",
+    );
   });
 });

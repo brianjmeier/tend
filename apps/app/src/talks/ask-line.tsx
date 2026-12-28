@@ -1,4 +1,5 @@
 import type { AskView } from "../../../../packages/view/src/index";
+import { plainWordsOf } from "../../../../packages/view/src/plain";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING } from "../kit/primitives";
 import { WAITS } from "../kit/waits";
@@ -19,11 +20,12 @@ export function AskLine({
   if (first === undefined) return null;
   const among = asks.length > 1 ? `1 of ${asks.length}` : null;
   const verb = answers(first) ? VERB.answer : VERB.open;
+  const title = plainWordsOf(first.title);
   return (
     <button
       type="button"
       data-ask-line=""
-      aria-label={[`${verb}: ${first.title}`, among]
+      aria-label={[`${verb}: ${title}`, among]
         .filter((one) => one !== null)
         .join(", ")}
       aria-haspopup="dialog"
@@ -41,7 +43,7 @@ export function AskLine({
         data-preview=""
         className="line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere"
       >
-        {first.title}
+        {title}
       </span>
       {among === null ? null : (
         <span className="flex-none text-meta text-muted tabular-nums">
