@@ -20,6 +20,7 @@ import {
   linePieces,
   mayNotCall,
   NOT_THE_CODE,
+  PACKED_DATA_STREAM,
   pairMessage,
   isPhoneJob,
   PHONE_JOBS,
@@ -216,6 +217,7 @@ export const phoneWay = (
   | { readonly kind: "refused"; readonly served: Served } => {
   if (method === "GET" && (path === HEALTH_PATH || isWireHealthPath(path)))
     return { kind: "health" };
+  if (method === "GET" && path === PACKED_DATA_STREAM) return { kind: "app" };
   if (PHONE_STREAMS.some(([one, at]) => one === method && at === path))
     return { kind: "app" };
   if (method === "POST" && path.startsWith(RPC)) {

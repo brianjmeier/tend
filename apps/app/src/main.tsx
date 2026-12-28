@@ -595,6 +595,7 @@ const startPhone = (links: Links): void => {
         last,
         { systemCryptography },
         { realLines },
+        { realUnpack },
       ] = await Promise.all([
         keptAppearance({
           read: async () => null,
@@ -612,6 +613,7 @@ const startPhone = (links: Links): void => {
         ),
         import("../../../packages/world/src/post-quantum"),
         import("../../../packages/world/src/real-line"),
+        import("../../../packages/world/src/real-unpack"),
       ]);
       return {
         appearance,
@@ -623,6 +625,7 @@ const startPhone = (links: Links): void => {
         last,
         systemCryptography,
         realLines,
+        realUnpack,
       };
     },
     ({
@@ -635,11 +638,17 @@ const startPhone = (links: Links): void => {
       last,
       systemCryptography,
       realLines,
+      realUnpack,
     }) => (
       <PhoneApp
         keep={storageKeep(window.localStorage, PAIRING_KEY)}
         last={last}
-        reach={{ lines: realLines, crypto: systemCryptography, clock }}
+        reach={{
+          lines: realLines,
+          crypto: systemCryptography,
+          clock,
+          unpack: realUnpack(),
+        }}
         ours={{ wire: WIRE_MARK, version: VERSION_PIN }}
         named={named}
         links={links}

@@ -8,6 +8,10 @@ import { serve } from "../../apps/daemon/src/serve/index";
 import { pulse } from "../../apps/daemon/src/serve/pulse";
 import { startRelay } from "../../apps/relay/src/program";
 import { BuildId } from "../../packages/protocol/src/health";
+import {
+  DATA_STREAM,
+  PACKED_DATA_STREAM,
+} from "../../packages/protocol/src/phone";
 import { refused } from "../../packages/tend/src/answers";
 import { fixture } from "../../packages/view/src/fake";
 import { realWorld } from "../../packages/world/src/real";
@@ -148,7 +152,7 @@ if (import.meta.main) {
       if (
         !observed &&
         request.method === "GET" &&
-        request.path === "/v1/data/stream" &&
+        (request.path === DATA_STREAM || request.path === PACKED_DATA_STREAM) &&
         reply.status === 200 &&
         reply.kind === "lines"
       ) {

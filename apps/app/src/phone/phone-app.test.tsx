@@ -252,6 +252,7 @@ const mounted = async (
         lines: fake.lines,
         crypto: fake.world.crypto,
         clock: fake.clock,
+        unpack: null,
       }}
       ours={ours}
       named={{ name: "iPhone", device: "phone" }}
@@ -433,6 +434,7 @@ describe("the phone with no pairing", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPhone", device: "phone" }}
@@ -533,6 +535,7 @@ describe("the phone with no pairing", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPhone", device: "phone" }}
@@ -577,6 +580,7 @@ describe("the phone with no pairing", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPhone", device: "phone" }}
@@ -615,6 +619,7 @@ describe("the phone with no pairing", () => {
           lines: { dialUntil: () => new Promise(() => {}) },
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPhone", device: "phone" }}
@@ -822,6 +827,7 @@ describe("the phone with a pairing", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPhone", device: "phone" }}
@@ -1335,6 +1341,7 @@ describe("the phone with a pairing", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPhone", device: "phone" }}
@@ -1374,6 +1381,7 @@ describe("the phone with a pairing", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPhone", device: "phone" }}
@@ -1596,6 +1604,7 @@ const leaving = async (script: Script, held: readonly string[]) => {
         lines: fake.lines,
         crypto: fake.world.crypto,
         clock: fake.clock,
+        unpack: null,
       }}
       ours={OURS}
       named={{ name: "iPhone", device: "phone" }}
@@ -1631,6 +1640,7 @@ describe("an iPad", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPad", device: "iPad" }}
@@ -1673,6 +1683,7 @@ describe("an iPad", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPad", device: "iPad" }}
@@ -1792,6 +1803,7 @@ const replacing = async (held: readonly string[]) => {
         lines: fake.lines,
         crypto: fake.world.crypto,
         clock: fake.clock,
+        unpack: null,
       }}
       ours={OURS}
       named={{ name: "iPhone", device: "phone" }}
@@ -1921,6 +1933,7 @@ describe("the page in the phone app's shell", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={OURS}
         named={{ name: "iPhone", device: "phone" }}
@@ -1970,7 +1983,12 @@ describe("the page in the phone app's shell", () => {
           visibility={fakeVisibility()}
           keep={memoryKeep()}
           last={memoryLast(null)}
-          reach={{ lines, crypto: fake.world.crypto, clock: fake.clock }}
+          reach={{
+            lines,
+            crypto: fake.world.crypto,
+            clock: fake.clock,
+            unpack: null,
+          }}
           ours={OURS}
           named={{ name: "iPhone", device: "phone" }}
           links={links}

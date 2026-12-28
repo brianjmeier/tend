@@ -266,7 +266,9 @@ export const openLine = async (
     queued.length = 0;
   };
 
-  const freed = (): void => queued.shift()?.start();
+  const freed = (): void => {
+    if (asked.size < DOOR_REQUESTS) queued.shift()?.start();
+  };
 
   const close = (code: number, down: Down): Down => {
     over(down);
