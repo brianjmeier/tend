@@ -15,7 +15,7 @@ import { $ } from "bun";
 
 import { REPO_ROOT } from "./toolchain";
 
-const isAlive = (pid: number): boolean => {
+export const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
@@ -130,7 +130,7 @@ export const signalled = (pid: number, signal: "SIGTERM" | "SIGKILL"): void => {
 const CLEAN_UP_MS = 240_000;
 
 /** Ctrl-C, being told to end, and the terminal closing. */
-const STOPS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+export const STOPS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /** Start a run. Ctrl-C asks its steps to stop, and a second one kills them. */
 export const startRun = (cache: string, logs: string): LocalRun => {

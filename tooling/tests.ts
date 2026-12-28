@@ -1,9 +1,8 @@
-import { availableParallelism, cpus, loadavg } from "node:os";
+import { availableParallelism, cpus, loadavg, tmpdir } from "node:os";
 
-import { $ } from "bun";
-
+import { inRunFolder, type Start } from "./run-folder";
 import { testSeal, testShell } from "./test-shell";
-import { ensurePinnedBun, REPO_ROOT, run, withBunOnPath } from "./toolchain";
+import { ensurePinnedBun, REPO_ROOT, run } from "./toolchain";
 import {
   publishTimingsCache,
   seedTimingsCache,
@@ -154,7 +153,12 @@ const OTHER_SUITES: Readonly<
     run([process.execPath, "native/computer/check.ts", ...args]),
   driver: (args) => run([process.execPath, "tests/driver/main.ts", ...args]),
   journeys: (args) =>
-    run([process.execPath, "tests/journeys/main.ts", ...args]),
+    inRunFolder(
+      tmpdir(),
+      (start) =>
+        start([process.execPath, "tests/journeys/main.ts", ...args], "inherit")
+          .exited,
+    ),
 };
 
 export type Plan = {
@@ -222,7 +226,7 @@ export const planned = (argv: readonly string[]): Plan => {
   };
 };
 
-const runBunTests = async (plan: Plan): Promise<number> => {
+const runBunTests = async (plan: Plan, start: Start): Promise<number> => {
   const use: Machine["use"] =
     process.env.RUNNER_ENVIRONMENT === "github-hosted" ? "dedicated" : "shared";
   const sampledBusy = use === "shared" ? await sampleBusyCores() : null;
@@ -242,25 +246,32 @@ const runBunTests = async (plan: Plan): Promise<number> => {
   const runBatches = async (workers: number): Promise<number> => {
     for (const batch of batches(use, args)) {
       const count = batch.includes(BROWSER_TESTS) ? 1 : workers;
-      const code = await run([
-        process.execPath,
-        "test",
-        ...(hasOwnParallel ? [] : [`--parallel=${count}`]),
-        ...batch,
-      ]);
+      const code = await start(
+        [
+          process.execPath,
+          "test",
+          ...(hasOwnParallel ? [] : [`--parallel=${count}`]),
+          ...batch,
+        ],
+        "inherit",
+      ).exited;
       if (code !== 0) return code;
     }
     return 0;
   };
   const runLane = async (files: readonly string[]): Promise<number> => {
     const workers = chosen(machine, "lane").parallel;
-    const ran =
-      await $`${[process.execPath, "test", `--parallel=${workers}`, ...concise(files)]} < /dev/null`
-        .env(withBunOnPath())
-        .nothrow()
-        .quiet();
-    process.stdout.write(`\n--- lane ---\n${ran.stdout}${ran.stderr}`);
-    return ran.exitCode;
+    const ran = start(
+      [process.execPath, "test", `--parallel=${workers}`, ...concise(files)],
+      "pipe",
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(ran.stdout).text(),
+      new Response(ran.stderr).text(),
+      ran.exited,
+    ]);
+    process.stdout.write(`\n--- lane ---\n${out}${err}`);
+    return code;
   };
   const runAll = async (): Promise<number> => {
     if (plan.lane === null) return runBatches(parallel);
@@ -295,5 +306,8 @@ if (import.meta.main) {
       `There is no suite named ${word}. Run bun run test, give it test files, or name one of: ${[...Object.keys(BUN_SUITES), ...Object.keys(OTHER_SUITES)].join(", ")}`,
     );
     process.exitCode = 2;
-  } else process.exitCode = await runBunTests(planned(argv));
+  } else
+    process.exitCode = await inRunFolder(tmpdir(), (start) =>
+      runBunTests(planned(argv), start),
+    );
 }
