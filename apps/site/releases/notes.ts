@@ -56,7 +56,7 @@ export const releases = [
             title: "What needs an answer?",
             paragraphs: [
               "Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top, in one row for each Tendy that asks. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
-              "Find has its own screen. Beside Find, the plus opens New Tendy, where you start a Tendy with its own garden. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone. The return key now starts a new line there, and Send sends.",
+              "Find has its own screen. Beside Find, the plus opens New Tendy, where you start a Tendy with its own garden. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -149,6 +149,33 @@ export const releases = [
                   caption: "Say what it’s for, then press Start.",
                   width: 780,
                   height: 1688,
+                },
+              ],
+            },
+          },
+          {
+            title: "Write without losing your place",
+            paragraphs: [
+              "You’re on the train and think of something to ask. Tap the message bar under your conversations, and Home’s chat slides in from the side together with the keyboard. At the top left is who you’re writing to, and what they’re doing. Others you talk to stay small at the right, each with the number of questions they have for you, also while you type.",
+              "When a Tendy asked you something in the middle of a chat, the whole question used to sit above the message field. Now it’s a short line with an amber dot, the question itself and, if there are more, “1 of 3”. Tap anywhere on it to answer. Your chat stays where it was.",
+              "Send only lights up once there’s something to send, and the return key now starts a new line instead of sending. On Android, the space where the keyboard comes up no longer turns black for a moment.",
+            ],
+            comparison: {
+              labels: ["0.0.25", "0.1.0 Alpha"],
+              pairs: [
+                {
+                  key: "question-line",
+                  title: "Question in a chat",
+                  before: {
+                    caption: "Linden’s questions fill most of the chat.",
+                    width: 780,
+                    height: 1688,
+                  },
+                  after: {
+                    caption: "A short line holds the first of three questions.",
+                    width: 780,
+                    height: 1688,
+                  },
                 },
               ],
             },
