@@ -1,4 +1,5 @@
 import {
+  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -8,6 +9,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import type { Press } from "../../../../../packages/protocol/src/index";
@@ -148,6 +150,11 @@ const restShown = (held: Held, rest: Size): Held => {
   };
 };
 
+/** Where a page's frame leaves the size it had, so the next one drawn there starts at it. Null where each frame starts anew. */
+export const KeptSizeContext = createContext<RefObject<Held | null> | null>(
+  null,
+);
+
 type Sized = {
   readonly size: Size;
   readonly box: CSSProperties;
@@ -157,7 +164,11 @@ type Sized = {
 };
 
 const useFrameSize = (html: string): Sized => {
-  const [held, setHeld] = useState<Held | null>(null);
+  const kept = useContext(KeptSizeContext);
+  const [held, setHeld] = useState(() => kept?.current ?? null);
+  useLayoutEffect(() => {
+    if (kept !== null) kept.current = held;
+  }, [held, kept]);
   const read = useCallback(
     (size: Size) => setHeld((was) => heldAfter(was, html, size)),
     [html],
@@ -506,7 +517,6 @@ function ScriptedFrame({
       ? []
       : [<PressCard key={at} press={press} on={on} />];
   });
-  if (noted.kind === "unwritten") return null;
   return (
     <>
       {noted.kind === "unkept" ? (
@@ -515,18 +525,22 @@ function ScriptedFrame({
         </p>
       ) : null}
       <div className="relative flex-none">
-        <Marked>
-          <iframe
-            ref={frame}
-            title={title}
-            sandbox={framing.sandbox}
-            srcDoc={framing.srcdoc}
-            onLoad={loaded}
-            data-scripted=""
-            className={FRAME}
-            style={box}
-          />
-        </Marked>
+        {noted.kind === "unwritten" ? (
+          <div data-frame-room="" className={FRAME} style={box} />
+        ) : (
+          <Marked>
+            <iframe
+              ref={frame}
+              title={title}
+              sandbox={framing.sandbox}
+              srcDoc={framing.srcdoc}
+              onLoad={loaded}
+              data-scripted=""
+              className={FRAME}
+              style={box}
+            />
+          </Marked>
+        )}
       </div>
       <Rest name={name} rest={rest} />
       {reaches ? (
@@ -664,6 +678,8 @@ function WordsFrame({
   const load = (frame: HTMLIFrameElement): void => {
     const document = frame.contentDocument;
     if (document !== null) atOwnWidth(document);
+    // Its folds are as written again, so it may stand shorter than it was kept.
+    follow();
     setLoaded(
       document === null
         ? null

@@ -50,7 +50,17 @@ import { NOWHERE } from "../shell/tabs";
 import { revealInBrowser } from "../files/downloads";
 import { NO_ALERTS } from "../asks/alerts";
 import { fakeVisibility } from "../../test-support/visibility";
-import { memoryNotes } from "../../test-support/starts";
+import { answeredLater, memoryNotes } from "../../test-support/starts";
+import {
+  asks,
+  boxOf,
+  NONCE,
+  runsTo,
+  sizes,
+  windowGives,
+} from "../../test-support/descriptions/page-frames";
+import { StartNotesContext, startNotes } from "../descriptions/starts";
+import { TouchSheets } from "../screen/back";
 import { fakeStored } from "../stored/fake";
 
 afterEach(cleanup);
@@ -672,6 +682,33 @@ describe("a page opens over the whole window and goes back to its card", () => {
     height: 800,
   } as const;
 
+  const onCanvas = (
+    client: FakeClient,
+    revision: number,
+    format: DrawnPage["format"],
+  ) => {
+    const Canvas = RENDERS.canvas;
+    return (
+      <CommentsGiven
+        call={client.call}
+        ids={seqIds()}
+        threads={[]}
+        waiting={[]}
+        named={named(revision)}
+        now={FIXTURE_NOW}
+      >
+        <Canvas
+          title="Handoff"
+          view={{
+            tendy: OTTER,
+            drawn: drawing(revision, format),
+            emptyLine: "",
+          }}
+        />
+      </CommentsGiven>
+    );
+  };
+
   const design = async () => {
     const client = fakeClient({
       live: [],
@@ -687,26 +724,8 @@ describe("a page opens over the whole window and goes back to its card", () => {
       stream: [],
     });
     let shown = 1;
-    const Canvas = RENDERS.canvas;
-    const ui = () => (
-      <CommentsGiven
-        call={client.call}
-        ids={seqIds()}
-        threads={[]}
-        waiting={[]}
-        named={named(shown)}
-        now={FIXTURE_NOW}
-      >
-        <Canvas
-          title="Handoff"
-          view={{
-            tendy: OTTER,
-            drawn: drawing(shown, shown === 2 ? "markdown" : "scripted"),
-            emptyLine: "",
-          }}
-        />
-      </CommentsGiven>
-    );
+    const ui = () =>
+      onCanvas(client, shown, shown === 2 ? "markdown" : "scripted");
     const { view } = drawnWith(ui());
     await waitFor(() => expect(frames()).toHaveLength(1));
     const redrawn = (): void => {
@@ -798,6 +817,134 @@ describe("a page opens over the whole window and goes back to its card", () => {
     await waitFor(() => expect(frames()).toHaveLength(1));
     expect(whole()).toBeNull();
   });
+
+  const PLANTING: Extract<PageBody, { readonly kind: "scripted" }> = {
+    kind: "scripted",
+    html: "<p>Pick a bed</p>",
+    presses: [
+      {
+        label: "Plant it",
+        tool: "beds.plant",
+        input: {},
+        open: ["note"],
+        glyph: null,
+      },
+    ],
+    tells: false,
+  };
+
+  const card = async (
+    body: Extract<PageBody, { readonly kind: "html" | "scripted" }>,
+    sheets: boolean,
+  ) => {
+    windowGives(NONCE);
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      script: {
+        "boards.page": () => read(1, body),
+        "boards.fields": () =>
+          answered([
+            {
+              name: "note",
+              required: true,
+              says: null,
+              takes: { kind: "text" },
+            },
+          ]),
+      },
+      stream: [],
+    });
+    const answering = answeredLater(memoryNotes());
+    const { scroll } = drawnWith(
+      <TouchSheets.Provider value={sheets ? () => () => {} : null}>
+        <StartNotesContext.Provider value={startNotes(answering.keeps)}>
+          {onCanvas(client, 1, body.kind)}
+        </StartNotesContext.Provider>
+      </TouchSheets.Provider>,
+    );
+    const started = (): Promise<void> => act(async () => answering.answer());
+    const opens = await within(document.body).findByRole("button", {
+      name: /full screen$/,
+    });
+    await started();
+    return { scroll, started, open: () => fireEvent.click(opens) };
+  };
+
+  afterEach(() => windowGives(null));
+
+  const leave = (): void =>
+    void fireEvent.click(
+      within(whole()!).getByRole("button", { name: "Back" }),
+    );
+
+  test("a page wider than its card's column is back at its own size at once, before it is measured again, so the board has nothing to fit twice", async () => {
+    const { scroll, open } = await card(
+      { kind: "html", html: "<p>Beds</p>" },
+      false,
+    );
+    const drawnTo = (height: number): void => {
+      runsTo(frames()[0]!, 1800, 720);
+      scroll.tall = height;
+      fireEvent.load(frames()[0]!);
+      act(() => scroll.resize());
+    };
+    drawnTo(900);
+    const before = boxOf(frames()[0]!);
+    open();
+    const whileOpen = boxOf(frames()[0]!);
+    leave();
+    const back = boxOf(frames()[0]!);
+    drawnTo(700);
+    expect([before, whileOpen, back, boxOf(frames()[0]!)]).toEqual([
+      ["1800px", "900px"],
+      ["0px", "160px"],
+      ["1800px", "900px"],
+      ["1800px", "700px"],
+    ]);
+  });
+
+  test("a scripted page keeps its size on its card while the note that it is starting is written, then runs at that size", async () => {
+    const { started, open } = await card(PLANTING, false);
+    sizes(frames()[0]!.contentWindow!, 1800, 900);
+    open();
+    await started();
+    leave();
+    const held = document.querySelector<HTMLElement>("[data-frame-room]")!;
+    const starting = [frames().length, ...boxOf(held)];
+    await started();
+    expect([starting, boxOf(frames()[0]!)]).toEqual([
+      [0, "1800px", "900px"],
+      ["1800px", "900px"],
+    ]);
+  });
+
+  test.each([
+    ["over the window", false],
+    ["as a sheet", true],
+  ] as const)(
+    "%s, Escape in a field of the page's press keeps the page open and the words typed, and closes it once the focus has left the field",
+    async (_, sheets) => {
+      const { started, open } = await card(PLANTING, sheets);
+      open();
+      await started();
+      act(() =>
+        asks(
+          frames()[0]!.contentWindow!,
+          { kind: "press", label: "Plant it" },
+          1,
+        ),
+      );
+      const note = await within(whole()!).findByLabelText("note");
+      fireEvent.change(note, { target: { value: "by the wall" } });
+      act(() => note.focus());
+      fireEvent.keyDown(note, { key: "Escape" });
+      const kept = whole()?.querySelector("input")?.value;
+      act(() => note.blur());
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect([kept, whole()]).toEqual(["by the wall", null]);
+    },
+  );
 
   test("a page of words is read on its card, so it offers no full screen", async () => {
     const page = board(() => read(1, FIRST));

@@ -9,6 +9,8 @@ import {
   type RefObject,
 } from "react";
 
+import { isEditable } from "../shell/keys";
+
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), iframe:not([tabindex="-1"]), [href], [tabindex]:not([tabindex="-1"])';
 
@@ -156,13 +158,17 @@ export const closesOnEscape =
 export const focusKept = (element: HTMLElement | null | undefined): void =>
   element?.focus({ preventScroll: true });
 
-const useEscapeHeard = (open: boolean, heard: () => boolean): void => {
+const useEscapeHeard = (
+  open: boolean,
+  heard: (event: globalThis.KeyboardEvent) => boolean,
+): void => {
   const hearing = useRef(heard);
   hearing.current = heard;
   useLayoutEffect(() => {
     if (!open) return;
     const onEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape" && hearing.current()) event.preventDefault();
+      if (event.key === "Escape" && hearing.current(event))
+        event.preventDefault();
     };
     window.addEventListener("keydown", onEscape, true);
     return () => window.removeEventListener("keydown", onEscape, true);
@@ -175,16 +181,25 @@ export const useEscapeCloses = (open: boolean, close: () => void): void =>
     return true;
   });
 
-/** Escape closes this wherever the focus is, and leaves it to a dialog that has opened over it. */
+const keepsOpen = closesOnEscape(NOTHING_MORE, NOTHING_MORE);
+
+const keepsOpenInField = (event: KeyboardEvent<HTMLElement>): void => {
+  if (isEditable(event.target)) keepsOpen(event);
+};
+
+/** Escape closes this wherever the focus is, and leaves it to a dialog that has opened over it. In a field it closes nothing: the content takes the keys returned, since the cover and a sheet each close on an Escape that reaches them. */
 export const useEscapeClosesOnTop = (
   cover: RefObject<HTMLElement | null>,
   close: () => void,
-): void =>
-  useEscapeHeard(true, () => {
+): ((event: KeyboardEvent<HTMLElement>) => void) => {
+  useEscapeHeard(true, ({ target }) => {
+    if (isEditable(target)) return false;
     if (cover.current?.contains(topModal()) !== true) return false;
     close();
     return true;
   });
+  return keepsOpenInField;
+};
 
 export const closesOnDim =
   (onClose: () => void) => (event: MouseEvent<HTMLElement>) => {
