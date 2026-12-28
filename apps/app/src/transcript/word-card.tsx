@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import {
   WORD_BODY_LIMIT,
@@ -7,13 +15,13 @@ import {
   type TendyId,
   type WordButton,
   type WordCard,
-  type WordOpened,
 } from "../../../../packages/protocol/src/index";
 import type { Ask } from "../descriptions/acts";
 import { GlyphPress } from "../kit/glyph-press";
 import { cx, Icon } from "../kit/icons";
 import { PressMenu } from "../kit/menu";
 import { Breakable, FOCUS_RING, labelledPress } from "../kit/primitives";
+import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal";
 import { NO_TENDY_REFS } from "./tendy-refs";
 import { useWords, WordsContext } from "./words-context";
 import { OutsideLink } from "./outside-link";
@@ -167,81 +175,65 @@ function ConnectedPanel({
     () => openedWord(ask, garden, said),
     [ask, garden, said],
   );
-  const [read, setRead] = useState<WordOpened | null>(opened.kept);
-  const [checking, check] = useState(true);
-  const [version, reread] = useState(0);
-  const [selected, select] = useState<WordButton | null>(null);
-  const [body, write] = useState("");
-  const [sending, send] = useState(false);
-  const [result, show] = useState<{ error: boolean; words: string } | null>(
-    null,
+  const { read, checking, error } = useSyncExternalStore(
+    opened.listen,
+    opened.snapshot,
   );
-  const busy = useRef(false);
+  const detail = read?.kind === "card" ? read.detail : null;
+  const actions =
+    detail?.actions.filter((action) => !opened.pressing(detail.url, action)) ??
+    [];
+  const [choice, select] = useState<string | null>(null);
+  const selected = actions.find((action) => action.id === choice);
+  const body = detail && selected ? opened.draft(detail.url, selected) : "";
+  const [feedback, show] = useState<Notice | null>(null);
+  const current = useRef<typeof opened | null>(null);
   const refreshed = useRef(onRefresh);
   refreshed.current = onRefresh;
+  const refresh = useCallback(async () => {
+    const next = await opened.open();
+    if (
+      current.current === opened &&
+      (next.kind === "card" || next.kind === "plain")
+    )
+      refreshed.current();
+  }, [opened]);
   useEffect(() => {
-    let active = true;
-    void (version === 0 ? opened.open() : opened.reread()).then((next) => {
-      if (!active) return;
-      check(false);
-      if (next.kind === "failed" && opened.kept() !== null)
-        return show({ error: true, words: next.why });
-      setRead(next);
-      if (next.kind === "card" || next.kind === "plain") refreshed.current();
-    });
+    current.current = opened;
+    void refresh();
     return () => {
-      active = false;
+      current.current = null;
     };
-  }, [opened, version]);
+  }, [opened, refresh]);
 
-  const refresh = () => {
-    check(true);
-    reread((n) => n + 1);
-  };
   const choose = (action: WordButton | null) => {
     show(null);
-    select(action);
-    write("");
+    select(action?.id ?? null);
   };
   const submit = async () => {
-    if (!selected || busy.current) return;
+    if (!selected || !detail) return;
     const text = selected.prompt === null ? null : body.trim();
     if (text === "") return;
-    busy.current = true;
-    send(true);
-    show(null);
-    try {
-      const outcome = await ask({
-        kind: "pressWord",
-        garden,
-        said,
-        id: selected.id,
-        body: text,
-      });
-      if (outcome.kind === "refused")
-        return show({ error: true, words: outcome.words });
-      choose(null);
-      show({
-        error: false,
-        words:
-          outcome.kind === "waits"
-            ? outcome.waitsFor
-            : text === null
-              ? "Updated"
-              : "Comment posted",
-      });
-      refresh();
-    } catch {
-      show({
-        error: true,
-        words: "No confirmation arrived. Refresh before trying again.",
-      });
-    } finally {
-      busy.current = false;
-      send(false);
-    }
+    choose(null);
+    const outcome = await opened.press(detail.url, selected, text);
+    if (!outcome) return;
+    if (outcome.kind !== "refused") onRefresh();
+    if (outcome.kind === "ran") return;
+    const message =
+      outcome.kind === "waits"
+        ? `Waits for ${outcome.waitsFor}`
+        : outcome.words;
+    const notice: Notice = {
+      tone: outcome.kind === "waits" ? "info" : "error",
+      words: `${detail.reference} · ${selected.label}: ${message}`,
+    };
+    if (current.current !== opened) return words.notice(notice);
+    show(notice);
+    if (outcome.kind === "refused" && text !== null)
+      select((next) => next ?? selected.id);
   };
-  const detail = read?.kind === "card" ? read.detail : null;
+  const result: Notice | null =
+    feedback ?? (error ? { tone: "error", words: error } : null);
   const link: Linked | null = detail
     ? detail
     : found.url === null
@@ -265,16 +257,16 @@ function ConnectedPanel({
             glyph="retry"
             words="Refresh"
             look="square"
-            disabled={checking || !!selected}
+            disabled={checking}
             current={false}
             keys={null}
             onPress={() => {
               show(null);
-              refresh();
+              void refresh();
             }}
           />
         </div>
-        {!read && (
+        {!read && !error && (
           <div className="px-4 pb-4 text-meta text-muted" role="status">
             Loading…
           </div>
@@ -287,21 +279,13 @@ function ConnectedPanel({
             No matching item was found.
           </div>
         )}
-        {read?.kind === "failed" && (
-          <div
-            role="alert"
-            className="px-4 pb-4 text-meta text-red wrap-anywhere"
-          >
-            {read.why}
-          </div>
-        )}
         {detail && (
           <WordsContext.Provider value={{ ...words, tendies: NO_TENDY_REFS }}>
             <Details detail={detail} draw={draw} />
           </WordsContext.Provider>
         )}
       </div>
-      {(result || (detail && detail.actions.length > 0)) && (
+      {(result || selected || actions.length > 0) && (
         <div
           role="group"
           aria-label="Actions"
@@ -309,16 +293,16 @@ function ConnectedPanel({
         >
           {result && (
             <div
-              role={result.error ? "alert" : "status"}
+              role={noticeRole(result.tone)}
               className={cx(
                 "text-meta wrap-anywhere",
-                result.error ? "text-red" : "text-green",
+                NOTICE_LOOK[result.tone],
               )}
             >
               {result.words}
             </div>
           )}
-          {selected ? (
+          {selected && detail ? (
             <div className="flex w-full min-w-0 flex-col gap-2">
               <p className="m-0 font-medium [overflow-wrap:anywhere]">
                 {selected.confirm}
@@ -327,7 +311,6 @@ function ConnectedPanel({
                 <textarea
                   autoFocus
                   rows={3}
-                  disabled={sending}
                   aria-label={selected.prompt}
                   maxLength={WORD_BODY_LIMIT}
                   placeholder={selected.prompt}
@@ -336,14 +319,23 @@ function ConnectedPanel({
                     FOCUS_RING,
                   )}
                   value={body}
-                  onChange={(event) => write(event.currentTarget.value)}
+                  onChange={(event) =>
+                    opened.write(
+                      detail.url,
+                      selected,
+                      event.currentTarget.value,
+                    )
+                  }
                 />
               )}
               <div className="flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
-                  disabled={sending}
-                  onClick={() => choose(null)}
+                  onClick={() => {
+                    if (selected.prompt !== null)
+                      opened.write(detail.url, selected, "");
+                    choose(null);
+                  }}
                   className={labelledPress("ghost")}
                 >
                   <Icon name="x" size={14} />
@@ -351,23 +343,17 @@ function ConnectedPanel({
                 </button>
                 <button
                   type="button"
-                  disabled={
-                    sending || (selected.prompt !== null && body.trim() === "")
-                  }
+                  disabled={selected.prompt !== null && body.trim() === ""}
                   onClick={() => void submit()}
                   className={labelledPress("primary")}
                 >
                   <Icon name={selected.prompt ? "send" : "check"} size={14} />
-                  {sending
-                    ? "Sending…"
-                    : selected.prompt
-                      ? "Post comment"
-                      : selected.label}
+                  {selected.prompt ? "Post comment" : selected.label}
                 </button>
               </div>
             </div>
           ) : (
-            detail && <Actions actions={detail.actions} choose={choose} />
+            <Actions actions={actions} choose={choose} />
           )}
         </div>
       )}
