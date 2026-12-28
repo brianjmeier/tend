@@ -12,6 +12,7 @@ import {
 } from "tend";
 import { gardenDescribedBy, type Garden } from "tend/testing";
 
+import { staticNote } from "../../packages/kit/src/index";
 import { questionsOf, startedBy } from "../../packages/protocol/src/index";
 import fixerRole from "../../roles/fixer/index";
 import board from "../board/index";
@@ -74,6 +75,7 @@ const BY_LINE: Parameters<typeof gardenDescribedBy>[1] = {
   tendiesIn: () => [],
   factsIn: () => ({ facts: [], cited: [], refusals: [] }),
   noteHolding: () => null,
+  staticNote,
   prepareNote: (statement, _helpers, title, statements) => ({
     kind: "prepared",
     card: `${statement} = Card([Title(${JSON.stringify(title)}), ${statements}])`,

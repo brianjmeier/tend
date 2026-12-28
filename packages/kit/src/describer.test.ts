@@ -67,6 +67,32 @@ describe("KIT_DESCRIBER.prepareNote and tendiesIn", () => {
   const note = (...lines: readonly string[]) =>
     KIT_DESCRIBER.prepareNote("plan", "plan__", "Plan", lines.join("\n"));
 
+  test("two roots cannot silently replace the evidence in a decision or board note", () => {
+    const results =
+      'Table("Trial", ["Version", "Visible"], [["New", "120"]], false)';
+    const risks =
+      'Table("Rollback", ["Version", "Hidden"], [["Old", "18"]], false)';
+    const duplicate = `root = ${results}\nroot = ${risks}`;
+    const visual = staticNote(duplicate);
+    const board = note(duplicate);
+    expect(visual.kind).toBe("refused");
+    expect(board.kind).toBe("refused");
+    if (visual.kind === "refused" && board.kind === "refused") {
+      expect(visual.why).toContain('root = Stack("stack",');
+      expect(board.reasons).toContain(visual.why);
+    }
+  });
+
+  test("a single root can group parts that quote the assignment syntax", () => {
+    const grouped = [
+      'root = Stack("stack", [trial, risks])',
+      'trial = Text("The example starts with root = Stack")',
+      'risks = Text("The old version hides 18 orders.")',
+    ].join("\n");
+    expect(staticNote(grouped).kind).toBe("drawn");
+    expect(note(grouped).kind).toBe("prepared");
+  });
+
   const WAITING_TABLE =
     'tickets = Table("Tickets", ["Ticket", "What happens"], [["GDN-1", ["waits on you", "waits"]]], false)';
 

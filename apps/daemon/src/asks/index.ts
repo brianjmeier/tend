@@ -28,7 +28,6 @@ import {
   list,
   nullable,
   keptReply,
-  ARGUMENT_WITHOUT_PAGE,
   lookRefusal,
   NO_ASK_KEYED,
   REVISE_THE_ASK,
@@ -49,7 +48,6 @@ import {
   type Answering,
   type Call,
   type AskKept,
-  type CallArgument,
   type CallReply,
   type At,
   type Decoder,
@@ -101,9 +99,11 @@ import {
   type Drawn,
   type KnownAsk,
 } from "../../../../packages/tend/src/drawn-asks";
+import { KIT_DESCRIBER } from "../../../../packages/kit/src/index";
 import type { DrawnAsk } from "../../../../packages/tend/src/describe";
 import {
   canShareIn,
+  checkArgumentWith,
   sharedRefusal,
 } from "../../../../packages/tend/src/open-asks";
 import type { OfferedCall } from "../../../../packages/tend/src/offer";
@@ -2106,22 +2106,13 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
 
   const raisedByCode = (
     tendy: TendyId,
-    raised: Omit<Raised, "argument">,
+    raised: Raised,
     by: RaisedAs,
     runs: PicksRun | null,
     stays: boolean,
     whenGone: Gone | null,
   ): Promise<Answer> =>
-    raising(
-      tendy,
-      { ...raised, argument: { kind: "none" } },
-      "code",
-      by,
-      runs,
-      CODE_WAITS_FOR,
-      stays,
-      whenGone,
-    );
+    raising(tendy, raised, "code", by, runs, CODE_WAITS_FOR, stays, whenGone);
 
   const openTrouble = (
     toolkit: ToolkitId,
@@ -2143,7 +2134,11 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     serial(() =>
       raisedByCode(
         tendy,
-        { ...raised, questions: raised.questions.map(raisedQuestion) },
+        {
+          ...raised,
+          questions: raised.questions.map(raisedQuestion),
+          argument: { kind: "none" },
+        },
         by,
         null,
         false,
@@ -2363,7 +2358,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         if (raised !== null)
           await raisedByCode(
             tendy,
-            { ...raised, questions },
+            { ...raised, questions, argument: { kind: "none" } },
             by,
             null,
             false,
@@ -2426,20 +2421,14 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
   };
 
-  const argumentRefusal = (
-    tendy: TendyId,
-    argument: CallArgument,
-  ): Answer | null =>
-    argument.kind === "page" && !holdsPage(tendy, argument.region)
-      ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region))
-      : null;
+  const argumentRefusal = checkArgumentWith(holdsPage, KIT_DESCRIBER);
 
   const raisedOwn = async (tendy: TendyId, asked: Raising): Promise<Answer> => {
     const same = keyed(tendy, asked.key);
     if (same !== null)
       return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id));
-    const pageless = argumentRefusal(tendy, asked.argument);
-    if (pageless !== null) return pageless;
+    const invalidArgument = argumentRefusal(tendy, asked.argument);
+    if (invalidArgument !== null) return invalidArgument;
     const raised = raisedOf(asked);
     return raising(
       tendy,
@@ -2556,8 +2545,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         );
         if (wrong !== null) return refused("invalid", wrong);
       }
-      const pageless = argumentRefusal(by.tendy, revision.argument);
-      if (pageless !== null) return pageless;
+      const invalidArgument = argumentRefusal(by.tendy, revision.argument);
+      if (invalidArgument !== null) return invalidArgument;
       await revisedTo(part, revision);
       return queued(
         waitsForOwn(

@@ -19,7 +19,9 @@ import {
 } from "react";
 import { namingIn } from "./comments/naming";
 import { TouchSheets, useTouchBack } from "./screen/back";
-import { askIn, waitersIn } from "./descriptions/live";
+import { PressesIn } from "./descriptions/presses";
+import { DrawEvidence } from "./asks/ask-content";
+import { askIn, LiveData, waitersIn } from "./descriptions/live";
 import {
   AnswerSheetHost,
   answersHere,
@@ -3279,7 +3281,17 @@ function Shell(props: ShellProps) {
                   : null
               }
             >
-              {workspace}
+              <DrawEvidence.Provider
+                value={(text) => (
+                  <LiveData live={nextLive()}>
+                    <PressesIn presses={presses}>
+                      {drawStaticNote(text)}
+                    </PressesIn>
+                  </LiveData>
+                )}
+              >
+                {workspace}
+              </DrawEvidence.Provider>
             </SavingCalls.Provider>
           </TouchSheets.Provider>
         </OpenTour.Provider>

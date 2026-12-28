@@ -1,7 +1,11 @@
 import {
   answersOf,
+  ARGUMENT_WITHOUT_PAGE,
   questionsOf,
   mapRefusal,
+  type Answer,
+  type CallArgument,
+  type RegionId,
   type Call,
   type SharedMap,
   type CallId,
@@ -15,6 +19,23 @@ import {
   type Caller,
   type RosterEntry,
 } from "./ports";
+import { refused } from "./answers";
+import type { Describer } from "./describe";
+
+export const checkArgumentWith =
+  (
+    holdsPage: (tendy: TendyId, region: RegionId) => boolean,
+    { staticNote }: Pick<Describer, "staticNote">,
+  ) =>
+  (tendy: TendyId, argument: CallArgument): Answer | null => {
+    if (argument.kind === "visual") {
+      const note = staticNote(argument.statements);
+      return note.kind === "refused" ? refused("invalid", note.why) : null;
+    }
+    return argument.kind === "page" && !holdsPage(tendy, argument.region)
+      ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region))
+      : null;
+  };
 
 export const canShareIn = (who: RosterEntry | null, map: SharedMap): boolean =>
   who !== null &&

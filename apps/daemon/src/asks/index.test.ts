@@ -1990,6 +1990,38 @@ describe("revising an ask", () => {
     ]);
   });
 
+  test("a visual ask refuses a nested decision and keeps the original when a revision is invalid", async () => {
+    const b = await bench(recording().send);
+    const asked = askOf(FERN, BLOCKS);
+    const by = handOf(FERN);
+    const nested = {
+      kind: "visual",
+      statements: 'Decision("ask-other", [])',
+    } as const;
+    expect(kindOf(await b.asks.raise(by, { ...asked, argument: nested }))).toBe(
+      "invalid",
+    );
+    const diagram = {
+      kind: "visual",
+      statements:
+        'Diagram("Delivery", "flow", [Node("mail", "One daily email", [], "", "same")])',
+    } as const;
+    const id = idOf(await b.asks.raise(by, { ...asked, argument: diagram }));
+    expect(
+      kindOf(
+        await b.asks.revise(by, {
+          ...revisionOf(asked, "Changed timing", ["Nightly", "Hourly"]),
+          argument: nested,
+        }),
+      ),
+    ).toBe("invalid");
+    expect(
+      b.asks
+        .open()
+        .map((one) => [one.id, one.version, answersOf(one.wants)?.argument]),
+    ).toEqual([[id, 1, diagram]]);
+  });
+
   test("an argument names a region holding the asker's own page; a region with none is refused naming board.page, on ask and on revise", async () => {
     const b = await bench(recording().send);
     const asked = askOf(FERN, BLOCKS);
@@ -2878,14 +2910,24 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     const fake = fakeWorld(FAKE_START);
     const roster = fakeRoster([FERN, MOSS]);
     const first = await opened(fake, roster, recording().send);
+    const visual = 'Text("All shelves were still readable after rollback.")';
     const id = idOf(
-      await first.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"),
+      await first.asks.raiseFor(
+        SHELF,
+        FERN.id,
+        { ...troubleOf(FERN), visual },
+        "tendy",
+      ),
     );
     const listed = first.asks.open().map((ask) => questionsOf(ask)[0]!.options);
     await first.asks.stop();
     await first.writer.close();
     const mailer = recording();
     const second = await opened(fake, roster, mailer.send);
+    expect(answersOf(second.asks.open()[0]!.wants)?.argument).toEqual({
+      kind: "visual",
+      statements: visual,
+    });
     second.runs.push(async () => refused("invalid", "the shelf is jammed"));
     const jammed = await second.asks.answer(
       {

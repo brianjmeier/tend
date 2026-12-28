@@ -1,4 +1,4 @@
-import { sharedRefusal } from "../open-asks";
+import { checkArgumentWith, sharedRefusal } from "../open-asks";
 import {
   ALLOWED_APPS,
   allowedApps,
@@ -29,7 +29,6 @@ import {
   BOARD_COMPONENTS,
   BuildId,
   askerOf,
-  ARGUMENT_WITHOUT_PAGE,
   lookRefusal,
   arguedPage,
   NO_ASK_KEYED,
@@ -409,12 +408,7 @@ import {
   type KeptStart,
   type Starts,
 } from "../starts";
-import {
-  ANSWER_UNDER_WAY,
-  raisingOf,
-  type CodeRaising,
-  type Trouble,
-} from "../trouble";
+import { ANSWER_UNDER_WAY, raisingOf, type Trouble } from "../trouble";
 import type { OfferedCall } from "../offer";
 import type { Acted, Looked } from "./contract";
 import {
@@ -875,6 +869,7 @@ const NO_KIT: Describer = {
   pressesIn: () => [],
   tendiesIn: () => [],
   prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }),
+  staticNote: () => ({ kind: "refused", why: KEEPS_NO_DESCRIPTION }),
   drawnAsksIn: () => ({ kind: "drawn", asks: [] }),
   askedIn: () => [],
   boundIn: (statements) => statements,
@@ -1246,14 +1241,11 @@ export const gardenDescribedBy = (
     );
   const held = holding(() => code, carriedOver);
   const ownAsks = new Set<CallId>();
-  const pageless = (
-    tendy: TendyId,
-    argument: Raising["argument"],
-  ): Answer | null =>
-    argument.kind === "page" &&
-    (pagesShown.get(`${tendy}\u0000${argument.region}`) ?? null) === null
-      ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region))
-      : null;
+  const argumentRefusal = checkArgumentWith(
+    (tendy, region) =>
+      (pagesShown.get(`${tendy}\u0000${region}`) ?? null) !== null,
+    describer,
+  );
   const openKeyed = (tendy: TendyId, key: string): Call | undefined =>
     kept.asks.find(
       (one) =>
@@ -1287,19 +1279,12 @@ export const gardenDescribedBy = (
   });
   const raisedId = (
     tendy: TendyId,
-    raising: CodeRaising,
+    raising: Raising,
     askedBy: RaisedAs,
   ): CallId => {
     const id = `ask-${mint()}` as CallId;
     openAsks.set(id, { kind: "tendy", tendy });
-    kept.asks.push(
-      raisedCall(
-        { ...raising, argument: { kind: "none" } },
-        id,
-        tendy,
-        askedBy,
-      ),
-    );
+    kept.asks.push(raisedCall(raising, id, tendy, askedBy));
     return id;
   };
   const showAs = (tendy: TendyId, look: Showing, askedBy: RaisedAs): Answer => {
@@ -2560,8 +2545,8 @@ export const gardenDescribedBy = (
       );
       if (wrong !== null) return refused("invalid", wrong);
     }
-    const unpaged = pageless(tendy, raising.argument);
-    if (unpaged !== null) return unpaged;
+    const invalidArgument = argumentRefusal(tendy, raising.argument);
+    if (invalidArgument !== null) return invalidArgument;
     const id = `ask-${mint()}` as CallId;
     openAsks.set(id, { kind: "tendy", tendy });
     ownAsks.add(id);
@@ -3027,7 +3012,7 @@ export const gardenDescribedBy = (
         return refused("denied", LOOK_SHOWN_BY_ITS_TENDY);
       return (
         (look.at.kind === "page"
-          ? pageless(who.tendy, { kind: "page", region: look.at.region })
+          ? argumentRefusal(who.tendy, { kind: "page", region: look.at.region })
           : null) ?? showAs(who.tendy, look, "tendy")
       );
     },
@@ -3049,8 +3034,8 @@ export const gardenDescribedBy = (
         );
         if (wrong !== null) return refused("invalid", wrong);
       }
-      const unpaged = pageless(who.tendy, revision.argument);
-      if (unpaged !== null) return unpaged;
+      const invalidArgument = argumentRefusal(who.tendy, revision.argument);
+      if (invalidArgument !== null) return invalidArgument;
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at());
       closeDependants(was.id);
       return queued("the person to answer the changed question", {

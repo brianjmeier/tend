@@ -14,6 +14,7 @@ import type { PrFacts } from "../github/facts";
 import {
   agreementKey,
   decodeAgreement,
+  describesNeed,
   type Agreement,
   type Asking,
   type Change,
@@ -151,6 +152,7 @@ const lookAt = ({ path, beyond }: SpottedFile): string => {
 };
 
 const hazardAsk = (one: SpottedFile): Asking => ({
+  detail: { kind: "file", path: one.path },
   covers: `file:${seenAs(one)}`,
   what:
     one.was === null
@@ -161,16 +163,23 @@ const hazardAsk = (one: SpottedFile): Asking => ({
 
 // A yes to a choice is to the files the choice is in as they were seen. Where none of those is in the change, or not all are listed, it is to that head alone.
 const needAsk = (
-  { why, what, look, files }: Need,
+  need: Need,
   seen: Pick<Spotted, "head" | "files" | "whole">,
 ): Asking => {
+  const { why, look, files } = need;
+  const what = describesNeed(need);
   const ids = seen.files
     .filter((one) => touches(files, one))
     .map(seenAs)
     .sort();
   const of =
     ids.length === 0 || !seen.whole ? `at ${seen.head}` : ids.join(" ");
-  return { covers: `${why}:${what}:${of}`, what, look };
+  return {
+    covers: `${why}:${what}:${of}`,
+    what,
+    look,
+    detail: { kind: "need", need },
+  };
 };
 
 const mayHold = (facts: PrFacts, globs: readonly string[]): boolean =>

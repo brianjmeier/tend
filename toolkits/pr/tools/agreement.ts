@@ -27,7 +27,7 @@ const misread = (field: string, why: string): Answer =>
 
 export const agreementTools = {
   agree: defineTool({
-    says: 'Say, before you build or fix, how the change on your worktree\'s branch is proven and whether it needs the person. Without an agreement it stays manual. With one, Tend waits for proof at this head, review and any required yes before marking it ready for GitHub review. Only the person hands back a change they took over. proof is what would convince a doubtful reader: { kind: "check", check } for a check GitHub runs, which Tend reads itself, or { kind: "shown", what } for what you show at the head and record with pr.proved, such as a before and after comparison, a run against a copy of real data, or a demo. Prefer what a machine can repeat. A change to permissions or to who sees customer data asks for stronger proof, not for the person: every role against every route, or a formal model. needsYou is empty unless it holds a deploy hazard (hazard: a risky migration, a deploy order, infrastructure), something that cannot be undone (undo: deleting real data, messaging people) or a choice only the person can make (choice: a new look, how the product behaves); look says what they look at to decide, and files the paths it is in: their yes covers what those files hold, so a later push that leaves them alone asks nothing again. Tend asks them itself once there is something to see, so never ask for that yes or hold a draft for it. safe says, for each new migration that only adds, by path, why it is safe: Tend reads the SQL itself, and one that only adds needs no yes once the Reviewer accepts the reason. Any other migration, and infrastructure, asks the person. Call it again to change any of it: a Reviewer then reads the change again. It ends no hold an earlier version kept: olderHolds names each that still stands on its pull request and what ends it.',
+    says: 'Say, before you build or fix, how the change on your worktree\'s branch is proven and whether it needs the person. Without an agreement it stays manual. With one, Tend waits for proof at this head, review and any required yes before marking it ready for GitHub review. Only the person hands back a change they took over. proof is what would convince a doubtful reader: { kind: "check", check } for a check GitHub runs, which Tend reads itself, or { kind: "shown", what } for what you show at the head and record with pr.proved. Name the behavior you will test in the person’s words, such as a before and after comparison, a run against a copy of real data, or a demo. Prefer what a machine can repeat. A change to permissions or to who sees customer data asks for stronger proof, not for the person: every role against every route, or a formal model. needsYou is empty unless it holds a deploy hazard (hazard: a risky migration, a deploy order, infrastructure), something that cannot be undone (undo: deleting real data, messaging people) or a choice only the person can make (choice: a new look, how the product behaves); look says what they look at to decide, and files the paths it is in: their yes covers what those files hold, so a later push that leaves them alone asks nothing again. Tend asks them itself once there is something to see, so never ask for that yes or hold a draft for it. safe says, for each new migration that only adds, by path, why it is safe: Tend reads the SQL itself, and one that only adds needs no yes once the Reviewer accepts the reason. Any other migration, and infrastructure, asks the person. Call it again to change any of it: a Reviewer then reads the change again. It ends no hold an earlier version kept: olderHolds names each that still stands on its pull request and what ends it.',
     input: {
       proof: {
         type: "schema",
@@ -39,7 +39,7 @@ export const agreementTools = {
         type: "schema",
         schema: { type: "array" },
         description:
-          '[{ why: "hazard", "undo" or "choice", what, look, files }], files as paths where ** is any folders and * any name, or [] when it does not need the person',
+          '[{ why: "hazard", "undo" or "choice", what, look, files, change: { before, after } }]. Give the effect before and after in a few words each for the decision diagram. Omit change only when there is no comparison. Say what could go wrong or what to decide in what. Give files as paths where ** is any folders and * any name, or [] when it does not need the person',
       },
       safe: {
         type: "schema",
@@ -70,8 +70,18 @@ export const agreementTools = {
     },
   }),
   proved: defineTool({
-    says: "Record that a proof you agreed with pr.agree holds at a commit of the branch your worktree stands on: what is the proof as you named it, head the full commit id you showed it at, evidence what you ran and what it showed, with a link where there is one. Its answer says what that commit still owes. A new commit owes every proof again. A check GitHub runs is read by Tend and never recorded here.",
-    input: { what: "string", head: "string", evidence: "string" },
+    says: "Record that a proof you agreed with pr.agree holds at a commit of the branch your worktree stands on: what is the proof as you named it, head the full commit id you showed it at, result what actually happened for the person, evidence what you ran and what it showed, with a link where there is one. Its answer says what that commit still owes. A new commit owes every proof again. A check GitHub runs is read by Tend and never recorded here.",
+    input: {
+      what: "string",
+      head: "string",
+      evidence: "string",
+      result: {
+        type: "string",
+        optional: true,
+        description:
+          "Give the observed outcome for the board in one plain line (200 characters), required for before-and-after changes. Keep hashes, commands and logs in evidence.",
+      },
+    },
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => answered(await prove(tend, input)),

@@ -1,3 +1,5 @@
+import { TABLE_CELLS } from "tend";
+
 export const GRAPH_LIMITS =
   "Graph allows up to 8 words per title, 8 per detail, 3 per state and 3 per edge label.";
 
@@ -19,35 +21,35 @@ export const VISUAL_KIT_RECIPES = {
   flow: {
     title: "System flow with modules, diff marks, and anchored annotations",
     statements: [
-      'root = Diagram("Sync pipeline", "flow", [daemon, remote, e1, e2, p1, p2])',
-      'daemon = Group("daemon", "Daemon", "same", [watch, queue])',
-      'watch = Node("watch", "File watcher", ["polls worktree", "emits paths"], ["live", "good"], "same")',
-      'queue = Node("queue", "Sync queue", ["50 ms batch", "dedupes paths"], ["bottleneck", "warn"], "changed")',
-      'remote = Group("remote", "Linked machine", "added", [recv])',
-      'recv = Node("recv", "RPC receiver", ["verifies seal", "applies patch"], "", "added")',
-      'e1 = Edge("watch", "queue", "paths", "solid", "", "same")',
-      'e2 = Edge("queue", "recv", "sealed batch", "dashed", "", "added")',
-      'p1 = Pin("queue", "1", "Unbounded memory growth under burst today.", "warn")',
-      'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "plain")',
+      'root = Diagram("Weather alerts", "flow", [station, daemon, e1, e2, p1, p2])',
+      'station = Group("station", "Hill station", "same", [sensor])',
+      'sensor = Node("sensor", "Thermometer", ["Hourly reading"], "", "same")',
+      'daemon = Group("daemon", "Alert service", "same", [check, bell])',
+      'check = Node("check", "Check temperature", ["Below freezing?"], "", "changed")',
+      'bell = Node("bell", "Warn growers", [], "", "same")',
+      'e1 = Edge("sensor", "check", "degrees Celsius", "solid", "", "same")',
+      'e2 = Edge("check", "bell", "below zero", "solid", "", "same")',
+      'p1 = Pin("sensor", "1", "The thermometer reports only on the hour.", "plain")',
+      'p2 = Pin("check->bell", "2", "Zero itself no longer triggers a warning.", "good")',
     ].join("\n"),
   },
   erd: {
     title: "ERD with entities, keys, cardinalities, and annotations",
     statements: [
-      'root = Diagram("Garden model", "erd", [gardens, asks, e1, e2, p1])',
-      'gardens = Entity("gardens", "gardens", [["id", "uuid", "PK"], ["parent_id", "uuid", "FK"], ["role", "text", ""]], "", "same")',
-      'asks = Entity("asks", "asks", [["id", "uuid", "PK"], ["tendy_id", "uuid", "FK"], ["status", "enum", ""]], ["indexed", "good"], "changed")',
-      'e1 = Edge("gardens", "gardens", "grows in", "dashed", "1..*", "same")',
-      'e2 = Edge("gardens", "asks", "raises", "solid", "1..*", "same")',
-      'p1 = Pin("asks", "1", "Composite index on (tendy_id, status) avoids full scan.", "good")',
+      'root = Diagram("Weather records", "erd", [sites, samples, e1, e2, p1])',
+      'sites = Entity("sites", "Sites", [["id", "int", "PK"], ["backup_id", "int", "FK"]], "", "same")',
+      'samples = Entity("samples", "Readings", [["id", "int", "PK"], ["site_id", "int", "FK"], ["temperature", "decimal", ""]], "", "same")',
+      'e1 = Edge("sites", "sites", "backs up", "dashed", "0..*", "same")',
+      'e2 = Edge("sites", "samples", "records", "solid", "1..*", "same")',
+      'p1 = Pin("samples", "1", "A reading belongs to the site that measured it.", "plain")',
     ].join("\n"),
   },
   split: {
     title: "Diagram beside annotated pseudocode or diff",
     statements: [
       'root = Split("wide-left", [flow, code])',
-      'flow = Diagram("Flush loop", "flow", [Node("q", "Sync queue", ["50 ms batch"], ["capped", "good"], "changed"), Node("r", "RPC sink", ["retries 3x"], "", "same"), Edge("q", "r", "sealed batch", "dashed", "", "added")])',
-      'code = Code("Bounded flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"]])',
+      'flow = Diagram("Frost warning", "flow", [Node("cold", "Temperature below zero", [], "", "changed"), Node("alert", "Warn growers", [], "", "same"), Edge("cold", "alert", "yes", "solid", "", "same")])',
+      'code = Code("Threshold", "diff", ["- if temp <= 0:", "+ if temp < 0:", "    notify()"], [[2, "Exactly zero no longer triggers a warning.", "good"]])',
     ].join("\n"),
   },
   diff: {
@@ -81,30 +83,29 @@ export const VISUAL_KIT_RECIPES = {
   compare: {
     title: "Compare two concrete paths through the same system",
     statements: [
-      'root = Compare("Sync architecture", [before, after])',
-      'before = Side("Before", "plain", [Diagram("Polling", "flow", [Node("d", "Daemon", ["polls every 5 s"], ["slow", "warn"], "same"), Node("r", "Remote", [], "", "same"), Edge("d", "r", "poll", "solid", "", "same")])])',
-      'after = Side("After", "good", [Diagram("Push", "flow", [Node("d", "Daemon", ["fs watcher"], ["live", "good"], "changed"), Node("r", "Remote", ["sealed rpc"], "", "added"), Edge("d", "r", "push batch", "dashed", "", "added")])])',
+      'root = Compare("A reading of zero", [before, after])',
+      'before = Side("Before", "plain", [Diagram("Inclusive threshold", "flow", [Node("temp", "Zero degrees", [], "", "same"), Node("out", "Warn growers", [], "", "same"), Edge("temp", "out", "at or below zero", "solid", "", "same")])])',
+      'after = Side("After", "good", [Diagram("Strict threshold", "flow", [Node("temp", "Zero degrees", [], "", "same"), Node("out", "Stay quiet", [], "", "changed"), Edge("temp", "out", "not below zero", "solid", "", "changed")])])',
     ].join("\n"),
   },
   branches: {
     title: "Branching options for discussion (or versions)",
     statements: [
       'root = Stack("stack", [options, pick])',
-      'options = Branches("Sync retry strategy", "options", [optA, optB])',
-      'optA = Branch("Option A · Bounded queue", "Coalesces bursts in memory.", ["recommended", "good"], [Text("Drops stale intermediate writes and keeps latest state.")])',
-      'optB = Branch("Option B · Disk WAL", "Zero data loss across crashes.", "trade-off", [Text("Persists every event to disk before sending.")])',
-      'pick = Ask("sync-retry", "Which retry strategy should sync use?", [["Option A", "Bounded queue; drops stale writes.", "lean"], ["Option B", "Disk WAL; no loss across crashes.", ""]], "the sync retry change", "", 1440, [optA, optB])',
+      'options = Branches("Sensor location", "options", [optA, optB])',
+      'optA = Branch("Orchard", "Measures frost close to the trees.", "", [Text("The trees shade the sensor in summer.")])',
+      'optB = Branch("Hilltop", "Measures wind without shelter.", "", [Text("It can miss frost in the valley.")])',
+      'pick = Ask("location", "Where should the sensor go?", [["Orchard", "Prioritize frost detection.", ""], ["Hilltop", "Prioritize wind data.", ""]], "sensor installation", "", 60, [optA, optB])',
     ].join("\n"),
   },
   work: {
-    title:
-      "What is going on with the work (metrics, PR/work flow, folded tickets)",
+    title: "Field survey progress, dependencies and grouped tasks",
     statements: [
-      'root = Stack("stack", [summary, open, train, tickets])',
-      'summary = Stack("cards", [Reading("Open PRs", "2", "1 blocked on CI, 1 queued", []), Meter("5 of 7 tickets done", 5, 7)])',
-      'open = Chart("Open PRs this week", "line", "PRs", ["Day", "Open", "Merged"], [["Mon", 4, 1], ["Tue", 6, 2], ["Wed", 5, 3], ["Thu", 3, 2], ["Fri", 2, 1]])',
-      'train = Diagram("Release train", "flow", [Node("pr412", "PR #412 · Auth seal", ["1 flaky test"], ["red check", "warn"], "same"), Node("pr415", "PR #415 · Phone relay", ["green, waiting"], ["queued", "plain"], "same"), Edge("pr412", "pr415", "unblocks", "dashed", "", "same"), Pin("pr412", "1", "Flaky timeout in seal-framing — rerunning now.", "warn")])',
-      'tickets = Table("Tickets", ["Ticket", "Owner", "State"], [["Blocked", [["TND-41", "Alder", ["red check", "warn"]]]], ["Queued", [["TND-44", "Birch", "Waits on #412"]]]], true)',
+      'root = Stack("stack", [summary, visits, path, tasks])',
+      'summary = Stack("cards", [Reading("Active crews", "2", "One per valley", []), Meter("6 of 9 sites checked", 6, 9)])',
+      'visits = Chart("Sites checked", "bars", "Sites", ["Day", "Visits"], [["Mon", 1], ["Tue", 3], ["Wed", 2]])',
+      'path = Diagram("Last survey", "flow", [Node("road", "Reopen pass", ["Heavy snow"], ["blocked", "warn"], "same"), Node("visit", "Visit ridge", [], "", "same"), Edge("road", "visit", "before", "solid", "", "same")])',
+      'tasks = Table("Site visits", ["Site", "Crew", "Access"], [["East", [["Ridge", "North", ["Road closed", "warn"]]]], ["West", [["Pond", "South", "On foot"], ["Creek", "South", "By boat"]]]], true)',
     ].join("\n"),
   },
   facts: {
@@ -162,11 +163,12 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     'Branches(name, mode: "options" | "versions", [Branch(name, summary, state, children), ...])  // 2 to 8 branches, with Compare toggle',
     'Ask(key, question, options: [["label", "what it leads to", "lean" | ""]], holdsUp, assumption: "" | "what you assume meanwhile", minutes, about: [statements])  // its own statement; the person\'s choice, raised as your ask when the note is written',
     "",
-    "Example:",
+    "Standalone board.note example. For messages.ask, use the branches alone without pick; the question already holds the choices.",
     VISUAL_KIT_RECIPES.branches.statements,
   ].join("\n"),
   work: [
     'Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Chart(name, "line" | "bars", up, columns, rows), Graph(name, nodes, edges), Explain(8 fields).',
+    TABLE_CELLS,
     'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a source board.sources lists and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. The waits tone, on any part, is only for what the person must answer: a note that uses it with no Ask and no garden.ask Fact is refused. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
     "",
     "Example:",
@@ -205,13 +207,17 @@ The statements argument takes OpenUI. In this example "stack" is a layout, "code
 ${VISUAL_KIT_RECIPES.walkthrough.statements}
 \`\`\`
 
+## Draw on a question
+
+For a decision, give \`messages.ask\` a visual argument: \`{ kind: "visual", statements }\`. Use read-only OpenUI. The person sees the initial view before opening any tab or detail. Keep the deciding evidence there and put only supporting detail in \`context\`. The options already belong to the question, so omit live data, actions and nested asks. The drawing travels with the question; change it with \`messages.revise\` using the same key.
+
 ## Pick the right composition (by what the person asks)
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
 - **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
 - **A code path or pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **Comparing two concrete views of a system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
-- **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, rather than \`Explain\` or a plain \`Table\`. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
+- **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\` for exploring alternatives in depth. Use a \`Table\` when the same facts matter for every option. Only in a standalone board note can you add an \`Ask(..., [optA, optB])\` beside the branches.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
 - **"Chart / graph / plot X over time" / numbers across days, weeks or things** → \`Chart("...", "line" | "bars", "what the numbers count", ["Day", "Line one", ...], [["18 Nov", 40, ...], ...])\`: numbers on both axes, each value on hover, a key for two lines or more. Never draw a chart as an image, a page or ASCII.
 

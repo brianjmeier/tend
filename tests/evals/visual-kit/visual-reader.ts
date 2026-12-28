@@ -1,8 +1,7 @@
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TrialRecord } from "./grade";
 import { readPicture } from "./models";
-import { pictureOf } from "./picture";
+import { savePicture } from "./picture";
 import { visualPlan } from "./diff-grade";
 import type { VisualDiff } from "./visual-diffs";
 import { digest } from "../runner/files";
@@ -80,8 +79,7 @@ export async function evaluatePicture(
   }
   if (!drawing)
     return { ...record, review, absence: "No reachable connected drawing" };
-  const jpeg = await pictureOf(drawing);
-  writeFileSync(file, Buffer.from(jpeg, "base64"), { mode: 0o600 });
+  const jpeg = await savePicture(drawing, file);
   const read = (name: string) =>
     readPicture(
       model,

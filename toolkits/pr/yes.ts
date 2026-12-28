@@ -30,6 +30,7 @@ import {
 import { checksCover, unsaid } from "./checks";
 import { actingOf } from "./acting";
 import { changeAgreement } from "./agreeing";
+import { decisionOf } from "./decision";
 import { openAt } from "./blocks";
 import {
   agreementHolds,
@@ -45,7 +46,6 @@ import {
   saidNotYet,
   saidToWait,
   saidYes,
-  type Agreement,
   type Asking,
   type Judging,
   type ManualWhy,
@@ -319,12 +319,8 @@ const oneCardIn = async (
   return stays;
 };
 
-const evidenceLines = (kept: Agreement, head: string): readonly string[] =>
-  kept.shown
-    .filter((one) => one.head === head)
-    .map((one) => `- ${one.what}: ${one.evidence}`);
-
 type Words = {
+  readonly visual?: string;
   readonly holdsUp: string;
   readonly context: string;
   readonly question: string;
@@ -375,22 +371,29 @@ const checkWords = (
 
 const contextOf = (
   ref: PrRef,
-  { manual, agreement, facts }: Judging,
+  judging: Judging,
   asks: readonly Asking[],
-): string => {
-  const evidence = evidenceLines(agreement, facts.head);
-  return [
+): Pick<Words, "context" | "visual"> => {
+  const { manual, facts } = judging;
+  const { visual, evidence } =
+    manual === null
+      ? decisionOf(judging, asks)
+      : { visual: null, evidence: [] };
+  const context = [
     `${titled(facts.title, linkOf(ref))} needs you for:`,
     ...asks.map((one) => `- ${one.what}. Look at ${one.look}.`),
     ...(manual === null
       ? [
-          ...(evidence.length === 0 ? [] : ["What proves it:", ...evidence]),
+          ...(evidence.length === 0
+            ? []
+            : [`Evidence for ${short(facts.head)}:`, ...evidence]),
           facts.draft
             ? "It waits for your yes before it is marked ready for review."
             : "Tend waits for your yes before landing it.",
         ]
       : []),
   ].join("\n");
+  return visual === null ? { context } : { context, visual };
 };
 
 const yesWords = (
@@ -404,8 +407,10 @@ const yesWords = (
   return {
     holdsUp: manual
       ? `${title} has an older hold for you`
-      : `${title} needs your yes before it can leave draft`,
-    context: contextOf(ref, judging, asks),
+      : judging.facts.draft
+        ? "leaving draft"
+        : "landing the change",
+    ...contextOf(ref, judging, asks),
     question: manual
       ? `Clear the older hold on ${title}?`
       : `May ${title} land?`,
@@ -413,12 +418,12 @@ const yesWords = (
       label: YES,
       consequence: manual
         ? "You clear this hold. The pull request stays manual."
-        : "Tend still waits for review, checks and GitHub's approvals before merging. You are asked again only if a later push changes what you decided on, or adds something new to decide.",
+        : "Tend waits for checks and approvals. It asks again if a later change affects your decision or adds a new one.",
     },
     notYet: {
       label: NOT_YET,
       consequence:
-        "It stays open and does not merge. Whoever works on it is told, and you are asked again at its next head.",
+        "It stays open. Tend tells whoever is working on it and asks you again at the next commit.",
       call: {
         tool: "pr.sayNotYet",
         input: {
@@ -762,6 +767,7 @@ export const askYes = async (
   return raiseOne(tend, ref, tending, card, {
     holdsUp: words.holdsUp,
     context: words.context,
+    ...(words.visual === undefined ? {} : { visual: words.visual }),
     questions: [
       {
         question: words.question,

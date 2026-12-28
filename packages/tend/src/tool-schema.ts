@@ -311,7 +311,8 @@ const expandNode = (node: SchemaNode): ToolJsonSchema => {
     };
   if (shape.type === "object")
     return { ...expandProperties(shape.properties), ...described(shape) };
-  if (shape.type === "schema") return shape.schema as ToolJsonSchema;
+  if (shape.type === "schema")
+    return { ...(shape.schema as ToolJsonSchema), ...described(shape) };
   return {
     type: shape.type,
     ...(shape.enum === undefined ? {} : { enum: [...shape.enum] }),

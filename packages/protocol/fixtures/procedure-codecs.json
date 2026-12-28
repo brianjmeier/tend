@@ -1982,6 +1982,9 @@
                   "overdue": "flag",
                   "argument": {
                     "union": {
+                      "visual": {
+                        "statements": "text"
+                      },
                       "none": {},
                       "page": {
                         "region": {
@@ -2171,6 +2174,9 @@
                   "overdue": "flag",
                   "argument": {
                     "union": {
+                      "visual": {
+                        "statements": "text"
+                      },
                       "none": {},
                       "page": {
                         "region": {

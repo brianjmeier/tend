@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { linksByName } from "../../protocol/src/index";
+import { linksByName, NAME_WORDS, STATE_WORDS } from "../../protocol/src/index";
 
 import { TONES } from "./parts/badge/badge";
 
@@ -89,9 +89,7 @@ export const given = <T>(reader: (value: unknown) => Read<T>, shown: string) =>
     );
   });
 
-export const STATE_WORDS = 3;
-
-export const NAME_WORDS = 4;
+export { NAME_WORDS, STATE_WORDS };
 
 export const WORD_CHARS = 40;
 
