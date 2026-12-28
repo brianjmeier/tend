@@ -708,10 +708,17 @@ export type ReadingAt =
   | {
       readonly kind: "commit";
       readonly commit: CommitId;
+      /** The commit it is read against, held beside it. */
+      readonly base: CommitId | null;
       readonly from: ReadingFrom;
     };
 
 export const TIP: ReadingAt = { kind: "tip" };
+
+export const commitsRead = (
+  at: Extract<ReadingAt, { readonly kind: "commit" }>,
+): readonly CommitId[] =>
+  at.base === null ? [at.commit] : [at.commit, at.base];
 
 const MACHINE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
 const COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/;

@@ -3733,7 +3733,7 @@ export const holding =
     const repo = fakeRepo();
     if (machine.kind === "linked" ? onFar : onHome) {
       repo.serve(parseRemote(WORK) as Remote);
-      void repo.ensure(parseRemote(WORK) as Remote, null);
+      void repo.ensure(parseRemote(WORK) as Remote, "latest", null);
     }
     return repo;
   };
@@ -4257,6 +4257,8 @@ export const THREAD: Json = {
   },
   latest: { nodes: [{ author: byAna }] },
 };
+// Where the default branch of a remote that fakeRepo serves stands at first.
+const PR_BASE = fakeRepo().serve(parseRemote(WORK) as Remote);
 export const shownPull = (
   ci: "SUCCESS" | "FAILURE",
   reviews: readonly Json[],
@@ -4271,7 +4273,7 @@ export const shownPull = (
   headRefOid: PR_HEAD,
   headRefName: "robin/shelf",
   baseRefName: "main",
-  baseRefOid: "c".repeat(40),
+  baseRefOid: PR_BASE,
   state: "OPEN",
   isDraft: false,
   mergeable: "MERGEABLE",

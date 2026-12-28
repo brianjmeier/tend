@@ -30,6 +30,7 @@ import {
   type CommitId,
   type Json,
   type ReadingAt,
+  type ReadingHere,
   type RefName,
   type Tend,
   type TendyId,
@@ -307,8 +308,8 @@ export const notARefWords = (ref: string): string =>
 export const notTheNewestWords = (asked: string, newest: string): string =>
   `nothing was kept: ${asked} is not the newest head you were assigned, and your checkout now stands at ${newest}: read the change there, check each of your earlier findings again, and post naming ${newest}`;
 
-export const behindWords = (newest: string): string =>
-  `nothing was kept: your checkout did not stand at ${newest} yet, and now stands there: read the change there, check each of your earlier findings again, and post naming ${newest} again`;
+export const behindWords = (newest: string, base: string): string =>
+  `nothing was kept: your checkout did not stand at ${newest} beside its base ${base} yet, and now does: read the change there, check each of your earlier findings again, and post naming ${newest} again`;
 
 export const unmovedWords = (newest: string, why: string): string =>
   `nothing was kept: your checkout could not be put at ${newest}, the newest head you were assigned: ${why}`;
@@ -380,11 +381,15 @@ const refsOf = (refs: readonly string[]): readonly RefName[] =>
 const readingOf = (change: Change): ReadingAt => ({
   kind: "commit",
   commit: change.head as CommitId,
+  base: change.base as CommitId,
   from:
     change.from.kind === "clone"
       ? change.from
       : { kind: "remote", refs: refsOf(change.from.refs) },
 });
+
+const standsOn = (at: ReadingHere, change: Change): boolean =>
+  at.kind === "commit" && at.commit === change.head && at.base === change.base;
 
 const sameRound = (
   one: { readonly head: string; readonly round: number },
@@ -574,7 +579,7 @@ const again = async (
   const before = tend.readingOf(reviewer);
   const move = (idle || asking) && before.kind !== "refused";
   const moved =
-    move && (before.kind !== "commit" || before.commit !== kept.change.head)
+    move && !standsOn(before, kept.change)
       ? await tend.moveReading(reviewer, readingOf(kept.change))
       : null;
   const assigned =
@@ -717,16 +722,16 @@ const toNewest = async (
   asked: string,
 ): Promise<Answer> => {
   const newest = kept.change.head;
-  const stands = tend.readingOf(me);
-  const there = stands.kind === "commit" && stands.commit === newest;
-  const moved = there
+  const moved = standsOn(tend.readingOf(me), kept.change)
     ? null
     : await tend.moveReading(me, readingOf(kept.change));
   if (moved !== null && moved.kind === "refused")
     return refused("invalid", unmovedWords(newest, moved.refusal.why));
   return refused(
     "invalid",
-    asked === newest ? behindWords(newest) : notTheNewestWords(asked, newest),
+    asked === newest
+      ? behindWords(newest, kept.change.base)
+      : notTheNewestWords(asked, newest),
   );
 };
 
@@ -875,12 +880,10 @@ const post = async (
   const unfit = shapeRefusal(review);
   if (unfit !== null) return refused("invalid", unfit);
   const newest = kept.rounds.at(-1);
-  const stands = tend.readingOf(me);
   if (
     newest === undefined ||
     input.head !== newest.head ||
-    stands.kind !== "commit" ||
-    stands.commit !== newest.head
+    !standsOn(tend.readingOf(me), kept.change)
   )
     return toNewest(tend, me, kept, input.head);
   const repeated =

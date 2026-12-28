@@ -957,6 +957,7 @@ const reviewerFor = async (
   const reads = readingAtHead(pull, {
     head: hand.head,
     baseRef: facts.baseRef,
+    baseHead: facts.baseHead,
   });
   if (typeof reads === "string")
     return refused("invalid", `${pull.url} cannot be reviewed: ${reads}`);

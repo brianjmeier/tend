@@ -65,7 +65,7 @@ const bench = async (
 ): Promise<Bench> => {
   const repo = fakeRepo();
   repo.serve(ORIGIN);
-  const ensured = await repo.ensure(ORIGIN, null);
+  const ensured = await repo.ensure(ORIGIN, "latest", null);
   if (ensured.kind !== "ensured")
     throw new Error("the fake remote did not clone");
   await repo.addWorktree(ensured.dir, OWN, AT, "kept-or-default");
@@ -340,7 +340,7 @@ describe("a landing from a Tendy's worktree", () => {
     readonly acts: WorktreeActs;
   }> => {
     const b = await bench();
-    const ensured = await b.repo.ensure(ORIGIN, null);
+    const ensured = await b.repo.ensure(ORIGIN, "latest", null);
     if (ensured.kind !== "ensured")
       throw new Error("the fake remote did not clone");
     await b.repo.addWorktree(
@@ -535,7 +535,7 @@ const moves = async (): Promise<Moves> => {
   const made = repo.advance(ORIGIN, HEAD);
   if (made.kind !== "advanced")
     throw new Error("the fake remote did not take the pull request's branch");
-  const ensured = await repo.ensure(ORIGIN, null);
+  const ensured = await repo.ensure(ORIGIN, "latest", null);
   if (ensured.kind !== "ensured")
     throw new Error("the fake remote did not clone");
   await repo.addWorktree(
@@ -678,7 +678,7 @@ describe("a Tendy's worktree moved onto a branch", () => {
       "open",
       live(),
     );
-    const ensured = await m.repo.ensure(ORIGIN, null);
+    const ensured = await m.repo.ensure(ORIGIN, "latest", null);
     if (ensured.kind !== "ensured")
       throw new Error("the fake remote did not clone");
     await m.repo.addWorktree(ensured.dir, HEAD, HOLDER_AT, "kept-or-default");

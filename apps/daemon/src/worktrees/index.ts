@@ -24,6 +24,7 @@ import {
   type Worktree,
 } from "../../../../packages/repo/src/index";
 import {
+  commitsRead,
   parseRefName,
   sleep,
   thrownWords,
@@ -334,7 +335,7 @@ export const worktrees = (
       signal,
     );
     if (conflict) return { kind: "refused", why: conflict };
-    const ensured = await repo.ensure(spec.remote, signal);
+    const ensured = await repo.ensure(spec.remote, "latest", signal);
     if (ensured.kind !== "ensured") return ensured;
     given(signal);
     const worktree = { at: pathOf(owner), branch: spec.branch };
@@ -668,8 +669,8 @@ export const worktrees = (
   ): Promise<Reading> => {
     const ensured = await repo.ensure(
       remote,
+      pin.kind === "commit" ? commitsRead(pin) : "latest",
       signal,
-      pin.kind === "commit" ? pin.commit : undefined,
     );
     if (ensured.kind !== "ensured")
       return folder(at, { kind: "kept", at, why: faultWords(ensured) });

@@ -886,6 +886,7 @@ describe("garden.start", () => {
     const pinned = {
       kind: "commit",
       commit: "a".repeat(40),
+      base: null,
       from: { kind: "clone" },
     };
     const asked = await builder.call("garden.start", {

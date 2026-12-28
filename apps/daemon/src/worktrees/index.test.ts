@@ -110,9 +110,9 @@ const counted = (
   return {
     repo: {
       ...repo,
-      ensure: (on, signal) => {
+      ensure: (on, need, signal) => {
         ensures += 1;
-        return repo.ensure(on, signal);
+        return repo.ensure(on, need, signal);
       },
     },
     ensures: () => ensures,
@@ -368,7 +368,7 @@ describe("worktrees", () => {
   test("held leaves out a worktree of the clone that is not under the root", async () => {
     const fake = served();
     const kept = over(fake);
-    const ensured = await fake.ensure(remote, null);
+    const ensured = await fake.ensure(remote, "latest", null);
     if (ensured.kind !== "ensured") throw new Error("no clone");
     await fake.addWorktree(
       ensured.dir,
@@ -1020,8 +1020,8 @@ describe("worktrees", () => {
     const stop = new AbortController();
     const kept = over({
       ...fake,
-      ensure: async (on, signal) => {
-        const answer = await fake.ensure(on, signal);
+      ensure: async (on, need, signal) => {
+        const answer = await fake.ensure(on, need, signal);
         stop.abort("stopped");
         return answer;
       },
@@ -1292,7 +1292,7 @@ describe("a reader of code", () => {
       await kept.read(
         ash,
         remote,
-        { kind: "commit", commit, from: { kind: "clone" } },
+        { kind: "commit", commit, base: null, from: { kind: "clone" } },
         null,
       ),
     ).toEqual({

@@ -8005,6 +8005,7 @@ describe("a role whose Tendies read the code", () => {
   const pinnedAt = (commit: CommitId): ReadingAt => ({
     kind: "commit",
     commit,
+    base: null,
     from: { kind: "remote", refs: [PULL] },
   });
   const mainOf = (setup: Setup): CommitId =>
@@ -16009,9 +16010,9 @@ describe("a turn cut off by a restart", () => {
     let ensures = 0;
     const counted: FakeRepo = {
       ...setup.repo,
-      ensure: (remote, signal) => {
+      ensure: (remote, need, signal) => {
         ensures += 1;
-        return setup.repo.ensure(remote, signal);
+        return setup.repo.ensure(remote, need, signal);
       },
     };
     const again = await bench(fake, {
