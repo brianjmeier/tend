@@ -152,20 +152,16 @@ describe("the rulings, as a set", () => {
   });
 
   test("every ruling that reaches landing or what the Fixer is told asks the person first when pressed on a board", () => {
+    const LANDING =
+      "it decides which pull requests may land without you. Below Home, a garden's own Tendy, and Build and land there, follow the garden above";
     expect(SETTINGS.map((one) => [one.id, one.critical?.why ?? null])).toEqual([
       [
         "pr.followUpsOnceApproved",
         "it turns reading first off for a pull request once anyone approves it",
       ],
-      [
-        "pr.landNeedsApproval",
-        "it decides which pull requests may land without you",
-      ],
-      [
-        "pr.stackedStayDrafts",
-        "it decides which pull requests may land without you",
-      ],
-      ["pr.adrLabel", "it decides which pull requests may land without you"],
+      ["pr.landNeedsApproval", LANDING],
+      ["pr.stackedStayDrafts", LANDING],
+      ["pr.adrLabel", LANDING],
       [
         "pr.readFirst",
         "it decides whether others' comments reach the Fixer before a reader weighs them",
@@ -182,17 +178,11 @@ describe("the rulings, as a set", () => {
         "pr.dismissalListsFindings",
         "it decides which change requests Tend dismisses without you",
       ],
-      ["pr.holdMarker", "it decides which pull requests may land without you"],
-      ["pr.holdHours", "it decides which pull requests may land without you"],
-      ["pr.hazardPaths", "it decides which pull requests may land without you"],
-      [
-        "pr.reviewerClearsAddOnly",
-        "it decides which pull requests may land without you",
-      ],
-      [
-        "pr.nothingWithoutYou",
-        "it decides which pull requests may land without you",
-      ],
+      ["pr.holdMarker", LANDING],
+      ["pr.holdHours", LANDING],
+      ["pr.hazardPaths", LANDING],
+      ["pr.reviewerClearsAddOnly", LANDING],
+      ["pr.nothingWithoutYou", LANDING],
       [
         "pr.mostFiles",
         "it decides which pull requests may be opened without splitting",
