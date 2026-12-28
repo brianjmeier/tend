@@ -4,7 +4,7 @@ import {
   succeeded,
   thrownWords,
   type Files,
-  type Processes,
+  type RunsBehind,
 } from "../../../../packages/world/src/index";
 import { archiveFlight } from "./archive-flight";
 import { filesUnder, runtimeOf } from "../../../pack/src/index";
@@ -95,7 +95,7 @@ export const prepareArchive = async (
 };
 
 export const localArchive = (
-  processes: Pick<Processes, "run">,
+  processes: RunsBehind,
   system: string,
   daemon: string,
   code: string,

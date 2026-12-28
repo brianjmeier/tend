@@ -74,6 +74,19 @@ import {
   type World,
 } from "./index";
 import { listing } from "./listing";
+import {
+  asTend,
+  type AgentLaunch,
+  type AgentStarts,
+  type Launch,
+} from "./real-launch";
+import {
+  bunWhich,
+  pathVarOf,
+  programsOnPath,
+  type OnPath,
+  type Which,
+} from "./real-which";
 import { systemRandom } from "./crypto";
 import { systemCryptography } from "./post-quantum";
 import { realClock } from "./real-clock";
@@ -187,51 +200,6 @@ const faultOf = async (cmd: Command, error: unknown): Promise<SpawnFault> => {
   return { kind: "other", why: `${program}: ${String(error)}` };
 };
 
-const pathVarOf = (cmd: Command): string | undefined => {
-  let found: string | undefined;
-  for (const [name, value] of cmd.env) if (name === "PATH") found = value;
-  return found;
-};
-
-export type Which = (
-  program: string,
-  cwd: string,
-  path: string | null,
-) => string | null;
-
-export const bunWhich: Which = (program, cwd, path) =>
-  path === null
-    ? Bun.which(program, { cwd })
-    : Bun.which(program, { cwd, PATH: path });
-
-type OnPath = (program: string, cwd: string, path: string | null) => boolean;
-
-const runnable = (at: string): boolean => {
-  try {
-    accessSync(at, fileConstants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-export const programsOnPath = (which: Which): OnPath => {
-  const found = new Map<string, string>();
-  return (program, cwd, path) => {
-    const searched = path ?? process.env.PATH ?? "";
-    const relative = searched
-      .split(":")
-      .some((entry) => !entry.startsWith("/"));
-    const key = [program, searched, relative ? cwd : ""].join("\0");
-    const known = found.get(key);
-    if (known !== undefined && runnable(known)) return true;
-    const located = which(program, cwd, path);
-    if (located === null) found.delete(key);
-    else found.set(key, located);
-    return located !== null;
-  };
-};
-
 const preflightSpawn = (cmd: Command, onPath: OnPath): SpawnFault | null => {
   try {
     if (!statSync(cmd.cwd).isDirectory())
@@ -328,14 +296,14 @@ const notStarted = (why: string): Output => ({
 });
 
 export const realRun =
-  (timers: Timers, onPath: OnPath): Processes["run"] =>
+  (timers: Timers, onPath: OnPath, launch: Launch): Processes["run"] =>
   (cmd, signal) => {
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason);
     const fault = preflightSpawn(cmd, onPath);
     if (fault !== null) return Promise.resolve(notStarted(faultWords(fault)));
     let child: Bun.Subprocess<Uint8Array, "pipe", "pipe">;
     try {
-      child = Bun.spawn([cmd.program, ...cmd.args], {
+      child = Bun.spawn([...launch(cmd)], {
         cwd: cmd.cwd,
         env: childEnv(cmd),
         stdin: cmd.stdin,
@@ -440,7 +408,7 @@ const goneWithin = async (
 };
 
 export const realTerminal =
-  (timers: Timers, mint: () => string): Processes["terminal"] =>
+  (timers: Timers, mint: () => string, launch: Launch): Processes["terminal"] =>
   async (cmd, size, heard) => {
     if (typeof Bun.Terminal !== "function")
       return {
@@ -457,13 +425,18 @@ export const realTerminal =
     };
     const child = Bun.spawn(
       [
-        "/bin/sh",
-        "-c",
-        TERMINAL_LEADER,
-        "tend-terminal",
-        marker,
-        cmd.program,
-        ...cmd.args,
+        ...launch({
+          ...cmd,
+          program: "/bin/sh",
+          args: [
+            "-c",
+            TERMINAL_LEADER,
+            "tend-terminal",
+            marker,
+            cmd.program,
+            ...cmd.args,
+          ],
+        }),
       ],
       {
         cwd: cmd.cwd,
@@ -518,7 +491,11 @@ export const realTerminal =
     };
   };
 
-export const realProcesses = (boot: number, which: Which): Processes => {
+export const realProcesses = (
+  boot: number,
+  which: Which,
+  launch: Launch,
+): Processes => {
   const onPath = programsOnPath(which);
   const groupOf = (child: Bun.Subprocess): Group => {
     const exit = endOf(child);
@@ -538,13 +515,13 @@ export const realProcesses = (boot: number, which: Which): Processes => {
     const fault = preflightSpawn(cmd, onPath);
     if (fault !== null) return fault;
     try {
-      return spawned([cmd.program, ...cmd.args]);
+      return spawned([...launch(cmd)]);
     } catch (failed) {
       return faultOf(cmd, failed);
     }
   };
   return {
-    run: realRun(realClock, onPath),
+    run: realRun(realClock, onPath, launch),
     group: (cmd) =>
       started(cmd, (at) => {
         const child = Bun.spawn(at, {
@@ -575,7 +552,7 @@ export const realProcesses = (boot: number, which: Which): Processes => {
           },
         };
       }),
-    terminal: realTerminal(realClock, () => crypto.randomUUID()),
+    terminal: realTerminal(realClock, () => crypto.randomUUID(), launch),
     kill: (id: GroupId) =>
       Math.abs(id.boot - boot) <= BOOT_JITTER_S && signalGroup(id.pgid),
   };
@@ -1149,6 +1126,11 @@ type Browser = new (options: {
   backend: typeof OWN_BROWSER;
 }) => import("./index").WebView;
 
+export const processesForAgents = (launch: AgentLaunch): AgentStarts => ({
+  ...realProcesses(bootOf(), bunWhich, launch),
+  words: launch,
+});
+
 export const realWorld = (): World => ({
   openWebView: (width, height) =>
     new (Bun as typeof Bun & { WebView: Browser }).WebView({
@@ -1163,7 +1145,7 @@ export const realWorld = (): World => ({
   random: systemRandom,
   crypto: systemCryptography,
   env: realEnv,
-  processes: realProcesses(bootOf(), bunWhich),
+  processes: realProcesses(bootOf(), bunWhich, asTend),
   files: realFiles(),
   databases: realDatabases,
   http: realHttp,

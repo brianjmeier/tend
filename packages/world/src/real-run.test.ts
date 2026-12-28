@@ -5,7 +5,9 @@ import { join } from "node:path";
 
 import { FAKE_START, manualClock } from "./fake";
 import { RUN_STOP_GRACE_MS } from "./index";
-import { bunWhich, programsOnPath, realRun, realWorld } from "./real";
+import { realRun, realWorld } from "./real";
+import { asTend } from "./real-launch";
+import { bunWhich, programsOnPath } from "./real-which";
 
 const world = realWorld();
 const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-run-")));
@@ -40,7 +42,11 @@ const shell = (
   told: string,
   signal: AbortSignal,
 ): Promise<unknown> =>
-  realRun(manualClock(FAKE_START), programsOnPath(bunWhich))(
+  realRun(
+    manualClock(FAKE_START),
+    programsOnPath(bunWhich),
+    asTend,
+  )(
     {
       program: "/bin/sh",
       args: ["-c", script, "sh", told],
@@ -112,7 +118,11 @@ describe("a process run that ignores TERM", () => {
     const closed = readFile(held, "utf8").then(() => {
       ended.yet = true;
     });
-    const running = realRun(clock, programsOnPath(bunWhich))(
+    const running = realRun(
+      clock,
+      programsOnPath(bunWhich),
+      asTend,
+    )(
       {
         program: "/bin/sh",
         args: [

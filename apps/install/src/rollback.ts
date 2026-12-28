@@ -32,6 +32,7 @@ import {
   moveDatabase,
   readState,
 } from "../../daemon/src/state/index";
+import { lowered } from "./agent-document";
 import { linuxCodeIn } from "./linux";
 import {
   answering,
@@ -603,6 +604,23 @@ export const rollback = async (
   return actOn(context, asked, plan, say);
 };
 
+// An earlier build starts its agents at whatever priority the daemon has, so it gets the one it was made for.
+const throttledAgain = async (
+  files: Files,
+  plist: string,
+): Promise<string | null> => {
+  if ((await files.kind(plist)).kind === "missing") return null;
+  try {
+    const agent = new TextDecoder().decode(await files.read(plist));
+    const fitting = lowered(agent);
+    if (fitting !== agent)
+      await files.writeAtomic(plist, new TextEncoder().encode(fitting));
+    return null;
+  } catch (error) {
+    return `${plist} could not be set for the earlier Tend, so nothing was moved: ${thrownWords(error)}`;
+  }
+};
+
 const actOn = async (
   context: Context,
   asked: RollbackAsked,
@@ -610,6 +628,11 @@ const actOn = async (
   say: Said,
 ): Promise<number> => {
   const { conf } = plan;
+  const unset = await throttledAgain(context.world.files, context.agent.plist);
+  if (unset !== null) {
+    say("err", unset);
+    return REFUSED;
+  }
   await ran(context, asked.tools.osascript, [
     "-e",
     `if application id "${conf.identifier}" is running then tell application id "${conf.identifier}" to quit`,
