@@ -109,7 +109,6 @@ const choiceOf = (one: Held): Choice => ({
     consequence: `${one.name} stays in the archive.`,
   },
   generation: null,
-  tells: true,
   settings: one.set,
   decide: async (yes, edits, words): Promise<Decided> => {
     if (one.refusal !== null)

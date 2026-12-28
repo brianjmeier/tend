@@ -13,7 +13,6 @@ export const namesProposed =
         yes: { label: "Rename", consequence: `It goes by “${one.proposed}”.` },
         no: { label: "Keep the name", consequence: `It stays ${one.name}.` },
         generation: null,
-        tells: true,
         settings: null,
         decide: async (yes: boolean) =>
           decidedBy(

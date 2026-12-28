@@ -524,7 +524,6 @@ import { settingsChanging, type Changing } from "./settings/change";
 import { settingsFollowers } from "./settings/followers";
 import { secretHandles } from "./settings/handles";
 import { openProposals } from "./proposals/index";
-import { toolkitOffers } from "./proposals/toolkits";
 import { regionsProposed } from "./proposals/boards";
 import { namesProposed } from "./proposals/tendies";
 import { deletionCards } from "./tendies/deletions";
@@ -2255,12 +2254,6 @@ const composeIn = async (
     woke: (tendy) => finishedLater?.woke(tendy),
     report,
   });
-  const offers = toolkitOffers({
-    pick: (garden, toolkit, call) =>
-      running.pickOffered(garden, toolkit, call, null, ""),
-    alive: (tendy) => getTendy(roster.roster(), tendy) !== null,
-    changed: (tendy) => proposals.changed(tendy),
-  });
   const wrote = wroteFromHere(
     writer,
     (tendy) =>
@@ -2298,7 +2291,6 @@ const composeIn = async (
       snoozing.proposals,
       (tendy) => changing.choices(tendy),
       regionsProposed(layouts, () => roster.roster().entries, writer.doc),
-      offers.source,
     ],
     asks: () => asking,
     tendies: heldIds,
@@ -2907,8 +2899,6 @@ const composeIn = async (
     },
     raiseOn: (toolkit, owner, trouble, named) =>
       asks.raiseFor(toolkit, owner, trouble, named),
-    offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
-    offered: (toolkit, by) => offers.offered(toolkit, by),
     computer: {
       allowApp: apps.allow,
       freeKeyboard: overlayPage.letGo,

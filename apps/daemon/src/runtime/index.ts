@@ -207,7 +207,7 @@ import {
   repositoryOf,
 } from "../../../../packages/tend/src/repository";
 import type { RoleOffered } from "../../../../packages/tend/src/role";
-import type { Offered, OfferedCall } from "../../../../packages/tend/src/offer";
+import type { OfferedCall } from "../../../../packages/tend/src/offer";
 import {
   DRAWN_BY_ITS_TENDY,
   drawerOf,
@@ -465,12 +465,6 @@ export type RuntimeOptions = {
     trouble: Trouble,
     named: TroubleIn,
   ) => Promise<Answer>;
-  readonly offer: (
-    toolkit: ToolkitId,
-    by: TendyId,
-    choices: readonly Offered[],
-  ) => Promise<Answer>;
-  readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[];
   readonly computer: ComputerUse;
   readonly lastWrote: (tendy: TendyId) => string;
   readonly troubles: () => readonly ReportedGroup[];
@@ -774,8 +768,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     onMachine,
     give,
     raiseOn,
-    offer,
-    offered,
     troubles,
     openAsks,
     linked,
@@ -1653,8 +1645,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     show: (tend, look) => show(tend.caller.who, look),
     trouble: (_tend, toolkit, by, trouble, named) =>
       raiseOn(toolkit, by, trouble, named),
-    offer: (_tend, toolkit, by, choices) => offer(toolkit, by, choices),
-    offered: (_tend, toolkit, by) => offered(toolkit, by),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: async (tend, id, why, answeredElsewhere) =>
       closeRefusal(tend.caller.who, id) ??
@@ -1821,7 +1811,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
       ),
     give: async (_tend, by, path, label) => give(by, path, label),
-    step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     computer: options.computer,
     lastWrote: (tendy) => options.lastWrote(tendy),

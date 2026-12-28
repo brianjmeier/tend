@@ -1,41 +1,16 @@
-import { sameJson, type Answer, type Json } from "../../protocol/src/index";
+import type { Answer, Json } from "../../protocol/src/index";
 import { refused } from "./answers";
 
 export type OfferedCall = { readonly tool: string; readonly input: Json };
 
-export type OfferedOption = {
-  readonly label: string;
-  readonly consequence: string;
-  readonly call: OfferedCall;
-};
-
-export type Offered = {
-  readonly question: string;
-  readonly yes: OfferedOption;
-  readonly no: OfferedOption;
-};
-
-export const OFFERED_BY_ITS_TOOLKIT =
-  "choices are offered to the person by a toolkit's code, as the Tendy that code acts as: a Tendy's agent asks the person itself, and the person and a supervisor offer none";
-
 export const offersOnlyItsOwn = (toolkit: string, tool: string): string =>
   `${toolkit} offers only its own tools to the person, and ${tool} is not one of them`;
-
-export const callsOfOffered = (
-  choices: readonly Offered[],
-): readonly OfferedCall[] =>
-  choices.flatMap((choice) => [choice.yes.call, choice.no.call]);
 
 export const noSuchToolWords = (toolkit: string, tool: string): string =>
   `${toolkit} has no tool ${tool} the person can run: name one of its own tools that anyone calls`;
 
 export const labelledTwiceWords = (label: string): string =>
   `two options are labelled ${label}, so the person could not tell which tool it runs: label each option once`;
-
-export const labelsOfOffered = (
-  choices: readonly Offered[],
-): readonly (readonly string[])[] =>
-  choices.map((choice) => [choice.yes.label, choice.no.label]);
 
 export const callsRefusal = (
   toolkit: string,
@@ -59,8 +34,3 @@ export const callsRefusal = (
     ? null
     : refused("invalid", labelledTwiceWords(twice));
 };
-
-export const sameOffered = (
-  one: readonly Offered[],
-  other: readonly Offered[],
-): boolean => sameJson(one as unknown as Json, other as unknown as Json);
