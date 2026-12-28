@@ -10,6 +10,7 @@ import {
 import { lookRefusing } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import { askAgain } from "./asking";
+import { changeEnded } from "./ended";
 import { landOutvoted } from "./outvoted-landing";
 import { WATCH } from "./acting";
 import {
@@ -47,8 +48,7 @@ import { named } from "./send";
 import { markStand, standOf } from "./stand";
 import { promiseWaits } from "./upstream";
 import { waitsNow } from "./waits";
-import { finishWord } from "./word-status";
-import { askYes, forgetChange, judgingNow } from "./yes";
+import { askYes, judgingNow } from "./yes";
 
 export const WATCH_LOOK_MS = 15 * 60_000;
 
@@ -204,8 +204,8 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
         ),
       );
     else {
-      if (facts.state === "merged") await forgetChange(tend, tended, facts);
-      await finishWord(tend, tended, now.record.tending, facts.state);
+      const stayed = await changeEnded(tend, tended, now.record.tending, facts);
+      if (stayed !== null) outcomes.push(failedOf(stayed));
     }
     const owed = await recordOwed(
       tend,

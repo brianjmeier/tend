@@ -31,6 +31,7 @@ import {
   nextFixers,
   OWES_NOTHING,
 } from "./left";
+import { changeEnded } from "./ended";
 import { owedFindings } from "./owes";
 import { forLook, TELLING, SETTLED, type PrRef } from "./reads";
 import {
@@ -171,6 +172,11 @@ const lookAt = async (
       why: `${linkOf(pull)} could not be read: ${found.why}`,
     };
   if (found.kind === "refused" || found.facts.state !== "open") {
+    const stayed =
+      found.kind === "found"
+        ? await changeEnded(tend, pull, one.tending, found.facts)
+        : null;
+    if (stayed !== null) return { kind: "fault", why: stayed.why };
     const dropped = await letGoIfNobody(tend, one.key);
     return dropped === null ? NONE : { kind: "fault", why: dropped.why };
   }

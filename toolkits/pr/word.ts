@@ -24,6 +24,7 @@ import {
 } from "./agreement";
 import { judgingNow } from "./yes";
 import { dismissalChoices, draftBlocks } from "./gates";
+import { mergeWords } from "./merge-method";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
 import { readRecord } from "./record";
@@ -371,10 +372,10 @@ const offered = (
     });
   }
   if (mayMerge(judging)) {
-    const label = facts.mergeQueue ? "Join merge queue" : "Squash and merge";
+    const { label } = mergeWords(facts);
     const confirm = facts.mergeQueue
       ? `Add ${at} to the merge queue for ${facts.baseRef}?`
-      : `Squash and merge ${at} into ${facts.baseRef}${facts.optionalRed.length === 0 ? "" : `, though ${together(facts.optionalRed)} failed`}?`;
+      : `${label} ${at} into ${facts.baseRef}${facts.optionalRed.length === 0 ? "" : `, though ${together(facts.optionalRed)} failed`}?`;
     actions.push({
       label,
       confirm,
@@ -386,7 +387,7 @@ const offered = (
         input: {
           ...ref,
           head: commit,
-          how: "squash",
+          how: null,
         },
       },
     });

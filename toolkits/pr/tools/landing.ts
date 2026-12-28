@@ -1,4 +1,12 @@
-import { decodeWith, defineTool, refused, text, type Tend } from "tend";
+import {
+  decodeWith,
+  defineTool,
+  nullable,
+  refused,
+  text,
+  words,
+  type Tend,
+} from "tend";
 
 import { BLOCK_FORMS } from "../blocks";
 import {
@@ -10,10 +18,10 @@ import {
   givenCodec,
   keepBlocks,
   merge,
-  MERGE_WAYS,
   ready,
   unblock,
 } from "../landing";
+import { MERGE_WAYS, type MergeWay } from "../merge-method";
 import { askBot, resolveBot } from "../nudge";
 import { WAIT_LASTS_WORDS } from "../owes";
 import { answered, PR, refOf } from "./answers";
@@ -27,6 +35,8 @@ const BY = {
   type: "string",
   description: `What blocks it: ${BLOCK_FORMS}.`,
 } as const;
+
+const way = nullable(words<MergeWay>(MERGE_WAYS));
 
 const HEAD = {
   type: "string",
@@ -83,13 +93,22 @@ export const landingTools = {
     says: "The person merges at a head or joins the queue. Only Tend's own looks can do so automatically, after the agreed verification, review, any required yes, waits and GitHub gates pass at that head. A manual change is the person's alone: a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing.",
     input: {
       ...PR,
-      how: { type: "string", enum: MERGE_WAYS },
+      how: {
+        type: "schema",
+        schema: { type: ["string", "null"], enum: [...MERGE_WAYS, null] },
+        description:
+          "null to merge the way the pull request and its repository do, or the way the person picked.",
+      },
       head: "string",
     },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) =>
-      answered(await merge(tend, refOf(input), input.how, input.head)),
+    call: async (tend, input) => {
+      const how = decodeWith(way, input.how);
+      return how.kind === "refused"
+        ? refused("invalid", how.why)
+        : answered(await merge(tend, refOf(input), how.value, input.head));
+    },
   }),
   ready: defineTool({
     says: "The person marks a manual change ready for review or takes over an agreed change. Only Tend's own look can ready one automatically, after its verification, review and any required yes, never over a wait that keeps it a draft.",
