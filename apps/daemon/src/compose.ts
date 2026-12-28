@@ -114,6 +114,7 @@ import { admission } from "../../../packages/tend/src/admission";
 import {
   knownBySources,
   publishedSources,
+  startingBoards,
 } from "../../../packages/tend/src/starts";
 import {
   done,
@@ -5400,6 +5401,7 @@ const composeIn = async (
       waiting: (tendy) => talks.of(tendy)?.waiting() ?? null,
     },
     data: joinedData,
+    startingBoards: () => startingBoards(registry().toolkits()),
     clock: world.clock,
     drew: (tookMs) => {
       drawingTook = tookMs;

@@ -4,7 +4,7 @@ import { base64UrlOf } from "../../../../packages/protocol/src/keys";
 import { routeIdOf } from "../../../../packages/protocol/src/relay";
 import { sealFingerprint } from "../../../../packages/protocol/src/seal";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
-import type { Serve } from "../../../../packages/world/src/index";
+import type { Serve, Served } from "../../../../packages/world/src/index";
 import type { Device } from "./devices";
 import {
   DOOR_REQUESTS,
@@ -30,6 +30,7 @@ import {
 } from "./door";
 import {
   GATE_WORDS,
+  HEALTH_PATH,
   TendyId,
   tendJobListed,
   tendJobOf,
@@ -39,6 +40,7 @@ import {
   DATA_STREAM,
   PACKED_DATA_STREAM,
   PHONE_REVOKED,
+  type LineAsk,
 } from "../../../../packages/protocol/src/phone";
 import { TOLD } from "./told";
 import { relayLink } from "./link";
@@ -166,7 +168,13 @@ test("a phone may read the gardens packed, and an older phone reads them plain a
   ).toEqual(["app", "app", "refused"]);
 });
 
-test("a device that stops being held is refused its next call in words, even while its line stays open", async () => {
+type Door = {
+  readonly serve: Serve;
+  readonly devices: Partial<DoorDevices>;
+  readonly reach: PhoneReach;
+};
+
+const paired = async ({ serve, devices, reach }: Door) => {
   const fake = fakeWorld(FAKE_START);
   const { crypto, random } = fake.world;
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto });
@@ -182,27 +190,17 @@ test("a device that stops being held is refused its next call in words, even whi
     seen: "2026-11-23T09:00:00.000Z",
     key: base64UrlOf(phoneKey.public),
   };
-  let holding = true;
   const kept: DoorDevices = {
     pair: async () => ({ kind: "paired", device }),
     draw: () => ({ kind: "refused", why: "no code" }),
     ask: async () => ({ kind: "refused", why: "no asks" }),
     known: async () => device,
-    holds: () => holding,
+    holds: () => true,
     seen: async () => {},
     subscribe: async () => true,
     opened: () => () => {},
     unpair: async () => false,
-  };
-  const served: string[] = [];
-  const serve: Serve = async (asked) => {
-    served.push(asked.path);
-    return {
-      kind: "whole",
-      status: 200,
-      headers: [],
-      body: new TextEncoder().encode("[]"),
-    };
+    ...devices,
   };
   const link = relayLink({
     relay: RELAY,
@@ -221,7 +219,7 @@ test("a device that stops being held is refused its next call in words, even whi
         serve,
         app: "the-app-credential",
         devices: kept,
-        reach: NOTHING_REACHED,
+        reach,
         carrier,
         report: () => {},
       }),
@@ -244,18 +242,40 @@ test("a device that stops being held is refused its next call in words, even whi
     "the phone",
     fingerprint,
   );
+  if (verdict.kind !== "admitted") throw new Error("the phone did not pair");
+  return { client, stop: () => link.stop() };
+};
+
+const wholeOf = (body: Uint8Array): Served => ({
+  kind: "whole",
+  status: 200,
+  headers: [],
+  body,
+});
+
+const EMPTY_LIST = wholeOf(new TextEncoder().encode("[]"));
+
+test("a device that stops being held is refused its next call in words, even while its line stays open", async () => {
+  let holding = true;
+  const served: string[] = [];
+  const { client, stop } = await paired({
+    serve: async (asked) => {
+      served.push(asked.path);
+      return EMPTY_LIST;
+    },
+    devices: { holds: () => holding },
+    reach: NOTHING_REACHED,
+  });
   const held = await client.request("POST", "/v1/rpc/tendies.list", {});
   holding = false;
   const dropped = await client.request("POST", "/v1/rpc/tendies.list", {});
-  link.stop();
+  stop();
   expect([
-    verdict.kind,
     held.status,
     dropped.status,
     JSON.parse(new TextDecoder().decode(dropped.body)),
     served,
   ]).toEqual([
-    "admitted",
     200,
     401,
     { error: { kind: "unauthorized", why: PHONE_REVOKED } },
@@ -264,77 +284,15 @@ test("a device that stops being held is refused its next call in words, even whi
 });
 
 test("an ask refused because the door is busy has its body dropped, and the line stays up for the next ask", async () => {
-  const fake = fakeWorld(FAKE_START);
-  const { crypto, random } = fake.world;
-  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto });
-  const signing = await crypto.mint("sign");
-  const agreement = await crypto.mint("agree");
-  const fingerprint = await sealFingerprint(crypto, agreement.public);
-  const phoneKey = await crypto.mint("sign");
-  const device: Device = {
-    id: "the-phone",
-    push: { kind: "off" },
-    name: "the phone",
-    paired: "2026-11-23T09:00:00.000Z",
-    seen: "2026-11-23T09:00:00.000Z",
-    key: base64UrlOf(phoneKey.public),
-  };
-  const kept: DoorDevices = {
-    pair: async () => ({ kind: "paired", device }),
-    draw: () => ({ kind: "refused", why: "no code" }),
-    ask: async () => ({ kind: "refused", why: "no asks" }),
-    known: async () => device,
-    holds: () => true,
-    seen: async () => {},
-    subscribe: async () => true,
-    opened: () => () => {},
-    unpair: async () => false,
-  };
   const held = Promise.withResolvers<void>();
-  const serve: Serve = async (asked) => {
-    if (asked.path === "/v1/rpc/asks.list") await held.promise;
-    return {
-      kind: "whole",
-      status: 200,
-      headers: [],
-      body: new TextEncoder().encode("[]"),
-    };
-  };
-  const link = relayLink({
-    relay: RELAY,
-    key: signing,
-    route: await routeIdOf(crypto, signing.public),
-    lines: fake.lines,
-    clock: fake.clock,
-    crypto,
-    door: (carrier) =>
-      sealedDoor({
-        crypto,
-        random,
-        key: agreement,
-        fingerprint,
-        clock: fake.clock,
-        serve,
-        app: "the-app-credential",
-        devices: kept,
-        reach: NOTHING_REACHED,
-        carrier,
-        report: () => {},
-      }),
-    changed: () => {},
-    report: () => {},
+  const { client, stop } = await paired({
+    serve: async (asked) => {
+      if (asked.path === "/v1/rpc/asks.list") await held.promise;
+      return EMPTY_LIST;
+    },
+    devices: {},
+    reach: NOTHING_REACHED,
   });
-  for (let at = 0; at < 2_000 && link.state().kind !== "up"; at += 1)
-    await turn();
-  const state = link.state();
-  if (state.kind !== "up") throw new Error("the link is not up");
-  const client = await sealedClient(
-    fake.lines,
-    crypto,
-    state.pipes,
-    fingerprint,
-  );
-  await client.pair("ABCD2345", phoneKey, "the phone", fingerprint);
   const waiting = Array.from({ length: DOOR_REQUESTS }, () =>
     client.request("POST", "/v1/rpc/asks.list", {}),
   );
@@ -344,7 +302,7 @@ test("an ask refused because the door is busy has its body dropped, and the line
   held.resolve();
   const answered = await Promise.all(waiting);
   const after = await client.request("POST", "/v1/rpc/tendies.list", {});
-  link.stop();
+  stop();
   expect([
     busy.status,
     answered.every((one) => one.status === 200),
@@ -352,73 +310,166 @@ test("an ask refused because the door is busy has its body dropped, and the line
   ]).toEqual([503, true, 200]);
 });
 
-test("an answer the machine cannot make is cut in words that name no daemon", async () => {
-  const fake = fakeWorld(FAKE_START);
-  const { crypto, random } = fake.world;
-  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto });
-  const signing = await crypto.mint("sign");
-  const agreement = await crypto.mint("agree");
-  const fingerprint = await sealFingerprint(crypto, agreement.public);
-  const phoneKey = await crypto.mint("sign");
-  const device: Device = {
-    id: "the-phone",
-    push: { kind: "off" },
-    name: "the phone",
-    paired: "2026-11-23T09:00:00.000Z",
-    seen: "2026-11-23T09:00:00.000Z",
-    key: base64UrlOf(phoneKey.public),
-  };
-  const kept: DoorDevices = {
-    pair: async () => ({ kind: "paired", device }),
-    draw: () => ({ kind: "refused", why: "no code" }),
-    ask: async () => ({ kind: "refused", why: "no asks" }),
-    known: async () => device,
-    holds: () => true,
-    seen: async () => {},
-    subscribe: async () => true,
-    opened: () => () => {},
-    unpair: async () => false,
-  };
-  const serve: Serve = async () => {
-    throw new Error("the disk is full");
-  };
-  const link = relayLink({
-    relay: RELAY,
-    key: signing,
-    route: await routeIdOf(crypto, signing.public),
-    lines: fake.lines,
-    clock: fake.clock,
-    crypto,
-    door: (carrier) =>
-      sealedDoor({
-        crypto,
-        random,
-        key: agreement,
-        fingerprint,
-        clock: fake.clock,
-        serve,
-        app: "the-app-credential",
-        devices: kept,
-        reach: NOTHING_REACHED,
-        carrier,
-        report: () => {},
-      }),
-    changed: () => {},
-    report: () => {},
+const readsWith = (id: number, bytes: number): LineAsk => ({
+  kind: "request",
+  id,
+  method: "GET",
+  path: DATA_STREAM,
+  bytes,
+});
+
+const reads = (id: number): LineAsk => readsWith(id, 0);
+
+test("a phone that stopped everything it asked has a place for its next ask at once, though the computer is still winding the rest down", async () => {
+  const held = Promise.withResolvers<void>();
+  const { client, stop } = await paired({
+    serve: async (asked) => {
+      if (asked.path === DATA_STREAM) await held.promise;
+      return EMPTY_LIST;
+    },
+    devices: {},
+    reach: NOTHING_REACHED,
   });
-  for (let at = 0; at < 2_000 && link.state().kind !== "up"; at += 1)
-    await turn();
-  const state = link.state();
-  if (state.kind !== "up") throw new Error("the link is not up");
-  const client = await sealedClient(
-    fake.lines,
-    crypto,
-    state.pipes,
-    fingerprint,
-  );
-  await client.pair("ABCD2345", phoneKey, "the phone", fingerprint);
+  const ids = Array.from({ length: DOOR_REQUESTS }, (_, at) => 100 + at);
+  for (const id of ids) client.sendAsk(reads(id));
+  for (const id of ids) client.sendAsk({ kind: "abort", id });
+  const next = await client.request("POST", "/v1/rpc/tendies.list", {});
+  held.resolve();
+  stop();
+  expect(next.status).toBe(200);
+});
+
+test.each(["whole", "lines"] as const)(
+  "a phone that stops reading %s answers in the middle is sent no more of them",
+  async (kind) => {
+    const long = new Uint8Array(32 * 1024 * 1024);
+    const { client, stop } = await paired({
+      serve: async (asked) => {
+        if (asked.path !== DATA_STREAM) return EMPTY_LIST;
+        if (kind === "whole") return wholeOf(long);
+        return {
+          kind: "lines",
+          status: 200,
+          headers: [],
+          lines: (async function* () {
+            yield long;
+          })(),
+        };
+      },
+      devices: {},
+      reach: NOTHING_REACHED,
+    });
+    const pieces = (): number =>
+      client.plainHeard().filter((length) => length > 1_000).length;
+    client.sendAsk(reads(100));
+    for (let at = 0; at < 2_000 && pieces() === 0; at += 1) await turn();
+    client.sendAsk({ kind: "abort", id: 100 });
+    // The door sends in turn, so each of these asks lets a piece that is still to come go first.
+    await client.request("GET", HEALTH_PATH, null);
+    const stopped = pieces();
+    for (let at = 0; at < 4; at += 1)
+      await client.request("GET", HEALTH_PATH, null);
+    stop();
+    expect(pieces() - stopped).toBeLessThanOrEqual(1);
+  },
+);
+
+test("a phone that keeps asking and stopping has at most twice its places at work, asks whose bodies still come among them, and is refused the rest until some of it ends", async () => {
+  const held = Promise.withResolvers<void>();
+  let working = 0;
+  const { client, stop } = await paired({
+    serve: async (asked) => {
+      if (asked.path !== DATA_STREAM) return EMPTY_LIST;
+      working += 1;
+      await held.promise;
+      return EMPTY_LIST;
+    },
+    devices: {},
+    reach: NOTHING_REACHED,
+  });
+  const still = DOOR_REQUESTS - 1;
+  for (let id = 100; id < 100 + 2 * DOOR_REQUESTS - still; id += 1) {
+    client.sendAsk(reads(id));
+    client.sendAsk({ kind: "abort", id });
+  }
+  for (let id = 200; id < 200 + still; id += 1)
+    client.sendAsk(readsWith(id, 1));
+  const busy = await client.request("GET", HEALTH_PATH, null);
+  for (let id = 200; id < 200 + still; id += 1)
+    client.sendPieces(id, new Uint8Array(1));
+  const stillBusy = await client.request("GET", HEALTH_PATH, null);
+  const most = working;
+  held.resolve();
+  await client.request("GET", HEALTH_PATH, null);
+  const after = await client.request("GET", HEALTH_PATH, null);
+  stop();
+  expect([busy.status, stillBusy.status, most, after.status]).toEqual([
+    503,
+    503,
+    2 * DOOR_REQUESTS,
+    200,
+  ]);
+});
+
+test.each(["before its status", "between its lines"])(
+  "an answer stopped %s says nothing more, and an ask that takes its id is its own",
+  async (when) => {
+    const old = Promise.withResolvers<void>();
+    const signals: AbortSignal[] = [];
+    const { client, stop } = await paired({
+      serve: async (asked) => {
+        if (asked.path !== DATA_STREAM) return EMPTY_LIST;
+        signals.push(asked.signal);
+        const isOld = signals.length === 1;
+        if (isOld && when === "before its status") await old.promise;
+        return {
+          kind: "lines",
+          status: 200,
+          headers: [],
+          lines: (async function* () {
+            yield new TextEncoder().encode("1\n");
+            await (isOld ? old.promise : new Promise(() => {}));
+          })(),
+        };
+      },
+      devices: {},
+      reach: NOTHING_REACHED,
+    });
+    // The door sends in turn, so two of these let through whatever else it had to send.
+    const heardMeanwhile = async (): Promise<number> => {
+      const before = client.plainHeard().length;
+      if (signals.length === 2) old.resolve();
+      await client.request("GET", HEALTH_PATH, null);
+      await client.request("GET", HEALTH_PATH, null);
+      return client.plainHeard().length - before;
+    };
+    client.sendAsk(reads(100));
+    await heardMeanwhile();
+    client.sendAsk({ kind: "abort", id: 100 });
+    const quiet = await heardMeanwhile();
+    client.sendAsk(reads(100));
+    await client.request("GET", HEALTH_PATH, null);
+    const oldEnding = await heardMeanwhile();
+    client.sendAsk({ kind: "abort", id: 100 });
+    await heardMeanwhile();
+    stop();
+    expect([oldEnding, signals.map((one) => one.aborted)]).toEqual([
+      quiet,
+      [true, true],
+    ]);
+  },
+);
+
+test("an answer the machine cannot make is cut in words that name no daemon", async () => {
+  const { client, stop } = await paired({
+    serve: async () => {
+      throw new Error("the disk is full");
+    },
+    devices: {},
+    reach: NOTHING_REACHED,
+  });
   const answered = await client.request("POST", "/v1/rpc/tendies.list", {});
-  link.stop();
+  stop();
   expect([answered.ended, answered.why]).toEqual([
     "cut",
     "Tend could not answer that",
@@ -437,34 +488,13 @@ type Unpairing = {
 };
 
 const unpairing = async (): Promise<Unpairing> => {
-  const fake = fakeWorld(FAKE_START);
-  const { crypto, random } = fake.world;
-  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto });
-  const signing = await crypto.mint("sign");
-  const agreement = await crypto.mint("agree");
-  const fingerprint = await sealFingerprint(crypto, agreement.public);
-  const phoneKey = await crypto.mint("sign");
-  const device: Device = {
-    id: "the-phone",
-    push: { kind: "off" },
-    name: "the phone",
-    paired: "2026-11-23T09:00:00.000Z",
-    seen: "2026-11-23T09:00:00.000Z",
-    key: base64UrlOf(phoneKey.public),
-  };
   const ends = new Set<() => void>();
   const removal = Promise.withResolvers<boolean>();
   let holding = true;
   let calls = 0;
   let streaming: AbortSignal | null = null;
-  const kept: DoorDevices = {
-    pair: async () => ({ kind: "paired", device }),
-    draw: () => ({ kind: "refused", why: "no code" }),
-    ask: async () => ({ kind: "refused", why: "no asks" }),
-    known: async () => device,
+  const devices: Partial<DoorDevices> = {
     holds: () => holding,
-    seen: async () => {},
-    subscribe: async () => true,
     opened: (_id, end) => {
       ends.add(end);
       return () => ends.delete(end);
@@ -475,13 +505,7 @@ const unpairing = async (): Promise<Unpairing> => {
     },
   };
   const serve: Serve = async (asked) => {
-    if (asked.path !== "/v1/data/stream")
-      return {
-        kind: "whole",
-        status: 200,
-        headers: [],
-        body: new TextEncoder().encode("[]"),
-      };
+    if (asked.path !== DATA_STREAM) return EMPTY_LIST;
     streaming = asked.signal;
     return {
       kind: "lines",
@@ -495,41 +519,11 @@ const unpairing = async (): Promise<Unpairing> => {
       })(),
     };
   };
-  const link = relayLink({
-    relay: RELAY,
-    key: signing,
-    route: await routeIdOf(crypto, signing.public),
-    lines: fake.lines,
-    clock: fake.clock,
-    crypto,
-    door: (carrier) =>
-      sealedDoor({
-        crypto,
-        random,
-        key: agreement,
-        fingerprint,
-        clock: fake.clock,
-        serve,
-        app: "the-app-credential",
-        devices: kept,
-        reach: NOTHING_REACHED,
-        carrier,
-        report: () => {},
-      }),
-    changed: () => {},
-    report: () => {},
+  const { client, stop } = await paired({
+    serve,
+    devices,
+    reach: NOTHING_REACHED,
   });
-  for (let at = 0; at < 2_000 && link.state().kind !== "up"; at += 1)
-    await turn();
-  const state = link.state();
-  if (state.kind !== "up") throw new Error("the link is not up");
-  const client = await sealedClient(
-    fake.lines,
-    crypto,
-    state.pipes,
-    fingerprint,
-  );
-  await client.pair("ABCD2345", phoneKey, "the phone", fingerprint);
   return {
     client,
     calls: () => calls,
@@ -541,7 +535,7 @@ const unpairing = async (): Promise<Unpairing> => {
       for (const end of [...ends]) end();
     },
     stream: () => streaming,
-    stop: () => link.stop(),
+    stop,
   };
 };
 
@@ -628,77 +622,15 @@ const HOME_REACHED: PhoneReach = {
 };
 
 const pairedAtTheDoor = async (reach: PhoneReach) => {
-  const fake = fakeWorld(FAKE_START);
-  const { crypto, random } = fake.world;
-  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto });
-  const signing = await crypto.mint("sign");
-  const agreement = await crypto.mint("agree");
-  const fingerprint = await sealFingerprint(crypto, agreement.public);
-  const phoneKey = await crypto.mint("sign");
-  const device: Device = {
-    id: "the-phone",
-    push: { kind: "off" },
-    name: "the phone",
-    paired: "2026-11-23T09:00:00.000Z",
-    seen: "2026-11-23T09:00:00.000Z",
-    key: base64UrlOf(phoneKey.public),
-  };
-  const kept: DoorDevices = {
-    pair: async () => ({ kind: "paired", device }),
-    draw: () => ({ kind: "refused", why: "no code" }),
-    ask: async () => ({ kind: "refused", why: "no asks" }),
-    known: async () => device,
-    holds: () => true,
-    seen: async () => {},
-    subscribe: async () => true,
-    opened: () => () => {},
-    unpair: async () => false,
-  };
   const served: unknown[] = [];
-  const serve: Serve = async (asked) => {
-    served.push(JSON.parse(new TextDecoder().decode(asked.body)));
-    return {
-      kind: "whole",
-      status: 200,
-      headers: [],
-      body: new TextEncoder().encode('{"kind":"done"}'),
-    };
-  };
-  const link = relayLink({
-    relay: RELAY,
-    key: signing,
-    route: await routeIdOf(crypto, signing.public),
-    lines: fake.lines,
-    clock: fake.clock,
-    crypto,
-    door: (carrier) =>
-      sealedDoor({
-        crypto,
-        random,
-        key: agreement,
-        fingerprint,
-        clock: fake.clock,
-        serve,
-        app: "the-app-credential",
-        devices: kept,
-        reach,
-        carrier,
-        report: () => {},
-      }),
-    changed: () => {},
-    report: () => {},
+  const { client, stop } = await paired({
+    serve: async (asked) => {
+      served.push(JSON.parse(new TextDecoder().decode(asked.body)));
+      return wholeOf(new TextEncoder().encode('{"kind":"done"}'));
+    },
+    devices: {},
+    reach,
   });
-  for (let at = 0; at < 2_000 && link.state().kind !== "up"; at += 1)
-    await turn();
-  const state = link.state();
-  if (state.kind !== "up") throw new Error("the link is not up");
-  const client = await sealedClient(
-    fake.lines,
-    crypto,
-    state.pipes,
-    fingerprint,
-  );
-  await client.pair("ABCD2345", phoneKey, "the phone", fingerprint);
   const change = async (garden: string, ids: readonly string[]) => {
     const asked = await client.request("POST", "/v1/rpc/settings.change", {
       garden,
@@ -711,7 +643,7 @@ const pairedAtTheDoor = async (reach: PhoneReach) => {
     });
     return [asked.status, JSON.parse(new TextDecoder().decode(asked.body))];
   };
-  return { change, served, client, stop: () => link.stop() };
+  return { change, served, client, stop };
 };
 
 test("a Tendy pick cannot change shared defaults from the phone", async () => {

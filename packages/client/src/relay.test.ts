@@ -150,6 +150,31 @@ describe("a phone that unpacks", () => {
     side.client.stop();
   });
 
+  test("a call that waits for a place is asked as soon as a stream stops, and the one behind it still waits", async () => {
+    const side = await sideOf(sceneOf({}), OURS, ["tendies.list"], null);
+    await until(() => side.client.state().kind === "up");
+    const before = side.daemon.asked.length;
+    const askedSince = () =>
+      side.daemon.asked.slice(before).map((one) => one.path);
+    const stops = Array.from({ length: DOOR_REQUESTS }, () => {
+      const stop = new AbortController();
+      side.client.data(stop.signal, () => {}).catch(() => {});
+      return stop;
+    });
+    for (const _ of [1, 2]) void side.client.call("tendies.list", {});
+    await until(() => askedSince().length === DOOR_REQUESTS);
+    await settle();
+    const full = askedSince();
+    stops[0]!.abort();
+    await until(() => askedSince().length > DOOR_REQUESTS);
+    await settle();
+    side.client.stop();
+    expect([full, askedSince().slice(DOOR_REQUESTS)]).toEqual([
+      Array(DOOR_REQUESTS).fill(DATA_STREAM),
+      ["/v1/rpc/tendies.list"],
+    ]);
+  });
+
   test("says why when the computer refuses the packed stream for any other reason", async () => {
     const side = await sideOf(sceneOf({}), OURS, [], realUnpack());
     side.daemon.refusePacked(503);

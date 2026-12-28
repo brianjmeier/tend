@@ -17,10 +17,11 @@ import {
   type RoleId,
   type Shape,
   type SourceCatalogue,
+  type Template,
   type TendyId,
 } from "../../protocol/src/index";
 import type { Code } from "./holding";
-import { sourceName } from "./ids";
+import { sourceName, type ToolkitId } from "./ids";
 import type { Role, UnplacedBoard } from "./role";
 import type { PublishedSource } from "./tend";
 import { isShape, type Published, type Toolkit } from "./toolkit";
@@ -291,14 +292,34 @@ export const startedFrom = (
   kept: readonly KeptStart[],
 ): ComponentId | null => startOf(code, role, kept).component;
 
+const layoutOf = (
+  code: Pick<Code, "toolkit">,
+  from: ComponentId | null,
+): Template => {
+  const regions = from === null ? null : componentOf(code, from);
+  return { id: from ?? NO_ROLE, regions: [...(regions ?? [])] };
+};
+
 export const startedBoard = (
   code: Code,
   role: RoleId,
   kept: readonly KeptStart[],
-): GardenBoard => {
-  const from = startedFrom(code, role, kept);
-  const regions = from === null ? null : componentOf(code, from);
-  return lockedBoard(
-    structuredClone({ id: from ?? NO_ROLE, regions: [...(regions ?? [])] }),
-  );
+): GardenBoard =>
+  lockedBoard(structuredClone(layoutOf(code, startedFrom(code, role, kept))));
+
+export type StartingBoard = {
+  readonly layout: Template;
+  readonly program: string | null;
+};
+
+/** The board each component of the loaded toolkits gives, as their code has it and before anyone wrote on it. */
+export const startingBoards = (
+  toolkits: readonly Toolkit[],
+): readonly StartingBoard[] => {
+  const byId = new Map(toolkits.map((one) => [one.id, one]));
+  const code = { toolkit: (id: ToolkitId) => byId.get(id) ?? null };
+  return declaredComponents(toolkits).map((id) => ({
+    layout: layoutOf(code, id),
+    program: templateOf(code, id),
+  }));
 };

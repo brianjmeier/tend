@@ -117,6 +117,7 @@ if (import.meta.main) {
         refused({ kind: "invalid" }, "No tools on this fixture"),
     },
     data: () => upgradeBoard(step),
+    startingBoards: () => [],
     live: () => ({ kind: "refused", error: "gone", why: "No live transcript" }),
     terminal: () => ({ kind: "refused", error: "invalid", why: "No terminal" }),
     pulse: pulse(),

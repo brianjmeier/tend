@@ -290,6 +290,7 @@ const computerOn = async (): Promise<Computer> => {
         }) as never,
     },
     data: () => EMPTY,
+    startingBoards: () => [],
     live: () => ({
       kind: "follows",
       lines: (async function* () {

@@ -184,6 +184,7 @@ const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
       }),
     },
     data: () => DATA,
+    startingBoards: () => [],
     live: () => ({
       kind: "refused",
       error: "unknown",

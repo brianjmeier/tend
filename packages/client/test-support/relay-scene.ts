@@ -110,7 +110,7 @@ const packedLines = (
   says: number | null,
 ): readonly Uint8Array[] => {
   if (first === undefined) return [];
-  const { frame, values } = takenApart(first, () => true);
+  const { frame, values } = takenApart(first, () => true, new Map());
   const line = packedFirst({
     bytes: deflateRawSync(frame),
     length: says ?? Buffer.byteLength(frame),

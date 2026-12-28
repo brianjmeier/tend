@@ -207,6 +207,7 @@ const sideOf = async (packs = true): Promise<Side> => {
       }),
     },
     data: () => shown,
+    startingBoards: () => [],
     live: () => ({
       kind: "follows",
       lines: (async function* () {
