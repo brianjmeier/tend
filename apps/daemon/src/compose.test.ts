@@ -24,6 +24,7 @@ import {
   type Answer,
   type SourceRead,
   type Json,
+  type ProcedureName,
   type TranscriptRow,
   type Pickable,
   GATE_SAFETY,
@@ -96,7 +97,6 @@ import { openWriter } from "./state/index";
 import { createDaemonRuntime } from "./scope/daemon-runtime";
 import { fakeSecretStore } from "./settings/fake";
 import { relayInProcess } from "../../relay/test-support/recording";
-import { sealedClient } from "./phone/test-support/phone";
 import { UNPAIRS_ITSELF } from "./phone/index";
 import { fetchOver } from "./mcp-proxy/index";
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server";
@@ -192,6 +192,7 @@ import {
   started,
   startedOn,
   tendyToken,
+  phoneLineOn,
   until,
   whyOfBody,
   writtenAtHome,
@@ -692,38 +693,9 @@ describe("the composed daemon, over its socket", () => {
       "yolo",
     );
     const dialledOff = lines.dialed().length;
-    await rpc(daemon, "settings.writeHere", daemon.app, {
-      id: "phone.relay",
-      path: [],
-      value: "https://relay.test",
-    });
-    await rpc(daemon, "settings.writeHere", daemon.app, {
-      id: "phone.on",
-      path: [],
-      value: "on",
-    });
-    const up = await until(
-      async () =>
-        (await rpc(daemon, "phone.state", daemon.app, { machine: "local" }))
-          .body as { line: { kind: string } },
-      (shown) => shown.line.kind === "up",
-    );
-    const started = await rpc(daemon, "phone.pair", daemon.app, {
-      machine: "local",
-    });
-    const link = new URL((started.body as { link: string }).link);
-    const client = await sealedClient(
-      lines,
-      real.crypto,
-      `https://relay.test/r/${link.searchParams.get("route")}`,
-      link.searchParams.get("seal")!,
-    );
-    const verdict = await client.pair(
-      link.searchParams.get("code")!,
-      await real.crypto.mint("sign"),
-      "the test phone",
-      link.searchParams.get("seal")!,
-    );
+    const line = await phoneLineOn(daemon, lines, real.crypto);
+    const client = await line.dial();
+    const verdict = await line.pair(client);
     const listed = await client.request("POST", "/v1/rpc/tendies.list", {});
     const devices = (
       await rpc(daemon, "phone.devices", daemon.app, { machine: "local" })
@@ -732,11 +704,119 @@ describe("the composed daemon, over its socket", () => {
     relay.stop();
     expect([
       dialledOff,
-      up.line.kind,
       verdict.kind,
       listed.status,
       devices.map((one) => one.name),
-    ]).toEqual([0, "up", "admitted", 200, ["the test phone"]]);
+    ]).toEqual([0, "admitted", 200, ["the test phone"]]);
+  });
+
+  test("a paired phone stops a Tendy's turn and attaches a file through its door to the daemon's own handlers, and a phone never paired, or revoked, reaches none of them", async () => {
+    const lines = fakeLines();
+    const real = realWorld();
+    const relay = relayInProcess(lines, "https://relay.test", {
+      clock: real.clock,
+      random: real.random,
+      crypto: real.crypto,
+    });
+    const free = Promise.withResolvers<void>();
+    const daemon = await startedOn(
+      {
+        ...helperStandIn(real),
+        lines,
+        processes: {
+          ...real.processes,
+          run: async (cmd, signal) => {
+            if (cmd.program !== SW_VERS) await free.promise;
+            return real.processes.run(cmd, signal);
+          },
+        },
+      },
+      ACCEPTANCE,
+      () => imported,
+      NONE,
+      "yolo",
+    );
+    const line = await phoneLineOn(daemon, lines, real.crypto);
+    const phone = await line.dial();
+    const stranger = await line.dial();
+    await line.pair(phone);
+    const tendy = await startBuilder(daemon);
+    daemon.program.play([{ kind: "call", tool: "shelf_put" }]);
+    await rpc(daemon, "tendies.say", daemon.app, {
+      tendy,
+      words: "put jam on the shelf",
+      id: sayOf("put jam on the shelf"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    const stateOf = async () =>
+      (
+        (await rpc(daemon, "tendies.state", daemon.app, { tendy })).body as {
+          kind: string;
+        }
+      ).kind;
+    await until(stateOf, (kind) => kind === "working");
+    const asks = (
+      from: typeof phone,
+      name: ProcedureName,
+      input: Json,
+    ): Promise<number | string> =>
+      Promise.race([
+        from
+          .request("POST", `/v1/rpc/${name}`, input)
+          .then(({ status, body }) =>
+            status === 200
+              ? (JSON.parse(new TextDecoder().decode(body)) as { kind: string })
+                  .kind
+              : status,
+          ),
+        from.closed.then(() => 401),
+      ]);
+    const upload = "notes-upload";
+    const strangerAsked = await asks(stranger, "tendies.stop", { tendy });
+    const stopped = await asks(phone, "tendies.stop", { tendy });
+    const idle = await until(stateOf, (kind) => kind !== "working");
+    const attached = [
+      await asks(phone, "files.begin", {
+        tendy,
+        upload,
+        name: "notes.txt",
+        mimeType: "text/plain",
+        sizeBytes: 3,
+      }),
+      await asks(phone, "files.append", {
+        tendy,
+        upload,
+        offset: 0,
+        data: Buffer.from("jam").toString("base64"),
+      }),
+      await asks(phone, "files.complete", { tendy, upload }),
+    ];
+    const [device] = (
+      await rpc(daemon, "phone.devices", daemon.app, { machine: "local" })
+    ).body as { id: string }[];
+    await rpc(daemon, "phone.revoke", daemon.app, {
+      machine: "local",
+      device: device!.id,
+    });
+    const revoked = await asks(phone, "files.begin", {
+      tendy,
+      upload: "more-upload",
+      name: "more.txt",
+      mimeType: "text/plain",
+      sizeBytes: 3,
+    });
+    free.resolve();
+    await daemon.stop();
+    relay.stop();
+    expect([strangerAsked, stopped, idle, attached, revoked]).toEqual([
+      401,
+      "stopped",
+      "idle",
+      ["begun", "appended", "kept"],
+      401,
+    ]);
   });
 
   test("judges a Tendy's own program call at gate.judge by the Tendy's credential alone, refusing what Safety rules on nothing of, with nothing picked", async () => {

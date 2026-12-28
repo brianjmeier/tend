@@ -220,7 +220,12 @@ import {
 import { TimersContext } from "./kit/timers";
 import { PhoneAsks, phoneMachinesOf } from "./frame/phone-ask";
 import type { Platform } from "./shell/keys";
-import { ReachContext, useReach, type GardenReach } from "./kit/offered";
+import {
+  keptReach,
+  ReachContext,
+  useReach,
+  type GardenReach,
+} from "./kit/offered";
 import {
   CURRENT,
   Current,
@@ -3530,6 +3535,10 @@ export function GardenApp(props: GardenAppProps) {
   );
   const [caughtUp, setCaughtUp] = useState(false);
   if (daemon.kind === "ready" && !caughtUp) setCaughtUp(true);
+  const reach = useMemo(
+    () => (caughtUp ? props.reach : keptReach(props.reach)),
+    [caughtUp, props.reach],
+  );
   const refreshing = useRefreshing(props.updates, props.clock);
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now);
   const now = useNow(props.clock, props.every, NOW_EVERY_MS);
@@ -3568,7 +3577,7 @@ export function GardenApp(props: GardenAppProps) {
     tendies.find((tendy) => tendy.parent === null)?.id ?? null,
     caughtUp,
     screen === null ? null : screen.layout,
-    props.reach.offered,
+    reach.offered,
   );
   const [holdStore] = useState(createHoldStore);
   const outbox = useOutbox({
@@ -3794,6 +3803,7 @@ export function GardenApp(props: GardenAppProps) {
           <WindowShows kind="garden" />
           <Shell
             {...props}
+            reach={reach}
             practice={canPractice ? props.practice : null}
             pages={pages}
             drafting={drafting}
@@ -3815,7 +3825,7 @@ export function GardenApp(props: GardenAppProps) {
     );
   };
   return (
-    <ReachContext.Provider value={props.reach}>
+    <ReachContext.Provider value={reach}>
       <ScreenContext.Provider value={screen ?? DESKTOP}>
         <TimersContext.Provider value={props.clock}>
           <QuietLinesGiven lines={quiet} data={data}>
