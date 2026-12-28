@@ -3,12 +3,15 @@ import { describe, expect, test } from "bun:test";
 import {
   ToolkitId,
   type GatedCall,
+  type Json,
   type Roster,
   type RosterEntry,
   type Settle,
 } from "tend";
 
 import { RoleId, TendyId } from "../../packages/protocol/src/index";
+import { serverName } from "../../packages/programs/src/server";
+import { seededRandom } from "../../packages/world/src/fake";
 import type { MachineId } from "../../packages/world/src/index";
 
 import { callerIn, command, HOME, programCall, toolCall } from "./calls";
@@ -79,6 +82,14 @@ const ROSTER: Roster = {
     entry("t-other", "other", null, null),
     entry("t-90", "stranger", "t-other", null),
   ],
+};
+
+const TENDS_SERVER = serverName(seededRandom(3n));
+
+const lookup = (query: Json, tool = "ToolSearch"): GatedCall => {
+  const call = programCall("other", null, tool);
+  if (call.gated.kind !== "program") throw new Error("not a program's call");
+  return { ...call, gated: { ...call.gated, input: { query } } };
 };
 
 const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
@@ -213,6 +224,65 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
     "a value of its garden or a garden above it",
     toolCall("values.read", { name: "merge-hold" }),
     "reads-in-reach",
+  ],
+  [
+    "a lookup of Tend's own tools by name",
+    lookup(
+      `select:mcp__${TENDS_SERVER}__garden_snooze,mcp__${TENDS_SERVER}__board_erase`,
+    ),
+    "reads-in-reach",
+  ],
+  ...[
+    [
+      "with another server's tool among them",
+      `select:mcp__${TENDS_SERVER}__garden_snooze,mcp__shelf__put`,
+    ],
+    [
+      "of a server that only looks like Tend's",
+      "select:mcp__tend_shelf__garden_snooze",
+    ],
+    [
+      "of a tool whose name only ends as one of Tend's",
+      `select:xmcp__${TENDS_SERVER}__garden_snooze`,
+    ],
+    [
+      "of a tool's name in free words, with no select",
+      `mcp__${TENDS_SERVER}__garden_snooze`,
+    ],
+    [
+      "of a tool's name after another word than select",
+      `search:mcp__${TENDS_SERVER}__garden_snooze`,
+    ],
+    ["of a program's own tool", "select:WebFetch"],
+    ["in free words, which may find any tool", "tend snooze a garden"],
+    [
+      "of one of Tend's tools and another program's after a space",
+      `select:mcp__${TENDS_SERVER}__garden_snooze WebFetch`,
+    ],
+    [
+      "of Tend's tools with words after them",
+      `select:mcp__${TENDS_SERVER}__garden_snooze\nnotebook`,
+    ],
+    ["of nothing", "select:"],
+    ["whose query is no text", null],
+  ].map(
+    ([named, query]) =>
+      [`a lookup ${named}`, lookup(query!), "shared-rules"] as const,
+  ),
+  [
+    "another tool sent the same query",
+    lookup(`select:mcp__${TENDS_SERVER}__garden_snooze`, "WebSearch"),
+    "shared-rules",
+  ],
+  [
+    "a call of the tool that was looked up",
+    toolCall("garden.snooze", { of: "below" }),
+    "shared-rules",
+  ],
+  [
+    "the reviewer's lookup",
+    asReviewer(lookup(`select:mcp__${TENDS_SERVER}__garden_snooze`)),
+    "reviewer-runs-nothing",
   ],
   [
     "an end of one of its own",

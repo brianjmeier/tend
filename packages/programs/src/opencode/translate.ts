@@ -1,4 +1,4 @@
-import type { Json } from "../../../protocol/src/index";
+import { TENDS_SERVER, type Json } from "../../../protocol/src/index";
 import {
   contentText,
   declinedWords,
@@ -29,7 +29,7 @@ import { WHO } from "./models";
 
 export const DECLINED = declinedWords(WHO);
 
-const TENDS = /^tend_[0-9a-f]{16}[._](.+)$/;
+const TENDS = new RegExp(`^${TENDS_SERVER}[._](.+)$`);
 
 export const tendTool = (name: string): string | null =>
   TENDS.exec(name)?.[1] ?? null;

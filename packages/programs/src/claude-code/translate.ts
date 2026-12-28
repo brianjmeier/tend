@@ -1,6 +1,10 @@
-import { tendTool } from "../server";
 import { spentBy, type SpentSigns } from "../spent";
-import type { At, Fact, Json } from "../../../protocol/src/index";
+import {
+  tendTool,
+  type At,
+  type Fact,
+  type Json,
+} from "../../../protocol/src/index";
 import { stampOf } from "../../../world/src/index";
 import { listedCommands } from "../commands";
 import { pairOf, pairsIn, unnumbered, type Pair } from "../edits";

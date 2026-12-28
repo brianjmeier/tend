@@ -12,6 +12,9 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { serverName } from "../../packages/programs/src/server";
+import { seededRandom } from "../../packages/world/src/fake";
+
 import { POLL_MS } from "./review";
 import safetyRulesToolkit from "./index";
 import gardenToolkit from "../garden/index";
@@ -146,6 +149,8 @@ const answered = async (
   }
   return answer;
 };
+
+const DENIES_SEARCH = { tend: { other: { deny: ["ToolSearch *"] } } };
 
 const LEFT_OPEN = { tend: { tend: { allow: [`${VIEW} *`] } } };
 
@@ -384,6 +389,45 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect(outcomes).toEqual([
       "safety-rules refused garden.start: nobody asked for a shelf",
     ]);
+  });
+
+  test("a lookup of Tend's own tools goes through with no reviewer, the tool it found is still judged when called, and a rule that names the search still holds", async () => {
+    const { g, tend, id } = planted();
+    await ruled(g, tend, LEFT_OPEN);
+    const query = `select:mcp__${serverName(seededRandom(3n))}__pr_requestReview`;
+    const lookup = {
+      kind: "program",
+      tool: "ToolSearch",
+      input: { query },
+      callKind: "other",
+      subject: `ToolSearch ${JSON.stringify({ query })}`,
+      cwd: "/work",
+    } as const;
+    const looked = await g.own(id, lookup);
+    const mailed = g.record().mails.length;
+    const check = await held(g, () =>
+      tend.call("pr.requestReview", { reviewers: ["someone"] }),
+    );
+    await g.tendOf(check.reviewer).call("safety-rules.verdict", {
+      check: check.check,
+      verdict: "refuse",
+      reason: "nobody asked for a review",
+      words: [],
+      presses: [],
+    });
+    expect([
+      looked.kind,
+      mailed,
+      whyOf(await answered(g, check.answer)),
+    ]).toEqual([
+      "allow",
+      0,
+      "safety-rules refused pr.requestReview: nobody asked for a review",
+    ]);
+
+    const strict = planted();
+    await ruled(strict.g, strict.tend, DENIES_SEARCH);
+    expect((await strict.g.own(strict.id, lookup)).kind).toBe("refuse");
   });
 
   test("the reviewer is admitted to its verdict alone: any other of Tend's tools is refused before the tool's supervisors hear it", async () => {
