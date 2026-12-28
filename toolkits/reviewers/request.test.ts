@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { RegionId } from "../../packages/protocol/src/index";
-import { drive, ends, submittedReview } from "../github/fixtures";
+import { drive, ends, startOf, submittedReview } from "../github/fixtures";
 import { STEPS } from "./progress";
-import { TAKE_MS } from "./index";
+import reviewers, { TAKE_MS } from "./index";
 import {
   headOf,
   idOf,
@@ -20,6 +20,7 @@ import {
   reviewsSent,
   roundLetter,
   shownAt,
+  shownWith,
 } from "./fixtures";
 
 const DISPATCH_READS = 2;
@@ -116,6 +117,111 @@ describe("the person asks for a review from the garden's form", () => {
     const planting = plantedOn(false, "reviewers.desk");
     const asked = await planting.head.call("reviewers.request", { pr: "#7" });
     expect(refusal(asked)).toStartWith("denied:");
+  });
+
+  test("a manual request compacts the newly added PR and any uncompacted pull already saved on the board", async () => {
+    const planting = plantedOn(false, "reviewers.desk");
+    const { g, head, detailed } = planting;
+    const garden = idOf(head);
+    const big = "w".repeat(25_000);
+    const legacy = {
+      repository: "o/r",
+      pulls: [
+        {
+          number: 99,
+          url: "https://github.com/o/r/pull/99",
+          title: "PR 99",
+          head: headOf(g, 99, 1),
+          headRef: "pr-99",
+          fork: false,
+          state: "open",
+          author: { login: "kim", bot: false },
+          tend: "maple",
+          draft: false,
+          labels: [],
+          baseRef: "main",
+          mergeable: "MERGEABLE",
+          decision: "REVIEW_REQUIRED",
+          ci: "green",
+          failedChecks: [],
+          requestedReviewers: ["basil"],
+          reviews: [
+            {
+              by: { login: "basil", bot: false },
+              state: "COMMENTED",
+              head: headOf(g, 99, 1),
+              submittedAt: null,
+            },
+          ],
+          comments: [
+            {
+              id: "C-legacy",
+              by: { login: "ci-bot[bot]", bot: true },
+              body: big,
+              at: null,
+            },
+          ],
+        },
+      ],
+    };
+    let seeded = false;
+    let storedBoard: unknown = null;
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        listens: reviewers.listens.map((one) =>
+          String(one.id) === "take"
+            ? {
+                ...one,
+                then: async (tend, seen) => {
+                  if (!seeded) {
+                    seeded = true;
+                    await tend.store.put(`${garden}/board`, legacy);
+                  }
+                  const result = await one.then(tend, seen);
+                  storedBoard = await tend.store.get(`${garden}/board`);
+                  return result;
+                },
+              }
+            : one,
+        ),
+      },
+    });
+    const noisy = shownWith(opened(7, 1, KIM), {
+      comments: startOf([
+        {
+          id: "C-ci",
+          author: { __typename: "Bot", login: "ci-bot[bot]" },
+          authorAssociation: "NONE",
+          body: big,
+          createdAt: "2026-01-04T08:00:00Z",
+          lastEditedAt: null,
+        },
+      ]),
+    });
+    await g.advance(LOOKED);
+    detailed(noisy);
+    const pressed = await g.pressOn(garden, {
+      region: RegionId.spelled("manual"),
+      at: 0,
+      label: "Review PR",
+      tool: "reviewers.request",
+      input: { pr: "#7" },
+    });
+    expect(refusal(pressed)).toBe("done");
+    detailed(noisy);
+    detailed(noisy);
+    await g.advance(TAKE_MS);
+    await g.acted();
+    await g.advance(LOOKED);
+    expect(storedBoard).not.toBeNull();
+    expect(JSON.stringify(storedBoard).length).toBeLessThan(2_000);
+    expect(
+      (storedBoard as { pulls: readonly { number: number }[] }).pulls.map(
+        (one) => one.number,
+      ),
+    ).toEqual([7, 99]);
   });
 });
 

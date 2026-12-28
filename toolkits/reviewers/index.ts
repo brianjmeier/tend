@@ -164,6 +164,7 @@ import {
 } from "./hold";
 import {
   asksOf,
+  compactFacts,
   facts,
   intakeOf,
   isBot,
@@ -2087,7 +2088,9 @@ const lookThen = async (
       .map((number) => keyOf(me, { ...repository, number })),
   );
   const shown = items.flatMap((one) =>
-    one.kind === "read" && one.facts.state === "open" ? [one.facts] : [],
+    one.kind === "read" && one.facts.state === "open"
+      ? [compactFacts(one.facts)]
+      : [],
   );
   const written = await tend.store.put(boardKey(me), {
     repository: `${repository.owner}/${repository.repo}`,
@@ -4347,15 +4350,18 @@ const dispatchManual = async (
     seeing: readOnce(() => readSeeing(tend)),
     marks: readOnce(() => marksNow(tend)),
   };
+  const compact = compactFacts(one);
   const saved = await tend.store.update(boardKey(me), (raw) => {
     const before = decodedOr<Snapshot | null>(snapshot, raw, null);
     const others =
       before !== null && isSameRepository(repositoryOf(before), repository)
-        ? before.pulls.filter((pull) => pull.number !== one.number)
+        ? before.pulls
+            .filter((pull) => pull.number !== compact.number)
+            .map(compactFacts)
         : [];
     return {
       repository: `${repository.owner}/${repository.repo}`,
-      pulls: [one, ...others],
+      pulls: [compact, ...others],
     };
   });
   const labelKept = await tend.store.put(labelKey(me), watch.adrLabel);
