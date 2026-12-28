@@ -10,7 +10,10 @@ import {
 import {
   askerWords,
   askViewOf,
+  mapKeyOf,
   mapPaused,
+  grouped,
+  type Group,
   askWhoOf,
 } from "../../../../packages/view/src/asks";
 import {
@@ -231,7 +234,8 @@ const underTendies = (
 
 export type Needed = {
   readonly key: string;
-  readonly asker: string;
+  /** Every Tendy it waits for, first the one it opens at. */
+  readonly askers: readonly [string, ...string[]];
   readonly line: string;
   readonly alone: string;
   readonly open: Act;
@@ -241,13 +245,19 @@ export type Needed = {
 
 export const neededOfAsk = (ask: AskView): Needed => ({
   key: ask.key,
-  asker: ask.who.id,
+  askers: [ask.who.id],
   line: `${askerWords(ask.who.name, ask.wants.kind)}: ${ask.line}`,
   alone: ask.line,
   on: "you",
   wants: tallyOf(ask),
   open: ask.open,
 });
+
+const neededOfCard = ([first, ...rest]: Group<AskView>): Needed => {
+  const others = new Set(rest.map(({ who }) => who.id));
+  others.delete(first.who.id);
+  return { ...neededOfAsk(first), askers: [first.who.id, ...others] };
+};
 
 export const stepIn = (tendy: TendyId): Act => ({
   kind: "open",
@@ -297,7 +307,7 @@ const needsSeenFrom = (
       return [
         {
           key: trouble.call.id,
-          asker: tendy.id,
+          askers: [tendy.id],
           line: words,
           alone: words,
           on: "you",
@@ -310,7 +320,7 @@ const needsSeenFrom = (
     return [
       {
         key: `${trouble.kind}-${tendy.id}`,
-        asker: tendy.id,
+        askers: [tendy.id],
         line: `${nameIn(data, tendy.id)}: ${words}`,
         alone: words,
         on: "you",
@@ -330,7 +340,7 @@ const needsSeenFrom = (
           return [
             {
               key: call.id,
-              asker: tendy,
+              askers: [tendy],
               line: words,
               alone: words,
               on: "link",
@@ -341,7 +351,7 @@ const needsSeenFrom = (
   const result: readonly Needed[] =
     ownFirst.length === 0 && waits.length === 0 && links.length === 0
       ? []
-      : [...ownFirst.map(neededOfAsk), ...waits, ...links];
+      : [...grouped(ownFirst, mapKeyOf).map(neededOfCard), ...waits, ...links];
   cache.needsCache.set(key, result);
   return result;
 };
@@ -365,7 +375,7 @@ export const waitersIn = (live: Live): readonly TendyId[] => {
   return [
     ...new Set(
       needsSeenFrom(live, home.id, home.id).flatMap((need) =>
-        need.on === "you" ? [TendyId.spelled(need.asker)] : [],
+        need.on === "you" ? need.askers.map((one) => TendyId.spelled(one)) : [],
       ),
     ),
   ];

@@ -1095,6 +1095,20 @@ export const snoozedIn = (data: Data): Data => {
   );
 };
 
+/** The gardens with one map that two Tendies share, a question from each, and nothing else asked. */
+export const sharedMapFixture = (): Data => {
+  const data = fixture();
+  const cap = data.asks.find((one) => one.id === ASK_CAP)!;
+  const map = { garden: MOSS, name: "Limits", after: null };
+  return {
+    ...data,
+    asks: [
+      { ...cap, map },
+      { ...cap, id: CallId.spelled("ask-cap-too"), from: QUIET_HERON, map },
+    ],
+  };
+};
+
 export const snoozedFixture = (): Data => snoozedIn(fixture());
 
 const ASK_WOKE = CallId.spelled("ask-woke");

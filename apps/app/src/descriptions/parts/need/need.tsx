@@ -95,7 +95,7 @@ export function NeedLine({
       type="button"
       data-stop=""
       data-need={need.on}
-      data-need-from={need.asker}
+      data-need-from={need.askers.join(" ")}
       className={cx(
         "relative z-[1] flex min-w-0 items-center gap-2 border-0 text-ui touch:mx-0 touch:w-full touch:min-h-11 touch:px-3 touch:py-2",
         onYou
@@ -137,7 +137,7 @@ export function NeedBox({
     <div
       data-stop=""
       data-need={need.on}
-      data-need-from={need.asker}
+      data-need-from={need.askers.join(" ")}
       tabIndex={0}
       className={cx(
         "relative z-[1] flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press px-2.5 py-2 text-ui text-ink",
@@ -153,7 +153,7 @@ export function NeedBox({
         </span>
       )}
       <span className="min-w-[140px] flex-1 font-semibold [overflow-wrap:anywhere]">
-        <Linked text={need.asker === own ? need.alone : need.line} />
+        <Linked text={need.askers[0] === own ? need.alone : need.line} />
       </span>
       <OpensWith act={() => void live.act(need.open)}>
         <PressButton

@@ -9277,11 +9277,7 @@
                   }
                 }
               },
-              "inherit": {},
-              "defaults": {
-                "value": "json",
-                "was": "json"
-              }
+              "inherit": {}
             }
           }
         }

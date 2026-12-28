@@ -277,10 +277,6 @@ const nextCallReads = (
   input: unknown,
   toolChangesNoneOfIt: RouteOptions["toolChangesNoneOfIt"],
 ): boolean => {
-  // Individual picks are read directly on the host, like pin and unpin.
-  // Shared defaults still need the listing when a peer sent no receipt.
-  if (name === "tendy.pick")
-    return (input as InputOf<"tendy.pick">).change.kind === "defaults";
   const { changes } = PROCEDURES[name];
   return changes === "asItsTool"
     ? !toolChangesNoneOfIt((input as InputOf<"tools.run">).call)
@@ -598,7 +594,7 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
       options,
     );
     if (
-      (handler.name === "tendy.pick" || handler.name === "settings.change") &&
+      handler.name === "settings.change" &&
       target.kind === "away" &&
       target.about.kind === "tendy" &&
       answer.kind === "answered" &&

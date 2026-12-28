@@ -2,7 +2,6 @@ import {
   at,
   filledSince,
   flag,
-  json,
   list,
   nullable,
   said,
@@ -64,7 +63,6 @@ const change = variants({
   select: selectFields,
   order: orderFields,
   inherit: {},
-  defaults: { value: json, was: json },
 });
 export type PickChange = MessageOf<typeof change>;
 export const pickAsked = message({

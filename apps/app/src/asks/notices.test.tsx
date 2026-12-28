@@ -124,17 +124,24 @@ type Shown = {
   readonly connected: boolean;
   readonly inView: readonly TendyId[];
   readonly asleep: ReadonlySet<TendyId>;
+  readonly inSettings: readonly TendyId[];
 };
 
-const shown = (world: World, { asks, connected, inView, asleep }: Shown) => (
+const cardOf = (one: Call): string => one.map?.name ?? one.id;
+
+const shown = (
+  world: World,
+  { asks, connected, inView, asleep, inSettings }: Shown,
+) => (
   <TimersContext.Provider value={clock}>
     <AskNotices
       asks={asks}
       quiet={(one) => asleep.has(one.from)}
+      cardOf={cardOf}
       connected={connected}
       nameOf={(tendy) => NAMES[tendy] ?? tendy}
       inView={new Set(inView)}
-      inSettings={[]}
+      inSettings={inSettings}
       notifier={world.notifier}
       focus={world.focus}
       still={false}
@@ -150,14 +157,17 @@ const mount = (
   world: World,
   first: readonly Call[],
   inView: readonly TendyId[] = [],
+  inSettings: readonly TendyId[] = [],
 ) => {
   let asleep: ReadonlySet<TendyId> = new Set();
   const view = render(
-    shown(world, { asks: first, connected: true, inView, asleep }),
+    shown(world, { asks: first, connected: true, inView, asleep, inSettings }),
   );
   const frame = async (asks: readonly Call[], connected = true) => {
     await act(async () => {
-      view.rerender(shown(world, { asks, connected, inView, asleep }));
+      view.rerender(
+        shown(world, { asks, connected, inView, asleep, inSettings }),
+      );
     });
   };
   const sleeping = (tendies: readonly TendyId[]): void => {
@@ -401,7 +411,13 @@ test("a new question from the Tendy in view raises nothing", async () => {
 test("a standing notice leaves once its Tendy's garden opens in a pane, where its card says it, and does not come back when that garden closes", async () => {
   const world = worldOf();
   const view = render(
-    shown(world, { asks: [], connected: true, inView: [], asleep: new Set() }),
+    shown(world, {
+      asks: [],
+      connected: true,
+      inView: [],
+      asleep: new Set(),
+      inSettings: [],
+    }),
   );
   const frame = async (inView: readonly TendyId[]) => {
     await act(async () => {
@@ -411,6 +427,7 @@ test("a standing notice leaves once its Tendy's garden opens in a pane, where it
           connected: true,
           inView,
           asleep: new Set(),
+          inSettings: [],
         }),
       );
     });
@@ -733,5 +750,73 @@ test("after returning only the awake Tendy's notice remains available to open", 
   await comeBack(world);
   expect([world.opened, world.all]).toEqual([[], 0]);
   fireEvent.click(within(only()).getByRole("button", { name: "Open" }));
+  expect(world.opened).toEqual([REVIEWER]);
+});
+
+const LIMITS = {
+  map: { garden: LEAD, name: "Limits", after: null },
+} as const;
+
+test("a map two Tendies share raises one notice, tells the system once, and stands until both parts are answered", async () => {
+  const world = worldOf();
+  const { frame } = mount(world, []);
+  world.focused = false;
+  const both = [ask("ask-1", FIXER, LIMITS), ask("ask-2", REVIEWER, LIMITS)];
+  await frame(both);
+  expect(world.notes).toHaveLength(1);
+  expect(only().textContent).toContain("Fixer");
+  expect(only().textContent).not.toContain("new questions");
+  await frame([both[1]!, ask("ask-3", LEAD)]);
+  expect(only().textContent).toContain("2 new questions");
+  await frame([both[1]!]);
+  expect(only().textContent).toContain("Reviewer");
+  await frame([]);
+  expect(notices()).toHaveLength(0);
+});
+
+test("dismissing the notice of a shared map puts away all of it, and one that already shows on an open garden or in Settings raises none", async () => {
+  const world = worldOf();
+  const both = [ask("ask-1", FIXER, LIMITS), ask("ask-2", REVIEWER, LIMITS)];
+  const { frame } = mount(world, []);
+  await frame(both);
+  await act(async () =>
+    within(only()).getByRole("button", { name: "Dismiss" }).click(),
+  );
+  await act(async () => clock.advance(SUGGESTION_LEAVE_MS));
+  expect(notices()).toHaveLength(0);
+  cleanup();
+  for (const [inView, inSettings] of [
+    [[FIXER], []],
+    [[], [FIXER]],
+  ] as const) {
+    const beside = mount(worldOf(), [], inView, inSettings);
+    await beside.frame(both);
+    expect(notices()).toHaveLength(0);
+    cleanup();
+  }
+});
+
+test("a shared map whose parts go past their time together tells the system once", async () => {
+  const world = worldOf();
+  const parts = (overdue: boolean) => [
+    ask("ask-1", FIXER, { ...LIMITS, overdue }),
+    ask("ask-2", REVIEWER, { ...LIMITS, overdue }),
+  ];
+  const { frame } = mount(world, parts(false));
+  await frame(parts(true));
+  await frame(parts(true));
+  expect(world.notes.map((note) => note.title)).toEqual(["Fixer"]);
+});
+
+test("the notice of a shared map keeps the focus on its Open press while a part of it is answered, and then opens at the Tendy that still asks", async () => {
+  const world = worldOf();
+  const { frame } = mount(world, []);
+  const both = [ask("ask-1", FIXER, LIMITS), ask("ask-2", REVIEWER, LIMITS)];
+  await frame(both);
+  const open = within(only()).getByRole("button", { name: "Open" });
+  act(() => open.focus());
+  await frame([both[1]!]);
+  expect(document.activeElement).toBe(open);
+  fireEvent.click(open);
   expect(world.opened).toEqual([REVIEWER]);
 });

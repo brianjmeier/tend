@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import {
   answersOf,
@@ -9,7 +9,7 @@ import {
   ACTIVE_FOR_MS,
   openTicket,
 } from "../../../../packages/protocol/src/notifications";
-import { fixture } from "../../../../packages/view/src/fake";
+import { fixture, sharedMapFixture } from "../../../../packages/view/src/fake";
 import type { Data } from "../../../../packages/view/src/index";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { base64UrlOf } from "../../../../packages/protocol/src/keys";
@@ -60,7 +60,12 @@ const scene = async () => {
       return "sent";
     },
   };
-  const dispatch = notifications(world, () => store, presence.active, sending);
+  const dispatch = notifications(
+    world,
+    () => store,
+    () => presence.active(),
+    sending,
+  );
   const tasks: Array<(signal: AbortSignal) => Promise<void>> = [];
   const shown = (data: Data) =>
     dispatch(
@@ -226,4 +231,279 @@ test("a Tendy that stalls with no Tendy told is pushed once, like a fresh ask; o
   s.shown(stalled(null, "2026-11-11T11:40:00.000Z"));
   await s.drain();
   expect(s.delivered).toEqual([otter]);
+});
+
+test("a map two Tendies share reaches the phone once, still when only the first one's part is answered, and once more when another question joins it", async () => {
+  const s = await scene();
+  const data = sharedMapFixture();
+  const [first, second] = data.asks;
+  const asking = (...asks: Call[]) => s.shown({ ...data, asks });
+  asking();
+  asking(first!, second!);
+  await s.drain();
+  expect(s.delivered).toEqual([first!.from]);
+  asking();
+  const again = { ...first!, id: CallId.spelled("ask-again") };
+  const also = { ...second!, id: CallId.spelled("ask-also") };
+  asking(again, also);
+  asking(also);
+  await s.drain();
+  expect(s.delivered).toEqual([first!.from, second!.from]);
+  const joins = { ...first!, id: CallId.spelled("ask-joins") };
+  asking(also, joins);
+  await s.drain();
+  expect(s.delivered).toEqual([first!.from, second!.from, first!.from]);
+});
+
+test("a question that joins a map whose push still waits goes with it, and one that joins after it is delivered, or once the phone registered anew, rings", async () => {
+  const s = await scene();
+  const data = sharedMapFixture();
+  const [first, second] = data.asks;
+  const asking = (...asks: Call[]) => s.shown({ ...data, asks });
+  asking();
+  asking(first!);
+  asking(first!, second!);
+  await s.drain();
+  expect(s.delivered).toEqual([first!.from]);
+  asking(first!, second!, { ...first!, id: CallId.spelled("ask-joins") });
+  await s.drain();
+  expect(s.delivered).toEqual([first!.from, first!.from]);
+  asking();
+  asking(first!);
+  await s.store.subscribe(s.id, { kind: "fcm", token: "another", key });
+  asking(first!, second!);
+  await s.drain();
+  expect(s.delivered).toEqual([first!.from, first!.from, second!.from]);
+});
+
+test("a push that waited after it was sealed opens at a Tendy that still asks", async () => {
+  const s = await scene();
+  const data = sharedMapFixture();
+  const [first, second] = data.asks;
+  s.shown({ ...data, asks: [] });
+  s.shown(data);
+  let looks = 0;
+  s.presence.active = () => {
+    looks += 1;
+    if (looks === 2) s.shown({ ...data, asks: [second!] });
+    return looks === 2;
+  };
+  const work = s.start();
+  s.clock.advance(3_000);
+  while (looks < 2) await new Promise((resolve) => setImmediate(resolve));
+  s.clock.advance(5_000);
+  await work;
+  expect(s.delivered).toEqual([second!.from]);
+  expect(first!.from).not.toBe(second!.from);
+});
+
+describe("a question that joins a map while the provider is being asked about it", () => {
+  const joining = async () => {
+    const s = await scene();
+    const data = sharedMapFixture();
+    const [first, second] = data.asks;
+    const asking = (...asks: Call[]) => s.shown({ ...data, asks });
+    const sends = s.sending.send;
+    const pushes: ((result: "sent" | "retry") => void)[] = [];
+    // Each attempt stays open until the test answers it, and is delivered only when it was sent.
+    s.sending.send = (...sent) =>
+      new Promise((resolve) =>
+        pushes.push((result) =>
+          resolve(result === "sent" ? sends(...sent) : result),
+        ),
+      );
+    const settles = async () => {
+      for (let turn = 0; turn < 50; turn += 1)
+        await new Promise((resolve) => setImmediate(resolve));
+    };
+    const until = async (there: () => boolean) => {
+      for (let turn = 0; turn < 20_000 && !there(); turn += 1)
+        await new Promise((resolve) => setImmediate(resolve));
+      await settles();
+    };
+    const reached = async (count: number) => {
+      await until(() => pushes.length >= count);
+      expect(pushes).toHaveLength(count);
+    };
+    const delivers = async (...to: TendyId[]) => {
+      await until(() => s.delivered.length >= to.length);
+      expect(s.delivered).toEqual(to);
+    };
+    const passes = async (ms: number) => {
+      await settles();
+      s.clock.advance(ms);
+      await settles();
+    };
+    let running = 0;
+    const begin = async () => {
+      running += 1;
+      const ends = () => (running -= 1);
+      void s.start().then(ends, ends);
+      await settles();
+    };
+    // Nothing more can ring once every push that began has ended.
+    const over = async () => {
+      await until(() => running === 0);
+      expect(running).toBe(0);
+    };
+    asking();
+    asking(first!);
+    await begin();
+    await passes(2_000);
+    await reached(1);
+    return {
+      s,
+      asking,
+      first: first!,
+      second: second!,
+      pushes,
+      passes,
+      reached,
+      delivers,
+      begin,
+      over,
+    };
+  };
+
+  test("rings on its own once the first is answered, though that push was sent", async () => {
+    const {
+      asking,
+      first,
+      second,
+      pushes,
+      passes,
+      reached,
+      delivers,
+      begin,
+      over,
+    } = await joining();
+    asking(first, second);
+    asking(second);
+    await begin();
+    pushes[0]!("sent");
+    await passes(2_000);
+    await reached(2);
+    pushes[1]!("sent");
+    await delivers(first.from, second.from);
+    await over();
+  });
+
+  test("rings on its own while that attempt is never answered, once for all that join", async () => {
+    const { asking, first, second, pushes, passes, reached, delivers, begin } =
+      await joining();
+    asking(second);
+    asking(second, { ...first, id: CallId.spelled("ask-joins") });
+    await begin();
+    await passes(2_000);
+    await reached(2);
+    pushes[1]!("sent");
+    await delivers(second.from);
+  });
+
+  test("goes with the first again when that attempt has to be repeated, and one push tells of both", async () => {
+    const {
+      asking,
+      first,
+      second,
+      pushes,
+      passes,
+      reached,
+      delivers,
+      begin,
+      over,
+    } = await joining();
+    asking(first, second);
+    await begin();
+    pushes[0]!("retry");
+    await passes(2_000);
+    await reached(2);
+    asking(first);
+    pushes[1]!("retry");
+    await passes(10_000);
+    await reached(3);
+    pushes[2]!("sent");
+    await passes(60_000);
+    await over();
+    await delivers(first.from);
+  });
+
+  test("takes the first along when that attempt has to be repeated, so the phone rings once for both", async () => {
+    const {
+      asking,
+      first,
+      second,
+      pushes,
+      passes,
+      reached,
+      delivers,
+      begin,
+      over,
+    } = await joining();
+    asking(first, second);
+    await begin();
+    pushes[0]!("retry");
+    await passes(2_000);
+    await reached(2);
+    pushes[1]!("sent");
+    await passes(60_000);
+    await over();
+    await delivers(second.from);
+  });
+
+  test("is still joined by the next one after the first was sent", async () => {
+    const { asking, first, second, pushes, passes, reached, begin, over } =
+      await joining();
+    asking(first, second);
+    await begin();
+    pushes[0]!("sent");
+    await passes(0);
+    asking(first, second, { ...first, id: CallId.spelled("ask-joins") });
+    await begin();
+    await passes(2_000);
+    await reached(2);
+    pushes[1]!("sent");
+    await over();
+  });
+
+  test("goes with a push that waits to be repeated, instead of ringing beside it", async () => {
+    const { asking, first, second, pushes, passes, reached, begin, over } =
+      await joining();
+    pushes[0]!("retry");
+    await passes(0);
+    asking(first, second);
+    await begin();
+    await passes(10_000);
+    await reached(2);
+    pushes[1]!("sent");
+    await passes(60_000);
+    await over();
+  });
+
+  test("still rings when the last attempt for the first fails", async () => {
+    const {
+      asking,
+      first,
+      second,
+      pushes,
+      passes,
+      reached,
+      delivers,
+      begin,
+      over,
+    } = await joining();
+    pushes[0]!("retry");
+    await passes(10_000);
+    await reached(2);
+    pushes[1]!("retry");
+    await passes(60_000);
+    await reached(3);
+    asking(first, second);
+    await begin();
+    pushes[2]!("retry");
+    await passes(2_000);
+    await reached(4);
+    pushes[3]!("sent");
+    await delivers(second.from);
+    await over();
+  });
 });
