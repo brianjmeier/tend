@@ -313,6 +313,33 @@ const wholePreview = (element: HTMLElement, clamp: number): boolean => {
   );
 };
 
+const passesSides = (rect: DOMRect, edge: DOMRect): boolean =>
+  rect.width > 1 && (rect.left < edge.left - 1 || rect.right > edge.right + 1);
+
+const drawnPast = (holder: HTMLElement, edge: DOMRect): boolean =>
+  [...holder.childNodes].some((node) => {
+    if (node instanceof HTMLElement)
+      return (
+        (!node.matches("[data-placed-layer]") &&
+          passesSides(node.getBoundingClientRect(), edge)) ||
+        (getComputedStyle(node).overflowX === "visible" &&
+          drawnPast(node, edge))
+      );
+    const drawn = document.createRange();
+    drawn.selectNode(node);
+    return [...drawn.getClientRects()].some((rect) => passesSides(rect, edge));
+  });
+
+/** A board's column is as wide as its pane wherever the camera stands, so its pane is judged by what the column holds. */
+const cutAcross = (element: HTMLElement): boolean => {
+  const column = element.querySelector<HTMLElement>(
+    ":scope > [data-board-column]",
+  );
+  return column === null
+    ? element.scrollWidth > element.clientWidth + 1
+    : drawnPast(column, element.getBoundingClientRect());
+};
+
 const cutShort = (box: HTMLElement, where: string): readonly string[] =>
   [...box.querySelectorAll<HTMLElement>("*")].flatMap((element) => {
     const style = getComputedStyle(element);
@@ -326,7 +353,7 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
       !wholePreview(element, Number(style.webkitLineClamp));
     const clipped =
       (style.overflowX === "hidden" || style.overflowX === "clip") &&
-      element.scrollWidth > element.clientWidth + 1 &&
+      cutAcross(element) &&
       (element.textContent ?? "").trim() !== "";
     if (!(ellipsis || clamp || clipped)) return [];
     const unseen = element.getBoundingClientRect().width <= 1;
@@ -406,6 +433,50 @@ const tipWhole = async (): Promise<string | null> => {
   return onScreen && whole
     ? null
     : `the tooltip of a ${LONG.length}-character sentence sat at ${Math.round(rect.left)},${Math.round(rect.top)} to ${Math.round(rect.right)},${Math.round(rect.bottom)} in a ${innerWidth}x${innerHeight} window${whole ? "" : ", and its words were cut"}`;
+};
+
+const boardChecks = (holder: HTMLElement): readonly string[] => {
+  const box = document.createElement("div");
+  const pane = document.createElement("div");
+  pane.style.cssText =
+    "position: relative; width: 300px; height: 100px; overflow: clip";
+  const column = document.createElement("div");
+  column.dataset.boardColumn = "";
+  column.style.cssText = "position: absolute; left: 0; top: 0; width: 300px";
+  const layer = document.createElement("div");
+  layer.dataset.placedLayer = "";
+  layer.style.cssText = "position: absolute; left: 0; right: 0; top: 0";
+  const room = document.createElement("div");
+  room.style.width = "100px";
+  const line = document.createElement("div");
+  line.style.whiteSpace = "nowrap";
+  room.append(line);
+  column.append(room, layer);
+  pane.append(column);
+  box.append(pane);
+  holder.append(box);
+  const cutAt = (x: number, said: string, overflow: string): boolean => {
+    column.style.transform = `translate(${x}px, 0)`;
+    line.textContent = said;
+    room.style.overflowX = overflow;
+    return cutShort(box, "a board").length > 0;
+  };
+  const found = [
+    ...(cutAt(100, "Moss", "visible")
+      ? ["a centred board with every line in sight was reported cut"]
+      : []),
+    ...(cutAt(100, LONG, "auto")
+      ? ["a line that scrolls in its own card was reported cut by the board"]
+      : []),
+    ...(cutAt(100, LONG, "visible")
+      ? []
+      : ["a line cut by the board's right side passed"]),
+    ...(cutAt(-20, "Moss", "visible")
+      ? []
+      : ["a line cut by the board's left side passed"]),
+  ];
+  box.remove();
+  return found;
 };
 
 const HOME_WIDTHS = [
@@ -942,7 +1013,7 @@ const measureKit = async () => {
     (count, box) => count + box.querySelectorAll(CONTROLS).length,
     0,
   );
-  cut.push(...previewChecks(holder));
+  cut.push(...previewChecks(holder), ...boardChecks(holder));
   const problems = holder.querySelectorAll("[data-problems]").length;
   holder.remove();
   return {
