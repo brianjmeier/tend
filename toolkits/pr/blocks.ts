@@ -172,11 +172,6 @@ export type Setting = {
   readonly names: Names;
 };
 
-export const sameReason = (one: Reason, other: Reason): boolean =>
-  one.kind === other.kind &&
-  one.by === other.by &&
-  (one.kind !== "train" || one.at === other.at);
-
 const opened = (book: Blocked, set: SetBlock): Blocked => ({
   ...book,
   blocks: [...book.blocks, set],
@@ -209,6 +204,9 @@ export const withSet = (
   };
 };
 
+const sameReason = (one: Reason, other: Reason): boolean =>
+  one.kind === other.kind && one.by === other.by;
+
 export const withReason = (
   book: Blocked,
   block: Block,
@@ -233,12 +231,8 @@ export const withReason = (
     : book;
 };
 
-export const drawnOnly = (set: SetBlock): boolean =>
-  set.reasons.every((one) => one.kind === "train");
-
 const REASON_WORDS: { readonly [K in ReasonKind]: string } = {
   hand: "set it",
-  train: "drew it on the merge train",
   earlier: "set it before Tend recorded why",
 };
 
@@ -252,7 +246,7 @@ export const holdersOf = (
 
 const PERSON = "person";
 
-/** Whoever tends a pull request now lifts what it waits for, so no wait outlives the Tendy that set it. What the person set stays theirs, and an arrow of the train comes off with the train. */
+/** Whoever tends a pull request now lifts what it waits for, so no wait outlives the Tendy that set it. What the person set stays theirs. */
 export const lifted = (
   book: Blocked,
   block: Block,
@@ -268,9 +262,7 @@ export const lifted = (
       kind: "refused",
       why: `only the person, the Tendy that tends it or the one at the head of its garden lifts "${by}"`,
     };
-  const left = set.reasons.filter(
-    (one) => one.kind === "train" || one.by === PERSON,
-  );
+  const left = set.reasons.filter((one) => one.by === PERSON);
   return left.length === set.reasons.length
     ? {
         kind: "refused",

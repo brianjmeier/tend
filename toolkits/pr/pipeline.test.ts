@@ -105,11 +105,10 @@ const pushed = (version: number, approved: boolean): Pull => ({
 });
 
 describe("the held pull requests stand in a pipeline, by code", () => {
-  test("pr publishes the pipeline and ready lists, the train graph and what each holder is known by", () => {
+  test("pr publishes the pipeline and ready lists and what each holder is known by", () => {
     expect(pr.publishes.map((one) => [String(one.name), one.shape])).toEqual([
       [PIPELINE, "list"],
       ["landable", "list"],
-      ["train", "graph"],
       ["knownBy", "known-by"],
     ]);
   });

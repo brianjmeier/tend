@@ -37,6 +37,7 @@ import {
   changeOf,
   checkCovers,
   decodeAgreement,
+  everyChangeCovers,
   isAboutCheck,
   mayMerge,
   mergeWaits,
@@ -58,6 +59,7 @@ import {
 } from "./reads";
 import { isListed, manualOf } from "./manual";
 import { mergeWords } from "./merge-method";
+import { CARRIED, isCarried, isListUnread, wasOnTrain } from "./old-trains";
 import { olderOf } from "./older";
 import {
   keyOf,
@@ -151,10 +153,14 @@ const checkAt = (head: string, name: string): Asking => ({
   look: "the check on the pull request",
 });
 
-// An agreement is kept for the branch, so a yes to a change as such names its pull request.
-const everyChange = ({ number }: PrRef): Asking => ({
-  covers: `every-change:${number}`,
-  what: "you asked that nothing lands without you",
+const NOT_WITHOUT_YOU = "you asked that nothing lands without you";
+
+const LIST_UNREAD =
+  "the list of changes from your merge trains can't be read, so Tend lands no change before your yes to it";
+
+const everyChange = ({ number }: PrRef, what: string): Asking => ({
+  covers: everyChangeCovers(number),
+  what,
   look: "the pull request",
 });
 
@@ -205,7 +211,17 @@ export const judgingOf = (
       ),
       ...(!manual && files.kind === "asks" ? files.asks : []),
       ...(!manual && isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
-      ...(!manual && everyChangeAsks(rulings, now) ? [everyChange(ref)] : []),
+      ...(!manual &&
+      (everyChangeAsks(rulings, now) || wasOnTrain(kept(CARRIED), ref))
+        ? [
+            everyChange(
+              ref,
+              !everyChangeAsks(rulings, now) && isListUnread(kept(CARRIED))
+                ? LIST_UNREAD
+                : NOT_WITHOUT_YOU,
+            ),
+          ]
+        : []),
       ...(manual
         ? []
         : facts.askedChecks.map((name) => checkAt(facts.head, name))),
@@ -233,6 +249,7 @@ export const judgingNow = async (
     draftKey(ref),
     seenKey(ref),
     manualKey(ref),
+    CARRIED,
   ];
   const kept = new Map(
     await Promise.all(
@@ -887,16 +904,28 @@ export const handedBack = async (
   return { kind: "back", value: changed.value };
 };
 
+/** A change that was on a merge train asks for the person's yes. Giving it to Tend on its own card is that yes. */
+export const givenWord = async (
+  tend: Tend,
+  ref: PrRef,
+  facts: PrFacts,
+): Promise<void> => {
+  if (await isCarried(tend, ref))
+    await changeAgreement(tend, agreementKey(changeOf(ref, facts)), (kept) =>
+      saidYes(kept, [everyChangeCovers(ref.number)], tend.world.clock.now()),
+    );
+};
+
 export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const found = await factsFor(tend, ref);
   if (found.kind !== "found") return found;
   const back = await handedBack(tend, ref, found.facts, "agreed");
-  return back.kind === "refused"
-    ? back
-    : wrote({
-        handedBack: ref.number,
-        awaitingReview: back.value.awaitingReview,
-      });
+  if (back.kind === "refused") return back;
+  await givenWord(tend, ref, found.facts);
+  return wrote({
+    handedBack: ref.number,
+    awaitingReview: back.value.awaitingReview,
+  });
 };
 
 export const heldBy = (judging: Judging): readonly string[] =>

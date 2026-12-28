@@ -2931,7 +2931,7 @@ describe("the board each role starts from, as the page picks it", () => {
       ["follow-ups.queue"],
     ];
     const meetings = ["meetings", "Meetings", "tend", ["meetings.board"]];
-    const pr = ["pr", "Pull requests", "tend", ["pr.pull-request", "pr.train"]];
+    const pr = ["pr", "Pull requests", "tend", ["pr.pull-request"]];
     const buildAndLand = [
       "build-and-land",
       "Build and land",

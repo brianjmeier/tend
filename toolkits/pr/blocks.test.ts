@@ -253,18 +253,6 @@ describe("who lifts a wait", () => {
       person.judgedAt,
     ]).toEqual([blocked, [["tendy:t-1", "person"]], HEAD]);
   });
-
-  test("a Tendy never lifts a train's reason with pr.unblock: lifting its own reason leaves the train's", () => {
-    const train = { kind: "train" as const, by: "tendy:t-1", at: 2, steps: [] };
-    const both = withReason(
-      book([set("#4", "tendy:t-1")], {}),
-      blockOf("#4"),
-      train,
-    );
-    const fern = lifted(both, blockOf("#4"), by("tender"));
-    if (fern.kind !== "blocked") throw new Error(fern.why);
-    expect(fern.blocked.blocks[0]?.reasons).toEqual([train]);
-  });
 });
 
 describe("judging what blocks it", () => {
@@ -938,7 +926,7 @@ describe("a wait several hands hold is worded for all of them", () => {
   test("pr.view says a wait stands since its earliest reason, whatever order the reasons were kept in", () => {
     const held = setOf(blockOf("#4"), [
       { kind: "hand", by: "tendy:t-1", at: TEN },
-      { kind: "train", by: "tendy:t-2", at: NINE, steps: [] },
+      { kind: "earlier", by: "tendy:t-2", at: NINE },
     ]);
     expect(blocksView([held], names)[0]?.at).toBe("2026-01-04T09:00:00.000Z");
   });

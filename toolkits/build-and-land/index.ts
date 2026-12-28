@@ -74,7 +74,6 @@ import {
 import { MANUAL, WHO_HAS, type Who } from "../pr/agreement";
 import { DRAFT_BY, type DraftBy } from "../pr/drafts";
 import { isCiIn } from "../pr/gates";
-import { clipped } from "../pr/train-graph";
 import {
   findingCodec,
   findingLines,
@@ -92,6 +91,7 @@ import {
   ASKED_AT_THE_NEW_HEAD,
   ASKED_ON_THE_CHANGE,
   CLOSED_LINE,
+  clipped,
   DEQUEUED,
   DROP_SAYS,
   droppedWhy,
@@ -506,8 +506,6 @@ const blockingCodec = list(
     keepsDraft: flag,
   }),
 );
-
-const membersCodec = list(shape<{ readonly link: string }>({ link: text }));
 
 type Row = {
   readonly number: number;
@@ -1823,13 +1821,6 @@ const landing = async (
     loop.toldAt === facts.head
   )
     return LOOKED;
-  const train = valueOf(
-    await tend.call("pr.train", {}),
-    "members",
-    membersCodec,
-  );
-  if (train.kind !== "value") return train;
-  if (train.value.some((one) => one.link === pull.url)) return LOOKED;
   return merging(tend, head, key, kept.loop, pull, facts);
 };
 

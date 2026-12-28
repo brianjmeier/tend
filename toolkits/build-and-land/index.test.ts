@@ -49,6 +49,7 @@ import {
   allSent,
   graphqlOk,
   keeping,
+  oldTrain,
   ONE,
   PROOF,
   proves,
@@ -3333,26 +3334,63 @@ describe("the flow lands what it approved, from the head's look", () => {
     ] as never);
   });
 
-  test("a pull request on the garden's train waits for the person: no merge is sent and no ask is raised", async () => {
-    const loop = loopGarden();
-    const built = await fixerOf(loop);
-    loop.shows(built, LANDABLE);
-    loop.shows(built, LANDABLE);
-    doneOf(
-      await loop.lead.call("seam.ask", {
-        call: "pr.trainAdd",
-        input: { owner: "o", repo: "r", number: 1 },
-      }),
-    );
-    Array.from({ length: 3 }).forEach(() => loop.shows(built, LANDABLE));
-    loop.g.world.http.respond(
-      "PUT",
-      MERGE,
-      ok({ merged: true, sha: loop.heads.get(built)! }),
-    );
-    await loop.look();
-    expect([merges(loop), landsAsked(loop)]).toEqual([[], []] as never);
-  });
+  test.each([
+    ["", false],
+    [", though they had said yes before they put it on the train", true],
+  ])(
+    "an approved pull request an older version kept on a merge train waits for the person's yes, on its card and on the board, and lands once they gave it%s",
+    async (_name, saidBefore) => {
+      const loop = loopGarden();
+      const built = await fixerOf(loop);
+      const saysYes = async () =>
+        doneOf(
+          await loop.g.press(loop.g.home).call("pr.sayYes", {
+            ...ONE,
+            head: loop.heads.get(built)!,
+            covers: ["every-change:1"],
+          }),
+        );
+      if (saidBefore) {
+        loop.shows(built, LANDABLE);
+        await saysYes();
+      }
+      loop.shows(built, LANDABLE);
+      loop.shows(built, LANDABLE);
+      doneOf(
+        await loop.lead.call("seam.ask", {
+          call: "pr.plant",
+          input: oldTrain(loop.g.home, [1], []),
+        }),
+      );
+      Array.from({ length: 3 }).forEach(() => loop.shows(built, LANDABLE));
+      loop.g.world.http.respond(
+        "PUT",
+        MERGE,
+        ok({ merged: true, sha: loop.heads.get(built)! }),
+      );
+      await loop.look();
+      Array.from({ length: 4 }).forEach(() => loop.shows(built, LANDABLE));
+      await loop.look();
+      const cards = (): readonly string[] =>
+        loop.g
+          .record()
+          .asks.flatMap((one) =>
+            one.key?.startsWith("yes:o/r#1") === true ? [one.context] : [],
+          );
+      const waiting = [
+        merges(loop),
+        cards().map((one) => one.includes("nothing lands without you")),
+        loop.stepOf(await loop.flow(), "shelf"),
+      ];
+      Array.from({ length: 4 }).forEach(() => loop.shows(built, LANDABLE));
+      await saysYes();
+      await loop.look();
+      expect([waiting, merges(loop).length]).toEqual([
+        [[], [true], "you"],
+        1,
+      ] as never);
+    },
+  );
 
   const lookedAs = async (
     loop: ReturnType<typeof loopGarden>,
