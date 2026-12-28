@@ -1,6 +1,6 @@
 # Bun recovery and release checks
 
-The product runs a single Bun daemon. No native runtime, model checker or network service is required by the recovery suite. Run from the root with the pinned Bun. The process probes use macOS sandbox-exec and disposable homes.
+The product runs a single Bun daemon. No native runtime or network service is required by the recovery suite. Run from the root with the pinned Bun. The process probes use macOS sandbox-exec and disposable homes.
 
 ```sh
 tooling/reliability/check --quick
@@ -11,7 +11,7 @@ tooling/reliability/check --full
 
 The quick run tests the changed boundaries. The default adds process interruption, a real file edit, memory receipt controls and deliberate changes to isolated copies. A separate child process accepts a prompt or a steer through the real adapter pipe, writes the input to a file and exits before acknowledging it. The check counts file entries again after opening a replacement owner. The inventory enumerates the shipped registry without calling any tool. The full option also runs local stand-ins, checks Stop under load, measures 1, 10, 50 and 100 concurrent Tendies and sustains 100 for at least one minute. Run it separately from the rest of verification to avoid competing for CPU and memory. It can reach 201 processes and around 10 GiB of summed resident memory on a Mac.
 
-For the properties, scopes, counterexamples and optional direct model checker, see [Formal verification](formal-reliability.md).
+For the properties, scopes and counterexamples, see [Formal verification](formal-reliability.md).
 
 ## What is durable
 
