@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import {
-  requiredEnvironments,
   checkProtection,
-  signingRequest,
+  requireCut,
+  requiredEnvironments,
 } from "./protection";
 
-const manual = { kind: "manual" } as const;
 const config = {
   main: { protected: true },
   rules: [
@@ -35,8 +34,8 @@ const config = {
     branch_policies: [{ type: "branch", name: "main" }],
   },
 };
-test("a manually requested phone beta needs a reviewer and the same protected refs as delivery", () => {
-  expect(() => checkProtection(config, manual)).not.toThrow();
+test("signing needs protected main and tags, an environment for main alone, and a reviewer who is somebody else where one is asked for", () => {
+  expect(() => checkProtection(config)).not.toThrow();
   for (const patch of [
     { main: { protected: false } },
     { rules: [] },
@@ -52,7 +51,6 @@ test("a manually requested phone beta needs a reviewer and the same protected re
         },
       ],
     },
-    { environment: { ...config.environment, protection_rules: [] } },
     {
       environment: {
         ...config.environment,
@@ -78,22 +76,28 @@ test("a manually requested phone beta needs a reviewer and the same protected re
         branch_policies: [{ name: "main", type: "tag" }],
       },
     },
+    {
+      policies: {
+        total_count: 1,
+        branch_policies: [{ name: "other", type: "branch" }],
+      },
+    },
     { policies: { ...config.policies, total_count: 2 } },
   ])
-    expect(() => checkProtection({ ...config, ...patch }, manual)).toThrow();
+    expect(() => checkProtection({ ...config, ...patch })).toThrow();
 });
 
-test("manual beta signing requires explicit evidence that administrators cannot bypass approval", () => {
+test("a reviewed environment requires explicit evidence that administrators cannot bypass approval", () => {
   const { can_admins_bypass, ...omitted } = config.environment;
   expect(can_admins_bypass).toBe(false);
+  expect(() => checkProtection({ ...config, environment: omitted })).toThrow(
+    "bypass",
+  );
   expect(() =>
-    checkProtection({ ...config, environment: omitted }, manual),
-  ).toThrow("bypass");
-  expect(() =>
-    checkProtection(
-      { ...config, environment: { ...omitted, can_admins_bypass: true } },
-      manual,
-    ),
+    checkProtection({
+      ...config,
+      environment: { ...omitted, can_admins_bypass: true },
+    }),
   ).toThrow("bypass");
 });
 
@@ -108,121 +112,36 @@ test("unsigned Apple mode still protects the Android key, updater and every remo
   expect(requiredEnvironments("release", "unsigned")).toEqual(wanted);
   expect(requiredEnvironments("phones", "android")).toEqual(["phone-android"]);
   expect(requiredEnvironments("phones", "ios")).toEqual(["phone-ios"]);
-  expect(requiredEnvironments("phones", "both")).toEqual([
-    "phone-android",
-    "phone-ios",
-  ]);
   for (const expected of [...wanted, "deliver-ios", "phone-ios"])
     expect(requiredEnvironments("release", "signed")).toContain(expected);
   for (const mode of ["", "adhoc", "unknown", "false"])
     expect(() => requiredEnvironments("release", mode)).toThrow();
-  expect(() => requiredEnvironments("phones", "unsigned")).toThrow();
+  for (const mode of ["unsigned", "both", ""])
+    expect(() => requiredEnvironments("phones", mode)).toThrow();
 });
 
-test("a candidate signs desktop and phones without a reviewer, behind the same protections", () => {
-  const environment = {
-    deployment_branch_policy: config.environment.deployment_branch_policy,
-    protection_rules: [],
-  };
-  for (const purpose of ["release", "phones"]) {
-    const tag = signingRequest(purpose, "candidate", "push");
-    expect(tag).toEqual({ kind: "candidate" });
+test("an environment without a reviewer signs what landed, behind the same protections", () => {
+  const environment = { ...config.environment, protection_rules: [] };
+  for (const bypass of [false, true])
     expect(() =>
-      checkProtection({ ...config, environment }, tag),
+      checkProtection({
+        ...config,
+        environment: { ...environment, can_admins_bypass: bypass },
+      }),
     ).not.toThrow();
+  for (const patch of [
+    { main: { protected: false } },
+    { rules: [] },
+    { policies: { ...config.policies, total_count: 2 } },
+  ])
     expect(() =>
-      checkProtection(
-        { ...config, environment: { ...environment, can_admins_bypass: true } },
-        tag,
-      ),
-    ).not.toThrow();
-    expect(() => checkProtection(config, tag)).not.toThrow();
-    expect(() =>
-      checkProtection(
-        {
-          ...config,
-          environment: { ...config.environment, can_admins_bypass: true },
-        },
-        tag,
-      ),
-    ).toThrow("bypass");
-    expect(() =>
-      checkProtection(
-        {
-          ...config,
-          environment: {
-            ...config.environment,
-            protection_rules: [
-              {
-                type: "required_reviewers",
-                prevent_self_review: false,
-                reviewers: [{}],
-              },
-            ],
-          },
-        },
-        tag,
-      ),
-    ).toThrow("independent");
-    expect(() =>
-      checkProtection(
-        { ...config, environment, main: { ...config.main, protected: false } },
-        tag,
-      ),
+      checkProtection({ ...config, environment, ...patch }),
     ).toThrow();
-    expect(() =>
-      checkProtection({ ...config, environment, rules: [] }, tag),
-    ).toThrow();
-    expect(() =>
-      checkProtection(
-        {
-          ...config,
-          environment,
-          policies: {
-            total_count: 1,
-            branch_policies: [{ name: "main", type: "tag" }],
-          },
-        },
-        tag,
-      ),
-    ).toThrow();
-    expect(() =>
-      checkProtection(
-        {
-          ...config,
-          environment,
-          policies: {
-            total_count: 1,
-            branch_policies: [{ name: "other", type: "branch" }],
-          },
-        },
-        tag,
-      ),
-    ).toThrow();
-  }
-  expect(() =>
-    checkProtection(
-      { ...config, environment: { ...environment, can_admins_bypass: false } },
-      manual,
-    ),
-  ).toThrow("independent");
 });
 
-test("only a landing or a person on main starts signing, and a manual beta stays a phone beta", () => {
-  for (const purpose of ["release", "phones"])
-    for (const event of ["push", "workflow_dispatch"])
-      expect(signingRequest(purpose, "candidate", event)).toEqual({
-        kind: "candidate",
-      });
-  expect(signingRequest("phones", "manual", "workflow_dispatch")).toEqual(
-    manual,
-  );
-  for (const [purpose, asked, event] of [
-    ["release", "candidate", "pull_request"],
-    ["release", "candidate", "workflow_run"],
-    ["release", "manual", "workflow_dispatch"],
-    ["phones", "manual", "push"],
-    ["phones", "", "push"],
-  ] as const)
-    expect(() => signingRequest(purpose, asked, event)).toThrow();
+test("only a landing or a person on main starts signing", () => {
+  for (const event of ["push", "workflow_dispatch"])
+    expect(() => requireCut(event)).not.toThrow();
+  for (const event of ["pull_request", "workflow_run", "schedule", ""])
+    expect(() => requireCut(event)).toThrow();
 });

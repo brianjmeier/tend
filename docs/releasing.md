@@ -272,8 +272,7 @@ before moving to signed builds.
    automatic cut. If an environment has required reviewers, those
    reviews still apply. Enable prevention of self-review and disable admin
    bypass for those reviews. The [environment API](https://docs.github.com/en/rest/deployments/environments)
-   must then report `can_admins_bypass: false`. Standalone phone beta
-   requests still require independent approval.
+   must then report `can_admins_bypass: false`.
 
    Keep signing secrets in the corresponding environments only. Remove
    any old repository or organization copies after verifying backups.
@@ -459,7 +458,7 @@ Tests cannot prove GitHub's and Apple's side. Do this once, in this order:
 after **Release to everyone** succeeds. It also checks
 every three hours so a second update can wait for Apple to finish reviewing
 the first. Running the workflow manually on main checks eligibility without
-changing App Store Connect. Candidates and manual phone betas cannot publish.
+changing App Store Connect. Candidates cannot publish.
 
 Apple can report multiple iOS versions as ready for distribution. The
 workflow uses the highest ready version by mobile build number. It excludes

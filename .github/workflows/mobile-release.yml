@@ -77,7 +77,6 @@ jobs:
           TEND_APPLE_DISTRIBUTION: ${{ vars.TEND_APPLE_DISTRIBUTION }}
           CHANNEL_TOKEN: ${{ github.token }}
           NOTARY_ID: ${{ vars.NOTARY_API_KEY_ID }}
-          REQUEST: candidate
           TESTFLIGHT_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
         run: |
           apple=${TEND_APPLE_DISTRIBUTION:?}
@@ -248,7 +247,6 @@ jobs:
     with:
       platform: android
       build_number: ${{ needs.plan.outputs.number }}
-      verified: true
 
   signed-android:
     needs: [plan, android-ready, mobile-android]
@@ -532,4 +530,3 @@ jobs:
     with:
       platform: ios
       build_number: ${{ needs.plan.outputs.number }}
-      verified: true

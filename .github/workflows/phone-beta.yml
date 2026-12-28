@@ -1,6 +1,4 @@
-name: Build a phone beta
-
-run-name: Phone beta ${{ inputs.platform }} ${{ inputs.build_number }}
+name: Build and sign a phone app
 
 on:
   workflow_call:
@@ -30,18 +28,6 @@ on:
     inputs:
       platform: { required: true, type: string }
       build_number: { required: true, type: string }
-      verified: { required: false, type: boolean, default: false }
-  workflow_dispatch:
-    inputs:
-      platform:
-        description: Phone platform to build
-        required: true
-        type: choice
-        options: [android, ios]
-      build_number:
-        description: Build number, a whole number higher than the last one this platform shipped
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -75,21 +61,14 @@ jobs:
       - env:
           CHANNEL_TOKEN: ${{ github.token }}
           PLATFORM: ${{ inputs.platform }}
-          REQUEST: ${{ inputs.verified && 'candidate' || 'manual' }}
         run: bun tooling/release/protection.ts phones "$PLATFORM"
 
-  verify:
-    needs: protections
-    if: ${{ !inputs.verified }}
-    uses: ./.github/workflows/ci.yml
-
   android:
-    needs: [protections, verify]
+    needs: protections
     if: >-
       !cancelled() &&
       needs.protections.result == 'success' &&
-      (needs.verify.result == 'success' || (inputs.verified && needs.verify.result == 'skipped')) &&
-      (inputs.platform == 'android' || inputs.platform == 'both')
+      inputs.platform == 'android'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -267,12 +246,11 @@ jobs:
           compression-level: 0
 
   phone-ios:
-    needs: [protections, verify]
+    needs: protections
     if: >-
       !cancelled() &&
       needs.protections.result == 'success' &&
-      (needs.verify.result == 'success' || (inputs.verified && needs.verify.result == 'skipped')) &&
-      (inputs.platform == 'ios' || inputs.platform == 'both')
+      inputs.platform == 'ios'
     runs-on: xcode-27
     outputs:
       artifact: ${{ steps.signed.outputs.artifact-id }}

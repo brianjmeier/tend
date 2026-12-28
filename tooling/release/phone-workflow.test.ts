@@ -32,12 +32,6 @@ const workflow = z
     on: z
       .object({
         workflow_call: z.object({ inputs: z.record(z.string(), z.unknown()) }),
-        workflow_dispatch: z.object({
-          inputs: z.record(
-            z.string(),
-            z.looseObject({ required: z.boolean(), type: z.string() }),
-          ),
-        }),
       })
       .strict(),
     permissions: z.record(z.string(), z.string()),
@@ -62,10 +56,10 @@ const needsOf = (name: string): readonly string[] => {
   const needs = jobs[name]?.needs;
   return needs === undefined ? [] : Array.isArray(needs) ? needs : [needs];
 };
-const verified = (name: string): boolean =>
-  name === "verify" || needsOf(name).some((one) => verified(one));
+const isProtected = (name: string): boolean =>
+  name === "protections" || needsOf(name).some((one) => isProtected(one));
 
-describe("a phone beta is built only from the main commit that passed CI", () => {
+describe("a phone app is signed only from the main commit that passed CI", () => {
   test("signed and rehearsal builds share the supported integer Android platform", () => {
     for (const build of [source, siblings]) {
       expect(build).toContain('sdkmanager "platforms;android-36"');
@@ -73,25 +67,15 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     }
   });
 
-  test("one manual request names the platform and its own build number", () => {
-    const { inputs } = workflow.on.workflow_dispatch;
-    expect(Object.keys(inputs).sort()).toEqual(["build_number", "platform"]);
-    expect(inputs.platform).toMatchObject({
-      required: true,
-      type: "choice",
-      options: ["android", "ios"],
-    });
-    expect(inputs.build_number).toMatchObject({
-      required: true,
-      type: "string",
+  test("only another workflow can ask, naming the platform and its build number", () => {
+    const { inputs } = workflow.on.workflow_call;
+    expect(inputs).toEqual({
+      platform: { required: true, type: "string" },
+      build_number: { required: true, type: "string" },
     });
     expect(workflow.env.BUILD_NUMBER).toBe("${{ inputs.build_number }}");
     expect(workflow.permissions).toEqual({ contents: "read", actions: "read" });
     expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
-    expect(jobs.verify).toMatchObject({
-      needs: "protections",
-      uses: "./.github/workflows/ci.yml",
-    });
     expect(jobs.protections?.if).toContain("github.ref == 'refs/heads/main'");
     expect(at("protections", ran("protection.ts phones"))).toBeGreaterThan(-1);
     expect(source).not.toMatch(
@@ -99,16 +83,13 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     );
   });
 
-  test("secrets reach only one step of a protected job that waits for CI", async () => {
+  test("secrets reach only one step of a protected job, and the cut asks only after CI", async () => {
     expect(jobs.android).toMatchObject({
-      needs: ["protections", "verify"],
+      needs: "protections",
       "runs-on": "ubuntu-24.04",
     });
-    expect(jobs.android?.if).toContain(
-      "inputs.platform == 'android' || inputs.platform == 'both'",
-    );
+    expect(jobs.android?.if).toContain("inputs.platform == 'android'");
     expect(jobs.android?.if).toContain("needs.protections.result == 'success'");
-    expect(jobs.android?.if).toContain("needs.verify.result == 'success'");
     expect(jobs["phone-android"]).toMatchObject({
       needs: "android",
       environment: "phone-android",
@@ -117,17 +98,14 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
       "${{ !cancelled() && needs.android.result == 'success' }}",
     );
     expect(jobs["phone-ios"]).toMatchObject({
-      needs: ["protections", "verify"],
+      needs: "protections",
       environment: "phone-ios",
       "runs-on": "xcode-27",
     });
-    expect(jobs["phone-ios"]?.if).toContain(
-      "inputs.platform == 'ios' || inputs.platform == 'both'",
-    );
+    expect(jobs["phone-ios"]?.if).toContain("inputs.platform == 'ios'");
     expect(jobs["phone-ios"]?.if).toContain(
       "needs.protections.result == 'success'",
     );
-    expect(jobs["phone-ios"]?.if).toContain("needs.verify.result == 'success'");
     expect(secretSteps("android")).toEqual([]);
     expect(secretSteps("phone-android")).toEqual([
       [
@@ -157,18 +135,14 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
       const { steps, ...rest } = jobs[name]!;
       expect(JSON.stringify(rest)).not.toContain("secrets.");
       if (steps?.some((one) => JSON.stringify(one).includes("secrets.")))
-        expect(verified(name) && jobs[name]?.environment !== undefined).toBe(
+        expect(isProtected(name) && jobs[name]?.environment !== undefined).toBe(
           true,
         );
     }
-    expect(workflow.on.workflow_dispatch.inputs).not.toHaveProperty("verified");
     const { jobs: cut } = Bun.YAML.parse(
       await Bun.file(`${workflows}/cut-release.yml`).text(),
     ) as { jobs: Record<string, { needs?: string[] }> };
     expect(cut["phones"]!.needs).toContain("ci");
-    expect(await Bun.file(`${workflows}/mobile-release.yml`).text()).toContain(
-      "verified: true",
-    );
     for (const [name, prefix] of [
       ["android", "cargo-android-release-"],
       ["phone-ios", "cargo-ios-device-"],
@@ -238,9 +212,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
       .add(
         "android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
       );
-    const used = [...source.matchAll(/uses: (\S+)/g)]
-      .map((found) => found[1]!)
-      .filter((uses) => uses !== "./.github/workflows/ci.yml");
+    const used = [...source.matchAll(/uses: (\S+)/g)].map((found) => found[1]!);
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter((uses) => !allowed.has(uses))).toEqual([]);
   });
