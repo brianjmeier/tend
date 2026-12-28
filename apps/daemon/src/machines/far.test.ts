@@ -22,6 +22,7 @@ import {
   type Decoder,
   type Json,
   tendJobListed,
+  PageId,
 } from "../../../../packages/protocol/src/index";
 import { FAR_LISTED, READS } from "./listings";
 import { FAR_LIVE } from "./said-rows";
@@ -1137,6 +1138,10 @@ describe("a call from a peer is judged after this daemon has read what the peer 
   };
   const offers = { revision: 7, files: [] };
   const index = { machine: devbox, after: -1, waitMs: 0 };
+  const SOWN = {
+    revision: 1,
+    body: { kind: "markdown", markdown: "Sow the beans." },
+  } as const;
   const machineReads = (listed: ListedHere) => {
     const handlers = forPeers(
       [
@@ -1145,6 +1150,14 @@ describe("a call from a peer is judged after this daemon has read what the peer 
         procedure("files.given", "runtime", async () => offers),
         procedure("files.read", "runtime", async () => ({ data: "YQ==" })),
         procedure("downloads.list", "app", async () => []),
+        reading("boards.page", "app", async () => ({
+          kind: "read",
+          answer: SOWN,
+        })),
+        reading("boards.pageFile", "app", async () => ({
+          kind: "read",
+          answer: { data: "YQ==", total: 1 },
+        })),
       ],
       {
         machine: devbox,
@@ -1164,6 +1177,39 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       listed,
     );
   };
+
+  test("a page and each piece of its file are answered at once, never waiting for a listing", async () => {
+    const g = gate();
+    const peer = machineReads(g.listed);
+    const page = PageId.spelled("sowing");
+    const read = (name: string, input: Json) =>
+      peer.call(
+        name,
+        { kind: "person" },
+        name,
+        input,
+        new AbortController().signal,
+        home,
+        SENT,
+      );
+    const answers = [
+      await pending(read("boards.page", { tendy: ASH, page })),
+      await pending(
+        read("boards.pageFile", { tendy: ASH, page, hash: "a", at: 0 }),
+      ),
+    ];
+    await g.keepShut();
+    expect([answers, g.asked]).toEqual([
+      [
+        { kind: "answered", value: { kind: "read", answer: SOWN } },
+        {
+          kind: "answered",
+          value: { kind: "read", answer: { data: "YQ==", total: 1 } },
+        },
+      ],
+      [],
+    ]);
+  });
 
   test("the person can read choices for Home on its own machine without waiting for another copy, but a child still waits", async () => {
     const g = gate();

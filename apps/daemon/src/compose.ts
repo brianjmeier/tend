@@ -234,6 +234,7 @@ import {
   type Procedure,
 } from "./machines/far";
 import { endedRefusal } from "./machines/forwarded";
+import { asksItsMachine, farPages, type FarPages } from "./machines/far-pages";
 import {
   doneHereWords,
   isFromHere,
@@ -1339,6 +1340,7 @@ const composeIn = async (
   const life = new AbortController();
   runtime.scope("runs").own(() => life.abort());
   let drawingTook = 0;
+  let pagesNearby: FarPages | null = null;
   const farListings = listings({
     writer,
     clock: world.clock,
@@ -1347,6 +1349,7 @@ const composeIn = async (
     touched: () => {
       changes.touch();
       catalogued?.heard();
+      if (!unrouting.signal.aborted) pagesNearby?.heard();
     },
     drawing: () => drawingTook,
     stopping: unrouting.signal,
@@ -1926,6 +1929,22 @@ const composeIn = async (
     shownOn: readingsOn,
   });
   await keptPages.sweep(drawing.files());
+  // Only the machine the person sits at shows another machine's pages.
+  if (here.kind === "dialing") {
+    pagesNearby = farPages({
+      files: pageFiles(hashing, `${under}/far-pages`, report),
+      pages: farListings.pages,
+      ask: asksItsMachine({
+        host: showing.host,
+        link: machines.link,
+        clock: world.clock,
+        ids: world.ids,
+      }),
+      report,
+      own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
+    });
+    pagesNearby.heard();
+  }
   const joinedData = (): Data => {
     const own = roster.roster();
     return showing.data(
@@ -5034,7 +5053,9 @@ const composeIn = async (
     report,
     keptFor: keptHere,
     moving: (tendy) => roster.homeStill(tendy),
-    copied: copy.reads,
+    heldHere: async (name, input, link) =>
+      (await pagesNearby?.read(name, input)) ??
+      (link === "cut" ? copy.reads(name, input) : null),
     life: unrouting.signal,
   };
   let placingHome = false;

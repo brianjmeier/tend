@@ -46,6 +46,10 @@ export type PageFiles = {
   ): Promise<Drawn<A>>;
   piece(hash: string, at: number): Promise<Pieced>;
   html(hash: string): Promise<string | null>;
+  holds(hash: string): Promise<boolean>;
+  /** Keeps a file read from another machine, only when its bytes are its hash. */
+  keep(hash: string, bytes: Uint8Array): Promise<boolean>;
+  forget(hash: string): Promise<void>;
   sweep(named: ReadonlySet<string>): Promise<void>;
   holding<T>(work: () => Promise<T>): Promise<T>;
 };
@@ -65,6 +69,11 @@ const missing = (error: unknown): boolean =>
   error instanceof FileError && error.kind === "missing";
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+
+const gone = (hash: string): Pieced => ({
+  kind: "refused",
+  why: `Tend keeps no page file ${hash}`,
+});
 
 const outside = (file: string, folder: string): Taken => ({
   kind: "refused",
@@ -106,6 +115,15 @@ export const pageFiles = (
     }
   };
 
+  const holds = async (hash: string): Promise<boolean> =>
+    HASH.test(hash) && (await files.size(keptAt(hash))) !== null;
+
+  const write = async (hash: string, bytes: Uint8Array): Promise<void> => {
+    if (await holds(hash)) return;
+    await files.createDirAll(under);
+    await files.writeAtomic(keptAt(hash), bytes);
+  };
+
   const take = async (folder: string, given: GivenFile): Promise<Taken> => {
     const written = given.file.startsWith("/")
       ? given.file
@@ -133,10 +151,7 @@ export const pageFiles = (
       return { kind: "refused", why: unreadWords(given.file, folder, read) };
     const bytes = read.bytes;
     const hash = hexOf(await digest(bytes));
-    if ((await files.size(keptAt(hash))) === null) {
-      await files.createDirAll(under);
-      await files.writeAtomic(keptAt(hash), bytes);
-    }
+    await write(hash, bytes);
     return {
       kind: "kept",
       outside: outsideAddressesIn(new TextDecoder().decode(bytes)),
@@ -166,6 +181,17 @@ export const pageFiles = (
   const filing = serially();
 
   return {
+    holds,
+    keep: (hash, bytes) =>
+      filing(async () => {
+        if (hexOf(await digest(bytes)) !== hash) return false;
+        await write(hash, bytes);
+        return true;
+      }),
+    forget: (hash) =>
+      filing(async () => {
+        if (await holds(hash)) await files.remove(keptAt(hash));
+      }),
     sweep: (named) => filing(() => sweep(named)),
     holding: (work) => filing(work),
     drawFrom: <A>(
@@ -183,21 +209,19 @@ export const pageFiles = (
       }),
     piece: async (hash, at) => {
       const total = HASH.test(hash) ? await files.size(keptAt(hash)) : null;
-      if (total === null)
-        return {
-          kind: "refused",
-          why: `Tend keeps no page file ${hash}`,
-        };
+      if (total === null) return gone(hash);
       if (at > total)
         return {
           kind: "refused",
           why: `the page file has ${total} bytes, so no piece starts at ${at}`,
         };
-      const bytes = await files.readRange(
-        keptAt(hash),
-        at,
-        Math.min(PAGE_PIECE_BYTES, total - at),
-      );
+      const bytes = await files
+        .readRange(keptAt(hash), at, Math.min(PAGE_PIECE_BYTES, total - at))
+        .catch((error: unknown) => {
+          if (missing(error)) return null;
+          throw error;
+        });
+      if (bytes === null) return gone(hash);
       return {
         kind: "piece",
         piece: { data: Buffer.from(bytes).toString("base64"), total },

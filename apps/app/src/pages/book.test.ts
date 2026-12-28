@@ -159,6 +159,38 @@ describe("a page drawn from a file", () => {
     ]);
   });
 
+  test("after its first piece asks for the rest side by side, not each once the last has come", async () => {
+    let release = (): void => {};
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "boards.page": () => answered({ revision: 1, body: FILE_PAGE }),
+        "boards.pageFile": (input) => {
+          const { at } = input as { at: number };
+          if (at === 0) release = client.holds();
+          return answered({
+            data: Buffer.from(BYTES.subarray(at, at + PIECE)).toString(
+              "base64",
+            ),
+            total: BYTES.length,
+          });
+        },
+      },
+    });
+    const book = pageBook(client.call, WHOLE_PAGES);
+    const settled = settledOf(book);
+    book.want(OTTER, SOWING, 1);
+    await new Promise((resolve) => setImmediate(resolve));
+    const pieces = client.calls.filter(
+      (call) => call.name === "boards.pageFile",
+    ).length;
+    release();
+    expect(await settled).toMatchObject({ body: { html: MOCK } });
+    expect(pieces).toBe(Math.ceil(BYTES.length / PIECE));
+  });
+
   test("refuses a malformed piece, then retries from the start even when a character spans pieces", async () => {
     const asked: number[] = [];
     const pieces = ["8J8=", "jLE!", "8J8=", "jLE="];

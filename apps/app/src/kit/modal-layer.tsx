@@ -60,7 +60,7 @@ function SheetSurface({
       render={panel}
       initialFocus={initialFocus}
       finalFocus={false}
-      className="touch:bottom-sheet tablet:max-w-[640px]!"
+      className="touch:bottom-sheet tablet:not-data-full-screen:max-w-[640px]!"
     >
       <SheetHandle />
       <Drawer.Content className="contents">{children}</Drawer.Content>

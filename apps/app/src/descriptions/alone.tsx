@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { GlyphPress } from "../kit/glyph-press";
 import { cx, Icon } from "../kit/icons";
 import type { Size } from "../kit/measure";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
@@ -23,9 +22,10 @@ import {
   type Camera,
 } from "./parts/conversation/camera";
 import { useBoardGestures } from "./parts/conversation/gestures";
+import { BackHead } from "./back-head";
 import { READABLE_SCALE } from "./parts/graph/layout";
 
-const AloneContext = createContext(false);
+export const AloneContext = createContext(false);
 
 /** Whether this is drawn over everything, where a press is for the drawing itself and never picks its card. */
 export const useAlone = (): boolean => useContext(AloneContext);
@@ -94,19 +94,7 @@ function Alone({
         className="relative flex h-dvh max-h-full w-full flex-col text-ink floating pb-0!"
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="flex min-w-0 flex-none items-center gap-1 border-b border-line px-2 pb-1">
-          <GlyphPress
-            glyph="chevron_l"
-            words="Back"
-            keys={null}
-            look="square"
-            current={false}
-            disabled={false}
-            onPress={onClose}
-          />
-          <h2 className="m-0 min-w-0 flex-1 text-pane-title font-semibold wrap-anywhere">
-            {name}
-          </h2>
+        <BackHead name={name} onClose={onClose} look="px-2 pb-1">
           {frame ? (
             <Press
               kind="quiet"
@@ -116,7 +104,7 @@ function Alone({
               {moving ? "Use design" : "Move and zoom"}
             </Press>
           ) : null}
-        </header>
+        </BackHead>
         {frame}
         <div
           ref={grounded}

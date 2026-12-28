@@ -98,9 +98,11 @@ export type RouteOptions = {
   readonly report: Report;
   readonly keptFor: (what: Kept, id: string) => TendyId | null;
   readonly moving: (tendy: TendyId) => string | null;
-  readonly copied: (
+  /** What this machine can answer for another. An older copy speaks only while the link is cut. */
+  readonly heldHere: (
     name: ProcedureName,
     input: unknown,
+    link: "up" | "cut",
   ) => Promise<Read<unknown> | null>;
   readonly life: AbortSignal;
 };
@@ -569,11 +571,15 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
     if (PROCEDURES[handler.name].silent === "kept")
       return keptOrTried(handler, input, as, options.life, options);
     const target = targetOf(handler.name, input, options);
-    const copied =
-      target.kind === "away" && cutOff(options.link(target.machine))
-        ? await options.copied(handler.name, input)
+    const heldHere =
+      target.kind === "away"
+        ? await options.heldHere(
+            handler.name,
+            input,
+            cutOff(options.link(target.machine)) ? "cut" : "up",
+          )
         : null;
-    if (copied !== null) return copied;
+    if (heldHere !== null) return heldHere;
     const answer = await tried(
       handler,
       target,

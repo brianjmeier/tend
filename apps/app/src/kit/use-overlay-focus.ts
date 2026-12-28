@@ -10,12 +10,12 @@ import {
 } from "react";
 
 const FOCUSABLE =
-  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
+  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), iframe:not([tabindex="-1"]), [href], [tabindex]:not([tabindex="-1"])';
 
 export const focusablesIn = (container: HTMLElement): readonly HTMLElement[] =>
   [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (item) =>
-      item.closest("[hidden]") === null &&
+      item.closest("[hidden], [inert]") === null &&
       item.closest('[aria-hidden="true"]') === null,
   );
 
@@ -79,11 +79,13 @@ const ringedAs = (
   focusVisible: boolean,
 ): FocusOptions & { readonly focusVisible: boolean } => ({ focusVisible });
 
+const topModal = (): HTMLElement | null =>
+  [...document.querySelectorAll<HTMLElement>('[aria-modal="true"]')].at(-1) ??
+  null;
+
 const topLayer = (): HTMLElement | null => {
-  const layer = [
-    ...document.querySelectorAll<HTMLElement>('[aria-modal="true"]'),
-  ].at(-1);
-  if (layer === undefined) return null;
+  const layer = topModal();
+  if (layer === null) return null;
   return layer.hasAttribute("tabindex")
     ? layer
     : (focusablesIn(layer)[0] ?? null);
@@ -154,20 +156,35 @@ export const closesOnEscape =
 export const focusKept = (element: HTMLElement | null | undefined): void =>
   element?.focus({ preventScroll: true });
 
-export const useEscapeCloses = (open: boolean, close: () => void): void => {
-  const closing = useRef(close);
-  closing.current = close;
+const useEscapeHeard = (open: boolean, heard: () => boolean): void => {
+  const hearing = useRef(heard);
+  hearing.current = heard;
   useLayoutEffect(() => {
     if (!open) return;
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closing.current();
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape" && hearing.current()) event.preventDefault();
     };
-    window.addEventListener("keydown", closeOnEscape, true);
-    return () => window.removeEventListener("keydown", closeOnEscape, true);
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
   }, [open]);
 };
+
+export const useEscapeCloses = (open: boolean, close: () => void): void =>
+  useEscapeHeard(open, () => {
+    close();
+    return true;
+  });
+
+/** Escape closes this wherever the focus is, and leaves it to a dialog that has opened over it. */
+export const useEscapeClosesOnTop = (
+  cover: RefObject<HTMLElement | null>,
+  close: () => void,
+): void =>
+  useEscapeHeard(true, () => {
+    if (cover.current?.contains(topModal()) !== true) return false;
+    close();
+    return true;
+  });
 
 export const closesOnDim =
   (onClose: () => void) => (event: MouseEvent<HTMLElement>) => {

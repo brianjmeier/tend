@@ -317,7 +317,7 @@ const bench = async (
     report,
     keptFor: () => null,
     moving: () => null,
-    copied: async () => null,
+    heldHere: async () => null,
     life: life.signal,
   });
   const mailed = (
