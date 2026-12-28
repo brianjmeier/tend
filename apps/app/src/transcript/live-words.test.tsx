@@ -199,12 +199,12 @@ describe("a word a garden's toolkits say more about is a live chip", () => {
 
   test("the card refreshes the clicked chip after a confirmed action without reopening the card", async () => {
     const clock = manualClock(0);
-    const calls: string[] = [];
+    const ready = Promise.withResolvers<void>();
     let status = "draft";
     const find = async () => found(twelve(status));
     const ask = (async ({ kind }: { kind: string }) => {
-      calls.push(kind);
       if (kind === "pressWord") {
+        await ready.promise;
         status = "ready";
         return { kind: "ran" };
       }
@@ -249,13 +249,13 @@ describe("a word a garden's toolkits say more about is a live chip", () => {
     });
     fireEvent.click(view.getByRole("button", { name: "Mark ready" }));
     expect(view.getByText("Ready to review?")).toBeTruthy();
-    expect(calls).toEqual(["openWord"]);
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Mark ready" }));
-    });
+    fireEvent.click(view.getByRole("button", { name: "Mark ready" }));
+    expect(view.queryByText("Ready to review?")).toBeNull();
+    expect(view.queryByText("Sending…")).toBeNull();
+    await act(async () => ready.resolve());
     expect(chips(view)).toEqual(["#12ready"]);
     expect(view.getByRole("dialog", { name: "#12" })).toBeTruthy();
-    expect(calls).toEqual(["openWord", "pressWord", "openWord"]);
+    expect(view.queryByText("Updated")).toBeNull();
   });
 
   test("only a change to the words publishes a new snapshot, once per reply", async () => {

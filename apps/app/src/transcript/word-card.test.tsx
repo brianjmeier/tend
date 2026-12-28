@@ -1,6 +1,12 @@
 import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import {
   TendyId,
   type FoundWord,
@@ -50,7 +56,7 @@ const detail: WordCard = {
 
 const askOf = (
   read: () => WordOpened | Promise<WordOpened>,
-  press: () => PressAnswer,
+  press: () => PressAnswer | Promise<PressAnswer>,
 ) => {
   const calls: unknown[] = [];
   const ask = (async (input: { kind: string }) => {
@@ -63,6 +69,7 @@ const askOf = (
 const mountWith = (ask: Ask, shown: FoundWord) => {
   const opened: string[] = [];
   const copied: string[] = [];
+  const errors: string[] = [];
   const tree = (asking: Ask) => (
     <TimersContext.Provider value={manualClock(0)}>
       <WordsContext.Provider
@@ -71,7 +78,9 @@ const mountWith = (ask: Ask, shown: FoundWord) => {
           copy: async (url) => {
             copied.push(url);
           },
-          notice: () => {},
+          notice: (notice) => {
+            if (notice.tone === "error") errors.push(notice.words);
+          },
           file: async () => ({ kind: "desktop" }),
           machine: null,
           tendies: NO_TENDY_REFS,
@@ -92,6 +101,7 @@ const mountWith = (ask: Ask, shown: FoundWord) => {
     swap: (next: Ask) => view.rerender(tree(next)),
     opened,
     copied,
+    errors,
     click: (name: string) =>
       fireEvent.click(view.getByRole("button", { name })),
   };
@@ -178,7 +188,7 @@ test("failed lookups allow refresh and a refused action keeps the person's words
   click("Comment");
   fireEvent.change(view.getByRole("textbox"), { target: { value: "Keep me" } });
   click("Post comment");
-  await view.findByText("The issue changed.");
+  await view.findByText(/The issue changed\./);
   expect(
     view
       .getByRole("group", { name: "Actions" })
@@ -188,6 +198,143 @@ test("failed lookups allow refresh and a refused action keeps the person's words
     "Keep me",
   );
   expect(calls).toHaveLength(3);
+});
+
+const pr = {
+  ...detail,
+  provider: "GitHub",
+  reference: "orchard/trees#12",
+  url: "https://example.test/orchard/trees/pull/12",
+  actions: [
+    {
+      id: "squash",
+      label: "Squash commits",
+      confirm: "Squash and push?",
+      prompt: null,
+    },
+    detail.actions[0]!,
+  ],
+};
+
+const openPr = async () => {
+  const reply = Promise.withResolvers<PressAnswer>();
+  let card = pr;
+  const { ask } = askOf(
+    () => ({ kind: "card", detail: card }),
+    () => reply.promise,
+  );
+  const reopen = (said: string) =>
+    mountWith(ask, { ...found, said, url: pr.url });
+  const panel = reopen("#12");
+  await panel.view.findByText(pr.title);
+  return {
+    ...panel,
+    reply,
+    reopen,
+    change: (next: typeof pr) => {
+      card = next;
+    },
+  };
+};
+
+const squash = async () => {
+  const panel = await openPr();
+  panel.click("Squash commits");
+  panel.click("Squash commits");
+  return panel;
+};
+
+test("a slow squash releases the card and a late refusal leaves the next draft alone", async () => {
+  const { view, click, reply } = await squash();
+  expect(view.queryByText("Sending…")).toBeNull();
+  expect(view.queryByText("Squash commits")).toBeNull();
+  click("Comment");
+  fireEvent.change(view.getByRole("textbox"), {
+    target: { value: "Next thought" },
+  });
+  await act(async () =>
+    reply.resolve({ kind: "refused", words: "Branch moved." }),
+  );
+  expect(view.getByRole("alert").textContent).toContain("Branch moved.");
+  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Next thought",
+  );
+  click("Cancel");
+  expect(view.getByText("Squash commits")).toBeTruthy();
+});
+
+test("a refused comment keeps its text without replacing a newer confirmation", async () => {
+  const { view, click, reply } = await openPr();
+  click("Comment");
+  fireEvent.change(view.getByRole("textbox"), {
+    target: { value: "Keep this" },
+  });
+  click("Post comment");
+  click("Squash commits");
+  await act(async () => reply.resolve({ kind: "refused", words: "Offline" }));
+  expect(view.getByText("Squash and push?")).toBeTruthy();
+  click("Cancel");
+  click("Comment");
+  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Keep this",
+  );
+});
+
+test("reopening cannot repeat a pending squash and a lost reply still identifies the PR", async () => {
+  const { view, errors, reply, reopen } = await squash();
+  view.unmount();
+  const again = reopen(pr.reference);
+  await again.view.findByText(pr.title);
+  expect(again.view.queryByText("Squash commits")).toBeNull();
+  await act(async () => reply.reject(new Error("offline")));
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toContain(pr.reference);
+  expect(errors[0]).toContain("Squash commits");
+  expect(errors[0]).toContain("No confirmation arrived");
+  expect(again.view.getByText("Squash commits")).toBeTruthy();
+});
+
+test("a changed revision keeps the draft but requires a fresh confirmation", async () => {
+  const { view, click, change, reply } = await squash();
+  click("Comment");
+  fireEvent.change(view.getByRole("textbox"), {
+    target: { value: "Still relevant" },
+  });
+  change({
+    ...pr,
+    actions: [
+      {
+        ...detail.actions[0]!,
+        id: "new-head",
+        confirm: "Comment on new head?",
+      },
+    ],
+  });
+  await act(async () => reply.resolve({ kind: "ran" }));
+  expect(view.queryByText("Post comment")).toBeNull();
+  click("Comment");
+  expect(view.getByText("Comment on new head?")).toBeTruthy();
+  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Still relevant",
+  );
+});
+
+test("a comment refused after dismissal is recoverable on the same card", async () => {
+  const { view, click, reply, reopen } = await openPr();
+  click("Comment");
+  fireEvent.change(view.getByRole("textbox"), {
+    target: { value: "A full review" },
+  });
+  click("Post comment");
+  view.unmount();
+  await act(async () => reply.resolve({ kind: "refused", words: "Offline" }));
+  const again = reopen("#12");
+  await act(async () => {
+    again.click("Comment");
+  });
+  expect((again.view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "A full review",
+  );
 });
 
 test("a missing item does not show a stale cached card", async () => {
@@ -256,7 +403,7 @@ test("pointing at a chip twice reads its card once", async () => {
   const opening = openedWord(ask, garden, found.said);
   opening.warm();
   opening.warm();
-  await waitFor(() => expect(opening.kept()).not.toBeNull());
+  await waitFor(() => expect(opening.snapshot().read).not.toBeNull());
   opening.warm();
   expect(calls).toHaveLength(1);
 });
@@ -280,7 +427,7 @@ test("a press made on a kept card while it is read again shows the card as it is
   const again = mountWith(ask, found);
   again.click("Move to Done");
   fireEvent.click(again.view.getByRole("button", { name: "Move to Done" }));
-  await again.view.findByText("Updated");
+  await again.view.findByText("Done");
   before.resolve({ kind: "card", detail });
   await waitFor(
     () =>
