@@ -1,6 +1,6 @@
 ID: TURN-6
-Status: in-review
-Landed:
+Status: done
+Landed: b2c6dc17e9
 Type: bug
 Created: 2026-12-24
 Project: turns

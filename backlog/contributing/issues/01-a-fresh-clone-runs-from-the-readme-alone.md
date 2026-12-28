@@ -1,5 +1,5 @@
 ID: CONTRIB-1
-Status: in-review
+Status: done
 Type: task
 Created: 2026-12-22
 Project: contributing

@@ -1,6 +1,6 @@
 ID: PHONE-1
-Status: in-progress
-Landed:
+Status: done
+Landed: 6e0d7f8013
 Type: feature
 Created: 2026-12-25
 Project: phone

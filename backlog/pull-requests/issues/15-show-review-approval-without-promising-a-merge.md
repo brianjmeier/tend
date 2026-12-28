@@ -1,6 +1,6 @@
 ID: PULL-15
-Status: in-review
-Landed:
+Status: done
+Landed: d35f45571b
 Type: bug
 Created: 2026-12-26
 Project: pull-requests

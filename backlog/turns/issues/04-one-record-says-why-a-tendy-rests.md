@@ -1,6 +1,6 @@
 ID: TURN-4
-Status: in-review
-Landed:
+Status: done
+Landed: e791a29c6e
 Type: refactor
 Created: 2026-12-24
 Project: turns

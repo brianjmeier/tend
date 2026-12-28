@@ -1,6 +1,6 @@
 ID: TURN-3
-Status: in-review
-Landed:
+Status: done
+Landed: 2bcbbcd378
 Type: bug
 Created: 2026-12-24
 Project: turns
