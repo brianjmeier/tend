@@ -8,7 +8,11 @@ import {
   installForCheckout as placedForCheckout,
   installForHome as placedForHome,
   installUnder,
+  KEY_FOLDERS,
+  leaseCredential,
+  phoneDir,
   programPlace,
+  secretsDir,
   SOCKET_BYTES,
   stateDir,
   systemdUnitOf,
@@ -207,6 +211,22 @@ describe("an install", () => {
     expect(stateDir(install)).toBe(`${install.dataDir}/state`);
     expect(appCredential(install)).toBe(`${install.dataDir}/credentials/app`);
   });
+});
+
+test("every place Tend keeps one of its own keys in lies in a key folder", () => {
+  const install = installForHome(HOME, "macos");
+  const places = [
+    appCredential(install),
+    leaseCredential(install.dataDir),
+    secretsDir(install.dataDir),
+    phoneDir(install.dataDir),
+  ];
+  expect(
+    places.map(
+      (place) => place.slice(install.dataDir.length + 1).split("/")[0],
+    ),
+  ).toEqual(["credentials", "credentials", "secrets", "phone"]);
+  expect(KEY_FOLDERS).toEqual(["credentials", "secrets", "phone"]);
 });
 
 describe("where the window finds the daemon, and the launch agent that keeps it", () => {

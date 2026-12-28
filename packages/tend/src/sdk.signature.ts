@@ -226,6 +226,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["PAGE_FILE_BYTES", 90],
   ["pageSide", 90],
   ["PAGE_WINDOW_MOST", 90],
+  ["KEY_FOLDERS", 96],
 ];
 
 export const GONE: readonly (readonly [

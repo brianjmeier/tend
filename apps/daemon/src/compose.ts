@@ -148,6 +148,8 @@ import {
 import {
   appCredential,
   installUnder,
+  leaseCredential,
+  phoneDir,
 } from "../../../packages/world/src/install";
 import type { Data } from "../../../packages/view/src/index";
 import {
@@ -4038,7 +4040,7 @@ const composeIn = async (
   });
   const shareReceipts = appliedOn({
     files: world.files,
-    under: `${under}/phone/shares`,
+    under: `${phoneDir(under)}/shares`,
     report,
     machine,
   });
@@ -4141,7 +4143,7 @@ const composeIn = async (
   };
   const phoneHere = phone({
     world,
-    folder: `${under}/phone/seal-${SEAL_VERSION}`,
+    folder: `${phoneDir(under)}/seal-${SEAL_VERSION}`,
     serve: (arrived) => door(arrived),
     app,
     relayHere,
@@ -5433,7 +5435,7 @@ const composeIn = async (
   });
   await world.files.writePrivate(credential, new TextEncoder().encode(app));
   await world.files.writePrivate(
-    under + "/credentials/leasehold",
+    leaseCredential(under),
     new TextEncoder().encode(leaseToken),
   );
   runtime.scope("serve").own(async () => phoneHere.stop());
