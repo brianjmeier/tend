@@ -1,6 +1,6 @@
 ID: TUN-1
-Status: in-review
-Landed:
+Status: done
+Landed: 661d9b008b
 Type: bug
 Created: 2026-12-22
 Project: tunnels

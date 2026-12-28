@@ -1,6 +1,6 @@
 ID: COMP-5
-Status: in-review
-Landed:
+Status: done
+Landed: 16f0ee2182
 Type: task
 Created: 2026-12-22
 Project: companion

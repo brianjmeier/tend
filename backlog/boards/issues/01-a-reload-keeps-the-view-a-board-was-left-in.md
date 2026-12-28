@@ -1,6 +1,6 @@
 ID: BOARD-1
-Status: in-review
-Landed:
+Status: done
+Landed: b91ae568ba
 Type: bug
 Created: 2026-12-22
 Project: boards
