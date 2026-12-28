@@ -263,7 +263,12 @@ import {
 } from "../role";
 import { checkBranch } from "../branch";
 import { type Tool } from "../tool";
-import { defineToolkit, type Ending, type Toolkit } from "../toolkit";
+import {
+  defineToolkit,
+  startersOf,
+  type Ending,
+  type Toolkit,
+} from "../toolkit";
 import {
   callName,
   sourceName,
@@ -442,7 +447,6 @@ import {
   helperStartWords,
   holdingBase,
   notAHelperWords,
-  startersOf,
 } from "../helpers";
 import { onceOf, startedAgain, type StartedOnce } from "../once";
 import { memoryStore } from "./store";

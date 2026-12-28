@@ -143,10 +143,8 @@ import {
   type Role,
   type RoleOffered,
 } from "../../../../packages/tend/src/role";
-import {
-  helperStartWords,
-  startersOf,
-} from "../../../../packages/tend/src/helpers";
+import { helperStartWords } from "../../../../packages/tend/src/helpers";
+import { startersOf } from "../../../../packages/tend/src/toolkit";
 import type { ListenerId } from "../../../../packages/tend/src/ids";
 import {
   programToolsOf,

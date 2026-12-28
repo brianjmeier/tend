@@ -38,7 +38,10 @@ import {
   isUnder,
   type SettingDecl,
 } from "../../../../packages/tend/src/declare";
-import type { Toolkit } from "../../../../packages/tend/src/toolkit";
+import {
+  startersOf,
+  type Toolkit,
+} from "../../../../packages/tend/src/toolkit";
 import {
   derivedClash,
   isDerived,
@@ -48,7 +51,6 @@ import {
   baseCarryWords,
   basePickRefusal,
   holdingBase,
-  startersOf,
 } from "../../../../packages/tend/src/helpers";
 import {
   baseFor,

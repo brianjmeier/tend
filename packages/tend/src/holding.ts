@@ -26,7 +26,7 @@ import {
 import { getTendy, type Gated, type Roster, type RosterEntry } from "./ports";
 import type { Role } from "./role";
 import type { CalledBy, Tool } from "./tool";
-import type { Base, Toolkit } from "./toolkit";
+import { startersOf, type Base, type Toolkit } from "./toolkit";
 
 export type HeldTool = { readonly call: CallName; readonly tool: Tool | null };
 
@@ -267,6 +267,11 @@ const ONLY_CARRIED_BY: Readonly<Record<CarriedBy, string | null>> = {
   home: "Home's Tendy",
 };
 
+export const takesToolkits = (
+  toolkits: readonly Toolkit[],
+  role: Role,
+): boolean => startersOf(toolkits, role.id).length === 0;
+
 export const carriedRefusal = (
   roles: readonly Role[],
   toolkits: readonly Toolkit[],
@@ -278,6 +283,8 @@ export const carriedRefusal = (
       pair.role,
       roles.map((one) => one.id),
     ).join(", ")}`;
+  if (!takesToolkits(toolkits, role))
+    return `${role.id} is a helper ${startersOf(toolkits, role.id).join(" and ")} starts for the Tendies it supervises, so a garden adds no toolkit to it`;
   if (role.carries.includes(pair.toolkit))
     return `${role.id} always carries ${toolkits.find((one) => one.id === pair.toolkit)?.name ?? pair.toolkit}, so a garden does not add it`;
   const toolkit = toolkits.find((one) => one.id === pair.toolkit);

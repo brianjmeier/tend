@@ -268,6 +268,17 @@ type ToolkitHeld<
   readonly ended: (tend: Tend, ending: Ending) => Promise<void>;
 };
 
+export const startersOf = (
+  toolkits: Iterable<Toolkit>,
+  role: RoleId,
+): readonly ToolkitId[] =>
+  [...toolkits]
+    .filter(
+      (one) => one.supervises !== null && one.supervises.helpers.includes(role),
+    )
+    .map((one) => one.id)
+    .sort();
+
 export type ToolkitDeclaration<
   A extends ToolInputs,
   Ls extends readonly unknown[] = readonly unknown[],

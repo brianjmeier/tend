@@ -3403,6 +3403,39 @@ describe("what each role carries in a garden, and where each comes from", () => 
     ]).toEqual(["done", "refused invalid", pair]);
   });
 
+  test("a role a supervisor starts as its helper is given no toolkit: not by a pair for every role, and the page offers no role of its kind", () => {
+    const watched = registryOf(
+      [
+        hours([]),
+        kit("clock", "Clock", true),
+        {
+          ...kit("watch", "Watch", false),
+          supervises: {
+            covers: "owner",
+            supervisors: [],
+            helpers: [RoleId.spelled("judge")],
+          },
+        },
+      ],
+      [role(GARDENER, [], []), role("judge", { only: ["hours.look"] }, [])],
+    );
+    const everyRole = [
+      {
+        value: { role: "*", toolkit: "hours" },
+        from: { kind: "chosen", at: HOME },
+      },
+    ] as const;
+    expect({
+      given: keptIn(everyRole, watched).map((one): string => one.role),
+      roles: rolesCarriedOf(watched, [], []).roles.map((one): string => one.id),
+      offered: offeredIn(watched).toolkits.map((one) => one.id),
+    }).toEqual({
+      given: [GARDENER],
+      roles: [GARDENER],
+      offered: ["hours", "watch"],
+    });
+  });
+
   test("a toolkit a role holds is refused when written, in words that say so, and nothing is written", async () => {
     const found = declarationsOf(now, [ROLES_CARRY_SETTING]);
     if (found.kind !== "declared") throw new Error(found.why);

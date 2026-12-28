@@ -86,6 +86,7 @@ import {
   carriedRefusal,
   carriedWhy,
   ROLES_CARRY_TITLE,
+  takesToolkits,
   type Carried,
   type KeptCarry,
 } from "../../../../packages/tend/src/holding";
@@ -851,21 +852,25 @@ export const carriedIn = (value: SettingValue | null): readonly Assignment[] =>
 const rolesLoaded = (registry: Registry): readonly Role[] =>
   registry.roles().flatMap((info) => registry.role(info.id) ?? []);
 
+const rolesGivable = (registry: Registry): readonly Role[] =>
+  rolesLoaded(registry).filter((role) =>
+    takesToolkits(registry.toolkits(), role),
+  );
+
 const carriedWritten = (
   registry: Registry,
   settings: Pick<Settings, "items">,
   garden: TendyId,
   whole: Json | null,
 ): string | null => {
-  const roles = rolesLoaded(registry);
   return newPairRefusal(CARRIED, settings, garden, whole, (pair) => {
     if (pair.role !== "*")
-      return carriedRefusal(roles, registry.toolkits(), {
+      return carriedRefusal(rolesLoaded(registry), registry.toolkits(), {
         role: pair.role,
         toolkit: pair.toolkit,
       });
     const toolkit = registry.toolkit(pair.toolkit);
-    return toolkit !== null && carriable(roles, toolkit)
+    return toolkit !== null && carriable(rolesGivable(registry), toolkit)
       ? null
       : "Choose a loaded toolkit that can be added to roles.";
   });
@@ -877,7 +882,7 @@ export const keptIn = (
   items: readonly ListItem[],
   registry: Registry,
 ): readonly KeptCarry[] => {
-  const roles = rolesLoaded(registry);
+  const roles = rolesGivable(registry);
   return keptPairs(CARRIED, items).flatMap((pair): readonly KeptCarry[] => {
     const { toolkit, at } = pair;
     if (pair.role !== "*") return [{ role: pair.role, toolkit, at }];
@@ -901,28 +906,36 @@ export const rolesCarriedOf = (
   registry: Registry,
   yours: readonly ToolkitId[],
   listed: readonly ListedSetting[],
-): RolesCarried => ({
-  roles: rolesNamed(registry),
-  carriable: registry
-    .toolkits()
-    .filter((toolkit) => carriable(rolesLoaded(registry), toolkit))
-    .map((toolkit) => ({
-      id: toolkit.id,
-      name: toolkit.name,
-      from: toolkitFrom(yours, toolkit.id),
-    })),
-  carried: carriedWhy(
+): RolesCarried => {
+  const givable = rolesGivable(registry);
+  const carried = carriedWhy(
     registry,
     registry.roles().map((info) => info.id),
     keptIn(
       listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? [],
       registry,
     ),
-  ),
-});
+  );
+  const shown = new Set([
+    ...givable.map((role) => role.id),
+    ...carried.map((one) => one.role),
+  ]);
+  return {
+    roles: rolesNamed(registry).filter((role) => shown.has(role.id)),
+    carriable: registry
+      .toolkits()
+      .filter((toolkit) => carriable(givable, toolkit))
+      .map((toolkit) => ({
+        id: toolkit.id,
+        name: toolkit.name,
+        from: toolkitFrom(yours, toolkit.id),
+      })),
+    carried,
+  };
+};
 
 const givenToSome = (registry: Registry): readonly Toolkit[] => {
-  const roles = rolesLoaded(registry);
+  const roles = rolesGivable(registry);
   return registry
     .toolkits()
     .filter((toolkit) => roles.some((role) => canBeGiven(role, toolkit)));

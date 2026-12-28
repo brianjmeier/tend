@@ -287,7 +287,7 @@ test("Home proposes a toolkit once for all gardens and needs approval to widen t
     expect(roles).toContain("gardener");
     expect(roles.filter((role) => role === "builder")).toHaveLength(1);
     expect(roles).toContain("reviewer");
-    expect(roles).toContain("safety-reviewer");
+    expect(roles).not.toContain("safety-reviewer");
   } finally {
     await daemon.stop();
   }

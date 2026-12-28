@@ -42,17 +42,6 @@ export const basePickRefusal = (
 export const baseCarryWords = (role: RoleId, toolkit: Toolkit): string =>
   `${role} carries ${toolkit.id}, and ${toolkit.id} is a base toolkit: ${holdersOf(toolkit.base)} holds all of it without carrying it`;
 
-export const startersOf = (
-  toolkits: Iterable<Toolkit>,
-  role: RoleId,
-): readonly ToolkitId[] =>
-  [...toolkits]
-    .filter(
-      (one) => one.supervises !== null && one.supervises.helpers.includes(role),
-    )
-    .map((one) => one.id)
-    .sort();
-
 export const helperStartWords = (
   role: RoleId,
   starters: readonly ToolkitId[],
