@@ -121,13 +121,15 @@ test("putting the phone away keeps what it saw at once, and a line that says not
   expect(clock.pending()).toEqual([]);
 });
 
-test("once stopped it keeps nothing more, and a computer that no longer knows the phone empties what it saw", () => {
+test("once stopped it keeps nothing more, not even gardens that arrive after, and a computer that no longer knows the phone empties what it saw", () => {
   const left = remembered(null);
   left.says(fixture());
   left.stop();
   left.visibility.hide();
   left.clock.advance(KEEPS_EVERY_MS);
-  expect(left.last.held()).toBeNull();
+  left.says(fixture());
+  left.clock.advance(KEEPS_EVERY_MS);
+  expect([left.last.held(), left.clock.pending()]).toEqual([null, []]);
   const revoked = remembered({ device: "d-1", at: AT, data: fixture() });
   revoked.says(fixture());
   revoked.becomes({ kind: "unpaired", why: "revoked" });
