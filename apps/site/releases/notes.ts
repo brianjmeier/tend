@@ -15,7 +15,7 @@ export const releases = [
       "On a Mac, a Tendy now asks before it uses an app with computer use.",
       "For open pull requests that Tend looks after, a card asks who lands them. If you lined some up to merge in order, Tend asks you about each one again.",
       "Model bans now also hold in gardens whose model settings date from before Tend 0.0.9.",
-      "If a toolkit you wrote uses something that’s gone, the update waits until that’s fixed.",
+      "The update waits if one of your own toolkits uses something that’s gone.",
     ],
     sections: [
       {
@@ -55,8 +55,8 @@ export const releases = [
           {
             title: "What needs an answer?",
             paragraphs: [
-              "You have a minute between stops. Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
-              "Find has its own screen for gardens and Tendies. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone.",
+              "Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top, in one row for each Tendy that asks. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
+              "Find has its own screen. Beside Find, the plus opens New Tendy, where you start a Tendy with its own garden. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone. The return key now starts a new line there, and Send sends.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -93,13 +93,12 @@ export const releases = [
                   key: "conversation",
                   title: "Chat",
                   before: {
-                    caption: "The header names the Tendy.",
+                    caption: "The header shows only this Tendy.",
                     width: 780,
                     height: 1688,
                   },
                   after: {
-                    caption:
-                      "Switch Tendies or open the board from the header.",
+                    caption: "Other Tendies and the board are one tap away.",
                     width: 780,
                     height: 1688,
                   },
@@ -131,6 +130,25 @@ export const releases = [
                     width: 780,
                     height: 1688,
                   },
+                },
+              ],
+            },
+            screens: {
+              title: "Start a new Tendy from your phone",
+              shots: [
+                {
+                  key: "new-tendy-plus",
+                  label: "Tap the plus",
+                  caption: "The plus beside Find opens New Tendy.",
+                  width: 780,
+                  height: 1688,
+                },
+                {
+                  key: "new-tendy",
+                  label: "Start it",
+                  caption: "Say what it’s for, then press Start.",
+                  width: 780,
+                  height: 1688,
                 },
               ],
             },
@@ -181,7 +199,7 @@ export const releases = [
           {
             title: "Switch apps while a file sends",
             paragraphs: [
-              "On Android, sending carries on while you use another app or lock your phone. A notification shows the progress and lets you stop it. On iPhone and iPad, it continues for about half a minute, and from iOS and iPadOS 26 the system may give it longer. If it pauses, open Tend to finish the rest.",
+              "On Android, sending carries on while you use another app or lock your phone. A notification shows the progress and lets you stop it. On iPhone and iPad, it continues for about half a minute, or longer if the system allows it. If it pauses, open Tend to finish the rest.",
             ],
             sources: [
               {
@@ -189,6 +207,14 @@ export const releases = [
                 path: "pull/439",
               },
             ],
+            flow: {
+              title: "When you leave Tend",
+              steps: [
+                "A file is still sending",
+                "Sending goes on in the background",
+                "If it pauses, open Tend to finish",
+              ],
+            },
           },
           {
             title: "Say it from your home screen",
@@ -234,10 +260,30 @@ export const releases = [
           {
             title: "Open Tend and start reading",
             paragraphs: [
-              "Your phone used to show nothing until your computer had sent everything again. Now you see your gardens as your phone last had them, for up to seven days. Chats, boards and questions open once it’s connected. The first time you open Tend after updating, you still wait as before.",
-              "Large gardens catch up sooner on a slow connection. And when a network drops your phone’s attempts to connect, it comes back sooner.",
-              "Tend also keeps up to eight recent chats ready while you move between them. An older one can reopen at its latest 50 entries.",
+              "Your phone used to show nothing until your computer had sent everything again. Now you see your gardens as your phone last had them, for up to seven days. Chats, boards and questions open once it’s connected. The first time after updating, you still wait.",
+              "Large gardens catch up sooner on a slow connection. If the connection stays down, a small “Not connected” at the top says so, instead of a notice over the message field. Tap it to see why and choose Try now. When a network drops your phone’s attempts to connect, it also comes back sooner.",
+              "Up to eight recent chats stay ready while you move between them. An older one can reopen at its latest 50 entries.",
             ],
+            comparison: {
+              labels: ["0.0.25", "0.1.0 Alpha"],
+              pairs: [
+                {
+                  key: "line",
+                  title: "Connection",
+                  before: {
+                    caption: "A notice covers the message field.",
+                    width: 780,
+                    height: 1688,
+                  },
+                  after: {
+                    caption:
+                      "A small “Not connected” at the top. The message field stays free.",
+                    width: 780,
+                    height: 1688,
+                  },
+                },
+              ],
+            },
             sources: [
               { label: "How recent chats stay ready", path: "pull/526" },
             ],
@@ -255,7 +301,7 @@ export const releases = [
       {
         id: "ui",
         title: "UI",
-        summary: "Interactive boards, gardens for later and the Mac overlay",
+        summary: "Interactive boards, tickets and the Mac overlay",
         changes: [
           {
             title: "Try a design before you keep it",
@@ -284,11 +330,31 @@ export const releases = [
             },
           },
           {
-            title: "Prepare a garden for later",
+            title: "Prepare work for later",
             paragraphs: [
-              "You’re moving house next month and want help with it, but not today. Ask your Tendy to prepare a garden for the move. It sets one up with its cards, such as what to sort out first, and leaves it on its board with a Begin button. Nothing runs in it until you press Begin, say something to it, or let the Tendy that prepared it begin it.",
-              "You can also press Begin on your paired phone. A Tendy can now put a note from its own board on another Tendy’s, with a message that says why.",
+              "You’re moving house next month and want help with it, but not today. Ask your Tendy to prepare a garden for the move. It sets one up with its cards, such as what to sort out first. Nothing runs in it until you press Begin, on your computer or your paired phone, say something to it, or let the Tendy that prepared it begin it.",
+              "Or you spot a few things to change on your website. With the Build and land toolkit, Tend offers a garden that starts Builders a board of tickets. If the garden already shows the graph of who builds what, it keeps that. Each ticket gets its own garden. Once a ticket begins, its card moves by itself: to Ongoing, In review, and Done once the change is merged, or Cancelled if it ends without that.",
+              "On your computer, press New ticket, open the new ticket and write what’s missing. Then press Begin there or on the board. On your phone, you can open a ticket, write on it and begin it too.",
             ],
+            screens: {
+              title: "Write a ticket and begin it from your phone",
+              shots: [
+                {
+                  key: "ticket-phone-written",
+                  label: "Write it",
+                  caption: "Say what’s missing, why, and how you’ll check it.",
+                  width: 780,
+                  height: 1688,
+                },
+                {
+                  key: "ticket-phone",
+                  label: "Begin it",
+                  caption: "Press Begin on a ticket under New.",
+                  width: 780,
+                  height: 1688,
+                },
+              ],
+            },
           },
           {
             title: "Progress without switching windows",
@@ -681,6 +747,14 @@ export const releases = [
               { label: "Crash test", path: "pull/542" },
               { label: "Reconnection test", path: "pull/560" },
             ],
+            flow: {
+              title: "After repeated quick disconnects",
+              steps: [
+                "First drop: reconnect at once",
+                "Second quick drop: say the request failed",
+                "Wait longer each time, up to 30 seconds",
+              ],
+            },
           },
           {
             title: "A long listing no longer closes your terminal",
@@ -699,7 +773,7 @@ export const releases = [
             title: "GitHub reviews that remember a commit",
             paragraphs: [
               "A Tendy reviews a change to your website on GitHub. You try another edit, then undo it. Tend remembers that it reviewed this exact commit, so you don’t get the same feedback twice. You can still ask for a new round.",
-              "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, Tend leaves it one until you say otherwise. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives.",
+              "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, Tend leaves it one until you say otherwise. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives. Tend also asks GitHub less about drafts nobody touches.",
             ],
             flow: {
               title: "When an edit is undone",
@@ -714,18 +788,6 @@ export const releases = [
             title: "Merge trains are gone",
             paragraphs: [
               "To merge pull requests in order, one now simply waits for another, and Build and land takes care of the order. Each open one from a train waits for your yes on its own card, even if you gave one before the update.",
-            ],
-          },
-          {
-            title: "Fewer GitHub requests for unchanged drafts",
-            paragraphs: [
-              "Tendies watching pull requests in one repository share a list for a minute, and a draft nobody touches is no longer read in full again and again. That leaves more of your GitHub limit for other work.",
-            ],
-            sources: [
-              {
-                label: "How Tend saves GitHub requests",
-                path: "blob/d42ab35a363d3e145a05285d0714f2375675ef10/roles/fixer/allowance.test.ts",
-              },
             ],
           },
           {
@@ -757,7 +819,7 @@ export const releases = [
           {
             title: "If you write your own toolkits",
             paragraphs: [
-              "Tend’s SDK no longer has the helpers for leases, some board parts and some older calls. Before you update, Tend checks your toolkits and tells you what they need. Tend also no longer gets stuck loading them when a folder name ends in an extra slash.",
+              "Tend’s SDK no longer has the helpers for leases, some board parts and some older calls. If a toolkit you wrote uses something that’s gone, the update waits until it’s adapted. Tend can do that for you if your folder is in Git and has no uncommitted changes.",
             ],
           },
         ],
