@@ -132,7 +132,7 @@ export const agreementTools = {
       whoLands(tend, { ...input, takenToo: input.takenToo === true }),
   }),
   askYes: defineTool({
-    says: "Raises the one card that asks the person about a change: their yes before it leaves draft where it needs one, or, on a manual change that is ready to land, whether to merge it or hand it back. Closes it once it is not theirs to answer.",
+    says: "Raises the one card that asks the person about a change: their yes before it leaves draft where it needs one, on a manual change that is ready to land, whether to merge it or hand it back, or, where Tend cannot tell whether the person took it over, who lands it. Closes it once it is not theirs to answer.",
     input: PR,
     onlyReads: false,
     calledBy: "toolkit:build-and-land",

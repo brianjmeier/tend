@@ -49,7 +49,6 @@ test.each(CASES)(
       draftBy(
         { draft: true, drafts: logOf(events) },
         made,
-        false,
         { last: null },
         false,
       ),
@@ -57,25 +56,16 @@ test.each(CASES)(
   },
 );
 
-test("a draft an earlier version made is Tend's only where GitHub logged no other", () => {
-  expect(
-    ["d", "rd", "drd"].map((events) =>
-      draftBy({ draft: true, drafts: logOf(events) }, null, true, null, false),
-    ),
-  ).toEqual(["tend", "tend", "unknown"]);
-});
-
 test("a draft with no mark is by hand only where GitHub logged it after Tend first looked", () => {
   const by = (events: string, last: string | null, whole = true) =>
     draftBy(
       { draft: true, drafts: logOf(events, whole) },
       null,
-      false,
       { last },
       false,
     );
   expect([
-    draftBy({ draft: true, drafts: logOf("d") }, null, false, null, false),
+    draftBy({ draft: true, drafts: logOf("d") }, null, null, false),
     by("d", "E1"),
     by("drd", "E3"),
     by("drd", "E1"),
@@ -88,7 +78,6 @@ test("with no log nothing is told, and where the log does not reach back to the 
     draftBy(
       { draft: true, drafts: logOf(events, false) },
       { after: "E0", by: "tend" },
-      true,
       null,
       false,
     );
@@ -97,6 +86,6 @@ test("with no log nothing is told, and where the log does not reach back to the 
 
 test("one Tend had out of draft was not opened as a draft: GitHub's log is behind", () => {
   const by = (wasReady: boolean) =>
-    draftBy({ draft: true, drafts: logOf("") }, null, false, null, wasReady);
+    draftBy({ draft: true, drafts: logOf("") }, null, null, wasReady);
   expect([by(false), by(true)]).toEqual(["opened", "unread"]);
 });

@@ -427,17 +427,17 @@ const looksOf = async (
   record: PrRecord,
   rulings: Rulings,
 ): Promise<Looks> => {
-  const [bot, asked, judging, by] = await Promise.all([
+  const [bot, asked, judging] = await Promise.all([
     botLookOf(tend, ref, facts, record),
     askedFor(tend, ref),
     judgingNow(tend, ref, record, facts, rulings),
-    draftByNow(tend, ref, record, facts),
   ]);
   return {
     bot,
     asked,
     own: "kind" in judging ? [] : agreementHolds(judging),
-    draftBy: by,
+    // Judging it keeps the mark this reads.
+    draftBy: await draftByNow(tend, ref, facts),
   };
 };
 

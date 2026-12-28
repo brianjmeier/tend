@@ -304,7 +304,7 @@ type Shows = {
   readonly labels?: readonly string[];
   /** A reviewer holds the head for a look of their own. */
   readonly held?: boolean;
-  /** GitHub's log of its drafts did not come. */
+  /** GitHub's log of its drafts does not reach back to the start. */
   readonly unlogged?: boolean;
   /** Nobody left a thread open on it. */
   readonly quiet?: boolean;
@@ -436,7 +436,10 @@ const planted = async (
         },
         drafts:
           now.unlogged === true
-            ? { pageInfo: { hasPreviousPage: true }, nodes: [] }
+            ? {
+                ...(draftsOf(now.drafts ?? []) as Record<string, Json>),
+                pageInfo: { hasPreviousPage: true },
+              }
             : draftsOf(now.drafts ?? []),
         ...(now.quiet === true ? { reviewThreads: startOf([]) } : {}),
         ...(now.held === true
@@ -574,6 +577,7 @@ const planted = async (
         (one) =>
           one.key?.startsWith(yesKey(ONE)) === true &&
           !asksMerge(one) &&
+          !asksWhoLands(one) &&
           ids.includes(one.id),
       );
   };
@@ -652,11 +656,17 @@ const planted = async (
   };
 };
 
-const asksMerge = ({
-  wants,
-}: ReturnType<Garden["record"]>["asks"][number]): boolean =>
+type Ask = ReturnType<Garden["record"]>["asks"][number];
+
+const asksMerge = ({ wants }: Ask): boolean =>
   wants.kind === "answer" &&
   wants.questions[0]?.question.startsWith("Merge ") === true;
+
+// Of one change, on a card of its own.
+const asksWhoLands = ({ key, wants }: Ask): boolean =>
+  key?.startsWith(yesKey(ONE)) === true &&
+  wants.kind === "answer" &&
+  wants.questions[0]?.question.startsWith("Who lands ") === true;
 
 const mutations = (g: Parameters<typeof allSent>[0]): readonly string[] =>
   allSent(g).flatMap((sent) => {
@@ -2254,8 +2264,8 @@ describe("a manual change that only the person can land", () => {
     expect(yours()).toEqual(first);
   });
 
-  test("one whose taker is not known is asked about on the list alone", async () => {
-    const { g, look, yours, gates } = await taken();
+  test("one whose taker is not known is not offered to merge before the person says who lands it", async () => {
+    const { g, look, yours, options, gates } = await taken();
     await g.press(g.home).call("pr.plant", {
       key: `manual:${keyOf(ONE)}`,
       value: JSON.stringify("unknown"),
@@ -2263,6 +2273,10 @@ describe("a manual change that only the person can land", () => {
     await look();
     expect((await gates()).manual).toBe(true);
     expect(yours()).toEqual([]);
+    const card = g.record().asks.find(asksWhoLands);
+    doneOf(await g.answer(card!.id, "I do"));
+    await look();
+    expect(options()).toEqual([MERGE, "Hand back to Tend", NOT_YET]);
   });
 });
 
@@ -3115,19 +3129,20 @@ describe("a draft from a version that did not note who made it", () => {
         .record()
         .asks.filter((one) => one.key?.startsWith("manual-list:") === true);
     // Those still open, as every other one was answered or closed for one that says more.
-    const listed = () => {
+    const stillOpen = (asks: readonly Ask[]) => {
       const open = g.tendOf(g.home).openAsks();
       const ids = open.kind === "asks" ? open.asks.map((one) => one.ask) : [];
-      return raised().filter((one) => ids.includes(one.id));
+      return asks.filter((one) => ids.includes(one.id));
     };
+    const listed = () => stillOpen(raised());
+    const own = () => stillOpen(g.record().asks.filter(asksWhoLands));
     const manual = async () => (await all.gates()).manual;
-    return { ...all, keeps, sweeps, raised, listed, manual };
+    return { ...all, keeps, sweeps, raised, listed, own, manual };
   };
 
   test.each([
     ["still a draft, and nothing was kept", false, DRAFTED],
     ["still a draft, and kept as the person's", true, DRAFTED],
-    ["ready again, and kept as the person's", true, AGAIN],
   ] as const)(
     "%s: it stays manual and the person is asked once, and Tend goes on when told to",
     async (_name, guessed, now) => {
@@ -3146,6 +3161,219 @@ describe("a draft from a version that did not note who made it", () => {
       expect(raised()).toHaveLength(1);
     },
   );
+
+  // A version before the marks kept only in its record that it had made the draft.
+  const draftedBefore = async (needsYou: readonly Json[] = []) => {
+    const all = await updated(false, needsYou);
+    const person = all.g.press(all.g.home);
+    const { value } = doneOf(await person.call("pr.peek", { key: keyOf(ONE) }));
+    await all.keeps(keyOf(ONE), {
+      ...(value as { readonly [field: string]: Json }),
+      blocked: {
+        blocks: [],
+        proofs: [],
+        unmet: [],
+        judgedAt: all.at.head,
+        drafted: true,
+        requeue: false,
+        requeueMethod: null,
+        merged: [],
+        noted: null,
+        answeredNo: [],
+      },
+    });
+    return all;
+  };
+
+  test("one its record says Tend made stays Tend's after the person's yes marked it ready", async () => {
+    const all = await draftedBefore([LOOK]);
+    const { g, look, says, gates, shows } = all;
+    await look(DRAFTED);
+    expect(await gates()).toMatchObject({ manual: false, draftBy: "tend" });
+    await says(YES);
+    shows(DRAFTED);
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toEqual([READY]);
+    await look(AGAIN);
+    g.restart();
+    await look(AGAIN);
+    expect(await gates()).toMatchObject({ manual: false, lands: true });
+  });
+
+  test("so does one that needed no yes and that Tend marked ready by itself", async () => {
+    const { g, look, manual, shows } = await draftedBefore();
+    shows(DRAFTED);
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toEqual([READY]);
+    await look(AGAIN);
+    await look(AGAIN);
+    expect(await manual()).toBe(false);
+  });
+
+  test("where nothing goes without the person, it still waits for their yes, in draft", async () => {
+    const all = await draftedBefore();
+    const { g, look, cards, gates } = all;
+    g.choose("pr.nothingWithoutYou", "always");
+    await look(DRAFTED);
+    await tick(g);
+    expect(await gates()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "person", holds: "draft" }],
+    });
+    expect(cards()).toHaveLength(1);
+    expect(mutations(g)).toEqual([]);
+  });
+
+  test("once Tend's, a draft made on GitHub after it is the person's", async () => {
+    const { look, manual } = await draftedBefore();
+    await look(DRAFTED);
+    await look({ draft: true, drafts: [...AGAIN.drafts, "ConvertToDraft"] });
+    expect(await manual()).toBe(true);
+  });
+
+  test("one the person took over by a press stays theirs, though Tend had made the draft", async () => {
+    const { g, keeps, look, own, manual } = await draftedBefore();
+    await keeps(`manual:${keyOf(ONE)}`, "person");
+    await look(DRAFTED);
+    await look(AGAIN);
+    expect(await manual()).toBe(true);
+    expect(own()).toEqual([]);
+    expect(mutations(g)).toEqual([]);
+  });
+
+  test.each([
+    [
+      "GitHub logged another draft too",
+      { draft: true, drafts: [...AGAIN.drafts, "ConvertToDraft"] },
+    ],
+    ["GitHub's log is cut short", { ...DRAFTED, unlogged: true }],
+    ["it was out of draft when Tend first looked", AGAIN],
+  ] as const)(
+    "its record proves nothing where %s: it stays manual, and the person is asked who lands it",
+    async (_name, now) => {
+      const { g, look, own, manual } = await draftedBefore();
+      await look(now);
+      await look({
+        drafts: [...AGAIN.drafts, ...now.drafts.slice(2), "ReadyForReview"],
+      });
+      expect(await manual()).toBe(true);
+      expect(own()).toHaveLength(1);
+      expect(mutations(g)).toEqual([]);
+    },
+  );
+
+  test("its record proves nothing of a draft GitHub's log does not tell of yet", async () => {
+    const { g, look, manual } = await draftedBefore();
+    await look({ draft: true, drafts: AGAIN.drafts });
+    await look({ draft: true, drafts: [...AGAIN.drafts, "ConvertToDraft"] });
+    expect(await manual()).toBe(true);
+    expect(mutations(g)).toEqual([]);
+  });
+
+  test("one the version before took for the person's stays theirs, and nobody is asked, though Tend had made the draft", async () => {
+    const { keeps, look, own, manual } = await draftedBefore();
+    await keeps(`manual:${keyOf(ONE)}`, true);
+    await look(DRAFTED);
+    await look(AGAIN);
+    expect(await manual()).toBe(true);
+    expect(own()).toEqual([]);
+  });
+
+  // As a version kept it that forgot whose the draft was once it had marked it ready.
+  const forgotten = async () => {
+    const all = await updated(false);
+    await all.keeps(`draft-seen:${keyOf(ONE)}`, { last: "E1" });
+    await all.keeps(`manual:${keyOf(ONE)}`, "unknown");
+    return all;
+  };
+
+  test.each(["Tend", "I do"] as const)(
+    "a ready one nobody can tell the taker of is asked about at the first look, on one card that names it: %s",
+    async (says) => {
+      const { g, look, own, sweeps, raised, manual } = await forgotten();
+      await look({ ...AGAIN, approved: false, ci: "PENDING" });
+      const [card] = own();
+      expect(card?.context).toContain(TITLE);
+      await sweeps();
+      await look(AGAIN);
+      expect(own()).toEqual([card!]);
+      expect(raised()).toEqual([]);
+      expect([await manual(), mutations(g)]).toEqual([true, []]);
+      doneOf(await g.answer(card!.id, says));
+      expect(await manual()).toBe(says === "I do");
+      await look(AGAIN);
+      expect(own()).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["is a draft again", { draft: true, drafts: ["ConvertToDraft"] }],
+    ["merges by itself", { ...AGAIN, autoMerge: true }],
+    ["ended", { ...AGAIN, closed: true }],
+  ] as const)("its own card closes once it %s", async (_name, now) => {
+    const { look, own } = await forgotten();
+    await look(AGAIN);
+    expect(own()).toHaveLength(1);
+    await look(now);
+    expect(own()).toEqual([]);
+  });
+
+  test("closing its own card says as much as I do, and it does not come back", async () => {
+    const { g, look, own, sweeps, raised, manual } = await forgotten();
+    await look(AGAIN);
+    const [card] = own();
+    await g.dismiss(card!.id);
+    for (const _ of [1, 2, 3]) await look({ ...AGAIN, approved: false });
+    await sweeps();
+    expect(own()).toEqual([]);
+    expect(raised()).toEqual([]);
+    expect(await manual()).toBe(true);
+  });
+
+  test("Tend on its own card says that it asks for a yes first, where it will", async () => {
+    const said = async (
+      nothingWithoutYou: string,
+      onTrain: boolean,
+    ): Promise<boolean> => {
+      const { g, look, own } = await forgotten();
+      g.choose("pr.nothingWithoutYou", nothingWithoutYou);
+      const { key, value } = oldTrain("carried", [1], []);
+      if (onTrain)
+        doneOf(await g.press(g.home).call("pr.plant", { key, value }));
+      await look(AGAIN);
+      return JSON.stringify(own()[0]!.wants).includes("your yes first");
+    };
+    expect([
+      await said("never", false),
+      await said("always", false),
+      await said("never", true),
+    ]).toEqual([false, true, true]);
+  });
+
+  test("Tend on its own card is no yes to one that was on a merge train", async () => {
+    const { g, look, own, gates } = await forgotten();
+    const { key, value } = oldTrain("carried", [1], []);
+    doneOf(await g.press(g.home).call("pr.plant", { key, value }));
+    await look(AGAIN);
+    doneOf(await g.answer(own()[0]!.id, "Tend"));
+    expect(await gates()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "person" }],
+    });
+  });
+
+  test("one the list asks about has no card of its own", async () => {
+    const { look, sweeps, own, listed } = await forgotten();
+    await look(DRAFTED);
+    await sweeps();
+    expect(listed()).toHaveLength(1);
+    await look(AGAIN);
+    expect(own()).toEqual([]);
+  });
 
   test("the list says that one from a merge train asks first, and Tend on it is no yes to that one", async () => {
     const { g, look, sweeps, listed, gates } = await updated(true);

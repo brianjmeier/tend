@@ -53,7 +53,7 @@ import {
 import { forLook, fresh, TELLING, type PrRef, type Refused } from "./reads";
 import { giveToTend, isListed, manualOf } from "./manual";
 import { mergeWords } from "./merge-method";
-import { CARRIED, isListUnread, wasOnTrain } from "./old-trains";
+import { CARRIED, isCarried, isListUnread, wasOnTrain } from "./old-trains";
 import { olderOf } from "./older";
 import {
   keyOf,
@@ -72,6 +72,8 @@ import { clockWords } from "./until";
 import { draftKey, takerNow, keepTaker, manualKey, seenKey } from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
+
+export const MONTH_MS = 30 * DAY_MS;
 
 export const YES = "Yes, let it land";
 
@@ -107,8 +109,8 @@ const CHECKS_FIRST =
 
 const LIST_ASKS = "the card with your manual changes asks who lands this one";
 
-const NOBODY_KNOWS =
-  "Tend has no note of whether you took this change over, so only you land it until you hand it back";
+const LIST_ASKS_OF_DRAFTS =
+  "it is a draft, and the card with your manual changes asks who lands it";
 
 const ASKED_ONCE_READY =
   "only you mark this change ready and merge it, and you are asked once it can merge";
@@ -502,21 +504,21 @@ const isSettling = (facts: PrFacts, waits: readonly Gate[]): boolean =>
       (gate === "noConflict" && facts.mergeable === "UNKNOWN"),
   );
 
-/** Why no card asks the person to merge a manual change, as the card that did closes with it, or null where one does. */
-const whyNoMerge = (
-  judging: Judging,
-  why: ManualWhy,
-  isOnList: boolean,
-): string | null => {
-  const { facts, rulings, now } = judging;
+const whyNoCard = (facts: PrFacts, isOnList: boolean): string | null => {
   const ended = whyEnded(facts);
   if (ended !== null) return ended;
   if (facts.autoMerge || facts.queuePosition !== null)
     return "this change merges by itself on GitHub now";
+  return isOnList ? LIST_ASKS : null;
+};
+
+/** Why no card asks the person to merge a manual change, as the card that did closes with it, or null where one does. */
+const whyNoMerge = (judging: Judging, isOnList: boolean): string | null => {
+  const { facts, rulings, now } = judging;
+  const no = whyNoCard(facts, isOnList);
+  if (no !== null) return no;
   if (isHeldByReviewer(facts, rulings, now))
     return "a reviewer holds this commit for a look of their own, and you are asked once that ends";
-  if (isOnList) return LIST_ASKS;
-  if (why === "unknown") return NOBODY_KNOWS;
   const waits = mergeWaits(judging);
   return waits === "held" || !isSettling(facts, waits)
     ? ASKED_ONCE_READY
@@ -536,13 +538,84 @@ const keepOpen = async (
   return done("asked", "later");
 };
 
+/** The one card for a change out of draft that nobody can tell the taker of: it asks at once, and not only once it can merge, as Tend leaves it alone until then. */
+const askWhoLands = async (
+  tend: Tend,
+  ref: PrRef,
+  tending: Tending | null,
+  { facts, rulings, now }: Judging,
+): Promise<Answer> => {
+  const no =
+    whyNoCard(facts, await isListed(tend, ref)) ??
+    (facts.draft ? LIST_ASKS_OF_DRAFTS : null);
+  if (no !== null) {
+    await closeCards(tend, ref, no);
+    return done("asked", "nothing");
+  }
+  const title = titled(facts.title, named(ref));
+  const asksFirst =
+    everyChangeAsks(rulings, now) || (await isCarried(tend, ref));
+  // As on the list of them, Tend is no yes to one that was on a merge train.
+  const lands = (who: "tend" | "person") => ({
+    lean: false,
+    whole: null,
+    call: {
+      tool: "pr.whoLands",
+      input: {
+        owner: ref.owner,
+        repo: ref.repo,
+        numbers: [ref.number],
+        who,
+        takenToo: false,
+      },
+    },
+  });
+  return raiseOne(
+    tend,
+    ref,
+    tending,
+    { asks: "lands", head: null, covers: [] },
+    {
+      holdsUp: `${title} waits until you say who lands it`,
+      context: [
+        titled(facts.title, linkOf(ref)),
+        "Tend has no note of who made it a draft before, so it leaves it alone.",
+      ].join("\n"),
+      questions: [
+        {
+          question: `Who lands ${title}?`,
+          options: [
+            {
+              label: "Tend",
+              consequence: asksFirst
+                ? "It asks for your yes first, and lands once its agreed proof, review and checks are in."
+                : "It lands once its agreed proof, review and checks are in, and your yes where it needs one.",
+              ...lands("tend"),
+            },
+            {
+              label: "I do",
+              consequence:
+                "It stays manual. Closing this card says the same. You can hand it back at any time from its pull request.",
+              ...lands("person"),
+              whenLeft: true,
+            },
+          ],
+          several: false,
+        },
+      ],
+      wait: { kind: "blocks" },
+      answerBy: stampOf(tend.world.clock.now() + MONTH_MS),
+    },
+  );
+};
+
 /** The one card for a manual change that waits for the person alone: it offers the merge at this head, or the way back to Tend. */
 const askMerge = async (
   tend: Tend,
   ref: PrRef,
   tending: Tending | null,
   judging: Judging,
-  why: ManualWhy,
+  why: Exclude<ManualWhy, "unknown">,
 ): Promise<Answer> => {
   const { facts } = judging;
   const card: Card = {
@@ -557,9 +630,9 @@ const askMerge = async (
   const no =
     (held === facts.head ? YOU_SAID_NOT_YET : null) ??
     (isGiven ? YOU_LET_TEND : null) ??
-    whyNoMerge(judging, why, await isListed(tend, ref));
-  if (no !== null || why === "unknown") {
-    await closeCards(tend, ref, no ?? NOBODY_KNOWS);
+    whyNoMerge(judging, await isListed(tend, ref));
+  if (no !== null) {
+    await closeCards(tend, ref, no);
     return done("asked", "nothing");
   }
   if (!mayMerge(judging)) return keepOpen(tend, ref, card, ASKED_ONCE_READY);
@@ -664,8 +737,12 @@ export const askYes = async (
   const { facts } = judging;
   await closeOldCards(tend, ref);
   const asks = openNeeds(judging);
-  if (judging.manual !== null && asks.length === 0)
-    return askMerge(tend, ref, tending, judging, judging.manual.why);
+  if (judging.manual !== null && asks.length === 0) {
+    const { why } = judging.manual;
+    return why === "unknown"
+      ? askWhoLands(tend, ref, tending, judging)
+      : askMerge(tend, ref, tending, judging, why);
+  }
   const now = yesNow(judging, asks);
   if (now.kind === "none") {
     await closeCards(tend, ref, now.why);
