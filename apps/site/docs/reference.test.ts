@@ -5,6 +5,7 @@ import { roleHeld } from "../../../packages/tend/src/holding";
 import { WORDS } from "../../../toolkits/garden/words";
 import { shipped } from "../../../tooling/guidance";
 import { qrCodeOf, qrPathOf } from "../../../packages/view/src/qr";
+import { releases } from "../releases/notes";
 import { COPIED, PHONE, reference } from "./reference";
 
 let registry: Awaited<ReturnType<typeof shipped>>;
@@ -114,7 +115,12 @@ test("the deploy copies every file the front page asks for", async () => {
       .map((target) => target.split(/[/#]/)[0]!),
   );
   expect(
-    [...tops].filter((top) => top !== "docs" && !COPIED.includes(top)),
+    [...tops].filter(
+      (top) =>
+        top !== "docs" &&
+        !COPIED.includes(top) &&
+        !files.has(`${top}/index.html`),
+    ),
   ).toEqual([]);
 });
 
@@ -232,5 +238,34 @@ test("the main download links and the final ones cover the same platforms", () =
     const href = links[0]!.getAttribute("href");
     expect(href).toBeTruthy();
     expect(links[1]!.getAttribute("href")).toBe(href);
+  }
+});
+
+test("the homepage opens the release hub and only published media reaches the public build", async () => {
+  const read = (name: string) =>
+    new browser.DOMParser().parseFromString(files.get(name)!, "text/html");
+  expect(
+    read("index.html").querySelector('.site-nav a[href="releases/"]')
+      ?.textContent,
+  ).toContain("Releases");
+  const hub = read("releases/index.html");
+  for (const { version, sections } of releases) {
+    expect(hub.querySelector(`a[href="/releases/${version}"]`)).not.toBeNull();
+    const note = read(`releases/${version}/index.html`);
+    expect(
+      [...note.querySelectorAll("section h2")].map((h) => h.textContent),
+    ).toEqual(sections.map((s) => s.title));
+    for (const { id, changes } of sections) {
+      const group = note.getElementById(id)!;
+      expect(
+        [...group.querySelectorAll("h3")].map((h) => h.textContent),
+      ).toEqual(changes.map((c) => c.title));
+      expect(note.querySelector(`.categories a[href="#${id}"]`)).not.toBeNull();
+    }
+    const cover = `releases/media/${version}.jpg`;
+    expect(COPIED).toContain(cover);
+    expect(
+      Bun.file(new URL("../" + cover, import.meta.url)).size,
+    ).toBeGreaterThan(0);
   }
 });
