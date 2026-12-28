@@ -3028,7 +3028,7 @@ const composeIn = async (
   changing = settingsChanging({
     settings,
     gardenRefusal: gardenRefusal(gardenChecks),
-    banned: bannedFor,
+    bans: bansFor,
     root: roster.root,
     hosting: (garden, about) =>
       hostingOf(about, garden, {
@@ -3077,6 +3077,8 @@ const composeIn = async (
       nextStart: (garden, role, items) =>
         choices.nextStart(garden, role, items),
       runsOn: (garden, role, kept) => choices.runsOn(garden, role, kept),
+      bansLeft: (garden, role, was, next) =>
+        choices.bansLeft(garden, role, was, next),
       own: (garden) => {
         const kept = settings.own(garden, MODELS_LADDERS);
         return Array.isArray(kept) ? kept : [];

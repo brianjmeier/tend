@@ -2806,6 +2806,59 @@ describe("a garden's head sets which program and model a role runs on, with sett
     },
   );
 
+  test("a role that leaves a set of model defaults with a ban on it: the question names the model, the set and the role, for a change of its accounts and for one of Fallbacks, and says nothing of a ban that still holds", async () => {
+    const shed = await lampShedOn([
+      poolOn(
+        "Shared",
+        ["builder", "fixer"],
+        ["lamp"],
+        [LARGE_TARGET, SMALL_TARGET],
+      ),
+    ]);
+    const written = await rpcAnswer(
+      shed.daemon,
+      "settings.write",
+      shed.daemon.app,
+      {
+        tendy: shed.daemon.home,
+        id: "models.banned",
+        path: [],
+        value: [
+          { model: "lamp-large", on: { kind: "pool", pool: "Shared" } },
+          { model: "lamp-small" },
+        ],
+      },
+    );
+    await readRoles(shed);
+    const asked = async (change: Json) => {
+      const proposed = await shed.call("settings.change", {
+        garden: shed.shed,
+        changes: [change],
+      });
+      if (proposed.kind !== "done") throw new Error(JSON.stringify(proposed));
+      const card = await settingsCard(shed.daemon, shed.daemon.home);
+      const row = (await heldOn(shed.daemon, shed.daemon.home))?.rows[0];
+      return [card.words[1], row?.kind === "setting" ? row.says?.effect : null];
+    };
+    const byRole = await asked({
+      id: "roles.builder.accounts",
+      value: onProgram("wick"),
+      was: onProgram("lamp"),
+    });
+    const whole = await asked({
+      id: "models.ladders",
+      value: [poolOn("Mine", ["builder"], ["wick"], [])],
+      was: null,
+    });
+    await shed.daemon.stop();
+    const says = `Builder's accounts: lamp · ${OWN} → wick · ${OWN}; Lamp large is banned on Shared; Builder leaves Shared and may run it`;
+    expect([written.kind, byRole, whole]).toEqual([
+      "done",
+      [says, says],
+      [says, says],
+    ]);
+  });
+
   test("a role whose accounts run on devbox is offered devbox's programs and models, asked of devbox; with devbox silent, the read says so and a set is refused naming devbox, never offering this machine's list in its place, though a program here offers another list", async () => {
     const pair = await linkedPairOn(
       await realRolesCode(),

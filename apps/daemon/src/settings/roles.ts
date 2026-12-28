@@ -23,6 +23,7 @@ import {
 import type { Route } from "../../../../packages/programs/src/index";
 import type {
   AccountsMap,
+  BanLeft,
   FallbackItem,
   NextStart,
   Pool,
@@ -80,6 +81,12 @@ export const picksRead = (machine: string, read: Read<Pickable>): Picks => {
 export type RunsOptions = {
   readonly roles: () => readonly Offer[];
   readonly runsOn: (garden: TendyId, role: RoleId, kept: Json) => ServingPools;
+  readonly bansLeft: (
+    garden: TendyId,
+    role: RoleId,
+    was: Json,
+    next: Json,
+  ) => readonly BanLeft[];
   readonly served: (
     garden: TendyId,
     role: RoleId,
@@ -788,6 +795,25 @@ export const roleRuns = (options: RunsOptions) => {
       .join(", then ");
   };
 
+  const bansLeftBy = (
+    offered: readonly Offered[],
+    garden: TendyId,
+    role: RoleId,
+    was: readonly Json[],
+    next: readonly Json[],
+  ): readonly string[] =>
+    options
+      .bansLeft(
+        garden,
+        role,
+        options.defaults(garden, was),
+        options.defaults(garden, next),
+      )
+      .map(
+        ({ set, model }) =>
+          `${modelName(offered, model)} is banned on ${set}; ${roleNameOf(role)} leaves ${set} and may run it`,
+      );
+
   const compose = async (
     garden: TendyId,
     changes: readonly RunChange[],
@@ -830,6 +856,14 @@ export const roleRuns = (options: RunsOptions) => {
       const was = picksOf(runsNow(garden, change.role), part);
       if (JSON.stringify(was) !== JSON.stringify(change.was))
         return { kind: "refused", why: moved(label) };
+      const before = maps;
+      const withBans = (tries: string | null): string | null => {
+        const said = [
+          ...(tries === null ? [] : [tries]),
+          ...bansLeftBy(offered, garden, change.role, before, maps),
+        ];
+        return said.length === 0 ? null : said.join("; ");
+      };
       const line: Worded = {
         label,
         now: wordsOf(offered, part, change.value),
@@ -848,7 +882,7 @@ export const roleRuns = (options: RunsOptions) => {
           return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` };
         if (!readsMaps) {
           maps = withPool(garden, maps, change, { models: picks.map(stepOf) });
-          lines.push(line);
+          lines.push({ ...line, tries: withBans(null) });
         } else {
           const without = withoutRole(maps, change.role, ofKind(part));
           maps = [
@@ -871,7 +905,7 @@ export const roleRuns = (options: RunsOptions) => {
               kind: "refused",
               why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${trying.why}${NOTHING_CHANGED}`,
             };
-          lines.push({ ...line, tries: trying.words });
+          lines.push({ ...line, tries: withBans(trying.words) });
         }
       } else {
         const picks = accountPicksOf(change.value);
@@ -887,7 +921,7 @@ export const roleRuns = (options: RunsOptions) => {
           maps = withPool(garden, maps, change, {
             accounts: picks.map(accountOf),
           });
-          lines.push(line);
+          lines.push({ ...line, tries: withBans(null) });
         } else {
           const without = withoutRole(maps, change.role, ofKind(part));
           const map = accountsMapOf(
@@ -901,6 +935,7 @@ export const roleRuns = (options: RunsOptions) => {
           lines.push({
             ...line,
             now: runningWords(offered, garden, change.role, map),
+            tries: withBans(null),
           });
         }
       }
@@ -943,7 +978,28 @@ export const roleRuns = (options: RunsOptions) => {
     });
   };
 
-  return { read, compose, worded, under, labelOf };
+  const bansLeft = async (
+    garden: TendyId,
+    was: Json,
+    next: Json,
+  ): Promise<readonly string[]> => {
+    const offered = await offeredIn(garden);
+    const listed = (own: Json): readonly Json[] =>
+      Array.isArray(own) ? own : [];
+    return options
+      .roles()
+      .flatMap((role) =>
+        bansLeftBy(
+          offered,
+          garden,
+          RoleId.spelled(role.id),
+          listed(was),
+          listed(next),
+        ),
+      );
+  };
+
+  return { read, compose, worded, under, bansLeft, labelOf };
 };
 
 export type RoleRuns = ReturnType<typeof roleRuns>;

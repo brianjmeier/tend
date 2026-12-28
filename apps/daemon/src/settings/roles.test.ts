@@ -113,6 +113,7 @@ const runsOver = (
   roleRuns({
     roles: () => [{ id: "builder", name: "Builder" }],
     runsOn: (_, role, kept) => servingIn(kept, role, [GARDEN], ANYTHING),
+    bansLeft: () => [],
     served: (_, role, items) => servingOf(items, role, [GARDEN], ANYTHING),
     nextStart: () => ({
       kind: "on",

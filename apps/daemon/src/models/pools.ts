@@ -255,6 +255,12 @@ const resolveStepOn = (
     : null;
 };
 
+/** Every route a list may come to run: each of its models, on each of its accounts that runs it. */
+export const routesOn = (walk: PoolWalk): readonly Route[] =>
+  (walk.models.length === 0 ? [DEFAULT_STEP] : walk.models).flatMap((step) =>
+    walk.accounts.flatMap((one) => resolveStepOn(walk, one, step) ?? []),
+  );
+
 const wantOf = (walk: PoolWalk, wanted: Wanted | null): Want | null => {
   if (wanted !== null && wanted.locked && wanted.map === walk.name) {
     const kept = walk.models.findIndex(

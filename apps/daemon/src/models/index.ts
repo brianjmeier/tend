@@ -130,6 +130,7 @@ import {
   orderOnPool,
   poolAccountOf,
   poolCrossesFence,
+  routesOn,
   servingPoolsOf,
   type Pool,
   type PoolAccountLive,
@@ -268,6 +269,11 @@ export type Added = Exclude<Credential, { readonly kind: "own" }>;
 const missingAccountWords = (program: string, credential: Added): string =>
   `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`;
 
+export type BanLeft = {
+  readonly set: LadderName;
+  readonly model: ModelId | null;
+};
+
 export type Models = {
   resolveSpawn(garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn;
   startSpawn(
@@ -328,6 +334,13 @@ export type Models = {
   serving(garden: TendyId, role: RoleId): LadderName | null;
   /** The accounts and models a role runs on in a garden that reads these defaults, kept now or only proposed. */
   runsOn(garden: TendyId, role: RoleId, kept: Json): ServingPools;
+  /** The models a ban on the role's set of defaults keeps from it, and the next defaults let it run. */
+  bansLeft(
+    garden: TendyId,
+    role: RoleId,
+    was: Json,
+    next: Json,
+  ): readonly BanLeft[];
   served(
     garden: TendyId,
     role: RoleId,
@@ -1936,6 +1949,31 @@ export const models = (options: ModelsOptions): Models => {
   const runsOn = (garden: TendyId, role: RoleId, kept: Json): ServingPools =>
     servingIn(kept, role, gardensAround(garden), fenceOf(role));
 
+  const bansLeft: Models["bansLeft"] = (garden, role, was, next) => {
+    const left = runsOn(garden, role, was).accounts;
+    const { accounts, models: steps } = runsOn(garden, role, next);
+    if (left === null || accounts === null || left.name === accounts.name)
+      return [];
+    const walk: PoolWalk = {
+      name: accounts.name,
+      accounts: accounts.accounts.map((step) => ({
+        account: poolAccountOf(step),
+        usable: true,
+        offers: offered(garden, step.program),
+      })),
+      models: steps?.models ?? [],
+      pinnedModel: null,
+      ban: banOn(garden, accounts.name),
+      fence: fenceOf(role),
+    };
+    const kept = banOn(garden, left.name);
+    const freed = routesOn(walk).filter((route) => kept(route) !== null);
+    return [...new Set(freed.map((route) => route.model))].map((model) => ({
+      set: left.name,
+      model,
+    }));
+  };
+
   const serving = (garden: TendyId, role: RoleId): LadderName | null =>
     runsOn(garden, role, defaults(garden)).accounts?.name ?? null;
 
@@ -2215,6 +2253,7 @@ export const models = (options: ModelsOptions): Models => {
     pinnable,
     serving,
     runsOn,
+    bansLeft,
     served,
     nextStart,
     startsOn,
