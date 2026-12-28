@@ -3135,6 +3135,21 @@ describe("a red check GitHub does not require", () => {
     expect(all.g.owed(all.me)).toHaveLength(1);
   });
 
+  test.each(["browser", "docs"])(
+    "a combined decision stays open when %s runs again",
+    async (name) => {
+      const all = await planted([LOOK]);
+      await all.look(RED);
+      const card = all.cards()[0]!;
+      expect(card.context).toContain(LOOK.what);
+      expect(card.context).toContain("browser");
+      await all.look({ ...RED, ran: { ...SPARE, [name]: "PENDING" } });
+      expect(all.cards()).toEqual([card]);
+      await all.look(RED);
+      expect(all.cards()).toEqual([card]);
+    },
+  );
+
   test("a change that needs the person for something else too has one card for both", async () => {
     const all = await planted([LOOK]);
     await all.look(RED);
