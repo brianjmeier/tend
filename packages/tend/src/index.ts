@@ -282,6 +282,7 @@ export {
   PAGE_TYPE,
   placeWordsOf,
   isListed,
+  tendTool,
   press,
   real,
   struct,

@@ -1,6 +1,7 @@
 import {
   CONTEXT_FACT,
   MODEL_FACT,
+  tendTool,
   tokensOf,
   type Fact,
   type Json,
@@ -32,7 +33,6 @@ import {
   type ModelRefusal,
   type ProgramEvent,
 } from "../index";
-import { tendTool } from "../server";
 import { spentBy, type SpentSign, type SpentSigns } from "../spent";
 import { pairOf, pairsIn, unnumbered } from "../edits";
 

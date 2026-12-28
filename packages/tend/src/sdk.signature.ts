@@ -228,6 +228,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["PAGE_WINDOW_MOST", 90],
   ["KEY_FOLDERS", 96],
   ["isDraftState", 96],
+  ["tendTool", 96],
 ];
 
 export const GONE: readonly (readonly [
