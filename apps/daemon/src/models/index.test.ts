@@ -3210,6 +3210,10 @@ describe("the nearest garden's model defaults win, whichever shape each garden k
   // What a garden reads: its own items first, then those of the gardens above it.
   const over = async (...gardens: readonly (readonly Json[])[]) =>
     (await bench(standard(), { defaults: () => gardens.flat() })).models();
+  const banning = async (bans: readonly ModelBan[], ...kept: readonly Json[]) =>
+    (
+      await bench(standard(), { defaults: () => kept, bans: () => bans })
+    ).models();
   const startOf = (choices: Models, role: RoleId) => {
     const spawn = choices.resolveSpawn(GARDEN, role, null);
     return spawn.kind === "refused"
@@ -3251,6 +3255,50 @@ describe("the nearest garden's model defaults win, whichever shape each garden k
       ]);
     },
   );
+
+  test("an older accounts list with no models list starts the first model it serves that is not banned, and says every one is banned only when all are", async () => {
+    const ban = (model: string): ModelBan => ({ model, on: EVERYWHERE_BAN });
+    const alone = accountsMap("Main", CLAUDE, EVERYTHING);
+    const starts = async (...bans: readonly ModelBan[]) =>
+      startOf(await banning(bans, alone), BUILDER).split(" To start")[0];
+    expect([
+      await starts(),
+      await starts(ban("big")),
+      await starts(ban("small")),
+      await starts(ban("big"), ban("small")),
+    ]).toEqual([
+      "claude-code big",
+      "claude-code small",
+      "claude-code big",
+      "Every model Main runs the role builder on here is banned: change Banned models, or the choices under Model defaults, in Settings.",
+    ]);
+  });
+
+  test("the bans a role leaves behind are told by the model a start would take, also from an older accounts list with no models list", async () => {
+    const shared = old("Shared", PI, "big", EVERYTHING);
+    const mine = accountsMap("Mine", CLAUDE, FOR_BUILDER);
+    const onSet = (model: string, set: string): ModelBan => ({
+      model,
+      on: { kind: "pool", pool: LadderName.spelled(set) },
+    });
+    const left = async (...bans: readonly ModelBan[]) => {
+      const next = [mine, ...shared.slice(0, 1)];
+      const choices = await banning(bans, ...next);
+      return [
+        startOf(choices, BUILDER),
+        choices
+          .bansLeft(GARDEN, BUILDER, shared, next)
+          .map(({ set, model }) => `${model} on ${set}`),
+      ];
+    };
+    expect([
+      await left(onSet("big", "Shared")),
+      await left(onSet("big", "Shared"), onSet("big", "Mine")),
+    ]).toEqual([
+      ["claude-code big", ["big on Shared"]],
+      ["claude-code small", []],
+    ]);
+  });
 
   test("a new list that does not read leaves a garden on its older lists, on the accounts each says serve its models", async () => {
     const [accounts, models] = old("Main", CLAUDE, "unserved", EVERYTHING);

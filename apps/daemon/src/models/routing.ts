@@ -478,12 +478,12 @@ const runner = (walk: Walk) => {
   const models = walk.models;
   return (card: WalkAccount, want: ModelWant | null): Route | null => {
     if (!card.usable) return null;
-    if (models.cards.length === 0 || want === null) {
-      const target = card.serves[0] ?? null;
-      const route =
-        target === null ? null : servedRoute(card, modelOfTarget(target), null);
-      return route !== null && mayRun(walk, route) ? route : null;
-    }
+    if (models.cards.length === 0 || want === null)
+      return (
+        card.serves
+          .map((target) => servedRoute(card, modelOfTarget(target), null))
+          .find((route) => mayRun(walk, route)) ?? null
+      );
     const model = modelRunBy(models, card.serves, want, allowedOn(walk, card));
     return model === null
       ? null

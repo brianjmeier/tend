@@ -37,7 +37,11 @@ type Half = {
   readonly applies: Applies;
   readonly steps: readonly string[];
 };
-type Item = { readonly kept: Json; readonly halves: readonly Half[] };
+type Item = {
+  readonly old: boolean;
+  readonly kept: Json;
+  readonly halves: readonly Half[];
+};
 
 const drawing = (seed: bigint) => {
   const random = seededRandom(seed);
@@ -85,6 +89,7 @@ const itemDrawn = (draw: Draw): Item => {
   const shape = draw.below(5);
   if (shape === 0)
     return {
+      old: true,
       halves: [accounts],
       kept: {
         kind: "accounts",
@@ -100,6 +105,7 @@ const itemDrawn = (draw: Draw): Item => {
     };
   if (shape === 1)
     return {
+      old: true,
       halves: [run],
       kept: {
         kind: "models",
@@ -115,6 +121,7 @@ const itemDrawn = (draw: Draw): Item => {
   const stepsOf = (of: Half["of"]) =>
     halves.find((half) => half.of === of)?.steps ?? [];
   return {
+    old: false,
     halves,
     kept: {
       kind: "fallbacks",
@@ -219,21 +226,20 @@ describe("what a role starts on, against the settings read plainly", () => {
       for (const role of ROLES) {
         const accounts = readPlainly(halves, "accounts", role);
         const run = readPlainly(halves, "models", role);
+        const allowed = (step: string): boolean =>
+          !bans.some(
+            (ban) =>
+              ban.model === step &&
+              (ban.on.kind === "everywhere" ||
+                (ban.on.kind === "pool" && ban.on.pool === accounts?.name)),
+          );
+        // With no models list, an older accounts list says itself what it runs. Beside a new one, the program's default runs.
         const model =
-          run === null
-            ? null
-            : run.steps.find(
-                (step) =>
-                  !bans.some(
-                    (ban) =>
-                      ban.model === step &&
-                      (ban.on.kind === "everywhere" ||
-                        (ban.on.kind === "pool" &&
-                          ban.on.pool === accounts?.name)),
-                  ),
-              );
-        // An old accounts list with no models list beside it says itself what it runs, and that is not drawn here.
-        if (run === null && accounts !== null) continue;
+          run !== null
+            ? run.steps.find(allowed)
+            : items.every((item) => item.old)
+              ? MODELS.find(allowed)
+              : null;
         const expected =
           accounts === null || model === undefined
             ? null

@@ -1966,8 +1966,14 @@ export const models = (options: ModelsOptions): Models => {
       ban: banOn(garden, accounts.name),
       fence: fenceOf(role),
     };
+    const start =
+      steps === null && !keepsPools(next)
+        ? nextStart(garden, role, laddersIn(next))
+        : null;
+    const routes =
+      start === null ? routesOn(walk) : start.kind === "on" ? start.order : [];
     const kept = banOn(garden, left.name);
-    const freed = routesOn(walk).filter((route) => kept(route) !== null);
+    const freed = routes.filter((route) => kept(route) !== null);
     return [...new Set(freed.map((route) => route.model))].map((model) => ({
       set: left.name,
       model,
