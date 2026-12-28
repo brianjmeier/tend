@@ -186,7 +186,7 @@ const onBoard = (
 ) =>
   act(async () =>
     drawnOnBoard(
-      `root = Stack("stack", [${section}()])`,
+      `root = Stack("stack", [${section}])`,
       settingsData(HOME, [], "mac", []),
       HOME,
       client.call,
@@ -242,7 +242,7 @@ const askedTitle = async (view: {
 
 test("on a board, Replace on a kept secret asks first in words naming the secret and Home, and keeps it only once Change is pressed", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "SecretsSection", null);
+  const { view } = await onBoard(client, 'JobSection("gardens")', null);
   await replaced(view.container);
   const asking = await askedTitle(view);
   const before = asked(client, "settings.secret");
@@ -262,7 +262,7 @@ test("on a board, Replace on a kept secret asks first in words naming the secret
 
 test("on a board, Remove on a kept secret confirms as a critical row does, naming the secret and Home, and removes it only once Remove is pressed", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "SecretsSection", null);
+  const { view } = await onBoard(client, 'JobSection("gardens")', null);
   const row = await waitFor(() =>
     view.container.querySelector<HTMLElement>('[data-setting="github.token"]')!,
   );
@@ -284,7 +284,7 @@ test("on a board, Remove on a kept secret confirms as a critical row does, namin
 
 test("on a board, Cancel on that ask keeps no secret", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "SecretsSection", null);
+  const { view } = await onBoard(client, 'JobSection("gardens")', null);
   await replaced(view.container);
   await press(
     within(await askedTitle(view)).getByRole("button", { name: "Cancel" }),
@@ -300,7 +300,7 @@ const ACCOUNT_GONE =
 
 test("on a board, Remove on an account asks first naming the account, its program, the machine and that Safety may turn off, and removes it only once Change is pressed", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "SignInsSection", null);
+  const { view } = await onBoard(client, 'JobSection("models")', null);
   await chooseForAccount(view.container, "work-pi", "team", "Remove");
   const asking = await askedTitle(view);
   const before = asked(client, "accounts.remove");
@@ -333,7 +333,7 @@ test("on the Settings page too, Remove on an account asks first, because Safety 
 
 test("on a board, Cancel on adding an account keeps the form open with the name typed, and adds nothing", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "SignInsSection", null);
+  const { view } = await onBoard(client, 'JobSection("models")', null);
   await chooseForAccount(view.container, "work-pi", "Pi", "Add key tag");
   fireEvent.change(view.getByRole("textbox", { name: "New Pi key tag name" }), {
     target: { value: "night" },
@@ -358,7 +358,7 @@ test("on a board, Cancel on adding an account keeps the form open with the name 
 
 test("on a board, Cancel on a daily reset keeps its editor open, and schedules nothing", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "SignInsSection", null);
+  const { view } = await onBoard(client, 'JobSection("models")', null);
   await chooseForAccount(view.container, "work-pi", "team", "Set daily reset");
   const editor = view.container.querySelector<HTMLElement>(
     "[data-account-schedule]",
@@ -378,7 +378,7 @@ test("on a board, Refresh asks first and Cancel installs nothing", async () => {
   const installed: string[] = [];
   const { view } = await onBoard(
     client,
-    "UpdatesSection",
+    'JobSection("look")',
     updatesPort(installed),
   );
   await press(
@@ -399,7 +399,7 @@ test("on a board, Refresh asks first and Cancel installs nothing", async () => {
 
 test("on a board, a machine's setting that is not critical asks first, naming the setting, the machine and the new value", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "MachinesSection", null);
+  const { view } = await onBoard(client, "MachinesSection()", null);
   await typedEditor(view.container);
   const asking = await askedTitle(view);
   const before = asked(client, "settings.changeHere");
@@ -420,7 +420,7 @@ test("on a board, a machine's setting that is not critical asks first, naming th
 
 test("on a board, removing a linked machine confirms once, in its own words, and then writes", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "MachinesSection", null);
+  const { view } = await onBoard(client, "MachinesSection()", null);
   const row = await waitFor(() => {
     const found = view.container.querySelector<HTMLElement>(
       '[data-linked-machine="devbox"]',
@@ -451,7 +451,7 @@ test("on a board, removing a linked machine confirms once, in its own words, and
 
 test("on a board, Pair a phone asks first naming the machine, and makes no code until Change is pressed", async () => {
   const client = daemon();
-  const { view } = await onBoard(client, "PhoneSection", null);
+  const { view } = await onBoard(client, 'JobSection("machines")', null);
   await press(
     await waitFor(() => view.getByRole("button", { name: "Pair a phone" })),
   );

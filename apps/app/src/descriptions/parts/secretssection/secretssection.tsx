@@ -1,14 +1,11 @@
-import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection";
 import { drawnOnThePage } from "../../../settings/on-the-page";
 import { reaching } from "../../../settings/asked-change";
 import { useGardenSettings, type SecretCalls } from "../../../settings/readers";
 import { only } from "../../../settings/use-declared";
-import { drawn } from "../drawing";
 import { SettingsCard } from "../../../settings/group";
 import { plainIn, SettingRows } from "../gardensettings/gardensettings";
 import type { SettingsAt } from "../settingrow/settingrow";
-import { InSettings, useHomeShown } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settings-section";
+import { useHomeShown } from "../settings/opened";
 
 const EVERY_GARDEN_READS = "every garden reads the secrets kept here";
 
@@ -53,13 +50,3 @@ export function Secrets({
     </SettingsCard>
   );
 }
-
-export const DrawnSecretsSection = drawn(SecretsSection, () => (
-  <InSettings>
-    {({ port, at }) => (
-      <SettingsSection section="secrets" words="Secrets" named="seen">
-        <Secrets secrets={port.sections.secrets} at={at} />
-      </SettingsSection>
-    )}
-  </InSettings>
-));

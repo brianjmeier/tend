@@ -71,18 +71,7 @@ export const THIS_PHONE = "this phone";
 
 export const SETTINGS_GARDEN = "settings garden";
 
-export type PartSection =
-  | "signins"
-  | "secrets"
-  | "safety"
-  | "gardens"
-  | "machines"
-  | "phone"
-  | "look"
-  | "updates";
-
-export type SectionKey =
-  JobId | PartSection | typeof THIS_PHONE | typeof SETTINGS_GARDEN;
+export type SectionKey = JobId | typeof THIS_PHONE | typeof SETTINGS_GARDEN;
 
 export const GARDENS_SECTION: SectionKey = tendJobId("gardens");
 

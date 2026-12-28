@@ -28,6 +28,7 @@ import {
   settingsFixture,
 } from "../../../../../../packages/view/src/fake";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
+import { problemsOf } from "../../../../test-support/descriptions/seen";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
 import {
   boardOf,
@@ -289,53 +290,41 @@ const STILL: UpdatesPort = {
   restart: () => NEVER,
 };
 
-test("a garden's board holding a SettingsPage of the seven old sections draws all seven and their rail, and its Gardens section shows the board's own garden first, then Home", async () => {
+test("a kept board whose SettingsPage names the sections JobSection replaced draws the sections it still can, and lists each of the others under it", async () => {
   const client = daemon();
-  const text = [
-    'root = Stack("stack", [page])',
-    "page = SettingsPage([SignInsSection(), SecretsSection(), GardensSection(), MachinesSection(), PhoneSection(), LookSection(), UpdatesSection()])",
-  ].join("\n");
+  const gone = [
+    "SignInsSection",
+    "SecretsSection",
+    "SafetySection",
+    "GardensSection",
+    "PhoneSection",
+    "LookSection",
+    "UpdatesSection",
+  ];
   const { view } = drawnOnBoard(
-    text,
+    `root = Stack("stack", [page, Text("After")])\npage = SettingsPage([${gone.map((name) => `${name}()`).join(", ")}, MachinesSection(), JobSection("pullRequests")])`,
     fixture(),
     MOSS,
     client.call,
     boardOf(client.call, MOSS, RESTING_APPEARANCE, STILL),
   );
-  const words = [
-    "Sign-ins",
-    "Secrets",
-    "Gardens",
-    "Machines",
-    "Phone",
-    "Look and keys",
-    "Updates",
-  ];
   await waitFor(() =>
     expect(
-      view.container.querySelectorAll("[data-garden-settings]").length,
-    ).toBe(2),
+      [...view.container.querySelectorAll("[data-settings-section] h2")].map(
+        (one) => one.textContent,
+      ),
+    ).toEqual(["Machines", "Pull requests and review"]),
   );
-  const rail = within(
-    view.getByRole("navigation", { name: "Settings sections" }),
-  )
-    .getAllByRole("button")
-    .map((press) => press.textContent);
-  expect([
-    [...view.container.querySelectorAll("[data-settings-section] h2")].map(
-      (one) => one.textContent,
-    ),
-    rail,
-    [
-      ...view.container.querySelectorAll<HTMLElement>("[data-garden-settings]"),
-    ].map((one) => one.dataset["gardenSettings"]),
-  ]).toEqual([words, words, [MOSS, HOME]]);
+  expect(view.getByText("After")).toBeTruthy();
+  expect(problemsOf(view).map((said) => said.split(" \u2014 ")[0])).toEqual(
+    gone.map((name) => `In page, ${name} Unknown component "${name}"`),
+  );
 });
 
 test("a SettingsPage on a board opens at its top and scrolls the board to no section, where the page opened for a garden goes to that garden's own settings", async () => {
   const client = daemon();
   const text =
-    'root = Stack("stack", [SettingsPage([GardensSection(), PhoneSection()])])';
+    'root = Stack("stack", [SettingsPage([JobSection("gardens"), JobSection("machines")])])';
   const board = drawnOnBoard(
     text,
     fixture(),
@@ -346,7 +335,7 @@ test("a SettingsPage on a board opens at its top and scrolls the board to no sec
   await waitFor(() =>
     expect(
       board.view.container.querySelectorAll("[data-garden-settings]").length,
-    ).toBe(2),
+    ).toBe(1),
   );
   const onBoard = board.scroll.revealed.length;
   cleanup();

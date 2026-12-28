@@ -114,14 +114,7 @@ import { DrawnMore } from "./parts/more/more";
 import { DrawnSettingRow } from "./parts/settingrow/settingrow";
 import { DrawnGardenSettings } from "./parts/gardensettings/gardensettings";
 import { DrawnSettingsPage } from "./parts/settingspage/settingspage";
-import { DrawnSignInsSection } from "./parts/signinssection/signinssection";
-import { DrawnSecretsSection } from "./parts/secretssection/secretssection";
-import { DrawnSafetySection } from "./parts/safetysection/safetysection";
-import { DrawnGardensSection } from "./parts/gardenssection/gardenssection";
 import { DrawnMachinesSection } from "./parts/machinessection/machinessection";
-import { DrawnPhoneSection } from "./parts/phonesection/phonesection";
-import { DrawnLookSection } from "./parts/looksection/looksection";
-import { DrawnUpdatesSection } from "./parts/updatessection/updatessection";
 import { DrawnJobSection } from "./parts/jobsection/jobsection";
 import { DrawnToolkitJobs } from "./parts/toolkitjobs/toolkitjobs";
 import { DrawnPlots } from "./parts/plots/plots";
@@ -257,14 +250,7 @@ const DRAWINGS = {
   SettingRow: DrawnSettingRow,
   GardenSettings: DrawnGardenSettings,
   SettingsPage: DrawnSettingsPage,
-  SignInsSection: DrawnSignInsSection,
-  SecretsSection: DrawnSecretsSection,
-  SafetySection: DrawnSafetySection,
-  GardensSection: DrawnGardensSection,
   MachinesSection: DrawnMachinesSection,
-  PhoneSection: DrawnPhoneSection,
-  LookSection: DrawnLookSection,
-  UpdatesSection: DrawnUpdatesSection,
   JobSection: DrawnJobSection,
   ToolkitJobs: DrawnToolkitJobs,
   Reports: DrawnReports,

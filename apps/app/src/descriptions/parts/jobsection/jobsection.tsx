@@ -102,7 +102,7 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     holds: "rows and more",
     placed: rowsThen((opened) => (
       <>
-        <GardensOwn {...opened} between={null} />
+        <GardensOwn {...opened} />
         <SectionGroup name="Secrets" finds={["Secrets"]}>
           <Secrets secrets={opened.port.sections.secrets} at={opened.at} />
         </SectionGroup>

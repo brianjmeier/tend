@@ -119,14 +119,7 @@ type Exempt = { readonly name: string; readonly reason: string };
 
 const OPENS_IN_SETTINGS = [
   "SettingsPage",
-  "SignInsSection",
-  "SecretsSection",
-  "SafetySection",
-  "GardensSection",
   "MachinesSection",
-  "PhoneSection",
-  "LookSection",
-  "UpdatesSection",
   "JobSection",
   "ToolkitJobs",
 ];
@@ -486,7 +479,7 @@ describe("the kit page", () => {
       frameOnly,
       between,
       EXEMPT.every((one) => one.reason.length > 0),
-    ]).toEqual([[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true]);
+    ]).toEqual([[1, 1, 1, 1, 1], [true, true], true]);
   });
 
   test("a lone ask that is gone draws only its not-here line, which the guard does not count", () => {

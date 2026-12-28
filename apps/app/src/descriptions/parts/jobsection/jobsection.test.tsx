@@ -135,28 +135,11 @@ test("JobSection draws one job by its id under the job's name, a toolkit's as we
   );
 });
 
-test("SafetySection draws what JobSection(safety) draws", async () => {
-  const drawnText = async (text: string): Promise<string> => {
-    const { view } = await drawnOn(text, daemonOf(SCRIPT).call);
-    await waitFor(() =>
-      expect(
-        view.container.querySelector('[data-setting="gate.safety"]'),
-      ).not.toBeNull(),
-    );
-    const words = view.container.textContent ?? "";
-    cleanup();
-    return words;
-  };
-  const job = await drawnText('root = Stack("stack", [JobSection("safety")])');
-  const section = await drawnText('root = Stack("stack", [SafetySection()])');
-  expect([job.startsWith("Safety"), job]).toEqual([true, section]);
-});
-
-test("SafetySection drawn alone on a board says itself when Home's settings were last heard", async () => {
+test("a JobSection drawn alone on a board says itself when Home's settings were last heard", async () => {
   const client = daemonOf(SCRIPT);
   const { view } = await act(async () =>
     drawnShippedCalling(
-      'root = Stack("stack", [SafetySection()])',
+      'root = Stack("stack", [JobSection("safety")])',
       fromDevboxFixture(),
       client.call,
       await portOf(client.call),

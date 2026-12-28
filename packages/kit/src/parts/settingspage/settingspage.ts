@@ -12,8 +12,8 @@ export const SettingsPage = part({
   signed: SIGNED,
   sample: bothWidths(
     "stack",
-    "SettingsPage([secrets, updates])",
-    "secrets = SecretsSection()",
-    "updates = UpdatesSection()",
+    "SettingsPage([gardens, look])",
+    'gardens = JobSection("gardens")',
+    'look = JobSection("look")',
   ),
 });

@@ -121,14 +121,7 @@ import { Archived } from "./parts/archived/archived";
 import { SettingRow } from "./parts/settingrow/settingrow";
 import { GardenSettings } from "./parts/gardensettings/gardensettings";
 import { SettingsPage } from "./parts/settingspage/settingspage";
-import { SignInsSection } from "./parts/signinssection/signinssection";
-import { SecretsSection } from "./parts/secretssection/secretssection";
-import { SafetySection } from "./parts/safetysection/safetysection";
-import { GardensSection } from "./parts/gardenssection/gardenssection";
 import { MachinesSection } from "./parts/machinessection/machinessection";
-import { PhoneSection } from "./parts/phonesection/phonesection";
-import { LookSection } from "./parts/looksection/looksection";
-import { UpdatesSection } from "./parts/updatessection/updatessection";
 import { JobSection } from "./parts/jobsection/jobsection";
 import { ToolkitJobs } from "./parts/toolkitjobs/toolkitjobs";
 import { Ask } from "./parts/ask/ask";
@@ -253,14 +246,7 @@ const GARDEN_PARTS = [
   SettingRow,
   GardenSettings,
   SettingsPage,
-  SignInsSection,
-  SecretsSection,
-  SafetySection,
-  GardensSection,
   MachinesSection,
-  PhoneSection,
-  LookSection,
-  UpdatesSection,
   JobSection,
   ToolkitJobs,
 ] as const;
