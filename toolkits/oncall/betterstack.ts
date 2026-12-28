@@ -44,11 +44,15 @@ export type Incident = {
   readonly cause: string | null;
   readonly startedAt: number;
   readonly url: string | null;
-  readonly page: string;
-  readonly team: string;
-  readonly teamName: string;
-  readonly shared: boolean;
+  readonly page: string | null;
+  readonly team: string | null;
+  readonly teamName: string | null;
+  /** Whether another team escalated it here, or null where Better Stack does not say. */
+  readonly shared: boolean | null;
 };
+
+/** An incident Better Stack lists in a form On-call does not know, with its id if that reads. */
+export type Unread = { readonly incident: string | null; readonly why: string };
 
 export type OnShift = {
   readonly email: string;
@@ -77,8 +81,12 @@ type Page = {
   readonly total: number;
 };
 
-export type Open = {
+type Listed = {
   readonly incidents: readonly Incident[];
+  readonly unread: readonly Unread[];
+};
+
+export type Open = Listed & {
   /** How many more Better Stack lists than were read. */
   readonly leftOut: number;
 };
@@ -117,6 +125,11 @@ const time: Decoder<number> = {
   },
 };
 
+/** A field On-call can do without: in any other form, or missing, it is unknown and fails nothing. */
+const known = <T>(one: Decoder<T>): Decoder<T | null> => ({
+  decode: (value) => decodedOr<T | null>(one, value, null),
+});
+
 const anything: Decoder<unknown> = { decode: (value) => value };
 
 const page: Decoder<Page> = {
@@ -138,14 +151,14 @@ const incident: Decoder<Incident> = {
     const read = reading({
       id,
       attributes: reading({
-        name: nullable(text),
-        cause: nullable(text),
+        name: known(text),
+        cause: known(text),
         started_at: time,
-        url: nullable(text),
-        web_url: text,
-        team_id: id,
-        team_name: text,
-        shared: flag,
+        url: known(text),
+        web_url: known(text),
+        team_id: known(id),
+        team_name: known(text),
+        shared: known(flag),
       }),
     }).decode(value, where, refuse);
     const at = read.attributes;
@@ -172,7 +185,7 @@ const shift: Decoder<Shift> = {
         reading({
           email: text,
           on_holiday: flag,
-          holiday_ends_at: nullable(time),
+          holiday_ends_at: known(time),
         }),
       ),
     }).decode(value, where, refuse);
@@ -192,16 +205,16 @@ const schedule: Decoder<Schedule> = {
   decode: (value, where, refuse) => {
     const at = reading({
       attributes: reading({
-        name: nullable(text),
+        name: known(text),
         team_id: id,
-        team_name: text,
+        team_name: known(text),
         shifts: list(shift),
       }),
     }).decode(value, where, refuse).attributes;
     return {
       name: at.name,
       team: at.team_id,
-      teamName: at.team_name,
+      teamName: at.team_name ?? at.team_id,
       shifts: at.shifts,
     };
   },
@@ -346,8 +359,29 @@ const each = async <T>(
 
 const INCIDENT_PAGES = 4;
 
+const INCIDENTS_PATH = "/api/v8/incidents";
+
+const listedIn = (rows: readonly unknown[]): Listed => {
+  const incidents: Incident[] = [];
+  const unread: Unread[] = [];
+  for (const row of rows) {
+    const read = decodeWith(incident, row);
+    if (read.kind === "decoded") incidents.push(read.value);
+    else
+      unread.push({
+        incident: isRecord(row) ? decodedOr(known(id), row["id"], null) : null,
+        why: read.why.replace(/^value\.?/, ""),
+      });
+  }
+  return { incidents, unread };
+};
+
+/** Better Stack answers for the team asked about, so one of another team is left out only where it says that nobody escalated it here. */
+const isFor = (team: string, one: Incident): boolean =>
+  one.team === null || one.team === team || one.shared !== false;
+
 export const incidentsPath = (team: string, from: number, at: number): string =>
-  `/api/v8/incidents?${new URLSearchParams({ resolved: "false", from: stampOf(from).slice(0, 10), per_page: "50", page: String(at), team_id: team })}`;
+  `${INCIDENTS_PATH}?${new URLSearchParams({ resolved: "false", from: stampOf(from).slice(0, 10), per_page: "50", page: String(at), team_id: team })}`;
 
 /** The incidents open since then, newest first as Better Stack lists them. It reads "from" as a day, so a page ends once it holds an older one. */
 export const openIncidents = async (
@@ -356,6 +390,7 @@ export const openIncidents = async (
   since: number,
 ): Promise<Got<Open>> => {
   const open: Incident[] = [];
+  const unread: Unread[] = [];
   let leftOut = 0;
   for (let at = 1, listed = 0; at <= INCIDENT_PAGES; at += 1) {
     const read = await answered(
@@ -364,23 +399,36 @@ export const openIncidents = async (
       INCIDENTS,
     );
     if (read.kind !== "value") return read;
-    const page = await each(tend, read.value.data, incident, INCIDENTS);
-    if (page.kind !== "value") return page;
-    open.push(...page.value);
-    listed += page.value.length;
+    const page = listedIn(read.value.data);
+    open.push(...page.incidents);
+    unread.push(...page.unread);
+    listed += read.value.data.length;
     const isAll =
       read.value.next === null ||
-      page.value.some((one) => one.startedAt < since);
+      page.incidents.some((one) => one.startedAt < since);
     leftOut = isAll ? 0 : Math.max(1, read.value.total - listed);
     if (isAll) break;
   }
   return {
     kind: "value",
     value: {
-      incidents: open.filter((one) => one.team === team || one.shared),
+      incidents: open.filter((one) => isFor(team, one)),
+      unread,
       leftOut,
     },
   };
+};
+
+/** The latest incidents of every team the token reaches, those resolved included, as the watch would read them. */
+export const latestIncidents = async (tend: Tend): Promise<Got<Listed>> => {
+  const read = await answered(
+    tend,
+    `${INCIDENTS_PATH}?${new URLSearchParams({ per_page: "50", page: "1" })}`,
+    "its incidents",
+  );
+  return read.kind === "value"
+    ? { kind: "value", value: listedIn(read.value.data) }
+    : read;
 };
 
 export const schedulesPath = (from: number, at: number): string =>
