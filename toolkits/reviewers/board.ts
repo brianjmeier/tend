@@ -252,21 +252,11 @@ const rowOf = (auto: boolean, it: Standing) => {
 
 const GROUPS_ON = [GROUPS.held, GROUPS.answered, GROUPS.reading, GROUPS.posted];
 
-/** Whether automatic reviews run here, or wait for the person's answer on the card that asks them. */
-export type Automatic = "on" | "off" | "asked";
-
-const AUTOMATIC_WORDS: Readonly<Record<Automatic, string>> = {
-  on: "automatic reviews on",
-  off: "automatic reviews off",
-  asked: "automatic reviews wait for your answer in Needs you",
-};
-
 export const boardOf = (
   repository: string,
-  automatic: Automatic,
+  auto: boolean,
   standings: readonly Standing[],
 ): Json => {
-  const auto = automatic === "on";
   const items = standings.flatMap((it) => {
     const row = rowOf(auto, it);
     return row === null ? [] : [row];
@@ -274,7 +264,7 @@ export const boardOf = (
   const occupied = new Set(items.map((item) => item.group));
   const groups = auto ? GROUPS_ON : [...GROUPS_ON, GROUPS.notStarted];
   return {
-    from: `${repository}, ${AUTOMATIC_WORDS[automatic]}`,
+    from: `${repository}, automatic reviews ${auto ? "on" : "off"}`,
     groups: groups
       .filter((name) => items.length === 0 || occupied.has(name))
       .map((name) => ({ name, waits: name === GROUPS.held })),

@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { defineToolkit, done, doneAll, json, type Json, type Tend } from "tend";
+import {
+  defineToolkit,
+  done,
+  doneAll,
+  json,
+  refusal,
+  type Json,
+  type Tend,
+} from "tend";
 
 import { RegionId } from "../../packages/protocol/src/index";
 import {
@@ -160,4 +168,64 @@ describe("after an update that asks for each repository", () => {
     await look([opened(7, 1, KIM)]);
     expect(sets[0]).toEqual(SET);
   });
+
+  const UNREAD = {
+    kind: "refused",
+    refusal: refusal("unreachable", "The test broke it."),
+  } as const;
+  const BROKEN: readonly (readonly [string, (tend: Tend) => Partial<Tend>])[] =
+    [
+      ["what the person said", () => ({ told: async () => UNREAD })],
+      [
+        "the open questions",
+        () => ({ openAsks: () => ({ kind: "refused", why: "It broke." }) }),
+      ],
+      [
+        "the note of it",
+        (tend) => ({
+          store: {
+            ...tend.store,
+            put: async (key, value) =>
+              key.endsWith("/keep-reviewing")
+                ? { kind: "closed" }
+                : tend.store.put(key, value),
+          },
+        }),
+      ],
+      [
+        "the old switch",
+        (tend) => ({
+          call: async (call, input) =>
+            JSON.stringify(input).includes(`"${OLD_AUTO_REVIEW}"`)
+              ? UNREAD
+              : tend.call(call, input),
+        }),
+      ],
+    ];
+
+  test.each(BROKEN)(
+    "when %s cannot be read or kept, the board is still drawn and a review started by hand goes on",
+    async (_what, breaks) => {
+      const { g, head, look, lookStarting, starts, sets } = updated();
+      g.swap({
+        kind: "toolkit",
+        toolkit: {
+          ...reviewers,
+          listens: reviewers.listens.map((one) => ({
+            ...one,
+            when: (tend: Tend) => one.when({ ...tend, ...breaks(tend) }),
+            then: (tend: Tend, seen: never) =>
+              one.then({ ...tend, ...breaks(tend) }, seen),
+          })) as never,
+        },
+      });
+      await look([opened(7, 1, KIM)]);
+      expect(sets).toEqual([]);
+      expect(await deskRows(g, head)).toHaveLength(1);
+      expect((await startIt(g, head)).kind).toBe("done");
+      await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+      expect(starts()).toHaveLength(1);
+      expect(sets).toEqual([]);
+    },
+  );
 });

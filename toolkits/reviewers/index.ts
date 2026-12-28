@@ -90,7 +90,6 @@ import {
   askToKeepReviewing,
   AUTO_REVIEW,
   AUTO_REVIEW_LABEL,
-  isAsked,
   noteOlder,
   OLD_AUTO_REVIEW,
 } from "./keep-reviewing";
@@ -2023,9 +2022,9 @@ type Watching = {
 };
 
 /** Runs before a look or a requested review writes a snapshot of its own. */
-const notesOlder = async (tend: Tend, me: TendyId): Promise<void> => {
+const notesOlder = async (tend: Tend, me: TendyId): Promise<Answer> => {
   const board = await tend.store.get(boardKey(me));
-  await noteOlder(
+  return noteOlder(
     tend,
     me,
     isRecord(board) && !Object.hasOwn(board, "automatic"),
@@ -2054,7 +2053,11 @@ const looking = async (tend: Tend): Promise<Watching | null> => {
   };
 };
 
-type DueLook = { readonly me: TendyId; readonly watch: Watching | null };
+type DueLook = {
+  readonly me: TendyId;
+  readonly watch: Watching | null;
+  readonly older: Answer;
+};
 
 const dueLook = async (tend: Tend): Promise<DueLook | null> => {
   const me = watcherOf(tend);
@@ -2066,13 +2069,14 @@ const dueLook = async (tend: Tend): Promise<DueLook | null> => {
     (await tend.store.get(autoKey(me))) === null
   )
     return null;
-  if (watch !== null) await notesOlder(tend, me);
-  return { me, watch };
+  const older =
+    watch === null ? done("checked", true) : await notesOlder(tend, me);
+  return { me, watch, older };
 };
 
 const lookThen = async (
   tend: Tend,
-  { me, watch }: DueLook,
+  { me, watch, older }: DueLook,
 ): Promise<Outcome> => {
   const until = tend.world.clock.now() + LOOK_MS;
   const key = autoKey(me);
@@ -2085,12 +2089,16 @@ const lookThen = async (
     return firstRefused([await closeLabelled(tend, () => true)]);
   const { chosen, automatic } = watch;
   if (chosen.kind === "delayed") return SETTLED;
-  const asked = await askToKeepReviewing(
-    tend,
-    me,
-    chosen.kind === "repository" ? slugOf(chosen.repository) : null,
-    watch.choice,
-  );
+  // What becomes of this question holds up neither the board nor a review.
+  const asked =
+    older.kind === "refused"
+      ? older
+      : await askToKeepReviewing(
+          tend,
+          me,
+          chosen.kind === "repository" ? slugOf(chosen.repository) : null,
+          watch.choice,
+        );
   if (chosen.kind === "unnamed")
     return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)));
   const repository = chosen.repository;
@@ -4275,18 +4283,14 @@ const pullsOf = async (tend: Tend): Promise<Json> => {
   const seen = await snapshotOf(tend, garden);
   const repository = seen === null ? null : repositoryOf(seen);
   if (seen === null || repository === null)
-    return boardOf("this garden's repository", "off", []);
+    return boardOf("this garden's repository", false, []);
   const adrLabel = adrLabelHere(tend);
   const roster = tend.roster();
   const isAlive = (tendy: string): boolean =>
     getTendy(roster, tendy as TendyId) !== null;
   return boardOf(
     seen.repository,
-    seen.automatic && autoReview(tend, repository)
-      ? "on"
-      : (await isAsked(tend, garden))
-        ? "asked"
-        : "off",
+    seen.automatic && autoReview(tend, repository),
     await Promise.all(
       seen.pulls.map((one) =>
         standingOf(tend, isAlive, garden, repository, one, adrLabel),

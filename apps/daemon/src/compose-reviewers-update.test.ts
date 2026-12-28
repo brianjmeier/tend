@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
 import {
   isRecord,
   type Answer,
@@ -14,6 +15,7 @@ import { NONE } from "../../../packages/programs/src/index";
 import {
   buildersInWorld,
   callerIn,
+  type HomeCaller,
   cleanupScratch,
   FAKE_REPO,
   firstData,
@@ -42,6 +44,7 @@ import {
 afterEach(cleanupScratch);
 
 const LOOK_MS = 5 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 const OLD = "reviewers.autoReview";
 const NEW = "reviewers.autoReviewFor";
 
@@ -181,6 +184,15 @@ const lookOn =
     );
   };
 
+const aDayLater = async (
+  daemon: Restarting,
+  look: (daemon: Restarting) => Promise<void>,
+): Promise<void> => {
+  daemon.clock.advance(DAY_MS);
+  await look(daemon);
+  await look(daemon);
+};
+
 /** Waits until the garden's board says this of automatic reviews. */
 const boardSays = async (
   daemon: Restarting,
@@ -257,7 +269,7 @@ test("a garden that reviewed by itself before the update gets the ordinary setti
       ],
     });
     expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
-    await boardSays(daemon, garden, "wait for your answer in Needs you");
+    await boardSays(daemon, garden, "off");
     await look(daemon);
     daemon = await daemon.restart();
     await look(daemon);
@@ -280,28 +292,25 @@ test("a garden that reviewed by itself before the update gets the ordinary setti
   }
 });
 
-for (const how of ["Drop", "closing the card"] as const)
-  test(`${how} leaves automatic reviews off in a garden that took the old switch from Home, and it is never asked again`, async () => {
-    const at = await updated("Home", true);
-    let { daemon } = at;
-    const { garden, home, look } = at;
-    try {
-      await look(daemon);
-      expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
-      expect(await proposalsOf(daemon, home)).toBeNull();
-      if (how === "Drop")
-        expect(await answer(daemon, garden, "Drop")).toBe("done");
-      else await close(daemon, garden);
-      await look(daemon);
-      daemon = await daemon.restart();
-      await look(daemon);
-      expect(await proposalsOf(daemon, garden)).toBeNull();
-      expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
-      await boardSays(daemon, garden, "off");
-    } finally {
-      await daemon.stop();
-    }
-  });
+test("Drop leaves automatic reviews off in a garden that took the old switch from Home, and it is never asked again", async () => {
+  const at = await updated("Home", true);
+  let { daemon } = at;
+  const { garden, home, look } = at;
+  try {
+    await look(daemon);
+    expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
+    expect(await proposalsOf(daemon, home)).toBeNull();
+    expect(await answer(daemon, garden, "Drop")).toBe("done");
+    await look(daemon);
+    daemon = await daemon.restart();
+    await aDayLater(daemon, look);
+    expect(await proposalsOf(daemon, garden)).toBeNull();
+    expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+    await boardSays(daemon, garden, "off");
+  } finally {
+    await daemon.stop();
+  }
+});
 
 test("a card left past its time approves nothing and is still the only one", async () => {
   const { daemon, garden, look } = await updated("itself", true);
@@ -333,25 +342,32 @@ for (const [why, oldOn, lookedBefore] of [
     }
   });
 
-/** The garden's own agent proposes another setting. */
-const proposing = async (daemon: Daemon, garden: TendyId): Promise<void> => {
+type Set = readonly { readonly id: string; readonly value: Json }[];
+
+const GUARDIANS_SHOWN: Set = [{ id: "reviewers.guardians", value: "show" }];
+
+/** The garden's own agent proposes settings. */
+const proposing = async (
+  daemon: Daemon,
+  garden: TendyId,
+  set: Set,
+): Promise<HomeCaller["call"]> => {
   const call = await callerIn(daemon, garden);
   const proposed = await call("settings.change", {
     garden,
-    changes: [{ id: "reviewers.guardians", value: "show", was: null }],
+    changes: set.map((one) => ({ ...one, was: null })),
   });
   expect(proposed.kind).toBe("done");
+  return call;
 };
-
-const GUARDIANS = /Guardians/;
 
 test("a proposal of the garden's agent that waits is left alone, and automatic reviews are asked about after it", async () => {
   const { daemon, garden, look } = await updated("itself", true);
   try {
-    await proposing(daemon, garden);
+    await proposing(daemon, garden, GUARDIANS_SHOWN);
     await look(daemon);
     await look(daemon);
-    expect((await cardOf(daemon, garden))[1]).toMatch(GUARDIANS);
+    expect((await cardOf(daemon, garden))[1]).toMatch(/Guardians/);
     expect(await answer(daemon, garden, "Drop")).toBe("done");
     await look(daemon);
     expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
@@ -360,21 +376,102 @@ test("a proposal of the garden's agent that waits is left alone, and automatic r
   }
 });
 
-for (const label of ["Save", "Drop"] as const)
-  test(`a proposal that replaced the card ends nothing by its ${label}: automatic reviews are asked about again`, async () => {
+const gone = async (daemon: Daemon, garden: TendyId): Promise<void> => {
+  await until(
+    () => proposalsOf(daemon, garden),
+    (card) => card === null,
+  );
+};
+
+const OTHER_REPOSITORY: Set = [
+  { id: NEW, value: "o/barn" },
+  { id: "pr.adrLabel", value: "o/shed" },
+];
+
+const LOST: readonly (readonly [
+  string,
+  (daemon: Daemon, garden: TendyId) => Promise<unknown>,
+])[] = [
+  ["the person closes it", close],
+  [
+    "the agent withdraws it",
+    async (daemon, garden) =>
+      (await callerIn(daemon, garden))("settings.withdraw", {}),
+  ],
+  [
+    "the agent replaces it and withdraws that",
+    async (daemon, garden) =>
+      (await proposing(daemon, garden, GUARDIANS_SHOWN))(
+        "settings.withdraw",
+        {},
+      ),
+  ],
+  [
+    "the agent replaces it and the person closes that",
+    async (daemon, garden) => {
+      await proposing(daemon, garden, GUARDIANS_SHOWN);
+      await close(daemon, garden);
+    },
+  ],
+  ...(["Save", "Drop"] as const).map(
+    (label) =>
+      [
+        `the agent replaces it and the person's ${label} is for that`,
+        async (daemon: Daemon, garden: TendyId) => {
+          await proposing(daemon, garden, GUARDIANS_SHOWN);
+          expect(await answer(daemon, garden, label)).toBe("done");
+        },
+      ] as const,
+  ),
+  [
+    "the agent replaces it with another repository, and names this one in another setting",
+    async (daemon, garden) => {
+      await proposing(daemon, garden, OTHER_REPOSITORY);
+      expect(await answer(daemon, garden, "Drop")).toBe("done");
+    },
+  ],
+];
+
+for (const [how, loses] of LOST)
+  test(`when ${how}, the question is asked again after a day, once, until its own Drop`, async () => {
     const { daemon, garden, look } = await updated("itself", true);
     try {
       await look(daemon);
-      await proposing(daemon, garden);
-      expect((await cardOf(daemon, garden))[1]).toMatch(GUARDIANS);
-      await look(daemon);
-      expect((await cardOf(daemon, garden))[1]).toMatch(GUARDIANS);
-      expect(await answer(daemon, garden, label)).toBe("done");
-      await look(daemon);
       expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
-      expect(await answer(daemon, garden, "Drop")).toBe("done");
+      await loses(daemon, garden);
+      await gone(daemon, garden);
+      await look(daemon);
       await look(daemon);
       expect(await proposalsOf(daemon, garden)).toBeNull();
+      expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+      await aDayLater(daemon, look);
+      expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
+      expect(await answer(daemon, garden, "Drop")).toBe("done");
+      await aDayLater(daemon, look);
+      expect(await proposalsOf(daemon, garden)).toBeNull();
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+for (const isSeen of [true, false])
+  test(`with the conversation lost ${isSeen ? "after" : "before"} a look saw the Drop, the question ${isSeen ? "stays answered" : "is asked again after a day"}`, async () => {
+    const at = await updated("itself", true);
+    let { daemon } = at;
+    const { garden, look } = at;
+    try {
+      await look(daemon);
+      expect(await answer(daemon, garden, "Drop")).toBe("done");
+      if (isSeen) await look(daemon);
+      await daemon.stop();
+      await rm(`${daemon.under}/conversations/${garden}`, { recursive: true });
+      daemon = await daemon.restart();
+      await look(daemon);
+      expect(await proposalsOf(daemon, garden)).toBeNull();
+      await aDayLater(daemon, look);
+      expect(await cardOf(daemon, garden)).toEqual(
+        isSeen ? [] : CARD("o/shed"),
+      );
     } finally {
       await daemon.stop();
     }
@@ -409,40 +506,24 @@ for (const [label, now] of [
 const KEPT = (garden: TendyId) =>
   partKey(["tools", "reviewers", `${garden}/keep-reviewing`.toLowerCase()]);
 
-for (const [when, answered] of [
-  ["before the proposal went out", null],
-  ["before the card's id was kept", "waits"],
-  ["before the card's id was kept, and answered since", "Drop"],
-] as const)
-  test(`Tend stopping ${when} neither loses the question nor asks it twice`, async () => {
-    const at = await updated("itself", true);
-    let { daemon } = at;
-    const { garden, look } = at;
-    try {
-      if (answered !== null) await look(daemon);
-      const card = await proposalsOf(daemon, garden);
-      if (answered === "Drop") await answer(daemon, garden, "Drop");
-      await daemon.stop();
-      await editState(daemon.under, () => [
-        [KEPT(garden), { repository: "o/shed", ask: null }],
-      ]);
-      daemon = await daemon.restart();
-      await look(daemon);
-      await look(daemon);
-      const now = await proposalsOf(daemon, garden);
-      if (answered === null)
-        expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
-      else if (answered === "waits")
-        expect([now?.id, now?.version]).toEqual([card!.id, card!.version]);
-      else expect(now).toBeNull();
-      if (now === null) return;
-      await close(daemon, garden);
-      await look(daemon);
-      expect(await proposalsOf(daemon, garden)).toBeNull();
-    } finally {
-      await daemon.stop();
-    }
-  });
+test("Tend stopping between noting the question and proposing it asks a day later, not never", async () => {
+  const at = await updated("itself", true);
+  let { daemon } = at;
+  const { garden, look } = at;
+  try {
+    await daemon.stop();
+    await editState(daemon.under, () => [
+      [KEPT(garden), { "o/shed": daemon.clock.now() }],
+    ]);
+    daemon = await daemon.restart();
+    await look(daemon);
+    expect(await proposalsOf(daemon, garden)).toBeNull();
+    await aDayLater(daemon, look);
+    expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
+  } finally {
+    await daemon.stop();
+  }
+});
 
 test("a choice the person makes in Settings while the card waits stands, and nothing is asked after it", async () => {
   const { daemon, garden, look } = await updated("itself", true);
