@@ -384,7 +384,7 @@ export const releases = [
             title: "Try a design before you keep it",
             paragraphs: [
               "You’re making plans for the weekend. Friday has food stalls, but a friend wants to dance. Tap Saturday on the poster to see what’s on that night.",
-              "Tend can show an interactive HTML design right on the board, in its own look, on your computer, iPhone, iPad or Android. Open it on its own for more room, or pin a comment to ask for changes. A Tendy can suggest a place to keep it. Choose Add or Drop, then send your answer.",
+              "Tend can show an interactive HTML design right on the board, in its own look, on your computer, iPhone, iPad or Android. Open it over the whole window for more room, or pin a comment to ask for changes. A Tendy can suggest a place to keep it. Choose Add or Drop, then send your answer.",
             ],
             comparison: {
               labels: ["0.1.0 · Friday", "0.1.0 · Saturday"],
