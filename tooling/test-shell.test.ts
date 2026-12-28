@@ -16,6 +16,8 @@ const RUNNER_FILES = [
   "tooling/bun-version.ts",
   "tooling/checks.ts",
   "tooling/lint-shell.ts",
+  "tooling/local-run.ts",
+  "tooling/run-folder.ts",
   "tooling/test-shell.ts",
   "tooling/tests.ts",
   "tooling/toolchain.ts",
