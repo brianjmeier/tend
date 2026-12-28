@@ -336,7 +336,7 @@ export const releases = [
             title: "Tendy comes down on a rope",
             paragraphs: [
               "You open Tend, and Tendy comes down on a rope. When your garden is there, Tendy lands in its corner while the rest eases in around it. On your computer, 0.0.25 only showed a small sprout beside a line of text: first “Reaching Tend on this machine”, then “Connecting to Tend”. Tendy comes down on your phone too.",
-              "If your computer takes a while to answer, Tendy hangs there and tells you what it’s waiting for. A key or a tap skips the landing. If your device is set to show less motion, Tendy is already standing in its corner. And if you chose Dark on a light computer, Tend’s first page is now dark too.",
+              "If your computer takes a while to answer, Tendy hangs there and tells you what it’s waiting for. If the answer with your gardens goes missing on the way, Tend on your computer now asks for it again by itself. A key or a tap skips the landing. If your device is set to show less motion, Tendy is already standing in its corner. And if you chose Dark on a light computer, Tend’s first page is now dark too.",
             ],
             clips: [
               {
