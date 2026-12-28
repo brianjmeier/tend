@@ -17,8 +17,8 @@ import { derivedToolkit } from "../../../../packages/tend/src/derived";
 import { asItsTendy, type Tend } from "../../../../packages/tend/src/tend";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
 import { stampOf, type Clock } from "../../../../packages/world/src/index";
-import type { Asks } from "../asks/index";
-import type { SignIns } from "../models/sign-in";
+import type { Asks, SignInShows } from "../asks/index";
+import type { SignInNext, SignIns, Signing } from "../models/sign-in";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import type { Report } from "../scope/task";
 
@@ -27,6 +27,16 @@ export const SIGN_IN_ANSWER_WITHIN_MS = 5 * 60_000;
 export const PROGRAMS_SIGNED_IN: readonly SignInCure[] = [CLOUD_SIGN_IN];
 
 export const CODE_QUESTION = "The code the sign-in page gives you";
+
+export const SAYS_YES = "Yes, continue";
+
+export const SAYS_NO = "No, decline the sign-in";
+
+export const asksFirstWords = (named: string): string =>
+  `${named} asks before it signs you in`;
+
+export const declinedWords = (named: string): string =>
+  `The person declined to go on with the sign-in to ${named}, so it was stopped.`;
 
 export const signedInWords = (named: string): string =>
   `${named} is signed in on this machine.`;
@@ -44,6 +54,11 @@ const SIGN_IN_ENDED = "That sign-in has ended.";
 
 const SIGN_IN_FINISHING = "That sign-in is already being finished.";
 
+const NO_PAGE = "it offered no sign-in page the person can open";
+
+const ASKED_ON_ITS_CARD =
+  "The program asks the person something first: answer that on its card.";
+
 const STOPPED = "The sign-in stopped before it finished.";
 
 const BY_A_TENDY = {
@@ -53,14 +68,26 @@ const BY_A_TENDY = {
     "a press asks the person to sign in only as the Tendy that drew it, and no Tendy drew this one",
 };
 
+/** What the person does next in a sign-in: open its page and bring back what it gives, or say yes or no to its program. */
+export type Step =
+  | { readonly kind: "page"; readonly url: string; readonly question: string }
+  | {
+      readonly kind: "asks";
+      readonly question: string;
+      sayYes(): Promise<Stepped>;
+    };
+
+export type Stepped =
+  | { readonly kind: "stepped"; readonly key: string; readonly step: Step }
+  | { readonly kind: "refused"; readonly why: string };
+
 export type Begun =
   | {
       readonly kind: "begun";
       readonly key: string;
-      readonly url: string;
       readonly settled: Promise<SignInStatus>;
       readonly shown: string;
-      readonly question: string;
+      readonly step: Step;
     }
   | { readonly kind: "refused"; readonly why: string };
 
@@ -87,6 +114,9 @@ export type Exchanged =
       readonly signedIn: boolean;
     };
 
+/** The person said yes to its program, and its card shows what comes next. */
+export type GoesOn = { readonly kind: "goesOn"; readonly shows: SignInShows };
+
 export type SignInOpened =
   | {
       readonly kind: "answered";
@@ -102,8 +132,10 @@ export type AskedSignIns = {
     name: string,
     start: McpProxySignInStart,
   ): Promise<SignInOpened>;
-  /** Hands what the person pasted to the sign-in under this key, from the card it names or from elsewhere. */
-  typed(key: string, code: string, from: CallId | null): Promise<Exchanged>;
+  /** Hands what the person typed or picked on this card to the sign-in under this key. */
+  given(key: string, words: string, from: CallId): Promise<Exchanged | GoesOn>;
+  /** Hands what the person pasted in Settings to the sign-in under this key. */
+  typed(key: string, code: string): Promise<Exchanged>;
   /** Stops the sign-in under this key once a card of it ended, unless another card, Settings or a paste still uses it. */
   ended(key: string, otherCards: boolean): Promise<void>;
 };
@@ -122,14 +154,13 @@ type Waiting = {
   readonly named: string;
   readonly subject: string;
   readonly signer: Signer;
-  readonly url: string;
   readonly shown: string;
-  readonly question: string;
   readonly dueAt: number;
   readonly settled: Promise<SignInStatus>;
   readonly due: Promise<"due">;
   readonly timer: unknown;
-  stage: "waiting" | "typed" | "ended";
+  step: Step;
+  stage: "waiting" | "decided" | "typed" | "ended";
   heldBySettings: boolean;
 };
 
@@ -141,6 +172,19 @@ type Opening =
       readonly fresh: boolean;
     }
   | { readonly kind: "refused"; readonly why: string };
+
+const showsOf = (step: Step, opens: SignInOpens): SignInShows =>
+  step.kind === "asks"
+    ? {
+        kind: "asks",
+        question: step.question,
+        picks: [SAYS_YES, SAYS_NO],
+      }
+    : {
+        kind: "page",
+        link: { url: step.url, opens },
+        question: step.question,
+      };
 
 const oneLine = (words: string): string => words.replace(/\s+/g, " ").trim();
 
@@ -154,18 +198,48 @@ const wordsOf = (
 };
 
 export const programSigner = (options: {
-  readonly signing: Pick<SignIns, "begin" | "complete" | "cancel" | "settled">;
+  readonly signing: Pick<
+    SignIns,
+    "beginAsking" | "sayYes" | "complete" | "cancel" | "settled"
+  >;
   readonly programs: readonly SignInCure[];
   readonly env: () => Vars;
 }): Signer => {
   const { signing, programs } = options;
+  const stepped = async (
+    named: string,
+    next: Signing<SignInNext>,
+  ): Promise<Stepped> => {
+    if (next.kind === "refused") return next;
+    const { key } = next.value;
+    if ("asks" in next.value)
+      return {
+        kind: "stepped",
+        key,
+        step: {
+          kind: "asks",
+          question: `${asksFirstWords(named)}\n${next.value.asks}`,
+          sayYes: async () => stepped(named, await signing.sayYes(key)),
+        },
+      };
+    const { page } = next.value;
+    if (page.kind !== "anywhere") {
+      await signing.cancel(key);
+      return { kind: "refused", why: NO_PAGE };
+    }
+    return {
+      kind: "stepped",
+      key,
+      step: { kind: "page", url: page.url, question: CODE_QUESTION },
+    };
+  };
   return {
     called: "program",
     refusal: refusedWords,
     names: () => programs.map((one) => one.executable),
     begin: async (slot, name) => {
       const cure = programs.find((one) => one.executable === name)!;
-      const begun = await signing.begin({
+      const begun = await signing.beginAsking({
         program: cure.executable,
         shown: cure.shown,
         account: { kind: "own" },
@@ -176,24 +250,13 @@ export const programSigner = (options: {
         pages: { kind: "on", hosts: cure.pages },
         signedIn: async () => {},
       });
-      if (begun.kind === "refused") return begun;
-      const { key, page } = begun.value;
+      const first = await stepped(cure.executable, begun);
+      if (first.kind === "refused") return first;
+      const { key, step } = first;
       const settled = signing.settled(key);
-      if (settled === null || page.kind !== "anywhere") {
-        await signing.cancel(key);
-        return {
-          kind: "refused",
-          why: "it offered no sign-in page the person can open",
-        };
-      }
-      return {
-        kind: "begun",
-        key,
-        url: page.url,
-        settled,
-        shown: cure.shown,
-        question: CODE_QUESTION,
-      };
+      return settled === null
+        ? { kind: "refused", why: NO_PAGE }
+        : { kind: "begun", key, settled, shown: cure.shown, step };
     },
     complete: async (key, code) => {
       const handed = await signing.complete(key, code);
@@ -238,7 +301,7 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
   const ended = async (key: string, otherCards: boolean): Promise<void> => {
     const one = waiting.get(key);
     if (one === undefined || one.stage === "typed") return;
-    if (one.stage === "waiting" && (otherCards || one.heldBySettings)) return;
+    if (one.stage !== "ended" && (otherCards || one.heldBySettings)) return;
     one.stage = "ended";
     await one.signer.cancel(key);
   };
@@ -255,9 +318,8 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
       named,
       subject,
       signer,
-      url: begun.url,
       shown: begun.shown,
-      question: begun.question,
+      step: begun.step,
       dueAt: clock.now() + SIGN_IN_ANSWER_WITHIN_MS,
       settled,
       due: due.promise,
@@ -304,7 +366,9 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     const key = bySubject.get(subject);
     const one = key === undefined ? undefined : waiting.get(key);
     const joins =
-      one?.stage === "typed" || (one?.stage === "waiting" && start === "join");
+      one !== undefined &&
+      one.stage !== "ended" &&
+      (one.stage !== "waiting" || start === "join");
     if (key !== undefined && one !== undefined && joins)
       return Promise.resolve({ kind: "open", key, one, fresh: false });
     const pending = starting.get(subject);
@@ -377,15 +441,17 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
         options.signers[asked.kind].refusal(named, opening.why),
       );
     const { key, one } = opening;
-    const opens = opensFor(tendy, subjectOf(asked.kind, named), asked.opens);
+    const asksFirst = one.step.kind === "asks";
+    const opens = asksFirst
+      ? "fromTheCard"
+      : opensFor(tendy, subjectOf(asked.kind, named), asked.opens);
     const raised = await options.asks().raiseSignIn(tendy, {
       context: `Sign in to ${one.shown}: ${why}`,
-      link: { url: one.url, opens },
-      question: one.question,
+      shows: showsOf(one.step, opens),
       key,
       answerBy: stampOf(one.dueAt),
       waitsFor:
-        opens === asked.opens
+        asksFirst || opens === asked.opens
           ? `the person to sign in to ${one.shown}`
           : heldBackWords(one.shown),
     });
@@ -403,25 +469,14 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     if (missing !== null) return { kind: "refused", why: missing };
     const opening = await opened(kind, name, "settings", start);
     if (opening.kind === "refused") return opening;
-    opening.one.heldBySettings = true;
-    return {
-      kind: "answered",
-      value: { key: opening.key, url: opening.one.url },
-    };
+    const { key, one } = opening;
+    if (one.step.kind === "asks")
+      return { kind: "refused", why: ASKED_ON_ITS_CARD };
+    one.heldBySettings = true;
+    return { kind: "answered", value: { key, url: one.step.url } };
   };
 
-  const typed = async (
-    key: string,
-    code: string,
-    from: CallId | null,
-  ): Promise<Exchanged> => {
-    const one = waiting.get(key);
-    if (one === undefined || one.stage === "ended")
-      return { kind: "refused", why: SIGN_IN_ENDED };
-    if (one.stage === "typed")
-      return { kind: "refused", why: SIGN_IN_FINISHING };
-    one.stage = "typed";
-    const late = graceAfter(one.due);
+  const closing = (key: string, one: Waiting, from: CallId | null) => {
     const ending = async (
       words: string,
       signedIn: boolean,
@@ -429,25 +484,87 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
       await options.asks().endSignIn(key, words, from);
       return { kind: "ended", named: one.named, words, signedIn };
     };
-    const lapsed = async (): Promise<Exchanged> => {
+    const stopped = async (words: string): Promise<Exchanged> => {
       await one.signer.cancel(key);
-      return ending(expiredWords(one.named), false);
+      return ending(words, false);
     };
+    return { ending, stopped };
+  };
+
+  const finished = async (
+    key: string,
+    one: Waiting,
+    code: string,
+    from: CallId | null,
+  ): Promise<Exchanged> => {
+    const { ending, stopped } = closing(key, one, from);
+    one.stage = "typed";
+    const late = graceAfter(one.due);
     const handed = await Promise.race([one.signer.complete(key, code), late]);
-    if (handed === "due") return lapsed();
+    if (handed === "due") return stopped(expiredWords(one.named));
     if (handed.kind === "refused") {
       one.stage = "waiting";
       return handed;
     }
     const status = await Promise.race([one.settled, late]);
-    if (status === "due") return lapsed();
+    if (status === "due") return stopped(expiredWords(one.named));
     return ending(
       wordsOf(one.signer, one.named, status),
       status.kind === "signedIn",
     );
   };
 
-  return { ask, open, typed, ended };
+  const decided = async (
+    key: string,
+    one: Waiting,
+    step: Extract<Step, { readonly kind: "asks" }>,
+    pick: string,
+    from: CallId,
+  ): Promise<Exchanged | GoesOn> => {
+    const { ending, stopped } = closing(key, one, from);
+    one.stage = "decided";
+    if (pick !== SAYS_YES) return stopped(declinedWords(one.named));
+    const next = await Promise.race([step.sayYes(), one.due]);
+    if (next === "due") return stopped(expiredWords(one.named));
+    if (next.kind === "refused")
+      return ending(one.signer.refusal(one.named, next.why), false);
+    one.step = next.step;
+    one.stage = "waiting";
+    return { kind: "goesOn", shows: showsOf(next.step, "fromTheCard") };
+  };
+
+  const waitingUnder = (
+    key: string,
+  ): Waiting | Extract<Exchanged, { readonly kind: "refused" }> => {
+    const one = waiting.get(key);
+    if (one === undefined || one.stage === "ended")
+      return { kind: "refused", why: SIGN_IN_ENDED };
+    return one.stage === "waiting"
+      ? one
+      : { kind: "refused", why: SIGN_IN_FINISHING };
+  };
+
+  const given = async (
+    key: string,
+    words: string,
+    from: CallId,
+  ): Promise<Exchanged | GoesOn> => {
+    const one = waitingUnder(key);
+    if ("kind" in one) return one;
+    return one.step.kind === "asks"
+      ? decided(key, one, one.step, words, from)
+      : finished(key, one, words, from);
+  };
+
+  const typed = async (key: string, code: string): Promise<Exchanged> => {
+    const one = waitingUnder(key);
+    if ("kind" in one) return one;
+    return one.step.kind === "asks"
+      ? { kind: "refused", why: ASKED_ON_ITS_CARD }
+      : finished(key, one, code, null);
+  };
+
+  return { ask, open, given, typed, ended };
 };
 
 export const signInToolkit = (signing: () => AskedSignIns): Toolkit =>

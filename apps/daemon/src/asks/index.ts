@@ -87,6 +87,7 @@ import {
   waitOf,
   type Wait,
   type Wants,
+  SIGN_IN_ASKS,
   type SignInLink,
 } from "../../../../packages/protocol/src/index";
 import { expiredChoices } from "../stored/choices";
@@ -270,10 +271,10 @@ export type AsksOptions = {
     id: SettingId,
     words: string,
   ) => string;
-  /** Hands the code the person typed on a sign-in card to the sign-in waiting under its key. */
+  /** Hands what the person typed or picked on a sign-in card to the sign-in waiting under its key. */
   readonly signIn: (
     key: string,
-    code: string,
+    given: string,
     ask: CallId,
   ) => Promise<SignInTold>;
   /** Tells the sign-in under this key that one of its cards ended however it ended, and whether other cards of it are still open. */
@@ -331,14 +332,27 @@ export type Waiting = {
   readonly program: boolean;
 };
 
+/** What a sign-in's card asks for: a pick its program waits for, or what its page gives the person. */
+export type SignInShows =
+  | {
+      readonly kind: "asks";
+      readonly question: string;
+      readonly picks: readonly string[];
+    }
+  | {
+      readonly kind: "page";
+      readonly link: SignInLink;
+      readonly question: string;
+    };
+
 export type SignInTold =
   | { readonly kind: "told"; readonly words: string }
+  | { readonly kind: "goesOn"; readonly shows: SignInShows }
   | { readonly kind: "refused"; readonly why: string };
 
 export type SignInAsking = {
   readonly context: string;
-  readonly link: SignInLink;
-  readonly question: string;
+  readonly shows: SignInShows;
   readonly key: string;
   readonly answerBy: At;
   readonly waitsFor: string;
@@ -970,8 +984,6 @@ const typedOf = (
     : `Type ${blank.question} to answer: it is hidden as you type`;
 };
 
-const WITHHELD: KeptReply = { kind: "withheld" };
-
 const CLEARED = "The person will not answer this question and cleared it";
 
 const ASK_AGAIN = "ask again only if you still need one";
@@ -1212,6 +1224,16 @@ const acceptedOf = (
     if (why !== null) return why;
   }
   return replies;
+};
+
+const pickedOf = (
+  ask: Call,
+  replies: readonly CallReply[],
+): readonly string[] | string => {
+  const accepted = acceptedOf(ask, replies);
+  return typeof accepted === "string"
+    ? accepted
+    : accepted.flatMap((reply) => (isPicked(reply) ? reply.labels : []));
 };
 
 const pickedLabels = (reply: KeptReply | undefined): Picked | null =>
@@ -2181,6 +2203,53 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       ),
     );
 
+  const signInCard = (
+    shows: SignInShows,
+    answerBy: At,
+  ): Pick<Call, "key" | "wants"> => {
+    const waits = {
+      wait: { kind: "blocks" },
+      holdsUp: null,
+      answerBy,
+      overdue: false,
+      argument: { kind: "none" },
+    } as const;
+    const question = {
+      question: shows.question,
+      several: false,
+      settings: null,
+    };
+    return shows.kind === "asks"
+      ? {
+          key: SIGN_IN_ASKS,
+          wants: {
+            kind: "answer",
+            questions: [
+              {
+                ...question,
+                options: shows.picks.map((label) => ({
+                  label,
+                  consequence: "",
+                  lean: false,
+                  whole: null,
+                })),
+                ownWords: "none",
+              },
+            ],
+            ...waits,
+          },
+        }
+      : {
+          key: null,
+          wants: {
+            kind: "secret",
+            signIn: shows.link,
+            questions: [{ ...question, options: [], ownWords: "masked" }],
+            ...waits,
+          },
+        };
+  };
+
   const raiseSignIn = (tendy: TendyId, asking: SignInAsking): Promise<Answer> =>
     serial(async () => {
       const waits = waitsOn(waitsForOwn(tendy, "it", "none", asking.waitsFor));
@@ -2192,26 +2261,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         tendy,
         {
           askedBy: "tendy",
-          key: null,
           context: asking.context,
-          wants: {
-            kind: "secret",
-            signIn: asking.link,
-            questions: [
-              {
-                question: asking.question,
-                options: [],
-                several: false,
-                ownWords: "masked",
-                settings: null,
-              },
-            ],
-            wait: { kind: "blocks" },
-            holdsUp: null,
-            answerBy: asking.answerBy,
-            overdue: false,
-            argument: { kind: "none" },
-          },
+          ...signInCard(asking.shows, asking.answerBy),
         },
         "code",
         { secrets: null, signIn: asking.key },
@@ -2238,6 +2289,16 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     await seenWhenAsked(next.ask);
     timed(next);
   };
+
+  const signInGoesOn = (key: string, shows: SignInShows): Promise<void> =>
+    serial(async () => {
+      for (const part of openParts.filter((one) => one.signIn === key))
+        await changedTo(part, {
+          ...part.ask,
+          ...signInCard(shows, answersOf(part.ask.wants)!.answerBy),
+          version: part.ask.version + 1,
+        });
+    });
 
   const revisedTo = (part: Part, revision: Revision): Promise<void> =>
     changedTo(part, revised(part.ask, revision, nowAt(world.clock)));
@@ -2571,7 +2632,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         readonly kind: "signingIn";
         readonly part: Part;
         readonly key: string;
-        readonly code: string;
+        readonly given: string;
+        readonly replies: readonly KeptReply[];
       };
 
   const read = (answered: AnswerRead): Begun => ({
@@ -2752,14 +2814,18 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       if (seen.secrets !== null)
         return read(await answerSecrets(seen, seen.secrets, given.replies));
       if (seen.signIn !== null) {
-        const typed = typedOf(seen.ask, given.replies);
-        return typeof typed === "string"
-          ? refusedRead(refusal("invalid", typed))
+        const own =
+          seen.ask.wants.kind === "secret"
+            ? typedOf(seen.ask, given.replies)
+            : pickedOf(seen.ask, given.replies);
+        return typeof own === "string"
+          ? refusedRead(refusal("invalid", own))
           : {
               kind: "signingIn",
               part: seen,
               key: seen.signIn,
-              code: typed[0]!,
+              given: own[0]!,
+              replies: keptOf(seen.ask, given.replies),
             };
       }
       const accepted = acceptedOf(seen.ask, given.replies);
@@ -2880,15 +2946,24 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const handles = typed.map((words, at) =>
       hold(part.ask.from, secrets.garden, secrets.ids[at]!, words),
     );
-    return answeredHidden(part, secretsBody(part.ask, secrets, handles));
+    return answeredHidden(
+      part,
+      secretsBody(part.ask, secrets, handles),
+      keptOf(part.ask, given),
+    );
   };
 
   const answerSignIn = async (
     begun: Extract<Begun, { readonly kind: "signingIn" }>,
   ): Promise<AnswerRead> => {
-    const told = await options.signIn(begun.key, begun.code, begun.part.ask.id);
+    const { key, replies } = begun;
+    const told = await options.signIn(key, begun.given, begun.part.ask.id);
     if (told.kind === "refused")
       return { kind: "refused", refusal: refusal("invalid", told.why) };
+    if (told.kind === "goesOn") {
+      await signInGoesOn(key, told.shows);
+      return answeredNow(begun.part, nowAt(world.clock), replies);
+    }
     return serial(async () => {
       const now = found(begun.part.ask.id);
       if (!isPart(now)) return { kind: "refused", refusal: now };
@@ -2897,17 +2972,29 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           kind: "refused",
           refusal: refusal("gone", settledForPerson(named(now), now.state)),
         };
-      const replies = questionsOf(now.ask).map(() => WITHHELD);
-      return answeredHidden(now, answerBody(now.ask, replies, [[told.words]]));
+      return answeredHidden(
+        now,
+        answerBody(now.ask, replies, [[told.words]]),
+        replies,
+      );
     });
   };
+
+  const answeredNow = (
+    part: Part,
+    at: At,
+    replies: readonly KeptReply[],
+  ): AnswerRead => ({
+    kind: "answered",
+    answered: { ask: part.ask.id, by: "person", at, replies, undoUntil: at },
+  });
 
   const answeredHidden = async (
     part: Part,
     body: string,
+    replies: readonly KeptReply[],
   ): Promise<AnswerRead> => {
     const now = nowAt(world.clock);
-    const replies = questionsOf(part.ask).map(() => WITHHELD);
     const letter: Letter = {
       from: TEND_HAND,
       key: `ask-answer-${part.ask.id}`,
@@ -2929,16 +3016,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       ),
     );
     send(settled);
-    return {
-      kind: "answered",
-      answered: {
-        ask: part.ask.id,
-        by: "person",
-        at: now,
-        replies,
-        undoUntil: now,
-      },
-    };
+    return answeredNow(part, now, replies);
   };
 
   const answerProgram = async (

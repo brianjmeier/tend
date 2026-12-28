@@ -54,10 +54,9 @@ export const mcpServerSigner = (
       return {
         kind: "begun",
         key,
-        url,
         settled: settled.promise,
         shown: `the MCP server ${name}`,
-        question: MCP_SIGN_IN_QUESTION,
+        step: { kind: "page", url, question: MCP_SIGN_IN_QUESTION },
       };
     },
     complete: async (key, landing) => {

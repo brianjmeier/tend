@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  isSignIn,
   MCP_SIGN_IN_QUESTION,
   questionsOf,
   type Answer,
@@ -15,10 +16,15 @@ import {
 } from "../../../packages/world/src/fake";
 import { groupIdText, type World } from "../../../packages/world/src/index";
 import { NONE } from "../../../packages/programs/src/index";
+import { OFFER_WITHIN_MS, QUESTION_SETTLES_MS } from "./models/sign-in";
 import {
+  asksFirstWords,
   CODE_QUESTION,
+  declinedWords,
   expiredWords,
   refusedWords,
+  SAYS_NO,
+  SAYS_YES,
   SIGN_IN_ANSWER_WITHIN_MS,
   signedInWords,
 } from "./secrets/sign-in";
@@ -120,7 +126,7 @@ const asked = async (
 
 const cardOf = async (b: Bench): Promise<Call | null> =>
   (await firstData(b.daemon)).data.asks.find(
-    (one) => one.from === b.daemon.home && one.wants.kind === "secret",
+    (one) => one.from === b.daemon.home && isSignIn(one),
   ) ?? null;
 
 const turned = async (): Promise<void> => {
@@ -338,6 +344,365 @@ describe("a Tendy asks the person to sign in to a program on its machine, and ne
     expect(told).toContain(expiredWords("gcloud"));
     expect(told.includes("Start over")).toBe(false);
   });
+});
+
+const WARNING =
+  "You are running on a virtual machine.\n\nYour credentials may be visible to others with access to this\nvirtual machine. Are you sure you want to authenticate with\nyour personal account?\n\n";
+const PROMPT = "Do you want to continue (Y/n)?";
+const ITS_WORDS = [
+  "You are running on a virtual machine.",
+  "Your credentials may be visible to others with access to this",
+  "virtual machine. Are you sure you want to authenticate with",
+  "your personal account?",
+  PROMPT,
+].join("\n");
+const ITS_PAGE = `\nGo to the following link in your browser:\n\n    ${PAGE}\n\nOnce finished, enter the verification code provided in your browser: `;
+
+const started = async (
+  b: Bench,
+): Promise<{
+  readonly answering: Promise<Answer>;
+  readonly program: PipedProgram;
+}> => {
+  const answering = b.call("secrets.signIn", {
+    kind: "program",
+    name: "gcloud",
+    why: WHY,
+    opens: "fromTheCard",
+  });
+  return { answering, program: await b.fake.piped() };
+};
+
+const settlesQuiet = async (b: Bench): Promise<void> => {
+  await turned();
+  b.daemon.clock.advance(QUESTION_SETTLES_MS);
+};
+
+const questioned = async (
+  b: Bench,
+): Promise<{
+  readonly answer: Answer;
+  readonly program: PipedProgram;
+  readonly card: Call;
+}> => {
+  const { answering, program } = await started(b);
+  await printed(program, WARNING + PROMPT + "  ");
+  await settlesQuiet(b);
+  const answer = await answering;
+  return { answer, program, card: (await cardOf(b))! };
+};
+
+const picked = (b: Bench, card: Call, label: string, as: string) =>
+  rpc(b.daemon, "asks.answer", as, {
+    ask: card.id,
+    version: card.version,
+    replies: [{ kind: "picked", labels: [label], words: "" }],
+  });
+
+type DrawnCard = {
+  readonly kind: string;
+  readonly page: string;
+  readonly questions: readonly (readonly [string, readonly string[], string])[];
+};
+
+const heardBy = (program: PipedProgram): Promise<string> =>
+  Promise.race([firstSent(program), turned().then(() => "nothing")]);
+
+const drawnOf = (card: Call | null): DrawnCard | null =>
+  card === null
+    ? null
+    : {
+        kind: card.wants.kind,
+        page: pageOf(card),
+        questions: questionsOf(card).map((one) => [
+          one.question,
+          one.options.map((option) => option.label),
+          one.ownWords,
+        ]),
+      };
+
+const ASKING = (words: string): DrawnCard => ({
+  kind: "answer",
+  page: "",
+  questions: [
+    [`${asksFirstWords("gcloud")}\n${words}`, [SAYS_YES, SAYS_NO], "none"],
+  ],
+});
+
+const ON_ITS_PAGE: DrawnCard = {
+  kind: "secret",
+  page: PAGE,
+  questions: [[CODE_QUESTION, [], "masked"]],
+};
+
+const newVersionOf = (b: Bench, card: Call): Promise<Call | null> =>
+  until(
+    () => cardOf(b),
+    (seen) => seen?.version !== card.version,
+  );
+
+const gone = (b: Bench): Promise<Call | null> =>
+  until(
+    () => cardOf(b),
+    (seen) => seen === null,
+  );
+
+const ended = (b: Bench, program: PipedProgram): Promise<boolean> =>
+  until(
+    async () => liveOf(b, program),
+    (seen) => !seen,
+  );
+
+describe("a program that asks yes or no before its sign-in page", () => {
+  test("its own words come up on the card, and nothing is typed to it before the person answers", async () => {
+    const b = await bench();
+    const { answer, program, card } = await questioned(b);
+    const typed = await heardBy(program);
+    await b.daemon.stop();
+    expect([answer.kind, typed]).toEqual(["queued", "nothing"]);
+    expect(card.context).toBe(`Sign in to Google Cloud: ${WHY}`);
+    expect(drawnOf(card)).toEqual(ASKING(ITS_WORDS));
+  });
+
+  test("yes goes to the program, its page comes on the same card, and the code finishes the sign-in", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    const reader = program.sent.getReader();
+    const next = async () =>
+      new TextDecoder().decode((await reader.read()).value);
+    const answering = picked(b, card, SAYS_YES, b.daemon.app);
+    const yes = await next();
+    await printed(program, ITS_PAGE);
+    const answered = await answering;
+    const paged = (await newVersionOf(b, card))!;
+    const finishing = pasted(b, paged, CODE);
+    const code = await next();
+    b.fake.end(program.group, { kind: "code", code: 0 });
+    const finished = await finishing;
+    const told = await letterWith(b, b.daemon.home, signedInWords("gcloud"));
+    await b.daemon.stop();
+    expect([yes, code]).toEqual(["y\n", `${CODE}\n`]);
+    expect([answered.status, finished.status, paged.id]).toEqual([
+      200,
+      200,
+      card.id,
+    ]);
+    expect(drawnOf(paged)).toEqual(ON_ITS_PAGE);
+    expect(told.includes(CODE)).toBe(false);
+  });
+
+  test("no ends the program with nothing typed to it, and the card and the Tendy's letter say the person declined", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    const answered = await picked(b, card, SAYS_NO, b.daemon.app);
+    const live = await ended(b, program);
+    const told = await letterWith(b, b.daemon.home, declinedWords("gcloud"));
+    const sent = await heardBy(program);
+    const closed = await gone(b);
+    await b.daemon.stop();
+    expect([answered.status, live, sent, closed]).toEqual([
+      200,
+      false,
+      "nothing",
+      null,
+    ]);
+    expect(told).toContain(`→ ${SAYS_NO}`);
+  });
+
+  test("with no answer in the card's time the program is stopped, the card closes and the Tendy hears it expired", async () => {
+    const b = await bench();
+    const { program } = await questioned(b);
+    b.daemon.clock.advance(OFFER_WITHIN_MS);
+    await turned();
+    const waiting = [liveOf(b, program), (await cardOf(b)) !== null];
+    b.daemon.clock.advance(SIGN_IN_ANSWER_WITHIN_MS);
+    await letterWith(b, b.daemon.home, expiredWords("gcloud"));
+    const after = [await ended(b, program), await gone(b)];
+    await b.daemon.stop();
+    expect([waiting, after]).toEqual([
+      [true, true],
+      [false, null],
+    ]);
+  });
+
+  test("clearing the card stops the program", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    await rpc(b.daemon, "asks.dismiss", b.daemon.app, { ask: card.id });
+    const live = await ended(b, program);
+    const told = await letterWith(b, b.daemon.home, "cleared");
+    await b.daemon.stop();
+    expect([live, told.includes(card.id)]).toEqual([false, true]);
+  });
+
+  test("a card the Tendy withdraws, or Tend stopping, stops the program", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    await b.call("messages.withdraw", {
+      ask: card.id,
+      why: "the deploy check runs tomorrow instead",
+      answeredElsewhere: null,
+    });
+    const withdrawn = await ended(b, program);
+    const again = await questioned(b);
+    const before = liveOf(b, again.program);
+    await b.daemon.stop();
+    expect([withdrawn, before, liveOf(b, again.program)]).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  test("a yes is never typed to a question the person has not seen: one that took its place comes up on the card instead", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    await printed(program, "\nDelete the other accounts? [y/N] ");
+    await settlesQuiet(b);
+    const answering = picked(b, card, SAYS_YES, b.daemon.app);
+    const second = await until(
+      async () => {
+        await settlesQuiet(b);
+        return cardOf(b);
+      },
+      (seen) => seen?.version !== card.version,
+    );
+    await answering;
+    const typed = await heardBy(program);
+    await b.daemon.stop();
+    expect([typed, drawnOf(second)]).toEqual([
+      "nothing",
+      ASKING(`${ITS_WORDS}\nDelete the other accounts? [y/N]`),
+    ]);
+  });
+
+  test("a Tendy that answers it is refused, and the program hears nothing", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    const tried = await picked(b, card, SAYS_YES, b.token);
+    const typed = await heardBy(program);
+    const still = await cardOf(b);
+    await b.daemon.stop();
+    expect([tried.status, typed, still?.version]).toEqual([
+      401,
+      "nothing",
+      card.version,
+    ]);
+  });
+
+  test("a prompt that arrives in pieces is asked once, whole, when the program falls quiet", async () => {
+    const b = await bench();
+    const { answering, program } = await started(b);
+    for (const piece of ["Do you want to con", "tinue (Y/n)", "?", "  "]) {
+      await printed(program, piece);
+      await turned();
+      b.daemon.clock.advance(QUESTION_SETTLES_MS - 1);
+    }
+    await turned();
+    const early = await cardOf(b);
+    b.daemon.clock.advance(1);
+    await answering;
+    const card = await cardOf(b);
+    await b.daemon.stop();
+    expect([early, drawnOf(card)]).toEqual([null, ASKING(PROMPT)]);
+  });
+
+  test("a second question after a yes comes up on the same card, with only its own words, and is answered there", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    const answering = picked(b, card, SAYS_YES, b.daemon.app);
+    const reader = program.sent.getReader();
+    await reader.read();
+    await printed(program, "\nUse the shared folder? [yes/no]: ");
+    await settlesQuiet(b);
+    await answering;
+    const second = (await newVersionOf(b, card))!;
+    const again = picked(b, second, SAYS_YES, b.daemon.app);
+    const sent = new TextDecoder().decode((await reader.read()).value);
+    await printed(program, ITS_PAGE);
+    await again;
+    const paged = await newVersionOf(b, second);
+    await b.daemon.stop();
+    expect([second.id, paged?.id, sent]).toEqual([card.id, card.id, "yes\n"]);
+    expect([drawnOf(second), drawnOf(paged)]).toEqual([
+      ASKING("Use the shared folder? [yes/no]:"),
+      ON_ITS_PAGE,
+    ]);
+  });
+
+  test("the time for the page counts from the yes: one that never comes closes the card, and the Tendy hears why", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    b.daemon.clock.advance(2 * OFFER_WITHIN_MS);
+    const answering = picked(b, card, SAYS_YES, b.daemon.app);
+    await firstSent(program);
+    await turned();
+    b.daemon.clock.advance(OFFER_WITHIN_MS - 1);
+    await turned();
+    const waited = liveOf(b, program);
+    b.daemon.clock.advance(1);
+    await answering;
+    const told = await letterWith(
+      b,
+      b.daemon.home,
+      "No sign-in page was offered within 30 seconds.",
+    );
+    const after = [await ended(b, program), await gone(b)];
+    await b.daemon.stop();
+    expect([waited, ...after]).toEqual([true, false, null]);
+    expect(told).toContain("gcloud refused the sign-in");
+  });
+
+  test("a program that went on by itself before the yes is typed nothing, and its page comes up", async () => {
+    const b = await bench();
+    const { program, card } = await questioned(b);
+    await printed(program, ITS_PAGE);
+    await turned();
+    await picked(b, card, SAYS_YES, b.daemon.app);
+    const paged = await newVersionOf(b, card);
+    const typed = await heardBy(program);
+    await b.daemon.stop();
+    expect([drawnOf(paged), typed]).toEqual([ON_ITS_PAGE, "nothing"]);
+  });
+
+  test("very long words are cut to their end, where the question is", async () => {
+    const b = await bench();
+    const { answering, program } = await started(b);
+    await printed(program, `${"warning ".repeat(400)}\n${PROMPT}`);
+    await settlesQuiet(b);
+    await answering;
+    const [[words] = [""]] = drawnOf(await cardOf(b))!.questions;
+    await b.daemon.stop();
+    expect([words.length < 1_200, words.endsWith(PROMPT)]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  for (const [what, text] of [
+    ["for something other than yes or no", "Enter your account name: "],
+    ["with more printed after a yes or no", `${PROMPT} n\nWaiting`],
+  ] as const)
+    test(`a program that stops ${what} makes no card and fails as before`, async () => {
+      const b = await bench();
+      const { answering, program } = await started(b);
+      await printed(program, text);
+      await settlesQuiet(b);
+      await turned();
+      b.daemon.clock.advance(OFFER_WITHIN_MS);
+      const answer = await answering;
+      const card = await cardOf(b);
+      await b.daemon.stop();
+      expect([
+        answer.kind === "refused" ? answer.refusal.why : answer.kind,
+        card,
+      ]).toEqual([
+        expect.stringContaining(
+          "No sign-in page was offered within 30 seconds.",
+        ),
+        null,
+      ]);
+    });
 });
 
 const NOTES_WHY = "the weekly summary reads the team's notes";

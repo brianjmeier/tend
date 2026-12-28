@@ -4447,8 +4447,11 @@ const SIGN_IN_CODE = "4/made-up-sign-in-code-0123456789";
 
 const SIGNING_IN = {
   context: "Sign in to Google Cloud: the deploy check reads a bucket",
-  link: { url: SIGN_IN_PAGE, opens: "fromTheCard" } as const,
-  question: "The code the sign-in page gives you",
+  shows: {
+    kind: "page",
+    link: { url: SIGN_IN_PAGE, opens: "fromTheCard" },
+    question: "The code the sign-in page gives you",
+  } as const,
   key: "sign-in-1",
   answerBy: stampOf(FAKE_START + 300_000),
   waitsFor: "the person to sign in to Google Cloud",
@@ -4488,7 +4491,7 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
     expect(shown).toEqual([
       [
         SIGNING_IN.context,
-        SIGNING_IN.link,
+        SIGNING_IN.shows.link,
         [["The code the sign-in page gives you", "masked"]],
       ],
     ]);
@@ -4510,6 +4513,45 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
       ],
     ]);
     expect(seen.includes(SIGN_IN_CODE)).toBe(false);
+  });
+
+  test("what its program asks first is a pick only the person at this computer makes; its page then takes the question's place on the same card, for every Tendy waiting on it", async () => {
+    const b = await bench(recording().send);
+    const asks = {
+      ...SIGNING_IN,
+      shows: { kind: "asks", question: "Go on?", picks: ["Yes", "No"] },
+    } as const;
+    const id = idOf(await b.asks.raiseSignIn(FERN.id, asks));
+    const other = idOf(await b.asks.raiseSignIn(MOSS.id, asks));
+    const onlyTells = b.asks.onlyTells(id);
+    const wrong = await b.asks.answer(codeTyped(id), "here");
+    b.tellings.push({ kind: "goesOn", shows: SIGNING_IN.shows });
+    const read = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Yes"], words: "" }],
+      },
+      "here",
+    );
+    expect([onlyTells, wrong.kind, read.kind, b.typedCodes]).toEqual([
+      false,
+      "refused",
+      "answered",
+      [{ key: "sign-in-1", code: "Yes" }],
+    ]);
+    expect(
+      b.asks
+        .open()
+        .map((ask) => [
+          ask.id,
+          ask.version,
+          ask.wants.kind === "secret" ? ask.wants.signIn : ask.wants.kind,
+        ]),
+    ).toEqual([
+      [id, 2, SIGNING_IN.shows.link],
+      [other, 2, SIGNING_IN.shows.link],
+    ]);
   });
 
   test("a code the sign-in will not take is refused to the person, and the card stays open", async () => {

@@ -22,6 +22,7 @@ import type { Report } from "../scope/task";
 export const SIGN_IN_DEADLINE_MS = 10 * 60_000;
 export const START_OVER_MS = 20_000;
 export const OFFER_WITHIN_MS = 30_000;
+export const QUESTION_SETTLES_MS = 1_000;
 export const LOOPBACK_SETTLES_MS = 3_000;
 export const FORGET_AFTER_MS = 10 * 60_000;
 
@@ -35,6 +36,7 @@ export const CANCELLED = "The sign-in was cancelled.";
 const OUTPUT_LIMIT = 64 * 1024;
 const LAST_LINES = 5;
 const CODE_AT_MOST = 4096;
+const QUESTION_AT_MOST = 1000;
 const PART_AT_LEAST = 8;
 const MERGED = 'exec "$0" "$@" 2>&1';
 const ADDRESS = /https?:\/\/[^\s"'<>]+/g;
@@ -43,6 +45,7 @@ const TERMINAL_CONTROL =
   /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]/g;
 const REJECTION =
   /\b(?:invalid|expired|error|failed|denied|rejected|not accepted|unauthori[sz]ed)\b/i;
+const YES_OR_NO = /[([]\s*(y|yes)\s*\/\s*(?:n|no)\s*[)\]]\s*[?:]?$/i;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const WORD = /[A-Za-z0-9_-]+/g;
 const TOKEN = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g;
@@ -75,8 +78,17 @@ export type UnderWayOf =
   | { readonly kind: "program"; readonly program: string }
   | { readonly kind: "slot"; readonly slot: string };
 
+/** A yes or no the program waits for before it offers its page, in its own words. */
+export type SignInQuestion = { readonly key: string; readonly asks: string };
+
+export type SignInNext = SignInStarted | SignInQuestion;
+
 export type SignIns = {
   begin(plan: SignInPlan): Promise<Signing<SignInStarted>>;
+  /** Begins a sign-in whose program may ask the person yes or no first. */
+  beginAsking(plan: SignInPlan): Promise<Signing<SignInNext>>;
+  /** Tells the program yes to the question last given, and gives what comes next. */
+  sayYes(key: string): Promise<Signing<SignInNext>>;
   complete(key: string, code: string): Promise<Signing<SignInStanding>>;
   status(key: string): Signing<SignInStanding>;
   cancel(key: string): Promise<Signing<SignInStanding>>;
@@ -107,6 +119,8 @@ type Run = {
   started: SignInStarted | null;
   readonly offered: Promise<Offer | null>;
   readonly settled: Promise<SignInStatus>;
+  asked(): Promise<SignInQuestion>;
+  sayYes(): Promise<void>;
   said(): readonly string[];
   answer(code: string): Promise<void>;
   stop(why: string): Promise<SignInStatus>;
@@ -238,6 +252,10 @@ export const signIns = (options: SignInsOptions): SignIns => {
     let loopbackSettled = false;
     let loopbackTimer: unknown = null;
     let offeredYet = false;
+    let quietTimer: unknown = null;
+    let askedFrom = 0;
+    let passedOn: string | null = null;
+    let question = Promise.withResolvers<SignInQuestion>();
     const offer = Promise.withResolvers<Offer | null>();
     const startOver = Promise.withResolvers<void>();
     const shown = (from: number): readonly string[] =>
@@ -283,11 +301,38 @@ export const signIns = (options: SignInsOptions): SignIns => {
       since = lines.length;
       offer.resolve(found);
     };
+    const questionNow = (): { asks: string; yes: string } | null => {
+      const yes = YES_OR_NO.exec(lineOf(partial))?.[1];
+      if (yes === undefined || offeredYet) return null;
+      const asks = hidden(
+        [...lines.slice(askedFrom), lineOf(partial)].join("\n"),
+        { code, home: options.home },
+      );
+      return {
+        asks:
+          asks.length <= QUESTION_AT_MOST
+            ? asks
+            : `…${asks.slice(-QUESTION_AT_MOST)}`,
+        yes: yes.toLowerCase(),
+      };
+    };
+    const askOnceQuiet = (): void => {
+      if (quietTimer !== null) clock.clearTimeout(quietTimer);
+      quietTimer = clock.setTimeout(() => {
+        const now = questionNow();
+        if (now === null || passedOn !== null) return;
+        passedOn = now.asks;
+        question.resolve({ key, asks: now.asks });
+      }, QUESTION_SETTLES_MS);
+    };
+    const typed = (words: string): Promise<void> =>
+      piped.input.write(new TextEncoder().encode(`${words}\n`));
     const heard = (text: string): void => {
       const parts = (partial + text).split("\n");
       partial = parts.pop() ?? "";
       lines.push(...parts.map(lineOf).filter((line) => line !== ""));
       offerHeard();
+      if (questionNow() !== null) askOnceQuiet();
       if (afterCode === null || rejected) return;
       rejected = lines.slice(afterCode).some((line) => REJECTION.test(line));
       if (rejected) killed("its code was refused");
@@ -350,6 +395,23 @@ export const signIns = (options: SignInsOptions): SignIns => {
       started: null,
       offered: Promise.race([offer.promise, settled.then(() => null)]),
       settled,
+      asked: () => question.promise,
+      sayYes: async () => {
+        const now = questionNow();
+        const seen = passedOn;
+        passedOn = null;
+        question = Promise.withResolvers();
+        if (now === null) return;
+        if (now.asks !== seen) return askOnceQuiet();
+        flushed();
+        askedFrom = lines.length;
+        await typed(now.yes).catch((error: unknown) =>
+          report(
+            `the yes could not be handed to the ${plan.program} sign-in`,
+            error,
+          ),
+        );
+      },
       said: () => shown(0),
       answer: async (given) => {
         code = given;
@@ -362,8 +424,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
           moved({ kind: "checking", startOver: true });
           startOver.resolve();
         }, START_OVER_MS);
-        await piped.input
-          .write(new TextEncoder().encode(`${given}\n`))
+        await typed(given)
           .then(() => piped.input.close())
           .catch((error: unknown) =>
             report(
@@ -387,6 +448,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
         moved(status);
         clock.clearTimeout(deadline);
         if (loopbackTimer !== null) clock.clearTimeout(loopbackTimer);
+        if (quietTimer !== null) clock.clearTimeout(quietTimer);
         if (pending.get(plan.slot) === key) pending.delete(plan.slot);
         forgetLater(key, run);
         return work.close();
@@ -402,15 +464,17 @@ export const signIns = (options: SignInsOptions): SignIns => {
     return answered(run.standing);
   };
 
-  const withinTime = (run: Run): Promise<Offer | null | "late"> => {
+  const withinTime = <A>(heard: Promise<A>): Promise<A | "late"> => {
     const late = Promise.withResolvers<"late">();
     const timer = clock.setTimeout(() => late.resolve("late"), OFFER_WITHIN_MS);
-    return Promise.race([run.offered, late.promise]).finally(() =>
+    return Promise.race([heard, late.promise]).finally(() =>
       clock.clearTimeout(timer),
     );
   };
 
-  const begin = async (plan: SignInPlan): Promise<Signing<SignInStarted>> => {
+  const launched = async (
+    plan: SignInPlan,
+  ): Promise<Signing<{ readonly key: string; readonly run: Run }>> => {
     if (!options.scope.accepting)
       return refusedWith("Tend is stopping, so no sign-in can start.");
     const before = runs.get(pending.get(plan.slot) ?? "");
@@ -430,7 +494,14 @@ export const signIns = (options: SignInsOptions): SignIns => {
     const run = started(plan, opened.piped, key);
     runs.set(key, run);
     pending.set(plan.slot, key);
-    const offer = await withinTime(run);
+    return answered({ key, run });
+  };
+
+  const paged = async (
+    key: string,
+    run: Run,
+    offer: Offer | null | "late",
+  ): Promise<Signing<SignInStarted>> => {
     if (offer === "late") {
       const late = withLines(
         `No sign-in page was offered within ${OFFER_WITHIN_MS / 1000} seconds.`,
@@ -451,6 +522,37 @@ export const signIns = (options: SignInsOptions): SignIns => {
     }
     run.started = { key, page: offer.page, code: offer.code };
     return answered(run.started);
+  };
+
+  const next = async (key: string, run: Run): Promise<Signing<SignInNext>> => {
+    const heard = await withinTime(Promise.race([run.offered, run.asked()]));
+    return heard !== null && heard !== "late" && "asks" in heard
+      ? answered(heard)
+      : paged(key, run, heard);
+  };
+
+  const begin = async (plan: SignInPlan): Promise<Signing<SignInStarted>> => {
+    const opened = await launched(plan);
+    if (opened.kind === "refused") return opened;
+    const { key, run } = opened.value;
+    return paged(key, run, await withinTime(run.offered));
+  };
+
+  const beginAsking = async (
+    plan: SignInPlan,
+  ): Promise<Signing<SignInNext>> => {
+    const opened = await launched(plan);
+    return opened.kind === "refused"
+      ? opened
+      : next(opened.value.key, opened.value.run);
+  };
+
+  const sayYes = async (key: string): Promise<Signing<SignInNext>> => {
+    const run = runs.get(key);
+    if (run === undefined || ended(run.standing.status))
+      return refusedWith(SIGN_IN_ENDED);
+    await run.sayYes();
+    return next(key, run);
   };
 
   const complete = async (
@@ -503,6 +605,8 @@ export const signIns = (options: SignInsOptions): SignIns => {
 
   return {
     begin,
+    beginAsking,
+    sayYes,
     complete,
     status,
     cancel,
