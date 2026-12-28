@@ -3298,7 +3298,7 @@ export const SHED_CARD = [
   "Each role's toolkits here: Added Gardener · Toolkit: Reviewers; Added Gardener · Toolkit: GitHub",
   "The board each role starts from here: Added Gardener · Board starts from: Reviewers desk",
   "Automations: Off → On",
-  "Auto Review: `off` → `o/r`",
+  "Automatic reviews: `off` → `o/r`",
 ];
 export const SHED_ROWS = (garden: TendyId): Json => ({
   kind: "garden",
@@ -3356,7 +3356,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
       value: "o/r",
       now: "`off`",
       says: {
-        label: "Auto Review",
+        label: "Automatic reviews",
         to: "o/r",
         effect: null,
         critical: {

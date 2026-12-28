@@ -86,6 +86,13 @@ import {
   syncDecision,
   syncLabelled,
 } from "./decision";
+import {
+  askToKeepReviewing,
+  AUTO_REVIEW,
+  AUTO_REVIEW_LABEL,
+  noteOlder,
+  OLD_AUTO_REVIEW,
+} from "./keep-reviewing";
 import * as manual from "./manual";
 import {
   queuedMemory,
@@ -318,8 +325,7 @@ const REVIEW = [
   'held = Columns("held")',
 ].join("\n");
 
-// A boolean from an older version cannot authorize a repository.
-export const AUTO_REVIEW = "reviewers.autoReviewFor";
+export { AUTO_REVIEW };
 
 export const WATCH = "reviewers.watch";
 
@@ -679,11 +685,12 @@ const changedAuthors = (
   return read.kind === "decoded" ? change(read.value) : now;
 };
 
+const slugOf = ({ owner, repo }: Repository): string => `${owner}/${repo}`;
+
 const optedIn = (choice: Json, repository: Repository | null): boolean =>
   repository !== null &&
   typeof choice === "string" &&
-  choice.toLowerCase() ===
-    (repository.owner + "/" + repository.repo).toLowerCase();
+  choice.toLowerCase() === slugOf(repository).toLowerCase();
 
 const autoReview = (tend: Tend, repository: Repository | null): boolean => {
   const read = tend.setting(AUTO_REVIEW, text);
@@ -2009,7 +2016,19 @@ type Watching = {
   readonly chosen: Exclude<Chosen, { kind: "none" }>;
   readonly guarding: Guarding;
   readonly automatic: boolean;
+  /** What this garden itself holds for automatic reviews, or null. */
+  readonly choice: Json;
   readonly adrLabel: string;
+};
+
+/** Runs before a look or a requested review writes a snapshot of its own. */
+const notesOlder = async (tend: Tend, me: TendyId): Promise<void> => {
+  const board = await tend.store.get(boardKey(me));
+  await noteOlder(
+    tend,
+    me,
+    isRecord(board) && !Object.hasOwn(board, "automatic"),
+  );
 };
 
 const looking = async (tend: Tend): Promise<Watching | null> => {
@@ -2029,6 +2048,7 @@ const looking = async (tend: Tend): Promise<Watching | null> => {
     guarding: guardingOf(mode.now),
     automatic:
       chosen.kind === "repository" && optedIn(approval.here, chosen.repository),
+    choice: approval.here,
     adrLabel: decodedOr(text, label.now, DEFAULT_RULINGS.adrLabel),
   };
 };
@@ -2045,6 +2065,7 @@ const dueLook = async (tend: Tend): Promise<DueLook | null> => {
     (await tend.store.get(autoKey(me))) === null
   )
     return null;
+  if (watch !== null) await notesOlder(tend, me);
   return { me, watch };
 };
 
@@ -2063,6 +2084,12 @@ const lookThen = async (
     return firstRefused([await closeLabelled(tend, () => true)]);
   const { chosen, automatic } = watch;
   if (chosen.kind === "delayed") return SETTLED;
+  const asked = await askToKeepReviewing(
+    tend,
+    me,
+    chosen.kind === "repository" ? slugOf(chosen.repository) : null,
+    watch.choice,
+  );
   if (chosen.kind === "unnamed")
     return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)));
   const repository = chosen.repository;
@@ -2168,7 +2195,7 @@ const lookThen = async (
         : closed(tend, me, key, was, keys),
   );
   const over = await closeLabelled(tend, (record) => !open.has(record));
-  return firstRefused([...reviewing, ...ending, over]);
+  return firstRefused([...reviewing, ...ending, over, asked]);
 };
 
 type Ask = {
@@ -4377,6 +4404,7 @@ const dispatchManual = async (
     marks: readOnce(() => marksNow(tend)),
   };
   const compact = compactFacts(one);
+  await notesOlder(tend, me);
   const saved = await tend.store.update(boardKey(me), (raw) => {
     const before = snapshotIn(raw);
     const others =
@@ -4547,7 +4575,7 @@ export default defineToolkit({
       job: "pullRequests",
       id: AUTO_REVIEW,
       gardenOnly: true,
-      label: "Auto Review",
+      label: AUTO_REVIEW_LABEL,
       default: "off",
       control: { kind: "text", trims: true },
       refuses: (value) =>
@@ -4558,6 +4586,22 @@ export default defineToolkit({
           : "Choose off or the GitHub owner/repository in the garden that watches it.",
       critical: {
         why: "it posts reviews of pull requests in your name",
+        runs: "never",
+      },
+    },
+    {
+      shownOn: "agent",
+      job: "pullRequests",
+      id: OLD_AUTO_REVIEW,
+      label: "Old automatic reviews",
+      default: false,
+      control: { kind: "toggle" },
+      refuses: (value) =>
+        value === false
+          ? null
+          : "Automatic reviews are now turned on for one repository at a time, by the person, in the garden that watches it.",
+      critical: {
+        why: "a machine with an older Tend still posts reviews in your name where it is on",
         runs: "never",
       },
     },
@@ -4617,7 +4661,7 @@ export default defineToolkit({
         ),
     },
     setUp: {
-      says: "Sets up a garden in yours that reviews the pull requests other people open in one repository, from the person's choices in reviewers.setUpChoices: it starts the garden once, chooses its repository, and proposes its settings as one card for the person's Save. Asked again it does only what is still missing. Auto Review stays off: only the person turns it on.",
+      says: "Sets up a garden in yours that reviews the pull requests other people open in one repository, from the person's choices in reviewers.setUpChoices: it starts the garden once, chooses its repository, and proposes its settings as one card for the person's Save. Asked again it does only what is still missing. Automatic reviews stay off: only the person turns them on.",
       input: {
         machine: {
           type: "string",
@@ -4683,7 +4727,7 @@ export default defineToolkit({
       call: requestOf,
     },
     start: {
-      says: "Starts the review of a pull request this garden is waiting to review while Auto Review is off, for the person alone: its press is on the pull request's row of the garden's board.",
+      says: "Starts the review of a pull request this garden is waiting to review while automatic reviews are off, for the person alone: its press is on the pull request's row of the garden's board.",
       input: { pullRequest: "string" },
       onlyReads: false,
       calledBy: "anyone",

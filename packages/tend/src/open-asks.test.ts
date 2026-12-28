@@ -54,6 +54,8 @@ const OPEN: readonly Call[] = [
   askOf("ask-4", FERN, "safe", "safety"),
   askOf("ask-5", FERN, "lamp", "tendy"),
   LOOK,
+  askOf("ask-7", FERN, "proposals", "proposal"),
+  askOf("ask-8", MOSS, "proposals", "proposal"),
 ];
 
 const FERNS: OpenAsksRead = {
@@ -61,6 +63,7 @@ const FERNS: OpenAsksRead = {
   asks: [
     { key: "shed", ask: CallId.spelled("ask-1") },
     { key: "lamp", ask: CallId.spelled("ask-5") },
+    { key: "proposals", ask: CallId.spelled("ask-7") },
   ],
 };
 
@@ -72,7 +75,7 @@ const fern: Caller = {
 };
 
 describe("openAsksOf decides, for the fake garden and the daemon alike, whose open asks a caller reads", () => {
-  test("a Tendy reads its own keyed asks in the order raised, with none of its program's, none raised in Safety's name, none of another Tendy and none of its looks, even under an ask's key", () => {
+  test("a Tendy reads its own keyed asks and the card its proposals wait on, in the order raised, with none of its program's, none raised in Safety's name, none of another Tendy and none of its looks, even under an ask's key", () => {
     expect(openAsksOf(fern, OPEN)).toEqual(FERNS);
   });
 

@@ -284,6 +284,33 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     expect(settings.shownAt(SHELF, id)?.from).toEqual({ kind: "default" });
   });
 
+  test("the old Auto Review switch of Home is still told to other machines and read from them, and turns on no repository", async () => {
+    const old = SettingId.spelled("reviewers.autoReview");
+    const repository = SettingId.spelled("reviewers.autoReviewFor");
+    const made = { above: [HOME], satAt: () => true, sitsHere: false };
+    const there = await settingsWith({
+      ...made,
+      far: new Map([
+        [HOME, listedAt(HOME, ({ id }) => (id === old ? true : THERE))],
+      ]),
+    });
+    expect(there.taken(SHELF, old)?.value).toBe(true);
+    expect(there.taken(SHELF, repository)?.value).toBe("off");
+    const { settings, writer } = await openedWith({ ...made, far: new Map() });
+    await writer.commit(
+      () => new Map([[HOME_PART, { [String(old)]: true } as Json]]),
+    );
+    expect(
+      settings
+        .listing([SHELF])[0]!
+        .values.filter(({ id }) => id === old || id === repository)
+        .map(({ id, value }) => [String(id), value]),
+    ).toEqual([
+      [String(repository), "off"],
+      [String(old), true],
+    ]);
+  });
+
   test("a linked parent cannot supply its local preferences even when it is Home", async () => {
     const settings = await settingsWith({
       above: [HOME],
