@@ -195,7 +195,7 @@ test("the last release is found however many candidates came after it", async ()
     all.slice((page - 1) * 100, page * 100),
   );
   expect(read).toHaveLength(231);
-  expect(upgrade.previousRelease(read, "v0.0.0")).toBe("v0.0.25");
+  expect(upgrade.previousRelease(read)).toBe("v0.0.25");
 });
 
 test("a recut goes on with the iPhone build Apple already has, unless it is unusable", async () => {

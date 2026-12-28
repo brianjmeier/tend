@@ -164,25 +164,7 @@ test("each desktop upload exposes its own ID independently per target", () => {
   }
 });
 
-test("only a first release can use its own unsigned bootstrap APK, verified before signing", () => {
-  const build = job.parse(mobile.jobs["android-build"]);
-  const sign = job.parse(mobile.jobs["signed-android"]);
-  expect(build.outputs?.bootstrap).toBe(
-    "${{ steps.bootstrap.outputs.artifact-id }}",
-  );
-  expect(build.steps.find((s) => s.id === "bootstrap")?.if).toContain(
-    "needs.plan.outputs.android_published == 'false'",
-  );
-  const check = sign.steps.find((s) => s.id === "verify-bootstrap")!;
-  expect(check.if).toBe("needs.plan.outputs.android_published == 'false'");
-  expect(check.env?.DIGEST).toBe("${{ needs.android-build.outputs.digest }}");
-  expect(check.run).toContain("shasum -a 256 -c -");
-  expect(sign.steps.indexOf(check)).toBeLessThan(
-    sign.steps.findIndex((s) => s.run?.includes("android-sign.ts")),
-  );
-  expect(
-    sign.steps.find((s) => s.run?.includes("android-sign.ts"))?.env?.VERSION,
-  ).toBe("${{ needs.plan.outputs.android_current }}");
+test("the signed APK is built as the version the unsigned one was", () => {
   expect(job.parse(phones.jobs["phone-android"]).env).toMatchObject({
     VERSION: "${{ needs.android.outputs.version }}",
   });
@@ -195,7 +177,6 @@ const linuxArm64PackageId =
   "${{ needs.package-linux-arm64.outputs.linux-arm64 }}";
 const remotePackageId =
   "${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || (matrix.target == 'linux-x64' && needs.package-linux-x64.outputs.linux-x64 || needs.package-linux-arm64.outputs.linux-arm64) }}";
-const bootstrap = "${{ needs.android-build.outputs.bootstrap }}";
 const androidOld = "${{ needs.android-build.outputs.old }}";
 const androidNew = "${{ needs.android-build.outputs.new }}";
 const allPackages = targets
@@ -212,7 +193,7 @@ for (const [sourceWorkflow, name, expected] of [
   [update, "remote", [remotePackageId, desktop]],
   [phones, "phone-android", ["${{ needs.android.outputs.artifact }}"]],
   [mobile, "android", [androidOld, androidNew]],
-  [mobile, "signed-android", [apk, bootstrap]],
+  [mobile, "signed-android", [apk]],
   [cut, "testflight", ["${{ needs.phones.outputs.ipa }}"]],
   [
     cut,

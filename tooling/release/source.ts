@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { $ as shell } from "bun";
@@ -75,15 +74,6 @@ const checkPlan = async (place: Place): Promise<void> => {
     ).trim();
   if ((await commit("HEAD")) !== source)
     throw new Refused(`this checkout is not ${source}`);
-  if (neededIn(env, "PUBLISHED") !== "true") {
-    const snapshot = readFileSync(
-      join(import.meta.dir, "bootstrap.commit"),
-      "utf8",
-    ).trim();
-    if (current !== "0.0.0" || baseline !== snapshot)
-      throw new Refused(`${current} is not published`);
-    return;
-  }
   if ((await commit(`refs/tags/v${current}^{commit}`)) !== baseline)
     throw new Refused(`${baseline} is not the commit of v${current}`);
   const { exitCode } = await inPlace(

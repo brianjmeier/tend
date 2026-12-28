@@ -16,8 +16,7 @@ import { FAKE_START, fakeWorld } from "../../packages/world/src/fake";
 import {
   asking,
   askedOf,
-  broughtTo,
-  toolkitFor,
+  PERSONAL_TOOLKIT,
   userService,
 } from "./desktop-upgrade";
 import { editPersonal, unchangedPersonal } from "./linked-upgrade";
@@ -183,43 +182,29 @@ test("a rehearsal is refused before anything starts when it could not be one", (
     expect(() => askedOf(asked)).toThrow(why);
 });
 
-test("the toolkit expected back from 0.0.20 is exactly what the new build adds to the one written for it", () => {
-  const moved = movedSource(toolkitFor("0.0.20"));
-  expect(moved.text).toBe(toolkitFor("0.0.21"));
-  expect(moved.moves.map((move) => move.about)).toEqual(["jobs", "runs"]);
-  expect(movedSource(toolkitFor("0.0.21")).moves).toEqual([]);
+test("the personal toolkit is written for this SDK, so an update has nothing to bring up to date", () => {
+  expect(movedSource(PERSONAL_TOOLKIT)).toEqual({
+    text: PERSONAL_TOOLKIT,
+    moves: [],
+  });
 });
 
-test("a personal toolkit must come back brought up to the new build, with nothing else changed", async () => {
-  const updated = async (
-    from: string,
-    update: (toolkit: string) => string,
-    label?: string,
-  ) => {
+test("a personal toolkit must come back as the person left it, with nothing changed", async () => {
+  const updated = async (change: Readonly<Record<string, string>>) => {
     const { files } = fakeWorld(FAKE_START);
-    const edited = await editPersonal(files, "/own", "edit", toolkitFor(from));
-    const toolkit = "/own/toolkits/lantern.ts";
-    const before = new TextDecoder().decode(await files.read(toolkit));
-    await files.writeAtomic(toolkit, Buffer.from(update(before)));
-    if (label !== undefined)
-      await files.writeAtomic("/own/label.ts", Buffer.from(label));
-    return unchangedPersonal(files, broughtTo("0.0.21", edited), "/own").then(
+    const edited = await editPersonal(files, "/own", "edit", PERSONAL_TOOLKIT);
+    for (const [name, text] of Object.entries(change))
+      await files.writeAtomic(`/own/${name}`, Buffer.from(text));
+    return unchangedPersonal(files, edited, "/own").then(
       () => "kept",
       (error: Error) => error.message,
     );
   };
-  const brought = (toolkit: string) => movedSource(toolkit).text;
-  const left = (toolkit: string) => toolkit;
-  expect(await updated("0.0.20", brought)).toBe("kept");
-  expect(await updated("0.0.21", left)).toBe("kept");
-  const changed = "changed personal toolkit source: /own/";
-  expect(await updated("0.0.20", left)).toBe(changed + "toolkits/lantern.ts");
-  expect(await updated("0.0.21", () => "replaced")).toBe(
-    changed + "toolkits/lantern.ts",
-  );
-  expect(await updated("0.0.20", brought, "replaced")).toBe(
-    changed + "label.ts",
-  );
+  expect(await updated({})).toBe("kept");
+  for (const name of ["toolkits/lantern.ts", "label.ts"])
+    expect(await updated({ [name]: "replaced" })).toBe(
+      `changed personal toolkit source: /own/${name}`,
+    );
 });
 
 test("a unit that was still starting when the check was interrupted is stopped, and its folder goes", async () => {

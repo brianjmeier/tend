@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 
 import { packedHere } from "../../apps/daemon/src/machines/placer";
 import { BuildId } from "../../packages/protocol/src/index";
@@ -14,9 +11,7 @@ import {
   editPersonal,
   LANTERN,
   farShell,
-  FAR_PROFILES,
   gateGitOf,
-  gitAheadProfile,
   ownGitRefusal,
   laidOut,
   pairOf,
@@ -159,33 +154,6 @@ describe("where a build folder keeps its daemon, code and ships", () => {
     });
   });
 
-  test("a 0.0.19 app with a bundled archive sends the exact archive it carries", async () => {
-    const { bench, at, files } = await benched("0.0.19+def");
-    await files.app([
-      ["macos-arm64", ARCHIVE],
-      ["linux-x64", LINUX],
-    ]);
-    const laid = await laidOut(bench.files, at, "macos-arm64");
-    const contents = `${at}/Tend.app/Contents`;
-    expect(
-      laid.kind === "laid"
-        ? [
-            laid.layout.archive.sha256,
-            laid.layout.from,
-            laid.layout.daemon,
-            laid.layout.code,
-            laid.layout.ships,
-          ]
-        : laid,
-    ).toEqual([
-      sha256(ARCHIVE),
-      "Tend.app",
-      `${contents}/MacOS/tend-daemon`,
-      `${contents}/Resources/code`,
-      `${contents}/Resources/ships`,
-    ]);
-  });
-
   test("a signed Mac app repacks the current daemon even when its earlier archive is embedded", async () => {
     const { bench, at, files } = await benched("0.0.20+signed");
     await files.app([["macos-arm64", ARCHIVE]]);
@@ -250,35 +218,6 @@ describe("where a build folder keeps its daemon, code and ships", () => {
       packed.sha256,
     );
     expect(packed.sha256 === sha256(ARCHIVE)).toBe(false);
-  });
-
-  test("a split desktop starts the native daemon and packs its portable sibling for the peer", async () => {
-    const { bench, at, files } = await benched("0.0.18+abc");
-    await files.app([]);
-    const contents = `${at}/Tend.app/Contents`;
-    await bench.files.writeAtomic(
-      `${contents}/Resources/ships/manifest.json`,
-      manifestOf("0.0.18+abc", [["macos-arm64", ARCHIVE]]),
-    );
-    const runtime = `${contents}/MacOS/tend-runtime`;
-    await bench.files.writeProgram(runtime, encoded("portable"));
-    const laid = await laidOut(
-      bench.files,
-      at,
-      "macos-arm64",
-      async (binary, code) =>
-        (await packedHere(bench.files, binary, code)).sha256,
-    );
-    const packed = await packedHere(
-      bench.files,
-      runtime,
-      `${contents}/Resources/code`,
-    );
-    expect(
-      laid.kind === "laid"
-        ? [laid.layout.daemon, laid.layout.archive.sha256]
-        : laid,
-    ).toEqual([`${contents}/MacOS/tend-daemon`, packed.sha256]);
   });
 
   test("a native peer requires the CLI and packs both executables", async () => {
@@ -578,7 +517,7 @@ describe("the edited toolkit on the linked Tendy", () => {
   });
 });
 
-describe("the old build's Git", () => {
+describe("the far machine's Git", () => {
   test("only a job that asks for older Git requires it; elsewhere the machine's own Git runs whichever isolation it takes", () => {
     expect([undefined, "", "older-than-2.41", "newer"].map(gateGitOf)).toEqual([
       "own",
@@ -603,34 +542,6 @@ describe("the old build's Git", () => {
       `this runner's own Git is ${apple}, which takes --attr-source, so the gate no longer covers Git older than 2.41: run it on a runner whose Git is older`,
       "the far machine's own Git names no version: hub version 2.14.2",
     ]);
-  });
-
-  test("the far profiles put a newer Git first for a login shell, bash or zsh", async () => {
-    const home = await realpath(await mkdtemp(join(tmpdir(), "tl-git-")));
-    try {
-      const ahead = join(home, "git ahead");
-      await mkdir(ahead);
-      await writeFile(join(ahead, "git"), "#!/bin/sh\n", { mode: 0o755 });
-      for (const name of FAR_PROFILES)
-        await writeFile(join(home, name), gitAheadProfile(ahead));
-      const shells = ["/bin/bash", "/bin/zsh"].filter((shell) =>
-        existsSync(shell),
-      );
-      const found = shells.map((shell) =>
-        Bun.spawnSync([shell, "-ilc", "command -v git"], {
-          env: { HOME: home, PATH: "/usr/bin:/bin" },
-          stdin: "ignore",
-        })
-          .stdout.toString()
-          .trim()
-          .split("\n")
-          .at(-1),
-      );
-      expect(shells.length).toBeGreaterThan(0);
-      expect(found).toEqual(shells.map(() => join(ahead, "git")));
-    } finally {
-      await rm(home, { recursive: true, force: true });
-    }
   });
 });
 

@@ -27,7 +27,6 @@ import {
 import {
   editPersonal,
   loadedPersonal,
-  type Personal,
   unchangedPersonal,
 } from "./linked-upgrade";
 import type { HomeRequest, HomeRequests } from "./requests";
@@ -440,14 +439,16 @@ const openWindow = async (
   return { ...window, stop };
 };
 
-const BEFORE_JOBS = `import { defineToolkit, done } from "tend"
+/** The toolkit a person edited, which every update has to bring back as they left it. */
+export const PERSONAL_TOOLKIT = `import { defineToolkit, done } from "tend"
 import { label } from "../label"
 
 export default defineToolkit({
+  jobs: [],
   id: "lantern", name: label, needs: "Uses the local label.",
   settings: [{
     shownOn: "page", job: "machines", id: "lantern.wick", label: "The lantern's wick", default: "wick",
-    control: { kind: "text", trims: true }, refuses: () => null, critical: { why: "it names the wick" },
+    control: { kind: "text", trims: true }, refuses: () => null, critical: { why: "it names the wick", runs: "later" },
   }],
   secrets: [], listens: [], words: {}, publishes: {},
   tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("label", label) } },
@@ -455,26 +456,6 @@ export default defineToolkit({
   ...{ results: [] }, ended: async () => {},
 })
 `;
-
-/** The person's toolkit as the SDK of `version` has it; 0.0.21 added jobs and when a critical setting runs. */
-export const toolkitFor = (version: string): string =>
-  Bun.semver.order(version, "0.0.21") < 0
-    ? BEFORE_JOBS
-    : BEFORE_JOBS.replace(
-        "defineToolkit({\n",
-        "defineToolkit({\n  jobs: [],\n",
-      ).replace(
-        'why: "it names the wick" }',
-        'why: "it names the wick", runs: "later" }',
-      );
-
-export const broughtTo = (version: string, personal: Personal): Personal => ({
-  ...personal,
-  sources: {
-    ...personal.sources,
-    "toolkits/lantern.ts": toolkitFor(version),
-  },
-});
 
 type Manifest = {
   readonly version: string;
@@ -680,7 +661,7 @@ const exercise = async (
           files,
           `${root}/personal`,
           crypto.randomUUID().slice(0, 8),
-          toolkitFor(asked.previous),
+          PERSONAL_TOOLKIT,
         );
         const chosen = (await old.send(
           old.requests.writeHere({ id: "code.own", value: edited.folder }),
@@ -711,7 +692,7 @@ const exercise = async (
         }
         if ((await window.ended()) !== null)
           throw new Error("the original window crashed during the update");
-        return broughtTo(asked.version, edited);
+        return edited;
       } finally {
         await window.stop();
       }

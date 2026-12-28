@@ -178,16 +178,12 @@ retain their previous controls until they upgrade.
 
 The baseline is the latest stable release in the public downloads repository.
 The manifest must name the same version and source commit as its source tag.
-The desktop binaries and signed APK come from that release. Before there is
-a public release, the checks use a [pinned source snapshot](../tooling/release/bootstrap.commit)
-at 0.0.0. This fixture is the reviewed 0.1.77 source with only its three
-version pins changed. It lives on the separate branch `ci/upgrade-base`
-and must never be tagged or distributed. The first delivery rehearses
-an upgrade from this fixture to the pinned version, then a second desktop
-upgrade from the candidate to a later one of the same number.
-A checkout missing the exact pinned commit fails before packaging.
-The first APK pair uses the same signing identity. A manual run can exercise an
-unchanged version pin by incrementing the patch in its disposable checkout.
+The desktop binaries and signed APK come from that release. A repository
+without a stable release, such as a new fork, has nothing to upgrade from:
+it can neither rehearse nor cut a candidate, and the plan says so.
+A second desktop upgrade then goes from the candidate to a later one of the
+same number. A manual run can exercise an unchanged version pin by
+incrementing the patch in its disposable checkout.
 A candidate requires a pinned version above the released one.
 
 The desktop probe uses the old release's Tauri updater and staging code,
@@ -197,10 +193,6 @@ A separate disposable clone makes one more candidate.
 The Mac and both Linux builds then run the candidate's own updater and
 verify the next launch, saved settings, edited toolkit and linked conversation.
 This extra build never enters the download channel.
-
-The Linux test fixture predates self-update, so its first transition
-uses the external installer against the running profile. Subsequent
-transitions must exercise the previous release's own updater.
 
 The public and private development channels have separate version histories.
 The public series starts below the old development builds. A 0.1.x desktop
@@ -294,8 +286,7 @@ before moving to signed builds.
    environment. Set the repository variable `TEND_UPDATER_PUBLIC_KEY` to the
    base64 Tauri public verification key. Only the `release` environment gets
    `PUBLIC_UPDATER_SIGNING_KEY` and `PUBLIC_UPDATER_PASSWORD`. The local
-   key is refused even with a changed comment. For the first public build
-   the bootstrap probe uses this new public key. Later releases must find
+   key is refused even with a changed comment. Every release must find
    the same key in the actual previous public window.
 
    For signed Apple delivery, in `release` set `APPLE_SIGNING_IDENTITY` to the full Developer ID

@@ -54,7 +54,6 @@ jobs:
       number: ${{ steps.plan.outputs.number }}
       previous: ${{ steps.plan.outputs.previous }}
       repin: ${{ steps.plan.outputs.repin }}
-      published: ${{ steps.plan.outputs.published }}
       release: ${{ steps.plan.outputs.release }}
       elder_build: ${{ steps.plan.outputs.elder_build }}
       elder_commit: ${{ steps.plan.outputs.elder_commit }}
@@ -100,7 +99,6 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       REPIN: ${{ needs.plan.outputs.repin }}
       RELEASE: ${{ needs.plan.outputs.release }}
-      PUBLISHED: ${{ needs.plan.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
@@ -162,7 +160,6 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       REPIN: ${{ needs.plan.outputs.repin }}
       RELEASE: ${{ needs.plan.outputs.release }}
-      PUBLISHED: ${{ needs.plan.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
@@ -225,7 +222,6 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       REPIN: ${{ needs.plan.outputs.repin }}
       RELEASE: ${{ needs.plan.outputs.release }}
-      PUBLISHED: ${{ needs.plan.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
