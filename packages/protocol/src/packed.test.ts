@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { seededRandom } from "../../world/src/fake";
 import {
   packedFirst,
+  PART_BOUND,
   packedReader,
   putTogether,
   takenApart,
@@ -104,9 +105,10 @@ test("however a packed stream is cut into pieces, its reader gives the first lin
     let packed: Packed | null = null;
     for (let at = 0; at < whole.length; at += size) {
       const piece = whole.subarray(at, at + size);
-      const first: PackedFirst | null = packed === null ? read(piece) : null;
+      const first: PackedFirst | "unusable" | null =
+        packed === null ? read(piece) : null;
       if (packed !== null) after.push(...piece);
-      else if (first !== null) {
+      else if (first !== null && first !== "unusable") {
         packed = first.packed;
         after.push(...first.rest);
       }
@@ -116,6 +118,24 @@ test("however a packed stream is cut into pieces, its reader gives the first lin
       AFTER,
     ]);
   }
+});
+
+test("a first line that says any part of it is longer than one may be is unusable as soon as its head is here", () => {
+  const says = (...lengths: readonly [number, number, number]) => {
+    const head = new Uint8Array(12);
+    lengths.forEach((one, at) =>
+      new DataView(head.buffer).setUint32(4 * at, one),
+    );
+    return packedReader()(head);
+  };
+  const over = PART_BOUND + 1;
+  expect([
+    says(over, 1, 1),
+    says(1, over, 1),
+    says(1, 1, over),
+    says(1, 0, 1),
+    says(PART_BOUND, PART_BOUND, PART_BOUND),
+  ]).toEqual(["unusable", "unusable", "unusable", "unusable", null]);
 });
 
 test("what the packed stream's path carries stays the same byte for byte, since older phones and computers read it by the same path", () => {

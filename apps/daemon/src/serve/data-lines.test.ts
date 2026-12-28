@@ -5,6 +5,7 @@ import { TendyId } from "../../../../packages/protocol/src/index";
 import {
   packedReader,
   putTogether,
+  type PackedFirst,
 } from "../../../../packages/protocol/src/packed";
 import { fixture } from "../../../../packages/view/src/fake";
 import type { Data, Tendy } from "../../../../packages/view/src/index";
@@ -147,7 +148,7 @@ describe("the data stream's lines", () => {
     const { changes, state, stream, packed } = opened();
     const [plain, small] = [stream(), packed()];
     const [line, first] = [await bytes(plain), await bytes(small)];
-    const read = packedReader()(first)!.packed;
+    const read = (packedReader()(first) as PackedFirst).packed;
     const frame = inflateRawSync(read.bytes);
     expect(frame.length).toBe(read.length);
     expect(
@@ -160,6 +161,14 @@ describe("the data stream's lines", () => {
     state.data = busy(state.data, 4, "reading the plan");
     changes.touch();
     expect(await bytes(small)).toEqual(await bytes(plain));
+  });
+
+  test("a state is packed once, however many phones ask for it", async () => {
+    const { changes, packed } = opened();
+    const once = await bytes(packed());
+    expect(await bytes(packed())).toBe(once);
+    changes.touch();
+    expect(await bytes(packed())).not.toBe(once);
   });
 
   test("how long a packed first line is says how long its texts are, and never whether two of them are alike", async () => {

@@ -9,8 +9,8 @@ const NAME = /^[A-Za-z]+$/;
 const NUMBER = /-?[\d.eE+-]+/y;
 const EMPTIED = /""|0/g;
 
-/** The most a first line's frame may come to unpacked. A line with a longer one is read plain. */
-export const FRAME_BOUND = 32 * 1024 * 1024;
+/** The most any part of a packed first line may come to. */
+export const PART_BOUND = 32 * 1024 * 1024;
 
 /** A line of JSON taken apart: its frame, with every text and number emptied, and what was in them, a line for each. */
 export type Apart = { readonly frame: string; readonly values: string };
@@ -99,22 +99,29 @@ export type PackedFirst = {
   readonly rest: Uint8Array;
 };
 
-/** Takes a packed stream as it comes, and gives its first line and what follows it once that line is all here. */
-export const packedReader = (): ((bytes: Uint8Array) => PackedFirst | null) => {
+/** Takes a packed stream as it comes, and gives its first line and what follows it once that line is all here. A line that says it is longer than one may be is not waited for. */
+export const packedReader = (): ((
+  bytes: Uint8Array,
+) => PackedFirst | "unusable" | null) => {
   let held = new Uint8Array();
   return (bytes) => {
     held = concat(held, bytes);
     if (held.length < HEAD_BYTES) return null;
     const says = new DataView(held.buffer);
-    const values = HEAD_BYTES + says.getUint32(0);
-    const end = values + says.getUint32(8);
+    const packed = says.getUint32(0);
+    const length = says.getUint32(4);
+    const values = says.getUint32(8);
+    if (length === 0 || Math.max(packed, length, values) > PART_BOUND)
+      return "unusable";
+    const from = HEAD_BYTES + packed;
+    const end = from + values;
     return held.length < end
       ? null
       : {
           packed: {
-            bytes: held.subarray(HEAD_BYTES, values),
-            length: says.getUint32(4),
-            values: held.subarray(values, end),
+            bytes: held.subarray(HEAD_BYTES, from),
+            length,
+            values: held.subarray(from, end),
           },
           rest: held.subarray(end),
         };

@@ -4,11 +4,7 @@ import {
   type ProcedureName,
 } from "../../protocol/src/index";
 import { lineSplitter } from "../../protocol/src/lines";
-import {
-  FRAME_BOUND,
-  packedReader,
-  putTogether,
-} from "../../protocol/src/packed";
+import { packedReader, putTogether } from "../../protocol/src/packed";
 import {
   DATA_STREAM,
   DOOR_REQUESTS,
@@ -90,9 +86,6 @@ const textDecoder = new TextDecoder();
 const encoded = (value: unknown): Uint8Array =>
   encoder.encode(JSON.stringify(value));
 
-/** Where the same stream is asked for packed. A computer that has none there, or a first line that does not unpack, leads back to the plain one. */
-type Packs = { readonly path: string; readonly unpack: Unpack };
-
 type Taking = {
   readonly bytes: (bytes: Uint8Array) => void;
   readonly then: (next: () => void) => void;
@@ -126,8 +119,8 @@ const unpacked = (
       if (after !== null) return next(() => taken(bytes));
       const first = read(bytes);
       if (first === null) return;
+      if (first === "unusable") return drop();
       const { bytes: packed, length, values } = first.packed;
-      if (length === 0 || length > FRAME_BOUND) return drop();
       after = unpack(packed, length)
         .then((frame) =>
           encoder.encode(
@@ -267,7 +260,7 @@ export const relayClient = (
     body: Uint8Array,
     signal: AbortSignal,
     read: (text: string) => Read,
-    packs: Packs | null,
+    unpack: Unpack | null,
   ): Promise<void> => {
     const line = await settled();
     if (signal.aborted) return;
@@ -291,13 +284,14 @@ export const relayClient = (
           stop();
           reject(error);
         });
-      const ask = (packed: Packs | null): void => {
+      // A computer with no packed stream, or a first line that is no use, leads back to the plain one.
+      const ask = (unpack: Unpack | null): void => {
         const decoder = new TextDecoder();
         const split = lineSplitter();
         let status: number | null = null;
         let held = "";
         const taken = (bytes: Uint8Array): void => {
-          if (settled) return;
+          if (settled || state.kind === "stopped") return;
           const text = held + decoder.decode(bytes, { stream: true });
           // Keep a refused response whole until it ends.
           if (status !== 200) {
@@ -318,35 +312,40 @@ export const relayClient = (
           ask(null);
         };
         let taking = asItComes(taken);
-        stop = line.ask(method, packed?.path ?? path, body, {
-          status: (said) => {
-            status = said;
-            if (said === 200 && packed !== null)
-              taking = unpacked(packed.unpack, taken, unreadable, broke);
+        stop = line.ask(
+          method,
+          unpack === null ? path : PACKED_DATA_STREAM,
+          body,
+          {
+            status: (said) => {
+              status = said;
+              if (said === 200 && unpack !== null)
+                taking = unpacked(unpack, taken, unreadable, broke);
+            },
+            bytes: (bytes) => taking.bytes(bytes),
+            end: () =>
+              taking.then(() => {
+                if (status === null)
+                  return done(() => reject(new Error(UNANSWERED)));
+                // Asked at once, so it takes the place this one had and waits behind no call.
+                if (status === 404 && unpack !== null) return ask(null);
+                if (status !== 200)
+                  return done(() =>
+                    reject(new Error(refusedWords(what, status!, held))),
+                  );
+                if (signal.aborted) return done(resolve);
+                done(() => reject(new Error(`the computer ended ${what}`)));
+              }),
+            lost: (why) =>
+              taking.then(() => {
+                if (signal.aborted) return done(resolve);
+                done(() => reject(new Error(why)));
+              }),
           },
-          bytes: (bytes) => taking.bytes(bytes),
-          end: () =>
-            taking.then(() => {
-              if (status === null)
-                return done(() => reject(new Error(UNANSWERED)));
-              // Asked at once, so it takes the place this one had and waits behind no call.
-              if (status === 404 && packed !== null) return ask(null);
-              if (status !== 200)
-                return done(() =>
-                  reject(new Error(refusedWords(what, status!, held))),
-                );
-              if (signal.aborted) return done(resolve);
-              done(() => reject(new Error(`the computer ended ${what}`)));
-            }),
-          lost: (why) =>
-            taking.then(() => {
-              if (signal.aborted) return done(resolve);
-              done(() => reject(new Error(why)));
-            }),
-        });
+        );
       };
       signal.addEventListener("abort", onAbort, { once: true });
-      ask(packs);
+      ask(unpack);
     });
   };
 
@@ -378,9 +377,7 @@ export const relayClient = (
         new Uint8Array(),
         signal,
         readingData(seen),
-        reach.unpack === null
-          ? null
-          : { path: PACKED_DATA_STREAM, unpack: reach.unpack },
+        reach.unpack,
       ),
     live: (ask, signal, seen) =>
       followed(

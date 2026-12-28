@@ -32,6 +32,7 @@ import { pulse } from "./pulse";
 import {
   packedReader,
   putTogether,
+  type PackedFirst,
 } from "../../../../packages/protocol/src/packed";
 import { PACKED_DATA_STREAM } from "../../../../packages/protocol/src/phone";
 
@@ -698,7 +699,9 @@ describe("the door", () => {
     const served = await door(arrived("GET", PACKED_DATA_STREAM, APP, ""));
     if (served.kind !== "lines") throw new Error("a stream was expected");
     const first = await served.lines[Symbol.asyncIterator]().next();
-    const { bytes, values } = packedReader()(first.value as Uint8Array)!.packed;
+    const { bytes, values } = (
+      packedReader()(first.value as Uint8Array) as PackedFirst
+    ).packed;
     expect(
       JSON.parse(
         putTogether({

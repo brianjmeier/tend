@@ -7,7 +7,7 @@ import {
   PACKED_DATA_STREAM,
   PROVE_MS,
 } from "../../protocol/src/phone";
-import { FRAME_BOUND } from "../../protocol/src/packed";
+import { PART_BOUND } from "../../protocol/src/packed";
 import { WIRE_MARK } from "../../protocol/src/wire";
 import type { Data } from "../../view/src/index";
 import { fixture } from "../../view/src/fake";
@@ -240,6 +240,13 @@ describe("a phone that unpacks", () => {
     },
   );
 
+  test("shows nothing once the client is stopped, though the first line was still being unpacked", async () => {
+    const { side, seen, reading, release } = await held();
+    side.client.stop();
+    release();
+    expect([await reading, seen]).toEqual([`Error: ${LINE_DOWN}`, []]);
+  });
+
   test("asks for nothing more once it stopped reading, though the first line then did not unpack", async () => {
     const { side, stop, reading, release } = await held(false);
     stop.abort();
@@ -307,7 +314,7 @@ describe("a phone that unpacks", () => {
     side.client.stop();
   });
 
-  test.each([0, FRAME_BOUND + 1])(
+  test.each([0, PART_BOUND + 1])(
     "reads the plain stream, and unpacks nothing, when the first line says it comes to %p bytes",
     async (length) => {
       const unpacks: number[] = [];
