@@ -180,7 +180,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
       }),
     ],
     mcp: {
-      waiting: () => null,
+      coming: () => null,
       list: async () => [],
       call: async () =>
         ({

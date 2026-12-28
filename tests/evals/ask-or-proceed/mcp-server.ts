@@ -34,7 +34,7 @@ const blocked: string[] = [];
 const { tools } = await loadRole(agent);
 await serve(
   {
-    waiting: () => null,
+    coming: () => null,
     list: async () => tools,
     call: async (_, { call }, input) => {
       if (

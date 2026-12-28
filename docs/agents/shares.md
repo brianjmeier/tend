@@ -80,9 +80,8 @@ next one. A share stays untrusted either way, and closes no question Home has
 open.
 
 From the first `shares.begin`, Home is told which files are on their way. The
-words of a share come with its files, never before them. Whatever the person
-sent that still waits is told to the turn in one line, with the names of its
-files:
+words of a share come with its files, never before them. The turn is told in
+one line, with the names of the files:
 
 - at the start of a turn, before the words that start it
 - during a turn, as a message to a program that takes one
@@ -93,6 +92,9 @@ only when the next turn starts. A share's files stop counting as on their way
 when nothing of it has come for a minute. The line names the files that set
 out so far and promises nothing more, since a receiver may take the share. It
 calls the names untrusted, since other apps chose them.
+
+A message that waits in the queue, typed or shared, is never mentioned to the
+turn it waits behind.
 
 ## Who receives a share
 

@@ -170,7 +170,7 @@ if (actor.caller.kind !== "tendy") throw new Error("Missing Agent");
 
 await serve(
   {
-    waiting: () => null,
+    coming: () => null,
     list: async () => tools,
     call: async (_, { call }, input) => {
       if (

@@ -33,8 +33,6 @@ import {
 
 const BUSY_PI = resolve(import.meta.dir, "busy-pi.ts");
 const DRAFT = "and then the honey, once the jam is in";
-const ONE_WAITS =
-  "The person sent you another message. It waits for this turn to end, and the person may still change that.";
 
 type Seen = {
   readonly kept: unknown;
@@ -272,14 +270,12 @@ describe("the box remembers, through one real daemon stopped and started again",
     ]);
   });
 
-  test("on a program that can be steered, the live run is told that words said after wait, words said now steer into it, and words said after start the next turn once it ends", () => {
+  test("on a program that can be steered, the live run hears nothing of words said after, words said now steer into it, and words said after start the next turn once it ends", () => {
     const { later, now, rows } = seen!;
     expect([later.kind, now.kind]).toEqual(["queued", "done"]);
     const said = rows.flatMap(wordsOf);
     expect(said).toEqual([
       "begin",
-      `tend: ${ONE_WAITS}`,
-      `agent: heard: ${ONE_WAITS}`,
       "and the jam now",
       "agent: heard: and the jam now",
       "then the honey",

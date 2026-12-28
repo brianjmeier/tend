@@ -10,7 +10,7 @@ const { tools } = await inventory();
 const session = await trial(scenario);
 await serve(
   {
-    waiting: () => null,
+    coming: () => null,
     list: async () => tools,
     call: async (_actor, { call }, input) => session.call(call, input),
   },

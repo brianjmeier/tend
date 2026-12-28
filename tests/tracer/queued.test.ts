@@ -27,8 +27,6 @@ import { CODE, DAEMON_ENV, MAIN, programmed, sender, waiting } from "./daemon";
 
 const BUSY_PI = resolve(import.meta.dir, "busy-pi.ts");
 const COMPACTING = "Wait for the program to finish compacting before steering.";
-const ONE_WAITS =
-  "The person sent you another message. It waits for this turn to end, and the person may still change that.";
 
 type Seen = {
   readonly queued: readonly Answer[];
@@ -215,7 +213,7 @@ describe("two messages queued on a busy program, one taken back and one steered,
     });
   });
 
-  test("the live run is told of the one still queued, then the one steered goes into it, and the transcript ends with exactly it and the program's answer to it", () => {
+  test("the live run hears nothing of the one still queued until it is steered in, and the transcript ends with exactly it and the program's answer to it", () => {
     const { steered, rows } = seen!;
     expect(steered.kind).toBe("done");
     expect(rows.filter((row) => row.kind === "person")).toEqual([
@@ -244,11 +242,7 @@ describe("two messages queued on a busy program, one taken back and one steered,
             ? [[row.kind, row.words]]
             : [],
       ),
-    ).toEqual([
-      ["tend", ONE_WAITS],
-      ["agent", `heard: ${ONE_WAITS}`],
-      ["agent", "heard: steer me in"],
-    ]);
+    ).toEqual([["agent", "heard: steer me in"]]);
     expect(rows.at(-1)).toEqual({
       kind: "agent",
       words: "heard: steer me in",

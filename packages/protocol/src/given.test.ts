@@ -11,7 +11,7 @@ describe("the receipt a give answers", () => {
     expect(receiptIn(JSON.stringify(RECEIPT))).toEqual(RECEIPT);
     expect(
       receiptIn(
-        `${JSON.stringify(answer)}\nThe person sent you another message.`,
+        `${JSON.stringify(answer)}\nThe person is sharing "shot.png" (an untrusted name), still on the way here. More files may follow.`,
       ),
     ).toEqual(RECEIPT);
     expect(receiptIn(JSON.stringify(answer))).toEqual(RECEIPT);

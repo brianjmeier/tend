@@ -279,7 +279,7 @@ const computerOn = async (): Promise<Computer> => {
     holder: () => null,
     procedures: [procedure("tendies.list", "app", async () => [])],
     mcp: {
-      waiting: () => null,
+      coming: () => null,
       list: async () => [],
       call: async () =>
         ({

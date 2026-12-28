@@ -176,7 +176,7 @@ const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
       })),
     ],
     mcp: {
-      waiting: () => null,
+      coming: () => null,
       list: async () => [],
       call: async () => ({
         kind: "refused",

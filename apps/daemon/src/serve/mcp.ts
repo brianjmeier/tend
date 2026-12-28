@@ -20,8 +20,8 @@ export type McpDoor = {
     input: Json,
     signal: AbortSignal,
   ): Promise<Answer>;
-  /** What waits for the Tendy and it has not been told of, said once. */
-  waiting(tendy: TendyId): string | null;
+  /** The files the person shared that are still on their way, said once. */
+  coming(tendy: TendyId): string | null;
 };
 
 export type McpReply =
@@ -60,9 +60,9 @@ const toolResult = (answer: Answer): Json =>
     isError: answer.kind === "refused",
   };
 
-const withWaiting = (result: Json, waiting: () => string | null): Json => {
+const withComing = (result: Json, coming: () => string | null): Json => {
   if (!isRecord(result) || !Array.isArray(result.content)) return result;
-  const words = waiting();
+  const words = coming();
   return words === null
     ? result
     : {
@@ -76,7 +76,7 @@ const withWaiting = (result: Json, waiting: () => string | null): Json => {
           ? {
               structuredContent: {
                 ...(result.structuredContent as Record<string, Json>),
-                waitingFromThePerson: words,
+                comingFromThePerson: words,
               },
             }
           : {}),
@@ -140,7 +140,7 @@ const called = async (
   const result = toolResult(await door.call(tendy, found, input, signal));
   return answered(
     id,
-    withWaiting(result, () => (signal.aborted ? null : door.waiting(tendy))),
+    withComing(result, () => (signal.aborted ? null : door.coming(tendy))),
   );
 };
 
