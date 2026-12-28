@@ -1,7 +1,7 @@
 # Tend landing page
 
 The landing page and docs are public static files. They require no password
-or session cookie. Vercel protects preview deployments separately.
+or session cookie.
 
 ## Deploying
 
@@ -10,7 +10,13 @@ step. The Vercel project `tend` is connected to `brianjmeier/tend` with
 production branch `main` and root directory `apps/site`, and it builds with
 the commands in `vercel.json`. Every push to `main` rebuilds the site, because
 the build reads the app, packages, toolkits and tooling as well as this folder.
-Each pull request gets a protected preview, linked from the pull request.
+CI builds the site for every change on its way to `main`.
+
+Only `main` deploys, as Vercel allows 100 deployments a day and most branches
+never touch the site. To look at a change before it lands, build it and serve
+`apps/site/dist/` (see [Scenes](#scenes)). A branch that needs a protected
+preview on Vercel adds `"<its exact name>": true` beside `main` in
+`vercel.json`. CI fails until that line is gone.
 
 The App Store and Google Play listings link to `docs/privacy.html`,
 `docs/support.html` and `phone/review.mp4`. If a production build fails,
@@ -75,8 +81,11 @@ deploy builds it:
 
 ```sh
 cd ../.. && bun install --frozen-lockfile   # vercel.json installCommand
-cd ../.. && bun run build:scenes && bun apps/site/docs/reference.ts
+cd ../.. && bun run build:site              # vercel.json buildCommand
 ```
+
+`bun run build:site` runs `bun run build:scenes` and then writes the reference
+pages and `apps/site/dist/`.
 
 `bun run build:scenes` runs `vite build --config apps/app/scenes/vite.config.ts`
 and writes `apps/site/scenes/`. The Vercel project has "Include files outside
@@ -87,5 +96,5 @@ The same build still writes the app scenes in `apps/app/scenes/` (the practice
 garden and one file per scene). The front page and the docs no longer show
 them; the repository README still links to `scenes/index.html#decide`.
 
-To look at the site as it deploys, run the two build commands above from the
+To look at the site as it deploys, run `bun run build:site` in the
 repository root and serve `apps/site/dist/`.

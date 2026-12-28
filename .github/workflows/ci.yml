@@ -39,6 +39,8 @@ jobs:
         id: install
         run: bun install --frozen-lockfile
       - run: bun run check
+      - name: Build the site as its deploy does
+        run: bun run build:site
       - name: Verify upgrade refusals, edited toolkits and delivery dependencies
         run: >-
           bun test tooling/workflows.test.ts tooling/ci-workflow.test.ts
