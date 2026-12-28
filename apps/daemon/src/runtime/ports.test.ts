@@ -1,19 +1,31 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Roster } from "../../../../packages/tend/src/ports";
+import { TendyId } from "../../../../packages/protocol/src/index";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import type { Report } from "../scope/task";
 import { pulse } from "../serve/pulse";
-import { rosterLookup } from "./ports";
+import { rosterLookup, type Member } from "./ports";
 
 const empty = (): Roster => ({ entries: [] });
 
 const settled = async (): Promise<void> => {
-  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+  for (let turn = 0; turn < 30; turn += 1) await Promise.resolve();
 };
+
+const member = (
+  name: string,
+  parent: string | null = null,
+  machine = "here",
+): Member => ({
+  id: TendyId.spelled(name),
+  parent: parent === null ? null : TendyId.spelled(parent),
+  machine,
+});
 
 const bench = (build: () => Roster) => {
   const clock = manualClock(FAKE_START);
+  const on: { members: readonly Member[] } = { members: [member("fern")] };
   const changes = pulse();
   const life = new AbortController();
   const open = new AbortController();
@@ -29,6 +41,7 @@ const bench = (build: () => Roster) => {
   };
   const lookup = rosterLookup(
     roster,
+    () => on.members,
     () => false,
     changes,
     clock,
@@ -42,6 +55,7 @@ const bench = (build: () => Roster) => {
   };
   return {
     clock,
+    on,
     lookup,
     life,
     open: open.signal,
@@ -87,25 +101,56 @@ describe("the roster's watchers", () => {
 
   test("after a slow telling the watchers rest, and then hear once of every change made meanwhile", async () => {
     const { clock, lookup, open, built, touch } = bench(empty);
-    const watcher = { told: 0 };
-    lookup.watch(() => {
-      watcher.told += 1;
-      clock.hold(30);
-    }, open);
+    lookup.watch(() => clock.hold(30), open);
     touch();
     await settled();
-    expect(watcher.told).toBe(2);
+    expect(built).toHaveLength(2);
     for (let i = 0; i < 100; i++) {
       touch();
       await settled();
     }
     clock.advance(269);
     await settled();
-    expect(watcher.told).toBe(2);
+    expect(built).toHaveLength(2);
     clock.advance(1);
     await settled();
-    expect(watcher.told).toBe(3);
     expect(built).toHaveLength(3);
+    clock.advance(1_000);
+    await settled();
+    expect([built.length, clock.pending()]).toEqual([3, []]);
+  });
+
+  test.each([
+    ["one starts", [member("fern"), member("moss")]],
+    ["one ends", []],
+    ["one moves to another garden", [member("fern", "moss")]],
+    ["one moves to another machine", [member("fern", null, "devbox")]],
+  ])(
+    "the watchers hear at once, in the middle of a rest, when %s",
+    async (_what, now) => {
+      const { clock, on, lookup, open, built, touch } = bench(empty);
+      lookup.watch(() => clock.hold(30), open);
+      touch();
+      await settled();
+      touch();
+      await settled();
+      expect(built).toHaveLength(2);
+      on.members = now;
+      touch();
+      await settled();
+      expect(built).toHaveLength(3);
+    },
+  );
+
+  test("a rest ends with the daemon's life and leaves no timer", async () => {
+    const { clock, life, lookup, open, built, reports, touch } = bench(empty);
+    lookup.watch(() => clock.hold(30), open);
+    touch();
+    await settled();
+    touch();
+    life.abort();
+    await settled();
+    expect([built.length, clock.pending(), reports]).toEqual([2, [], []]);
   });
 
   test("a watcher that throws is reported and told no more, and the others are still told", async () => {

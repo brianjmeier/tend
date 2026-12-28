@@ -690,6 +690,8 @@ export type Tendies = {
   promiseHeld: PromiseHolder;
   executing(tendy: TendyId): boolean;
   roster(): Roster;
+  /** The same Tendies without what each is doing, for whoever only needs to know that one came, went or moved. */
+  members(): readonly Pick<Live, "id" | "parent" | "machine">[];
   placedOf(tendy: TendyId): Placement;
   lines(): readonly TendyLine[];
   nameProposed(tendy: TendyId): NameProposed | null;
@@ -7756,6 +7758,7 @@ const roster = (
     promiseHeld,
     executing,
     roster: rosterNow,
+    members: alive,
     placedOf: (tendy) => {
       const kept = find(tendy);
       return kept === null || kept.kind === "ended"

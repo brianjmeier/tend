@@ -5,11 +5,13 @@ import {
   findTendy,
   getTendy,
   type Roster,
+  type RosterEntry,
   type TendyLookup,
 } from "../../../../packages/tend/src/ports";
+import { sleep } from "../../../../packages/world/src/index";
 import { toolkitsPicked, type Registry } from "../registry/index";
 import type { Report } from "../scope/task";
-import { restAfter, type PaceClock, type Pulse } from "../serve/pulse";
+import { restOf, type PaceClock, type Pulse } from "../serve/pulse";
 
 export const callsPicked = (registry: Registry): readonly CallName[] =>
   toolkitsPicked(registry).flatMap((id) => {
@@ -17,10 +19,30 @@ export const callsPicked = (registry: Registry): readonly CallName[] =>
     return toolkit === null ? [] : callsOf(toolkit);
   });
 
+/** Who is on the roster, and where each stands. */
+export type Member = Pick<RosterEntry, "id" | "parent"> & {
+  readonly machine: string;
+};
+
+const sameMembers = (
+  one: readonly Member[],
+  other: readonly Member[],
+): boolean =>
+  one.length === other.length &&
+  one.every((member, at) => {
+    const now = other[at]!;
+    return (
+      member.id === now.id &&
+      member.parent === now.parent &&
+      member.machine === now.machine
+    );
+  });
+
 type Watcher = { readonly seen: (roster: Roster) => void };
 
 export const rosterLookup = (
   roster: () => Roster,
+  members: () => readonly Member[],
   ended: (ref: string) => boolean,
   changes: Pick<Pulse, "sequence" | "after">,
   clock: PaceClock,
@@ -37,6 +59,22 @@ export const rosterLookup = (
       report("a roster watcher stopped", error);
     }
   };
+  // A watcher tells who ended from the roster it saw before, so whoever starts, ends or moves cuts the rest short. All else a watcher follows can wait for the next pass.
+  const rested = async (tookMs: number, from: number): Promise<void> => {
+    const rest = restOf(tookMs);
+    if (rest === 0 || life.aborted) return;
+    const before = members();
+    const over = new AbortController();
+    const until = AbortSignal.any([life, over.signal]);
+    const slept = sleep(clock, rest, until).then(
+      () => null,
+      () => null,
+    );
+    let at: number | null = from;
+    do at = await Promise.race([slept, changes.after(at, until)]);
+    while (at !== null && sameMembers(before, members()));
+    over.abort();
+  };
   const following = async (): Promise<void> => {
     let at: number | null = changes.sequence();
     while (at !== null) {
@@ -48,7 +86,7 @@ export const rosterLookup = (
         const from = clock.monotonic();
         const now = roster();
         [...watchers].forEach((watcher) => told(watcher, () => now));
-        await restAfter(clock, clock.monotonic() - from, life);
+        await rested(clock.monotonic() - from, at);
       }
     }
   };

@@ -91,6 +91,24 @@ test("a process that took the id of a program that ended is never signalled: it 
     });
 });
 
+test("a program that ended before it could be looked up is kept nowhere and nothing is told", async () => {
+  const fake = fakeWorld(FAKE_START);
+  fake.processes.script(PROGRAM, { kind: "runs" });
+  fake.processes.script("ps", {
+    kind: "ends",
+    output: {
+      exit: { kind: "code", code: 1 },
+      stdout: new Uint8Array(),
+      stderr: new Uint8Array(),
+    },
+  });
+  const daemon = daemonOver(fake.world, FOLDER);
+  await startedOn(daemon.processes, PROGRAM, []);
+  expect([daemon.reported, (await fake.world.files.kind(FOLDER)).kind]).toEqual(
+    [[], "missing"],
+  );
+});
+
 test("a program that could not be ended is reported and ended by the next daemon that can, and does not keep the others running", async () => {
   const fake = fakeWorld(FAKE_START);
   fake.processes.script(PROGRAM, { kind: "runs" });

@@ -49,17 +49,18 @@ export type PaceClock = Pick<
 const RESTS_FOR_EACH_MS_WORKED = 9;
 export const RESTS_AT_MOST_MS = 1_000;
 
-/** Whoever follows every change rests nine times as long as its last pass took, so it takes at most a tenth of the thread however often Tend changes. A quick pass rests for nothing, and no change waits longer than RESTS_AT_MOST_MS. */
+// Whoever follows every change rests nine times as long as its last pass took, so a pass that never waits takes at most a tenth of the thread.
+export const restOf = (tookMs: number): number =>
+  Math.min(Math.floor(tookMs * RESTS_FOR_EACH_MS_WORKED), RESTS_AT_MOST_MS);
+
 export const restAfter = async (
   clock: PaceClock,
   tookMs: number,
   signal: AbortSignal,
 ): Promise<void> => {
-  const rest = Math.floor(tookMs * RESTS_FOR_EACH_MS_WORKED);
+  const rest = restOf(tookMs);
   if (rest > 0 && !signal.aborted)
-    await sleep(clock, Math.min(rest, RESTS_AT_MOST_MS), signal).catch(
-      () => {},
-    );
+    await sleep(clock, rest, signal).catch(() => {});
 };
 
 export const eachChange = async (

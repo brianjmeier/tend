@@ -2071,6 +2071,7 @@ const composeIn = async (
   });
   const lookup = rosterLookup(
     showing.roster,
+    () => [...roster.members(), ...farEntries()],
     (ref) => roster.ended(ref) || farListings.endedNamed(ref),
     changes,
     world.clock,

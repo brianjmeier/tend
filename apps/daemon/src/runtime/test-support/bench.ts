@@ -794,6 +794,7 @@ const daemon = async (
     const following = roster.follow(life.signal);
     const lookup = rosterLookup(
       roster.roster,
+      roster.members,
       roster.ended,
       changes,
       world.clock,

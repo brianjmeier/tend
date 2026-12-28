@@ -40,7 +40,10 @@ const GROUPS = "/sys/fs/cgroup";
 const OWN_GROUP = "/proc/self/cgroup";
 const LINGERS = "/var/lib/systemd/linger";
 // It ends a whole group when memory runs short, which would be Tend and every agent at once.
-const ENDS_GROUPS = "/run/systemd/oom/io.system.ManagedOOM";
+const ENDS_GROUPS = [
+  "/run/systemd/oom/io.system.ManagedOOM",
+  "/run/systemd/oom/io.systemd.ManagedOOM",
+];
 
 // The kernel's default is 100. This is a share of a busy processor, never a limit on an idle one.
 const TEND_WEIGHT = "1000";
@@ -50,6 +53,14 @@ const LOOKED_AT_MS = 20;
 
 const groupOf = (files: ShareFiles): string | null =>
   /^0::(\/\S*)$/m.exec(files.read(OWN_GROUP))?.[1] ?? null;
+
+// Before version 252 systemd let a person's groups divide memory and not the processor.
+const sharesProcessor = (files: ShareFiles, uid: number): boolean => {
+  const divides = `${GROUPS}/user.slice/user-${uid}.slice/user@${uid}.service/cgroup.controllers`;
+  return (
+    files.has(divides) && files.read(divides).trim().split(" ").includes("cpu")
+  );
+};
 
 const scopeCall = (pid: number, scope: string): readonly string[] => [
   "--user",
@@ -70,7 +81,7 @@ const scopeCall = (pid: number, scope: string): readonly string[] => [
 ];
 
 // The shell joins the group and then becomes the program, so its process id and all it starts are the program's.
-const JOINS = '{ echo $$ > "$1"; } 2>/dev/null; shift; exec "$@"';
+export const JOINS = '{ echo $$ > "$1"; } 2>/dev/null; shift; exec "$@"';
 
 const joining = (procs: string): AgentLaunch =>
   forAgents((cmd: Command) => [
@@ -92,7 +103,8 @@ export const apartFromAgents = async (
   if (
     self.platform !== "linux" ||
     !files.has(`${LINGERS}/${self.user}`) ||
-    files.has(ENDS_GROUPS)
+    ENDS_GROUPS.some(files.has) ||
+    !sharesProcessor(files, self.uid)
   )
     return besideTend;
   try {

@@ -1,13 +1,19 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { FAKE_START, fakeWorld } from "./fake";
 import { command, type Output } from "./index";
-import { apartFromAgents, type ShareFiles } from "./own-share";
+import { apartFromAgents, JOINS, type ShareFiles } from "./own-share";
 
 const SESSION = "/user.slice/user-1000.slice/session-7.scope";
 const SCOPE =
   "/user.slice/user-1000.slice/user@1000.service/tend.slice/tend-42.scope";
 const LINGERS = "/var/lib/systemd/linger/fern";
+const DIVIDES =
+  "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cgroup.controllers";
+const READY = [LINGERS, DIVIDES];
 const HELD = `/sys/fs/cgroup${SCOPE}`;
 const SELF = { platform: "linux", pid: 42, uid: 1000, user: "fern" };
 
@@ -18,12 +24,14 @@ const output = (code: number, stderr = ""): Output => ({
 });
 
 const machine = ({
-  present = [LINGERS],
+  present = READY,
+  divided = "cpu memory pids",
   moves = true,
   asked = output(0),
   refuses = null,
 }: {
   readonly present?: readonly string[];
+  readonly divided?: string;
   readonly moves?: boolean;
   readonly asked?: Output;
   readonly refuses?: string | null;
@@ -33,8 +41,10 @@ const machine = ({
   const did: string[] = [];
   const files: ShareFiles = {
     has: (path) => present.includes(path),
-    read: () =>
-      `0::${moves && fake.processes.ran().length > 0 ? SCOPE : SESSION}\n`,
+    read: (path) =>
+      path === DIVIDES
+        ? `${divided}\n`
+        : `0::${moves && fake.processes.ran().length > 0 ? SCOPE : SESSION}\n`,
     write: (path, words) => {
       if (path === refuses) throw new Error("EACCES: permission denied");
       did.push(`${words} > ${path}`);
@@ -80,12 +90,27 @@ describe("Tend's own share of the processor", () => {
 
   test.each([
     ["it is not Linux", {}, { ...SELF, platform: "darwin" }],
-    ["its person's processes end when they sign out", { present: [] }, SELF],
     [
-      "the machine ends whole groups when memory runs short",
-      { present: [LINGERS, "/run/systemd/oom/io.system.ManagedOOM"] },
+      "its person's processes end when they sign out",
+      { present: [DIVIDES] },
       SELF,
     ],
+    [
+      "the machine ends whole groups when memory runs short",
+      { present: [...READY, "/run/systemd/oom/io.system.ManagedOOM"] },
+      SELF,
+    ],
+    [
+      "a newer systemd does so",
+      { present: [...READY, "/run/systemd/oom/io.systemd.ManagedOOM"] },
+      SELF,
+    ],
+    [
+      "systemd lets a person's groups divide memory only",
+      { divided: "memory pids" },
+      SELF,
+    ],
+    ["there are no such groups", { present: [LINGERS] }, SELF],
   ])("nothing is asked or changed where %s", async (_where, at, self) => {
     const on = machine(at);
     expect((await on.launch(self))(AGENT)).toEqual(UNCHANGED);
@@ -119,5 +144,37 @@ describe("Tend's own share of the processor", () => {
     expect(on.reports).toEqual([
       "systemd took the request and did not move Tend",
     ]);
+  });
+
+  test("a real shell writes its process id to the group and becomes the program, and runs it all the same where it cannot write", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "tend-share-"));
+    try {
+      const run = (procs: string) => {
+        const ran = Bun.spawnSync(
+          [
+            "/bin/sh",
+            "-c",
+            JOINS,
+            "sh",
+            procs,
+            "/bin/sh",
+            "-c",
+            'echo "$$|$1"; exit 7',
+            "sh",
+            "two words",
+          ],
+          { cwd: folder },
+        );
+        return [ran.exitCode, ran.stdout.toString(), ran.stderr.toString()];
+      };
+      const procs = join(folder, "cgroup.procs");
+      const [code, said, trouble] = run(procs);
+      const joined = (await readFile(procs, "utf8")).trim();
+      expect([code, said, trouble]).toEqual([7, `${joined}|two words\n`, ""]);
+      const [codeStill, , troubleStill] = run(join(folder, "none", "procs"));
+      expect([codeStill, troubleStill]).toEqual([7, ""]);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   });
 });
