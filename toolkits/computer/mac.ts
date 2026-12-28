@@ -42,7 +42,7 @@ import {
 } from "./bar";
 import { stopsIn, type Heard } from "./stops";
 import {
-  windowOver,
+  windowsOver,
   windowsIn,
   type Looked,
   type Seen,
@@ -130,6 +130,9 @@ const GAVE_BACK = "You gave the person's computer back before this was done.";
 const BAR_GONE = tryAgain(
   "The bar that shows the person who is using their computer closed",
 );
+
+const EDGE_GONE =
+  "The bar that shows the person who is using their computer closed before this was done, and your take-over ended with it. What was sent may have happened. Look, then take over again with computer.takeOver.";
 
 const DRIVER_ANEW =
   "The Mac driver had to be started anew before this was sent, so nothing was done. Look again, then try once more.";
@@ -452,8 +455,8 @@ export type Mac = {
   isSlow(window: number): boolean;
   /** The windows the app of that one shows that no Tendy was shown before. */
   openedBy(doing: Doing, target: Window): Promise<readonly Window[]>;
-  /** The window its app has over that one at a place on the screen, such as a Find bar, or null. */
-  over(doing: Doing, target: Window, spot: Spot): Promise<Window | null>;
+  /** The windows its app has over that one at a place on the screen, such as a Find bar, the front one first. */
+  over(doing: Doing, target: Window, spot: Spot): Promise<readonly Window[]>;
   /** Opens an app, and lists its windows, or null when they could not be listed after it was opened. */
   opens(
     doing: Doing,
@@ -638,6 +641,15 @@ const macOn = (tend: Tend): Mac => {
     }
   };
 
+  /** Nobody has the computer without the edge that shows it, so taking over ends with its bar. */
+  const barEnded = (): void => {
+    for (const [tendy, one] of onBar)
+      if (one.mode.kind === "front") {
+        stopOf(tendy).abort(new Error(EDGE_GONE));
+        void hide(tendy);
+      }
+  };
+
   const closeAll = async (): Promise<void> => {
     const [was, up] = [driver, bar];
     driver = null;
@@ -650,9 +662,7 @@ const macOn = (tend: Tend): Mac => {
     if (helper === null) return NEEDS_MAC;
     const [up, missing] = await Promise.all([
       bar === null || bar.ended()
-        ? openBar(world, helper, stop, () => {
-            if (bar === null || bar.ended()) sendBack();
-          })
+        ? openBar(world, helper, stop, barEnded)
         : bar,
       driver === null || driver.ended() ? missingGrants(world, helper) : null,
     ]);
@@ -795,6 +805,7 @@ const macOn = (tend: Tend): Mac => {
       // The person may have pressed Stop while the bar opened, the overlay was asked or the Stops were read.
       await notStopped(who);
       stillHolds();
+      if (bar?.ended() !== false) throw held("unreachable", BAR_GONE);
       uses(who, mode, place);
       // Out from here on, so a Stop while the bar draws it sends it back.
       if (place !== null) lent = who.tendy;
@@ -1567,7 +1578,7 @@ const macOn = (tend: Tend): Mac => {
       return opened;
     },
     over: async (doing, target, spot) =>
-      windowOver(await shownBy(doing, target), target, spot),
+      windowsOver(await shownBy(doing, target), target, spot),
     opens: async (doing, wanted) => {
       const { tendy } = doing.who;
       const exclude = leftOutOn(doing.tend);

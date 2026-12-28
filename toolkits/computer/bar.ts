@@ -113,6 +113,7 @@ export const openBar = async (
   world: World,
   helper: string,
   stop: (tendy: TendyId) => void,
+  /** Called once, as soon as it shows nothing more, whatever ended it. */
   ended: () => void,
 ): Promise<Bar | string> => {
   const started = await world.processes.pipe({
@@ -129,8 +130,13 @@ export const openBar = async (
   const waiting = new Map<number, (said: Said | null) => void>();
   const write = (value: object): Promise<void> =>
     piped.input.write(new TextEncoder().encode(`${JSON.stringify(value)}\n`));
-  const close = async (): Promise<void> => {
+  const end = (): void => {
+    if (over) return;
     over = true;
+    ended();
+  };
+  const close = async (): Promise<void> => {
+    end();
     await piped.input.close().catch(() => piped.group.kill());
   };
   const ready = new Promise<boolean>((resolve) => {
@@ -144,10 +150,9 @@ export const openBar = async (
     })
       .catch(() => piped.group.kill())
       .finally(() => {
-        over = true;
+        end();
         resolve(false);
         for (const settle of waiting.values()) settle(null);
-        ended();
       });
   });
   await write({ action: "bar" }).catch(close);

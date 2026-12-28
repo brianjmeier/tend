@@ -230,9 +230,13 @@ Many Tendies can work in the background at once, each with its own row and its
 own Stop. A window belongs to the Tendy that acts in it. Others can look at it,
 and are told who has it when they try to act.
 
-Both end by themselves a minute after the Tendy's last action, which also frees
-its windows. A row stays at least four seconds from when it first showed, and
-two after the Tendy's last action or after it gave the computer back. It then
+Work in the background ends by itself a minute after the Tendy's last action. Taking
+over lasts for a whole job: while the Tendy's turn runs, and at most five minutes after
+its last action. It ends with that turn, and with the bar and the green edge, whatever
+closed them. While the Tendy waits for you or for another Tendy, it too ends a minute
+after the last action. Either end frees the Tendy's windows. A row stays at least four
+seconds from when it first showed, and two after the Tendy's last action or after it
+gave the computer back. It then
 says what the Tendy did, such as "Perilla worked in Notes", and Stop on it still
 works, even when pressed just as it leaves. Stop and Take it back refuse that
 Tendy, and everyone inside its garden, everything on the Mac until the person next

@@ -355,6 +355,7 @@ export const findBarMac =
   (
     bar: Partial<typeof FIND_BAR> = {},
     advises: "get_window_state" | "foreground" = "get_window_state",
+    behindIt: readonly number[] = [13],
   ): Answers =>
   (asked) => {
     const { tool, input } = asked;
@@ -362,7 +363,12 @@ export const findBarMac =
       return text("windows", {
         windows: [
           ...WINDOWS,
-          { ...FIND_BAR, window_id: 13, z_index: 150, ...bar },
+          ...behindIt.map((window_id) => ({
+            ...FIND_BAR,
+            window_id,
+            z_index: 150,
+            ...bar,
+          })),
           { ...FIND_BAR, ...bar },
         ],
       });
@@ -486,6 +492,8 @@ export type PlayedMac = {
   /** Prints on the driver's output as it is, in the pieces given. */
   driverSays(...pieces: readonly (string | Uint8Array)[]): Promise<void>;
   ends(program: "bar" | "driver"): void;
+  /** A bar told to close stays for a while, until the returned call. */
+  lingers(): () => void;
   /** Which of the two run now. */
   running(): readonly ("bar" | "driver")[];
 };
@@ -672,6 +680,7 @@ export const playMac = (
   let next: "shows" | "ends" | "shows and ends" | "hangs" = "shows";
 
   let isMute = false;
+  let lingering: (() => void)[] | null = null;
   let slow: {
     readonly clock: Garden["clock"];
     readonly msEach: number;
@@ -796,7 +805,14 @@ export const playMac = (
       if (name === "bar") barHears(program, line);
       else driverSent(program, line);
     });
-    if (name !== null && !unheard.has(program)) over(name, program);
+    if (name === null || unheard.has(program)) return;
+    if (name === "bar" && lingering !== null) {
+      up.delete(name);
+      barIsNext();
+      lingering.push(() =>
+        processes.end(program.group, { kind: "code", code: 0 }),
+      );
+    } else over(name, program);
   };
   const playEach = async (): Promise<void> => {
     for (;;) void play(await processes.piped());
@@ -851,6 +867,13 @@ export const playMac = (
       slow = { clock, msEach, touches };
     },
     touched: () => touched,
+    lingers: () => {
+      lingering = [];
+      return () => {
+        for (const goes of lingering?.splice(0) ?? []) goes();
+        lingering = null;
+      };
+    },
     mute: () => {
       isMute = true;
     },
