@@ -66,6 +66,7 @@ type Declared = {
   readonly older: OlderItems | null;
   readonly critical: Critical;
   readonly shownOn: ShownOn;
+  readonly gardenOnly: boolean;
 };
 
 export type SettingShown = {
@@ -240,6 +241,7 @@ const declaredOf = (
           older: olderOf(setting),
           critical: setting.critical,
           shownOn: setting.shownOn,
+          gardenOnly: setting.gardenOnly === true,
         },
       ] as const,
   ),
@@ -258,6 +260,7 @@ const declaredOf = (
           older: null,
           critical: null,
           shownOn: "page",
+          gardenOnly: false,
         } as const,
       ] as const,
   ),
@@ -476,7 +479,7 @@ export const settingsOn = async (
   const reachOf = (id: SettingId, declared: Declared): Reach => {
     if (declared.control.kind === "secret") return "homeAlone";
     if (thisMachineSet.has(id)) return "thisMachine";
-    if (gardenAloneSet.has(id)) return "gardenAlone";
+    if (declared.gardenOnly || gardenAloneSet.has(id)) return "gardenAlone";
     return "inherited";
   };
 

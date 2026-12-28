@@ -3284,21 +3284,21 @@ export const shedSet = (garden: TendyId): Json => ({
       was: null,
     },
     { id: "automations", value: "on", was: null },
-    { id: "reviewers.autoReview", value: true, was: null },
+    { id: "reviewers.autoReviewFor", value: "o/r", was: null },
   ],
 });
 export const SHED_IDS: readonly string[] = [
   "roles.carry",
   "roles.board",
   "automations",
-  "reviewers.autoReview",
+  "reviewers.autoReviewFor",
 ];
 export const SHED_CARD = [
   "Change 4 settings in Shed reviews",
   "Each role's toolkits here: Added Gardener · Toolkit: Reviewers; Added Gardener · Toolkit: GitHub",
   "The board each role starts from here: Added Gardener · Board starts from: Reviewers desk",
   "Automations: Off → On",
-  "Auto Review: Off → On",
+  "Auto Review: `off` → `o/r`",
 ];
 export const SHED_ROWS = (garden: TendyId): Json => ({
   kind: "garden",
@@ -3352,12 +3352,12 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
     },
     {
       kind: "setting",
-      id: "reviewers.autoReview",
-      value: true,
-      now: "Off",
+      id: "reviewers.autoReviewFor",
+      value: "o/r",
+      now: "`off`",
       says: {
         label: "Auto Review",
-        to: "On",
+        to: "o/r",
         effect: null,
         critical: {
           why: "it posts reviews of pull requests in your name",

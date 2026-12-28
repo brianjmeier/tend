@@ -42,7 +42,7 @@ test("a review with a finding starts its checker on the daemon, however long the
     [leadOn("board.garden"), reviewer, reader],
   );
   signedIn(b.processes, "t0ken");
-  b.choose(AUTO_REVIEW, true);
+  b.choose(AUTO_REVIEW, "o/r");
   b.choose(WATCH, true);
   const lead = await b.stand("lead", REPOSITORY);
   if (lead.caller.who.kind !== "tendy") throw new Error("worn by a Tendy");

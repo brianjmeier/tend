@@ -6,7 +6,7 @@ import {
   GATE_SAFETY,
   TendyId,
   type Json,
-  type SettingId,
+  SettingId,
 } from "../../../../packages/protocol/src/index";
 import type { SettingDecl } from "../../../../packages/tend/src/declare";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
@@ -178,8 +178,9 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
       });
       expect(idsTaken(settings, garden, KITCHEN)).toEqual(
         ids(
-          ({ critical }) =>
-            critical === null || critical.tightens?.(THERE) === true,
+          ({ critical, gardenOnly }) =>
+            (!gardenOnly || garden === KITCHEN) &&
+            (critical === null || critical.tightens?.(THERE) === true),
         ),
       );
     },
@@ -241,14 +242,34 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     ]).toEqual([0, []]);
   });
 
-  test("takes each setting from the machine the person sits at", async () => {
+  test("a linked parent cannot supply its local preferences even when it is Home", async () => {
+    const settings = await settingsWith({
+      above: [HOME],
+      far: new Map([[HOME, listedAt(HOME, () => THERE)]]),
+      satAt: () => true,
+      sitsHere: false,
+    });
+    const local = all.filter((d) => d.gardenOnly);
+    expect(local.map((d) => d.id)).toContain(
+      SettingId.spelled("reviewers.autoReviewFor"),
+    );
+    for (const d of local)
+      expect(settings.taken(SHELF, d.id)).toMatchObject({
+        value: d.default,
+        from: { kind: "default" },
+      });
+  });
+
+  test("takes each inheritable setting from the machine the person sits at", async () => {
     const settings = await settingsWith({
       above,
       far,
       satAt: (at) => at === KITCHEN,
       sitsHere: false,
     });
-    expect(idsTaken(settings, SHELF, KITCHEN)).toEqual(ids(() => true));
+    expect(idsTaken(settings, SHELF, KITCHEN)).toEqual(
+      ids((one) => !one.gardenOnly),
+    );
   });
 
   test.each([
@@ -259,7 +280,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
       [GATE_SAFETY, RULES, DECISIONS, REBUILDABLE_FOLDERS],
     ],
   ] as const)(
-    "%s, takes each setting from Home wherever it runs, and from there what lets calls through",
+    "%s, takes each inheritable setting from Home wherever it runs, and from there what lets calls through",
     async (_where, sitsHere, ownHere) => {
       const allowed: ReadonlyMap<string, Json> = new Map([
         [RULES, rule("allow", "ls")],
@@ -274,7 +295,10 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         sitsHere,
       });
       expect(idsTaken(settings, SHELF, HOME)).toEqual(
-        ids(({ id }) => !(ownHere as readonly string[]).includes(id)),
+        ids(
+          ({ id, gardenOnly }) =>
+            !gardenOnly && !(ownHere as readonly string[]).includes(id),
+        ),
       );
     },
   );
@@ -322,7 +346,11 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     expect(passes.map((one) => one.setting.id).sort()).toEqual(
       settings
         .listed(SHELF, null)
-        .filter((one) => one.critical !== null)
+        .filter(
+          (one) =>
+            one.critical !== null &&
+            !all.find((d) => d.id === one.setting.id)?.gardenOnly,
+        )
         .map((one) => one.setting.id)
         .sort(),
     );

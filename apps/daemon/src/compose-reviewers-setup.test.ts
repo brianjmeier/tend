@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   TendyId,
+  SettingId,
   type Answer,
   type Json,
 } from "../../../packages/protocol/src/index";
@@ -40,7 +41,7 @@ const SET_UP = [
   "automations",
   "reviewers.watch",
   "reviewers.guardians",
-  "reviewers.autoReview",
+  "reviewers.autoReviewFor",
   "repository",
 ];
 
@@ -203,7 +204,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
         ],
         true,
       ],
-      ["reviewers.autoReview", false, false],
+      ["reviewers.autoReviewFor", "off", false],
       ["reviewers.watch", true, true],
       ["reviewers.guardians", "show", true],
     ]);
@@ -378,4 +379,53 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     await home.daemon.stop();
     expect([down.kind, gardens, again.kind]).toEqual(["done", [], "done"]);
   });
+});
+
+test("a repository opt-in and watch stay local, even when a child has the same repository", async () => {
+  const { daemon } = await homeCarryingReviewers();
+  try {
+    const child = await startUnder(daemon, "gardener", daemon.home);
+    const id = SettingId.spelled("reviewers.autoReviewFor");
+    const watch = SettingId.spelled("reviewers.watch");
+    for (const [key, value] of [
+      [watch, true],
+      [id, "o/shed"],
+    ] as const) {
+      expect(
+        (
+          await rpcAnswer(daemon, "settings.write", daemon.app, {
+            tendy: daemon.home,
+            id: key,
+            path: [],
+            value,
+          })
+        ).kind,
+      ).toBe("done");
+    }
+    const compared = await rpcAnswer(daemon, "settings.compare", daemon.app, {
+      ids: [watch, id],
+    });
+    const values = (garden: TendyId) =>
+      Object.fromEntries(
+        compared
+          .find((row) => row.garden === garden)!
+          .values.map((one) => [one.id, one.value]),
+      );
+    expect(values(daemon.home)).toEqual({ [id]: "o/shed", [watch]: true });
+    expect(values(child)).toEqual({ [id]: "off", [watch]: false });
+    for (const value of [true, "on", "other"]) {
+      expect(
+        (
+          await rpcAnswer(daemon, "settings.write", daemon.app, {
+            tendy: child,
+            id,
+            path: [],
+            value,
+          })
+        ).kind,
+      ).toBe("refused");
+    }
+  } finally {
+    await daemon.stop();
+  }
 });

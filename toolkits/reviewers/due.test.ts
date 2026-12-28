@@ -152,10 +152,10 @@ describe("a review is posted only while one is still due", () => {
     await look([shownWith(current, { isDraft: true })]);
     await look([shownWith(current, { isCrossRepository: true })]);
     await look([{ ...current, version: 2 }]);
-    g.choose(AUTO_REVIEW, false);
+    g.choose(AUTO_REVIEW, "off");
     await look([current]);
     expect(lettersTo(g, reviewer)).toEqual([]);
-    g.choose(AUTO_REVIEW, true);
+    g.choose(AUTO_REVIEW, "o/r");
     await look([current]);
     await look([current]);
     expect(lettersTo(g, reviewer)).toEqual([CLEAR_LETTER]);
@@ -343,10 +343,10 @@ describe("a review is posted only while one is still due", () => {
 
   test("with Auto Review turned off, a Reviewer it started is refused its post in words, and posts once it is on again", async () => {
     const { g, as } = await reviewerOn();
-    g.choose(AUTO_REVIEW, false);
+    g.choose(AUTO_REVIEW, "off");
     shownAt(g, 1, "OPEN");
     const off = await leave(g, as, 1, "approve", "Fine.");
-    g.choose(AUTO_REVIEW, true);
+    g.choose(AUTO_REVIEW, "o/r");
     posting(g);
     const on = await leave(g, as, 1, "approve", "Fine.");
     expect([
@@ -604,13 +604,13 @@ describe("a review is posted only while one is still due", () => {
 
   test("a Reviewer refused because Auto Review was off owes nothing meanwhile, and is told once when Auto Review is on again", async () => {
     const { g, as, look, reviewer } = await reviewerOn();
-    g.choose(AUTO_REVIEW, false);
+    g.choose(AUTO_REVIEW, "off");
     shownAt(g, 1, "OPEN");
     await leave(g, as, 1, "approve", "Fine.");
     const owing = () =>
       g.roster.roster().entries.find((one) => one.id === reviewer)?.owing;
     const off = owing();
-    g.choose(AUTO_REVIEW, true);
+    g.choose(AUTO_REVIEW, "o/r");
     await look([opened(7, 1, KIM)]);
     await look([opened(7, 1, KIM)]);
     expect([off, owing()]).toEqual(["nothing", "open"]);

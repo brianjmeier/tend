@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  repositoryIn,
   claimOf,
   guardianOf,
   hereOf,
@@ -621,5 +622,17 @@ describe("how long the Lookout waits on a guardian", () => {
   ] as const)("a claim, %s", (_, guardian, now, why) => {
     const waited = waitedOn({ ...waiting, kind: "taking" }, guardian, now);
     expect(waited.kind === "back" ? waited.why : waited.kind).toBe(why);
+  });
+});
+
+test("a local folder that ends like a GitHub URL still needs its origin checked", () => {
+  expect(repositoryIn("/work/github.com/fern/studio")).toBeNull();
+  expect(repositoryIn("git@github.com:fern/studio.git")).toEqual({
+    owner: "fern",
+    repo: "studio",
+  });
+  expect(repositoryIn("https://github.com/fern/studio")).toEqual({
+    owner: "fern",
+    repo: "studio",
   });
 });
