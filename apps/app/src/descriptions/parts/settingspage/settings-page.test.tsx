@@ -3040,6 +3040,68 @@ describe("a garden's settings", () => {
 
   test.each([
     [
+      "with a pull request setting of its own says once who follows them and who follows the garden above",
+      "pr",
+      INNER,
+      [
+        "Tendies inside this garden, and what you press on its board, follow these pull request settings. This garden's own Tendy, and Build and land here, follow the garden above.",
+      ],
+    ],
+    [
+      "whose pull request settings all come from above says nothing of them",
+      "pr",
+      HOME,
+      [],
+    ],
+    [
+      "with only another toolkit's setting for pull requests says nothing of merging",
+      "reviewers",
+      INNER,
+      [],
+    ],
+  ] as const)("a garden %s", async (_which, toolkit, chosenAt, words) => {
+    const listed = (id: string, label: string): ListedSetting => ({
+      setting: {
+        id: SettingId.spelled(id),
+        path: [],
+        label,
+        control: { kind: "toggle" },
+        value: false,
+      },
+      heading: "Pull requests",
+      job: tendJobListed("pullRequests"),
+      chosen: chosenAt === INNER,
+      from: { kind: "chosen", at: chosenAt },
+      above: { kind: "default" },
+      critical: null,
+      passes: null,
+      aboveValue: true,
+      default: true,
+      items: null,
+    });
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "tendies.settings": () =>
+          answered([
+            listed(`${toolkit}.first`, "An approval is needed"),
+            listed(`${toolkit}.second`, "Stacked ones stay drafts"),
+          ]),
+      },
+    });
+    await openGarden(client, "fixer 2");
+    expect(
+      within(gardenShown(INNER)!)
+        .queryAllByRole("status")
+        .map((one) => one.textContent),
+    ).toEqual([...words]);
+  });
+
+  test.each([
+    [
       "its critical settings",
       ["agents.sound", "agents.bell"],
       "look",

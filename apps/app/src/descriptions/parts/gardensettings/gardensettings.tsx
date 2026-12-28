@@ -358,6 +358,18 @@ const passedWords = (
   return `${at.nameOf(first.passes)} runs on a linked machine, so ${what()} not decided there.`;
 };
 
+const landingWords = (
+  listed: readonly ListedSetting[],
+  at: GardenRowAt,
+  home: boolean,
+): string | null =>
+  !home &&
+  listed.some(
+    (one) => one.setting.id.startsWith("pr.") && isHere(one.from, at.here),
+  )
+    ? "Tendies inside this garden, and what you press on its board, follow these pull request settings. This garden's own Tendy, and Build and land here, follow the garden above."
+    : null;
+
 export const EVERY_GARDEN_STARTS = "every garden starts from these";
 
 const noteOf = (home: boolean, rest: number): string | null => {
@@ -519,9 +531,11 @@ function GardenIn({
     home: named.home,
     own: held.kind === "own",
     rest,
-    said: [unheardWords(listed, rowAt), passedWords(listed, rowAt)].filter(
-      (words) => words !== null,
-    ),
+    said: [
+      unheardWords(listed, rowAt),
+      passedWords(listed, rowAt),
+      landingWords(listed, rowAt, named.home),
+    ].filter((words) => words !== null),
     more:
       rest === 0 ? null : (
         <GlyphPress
