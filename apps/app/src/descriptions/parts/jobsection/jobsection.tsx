@@ -219,7 +219,7 @@ export function JobSectionOf({
     />
   );
   return (
-    <SettingsSection section={job} words={name} named="seen">
+    <SettingsSection section={job} words={name}>
       <SectionHeard />
       {own === null ? rows : TEND_JOB_PLACES[own].placed(opened, rows)}
     </SettingsSection>

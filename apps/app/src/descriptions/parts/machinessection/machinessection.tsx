@@ -54,11 +54,7 @@ export function MachineLinks({ port }: { readonly port: OpenPort }) {
 
 function MachinesOpened({ port }: { readonly port: OpenPort }) {
   return (
-    <SettingsSection
-      section={tendJobId("machines")}
-      words="Machines"
-      named="seen"
-    >
+    <SettingsSection section={tendJobId("machines")} words="Machines">
       <MachineLinks port={port} />
     </SettingsSection>
   );
