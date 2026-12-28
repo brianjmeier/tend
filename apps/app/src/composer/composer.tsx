@@ -42,7 +42,13 @@ import {
   slashQueryOf,
   type CommandRow,
 } from "./commands";
-import { composerCommandOf, type ComposerCommand } from "./keys";
+import {
+  composerCommandOf,
+  returnKeyOn,
+  sendNowKey,
+  type ComposerCommand,
+} from "./keys";
+import { useTouched } from "../screen/on-screen";
 import { useScroll } from "../transcript/scroll";
 import { quotePrefix } from "./quotes";
 import {
@@ -237,9 +243,11 @@ const SLOT = "flex h-8 flex-none items-center touch:h-11";
 
 const Highlight = memo(function Highlight({
   draft,
+  placeholder,
   layer,
 }: {
   readonly draft: string;
+  readonly placeholder: string;
   readonly layer: RefObject<HTMLDivElement | null>;
 }) {
   return (
@@ -252,6 +260,11 @@ const Highlight = memo(function Highlight({
         BOX_TEXT,
       )}
     >
+      {draft === "" ? (
+        <span data-preview="" className="block truncate text-faint">
+          {placeholder}
+        </span>
+      ) : null}
       {markdownSpans(draft).map((span, at) => (
         <span
           key={at}
@@ -897,6 +910,8 @@ export function Composer(props: ComposerProps) {
   const draft = message.slice(prefix.length);
   const onDraft = (words: string): void => editMessage(prefix + words);
   const continues = shared === null && continueShows(carryOn, message, files);
+  const returnKey = returnKeyOn(useTouched());
+  const ready = message.trim() !== "" || files.length > 0;
   const locked = shared !== null && shared.busy;
   const field = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<Caret | null>(null);
@@ -1043,6 +1058,7 @@ export function Composer(props: ComposerProps) {
         composing: event.nativeEvent.isComposing,
       },
       {
+        returnKey,
         running: working,
         draft,
         caretAtStart: collapsed && box.selectionStart === 0,
@@ -1082,14 +1098,16 @@ export function Composer(props: ComposerProps) {
     )
       event.preventDefault();
   };
+  const sendKey = sendNowKey({ returnKey, running: working });
+  const hint = reply === null ? placeholder : "Reply…";
   const sendPress = continues ? (
     <ContinuePress carryOn={carryOn} />
   ) : (
     <GlyphPress
       glyph="up"
       words={SEND}
-      keys={printedForBox("send")}
-      look="filled"
+      keys={sendKey === null ? null : printedForBox(sendKey)}
+      look={ready ? "filled" : "resting"}
       current={false}
       disabled={shared?.busy === true}
       onPress={() => onSend("now")}
@@ -1156,15 +1174,15 @@ export function Composer(props: ComposerProps) {
               >{`To ${to}`}</span>
             )}
             <div className="relative">
-              <Highlight draft={draft} layer={layer} />
+              <Highlight draft={draft} placeholder={hint} layer={layer} />
               <textarea
                 ref={field}
                 aria-label="Message"
                 readOnly={locked}
-                enterKeyHint="send"
+                enterKeyHint={returnKey}
                 autoCapitalize="sentences"
                 rows={1}
-                placeholder={reply === null ? placeholder : "Reply…"}
+                placeholder={hint}
                 value={draft}
                 onChange={(event) => {
                   setAt(event.target.selectionStart);
@@ -1202,7 +1220,7 @@ export function Composer(props: ComposerProps) {
                     layer.current.scrollTop = event.currentTarget.scrollTop;
                 }}
                 className={cx(
-                  "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
+                  "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:truncate placeholder:text-transparent touch:min-h-11",
                   // In a short bubble the limits wrap below the route. Keep room
                   // for that row and, when spent, the notice and recovery press.
                   printLine.vines.length < 2

@@ -13,6 +13,7 @@ import type { Clock } from "../../../../packages/world/src/index";
 import { outcomeOf } from "../outcome";
 import type { IconName } from "../kit/icons";
 import { BottomSheet, SheetPresses } from "./native";
+import { useSheet } from "./sheets";
 import type { Asked, SurfaceAsk } from "./surface";
 
 export const ERRAND_ARMS_MS = 700;
@@ -194,14 +195,15 @@ export function Errands({
   }, []);
   const next = errands.find((one) => !ended.has(one.id));
   const nextId = next?.id ?? null;
+  const asks = useSheet("errand", next !== undefined && inFront);
   // A press meant for the page beneath does nothing to a sheet that has just come up, or come back in front.
   useLayoutEffect(() => {
     setArmed(null);
-    if (nextId === null || !inFront) return;
+    if (nextId === null || !asks) return;
     const timer = clock.setTimeout(() => setArmed(nextId), ERRAND_ARMS_MS);
     return () => clock.clearTimeout(timer);
-  }, [nextId, inFront, clock]);
-  if (next === undefined || !inFront) return null;
+  }, [nextId, asks, clock]);
+  if (next === undefined || !asks) return null;
   const { id, errand } = next;
   const end = async (decide: () => Promise<ErrandOutcome>): Promise<void> => {
     if (pressing.current || answered.current.has(id)) return;

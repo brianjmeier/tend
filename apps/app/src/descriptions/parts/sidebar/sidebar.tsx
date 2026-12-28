@@ -16,6 +16,7 @@ import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sideba
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark";
 import { cx } from "../../../kit/icons";
 import { useOnPhone, useTouched } from "../../../screen/on-screen";
+import { LineWord } from "../../../phone/line-word";
 import { focusablesIn, trapTabKey } from "../../../kit/use-overlay-focus";
 import { useTimers } from "../../../kit/timers";
 import { printedFor, TEND_ACTION } from "../../../shell/keys";
@@ -308,6 +309,9 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         {held(props.children.filter(isSteps))}
         <span data-next="" className="contents">
           <TendPress />
+        </span>
+        <span data-side-line="" className="contents">
+          <LineWord />
         </span>
         <span data-find="" className="contents">
           {held(jump)}

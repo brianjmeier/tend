@@ -9,7 +9,14 @@ import { useRemoves } from "./removes";
 import { Tip } from "./tip";
 
 export type GlyphLook =
-  "quiet" | "filled" | "action" | "square" | "cell" | "row" | "tree";
+  | "quiet"
+  | "filled"
+  | "resting"
+  | "action"
+  | "square"
+  | "cell"
+  | "row"
+  | "tree";
 
 const QUIET = cx(
   "bg-transparent text-muted hover:bg-hover hover:text-ink",
@@ -25,6 +32,7 @@ const LOOKS: Readonly<Record<GlyphLook, string>> = {
     "press-feedback size-8 flex-none rounded-full touch:size-11",
     PRIMARY_PRESS,
   ),
+  resting: cx("size-8 flex-none rounded-full touch:size-11", QUIET),
   action: cx("size-8 flex-none rounded-press touch:size-11", QUIET),
   square: cx("size-7 flex-none rounded-press touch:size-11", QUIET),
   cell: cx("h-7.5 min-w-0 flex-1 rounded-press touch:h-11", QUIET),

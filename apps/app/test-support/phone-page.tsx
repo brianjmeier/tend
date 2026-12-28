@@ -1,7 +1,10 @@
+import { useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import type { Client } from "../../../packages/client/src/index";
 import { KIT_VERSION } from "../../../packages/kit/src/index";
 import { TendyId } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
+import { phoneWordsFor } from "../../../packages/view/src/phone-line";
 import { manualClock } from "../../../packages/world/src/manual-clock";
 import { sceneClient } from "../scenes/client";
 import { agent, heardFrom } from "../scenes/decide";
@@ -10,6 +13,7 @@ import { SceneApp } from "../scenes/scene-app";
 import { browserScroll, browserVisibility } from "../src/browser-window";
 import { HOME_OPENING } from "../src/garden-app";
 import { NO_ARRIVALS } from "../src/kit/offered";
+import { LineWordGiven, type LineHeld } from "../src/phone/line-word";
 import { RESTING_APPEARANCE } from "./appearance";
 import { pickingNothing } from "./files";
 import { screensOf } from "../src/screen/screen";
@@ -17,6 +21,7 @@ import { UNLIT, windowScreenOf } from "../src/screen/window-screen";
 import { memoryNotes } from "./starts";
 
 const moss = TendyId.spelled("t-moss");
+const juniper = TendyId.spelled("t-juniper");
 const drawings = [1, 2, 3, 4, 5, 6];
 const route = (lines: number) =>
   [
@@ -41,6 +46,14 @@ const scene = {
   heard: heardFrom(
     new Map([
       [
+        juniper,
+        Array.from({ length: 12 }, (_, n) =>
+          agent(
+            `Reply ${n + 1}. ${"The path along the cliff is open again. ".repeat(8)}`,
+          ),
+        ),
+      ],
+      [
         moss,
         [
           agent("The tide is turning. ".repeat(130)),
@@ -62,7 +75,58 @@ const scene = {
     ]),
   ),
 };
-const { client, stage } = sceneClient(scene, clock, document, () => document);
+const scened = sceneClient(scene, clock, document, () => document);
+const { stage } = scened;
+const drops = new Set<(why: string) => void>();
+const client: Client = {
+  ...scened.client,
+  data: (signal, seen) =>
+    new Promise((resolve, reject) => {
+      const held = new AbortController();
+      const drop = (why: string) => {
+        held.abort();
+        reject(new Error(why));
+      };
+      drops.add(drop);
+      scened.client
+        .data(AbortSignal.any([signal, held.signal]), seen)
+        .then(resolve, reject)
+        .finally(() => drops.delete(drop));
+    }),
+};
+const breaks = (why: string) => drops.forEach((drop) => drop(why));
+
+const words = phoneWordsFor("phone");
+let line: LineHeld | null = null;
+const lineWatchers = new Set<() => void>();
+const offline = () => {
+  const said = words.line(
+    { kind: "waiting", down: { kind: "no-relay" }, attempt: 3, again: 0 },
+    false,
+    clock.now(),
+  );
+  if (said?.kind !== "word") throw new Error("a waiting line has a word");
+  line = { shown: said.shown, open: () => {} };
+  for (const changed of lineWatchers) changed();
+  breaks("the line dropped");
+};
+const renamed = (id: string, name: string) =>
+  stage.show({
+    ...data(0),
+    tendies: data(0).tendies.map((one) =>
+      one.id === id ? { ...one, name } : one,
+    ),
+  });
+function Lined({ children }: { readonly children: ReactNode }) {
+  const held = useSyncExternalStore(
+    (changed) => {
+      lineWatchers.add(changed);
+      return () => lineWatchers.delete(changed);
+    },
+    () => line,
+  );
+  return <LineWordGiven held={held}>{children}</LineWordGiven>;
+}
 
 const frame = () => new Promise(requestAnimationFrame);
 const until = async (ready: () => boolean) => {
@@ -169,33 +233,37 @@ Object.assign(window, {
     state,
     press,
     frame,
+    offline,
+    renamed,
   },
 });
 
 createRoot(document.getElementById("root")!).render(
-  <SceneApp
-    scene={scene}
-    client={client}
-    arrivals={NO_ARRIVALS}
-    ports={{
-      starts: memoryNotes().notes,
-      clock,
-      every: () => () => {},
-      outside: {
-        open: () => {},
-        copy: async () => {},
-        file: async () => ({ kind: "opened" }),
-      },
-      leaves: { random: () => 0.5, still: () => true },
-      appearance: RESTING_APPEARANCE,
-      scroll: browserScroll,
-      visibility: browserVisibility,
-      files: pickingNothing,
-      screens: screensOf(
-        windowScreenOf(window, UNLIT),
-        document.documentElement,
-      ),
-      platform: "other",
-    }}
-  />,
+  <Lined>
+    <SceneApp
+      scene={scene}
+      client={client}
+      arrivals={NO_ARRIVALS}
+      ports={{
+        starts: memoryNotes().notes,
+        clock,
+        every: () => () => {},
+        outside: {
+          open: () => {},
+          copy: async () => {},
+          file: async () => ({ kind: "opened" }),
+        },
+        leaves: { random: () => 0.5, still: () => true },
+        appearance: RESTING_APPEARANCE,
+        scroll: browserScroll,
+        visibility: browserVisibility,
+        files: pickingNothing,
+        screens: screensOf(
+          windowScreenOf(window, UNLIT),
+          document.documentElement,
+        ),
+        platform: "other",
+      }}
+    />
+  </Lined>,
 );

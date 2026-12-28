@@ -30,6 +30,7 @@ import { connectedApp } from "../../test-support/connected-app";
 import { PHONE_AWAY, PHONE_DECLINED } from "../../../daemon/src/phone/errands";
 import { ERRAND_ARMS_MS, Errands, errandShown } from "./errand";
 import type { Asked, SurfaceAsk } from "./surface";
+import { OneSheet } from "./sheets";
 
 afterEach(cleanup);
 
@@ -89,7 +90,7 @@ const benched = async (
       }}
     />
   );
-  const view = render(drawn(shown));
+  const view = render(drawn(shown), { wrapper: OneSheet });
   // Home asks again until the phone's read has reached the computer, as it would once the person opens Tend.
   const asked = async (errand: Errand): Promise<Answer> => {
     for (;;) {

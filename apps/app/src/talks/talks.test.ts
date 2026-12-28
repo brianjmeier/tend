@@ -15,6 +15,7 @@ import {
   lastOf,
   lookedAt,
   metIn,
+  othersAsk,
   saidNew,
 } from "./talks";
 
@@ -83,6 +84,30 @@ describe("the conversations on a phone's list", () => {
       "10m",
     ]);
   });
+});
+
+test("what a Tendy said reads as plain words, links and code kept as their words, on every line", () => {
+  const said = having({
+    line: "## Opened [#5221](https://example.com/5221)\nat `a1b2c3d` for **review**",
+  });
+  expect(lastOf(said, "", "Idle")).toEqual({
+    kind: "said",
+    words: "Opened #5221 at a1b2c3d for review",
+  });
+});
+
+test("the press under Needs you names who else asks, two by name and the rest by number", () => {
+  expect([
+    othersAsk(["Perilla"]),
+    othersAsk(["Perilla", "Moss"]),
+    othersAsk(["Perilla", "Moss", "Fern"]),
+    othersAsk(["Perilla", "Moss", "Fern", "Alder", "Tansy"]),
+  ]).toEqual([
+    "Perilla asks too",
+    "Perilla and Moss ask too",
+    "Perilla, Moss and 1 more ask too",
+    "Perilla, Moss and 3 more ask too",
+  ]);
 });
 
 describe("the faces over a page", () => {

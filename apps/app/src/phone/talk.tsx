@@ -6,6 +6,7 @@ import type { Clock } from "../../../../packages/world/src/index";
 import type { Arrival } from "../kit/offered";
 import { outcomeOf } from "../outcome";
 import { BottomSheet, SheetPresses } from "./native";
+import { useSheet } from "./sheets";
 import type { PhoneSight } from "../../../../packages/protocol/src/index";
 import type { Asked, Pin, SurfaceAsk, Talk } from "./surface";
 
@@ -135,8 +136,10 @@ export function Talking({
     if (up) void send(talk);
   }, [id, up]);
 
+  const inFront = useSheet("talk", talk !== null && sending.kind === "asks");
   if (talk === null) return null;
   const sight = sightSent(talk);
+  if (sending.kind === "asks" && !inFront) return null;
   if (sending.kind !== "asks")
     return (
       <p
