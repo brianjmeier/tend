@@ -55,7 +55,7 @@ export const releases = [
             paragraphs: [
               "You have a minute between stops. Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top. Amber means someone needs you. Red means something went wrong.",
               "Open a question from Needs you. If you have to check with someone first, choose Skip for now. The question stays open.",
-              "Find now has its own screen. Search for a garden or Tendy, then swipe back from the edge. In a conversation, tap Board to see the work behind it.",
+              "Find now has its own screen. Search for a garden or Tendy, then swipe back from the edge. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -137,7 +137,7 @@ export const releases = [
           {
             title: "Send a file and carry on",
             paragraphs: [
-              "The agenda for Thursday is ready. On your phone, you share the PDF with Tend, ask for a quick check and press Send. The message moves into the conversation right away and shows how much of the file has gone. You can start writing the next one.",
+              "The agenda for Thursday is ready. On your phone, you can now attach the PDF in the conversation itself, not only share it from another app. Ask for a quick check and press Send. The message moves into the conversation right away and shows how much of the file has gone. You can start writing the next one.",
               "Then your train goes into a tunnel. In 0.0.25, the upload stopped, your draft came back with an error, and trying again sent the file from the beginning. Now the message waits for the connection and continues from the last piece that arrived. That also works if you close Tend and open it again. Your computer keeps an unfinished file for up to a day.",
               "Spotted a mistake? Take back lets you edit the message and its files. You’ll see it until your computer may already have the message.",
             ],
@@ -609,7 +609,7 @@ export const releases = [
           {
             title: "When other apps keep your Mac busy",
             paragraphs: [
-              "Tend stays quick when other apps keep your Mac busy. On a Mac that already has Tend, this starts the next time you log in after opening the new version.",
+              "Tend now stays quick. On a Mac that already has it, this starts the next time you log in after opening the new version.",
             ],
           },
           {
@@ -815,7 +815,7 @@ export const releases = [
           {
             title: "Stop holds",
             paragraphs: [
-              "If you press Stop while a Tendy is working in an app on your Mac, it can’t use your apps again until you write to it. Restarting Tend doesn’t change that, and neither does an older message that gets sent again.",
+              "While a Tendy works in an app on your Mac, a bar shows what it’s doing. If you press Stop there, it can’t use your apps again until you write to it. Restarting Tend doesn’t change that, and neither does an older message that gets sent again.",
               "Stop in a chat also covers a file that’s still uploading. When it arrives, it doesn’t set the Tendy going again.",
             ],
             sources: [
