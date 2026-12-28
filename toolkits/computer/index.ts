@@ -45,7 +45,10 @@ import {
   type Went,
 } from "./typing";
 import {
+  elsewhereIn,
   inOurWords,
+  isElsewhere,
+  LASTS,
   MAY_BE_OLD,
   NO_PAGE,
   NONE_FOUND,
@@ -526,6 +529,11 @@ const acted = async (
         front,
       ),
     );
+    const spot = aim === null ? null : seen.at(aim);
+    if (told.kind === "refused" && isElsewhere(told.facts) && spot !== null) {
+      const over = await mac.over(doing, target, spot);
+      if (over !== null) return refused("invalid", elsewhereIn(over.window));
+    }
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);
     const stopped = told.facts.stopped as Stopped | null | undefined;
@@ -695,6 +703,7 @@ const faceOf = (tend: Tend, tendy: TendyId): string => {
 /** A Tendy as this Mac knows it, whatever machine it runs on. */
 const whoIs = (tend: Tend, tendy: TendyId): Who => ({
   tendy,
+  state: () => getTendy(tend.roster(), tendy)?.state ?? null,
   name: plain(getTendy(tend.roster(), tendy)?.name ?? "A Tendy", 60),
   face: faceOf(tend, tendy),
   heard: heardOf(tend, tendy),
@@ -897,7 +906,7 @@ export default defineToolkit({
       call: onMac("drag"),
     },
     takeOver: {
-      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. Text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, an app the person is using, or a click you looked for and did not see. Such a click goes to the app alone first. If a look shows that nothing changed, click the same place again: that click goes with the pointer. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
+      says: `Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. Text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, an app the person is using, or a click you looked for and did not see. Such a click goes to the app alone first. If a look shows that nothing changed, click the same place again: that click goes with the pointer. The person sees it on every screen and can take it back at any time. ${LASTS}`,
       input: {
         why: {
           type: "string",
