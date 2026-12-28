@@ -246,6 +246,27 @@ test("a call that waits inside a garden is one line on its plot, not drawn there
   expect(seen.acts).toEqual([open("t-reed")]);
 });
 
+test("a link in the reason another machine gave is its words on the line, never a link", () => {
+  const data = fixture();
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', {
+    ...data,
+    asks: [],
+    waiting: JSON.parse(
+      JSON.stringify(data.waiting).replaceAll(
+        "Thistle has ended on devbox",
+        "read [the notes](https://example.org/notes)",
+      ),
+    ),
+  });
+  const plot = within(view.getByRole("article"));
+  expect(
+    plot.getByRole("button", {
+      name: "Rename Thistle was refused on devbox: read the notes",
+    }),
+  ).toBeTruthy();
+  expect(plot.queryByRole("link")).toBeNull();
+});
+
 test("a call that only waits for a machine's link is a quiet line, not one that waits on you", () => {
   const data = fixture();
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', {

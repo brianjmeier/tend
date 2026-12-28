@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import {
   isKept,
+  linksByName,
   TendyId,
   type KeptCall,
   type Subject,
@@ -256,6 +257,16 @@ export const neededOfAsk = (ask: AskView): Needed => ({
   open: ask.open,
 });
 
+/** Words that may repeat what another machine or a program said, so no link in them is live. */
+const told = (
+  line: string,
+  alone: string,
+): Pick<Needed, "line" | "alone" | "wordsDrawn"> => ({
+  line: linksByName(line),
+  alone: linksByName(alone),
+  wordsDrawn: "plain",
+});
+
 const neededOfCard = ([first, ...rest]: Group<AskView>): Needed => {
   const others = new Set(rest.map(({ who }) => who.id));
   others.delete(first.who.id);
@@ -311,9 +322,7 @@ const needsSeenFrom = (
         {
           key: trouble.call.id,
           askers: [tendy.id],
-          line: words,
-          alone: words,
-          wordsDrawn: "linked",
+          ...told(words, words),
           on: "you",
           wants: { kind: "trouble" },
           open: stepIn(tendy.id),
@@ -325,9 +334,7 @@ const needsSeenFrom = (
       {
         key: `${trouble.kind}-${tendy.id}`,
         askers: [tendy.id],
-        line: `${nameIn(data, tendy.id)}: ${words}`,
-        alone: words,
-        wordsDrawn: "linked",
+        ...told(`${nameIn(data, tendy.id)}: ${words}`, words),
         on: "you",
         wants: { kind: "trouble" },
         open: stepIn(tendy.id),
@@ -346,9 +353,7 @@ const needsSeenFrom = (
             {
               key: call.id,
               askers: [tendy],
-              line: words,
-              alone: words,
-              wordsDrawn: "linked",
+              ...told(words, words),
               on: "link",
               open: stepIn(tendy),
             },
