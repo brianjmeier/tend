@@ -663,6 +663,13 @@ export type ListedSetting = {
   readonly passes: TendyId | null;
 };
 
+export const comparedSettings = message({
+  garden: TendyId,
+  values: list(message({ id: SettingId, from, value: json })),
+});
+export type ComparedSettings = MessageOf<typeof comparedSettings>;
+export const compareSettings = message({ ids: list(SettingId) });
+
 export const listedSetting = shapeNamed(
   "listedSetting",
   filledSince(

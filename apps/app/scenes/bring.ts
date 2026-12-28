@@ -11,17 +11,17 @@ import {
   type PickEntry,
   type ProgramAccounts,
   type SettingsChange,
-  TEND_JOBS,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
 import { NO_PALETTE_HISTORY } from "../../../packages/protocol/src/palette-history";
 import { FIXTURE_NOW } from "../../../packages/view/src/fake";
 import { stampOf } from "../../../packages/world/src/index";
+import { PROGRAMS_TITLE } from "../src/settings/topics";
 import { openingOf } from "../src/shell/tabs";
 import { sceneOptions, dataOf, HOME, heardFrom, type Said } from "./decide";
 import type { Scene } from "./timeline";
 
-export const PROGRAMS_TAB = TEND_JOBS.models.name;
+export const PROGRAMS_TAB = PROGRAMS_TITLE;
 
 const OPEN_SETTINGS = "Settings";
 
@@ -151,7 +151,7 @@ const listedOf = (programs: readonly Json[]): readonly ListedSetting[] => [
       value: programs,
     },
     heading: "Tend",
-    job: tendJobListed("gardens"),
+    job: tendJobListed("models"),
     chosen: true,
     from: { kind: "chosen", at: HOME },
     above: { kind: "default" },

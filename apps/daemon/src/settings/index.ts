@@ -66,6 +66,7 @@ type Declared = {
   readonly older: OlderItems | null;
   readonly critical: Critical;
   readonly shownOn: ShownOn;
+  readonly gardenOnly: boolean;
 };
 
 export type SettingShown = {
@@ -240,6 +241,7 @@ const declaredOf = (
           older: olderOf(setting),
           critical: setting.critical,
           shownOn: setting.shownOn,
+          gardenOnly: setting.gardenOnly === true,
         },
       ] as const,
   ),
@@ -258,6 +260,7 @@ const declaredOf = (
           older: null,
           critical: null,
           shownOn: "page",
+          gardenOnly: false,
         } as const,
       ] as const,
   ),
@@ -476,7 +479,7 @@ export const settingsOn = async (
   const reachOf = (id: SettingId, declared: Declared): Reach => {
     if (declared.control.kind === "secret") return "homeAlone";
     if (thisMachineSet.has(id)) return "thisMachine";
-    if (gardenAloneSet.has(id)) return "gardenAlone";
+    if (declared.gardenOnly || gardenAloneSet.has(id)) return "gardenAlone";
     return "inherited";
   };
 
@@ -531,7 +534,12 @@ export const settingsOn = async (
     if (far === null)
       return { ...fallen(declared), from: { kind: "unheard", at: garden } };
     const found = far.find((one) => one.id === id);
-    if (found === undefined) return fallen(declared);
+    // Older peers can lack a garden-only declaration altogether. Its
+    // default is safe locally, but tells us nothing about what that peer runs.
+    if (found === undefined)
+      return declared.gardenOnly
+        ? { ...fallen(declared), from: { kind: "unheard", at: garden } }
+        : fallen(declared);
     // What was not heard there is the declared default here.
     if (found.from.kind === "unheard")
       return { ...fallen(declared), from: found.from };
@@ -1067,6 +1075,15 @@ export const settingsOn = async (
   ): boolean => {
     const reach = reachOf(id, declared);
     if (reach === "thisMachine") return false;
+    // An older peer can answer without declaring a newer garden-only
+    // setting. Do not offer it in the form or block unrelated settings.read
+    // calls. A missing listing still means the link has not answered.
+    if (
+      declared.gardenOnly &&
+      !options.hosts(garden) &&
+      options.far(garden)?.some((one) => one.id === id) === false
+    )
+      return false;
     if (id === ROLE_LISTENERS) {
       if (garden !== root()) return false;
       const value = seen(

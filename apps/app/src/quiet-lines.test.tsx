@@ -299,7 +299,6 @@ const REREAD: Readonly<Record<ViewName, readonly string[]>> = {
     "downloads.list",
     "settings.list",
     "tendies.picks",
-    "tendies.settings",
     "tendy.options",
   ],
   "the first page": ["machines.links"],

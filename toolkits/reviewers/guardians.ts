@@ -1,4 +1,12 @@
-import { flag, list, text, union, whole, type Decoder } from "tend";
+import {
+  githubProjectOf,
+  flag,
+  list,
+  text,
+  union,
+  whole,
+  type Decoder,
+} from "tend";
 
 import { shape } from "./intake";
 import {
@@ -96,11 +104,9 @@ type Changing = {
 
 const FOLDER_DEPTH = 3;
 
-const GITHUB_REPOSITORY = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
-
 export const repositoryIn = (address: string): Repository | null => {
-  const found = GITHUB_REPOSITORY.exec(address.trim());
-  return found === null ? null : { owner: found[1]!, repo: found[2]! };
+  const found = githubProjectOf(address);
+  return found === null ? null : { owner: found.owner, repo: found.name };
 };
 
 export const isSameRepository = (

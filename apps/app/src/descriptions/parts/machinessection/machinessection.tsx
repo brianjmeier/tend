@@ -20,13 +20,20 @@ import { SettingsSection } from "../settingspage/settings-section";
 
 const HEALTH_OPENED = { kind: "open", subject: { kind: "health" } } as const;
 
-export function MachineLinks({ port }: { readonly port: OpenPort }) {
+export function MachineLinks({
+  port,
+  topic,
+}: {
+  readonly port: OpenPort;
+  readonly topic?: string;
+}) {
   const { data, now } = useLive();
   const presses = usePresses();
   const { viewer } = useWindowPorts();
   const here = hereMachineOf(data);
   return (
     <Machines
+      topic={topic}
       sections={port.sections}
       here={here}
       machines={namedMachinesOf(data)}

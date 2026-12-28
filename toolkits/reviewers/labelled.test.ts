@@ -261,7 +261,7 @@ describe("a pull request its label leaves to the person tells them that it waits
     const { g, head, look } = plantedOn(true, "reviewers.desk");
     await look([seven(1, ADR)]);
     expect(open(head)).toBe(1);
-    g.choose(AUTO_REVIEW, false);
+    g.choose(AUTO_REVIEW, "off");
     await look([seven(1, ADR)]);
     expect(open(head)).toBe(0);
     expect(
@@ -284,7 +284,7 @@ describe("a pull request its label leaves to the person tells them that it waits
       const { g, head } = await holding();
       for (const setting of off) {
         expect(open(head)).toBe(1);
-        g.choose(setting, false);
+        g.choose(setting, setting === AUTO_REVIEW ? "off" : false);
         await passing(g, LOOK_MS);
       }
       expect(open(head)).toBe(0);

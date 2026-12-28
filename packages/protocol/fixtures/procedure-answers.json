@@ -1,4 +1,12 @@
 {
+  "settings.compare": [
+    {
+      "garden": "t-moss",
+      "values": [
+        { "id": "automations", "from": { "kind": "default" }, "value": "on" }
+      ]
+    }
+  ],
   "settings.list": [
     {
       "setting": {

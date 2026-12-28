@@ -599,7 +599,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("the person's Approve it posts on a draft, a conflict or failing checks, and with Auto Review off", async () => {
     const { g, reviewer } = await held();
-    g.choose(AUTO_REVIEW, false);
+    g.choose(AUTO_REVIEW, "off");
     shownAtWith(g, 1, {
       isDraft: true,
       mergeable: "CONFLICTING",
@@ -628,7 +628,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       reasons: ["critical code"],
       weakSpots: SPOTS,
     });
-    g.choose(AUTO_REVIEW, false);
+    g.choose(AUTO_REVIEW, "off");
     keeping(g);
     const approved = await leave(g, as, 1, "approve", "Fine.");
     expect([refusal(approved), said(g), reviewsSent(g)]).toEqual([

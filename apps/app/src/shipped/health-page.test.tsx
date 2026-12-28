@@ -247,6 +247,7 @@ describe("the health page", () => {
       async () =>
         void fireEvent.keyDown(document.body, { key: ",", metaKey: true }),
     );
+    fireEvent.click(await body().findByRole("button", { name: "Machines" }));
     await chooseIn(
       await waitFor(() =>
         body()

@@ -88,6 +88,7 @@ import {
   HomeShownBy,
   type OpenPort,
 } from "../settings/opened";
+import { TopicPage } from "./topic-page";
 import { LANDS, WaitsAt } from "./settings-section";
 
 type Entry = {
@@ -401,7 +402,7 @@ function KeptBy({
       ref={setHeld}
       style={room === 0 ? undefined : { paddingRight: room }}
       data-beside-tendy={room === 0 ? "face" : "bubble"}
-      className="relative flex min-h-0 w-full flex-1 has-[[data-tendy-corner]]:[&>[data-settings]]:pb-24 data-[beside-tendy=face]:has-[[data-tendy-corner]]:[&>[data-settings]]:pr-20"
+      className="relative flex min-h-0 w-full flex-1 has-[[data-tendy-corner]]:[&>[data-settings]:not([data-by-topic])]:pb-24 data-[beside-tendy=face]:has-[[data-tendy-corner]]:[&>[data-settings]:not([data-by-topic])]:pr-20"
     >
       {children}
       {seat === null ? null : (
@@ -941,6 +942,28 @@ function ListedPage({
   readonly onYou: ReactNode;
 }) {
   const known = useJobsKnown(at);
+  if (port.layout === "topics") {
+    const seats = port.keepers;
+    return (
+      <TopicPage
+        at={at}
+        port={port}
+        known={known}
+        onYou={onYou}
+        frame={(keeper, body) => (
+          <KeptBy
+            seat={
+              seats.kind === "none" || keeper === null
+                ? null
+                : { keeper, shown: seats.shown }
+            }
+          >
+            {body}
+          </KeptBy>
+        )}
+      />
+    );
+  }
   const entries = entriesWith(known);
   if (entries.length < 2) return <OneColumn>{only("every")}</OneColumn>;
   return (

@@ -36,7 +36,7 @@ const opened = async () => {
 };
 
 describe("the bring scene on the landing page", () => {
-  test("Settings opens on Programs and accounts: each program a row with what it offers, and each one's sign-ins under Accounts", async () => {
+  test("Settings opens on Programs and models and lists sign-ins under Accounts and secrets", async () => {
     const { unscripted } = await opened();
     await waitFor(() =>
       expect(
@@ -46,7 +46,22 @@ describe("the bring scene on the landing page", () => {
       ).toBe("3 models"),
     );
     expect(document.querySelector("[data-your-folder]")).toBeNull();
-    for (const name of programRows()) {
+    const names = programRows();
+    expect(names).toEqual(["claude", "pi"]);
+    await act(
+      async () =>
+        void fireEvent.click(
+          within(document.body).getByRole("button", {
+            name: "Accounts and secrets",
+          }),
+        ),
+    );
+    expect(
+      within(document.body).queryByRole("heading", {
+        name: "Machine credentials",
+      }),
+    ).toBeNull();
+    for (const name of names) {
       const opener = document.querySelector(
         `[data-program-row="${name}"] [aria-expanded]:not([aria-haspopup])`,
       )!;
@@ -55,7 +70,7 @@ describe("the bring scene on the landing page", () => {
     await waitFor(() =>
       expect(accountRows()).toEqual(["claude/work", "pi/deepseek"]),
     );
-    expect([programRows(), unscripted]).toEqual([["claude", "pi"], []]);
+    expect(unscripted).toEqual([]);
   });
 
   test("Add a program lists what Tend found on the machine, and one press adds OpenCode", async () => {
@@ -86,7 +101,7 @@ describe("the bring scene on the landing page", () => {
   });
 });
 
-test("the phone opens Models and accounts with the programs it found", async () => {
+test("the phone opens Programs and models with the programs it found", async () => {
   const { playing } = playedScene(BRING, heldScreens("phone", "one"));
   await waitFor(() =>
     expect(document.querySelector("[data-shell-body]")).not.toBeNull(),

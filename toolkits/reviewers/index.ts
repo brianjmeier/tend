@@ -318,7 +318,8 @@ const REVIEW = [
   'held = Columns("held")',
 ].join("\n");
 
-export const AUTO_REVIEW = "reviewers.autoReview";
+// A boolean from an older version cannot authorize a repository.
+export const AUTO_REVIEW = "reviewers.autoReviewFor";
 
 export const WATCH = "reviewers.watch";
 
@@ -655,11 +656,16 @@ const refusedLook = async (tend: Tend, lookout: string): Promise<void> => {
 };
 
 type Snapshot = {
+  readonly automatic: boolean;
   readonly repository: string;
   readonly pulls: readonly Facts[];
 };
 
-const snapshot = struct<Snapshot>({ repository: text, pulls: list(facts) });
+const snapshot = struct<Snapshot>({
+  repository: text,
+  pulls: list(facts),
+  automatic: flag,
+});
 
 const authorsOf = async (tend: Tend, lookout: string): Promise<Authors> =>
   decodedOr(authors, await tend.store.get(authorsKey(lookout)), NO_AUTHORS);
@@ -673,9 +679,15 @@ const changedAuthors = (
   return read.kind === "decoded" ? change(read.value) : now;
 };
 
-const autoReview = (tend: Tend): boolean => {
-  const read = tend.setting(AUTO_REVIEW, flag);
-  return read.kind === "value" && read.value;
+const optedIn = (choice: Json, repository: Repository | null): boolean =>
+  repository !== null &&
+  typeof choice === "string" &&
+  choice.toLowerCase() ===
+    (repository.owner + "/" + repository.repo).toLowerCase();
+
+const autoReview = (tend: Tend, repository: Repository | null): boolean => {
+  const read = tend.setting(AUTO_REVIEW, text);
+  return read.kind === "value" && optedIn(read.value, repository);
 };
 
 const adrLabelHere = (tend: Tend): string => {
@@ -697,7 +709,16 @@ type Lookout = {
 };
 
 const autoKey = (lookout: string): string => `${lookout}/auto`.toLowerCase();
-const permit = struct({ owner: text, repo: text, until: whole });
+const permit = struct({ owner: text, repo: text, until: whole, optedIn: flag });
+
+const permissionFor = async (tend: Tend, lookout: string) => {
+  const read = decodeWith(permit, await tend.store.get(autoKey(lookout)));
+  return (repository: Repository | null) =>
+    read.kind === "decoded" &&
+    read.value.optedIn &&
+    read.value.until > tend.world.clock.now() &&
+    isSameRepository(repository, read.value);
+};
 
 // A delegated Reviewer cannot read another garden's settings. Only a successful
 // look grants permission, for this repository and no longer than one interval.
@@ -706,11 +727,7 @@ const lookoutOf = async (
   lookout: string,
   reviewer: string,
 ): Promise<Lookout> => {
-  const read = decodeWith(permit, await tend.store.get(autoKey(lookout)));
-  const allowed = (repository: Repository | null) =>
-    read.kind === "decoded" &&
-    read.value.until > tend.world.clock.now() &&
-    isSameRepository(repository, read.value);
+  const allowed = await permissionFor(tend, lookout);
   if (isStartedBy(tend, reviewer, lookout)) {
     const repo = tend.setting(REPOSITORY, text);
     const chosen = await chosenRepository(
@@ -723,7 +740,7 @@ const lookoutOf = async (
       auto:
         watching.kind === "value" &&
         watching.value &&
-        autoReview(tend) &&
+        autoReview(tend, repository) &&
         allowed(repository),
       adrLabel: adrLabelHere(tend),
       repository,
@@ -2010,7 +2027,8 @@ const looking = async (tend: Tend): Promise<Watching | null> => {
   return {
     chosen,
     guarding: guardingOf(mode.now),
-    automatic: approval.now === true,
+    automatic:
+      chosen.kind === "repository" && optedIn(approval.here, chosen.repository),
     adrLabel: decodedOr(text, label.now, DEFAULT_RULINGS.adrLabel),
   };
 };
@@ -2097,7 +2115,9 @@ const lookThen = async (
       ? [compactFacts(one.facts)]
       : [],
   );
+  const auto = automatic && current.automatic;
   const written = await tend.store.put(boardKey(me), {
+    automatic: auto,
     repository: `${repository.owner}/${repository.repo}`,
     pulls: shown,
   });
@@ -2119,10 +2139,10 @@ const lookThen = async (
   );
   if (noted.kind !== "written")
     return outcomeOf(refused("unreachable", UNKEPT));
-  const auto = automatic && current.automatic;
   if (
     auto &&
-    (await tend.store.put(key, { ...repository, until })).kind !== "written"
+    (await tend.store.put(key, { ...repository, until, optedIn: true }))
+      .kind !== "written"
   )
     return outcomeOf(refused("unreachable", UNKEPT));
   const look: Look = {
@@ -2675,11 +2695,7 @@ const resolveSubmission = async (
     const pending = resolvable(was, reviewer, time, input.head);
     if (!pending || pending.id !== input.attempt || pending.head !== input.head)
       return changes;
-    const seen = decodedOr<Snapshot | null>(
-      snapshot,
-      stored.get(boardKey(lookoutOfKey(key))),
-      null,
-    );
+    const seen = snapshotIn(stored.get(boardKey(lookoutOfKey(key))));
     if (
       !seen ||
       !isSameRepository(repositoryOf(seen), was) ||
@@ -4147,11 +4163,16 @@ const snapshotOf = async (
   tend: Tend,
   garden: string,
 ): Promise<Snapshot | null> =>
-  decodedOr<Snapshot | null>(
+  snapshotIn(await tend.store.get(boardKey(garden)));
+
+const snapshotIn = (value: Json | null): Snapshot | null => {
+  // A snapshot from before repository opt-in can still show manual reviews.
+  return decodedOr<Snapshot | null>(
     snapshot,
-    await tend.store.get(boardKey(garden)),
+    isRecord(value) ? { automatic: false, ...value } : value,
     null,
   );
+};
 
 const repositoryOf = (snapshot: Snapshot): Repository | null => {
   const [owner, repo, ...rest] = snapshot.repository.split("/");
@@ -4226,14 +4247,14 @@ const pullsOf = async (tend: Tend): Promise<Json> => {
   const seen = await snapshotOf(tend, garden);
   const repository = seen === null ? null : repositoryOf(seen);
   if (seen === null || repository === null)
-    return boardOf("this garden's repository", autoReview(tend), []);
+    return boardOf("this garden's repository", false, []);
   const adrLabel = adrLabelHere(tend);
   const roster = tend.roster();
   const isAlive = (tendy: string): boolean =>
     getTendy(roster, tendy as TendyId) !== null;
   return boardOf(
     seen.repository,
-    autoReview(tend),
+    seen.automatic && autoReview(tend, repository),
     await Promise.all(
       seen.pulls.map((one) =>
         standingOf(tend, isAlive, garden, repository, one, adrLabel),
@@ -4357,7 +4378,7 @@ const dispatchManual = async (
   };
   const compact = compactFacts(one);
   const saved = await tend.store.update(boardKey(me), (raw) => {
-    const before = decodedOr<Snapshot | null>(snapshot, raw, null);
+    const before = snapshotIn(raw);
     const others =
       before !== null && isSameRepository(repositoryOf(before), repository)
         ? before.pulls
@@ -4365,6 +4386,7 @@ const dispatchManual = async (
             .map(compactFacts)
         : [];
     return {
+      automatic: watch.automatic,
       repository: `${repository.owner}/${repository.repo}`,
       pulls: [compact, ...others],
     };
@@ -4524,10 +4546,16 @@ export default defineToolkit({
       shownOn: "page",
       job: "pullRequests",
       id: AUTO_REVIEW,
+      gardenOnly: true,
       label: "Auto Review",
-      default: false,
-      control: { kind: "toggle" },
-      refuses: refusesNothing,
+      default: "off",
+      control: { kind: "text", trims: true },
+      refuses: (value) =>
+        value === "off" ||
+        (typeof value === "string" &&
+          /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value))
+          ? null
+          : "Choose off or the GitHub owner/repository in the garden that watches it.",
       critical: {
         why: "it posts reviews of pull requests in your name",
         runs: "never",
@@ -4550,6 +4578,7 @@ export default defineToolkit({
       shownOn: "page",
       job: "pullRequests",
       id: WATCH,
+      gardenOnly: true,
       label: "Watch this repository's pull requests here",
       default: false,
       control: { kind: "toggle" },

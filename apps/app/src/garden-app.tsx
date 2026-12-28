@@ -1730,11 +1730,12 @@ function Shell(props: ShellProps) {
   const programsOf = (garden: TendyId): void => {
     if (!actOffered({ kind: "settings", garden }, offered))
       return setRefusal(DONE_ON_THE_COMPUTER);
-    settingsOn(
-      garden === home.id
-        ? openingAt(tendJobId("models"))
-        : gardenOpening(garden, home.id),
-    );
+    settingsOn({
+      kind: "section",
+      section: tendJobId("models"),
+      topic: "models",
+      garden,
+    });
   };
 
   const archive = (tendy: TendyId, why: string): Promise<void> => {
@@ -2532,10 +2533,12 @@ function Shell(props: ShellProps) {
       appearance,
       updates,
       overlay,
+      layout: "topics",
       opensAt: settingsAt.first,
       lands: settingsAt.lands,
       asked: settingsAt.times,
-      onShown: (first) => setSettingsAt((was) => ({ ...was, first })),
+      onShown: (first) =>
+        setSettingsAt((was) => ({ ...was, first, lands: null })),
       garden: openedFor(settingsAt.first),
       critical: phoneApp ? "asks first" : "writes at once",
       keepers: seatedKeepers,

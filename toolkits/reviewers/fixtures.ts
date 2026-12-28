@@ -364,7 +364,7 @@ export const plantedWith = (
   });
   signedIn(g.world.processes, "t0ken");
   g.choose("repository", REPOSITORY);
-  g.choose(AUTO_REVIEW, auto);
+  g.choose(AUTO_REVIEW, auto ? "o/r" : "off");
   g.choose(WATCH, true);
   const head = g.wear("lead");
   reviewsIn(g, idOf(head), "lead");
