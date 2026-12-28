@@ -296,9 +296,9 @@ describe("the garden shell", () => {
     const sprout: OpenTab = { kind: "tendy", tendy: TendyId.spelled("sprout") };
     const { view } = await shell([sprout], sprout, fixture());
 
-    expect(selected()).toBe("sprout");
+    expect(selected()).toBe("A Tendy");
     expect(
-      within(view.getByRole("tabpanel")).getByText("sprout has no board yet."),
+      within(view.getByRole("tabpanel")).getByText("A Tendy has no board yet."),
     ).toBeDefined();
   });
 

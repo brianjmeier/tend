@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import {
   entryHolding,
   firstEntry,
@@ -163,10 +164,18 @@ export const roomOnScreen =
       );
     };
     told();
+    let left = false;
+    // What stands above takes its place right after the page is drawn.
+    queueMicrotask(() => {
+      if (!left) flushSync(told);
+    });
     const observer = new ResizeObserver(told);
     observer.observe(element);
     if (scroller !== null) observer.observe(scroller);
-    return () => observer.disconnect();
+    return () => {
+      left = true;
+      observer.disconnect();
+    };
   };
 
 export const browserScroll: Scroll = {
