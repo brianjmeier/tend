@@ -20,7 +20,6 @@ import {
 
 import { byClock } from "../github/client";
 import type { PrFacts } from "../github/facts";
-import { agreedForOpen } from "./agreed-for";
 import {
   cardKey,
   isSame,
@@ -243,8 +242,6 @@ export const judgingNow = async (
     ),
   );
   await keepTaker(tend, ref, record, facts);
-  if (facts.state === "open")
-    await agreedForOpen(tend, agreementKey(changeOf(ref, facts)), ref.number);
   const judging = judgingOf(
     tend,
     (key) => kept.get(key) ?? null,

@@ -276,6 +276,8 @@ const LOOK = {
 type Shows = {
   /** Another pull request of the same branch, where it is not the first. */
   readonly number?: number;
+  /** The commit GitHub shows it at, where that is not the branch's last. */
+  readonly at?: string;
   /** When it merged on GitHub. */
   readonly merged?: number;
   /** The merge methods its repository allows, where GitHub says them. */
@@ -361,7 +363,7 @@ const planted = async (
         ...pull(now.number ?? 1, 1),
         id: `PR${now.number ?? 1}`,
         title: "Teach the shelf to sing",
-        headRefOid: at.head,
+        headRefOid: now.at ?? at.head,
         headRefName: me,
         isDraft: now.draft ?? false,
         state: now.closed === true ? "CLOSED" : "OPEN",
@@ -3938,34 +3940,126 @@ describe("the next pull request of the same branch", () => {
     expect(await kept()).toEqual(before);
   });
 
-  // GitHub's clock may be ahead of this one, or behind it.
+  // Each merges on GitHub with nobody looking, and the look at it comes after the next was gone on with.
+  const goneOn = async (
+    how: (all: Awaited<ReturnType<typeof planted>>) => Promise<void>,
+    proof: Json = { kind: "shown", what: PROOF },
+  ) => {
+    const all = await planted(null);
+    const { g, fixer, look } = all;
+    const agrees = async () =>
+      doneOf(
+        await fixer.call("pr.agree", {
+          proof: [proof],
+          needsYou: [],
+          safe: [],
+        }),
+      );
+    await agrees();
+    if (isRecord(proof) && proof.kind === "shown") await all.showsProof();
+    await all.reviewedAs("asked");
+    await all.reviewedAs("accepted");
+    await look({ draft: true });
+    const merged = { merged: g.clock.now(), at: all.at.head };
+    await g.advance(1_000);
+    all.pushes();
+    await how({ ...all, agrees });
+    const key = branchKey("o", "r", all.me);
+    return { all, key, merged, before: await keptOf(all, key) };
+  };
+
   test.each([
-    ["its first look saw it open", -3_600_000],
-    ["its first look saw it open", 3_600_000],
-    ["our Reviewer was asked to read it", 3_600_000],
+    [
+      "it agreed and proved the next, and asked for its gates",
+      async (all: Awaited<ReturnType<typeof planted>>) => {
+        await all.agrees();
+        await all.showsProof();
+        await nextOf(all);
+      },
+    ],
+    [
+      "it agreed the next and proved nothing yet",
+      async (all: Awaited<ReturnType<typeof planted>>) => {
+        await all.agrees();
+      },
+    ],
+    [
+      "it proved the next on the terms it had",
+      (all: Awaited<ReturnType<typeof planted>>) => all.showsProof(),
+    ],
   ])(
-    "a first look at one that merged leaves alone what the next goes on with once %s, GitHub's clock off by %i ms",
-    async (known, off) => {
-      const all = await planted([]);
-      const { g, look } = all;
-      await look({ draft: true });
-      all.pushes();
-      await all.showsProof();
-      if (known === "our Reviewer was asked to read it")
-        await all.reviewedAs("asked", NEXT.number);
-      else await nextOf(all);
-      const key = branchKey("o", "r", all.me);
-      const before = await keptOf(all, key);
-      await look({ merged: g.clock.now() + off });
+    "a look at one that merged leaves the next its agreement, where %s, and writes the Tendy nothing",
+    async (_name, how) => {
+      const { all, key, merged, before } = await goneOn(how);
+      const mails = all.g.record().mails.length;
+      await all.look(merged);
+      expect(await keptOf(all, key)).toEqual(before);
+      expect(all.g.record().mails).toHaveLength(mails);
+    },
+  );
+
+  test.each([-3_600_000, 0, 3_600_000])(
+    "one our Reviewer was asked about is the next's, whatever GitHub's clock says, here %i ms off",
+    async (off) => {
+      const { all, key, merged, before } = await goneOn(
+        (next) => next.reviewedAs("asked", NEXT.number),
+        { kind: "check", check: "unit" },
+      );
+      await all.look({ ...merged, merged: merged.merged + off });
       expect(await keptOf(all, key)).toEqual(before);
     },
   );
+
+  test("one merged by hand at a commit nobody proved takes its older proof with it", async () => {
+    const all = await planted([]);
+    const { g, look } = all;
+    await look({ draft: true });
+    all.pushes();
+    await look({ merged: g.clock.now() });
+    expect(await keptOf(all, branchKey("o", "r", all.me))).toBeNull();
+  });
+
+  test("a proof of the commit that merged is that one's, though this clock runs ahead of GitHub's", async () => {
+    const all = await planted([]);
+    const { g, look } = all;
+    await look({ draft: true });
+    await g.advance(7_200_000);
+    all.pushes();
+    await all.proves();
+    await look({ merged: g.clock.now() - 3_600_000 });
+    expect(await keptOf(all, branchKey("o", "r", all.me))).toBeNull();
+  });
+
+  test("a read from before the merge that comes late takes the next nothing, however late", async () => {
+    const { all, key, merged } = await goneOn(async () => {}, {
+      kind: "check",
+      check: "unit",
+    });
+    const { g, fixer, look, shows } = all;
+    await look(merged);
+    expect(await keptOf(all, key)).toBeNull();
+    doneOf(
+      await fixer.call("pr.agree", {
+        proof: [{ kind: "check", check: "unit" }],
+        needsYou: [],
+        safe: [],
+      }),
+    );
+    await all.reviewedAs("asked", NEXT.number);
+    const before = await keptOf(all, key);
+    shows({ draft: true, at: merged.at });
+    doneOf(await g.press(g.home).call("pr.askAsHead", {}));
+    shows({ ...merged, merged: g.clock.now() + 3_600_000 });
+    doneOf(await fixer.call("pr.keepBlocks", ONE));
+    expect(await keptOf(all, key)).toEqual(before);
+  });
 
   test("each later look at one that merged leaves alone what was agreed since the first", async () => {
     const all = await planted([]);
     const { g, fixer, look } = all;
     await look({ draft: true });
-    const merged = { merged: g.clock.now() };
+    // GitHub's clock runs ahead, so what is agreed next seems older than the merge.
+    const merged = { merged: g.clock.now() + 3_600_000 };
     await look(merged);
     const key = branchKey("o", "r", all.me);
     expect(await keptOf(all, key)).toBeNull();

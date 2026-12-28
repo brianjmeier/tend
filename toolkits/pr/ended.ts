@@ -17,7 +17,7 @@ import { change, keyOf, type PrRecord, type Tending } from "./record";
 import { finishWord } from "./word-status";
 import { closeCards, MERGED, notMergedKey } from "./yes";
 
-type Change = Pick<PrFacts, "state" | "fork" | "headRef">;
+type Change = Pick<PrFacts, "state" | "head" | "fork" | "headRef" | "endedAt">;
 
 const cleared = (now: PrRecord): PrRecord => ({
   ...now,
@@ -35,7 +35,7 @@ const merged = async (
   facts: Change,
 ): Promise<Refused | null> => {
   const on = changeOf(ref, facts);
-  await endAgreedFor(tend, agreementKey(on), ref.number);
+  await endAgreedFor(tend, agreementKey(on), ref.number, facts);
   for (const key of [
     spottedKey(on),
     draftKey(ref),
