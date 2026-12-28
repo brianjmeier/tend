@@ -1420,7 +1420,7 @@ describe("the design's keys", () => {
       await within(gardenOf()).findByRole("button", { name: "Ship it" }),
     );
     await waitFor(() => expect(strip()).not.toBeNull());
-    const place = strip()!.closest<HTMLElement>("[data-shell-toast]")!;
+    const place = strip()!.closest<HTMLElement>("[data-notice-place]")!;
     expect([
       place.classList.contains("absolute"),
       place.classList.contains("pointer-events-none"),

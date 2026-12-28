@@ -4,8 +4,9 @@ import type { Call } from "../../../packages/client/src/index";
 import { FIXTURE_NOW } from "../../../packages/view/src/fake";
 import { manualClock } from "../../../packages/world/src/fake";
 import { NOT_IN_THIS_PREVIEW, sceneClient } from "../scenes/client";
+import { NO_ALERTS } from "../src/asks/alerts";
 import { NO_ARRIVALS } from "../src/kit/offered";
-import { SceneApp } from "../scenes/scene-app";
+import { NOTHING_MORE, SceneApp } from "../scenes/scene-app";
 import { played, type Scene } from "../scenes/timeline";
 import type { Screens } from "../src/screen/screen";
 import { RESTING_APPEARANCE } from "./appearance";
@@ -35,6 +36,8 @@ export const playedScene = (scene: Scene, screens: Screens) => {
   };
   render(
     <SceneApp
+      offered={NOTHING_MORE}
+      alerts={NO_ALERTS}
       arrivals={NO_ARRIVALS}
       scene={scene}
       client={{ ...client, call }}

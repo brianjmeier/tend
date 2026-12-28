@@ -70,6 +70,7 @@ const phone = async (
   width = 390,
   height = 844,
   engine: (css: string) => string = (css) => css,
+  touch = true,
 ) => {
   const page = `<!doctype html><html data-appearance="light"><meta name="viewport" content="width=device-width"><style>${engine(css)}</style><div id="root"></div><script type="module" src="/page.js"></script>`;
   const server = Bun.serve({
@@ -100,9 +101,9 @@ const phone = async (
       width,
       height,
       deviceScaleFactor: 1,
-      mobile: true,
+      mobile: touch,
     });
-    await view.cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await view.cdp("Emulation.setTouchEmulationEnabled", { enabled: touch });
     await view.cdp("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
@@ -699,3 +700,425 @@ browserTest("a waiting Tendy's bubble unfolds all nine parts of a status", () =>
     820,
   ),
 );
+
+const QUESTION =
+  "Delete the old harbour map for good? It has three pages and two drawings that nobody opened since spring, and the pier office kept a copy of the first page only. ".repeat(
+    3,
+  );
+
+const typedLines = (lines: number): string =>
+  Array.from({ length: lines }, (_, n) => `Line ${n + 1} of my words`).join(
+    "\n",
+  );
+
+const WATCHED = `
+  const boxOf = (selector) => {
+    const found = document.querySelector(selector);
+    if (found === null) return null;
+    const { left, top, right, bottom } = found.getBoundingClientRect();
+    return { left, top, right, bottom };
+  };
+  const frames = async (many) => { for (let n = 0; n < many; n++) await phone.frame(); };
+  const over = (one, other) =>
+    Math.min(one.right, other.right) - Math.max(one.left, other.left) > 0.5 &&
+    Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 0.5;
+  const noticeAt = (HEAD) => {
+    const notice = boxOf("[data-ask-notice]");
+    const host = boxOf("[data-notices-host]");
+    const open = document.querySelector("[data-ask-notice] button").getBoundingClientRect();
+    return {
+      covers: ["[data-composer]", HEAD].filter((one) => over(notice, boxOf(one))),
+      whole: notice.top >= host.top - 0.5 && notice.bottom <= host.bottom + 0.5 && notice.bottom - notice.top >= 48,
+      opens: document.elementFromPoint(open.left + open.width / 2, open.top + open.height / 2)?.closest("[data-ask-notice]") !== null,
+      box: boxOf("[data-composer]").bottom <= innerHeight + 0.5,
+      typing: document.activeElement.matches("[data-composer] textarea"),
+    };
+  };
+  const eachBox = async (HEAD) => {
+    const seen = [];
+    for (const words of ${JSON.stringify([1, 3, 8, 60].map(typedLines))}) {
+      phone.wrote(words);
+      await frames(3);
+      seen.push(noticeAt(HEAD));
+    }
+    return seen;
+  };
+  const dismissed = () => [...document.querySelectorAll("[data-ask-notice] button")].at(-1).click();
+`;
+
+const CLEAR = Array.from({ length: 4 }, () => ({
+  covers: [],
+  whole: true,
+  opens: true,
+  box: true,
+  typing: true,
+}));
+
+for (const [width, height, on] of [
+  [390, 844, "a phone"],
+  [375, 667, "a small phone"],
+  [375, 407, "a small phone with its keyboard open"],
+] as const)
+  browserTest(
+    `on ${on} a question's notice takes its room under the head, clear of the message box however much is typed`,
+    () =>
+      phone(
+        async (view) => {
+          await view.evaluate("phone.talk()");
+          expect(
+            await view.evaluate(`(async () => {
+              ${WATCHED}
+              phone.wrote("One line");
+              await frames(3);
+              const before = boxOf("[data-composer]");
+              phone.asked(${JSON.stringify(QUESTION)}, 0);
+              await phone.ready("[data-ask-notice]");
+              const after = boxOf("[data-composer]");
+              const log = document.querySelector("[data-transcript]");
+              return {
+                stayed: Math.abs(after.bottom - before.bottom) < 0.5,
+                atEnd: log.scrollHeight - log.clientHeight - log.scrollTop < 2,
+                clearOfTheTalk: !over(boxOf("[data-ask-notice]"), boxOf("[data-transcript]")),
+                seen: await eachBox("[data-faces]"),
+              };
+            })()`),
+          ).toEqual({
+            stayed: true,
+            atEnd: true,
+            clearOfTheTalk: true,
+            seen: CLEAR,
+          });
+        },
+        width,
+        height,
+      ),
+  );
+
+const SHORT_QUESTION = "Delete the old harbour map for good?";
+
+for (const [fromEnd, question] of [
+  [20, SHORT_QUESTION],
+  [100, SHORT_QUESTION],
+  [100, QUESTION],
+  [250, SHORT_QUESTION],
+  [250, QUESTION],
+  [700, QUESTION],
+] as const)
+  browserTest(
+    `on a phone the words you read ${fromEnd} px above the end stay where they are as the notice of a ${question === QUESTION ? "long" : "short"} question comes and goes, and the talk does not start to follow its end`,
+    () =>
+      phone(async (view) => {
+        await view.evaluate("phone.talk()");
+        expect(
+          await view.evaluate(`(async () => {
+            ${WATCHED}
+            const log = document.querySelector("[data-transcript]");
+            const end = () => log.scrollHeight - log.clientHeight;
+            log.scrollTop = end() - ${fromEnd};
+            await frames(3);
+            const read = () => Math.round(boxOf("[data-transcript] [data-column]").top);
+            const at = read();
+            const seen = [];
+            const watch = async (many) => {
+              for (let n = 0; n < many; n++) {
+                await phone.frame();
+                seen.push(read() - at);
+              }
+            };
+            const fromEnd = () => Math.round(end() - log.scrollTop);
+            const before = fromEnd();
+            phone.asked(${JSON.stringify(question)}, 0);
+            await phone.ready("[data-ask-notice]");
+            await watch(20);
+            const during = fromEnd();
+            dismissed();
+            await watch(20);
+            return {
+              moved: seen.filter((one) => Math.abs(one) > 1),
+              fromEnd: [before, during, fromEnd()].map((one) => Math.abs(one - ${fromEnd}) <= 1),
+            };
+          })()`),
+        ).toEqual({ moved: [], fromEnd: [true, true, true] });
+      }),
+  );
+
+for (const [width, height] of [
+  [1024, 768],
+  [1180, 820],
+  [1180, 600],
+  [820, 1180],
+] as const)
+  browserTest(
+    `on a ${width} by ${height} tablet a question's notice stands over the end of the talk and moves nothing in any frame, clear of the message box however much is typed`,
+    () =>
+      phone(
+        async (view) => {
+          await view.evaluate("phone.bubble()");
+          expect(
+            await view.evaluate(`(async () => {
+              ${WATCHED}
+              const placed = () => JSON.stringify(
+                ["[data-bubble]", "[data-composer]", "[data-transcript]", "[data-shell-body]", "[data-board-column]"].map(boxOf),
+              );
+              phone.wrote("One line");
+              await frames(3);
+              const before = placed();
+              let moved = 0;
+              let left = 0;
+              const watch = async (many) => {
+                for (let n = 0; n < many; n++) {
+                  await phone.frame();
+                  if (placed() !== before) moved++;
+                  if (!document.activeElement.matches("[data-composer] textarea")) left++;
+                }
+              };
+              phone.asked(${JSON.stringify(QUESTION)}, 0);
+              await watch(40);
+              const seen = await eachBox("[data-bubble-name]");
+              phone.wrote("One line");
+              await frames(3);
+              dismissed();
+              await watch(20);
+              return { moved, left, seen, gone: document.querySelector("[data-ask-notice]") === null };
+            })()`),
+          ).toEqual({ moved: 0, left: 0, seen: CLEAR, gone: true });
+        },
+        width,
+        height,
+      ),
+  );
+
+browserTest(
+  "a bubble shrunk to its message box has a question's notice above it",
+  () =>
+    phone(
+      async (view) => {
+        await view.evaluate("phone.bubble()");
+        expect(
+          await view.evaluate(`(async () => {
+            ${WATCHED}
+            for (let n = 0; n < 6 && document.querySelector("[data-bubble] [data-transcript]") !== null; n++) {
+              await phone.press('[data-bubble] button[aria-label^="Make it"]');
+              await frames(3);
+            }
+            phone.asked(${JSON.stringify(QUESTION)}, 0);
+            await phone.ready("[data-ask-notice]");
+            const above = boxOf("[data-ask-notice]").bottom <= boxOf("[data-bubble]").top + 0.5;
+            return { above, seen: await eachBox("[data-bubble-name]") };
+          })()`),
+        ).toEqual({ above: true, seen: CLEAR });
+      },
+      1024,
+      768,
+    ),
+);
+
+for (const [width, height] of [
+  [1024, 768],
+  [820, 1180],
+] as const)
+  browserTest(
+    `on a ${width} by ${height} tablet a notice lies over none of this Tendy's own waiting questions, at any size of its bubble`,
+    () =>
+      phone(
+        async (view) => {
+          await view.evaluate("phone.bubble()");
+          expect(
+            await view.evaluate(`(async () => {
+              ${WATCHED}
+              phone.asked(${JSON.stringify(QUESTION)}, 2);
+              await phone.ready("[data-ask-notice]");
+              const seen = [];
+              let own = 0;
+              for (let n = 0; n < 5; n++) {
+                await frames(4);
+                const column = document.querySelector("[data-composer-column]");
+                own += column.querySelectorAll("[data-conversation-ask-links] button, [data-conversation-asks] button, [data-ask-line]").length;
+                const at = noticeAt("[data-bubble-name]");
+                seen.push({
+                  covers: over(boxOf("[data-ask-notice]"), boxOf("[data-composer-column]")) || at.covers.length > 0,
+                  whole: at.whole,
+                });
+                await phone.press('[data-bubble] button[aria-label^="Make it"]');
+              }
+              return { own: own > 0, seen };
+            })()`),
+          ).toEqual({
+            own: true,
+            seen: Array.from({ length: 5 }, () => ({
+              covers: false,
+              whole: true,
+            })),
+          });
+        },
+        width,
+        height,
+      ),
+  );
+
+for (const [width, height, still] of [
+  [820, 1180, true],
+  [390, 844, false],
+  [390, 544, false],
+] as const)
+  browserTest(
+    `on New Tendy at ${width} by ${height} a question's notice covers neither the box nor Start${still ? ", and moves nothing" : ""}`,
+    () =>
+      phone(
+        async (view) => {
+          if (width > 720) await view.evaluate("phone.bubble()");
+          await view.evaluate("phone.starting()");
+          expect(
+            await view.evaluate(`(async () => {
+              ${WATCHED}
+              await frames(3);
+              const before = JSON.stringify(boxOf("[data-new-garden] [data-composer]"));
+              phone.asked(${JSON.stringify(QUESTION)}, 0);
+              await phone.ready("[data-ask-notice]");
+              await frames(3);
+              const notice = boxOf("[data-ask-notice]");
+              return {
+                covers: ["[data-new-garden] [data-composer]", "[data-new-garden] header", "[data-new-garden] input"].filter((one) => over(notice, boxOf(one))),
+                seen: notice.top >= 0 && notice.bottom <= innerHeight && notice.bottom - notice.top >= 48,
+                moved: JSON.stringify(boxOf("[data-new-garden] [data-composer]")) !== before,
+                typing: document.activeElement.matches("[data-new-garden] textarea"),
+              };
+            })()`),
+          ).toEqual({ covers: [], seen: true, moved: !still, typing: true });
+        },
+        width,
+        height,
+      ),
+  );
+
+for (const [width, height] of [
+  [1280, 560],
+  [1280, 800],
+  [1440, 900],
+] as const)
+  for (const question of [SHORT_QUESTION, QUESTION])
+    browserTest(
+      `in a ${width} by ${height} window the notice of a ${question === QUESTION ? "long" : "short"} question floats in the corner of the page and moves nothing, and the message box is as tall as its words at every size of the bubble`,
+      () =>
+        phone(
+          async (view) => {
+            await view.evaluate("phone.bubble()");
+            expect(
+              await view.evaluate(`(async () => {
+                ${WATCHED}
+                const placed = () => JSON.stringify(
+                  ["[data-bubble]", "[data-composer]", "[data-transcript]", "[data-shell-body]", "[data-board-column]"].map(boxOf),
+                );
+                phone.wrote("One line");
+                await frames(3);
+                const before = placed();
+                phone.asked(${JSON.stringify(question)}, 0);
+                await phone.ready("[data-ask-notice]");
+                await frames(20);
+                const moved = placed() !== before;
+                const notice = boxOf("[data-ask-notice]");
+                const body = boxOf("[data-shell-body]");
+                const corner = [body.right - notice.right, body.bottom - notice.bottom].map(Math.round);
+                const low = notice.top >= body.top + (body.bottom - body.top) * 0.6 - 0.5;
+                const typed = () => document.querySelector("[data-composer] textarea");
+                dismissed();
+                await frames(3);
+                const boxes = [];
+                for (let n = 0; n < 5; n++) {
+                  phone.wrote(${JSON.stringify(typedLines(3))});
+                  await frames(3);
+                  const area = typed().getBoundingClientRect();
+                  const shows = (y) => document.elementFromPoint(area.left + 4, y) === typed();
+                  const whole = typed().clientHeight >= typed().scrollHeight && shows(area.top + 2) && shows(area.bottom - 2);
+                  phone.wrote(${JSON.stringify(typedLines(60))});
+                  await frames(3);
+                  boxes.push([whole, Math.abs(typed().offsetHeight - innerHeight * 0.4) <= 1]);
+                  await phone.press('[data-bubble] button[aria-label^="Make it"]');
+                  await frames(3);
+                }
+                return { moved, corner, low, boxes };
+              })()`),
+            ).toEqual({
+              moved: false,
+              corner: [12, 12],
+              low: true,
+              boxes: Array.from({ length: 5 }, () => [true, true]),
+            });
+          },
+          width,
+          height,
+          (css) => css,
+          false,
+        ),
+    );
+
+const PAGE = "over the page";
+const BESIDE = "beside a message box";
+
+for (const [width, height] of [
+  [1180, 820],
+  [700, 820],
+] as const)
+  for (const starts of ["window", "touch"] as const)
+    browserTest(
+      `at ${width} by ${height} a standing notice stays the same one, drawn once in every frame, and your words stay in the message box as the screen changes from ${starts === "window" ? "window to touch" : "touch to window"} and back`,
+      () =>
+        phone(
+          async (view) => {
+            const turned = async (touch: boolean) => {
+              await view.cdp("Emulation.setDeviceMetricsOverride", {
+                width,
+                height,
+                deviceScaleFactor: 1,
+                mobile: touch,
+              });
+              await view.cdp("Emulation.setTouchEmulationEnabled", {
+                enabled: touch,
+              });
+              return view.evaluate(`(async () => {
+                await phone.until(() => matchMedia("(pointer: coarse)").matches === ${touch});
+                for (let n = 0; n < 12; n++) await phone.frame();
+                const notice = document.querySelector("[data-ask-notice]");
+                return {
+                  same: notice === window.standing,
+                  stands: notice?.closest("[data-notice-place]").dataset.noticePlace ?? null,
+                  words: document.querySelector("[data-composer] textarea").value,
+                };
+              })()`);
+            };
+            await view.evaluate(
+              starts === "touch" && width <= 720
+                ? "phone.talk()"
+                : "phone.bubble()",
+            );
+            await view.evaluate(`(async () => {
+              phone.wrote("One line");
+              phone.asked(${JSON.stringify(SHORT_QUESTION)}, 0);
+              await phone.ready("[data-ask-notice]");
+              window.standing = document.querySelector("[data-ask-notice]");
+              window.counts = new Set();
+              const count = () => {
+                counts.add(document.querySelectorAll("[data-ask-notice]").length);
+                requestAnimationFrame(count);
+              };
+              count();
+            })()`);
+            const first = starts === "touch";
+            const seen = [];
+            for (const touch of [!first, first, !first])
+              seen.push(await turned(touch));
+            expect([seen, await view.evaluate("[...counts]")]).toEqual([
+              [!first, first, !first].map((touch) => ({
+                same: true,
+                stands: touch ? BESIDE : PAGE,
+                words: "One line",
+              })),
+              [1],
+            ]);
+          },
+          width,
+          height,
+          (css) => css,
+          starts === "touch",
+        ),
+    );

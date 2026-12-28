@@ -33,6 +33,7 @@ import { capture } from "../../../kit/pointer";
 import { useTouched } from "../../../screen/on-screen";
 import { Facts, FOCUS_RING } from "../../../kit/primitives";
 import { Tip, TipGroup } from "../../../kit/tip";
+import { NoticePlace, NoticesElsewhere } from "../../../notice-place";
 import { PaneIdentity } from "../../../shell/pane-id";
 import { readKept, writeKept, type Stashes } from "../../../composer/stash";
 import { escStops } from "../../../conversation/stop";
@@ -63,6 +64,7 @@ import {
   keptBubbleOf,
   modeOf,
   noRoomBeside,
+  noticeAbove,
   pulledHeightOf,
   readingOf,
   settledAt,
@@ -436,6 +438,7 @@ export const Corner = memo(function Corner({
     },
   });
   const step = stepOf(settled, pane);
+  const noticesAbove = noticeAbove(kept, pane);
   const named = shownNameOf(live.data, planted);
   const foldKeys = escapeStops ? null : printedFor("out", "none");
   const words = kept.open
@@ -471,6 +474,16 @@ export const Corner = memo(function Corner({
           gap: GAP_PX,
         }}
       >
+        {noticesAbove ? (
+          <NoticePlace
+            stands="beside a message box"
+            className="min-h-0 max-w-full flex-1 justify-end *:max-h-44"
+            style={{
+              width: bubbleStyleOf(kept, pane).width,
+              marginBottom: -GAP_PX,
+            }}
+          />
+        ) : null}
         {kept.open ? (
           <div
             ref={drawnBubble}
@@ -567,7 +580,9 @@ export const Corner = memo(function Corner({
               )}
             >
               <MakeRoom.Provider value={makeRoom}>
-                {talk(tendy, shownIn(kept, settled, pane))}
+                <NoticesElsewhere when={noticesAbove} above={null}>
+                  {talk(tendy, shownIn(kept, settled, pane))}
+                </NoticesElsewhere>
               </MakeRoom.Provider>
             </div>
             {grips.map((grip) => (

@@ -29,6 +29,7 @@ import { slidingInMark } from "../../../talks/flight";
 import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import { saidNew } from "../../../talks/talks";
+import { NoticePlace, NoticesElsewhere } from "../../../notice-place";
 import { ArrivingTendy } from "../../arriving";
 import {
   stateWordsOf,
@@ -349,6 +350,7 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
     () => drawnBeside(here, { open: write, fold: null }, null),
     [drawnBeside, here, write],
   );
+  const notices = useRef<HTMLDivElement | null>(null);
   const arriving = useContext(ArrivingTendy);
   useEffect(() => {
     if (arriving?.tendy === here) arriving.landed();
@@ -362,6 +364,11 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
     >
       <Faces live={live} tendy={tendy} />
+      <NoticePlace
+        stands="beside a message box"
+        className="max-h-[30%] flex-none"
+        at={notices}
+      />
       {under ? (
         <div
           data-list-under=""
@@ -397,10 +404,12 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
                 />
                 {talk === null ? null : (
                   <div className="flex min-h-0 flex-1 flex-col overflow-hidden touch:[container-type:size]">
-                    {talk(one, {
-                      asks: "left to the garden",
-                      transcript: "shown",
-                    })}
+                    <NoticesElsewhere when above={notices}>
+                      {talk(one, {
+                        asks: "left to the garden",
+                        transcript: "shown",
+                      })}
+                    </NoticesElsewhere>
                   </div>
                 )}
               </>

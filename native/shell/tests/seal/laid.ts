@@ -29,7 +29,10 @@ import { seqIds } from "../../../../packages/world/src/seq-ids";
 import { GardenApp, HOME_OPENING } from "../../../../apps/app/src/garden-app";
 import { openingOf, type Opening } from "../../../../apps/app/src/shell/tabs";
 import { workspaceOf } from "../../../../apps/app/src/shell/layout";
-import { NO_ALERTS } from "../../../../apps/app/src/asks/alerts";
+import {
+  QUIET_NOTIFIER,
+  type Alerts,
+} from "../../../../apps/app/src/asks/alerts";
 import { browserScroll } from "../../../../apps/app/src/browser-window";
 import type { Visibility } from "../../../../apps/app/src/transcript/visibility";
 import { seenKey } from "../../../../apps/app/src/descriptions/seen-key";
@@ -157,7 +160,7 @@ const RULES = {
   inside:
     "the Tendy and every bubble step fit in the pane; on a phone the board opens in one column with its head and foot clear and closes back to the talk",
   steps: "every press of the bubble's step changes its size",
-  head: "the head and composer stay in view at every bubble step and on the phone conversation, where a status of a hundred lines leaves the head a name and one line",
+  head: "the head and composer stay in view at every bubble step and on the phone conversation, where a status of a hundred lines leaves the head a name and one line and a new question's notice stands between the head and the talk",
   ask: "an ask's card, alone on a canvas and with other cards, is as wide as the column's measure and never narrower than its words need",
   apart:
     "the zoom corner, the arrows, the Tendy and the open bubble do not overlap one another",
@@ -350,6 +353,23 @@ const WAITED_FOR = Array.from(
   { length: 100 },
   (_, n) => `Pond bed ${n} to land (your yes, the reeds were cut and measured)`,
 ).join("\n");
+
+const ALERTS: Alerts = {
+  kind: "main",
+  notifier: QUIET_NOTIFIER,
+  pairing: QUIET_NOTIFIER,
+  focus: { focused: () => true },
+};
+
+const EMBER = TendyId.spelled("t-ember");
+
+const emberAsking = (given: Data): Data => ({
+  ...given,
+  asks: [
+    ...given.asks,
+    { ...fixture().asks[0]!, id: CallId.spelled("ask-ember"), from: EMBER },
+  ],
+});
 
 const mossWaiting = (given: Data): Data => ({
   ...given,
@@ -763,7 +783,7 @@ const drawnOn = (
       visibility: SHOWN,
       files: pickingNothing,
       reveal: revealInBrowser,
-      alerts: NO_ALERTS,
+      alerts: ALERTS,
       updates: null,
       overlay: null,
       screens,
@@ -2311,7 +2331,7 @@ const phoneStack = (
   return found;
 };
 
-const longStatusFound = async (
+const busyTalkFound = async (
   drawn: ReturnType<typeof drawnOn>,
   scene: Scene,
   where: string,
@@ -2326,6 +2346,12 @@ const longStatusFound = async (
   );
   await rendered(holder);
   const high = said()?.offsetHeight ?? 0;
+  drawn.show(emberAsking(mossWaiting(scene.data)));
+  await until(
+    () => holder.querySelector("[data-ask-notice]") !== null,
+    performance.now() + WAIT_MS,
+  );
+  await rendered(holder);
   return [
     ...(shown
       ? []
@@ -2340,7 +2366,13 @@ const longStatusFound = async (
       : []),
     ...phoneStack(
       holder,
-      ["[data-faces]", "[data-board-line]", '[role="log"]', "[data-composer]"],
+      [
+        "[data-faces]",
+        "[data-ask-notice]",
+        "[data-board-line]",
+        '[role="log"]',
+        "[data-composer]",
+      ],
       where,
       "head",
     ),
@@ -2451,7 +2483,11 @@ const walked = async (
         "head",
       ),
       ...(garden
-        ? await longStatusFound(drawn, scene, `${where}, a long status`)
+        ? await busyTalkFound(
+            drawn,
+            scene,
+            `${where}, a long status and a notice`,
+          )
         : []),
     );
     if (

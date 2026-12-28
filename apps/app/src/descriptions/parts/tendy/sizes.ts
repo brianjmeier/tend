@@ -227,6 +227,14 @@ export const settledAt = (size: Kept, pane: Size): Kept => {
     : size;
 };
 
+const NOTICE_PX = 96;
+
+/** Whether a notice stands above the bubble: it holds no talk to stand over, or leaves enough room. */
+export const noticeAbove = (size: Kept, pane: Size): boolean =>
+  size.open &&
+  (!aboveSmallest(size) ||
+    roomOf(pane).height - pixelsOf(size, pane).height >= NOTICE_PX);
+
 export const pulledHeightOf = (size: Kept, pane: Size): string | undefined =>
   size.height < EVEN
     ? undefined
