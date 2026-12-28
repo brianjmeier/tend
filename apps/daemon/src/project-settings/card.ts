@@ -118,7 +118,7 @@ export const cardOf = (asked: Asked, now: number): Stated => {
   const use = {
     label: USE,
     consequence:
-      "Agents here start with what this card shows. It does not cover what a script named here calls in turn. Tend asks again when any of it changes.",
+      "Agents here start with what this card shows. Tend asks again when that changes, and usually when a script does that a command here names by its path, such as ./tools/check.sh. Other files, installed packages and what a script calls can change unnoticed.",
     lean: false,
     whole: null,
   };
