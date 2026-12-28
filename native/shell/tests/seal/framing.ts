@@ -291,16 +291,25 @@ const cutControls = (box: HTMLElement, where: string): readonly string[] => {
   });
 };
 
-const wholePreview = (element: HTMLElement): boolean => {
+/** How many lines a preview in the list of conversations may stop after: what was said last, and what is asked. */
+const PREVIEW_LINES = [2, 3] as const;
+
+const wholePreview = (element: HTMLElement, clamp: number): boolean => {
   if (!element.matches("[data-talks] button [data-preview]")) return false;
+  if (!PREVIEW_LINES.some((lines) => lines === clamp)) return false;
   const words = document.createRange();
   words.selectNodeContents(element);
-  const [first, ...rest] = words.getClientRects();
-  if (!first) return false;
-  const second = rest.find((rect) => rect.top >= first.bottom - 1);
+  const lines = [...words.getClientRects()].reduce<readonly DOMRect[]>(
+    (found, rect) =>
+      rect.top >= (found.at(-1)?.bottom ?? -Infinity) - 1
+        ? [...found, rect]
+        : found,
+    [],
+  );
+  const last = lines[clamp - 1];
   return (
-    second !== undefined &&
-    second.bottom <= element.getBoundingClientRect().bottom + 1
+    last !== undefined &&
+    last.bottom <= element.getBoundingClientRect().bottom + 1
   );
 };
 
@@ -314,7 +323,7 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
       style.webkitLineClamp !== "none" &&
       style.webkitLineClamp !== "" &&
       element.scrollHeight > element.clientHeight + 1 &&
-      !(style.webkitLineClamp === "2" && wholePreview(element));
+      !wholePreview(element, Number(style.webkitLineClamp));
     const clipped =
       (style.overflowX === "hidden" || style.overflowX === "clip") &&
       element.scrollWidth > element.clientWidth + 1 &&
@@ -330,25 +339,30 @@ const previewChecks = (holder: HTMLElement): readonly string[] => {
   const button = document.createElement("button");
   const preview = document.createElement("span");
   preview.dataset.preview = "";
-  preview.className = "line-clamp-2 text-ui";
   preview.style.width = "180px";
   button.append(preview);
   talks.append(button);
   holder.append(talks);
   const found: string[] = [];
-  for (const kind of ["Draft", "mixed direction"]) {
-    const draft = document.createElement("span");
-    draft.textContent = "Draft: ";
-    preview.replaceChildren(kind === "Draft" ? draft : "bed שלום pond ", LONG);
-    const cut = () => cutShort(button, kind).length > 0;
-    if (cut()) found.push(`${kind}: two whole preview lines were reported cut`);
-    preview.style.maxHeight = "1lh";
-    if (!cut()) found.push(`${kind}: a preview clipped to one line passed`);
-    preview.style.maxHeight = "";
-    preview.style.whiteSpace = "nowrap";
-    if (!cut()) found.push(`${kind}: horizontal overflow passed`);
-    preview.style.whiteSpace = "";
-  }
+  for (const lines of PREVIEW_LINES)
+    for (const said of ["Draft", "mixed direction"]) {
+      const kind = `${said}, ${lines} lines`;
+      preview.className = `text-ui ${lines === 2 ? "line-clamp-2" : "line-clamp-3"}`;
+      const draft = document.createElement("span");
+      draft.textContent = "Draft: ";
+      preview.replaceChildren(
+        said === "Draft" ? draft : "bed שלום pond ",
+        LONG,
+      );
+      const cut = () => cutShort(button, kind).length > 0;
+      if (cut()) found.push(`${kind}: a whole preview was reported cut`);
+      preview.style.maxHeight = `${lines - 1}lh`;
+      if (!cut()) found.push(`${kind}: a preview short of a line passed`);
+      preview.style.maxHeight = "";
+      preview.style.whiteSpace = "nowrap";
+      if (!cut()) found.push(`${kind}: horizontal overflow passed`);
+      preview.style.whiteSpace = "";
+    }
   return found;
 };
 
