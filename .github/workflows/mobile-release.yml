@@ -66,9 +66,11 @@ jobs:
       repin: ${{ steps.plan.outputs.repin }}
       release: ${{ steps.plan.outputs.release }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &whole_checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: mode
@@ -111,13 +113,13 @@ jobs:
       BUILD_NUMBER: ${{ needs.plan.outputs.number }}
       REPIN: ${{ needs.plan.outputs.repin }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - *whole_checkout
+      - *bun
+      - &java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - &android_sdk
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Resolve Maven Central dependencies using the hosted runner's temporary Gradle home
         env:
           GRADLE_USER_HOME: ${{ runner.temp }}/android-gradle
@@ -168,7 +170,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
-      - id: bind
+      - &bind
+        id: bind
         env:
           ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
         run: |
@@ -182,13 +185,10 @@ jobs:
     timeout-minutes: 60
     env: *android_env
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - *whole_checkout
+      - *bun
+      - *java
+      - *android_sdk
       - id: require-builds
         name: Require both Android APK builds from this run
         env:
@@ -264,18 +264,15 @@ jobs:
           APK_ID: ${{ needs.mobile-android.outputs.apk }}
         run: |
           [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+      - *whole_checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.mobile-android.outputs.apk }}
           merge-multiple: true
           path: ${{ runner.temp }}/phone-android
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - *bun
+      - *java
+      - *android_sdk
       - run: bun install --frozen-lockfile --ignore-scripts
       - env:
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
@@ -306,10 +303,8 @@ jobs:
       BUILD_NUMBER: ${{ needs.plan.outputs.number }}
       REPIN: ${{ needs.plan.outputs.repin }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
+      - *whole_checkout
+      - *bun
       - name: Cache Cargo registry and compiled dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -365,12 +360,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
-      - id: bind
-        env:
-          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
-        run: |
-          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-          echo "${{ matrix.revision }}=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+      - *bind
 
   ios-on-mac:
     name: Look for iPhone and iPad upgrades from the maintainer's Mac
@@ -382,8 +372,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
+      - *bun
       - id: mac
         if: inputs.release
         env:
@@ -398,10 +387,8 @@ jobs:
     timeout-minutes: 120
     env: *ios_env
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
+      - *whole_checkout
+      - *bun
       - name: Cache Cargo registry and compiled dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

@@ -11,7 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-import { workflowNamed, type WorkflowStep } from "../workflow-files";
+import {
+  workflowNamed,
+  type WorkflowJob,
+  type WorkflowStep,
+} from "../workflow-files";
 
 const update = await workflowNamed("update");
 const mobile = await workflowNamed("mobile-release");
@@ -157,6 +161,20 @@ const androidOld = "${{ needs.android-build.outputs.old }}";
 const androidNew = "${{ needs.android-build.outputs.new }}";
 const iosOld = "${{ needs.ios-build.outputs.old }}";
 const iosNew = "${{ needs.ios-build.outputs.new }}";
+/** What a step is given, once the variables of its job are filled in. */
+const idsOf = ({ env }: WorkflowJob, step: WorkflowStep) =>
+  String(step.with?.["artifact-ids"]).replace(
+    /\$\{\{ env\.(\w+) \}\}/g,
+    (_, name: string) => env?.[name] ?? "",
+  );
+const readBy = ({ env }: WorkflowJob, step: WorkflowStep) => ({
+  ...Object.fromEntries(
+    Object.entries(env ?? {}).filter(([name]) =>
+      step.run?.includes(`$${name}`),
+    ),
+  ),
+  ...step.env,
+});
 const allPackages = targets
   .map(
     ([producer, target]) =>
@@ -183,25 +201,24 @@ for (const [sourceWorkflow, name, expected] of [
   test(
     name + " validates artifact IDs before downloading the exact uploads",
     () => {
-      const { steps } = sourceWorkflow.jobs[name]!;
+      const job = sourceWorkflow.jobs[name]!;
+      const { steps } = job;
       const downloads = steps.filter((s) =>
         s.uses?.startsWith("actions/download-artifact@"),
       );
-      expect(downloads.map((s) => s.with?.["artifact-ids"])).toEqual([
-        ...expected,
-      ]);
+      expect(downloads.map((s) => idsOf(job, s))).toEqual([...expected]);
       const guards = new Set<WorkflowStep>();
       for (const download of downloads) {
         expect(download.with?.name).toBeUndefined();
         expect(download.with?.pattern).toBeUndefined();
         expect(download.with?.["merge-multiple"]).toBe(true);
-        const ids = String(download.with?.["artifact-ids"]).split(",");
+        const ids = idsOf(job, download).split(",");
         const guard = steps
           .slice(0, steps.indexOf(download))
           .find(
             (s) =>
               s.id?.startsWith("require-") &&
-              ids.every((id) => Object.values(s.env ?? {}).includes(id)),
+              ids.every((id) => Object.values(readBy(job, s)).includes(id)),
           )!;
         expect(guard).toBeDefined();
         expect(guard.if).toBe(download.if);
@@ -209,7 +226,10 @@ for (const [sourceWorkflow, name, expected] of [
       }
       for (const guard of guards) {
         const inputs = Object.fromEntries(
-          Object.keys(guard.env!).map((key, i) => [key, String(1234 + i)]),
+          Object.keys(readBy(job, guard)).map((key, i) => [
+            key,
+            String(1234 + i),
+          ]),
         );
         const check = (env: Record<string, string>) =>
           Bun.spawnSync(["/bin/bash", "-eo", "pipefail", "-c", guard.run!], {
