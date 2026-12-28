@@ -259,7 +259,7 @@ of a mouse button that is still down, so what was being dragged is dropped where
 pointer is. It leaves a button that you pressed last: from the first time a Tendy
 takes over until it closes, the bar hears who presses the buttons, and keeps nothing
 else of it. A reading reaches no app and gets three
-seconds. Nothing else shortens a call: it has twenty seconds, also when nobody
+seconds. Nothing else shortens a call: it has twenty seconds, or longer for a look, also when nobody
 waits for it any more. The others who use the Mac then look again. While a Tendy has the pointer, only the person's
 own mouse and keyboard can press the bar: macOS marks events that a program
 posts.
@@ -272,7 +272,24 @@ If the bar cannot be shown, nothing is done.
 name alone. `computer.look` returns one window
 as a JPEG, at most 1280 pixels on its long edge, and as rows of what is in it.
 A Tendy acts on a row by its `element`, or clicks and scrolls at a point of the
-picture by `x` and `y` for something that has no row.
+picture by `x` and `y` for something that has no row. A look usually takes
+at most 32 seconds.
+
+With `text: 1` a look returns the text of the whole window in place of the picture
+and the rows, from the top on, however far the window is scrolled. In a browser that
+is the text of the page, and in any other app everything but the menus. Each row of a
+table is one line. A long text comes in parts of at most 30,000 characters, and the
+answer says which number to ask for next. All parts are of one reading. Tend does not
+keep that reading for good, and once it is gone the Tendy hears to start again at 1.
+Tend leaves a field's text out of the rows and text it reads when the app marks it as
+a password field.
+
+The text can end before the window does: when the time is over, after 10,000 rows,
+after twenty parts, or when the app stops answering. The last part then says so. When the
+time was over, `find` reaches no further down either. When the app stopped
+answering, the Tendy hears to read again in a moment, and otherwise to make the page
+shorter with the page's own search, filter, pages or sorting. A page that builds only
+the rows in view gives only those, so there it scrolls and reads again.
 
 Chrome and apps built like it make the rows of a page only once a program asks.
 When the driver says that a page is late, Tend waits three seconds and reads the
@@ -313,10 +330,15 @@ note beside Tendy says so.
 | `computer.key`      | Presses one key or a shortcut, such as `["command", "s"]`.              |
 | `computer.set`      | Sets a field, a slider or a pop-up menu.                                |
 | `computer.menu`     | Chooses from the app's menu bar.                                        |
-| `computer.scroll`   | Scrolls under an element or a point.                                    |
+| `computer.scroll`   | Scrolls under an element or a point, and shows the window after it.     |
 | `computer.drag`     | Drags between two points. Only while taking over.                       |
 | `computer.takeOver` | Brings the window to the front for later clicks, scrolls and drags.     |
 | `computer.giveBack` | Ends taking over.                                                       |
+
+A scroll goes by about a screen unless the Tendy gives a number of `notches`. The
+answer says how far it went when the driver measured that, and otherwise that Tend
+cannot tell. It also holds the picture and the rows after the scroll, without the
+rows known to be out of view.
 
 An action that was sent is not proof that it worked, and the driver says when
 it could not tell. Some apps ignore input while they are in the background.
@@ -429,7 +451,9 @@ When letters went in by keys, Tend also reports where the cursor went.
 
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any
-window that app opened, so a look is often not needed. A reading after an action
+window that app opened, so a look is often not needed. A menu can also be chosen in a
+window that the Tendy has not looked at. The answer then names only the windows that
+opened, and says that what changed in the window was not read. A reading after an action
 that takes more than two seconds is given up, and the answer says so. A window that
 was that slow then, or could not be read, is not read after the next action, since
 everyone waits behind it, until a reading or a look was quick again. What the driver itself
