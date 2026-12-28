@@ -1221,22 +1221,52 @@ describe("a card press rewrites the selected branch at the confirmed head", () =
     );
   });
 
-  test("an active turn keeps its own checkout even when the branch is clean", async () => {
-    const g = planted();
-    const { taker, at } = await takenWithCommit(g);
-    await pushes(taker, "robin/pr-1");
-    shows(g, 2, {});
-    await taker.call("pr.take", TWO);
-    g.roster.put({
-      ...getTendy(g.roster.roster(), idOf(taker))!,
-      state: { kind: "working", verb: "reading", silentFor: null },
+  for (const state of ["working", "waitingOnYou", "waits"] as const)
+    test(`a Tendy in ${state} keeps its own checkout even when the branch is clean`, async () => {
+      const g = planted();
+      const { taker, at } = await takenWithCommit(g);
+      await pushes(taker, "robin/pr-1");
+      shows(g, 2, {});
+      await taker.call("pr.take", TWO);
+      if (state === "waitingOnYou") {
+        await taker.ask({
+          argument: { kind: "none" },
+          key: "keep-work",
+          holdsUp: "the work",
+          context: "A turn is waiting.",
+          questions: [
+            {
+              question: "Continue?",
+              options: [
+                {
+                  label: "Continue",
+                  consequence: "Resume the turn",
+                  lean: true,
+                  whole: null,
+                },
+              ],
+              several: false,
+            },
+          ],
+          wait: { kind: "blocks" },
+          answerBy: new Date(g.clock.now() + 60_000).toISOString(),
+        });
+      } else {
+        g.roster.put({
+          ...getTendy(g.roster.roster(), idOf(taker))!,
+          state:
+            state === "working"
+              ? { kind: state, verb: "reading", silentFor: null }
+              : { kind: state, forStep: "its background work" },
+        });
+      }
+      expect(getTendy(taker.roster(), idOf(taker))?.state.kind).toBe(state);
+      shows(g, 1, { headRefOid: at });
+      const answer = await g.pressWord(g.home, "#1", "Rebase on main", null);
+      expect(answer.kind).toBe("refused");
+      expect(await standsOn(taker)).toBe("robin/pr-2");
+      expect(g.record().rebases).toEqual([]);
     });
-    shows(g, 1, { headRefOid: at });
-    const answer = await g.pressWord(g.home, "#1", "Rebase on main", null);
-    expect(answer.kind).toBe("refused");
-    expect(await standsOn(taker)).toBe("robin/pr-2");
-    expect(g.record().rebases).toEqual([]);
-  });
 
   test("a tender already on its branch still pushes while a linked machine is silent", async () => {
     const g = planted();

@@ -1,4 +1,5 @@
 import {
+  atRest,
   defineTool,
   done,
   getTendy,
@@ -91,10 +92,11 @@ export const prepareRewrite = defineTool({
       );
     if (here.branch === branch) return done("on", branch);
     const entry = getTendy(tend.roster(), by);
-    if (entry?.state.kind === "working")
+    if (!entry) return refused("gone", "The Tendy is no longer available.");
+    if (!atRest(entry.state))
       return refused(
         "denied",
-        `${entry.name} is working on ${here.branch}. Try again when the turn ends.`,
+        `${entry.name} is using ${here.branch}. Try again when it is idle.`,
       );
     return tend.moveWorktree(by, { kind: "branch", branch }, "open");
   },
