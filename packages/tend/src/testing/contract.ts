@@ -3424,6 +3424,7 @@ export const tendies = (make: MakeBench): void => {
         reads: {
           kind: "commit",
           commit: "a".repeat(40) as CommitId,
+          base: null,
           from: { kind: "clone" },
         },
         tells: "nobody",
@@ -13439,6 +13440,7 @@ export const pins = (make: MakePinningBench): void => {
     const MISSING: ReadingAt = {
       kind: "commit",
       commit: "e".repeat(40) as CommitId,
+      base: null,
       from: { kind: "clone" },
     };
     const offeredPin = (offered: {
@@ -13447,6 +13449,7 @@ export const pins = (make: MakePinningBench): void => {
     }): ReadingAt => ({
       kind: "commit",
       commit: offered.commit,
+      base: null,
       from: { kind: "remote", refs: [offered.ref] },
     });
     const startOn = (

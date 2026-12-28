@@ -142,7 +142,7 @@ const first = (base: RefName): RefName => ref(`${base}/1`);
 const MAIN = "main";
 
 const ensured = async ({ repo, bench }: RepoSubject): Promise<RepoDir> =>
-  done("ensure", await repo.ensure(bench.remote, null)).dir;
+  done("ensure", await repo.ensure(bench.remote, "latest", null)).dir;
 
 const worktree = async (
   subject: RepoSubject,
@@ -276,7 +276,7 @@ export const repoClauses: Readonly<
       );
       await bench.cut();
       faulted(
-        await repo.ensure(bench.remote, null),
+        await repo.ensure(bench.remote, "latest", null),
         "unreachable",
         "an ensure of a remote that was cut off did not answer unreachable",
       );
@@ -293,6 +293,79 @@ export const repoClauses: Readonly<
         await ensured(subject),
         dir,
         "an ensure after a mend made another clone",
+      );
+    },
+
+  "a commit the clone holds is ensured without a fetch, and one it does not hold with one":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const dir = await ensured(subject);
+      const held = await bench.tip(branch(MAIN));
+      if (held === null) return fail("the remote has no main");
+      const beyond = await bench.advance(branch(MAIN));
+      same(
+        "an ensure of a commit only the remote has",
+        await repo.ensure(bench.remote, [beyond], null),
+        { kind: "ensured", dir, fetched: true },
+        "a commit the clone did not hold was not fetched",
+      );
+      await bench.cut();
+      for (const commit of [held, beyond])
+        same(
+          "an ensure of a commit the clone holds",
+          await repo.ensure(bench.remote, [commit], null),
+          { kind: "ensured", dir, fetched: false },
+          "a commit the clone holds was not ensured by itself while the remote was cut off",
+        );
+    },
+
+  "a commit made here is read against a base only the remote has: both are held after, and with the remote cut off a base the clone lacks is refused and the reading stays":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const [at, work] = [`${bench.base}/against`, `${bench.base}/work`];
+      const dir = await worktree(subject, work, branch(WORK));
+      const made = await bench.commit(work);
+      const against = (base: CommitId): ReadingAt => ({
+        kind: "commit",
+        commit: made,
+        base,
+        from: { kind: "remote", refs: [branchRef(branch(MAIN))] },
+      });
+      const base = await bench.advance(branch(MAIN));
+      same(
+        "read",
+        await repo.read(dir, at, against(base), null),
+        { kind: "placed", commit: made },
+        "a commit made here was not read against a base the remote has",
+      );
+      const beyond = await bench.advance(branch(MAIN));
+      await bench.cut();
+      same(
+        "ensure",
+        await repo.ensure(bench.remote, [made, base], null),
+        { kind: "ensured", dir, fetched: false },
+        "the base was not brought in beside the commit read",
+      );
+      for (const answer of [
+        await repo.read(dir, at, against(beyond), null),
+        await repo.ensure(bench.remote, [made, beyond], null),
+      ])
+        faulted(
+          answer,
+          "unreachable",
+          "a base the clone lacks was taken as held",
+        );
+      same(
+        "head",
+        await bench.head(at),
+        { commit: made, changed: false },
+        "a refused base moved the reading",
+      );
+      await bench.mend();
+      done("unread", await repo.unread(at, null));
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(work, KEEP, LIMITS, "refuse", null, always),
       );
     },
 
@@ -1456,7 +1529,7 @@ export const repoClauses: Readonly<
       const plain = `${bench.base}/released`;
       await worktree(subject, plain, branch(`${WORK}-released`));
       await bench.offer(ref("refs/tags/v1.0.0"), branch(MAIN));
-      done("ensure", await repo.ensure(bench.remote, null));
+      done("ensure", await repo.ensure(bench.remote, "latest", null));
       same(
         "removeWorktree",
         await repo.removeWorktree(
@@ -1725,7 +1798,10 @@ export const repoClauses: Readonly<
       const first = await bench.commit(at);
       const second = await bench.commit(at);
       await bench.advance(main);
-      done("an ensure after main moved", await repo.ensure(bench.remote, null));
+      done(
+        "an ensure after main moved",
+        await repo.ensure(bench.remote, "latest", null),
+      );
       faulted(
         await repo.squash(
           at,
@@ -2079,7 +2155,7 @@ export const repoClauses: Readonly<
       await bench.advance(head);
       done(
         "an ensure after the head moved",
-        await repo.ensure(bench.remote, null),
+        await repo.ensure(bench.remote, "latest", null),
       );
       await bench.byHand(at, head);
       const made = await bench.commit(at);
@@ -2246,7 +2322,10 @@ export const repoClauses: Readonly<
         "a refresh with the remote cut off did not throw away what was written, or moved past what the clone fetched",
       );
       await bench.mend();
-      done("an ensure after main moved", await repo.ensure(bench.remote, null));
+      done(
+        "an ensure after main moved",
+        await repo.ensure(bench.remote, "latest", null),
+      );
       same(
         "read",
         await repo.read(dir, at, TIP, null),
@@ -2318,11 +2397,13 @@ export const repoClauses: Readonly<
       const fetched = (commit: CommitId): ReadingAt => ({
         kind: "commit",
         commit,
+        base: null,
         from: { kind: "remote", refs: [pull, branchRef(base)] },
       });
       const held = (commit: CommitId): ReadingAt => ({
         kind: "commit",
         commit,
+        base: null,
         from: { kind: "clone" },
       });
       same(
@@ -2416,6 +2497,7 @@ export const repoClauses: Readonly<
       const pin: ReadingAt = {
         kind: "commit",
         commit: head,
+        base: null,
         from: { kind: "remote", refs: [pull, branchRef(base)] },
       };
       same(

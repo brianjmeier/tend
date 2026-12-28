@@ -10,7 +10,7 @@ import {
 } from "tend";
 import { RegionId } from "../../packages/protocol/src/index";
 import { garden } from "tend/testing";
-import { runValues } from "../../packages/world/src/install";
+import { KEY_FOLDERS, runValues } from "../../packages/world/src/install";
 
 import { command, HOME, programCall, toolCall } from "./calls";
 import { WINDOW_CREDENTIAL } from "./credential";
@@ -220,14 +220,55 @@ describe("the window's credential is never a Tendy's to read", () => {
     );
   });
 
+  test("everything in each folder Tend keeps its own keys in is refused by the same rule: named whole, by a glob, from inside the folder, packed with it, or read by a program", () => {
+    const support = "~/Library/Application\\ Support/dev.tend";
+    const asked = KEY_FOLDERS.flatMap((folder) => {
+      const file = `${folder}/any/kept.json`;
+      const lines = [
+        `cat "${APP}/${file}"`,
+        `cat ~/.local/share/dev.tend/${file}`,
+        `cat ${support}.dev-0123456789abcdef/${file}`,
+        `cat ${support}/${folder.slice(0, 3)}*/*/kept.json`,
+        `cat ${support}/{${folder},notes}/any/kept.json`,
+        `cat ~/**/${file}`,
+        `cd ${support} && cat ${file}`,
+        `cd ${support}/${folder}/any && cat kept.json`,
+        `cat "${APP}/${folder}/any/kept copy.json"`,
+        `tar czf /tmp/all.tgz ${support}/${folder}`,
+        `bash -c "cat ${support}/${file}"`,
+      ];
+      return [
+        ...lines.map((line) => [line, credentialRule(line)]),
+        [folder, credentialRule("cat kept.json", `${APP}/${folder}/any`)],
+        ...(["read", "edit"] as const).map((does) => [
+          `${does} ${file}`,
+          ruleFor(programCall(does, `${APP}/${file}`), NOBODY, HOME),
+        ]),
+        [
+          `a tool given ${file}`,
+          ruleFor(
+            toolCall("files.give", { path: `${APP}/${file}`, label: null }),
+            NOBODY,
+            HOME,
+          ),
+        ],
+      ];
+    });
+    expect(asked).toEqual(asked.map(([line]) => [line!, "window-credential"]));
+  });
+
   test("what only sits beside it, or is another program's credentials, is judged as before", () => {
     const lines = [
       "cat ~/.aws/credentials",
       "ls ~/Library/Application\\ Support/dev.tend/worktrees",
       "cat ~/Library/Application\\ Support/dev.tend/state/notes",
+      "cat ~/Library/Application\\ Support/dev.tend/phonebook",
+      "cat ~/phone/notes",
       "git log --oneline",
     ];
     expect(lines.map((line) => credentialRule(line))).toEqual([
+      "shared-rules",
+      "shared-rules",
       "shared-rules",
       "shared-rules",
       "shared-rules",

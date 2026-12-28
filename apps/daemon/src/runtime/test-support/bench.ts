@@ -1441,7 +1441,7 @@ const daemon = async (
       if (typeof remote !== "string")
         throw new Error(`${text} is not a remote`);
       cloning.serve(remote);
-      await fetching.repo.ensure(remote, null);
+      await fetching.repo.ensure(remote, "latest", null);
     },
     link: (on, linked) => void links.set(on, linked),
     endByPerson: (tendy) => up.roster.end(tendy, PERSON, "ended by the person"),

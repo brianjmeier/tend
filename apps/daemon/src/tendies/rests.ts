@@ -6,13 +6,11 @@ import {
   type WorkState,
 } from "../../../../packages/protocol/src/index";
 import {
-  LEASE_PROMISE,
   personsTimeWords,
   restsOnPersonsTime,
   sleepsInOwnGarden,
   type Obligated,
   type Promised,
-  type RestOn,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
 import {
@@ -138,15 +136,6 @@ export const restState = (
   const first = rests.on[0];
   if (first?.kind === "own" || first?.kind === "started") return stateOf(first);
   return stall ?? (first === undefined ? null : stateOf(first));
-};
-
-export const restOn = (rests: Rests): RestOn => {
-  const first = rests.on[0];
-  if (first === undefined) return "nothing";
-  return first.kind === "promised" &&
-    first.held.some((one) => one.key === LEASE_PROMISE)
-    ? "lease"
-    : first.kind;
 };
 
 /** Whether it waits for the person to answer a question of its own. */

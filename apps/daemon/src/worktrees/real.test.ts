@@ -323,7 +323,7 @@ describe("the folder of a Tendy that reads, while a fetch of another repository 
       // Answers once every read asked for so far has done all it does.
       free: async (): Promise<void> => {
         freed.resolve();
-        await repo.ensure(mine, null);
+        await repo.ensure(mine, "latest", null);
         await Promise.all(making);
       },
     };

@@ -64,6 +64,7 @@ const TO_THE_ARCHIVE: readonly ProcedureName[] = [
   "tendies.transcript",
   "tendies.above",
   "tendies.find",
+  "tendies.whole",
 ];
 
 export type RouteOptions = {

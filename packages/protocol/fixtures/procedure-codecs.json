@@ -8522,22 +8522,35 @@
             "nullable": "text"
           },
           "reads": {
-            "union": {
-              "tip": {},
-              "commit": {
+            "kindFilledSince": {
+              "kind": "commit",
+              "since": {
+                "base": null
+              }
+            },
+            "of": {
+              "union": {
+                "tip": {},
                 "commit": {
-                  "name": "commit"
-                },
-                "from": {
-                  "union": {
-                    "remote": {
-                      "refs": {
-                        "list": {
-                          "name": "ref"
+                  "commit": {
+                    "name": "commit"
+                  },
+                  "base": {
+                    "nullable": {
+                      "name": "commit"
+                    }
+                  },
+                  "from": {
+                    "union": {
+                      "remote": {
+                        "refs": {
+                          "list": {
+                            "name": "ref"
+                          }
                         }
-                      }
-                    },
-                    "clone": {}
+                      },
+                      "clone": {}
+                    }
                   }
                 }
               }

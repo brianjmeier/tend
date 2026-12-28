@@ -1,9 +1,9 @@
-import { daemonPlace, type Gated, type Json } from "tend";
+import { daemonPlace, KEY_FOLDERS, type Gated, type Json } from "tend";
 
 import { chainLands, homed, landing, readings, unquoted } from "./shell";
 
 export const WINDOW_CREDENTIAL =
-  "credentials/app in Tend's data folder is the key the person's window proves itself with, and secrets/ beside it holds the sign-ins and client secrets Tend keeps for its MCP servers, so no Tendy reads, copies, links or packs them, and no rule, decision or words of the person change that: do the work without them, and leave what needs them to the person";
+  "credentials/ in Tend's data folder holds the keys the person's window and an independent lease client prove themselves with, secrets/ beside it the sign-ins and client secrets Tend keeps for its MCP servers, and phone/ the keys a paired phone knows this computer by, so no Tendy reads, copies, links or packs them, and no rule, decision or words of the person change that: do the work without them, and leave what needs them to the person";
 
 export const NEEDS_HOME =
   "Safety finds Tend's data folder from HOME, and HOME is not set, so it lets no call through until it is";
@@ -12,8 +12,6 @@ const SYSTEMS = ["macos", "other"] as const;
 
 const CHECKOUT = "(?:\\.dev-[0-9a-f]{16})?";
 
-const BELOW = "(?:/credentials(?:/app)?|/secrets(?:/[A-Za-z0-9_.\\-]+)?)?/?";
-
 const escapedText = (text: string): string =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -21,17 +19,18 @@ const FOLDERS = SYSTEMS.map((system) =>
   escapedText(daemonPlace(system).data),
 ).join("|");
 
+const DATA = `(?:^|/)(?:${FOLDERS})${CHECKOUT}`;
+
+const KEYS = `/(?:${KEY_FOLDERS.join("|")})`;
+
 const MENTIONED = new RegExp(
-  `(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}(?=$|[^A-Za-z0-9_.\\-/])`,
+  `${DATA}(?:${KEYS}(?![A-Za-z0-9_.\\-])|/?(?![A-Za-z0-9_.\\-/]))`,
   "i",
 );
 
-const LANDED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}$`, "i");
+const WITHIN = new RegExp(`${DATA}${KEYS}(?:/.*)?$`, "i");
 
-const WITHIN = new RegExp(
-  `(?:^|/)(?:${FOLDERS})${CHECKOUT}/(?:credentials|secrets)(?:/.*)?$`,
-  "i",
-);
+const LANDED = new RegExp(`${DATA}(?:${KEYS}(?:/.*)?|/?)$`, "i");
 
 const dataFolders = (home: string): readonly string[] =>
   SYSTEMS.flatMap((system) => [
@@ -39,19 +38,10 @@ const dataFolders = (home: string): readonly string[] =>
     `${daemonPlace(system).data}.dev-0000000000000000`,
   ]).map((data) => `${home}/${data}`);
 
-const probes = (home: string): readonly string[] =>
-  dataFolders(home).flatMap((data) => [
-    data,
-    `${data}/credentials`,
-    `${data}/credentials/app`,
-    `${data}/secrets`,
-  ]);
-
-const keptFolders = (home: string): readonly string[] =>
-  dataFolders(home).flatMap((data) => [
-    `${data}/credentials`,
-    `${data}/secrets`,
-  ]);
+const keyFolders = (home: string): readonly string[] =>
+  dataFolders(home).flatMap((data) =>
+    KEY_FOLDERS.map((folder) => `${data}/${folder}`),
+  );
 
 const GLOB = /[*?[{]/;
 
@@ -105,9 +95,9 @@ const landedReaches = (landed: string, home: string): boolean => {
   if (!GLOB.test(landed)) return LANDED.test(landed);
   const pattern = globbed(landed);
   return (
-    probes(home).some((probe) => pattern.test(probe)) ||
+    dataFolders(home).some((data) => pattern.test(data)) ||
     leadingParts(landed).some((part) =>
-      keptFolders(home).some((kept) => globbed(part).test(kept)),
+      keyFolders(home).some((folder) => globbed(part).test(folder)),
     )
   );
 };

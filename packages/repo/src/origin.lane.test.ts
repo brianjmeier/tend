@@ -293,7 +293,7 @@ const answered = <A extends { readonly kind: string }, K extends A["kind"]>(
 };
 
 const ensured = async (repo: Repo, remote: Remote): Promise<RepoDir> =>
-  answered(await repo.ensure(remote, null), "ensured").dir;
+  answered(await repo.ensure(remote, "latest", null), "ensured").dir;
 
 const remotesOf = async (repo: Repo): Promise<readonly string[]> =>
   answered(await repo.clones(), "clones").clones.map((one) => one.remote);
@@ -378,7 +378,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     );
     await ensured(repo, none.folder);
     await ensured(repo, parseRemote(none.bare) as Remote);
-    const fetching = await repo.ensure(other.folder, null);
+    const fetching = await repo.ensure(other.folder, "latest", null);
 
     expect(fetching.kind).toBe("ensured");
     expect([...(await remotesOf(repo))].sort()).toEqual(
@@ -452,7 +452,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
       ],
       "/",
     );
-    const fault = await repo.ensure(remote, null);
+    const fault = await repo.ensure(remote, "latest", null);
     expect(fault.kind).toBe("unreachable");
     if (fault.kind !== "unreachable") return;
     expect(fault.why).toContain(ref);
@@ -469,6 +469,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     ): Promise<Awaited<ReturnType<Repo["ensure"]>>> =>
       gitRepo(world, made.under, () => reach, ORIGINS, WHERE).ensure(
         made.folder,
+        "latest",
         null,
       );
     const unconfirmed = await faultWith(reachWith(OUT));
@@ -523,9 +524,9 @@ describe("a folder that is a checkout of a GitHub repository", () => {
       WHERE,
     );
 
-    await expect(repo.ensure(made.folder, calling.signal)).rejects.toThrow(
-      "called off",
-    );
+    await expect(
+      repo.ensure(made.folder, "latest", calling.signal),
+    ).rejects.toThrow("called off");
   });
 
   test("Fern's worktree from the folder's own clone, pushed by hand to the pull request's branch, moves onto that branch with nothing lost", async () => {
@@ -590,7 +591,11 @@ describe("a folder that is a checkout of a GitHub repository", () => {
       ORIGINS,
       WHERE,
     );
-    const fault = await repo.ensure(parseRemote(notes) as Remote, null);
+    const fault = await repo.ensure(
+      parseRemote(notes) as Remote,
+      "latest",
+      null,
+    );
 
     expect(fault.kind).toBe("unreachable");
     expect(JSON.stringify(fault)).not.toContain(made.address);
@@ -732,7 +737,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
       ORIGINS,
       WHERE,
     );
-    const ensuring = await repo.ensure(typed, null);
+    const ensuring = await repo.ensure(typed, "latest", null);
 
     expect([ensuring.kind, await remotesOf(repo)]).toEqual([
       "ensured",
@@ -986,13 +991,15 @@ describe("the first copy of a repository whose folder is a clone", () => {
     const made = await loaded();
     await rm(made.bare, { recursive: true });
     const repo = repoOf(made);
-    expect((await repo.ensure(made.folder, null)).kind).toBe("unreachable");
+    expect((await repo.ensure(made.folder, "latest", null)).kind).toBe(
+      "unreachable",
+    );
     const [copy] = (await readdir(made.under)).filter((one) =>
       one.endsWith(".git"),
     );
     const packs = join(made.under, copy!, "objects/pack");
     await writeFile(join(packs, "tmp_pack_cut"), "half");
-    await repo.ensure(made.folder, null);
+    await repo.ensure(made.folder, "latest", null);
     expect(await readdir(packs)).not.toContain("tmp_pack_cut");
   });
 });

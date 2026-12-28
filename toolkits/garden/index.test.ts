@@ -382,7 +382,6 @@ describe("garden.about", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
-      restsOn: "nothing",
     });
     const lines = aboutOf(
       await g.tendOf(here).call("garden.about", { word: "you" }),
@@ -886,6 +885,7 @@ describe("garden.start", () => {
     const pinned = {
       kind: "commit",
       commit: "a".repeat(40),
+      base: null,
       from: { kind: "clone" },
     };
     const asked = await builder.call("garden.start", {

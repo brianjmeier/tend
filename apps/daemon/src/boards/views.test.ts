@@ -41,7 +41,6 @@ const entry = (id: TendyId, parent: TendyId | null): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
-  restsOn: "nothing",
 });
 
 const ROSTER: Roster = {

@@ -1,5 +1,6 @@
 import {
   branchRef,
+  commitsRead,
   elsewhereWords,
   standsAt,
   type Branch,
@@ -29,6 +30,7 @@ import {
   unheldWords,
   unlandedWords,
   underwayWords,
+  type Ensured,
   type Nested,
   type Remote,
   type Repo,
@@ -296,11 +298,7 @@ export const fakeRepo = (): FakeRepo => {
     return { dir: tree.dir, local, branch: tree.branch, tip };
   };
 
-  const ensure = (
-    remote: Remote,
-  ):
-    | { readonly kind: "ensured"; readonly dir: { readonly path: string } }
-    | RepoFault => {
+  const ensure = (remote: Remote): Ensured | RepoFault => {
     const reached = upstream(remote);
     if (reached === null) return unreachable(remote);
     const found = [...clones.entries()].find(
@@ -321,7 +319,16 @@ export const fakeRepo = (): FakeRepo => {
         : found[1];
     local.fetched = new Map(reached.refs);
     clones.set(dir, local);
-    return { kind: "ensured", dir: { path: dir } };
+    return { kind: "ensured", dir: { path: dir }, fetched: true };
+  };
+
+  const holds = (local: Local, commits: readonly CommitId[]): boolean => {
+    const lines = [
+      ...local.fetched.values(),
+      ...local.pinned.values(),
+      ...local.branches.values(),
+    ].map(line);
+    return commits.every((commit) => lines.some((one) => one.includes(commit)));
   };
 
   const placed = (local: Local, pin: ReadingAt): CommitId | RepoFault => {
@@ -332,13 +339,8 @@ export const fakeRepo = (): FakeRepo => {
           why: `${local.remote} has no default branch`,
         }
       );
-    const held = (): boolean =>
-      [
-        ...local.fetched.values(),
-        ...local.pinned.values(),
-        ...local.branches.values(),
-      ].some((tip) => line(tip).includes(pin.commit));
-    if (held()) return pin.commit;
+    const commits = commitsRead(pin);
+    if (holds(local, commits)) return pin.commit;
     if (pin.from.kind === "remote") {
       const reached = upstream(local.remote);
       if (reached === null) return unreachable(local.remote);
@@ -347,11 +349,12 @@ export const fakeRepo = (): FakeRepo => {
         if (tip !== undefined) local.pinned.set(ref, tip);
       }
     }
-    return held()
+    const lacking = commits.find((commit) => !holds(local, [commit]));
+    return lacking === undefined
       ? pin.commit
       : {
           kind: "refused",
-          why: unheldWords(pin.commit, local.remote, pin.from),
+          why: unheldWords(lacking, local.remote, pin.from),
         };
   };
 
@@ -523,19 +526,12 @@ export const fakeRepo = (): FakeRepo => {
       found.fetched = new Map(reached.refs);
       return { kind: "fetched" };
     },
-    ensure: async (remote, signal, commit) => {
-      if (commit !== undefined) {
+    ensure: async (remote, need, signal) => {
+      if (need !== "latest") {
         signal?.throwIfAborted();
         for (const [path, local] of clones)
-          if (
-            local.remote === remote &&
-            placed(local, {
-              kind: "commit",
-              commit,
-              from: { kind: "clone" },
-            }) === commit
-          )
-            return { kind: "ensured", dir: { path } };
+          if (local.remote === remote && holds(local, need))
+            return { kind: "ensured", dir: { path }, fetched: false };
       }
       const cutOff = Promise.withResolvers<void>();
       signal?.addEventListener("abort", () => cutOff.resolve(), { once: true });

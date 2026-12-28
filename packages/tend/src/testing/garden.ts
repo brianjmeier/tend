@@ -157,6 +157,7 @@ import {
   type ManualClock,
 } from "../../../world/src/fake";
 import {
+  commitsRead,
   branchRef,
   elsewhereWords,
   standsAt,
@@ -591,6 +592,8 @@ export type Garden = RoleBook &
     moveMain(remote: string): CommitId;
     mainOf(remote: string): CommitId | null;
     offer(remote: string): { readonly commit: CommitId; readonly ref: RefName };
+    /** The remote has this commit, as the base of a pull request is one. */
+    has(remote: string, commit: CommitId): void;
     standsAt(tendy: TendyId): CommitId | null;
     tendOf(tendy: TendyId): Tend;
     own(tendy: TendyId, gated: Gated): Promise<GateAnswer>;
@@ -999,7 +1002,6 @@ export const gardenDescribedBy = (
       owing: "nothing",
       generation: 0,
       stall: null,
-      restsOn: "nothing",
     },
   ]);
   const words = fakeWords(roster);
@@ -1627,7 +1629,6 @@ export const gardenDescribedBy = (
       snooze: { kind: "awake" },
       ...owesAt(role, reach, getTendy(roster.roster(), parent)),
       stall: null,
-      restsOn: "nothing",
     });
     since.set(`tendy:${tendy}`, ticks());
     return tendy;
@@ -2493,12 +2494,14 @@ export const gardenDescribedBy = (
     offers.set(remote, on);
     return on;
   };
+  const hadOn = new Map<string, CommitId[]>();
   const pins = new Map<TendyId, ReadingAt>();
   const reachedOn = (remote: string, commit: CommitId): boolean =>
     [
       mainTip(remote),
       ...pushedOn(remote).values(),
       ...offeredOn(remote).values(),
+      ...(hadOn.get(remote) ?? []),
       ...[...worktrees.values()]
         .filter((one) => one.remote === remote)
         .map((one) => one.head),
@@ -2523,11 +2526,12 @@ export const gardenDescribedBy = (
         "invalid",
         `${name} was not started at ${at.commit}, as its garden has no repository`,
       );
-    return reachedOn(remote, at.commit)
+    const lacking = commitsRead(at).find((one) => !reachedOn(remote, one));
+    return lacking === undefined
       ? null
       : refused(
           "unreachable",
-          `${name} was not started, as its checkout of ${remote} could not be put at ${at.commit}: ${unheldWords(remote, at.commit)}`,
+          `${name} was not started, as its checkout of ${remote} could not be put at ${at.commit}: ${unheldWords(remote, lacking)}`,
         );
   };
   const worktreeName = (tendy: TendyId): string =>
@@ -4350,6 +4354,9 @@ export const gardenDescribedBy = (
       const ref = `refs/pull/${on.size + 1}/head` as RefName;
       on.set(ref, commit);
       return { commit, ref };
+    },
+    has: (remote, commit) => {
+      hadOn.set(remote, [...(hadOn.get(remote) ?? []), commit]);
     },
     standsAt: (tendy) => {
       const remote =

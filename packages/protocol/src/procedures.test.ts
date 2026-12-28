@@ -1,3 +1,4 @@
+import { readingAt } from "./reading-at";
 import { describe, expect, test } from "bun:test";
 
 import { decodeWith } from "./decode";
@@ -197,6 +198,7 @@ describe("the procedures the acceptance run drives", () => {
     const pinned = {
       kind: "commit",
       commit: "a".repeat(40),
+      base: null,
       from: { kind: "remote", refs: ["refs/pull/7/head", "refs/heads/main"] },
     };
     expect([
@@ -206,7 +208,12 @@ describe("the procedures the acceptance run drives", () => {
       decodes(
         decodeWith(start, {
           ...given,
-          reads: { kind: "commit", commit: "main", from: { kind: "clone" } },
+          reads: {
+            kind: "commit",
+            commit: "main",
+            base: null,
+            from: { kind: "clone" },
+          },
         }),
       ),
     ]).toEqual([
@@ -215,6 +222,18 @@ describe("the procedures the acceptance run drives", () => {
       { kind: "decoded", value: { ...given, reads: pinned } as never },
       false,
     ]);
+  });
+
+  test("a pin from a Tend that names no base in it is read as one without a base", () => {
+    const pin = {
+      kind: "commit",
+      commit: "a".repeat(40),
+      from: { kind: "clone" },
+    };
+    expect(decodeWith(readingAt, pin)).toEqual({
+      kind: "decoded",
+      value: { ...pin, base: null } as never,
+    });
   });
 
   test("a start names who its result tells: its starter or nobody; one that names neither is refused", () => {
