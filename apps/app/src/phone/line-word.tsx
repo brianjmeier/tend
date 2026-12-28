@@ -54,14 +54,16 @@ function LineWordPress({ held }: { readonly held: LineHeld }) {
       aria-haspopup="dialog"
       aria-label={when === null ? shown.word : `${shown.word} ${when}`}
       className={cx(
-        "inline-flex min-w-0 flex-none cursor-pointer items-center gap-1.5 rounded-press border-0 bg-transparent px-2 text-meta text-muted hover:bg-hover touch:min-h-11",
+        "inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-press border-0 bg-transparent px-2 text-meta text-muted hover:bg-hover touch:min-h-11",
         FOCUS_RING,
       )}
       onClick={open}
     >
       {shown.kind === "reconnecting" ? <Loader /> : null}
-      <span className="font-medium text-ink">{shown.word}</span>
-      {when === null ? null : <span className="tabular-nums">{when}</span>}
+      <span className="flex-none font-medium text-ink">{shown.word}</span>
+      {when === null ? null : (
+        <span className="truncate tabular-nums">{when}</span>
+      )}
     </button>
   );
 }

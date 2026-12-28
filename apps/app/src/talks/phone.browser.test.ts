@@ -514,3 +514,38 @@ browserTest(
       ).toEqual({ written: true, field: true, end: true, atEnd: true });
     }),
 );
+
+browserTest(
+  "the head keeps a readable part of a long name beside Offline and four other faces, and their question counts show whole",
+  () =>
+    phone(async (view) => {
+      await view.evaluate(
+        `(() => { phone.offline(); phone.renamed("t-moss", "Moss who keeps the northern harbour tide tables"); })()`,
+      );
+      await view.evaluate("phone.talk()");
+      expect(
+        await view.evaluate(`(() => {
+          const bar = document.querySelector("[data-faces]");
+          const name = bar.querySelector("[aria-current=page] h2");
+          const nav = bar.querySelector("nav");
+          const edge = nav.getBoundingClientRect();
+          const counts = [...nav.querySelectorAll("[data-talk-count]")].map((count) => count.getBoundingClientRect());
+          return {
+            name: name.textContent,
+            readable: name.getBoundingClientRect().width >= 90,
+            word: bar.querySelector("[data-line-word]") !== null,
+            faces: nav.querySelectorAll("[data-face]").length,
+            fits: bar.scrollWidth <= bar.clientWidth,
+            counts: counts.length > 0 && counts.every((count) => count.top >= edge.top && count.bottom <= edge.bottom),
+          };
+        })()`),
+      ).toEqual({
+        name: "Moss who keeps the northern harbour tide tables",
+        readable: true,
+        word: true,
+        faces: 4,
+        fits: true,
+        counts: true,
+      });
+    }),
+);

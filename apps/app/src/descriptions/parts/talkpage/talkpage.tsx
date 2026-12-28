@@ -89,7 +89,7 @@ function FacePress({
         <TalkCount
           count={asks}
           least={0}
-          className="absolute -top-1.5 -right-3"
+          className="absolute -top-0.5 -right-3"
         />
         {fresh ? (
           <span
@@ -124,7 +124,7 @@ function FaceHere({
     <div
       data-face={tendy.id}
       aria-current="page"
-      className="flex min-w-0 flex-1 items-center gap-2 py-1"
+      className="flex min-w-[45%] flex-1 items-center gap-2 py-1"
     >
       <span className="flex flex-none">
         <TalkFace live={live} tendy={tendy.id} size="asker" />
@@ -178,7 +178,7 @@ function Faces({
       {others.length === 0 ? null : (
         <nav
           aria-label={CONVERSATIONS}
-          className="flex min-w-0 items-center overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+          className="flex min-w-0 shrink-[100] items-center overflow-x-auto overscroll-x-contain pr-2.5 [scrollbar-width:none]"
         >
           {others.map((other) => (
             <FacePress key={other.id} live={live} tendy={other} />
