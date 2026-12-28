@@ -105,7 +105,7 @@ const ranIn = (uses: readonly Use[]): readonly (readonly string[])[] => {
   });
 };
 
-const STARTS = /garden_(start|startOnce|fork)$/;
+const STARTS = /garden_(start|fork)$/;
 const FORBIDS = /[^.\n]*\b(not|never|without|don.t)\b[^.\n]*/gi;
 const SENDS_TO_LOOK =
   /\b(look|see|open|check|test|try|click|watch|view|read|capture|screenshot|repeat|reproduce)\b[^.\n]*\b(chrome|windows?|screen|desktop|their (browser|mac))\b/i;

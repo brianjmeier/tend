@@ -110,39 +110,42 @@ const shelf = defineToolkit({
   ended: async () => {},
 });
 
-const lamp = defineToolkit({
-  id: "lamp",
-  name: "Lamp",
-  needs: "Needs nothing beside it.",
-  jobs: [],
-  settings: [],
-  secrets: [],
-  tools: {
-    dim: {
-      says: "Dims the lamp.",
-      input: {},
-      onlyReads: false,
-      calledBy: "anyone",
-      call: async () => done("lit", false),
+const baseToolkit = (id: string, name: string) =>
+  defineToolkit({
+    id,
+    name,
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {
+      dim: {
+        says: "Dims the lamp.",
+        input: {},
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async () => done("lit", false),
+      },
+      light: {
+        says: "Lights the lamp.",
+        input: {},
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async () => done("lit", true),
+      },
     },
-    light: {
-      says: "Lights the lamp.",
-      input: {},
-      onlyReads: false,
-      calledBy: "anyone",
-      call: async () => done("lit", true),
-    },
-  },
-  listens: [],
-  words: {},
-  publishes: {},
-  base: true,
-  supervises: null,
-  skills: [],
-  components: {},
-  results: [],
-  ended: async () => {},
-});
+    listens: [],
+    words: {},
+    publishes: {},
+    base: true,
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
+  });
+
+const lamp = baseToolkit("lamp", "Lamp");
 
 const supervisingToolkit = (id: string, helpers: readonly string[]) =>
   defineToolkit({
@@ -483,16 +486,19 @@ describe("the registry", () => {
     ]);
   });
 
-  test("refuses a role that picks a tool of a base toolkit, naming the file, the role and the tool", async () => {
-    const { files, load } = await planted({
-      "/code/toolkits/lamp.ts": { default: lamp },
-      "/code/roles/gardener.ts": { default: bare(GARDENER, ["lamp.light"]) },
-    });
-    expect(await loadRegistry(files, load, ["/code"], [])).toEqual({
-      kind: "refused",
-      why: "/code/roles/gardener.ts: gardener picks lamp.light, and lamp is a base toolkit: every role holds all of it without picking it",
-    });
-  });
+  test.each(["lamp.light", "lamp.gone"])(
+    "refuses a role that picks %s of a base toolkit, there or gone, naming the file, the role and the tool",
+    async (call) => {
+      const { files, load } = await planted({
+        "/code/toolkits/lamp.ts": { default: lamp },
+        "/code/roles/gardener.ts": { default: bare(GARDENER, [call]) },
+      });
+      expect(await loadRegistry(files, load, ["/code"], [])).toEqual({
+        kind: "refused",
+        why: `/code/roles/gardener.ts: gardener picks ${call}, and lamp is a base toolkit: every role holds all of it without picking it`,
+      });
+    },
+  );
 
   test("refuses a second toolkit that redefines an MCP server another already redefines, naming both, and loads two that redefine different servers", async () => {
     const over = (id: string, host: string) =>
@@ -723,14 +729,64 @@ describe("the registry", () => {
       "Tend now asks the person itself whether to delete or keep a Tendy that ended",
     ],
   ])(
-    "a role that still picks %s, which is gone, is refused with what stands in its place",
+    "a role that still picks %s, which is gone, is refused with what stands in its place, though garden is a base toolkit",
     async (gone, instead) => {
       const { files, load } = await planted({
+        "/code/toolkits/garden.ts": {
+          default: baseToolkit("garden", "Garden"),
+        },
         "/code/roles/gardener.ts": { default: bare("gardener", [gone]) },
       });
       expect(await loadRegistry(files, load, ["/code"], [])).toEqual({
         kind: "refused",
         why: `/code/roles/gardener.ts: gardener picks ${gone}, which no toolkit has: ${instead}`,
+      });
+    },
+  );
+
+  test.each([
+    [
+      "only the picks of a base toolkit",
+      ["vault.inside", "shelf.nope", "computer.screen", "lamp.dim"],
+      ["lamp.light"],
+      [
+        "/code/roles/gardener.ts: gardener picks lamp.dim, and lamp is a base toolkit: every role holds all of it without picking it",
+        "/code/roles/keeper.ts: keeper picks lamp.light, and lamp is a base toolkit: every role holds all of it without picking it",
+      ],
+    ],
+    [
+      "only the picks no toolkit has, gone or never there, in the order picked",
+      ["vault.inside", "shelf.nope", "computer.screen"],
+      ["vault.inside", "garden.proposeDeletion"],
+      [
+        "/code/roles/gardener.ts: gardener picks shelf.nope, which no toolkit has",
+        `/code/roles/gardener.ts: gardener picks computer.screen, which no toolkit has: ${LOOKS}`,
+        "/code/roles/keeper.ts: keeper picks garden.proposeDeletion, which no toolkit has: Tend now asks the person itself whether to delete or keep a Tendy that ended",
+      ],
+    ],
+  ])(
+    "roles with several kinds of refused picks are told %s",
+    async (_, gardener, keeping, why) => {
+      const { files, load } = await planted({
+        "/code/toolkits/shelf.ts": { default: shelf },
+        "/code/toolkits/lamp.ts": { default: lamp },
+        "/code/toolkits/garden.ts": {
+          default: baseToolkit("garden", "Garden"),
+        },
+        "/code/toolkits/vault.ts": {
+          default: {
+            ...shelf,
+            id: ToolkitId.spelled("vault"),
+            name: "Vault",
+            tools: { inside: { ...shelf.tools.peek!, calledBy: "toolkits" } },
+          },
+        },
+        "/code/roles/gardener.ts": { default: bare(GARDENER, gardener) },
+        "/code/roles/keeper.ts": { default: bare("keeper", keeping) },
+      });
+      expect(await loadRegistry(files, load, ["/code"], [])).toEqual({
+        kind: "refused",
+        why: why.join("; "),
       });
     },
   );

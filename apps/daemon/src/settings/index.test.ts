@@ -55,6 +55,7 @@ import {
   ROLES_CARRY_SETTING,
   keptStarts,
   keptIn,
+  offeredIn,
   rolesCarriedOf,
   rolesStartedOf,
 } from "./tend";
@@ -3367,7 +3368,75 @@ describe("what each role carries in a garden, and where each comes from", () => 
     ]);
   });
 
-  test("a toolkit every role holds is refused when written, in words that say so, and nothing is written", async () => {
+  test("a toolkit most roles hold is offered once a role that names its tools as only is loaded, is written for that role, and is refused for every role", async () => {
+    const judged = registryOf(
+      [hours([]), kit("clock", "Clock", true)],
+      [role(GARDENER, [], []), role("judge", { only: ["hours.look"] }, [])],
+    );
+    const ids = (registry: Registry): readonly string[] =>
+      offeredIn(registry).toolkits.map((one) => one.id);
+    expect([ids(now), ids(judged)]).toEqual([["hours"], ["hours", "clock"]]);
+    expect(
+      rolesCarriedOf(judged, [], []).carriable.map((one): string => one.id),
+    ).toEqual(["hours"]);
+    const found = declarationsOf(judged, [ROLES_CARRY_SETTING]);
+    if (found.kind !== "declared") throw new Error(found.why);
+    const settings = await settingsWith(
+      await writerOn(fakeWorld(FAKE_START)),
+      fakeSecretStore(),
+      () => found.declarations,
+      ALL_HERE,
+    );
+    const write = gardenWrite({
+      settings,
+      registry: () => judged,
+      programsIn: () => [],
+      shown: () => String,
+      root: () => HOME,
+    });
+    const pair = [{ role: "judge", toolkit: "clock" }];
+    const all = [...pair, { role: "*", toolkit: "clock" }];
+    expect([
+      kindOf(await write(OUTER, ROLES_CARRY, [], pair)),
+      kindOf(await write(OUTER, ROLES_CARRY, [], all)),
+      settings.read(OUTER, ROLES_CARRY)?.chosen ?? null,
+    ]).toEqual(["done", "refused invalid", pair]);
+  });
+
+  test("a role a supervisor starts as its helper is given no toolkit: not by a pair for every role, and the page offers no role of its kind", () => {
+    const watched = registryOf(
+      [
+        hours([]),
+        kit("clock", "Clock", true),
+        {
+          ...kit("watch", "Watch", false),
+          supervises: {
+            covers: "owner",
+            supervisors: [],
+            helpers: [RoleId.spelled("judge")],
+          },
+        },
+      ],
+      [role(GARDENER, [], []), role("judge", { only: ["hours.look"] }, [])],
+    );
+    const everyRole = [
+      {
+        value: { role: "*", toolkit: "hours" },
+        from: { kind: "chosen", at: HOME },
+      },
+    ] as const;
+    expect({
+      given: keptIn(everyRole, watched).map((one): string => one.role),
+      roles: rolesCarriedOf(watched, [], []).roles.map((one): string => one.id),
+      offered: offeredIn(watched).toolkits.map((one) => one.id),
+    }).toEqual({
+      given: [GARDENER],
+      roles: [GARDENER],
+      offered: ["hours", "watch"],
+    });
+  });
+
+  test("a toolkit a role holds is refused when written, in words that say so, and nothing is written", async () => {
     const found = declarationsOf(now, [ROLES_CARRY_SETTING]);
     if (found.kind !== "declared") throw new Error(found.why);
     const settings = await settingsWith(
@@ -3393,7 +3462,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
       based.kind === "refused" ? based.refusal.why : based.kind,
       settings.read(OUTER, ROLES_CARRY)?.chosen ?? null,
     ]).toEqual([
-      "Each role's toolkits here cannot take that value: every role has Clock already, so a garden does not add it to builder.",
+      "Each role's toolkits here cannot take that value: builder has Clock already, so a garden does not add it.",
       null,
     ]);
   });

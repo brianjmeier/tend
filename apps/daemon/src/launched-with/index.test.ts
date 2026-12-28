@@ -281,6 +281,19 @@ describe("a Tendy started before Tend kept any record is measured against its ow
     expect(told[0]!.words).toContain("You no longer hold `lamp.on`");
   });
 
+  test("a tool gone from Tend is told with the one to call in its place", async () => {
+    const { told, heard } = noticing(released);
+    const before = {
+      ...LAUNCHED,
+      tools: [...LAUNCHED.tools, tool("garden.startOnce", "Starts one.")],
+    };
+    await heard(TENDY, BUILDER, alone(before), { kind: "fresh" });
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "reloaded" });
+    expect(told[0]!.words).toContain(
+      "You no longer hold `garden.startOnce`: garden.startOnce is now garden.start, so call garden.start with the same input.",
+    );
+  });
+
   test("a shipped removal is reported only if the tool is gone locally, and a changed tool hidden on this machine is skipped", async () => {
     const { told, heard } = noticing(released);
     const role = {

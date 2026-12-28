@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 
-import { goneMethodNotes, oldInputWords, unknownCallWords } from "./old-calls";
+import { oldInputWords, oldNameNotes, unknownCallWords } from "./old-calls";
 
 test("code that calls what tend no longer has is noted once by name; code that looks for it first, or only writes about it, is not", () => {
-  const notes = (code: string) => goneMethodNotes("Shelf", code).length;
+  const notes = (code: string) => oldNameNotes("Shelf", code).length;
   expect([
     notes("tend.proposeDeletion(id, why)"),
     notes("await held.tend\n  .proposeDeletion (id); tend.proposeDeletion(id)"),
@@ -30,4 +30,35 @@ test("a call that sends a tool its old input is answered with what replaced it; 
     oldInputWords("pr.proved", { what: "a demo", head: "a1", evidence: "x" }),
     oldInputWords("pr.view", { block: "preview" }),
   ]).toEqual([true, null, null]);
+});
+
+test("a call by a tool's old name, or its MCP name, is answered with the name to call and that the input stays the same", () => {
+  expect([
+    unknownCallWords("garden.startOnce", "no such tool"),
+    unknownCallWords("garden_startOnce", "no such tool"),
+    unknownCallWords("garden.startOnceMore", "no such tool"),
+  ]).toEqual([
+    "no such tool: garden.startOnce is now garden.start, so call garden.start with the same input",
+    "no such tool: garden.startOnce is now garden.start, so call garden_start with the same input",
+    "no such tool",
+  ]);
+});
+
+test("code that names a tool by its old name, in a call or in words an agent reads, is noted once with the new one", () => {
+  const notes = (code: string) => oldNameNotes("Shelf", code);
+  expect([
+    notes('tend.call("garden.startOnce", a); tend.call("garden.startOnce", b)'),
+    notes('body: "Start it with `garden.startOnce`."'),
+    notes('tend.call("garden.start", a)'),
+    notes('tend.call("my-garden.startOnce", a)'),
+  ]).toEqual([
+    [
+      "Shelf names garden.startOnce, which is now garden.start: where it calls that or tells an agent to, write garden.start and leave the input as it is",
+    ],
+    [
+      "Shelf names garden.startOnce, which is now garden.start: where it calls that or tells an agent to, write garden.start and leave the input as it is",
+    ],
+    [],
+    [],
+  ]);
 });

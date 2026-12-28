@@ -367,7 +367,7 @@ import { leaseDoor } from "./leasehold";
 import { sayWhoIsAtWork } from "./leasehold/at-work";
 import { warnLegacyLeases } from "./leasehold/legacy";
 import { tellOlderGit } from "./older-git/index";
-import { tellRenamedToolkits } from "./settings/renamed-toolkits";
+import { RENAMES, tellRenames } from "./settings/renamed-toolkits";
 import { ownTask, type Report } from "./scope/task";
 import { finishing, type Finished } from "./finishing/index";
 import {
@@ -5099,7 +5099,7 @@ const composeIn = async (
     }
     try {
       await tellKeptToolkits({ writer, root: roster.root, tell: inform });
-      await tellRenamedToolkits({ writer, root: roster.root, tell: inform });
+      await tellRenames({ writer, root: roster.root, tell: inform }, RENAMES);
     } catch (error) {
       report(
         "Home's notices of its toolkit upgrades could not be given; Tend will retry on restart",

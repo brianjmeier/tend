@@ -934,7 +934,7 @@ type ReadsAt = "theirMachine" | "anyMachine";
 type ChangesAt = "theirMachine" | AnyMachineAs | OtherHandsAs;
 
 export type ToolOf = {
-  readonly calls: readonly string[];
+  readonly call: string;
   readonly says: string;
   readonly onlyReads: boolean;
   /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
@@ -1108,7 +1108,7 @@ export const PROCEDURES = {
       tendy: input.garden,
     }),
     unkept,
-    { calls: ["settings.read"], says: SETTINGS_READ_SAYS, onlyReads: true },
+    { call: "settings.read", says: SETTINGS_READ_SAYS, onlyReads: true },
   ),
   "settings.change": withTool(
     "judgedWhereItLands",
@@ -1120,7 +1120,7 @@ export const PROCEDURES = {
     }),
     unkept,
     {
-      calls: ["settings.change"],
+      call: "settings.change",
       says: SETTINGS_CHANGE_SAYS,
       onlyReads: false,
     },
@@ -1132,7 +1132,7 @@ export const PROCEDURES = {
     caller,
     unkept,
     {
-      calls: ["settings.carry"],
+      call: "settings.carry",
       onlyReads: false,
       says: "Propose one toolkit assignment across all gardens. Call from Home with the toolkit ID and a role ID such as builder for all Builders. Use * only when the person asks for every role, including future roles. Existing assignments stay. The person sees one question and must Save before anything changes.",
     },
@@ -1144,7 +1144,7 @@ export const PROCEDURES = {
     caller,
     unkept,
     {
-      calls: ["settings.withdraw"],
+      call: "settings.withdraw",
       says: SETTINGS_WITHDRAW_SAYS,
       onlyReads: false,
     },
@@ -1158,7 +1158,7 @@ export const PROCEDURES = {
       tendy: input.garden,
     }),
     unkept,
-    { calls: ["secrets.ask"], says: SECRETS_ASK_SAYS, onlyReads: false },
+    { call: "secrets.ask", says: SECRETS_ASK_SAYS, onlyReads: false },
   ),
   "secrets.signIn": withTool(
     "theirMachine",
@@ -1167,7 +1167,7 @@ export const PROCEDURES = {
     caller,
     unkept,
     {
-      calls: ["secrets.signIn"],
+      call: "secrets.signIn",
       says: SECRETS_SIGN_IN_SAYS,
       onlyReads: false,
     },
@@ -1237,7 +1237,7 @@ export const PROCEDURES = {
   ),
   "machines.links": reading("anyMachine", noInput, list(machineLink), daemon),
   "machines.held": withTool("anyMachine", heldInput, answer, caller, unkept, {
-    calls: ["garden.machines"],
+    call: "garden.machines",
     says: MACHINES_SAYS,
     onlyReads: true,
   }),
@@ -1429,7 +1429,7 @@ export const PROCEDURES = {
     whereThePersonSits,
     unkept,
     {
-      calls: ["overlay.look"],
+      call: "overlay.look",
       says: LOOK_SAYS,
       onlyReads: true,
     },
@@ -1488,7 +1488,7 @@ export const PROCEDURES = {
     theRoot,
     unkept,
     {
-      calls: ["phone.do"],
+      call: "phone.do",
       says: DO_SAYS,
       onlyReads: false,
       reachesTendies: false,
@@ -1668,7 +1668,7 @@ export const PROCEDURES = {
       }),
       unkept,
       {
-        calls: ["board.reveal"],
+        call: "board.reveal",
         says: REVEAL_SAYS,
         onlyReads: false,
         reachesTendies: false,
@@ -1732,7 +1732,7 @@ export const PROCEDURES = {
     startAddress,
     unkept,
     {
-      calls: ["garden.start", "garden.startOnce"],
+      call: "garden.start",
       says: START_SAYS,
       onlyReads: false,
       reachesTendies: true,
@@ -1805,7 +1805,7 @@ export const PROCEDURES = {
     itsTendy,
     "kept",
     {
-      calls: ["garden.move"],
+      call: "garden.move",
       says: MOVE_SAYS,
       onlyReads: false,
       reachesTendies: true,
@@ -1818,7 +1818,7 @@ export const PROCEDURES = {
     itsTendy,
     "kept",
     {
-      calls: ["garden.answerMove"],
+      call: "garden.answerMove",
       says: ANSWER_MOVE_SAYS,
       onlyReads: false,
       reachesTendies: true,
@@ -1826,7 +1826,7 @@ export const PROCEDURES = {
   ),
   "tendies.order": unreadNext(
     withTool("arranges", ordering, answer, itsTendy, "kept", {
-      calls: ["garden.order"],
+      call: "garden.order",
       says: ORDER_SAYS,
       onlyReads: false,
       reachesTendies: true,
@@ -1839,7 +1839,7 @@ export const PROCEDURES = {
     itsGarden,
     "kept",
     {
-      calls: ["garden.snooze"],
+      call: "garden.snooze",
       says: SNOOZE_SAYS,
       onlyReads: false,
       reachesTendies: true,
@@ -1861,14 +1861,14 @@ export const PROCEDURES = {
     ({ of }) => picksAddress(of),
     unkept,
     {
-      calls: ["tendy.options"],
+      call: "tendy.options",
       onlyReads: true,
       says: "Shows what a Tendy runs on, its inherited and chosen model and account order, what is available on its machine, limits and any current issue. Give the Tendy id from garden.peers. Reading never changes its choice.",
     },
   ),
   "tendy.pick": unreadNext(
     withTool("picksWhatIsOffered", pickAsked, answer, itsTendy, unkept, {
-      calls: ["tendy.pick"],
+      call: "tendy.pick",
       onlyReads: false,
       reachesTendies: true,
       says: "Choose a model, program, account or effort for one Tendy below you. Read tendy.options first. Use approved when present, otherwise order. Choose a ready account there and, when specific models are configured, a model from that list. Omit unchanged fields. The choice lasts one turn by default. Use duration tendy for an ongoing choice, or inherit alone to restore the original choice. Only the person can remove their own choice. Shared changes use settings.change and wait for the person.",
@@ -1919,7 +1919,7 @@ export const PROCEDURES = {
     (input: ModelsAskedAgain): Address => picksAddress(input.of),
     unkept,
     {
-      calls: ["models.askAgain"],
+      call: "models.askAgain",
       says: ASK_MODELS_AGAIN_SAYS,
       onlyReads: false,
     },
@@ -2113,7 +2113,7 @@ export const PROCEDURES = {
     itsMachine,
     unkept,
     {
-      calls: ["worktrees.giveUp"],
+      call: "worktrees.giveUp",
       says: GIVE_UP_SAYS,
       onlyReads: false,
     },
@@ -2125,7 +2125,7 @@ export const PROCEDURES = {
     itsMachine,
     unkept,
     {
-      calls: ["worktrees.saved"],
+      call: "worktrees.saved",
       says: SAVED_SAYS,
       onlyReads: true,
     },
@@ -2137,7 +2137,7 @@ export const PROCEDURES = {
     itsMachine,
     unkept,
     {
-      calls: ["worktrees.drop"],
+      call: "worktrees.drop",
       says: DROP_SAYS,
       onlyReads: false,
     },

@@ -77,15 +77,13 @@ export const derivedAsking = <N extends ToolProcedureName, A>(
     call,
   };
   const toolkit = defineToolkit({
-    id: toolkitIdOf(tool.calls[0]),
+    id: toolkitIdOf(tool.call),
     name: toolkitName,
     jobs: [],
     needs: NEEDS[carriedBy],
     settings: [],
     secrets: [],
-    tools: Object.fromEntries(
-      tool.calls.map((call) => [call.slice(call.indexOf(".") + 1), derived]),
-    ),
+    tools: { [tool.call.slice(tool.call.indexOf(".") + 1)]: derived },
     listens: [],
     words: {},
     publishes: {},

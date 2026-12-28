@@ -38,7 +38,10 @@ import {
   isUnder,
   type SettingDecl,
 } from "../../../../packages/tend/src/declare";
-import type { Toolkit } from "../../../../packages/tend/src/toolkit";
+import {
+  startersOf,
+  type Toolkit,
+} from "../../../../packages/tend/src/toolkit";
 import {
   derivedClash,
   isDerived,
@@ -46,9 +49,8 @@ import {
 } from "../../../../packages/tend/src/derived";
 import {
   baseCarryWords,
-  basePicks,
+  basePickRefusal,
   holdingBase,
-  startersOf,
 } from "../../../../packages/tend/src/helpers";
 import {
   baseFor,
@@ -75,7 +77,7 @@ import {
   thrownWords,
   type Files,
 } from "../../../../packages/world/src/index";
-import { unknownCallWords } from "../settings/old-calls";
+import { isGoneTool, unknownCallWords } from "../settings/old-calls";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { JOB_SKILLS } from "../settings/job-skills";
 import { SETTINGS_ROLE, TEND_PLANTS } from "../tendies/kept";
@@ -844,6 +846,46 @@ const toolkitsIn = (toolkits: ReadonlyMap<string, Toolkit>) => ({
   toolkit: (id: ToolkitId): Toolkit | null => toolkits.get(id) ?? null,
 });
 
+const PICKS_REFUSED = [
+  "of a base toolkit",
+  "in no toolkit",
+  "called only by toolkits",
+] as const;
+
+type PickRefusal = Said & {
+  readonly because: (typeof PICKS_REFUSED)[number];
+};
+
+const pickRefusal = (
+  toolkits: ReadonlyMap<string, Toolkit>,
+  missing: Missing,
+  role: Role,
+  call: CallName,
+): PickRefusal | null => {
+  const id = toolkitOf(call);
+  const ofBase = isGoneTool(call)
+    ? null
+    : basePickRefusal(role, call, toolkits.get(id));
+  if (ofBase !== null) return { because: "of a base toolkit", ...own(ofBase) };
+  const tool = toolOfCall(toolkitsIn(toolkits), call);
+  if (tool === null)
+    return {
+      because: "in no toolkit",
+      ...saidOf(
+        missing,
+        id,
+        `${role.id} picks ${call}`,
+        unknownCallWords(call, ", which no toolkit has"),
+      ),
+    };
+  return tool.calledBy === "anyone"
+    ? null
+    : {
+        because: "called only by toolkits",
+        ...own(`${role.id} picks ${call}, and ${onlyToolkitsWords(call)}`),
+      };
+};
+
 const catalogues = new WeakMap<readonly Toolkit[], Catalogue>();
 
 export const loadedCatalogue = (toolkits: Iterable<Toolkit>): Catalogue => {
@@ -940,15 +982,12 @@ const problemsOf = (
       path: `the toolkit ${id} the daemon provides`,
       yours: false,
     };
-  const tool = (call: CallName): Tool | null =>
-    toolOfCall(toolkitsIn(toolkits), call);
-  const unknownWords = (role: Role, call: CallName): Said =>
-    saidOf(
-      missing,
-      toolkitOf(call),
-      `${role.id} picks ${call}`,
-      unknownCallWords(call, ", which no toolkit has"),
-    );
+  const picks = roles.flatMap((one) =>
+    one.value.tools.flatMap((call) => {
+      const refusal = pickRefusal(toolkits, missing, one.value, call);
+      return refusal === null ? [] : [{ entry: one, ...refusal }];
+    }),
+  );
   const declared = componentCatalogue(toolkits.values());
   const stages: readonly (() => readonly Problem[])[] = [
     () =>
@@ -965,32 +1004,9 @@ const problemsOf = (
           redefinedBefore(toolkit, [...toolkits.values()]).map(own),
         ),
       ),
-    () =>
-      roles.flatMap((one) =>
-        at(
-          one,
-          one.value.tools
-            .filter((call) => tool(call) === null)
-            .map((call) => unknownWords(one.value, call)),
-        ),
-      ),
-    () =>
-      roles.flatMap((one) =>
-        at(
-          one,
-          one.value.tools
-            .filter((call) => (tool(call)?.calledBy ?? "anyone") !== "anyone")
-            .map((call) =>
-              own(
-                `${one.value.id} picks ${call}, and ${onlyToolkitsWords(call)}`,
-              ),
-            ),
-        ),
-      ),
-    () =>
-      roles.flatMap((one) =>
-        at(one, basePicks(one.value, toolkits.values()).map(own)),
-      ),
+    ...PICKS_REFUSED.map(
+      (because) => () => picks.filter((one) => one.because === because),
+    ),
     () =>
       roles.flatMap((one) =>
         at(

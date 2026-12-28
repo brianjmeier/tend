@@ -6,98 +6,103 @@ import {
 import { partKey } from "../runtime/stores";
 import type { Change, Doc, PartKey, Writer } from "../state/index";
 import { toldOnce } from "./kept-toolkits";
-import { RENAMED_TOOLKITS } from "./old-calls";
+import {
+  RENAMED_TOOLKITS,
+  RENAMED_TOOLS,
+  respelled,
+  type RenamedTool,
+  type RenamedToolkit,
+} from "./old-calls";
 
-type Renamed = (typeof RENAMED_TOOLKITS)[number];
-
-export const RENAMED_NOTICE = partKey([
-  "upgrades",
-  "renamed-toolkits",
-  RENAMED_TOOLKITS.map((one) => one.from).join(" "),
-]);
+type Rename = {
+  readonly of: RenamedTool | RenamedToolkit;
+  readonly done: PartKey;
+  readonly notice: string;
+  readonly keptAt: (key: PartKey) => PartKey | "left as it is";
+};
 
 const MOVED = ["tools/", "listeners/"];
 
-const escaped = (id: string): string =>
-  id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const STARTS = `${partKey(["starts"])}/`;
 
-const named = (one: Renamed): RegExp =>
-  new RegExp(`(?<![\\w./-])${escaped(one.from)}(?![\\w/-]|\\.git\\b)`, "g");
+export const toolkitRename = (one: RenamedToolkit): Rename => ({
+  of: one,
+  done: partKey(["upgrades", "renamed-toolkits", one.from]),
+  notice: `During the update, Tend renamed the toolkit ${one.from} to ${one.now}: its tools are now called ${one.to}.<tool>, and every place Tend keeps its old name, from roles and boards to briefs, memories and listeners, now says the new one. A call by an old name is refused with its new one.`,
+  keptAt: (key) =>
+    MOVED.some((prefix) => key.startsWith(prefix))
+      ? (key
+          .split("/")
+          .map((segment) => (segment === one.from ? one.to : segment))
+          .join("/") as PartKey)
+      : key,
+});
 
-const called = (one: Renamed): RegExp =>
-  new RegExp(`(?<![\\w-])${escaped(one.was)}(?![\\w-])`, "g");
+export const toolRename = (one: RenamedTool): Rename => ({
+  of: one,
+  done: partKey(["upgrades", "renamed-tools", one.from]),
+  notice: `During the update, Tend renamed the tool ${one.from} to ${one.to}, which takes the same input: the boards, settings, memories and listeners Tend keeps now say the new name. A call by the old name is refused with the new one.`,
+  keptAt: (key) => (key.startsWith(STARTS) ? "left as it is" : key),
+});
 
-const renamedWords = (words: string): string =>
-  RENAMED_TOOLKITS.reduce(
-    (now, one) => now.replace(named(one), one.to).replace(called(one), one.now),
-    words,
-  );
+export const TOOLKIT_RENAMES = RENAMED_TOOLKITS.map(toolkitRename);
 
-const renamedJson = (value: Json): Json => {
-  if (typeof value === "string") return renamedWords(value);
-  if (Array.isArray(value)) return value.map(renamedJson);
+export const TOOL_RENAMES = RENAMED_TOOLS.map(toolRename);
+
+export const RENAMES = [...TOOLKIT_RENAMES, ...TOOL_RENAMES];
+
+const respelledJson = (of: Rename["of"], value: Json): Json => {
+  if (typeof value === "string") return respelled(of, value);
+  if (Array.isArray(value)) return value.map((one) => respelledJson(of, one));
   if (isRecord(value))
     return Object.fromEntries(
       Object.entries(value).map(([key, one]) => [
-        renamedWords(key),
-        renamedJson(one as Json),
+        respelled(of, key),
+        respelledJson(of, one as Json),
       ]),
     );
   return value;
 };
 
-const movedKey = (key: PartKey): PartKey =>
-  key
-    .split("/")
-    .map(
-      (segment) =>
-        RENAMED_TOOLKITS.find((one) => one.from === segment)?.to ?? segment,
-    )
-    .join("/") as PartKey;
-
-export const renamedParts = (doc: Doc): Change =>
+const carried = (doc: Doc, rename: Rename): Change =>
   new Map(
     doc.keys().flatMap((key): (readonly [PartKey, Json | null])[] => {
       const value = doc.part(key);
-      if (value === null) return [];
-      if (MOVED.some((prefix) => key.startsWith(prefix))) {
-        const moved = movedKey(key);
-        if (moved !== key)
-          return [
-            [key, null],
-            [moved, renamedJson(value)],
-          ];
-      }
-      const renamed = renamedJson(value);
-      return JSON.stringify(renamed) === JSON.stringify(value)
-        ? []
-        : [[key, renamed]];
+      const at = rename.keptAt(key);
+      if (value === null || at === "left as it is") return [];
+      const now = respelledJson(rename.of, value);
+      if (at !== key)
+        return [
+          [key, null],
+          [at, now],
+        ];
+      return JSON.stringify(now) === JSON.stringify(value) ? [] : [[key, now]];
     }),
   );
 
-const noticeOf = (): string =>
-  RENAMED_TOOLKITS.map(
-    (one) =>
-      `During the update, Tend renamed the toolkit ${one.from} to ${one.now}: its tools are now called ${one.to}.<tool>, and every place Tend keeps its old name, from roles and boards to briefs, memories and listeners, now says the new one. A call by an old name is refused with its new one.`,
-  ).join("\n");
-
-export const renameToolkits = async (writer: Writer): Promise<void> => {
-  if (writer.doc().part(RENAMED_NOTICE) !== null) return;
-  await writer.commit((doc) => {
-    const change = renamedParts(doc);
-    return new Map([
-      ...change,
-      [RENAMED_NOTICE, change.size === 0 ? true : noticeOf()],
-    ]);
-  });
+export const carryRenames = async (
+  writer: Writer,
+  renames: readonly Rename[],
+): Promise<void> => {
+  for (const rename of renames) {
+    if (writer.doc().part(rename.done) !== null) continue;
+    await writer.commit((doc) => {
+      const change = carried(doc, rename);
+      return new Map([
+        ...change,
+        [rename.done, change.size === 0 ? true : rename.notice],
+      ]);
+    });
+  }
 };
 
-export const tellRenamedToolkits = ({
-  writer,
-  root,
-  tell,
-}: {
-  readonly writer: Writer;
-  readonly root: () => TendyId | null;
-  readonly tell: (home: TendyId, words: string) => Promise<void>;
-}): Promise<void> => toldOnce({ writer, root, tell, key: RENAMED_NOTICE });
+export const tellRenames = async (
+  telling: {
+    readonly writer: Writer;
+    readonly root: () => TendyId | null;
+    readonly tell: (home: TendyId, words: string) => Promise<void>;
+  },
+  renames: readonly Rename[],
+): Promise<void> => {
+  for (const { done } of renames) await toldOnce({ ...telling, key: done });
+};

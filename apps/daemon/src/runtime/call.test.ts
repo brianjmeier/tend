@@ -55,7 +55,7 @@ import {
   ToolkitId,
 } from "../../../../packages/tend/src/ids";
 import { holding, toolOfCall } from "../../../../packages/tend/src/holding";
-import { startersOf } from "../../../../packages/tend/src/helpers";
+import { startersOf } from "../../../../packages/tend/src/toolkit";
 import { endedKeyWords } from "../../../../packages/tend/src/once";
 import type { Fate } from "../worktrees/index";
 import type {

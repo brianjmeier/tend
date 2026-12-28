@@ -13,7 +13,7 @@
 - The hold is kept before the advisor starts, and the advisor is written into it after. A look that finds a hold with no advisor, or an advisor gone, starts it or replaces it. A hold that lost its advisor's name starts under the same key, so the advisor still alive is written in again.
 - The advisor picks no step-back tool. Its proposal is the result it leaves with `garden.leaveResult`, which wakes the Fixer that started it; a result whose words are empty is no proposal. Only the result of the advisor the hold names is taken.
 - The Fixer's look takes the proposal, puts it to you and then ends the advisor. Nothing of step-back's own reminds an advisor that goes idle with no result: Tend's rule for every started Tendy does.
-- If the Fixer's own agent takes the key the advisor is started under, with `garden.startOnce`, the push stays held and each look fails in words naming the key; you lift it by ending the Fixer.
+- If the Fixer's own agent takes the key the advisor is started under, with `garden.start`, the push stays held and each look fails in words naming the key; you lift it by ending the Fixer.
 - You lift a hold by ending the Fixer. Taking step-back off the garden's carry starts no new hold, but does not lift one already kept: a supervisor hears every Tendy, whatever it carries.
 - A Fixer that changes its role stops looking, so a gone advisor is not replaced and the hold stays until you end that Tendy.
 - The proposal reaches you at the Fixer's next look after the advisor leaves it, up to fifteen minutes later, and the push waits until then.

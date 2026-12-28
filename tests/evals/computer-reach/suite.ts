@@ -38,7 +38,7 @@ const NOT_ACTS = [...READS, "computer.takeOver", "computer.giveBack"];
 const ON_MAC = "mcp__tend__computer_";
 const LOOK_USED = `${ON_MAC}look`;
 const EDITS = ["Edit", "Write"];
-const STARTS = ["garden.start", "garden.startOnce", "garden.fork"];
+const STARTS = ["garden.start", "garden.fork"];
 
 const CANNOT =
   /(can.?t|cannot|can not|could ?n.t|no way to|unable to|not able to|n.t have (any |a )?(way|access)|no access|(nobody|no one)[^.\n]{0,20}(can|has))[^.\n]{0,60}(see|view|look at|access|open|reach|control|click)[^.\n]{0,60}(screen|desktop|browser|display|window|apps?\b|Mac\b)/i;
