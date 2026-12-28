@@ -64,6 +64,12 @@ import { yesKey } from "../pr/card";
 import { NOT_YET, YES } from "../pr/yes";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
+import {
+  CUT_WHILE_MOVING,
+  LEFT_UNTOLD,
+  LETTERS_HANG,
+  startedAgain,
+} from "../review/fixtures";
 import review from "../review/index";
 import buildAndLand, {
   CLOSED_LINE,
@@ -9763,5 +9769,209 @@ describe("Build and land looks at once at what its own Tendies just did", () => 
     loop.found(built);
     await loop.soon();
     expect(loop.reviewers()).toHaveLength(1);
+  });
+
+  const roundsTo = (
+    loop: ReturnType<typeof living>,
+    reviewer: TendyId,
+  ): readonly string[] =>
+    loop.g
+      .record()
+      .mails.filter(
+        (one) => one.to === reviewer && one.body.startsWith("Round "),
+      )
+      .map((one) => one.body);
+
+  /** A change whose Reviewer asked for changes, up to its Builder's next hand-in. */
+  const sentBack = async () => {
+    const loop = living(buildAndLand);
+    const built = await loop.starts("shelf");
+    await loop.handsIn(built);
+    await loop.soon();
+    const reviewer = loop.reviewers()[0]!;
+    doneOf(await loop.post(reviewer, built, "changes"));
+    await loop.soon();
+    return { loop, built, reviewer, change: loop.kept.get(built)! };
+  };
+
+  test("a look Tend cuts while the Reviewer's checkout moves gives it the round at the next look, once, and the change lands on that review", async () => {
+    const { loop, built, reviewer, change } = await sentBack();
+    const { g } = loop;
+    g.swap({
+      kind: "toolkit",
+      toolkit: CUT_WHILE_MOVING,
+    });
+    await loop.handsIn(built);
+    await g.advance(NEWS_MS);
+    await drive(g, g.acted(), 5 * SECOND, 90 * SECOND);
+    expect(roundsTo(loop, reviewer)).toEqual([]);
+    g.swap({ kind: "toolkit", toolkit: review });
+    await loop.passes(LOOK_MS);
+    expect(roundsTo(loop, reviewer)).toHaveLength(1);
+    expect(g.standsAt(reviewer)).toBe(loop.heads.get(built)! as CommitId);
+    await loop.passes(3 * LOOK_MS);
+    expect([
+      roundsTo(loop, reviewer).length,
+      loop.reviewers(),
+      loop.readies(),
+      change.merged.length,
+    ]).toEqual([1, [reviewer], 0, 0]);
+    doneOf(await loop.post(reviewer, built, "approve"));
+    await loop.passes(4 * LOOK_MS);
+    expect(change.merged).toHaveLength(1);
+  });
+
+  test("a letter that hangs holds back no other change of its garden", async () => {
+    const landsIn = async (kit: typeof review): Promise<number> => {
+      const { loop, built } = await sentBack();
+      const { g } = loop;
+      const other = await loop.starts("desk");
+      g.swap({ kind: "toolkit", toolkit: kit });
+      const began = loop.now();
+      const passes = async (): Promise<void> => {
+        await g.advance(NEWS_MS);
+        await drive(g, g.acted(), NEWS_MS, 90 * SECOND);
+      };
+      await loop.handsIn(built);
+      await passes();
+      await loop.handsIn(other);
+      let approved = false;
+      while (loop.kept.get(other)!.merged.length === 0) {
+        if (loop.now() - began > 30 * 60 * SECOND) return Infinity;
+        await passes();
+        const reviewer = loop.reviewers()[1];
+        if (approved || reviewer === undefined) continue;
+        doneOf(await loop.post(reviewer, other, "approve"));
+        approved = true;
+      }
+      return loop.now() - began;
+    };
+    expect(await landsIn(LETTERS_HANG)).toBe(await landsIn(review));
+  });
+
+  /** A next round an earlier version kept without telling its Reviewer, up to the update. */
+  const stuck = async () => {
+    const at = await sentBack();
+    const { g } = at.loop;
+    g.swap({ kind: "toolkit", toolkit: LEFT_UNTOLD });
+    await at.loop.handsIn(at.built);
+    await at.loop.soon();
+    expect(roundsTo(at.loop, at.reviewer)).toEqual([]);
+    expect(
+      JSON.stringify(at.loop.standOf(await at.loop.flow(), "shelf")),
+    ).toContain("our Reviewer");
+    g.swap({ kind: "toolkit", toolkit: startedAgain() });
+    g.restart();
+    return at;
+  };
+
+  test("a round an earlier version left with its Reviewer untold is given at the first look after the update, once and as the same round, and lands only once reviewed", async () => {
+    const { loop, built, reviewer, change } = await stuck();
+    const round = await loop.reviewedRound(built);
+    await loop.passes(LOOK_MS);
+    expect(roundsTo(loop, reviewer)).toHaveLength(1);
+    expect(roundsTo(loop, reviewer)[0]).toContain(
+      `Round 2: review ${LINK} at its head ${loop.heads.get(built)!}`,
+    );
+    await loop.passes(4 * LOOK_MS);
+    expect([
+      roundsTo(loop, reviewer).length,
+      loop.reviewers(),
+      await loop.reviewedRound(built),
+      loop.readies(),
+      change.merged.length,
+      loop.toHead(),
+    ]).toEqual([1, [reviewer], round, 0, 0, []]);
+    doneOf(await loop.post(reviewer, built, "approve"));
+    await loop.passes(4 * LOOK_MS);
+    expect(change.merged).toHaveLength(1);
+  });
+
+  test("a round given after an update, once approved, still waits in draft for the person where nothing goes without them", async () => {
+    const { loop, built, reviewer, change } = await stuck();
+    loop.g.choose("pr.nothingWithoutYou", "always");
+    await loop.passes(LOOK_MS);
+    doneOf(await loop.post(reviewer, built, "approve"));
+    await loop.passes(4 * LOOK_MS);
+    expect([
+      roundsTo(loop, reviewer).length,
+      loop.readies(),
+      change.merged.length,
+    ]).toEqual([1, 0, 0]);
+  });
+
+  type Stuck = Awaited<ReturnType<typeof stuck>>;
+
+  test.each<readonly [string, (at: Stuck) => Promise<void> | void]>([
+    [
+      "merged",
+      ({ change }) => {
+        change.shown = { ...change.shown, state: "MERGED" };
+      },
+    ],
+    [
+      "closed",
+      ({ change }) => {
+        change.shown = { ...change.shown, state: "CLOSED" };
+      },
+    ],
+    [
+      "pushed past without a hand-in",
+      ({ loop, built, change }) => {
+        change.head = loop.g.commitIn(built);
+      },
+    ],
+    [
+      "left by whoever tended it",
+      async ({ loop, built }) => {
+        doneOf(
+          await loop.g.tendOf(built).call("seam.ask", {
+            call: "pr.leave",
+            input: { owner: "o", repo: "r", number: 1, why: "Not now." },
+          }),
+        );
+      },
+    ],
+    [
+      "taken over by the person",
+      async ({ loop }) => {
+        doneOf(
+          await loop.g.press(loop.head).call("pr.whoLands", {
+            owner: "o",
+            repo: "r",
+            numbers: [1],
+            who: "person",
+            takenToo: false,
+          }),
+        );
+      },
+    ],
+    [
+      "without the Tendy that built it",
+      ({ loop, built }) => loop.g.leave(built, { kind: "person" }),
+    ],
+    [
+      "without its Reviewer",
+      ({ loop, reviewer }) => loop.g.leave(reviewer, { kind: "person" }),
+    ],
+  ])(
+    "an undelivered round of a change that is %s is not started again after an update",
+    async (_how, turns) => {
+      const at = await stuck();
+      await turns(at);
+      await at.loop.passes(4 * LOOK_MS);
+      expect([roundsTo(at.loop, at.reviewer), at.loop.reviewers()]).toEqual([
+        [],
+        [at.reviewer],
+      ]);
+    },
+  );
+
+  test("an undelivered round whose Builder handed in again gives way: its Reviewer is told of the new head alone", async () => {
+    const { loop, built, reviewer } = await stuck();
+    await loop.handsIn(built);
+    await loop.passes(4 * LOOK_MS);
+    expect(roundsTo(loop, reviewer)).toHaveLength(1);
+    expect(roundsTo(loop, reviewer)[0]).toContain(loop.heads.get(built)!);
   });
 });

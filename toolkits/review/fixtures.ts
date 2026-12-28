@@ -1,0 +1,92 @@
+import { done, isRecord, refused, type Tend, type TendyId } from "tend";
+
+import review from "./index";
+
+type Assigns = typeof review.tools.assign.call;
+
+/** Review whose assign is done another way. */
+export const assigningWith = (assigns: Assigns): typeof review =>
+  ({
+    ...review,
+    tools: {
+      ...review.tools,
+      assign: { ...review.tools.assign, call: assigns },
+    },
+  }) as typeof review;
+
+/** Review on a machine so slow that Tend cuts each assign while the Reviewer's checkout moves. */
+export const CUT_WHILE_MOVING = assigningWith((tend, input) =>
+  review.tools.assign.call(
+    {
+      ...tend,
+      moveReading: () =>
+        new Promise((go) => {
+          tend.signal.addEventListener("abort", () =>
+            go(refused("gone", "the call ended")),
+          );
+        }),
+    },
+    input,
+  ),
+);
+
+const closedOnceKept = (store: Tend["store"]): Tend["store"] => {
+  const seen = { kept: false };
+  return {
+    ...store,
+    transact: async (change) => {
+      if (seen.kept) return { kind: "closed" };
+      seen.kept = true;
+      return store.transact(change);
+    },
+  };
+};
+
+/** Review as versions before letters were kept left a next round: kept and answered for, while its Reviewer no longer stands by and got no letter. */
+export const LEFT_UNTOLD = assigningWith(async (tend, input) => {
+  await review.tools.assign.call(
+    {
+      ...tend,
+      store: closedOnceKept(tend.store),
+      moveReading: async () => refused("gone", "the call ended"),
+    },
+    input,
+  );
+  await tend.store.remove(`letter/${input.key}`);
+  const kept = await tend.store.get(`assigned/${input.key}`);
+  if (!isRecord(kept)) throw new Error("no round was kept");
+  await tend.unpromise(kept.reviewer as TendyId, "next-head", null);
+  return done("reviewer", kept.reviewer as TendyId);
+});
+
+/** Review where a letter to a standing Reviewer never gets its answer. */
+export const LETTERS_HANG = assigningWith((tend, input) =>
+  review.tools.assign.call(
+    { ...tend, assign: () => new Promise(() => {}) },
+    input,
+  ),
+);
+
+/** Review once Tend has started again: what it stored is there, and what it held in memory is gone. */
+export const startedAgain = (): typeof review => {
+  const worlds: { now: Tend["world"] | null } = { now: null };
+  const fresh = (tend: Tend): Tend => {
+    worlds.now ??= { ...tend.world };
+    return { ...tend, world: worlds.now };
+  };
+  const { assign, deliver } = review.tools;
+  return {
+    ...review,
+    tools: {
+      ...review.tools,
+      assign: {
+        ...assign,
+        call: (tend, input) => assign.call(fresh(tend), input),
+      },
+      deliver: {
+        ...deliver,
+        call: (tend, input) => deliver.call(fresh(tend), input),
+      },
+    },
+  } as typeof review;
+};
