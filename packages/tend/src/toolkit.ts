@@ -6,6 +6,8 @@ import {
   JobId,
   KNOWN_BY,
   type LiveWord,
+  type WordAction,
+  type Done,
   type WordDetail,
   knownByLines,
   paramsRefusal,
@@ -95,7 +97,10 @@ export type WordRead = (tend: Tend, said: string) => Promise<LiveWord | null>;
 
 type Detail = (tend: Tend, said: string) => Promise<WordDetail | null>;
 
+type Follows = (before: WordAction, after: WordAction, result: Done) => boolean;
+
 export type LiveWords = {
+  readonly follows: Follows | null;
   readonly name: PublishedName;
   readonly pattern: RegExp;
   read: WordRead;
@@ -103,6 +108,7 @@ export type LiveWords = {
 };
 
 export type WordsDeclaration = {
+  readonly follows?: Follows;
   readonly pattern: string;
   readonly read: WordRead;
   readonly detail: Detail | null;
@@ -877,6 +883,10 @@ const liveWordsOf = (
           pattern: patternOf(one.pattern, `${field}.pattern`, fault),
           read: fn(one.read, `${field}.read`, fault),
           detail,
+          follows:
+            one.follows === undefined
+              ? null
+              : fn(one.follows, `${field}.follows`, fault),
         };
       })
     : fault(

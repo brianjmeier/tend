@@ -425,7 +425,7 @@ const whyOf = (answer: Answer): string =>
 
 const matchesRepository = (repo: string | null, ref: PrRef) =>
   repo?.toLowerCase() === `${ref.owner}/${ref.repo}`.toLowerCase();
-const isRepository = (remote: string, ref: PrRef): boolean =>
+export const isRepository = (remote: string, ref: PrRef): boolean =>
   matchesRepository(repositoryIn(remote), ref);
 
 export type BranchHeld =

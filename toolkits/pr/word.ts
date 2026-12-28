@@ -4,7 +4,6 @@ import {
   text,
   titled,
   type Chip,
-  type Json,
   type LiveWord,
   type Tend,
   type TendyId,
@@ -224,49 +223,45 @@ type Actions = WordDetail["actions"];
 
 type Worker = { readonly tendy: TendyId; readonly name: string };
 
-const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
+const branchActions = (
+  ref: PrRef,
+  facts: PrFacts,
+  at: string,
+  worker: Worker,
+): Actions => {
   const where = `in ${worker.name}'s worktree`;
   const viaWorker = (
     label: string,
     confirm: string,
-    tool: string,
-    input: { readonly [field: string]: Json },
+    action: "squash" | "rebase",
   ): Actions[number] => ({
     label,
-    confirm: `${confirm} ${where} and push it?`,
+    confirm: `${confirm} ${where} and push it? This switches to ${facts.headRef} if needed and waits for any earlier rewrite.`,
     prompt: null,
     call: {
-      tool,
+      tool: "pr.rewrite",
       input: {
-        ...input,
+        ...ref,
+        action,
+        title: facts.title,
         base: facts.baseRef,
         branch: facts.headRef,
         head: facts.head,
       },
     },
-    then: [
-      {
-        tool: "branch.push",
-        input: {
-          branch: facts.headRef,
-          lease: { kind: "lease", commit: facts.head },
-        },
-      },
-    ],
+    then: [],
     by: worker.tendy,
   });
   const squash = viaWorker(
     "Squash commits",
     `Squash ${at} into one commit, “${facts.title}”,`,
-    "branch.squash",
-    { message: facts.title },
+    "squash",
   );
   if (facts.behindBase === 0) return [squash];
   const rebase = viaWorker(
     `Rebase on ${facts.baseRef}`,
     `Rebase ${at} onto ${facts.baseRef}`,
-    "branch.rebase",
-    {},
+    "rebase",
   );
   return [rebase, squash];
 };
@@ -424,7 +419,7 @@ const offered = (
     });
   }
   if (worker !== null && facts.queuePosition === null)
-    actions.push(...branchActions(facts, at, worker));
+    actions.push(...branchActions(ref, facts, at, worker));
   const primary: Actions[number][] = [];
   if (left) {
     const { label, ...call } = pickUpAction(ref);

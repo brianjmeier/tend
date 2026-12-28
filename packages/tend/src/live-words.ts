@@ -1,5 +1,6 @@
 import {
   canonical,
+  sameJson,
   declaredIn,
   isRecord,
   decodeWith,
@@ -110,6 +111,7 @@ export const findWords = async (
 type Offer = {
   readonly toolkit: ToolkitId;
   readonly detail: WordDetail;
+  readonly follows: LiveWords["follows"];
   readonly current: () => boolean;
 };
 type Pick = (
@@ -154,7 +156,7 @@ const actionRefused = (
   );
 };
 
-export const runChain = async (
+const runChain = async (
   [first, ...rest]: readonly [OfferedCall, ...OfferedCall[]],
   run: (call: OfferedCall) => Promise<Answer>,
 ): Promise<Answer> => {
@@ -226,7 +228,12 @@ export const detailOfWord = async (
     throw new Error(
       "The card must offer distinct actions from its own toolkit.",
     );
-  return { toolkit: toolkit.id, detail: shown, current };
+  return {
+    toolkit: toolkit.id,
+    detail: shown,
+    follows: match.word.follows,
+    current,
+  };
 };
 
 const buttonFor = (
@@ -290,39 +297,162 @@ export const openWord = async (
   }
 };
 
-export const pressWord = async (
-  words: Words,
-  asked: WordPressed,
+type Choice = { offer: Offer; action: WordAction };
+type Press = {
+  asked: WordAsked;
+  choice: Promise<Choice | null>;
+  result: Promise<Answer>;
+};
+const pressing = new WeakMap<Timers, Set<Press>>();
+const gone = () =>
+  refused("gone", "This card has changed. Refresh it before trying again.");
+
+const dispatch = async (
+  choice: Choice,
+  body: string | null,
   pick: Pick,
 ): Promise<Answer> => {
-  const { body, said, id } = asked;
-  if (
-    !/^[a-f0-9]{64}$/.test(id) ||
-    (body !== null && (!body.trim() || body.length > WORD_BODY_LIMIT))
-  )
-    return refused("invalid", "The action or its message is invalid.");
-  let offer: Offer | null | undefined;
-  try {
-    offer = await detailOfWord(words, said);
-  } catch {
-    return refused("unreachable", READ_FAILED);
-  }
-  const selected = offer?.detail.actions.find(
-    (action) => buttonFor(asked, offer, action).id === id,
-  );
-  if (!offer || !selected || !offer.current())
-    return refused(
-      "gone",
-      "This card has changed. Refresh it before trying again.",
-    );
-  const { call, prompt, by } = selected;
+  const { offer, action } = choice;
+  if (!offer.current()) return gone();
+  const { call, prompt, by } = action;
   if (prompt === null && body === null)
-    return runChain(callsOf(selected), (one) => pick(offer.toolkit, one, by));
+    return runChain(callsOf(action), (one) => pick(offer.toolkit, one, by));
   if (prompt === null || body === null || !isRecord(call.input))
     return refused("invalid", "The message does not match this action.");
   return pick(
     offer.toolkit,
     { tool: call.tool, input: { ...call.input, body: body.trim() } },
     by,
+  );
+};
+
+export const pressChoice = async (
+  words: Words,
+  asked: WordAsked,
+  body: string | null,
+  matches: (offer: Offer, action: WordAction) => boolean,
+  pick: Pick,
+): Promise<Answer> => {
+  const active = pressing.get(words.timers) ?? new Set<Press>();
+  pressing.set(words.timers, active);
+  const earlier = [...active];
+  const choose = async (): Promise<Choice | null> => {
+    const offer = await detailOfWord(words, asked.said);
+    if (!offer?.current()) return null;
+    const action = offer.detail.actions.find((one) => matches(offer, one));
+    if (action) return { offer, action };
+    if (!offer.follows || body !== null) return null;
+    // The first press may already have changed the card while this one was being read.
+    for (const prior of earlier) {
+      if (
+        prior.asked.garden !== asked.garden ||
+        prior.asked.said !== asked.said
+      )
+        continue;
+      const before = await prior.choice;
+      if (
+        !before?.offer.follows ||
+        !before.offer.current() ||
+        before.action.by === null
+      )
+        continue;
+      const old = before.offer.detail.actions.find(
+        (one) =>
+          one.prompt === null &&
+          one.by === before.action.by &&
+          matches(before.offer, one),
+      );
+      if (old) return { offer: before.offer, action: old };
+    }
+    return null;
+  };
+  const choice = choose();
+  const run = async (): Promise<Answer> => {
+    const selected = await choice;
+    if (!selected) return gone();
+    const { offer, action } = selected;
+    if (
+      action.by === null ||
+      !offer.follows ||
+      body !== null ||
+      action.prompt !== null
+    )
+      return dispatch(selected, body, pick);
+    let waited = false;
+    let priorResult: Answer | null = null;
+    for (const prior of earlier) {
+      const before = await prior.choice;
+      if (!before?.offer.follows || before.action.by !== action.by) continue;
+      waited = true;
+      const result = await prior.result;
+      if (
+        before.offer.detail.url !== offer.detail.url ||
+        before.offer.toolkit !== offer.toolkit
+      )
+        continue;
+      if (before.action.label === action.label)
+        return sameJson(before.action, action) ? result : gone();
+      priorResult = result;
+    }
+    if (!waited) return dispatch(selected, body, pick);
+    if (priorResult && priorResult.kind !== "done")
+      return refused(
+        "gone",
+        priorResult.kind === "refused"
+          ? `Queued action cancelled: ${priorResult.refusal.why}`
+          : `Queued action cancelled: the previous change waits for ${priorResult.condition.waitsFor}.`,
+      );
+    const fresh = await detailOfWord(words, asked.said);
+    if (
+      !offer.current() ||
+      !fresh ||
+      fresh.toolkit !== offer.toolkit ||
+      fresh.detail.url !== offer.detail.url
+    )
+      return gone();
+    const next = fresh.detail.actions.find(
+      (one) =>
+        one.by === action.by &&
+        one.label === action.label &&
+        one.call.tool === action.call.tool &&
+        one.prompt === null,
+    );
+    if (
+      !next ||
+      (priorResult
+        ? !offer.follows(action, next, priorResult.done)
+        : !matches(fresh, next))
+    )
+      return gone();
+    return dispatch({ offer: fresh, action: next }, body, pick);
+  };
+  const pending = { asked, choice: choice.catch(() => null), result: run() };
+  active.add(pending);
+  try {
+    return await pending.result;
+  } catch {
+    return refused("unreachable", READ_FAILED);
+  } finally {
+    active.delete(pending);
+  }
+};
+
+export const pressWord = async (
+  words: Words,
+  asked: WordPressed,
+  pick: Pick,
+): Promise<Answer> => {
+  const { body, id } = asked;
+  if (
+    !/^[a-f0-9]{64}$/.test(id) ||
+    (body !== null && (!body.trim() || body.length > WORD_BODY_LIMIT))
+  )
+    return refused("invalid", "The action or its message is invalid.");
+  return pressChoice(
+    words,
+    asked,
+    body,
+    (offer, action) => buttonFor(asked, offer, action).id === id,
+    pick,
   );
 };

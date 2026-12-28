@@ -2173,6 +2173,13 @@ export const gitRepo = (
       if ("kind" in found) return found;
       const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
+      if (
+        "standing" in sent &&
+        !standsAt(found.kept.branch, head, sent.standing)
+      )
+        return refusedBy(
+          elsewhereWords(found.kept.branch, head, sent.standing),
+        );
       const lease =
         sent.lease === null
           ? []

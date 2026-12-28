@@ -755,6 +755,14 @@ export const fakeRepo = (): FakeRepo => {
       if ("kind" in found) return found;
       const reached = upstream(found.local.remote);
       if (reached === null) return unreachable(found.local.remote);
+      if (
+        "standing" in push &&
+        !standsAt(found.branch, found.tip, push.standing)
+      )
+        return {
+          kind: "refused",
+          why: elsewhereWords(found.branch, found.tip, push.standing),
+        };
       const current = reached.refs.get(push.to) ?? null;
       const landed = current === found.tip;
       const offLease =

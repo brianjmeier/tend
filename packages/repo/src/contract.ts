@@ -890,6 +890,15 @@ export const repoClauses: Readonly<
         "rejected",
         "a push under a lease that no longer holds went",
       );
+      faulted(
+        await repo.push(
+          at,
+          { to: ours, lease: moved, standing: { branch: work, head: left } },
+          null,
+        ),
+        "refused",
+        "a push under a valid remote lease sent a different local commit",
+      );
       done(
         "a push under a lease that holds",
         await repo.push(at, push(ours, moved), null),
