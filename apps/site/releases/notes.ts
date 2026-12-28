@@ -336,7 +336,7 @@ export const releases = [
             title: "Tendy comes down on a rope",
             paragraphs: [
               "You open Tend, and Tendy comes down on a rope. When your garden is there, Tendy lands in its corner while the rest eases in around it. On your computer, 0.0.25 only showed a small sprout beside a line of text: first “Reaching Tend on this machine”, then “Connecting to Tend”. Tendy comes down on your phone too.",
-              "If your computer takes a while to answer, Tendy hangs there and tells you what it’s waiting for. A key or a tap skips the landing. If your device is set to show less motion, Tendy is already standing in its corner. And if you chose Dark on a light computer, Tend’s first page is now dark too.",
+              "If your computer takes a while to answer, Tendy hangs there and tells you what it’s waiting for. If the answer with your gardens goes missing on the way, Tend on your computer now asks for it again by itself. A key or a tap skips the landing. If your device is set to show less motion, Tendy is already standing in its corner. And if you chose Dark on a light computer, Tend’s first page is now dark too.",
             ],
             clips: [
               {
@@ -878,7 +878,8 @@ export const releases = [
       {
         id: "toolkits",
         title: "Toolkits",
-        summary: "GitHub reviews, databases and your own toolkits",
+        summary:
+          "GitHub reviews, on-call help, databases and your own toolkits",
         changes: [
           {
             title: "GitHub reviews that remember a commit",
@@ -894,6 +895,22 @@ export const releases = [
                 "Return to the reviewed commit",
                 "Skip that review round",
               ],
+            },
+          },
+          {
+            title: "A first look while you’re on call",
+            paragraphs: [
+              "You’re on call, and a page wakes you up. If your team uses Better Stack and Slack, Tend can now start an Agent when an incident comes in for your team during your shift, for up to five at once. It reads your runbook, logs and code, and replies in the alert’s Slack thread with what it finds. If it can’t find the thread, its result stays in Tend. It’s told to leave out secrets and private data, but nobody checks a post before it goes out, so think about who reads that channel.",
+              "This is a first version, so treat it as extra help and don’t rely on it. It’s off until you ask Home’s Tendy to set it up, and it needs Safety and Automations on. The computer Home runs on has to stay awake: while it sleeps, nothing is watched, and an incident that’s more than an hour old by the time it wakes gets no Agent. Better Stack pages you as before. The Agent is told not to acknowledge an incident, and Tend refuses that where it recognises it. It can’t recognise every way, so give your Agents read-only access to Better Stack.",
+            ],
+            flow: {
+              title: "When an incident pages your team",
+              steps: [
+                "An Agent replies in the alert’s Slack thread",
+                "It reads your runbook, logs and code",
+                "It posts what it finds in the same thread",
+              ],
+              stop: "The Agent is told to leave acknowledging to you.",
             },
           },
           {
