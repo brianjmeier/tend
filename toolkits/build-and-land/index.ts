@@ -146,6 +146,8 @@ import {
   REVIEW_APPROVED,
   LATER_PUSH_LINE,
   NOT_MERGED_LINE,
+  ONLY_YOU_LINE,
+  thenLine,
   owesLine,
   ticketNamed,
   reviewDirection,
@@ -3079,6 +3081,7 @@ type Step =
   | "the review bot"
   | "people on GitHub"
   | "you"
+  | "manual"
   | "Tend"
   | "merge queue"
   | "landed"
@@ -3096,6 +3099,7 @@ const TONES: { readonly [step in Step]: "plain" | "good" | "warn" | "waits" } =
     "the review bot": "plain",
     "people on GitHub": "plain",
     you: "waits",
+    manual: "plain",
     Tend: "plain",
     "merge queue": "good",
     landed: "good",
@@ -3257,6 +3261,33 @@ const standsOf = (
   );
 };
 
+const isOpenAsk = (tend: Tend, key: string): boolean => {
+  const open = tend.asksOpen();
+  return open.kind === "asks" && open.asks.some((one) => one.key === key);
+};
+
+// Whether a card asks the person about a change, read as it is shown: one may be answered or closed since the last look.
+const isAsked = async (tend: Tend, loop: Loop): Promise<boolean> => {
+  if (loop.asking !== null && isOpenAsk(tend, loop.asking)) return true;
+  if (loop.pull === null) return false;
+  const read = valueOf(
+    await tend.call("pr.tender", refOf(loop.pull)),
+    "asks",
+    flag,
+  );
+  return read.kind === "value" && read.value;
+};
+
+// What a change that would be the person's reads while no card asks them.
+const unasked = (loop: Loop, { line }: Stands): Stands => {
+  if (line === MANUAL.line) return { step: "manual", line: ONLY_YOU_LINE };
+  if (loop.asked) return { step: "our Reviewer", line };
+  return {
+    step: "Tend",
+    line: line === loop.stand?.line ? thenLine(line) : line,
+  };
+};
+
 const resultOf = async (tend: Tend, loop: Loop): Promise<Result | null> => {
   const read = await resultNow(tend, loop);
   return read.kind === "result" ? read.result : null;
@@ -3332,7 +3363,11 @@ const changeOf = async (
     verdictOf(tend, loop),
   ]);
   const roster = tend.roster();
-  const current = standsOf(roster, loop, result, verdict);
+  const stood = standsOf(roster, loop, result, verdict);
+  const current =
+    stood.step === "you" && !(await isAsked(tend, loop))
+      ? unasked(loop, stood)
+      : stood;
   const line = delayed
     ? "Waiting for GitHub. Retrying next look."
     : current.line;
@@ -3379,8 +3414,8 @@ const withHeadNow = (
   );
 };
 
-const waitingStep = (waiting: Waiting, seen: Observed): Step => {
-  if (waiting.ask === "open") return "you";
+const waitingStep = (seen: Observed, asks: boolean): Step => {
+  if (asks) return "you";
   return seen.closed !== null ? "stalled" : "waiting";
 };
 
@@ -3388,13 +3423,14 @@ const waitingChange = (
   garden: TendyId,
   waiting: Waiting,
   seen: Observed,
+  asks: boolean,
   now: number,
 ): Change => ({
   garden,
   ticket: waiting.key,
   title: ticketTitle(waiting),
   stands: {
-    step: waitingStep(waiting, seen),
+    step: waitingStep(seen, asks),
     line: clipped(standingLine(standingWords(seen.standing, now)), LINE_WORDS),
   },
   address: "",
@@ -3472,6 +3508,7 @@ const changesIn = async (
         garden,
         one,
         observed(garden, states, waitsBy, one.waitsOn, now),
+        one.ask === "open" && isOpenAsk(tend, waitClosedKey(one.key)),
         now,
       ),
     ),
@@ -3504,6 +3541,7 @@ const IN_REVIEW: { readonly [step in Step]: boolean } = {
   "the review bot": true,
   "people on GitHub": true,
   you: true,
+  manual: true,
   Tend: true,
   "merge queue": true,
   landed: false,

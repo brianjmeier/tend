@@ -171,9 +171,9 @@ describe("who tends a pull request: a record pr keeps, never words a Tendy wrote
     await g.leave(idOf(first), { kind: "tendy", tendy: g.home });
     const after = doneOf(await call(asker, "pr.tender", ONE));
     expect([before, tended, after, g.world.http.sent()]).toEqual([
-      { tender: null, link: LINK },
-      { tender: idOf(first), link: LINK },
-      { tender: null, link: LINK },
+      { tender: null, link: LINK, asks: false },
+      { tender: idOf(first), link: LINK, asks: false },
+      { tender: null, link: LINK, asks: false },
       [],
     ]);
   });
