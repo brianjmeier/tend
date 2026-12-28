@@ -422,6 +422,11 @@ It then publishes the same files as `v0.0.26` and makes that the latest release.
 Nothing is built or signed again. Nix, the App Store check and, when on, Google Play
 follow. Last, it moves main to the next number. Until that lands, no candidate is cut.
 
+The page's text is one `Source commit` line, which the App Store check reads. To put
+words for people above it, add them under the version in
+`tooling/release/release-words.json` (`{ "0.0.26": "…" }`) and land that on main before
+you start the run.
+
 Keep a candidate's page while anyone runs that candidate: Tend downloads files for
 linked machines from it. Once released, the release holds the same files, and Tend
 uses those if the candidate's page is gone.
@@ -461,7 +466,8 @@ workflow uses the highest ready version by mobile build number. It excludes
 all ready versions from the draft check. A missing ready version, a
 malformed number or a duplicate stops submission. It submits the newest
 released version newer than that baseline whose candidate was completed, with the
-build number its APK carries. It requires a single
+build number its APK carries. The run's summary names each newer release it
+passed over because of its page's text, and why. It requires a single
 valid, unexpired iOS build matching the app, version, build number and
 existing encryption declaration.
 

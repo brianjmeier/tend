@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 
 import { workflowNamed } from "../workflow-files";
+import { updatesAfter } from "./app-store";
+import { mobileCode } from "./mobile-code";
 import { going, type Known, type Release } from "./release";
+import { releaseWords, writtenWords } from "./release-text";
 
 const commit = `ab12cd34${"0".repeat(32)}`;
 const files = [
@@ -41,6 +44,7 @@ const known = (change: Partial<Known>): Known => ({
   testedIn: async () => tested,
   commitOf: async () => null,
   landed: async () => ["feat(app): Show a thing", "fix(shell): Mend a thing"],
+  words: () => null,
   ...change,
 });
 
@@ -174,6 +178,63 @@ test("a candidate without Apple's signature has no iPhone build to wait for", as
     known({ releases: [everyone, unsigned] }),
   );
   expect(found.iphone).toBeNull();
+});
+
+test("a release carries the words written for its version above its source line", async () => {
+  const words = (version: string) =>
+    version === "0.0.26"
+      ? "Boards open faster.\n\nUpdate your phone too."
+      : null;
+  const { notes } = await going("ab12cd34", known({ words }));
+  expect(notes).toBe(
+    `Boards open faster.\n\nUpdate your phone too.\n\nSource commit ${commit}`,
+  );
+});
+
+test("a candidate whose version has no words is released with its source line alone", async () => {
+  const { notes } = await going("ab12cd34", known({}));
+  expect(notes).toBe(`Source commit ${commit}`);
+});
+
+test("a release with words can be run again once it is out, and the App Store finds it", async () => {
+  const words = () => "Boards open faster.";
+  const first = await going("ab12cd34", known({ words }));
+  const out = {
+    ...everyone,
+    tag_name: "v0.0.26",
+    body: first.notes,
+    assets: [{ name: "Tend-10872.apk", digest: null }],
+  };
+  expect(out.body).toStartWith("Boards open faster.\n");
+  const again = await going(
+    "ab12cd34",
+    known({ words, releases: [out, candidate], commitOf: async () => commit }),
+  );
+  expect(again).toMatchObject({ done: true, notes: first.notes });
+  expect(updatesAfter([out], "0.0.25")).toEqual([
+    { version: "0.0.26", number: 10872, sha: commit },
+  ]);
+});
+
+test("words that are blank or would be read as the source line stop the release", () => {
+  expect(releaseWords("0.0.26", {})).toBeNull();
+  expect(releaseWords("0.0.26", { "0.0.26": "Faster." })).toBe("Faster.");
+  for (const text of [
+    "",
+    " \n",
+    `Faster.\nSource commit ${other}\nSmaller.`,
+    "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release.",
+  ])
+    expect(() => releaseWords("0.0.26", { "0.0.26": text })).toThrow(
+      "The words for 0.0.26",
+    );
+});
+
+test("the words in the repository each belong to a version and can go on its page", () => {
+  for (const version of Object.keys(writtenWords())) {
+    expect(mobileCode(version)).toBeGreaterThan(0);
+    expect(releaseWords(version)).not.toBeNull();
+  }
 });
 
 test("a commit cut twice is released from the run that kept its tested files", async () => {
