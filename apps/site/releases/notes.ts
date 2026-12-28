@@ -356,6 +356,31 @@ export const releases = [
             ],
           },
           {
+            title: "Boards stand in the middle",
+            paragraphs: [
+              "Press Fit on a computer or iPad, and a board now stands in the middle of the free space, wide ticket boards and all. In 0.0.25, it stuck to the left. A board you haven’t moved opens that way too, and one with a zoom of your own keeps it.",
+            ],
+            comparison: {
+              labels: ["0.0.25", "0.1.0 Alpha"],
+              pairs: [
+                {
+                  key: "board-fit",
+                  title: "Fit",
+                  before: {
+                    caption: "The board sticks to the left.",
+                    width: 2160,
+                    height: 1200,
+                  },
+                  after: {
+                    caption: "It stands in the middle of the free space.",
+                    width: 2160,
+                    height: 1200,
+                  },
+                },
+              ],
+            },
+          },
+          {
             title: "Try a design before you keep it",
             paragraphs: [
               "You’re making plans for the weekend. Friday has food stalls, but a friend wants to dance. Tap Saturday on the poster to see what’s on that night.",
