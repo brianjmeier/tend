@@ -28,6 +28,7 @@ import build, {
   endedWords,
   HANDED_IN,
   notYourBranchWords,
+  otherReceiverWords,
   receivingWords,
   STOPPED,
   UNKEPT_BUILDER,
@@ -606,6 +607,58 @@ describe("build.assign gives a Builder its work under a key", () => {
       entry?.owing,
       lead.roster().entries.filter((one) => one.role === "builder").length,
     ]).toEqual([started, started, idOf(lead), "builder", "open", 1]);
+  });
+
+  test("work whose first start was refused is what is assigned next: that brief, and that receiver", async () => {
+    const g = planted(ALL);
+    const lead = g.wear("lead");
+    const blank = await assigned(
+      g,
+      lead,
+      "kettle",
+      { kind: "brief", brief: " " },
+      { kind: "draft" },
+    );
+    const then: Then = { kind: "tool", tool: "seam.receive" };
+    const first = await assigned(g, lead, "kettle", BRIEF, then);
+    const again = await assigned(g, lead, "kettle", BRIEF, then);
+    expect([blank.kind, again]).toEqual(["refused", first]);
+    const builder = builderOf(g, first);
+    await builder.call("build.stop", { why: "The spout is welded shut." });
+    expect(received).toEqual([
+      {
+        input: {
+          key: "kettle",
+          round: 1,
+          result: {
+            kind: "stopped",
+            round: 1,
+            why: "The spout is welded shut.",
+          },
+        },
+        by: idOf(builder),
+      },
+    ]);
+  });
+
+  test("the same work assigned for two receivers, at once or after, starts one Builder, and only the one whose receiver holds hears that it started", async () => {
+    const g = planted(ALL);
+    const lead = g.wear("lead");
+    const tool: Then = { kind: "tool", tool: "seam.receive" };
+    const both = await Promise.all([
+      assigned(g, lead, "kettle", BRIEF, tool),
+      assigned(g, lead, "kettle", BRIEF, DRAFT),
+    ]);
+    const later = [
+      await assigned(g, lead, "kettle", BRIEF, tool),
+      await assigned(g, lead, "kettle", BRIEF, DRAFT),
+    ];
+    expect(both.map((one) => one.kind).sort()).toEqual(["done", "refused"]);
+    expect(later).toEqual(both);
+    expect(both.map(why)).toContain(otherReceiverWords("kettle"));
+    expect(
+      lead.roster().entries.filter((one) => one.role === "builder").length,
+    ).toBe(1);
   });
 
   test("from a Tendy's own turn it is refused, as no role picks it, and no Builder starts", async () => {
