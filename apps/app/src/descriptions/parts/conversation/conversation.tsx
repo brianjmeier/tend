@@ -80,7 +80,7 @@ import {
   type Stands,
   type Standing,
 } from "../../selection";
-import { sameStands, standsOf, type Sized } from "./stand";
+import { sameStands, spreadOf, standsOf, type Sized } from "./stand";
 import { GroundComments } from "../../../comments/ground";
 import { CommentsHere } from "../comments/comments";
 import { DOCK_WIDTH, type Layout } from "../../../comments/panel";
@@ -136,9 +136,13 @@ import {
   cameraTransformOf,
   centreOf,
   firstCamera,
+  isAtFit,
+  isCentred,
   keptOf,
   percentOf,
   readCamera,
+  readingOf,
+  recentred,
   columnOf,
   showsAny,
   scaledAbout,
@@ -209,11 +213,18 @@ const measuredOf = (
 const sameSize = (one: Size, other: Size): boolean =>
   one.width === other.width && one.height === other.height;
 
+/** A view someone moved, and the room it was moved in. */
+type Held = {
+  readonly to: Camera;
+  readonly room: number;
+  readonly centred: boolean;
+};
+
 type Viewed = {
   readonly pane: Size;
   readonly extent: Reach;
   readonly kept: Kept | null;
-  readonly moved: Camera | null;
+  readonly moved: Held | null;
 };
 
 type Measured = {
@@ -246,11 +257,19 @@ const roomOf = (pane: Size, beside: Beside): Size => ({
 const fitOf = (extent: Reach, pane: Size, beside: Beside): Camera =>
   firstCamera(extent, roomOf(pane, beside));
 
+const heldAt = (to: Camera, { pane, extent }: Viewed, beside: Beside): Held => {
+  const room = roomOf(pane, beside).width;
+  return { to, room, centred: isCentred(to, extent, room) };
+};
+
 const shownBy = (
   { kept, moved, extent, pane }: Viewed,
   beside: Beside,
 ): Camera => {
-  if (moved !== null) return moved;
+  if (moved !== null)
+    return moved.centred
+      ? recentred(moved.to, moved.room, roomOf(pane, beside).width)
+      : moved.to;
   const fit = fitOf(extent, pane, beside);
   const camera = kept === null ? null : cameraOf(kept, pane, fit);
   return camera !== null && showsAny(camera, extent, pane) ? camera : fit;
@@ -259,7 +278,13 @@ const shownBy = (
 const movedTo = (was: Viewed, camera: Camera, beside: Beside): Viewed => ({
   ...was,
   kept: keptOf(camera, was.pane, fitOf(was.extent, was.pane, beside)),
-  moved: camera,
+  moved: heldAt(camera, was, beside),
+});
+
+/** Shown at its fit, and following it as the room or the cards change. */
+const fittedAgain = (was: Viewed, beside: Beside): Viewed => ({
+  ...movedTo(was, fitOf(was.extent, was.pane, beside), beside),
+  moved: null,
 });
 
 // The first read finds the column with no width yet, so the view it gives is nobody's to keep.
@@ -273,32 +298,40 @@ const resized = (
   shift: Point,
   beside: Beside,
 ): Viewed => {
-  const still = (shift.x === 0 && shift.y === 0) || sameSize(was.pane, pane);
-  if (still && sameSize(was.pane, pane) && sameReach(was.extent, extent))
-    return was;
-  if (still)
-    return {
-      ...was,
-      pane,
-      extent,
-      moved: sameSize(was.pane, pane) ? was.moved : null,
-    };
-  if (was.kept === null || was.pane.width === 0 || !laidOut(was.extent))
-    return { ...was, pane, extent, moved: null };
+  const next = { ...was, pane, extent };
+  if (sameSize(was.pane, pane))
+    return sameReach(was.extent, extent) ? was : next;
+  const { kept } = was;
+  const still = shift.x === 0 && shift.y === 0;
+  if (
+    kept === null ||
+    (was.moved === null && isAtFit(kept)) ||
+    (still && kept.zoom === "fitted") ||
+    was.pane.width === 0 ||
+    !laidOut(was.extent)
+  )
+    return { ...next, moved: null };
   const shown = shownBy(was, beside);
-  const camera = {
-    scale: shown.scale,
-    x: shown.x - shift.x,
-    y: shown.y - shift.y,
-  };
+  const held = was.moved ?? heldAt(shown, was, beside);
+  if (still && !held.centred) return { ...next, moved: null };
+  // A centred view keeps the room it was moved in, so a long drag of the window adds up no error.
+  const moved = held.centred
+    ? { ...held, to: { ...held.to, y: held.to.y - shift.y } }
+    : heldAt(
+        { ...shown, x: shown.x - shift.x, y: shown.y - shift.y },
+        next,
+        beside,
+      );
+  const camera = shownBy({ ...next, moved }, beside);
   if (!showsAny(camera, extent, pane))
-    return { ...was, pane, extent, kept: null, moved: null };
+    return { ...next, kept: null, moved: null };
   return {
-    ...was,
-    pane,
-    extent,
-    kept: keptOf(camera, pane, fitOf(extent, pane, beside)),
-    moved: camera,
+    ...next,
+    kept:
+      held.centred && kept.zoom === "fitted"
+        ? kept
+        : keptOf(camera, pane, fitOf(extent, pane, beside)),
+    moved,
   };
 };
 
@@ -992,9 +1025,14 @@ function Canvas({
   const cameraOnly = useRef(false);
   const moveTo = useCallback((next: Camera): void => {
     const cur = now.current.camera;
-    if (next.x !== cur.x || next.y !== cur.y || next.scale !== cur.scale)
-      cameraOnly.current = true;
+    if (next.x === cur.x && next.y === cur.y && next.scale === cur.scale)
+      return;
+    cameraOnly.current = true;
     setViewed((was) => movedTo(was, next, now.current.talk));
+  }, []);
+  const moveToFit = useCallback((): void => {
+    cameraOnly.current = true;
+    setViewed((was) => fittedAgain(was, now.current.talk));
   }, []);
   useLayoutEffect(() => {
     const element = ground.current;
@@ -1020,19 +1058,20 @@ function Canvas({
           sizes.watch(card);
           watched.add(card);
         });
-      const next = standsOf(
-        cards.map((card) => measuredOf(scroll, card, content)),
-      );
+      const laid = scroll.place(content);
+      const reading = readingOf(laid.width);
+      const sized = cards.map((card) => measuredOf(scroll, card, content));
+      const next = standsOf(sized, reading);
       setStands((was) => (sameStands(was, next) ? was : next));
       const size = scroll.size(element);
-      const measured = reachOf(
-        scroll.place(content),
-        [
+      const measured = reachOf({ ...laid, width: reading }, [
+        { y: 0, height: laid.height, ...spreadOf(sized, reading) },
+        ...[
           ...content.querySelectorAll<HTMLElement>(
-            "[data-wide], [data-placed]",
+            "[data-wide], [data-wants], [data-placed]",
           ),
         ].map((wide) => scroll.box(wide, content)),
-      );
+      ]);
       const at = scroll.box(element, element.ownerDocument.documentElement);
       const shift = mobile
         ? NOT_MOVED
@@ -1067,6 +1106,11 @@ function Canvas({
     ];
     return () => stops.forEach((stop) => stop());
   }, [scroll, mobile]);
+  const column = columnOf(roomOf(pane, talk).width);
+  // A card moved aside keeps its size, and a column just given its width is first painted centred.
+  useLayoutEffect(() => {
+    if (column > 0) restand.current();
+  }, [stands, column]);
   const {
     select,
     selected: selectedCard,
@@ -1304,7 +1348,11 @@ function Canvas({
       y: 0,
       ...visible,
     });
-    if (lifted !== camera) setViewed((was) => ({ ...was, moved: lifted }));
+    if (lifted !== camera)
+      setViewed((was) => ({
+        ...was,
+        moved: heldAt(lifted, was, talk),
+      }));
   }, [docked, pane.height]);
   const focusOn = (element: HTMLElement, region: string): void => {
     setFocused(region);
@@ -1378,13 +1426,12 @@ function Canvas({
       return;
     if (wished.kind === "zoom" || wished.kind === "fit") {
       shows.drop(tendy);
+      if (wished.kind === "fit") return moveToFit();
       return moveTo(
-        wished.kind === "fit"
-          ? fitOf(extent, pane, talk)
-          : scaledAbout(camera, zoomed(wished.percent / 100), {
-              x: open.x,
-              y: open.y,
-            }),
+        scaledAbout(camera, zoomed(wished.percent / 100), {
+          x: roomOf(pane, talk).width / 2,
+          y: open.y,
+        }),
       );
     }
     const from =
@@ -1711,14 +1758,8 @@ function Canvas({
           moveTo({ ...shown, y: shown.y + lift });
       },
       zoomDrawing: (drawing, size) => {
-        const {
-          extent: currentExtent,
-          pane: currentPane,
-          open: currentOpen,
-          talk: currentTalk,
-        } = now.current;
-        if (size === "fit")
-          return moveTo(fitOf(currentExtent, currentPane, currentTalk));
+        if (size === "fit") return moveToFit();
+        const { open: currentOpen } = now.current;
         if (world.current === null) return;
         const box = scroll.box(drawing, world.current);
         const scale = zoomed(size);
@@ -1832,7 +1873,6 @@ function Canvas({
   );
   const closePin = useCallback(() => placePin(null), []);
   const dots = DOT_PX * camera.scale;
-  const column = columnOf(pane, talk(pane));
   const leastTall = phone ? LEAST_TALL_TOUCH : LEAST_TALL;
   const hasCompass =
     !covering && (changed.length > 0 || measured.asks.length > 0);
@@ -1869,7 +1909,9 @@ function Canvas({
   const cameraView = useMemo(
     () => ({ camera, open, seen, cards: measured.cards }),
     [
-      camera,
+      camera.x,
+      camera.y,
+      camera.scale,
       open.x,
       open.y,
       open.width,
@@ -1908,7 +1950,7 @@ function Canvas({
           ref={world}
           data-board-column=""
           style={{ transform: cameraTransformOf(camera), width: column }}
-          className="pointer-events-auto absolute top-0 left-0 flex origin-top-left flex-col gap-3 will-change-transform [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-wants]:has([data-columns])]:max-w-6xl [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none"
+          className="pointer-events-auto absolute top-0 left-0 flex origin-top-left flex-col gap-3 will-change-transform [&>:where(:not([data-placed-layer]))>*]:max-w-reading wide-columns:max-w-6xl [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none wide-columns:relative wide-columns:left-[calc((min(var(--container-reading),100%)-100%)/2)] wide-columns:w-full wide-columns:self-center"
         >
           <OnBoard.Provider value={true}>
             <HoldsContext.Provider value={holds}>

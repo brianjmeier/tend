@@ -61,6 +61,7 @@ import {
   useSelection,
   wordsSelectedIn,
   type CanvasSeat,
+  type InFlow,
   type Selected,
 } from "./selection";
 
@@ -218,22 +219,25 @@ const placesNow = (
 
 const STILL_BAR: Point = { x: 0, y: 0 };
 
+const AS_THE_COLUMN_PUTS_IT: InFlow = { lowered: 0, aside: 0 };
+
 const standingStyle = (
   placed: Point | null,
   carried: { readonly from: Point; readonly at: Point } | null,
-  lowered: number,
-): CSSProperties | undefined => {
+  { lowered, aside }: InFlow,
+): CSSProperties => {
   if (placed !== null)
     return carried === null
       ? { left: placed.x, top: placed.y }
       : { left: carried.at.x, top: carried.at.y };
-  const marginTop = lowered === 0 ? undefined : lowered;
+  const stood = {
+    marginTop: lowered === 0 ? undefined : lowered,
+    left: aside === 0 ? undefined : aside,
+  };
   return carried === null
-    ? marginTop === undefined
-      ? undefined
-      : { marginTop }
+    ? stood
     : {
-        marginTop,
+        ...stood,
         transform: `translate(${carried.at.x - carried.from.x}px, ${carried.at.y - carried.from.y}px)`,
       };
 };
@@ -948,7 +952,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         style={standingStyle(
           placedOn === null ? null : standsHere,
           carried,
-          drawnAs === null ? 0 : (stands.lowered.get(drawnAs) ?? 0),
+          (drawnAs === null ? undefined : stands.flowing.get(drawnAs)) ??
+            AS_THE_COLUMN_PUTS_IT,
         )}
         {...shape.marks}
         onFocus={(event) => {

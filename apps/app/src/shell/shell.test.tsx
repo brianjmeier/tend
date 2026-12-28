@@ -610,8 +610,8 @@ describe("the garden's head and the regions drawn below the canvas", () => {
     expect([
       insets,
       stylesheet.match(/--spacing-canvas-in: (\d+)px;/)?.[1],
-      firstCamera(reachOf({ width: 0, height: 0 }, []), {
-        width: 800,
+      firstCamera(reachOf({ width: 720, height: 0 }, []), {
+        width: 720 + 2 * CANVAS_IN_PX,
         height: 600,
       }).x,
     ]).toEqual([

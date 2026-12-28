@@ -265,17 +265,20 @@ export type CanvasSeat = {
   readonly stay: () => void;
 };
 
+/** How far a card in the column stands from where the column puts it. */
+export type InFlow = { readonly lowered: number; readonly aside: number };
+
 export type Stands = {
   readonly placed: ReadonlyMap<
     HTMLElement,
     { readonly wanted: Point; readonly at: Point }
   >;
-  readonly lowered: ReadonlyMap<HTMLElement, number>;
+  readonly flowing: ReadonlyMap<HTMLElement, InFlow>;
 };
 
 export const STANDING_AS_WANTED: Stands = {
   placed: new Map(),
-  lowered: new Map(),
+  flowing: new Map(),
 };
 
 export type Standing = {

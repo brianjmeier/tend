@@ -1,5 +1,6 @@
 import type { Size } from "../../../kit/measure";
 import type { Box, Point } from "../../../transcript/scroll";
+import { FRAME_PX } from "../../region-kinds/frames";
 import type { Stands } from "../../selection";
 
 export type Placed = { readonly at: Point; readonly size: Size };
@@ -96,7 +97,25 @@ export type Sized =
       readonly lowered: number;
     };
 
-export const standsOf = (cards: readonly Sized[]): Stands => {
+/** How far a card wider than a framed card of words moves left, to spread evenly to both sides of the reading column. */
+export const asideOf = (width: number, reading: number): number =>
+  reading === 0 || width <= reading + FRAME_PX
+    ? 0
+    : Math.round((reading - width) / 2);
+
+/** How far across the cards in the column reach, once each stands aside: the widest reaches farthest both ways. */
+export const spreadOf = (
+  cards: readonly Sized[],
+  reading: number,
+): { readonly x: number; readonly width: number } => {
+  const width = Math.max(
+    reading,
+    ...cards.map((card) => (card.kind === "flowing" ? card.box.width : 0)),
+  );
+  return { x: asideOf(width, reading), width };
+};
+
+export const standsOf = (cards: readonly Sized[], reading: number): Stands => {
   const placed = cards.flatMap((card) =>
     card.kind === "placed" ? [card] : [],
   );
@@ -116,10 +135,13 @@ export const standsOf = (cards: readonly Sized[]): Stands => {
           : [[card, { wanted, at: point }] as const];
       }),
     ),
-    lowered: new Map(
-      flowing.flatMap(({ card }, at) => {
-        const by = stood.lowered[at]!;
-        return by === 0 ? [] : [[card, by] as const];
+    flowing: new Map(
+      flowing.flatMap(({ card, box }, at) => {
+        const lowered = stood.lowered[at]!;
+        const aside = asideOf(box.width, reading);
+        return lowered === 0 && aside === 0
+          ? []
+          : [[card, { lowered, aside }] as const];
       }),
     ),
   };
@@ -137,4 +159,4 @@ const sameMap = <Value>(
   );
 
 export const sameStands = (one: Stands, other: Stands): boolean =>
-  sameMap(one.placed, other.placed) && sameMap(one.lowered, other.lowered);
+  sameMap(one.placed, other.placed) && sameMap(one.flowing, other.flowing);
