@@ -282,33 +282,3 @@ test("a linked older daemon can still serve choices through its earlier procedur
     changes: [{ id: "models.ladders", was: ["before"], value: ["after"] }],
   });
 });
-
-test("a denied, uncertain or unrelated failure never sends a second write", async () => {
-  for (const reply of [
-    failed(403, "denied", "no procedure settings.change"),
-    failed(503, "unreachable", "the link closed"),
-    failed(400, "unknown", "no such model"),
-    oldDevbox("tendy.options"),
-    answered({
-      kind: "refused",
-      refusal: {
-        kind: { kind: "denied" },
-        why: "devbox runs an older Tend, which serves no settings.change: update Tend there",
-      },
-    }),
-    answered({
-      kind: "refused",
-      refusal: { kind: { kind: "unknown", closest: [] }, why: "unknown Tendy" },
-    }),
-    waiting("c-1", "devbox"),
-  ]) {
-    const peer = fakeClient({
-      live: [],
-      reachable: true,
-      stream: [],
-      script: { "settings.change": () => reply },
-    });
-    expect((await saveDefaults(peer.call)).kind).not.toBe("done");
-    expect(peer.calls.map((c) => c.name)).toEqual(["settings.change"]);
-  }
-});

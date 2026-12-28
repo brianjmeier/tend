@@ -198,7 +198,9 @@ export const roundFrom = (passed: HTMLElement | null): boolean => {
 };
 
 export const askersDrawn = (): ReadonlySet<string> =>
-  new Set(needsHere().flatMap((need) => need.dataset.needFrom ?? []));
+  new Set(
+    needsHere().flatMap((need) => need.dataset.needFrom?.split(" ") ?? []),
+  );
 
 export const firstNeed = (): void => {
   const [first] = needsHere();

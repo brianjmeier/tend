@@ -106,6 +106,7 @@ import { Skipping, type Skips } from "./asks/skip";
 import "./shell/held-key";
 import {
   answeredAsks,
+  cardOfAsk,
   tendyAsks,
   turnOpen,
 } from "../../../packages/view/src/asks";
@@ -3003,6 +3004,7 @@ function Shell(props: ShellProps) {
           <AskNotices
             asks={dataRef.current.asks}
             quiet={(ask) => !calling.has(ask.id)}
+            cardOf={(ask) => cardOfAsk(dataRef.current, ask)}
             connected={lost === null}
             nameOf={(tendy) => nameIn(dataRef.current, tendy)}
             inView={visibleGardens}

@@ -9,6 +9,8 @@ import {
   questionsOf,
   questionStates,
   sharedQuestions,
+  type SharedMap,
+  type SharedQuestions,
   waitOf,
   asidesOf,
   gardenProposal,
@@ -514,15 +516,7 @@ export const mapKeyOf = (view: AskView): string => view.shared?.key ?? view.key;
 export const distinctMaps = <T>(
   all: readonly T[],
   key: (one: T) => string,
-): readonly T[] => {
-  const seen = new Set<string>();
-  return all.filter((one) => {
-    const id = key(one);
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
-};
+): readonly T[] => grouped(all, key).map(([first]) => first);
 
 type MapContent = Pick<
   AskView,
@@ -533,6 +527,7 @@ type MapGroup = {
   readonly calls: KeptCall[];
   readonly owners: Map<TendyId, Tendy>;
   paused: boolean;
+  joined?: SharedQuestions | null;
   drawn?: { readonly now: number; readonly content: MapContent };
 };
 
@@ -573,6 +568,22 @@ const groupFor = (data: Data, ask: Call): MapGroup | undefined => {
 
 export const mapPaused = (data: Data, ask: Call): boolean =>
   groupFor(data, ask)?.paused === true;
+
+const joinedOn = (map: SharedMap, entry: MapGroup): SharedQuestions | null => {
+  if (entry.joined === undefined) {
+    const group = sharedQuestions(map, entry.calls);
+    entry.joined = group === null || group.members.length === 0 ? null : group;
+  }
+  return entry.joined;
+};
+
+/** The card the person answers an ask on: its own, or the one of the map it shares. */
+export const cardOfAsk = (data: Data, ask: Call): string => {
+  const entry = groupFor(data, ask);
+  return entry === undefined || entry.paused || !joinedOn(ask.map!, entry)
+    ? ask.id
+    : entry.key;
+};
 
 export const askViewOf = (
   data: Data,
@@ -615,8 +626,8 @@ const mapContent = (
   entry: MapGroup,
   now: number,
 ): MapContent | null => {
-  const group = sharedQuestions(ask.map!, entry.calls);
-  if (!group || !group.members.length) return null;
+  const group = joinedOn(ask.map!, entry);
+  if (group === null) return null;
   const sources = group.members.flatMap(({ call }) =>
     isKept(call)
       ? [oneAskView(data, entry.owners.get(call.from)!, call, now)]

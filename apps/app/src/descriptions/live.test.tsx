@@ -3,9 +3,19 @@ import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 
-import { ITS_RESULT, TendyId } from "../../../../packages/protocol/src/index";
-import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
+import {
+  countedCalls,
+  ITS_RESULT,
+  TendyId,
+} from "../../../../packages/protocol/src/index";
+import {
+  FIXTURE_NOW,
+  fixture,
+  sharedMapFixture,
+} from "../../../../packages/view/src/fake";
+import { askersDrawn } from "../frame/reach";
 import type { Act } from "./acts";
+import { NeedLine } from "./parts/need/need";
 import {
   askIn,
   callingRows,
@@ -15,6 +25,7 @@ import {
   LiveData,
   Reading,
   tendyIn,
+  waitersIn,
 } from "./live";
 import { openGarden } from "../transcript/tendy-refs";
 import {
@@ -159,4 +170,34 @@ test("a stalled Tendy's line in the garden around it says in one short sentence 
       "Linden: Stopped before this was done: the fixes acme/shop#7 still needs.",
     ],
   ]);
+});
+
+test("a map two Tendies share is one need with the count of its questions, and both of them still wait on the person", () => {
+  const live: Live = { ...liveOf([]), data: sharedMapFixture() };
+  const both = live.data.asks.map((ask) => ask.from);
+  const needs = needsUnder(live, TendyId.spelled("t-moss")).filter((need) =>
+    need.key.startsWith("ask-"),
+  );
+  expect(needs.map((need) => need.askers.join())).toEqual([both.join()]);
+  expect(
+    countedCalls(
+      needs.flatMap((need) => (need.on === "you" ? [need.wants] : [])),
+    ),
+  ).toEqual(["2 questions"]);
+  expect(waitersIn(live)).toEqual(expect.arrayContaining(both));
+});
+
+test("a need several Tendies share counts each of them as drawn on this board, so T does not go on to one of them for it", () => {
+  const live: Live = { ...liveOf([]), data: sharedMapFixture() };
+  const [need] = needsUnder(live, TendyId.spelled("t-moss"));
+  render(
+    <div data-frame-host="">
+      <div data-shell="">
+        <div data-shell-body="">
+          <NeedLine need={need!} live={live} />
+        </div>
+      </div>
+    </div>,
+  );
+  expect([...askersDrawn()]).toEqual(live.data.asks.map((ask) => ask.from));
 });
