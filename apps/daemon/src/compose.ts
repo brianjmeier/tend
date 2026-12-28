@@ -5242,6 +5242,10 @@ const composeIn = async (
   const liveHere = (tendy: TendyId): LiveNext | null =>
     roster.known(tendy) ? talks.live(tendy) : null;
   const sentListings = listingsSent(instance);
+  const takesZone: Procedure = async (_by, input) => ({
+    kind: "answered",
+    value: await zones.take(input),
+  });
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LIVE]: farLive(liveHere),
     [FAR_HOME]: async (_by, input, _signal, from) => ({
@@ -5262,10 +5266,7 @@ const composeIn = async (
       if (here.kind === "dialing") await activeHere(signal, from);
       return { kind: "answered", value: null };
     },
-    [FAR_ZONE]: async (_by, input) => ({
-      kind: "answered",
-      value: await zones.take(input),
-    }),
+    [FAR_ZONE]: takesZone,
     [FAR_LISTED]: async (_by, input, _signal, from) => {
       const listed = listedAt();
       const snapshot = roster.roster().entries;
@@ -5313,7 +5314,10 @@ const composeIn = async (
   const readyAtOnce: Readonly<Record<string, Procedure>> =
     here.kind === "dialing"
       ? {}
-      : { [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }) };
+      : {
+          [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
+          [FAR_ZONE]: takesZone,
+        };
   const applied = appliedOn({
     files: world.files,
     under: `${under}/applied`,
