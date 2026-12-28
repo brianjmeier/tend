@@ -112,6 +112,13 @@ const answering = async (
 
 const keptNames: readonly string[] = KEPT_NAMES;
 
+// A page is kept whole by the machine that hosts its Tendy, so nothing another machine lists changes what it says.
+const READS_OWN_PAGES: readonly ProcedureName[] = [
+  "boards.page",
+  "boards.phonePage",
+  "boards.pageFile",
+];
+
 const readsLocalSnapshot = (
   name: ProcedureName,
   by: Hand,
@@ -119,6 +126,7 @@ const readsLocalSnapshot = (
   from: MachineId,
   listed: ListedHere,
 ): boolean => {
+  if (READS_OWN_PAGES.includes(name)) return true;
   const here = listed.machine;
   if (from !== DIALING_MACHINE || here === DIALING_MACHINE || !isRecord(input))
     return false;

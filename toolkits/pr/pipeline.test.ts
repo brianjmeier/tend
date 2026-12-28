@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { Json } from "tend";
 import type { Garden } from "tend/testing";
 
+import { decodeWith, listed } from "../../packages/protocol/src/index";
+
 import {
   answer,
   detailOf,
@@ -61,6 +63,11 @@ const look = async (g: Garden, shown: Pull): Promise<Json> => {
   return g.published(`pr.${PIPELINE}`);
 };
 
+const readByABoard = (rows: Json): string => {
+  const read = decodeWith(listed, rows);
+  return read.kind === "refused" ? read.why : "read";
+};
+
 const row = (
   version: number,
   word: string,
@@ -74,7 +81,7 @@ const row = (
   word,
   tone,
   group,
-  tags: [has],
+  tags: [{ word: has, tone: "plain" }],
   progress: null,
 });
 
@@ -245,7 +252,7 @@ type Listed = {
   readonly title: string;
   readonly word: string;
   readonly group: string;
-  readonly tags: readonly string[];
+  readonly tags: readonly { readonly word: string }[];
 };
 
 describe("every open pull request Tend opened is on the list, whoever has it", () => {
@@ -267,7 +274,7 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
       title,
       word,
       group,
-      [...tags],
+      tags.map((tag) => tag.word),
     ]);
   const inRepository = (): Garden => {
     const g = planted("t0ken");
@@ -279,6 +286,27 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
     await g.acted();
     await g.advance(PIPELINE_EVERY_MS);
   };
+
+  test("a board reads every row, whether a Tendy has looked at its pull request, only tends it, or nobody has it", async () => {
+    const g = inRepository();
+    await g.wear("fixer").call("pr.take", ONE);
+    listsOpen(g.world.http, [
+      node(1, "Close the lid", true),
+      node(2, "Open the drawer", false),
+    ]);
+    await looked(g);
+    const unlooked = g.published(`pr.${PIPELINE}`);
+    const held = await look(await holding(), pull(1, 1));
+    expect(
+      [unlooked, held].map((rows) => [
+        (rows as { readonly items: readonly Json[] }).items.length > 0,
+        readByABoard(rows),
+      ]),
+    ).toEqual([
+      [true, "read"],
+      [true, "read"],
+    ]);
+  });
 
   test("one card lists manual changes together, and the next look does not repeat it", async () => {
     const g = inRepository();

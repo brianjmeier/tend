@@ -1,6 +1,8 @@
 import {
   memo,
+  useEffect,
   useId,
+  useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
@@ -50,7 +52,7 @@ import { cx, Icon } from "../../kit/icons";
 import { Facts, FOCUS_RING, pressClass, StateDot } from "../../kit/primitives";
 import { useSeats } from "../seats";
 import { useOffered } from "../../kit/offered";
-import { useTouched } from "../../screen/on-screen";
+import { useOnPhone, useTouched } from "../../screen/on-screen";
 import { boardIn, standingIn, useLive } from "../live";
 import { Tip } from "../../kit/tip";
 import { CommentablePage } from "../../comments/page";
@@ -80,7 +82,9 @@ import {
 import { useListing } from "../listing";
 import { Resources } from "./resources";
 
-import { PageFrame } from "./page-frame";
+import type { Size } from "../../kit/measure";
+import { FullScreen } from "../full";
+import { PageFrame, type FramedBody } from "./page-frame";
 import { CARD, FRAMES, type Width } from "./frames";
 import { RowMenu, terminalOf } from "./tendy-menu";
 import { lineSpot, NameInPlace } from "../name-in-place";
@@ -1198,29 +1202,80 @@ function PageShown({
   readonly bar: PageBar;
 }) {
   const title = maker === null ? name : `${name}, by ${maker}`;
-  return (
-    <PageFetched drawing={drawing} bar={bar}>
-      {(body, above) => (
-        <CommentablePage
-          tendy={drawing.tendy}
-          page={drawing.page}
-          body={body}
-          name={name}
-          bar={bar}
-          above={above}
-          frame={
-            body.kind === "markdown" ? null : (
-              <PageFrame
-                title={title}
-                name={name}
-                body={body}
-                on={drawing.on}
-                tendyName={maker ?? "its Tendy"}
-              />
-            )
+  const opensAlone = useOnPhone();
+  const place = useRef<HTMLDivElement>(null);
+  // The card keeps the room its page took, so the board stands as it did: a page runs in one place at a time.
+  const [room, setRoom] = useState<Size | null>(null);
+  useEffect(() => {
+    if (drawing.format === "markdown") setRoom(null);
+  }, [drawing.format]);
+  const framed = (body: FramedBody): ReactNode => (
+    <PageFrame
+      title={title}
+      name={name}
+      body={body}
+      on={drawing.on}
+      tendyName={maker ?? "its Tendy"}
+    />
+  );
+  const pageBar: PageBar = (end, under) =>
+    bar(
+      <>
+        {end}
+        <GlyphPress
+          glyph="grow"
+          words={`Open ${name} full screen`}
+          keys={null}
+          look="square"
+          current={false}
+          disabled={false}
+          onPress={() =>
+            setRoom({
+              width: place.current?.offsetWidth ?? 0,
+              height: place.current?.offsetHeight ?? 0,
+            })
           }
         />
-      )}
+      </>,
+      under,
+    );
+  return (
+    <PageFetched drawing={drawing} bar={bar}>
+      {(body, above) => {
+        const page = body.kind === "markdown" ? null : body;
+        return (
+          <>
+            <CommentablePage
+              tendy={drawing.tendy}
+              page={drawing.page}
+              body={body}
+              name={name}
+              bar={page === null || opensAlone ? bar : pageBar}
+              above={above}
+              frame={
+                page === null ? null : (
+                  <div
+                    ref={place}
+                    className="flex flex-none flex-col"
+                    style={
+                      room === null
+                        ? undefined
+                        : { minWidth: room.width, height: room.height }
+                    }
+                  >
+                    {room === null ? framed(page) : null}
+                  </div>
+                )
+              }
+            />
+            {page === null || room === null ? null : (
+              <FullScreen name={name} onClose={() => setRoom(null)}>
+                {framed(page)}
+              </FullScreen>
+            )}
+          </>
+        );
+      }}
     </PageFetched>
   );
 }

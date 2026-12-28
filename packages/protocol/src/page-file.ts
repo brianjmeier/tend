@@ -26,6 +26,53 @@ export const pageFilePiece = struct<PageFilePiece>({
   total: whole,
 });
 
+export type PieceRead<S> =
+  | {
+      readonly kind: "piece";
+      readonly bytes: Uint8Array;
+      readonly total: number;
+    }
+  | { readonly kind: "stopped"; readonly stopped: S };
+
+export type WholeRead<S> =
+  | { readonly kind: "whole"; readonly bytes: Uint8Array }
+  | { readonly kind: "stopped"; readonly stopped: S }
+  | { readonly kind: "torn" };
+
+/** The first piece tells how long a piece is, and the rest are asked for side by side. A file that is not as long as its page says is torn. */
+export const pageFileWhole = async <S>(
+  total: number,
+  ask: (at: number) => Promise<PieceRead<S>>,
+  together: number,
+): Promise<WholeRead<S>> => {
+  if (total > PAGE_FILE_BYTES) return { kind: "torn" };
+  const first = await ask(0);
+  if (first.kind === "stopped") return first;
+  const step = first.bytes.length;
+  if (first.total !== total || step > total || (step === 0 && total > 0))
+    return { kind: "torn" };
+  const whole = new Uint8Array(total);
+  whole.set(first.bytes);
+  let next = step;
+  let ended: Exclude<WholeRead<S>, { readonly kind: "whole" }> | null = null;
+  const reading = async (): Promise<void> => {
+    while (ended === null && next < total) {
+      const at = next;
+      next += step;
+      const piece = await ask(at);
+      if (piece.kind === "stopped") ended ??= piece;
+      else if (
+        piece.total !== total ||
+        piece.bytes.length !== Math.min(step, total - at)
+      )
+        ended ??= { kind: "torn" };
+      else whole.set(piece.bytes, at);
+    }
+  };
+  await Promise.all(Array.from({ length: together }, reading));
+  return ended ?? { kind: "whole", bytes: whole };
+};
+
 export const pageFileGone = (page: string): string =>
   `page ${page} shows another file now: read the page again`;
 

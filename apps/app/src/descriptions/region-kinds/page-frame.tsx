@@ -48,6 +48,7 @@ import {
   type StartNotes,
 } from "../starts";
 import { useFace } from "../../kit/face";
+import { cx } from "../../kit/icons";
 import { useCardSeat, useCardSelected } from "../card";
 import { Marked } from "../../comments/spots";
 import { useWords } from "../../transcript/markdown";
@@ -773,6 +774,7 @@ function FileMat({
   readonly above: ReactNode;
 }) {
   const onPhone = useOnPhone();
+  const alone = useAlone();
   const [unkept, setUnkept] = useState<string | null>(null);
   const nonce = runs?.nonce ?? null;
   const framing = useMemo(
@@ -800,8 +802,11 @@ function FileMat({
       srcDoc={framing.srcdoc}
       onLoad={onLoad}
       data-scripted=""
-      className="block flex-none border-0 bg-surface"
-      style={boxOf(body)}
+      className={cx(
+        "block border-0 bg-surface",
+        alone ? "min-h-0 w-full flex-1" : "flex-none",
+      )}
+      style={alone ? undefined : boxOf(body)}
     />
   );
   const page =
@@ -811,6 +816,13 @@ function FileMat({
       <FileRunning start={runs.start} unkept={setUnkept}>
         {frame}
       </FileRunning>
+    );
+  if (alone)
+    return (
+      <div data-page-file={body.name} className="flex min-h-0 flex-1 flex-col">
+        {credit}
+        {page}
+      </div>
     );
   return (
     <div

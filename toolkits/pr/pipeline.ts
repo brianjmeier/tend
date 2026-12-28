@@ -54,6 +54,8 @@ const leftOf = async (
     : [];
 };
 
+const tagged = (who: string): Json => ({ word: who, tone: "plain" });
+
 const standingRow = (ref: PrRef, stand: Stand, group: string): Json => ({
   id: idOf(ref),
   title: stand.title,
@@ -61,7 +63,7 @@ const standingRow = (ref: PrRef, stand: Stand, group: string): Json => ({
   word: stand.short,
   tone: stand.tone,
   group,
-  tags: [hasNow(stand)],
+  tags: [tagged(hasNow(stand))],
   progress: null,
 });
 
@@ -94,7 +96,7 @@ const openRow = (id: string, one: OpenPull, tended: boolean): Json => ({
   word: tended ? NOT_READ_YET : NOBODY_HAS_IT,
   tone: tended ? "plain" : "warn",
   group: groupOf(one.draft),
-  tags: tended ? [WHO_HAS.tender] : [],
+  tags: tended ? [tagged(WHO_HAS.tender)] : [],
   progress: null,
 });
 

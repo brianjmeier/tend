@@ -3649,30 +3649,36 @@ describe("a file piece sent to Home", () => {
     listed: SAID,
   });
 
-  test("replays a lost answer on reconnect, then keeps the id without the bytes once Home confirms receipt", async () => {
-    const { fake, near, far, life } = await up();
-    const id = nextId();
-    const asked = near.request(id, TEND_HAND, "files.read", null, null);
-    await settle();
-    fake.stall(devbox);
-    far.release("files.read", piece);
-    await settle();
-    fake.cut(devbox);
-    await settle();
-    fake.flow(devbox);
-    expect(await asked).toEqual(answered(piece));
-    expect(
-      await near.request(id, TEND_HAND, "files.read", null, null),
-    ).toMatchObject({
-      kind: "fault",
-      fault: { reason: "This file piece was received. Request a fresh one." },
-    });
-    expect((await near.request(id, person, "echo", "other", null)).kind).toBe(
-      "fault",
-    );
-    expect(far.heard).toHaveLength(1);
-    life.abort();
-  });
+  test.each([
+    ["files.read", piece],
+    ["boards.pageFile", { kind: "read", answer: { data: "YQ==", total: 1 } }],
+  ])(
+    "%s replays a lost answer on reconnect, then keeps the id without the bytes once Home confirms receipt",
+    async (procedure, piece) => {
+      const { fake, near, far, life } = await up();
+      const id = nextId();
+      const asked = near.request(id, TEND_HAND, procedure, null, null);
+      await settle();
+      fake.stall(devbox);
+      far.release(procedure, piece);
+      await settle();
+      fake.cut(devbox);
+      await settle();
+      fake.flow(devbox);
+      expect(await asked).toEqual(answered(piece));
+      expect(
+        await near.request(id, TEND_HAND, procedure, null, null),
+      ).toMatchObject({
+        kind: "fault",
+        fault: { reason: "This file piece was received. Request a fresh one." },
+      });
+      expect((await near.request(id, person, "echo", "other", null)).kind).toBe(
+        "fault",
+      );
+      expect(far.heard).toHaveLength(1);
+      life.abort();
+    },
+  );
 
   test("an old Home can repeat the same read, and only a matching receipt replaces the kept answer", async () => {
     const b = await up();
