@@ -339,6 +339,148 @@ test("a sequence shows its screens in order, each with its own words and a full-
     ).toThrow();
 });
 
+test("a clip keeps its place with its still, loads nothing by itself and plays with the browser’s own controls", () => {
+  const clips = [
+    {
+      key: "opening",
+      label: "On <Mac>",
+      caption: "Tendy lands",
+      width: 1280,
+      height: 800,
+    },
+    {
+      key: "opening-phone",
+      label: "On your phone",
+      caption: "And here",
+      width: 780,
+      height: 1688,
+    },
+  ];
+  const note = releaseWith({ clips });
+  const html = releasePages([note]).get("releases/1.1.0/index.html")!;
+  const doc = new browser.DOMParser().parseFromString(html, "text/html");
+  expect(
+    [...doc.querySelectorAll(".clip")].map((clip) => {
+      const still = clip.querySelector("img")!;
+      const video = clip.querySelector("video")!;
+      return {
+        words: clip.querySelector("figcaption")?.textContent,
+        tall: clip.classList.contains("tall"),
+        still: ["src", "alt", "width", "height", "loading"].map((name) =>
+          still.getAttribute(name),
+        ),
+        video: ["src", "aria-label", "preload"].map((name) =>
+          video.getAttribute(name),
+        ),
+        has: ["controls", "muted", "playsinline"].filter((name) =>
+          video.hasAttribute(name),
+        ),
+        never: ["autoplay", "loop"].filter((name) => video.hasAttribute(name)),
+        asks: /^data:/.test(video.getAttribute("poster")!) ? 0 : 1,
+      };
+    }),
+  ).toEqual(
+    clips.map(({ key, label, caption, width, height }) => ({
+      words: `${label} ${caption}`,
+      tall: height > 1.5 * width,
+      still: [
+        `/releases/media/1.1.0/${key}.webp`,
+        caption,
+        String(width),
+        String(height),
+        "lazy",
+      ],
+      video: [`/releases/media/1.1.0/${key}.mp4`, label, "none"],
+      has: ["controls", "muted", "playsinline"],
+      never: [],
+      asks: 0,
+    })),
+  );
+  expect(html).not.toContain("<Mac>");
+  expect(releaseAssets([note])).toEqual([
+    ...clips.flatMap(({ key }) => [
+      `releases/media/1.1.0/${key}.webp`,
+      `releases/media/1.1.0/${key}.mp4`,
+    ]),
+    "releases/media/1.1.0.jpg",
+  ]);
+  for (const key of ["../opening", "", "opening"])
+    expect(() =>
+      releasePages([releaseWith({ clips: [clips[0], { ...clips[1], key }] })]),
+    ).toThrow();
+});
+
+test("a clip plays by itself once the page rests on most of it, and again on a press; with reduced motion only on a press", async () => {
+  const script = await Bun.file(new URL("../site.js", import.meta.url)).text();
+  for (const reduced of [false, true]) {
+    const { document } = new Window();
+    document.write(
+      '<div class="clip"><video controls aria-label="On <Mac>"></video></div>',
+    );
+    const film = document.querySelector("video")!;
+    let played = 0;
+    film.play = async () => void played++;
+    let sees: ((intersectionRatio: number) => void) | null = null;
+    let rests: (() => void) | null = null;
+    const env = {
+      document,
+      localStorage: { getItem: () => null, setItem: () => {} },
+      window: {
+        matchMedia: (query: string) => ({
+          matches: reduced && query === "(prefers-reduced-motion: reduce)",
+        }),
+      },
+      setTimeout: (then: () => void) => void (rests = then),
+      clearTimeout: () => void (rests = null),
+      IntersectionObserver: class {
+        constructor(
+          private readonly seen: (entries: readonly object[]) => void,
+          private readonly options: { readonly threshold: number },
+        ) {}
+        // Like a browser's, it tells only when the threshold is crossed.
+        observe = () => {
+          let was: boolean | null = null;
+          sees = (intersectionRatio) => {
+            const past = intersectionRatio >= this.options.threshold;
+            if (past !== was) this.seen([{ intersectionRatio }]);
+            was = past;
+          };
+        };
+        disconnect = () => void (sees = null);
+      },
+    };
+    new Function(...Object.keys(env), script)(...Object.values(env));
+    const button = document.querySelector("button")!;
+    const said = () => [
+      played,
+      button.textContent,
+      button.getAttribute("aria-label"),
+    ];
+    const scrolls = (...ratios: readonly number[]) => {
+      for (const ratio of ratios) sees?.(ratio);
+      const rested = rests;
+      rests = null;
+      rested?.();
+    };
+    const waiting = [0, "Play", "Play: On <Mac>"];
+    expect(film.controls).toBe(false);
+    scrolls(0.5);
+    expect(said()).toEqual(waiting);
+    scrolls(0.95, 0.2);
+    expect(said()).toEqual(waiting);
+    scrolls(0.95);
+    await Promise.resolve();
+    const once = [1, "Play again", "Play again: On <Mac>"];
+    expect(said()).toEqual(reduced ? waiting : once);
+    if (reduced) button.click();
+    await Promise.resolve();
+    scrolls(0, 1);
+    expect(said()).toEqual(once);
+    button.click();
+    expect(played).toBe(2);
+  }
+});
+
 test("diagrams keep the measurements and the safety decision readable as text", () => {
   const example = {
     title: "Test",

@@ -302,6 +302,7 @@ section p {
 /* Comparisons use native radio groups so every view works without scripts. */
 .comparison,
 .screens,
+.clips,
 .measurements,
 .flow {
   margin: 22px 0 0;
@@ -381,13 +382,15 @@ section p {
   row-gap: 12px;
 }
 .pair figcaption,
-.screens figcaption {
+.screens figcaption,
+.clip figcaption {
   font-size: 15px;
   color: var(--muted);
   line-height: 1.45;
 }
 .pair strong,
-.screens strong {
+.screens strong,
+.clip strong {
   display: block;
   font: 600 14px/1.5 var(--mono);
   margin-bottom: 4px;
@@ -402,7 +405,8 @@ section p {
   border-radius: 12px;
 }
 .pair img,
-.screens img {
+.screens img,
+.clip img {
   display: block;
   width: 100%;
   height: auto;
@@ -418,6 +422,42 @@ section p {
 .pair.tall {
   grid-template-columns: repeat(2, minmax(0, 268px));
   column-gap: 24px;
+}
+.clip {
+  position: relative;
+  padding-bottom: 52px;
+}
+.clip + .clip {
+  margin-top: 22px;
+}
+.clip button {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--accent-text);
+  background: var(--accent-wash);
+  cursor: pointer;
+}
+.clip.tall {
+  max-width: 268px;
+}
+.clip > div {
+  position: relative;
+  margin-top: 12px;
+  border-radius: 12px;
+}
+.clip video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 .measurements,
 .flow {

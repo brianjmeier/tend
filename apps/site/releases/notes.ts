@@ -56,7 +56,7 @@ export const releases = [
             title: "What needs an answer?",
             paragraphs: [
               "Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top, in one row for each Tendy that asks. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
-              "Find has its own screen. Beside Find, the plus opens New Tendy, where you start a Tendy with its own garden. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone. The return key now starts a new line there, and Send sends.",
+              "Find has its own screen. Beside Find, the plus opens New Tendy, where you start a Tendy with its own garden. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -154,9 +154,36 @@ export const releases = [
             },
           },
           {
+            title: "Write without losing your place",
+            paragraphs: [
+              "You’re on the train and think of something to ask. Tap the message bar under your conversations, and Home’s chat slides in from the side together with the keyboard. At the top left is who you’re writing to, and what they’re doing. Others you talk to stay small at the right, each with the number of questions they have for you, also while you type.",
+              "When a Tendy asked you something in the middle of a chat, the whole question used to sit above the message field. Now it’s a short line with an amber dot, the question itself and, if there are more, “1 of 3”. Tap anywhere on it to answer. Your chat stays where it was.",
+              "Send only lights up once there’s something to send, and the return key now starts a new line instead of sending. On Android, the space where the keyboard comes up no longer turns black for a moment.",
+            ],
+            comparison: {
+              labels: ["0.0.25", "0.1.0 Alpha"],
+              pairs: [
+                {
+                  key: "question-line",
+                  title: "Question in a chat",
+                  before: {
+                    caption: "Linden’s questions fill most of the chat.",
+                    width: 780,
+                    height: 1688,
+                  },
+                  after: {
+                    caption: "A short line holds the first of three questions.",
+                    width: 780,
+                    height: 1688,
+                  },
+                },
+              ],
+            },
+          },
+          {
             title: "Send a file and carry on",
             paragraphs: [
-              "The agenda for Thursday is ready. On your phone, you can now attach the PDF in the conversation itself, not only share it from another app. Press Send, and the message moves into the conversation and shows how much of the file has gone. You can start writing the next one.",
+              "The agenda for Thursday is ready. On your phone, you can now attach the PDF in the conversation itself, not only share it from another app. Press Send, and the message moves into the conversation and shows how much of the file has gone. You can start writing the next one. It works the same way on your computer.",
               "Then your train goes into a tunnel. In 0.0.25, you’d have to send the file again from the beginning. Now the message waits and continues where it stopped, even if you close Tend and open it again. Your computer keeps an unfinished file for up to a day.",
               "Spotted a mistake? Take back lets you edit the message and its files until your computer may have it.",
             ],
@@ -242,7 +269,7 @@ export const releases = [
                 },
                 {
                   key: "talk-sent",
-                  label: "Stop",
+                  label: "Done",
                   caption: "Poppy’s chat opens with your message in it.",
                   width: 1080,
                   height: 2400,
@@ -304,10 +331,33 @@ export const releases = [
         summary: "Interactive boards, tickets and the Mac overlay",
         changes: [
           {
+            title: "Tendy comes down on a rope",
+            paragraphs: [
+              "You open Tend, and Tendy comes down on a rope. When your garden is there, Tendy lands in its corner while the rest eases in around it. On your computer, 0.0.25 only showed a small sprout beside a line of text: first “Reaching Tend on this machine”, then “Connecting to Tend”. Tendy comes down on your phone too.",
+              "If your computer takes a while to answer, Tendy hangs there and tells you what it’s waiting for. A key or a tap skips the landing. If your device is set to show less motion, Tendy is already standing in its corner. And if you chose Dark on a light computer, Tend’s first page is now dark too.",
+            ],
+            clips: [
+              {
+                key: "opening",
+                label: "On your computer",
+                caption: "Tendy comes down to the bottom right corner.",
+                width: 2240,
+                height: 1400,
+              },
+              {
+                key: "opening-phone",
+                label: "On your phone",
+                caption: "Tendy comes down to the message bar.",
+                width: 780,
+                height: 1688,
+              },
+            ],
+          },
+          {
             title: "Try a design before you keep it",
             paragraphs: [
               "You’re making plans for the weekend. Friday has food stalls, but a friend wants to dance. Tap Saturday on the poster to see what’s on that night.",
-              "Tend can show an interactive HTML design right on the board, on your computer, iPhone, iPad or Android. Open it on its own for more room, or pin a comment to ask for changes. A Tendy can suggest a place to keep it. Choose Add or Drop, then send your answer.",
+              "Tend can show an interactive HTML design right on the board, in its own look, on your computer, iPhone, iPad or Android. Open it on its own for more room, or pin a comment to ask for changes. A Tendy can suggest a place to keep it. Choose Add or Drop, then send your answer.",
             ],
             comparison: {
               labels: ["0.1.0 · Friday", "0.1.0 · Saturday"],
@@ -463,6 +513,7 @@ export const releases = [
             title: "A backup when an account reaches its limit",
             paragraphs: [
               "You asked for a summary of a long report. Halfway through, the account you’re using hits its limit. Under Model defaults in Settings, choose a model, its backups and one order of accounts for all of them. You can change the same three things from a conversation.",
+              "With Claude Code, an empty weekly limit used to sit under the message field nearly all the time, on a phone as “Week —”. Now a limit only shows up there when it’s close, such as “14% left”, or used up.",
               "Tend now tries every account that can run your first model before it moves to the next model. In the pictures, the first account can’t run GPT-6.3 Astra, so 0.0.25 started with Claude Sonnet. Tend now starts with Pi, which can. If nothing can continue, Tend alerts you and your Gardener, who can switch that Tendy among the choices you approved.",
               "A model ban now also holds in gardens whose model settings date from before Tend 0.0.9. A few cases still get past a ban, such as a Tendy that’s already running on that model.",
             ],
@@ -497,6 +548,20 @@ export const releases = [
                       "The first model runs, on an account that offers it.",
                     width: 976,
                     height: 594,
+                  },
+                },
+                {
+                  key: "usage",
+                  title: "No limit close",
+                  before: {
+                    caption: "“Week —” shows, though there’s nothing to say.",
+                    width: 780,
+                    height: 318,
+                  },
+                  after: {
+                    caption: "Only the model shows.",
+                    width: 780,
+                    height: 318,
                   },
                 },
               ],
@@ -534,6 +599,7 @@ export const releases = [
               "You go back to a chat and start typing before your saved draft has loaded. Tend now keeps both, with the draft first.",
               "A list that a toolkit keeps on a board, like memories, now usually shows a change after about a second instead of up to a minute. Lists that ask GitHub or another computer keep their own pace.",
               "A Tendy can now ask you to sign in to a program, such as Google Cloud. If the program asks something first, you answer it on the same card.",
+              "When one Tendy leaves another a note, the chat now says “Note from” instead of “FYI from”, with “Not read yet” beside it until the note is read.",
             ],
           },
           {
@@ -693,6 +759,7 @@ export const releases = [
             paragraphs: [
               "You ask five Builders to work on the same project. Those that start together now share one download instead of each fetching the latest version by itself.",
               "Each also needs its own copy of the files. In a project with thousands of files, a Mac now writes that about twice as fast.",
+              "On Claude Code, most Tendies now start with only the Tend tools their work needs, and look up the others when they need them. That makes a Builder’s first request about a quarter smaller.",
             ],
             sources: [
               { label: "Five Builders test", path: "pull/547" },
