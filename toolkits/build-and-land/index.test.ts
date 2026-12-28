@@ -18,7 +18,9 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import { garden } from "tend/testing";
+import { gardenDescribedBy } from "tend/testing";
+import board from "../board/index";
+import { KIT_DESCRIBER } from "../../packages/kit/src/index";
 
 import build from "../build/index";
 import github from "../github/index";
@@ -265,16 +267,14 @@ const role = (
     offeredFirst: false,
   });
 
-const LEAD = role(
-  "lead",
-  ["seam.ask", "build-and-land.leaveOpen"],
-  "folder",
-  "build-and-land.head",
-  ["build-and-land"],
-);
+const leadOn = (board: string) =>
+  role("lead", ["seam.ask", "build-and-land.leaveOpen"], "folder", board, [
+    "build-and-land",
+  ]);
+
+const LEAD = leadOn("build-and-land.head");
 
 const ROLES = [
-  LEAD,
   role(
     "builder",
     ["build.handIn", "build.stop", "seam.ask"],
@@ -321,12 +321,19 @@ type Shown = {
   readonly repository?: { readonly [field: string]: Json };
 };
 
-const gardenOf = (loop: typeof buildAndLand, pulls: typeof keeping) => {
+const gardenOf = (
+  loop: typeof buildAndLand,
+  pulls: typeof keeping,
+  wears: typeof LEAD,
+) => {
   receipts.length = 0;
-  const g = garden({
-    toolkits: [loop, github, pulls, build, review, SEAM],
-    roles: ROLES,
-  });
+  const g = gardenDescribedBy(
+    {
+      toolkits: [loop, github, pulls, build, review, SEAM, board],
+      roles: [wears, ...ROLES],
+    },
+    KIT_DESCRIBER,
+  );
   onGitHub(g.world, "t0ken");
   g.choose("repository", REMOTE);
   g.has(REMOTE, BASE as CommitId);
@@ -645,7 +652,7 @@ const gardenOf = (loop: typeof buildAndLand, pulls: typeof keeping) => {
   };
 };
 
-const loopGarden = () => gardenOf(BY_ITS_CLOCK, keeping);
+const loopGarden = () => gardenOf(BY_ITS_CLOCK, keeping, LEAD);
 
 const firstRound = async (
   loop: ReturnType<typeof loopGarden>,
@@ -6274,6 +6281,347 @@ const startIn = async (
 const flowAt = async (tend: Tend): Promise<Json> =>
   doneOf(await tend.call("build-and-land.flow", {})).flow ?? null;
 
+describe("the tickets on the head's board", () => {
+  type Shown = {
+    readonly groups: readonly { readonly name: string }[];
+    readonly items: readonly {
+      readonly title: string;
+      readonly opens: string | null;
+      readonly group: string;
+      readonly word: string | null;
+      readonly address: string | null;
+    }[];
+  };
+  const shownIn = async (
+    loop: ReturnType<typeof loopGarden>,
+  ): Promise<Shown> => {
+    await loop.g.advance(FLOW_EVERY_MS);
+    const read = loop.g.reading(loop.head, "build-and-land.tickets", {});
+    if (read === null || read.kind !== "read") throw new Error("not read");
+    return read.value as unknown as Shown;
+  };
+  const ticketGarden = () =>
+    gardenOf(BY_ITS_CLOCK, keeping, leadOn("build-and-land.tickets"));
+  const idIn = (answer: Answer) => String(doneOf(answer).started);
+  const groupsOf = (shown: Shown) =>
+    Object.fromEntries(
+      shown.items.map((one) => [one.opens ?? "none", one.group]),
+    );
+
+  test("a Builder's garden goes from Ongoing to In review with its change, back when it is sent back, and stands in Done once it merged, also after it ended", async () => {
+    const loop = ticketGarden();
+    const builder = await loop.start("shelf", "Build the shelf.");
+    const seen = [groupsOf(await shownIn(loop))[builder]];
+    const reviewer = await firstRound(loop, builder);
+    seen.push(groupsOf(await shownIn(loop))[builder]);
+    await changesAsked(loop, builder, reviewer);
+    seen.push(groupsOf(await shownIn(loop))[builder]);
+    loop.shows(builder, { state: "MERGED" });
+    await loop.look();
+    seen.push(groupsOf(await shownIn(loop))[builder]);
+    await loop.lead.end(builder, "its change merged");
+    const after = await shownIn(loop);
+    seen.push(groupsOf(after)[builder]);
+    expect(seen).toEqual(["Ongoing", "In review", "Ongoing", "Done", "Done"]);
+    expect(after.groups.map((one) => one.name)).toEqual([
+      "New",
+      "Ongoing",
+      "In review",
+      "Done",
+      "Cancelled",
+    ]);
+    expect(after.items.find((one) => one.opens === builder)?.address).toBe(
+      LINK,
+    );
+  });
+
+  test("a draft is New and a Builder's garden that ended with nothing merged is Cancelled; a Reviewer's is no ticket", async () => {
+    const loop = ticketGarden();
+    const draft = idIn(
+      await loop.lead.draft("builder", "Fix the clock", "inside", []),
+    );
+    const dropped = await loop.start("desk", "Build the desk.");
+    await loop.lead.end(dropped, "not wanted");
+    await shownIn(loop);
+    const builder = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, builder);
+    const shown = groupsOf(await shownIn(loop));
+    expect([shown[draft], shown[dropped], shown[reviewer]]).toEqual([
+      "New",
+      "Cancelled",
+      undefined,
+    ]);
+  });
+
+  test("the person's press on New ticket stands a Builder's garden in New with an empty ticket on it; a Tendy that calls it is told how to draft one", async () => {
+    const loop = ticketGarden();
+    const press = (await shownIn(loop)).items.find(
+      (one) => one.title === "New ticket",
+    );
+    const own = await loop.lead.call("build-and-land.newTicket", {});
+    const made = idIn(
+      await loop.g.press(loop.head).call("build-and-land.newTicket", {}),
+    ) as TendyId;
+    const entry = loop.entry(made)!;
+    expect([press?.group, refusedAs(own)[0], String(entry.role)]).toEqual([
+      "New",
+      "invalid",
+      "builder",
+    ]);
+    expect([entry.parent, groupsOf(await shownIn(loop))[made]]).toEqual([
+      loop.head,
+      "New",
+    ]);
+    expect(JSON.stringify(loop.g.described(made))).toContain("Writing(");
+  });
+
+  const taking = async (
+    { g, lead, takes }: ReturnType<typeof loopGarden>,
+    tendy: TendyId,
+    number: number,
+  ) => {
+    const ref = { owner: "o", repo: "r", number };
+    doneOf(await takes(tendy, ref));
+    const shown = (state: string) =>
+      detailOf(
+        { ...pull(number, 1), headRefOid: commit, baseRefOid: BASE, state },
+        { login: TEND },
+      );
+    const { commit } = g.offer(REMOTE);
+    for (let n = 0; n < 2; n += 1) answer(g.world.http, shown("OPEN"));
+    doneOf(await lead.call("build-and-land.take", { ...ref, tendy }));
+    return shown;
+  };
+
+  test("a ticket whose Builder stopped before a pull request follows the one it takes on after, to Done, and a Fixer that takes on a change nobody's ticket holds has a row of its own", async () => {
+    const loop = ticketGarden();
+    const { g, lead } = loop;
+    const built = idIn(
+      await lead.call("build-and-land.start", {
+        key: "shelf",
+        brief: "Build the shelf.",
+        waitsOn: [],
+      }),
+    ) as TendyId;
+    doneOf(await g.tendOf(built).call("build.stop", { why: "Refused." }));
+    const stopped = groupsOf(await shownIn(loop))[built];
+    doneOf(await lead.changeRole(built, "fixer"));
+    const changed = groupsOf(await shownIn(loop))[built];
+    const shown = await taking(loop, built, 1);
+    const reviewed = groupsOf(await shownIn(loop))[built];
+    answer(g.world.http, shown("MERGED"));
+    await loop.look();
+    await loop.look();
+    const merged = groupsOf(await shownIn(loop))[built];
+    await taking(loop, built, 3);
+    const again = groupsOf(await shownIn(loop))[built];
+    await g.leave(built, { kind: "person" });
+    const ended = groupsOf(await shownIn(loop))[built];
+    expect([stopped, changed, reviewed, merged, again, ended]).toEqual([
+      "Ongoing",
+      "Ongoing",
+      "In review",
+      "Done",
+      "In review",
+      "Done",
+    ]);
+    const fixer = await fixerStarted(loop, "Lamp");
+    await taking(loop, fixer, 2);
+    const first = groupsOf(await shownIn(loop))[fixer];
+    await g.leave(fixer, { kind: "person" });
+    const next = await fixerStarted(loop, "Desk");
+    await taking(loop, next, 2);
+    const after = groupsOf(await shownIn(loop));
+    expect([first, after[fixer], after[next]]).toEqual([
+      "In review",
+      undefined,
+      "In review",
+    ]);
+  });
+
+  test("a Fixer on an archived ticket's change and on one of its own has a row for its own, and the ticket keeps its row", async () => {
+    const loop = ticketGarden();
+    const { g } = loop;
+    const builder = await loop.start("shelf", "Build the shelf.");
+    await shownIn(loop);
+    await firstRound(loop, builder);
+    await g.leave(builder, { kind: "person" });
+    const fixer = await fixerStarted(loop, "Desk");
+    await taking(loop, fixer, 1);
+    await taking(loop, fixer, 7);
+    const rows = (await shownIn(loop)).items.map((one) => [
+      one.opens,
+      one.group,
+      one.address,
+    ]);
+    expect(rows.filter(([opens]) => opens !== null)).toEqual([
+      [fixer, "In review", "https://github.com/o/r/pull/7"],
+      [builder, "In review", LINK],
+    ]);
+  });
+
+  test("a ticket the person made keeps its change once its Builder ended and a Fixer carries it on, to Done, and the Fixer has no row for it", async () => {
+    const loop = ticketGarden();
+    const { g } = loop;
+    const builder = idIn(
+      await g.press(loop.head).call("build-and-land.newTicket", {}),
+    ) as TendyId;
+    doneOf(await loop.lead.begin(builder, "Build the shelf."));
+    g.worktree(builder, REMOTE);
+    loop.titles.set(builder, "shelf");
+    await shownIn(loop);
+    await firstRound(loop, builder);
+    await g.leave(builder, { kind: "person" });
+    const fixer = await fixerStarted(loop, "Desk");
+    const shown = await taking(loop, fixer, 1);
+    const seen = [groupsOf(await shownIn(loop))];
+    for (let n = 0; n < 4; n += 1) {
+      answer(g.world.http, shown("MERGED"));
+      await loop.look();
+    }
+    seen.push(groupsOf(await shownIn(loop)));
+    expect(seen.map((one) => [one[builder], one[fixer]])).toEqual([
+      ["In review", undefined],
+      ["Done", undefined],
+    ]);
+  });
+
+  test.each(["the person", "the head"] as const)(
+    "two Builders on one change of a ticket %s made both stand where it stands, to Done, also once both ended",
+    async (by) => {
+      const loop = ticketGarden();
+      const { g, lead } = loop;
+      const first =
+        by === "the head"
+          ? await loop.start("shelf", "Build the shelf.")
+          : (idIn(
+              await g.press(loop.head).call("build-and-land.newTicket", {}),
+            ) as TendyId);
+      if (by === "the person") {
+        doneOf(await lead.begin(first, "Build the shelf."));
+        g.worktree(first, REMOTE);
+        loop.titles.set(first, "shelf");
+      }
+      await shownIn(loop);
+      await firstRound(loop, first);
+      await g.leave(first, { kind: "person" });
+      const second = await fixerStarted(loop, "Desk");
+      const shown = await taking(loop, second, 1);
+      doneOf(await lead.changeRole(second, "builder"));
+      const both = async () => {
+        const groups = groupsOf(await shownIn(loop));
+        return [groups[first], groups[second]];
+      };
+      const seen = [await both()];
+      for (let n = 0; n < 4; n += 1) {
+        answer(g.world.http, shown("MERGED"));
+        await loop.look();
+      }
+      seen.push(await both());
+      await g.leave(second, { kind: "person" });
+      seen.push(await both());
+      expect(seen).toEqual([
+        ["In review", "In review"],
+        ["Done", "Done"],
+        ["Done", "Done"],
+      ]);
+    },
+  );
+
+  test("one whose Reviewer stalled stays In review, and says it stalled", async () => {
+    const loop = ticketGarden();
+    const builder = await loop.start("shelf", "Build the shelf.");
+    await shownIn(loop);
+    const reviewer = await firstRound(loop, builder);
+    loop.g.roster.put({
+      ...loop.entry(reviewer)!,
+      state: { kind: "idle" },
+      stall: stallAt("2026-01-05T09:05:00.000Z"),
+    });
+    const row = (await shownIn(loop)).items.find(
+      (one) => one.opens === builder,
+    );
+    expect([row?.group, row?.word]).toEqual([
+      "In review",
+      expect.stringMatching(/^Stalled: /),
+    ]);
+  });
+
+  test("one whose Builder ended with its pull request open is Cancelled, also while its Reviewer still stands", async () => {
+    const loop = ticketGarden();
+    const builder = await loop.start("shelf", "Build the shelf.");
+    await shownIn(loop);
+    await firstRound(loop, builder);
+    await loop.g.leave(builder, { kind: "person" });
+    expect(groupsOf(await shownIn(loop))[builder]).toBe("Cancelled");
+  });
+
+  test("a Builder that ended on a linked machine, whose archive is not here, still stands as Done or Cancelled", async () => {
+    const loop = ticketGarden();
+    const merged = await loop.start("shelf", "Build the shelf.");
+    await firstRound(loop, merged);
+    loop.shows(merged, { state: "MERGED" });
+    await loop.look();
+    const dropped = await loop.start("desk", "Build the desk.");
+    loop.g.roster.remove(merged);
+    loop.g.roster.remove(dropped);
+    const shown = groupsOf(await shownIn(loop));
+    expect([shown[merged], shown[dropped]]).toEqual(["Done", "Cancelled"]);
+  });
+
+  test("one that waits for the person, one that stalled and one whose machine is off stand where their work stands", async () => {
+    const loop = ticketGarden();
+    const asks = await loop.start("shelf", "Build the shelf.");
+    const off = await loop.start("desk", "Build the desk.");
+    loop.g.roster.put({
+      ...loop.entry(asks)!,
+      state: {
+        kind: "waitingOnYou",
+        ask: "ask-1",
+        since: "2026-01-05T09:00:00.000Z",
+      } as never,
+    });
+    loop.g.roster.put({ ...loop.entry(off)!, machine: "devbox" as never });
+    const stalled = await loop.start("lamp", "Build the lamp.");
+    const reviewer = await firstRound(loop, stalled);
+    await changesAsked(loop, stalled, reviewer);
+    loop.g.roster.put({
+      ...loop.entry(stalled)!,
+      state: { kind: "idle" },
+      stall: stallAt("2026-01-05T09:05:00.000Z"),
+    });
+    const shown = await shownIn(loop);
+    const rowOf = (tendy: TendyId) => {
+      const row = shown.items.find((one) => one.opens === tendy);
+      return [row?.group, row?.word];
+    };
+    expect([rowOf(asks), rowOf(off), rowOf(stalled)]).toEqual([
+      ["Ongoing", "Starts"],
+      ["Ongoing", "Starts"],
+      ["Ongoing", expect.stringMatching(/^Stalled: /)],
+    ]);
+  });
+
+  test("one that waits on another ticket stands in New with what it waits for, and opens no garden", async () => {
+    const loop = ticketGarden();
+    await loop.start("shelf", "Build the shelf.");
+    doneOf(
+      await loop.lead.call("build-and-land.start", {
+        key: "jars",
+        brief: "Put the jars on the shelf.",
+        waitsOn: ["shelf"],
+      }),
+    );
+    const jars = (await shownIn(loop)).items.find(
+      (one) => one.title === "jars",
+    );
+    expect([jars?.group, jars?.word]).toEqual([
+      "New",
+      expect.stringContaining("shelf"),
+    ]);
+  });
+});
+
 describe("the flow on the head's board", () => {
   test("with nothing started it draws no Tendy and says in one line how a Builder is started", async () => {
     const { g, head } = loopGarden();
@@ -7974,7 +8322,7 @@ describe("the flow on the head's board", () => {
     ] as never);
   });
 
-  test("a head whose board does not show the flow gets it proposed by its first start; once dropped, no start proposes it again", async () => {
+  test("a head whose board shows no tickets gets them proposed by its first start; once dropped, no start proposes it again", async () => {
     const { g, head, start } = loopGarden();
     g.swap({
       kind: "role",
@@ -7993,10 +8341,9 @@ describe("the flow on the head's board", () => {
         {
           kind: "add",
           region: {
-            id: "flow",
-            title:
-              "Who builds what: each Builder, its Reviewer and where it stands",
-            component: "build-and-land.flow",
+            id: "tickets",
+            title: "Tickets: the garden of each, in the column where it stands",
+            component: "build-and-land.tickets",
           },
         },
       ],
@@ -8053,7 +8400,7 @@ describe("Build and land looks at once at what its own Tendies just did", () => 
         },
       },
     } as typeof keeping;
-    const loop = gardenOf(kit, pulls);
+    const loop = gardenOf(kit, pulls, LEAD);
     const { g } = loop;
     const kept = new Map<string, Kept>();
     const now = () => g.clock.now();

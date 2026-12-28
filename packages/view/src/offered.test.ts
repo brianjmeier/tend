@@ -35,6 +35,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
       "models.recent",
     ],
     beginTendies: ["tendies.begin"],
+    writeCards: ["tendies.card"],
     tendTendies: [
       "tendies.rename",
       "tendies.end",
@@ -173,11 +174,12 @@ test("a client that may make every call is offered everything", () => {
   expect(offers.filter((offer) => !offeredBy(EVERY_CALL)[offer])).toEqual([]);
 });
 
-test("a paired phone may begin a draft, stop a turn, attach files and decide a board save, but cannot fetch raw drafts or edit settings", () => {
+test("a paired phone may write on a draft and begin it, stop a turn, attach files and decide a board save, but cannot fetch raw drafts or edit settings", () => {
   expect(PHONE_CALLS.has("code.draft")).toBe(false);
   const offered = offeredBy((name) => PHONE_CALLS.has(name));
   expect(offers.filter((offer) => offered[offer])).toEqual([
     "beginTendies",
+    "writeCards",
     "pickPrograms",
     "readHosting",
     "stopTurns",

@@ -157,7 +157,12 @@ export const relayReach = (phone: ThisPhone): GardenReach =>
 /** What a client may do while it shows a kept copy: no Stop and no Begin, since a turn it shows may have ended and a draft may have begun since. */
 export const keptReach = (reach: GardenReach): GardenReach => ({
   ...reach,
-  offered: { ...reach.offered, stopTurns: false, beginTendies: false },
+  offered: {
+    ...reach.offered,
+    stopTurns: false,
+    beginTendies: false,
+    writeCards: false,
+  },
 });
 
 export const ReachContext = createContext<GardenReach | null>(null);

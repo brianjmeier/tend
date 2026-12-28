@@ -364,6 +364,8 @@ import {
   withTend,
   type CallsRead,
   type CodeHere,
+  drafterOf,
+  type DraftedBy,
   type Host,
   type Opening,
   type Place,
@@ -1705,7 +1707,7 @@ export const gardenDescribedBy = (
     return done("started", tendy);
   };
 
-  const drafts = new Map<TendyId, TendyId>();
+  const drafts = new Map<TendyId, DraftedBy>();
 
   const cardsFrom = new Map<TendyId, readonly CardFrom[]>();
 
@@ -1732,7 +1734,7 @@ export const gardenDescribedBy = (
       preparerRefusal(
         {
           name: entry.name,
-          startedBy: { kind: "tendy", tendy: starter },
+          startedBy: starter,
           above:
             above === null ? null : { id: above, name: entryOf(above).name },
         },
@@ -2856,14 +2858,16 @@ export const gardenDescribedBy = (
         kept.forks.push(started.done.started as TendyId);
       return started;
     },
-    draft: async (tend, by, role, name, place, cards) => {
+    draft: async (tend, asked, role, name, place, cards) => {
+      const by = drafterOf(asked, tend.madeBy);
       const parent = parentOf(tend.caller, place);
       if (!roles.has(role))
         return refused(
           { kind: "unknown", closest: closest(role, roles.keys()) },
           noRoleWords(role, startable()),
         );
-      const ungiven = ownStartRefusal(by, role);
+      const ungiven =
+        by.kind === "person" ? null : ownStartRefusal(by.tendy, role);
       if (ungiven !== null) return ungiven;
       const twice = cardsTwiceWords(cards.map((card) => card.name));
       if (twice !== null) return refused("invalid", twice);
@@ -2872,8 +2876,9 @@ export const gardenDescribedBy = (
         .find((why) => why !== null);
       if (asking !== undefined && asking !== null)
         return refused("invalid", asking);
-      const tidied = tidiedName(name);
-      const misnamed = nameRefused(tidied, "the new Tendy", null);
+      const tidied = name === null ? null : tidiedName(name);
+      const misnamed =
+        tidied === null ? null : nameRefused(tidied, "the new Tendy", null);
       if (misnamed !== null) return refused("invalid", misnamed);
       const tendy = plant(role, parent, null, "all", tidied, null);
       for (const card of [...cards].reverse()) {
@@ -2915,11 +2920,14 @@ export const gardenDescribedBy = (
       drafts.delete(tendy);
       roster.put({ ...entry, state: { kind: "idle" } });
       kept.starts.push({
-        by: { kind: "tendy", tendy: by },
+        by,
         tendy,
         role: entry.role,
         brief,
-        place: tendyAbove(entry) === by ? "inside" : "beside",
+        place:
+          by.kind === "tendy" && tendyAbove(entry) !== by.tendy
+            ? "beside"
+            : "inside",
         once: null,
         tells: "starter",
       });

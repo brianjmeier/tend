@@ -64,7 +64,7 @@ import { DrawnPieces } from "./press";
 import { Holding } from "../parts/holds/holds";
 import { GraphShown } from "../parts/graph/graph";
 import { HeldSettings } from "../parts/settingrow/held";
-import { ColumnsOf } from "../parts/columns/columns";
+import { ColumnsOf, type RowsAre } from "../parts/columns/columns";
 import { fedBy, fromWords, SourceHead } from "../parts/listed/listed";
 import {
   gardenLines,
@@ -1069,17 +1069,27 @@ function BoundList({
   );
 }
 
-function BoundColumns({
-  title,
-  view,
-}: {
-  readonly title: string | null;
-  readonly view: ListView;
-}) {
-  return (
-    <ColumnsOf title={title ?? view.from} view={view} act={usePresses().send} />
-  );
-}
+const boundColumns = (are: RowsAre) =>
+  function Bound({
+    title,
+    view,
+  }: {
+    readonly title: string | null;
+    readonly view: ListView;
+  }) {
+    return (
+      <ColumnsOf
+        title={title ?? view.from}
+        view={view}
+        live={useLive()}
+        are={are}
+      />
+    );
+  };
+
+const BoundColumns = boundColumns("rows");
+
+const BoundGardens = boundColumns("gardens");
 
 function BoundGraph({
   view,
@@ -1419,6 +1429,7 @@ export const WIDTHS: { readonly [C in ComponentName]: Width } = {
   gardens: "reading",
   "bound-list": "reading",
   "bound-columns": "its columns",
+  "bound-gardens": "its columns",
   "bound-graph": "its page",
   "always-running": "reading",
   drawn: "reading",
@@ -1436,6 +1447,7 @@ export const RENDERS: Renders = {
   gardens: Gardens,
   "bound-list": BoundList,
   "bound-columns": BoundColumns,
+  "bound-gardens": BoundGardens,
   "bound-graph": BoundGraph,
   "always-running": AlwaysRunning,
   drawn: DrawingCard,

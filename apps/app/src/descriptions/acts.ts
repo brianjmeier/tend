@@ -1,4 +1,5 @@
 import type {
+  DraftCard,
   AgainAnswer,
   ArchivedLine,
   BoardLayout,
@@ -108,6 +109,7 @@ export type Answers = {
   readonly clearComments: CommentAnswer;
   readonly sayTo: SayAnswer;
   readonly beginTendy: SayAnswer;
+  readonly writeCard: SayAnswer;
   readonly readLinks: LinksAnswer;
   readonly readReport: ReportAnswer;
   readonly readResources: ResourcesAnswer;
@@ -156,6 +158,7 @@ type Asks = {
     readonly goes: Goes;
   };
   readonly beginTendy: { readonly tendy: TendyId };
+  readonly writeCard: DraftCard;
   readonly readLinks: Record<never, never>;
   readonly readReport: { readonly machine: string };
   readonly readResources: ResourcesAsked;

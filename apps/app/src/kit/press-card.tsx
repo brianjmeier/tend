@@ -561,6 +561,28 @@ function CardPress({
   );
 }
 
+/** A press that makes a new one of what it stands among. */
+export function NewPress({
+  press,
+  on,
+}: {
+  readonly press: PressShown;
+  readonly on: PressedOn;
+}) {
+  const pressing: Pressing = { ...usePressing(press, on), glyph: "plus" };
+  return (
+    <div
+      data-press={press.at}
+      className="flex min-w-0 max-w-full flex-col items-start gap-1"
+    >
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 [&>[data-ran][aria-hidden='true']]:sr-only">
+        <PressButton pressing={pressing} asks={null} kind="labelled" />
+      </div>
+      <PressSaid pressing={pressing} runs={false} />
+    </div>
+  );
+}
+
 const foldWords = (count: number, open: boolean): string =>
   `${open ? "Hide" : "Show"} what ${count === 1 ? "this runs" : "these run"}`;
 

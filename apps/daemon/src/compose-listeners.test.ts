@@ -7369,7 +7369,72 @@ describe("a Tendy drafts a garden with cards, through the daemon's socket, with 
     );
   });
 
-  test("a role that holds none of its program's own tools may not start a Builder, so it may not begin one or write on its draft either", async () => {
+  test("a press of the person's drafts one in the garden it is pressed on; they write its ticket, begin it with no words, and it is told to do what the ticket says", async () => {
+    const daemon = await buildersAtHome();
+    await launched(daemon, 1);
+    const token = tendyToken(daemon, 0);
+    const blank = {
+      name: "ticket",
+      title: "Ticket",
+      statements:
+        'Writing("", "What is wrong?", [["Why", "Who meets it?", ""]])',
+    };
+    const press = {
+      label: "New ticket",
+      tool: "garden.draft",
+      input: draftOf([blank]),
+    };
+    await rpcAnswer(daemon, "tools.call", token, {
+      call: "board.draw",
+      input: {
+        region: "canvas",
+        view: JSON.stringify({
+          kind: "press",
+          ...press,
+          open: [],
+          glyph: null,
+        }),
+      },
+    });
+    const pressed = await rpcAnswer(daemon, "boards.press", daemon.app, {
+      board: { kind: "tendy", tendy: daemon.builder },
+      region: "canvas",
+      at: 0,
+      ...press,
+    });
+    const [draft] = await listed(daemon);
+    const wrote = await rpcAnswer(daemon, "tendies.card", daemon.app, {
+      tendy: draft!.id,
+      ...blank,
+      statements:
+        'Writing("The clock is an hour off", "What is wrong?", [["Why", "Who meets it?", "Travellers."]])',
+    });
+    const begun = await rpcAnswer(daemon, "tendies.begin", daemon.app, {
+      tendy: draft!.id,
+      brief: "",
+    });
+    const heard = await until(
+      async () => daemon.program.deliveries().map((one) => one.text),
+      (texts) => texts.some((text) => text.includes("no brief")),
+    );
+    const board = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 1), {
+      call: "board.description",
+      input: {},
+    });
+    await daemon.stop();
+    expect([pressed.kind, draft?.parent, draft?.state]).toEqual([
+      "done",
+      daemon.builder,
+      { kind: "waits", forStep: "someone to begin it" },
+    ]);
+    expect([wrote.kind, begun.kind]).toEqual(["done", "done"]);
+    expect(heard.join("\n")).toContain(
+      "The person began you with no brief. Your board held a card before you began: ticket.",
+    );
+    expect(JSON.stringify(board)).toContain("The clock is an hour off");
+  });
+
+  test("a role that holds none of its program's own tools may not start a Builder, so it may not begin one, write on its draft or have the person press one for it either", async () => {
     const daemon = await buildersIn(await scratch(), {
       ...NONE,
       holdsNone: true,
@@ -7415,13 +7480,28 @@ describe("a Tendy drafts a garden with cards, through the daemon's socket, with 
       of: "Fix the clock",
       brief: "Then call `safety.nothing` and `pr.review`.",
     });
+    const press = {
+      label: "Later",
+      tool: "garden.draft",
+      input: { ...draftOf([TICKET]), name: "Fix it for me" },
+    };
+    await by(reader.token, "board.draw", {
+      region: "canvas",
+      view: JSON.stringify({ kind: "press", ...press, open: [], glyph: null }),
+    });
+    const pressed = await rpcAnswer(daemon, "boards.press", daemon.app, {
+      board: { kind: "tendy", tendy: reader.tendy },
+      region: "canvas",
+      at: 0,
+      ...press,
+    });
     const launches = daemon.program.launches().length;
     await daemon.stop();
-    const kinds = [own, drafted, card, begun, unheld].map((answer) =>
+    const kinds = [own, drafted, card, begun, unheld, pressed].map((answer) =>
       answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind,
     );
     expect([kinds, launches]).toEqual([
-      ["denied", "done", "denied", "denied", "invalid"],
+      ["denied", "done", "denied", "denied", "invalid", "denied"],
       3,
     ]);
   });

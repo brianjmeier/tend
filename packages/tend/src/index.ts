@@ -299,6 +299,7 @@ export {
   words,
   atRest,
   workWords,
+  isDraftState,
   questionsOf,
   readsAsPattern,
   askUnnamed,

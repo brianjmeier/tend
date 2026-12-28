@@ -19,6 +19,7 @@ export {
   type Value,
 } from "./language";
 export { KIT_DESCRIBER, staticNote } from "./describer";
+export { partsIn } from "./presses";
 export { merged, refusedIn } from "./merge";
 export { actOf, type ActionKey, type Part } from "./part";
 export {
