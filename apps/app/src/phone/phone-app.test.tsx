@@ -1554,7 +1554,10 @@ describe("the phone with a pairing", () => {
     const heading = () => body().getByRole("heading", { level: 1 }).textContent;
     await waitFor(() => expect(heading()).toBe("Cannot reach your computer"));
     const dialled = fake.lines.dialed().length;
+    daemon.answering(true);
+    daemon.quiet("proof");
     fireEvent.click(body().getByRole("button", { name: "Try now" }));
+    await waitFor(() => expect(daemon.held()).toBe(1));
     expect([fake.lines.dialed().length, heading()]).toEqual([
       dialled + 1,
       "Reconnecting to your computer",
