@@ -79,6 +79,7 @@ import type { Startable } from "./role";
 import type {
   ArchivedEntry,
   Caller,
+  Excused,
   GatedCall,
   MadeBy,
   Over,
@@ -434,6 +435,7 @@ export type Tend = {
     key: string,
     words: string,
     within: number,
+    excuses?: Excused,
   ): Promise<Answer>;
   unpromise(to: TendyId, key: string, mail: string | null): Promise<Answer>;
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>;
@@ -601,6 +603,7 @@ export type Host = {
     key: string,
     words: string,
     within: number,
+    excuses: Excused,
   ): Promise<Answer>;
   unpromise(
     tend: Tend,
@@ -1264,14 +1267,16 @@ export const openTend = (opening: Opening): Opened => {
       toolkit === null
         ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT))
         : act(() => host.settled(tend, toolkit, to, key)),
-    promise: (to, key, words, within) =>
+    promise: (to, key, words, within, excuses = "everything") =>
       toolkit === null
         ? Promise.resolve(refused("denied", PROMISED_BY_A_TOOLKIT))
         : !Number.isSafeInteger(within) ||
             within <= 0 ||
             within > PROMISE_MOST_MS
           ? Promise.resolve(refused("invalid", PROMISE_WITHIN))
-          : act(() => host.promise(tend, toolkit, to, key, words, within)),
+          : act(() =>
+              host.promise(tend, toolkit, to, key, words, within, excuses),
+            ),
     unpromise: (to, key, mail) =>
       toolkit === null
         ? Promise.resolve(refused("denied", PROMISED_BY_A_TOOLKIT))

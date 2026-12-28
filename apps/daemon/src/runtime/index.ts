@@ -1673,13 +1673,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       ),
     settled: (tend, toolkit, to, key) =>
       settled(tend.caller.who, to, { toolkit, key }),
-    promise: async (tend, toolkit, to, key, words, within) =>
+    promise: async (tend, toolkit, to, key, words, within, excuses) =>
       reachRefusal(tend.caller.who, to, "this promise") ??
       promised(to, {
         toolkit,
         key,
         words,
         until: stampOf(world.clock.now() + within),
+        excuses,
       }),
     unpromise: async (tend, toolkit, to, key, mail) => {
       const sent =

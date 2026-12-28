@@ -3002,7 +3002,7 @@ export const gardenDescribedBy = (
       obligations.delete(`${to} ${toolkit} ${key}`);
       return done("settled", { to, key });
     },
-    promise: async (_tend, toolkit, to, key, words, within) => {
+    promise: async (_tend, toolkit, to, key, words, within, excuses) => {
       const promisedTo = getTendy(roster.roster(), to);
       if (promisedTo === null)
         return refused("invalid", `no Tendy ${to} is on the roster`);
@@ -3019,6 +3019,7 @@ export const gardenDescribedBy = (
           key,
           words,
           until: new Date(fake.world.clock.now() + within).toISOString(),
+          excuses,
         },
       ]);
       return done("promised", { to, key });

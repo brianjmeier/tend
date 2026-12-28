@@ -23,6 +23,7 @@ import {
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids";
 import type {
   Cause,
+  Excused,
   Obligated,
   Promised,
   RosterEntry,
@@ -109,12 +110,16 @@ const roundCodec = filledSince(
   }),
 );
 
-const promisedCodec = struct<Promised>({
-  toolkit: ToolkitId,
-  key: text,
-  words: text,
-  until: at,
-});
+const promisedCodec = filledSince(
+  { excuses: "everything" },
+  struct<Promised>({
+    toolkit: ToolkitId,
+    key: text,
+    words: text,
+    until: at,
+    excuses: words<Excused>(["everything", "result"]),
+  }),
+);
 
 export type PromiseHeld = "held" | "unheld" | "unloaded";
 
@@ -260,7 +265,13 @@ export const finishingPart = (
   finishing: Finishing,
 ): readonly [PartKey, Json] => [
   finishingKey(tendy),
-  finishing as unknown as Json,
+  {
+    ...finishing,
+    // Written only where it says something, so that an older Tend still reads every other record.
+    promised: finishing.promised.map(({ excuses, ...one }) =>
+      excuses === "everything" ? one : { ...one, excuses },
+    ),
+  } as unknown as Json,
 ];
 
 export const isOver = (round: Round): boolean =>
