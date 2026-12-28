@@ -108,7 +108,6 @@ import {
   FLOW_SAYS,
   GITHUB_HOLDS_WHY,
   githubHeldLetter,
-  githubHeldLine,
   githubNoReason,
   pullEndedWhy,
   HANDED_IN_AGAIN_WHY,
@@ -166,7 +165,6 @@ import {
   standingLine,
   cannotLandWords,
   landsWords,
-  type HeldOn,
   type Unlanded,
 } from "./words";
 
@@ -305,7 +303,8 @@ type Loop = {
   readonly stuck: Stuck | null;
   readonly owes: Owes | null;
   readonly stand: At | null;
-  readonly held: Held | null;
+  /** The commit at which the garden's head was told that a reviewer on GitHub waits for an answer and nobody works on it. */
+  readonly heldTold: string | null;
   readonly ciWait: CiWait | null;
   readonly movedAt: number;
 };
@@ -326,19 +325,6 @@ type At = {
 
 type Stuck = { readonly head: string; readonly why: string };
 
-type Held = HeldOn & {
-  readonly head: string;
-  readonly why: readonly string[];
-  readonly told: boolean;
-};
-
-const HELD_SINCE: HeldOn = {
-  changes: [],
-  waiting: [],
-  unknown: false,
-  unapproved: false,
-};
-
 type CiWait = { readonly head: string; readonly failing: boolean };
 
 const pullCodec = struct<Omit<Pull, "title" | "draft">>({
@@ -349,7 +335,8 @@ const pullCodec = struct<Omit<Pull, "title" | "draft">>({
   state: oneOf<State>(STATES),
 });
 
-type KeptLoop = Omit<Loop, "owes" | "stand" | "pull"> & {
+type KeptLoop = Omit<Loop, "owes" | "stand" | "heldTold" | "pull"> & {
+  readonly held: { readonly head: string; readonly told: boolean } | null;
   readonly pull: Omit<Pull, "title" | "draft"> | null;
 };
 
@@ -389,18 +376,7 @@ const loopCodec = filledSince(
     handedBackAt: nullable(text),
     stuck: nullable(struct<Stuck>({ head: text, why: text })),
     held: nullable(
-      filledSince(
-        HELD_SINCE,
-        struct<Held>({
-          head: text,
-          why: list(text),
-          told: flag,
-          changes: list(text),
-          waiting: list(text),
-          unknown: flag,
-          unapproved: flag,
-        }),
-      ),
+      shape<NonNullable<KeptLoop["held"]>>({ head: text, told: flag }),
     ),
     ciWait: nullable(struct<CiWait>({ head: text, failing: flag })),
     movedAt: whole,
@@ -488,16 +464,6 @@ const ownHoldsCodec = list(
     holds: oneOf<OwnHold["holds"]>(["draft", "merge"]),
   }),
 );
-
-type Reviewers = {
-  readonly changes: readonly string[];
-  readonly waiting: readonly string[];
-};
-
-const reviewersCodec = shape<Reviewers>({
-  changes: list(text),
-  waiting: list(text),
-});
 
 type Blocking = {
   readonly by: string;
@@ -600,13 +566,11 @@ const recordOf = (key: string): string => key.slice(key.indexOf("/") + 1);
 const ofTendy = (key: string, head: TendyId, tendy: string): boolean =>
   key === keyOf(head, tendy) || key.startsWith(`${keyOf(head, tendy)}/`);
 
-// A record kept before an ADR waited on the person's yes like any other change says so in fields of its own.
+// A record kept before an ADR waited on the person's yes like any other change says so in a field of its own.
 const withoutAdr = (raw: Json | null): unknown => {
   if (!isRecord(raw)) return raw;
-  const { adr: _adr, held, ...loop } = raw;
-  if (!isRecord(held)) return held === undefined ? loop : { ...loop, held };
-  const { adr: _heldAdr, ...rest } = held;
-  return { ...loop, held: rest };
+  const { adr: _adr, ...loop } = raw;
+  return loop;
 };
 
 // What a look last saw of a change. The loop itself keeps the fields an earlier version reads, so one that runs again after an update still finds it.
@@ -632,11 +596,12 @@ const loopIn = (raw: Json | null, last: Last): Loop | null => {
   const read = decodeWith(loopCodec, withoutAdr(raw));
   if (read.kind === "refused") return null;
   const { owes, stand, title, draft } = last;
-  const { pull, ...loop } = read.value;
+  const { pull, held, ...loop } = read.value;
   return {
     ...loop,
     owes,
     stand,
+    heldTold: held?.told === true ? held.head : null,
     pull: pull === null ? null : { ...pull, title, draft },
   };
 };
@@ -649,10 +614,19 @@ const lastAt = async (tend: Tend, key: string): Promise<Last> => {
 const loopAt = async (tend: Tend, key: string): Promise<Loop | null> =>
   loopIn(await tend.store.get(key), await lastAt(tend, key));
 
-const keptOf = ({ owes: _owes, stand: _stand, pull, ...loop }: Loop): Json => {
-  if (pull === null) return { ...loop, pull } as unknown as Json;
+const keptOf = ({
+  owes: _owes,
+  stand: _stand,
+  heldTold,
+  pull,
+  ...loop
+}: Loop): Json => {
+  // An earlier version reads why, too, and what it fills in for the rest of held is nobody.
+  const held =
+    heldTold === null ? null : { head: heldTold, why: [], told: true };
+  if (pull === null) return { ...loop, held, pull } as unknown as Json;
   const { title: _title, draft: _draft, ...rest } = pull;
-  return { ...loop, pull: rest } as unknown as Json;
+  return { ...loop, held, pull: rest } as unknown as Json;
 };
 
 const lastOf = ({ owes, stand, pull }: Loop): Last => ({
@@ -1045,19 +1019,14 @@ const manual = async (
     await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
   const stand: At = { head, who: MANUAL.who, line: MANUAL.line };
   const turned = JSON.stringify(loop.stand) !== JSON.stringify(stand);
-  const stood = await standKept(
-    tend,
-    key,
-    {
-      ...closed.loop,
-      pull,
-      reviewer: loop.verdict === null ? null : loop.reviewer,
-      owes: null,
-      held: null,
-      ciWait: null,
-    },
+  const stood = await keptAs(tend, key, loop, {
+    ...closed.loop,
+    pull,
+    reviewer: loop.verdict === null ? null : loop.reviewer,
+    owes: null,
+    ciWait: null,
     stand,
-  );
+  });
   // The watch of whoever tends it keeps the card from here on, and raises it where this read of GitHub fails.
   if (turned && stood.kind === "done")
     await tend.call("pr.askYes", refOf(pull));
@@ -1120,7 +1089,6 @@ const reviewing = async (
     round,
     reviewer: null,
     verdict: null,
-    held: null,
     owes: null,
   };
   if (loop.reviewKey === null || loop.reviewer !== null) {
@@ -1276,7 +1244,6 @@ const handedTo = async (
     round: hand.round,
     verdict: null,
     stand: null,
-    held: null,
   };
   return reviewing(tend, key, handed, pull, facts, hand, builds);
 };
@@ -1656,40 +1623,12 @@ const githubHolds = (gates: readonly Gate[]): readonly string[] =>
 const idle = (entry: RosterEntry | null): boolean =>
   entry !== null && entry.owing === "nothing" && entry.state.kind === "idle";
 
-const heldKey = (one: Held | null): string =>
-  one === null
-    ? ""
-    : JSON.stringify([
-        one.head,
-        one.told,
-        one.why,
-        one.changes,
-        one.waiting,
-        one.unknown,
-        one.unapproved,
-      ]);
+const GITHUB_ASKS = new Set(["readWhole", "changesAnswered"]);
 
-const sameHeld = (one: Held | null, other: Held | null): boolean =>
-  heldKey(one) === heldKey(other);
+const githubAsks = (gates: readonly Gate[]): boolean =>
+  gates.some((one) => !one.passes && GITHUB_ASKS.has(one.gate));
 
-const heldOn = (gates: readonly Gate[], reviewers: Reviewers): HeldOn => {
-  const shut = (name: string): boolean =>
-    gates.some((one) => one.gate === name && !one.passes);
-  const changes = shut("changesAnswered") ? reviewers.changes : [];
-  const waiting = shut("approved") ? reviewers.waiting : [];
-  return {
-    changes,
-    waiting,
-    unknown:
-      shut("readWhole") || (shut("changesAnswered") && changes.length === 0),
-    unapproved: shut("approved") && waiting.length === 0,
-  };
-};
-
-const heldActs = (held: HeldOn): boolean =>
-  held.changes.length > 0 || held.unknown;
-
-const heldKept = async (
+const heldSaid = async (
   tend: Tend,
   head: TendyId,
   key: string,
@@ -1697,59 +1636,42 @@ const heldKept = async (
   pull: Pull,
   at: string,
   gates: readonly Gate[],
-  reviewers: Reviewers,
 ): Promise<{ readonly kind: "loop"; readonly loop: Loop } | Answer> => {
   const holds = githubHolds(gates);
-  if (holds.length === 0) {
-    if (loop.held === null) return { kind: "loop", loop };
-    const cleared = { ...loop, held: null };
-    const kept = await written(tend, key, cleared);
-    return kept.kind === "done" ? { kind: "loop", loop: cleared } : kept;
-  }
+  if (holds.length === 0) return { kind: "loop", loop };
   const asks = await landingAskClosed(tend, loop, pull, GITHUB_HOLDS_WHY);
   if (asks.kind !== "loop") return asks;
-  const why = holds;
-  const on = heldOn(gates, reviewers);
-  const told = loop.held?.head === at && loop.held.told;
-  const telling =
-    !told &&
-    heldActs(on) &&
-    idle(getTendy(tend.roster(), loop.tendy as TendyId));
-  const mailed = telling
-    ? await tend.mail(
-        head,
-        githubHeldLetter(nameOf(tend, loop.tendy), pull.url, at, why),
-      )
-    : LOOKED;
-  const next: Loop = {
-    ...asks.loop,
-    held: {
-      ...on,
-      head: at,
-      why,
-      told: told || (telling && mailed.kind !== "refused"),
-    },
-  };
-  if (sameHeld(next.held, loop.held) && next.asking === loop.asking)
-    return mailed.kind === "refused" ? mailed : { kind: "loop", loop };
-  const kept = await written(tend, key, next);
+  const mailed =
+    loop.heldTold !== at &&
+    githubAsks(gates) &&
+    idle(getTendy(tend.roster(), loop.tendy as TendyId))
+      ? await tend.mail(
+          head,
+          githubHeldLetter(nameOf(tend, loop.tendy), pull.url, at, holds),
+        )
+      : null;
+  const next: Loop =
+    mailed === null || mailed.kind === "refused"
+      ? asks.loop
+      : { ...asks.loop, heldTold: at };
+  const kept = await keptAs(tend, key, loop, next);
   if (kept.kind !== "done") return kept;
-  return mailed.kind === "refused" ? mailed : { kind: "loop", loop: next };
+  return mailed?.kind === "refused" ? mailed : { kind: "loop", loop: next };
 };
 
 const madeCodec = oneOf<DraftBy>(DRAFT_BY);
 
 const standNow = nullable(shape<Omit<At, "head">>({ who: text, line: text }));
 
-const standKept = (
+const keptAs = (
   tend: Tend,
   key: string,
-  loop: Loop,
-  stand: At | null,
+  was: Loop,
+  now: Loop,
 ): Promise<Answer> =>
-  JSON.stringify(stand) === JSON.stringify(loop.stand)
+  JSON.stringify(now) === JSON.stringify(was)
     ? Promise.resolve(LOOKED)
-    : written(tend, key, { ...loop, stand });
+    : written(tend, key, now);
 
 const ciWaited = async (
   tend: Tend,
@@ -1789,7 +1711,6 @@ const landing = async (
   const lands = valueOf(gated, "lands", flag);
   const gates = valueOf(gated, "gates", gatesCodec);
   const blocked = valueOf(gated, "blocked", blockingCodec);
-  const reviewers = valueOf(gated, "reviewers", reviewersCodec);
   const own = valueOf(gated, "holds", ownHoldsCodec);
   const now = valueOf(gated, "stand", standNow);
   const made = valueOf(gated, "draftBy", madeCodec);
@@ -1798,15 +1719,19 @@ const landing = async (
   if (lands.kind !== "value") return lands;
   if (gates.kind !== "value") return gates;
   if (blocked.kind !== "value") return blocked;
-  if (reviewers.kind !== "value") return reviewers;
   if (own.kind !== "value") return own;
   if (now.kind !== "value") return now;
   if (made.kind !== "value") return made;
   if (at.value !== facts.head) return LOOKED;
   if (isManual.value) return manual(tend, key, was, pull, facts.head);
   const stand = now.value === null ? null : { head: facts.head, ...now.value };
-  const loop: Loop = { ...was, ciWait: null, stand };
-  const stood = await standKept(tend, key, { ...was, ciWait: null }, stand);
+  const loop: Loop = {
+    ...was,
+    ciWait: null,
+    stand,
+    heldTold: githubAsks(gates.value) ? was.heldTold : null,
+  };
+  const stood = await keptAs(tend, key, was, loop);
   if (stood.kind !== "done") return stood;
   const readied =
     facts.draft &&
@@ -1828,7 +1753,7 @@ const landing = async (
     ? await tend.call("pr.askYes", refOf(pull))
     : LOOKED;
   if (asked.kind === "refused") return asked;
-  const kept = await heldKept(
+  const kept = await heldSaid(
     tend,
     head,
     key,
@@ -1836,7 +1761,6 @@ const landing = async (
     pull,
     facts.head,
     gates.value,
-    reviewers.value,
   );
   if (kept.kind !== "loop") return kept;
   if (
@@ -2057,7 +1981,7 @@ const lookedOpen = async (
     : loop.stand?.line === LATER_PUSH_LINE
       ? null
       : loop.stand;
-  const stood = await standKept(tend, key, loop, stand);
+  const stood = await keptAs(tend, key, loop, { ...loop, stand });
   if (stood.kind !== "done") return stood;
   const verdict =
     loop.verdict === null
@@ -2459,7 +2383,7 @@ const freshLoop = (
   stuck: null,
   owes: null,
   stand: null,
-  held: null,
+  heldTold: null,
   ciWait: null,
   movedAt,
 });
@@ -3189,6 +3113,10 @@ const hasStep = (who: string): Step | null =>
     ? WHO_HAS[who as Exclude<Who, "tender">]
     : null;
 
+// Who has a change that nothing holds but GitHub: whoever was asked there, or Tend while it cannot read whom.
+const isGitHubs = ({ who }: At): boolean =>
+  who === "reviewer" || who === "tend";
+
 // An approved head, as pr judged it at the last look.
 const approvedStands = (
   loop: Loop,
@@ -3199,11 +3127,12 @@ const approvedStands = (
     return loop.ciWait.failing
       ? { step: worksOn(tendy, loop), line: CI_FAILING }
       : { step: "checks", line: CI_WAITING };
-  if (loop.held?.head === handed && heldActs(loop.held) && idle(tendy))
-    return { step: "stalled", line: githubHeldLine(loop.held) };
   if (loop.stand?.head === handed)
     return {
-      step: hasStep(loop.stand.who) ?? worksOn(tendy, loop),
+      step:
+        loop.heldTold === handed && isGitHubs(loop.stand) && idle(tendy)
+          ? "stalled"
+          : (hasStep(loop.stand.who) ?? worksOn(tendy, loop)),
       line: loop.stand.line,
     };
   return { step: "Tend", line: REVIEW_APPROVED };

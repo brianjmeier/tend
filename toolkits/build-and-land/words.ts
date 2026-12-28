@@ -368,27 +368,6 @@ export const FORKED_OUTSIDE_LINE = "a fork: the person reviews it by hand";
 export const idleLine = (name: string): string =>
   `${name} idle · changes asked`;
 
-export type HeldOn = {
-  readonly changes: readonly string[];
-  readonly waiting: readonly string[];
-  readonly unknown: boolean;
-  readonly unapproved: boolean;
-};
-
-const logins = (named: readonly string[]): string =>
-  named.map((login) => `@${login}`).join(", ");
-
-export const githubHeldLine = (held: HeldOn): string => {
-  const parts = [
-    ...(held.changes.length > 0 ? [`changes ${logins(held.changes)}`] : []),
-    ...(held.waiting.length > 0 ? [`waiting ${logins(held.waiting)}`] : []),
-    ...(held.unknown ? ["review state unknown"] : []),
-    ...(held.unapproved ? ["needs GitHub approval"] : []),
-  ];
-  const line = parts.length > 0 ? parts.join(" · ") : "held on GitHub";
-  return `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
-};
-
 export const githubHeldLetter = (
   name: string,
   url: string,
