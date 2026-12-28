@@ -17,6 +17,7 @@ import {
   type RosterEntry,
   type Tend,
   type TendyId,
+  ComponentId,
 } from "tend";
 import { gardenDescribedBy } from "tend/testing";
 import board from "../board/index";
@@ -222,6 +223,16 @@ const EARLIER = {
             : raw,
         );
         return done("left", input.key);
+      },
+    },
+    graphOffered: {
+      says: "Keeps that the graph was offered, as versions before the ticket board did.",
+      input: {},
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend: Tend) => {
+        await tend.store.put(`flow/${actsFor(tend.caller)}`, "proposed");
+        return done("kept", "proposed");
       },
     },
     keptOf: {
@@ -8350,6 +8361,73 @@ describe("the flow on the head's board", () => {
       ["done"],
       [],
     ] as never);
+  });
+
+  describe("in a garden a version before the ticket board was in", () => {
+    const TICKETS_OFFERED = [
+      { kind: "add", region: "build-and-land.tickets" },
+    ] as const;
+    // As that version left it: the graph offered, and a record that it was.
+    const before = async (graph: "open" | "dropped" | "kept" | "removed") => {
+      const loop = loopGarden();
+      const { g, head, lead } = loop;
+      g.swap({
+        kind: "role",
+        role: role(
+          "lead",
+          ["seam.ask", "build-and-land.graphOffered"],
+          "folder",
+          "board.garden",
+          ["build-and-land"],
+        ),
+      });
+      doneOf(await lead.call("build-and-land.graphOffered", {}));
+      doneOf(
+        await lead.propose({
+          kind: "add",
+          region: {
+            id: "flow",
+            title:
+              "Who builds what: each Builder, its Reviewer and where it stands",
+            component: ComponentId.spelled("build-and-land.flow"),
+          },
+        }),
+      );
+      const [offered] = g.board(head).proposals;
+      if (graph === "dropped") doneOf(g.drop(head, offered!.id));
+      if (graph === "kept" || graph === "removed") doneOf(g.lock(head));
+      if (graph === "removed") doneOf(await lead.erase("region", "flow"));
+      return loop;
+    };
+    const offers = ({ g, head }: ReturnType<typeof loopGarden>) =>
+      g.board(head).proposals.map(({ edit }) => ({
+        kind: edit.kind,
+        region: edit.kind === "add" ? String(edit.region.component) : "",
+      }));
+
+    test.each(["open", "dropped", "removed"] as const)(
+      "the graph's offer %s: the next start offers the ticket board, alone and once",
+      async (graph) => {
+        const loop = await before(graph);
+        await loop.start("seed", "Order the seed.");
+        const offered = offers(loop);
+        const [offer] = loop.g.board(loop.head).proposals;
+        doneOf(loop.g.drop(loop.head, offer!.id));
+        await loop.start("nets", "Hang the nets.");
+        expect([offered, offers(loop)]).toEqual([[...TICKETS_OFFERED], []]);
+      },
+    );
+
+    test("the graph kept on its board stays, and nothing is offered", async () => {
+      const loop = await before("kept");
+      await loop.start("seed", "Order the seed.");
+      expect([
+        offers(loop),
+        loop.g
+          .board(loop.head)
+          .template.regions.some((region) => region.id === "flow"),
+      ]).toEqual([[], true]);
+    });
   });
 
   test("a head whose board already shows the flow gets no proposal from its starts", async () => {

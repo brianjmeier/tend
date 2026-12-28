@@ -551,15 +551,28 @@ const showsWork = (regions: readonly Region[]): boolean =>
     ),
   );
 
-// Kept under the name of the graph, which was proposed first, so nobody is asked twice.
-const proposedKey = (head: TendyId): string => `flow/${head}`;
+const offeredKey = (head: TendyId): string => `tickets/${head}`;
+
+// The graph's own offer, as versions before the ticket board made it.
+const GRAPH_OFFER = "flow";
 
 const placeTickets = async (tend: Tend, head: TendyId): Promise<void> => {
   const board = tend.board(head);
+  if (board.kind !== "board") return;
+  const graph = board.shown.find(
+    (region) =>
+      region.id === GRAPH_OFFER &&
+      showsWork([region]) &&
+      !board.kept.some((kept) => kept.id === region.id),
+  );
   if (
-    board.kind !== "board" ||
-    showsWork(board.shown) ||
-    (await tend.store.get(proposedKey(head))) !== null
+    showsWork(board.shown.filter((region) => region !== graph)) ||
+    (await tend.store.get(offeredKey(head))) !== null
+  )
+    return;
+  if (
+    graph !== undefined &&
+    (await tend.erase("region", GRAPH_OFFER)).kind === "refused"
   )
     return;
   const proposed = await tend.propose({
@@ -571,7 +584,7 @@ const placeTickets = async (tend: Tend, head: TendyId): Promise<void> => {
     },
   });
   if (proposed.kind === "done")
-    await tend.store.put(proposedKey(head), "proposed");
+    await tend.store.put(offeredKey(head), "offered");
 };
 
 const keyOf = (head: TendyId, tendy: string): string => `${head}/${tendy}`;
