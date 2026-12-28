@@ -105,6 +105,7 @@ export const planIn = (
   withoutMcp: [],
   valuesAt: `${root}/secrets/run-1.env`,
   programTools: "all",
+  project: null,
 });
 
 type Opened = {

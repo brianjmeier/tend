@@ -62,6 +62,7 @@ const planIn = (folder: string, server: string): LaunchPlan => ({
   withoutMcp: [],
   valuesAt: `${folder}/run-1.env`,
   programTools: "all",
+  project: null,
 });
 
 type Line = { readonly [key: string]: unknown };
@@ -76,7 +77,7 @@ const turnOf = async (said: string): Promise<readonly Line[]> => {
   await mkdir(plan.folder);
   await writeFile(plan.valuesAt, helperEnv(plan.mcp.env));
   const child = Bun.spawn(
-    [process.execPath, STAND_IN, ...launchArgs(plan, SERVER, [])],
+    [process.execPath, STAND_IN, ...launchArgs(plan, SERVER, null, [])],
     {
       cwd: folder,
       stdin: "pipe",

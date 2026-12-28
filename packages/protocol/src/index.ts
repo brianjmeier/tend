@@ -70,5 +70,7 @@ export * from "./reading-at";
 export * from "./live-words";
 export * from "./note-facts";
 export * from "./saving";
+export * from "./project-question";
+export * from "./card-ways";
 
 export * from "./model-choice";

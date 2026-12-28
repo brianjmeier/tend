@@ -56,6 +56,7 @@ import {
   PERSON,
   type Hand,
   type Json,
+  cardWays,
   type KeptReply,
   keptReplyOf,
   type AnswerPick,
@@ -659,6 +660,9 @@ const keptUnder = (prefix: string, id: CallId): PartKey => {
 };
 
 const keyOf = (id: CallId): PartKey => keptUnder(PREFIX, id);
+
+const asKept = (ask: Call): Call =>
+  cardWays(ask).keepsWords ? ask : { ...ask, context: "" };
 
 const answeredOf = (
   part: Part,
@@ -3433,7 +3437,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         .flatMap(answeredOf)
         .sort((a, b) => b.order - a.order)
         .slice(0, ASKS_KEPT)
-        .map(({ order: _order, ...one }) => one),
+        .map(({ order: _order, ask, ...one }) => ({
+          ...one,
+          ask: asKept(ask),
+        })),
     belongsTo: (id) => parts.get(id)?.ask.from ?? null,
     kept: (id) => {
       const part = parts.get(id);

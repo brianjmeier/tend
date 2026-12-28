@@ -210,6 +210,7 @@ const lane = async (
     withoutMcp: [],
     valuesAt: `${root}/secrets/run-1.env`,
     programTools: "all",
+    project: null,
   });
 
   const next = async (launched: Launched): Promise<ProgramEvent> => {

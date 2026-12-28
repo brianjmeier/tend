@@ -1,5 +1,5 @@
 import { ALLOWED_APPS } from "../../../../packages/tend/src/allowed-apps";
-import { ALLOWED_BY_THE_PERSON } from "./change";
+import { answeredByThePerson } from "./change";
 import { describe, expect, test } from "bun:test";
 import type { ShownOn } from "../../../../packages/tend/src/declare";
 
@@ -1513,7 +1513,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       answer.kind === "refused" ? answer.refusal.why : answer.kind,
       await changing.choices(HOME),
       writtenHere,
-    ]).toEqual([ALLOWED_BY_THE_PERSON, [], []]);
+    ]).toEqual([answeredByThePerson("Allowed apps"), [], []]);
   });
 
   const GATE = SettingId.spelled("gate.safety");

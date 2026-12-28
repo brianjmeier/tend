@@ -11,6 +11,7 @@ import {
 import { FOUR_IMAGES } from "../../../packages/programs/src/attachments";
 import { runningOver } from "../../../packages/programs/src/claude-code/running";
 import { NONE } from "../../../packages/programs/src/index";
+import { lines } from "../../../packages/programs/src/lines";
 import { NO_SIGNS } from "../../../packages/programs/src/spent";
 import {
   PERSON,
@@ -102,6 +103,8 @@ async function exercise(mode: "prompt" | "steer") {
     try {
       const adapter = runningOver(
         child.piped,
+        lines(child.piped.output),
+        {},
         {
           guidance: "",
           toolsAt: "",

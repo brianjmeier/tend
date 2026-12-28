@@ -15,6 +15,8 @@ type Flags = {
   readonly resume: string | null;
   readonly fork: boolean;
   readonly hooks: readonly Hooked[];
+  /** Those that speak as a session starts. */
+  readonly starts: readonly Hooked[];
   readonly prompts: boolean;
   readonly builtIn: boolean;
   readonly guidance: string;
@@ -54,6 +56,9 @@ const SWITCHES = new Set([
   "--safe-mode",
 ]);
 const VALUED = new Set([
+  "--add-dir",
+  "--agents",
+  "--setting-sources",
   "--input-format",
   "--output-format",
   "--append-system-prompt",
@@ -190,7 +195,9 @@ const flagsOf = (args: readonly string[]): Flags => {
     const flag = args[at] ?? "";
     const value = args[at + 1] ?? null;
     if (SWITCHES.has(flag)) seen.set(flag, "");
-    else if (VALUED.has(flag) && value !== null) seen.set(flag, value);
+    else if (VALUED.has(flag) && value !== null)
+      // Tend's own come first, before those of the project.
+      seen.set(flag, seen.get(flag) ?? value);
     else refuse(`Claude Code takes no ${JSON.stringify(flag)} here`);
     at += VALUED.has(flag) ? 2 : 1;
   }
@@ -224,7 +231,8 @@ const flagsOf = (args: readonly string[]): Flags => {
     mcpConfig: seen.get("--mcp-config") ?? "",
     resume: seen.get("--resume") ?? null,
     fork: seen.has("--fork-session"),
-    hooks: hooksOf(seen.get("--settings") ?? null),
+    hooks: hooksOf(seen.get("--settings") ?? null, "PreToolUse"),
+    starts: hooksOf(seen.get("--settings") ?? null, "SessionStart"),
     prompts: seen.get("--permission-prompt-tool") === "stdio",
     builtIn: !seen.has("--tools"),
     guidance: seen.get("--append-system-prompt") ?? "",
@@ -232,11 +240,12 @@ const flagsOf = (args: readonly string[]): Flags => {
   };
 };
 
-const hooksOf = (settings: string | null): readonly Hooked[] => {
+const hooksOf = (
+  settings: string | null,
+  event: "PreToolUse" | "SessionStart",
+): readonly Hooked[] => {
   if (settings === null) return [];
-  const entries = fieldsOf(
-    fieldsOf(fieldsOf(JSON.parse(settings)).hooks),
-  ).PreToolUse;
+  const entries = fieldsOf(fieldsOf(JSON.parse(settings)).hooks)[event];
   return (Array.isArray(entries) ? entries : []).flatMap((entry) => {
     const matcher = new RegExp(String(fieldsOf(entry).matcher ?? ""));
     const hooks = fieldsOf(entry).hooks;
@@ -257,6 +266,21 @@ const hooksOf = (settings: string | null): readonly Hooked[] => {
       };
     });
   });
+};
+
+const startsHeard = async (starts: readonly Hooked[]): Promise<void> => {
+  for (const { command, args } of starts) {
+    const child = Bun.spawn([command, ...args], {
+      stdin: "ignore",
+      stdout: "pipe",
+    });
+    say({
+      type: "system",
+      subtype: "hook_response",
+      hook_event: "SessionStart",
+      output: await new Response(child.stdout).text(),
+    });
+  }
 };
 
 const failed = (hook: Hooked, why: string): Judged =>
@@ -452,6 +476,7 @@ const main = async (): Promise<void> => {
     flags.resume !== null && !flags.fork ? flags.resume : crypto.randomUUID();
   const record = process.env.TEND_TRACER_RECORD === "1";
   if (record) appendFileSync("conversations", `${conversation}\n`);
+  await startsHeard(flags.starts);
   const server = await connect(flags.mcpConfig);
   let items = 0;
   const mint = (prefix: string): string => {

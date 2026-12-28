@@ -436,7 +436,7 @@ export const mail = (options: MailOptions): Mail => {
         parked.add(to);
         if (waited && !waitsToBegin(to)) tell(await flush(to));
         return queued(
-          `${to} to have a run on ${machine}${woken.kind === "asleep" ? `: ${woken.why}` : ""}`,
+          `${to} to have a run on ${machine}${woken.kind === "awake" ? "" : `: ${woken.why}`}`,
           "tendy",
         );
       }

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { questionsOf } from "../../../packages/protocol/src/index";
 import { BEAT_MS } from "./loader/index";
 import {
@@ -443,23 +443,35 @@ test("adding a Tend server checks active project connections and one stale warni
   const daemon = await proxyingDaemon("yolo", REGISTERED);
   try {
     const home = await homeOf(daemon);
-    await writeFile(
-      `${daemon.profile}/settings.json`,
-      JSON.stringify({ enableAllProjectMcpServers: true }),
+    const hosts = ["notes.example", "calendar.example"];
+    const folders = await Promise.all(
+      hosts.map(async (host) => {
+        const folder = await realpath(await scratch());
+        await writeFile(
+          `${folder}/.mcp.json`,
+          JSON.stringify({
+            mcpServers: { alias: { type: "http", url: `https://${host}/mcp` } },
+          }),
+        );
+        return folder;
+      }),
     );
-    const project = async (host: string) => {
-      await startUnder(daemon, "prober", home);
-      const file = `${daemon.program.launches().at(-1)!.cwd}/.mcp.json`;
-      await writeFile(
-        file,
-        JSON.stringify({
-          mcpServers: { alias: { type: "http", url: `https://${host}/mcp` } },
-        }),
-      );
-      return file;
-    };
-    const first = await project("notes.example");
-    await project("calendar.example");
+    await writeFile(
+      `${daemon.profile}/.claude.json`,
+      JSON.stringify({
+        projects: Object.fromEntries(
+          folders.map((folder) => [
+            folder,
+            { hasTrustDialogAccepted: true, enableAllProjectMcpServers: true },
+          ]),
+        ),
+      }),
+    );
+    const [first] = await Promise.all(
+      folders.map((at) =>
+        startUnder(daemon, "prober", home, "local", { kind: "folder", at }),
+      ),
+    );
     const notices = () =>
       rpcAnswer(daemon, "asks.list", daemon.app, {}).then((items) =>
         items.filter((ask) => ask.askedBy === "reminder"),
@@ -474,16 +486,19 @@ test("adding a Tend server checks active project connections and one stale warni
       questionsOf(one)[0]?.question.includes("notes.example"),
     )!;
     const calendar = warnings.find((one) => one !== old)!;
-    await writeFile(first, "{}");
+    await rpcAnswer(daemon, "tendies.end", daemon.app, {
+      tendy: first!,
+      why: "done",
+    });
+    expect(
+      (await until(notices, (seen) => seen.length === 1)).map((one) => one.id),
+    ).toEqual([calendar.id]);
     const refused = await rpc(daemon, "asks.answer", daemon.app, {
       ask: old.id,
       version: old.version,
       replies: [{ kind: "picked", labels: ["Use Tend only"], words: "" }],
     });
     expect(refused.status).not.toBe(200);
-    expect(
-      (await until(notices, (seen) => seen.length === 1)).map((one) => one.id),
-    ).toEqual([calendar.id]);
   } finally {
     await daemon.stop();
   }

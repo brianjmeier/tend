@@ -24,6 +24,9 @@ export type Links = {
   readonly tendies: TendyRefs;
 };
 
+export const INLINE_CODE =
+  "rounded-chip bg-hover px-1 py-px font-mono text-[0.9em]";
+
 const INSIDE = "(?:[^()\\s]|\\([^()\\s]*\\)|\\()+";
 
 const MARKS = [
@@ -218,11 +221,7 @@ const markOf = (token: string, key: string, links: Links): ReactNode => {
     );
   if (token.startsWith("`"))
     return (
-      <code
-        key={key}
-        className="rounded-chip bg-hover px-1 py-px font-mono text-[0.9em]"
-        data-inline-code=""
-      >
+      <code key={key} className={INLINE_CODE} data-inline-code="">
         {token.slice(1, -1)}
       </code>
     );

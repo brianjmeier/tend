@@ -69,6 +69,7 @@ const plan = (withHook: Hook | null): LaunchPlan => ({
   withoutMcp: [],
   valuesAt: "/secrets/run-1.env",
   programTools: "all",
+  project: null,
 });
 
 const BLOCKING: Capabilities = { ...NONE, blockingHook: true };

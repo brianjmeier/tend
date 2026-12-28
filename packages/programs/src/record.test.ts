@@ -48,6 +48,7 @@ const plan = (): LaunchPlan => ({
   withoutMcp: [],
   valuesAt: "/secrets/run-1.env",
   programTools: "all",
+  project: null,
 });
 
 const run = async (

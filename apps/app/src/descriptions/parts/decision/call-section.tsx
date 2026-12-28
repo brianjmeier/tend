@@ -9,6 +9,7 @@ import type { CallKeys } from "../../../asks/call-row";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { RoleChip } from "../../../kit/role-chip";
+import { AskWhy } from "../../../asks/why";
 import { DrawnLive } from "../../../transcript/markdown";
 import { WaitsMark } from "../need/need";
 
@@ -123,9 +124,11 @@ export function CallSection({
             <DrawnLive text={view.title} drawn={view.wordsDrawn} />
           </h3>
           {why === null ? null : (
-            <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
-              <DrawnLive text={why} drawn={view.wordsDrawn} />
-            </p>
+            <AskWhy
+              why={why}
+              drawn={view.wordsDrawn}
+              className="max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
+            />
           )}
         </>
       )}

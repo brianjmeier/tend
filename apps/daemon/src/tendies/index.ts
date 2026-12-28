@@ -130,6 +130,7 @@ import {
   resumeToken,
   type Credential,
   type Route,
+  type TurnLimits,
 } from "../../../../packages/programs/src/index";
 import {
   done,
@@ -217,6 +218,8 @@ import {
   type RunRecord,
   type Runs,
 } from "../runs/index";
+import type { ProjectAnswers } from "../project-settings/index";
+import { answerNeeded } from "../project-settings/card";
 import {
   cannotCarryWords,
   cannotForkWords,
@@ -257,6 +260,7 @@ import {
 import { RevisedMap, RevisedSet, revision } from "./revised";
 import {
   CONTINUE_WORDS,
+  limitsRefusal,
   ranOn,
   recoveryRefusal,
   type RouteNames,
@@ -440,6 +444,8 @@ export type TendiesOptions = {
   >;
   readonly repinned: (tendy: TendyId, restoreModel?: boolean) => void;
   readonly hasProgramIssue?: (tendy: TendyId) => boolean;
+  /** Whose start waits for the person's answer about a project's own settings. */
+  readonly projects: Pick<ProjectAnswers, "waitsFor" | "answered" | "wentOn">;
   readonly runs: Pick<
     Runs,
     | "launch"
@@ -464,6 +470,8 @@ export type TendiesOptions = {
     | "marked"
     | "wordsWaiting"
     | "forgetScreen"
+    | "fyi"
+    | "keepWords"
     | "note"
     | "startedOver"
     | "goBack"
@@ -636,8 +644,12 @@ export type Tendies = {
     pressed: Pressed,
   ): Promise<Answer>;
   wake(tendy: TendyId): Promise<Woken>;
+  /** Goes on with one that waited for the person's answer about a project. */
+  goesOn(tendy: TendyId): Promise<void>;
   ended(ref: string): boolean;
   known(tendy: TendyId): boolean;
+  /** Whether it helps another, also while it is being started. */
+  helps(tendy: TendyId): boolean;
   nameTaken(name: string): boolean;
   restore(tendy: TendyId, by: Hand): Promise<Answer>;
   forget(tendy: TendyId, by: Hand): Promise<Answer>;
@@ -798,6 +810,13 @@ export type Hosted =
 
 export type Woken =
   | { readonly kind: "awake" }
+  /** It starts once the person has said what agents may use of this project, and what it is told is kept until then. */
+  | {
+      readonly kind: "waits";
+      readonly project: string;
+      readonly why: string;
+      readonly limits: TurnLimits;
+    }
   | { readonly kind: "asleep"; readonly why: string };
 
 export type OpenedTendies =
@@ -1641,6 +1660,17 @@ const roster = (
   // An older Tend may have woken one: a conversation means it has begun.
   const isDraft = (id: TendyId): boolean =>
     conversations.edge(id) === null && draftIn(writer.doc(), id);
+  const asksAbout = (id: TendyId): string | null =>
+    runs.live(id) === null ? options.projects.waitsFor(id) : null;
+  const waitsWoken = (
+    entry: Live,
+    { project, limits }: Extract<Launched, { readonly kind: "waits" }>,
+  ): Extract<Woken, { readonly kind: "waits" }> => ({
+    kind: "waits",
+    project,
+    limits,
+    why: notReadyWords(entry.name, answerNeeded(project)),
+  });
   const stillStarting = (id: TendyId): boolean =>
     launching.has(id) || beginning.pending.has(id) || preparesFor(id) !== null;
   const archiveAfterLaunch = new Set<TendyId>();
@@ -1917,6 +1947,9 @@ const roster = (
     if (mark.kind === "moving") return { kind: "moving", to: mark.to };
     if (mark.kind === "chooses") return { kind: "chooses", to: mark.to };
     if (mark.kind === "arriving") return { kind: "moving", to: machine };
+    const project = asksAbout(tendy);
+    if (project !== null)
+      return { kind: "waits", forStep: answerNeeded(project) };
     const of = forkIn(writer.doc(), tendy);
     if (of !== null)
       return { kind: "waits", forStep: turnToEnd(starterName(of)) };
@@ -2384,10 +2417,10 @@ const roster = (
           NOT_STARTED,
         );
 
-  const answeredPreparing = (entry: Live, remote: Remote): Answer =>
+  const answeredPreparing = (entry: Live, forStep: string): Answer =>
     doneAll({
       started: entry.id,
-      preparing: preparingWords(entry.name, remote),
+      preparing: preparingWords(entry.name, forStep),
     });
 
   const askedAgain = (start: TendyStart, by: Hand): Answer | null => {
@@ -2400,7 +2433,7 @@ const roster = (
         sameHand(entry.startedBy, by) &&
         sameJson(asked as unknown as Json, start as unknown as Json)
       )
-        return answeredPreparing(entry, remote);
+        return answeredPreparing(entry, repositoryReady(remote));
     }
     return null;
   };
@@ -2618,11 +2651,17 @@ const roster = (
         checkingOut,
         asked.pressed,
       );
-      return answeredPreparing(latest, waitsFor);
+      return answeredPreparing(latest, repositoryReady(waitsFor));
     }
     if (asked.fork === null)
-      await briefed(latest, { by, pressed: asked.pressed, from: "here" });
+      await briefed(
+        latest,
+        { by, pressed: asked.pressed, from: "here" },
+        launched?.kind === "waits",
+      );
     else if (!turnRuns(asked.fork.starter)) waitForForks(asked.fork.starter);
+    if (launched?.kind === "waits")
+      return answeredPreparing(latest, answerNeeded(launched.project));
     return done("started", entry.id);
   };
 
@@ -2751,7 +2790,7 @@ const roster = (
   const boardTold = async (tendy: TendyId): Promise<void> => {
     const cards = options.cards(tendy);
     if (cards.length > 0)
-      await conversations.of(tendy)?.fyi({
+      await conversations.fyi(tendy, {
         by: TEND_HAND,
         words: cardsHeldWords(cards),
         kind: "fyi",
@@ -2772,28 +2811,52 @@ const roster = (
     return hand.kind === "person" ? "The person" : "Tend";
   };
 
-  const cardsBriefed = async (entry: Live, asked: BriefFrom): Promise<void> => {
+  /** Tells one that is awake, or keeps it for one that waits for an answer. */
+  const toldOrKept = async (
+    entry: Live,
+    delivery: Delivery,
+    waits: boolean,
+    unheard: string,
+  ): Promise<Delivered> => {
+    if (!waits)
+      return (
+        conversations.of(entry.id)?.deliver(delivery) ??
+        refusedWith("gone", unheard)
+      );
+    const kept = await conversations.keepWords(entry.id, delivery);
+    // The answer may have come before there was anything to go on with.
+    if (asksAbout(entry.id) === null)
+      options.background(`going on with ${entry.name}`, () => goesOn(entry.id));
+    return kept;
+  };
+
+  const cardsBriefed = async (
+    entry: Live,
+    asked: BriefFrom,
+    waits: boolean,
+  ): Promise<void> => {
     const cards = options.cards(entry.id);
     if (cards.length === 0)
       return conversations.note(entry.id, cardsGoneWords(entry.name));
     const words = cardsAreTheBriefWords(beganBy(asked), cards);
-    const conversation = conversations.of(entry.id);
-    const delivered =
-      conversation === null
-        ? refusedWith("gone", "its program ended before its cards reached it")
-        : await conversation.deliver({
-            by: TEND_HAND,
-            words,
-            kind: "mail",
-            id: null,
-            goes: "now",
-            files: [],
-            pointed: [],
-            letter: { words, about: ABOUT_NOTHING },
-            pressed: null,
-            from: "here",
-            seen: null,
-          });
+    const delivered = await toldOrKept(
+      entry,
+      {
+        by: TEND_HAND,
+        words,
+        kind: "mail",
+        id: null,
+        goes: "now",
+        files: [],
+        pointed: [],
+        letter: { words, about: ABOUT_NOTHING },
+        pressed: null,
+        from: "here",
+        seen: null,
+      },
+      waits,
+      "its program ended before its cards reached it",
+    );
     if (delivered.kind === "refused")
       await conversations.note(
         entry.id,
@@ -2820,22 +2883,25 @@ const roster = (
             ),
           ),
       );
-      if (refusing !== null) return refusing;
+      if (refusing?.kind === "refused") return refusing;
+      const waits = refusing !== null;
       const begun = live(entry.id);
       if (!isLive(begun)) return begun;
       if (brief?.trim() === "") {
-        await cardsBriefed(begun, asked);
-        return null;
+        await cardsBriefed(begun, asked, waits);
+      } else {
+        await boardTold(entry.id);
+        await briefed(begun, asked, waits);
       }
-      await boardTold(entry.id);
-      await briefed(begun, asked);
-      return null;
+      return waits && brief !== null
+        ? answeredPreparing(begun, answerNeeded(refusing.project))
+        : null;
     });
 
   const begunNow = async (
     entry: Live,
     brief: string,
-  ): Promise<Refused | null> => {
+  ): Promise<Refused | Extract<Woken, { readonly kind: "waits" }> | null> => {
     const { id } = entry;
     if (!draftIn(writer.doc(), id)) return null;
     const role = registry().role(entry.role);
@@ -2899,6 +2965,7 @@ const roster = (
             ])
           : new Map(),
       );
+      return woken.kind === "waits" ? woken : null;
     } catch (error) {
       if (isLive(live(id))) {
         await runs.end(id, TEND_HAND);
@@ -2906,7 +2973,6 @@ const roster = (
       }
       throw error;
     }
-    return null;
   };
 
   const begin = async (
@@ -3006,14 +3072,16 @@ const roster = (
       if (!turnRuns(starter)) waitForForks(starter);
       return "over";
     }
+    let waits = false;
     if (runs.live(id) === null) {
       const woken = await relaunch(entry, "new");
       if (!runs.accepting()) return "over";
+      waits = woken.kind === "waits";
       if (woken.kind === "asleep") return couldNotBegin(entry, woken.why);
     }
     // Cleared first, so its brief is sent once at most, and mail that came meanwhile never stands in for it.
     await preparedNow(id);
-    await briefed(entry, { by: entry.startedBy, pressed, from: "here" });
+    await briefed(entry, { by: entry.startedBy, pressed, from: "here" }, waits);
     return "over";
   };
 
@@ -3089,31 +3157,33 @@ const roster = (
   const briefed = async (
     entry: Live,
     { by, pressed, from }: BriefFrom,
+    waits: boolean,
   ): Promise<void> => {
     if (entry.helping !== null) return;
-    const conversation = conversations.of(entry.id);
     // Delivering a brief already waits for the initial read. An empty start
     // must not report success earlier while its first tool would be refused.
     if (entry.brief.trim() === "") {
-      await conversation?.initialRead;
+      await conversations.of(entry.id)?.initialRead;
       return;
     }
-    const delivered =
-      conversation === null
-        ? refusedWith("gone", "its program ended before its brief reached it")
-        : await conversation.deliver({
-            by,
-            words: entry.brief,
-            kind: "words",
-            id: null,
-            goes: "now",
-            files: [],
-            pointed: [],
-            letter: null,
-            pressed,
-            from,
-            seen: null,
-          });
+    const delivered = await toldOrKept(
+      entry,
+      {
+        by,
+        words: entry.brief,
+        kind: "words",
+        id: null,
+        goes: "now",
+        files: [],
+        pointed: [],
+        letter: null,
+        pressed,
+        from,
+        seen: null,
+      },
+      waits,
+      "its program ended before its brief reached it",
+    );
     if (delivered.kind !== "refused") return;
     await conversations.note(
       entry.id,
@@ -3272,6 +3342,7 @@ const roster = (
       },
       source,
     );
+    if (launched.kind === "waits") return waitsWoken(entry, launched);
     const run = runs.live(entry.id);
     if (launched.kind === "refused" || run === null) {
       const why =
@@ -3334,7 +3405,9 @@ const roster = (
     return { kind: "awake" };
   };
 
-  const takeForks = (of: TendyId): void => {
+  const takeForks = (of: TendyId): void => void takenForks(of);
+
+  const takenForks = async (of: TendyId): Promise<void> => {
     const waiting = alive().filter(
       (one) =>
         one.machine === machine &&
@@ -3342,15 +3415,17 @@ const roster = (
         preparesFor(one.id) === null &&
         forkIn(writer.doc(), one.id) === of,
     );
-    waiting.forEach((entry) => {
-      void launchOnce(entry.id, () => forkTaken(entry, of))
-        .then((taken) =>
-          taken.kind === "unbegun" ? unbegun(entry.id, of, taken) : undefined,
-        )
-        .catch((error: unknown) =>
-          report(`starting ${entry.name} as a fork of ${of}`, error),
-        );
-    });
+    await Promise.all(
+      waiting.map((entry) =>
+        launchOnce(entry.id, () => forkTaken(entry, of))
+          .then((taken) =>
+            taken.kind === "unbegun" ? unbegun(entry.id, of, taken) : undefined,
+          )
+          .catch((error: unknown) =>
+            report(`starting ${entry.name} as a fork of ${of}`, error),
+          ),
+      ),
+    );
   };
 
   const unbegun = async (
@@ -4355,6 +4430,7 @@ const roster = (
     if (again?.kind === "refused")
       return { kind: "asleep", why: again.refusal.why };
     const launched = again === null ? first : await launchIn(again.at);
+    if (launched.kind === "waits") return waitsWoken(entry, launched);
     if (launched.kind === "refused")
       return {
         kind: "asleep",
@@ -4438,14 +4514,22 @@ const roster = (
     if (mark.kind === "arriving")
       return { kind: "asleep", why: homeArrivingWords(mark.from) };
     const forkOf = forkIn(writer.doc(), entry.id);
-    if (forkOf !== null)
+    if (forkOf !== null) {
+      const project = asksAbout(entry.id);
       return {
         kind: "asleep",
-        why: forkWaitingWords(entry.name, starterName(forkOf)),
+        why:
+          project === null
+            ? forkWaitingWords(entry.name, starterName(forkOf))
+            : notReadyWords(entry.name, answerNeeded(project)),
       };
+    }
     const remote = preparesFor(entry.id);
     if (remote !== null)
-      return { kind: "asleep", why: notReadyWords(entry.name, remote) };
+      return {
+        kind: "asleep",
+        why: notReadyWords(entry.name, repositoryReady(remote)),
+      };
     if (notBegun(entry.id))
       return { kind: "asleep", why: draftWords(entry.name) };
     const launching = runs.launching(entry.id);
@@ -4454,6 +4538,31 @@ const roster = (
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null)
       return { kind: "awake" };
     return relaunch(entry, "kept");
+  };
+
+  /** Whether it still has all it was told, since it never began. */
+  const neverBegan = async (tendy: TendyId): Promise<boolean> =>
+    conversations.edge(tendy) === null &&
+    !isDraft(tendy) &&
+    preparesFor(tendy) === null &&
+    (await conversations.wordsWaiting(tendy));
+
+  const goesOn = async (tendy: TendyId): Promise<void> => {
+    const starter = forkIn(writer.doc(), tendy);
+    if (starter !== null) {
+      // One whose starter is at work is taken when that turn ends.
+      if (turnRuns(starter)) return;
+      await takenForks(starter);
+    } else {
+      const woken = await wake(tendy);
+      if (woken.kind === "awake") await conversations.of(tendy)?.carry();
+      if (woken.kind === "asleep" && runs.accepting() && isLive(live(tendy)))
+        await conversations.note(
+          tendy,
+          `Tend could not start this agent, so what it was told waits until you next send it something: ${woken.why}`,
+        );
+    }
+    if (runs.accepting()) await options.projects.wentOn(tendy);
   };
 
   // Stop must also reach requests still waiting for a program or an ask.
@@ -4576,17 +4685,18 @@ const roster = (
       why: `Tend could not open ${entry.name}'s conversation (${thrownWords(error)})`,
     }));
     if (stopped()) return said(interruptedRequest());
-    if (woken.kind === "asleep") return said(refused("unreachable", woken.why));
+    if (woken.kind === "asleep" || (woken.kind === "waits" && "seen" in saying))
+      return said(refused("unreachable", woken.why));
     const still = live(saying.tendy);
     if (!isLive(still)) return said(still);
     const conversation = conversations.of(entry.id);
-    if (conversation === null)
+    if (conversation === null && woken.kind === "awake")
       return said(
         refused("gone", `${entry.name}'s run ended before it heard you`),
       );
     // A retry can arrive after the program has asked a question about
     // these very words. Let delivery reconcile it without answering for the person.
-    if (speaksNow && from === "here") {
+    if (speaksNow && from === "here" && conversation !== null) {
       const known = await conversation
         .knowsSay(saying.id)
         .catch((error: unknown) =>
@@ -4612,7 +4722,7 @@ const roster = (
         : null;
     const fromPerson = !shared && watched === null;
     if (stopped()) return said(interruptedRequest());
-    const delivered = await conversation.deliver({
+    const delivery: Delivery = {
       by: fromPerson ? PERSON : TEND_HAND,
       words:
         spokenAt === null ? saying.words : spokenWords(saying.words, spokenAt),
@@ -4625,7 +4735,23 @@ const roster = (
       pressed,
       from,
       seen: watched ?? spokenAt,
-    });
+    };
+    if (woken.kind === "waits") {
+      const overLimits = limitsRefusal(files, woken.limits);
+      if (overLimits !== null) return said(refused("invalid", overLimits));
+      const kept = await toldOrKept(entry, delivery, true, "");
+      return said(
+        kept.kind === "queued"
+          ? queued(answerNeeded(woken.project), "delivery")
+          : answered(entry, kept),
+      );
+    }
+    const delivered = await toldOrKept(
+      entry,
+      delivery,
+      false,
+      `${entry.name}'s run ended before it heard you`,
+    );
     const gone =
       delivered.kind === "refused" && delivered.refusal.kind.kind === "gone";
     if (gone && run !== null) await runs.over(run.id);
@@ -5755,7 +5881,15 @@ const roster = (
   };
 
   const restore = (tendy: TendyId, by: Hand): Promise<Answer> =>
-    oneAtATime(tendy, () => restoreNow(tendy, by));
+    oneAtATime(tendy, async () => {
+      const answer = await restoreNow(tendy, by);
+      // One that never began still has its brief, and goes on to its start or to the wait for it.
+      if (answer.kind === "done" && (await neverBegan(tendy)))
+        options.background(`going on with ${tendy}, which was restored`, () =>
+          goesOn(tendy),
+        );
+      return answer;
+    });
 
   const leftBehind = async (record: Ended): Promise<void> => {
     const given = record.worktree;
@@ -6916,7 +7050,7 @@ const roster = (
     return beforeDelivery(tendy, async (stopped) => {
       const woken = await wake(entry.id);
       if (stopped()) return interruptedRequest();
-      if (woken.kind === "asleep") return refused("unreachable", woken.why);
+      if (woken.kind !== "awake") return refused("unreachable", woken.why);
       const conversation = conversations.of(entry.id);
       if (conversation === null)
         return refused("gone", `${entry.name}'s run ended before it heard`);
@@ -6940,6 +7074,17 @@ const roster = (
     kept.forEach(([of, fork]) => calledFork(of, fork));
     goesOnEnding();
     goesOnPreparing();
+    for (const tendy of options.projects.answered())
+      options.background(`going on with ${tendy}`, () => goesOn(tendy));
+    options.background("going on with those that never began", async () => {
+      for (const { id } of alive())
+        if (
+          asleepAbove(id) === null &&
+          asksAbout(id) === null &&
+          (await neverBegan(id))
+        )
+          await goesOn(id);
+    });
     inOrder(async () => new Set(kept.map(([of]) => of)).forEach(waitForForks));
     for await (const { tendy, event } of conversations.events.subscribe(
       signal,
@@ -7012,6 +7157,7 @@ const roster = (
     owed.add(tendy);
     const woken = await relaunch(entry, "kept");
     if (woken.kind === "awake") return { kind: "revived" };
+    if (woken.kind === "waits") return { kind: "untouched" };
     unrevived.set(tendy, woken.why);
     touched();
     return { kind: "refused", why: woken.why };
@@ -7670,6 +7816,7 @@ const roster = (
     say,
     sayPressed,
     wake,
+    goesOn,
     ended: (ref) =>
       tendiesNamed(
         ref,
@@ -7740,6 +7887,10 @@ const roster = (
     },
     archived,
     archivedEntries,
+    helps: (tendy) => {
+      const entry = find(tendy);
+      return entry?.kind === "live" && entry.helping !== null;
+    },
     nameTaken,
     endedBy,
     fate,

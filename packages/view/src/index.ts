@@ -1,5 +1,6 @@
 import type { Drawn as GraphDrawn } from "../../kit/src/parts/graph/graph";
 import {
+  type CardWays,
   A_FREE_TURN,
   isDraftState,
   callTally,
@@ -456,7 +457,7 @@ export type PickForAll = {
 
 export type AskRaisedBy = "itself" | "tend";
 
-export type WordsDrawn = "linked" | "plain";
+export type WordsDrawn = CardWays["words"];
 
 export type ClearAsked = { readonly title: string; readonly body: string };
 

@@ -64,6 +64,7 @@ import { useClearOne } from "./clear-all";
 import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
 import { Opens, Questions } from "./question-map";
 import { Skipping, SkipPress } from "./skip";
+import { AskWhy } from "./why";
 import { AskContent, hasContent } from "./ask-content";
 import type { Stored } from "../stored/stored";
 import { useTimers } from "../kit/timers";
@@ -506,9 +507,15 @@ function Answer({
               {view.title}
             </h2>
             {view.why === null || view.why === view.title ? null : (
-              <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">
-                {view.why}
-              </p>
+              <AskWhy
+                why={view.why}
+                drawn={view.wordsDrawn === "commands" ? "commands" : "plain"}
+                className={cx(
+                  "whitespace-pre-wrap text-ui text-muted wrap-anywhere",
+                  // Its lines give way to the answers here.
+                  view.wordsDrawn === "commands" && "contents",
+                )}
+              />
             )}
           </>
         )}

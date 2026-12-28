@@ -85,6 +85,7 @@ const lane = async (executable: string): Promise<number> => {
     withoutMcp: [],
     valuesAt: `${root}/secrets/run-1.env`,
     programTools: "all",
+    project: null,
   };
   const subject = {
     program,

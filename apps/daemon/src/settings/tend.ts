@@ -116,6 +116,7 @@ import {
 import type { Registry } from "../registry/index";
 import { foldersRefusal } from "../worktrees/rebuildable";
 import type { Offered } from "./change";
+import { PROJECTS_ANSWERED } from "./projects";
 import type { Scope, Settings, Taken } from "./index";
 
 const SAFETY_WORDS: { readonly [S in Safety]: string } = {
@@ -620,6 +621,12 @@ export const OVERLAY_OUT_OF_CAPTURES_DECL: SettingDecl = {
   refuses: switchRefusal,
   critical: null,
 };
+
+/** Grow only by the person's own answer on a card. In Settings one is only taken out. */
+export const ANSWERED_BY_THE_PERSON: readonly SettingId[] = [
+  OVERLAY_ALLOWED,
+  PROJECTS_ANSWERED,
+];
 
 export const OVERLAY_HERE: readonly SettingId[] = [
   ...OVERLAY_SETTINGS.map((setting) => setting.id),

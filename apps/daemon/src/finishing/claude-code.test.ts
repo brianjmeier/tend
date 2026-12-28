@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { sayingItsGateHolds } from "../../../../packages/programs/test-support/gate-word";
 import {
   GARDENER,
   ProgramName,
@@ -66,6 +67,7 @@ const PLAN: LaunchPlan = {
   withoutMcp: [],
   valuesAt: "/secrets/run-1.env",
   programTools: "all",
+  project: null,
 };
 
 const entry = (
@@ -206,9 +208,12 @@ const fixerOnClaudeCode = async () => {
       on: true,
     },
   );
-  const launch = await program.launch(PLAN, life.signal);
+  const { launch, program: piped } = await sayingItsGateHolds(
+    w,
+    program.launch(PLAN, life.signal),
+  );
   if (launch.kind !== "running") throw new Error(JSON.stringify(launch));
-  const piped = await w.processes.piped();
+  if (piped === null) throw new Error("nothing was started");
   const own = piped.group.pgid;
   const listing = (code: number, rows: readonly string[]): void => {
     w.processes.script("ps", {

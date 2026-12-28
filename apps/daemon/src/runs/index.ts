@@ -34,6 +34,9 @@ import {
   type TurnLimits,
   type Guidance,
 } from "../../../../packages/programs/src/index";
+import type { ProjectTaken } from "../../../../packages/programs/src/project-settings";
+import { answerNeeded } from "../project-settings/card";
+import type { ProjectWaits } from "../project-settings/index";
 import {
   liveRun,
   RunId,
@@ -71,6 +74,12 @@ export type RunsOptions = {
     kind: Program["kind"],
     place: McpPlace,
   ) => Promise<LaunchPlan["withoutMcp"]>;
+  /** The project an agent starts with here. While the person has yet to say, that is the project without what needs their word. */
+  readonly project: (
+    tendy: TendyId,
+    kind: Program["kind"],
+    place: { readonly cwd: string; readonly account: string | null },
+  ) => Promise<ProjectTaken | ProjectWaits>;
   readonly world: World;
   readonly adapters: Adapters;
   readonly here: Here;
@@ -127,6 +136,14 @@ export type RunRecord = Run & {
 
 export type Launched =
   | { readonly kind: "launched"; readonly run: RunId }
+  /** Nothing is started until the person has said what agents may use of this project. */
+  | {
+      readonly kind: "waits";
+      readonly project: string;
+      readonly why: string;
+      /** What the program it will start takes at once. */
+      readonly limits: TurnLimits;
+    }
   | { readonly kind: "refused"; readonly why: string };
 
 export type Runs = {
@@ -163,10 +180,18 @@ const continuing = (
   return { kind: "fresh", why: { kind: "unnamed", on: to } };
 };
 
+/** What a launch does while the person has yet to say. One that carries on a conversation at work goes on without what they would be asked about. */
+type Unanswered = "waits" | "goesOn";
+
 type Started =
   | { readonly kind: "launched"; readonly run: RunId }
   | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "not-started"; readonly why: string };
+  | {
+      readonly kind: "not-started";
+      readonly why: string;
+      /** Whether the conversation it was to carry on is taken for lost, so that a new one is opened. */
+      readonly isLost: boolean;
+    };
 
 const resumeOf = (going: Continuing): LaunchPlan["resume"] =>
   going.kind === "continue" ? { kind: "continue", token: going.token } : null;
@@ -359,18 +384,33 @@ export const runs = (options: RunsOptions): Runs => {
     program: Program,
     resume: LaunchPlan["resume"],
     server: string,
-  ): Promise<LaunchPlan> => {
+    unanswered: Unanswered,
+  ): Promise<LaunchPlan | Extract<Launched, { readonly kind: "waits" }>> => {
     const cwd = await workIn(launching.tendy, launching.worktree);
     const { credential } = launching.route;
     const account =
       credential.kind === "home"
         ? accountHome(`${under}/homes`, program.name, credential.name)
         : null;
+    const found = await options.project(launching.tendy, program.kind, {
+      cwd,
+      account,
+    });
+    if ("goesOn" in found && unanswered === "waits")
+      return {
+        kind: "waits",
+        project: found.project,
+        why: `it waits for ${answerNeeded(found.project)}`,
+        limits: program.limits(),
+      };
+    const project = "goesOn" in found ? found.goesOn() : found;
     return {
       cwd,
+      project,
       withoutMcp: await options.withoutMcp(launching.tendy, program.kind, {
         cwd,
         account,
+        project,
       }),
       folder: await folderOf(run),
       valuesAt: valuesOf(run),
@@ -460,6 +500,7 @@ export const runs = (options: RunsOptions): Runs => {
         token,
         sameRoute(launching.route, launching.home) ? null : launching.home,
         owedOf(launching.history, going, launching.route.program),
+        "waits",
       );
     });
   };
@@ -512,6 +553,7 @@ export const runs = (options: RunsOptions): Runs => {
         token,
         sameRoute(to, was.built.home) ? null : was.plan.route,
         whyOf(going),
+        "goesOn",
       );
       if (launched.kind === "launched") {
         update(was.id, (record) => ({
@@ -533,6 +575,7 @@ export const runs = (options: RunsOptions): Runs => {
     token: string,
     leftFrom: Route | null,
     why: HandOffWhy | null,
+    unanswered: Unanswered,
   ): Promise<Launched> => {
     const programTools = answer(built.tendy);
     const unfit = programToolsRefusal(programTools, program);
@@ -545,9 +588,11 @@ export const runs = (options: RunsOptions): Runs => {
       program,
       resume,
       server,
+      unanswered,
     );
+    if ("kind" in plan) return plan;
     const launched = await started(id, program, built, plan, token, leftFrom);
-    if (launched.kind === "not-started" && plan.resume?.kind === "continue")
+    if (launched.kind === "not-started" && launched.isLost)
       return reopened(
         program,
         built,
@@ -582,6 +627,7 @@ export const runs = (options: RunsOptions): Runs => {
       credential(),
       leftFrom,
       { kind: "unreopened", on, why },
+      "goesOn",
     );
   };
 
@@ -632,7 +678,13 @@ export const runs = (options: RunsOptions): Runs => {
       if (launched.kind !== "running") {
         credentials.delete(token);
         await valuesGone(plan.valuesAt);
-        outcome.resolve({ kind: "not-started", why: launched.why });
+        outcome.resolve({
+          kind: "not-started",
+          why: launched.why,
+          isLost:
+            plan.resume?.kind === "continue" &&
+            (launched.kind === "lost" || !program.can().tellsLost),
+        });
         return;
       }
       records.push({
