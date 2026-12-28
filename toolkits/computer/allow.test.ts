@@ -107,6 +107,27 @@ const saysFrom = (g: Garden, sender: string, tend: Tend) =>
     { tendy: own(tend), name: "look", input: { window: 7 } } as never,
   );
 
+/** A Tendy on another machine, and what the Mac hears and answers when it asks to look. */
+const linked = (
+  mac: (ask: (input: Json) => Promise<Answer>, input: Json) => Promise<Answer>,
+) => {
+  const read = computer.tools["read"]!;
+  const { g } = ready(calmMac, {
+    ...computer,
+    tools: {
+      ...computer.tools,
+      read: {
+        ...read,
+        call: (tend, input) =>
+          mac((one) => read.call(tend, one as never), input as Json),
+      },
+    },
+  });
+  const near = g.wear("driver");
+  g.roster.put({ ...entryOf(g, near), machine: "devbox" as never });
+  return { g, far: g.tendOf(own(near)) };
+};
+
 describe("the card that asks for an app", () => {
   test("names the app, who made it and the garden, and Allow lets every Tendy of that garden go on", async () => {
     const { g, mac, tend: shop } = ready();
@@ -777,6 +798,31 @@ describe("the card that asks for an app", () => {
     expect(ran().slice(3)).toEqual(["computer.read", "computer.act"]);
     expect(computer.tools["act"]).toMatchObject({ changesOutsideTend: true });
     expect(computer.tools["ask"]!.changesOutsideTend).toBeUndefined();
+  });
+
+  test("over a link a card is raised whatever words the Mac has for an app it has not asked about", async () => {
+    const { g, far } = linked(async (ask, input) => {
+      const answer = await ask(input);
+      return answer.kind === "refused"
+        ? refused("denied", "Other words for the same.")
+        : answer;
+    });
+    expect(why(await look(far))).toContain("A card asks them now");
+    expect(cards(g)).toHaveLength(1);
+  });
+
+  test("a card is raised between two machines when one runs a Tend that knows only the words for it", async () => {
+    const heard: Answer[] = [];
+    const { g, far } = linked(async (ask, input) => {
+      const answer = await ask(without(input, "who"));
+      heard.push(answer);
+      return answer;
+    });
+    expect(why(await look(far))).toContain("A card asks them now");
+    expect(cards(g)).toHaveLength(1);
+    expect(heard.map(why)).toEqual([
+      "The person has not allowed that app yet, and has not been asked. Nothing was seen or done.",
+    ]);
   });
 
   test("an app excluded during the final permission read raises no card", async () => {
