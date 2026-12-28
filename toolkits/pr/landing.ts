@@ -1,5 +1,4 @@
 import {
-  callerOf,
   decodeWith,
   flag,
   list,
@@ -22,7 +21,6 @@ import {
   queueEntry,
   sameLogin,
   shape,
-  type MergeMethod,
   type PrFacts,
 } from "../github/facts";
 import { commented, ownWords } from "../garden/voice";
@@ -74,8 +72,15 @@ import {
   type Repo,
   type Rewritten,
 } from "./depends";
+import { changeClosed, changeEnded } from "./ended";
 import { keptChecked, stillChecking } from "./far";
 import { changesStand, draftBlocks, landBlocks } from "./gates";
+import {
+  methodFor,
+  wayFor,
+  type MergeHow,
+  type MergeWay,
+} from "./merge-method";
 import {
   answeredWords,
   owedOf,
@@ -117,7 +122,6 @@ import { sameReviewer, together } from "./reviewers";
 import { spot, spottedKey } from "./hazards";
 import { readStand } from "./stand";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
-import { finishWord } from "./word-status";
 import {
   answeredRefusal,
   blank,
@@ -156,7 +160,6 @@ import { watcherOf } from "./open-pulls";
 import { promiseWaits } from "./upstream";
 import { actorRefusal, actRefusal, forTender, looksAfter } from "./tender";
 import {
-  forgetChange,
   judgingNow,
   judgingOf,
   unreadWords,
@@ -192,14 +195,6 @@ const MUTATION: { readonly [W in Write]: string } = {
 
 const ENQUEUE =
   "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { position } } }";
-
-export const MERGE_HOWS = ["squash", "merge", "rebase"] as const;
-
-export type MergeHow = (typeof MERGE_HOWS)[number];
-
-export const MERGE_WAYS = [...MERGE_HOWS, "queue"] as const;
-
-export type MergeWay = (typeof MERGE_WAYS)[number];
 
 const ownCode = (tend: Tend): boolean =>
   tend.caller.kind === "toolkit" || tend.caller.kind === "supervisor";
@@ -237,24 +232,19 @@ const judging = async (tend: Tend, ref: PrRef): Promise<Judging> => {
     : { kind: "judging", rulings: read.rulings, record: kept.record };
 };
 
-const PRESS_METHOD: MergeMethod = "SQUASH";
-
-const variablesOf = (
-  facts: PrFacts,
-  write: Write,
-  method: MergeMethod,
-): Json =>
-  write === "autoMergeOn" ? { id: facts.id, method } : { id: facts.id };
+const variablesOf = (facts: PrFacts, write: Write): Json =>
+  write === "autoMergeOn"
+    ? { id: facts.id, method: methodFor(facts) }
+    : { id: facts.id };
 
 const sendWrite = (
   tend: Tend,
   github: Client,
   facts: PrFacts,
   write: Write,
-  method: MergeMethod,
 ): Promise<Read<Json>> =>
   sentOnce(tend, github, (within) =>
-    within.graphql(MUTATION[write], variablesOf(facts, write, method)),
+    within.graphql(MUTATION[write], variablesOf(facts, write)),
   );
 
 type NoteClaim = "claimed" | "taken" | "changed";
@@ -807,14 +797,11 @@ const notOpenKeep = async (
       ],
       [],
     );
-  const forgot = await change(tend, ref, (now) => ({
-    record: forgotten(now),
-    value: null,
-  }));
+  const stayed = await changeEnded(tend, ref, record.tending, facts);
   const failed =
-    forgot.kind === "refused"
-      ? [{ what: "what blocked it", why: `not forgotten: ${forgot.why}` }]
-      : [];
+    stayed === null
+      ? []
+      : [{ what: "what blocked it", why: `not forgotten: ${stayed.why}` }];
   return answerOf(
     tend,
     ref,
@@ -999,13 +986,7 @@ const pressedOffSince = async (
   const local = await localNow(tend, ref);
   const now = local.kind === "committed" ? pressedIn(local.value) : before;
   if (now.presses === before.presses || now.on) return "kept";
-  const off = await sendWrite(
-    tend,
-    github,
-    facts,
-    "autoMergeOff",
-    PRESS_METHOD,
-  );
+  const off = await sendWrite(tend, github, facts, "autoMergeOff");
   return off.kind === "read"
     ? "undone"
     : {
@@ -1021,12 +1002,15 @@ const written = async (
   plan: Planned,
   seen: ReadNow,
 ): Promise<Sent> => {
-  const facts = seen.facts;
+  // Auto-merge goes on again by the method it had when a wait took it off.
+  const facts = {
+    ...seen.facts,
+    autoMergeMethod: plan.book?.requeueMethod ?? seen.facts.autoMergeMethod,
+  };
   const accepted: Write[] = [];
   const answeredNo: AnsweredNo[] = [];
   const failed: Failure[] = [];
   const state = { noted: plan.book?.noted ?? null };
-  const method = plan.book?.requeueMethod ?? PRESS_METHOD;
   const readyFirst = plan.owed.writes.includes("ready");
   for (const write of plan.owed.writes) {
     const skipped =
@@ -1039,9 +1023,7 @@ const written = async (
     const stood = skipped ? null : await holdsStand(tend, ref, seen, write);
     if (!skipped && stood === null)
       return { accepted, answeredNo, failed, changed: true, undone: false };
-    const sent = skipped
-      ? null
-      : await sendWrite(tend, github, facts, write, method);
+    const sent = skipped ? null : await sendWrite(tend, github, facts, write);
     if (sent !== null) await stood?.draft?.(sent);
     if (sent !== null && sent.kind === "fault" && isAnsweredNo(sent.fault))
       answeredNo.push({
@@ -1778,15 +1760,6 @@ const blocksRefusal = (
     ? null
     : `#${ref.number} does not ${what}: ${whys.join("; ")}`;
 
-const forgotten = (now: PrRecord): PrRecord => ({
-  ...now,
-  carried: [],
-  blocked: null,
-  nudged: null,
-  nudgeRefused: null,
-  verdicts: [],
-});
-
 const enqueuedShape = shape({
   enqueuePullRequest: shape({ mergeQueueEntry: absentOr(queueEntry, null) }),
 });
@@ -1879,6 +1852,18 @@ export const headMovedWords = (
 ): string =>
   `#${number} is at ${short(shown)} now, not ${short(asked)} as asked: read it again with pr.view, and ${AT_THE_HEAD[verb]}`;
 
+const stayedIn = (
+  did: "merged" | "closed",
+  stayed: Refused | null,
+): { readonly [field: string]: Json } =>
+  stayed === null
+    ? {}
+    : {
+        troubles: [
+          `${did}, but what blocked it was not forgotten: ${stayed.why}`,
+        ],
+      };
+
 const merged = async (
   tend: Tend,
   ref: PrRef,
@@ -1897,28 +1882,15 @@ const merged = async (
   await finish?.(sent);
   if (sent.kind === "fault")
     return saidNo(answeredRefusal(sent.fault, ref, "the merge"));
-  const forgot = await change(tend, ref, (now) => ({
-    record: forgotten(now),
-    value: now.tending,
-  }));
-  await forgetChange(tend, ref, facts);
-  await finishWord(
-    tend,
-    ref,
-    forgot.kind === "refused" ? record.tending : forgot.value,
-    "merged",
-  );
+  const stayed = await changeEnded(tend, ref, record.tending, {
+    ...facts,
+    state: "merged",
+  });
   return wrote({
     merged: ref.number,
     head: facts.head,
     how,
-    ...(forgot.kind === "refused"
-      ? {
-          troubles: [
-            `merged, but what blocked it was not forgotten: ${forgot.why}`,
-          ],
-        }
-      : {}),
+    ...stayedIn("merged", stayed),
   });
 };
 
@@ -1943,13 +1915,14 @@ const checksRunAgain = async (
 const watchMerge = async (
   tend: Tend,
   ref: PrRef,
-  how: MergeWay,
+  picked: MergeWay | null,
   head: string,
 ): Promise<Wrote> => {
   const github = client(tend);
   const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const facts = found.facts;
+  const how = picked ?? wayFor(facts);
   const cleared = await atWrite<{
     readonly record: PrRecord;
     readonly stop: Wrote | null;
@@ -1984,10 +1957,10 @@ const noQueueWords = (number: number): string =>
 export const merge = async (
   tend: Tend,
   ref: PrRef,
-  how: MergeWay,
+  picked: MergeWay | null,
   head: string,
 ): Promise<Wrote> => {
-  if (byWatch(tend)) return watchMerge(tend, ref, how, head);
+  if (byWatch(tend)) return watchMerge(tend, ref, picked, head);
   if (!thePerson(tend) && !byBuildAndLand(tend)) return denied(ONLY_LANDING);
   const who = await actRefusal(tend, ref, "merges");
   if (who !== null) return who;
@@ -1998,6 +1971,7 @@ export const merge = async (
   const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const facts = found.facts;
+  const how = picked ?? wayFor(facts);
   if (facts.head !== head)
     return invalid(headMovedWords(ref.number, head, facts.head, "merge"));
   const unread = person
@@ -2094,27 +2068,10 @@ export const close = async (
   );
   if (closed.kind === "fault")
     return wroteRefusal(closed.fault, ref, "closing it");
-  const closer = callerOf(tend);
-  const forgot = await change(tend, ref, (now) => ({
-    record: {
-      ...forgotten(now),
-      // A close is not the end of a change: reopened, it is held for whatever an earlier version held it for.
-      carried: now.carried,
-      claim: null,
-      tending:
-        closer !== null && now.tending?.tendy === closer ? null : now.tending,
-    },
-    value: null,
-  }));
-  await finishWord(tend, ref, kept.value.record.tending, "closed");
-  const troubles: { readonly [field: string]: Json } =
-    forgot.kind === "refused"
-      ? {
-          troubles: [
-            `closed, but what blocked it was not forgotten: ${forgot.why}`,
-          ],
-        }
-      : {};
+  const troubles = stayedIn(
+    "closed",
+    await changeClosed(tend, ref, kept.value.record.tending),
+  );
   const url = urlOf(closed.value);
   if (comment === null || blank(comment))
     return wrote({ closed: true, url, comment: null, ...troubles });
@@ -2186,7 +2143,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
       why: `#${ref.number} is not a draft; nothing was sent`,
     });
   }
-  const sent = await sendWrite(tend, github, facts, "ready", PRESS_METHOD);
+  const sent = await sendWrite(tend, github, facts, "ready");
   await cleared.finish(sent);
   if (sent.kind === "fault")
     return wroteRefusal(sent.fault, ref, "marking it ready");
@@ -2225,7 +2182,7 @@ const outOfQueue = async (
   finish: FinishPress,
 ): Promise<Refused | null> => {
   if (facts.queuePosition === null) return null;
-  const out = await sendWrite(tend, github, facts, "dequeue", PRESS_METHOD);
+  const out = await sendWrite(tend, github, facts, "dequeue");
   await finish(out);
   return out.kind === "fault"
     ? wroteRefusal(out.fault, ref, "taking it out of the merge queue")
@@ -2260,7 +2217,7 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   if (reserved?.kind === "refused") return reserved;
   const sent = facts.draft
     ? null
-    : await sendWrite(tend, github, facts, "draft", PRESS_METHOD);
+    : await sendWrite(tend, github, facts, "draft");
   if (sent !== null && reserved !== null) await reserved.value(sent);
   if (facts.queuePosition === null) await press.finish(sent);
   if (sent !== null && sent.kind === "fault")
@@ -2324,9 +2281,7 @@ export const autoMerge = async (
   if (stuck !== null) return stuck;
   const write: Write = on ? "autoMergeOn" : "autoMergeOff";
   const sent =
-    facts.autoMerge === on
-      ? null
-      : await sendWrite(tend, github, facts, write, PRESS_METHOD);
+    facts.autoMerge === on ? null : await sendWrite(tend, github, facts, write);
   if (on || facts.queuePosition === null) await cleared.finish(sent);
   if (sent !== null && sent.kind === "fault")
     return wroteRefusal(sent.fault, ref, WRITE_WORDS[write]);

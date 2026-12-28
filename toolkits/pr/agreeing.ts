@@ -10,6 +10,7 @@ import {
 
 import { headMoved } from "../github/looks";
 
+import { agreedForOpen } from "./agreed-for";
 import {
   acceptedNow,
   agreed,
@@ -344,19 +345,15 @@ export const agreedOn = async (
 
 export const keepOurReview = async (
   tend: Tend,
-  at: {
-    readonly owner: string;
-    readonly repo: string;
-    readonly branch: string;
-  },
+  at: OnBranch & Pick<PrRef, "number">,
   review: Omit<OurReview, "terms" | "garden">,
   assignedTerms: string | null,
 ): Promise<Wrote> => {
   const garden = callerOf(tend) ?? tend.caller.garden;
-  const changed = await changeAgreement(
-    tend,
-    branchKey(at.owner, at.repo, at.branch),
-    (kept) => ourReview(kept, { ...review, garden }, assignedTerms),
+  const key = branchKey(at.owner, at.repo, at.branch);
+  await agreedForOpen(tend, key, at.number);
+  const changed = await changeAgreement(tend, key, (kept) =>
+    ourReview(kept, { ...review, garden }, assignedTerms),
   );
   return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
 };

@@ -14,7 +14,6 @@ import {
 import {
   dismissedByPerson,
   dismissedByTend,
-  type MergeMethod,
   type PrFacts,
   type Review,
 } from "../github/facts";
@@ -23,7 +22,7 @@ import { among, askedKey, askedOf, dueOf, type Asked } from "./asked";
 import { ridingWords, type Local, type Riding } from "./at-write";
 import { openAt } from "./blocks";
 import { gates, standingChangeRequests } from "./gates";
-import type { MergeHow, MergeWay } from "./landing";
+import { wayFor, whyUnsettled, type MergeWay } from "./merge-method";
 import { outvotedChangeRequests } from "./outvoted";
 import type { PrRef, Refused } from "./reads";
 import { keyOf, type PrRecord } from "./record";
@@ -63,37 +62,6 @@ export type Plan =
 const NONE: Plan = { kind: "none" };
 
 const wait = (on: WaitOn, why: string): Plan => ({ kind: "wait", on, why });
-
-const HOWS: Readonly<Record<MergeMethod, MergeHow>> = {
-  MERGE: "merge",
-  SQUASH: "squash",
-  REBASE: "rebase",
-};
-
-type Method =
-  | { readonly kind: "known"; readonly how: MergeWay }
-  | { readonly kind: "unknown"; readonly why: string };
-
-const methodOf = (facts: PrFacts): Method => {
-  if (facts.mergeQueue) return { kind: "known", how: "queue" };
-  if (facts.autoMergeMethod !== null)
-    return { kind: "known", how: HOWS[facts.autoMergeMethod] };
-  const allowed = facts.mergeMethods;
-  if (allowed === null)
-    return {
-      kind: "unknown",
-      why: "GitHub did not say which merge methods the repository allows",
-    };
-  const only = allowed.length === 1 ? allowed[0] : undefined;
-  if (only !== undefined) return { kind: "known", how: HOWS[only] };
-  return {
-    kind: "unknown",
-    why:
-      allowed.length === 0
-        ? "GitHub says the repository allows no merge method"
-        : `the repository allows ${allowed.map((one) => HOWS[one]).join(", ")}, and no auto-merge says which`,
-  };
-};
 
 export const attempted = (
   attempts: readonly Attempt[],
@@ -167,14 +135,14 @@ export const plan = (evidence: Evidence): Plan => {
       "gates",
       [...evidence.own, ...shut.map((one) => one.why)].join("; "),
     );
-  const method = methodOf(facts);
-  if (method.kind === "unknown") return wait("method", method.why);
+  const unsettled = whyUnsettled(facts);
+  if (unsettled !== null) return wait("method", unsettled);
   const first = pending[0];
   if (first !== undefined)
     return { kind: "dismiss", review: first, head: facts.head };
   const asking = askedAgainOf(facts, rulings, evidence.asked);
   return asking.length === 0
-    ? { kind: "land", head: facts.head, how: method.how }
+    ? { kind: "land", head: facts.head, how: wayFor(facts) }
     : wait(
         "asks",
         `Tend asks ${together(asking.map((login) => `@${login}`))} to review #${facts.number} again before it lands`,
