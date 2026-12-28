@@ -1,7 +1,6 @@
 import {
   actsFor,
   decodeWith,
-  flag,
   gardensAbove,
   getTendy,
   list,
@@ -22,6 +21,7 @@ import {
 
 import type { Incident } from "./betterstack";
 import { shown } from "./data";
+import { restsSinceNow } from "./looking";
 import type { SetUp } from "./setup";
 import { saidStopped, type Thread } from "./slack";
 
@@ -34,13 +34,26 @@ const NAME_AT_MOST = 40;
 /** How many Agents look at incidents at once. Those of a burst past it wait. */
 export const AGENTS_AT_ONCE = 5;
 
-/** An incident On-call answers: with no Tendy while its start is under way, the threads its Agent posted in, and whether they were told that it stopped. */
+/** How many Agents have work left at once, those that look included. The others go on by themselves once a limit, an account or an answer lets them. */
+export const AGENTS_UNFINISHED = 10;
+
+/** After so many last lines in its thread an Agent posts no more: a thread that wakes it would go on for good. */
+const STOPS_AT_MOST = 5;
+
+export const ENOUGH_STOPS = `this Agent has stopped and gone on ${STOPS_AT_MOST} times, and On-call told the incident's thread each time that nobody looks, so it posts there no more. Leave what you find in your result`;
+
+/** An incident On-call answers, with no Tendy while its start is under way. */
 export type Answered = {
   readonly incident: string;
   readonly at: number;
   readonly tendy: string | null;
+  readonly restsSince: number | null;
+  /** The threads its Agent posted in. */
   readonly threads: readonly Thread[];
-  readonly told: boolean;
+  readonly posts: number;
+  /** How many of its posts were made before the threads were last told that it stopped. */
+  readonly told: number;
+  readonly stops: number;
 };
 
 const answeredCodec = list(
@@ -48,8 +61,11 @@ const answeredCodec = list(
     incident: text,
     at: whole,
     tendy: nullable(text),
+    restsSince: nullable(whole),
     threads: list(struct<Thread>({ channel: text, ts: text })),
-    told: flag,
+    posts: whole,
+    told: whole,
+    stops: whole,
   }),
 );
 
@@ -64,7 +80,7 @@ const readFrom = (kept: Json | null): readonly Answered[] => {
   return read.value;
 };
 
-export const answeredIn = async (tend: Tend): Promise<readonly Answered[]> =>
+const answeredIn = async (tend: Tend): Promise<readonly Answered[]> =>
   readFrom(await tend.store.get(STARTED));
 
 const endingOf = (incident: string): string => ` (${incident})`;
@@ -124,21 +140,6 @@ export const unanswered = (
     .sort((left, right) => left.startedAt - right.startedAt);
 };
 
-/** Whether the Agent of an incident still looks: it has not left its result, given up, been stopped or ended. */
-export const isLooking = (tend: Tend, one: Answered): boolean => {
-  const entry =
-    one.tendy === null ? null : getTendy(tend.roster(), one.tendy as TendyId);
-  if (
-    entry === null ||
-    (entry.state.kind === "stoppedByDaemon" &&
-      entry.state.revival.kind === "refused")
-  )
-    return false;
-  if (entry.owing === "open" || entry.owing === "reminded") return true;
-  // Until Tend keeps what a new Tendy owes, it reads as owing nothing.
-  return entry.generation === 0 && entry.result === null;
-};
-
 const kept = (
   tend: Tend,
   change: (now: readonly Answered[]) => readonly Answered[],
@@ -179,8 +180,11 @@ const startFor = async (
             incident: incident.id,
             at: now,
             tendy: null,
+            restsSince: null,
             threads: [],
-            told: false,
+            posts: 0,
+            told: 0,
+            stops: 0,
           },
         ],
   );
@@ -251,28 +255,53 @@ export const toldStopped = async (
   }
   const written = await kept(tend, (all) =>
     all.map((each) =>
-      each.incident === one.incident ? { ...each, told: true } : each,
+      each.incident === one.incident
+        ? { ...each, told: one.posts, stops: each.stops + 1 }
+        : each,
     ),
   );
   return written.kind === "written" ? null : UNKEPT;
 };
 
-/** Keeps that an Agent posts in a thread, before it does. */
+/** Keeps that an Agent posts in a thread, before it does, or says why it may not. */
 export const postsIn = async (
   tend: Tend,
-  incident: string,
+  { incident, stops }: Answered,
   thread: Thread,
-): Promise<void> => {
+): Promise<string | null> => {
+  if (stops >= STOPS_AT_MOST) return ENOUGH_STOPS;
   await kept(tend, (all) =>
     all.map((one) =>
-      one.incident === incident &&
-      !one.threads.some(
-        (each) => each.ts === thread.ts && each.channel === thread.channel,
-      )
-        ? { ...one, threads: [...one.threads, thread] }
+      one.incident === incident
+        ? {
+            ...one,
+            posts: one.posts + 1,
+            threads: [
+              ...one.threads.filter(
+                (each) =>
+                  each.ts !== thread.ts || each.channel !== thread.channel,
+              ),
+              thread,
+            ],
+          }
         : one,
     ),
   );
+  return null;
+};
+
+/** The incidents On-call answers, each with since when nobody works on it, as it stands now. */
+export const answeredNow = async (tend: Tend): Promise<readonly Answered[]> => {
+  const now = tend.world.clock.now();
+  const restsNow = (one: Answered): Answered => ({
+    ...one,
+    restsSince: restsSinceNow(tend, one, now),
+  });
+  const was = await answeredIn(tend);
+  const all = was.map(restsNow);
+  if (all.some((one, at) => one.restsSince !== was[at]!.restsSince))
+    await kept(tend, (latest) => latest.map(restsNow));
+  return all;
 };
 
 /** The incident On-call started this Tendy for, or one it grows under. It is "unread" when the record of them does not read, and so may be any. */

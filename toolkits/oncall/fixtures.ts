@@ -6,6 +6,7 @@ import {
   refused,
   type GatedCall,
   type Json,
+  type RosterEntry,
   type Tend,
   type TendyId,
   type Toolkit,
@@ -194,10 +195,15 @@ export const setUp = (beside: readonly Toolkit[] = []) => {
   return made;
 };
 
+/** Looks that often. A Tendy one of them started works by the next, as the daemon has it. */
 export const looks = async (g: Garden, times: number): Promise<void> => {
   for (let at = 0; at < times; at += 1) {
     await g.advance(LOOK_MS);
     await g.acted();
+    for (const { tendy } of answering(g)) {
+      const entry = g.roster.roster().entries.find((one) => one.id === tendy);
+      if (entry?.generation === 0) becomes(g, tendy, WORKING);
+    }
   }
 };
 
@@ -272,14 +278,21 @@ export const replyTo = (
   ...more,
 });
 
-/** As the daemon keeps it of a Tendy whose result is owed, given up or closed by a stop. */
-export const owes = (
+/** The Tendy does that now, and still owes its result unless it is said to owe nothing. */
+export const becomes = (
   g: Garden,
   tendy: TendyId,
-  owing: "open" | "missed" | "nothing",
+  state: RosterEntry["state"],
+  owing: RosterEntry["owing"] = "open",
 ): void => {
   const entry = g.roster.roster().entries.find((one) => one.id === tendy)!;
-  g.roster.put({ ...entry, owing, generation: 1 });
+  g.roster.put({ ...entry, state, owing, generation: 1 });
+};
+
+export const WORKING: RosterEntry["state"] = {
+  kind: "working",
+  verb: "working",
+  silentFor: null,
 };
 
 export type Made = ReturnType<typeof setUp>;

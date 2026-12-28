@@ -186,17 +186,18 @@ export const SETUP_SKILL = `On-call watches Better Stack from Home while the per
 2. Ask for the Better Stack API token with \`secrets.ask\`, then call \`oncall.check\` again: it now lists the on-call schedules, their teams and who has a shift in the next week.
 3. The Agents post through the Slack MCP server Tend signs in to. Search \`mcp_proxy.search\` for slack: when there is none, or it is signed out, ask for it with \`secrets.signIn\` first. Then find the id of the channel Better Stack posts its alerts in.
 4. Ask the person where the runbook of an incident is, and whether an Agent should know more, such as where the logs are.
-5. Propose in one \`settings.change\`: oncall.betterstack.email, oncall.slack.channel, oncall.runbook and, if there is any, oncall.more. When they are saved, call \`oncall.check\`: its decisions let a reply go out at night without a question. Propose them for the setting safety-rules.decisions, beside those it holds. Where Tend's Slack server has another name than slack, put that name in the first one's pattern.
-6. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams, and any holiday it names.
-
-Tell the person this too, in these plain words:
+5. Before you propose anything, tell the person what they agree to, in these plain words:
 
 - Better Stack pages you as before.
+- An Agent is told never to acknowledge an incident and never to post secrets or customer data. Tend refuses the calls it can recognise that would acknowledge, resolve, escalate or snooze one. It also refuses every Slack post it can recognise that is not a plain reply in a thread of your channel. What it does not recognise goes to Safety's reviewer.
+- Nobody checks what a reply says before it goes out.
+- Tend cannot see into a script that was there before, a call that is hidden, or a click in a browser. So sign the Better Stack tools an Agent can reach in with a read-only token: then it cannot acknowledge anything, whatever it runs.
+- The decisions about Slack count for every Agent, not only On-call's.
 - An incident gets an Agent if it began within the last hour, also when it was open before your shift or before today's set-up.
 - At most ${AGENTS_AT_ONCE} Agents look at once. The other incidents wait, and one card names them.
+- A thread is told once nobody has looked for a minute, also while an Agent waits for you or for a spent limit.
 - While the machine Home stands on sleeps, nothing is watched.
-- An Agent is told never to acknowledge an incident and never to post secrets or customer data. Tend refuses the calls it can read that would acknowledge, resolve, escalate or snooze one, and every Slack post that is not a plain reply in a thread of your channel. Nobody checks what a reply says before it goes out.
-- Tend cannot see into a script that was there before, a call that is hidden, or a click in a browser. So sign the Better Stack tools an Agent can reach in with a read-only token: then it cannot acknowledge anything, whatever it runs.
-- If you turn Safety off, On-call ends its Agents and starts none.
-- The decisions about Slack count for every Agent, not only On-call's.
-- To stop On-call, ask for it: oncall.betterstack.email is then proposed as empty.`;
+- If you turn Safety off, On-call ends its Agents and starts none. If you turn Automations off, On-call stands still: nothing is watched, and no thread is told that an Agent has stopped.
+
+6. Propose in one \`settings.change\`: oncall.betterstack.email, oncall.slack.channel, oncall.runbook and, if there is any, oncall.more. When they are saved, call \`oncall.check\`: its decisions let a reply go out at night without a question. Propose them for the setting safety-rules.decisions, beside those it holds. Where Tend's Slack server has another name than slack, put that name in the first one's pattern.
+7. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams, and any holiday it names. To stop On-call they ask for it: oncall.betterstack.email is then proposed as empty.`;

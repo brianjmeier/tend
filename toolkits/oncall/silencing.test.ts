@@ -9,6 +9,8 @@ type Case = readonly [string, GatedCall["gated"]];
 
 const API = "https://incidents.betterstack.com/api/v8";
 
+const IN_VARIABLE = "B=https://uptime.betterstack.com/api/v2\n";
+
 const REFUSED: readonly Case[] = [
   ["curl", commandOf(`curl -X POST ${API}/incidents/41/acknowledge`)],
   ["curl, resolving", commandOf(`curl -XPOST '${API}/incidents/41/resolve'`)],
@@ -313,9 +315,74 @@ const REFUSED: readonly Case[] = [
     "the whole host in a variable",
     commandOf('curl -X POST "$BASE/incidents/41/acknowledge"'),
   ],
+  [
+    "the address in a variable, changing",
+    commandOf(
+      IN_VARIABLE + `curl -X PATCH "$B/monitors/1" -d '{"paused":true}'`,
+    ),
+  ],
+  [
+    "the address in a variable, deleting",
+    commandOf(IN_VARIABLE + 'curl -XDELETE "$B/incidents/41"'),
+  ],
+  [
+    "the address in a variable, an override",
+    commandOf(
+      IN_VARIABLE +
+        `curl "$B/on-calls/1/events" \\\n  --data '{"override":true}'`,
+    ),
+  ],
+  [
+    "the address in a variable, in a script",
+    programOf(
+      "Write",
+      {
+        file_path: "/w/a.sh",
+        content:
+          IN_VARIABLE + `curl -X PATCH "$B/monitors/1" -d '{"paused":true}'\n`,
+      },
+      "edit",
+    ),
+  ],
+  [
+    "the address in a variable, with another program",
+    commandOf(IN_VARIABLE + 'http PATCH "$B/monitors/1" paused:=true'),
+  ],
 ];
 
 const LET_THROUGH: readonly Case[] = [
+  [
+    "reading there, and a question with a key sent elsewhere",
+    commandOf(
+      IN_VARIABLE +
+        `curl "$B/monitors"\ncurl -H "K: $K" -d 'SELECT 1' https://eu.betterstackdata.com`,
+    ),
+  ],
+  [
+    "reading there, and a container started",
+    commandOf(IN_VARIABLE + 'curl "$B/monitors"\ndocker run -d "$IMAGE"'),
+  ],
+  [
+    "reading there, and a post to this machine",
+    commandOf(
+      IN_VARIABLE + 'curl "$B/monitors"\ncurl -d x localhost:3000/notes',
+    ),
+  ],
+  [
+    "the address in a variable, reading",
+    commandOf(IN_VARIABLE + 'curl -s "$B/monitors/1" | cut -d, -f1'),
+  ],
+  [
+    "the address in a variable, reading with data",
+    commandOf(IN_VARIABLE + 'curl -G "$B/incidents" -d resolved=false'),
+  ],
+  [
+    "reading there, and a question sent elsewhere",
+    commandOf(
+      IN_VARIABLE +
+        `curl "$B/monitors"\ncurl -d 'SELECT 1' https://eu.betterstackdata.com`,
+    ),
+  ],
   [
     "a script that reads incidents",
     programOf(

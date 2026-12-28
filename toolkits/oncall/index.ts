@@ -21,11 +21,12 @@ import {
   type Incident,
   type Open,
 } from "./betterstack";
+import { isLooking, isUnfinished } from "./looking";
 import {
   AGENTS_AT_ONCE,
+  AGENTS_UNFINISHED,
   answer,
-  answeredIn,
-  isLooking,
+  answeredNow,
   postsIn,
   startedFor,
   toldStopped,
@@ -120,7 +121,7 @@ const refusalOf = (
 const watched = async (
   tend: Tend,
   all: readonly Answered[],
-  looking: number,
+  free: number,
 ): Promise<Watched> => {
   const set = setOf(tend);
   const idle = { set, starts: [], waiting: NONE_WAITS, refusal: null };
@@ -131,7 +132,6 @@ const watched = async (
   const fresh = unanswered(all, open.value.incidents);
   if (fresh.length > 0 && (await safetyOff(tend)))
     return { ...idle, waiting: null, refusal: refusal("denied", SAFETY_OFF) };
-  const free = Math.max(0, AGENTS_AT_ONCE - looking);
   return {
     set,
     starts: fresh.slice(0, free),
@@ -145,14 +145,25 @@ const watched = async (
 
 const look = async (tend: Tend): Promise<Seen | null> => {
   if (!isHome(tend)) return null;
-  const all = await answeredIn(tend);
-  const looking = all.filter((one) => isLooking(tend, one));
+  const all = await answeredNow(tend);
+  const now = tend.world.clock.now();
+  const looking = all.filter((one) => isLooking(tend, one, now));
+  const unfinished = all.filter(
+    (one) => looking.includes(one) || isUnfinished(tend, one),
+  );
   const stopped = all.filter(
-    (one) => !looking.includes(one) && !one.told && one.threads.length > 0,
+    (one) => !looking.includes(one) && one.told < one.posts,
   );
   const unguarded =
-    looking.length > 0 && (await safetyOff(tend)) ? looking : [];
-  const seen = await watched(tend, all, looking.length);
+    unfinished.length > 0 && (await safetyOff(tend)) ? unfinished : [];
+  const free = Math.max(
+    0,
+    Math.min(
+      AGENTS_AT_ONCE - looking.length,
+      AGENTS_UNFINISHED - unfinished.length,
+    ),
+  );
+  const seen = await watched(tend, all, free);
   const waits =
     seen.waiting !== null &&
     !isSameWaiting(seen.waiting, await shownWaiting(tend));
@@ -168,7 +179,7 @@ const look = async (tend: Tend): Promise<Seen | null> => {
     : null;
 };
 
-/** Without Safety nothing holds an Agent to On-call's rules, so those that look are ended. */
+/** Without Safety nothing holds an Agent to On-call's rules, so those with work left are ended. */
 const endedUnguarded = async (
   tend: Tend,
   looking: readonly Answered[],
@@ -220,8 +231,7 @@ const breaks = async (
   if (why !== null || answered === "unread") return why;
   const { channel } = setOf(tend);
   const send = slackSend(gated, channel);
-  if (send.kind === "reply")
-    await postsIn(tend, answered.incident, send.thread);
+  if (send.kind === "reply") return postsIn(tend, answered, send.thread);
   return send.kind === "other" ? onlyReplies(channel) : null;
 };
 

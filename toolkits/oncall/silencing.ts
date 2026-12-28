@@ -62,18 +62,40 @@ const DATA_FLAGS = /^(?:-[a-zA-Z]*d(?:@.*)?|--data(?:-[a-z]+)?(?:=.*)?|-[FT])$/;
 
 const GETS = /^(?:-[a-zA-Z]*G[a-zA-Z]*|--get)$/;
 
+const SENDER = /(?:^|\/)(?:curl|wget|https?|xh|httpie)$/;
+
+const wordsOfLink = (link: string): readonly string[] =>
+  wordsOf(link).map(unquoted);
+
+/** Whether a command sends a change over the web, whatever it is sent to. */
+const isChange = (words: readonly string[]): boolean =>
+  words.some(
+    (word, at) =>
+      WRITES.test(word) ||
+      WRITE_FLAGS.test(word) ||
+      (METHOD_FLAGS.test(word) && !READS.test(words[at + 1] ?? "")),
+  ) ||
+  (words.some((word) => DATA_FLAGS.test(word)) &&
+    !words.some((word) => GETS.test(word)));
+
 const sendsChange = (link: string): boolean => {
-  const words = wordsOf(link).map(unquoted);
-  if (!words.some((word) => TARGET.test(word))) return false;
+  const words = wordsOfLink(link);
+  return words.some((word) => TARGET.test(word)) && isChange(words);
+};
+
+const ELSEWHERE = new RegExp(
+  `^(?:--?[\\w-]+=)?https?://(?!${HOST}(?:[:/?]|$))[A-Za-z0-9]`,
+  "i",
+);
+
+/** Whether a command sends a change to an address it holds in a variable. */
+const sendsChangeSomewhere = (link: string): boolean => {
+  const words = wordsOfLink(link);
   return (
-    words.some(
-      (word, at) =>
-        WRITES.test(word) ||
-        WRITE_FLAGS.test(word) ||
-        (METHOD_FLAGS.test(word) && !READS.test(words[at + 1] ?? "")),
-    ) ||
-    (words.some((word) => DATA_FLAGS.test(word)) &&
-      !words.some((word) => GETS.test(word)))
+    words.some((word) => SENDER.test(word)) &&
+    words.some((word) => word.includes("$")) &&
+    !words.some((word) => ELSEWHERE.test(word)) &&
+    isChange(words)
   );
 };
 
@@ -113,13 +135,17 @@ const decoded = (text: string): string =>
 
 /** Whether text that is run, or that a file keeps to be run, silences a page. */
 const codeSilences = (text: string): boolean => {
-  const plain = decoded(unquoted(text.replaceAll("\\\n", "")));
+  const whole = text.replaceAll("\\\n", "");
+  const plain = decoded(unquoted(whole));
+  const commands = links(whole);
   return (
     ADDRESS.test(plain) ||
     (RECORD.test(plain) &&
-      (VERB_PATH.test(plain) || CODE_CHANGES.test(text))) ||
+      (VERB_PATH.test(plain) ||
+        CODE_CHANGES.test(text) ||
+        commands.some(sendsChangeSomewhere))) ||
     commandLineChanges(plain) ||
-    links(text).some(sendsChange) ||
+    commands.some(sendsChange) ||
     (plain.match(TOOL_NAMES) ?? []).some(toolSilences)
   );
 };

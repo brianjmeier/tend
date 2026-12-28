@@ -14,7 +14,7 @@ import {
 } from "tend";
 
 import type { Incident } from "./betterstack";
-import { AGENTS_AT_ONCE, nameFor } from "./responding";
+import { AGENTS_AT_ONCE, AGENTS_UNFINISHED, nameFor } from "./responding";
 
 const HELD = "held";
 
@@ -62,7 +62,7 @@ export const isSameWaiting = (one: Waiting, other: Waiting): boolean =>
 
 const wordsOf = ({ held, leftOut }: Waiting): string =>
   [
-    `On-call has ${AGENTS_AT_ONCE} Agents look at once. These wait, the oldest first, and each gets one as another stops, if it is still open:`,
+    `At most ${AGENTS_AT_ONCE} Agents look at once, and at most ${AGENTS_UNFINISHED} have work left, those a spent limit holds or that wait for you included. These wait, the oldest first, and each gets an Agent as another stops, if it is still open:`,
     ...held.slice(0, NAMED_AT_MOST).map((one) => `- ${one.name}`),
     ...(held.length > NAMED_AT_MOST
       ? [`- and ${held.length - NAMED_AT_MOST} more`]

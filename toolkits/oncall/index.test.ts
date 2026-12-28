@@ -715,7 +715,13 @@ describe("a page is never silenced", () => {
 
   test("still a week later: the record forgets an incident once its Agent is gone, never one that still stands", async () => {
     const { g, home, tendy } = await responding();
-    const untold = { threads: [], told: false };
+    const untold = {
+      restsSince: null,
+      threads: [],
+      posts: 0,
+      told: 0,
+      stops: 0,
+    };
     const store = memoryStore(
       {
         started: [

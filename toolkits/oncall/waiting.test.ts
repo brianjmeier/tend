@@ -14,14 +14,14 @@ import {
   looks,
   type Made,
   onShift,
-  owes,
+  becomes,
   paged,
   pageOf,
   scheduleOf,
   setUp,
 } from "./fixtures";
-import oncall from "./index";
-import { AGENTS_AT_ONCE } from "./responding";
+import oncall, { LOOK_MS } from "./index";
+import { AGENTS_AT_ONCE, AGENTS_UNFINISHED } from "./responding";
 import { AGENTS_ENDED } from "./setup";
 
 const ids = (count: number, from = 1): readonly string[] =>
@@ -36,12 +36,17 @@ const card = (made: Made) =>
 const whatOf = (made: Made) =>
   card(made).map((one) => (one.wants.kind === "look" ? one.wants.what : null));
 
-const finishes = (made: Made, incident: string): void =>
-  owes(
-    made.g,
-    answering(made.g).find((one) => one.once === `oncall ${incident}`)!.tendy,
-    "nothing",
-  );
+const agentOf = (made: Made, incident: string) =>
+  answering(made.g).find((one) => one.once === `oncall ${incident}`)!.tendy;
+
+const IDLE = { kind: "idle" } as const;
+
+const MINUTE_OF_LOOKS = 60_000 / LOOK_MS;
+
+const finishes = async (made: Made, incident: string): Promise<void> => {
+  becomes(made.g, agentOf(made, incident), IDLE, "nothing");
+  await looks(made.g, MINUTE_OF_LOOKS + 1);
+};
 
 const open = (
   made: Made,
@@ -98,17 +103,32 @@ describe("a burst of incidents", () => {
     open(made, began, ["1", "2"]);
     await looks(made.g, 1);
     expect(whatOf(made)).toEqual(["2 incidents wait for an Agent"]);
-    finishes(made, "8");
-    await looks(made.g, 1);
+    await finishes(made, "8");
     expect(started(made).slice(5)).toEqual(["2"]);
-    finishes(made, "7");
-    await looks(made.g, 2);
+    await finishes(made, "7");
     expect(started(made).slice(5)).toEqual(["2", "1"]);
     expect(await made.home.withdraw(card(made)[0]!.id, "")).toMatchObject({
       refusal: {
         why: expect.stringContaining("already answered or withdrawn"),
       },
     });
+  });
+
+  test("Agents that a limit holds give their places to others after a minute, until ten have work left", async () => {
+    const made = setUp();
+    onShift(made);
+    paged(made, ...ids(30));
+    await looks(made.g, 1);
+    for (let round = 0; round < 6; round += 1) {
+      for (const one of started(made))
+        becomes(made.g, agentOf(made, one), {
+          kind: "held",
+          until: { kind: "signIn", account: "work" },
+        });
+      await looks(made.g, MINUTE_OF_LOOKS + 1);
+    }
+    expect(started(made)).toEqual([...ids(AGENTS_UNFINISHED)]);
+    expect(whatOf(made)).toEqual(["20 incidents wait for an Agent"]);
   });
 
   test("an incident that began over an hour ago and never waited still gets none while others wait", async () => {
@@ -168,15 +188,22 @@ describe("a burst of incidents", () => {
 test("Safety turned off ends the Agents that look, and one card says so", async () => {
   const made = setUp();
   onShift(made);
-  paged(made, "41", "42");
+  paged(made, "41", "42", "43");
   await looks(made.g, 1);
-  finishes(made, "42");
+  becomes(made.g, agentOf(made, "42"), IDLE, "nothing");
+  becomes(made.g, agentOf(made, "43"), {
+    kind: "held",
+    until: { kind: "checking" },
+  });
   const kept = answering(made.g).map((one) => ({
     incident: one.once!.replace("oncall ", ""),
     at: 0,
     tendy: one.tendy,
+    restsSince: one.once === "oncall 41" ? null : 0,
     threads: [],
-    told: false,
+    posts: 0,
+    told: 0,
+    stops: 0,
   }));
   const off: Tend = {
     ...made.home,
@@ -194,11 +221,12 @@ test("Safety turned off ends the Agents that look, and one card says so", async 
     }),
   };
   const watch = oncall.listens[0]!;
+  const ended = ["41", "43"].map((one) => ({
+    tendy: agentOf(made, one),
+    why: AGENTS_ENDED,
+  }));
   await watch.then(off, await watch.when(off));
-  const looked = answering(made.g).find((one) => one.once === "oncall 41")!;
-  expect(made.g.record().ends).toEqual([
-    { tendy: looked.tendy, why: AGENTS_ENDED },
-  ]);
+  expect(made.g.record().ends).toEqual(ended);
   expect(await watch.when(off)).toBeNull();
   expect(
     made.g.record().asks.filter((one) => one.key === "oncall unguarded"),

@@ -18,6 +18,7 @@ import {
   replyTo,
   scheduleOf,
 } from "../../../toolkits/oncall/fixtures";
+import { REST_MS } from "../../../toolkits/oncall/looking";
 import { NEVER_SILENCED } from "../../../toolkits/oncall/silencing";
 import { fakeSecretStore } from "./settings/fake";
 import {
@@ -161,12 +162,18 @@ test("the daemon starts one Agent for an incident once Safety is on, also over a
       target: "slack.slack_send_message",
       arguments: JSON.stringify(replyTo("An agent is looking.")),
     });
-    await steps(1);
+    const passes = async (ms: number): Promise<void> => {
+      await steps(1);
+      daemon.clock.advance(ms);
+      await settledCount(() => asked.length);
+    };
+    await passes(REST_MS);
     expect(await cards()).toEqual([]);
     expect(
       await calls("garden.leaveResult", { outcome: "found", words: "A bug." }),
     ).toMatchObject({ kind: "done" });
-    await steps(1);
+    await rpcAnswer(daemon, "tendies.stop", daemon.app, { tendy: agent!.id });
+    await passes(REST_MS);
     expect(await until(cards, (seen) => seen.length > 0)).toHaveLength(1);
     daemon = await daemon.restart();
     await written(daemon, first.home, { "gate.safety": "reviewing" });

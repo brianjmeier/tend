@@ -13,7 +13,7 @@ export const onlyReplies = (channel: string): string =>
 const TS = /^\d{10}\.\d{6}$/;
 
 // A group's handle and the app of Better Stack look like any other, so nobody is tagged.
-const TAGS = /<[@!]|(?<!\w)@[A-Za-z]/;
+const TAGS = /<[@!]|(?<![A-Za-z0-9])@[A-Za-z]/;
 
 const FIELDS = new Set([
   "channel_id",
@@ -59,7 +59,7 @@ const replyIn = (input: Json, channel: string): Thread | null => {
   return channel !== "" &&
     onlyOne(said, "channel_id", "channel") === channel &&
     typeof words === "string" &&
-    !TAGS.test(words) &&
+    !TAGS.test(words.normalize("NFKC")) &&
     typeof ts === "string" &&
     TS.test(ts)
     ? { channel, ts }
@@ -95,7 +95,7 @@ const onlyLooksInSlack = (name: string): boolean => {
 };
 
 const SENDS_TO_SLACK =
-  /hooks\.slack\.com|files\.slack\.com|slack\.com\/api\/(?!(?:conversations\.(?:history|replies|info|list)|users\.(?:info|list)|search\.\w+)(?!\w))|\bchat[._](?:post|update|schedule|me)|\bfiles[._](?:upload|getupload|completeupload)/i;
+  /slack[\w-]*webhook|webhook[\w-]*slack|hooks\.slack\.com|files\.slack\.com|slack\.com\/api\/(?!(?:conversations\.(?:history|replies|info|list)|users\.(?:info|list)|search\.\w+)(?!\w))|\bchat[._](?:post|update|schedule|me)|\bfiles[._](?:upload|getupload|completeupload)/i;
 
 type SlackSend =
   | { readonly kind: "none" }

@@ -1,19 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
-import type { GatedCall, Json, Tend, TendyId } from "tend";
+import type { GatedCall, Json, RosterEntry, Tend, TendyId } from "tend";
 import { memoryStore } from "tend/testing";
 
+import { BACKGROUND_WORK as DAEMONS_WORDS } from "../../apps/daemon/src/tendies/index";
 import safetyRules from "../safety-rules/index";
 import slack from "../slack/index";
 import {
   ALERTS,
   answering,
+  becomes,
   commandOf,
   doneOf,
   looks,
+  type Made,
   onShift,
   outcomes,
-  owes,
   paged,
   pretendSlack,
   programOf,
@@ -23,7 +25,9 @@ import {
   THREAD,
   toolOf,
 } from "./fixtures";
-import oncall from "./index";
+import oncall, { LOOK_MS } from "./index";
+import { BACKGROUND_WORK } from "./looking";
+import { ENOUGH_STOPS } from "./responding";
 import { onlyReplies, slackSend, STOPPED_LOOKING } from "./slack";
 
 type Case = readonly [string, GatedCall["gated"]];
@@ -160,6 +164,16 @@ const REFUSED: readonly Case[] = [
   [
     "a channel said with a thread beside it",
     sent(replyTo("Hi", { where: thread({ kind: "channel" }) })),
+  ],
+  ["a tag in italics", sent(replyTo("_@here_ down"))],
+  ["a tag with a full-width at sign", sent(replyTo("\uff20channel down"))],
+  [
+    "a webhook in a variable",
+    commandOf(`curl -d '{"text":"Hi"}' "$SLACK_WEBHOOK_URL"`),
+  ],
+  [
+    "a webhook in a variable of another name",
+    commandOf('curl -d "$T" "$ALERTS_WEBHOOK_SLACK"'),
   ],
 ];
 
@@ -313,18 +327,70 @@ test("a refused post says what is allowed, and in which channel", async () => {
   });
 });
 
-describe("when an Agent stops looking", () => {
-  const posting = async (takes: () => boolean) => {
+const AT = "2026-01-05T09:00:00.000Z";
+
+type State = RosterEntry["state"];
+
+const LOOKS: readonly (readonly [string, State])[] = [
+  ["it works", { kind: "working", verb: "working", silentFor: null }],
+  [
+    "its command runs in the background",
+    { kind: "waits", forStep: BACKGROUND_WORK },
+  ],
+];
+
+const RESTS: readonly (readonly [string, State])[] = [
+  ["it rests", { kind: "idle" }],
+  ["a limit holds it", { kind: "held", until: { kind: "at", at: AT } }],
+  [
+    "its account is signed out",
+    { kind: "held", until: { kind: "signIn", account: "work" } },
+  ],
+  [
+    "it gave up",
+    {
+      kind: "missed",
+      owes: "its result",
+      owedTo: null,
+      failure: "it stopped",
+      at: AT,
+    },
+  ],
+  [
+    "it waits for the person",
+    { kind: "waitingOnYou", ask: "ask-1" as never, since: AT },
+  ],
+  ["it waits for a reply", { kind: "waits", forStep: "a reply in Slack" }],
+  ["it waits for a free turn", { kind: "waits", forStep: "a free turn" }],
+  [
+    "the daemon stopped it",
+    { kind: "stoppedByDaemon", revival: { kind: "untried" } },
+  ],
+  [
+    "it could not be started again",
+    {
+      kind: "stoppedByDaemon",
+      revival: { kind: "refused", why: "no account" },
+    },
+  ],
+  ["Home moves", { kind: "moving", to: "devbox" }],
+  ["Home asks where to stay", { kind: "chooses", to: "devbox" }],
+  ["Tend has a state On-call does not know", { kind: "dreaming" } as never],
+];
+
+const MINUTE_OF_LOOKS = 60_000 / LOOK_MS;
+
+describe("whether somebody looks at an incident now", () => {
+  const posting = async (takes: () => boolean = () => true) => {
     const made = await responding([slack]);
     const posts = pretendSlack(made.g, takes);
-    await made.g.own(made.tendy, sent(replyTo("An agent is looking.")));
-    owes(made.g, made.tendy, "open");
-    await looks(made.g, 2);
-    expect(posts).toEqual([]);
-    return { ...made, posts };
+    const says = (words: string) =>
+      made.g.own(made.tendy, sent(replyTo(words)));
+    await says("An agent is looking.");
+    return { ...made, posts, says };
   };
 
-  const cards = (made: { readonly g: ReturnType<typeof setUp>["g"] }) =>
+  const cards = (made: Pick<Made, "g">) =>
     made.g.record().asks.filter((one) => one.key?.startsWith("oncall stopped"));
 
   const last = {
@@ -333,21 +399,120 @@ describe("when an Agent stops looking", () => {
     message: expect.stringContaining(STOPPED_LOOKING),
   };
 
-  test.each([
-    ["it left its result or was stopped", "nothing"],
-    ["it gave up", "missed"],
-  ] as const)(
-    "as %s, one last line in its thread says so, once",
-    async (_name, owing) => {
-      const made = await posting(() => true);
-      owes(made.g, made.tendy, owing);
-      await looks(made.g, 3);
+  test.each(LOOKS.map((one) => [...one] as const))(
+    "somebody does while %s",
+    async (_name, state) => {
+      const made = await posting();
+      becomes(made.g, made.tendy, state);
+      await looks(made.g, 3 * MINUTE_OF_LOOKS);
+      expect(made.posts).toEqual([]);
+    },
+  );
+
+  test.each(RESTS.map((one) => [...one] as const))(
+    "nobody does once %s for a minute, and one last line in the thread says so",
+    async (_name, state) => {
+      const made = await posting();
+      becomes(made.g, made.tendy, state);
+      await looks(made.g, MINUTE_OF_LOOKS);
+      expect(made.posts).toEqual([]);
+      await looks(made.g, 3 * MINUTE_OF_LOOKS);
       expect([made.posts, cards(made)]).toEqual([[last], []] as never);
     },
   );
 
-  test("as it ended, the line comes all the same, also off shift and without a token", async () => {
-    const made = await posting(() => true);
+  test("somebody does while a Tendy it started works, though it waits itself", async () => {
+    const made = await posting();
+    const started = doneOf(
+      await made.g.tendOf(made.tendy).start({
+        role: "agent",
+        parent: made.tendy,
+        name: null,
+        brief: "help",
+        machine: null,
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+        reach: "all",
+      }),
+    )["started"] as TendyId;
+    becomes(made.g, made.tendy, { kind: "waits", forStep: "Helper" });
+    becomes(made.g, started, LOOKS[0]![1]);
+    await looks(made.g, 2 * MINUTE_OF_LOOKS);
+    expect(made.posts).toEqual([]);
+    becomes(made.g, started, { kind: "idle" });
+    await looks(made.g, 2 * MINUTE_OF_LOOKS);
+    expect(made.posts).toHaveLength(1);
+  });
+
+  test("a short rest between two turns says nothing", async () => {
+    const made = await posting();
+    for (let turn = 0; turn < 4; turn += 1) {
+      becomes(made.g, made.tendy, { kind: "idle" });
+      await looks(made.g, MINUTE_OF_LOOKS - 1);
+      becomes(made.g, made.tendy, LOOKS[0]![1]);
+      await looks(made.g, 1);
+    }
+    expect(made.posts).toEqual([]);
+  });
+
+  test("an Agent woken later that posts again gets another last line, and one that posts nothing gets none", async () => {
+    const made = await posting();
+    const stops = async (): Promise<void> => {
+      becomes(made.g, made.tendy, { kind: "idle" });
+      await looks(made.g, 2 * MINUTE_OF_LOOKS);
+    };
+    await stops();
+    becomes(made.g, made.tendy, LOOKS[0]![1]);
+    await looks(made.g, 1);
+    await stops();
+    expect(made.posts).toHaveLength(1);
+    becomes(made.g, made.tendy, LOOKS[0]![1]);
+    await made.says("Looking into this again.");
+    await looks(made.g, 2 * MINUTE_OF_LOOKS);
+    expect(made.posts).toHaveLength(1);
+    await stops();
+    expect(made.posts).toHaveLength(2);
+  });
+
+  test("a post made while the last line goes out is not lost", async () => {
+    const during: { post: (() => Promise<unknown>) | null } = { post: null };
+    const made = await posting();
+    const plain = made.posts;
+    const g = made.g;
+    const send = pretendSlack(g, () => {
+      const post = during.post;
+      during.post = null;
+      void post?.();
+      return true;
+    });
+    during.post = () => made.says("Looking again.");
+    becomes(g, made.tendy, { kind: "idle" });
+    await looks(g, 4 * MINUTE_OF_LOOKS);
+    expect([plain.length, send.length]).toEqual([0, 2]);
+  });
+
+  test("after five last lines its Agent posts no more, so a thread that wakes it does not go on all night", async () => {
+    const made = await posting();
+    for (let stop = 0; stop < 5; stop += 1) {
+      becomes(made.g, made.tendy, LOOKS[0]![1]);
+      expect(await made.says("Looking again.")).not.toMatchObject({
+        reason: `oncall refused it: ${ENOUGH_STOPS}`,
+      });
+      becomes(made.g, made.tendy, { kind: "idle" });
+      await looks(made.g, 2 * MINUTE_OF_LOOKS);
+    }
+    expect(made.posts).toHaveLength(5);
+    expect(await made.says("Looking again.")).toEqual({
+      kind: "refuse",
+      reason: `oncall refused it: ${ENOUGH_STOPS}`,
+    });
+  });
+
+  test("nobody does as soon as it ended, and the line comes also without a token", async () => {
+    const made = await posting();
     made.g.choose("oncall.betterstack.token", "");
     await made.home.end(made.tendy, "enough");
     await looks(made.g, 2);
@@ -356,8 +521,8 @@ describe("when an Agent stops looking", () => {
 
   test("where Slack does not take the line, one card tells the person, naming the incident", async () => {
     const made = await posting(() => false);
-    owes(made.g, made.tendy, "nothing");
-    await looks(made.g, 3);
+    becomes(made.g, made.tendy, { kind: "idle" });
+    await looks(made.g, 3 * MINUTE_OF_LOOKS);
     expect(cards(made).map((one) => [one.wants, one.context])).toEqual([
       [
         {
@@ -372,32 +537,20 @@ describe("when an Agent stops looking", () => {
     ] as never);
   });
 
-  test("as Tend could not start it again, the line comes", async () => {
-    const made = await posting(() => true);
-    const entry = made.g.roster
-      .roster()
-      .entries.find((one) => one.id === made.tendy)!;
-    made.g.roster.put({
-      ...entry,
-      state: {
-        kind: "stoppedByDaemon",
-        revival: { kind: "refused", why: "no account" },
-      },
-    });
-    await looks(made.g, 1);
-    expect(made.posts).toEqual([last] as never);
-  });
-
   test("one that never posted leaves no thread to tell", async () => {
     const made = await responding([slack]);
     const posts = pretendSlack(made.g, () => true);
-    owes(made.g, made.tendy, "nothing");
-    await looks(made.g, 2);
+    becomes(made.g, made.tendy, { kind: "idle" });
+    await looks(made.g, 2 * MINUTE_OF_LOOKS);
     expect([posts, cards(made), await outcomes(made)]).toEqual([
       [],
       [],
       ["settled"],
     ]);
+  });
+
+  test("the words Tend has for background work are those On-call knows", () => {
+    expect(BACKGROUND_WORK).toBe(DAEMONS_WORDS);
   });
 });
 
@@ -405,7 +558,7 @@ test("a post refused by On-call leaves no thread to tell", async () => {
   const made = await responding([slack]);
   const posts = pretendSlack(made.g, () => true);
   await made.g.own(made.tendy, sent(replyTo("<!here>")));
-  owes(made.g, made.tendy, "nothing");
+  await made.home.end(made.tendy, "enough");
   await looks(made.g, 2);
   expect(posts).toEqual([]);
 });
@@ -420,7 +573,7 @@ test("an incident of a shift that is over still gets its last line", async () =>
   await made.g.own(tendy, sent(replyTo("Looking.")));
   made.stack.now.schedules = () => "unreachable";
   made.g.clock.advance(12 * 60 * 60_000);
-  owes(made.g, tendy, "nothing");
+  await made.home.end(tendy, "enough");
   await looks(made.g, 1);
   expect(posts).toHaveLength(1);
 });
