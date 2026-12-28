@@ -15,6 +15,7 @@ export const lineOf = (atFirst: number) => {
   let line: Slot[] = [];
   let made = 0;
   let failing = false;
+  let hanging = false;
   let makesNone = false;
   let releasesFail = 0;
   const handedOn = (): void => {
@@ -32,6 +33,7 @@ export const lineOf = (atFirst: number) => {
       : line.filter((each) => !each.ready).indexOf(one) + 1,
   });
   const client: ResourceClient = async (name, args, context) => {
+    if (hanging) await new Promise(() => {});
     if (failing) throw new Error("Connection closed");
     if (context.limit !== undefined) ({ limit } = context);
     if (name === "release") {
@@ -68,6 +70,10 @@ export const lineOf = (atFirst: number) => {
     },
     fails: (now: boolean) => {
       failing = now;
+    },
+    /** It takes every call and answers none. */
+    hangs: (now: boolean) => {
+      hanging = now;
     },
     /** It answers, and can start no slot. */
     makesNone: () => {

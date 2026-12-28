@@ -10,9 +10,11 @@ export type Running = {
   readonly parent: number;
   /** The seconds of a CPU it has used since it started. */
   readonly used: number;
+  /** Whether it is one of Tend's own helpers, or the shell around it. */
+  readonly isTends: boolean;
 };
 
-const ROW = /^\s*(\d+)\s+(\d+)\s+(?:(\d+)-)?([\d:.]+)\s*$/;
+const ROW = /^\s*(\d+)\s+(\d+)\s+(?:(\d+)-)?([\d:.]+)\s+(.*)$/;
 
 const secondsOf = (days: string | undefined, clock: string): number =>
   Number(days ?? 0) * 86_400 +
@@ -21,11 +23,13 @@ const secondsOf = (days: string | undefined, clock: string): number =>
 /** Every process of this machine. */
 export const runningNow = async (
   world: Pick<World, "processes" | "env">,
+  // Every helper of Tend is started with the path of its socket.
+  socket: string,
   signal: AbortSignal,
 ): Promise<readonly Running[]> => {
   const listed = await world.processes.run(
     {
-      ...command("ps", ["-A", "-o", "pid=,ppid=,time="], "/"),
+      ...command("ps", ["-A", "-ww", "-o", "pid=,ppid=,time=,args="], "/"),
       env: Object.entries({ ...world.env.vars(), LC_ALL: "C" }),
     },
     signal,
@@ -35,14 +39,15 @@ export const runningNow = async (
     .decode(listed.stdout)
     .split("\n")
     .flatMap((row) => {
-      const [, pid, parent, days, clock] = ROW.exec(row) ?? [];
-      return clock === undefined
+      const [, pid, parent, days, clock, line] = ROW.exec(row) ?? [];
+      return clock === undefined || line === undefined
         ? []
         : [
             {
               pid: Number(pid),
               parent: Number(parent),
               used: secondsOf(days, clock),
+              isTends: line.includes(socket),
             },
           ];
     });

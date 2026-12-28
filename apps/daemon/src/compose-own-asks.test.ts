@@ -18,28 +18,32 @@ import {
   ACCEPTANCE,
   BUILD,
   BUILT_FROM,
+  HELPER,
+  HOLDER,
+  ISOLATE,
+  ROOT,
+  SDK,
+  UNTOLD,
   cachedCode,
   chosen,
   cleanupScratch,
   diagnosed,
-  HELPER,
   helperStandIn,
-  HOLDER,
   homeOf,
-  ISOLATE,
   nameOn,
   programmed,
   realBuild,
-  ROOT,
   rpc,
   running,
   scratch,
-  SDK,
   startBuilder,
+  startUnder,
+  staticRealRolesCode,
   tendyToken,
-  UNTOLD,
   type Daemon,
+  until,
 } from "./test-support/compose-harness";
+import { lineOf } from "./test-support/commands-line";
 import { compose, NO_MODEL_SETTINGS } from "./compose";
 import { fetchOver } from "./mcp-proxy/index";
 import { TOKEN_VARIABLE } from "./runs/index";
@@ -89,7 +93,10 @@ const gatekept = (): Promise<string> =>
 
 type Asking = Daemon & { readonly judge: Judge };
 
-const daemonOn = async (): Promise<Asking> => {
+const daemonOn = async (
+  code?: string,
+  resourcePool?: Parameters<typeof compose>[0]["resourcePool"],
+): Promise<Asking> => {
   const under = await scratch();
   const world = helperStandIn(realWorld());
   const runtime = createDaemonRuntime();
@@ -125,7 +132,8 @@ const daemonOn = async (): Promise<Asking> => {
       holder: HOLDER,
       machine: UNTOLD,
       under,
-      code: await gatekept(),
+      code: code ?? (await gatekept()),
+      ...(resourcePool === undefined ? {} : { resourcePool }),
       home: await scratch(),
       models: NO_MODEL_SETTINGS,
       secrets: fakeSecretStore(),
@@ -303,6 +311,34 @@ describe("the judge a program's own asks reach and gate.judge over the socket", 
       );
     await daemon.stop();
     expect((await inDaemon(daemon, 0, call)).kind).toBe("refuse");
+  });
+
+  test("a heavy command waits in line only for a program that shows its model why", async () => {
+    const line = lineOf(0);
+    const daemon = await daemonOn(await staticRealRolesCode(), (toolkit) =>
+      toolkit === "commands" ? line.client : undefined,
+    );
+    const home = await homeOf(daemon);
+    await chosen(daemon, home, "yolo");
+    await startUnder(daemon, "agent", home);
+    const call: ProgramCall = {
+      tool: "bash",
+      input: { command: "bun run build" },
+      call: "command",
+      subject: "bun run build",
+      cwd: "/work",
+    };
+    const at = daemon.program.launches().length - 1;
+    expect(await inDaemon(daemon, at, call)).toEqual({ kind: "allow" });
+    expect(line.stands()).toEqual([]);
+    const held = overSocket(daemon, at, call).catch(() => null);
+    await until(
+      async () => line.stands(),
+      (stands) => stands.length > 0,
+    );
+    expect(line.stands()).toEqual(["bun run build waits"]);
+    await daemon.stop();
+    await held;
   });
 
   test("an ask that is stopped while the gate still judges it is refused at once, by its own signal alone", async () => {

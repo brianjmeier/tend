@@ -7,7 +7,8 @@ import {
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import { lineOf } from "../test-support/commands-line";
 import type { Running } from "./running";
-import { CALLED_FOR_MS, commandTurns, HELD_AT_MOST_MS } from "./turns";
+import { CALLED_FOR_MS, PROMISED_FOR_MS } from "./letters";
+import { commandTurns, HELD_AT_MOST_MS } from "./turns";
 
 const FERN = TendyId.spelled("t-fern");
 const MOSS = TendyId.spelled("t-moss");
@@ -22,7 +23,11 @@ const flushed = async (): Promise<void> => {
   for (let turn = 0; turn < 30; turn += 1) await Promise.resolve();
 };
 
-const machine = (most: number, line = lineOf(most)) => {
+const machine = (
+  most: number,
+  line = lineOf(most),
+  promisedBefore: readonly TendyId[] = [],
+) => {
   const clock = manualClock(FAKE_START);
   const ends = new AbortController();
   const told: string[] = [];
@@ -36,20 +41,25 @@ const machine = (most: number, line = lineOf(most)) => {
     readonly cores: number;
     readonly since: number;
     readonly was: number;
+    readonly isTends: boolean;
   }[] = [];
   let pid = 1_000;
   let holds = true;
+  let hears = true;
+  const promised = new Map(promisedBefore.map((one) => [one, Infinity]));
   let sees: boolean | "never answers" = true;
   const listed = (): readonly Running[] => [
     ...[...LEADS.values()].map((lead) => ({
       pid: lead,
       parent: 1,
       used: clock.monotonic() / 100,
+      isTends: false,
     })),
     ...commands.map((one) => ({
       pid: one.pid,
       parent: one.parent ?? LEADS.get(one.of)!,
       used: one.was + ((clock.monotonic() - one.since) / 1_000) * one.cores,
+      isTends: one.isTends,
     })),
   ];
   const turns = commandTurns({
@@ -64,14 +74,19 @@ const machine = (most: number, line = lineOf(most)) => {
     living: (owner) => (living.has(owner) ? (owner as TendyId) : null),
     holds: async () => holds,
     mostAtOnce: async () => most,
-    waits: async (tendy) => {
-      told.push(`${tendy} waits`);
+    waits: async (tendy, forMs) => {
+      if (!promised.has(tendy)) told.push(`${tendy} waits`);
+      promised.set(tendy, clock.monotonic() + forMs);
     },
     waitsNoMore: async (tendy, words) => {
+      if (!hears) return false;
+      promised.delete(tendy);
       told.push(
         words === null ? `${tendy} waits no more` : `${tendy}: ${words}`,
       );
+      return true;
     },
+    waiting: () => [...promised.keys()].filter((one) => living.has(one)),
     report: (what) => reported.push(what),
   });
   void turns.keep(ends.signal);
@@ -79,6 +94,11 @@ const machine = (most: number, line = lineOf(most)) => {
     for (let left = ms; left > 0; left -= 500) {
       clock.advance(Math.min(500, left));
       await flushed();
+      for (const [tendy, until] of promised)
+        if (until < clock.monotonic()) {
+          promised.delete(tendy);
+          told.push(`${tendy} was promised in vain`);
+        }
     }
   };
   const asks = (tendy: TendyId, command: string, signal = ends.signal) => {
@@ -92,6 +112,7 @@ const machine = (most: number, line = lineOf(most)) => {
     of: TendyId,
     cores = 2,
     parent: number | null = null,
+    isTends = false,
   ): number => {
     pid += 1;
     commands.push({
@@ -101,6 +122,7 @@ const machine = (most: number, line = lineOf(most)) => {
       cores,
       since: clock.monotonic(),
       was: 0,
+      isTends,
     });
     return pid;
   };
@@ -111,6 +133,14 @@ const machine = (most: number, line = lineOf(most)) => {
     passes,
     asks,
     starts,
+    /** Those that wait for a letter by Tend's own record. */
+    promised: () => [...promised.keys()],
+    hears: (now: boolean) => {
+      hears = now;
+    },
+    stopped: async (tendy: TendyId) => {
+      await turns.stopped(tendy);
+    },
     runs: async (of: TendyId, command: string, cores = 2) => {
       const asked = asks(of, command);
       await passes(500);
@@ -228,6 +258,170 @@ describe("a heavy command", () => {
     m.close();
     expect(m.line.stands()).toEqual(["bun run lint && bun run build"]);
   });
+});
+
+// Whoever read "Tend writes to you" gets a letter, runs the command, or was stopped or ended. These are the ways there.
+describe("a Tendy that was promised a letter", () => {
+  const LETTER = "a letter";
+  const SILENCE = "no letter";
+  type M = ReturnType<typeof machine>;
+
+  const ways: readonly (readonly [
+    string,
+    (m: M, first: number) => void | Promise<void>,
+    typeof LETTER | typeof SILENCE,
+  ])[] = [
+    ["the command before it ended", (m, first) => m.stops(first), LETTER],
+    ["the queue was switched off", (m) => m.holds(false), LETTER],
+    ["Leasehold died", (m) => m.line.fails(true), LETTER],
+    ["Leasehold hangs", (m) => m.line.hangs(true), LETTER],
+    ["Leasehold can make no slot", (m) => m.line.makesNone(), LETTER],
+    [
+      "the queue was switched off while Leasehold was dead",
+      (m) => {
+        m.line.fails(true);
+        m.holds(false);
+      },
+      LETTER,
+    ],
+    ["the list of what runs does not come", (m) => m.sees(false), LETTER],
+    [
+      "its slot was lost and the command before it ended",
+      (m, first) => {
+        m.line.loses(MOSS);
+        m.stops(first);
+      },
+      LETTER,
+    ],
+    [
+      "the first letter did not reach it",
+      async (m, first) => {
+        m.hears(false);
+        m.stops(first);
+        await m.passes(20_000);
+        m.hears(true);
+      },
+      LETTER,
+    ],
+    [
+      "it was stopped, and the command before it ended",
+      async (m, first) => {
+        await m.stopped(MOSS);
+        m.stops(first);
+      },
+      SILENCE,
+    ],
+    [
+      "it ended, and so did the command before it",
+      (m, first) => {
+        m.ends(MOSS);
+        m.stops(first);
+      },
+      SILENCE,
+    ],
+  ];
+
+  const letters = (m: M): readonly string[] =>
+    m.told.filter((one) => one.startsWith(`${MOSS}: `));
+
+  for (const [when, happens, gets] of ways)
+    test(`gets ${gets} when ${when}`, async () => {
+      const m = machine(1);
+      const first = await m.runs(FERN, BUILD);
+      m.asks(MOSS, "bun test");
+      await m.passes(HELD_AT_MOST_MS + 2_000);
+      expect(m.promised()).toEqual([MOSS]);
+      await happens(m, first);
+      await m.passes(60_000);
+      m.close();
+      expect(letters(m)).toHaveLength(gets === LETTER ? 1 : 0);
+      expect(m.promised()).toEqual(when.startsWith("it ended") ? [MOSS] : []);
+    });
+
+  for (const [when, happens] of ways.filter(([, , gets]) => gets === LETTER))
+    test(`for two commands gets letters that name both when ${when}`, async () => {
+      const m = machine(1);
+      const first = await m.runs(FERN, BUILD);
+      m.asks(MOSS, "bun test");
+      m.asks(MOSS, "tsc");
+      await m.passes(HELD_AT_MOST_MS + 2_000);
+      await happens(m, first);
+      await m.passes(60_000);
+      if (letters(m).length === 1 && !letters(m)[0]!.includes("so run"))
+        m.stops(await m.runs(MOSS, "bun test"));
+      await m.passes(30_000);
+      m.close();
+      const read = letters(m).join("\n");
+      expect(read).toMatch(/run `bun test`/);
+      expect(read).toMatch(/run `tsc`|and `tsc`/);
+      expect(m.promised()).toEqual([]);
+    });
+
+  test("still has it after hours, and is never told that it was in vain", async () => {
+    const line = lineOf(0);
+    const m = machine(1, line);
+    m.asks(MOSS, "bun test");
+    m.asks(SORREL, "tsc");
+    await m.passes(HELD_AT_MOST_MS + 2_000);
+    for (let turn = 0; turn < 30; turn += 1) {
+      await m.passes(PROMISED_FOR_MS / 2);
+      expect(m.promised()).toEqual([MOSS, SORREL]);
+    }
+    line.hasRoomFor(1);
+    await m.passes(15_000);
+    m.close();
+    expect(m.told.join()).not.toContain("in vain");
+    expect(letters(m)).toHaveLength(1);
+  });
+
+  test("of its own command that runs is called once that has gone quiet", async () => {
+    const m = machine(3);
+    await m.runs(MOSS, "tsc --watch", 0.01);
+    const test = m.asks(MOSS, "bun test");
+    await m.passes(HELD_AT_MOST_MS + 4_000);
+    expect(test.answer).toEqual(refusal("Your `tsc --watch` still runs"));
+    await m.passes(3 * 60_000);
+    m.close();
+    expect(letters(m)).toEqual([expect.stringContaining("run `bun test` now")]);
+  });
+
+  test("by a Tend that knows nothing of it hears so once", async () => {
+    const m = machine(1, lineOf(1), [MOSS]);
+    m.line.fails(true);
+    await m.passes(60_000);
+    m.close();
+    expect(letters(m)).toEqual([expect.stringContaining("went with it")]);
+  });
+});
+
+test("the hook of a second command is not taken for the first", async () => {
+  const m = machine(3);
+  const first = await m.runs(FERN, BUILD);
+  const second = m.asks(FERN, "bun test");
+  const hook = m.starts(FERN, 0, null, true);
+  await m.passes(10_000);
+  m.stops(first);
+  await m.passes(7_000);
+  m.stops(hook);
+  m.close();
+  expect(second.answer).toEqual({ kind: "allow" });
+});
+
+test("a Leasehold that hangs holds a command for seconds, and the ones after it not at all", async () => {
+  const m = machine(1);
+  m.line.hangs(true);
+  const first = m.asks(FERN, BUILD);
+  await m.passes(12_000);
+  const after = m.asks(MOSS, "bun test");
+  await m.passes(20_000);
+  const later = m.asks(SORREL, "tsc");
+  await m.passes(500);
+  m.close();
+  expect([first.answer, after.answer, later.answer]).toEqual([
+    { kind: "allow" },
+    { kind: "allow" },
+    { kind: "allow" },
+  ]);
 });
 
 describe("a slot is given back", () => {
@@ -498,7 +692,7 @@ describe("a Tendy that waits in line", () => {
     const again = m.asks(MOSS, "bun test");
     await m.passes(1_000);
     m.close();
-    expect(called).toContain(`${MOSS}: It is your turn`);
+    expect(called).toContain(`${MOSS}: No command waits in line here now`);
     expect(again.answer).toEqual({ kind: "allow" });
     expect(m.reported).toEqual(["keeping heavy commands in line"]);
   });
@@ -562,7 +756,7 @@ test("switched off, it lets go of what it holds, calls who waits, and holds noth
   ]);
   expect(m.told).toEqual([
     `${MOSS} waits`,
-    expect.stringContaining(`${MOSS}: It is your turn`),
+    expect.stringContaining(`${MOSS}: No command waits in line here now`),
   ]);
   expect(m.line.stands()).toEqual([]);
 });
@@ -595,7 +789,7 @@ test("nothing is held while Tend cannot see what runs, and the line goes on afte
   m.close();
   expect(blind.answer).toEqual({ kind: "allow" });
   expect(
-    m.told.filter((one) => one.startsWith(`${MOSS}: It is your turn`)),
+    m.told.filter((one) => one.startsWith(`${MOSS}: No command waits`)),
   ).toHaveLength(1);
   expect(m.reported).toEqual(["looking at what the heavy commands do"]);
   expect(m.line.stands()).toEqual([]);
@@ -629,28 +823,28 @@ describe("the line", () => {
           { owner, launch: { workspace: "/", label } },
         );
       if (how !== "at once") line.failsNextRelease();
-      const m = machine(1, line);
+      const m = machine(1, line, [MOSS]);
       await m.passes(12_000);
       m.close();
       expect(line.stands()).toEqual([]);
       expect(m.told).toEqual([
-        expect.stringContaining(`${FERN}: Tend started again`),
         expect.stringContaining(`${MOSS}: Tend started again`),
       ]);
     },
   );
 
-  test("drops a place it knows nothing of without a word, once it has run a while", async () => {
-    const line = lineOf(0);
-    const m = machine(0, line);
+  test("keeps no place for a command that was let through", async () => {
+    const m = machine(1);
+    m.stops(await m.runs(FERN, BUILD));
+    m.starts(FERN);
+    const second = m.asks(MOSS, "bun test");
+    await m.passes(2_000);
+    m.holds(false);
     await m.passes(1_000);
-    await line.client(
-      "lease",
-      {},
-      { owner: MOSS, launch: { workspace: "/", label: "bun test" } },
-    );
+    m.holds(true);
     await m.passes(11_000);
     m.close();
-    expect([line.stands(), m.told]).toEqual([[], []]);
+    expect(second.answer).toEqual({ kind: "allow" });
+    expect(m.line.stands()).not.toContain("bun test waits");
   });
 });

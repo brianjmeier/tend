@@ -25,7 +25,7 @@ import {
 
 afterEach(cleanupScratch);
 
-test("a Tendy whose build finds the machine full is told its place, waits, is told once it is its turn, and then builds", async () => {
+const inLine = async () => {
   const manual = manualClock(FAKE_START);
   const clock = resting(manual, manual.advance, 1_000);
   const line = lineOf(0);
@@ -53,28 +53,55 @@ test("a Tendy whose build finds the machine full is told its place, waits, is to
         cwd: daemon.under,
       })
     ).body as Json;
-
   const first = builds();
   await clock.passes(45_000);
   const refused = await first;
-  const waits = (await linesOf(daemon)).find((one) => one.id === agent)!.state;
-  line.hasRoomFor(1);
-  await clock.passes(15_000);
-  const told = await until(
-    async () =>
+  const stateNow = async (): Promise<string> =>
+    (await linesOf(daemon)).find((one) => one.id === agent)!.state.kind;
+  expect(await stateNow()).toBe("waits");
+  return {
+    clock,
+    line,
+    daemon,
+    agent,
+    builds,
+    refused,
+    stateNow,
+    letters: () =>
       daemon.program
         .deliveries()
         .map((one) => one.text)
-        .filter((words) => words.includes("It is your turn")),
+        .filter((words) => words.includes("bun run build")),
+  };
+};
+
+test("a Tendy whose build finds the machine full is told its place, waits past its promise, is told once it is its turn, and then builds", async () => {
+  const d = await inLine();
+  await d.clock.passes(25 * 60_000);
+  const waits = [await d.stateNow(), d.letters()];
+  d.line.hasRoomFor(1);
+  await d.clock.passes(15_000);
+  const told = await until(
+    async () => d.letters(),
     (words) => words.length > 0,
   );
-  const again = await builds();
-  await daemon.stop();
-  expect(refused).toEqual({
+  const again = await d.builds();
+  await d.daemon.stop();
+  expect(d.refused).toEqual({
     kind: "refuse",
     reason: expect.stringContaining("It is number 1 in line") as never,
   });
-  expect(waits.kind).toBe("waits");
+  expect(waits).toEqual(["waits", []]);
   expect(told).toEqual([expect.stringContaining("run `bun run build` now")]);
   expect(again).toEqual({ kind: "allow" });
+});
+
+test("a Tendy the person stops while it waits in line leaves it, and nothing wakes it", async () => {
+  const d = await inLine();
+  await rpc(d.daemon, "tendies.stop", d.daemon.app, { tendy: d.agent });
+  d.line.hasRoomFor(1);
+  await d.clock.passes(5 * 60_000);
+  const seen = [await d.stateNow(), d.letters(), d.line.stands()];
+  await d.daemon.stop();
+  expect(seen).toEqual(["idle", [], []]);
 });

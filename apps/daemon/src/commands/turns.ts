@@ -10,89 +10,54 @@ import {
   within,
   type Clock,
 } from "../../../../packages/world/src/index";
-import { heavyIn, worksElsewhere } from "../../../../toolkits/commands/heavy";
+import { heavyIn } from "../../../../toolkits/commands/heavy";
 import type { Report } from "../scope/task";
-import { beneath, type Running } from "./running";
+import { CALLED_FOR_MS, letters, type LetterPorts } from "./letters";
+import type { Running } from "./running";
+import { SETTLES_MS, workSeen, type Command } from "./work";
 
 /** How long a command is held before its Tendy is told to go on without it. */
 export const HELD_AT_MOST_MS = 40_000;
-/** How long a Tendy that was told it is its turn has to run its command. */
-export const CALLED_FOR_MS = 3 * 60_000;
-const STARTS_WITHIN_MS = 5_000;
-const SETTLES_MS = 3_000;
 const LOOKS_WITHIN_MS = 5_000;
+const ANSWERS_WITHIN_MS = 5_000;
 const LOOK_BUSY_MS = 5_000;
 const LOOK_QUIET_MS = 10_000;
 const ONE_WAIT_MS = 5_000;
 const ASK_AGAIN_MS = 200;
 const FAILS_AT_MOST = 2;
 
-// A watcher or a command that hangs keeps no slot. One that works again later is counted by what it uses.
-const QUIET_AFTER_MS = 2 * 60_000;
-// Docker and Gradle work outside the command, which then looks quiet for longer.
-const QUIET_ELSEWHERE_MS = 15 * 60_000;
-// Whatever a command is, it keeps others waiting no longer than this.
-const SLOT_AT_MOST_MS = 30 * 60_000;
-const QUIET_CORES = 0.5;
-const FILLS_AFTER_MS = 15_000;
-const FILLS_CORES = 1.5;
-
 const NO_SLOT = "Leasehold could not make a slot";
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** The CPU seconds used since a moment. */
-type Worked = { since: number; seconds: number };
-
-/** Where a Tendy stands with its heavy commands. */
-type Place =
-  | { readonly kind: "waiting"; readonly named: readonly string[] }
-  | {
-      readonly kind: "called";
-      readonly named: readonly string[];
-      readonly at: number;
-    }
-  | {
-      readonly kind: "running";
-      readonly line: string;
-      readonly named: string;
-      /** Its other commands that were told to wait. */
-      readonly waiting: readonly string[];
-      /** What ran before it was allowed. Null until that is read. */
-      before: ReadonlySet<number> | null;
-      at: number;
-      /** The processes that came right after it was allowed, which are the command. */
-      readonly roots: Set<number>;
-      /** Whether the command is known by now, so what starts later is something else. */
-      known: boolean;
-      worked: Worked;
-    };
-
-type RunningPlace = Extract<Place, { readonly kind: "running" }>;
+/** What a Tendy's slot is used for: a command that runs, or one it was called for. */
+type Slot =
+  | { readonly kind: "called"; readonly at: number }
+  | { readonly kind: "starting"; readonly line: string; readonly named: string }
+  | { readonly kind: "running"; readonly command: Command };
 
 type Lease = { readonly state: string; readonly position: number | null };
 
-export type TurnsOptions = {
+export type TurnsOptions = LetterPorts & {
   readonly clock: Clock;
   readonly client: ResourceClient;
   /** Every process of this machine. */
   readonly running: (signal: AbortSignal) => Promise<readonly Running[]>;
   /** The processes Tend runs a Tendy's program as, for each Tendy that has any. */
   readonly programs: () => ReadonlyMap<TendyId, readonly number[]>;
+  /** The Tendy with this id while it lives on this machine. */
   readonly living: (owner: string) => TendyId | null;
   /** Whether the person lets this Tendy's commands be held at all. */
   readonly holds: (tendy: TendyId) => Promise<boolean>;
   readonly mostAtOnce: (tendy: TendyId) => Promise<number>;
-  /** The Tendy waits from now on. */
-  readonly waits: (tendy: TendyId) => Promise<void>;
-  /** It waits no longer, and reads these words if there are any. */
-  readonly waitsNoMore: (tendy: TendyId, words: string | null) => Promise<void>;
   readonly report: Report;
 };
 
 export type Turns = {
   /** Allows a command, once it has a slot if it is a heavy one. */
   take(tendy: TendyId, line: string, signal: AbortSignal): Promise<GateAnswer>;
+  /** The person stopped it, so it waits for nothing. */
+  stopped(tendy: TendyId): Promise<void>;
   /** Gives slots back and hands them on, for as long as Tend runs. */
   keep(signal: AbortSignal): Promise<void>;
 };
@@ -110,17 +75,14 @@ const leaseOf = (value: unknown): Lease => {
   };
 };
 
+const WAITS_WORDS =
+  "Go on with work that needs no build or test run, or end your turn: Tend writes to you when it is your turn, and then you run it. Asking again before that changes nothing.";
+
 const inLineWords = (named: string, position: number | null): string =>
-  `This machine already runs as many heavy commands as it may, so \`${named}\` has not run. It is ${position === null ? "" : `number ${position} `}in line. Go on with work that needs no build or test run, or end your turn: Tend writes to you when it is your turn, and then you run it again. Asking again before that changes nothing.`;
+  `This machine already runs as many heavy commands as it may, so \`${named}\` has not run. It is ${position === null ? "" : `number ${position} `}in line. ${WAITS_WORDS}`;
 
-const ownWords = (own: string): string =>
-  `Your \`${own}\` still runs, and one Tendy runs one heavy command at a time, so this one has not run. Run it once that one has ended.`;
-
-const calledWords = ([first, ...others]: readonly string[]): string =>
-  `It is your turn: run \`${first}\` now. The place is yours for ${CALLED_FOR_MS / 60_000} minutes. If you no longer need it, do nothing.${others.length === 0 ? "" : ` Once it has ended, Tend writes to you again for ${others.map((one) => `\`${one}\``).join(" and ")}.`}`;
-
-const forgottenWords = (named: string): string =>
-  `Tend started again, and your place for \`${named}\` went with it. Run it again if you still need it.`;
+const ownWords = (named: string, own: string): string =>
+  `Your \`${own}\` still runs, and one Tendy runs one heavy command at a time, so \`${named}\` has not run. ${WAITS_WORDS}`;
 
 export const commandTurns = ({
   clock,
@@ -130,54 +92,94 @@ export const commandTurns = ({
   living,
   holds,
   mostAtOnce,
-  waits,
-  waitsNoMore,
   report,
+  ...ports
 }: TurnsOptions): Turns => {
-  const places = new Map<TendyId, Place>();
+  const owed = letters({ clock, ...ports });
+  const work = workSeen();
+  const slots = new Map<TendyId, Slot>();
   const asking = new Map<TendyId, number>();
-  const busy = new Map<TendyId, Worked & { fills: boolean }>();
-  let usedBefore: ReadonlyMap<number, number> | null = null;
-  let lookedAt = 0;
   // Without a look at what runs no slot would come back, so nothing is held.
   let blind = false;
-  // Leasehold keeps the line over a restart of Tend, and what stood in it is known only here.
-  let knowsTheLine = false;
+  // How often in a row Leasehold did not say who holds a slot. Nobody waits for one that does not answer.
+  let misses = 0;
+  // Whether Leasehold may keep a slot for someone here. It does after a restart, and from an ask until it lists none.
+  let mayKeep = true;
+  let asked = 0;
   const over = new AbortController();
   const faults = new Map<string, string>();
 
+  const LINE = "keeping heavy commands in line";
+  const LOOK = "looking at what the heavy commands do";
+  const LETTER = "writing to a Tendy that waits in line";
+
   const faulted = (what: string, error: unknown): void => {
+    if (over.signal.aborted) return;
     const why = thrownWords(error);
     if (faults.get(what) !== why) report(what, error);
     faults.set(what, why);
   };
-  const LINE = "keeping heavy commands in line";
-  const LOOK = "looking at what the heavy commands do";
+
+  // One that fails stops nothing after it.
+  const tried = async (
+    what: string,
+    work: () => Promise<unknown>,
+  ): Promise<void> => {
+    try {
+      await work();
+    } catch (error) {
+      faulted(what, error);
+    }
+  };
 
   const now = (): number => clock.monotonic();
 
+  const isBroken = (): boolean => misses >= FAILS_AT_MOST;
+
+  const isHeld = async (tendy: TendyId): Promise<boolean> =>
+    !blind && !isBroken() && (await holds(tendy));
+
+  const stops = new Promise<never>((_, reject) => {
+    over.signal.addEventListener("abort", () =>
+      reject(new Error("Tend stops")),
+    );
+  });
+  stops.catch(() => undefined);
+
+  const answered = <T>(work: Promise<T>, waitMs: number): Promise<T> =>
+    within(
+      clock,
+      waitMs + ANSWERS_WITHIN_MS,
+      Promise.race([work, stops]),
+      () => {
+        throw new Error("Leasehold does not answer");
+      },
+    );
+
   // A command nobody knew to be heavy takes the room of one while it fills the machine.
   const roomFor = async (tendy: TendyId): Promise<number> =>
-    Math.max(
-      1,
-      (await mostAtOnce(tendy)) -
-        [...busy.values()].filter((one) => one.fills).length,
-    );
+    Math.max(1, (await mostAtOnce(tendy)) - work.fillers());
 
   const ask = async (
     tendy: TendyId,
     named: string,
     waitMs: number,
   ): Promise<Lease> => {
+    const limit = await roomFor(tendy);
+    asked += 1;
+    mayKeep = true;
     const lease = leaseOf(
-      await client(
-        "lease",
-        { variant: "slot", waitMs },
-        {
-          owner: tendy,
-          limit: await roomFor(tendy),
-          launch: { workspace: "/", idleMs: DAY_MS, label: named },
-        },
+      await answered(
+        client(
+          "lease",
+          { variant: "slot", waitMs },
+          {
+            owner: tendy,
+            limit,
+            launch: { workspace: "/", idleMs: DAY_MS, label: named },
+          },
+        ),
+        waitMs,
       ),
     );
     if (lease.state !== "failed") faults.delete(LINE);
@@ -185,13 +187,13 @@ export const commandTurns = ({
   };
 
   const giveBack = async (owner: string): Promise<void> => {
-    places.delete(owner as TendyId);
-    await client("release", { all: true }, { owner });
+    slots.delete(owner as TendyId);
+    await answered(client("release", { all: true }, { owner }), 0);
   };
 
-  const seen = async (): Promise<readonly Running[]> => {
+  const processesNow = async (): Promise<readonly Running[]> => {
+    const late = new AbortController();
     try {
-      const late = new AbortController();
       const all = await within(
         clock,
         LOOKS_WITHIN_MS,
@@ -207,217 +209,135 @@ export const commandTurns = ({
       faults.delete(LOOK);
       return all;
     } catch (error) {
-      if (over.signal.aborted) throw error;
       blind = true;
+      work.blind();
       faulted(LOOK, error);
       return [];
     }
   };
 
-  // What was used since the look before. A process that is new since then used all it has.
-  const usedIn = (these: readonly Running[]): number =>
-    usedBefore === null
-      ? 0
-      : these.reduce(
-          (sum, one) =>
-            sum + Math.max(0, one.used - (usedBefore?.get(one.pid) ?? 0)),
-          0,
-        );
-
-  const isNew = ({ pid }: Running): boolean =>
-    usedBefore !== null && !usedBefore.has(pid);
-
-  // The command is what comes first after it was allowed, with all beneath it. A server or a tool started later is not.
-  const commandOf = (
-    place: RunningPlace,
-    before: ReadonlySet<number>,
-    under: readonly Running[],
-    all: readonly Running[],
-    at: number,
-  ): readonly Running[] => {
-    if (!place.known) {
-      const came = new Set(
-        under.map((one) => one.pid).filter((pid) => !before.has(pid)),
-      );
-      for (const one of under)
-        if (came.has(one.pid) && !came.has(one.parent))
-          place.roots.add(one.pid);
-      const since = at - place.at;
-      place.known =
-        since >= STARTS_WITHIN_MS ||
-        (since >= SETTLES_MS && place.roots.size > 0);
-      if (place.known) place.worked = { since: at, seconds: 0 };
-    }
-    const roots = under.filter((one) => place.roots.has(one.pid));
-    return [
-      ...roots,
-      ...beneath(
-        roots.map((one) => one.pid),
-        all,
-      ),
-    ];
-  };
-
-  const ended = (
-    place: RunningPlace,
-    command: readonly Running[],
-    at: number,
-  ): boolean => {
-    if (!place.known) return false;
-    if (command.length === 0 || at - place.at >= SLOT_AT_MOST_MS) return true;
-    // What is over between two looks is not in what they used, so a look that finds a new program counts as one busy core.
-    place.worked.seconds += Math.max(
-      usedIn(command),
-      command.some(isNew) ? (at - lookedAt) / 1_000 : 0,
-    );
-    const lasted = at - place.worked.since;
-    const quietAfter = worksElsewhere(place.named)
-      ? QUIET_ELSEWHERE_MS
-      : QUIET_AFTER_MS;
-    if (lasted < quietAfter) return false;
-    const quiet = place.worked.seconds < (QUIET_CORES * lasted) / 1_000;
-    place.worked = { since: at, seconds: 0 };
-    return quiet;
-  };
-
-  // It counts once it was busy for a while, and no longer than the first look that finds it quiet.
-  const counts = (
-    tendy: TendyId,
-    others: readonly Running[],
-    at: number,
-  ): void => {
-    const used = usedIn(others);
-    const fillsFor = (seconds: number, since: number): boolean =>
-      seconds >= (FILLS_CORES * (at - since)) / 1_000;
-    const was = busy.get(tendy);
-    if (was === undefined || was.fills) {
-      const still = was !== undefined && fillsFor(used, lookedAt);
-      busy.set(tendy, { since: at, seconds: 0, fills: still });
-      return;
-    }
-    const seconds = was.seconds + used;
-    busy.set(
-      tendy,
-      at - was.since < FILLS_AFTER_MS
-        ? { ...was, seconds }
-        : { since: at, seconds: 0, fills: fillsFor(seconds, was.since) },
-    );
-  };
-
   const lookAtCommands = async (): Promise<void> => {
     const at = now();
-    const of = new Map<TendyId, readonly number[]>();
+    const held = new Map<TendyId, readonly number[]>();
     for (const [tendy, leads] of programs())
-      if (await holds(tendy)) of.set(tendy, leads);
-    const all = of.size === 0 ? [] : await seen();
-    const done: [TendyId, RunningPlace][] = [];
-    for (const tendy of new Set([...of.keys(), ...places.keys()])) {
-      const under = beneath(of.get(tendy) ?? [], all);
-      const place = places.get(tendy);
-      if (place?.kind !== "running" || place.before === null) {
-        counts(tendy, under, at);
-        continue;
-      }
-      const command = commandOf(place, place.before, under, all, at);
-      if (blind || ended(place, command, at)) done.push([tendy, place]);
-      const own = new Set(command.map((one) => one.pid));
-      counts(
-        tendy,
-        under.filter((one) => !own.has(one.pid)),
-        at,
-      );
-    }
-    for (const tendy of busy.keys()) if (!of.has(tendy)) busy.delete(tendy);
-    lookedAt = at;
-    usedBefore = blind ? null : new Map(all.map((one) => [one.pid, one.used]));
-    for (const [tendy, place] of done) {
-      if (places.get(tendy) !== place) continue;
-      await giveBack(tendy);
-      if (place.waiting.length > 0 && !places.has(tendy))
-        await waitsFor(tendy, place.waiting);
-    }
-  };
-
-  const waitsFor = async (
-    tendy: TendyId,
-    named: readonly string[],
-  ): Promise<void> => {
-    places.set(tendy, { kind: "waiting", named });
-    await ask(tendy, named[0]!, 0);
-    await waits(tendy);
-  };
-
-  const called = async (
-    tendy: TendyId,
-    named: readonly string[],
-  ): Promise<void> => {
-    places.set(tendy, { kind: "called", named, at: now() });
-    await waitsNoMore(tendy, calledWords(named));
-  };
-
-  const handOn = async (): Promise<void> => {
-    const first = [...places.keys()].find((one) => living(one) !== null);
-    const rows = await client(
-      "held",
-      {},
-      {
-        owner: "board",
-        summary: true,
-        ...(first === undefined ? {} : { limit: await roomFor(first) }),
-      },
+      if (await holds(tendy)) held.set(tendy, leads);
+    const commands = new Map(
+      [...slots].flatMap(([tendy, slot]) =>
+        slot.kind === "running" ? [[tendy, slot.command] as const] : [],
+      ),
     );
-    if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
-    const states = new Map<string, string>();
-    for (const row of rows) {
-      if (!isRecord(row) || typeof row.owner !== "string") continue;
-      states.set(row.owner, String(row.state));
-      const tendy = living(row.owner);
-      if (tendy === null) await giveBack(row.owner);
-      else if (!places.has(tendy) && !asking.has(tendy)) {
-        await giveBack(tendy);
-        if (!knowsTheLine)
-          await waitsNoMore(tendy, forgottenWords(String(row.label)));
-      }
+    const all = held.size === 0 ? [] : await processesNow();
+    const done = blind
+      ? [...commands.keys()]
+      : work.look(at, all, held, commands);
+    for (const tendy of done) {
+      const slot = slots.get(tendy);
+      if (slot?.kind === "running" && slot.command === commands.get(tendy))
+        await tried(LINE, () => giveBack(tendy));
     }
-    knowsTheLine = true;
-    for (const [tendy, place] of [...places]) {
-      if (asking.has(tendy) || places.get(tendy) !== place) continue;
-      if (living(tendy) === null) {
-        places.delete(tendy);
-        continue;
-      }
-      if (place.kind === "waiting" && !(await holds(tendy))) {
-        await called(tendy, place.named);
-        continue;
-      }
-      const state = states.get(tendy) ?? "gone";
-      if (place.kind === "called") {
-        if (!STANDS.has(state) || now() - place.at >= CALLED_FOR_MS)
-          await giveBack(tendy);
-      } else if (!STANDS.has(state)) {
-        // Its slot was lost, as when Leasehold started again.
-        const lease = await ask(
-          tendy,
-          place.kind === "waiting" ? place.named[0]! : place.named,
-          0,
-        );
-        // Leasehold can make none, so nobody waits for one.
-        if (lease.state === "failed" && place.kind === "waiting") {
+  };
+
+  // Whoever waits is written to by this alone: nothing it does depends on Leasehold.
+  const freeThoseNotHeld = async (): Promise<void> => {
+    for (const tendy of owed.all())
+      await tried(LETTER, async () => {
+        if (living(tendy) === null) owed.forget(tendy);
+        else if (!asking.has(tendy) && !(await isHeld(tendy)))
+          await owed.free(tendy);
+      });
+  };
+
+  const rowsNow = async (): Promise<ReadonlyMap<string, string> | null> => {
+    const [first] = [...owed.all(), ...slots.keys()];
+    try {
+      const limit = first === undefined ? null : await roomFor(first);
+      const rows = await answered(
+        client(
+          "held",
+          {},
+          {
+            owner: "board",
+            summary: true,
+            ...(limit === null ? {} : { limit }),
+          },
+        ),
+        0,
+      );
+      if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
+      misses = 0;
+      return new Map(
+        rows.flatMap((row) =>
+          isRecord(row) && typeof row.owner === "string"
+            ? [[row.owner, String(row.state)] as const]
+            : [],
+        ),
+      );
+    } catch (error) {
+      misses += 1;
+      faulted(LINE, error);
+      return null;
+    }
+  };
+
+  const callThoseNext = async (
+    states: ReadonlyMap<string, string>,
+  ): Promise<void> => {
+    for (const owner of states.keys()) {
+      const tendy = living(owner);
+      if (
+        tendy === null ||
+        (!slots.has(tendy) && !asking.has(tendy) && owed.of(tendy).length === 0)
+      )
+        await tried(LINE, () => giveBack(owner));
+    }
+    for (const [tendy, slot] of [...slots]) {
+      const stands = STANDS.has(states.get(tendy) ?? "gone");
+      if (asking.has(tendy) || slots.get(tendy) !== slot) continue;
+      if (slot.kind === "called") {
+        if (!stands || now() - slot.at >= CALLED_FOR_MS)
+          await tried(LINE, () => giveBack(tendy));
+      } else if (slot.kind === "running" && !stands)
+        // Its slot was lost, as when Leasehold started again, and the command goes on.
+        await tried(LINE, () => ask(tendy, slot.command.named, 0));
+    }
+    for (const tendy of owed.all()) {
+      if (asking.has(tendy) || slots.has(tendy)) continue;
+      await tried(LINE, async () => {
+        const state = states.get(tendy) ?? "gone";
+        const lease = STANDS.has(state)
+          ? { state }
+          : await ask(tendy, owed.of(tendy)[0]!, 0);
+        if (lease.state === "failed") {
+          // Leasehold can make no slot, so nobody waits for one.
           faulted(LINE, new Error(NO_SLOT));
-          await called(tendy, place.named);
+          await owed.free(tendy);
+        } else if (lease.state === "ready") {
+          slots.set(tendy, { kind: "called", at: now() });
+          if (!(await owed.call(tendy))) slots.delete(tendy);
         }
-      } else if (place.kind === "waiting" && state === "ready")
-        await called(tendy, place.named);
+      });
     }
+  };
+
+  const lookOnce = async (): Promise<void> => {
+    await tried(LOOK, lookAtCommands);
+    await freeThoseNotHeld();
+    if (mayKeep || owed.all().length > 0) {
+      const before = asked;
+      const states = await rowsNow();
+      if (states !== null) {
+        if (asked === before) mayKeep = states.size > 0;
+        await callThoseNext(states);
+      } else if (isBroken()) await freeThoseNotHeld();
+    }
+    await tried(LETTER, owed.keep);
   };
 
   let looking: Promise<void> | null = null;
   const look = (): Promise<void> => {
-    looking ??= lookAtCommands()
-      .then(handOn)
-      .finally(() => {
-        looking = null;
-      });
+    looking ??= lookOnce().finally(() => {
+      looking = null;
+    });
     return looking;
   };
 
@@ -427,78 +347,38 @@ export const commandTurns = ({
     named: string,
     signal: AbortSignal,
   ): Promise<GateAnswer> => {
-    const was = places.get(tendy);
-    // Called for one command, it may run another spelling of it.
-    const told =
-      was === undefined || was.kind === "running"
-        ? []
-        : was.kind === "called"
-          ? was.named.slice(1)
-          : was.named;
-    const waiting = told.filter((one) => one !== named);
-    const place: RunningPlace = {
-      kind: "running",
-      line,
-      named,
-      waiting,
-      before: null,
-      at: now(),
-      roots: new Set(),
-      known: false,
-      worked: { since: 0, seconds: 0 },
-    };
-    places.set(tendy, place);
-    if (was?.kind === "waiting")
-      await waitsNoMore(tendy, null).catch((error: unknown) =>
-        faulted(LINE, error),
-      );
-    const before = new Set((await seen()).map((one) => one.pid));
+    slots.set(tendy, { kind: "starting", line, named });
+    await tried(LETTER, () => owed.runs(tendy, named));
+    const before = new Set((await processesNow()).map((one) => one.pid));
     if (blind || signal.aborted) {
-      await giveBack(tendy);
+      await tried(LINE, () => giveBack(tendy));
       signal.throwIfAborted();
       return ALLOW;
     }
-    place.at = now();
-    place.before = before;
+    slots.set(tendy, {
+      kind: "running",
+      command: {
+        line,
+        named,
+        before,
+        at: now(),
+        roots: new Set(),
+        known: false,
+        worked: { since: now(), seconds: 0 },
+      },
+    });
     // Looks right after the command started, to know it from what starts later.
     void sleep(clock, SETTLES_MS, over.signal)
       .then(look)
-      .catch((error: unknown) => {
-        if (!over.signal.aborted) faulted(LINE, error);
-      });
+      .catch((error: unknown) => faulted(LOOK, error));
     return ALLOW;
   };
 
-  const refused = async (
-    tendy: TendyId,
-    named: string,
-    position: number | null,
-  ): Promise<GateAnswer> => {
-    const place = places.get(tendy);
-    if (place?.kind === "running")
-      return { kind: "refuse", reason: ownWords(place.named) };
-    const others = place?.kind === "waiting" ? place.named : [];
-    places.set(tendy, {
-      kind: "waiting",
-      named: others.includes(named) ? others : [...others, named],
-    });
-    if (place?.kind !== "waiting") await waits(tendy);
-    return { kind: "refuse", reason: inLineWords(named, position) };
-  };
-
-  // It ran without its place, so it is not called for it later.
   const letThrough = async (
     tendy: TendyId,
     named: string,
   ): Promise<GateAnswer> => {
-    const place = places.get(tendy);
-    if (place?.kind !== "waiting") return ALLOW;
-    const left = place.named.filter((one) => one !== named);
-    if (left.length > 0) places.set(tendy, { ...place, named: left });
-    else {
-      places.delete(tendy);
-      await waitsNoMore(tendy, null);
-    }
+    await tried(LETTER, () => owed.runs(tendy, named));
     return ALLOW;
   };
 
@@ -509,33 +389,43 @@ export const commandTurns = ({
     signal: AbortSignal,
   ): Promise<GateAnswer> => {
     const until = now() + HELD_AT_MOST_MS;
-    let position: number | null = null;
     let failures = 0;
     for (;;) {
       signal.throwIfAborted();
-      if (blind || !(await holds(tendy))) return letThrough(tendy, named);
-      const place = places.get(tendy);
-      if (place?.kind === "running") {
-        const since = now() - place.at;
+      if (!(await isHeld(tendy))) return letThrough(tendy, named);
+      const slot = slots.get(tendy);
+      let reason: string;
+      if (slot?.kind === "starting" || slot?.kind === "running") {
+        const own = slot.kind === "running" ? slot.command : slot;
         // A program may ask about one command twice before it starts it.
-        if (place.line === line && !place.known && place.roots.size === 0)
+        if (
+          own.line === line &&
+          (slot.kind === "starting" ||
+            (!slot.command.known && slot.command.roots.size === 0))
+        )
           return ALLOW;
-        if (since >= SETTLES_MS) await look();
-        if (places.get(tendy) !== place) continue;
+        if (slot.kind === "running" && now() - slot.command.at >= SETTLES_MS)
+          await look();
+        if (slots.get(tendy) !== slot) continue;
+        reason = ownWords(named, own.named);
       } else {
         const left = Math.max(0, until - now());
         const lease = await ask(tendy, named, Math.min(ONE_WAIT_MS, left));
         signal.throwIfAborted();
-        if (places.get(tendy)?.kind === "running") continue;
+        const taken = slots.get(tendy)?.kind;
+        if (taken === "starting" || taken === "running") continue;
         if (lease.state === "ready") return starts(tendy, line, named, signal);
-        ({ position } = lease);
         failures = lease.state === "failed" ? failures + 1 : 0;
         if (failures >= FAILS_AT_MOST) throw new Error(NO_SLOT);
+        reason = inLineWords(named, lease.position);
       }
-      if (now() >= until) return refused(tendy, named, position);
+      if (now() >= until) {
+        await owed.promise(tendy, named);
+        return { kind: "refuse", reason };
+      }
       await sleep(
         clock,
-        place?.kind === "running" ? SETTLES_MS : ASK_AGAIN_MS,
+        slot?.kind === "running" ? SETTLES_MS : ASK_AGAIN_MS,
         signal,
       );
     }
@@ -554,24 +444,33 @@ export const commandTurns = ({
           return { kind: "refuse", reason: "the call was stopped" };
         // A queue that does not work holds nobody back.
         faulted(LINE, error);
-        return letThrough(tendy, named).catch(() => ALLOW);
+        return letThrough(tendy, named);
       } finally {
         const left = asking.get(tendy)! - 1;
         if (left > 0) asking.set(tendy, left);
         else asking.delete(tendy);
-        if (signal.aborted && left === 0 && !places.has(tendy))
-          await giveBack(tendy).catch((error: unknown) => faulted(LINE, error));
+        if (
+          signal.aborted &&
+          left === 0 &&
+          !slots.has(tendy) &&
+          owed.of(tendy).length === 0
+        )
+          await tried(LINE, () => giveBack(tendy));
       }
+    },
+    stopped: async (tendy) => {
+      await tried(LETTER, () => owed.drop(tendy));
+      if (slots.get(tendy)?.kind === "called") slots.delete(tendy);
     },
     keep: async (signal) => {
       signal.addEventListener("abort", () => over.abort(), { once: true });
       while (!signal.aborted) {
-        await look().catch((error: unknown) => {
-          if (!signal.aborted) faulted(LINE, error);
-        });
+        await look();
         await sleep(
           clock,
-          places.size > 0 ? LOOK_BUSY_MS : LOOK_QUIET_MS,
+          slots.size > 0 || owed.all().length > 0
+            ? LOOK_BUSY_MS
+            : LOOK_QUIET_MS,
           signal,
         ).catch(() => undefined);
       }
