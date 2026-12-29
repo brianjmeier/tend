@@ -1921,6 +1921,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
     linked: () => linkedMachines(linked()),
+    holds: holding.holds,
     startable: (tend) => {
       const own = getTendy(lookup.now(), actsFor(tend.caller));
       return startable().map((one) => ({

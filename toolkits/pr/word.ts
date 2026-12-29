@@ -219,8 +219,7 @@ type Actions = WordDetail["actions"];
 type Worker = {
   readonly tendy: TendyId;
   readonly name: string;
-  /** Null when its role is not one a Tendy here can start, so Tend lists no tools for it. */
-  readonly tools: readonly string[] | null;
+  readonly tools: readonly string[];
 };
 
 const branchActions = (
@@ -230,11 +229,10 @@ const branchActions = (
   worker: Worker,
 ): Actions => {
   const where = `in ${worker.name}'s worktree`;
-  // A role written before pr.prepareRewrite rewrites only the branch it already stands on.
-  const switches = worker.tools?.includes("pr.prepareRewrite") ?? false;
+  const switches = worker.tools.includes("pr.prepareRewrite");
   const needs = switches
-    ? `This switches to ${facts.headRef} if needed`
-    : `This needs ${worker.name} on ${facts.headRef}`;
+    ? `This switches to ${facts.headRef} if needed.`
+    : `The worktree must already be on ${facts.headRef}.`;
   const viaWorker = (
     label: string,
     confirm: string,
@@ -260,9 +258,10 @@ const branchActions = (
       tool: "pr.prepareRewrite",
       input: { ...ref, branch: facts.headRef },
     };
+    const other = action === "rebase" ? "Squash" : "Rebase";
     return {
       label,
-      confirm: `${confirm} ${where} and push it? ${needs} and waits for any earlier rewrite.`,
+      confirm: `${confirm} ${where} and push it? ${needs} If ${other} is running on this PR, this waits and uses the commit ${other} pushes instead of ${short(facts.head)}.`,
       prompt: null,
       ...(switches
         ? { call: prepare, then: [rewrite, push] }
@@ -282,8 +281,8 @@ const branchActions = (
   );
   return (facts.behindBase === 0 ? [squash] : [rebase, squash]).filter(
     (action) =>
-      [action.call, ...action.then].every(
-        (call) => worker.tools?.includes(call.tool) ?? true,
+      [action.call, ...action.then].every((call) =>
+        worker.tools.includes(call.tool),
       ),
   );
 };
@@ -582,23 +581,17 @@ export const pullDetail = async (
   if (tender !== null) await markStand(tend, ref, stand);
   const left = kept.record.tending?.left ?? null;
   const tending = kept.record.tending;
-  const holder = facts.fork ? null : rewriteBy(tend, tending, facts.headRef);
-  const entry = holder === null ? null : getTendy(tend.roster(), holder);
-  const worker: Worker | null =
-    entry === null
-      ? null
-      : {
-          tendy: entry.id,
-          name: entry.name,
-          tools:
-            tend.startable().find((one) => one.role === entry.role)?.holds ??
-            null,
-        };
   const status: Chip =
     facts.state === "open"
       ? { words: stand?.short ?? "open", tone: stand?.tone ?? "plain" }
       : terminal(facts.state);
   await rememberWord(tend, ref, kept.record.tending, status);
+  const holder = facts.fork ? null : rewriteBy(tend, tending, facts.headRef);
+  const entry = holder === null ? null : getTendy(tend.roster(), holder);
+  const worker: Worker | null =
+    entry === null
+      ? null
+      : { tendy: entry.id, name: entry.name, tools: tend.toolsOf(entry.id) };
   return {
     provider: "GitHub",
     reference: nameOf(ref),

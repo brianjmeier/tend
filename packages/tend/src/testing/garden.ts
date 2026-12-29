@@ -3709,6 +3709,7 @@ export const gardenDescribedBy = (
     },
     roster: (tend) => seenBy(waitingIn(roster.roster()), tend.caller.who),
     linked: (tend) => linkedMachines(linkedEntries(tend.machine, links, HOST)),
+    holds: held.holds,
     startable: (tend) => startableIn(actsFor(tend.caller)),
     opensRole: (tend) => {
       const own =
