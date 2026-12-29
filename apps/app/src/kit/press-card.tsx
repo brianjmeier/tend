@@ -232,6 +232,8 @@ type Pressing = {
   readonly send: () => Promise<void>;
 };
 
+export const PressNames = createContext<ReadonlyMap<number, string>>(new Map());
+
 export const ReceivePress = createContext<
   (() => (reply: BoardResult) => void) | null
 >(null);
@@ -356,10 +358,12 @@ function PressButton({
   const { proceed, confirm } = useConfirmation(pressing, asks);
   const same = useSamePress(JSON.stringify([press.tool, press.label]));
   const shape = usePressShape();
+  const name = useContext(PressNames).get(press.at);
   return (
     <>
       <button
         type="button"
+        aria-label={name}
         aria-busy={outcome.kind === "pressing" || undefined}
         disabled={outcome.kind === "pressing" || fields.kind === "reading"}
         className={kind === "labelled" ? LABELLED_PRESS : QUIET_PRESS}

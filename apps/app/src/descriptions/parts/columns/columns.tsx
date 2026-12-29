@@ -30,6 +30,7 @@ import {
   whoIn,
   type Live,
 } from "../../live";
+import { writtenTitles } from "../../writing";
 import { PressButton, PressShapeContext } from "../../../kit/press-button";
 import { useCanvasSeat } from "../../selection";
 import { BadgeChip } from "../badge/badge";
@@ -77,15 +78,19 @@ function Said({
   on,
   column,
 }: { readonly item: ListItem; readonly on: PressedOn } & InColumn) {
+  const { pressBoards } = useOffered();
   const web =
-    item.address !== null && WEB.test(item.address) ? item.address : null;
+    item.address !== null &&
+    WEB.test(item.address) &&
+    URL.canParse(item.address)
+      ? item.address
+      : null;
   const word = item.word === column ? null : item.word;
   if (
     word === null &&
     web === null &&
     item.end === "" &&
-    item.press === null &&
-    item.also === null
+    (!pressBoards || (item.press === null && item.also === null))
   )
     return null;
   return (
@@ -117,7 +122,7 @@ function Said({
           title={item.reference ?? new URL(web).host}
         />
       )}
-      {item.press !== null && item.asks === null ? (
+      {!pressBoards ? null : item.press !== null && item.asks === null ? (
         <PressRow
           presses={item.also === null ? [item.press] : [item.press, item.also]}
           on={on}
@@ -142,11 +147,12 @@ function AtRest({
   live,
   column,
 }: { readonly item: ListItem } & InGarden) {
+  const { readArchive } = useOffered();
   const name =
     "m-0 min-w-0 self-stretch text-left text-ui font-semibold text-ink [overflow-wrap:anywhere]";
   return (
     <CardFace stop={false}>
-      {tendy === null ? (
+      {tendy === null || !readArchive ? (
         <p className={name}>{item.title}</p>
       ) : (
         <button
@@ -390,6 +396,9 @@ const matchingGardens = (
         item.reference ?? "",
         item.word ?? "",
         name ?? "",
+        ...(name && item.opens
+          ? writtenTitles(live.data, item.opens).map((one) => one.title)
+          : []),
       ]) !== null
     );
   });
@@ -478,6 +487,7 @@ export function ColumnsOf({
   readonly are: RowsAre;
 }) {
   const onCanvas = useCanvasSeat() !== null;
+  const { pressBoards } = useOffered();
   const [query, setQuery] = useState("");
   if (!view.here) return null;
   const opening: Opening = { are, on: view.on, live };
@@ -523,6 +533,13 @@ export function ColumnsOf({
           />
         ) : null}
       </RowsHead>
+      {gardens &&
+      !pressBoards &&
+      view.items.some((item) => item.press !== null || item.also !== null) ? (
+        <p className="m-0 text-meta text-muted">
+          Create cards and read full details on the computer.
+        </p>
+      ) : null}
       {view.items.length === 0 ? (
         <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p>
       ) : gardens && query.trim() !== "" && items.length === 0 ? (
@@ -542,7 +559,11 @@ export function ColumnsOf({
     </section>
   );
   return gardens ? (
-    <GardenPresses key={JSON.stringify(view.on)} act={live.act}>
+    <GardenPresses
+      key={JSON.stringify(view.on)}
+      act={live.act}
+      items={view.items}
+    >
       {board}
     </GardenPresses>
   ) : (

@@ -1,18 +1,51 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Press } from "../../../kit/primitives";
-import { ReceivePress } from "../../../kit/press-card";
+import type { ListItem } from "../../../../../../packages/view/src/index";
+import { PressNames, ReceivePress } from "../../../kit/press-card";
 import { openGarden } from "../../../transcript/tendy-refs";
 import type { BoardResult, Send } from "../../acts";
 import { WindowCover } from "../overlay/covering";
 
+const namesOf = (items: readonly ListItem[]) => {
+  const names = new Map<number, string>();
+  const counts = new Map<string, number>();
+  const rows = items.flatMap((item) =>
+    [item.press, item.also].flatMap((press) => {
+      if (press === null) return [];
+      const label = press.label;
+      const title = `${label}: ${item.title}`;
+      const detail = item.end || item.reference;
+      const full = detail ? `${title} · ${detail}` : title;
+      for (const word of new Set([label, title, full]))
+        counts.set(word, (counts.get(word) ?? 0) + 1);
+      return [{ at: press.at, label, title, full }];
+    }),
+  );
+  for (const { at, label, title, full } of rows) {
+    if (counts.get(label) === 1) continue;
+    names.set(
+      at,
+      counts.get(title) === 1
+        ? title
+        : counts.get(full) === 1
+          ? full
+          : `${full} (${at + 1})`,
+    );
+  }
+  return names;
+};
+
 export function GardenPresses({
   act,
+  items,
   children,
 }: {
   readonly act: Send;
+  readonly items: readonly ListItem[];
   readonly children: ReactNode;
 }) {
+  const names = useMemo(() => namesOf(items), [items]);
   const latest = useRef(0);
   const [detail, setDetail] = useState<Extract<
     BoardResult,
@@ -29,7 +62,7 @@ export function GardenPresses({
   const close = () => setDetail(null);
   return (
     <ReceivePress.Provider value={receive}>
-      {children}
+      <PressNames.Provider value={names}>{children}</PressNames.Provider>
       {detail === null ? null : (
         <WindowCover
           name={detail.title}

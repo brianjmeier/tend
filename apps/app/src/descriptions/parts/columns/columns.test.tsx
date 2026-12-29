@@ -42,6 +42,8 @@ import {
 } from "../../../../test-support/descriptions/seen-live";
 import { selected, sprout } from "../../../../test-support/garden-app-harness";
 import { pageOn } from "../../../../test-support/page";
+import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line";
+import { relayReach } from "../../../kit/offered";
 import { GARDEN_IN_VIEW } from "../../live";
 import { FRAMES } from "../../region-kinds/frames";
 
@@ -73,7 +75,7 @@ const card = (
   ...more,
 });
 
-const opening = (id: string): Json => ({
+const opening = (id: string) => ({
   label: `Open ${id}`,
   tool: "quill.open",
   input: { id },
@@ -1060,6 +1062,130 @@ describe("GardenColumns", () => {
     within(document.body).getByRole("button", { name });
   const created = () =>
     answered({ kind: "done", done: { started: sprout.id } });
+
+  const twins = () => ({
+    from: "Shelves",
+    groups: [{ name: "New", waits: false }],
+    items: [
+      card("new", "New ticket", "New", { press: NEW_PRESS }),
+      ...[1, 2].map((i) =>
+        card(`jar-${i}`, "Count jars", "New", {
+          end: `SH-${i}`,
+          reference: null,
+          address: `https://example.org/tickets/${i}`,
+          press: { ...opening(String(i)), label: "Open" },
+        }),
+      ),
+    ],
+  });
+
+  test("equally named cards distinguish their Open buttons without changing the visible label or the press sent", async () => {
+    const { view, seen } = replyOn(created, twins());
+    const buttons = [1, 2].map((n) =>
+      view.getByRole("button", {
+        name: new RegExp(`Open.*Count jars.*SH-${n}`),
+      }),
+    );
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Open",
+      "Open",
+    ]);
+    await act(async () => fireEvent.click(buttons[1]!));
+    expect(seen.acts.find((one) => one.kind === "pressBoard")).toMatchObject({
+      press: { label: "Open" },
+      input: { id: "2" },
+    });
+  });
+
+  test("a paired phone keeps real garden and file links without counting a creator or offering unsupported actions", () => {
+    const { items, groups, from } = twins();
+    const data = homeReading({
+      from,
+      groups,
+      items: [
+        ...items,
+        card(WILLOW, "Willow", "New", { opens: WILLOW }),
+        card("gone", "Old garden", "New", {
+          opens: "t-gone",
+          press: opening("again"),
+          also: opening("backup"),
+        }),
+        card("text", "No link", "New", {
+          address: "javascript:void(0)",
+          press: opening("hidden"),
+        }),
+      ],
+    });
+    const relay = relayReach({
+      name: "phone",
+      relay: "relay",
+      words: phoneWordsFor("phone"),
+      versions: { here: "0.0.1", computer: null, outdated: false },
+      forget: async () => {},
+    });
+    const { presses, seen } = recordedPresses(
+      fakeClient({ live: [], reachable: true, stream: [], script: {} }).call,
+    );
+    const ports = portsFor(
+      { data, now: FIXTURE_NOW, here: JUNIPER, inView: GARDEN_IN_VIEW },
+      presses,
+      () => {},
+    );
+    const opened: string[] = [];
+    const view = drawnWith(GARDENS, {
+      ...ports,
+      window: {
+        ...ports.window,
+        granted: relay,
+        words: {
+          ...ports.window.words,
+          open: (href) => void opened.push(href),
+        },
+      },
+    });
+    expect(
+      columnNamed(view.container, "New").querySelector("h4")?.textContent,
+    ).toBe("New5");
+    expect(
+      view.queryAllByRole("button", {
+        name: /^Open|^New ticket|^Old garden|^Show what/,
+      }),
+    ).toHaveLength(0);
+    expect(view.getByText(/on the computer/)).toBeTruthy();
+    fireEvent.click(view.getAllByRole("button", { name: /example.org/ })[1]!);
+    expect(opened).toEqual(["https://example.org/tickets/2"]);
+    fireEvent.click(view.getByRole("button", { name: "Willow" }));
+    expect(seen).toContainEqual({
+      kind: "open",
+      subject: { kind: "tendy", tendy: TendyId.spelled(WILLOW) },
+    });
+    expect(seen.some((one) => one.kind === "pressBoard")).toBe(false);
+  });
+
+  test("search matches the title written in a live garden, not a title sent from elsewhere", () => {
+    const data = draftsIn(homeReading(value));
+    const { view } = drawnLive(GARDENS, {
+      ...data,
+      descriptions: data.descriptions.map((one) =>
+        one.tendy === WILLOW
+          ? {
+              ...one,
+              text: [
+                'root = Stack("stack", [ticket, from-lilac])',
+                'ticket = Card([Title("Ticket"), Writing("Repair the sundial", "Title", [["Why", "Who?", "Visitors"]])])',
+                'from-lilac = Card([Title("Note"), Writing("Rebuild the greenhouse", "Title", [["Why", "Who?", "Guests"]])])',
+              ].join("\n"),
+            }
+          : one,
+      ),
+    });
+    expect(view.getByText("Repair the sundial")).toBeTruthy();
+    const search = view.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "sundial" } });
+    expect(cardsIn(columnNamed(view.container, "New"))).toEqual([WILLOW]);
+    fireEvent.change(search, { target: { value: "greenhouse" } });
+    expect(view.getByText("No matches")).toBeTruthy();
+  });
 
   test("a resting garden keeps what its action runs behind a labelled glyph", () => {
     const { view } = drawnLive(GARDENS, homeReading(openable(false)));
