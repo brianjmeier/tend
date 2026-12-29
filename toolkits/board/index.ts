@@ -32,6 +32,7 @@ import {
   done,
   doneAll,
   getTendy,
+  isListed,
   aboutOnWords,
   commentAboutWords,
   markSelector,
@@ -722,6 +723,11 @@ export default defineToolkit({
             "invalid",
             `component ${JSON.stringify(input.component)} names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden`,
           );
+        if (named.id === "board.link" || named.id === "board.note-link")
+          return refused(
+            "invalid",
+            "Use board.link with a direct child ID and its kept region ID or named note.",
+          );
         const proposed = proposedOf(input.title, input.params);
         if (proposed.kind === "refused") return proposed.answer;
         const shown = {
@@ -745,8 +751,95 @@ export default defineToolkit({
       calledBy: "anyone",
       call: async (tend) => done("sources", tend.sources().map(sourceShown)),
     },
+    link: {
+      says: 'Proposes showing a direct child\'s live region or named note on your board. Find its tendy ID with garden.peers and its kept region IDs and note names with board.component. Give region a new ID on your board and exactly one of childRegion or childNote. For board.note named build-plan, use {region: "progress", tendy: "t-moss", childNote: "build-plan"}. The person keeps or drops the link. Replacing the child\'s note under the same name updates the link. Notes show read-only parts; open the original child for notes containing questions, actions or live garden controls. Lists, graphs and drawings follow the child. Missing content, a moved child or an offline machine stays unavailable until it returns. To unlink, call board.erase with kind region and name set to your link ID.',
+      input: {
+        region: "string",
+        tendy: "string",
+        childRegion: { type: "string", optional: true },
+        childNote: { type: "string", optional: true },
+      },
+      onlyReads: false,
+      reachesTendies: true,
+      calledBy: "anyone",
+      call: async (tend, input) => {
+        if (tend.caller.kind !== "tendy")
+          return refused(
+            "denied",
+            "Only a Tendy proposes a link on its own board.",
+          );
+        const parent = tend.caller.who.tendy;
+        const child = tend
+          .roster()
+          .entries.find((one) => one.id === input.tendy);
+        if (
+          child === undefined ||
+          child.id === parent ||
+          child.parent !== parent ||
+          !isListed(child)
+        )
+          return refused(
+            "invalid",
+            "tendy must be the ID of a direct child garden: find its ID with garden.peers.",
+          );
+        const read = tend.board(child.id);
+        if (read.kind !== "board") return refused("unreachable", read.why);
+        if (
+          (input.childRegion === undefined) ===
+          (input.childNote === undefined)
+        )
+          return refused(
+            "invalid",
+            "Give exactly one of childRegion or childNote, as board.component lists it.",
+          );
+        if (input.childNote !== undefined) {
+          if (read.notes === undefined)
+            return refused(
+              "unreachable",
+              "This board reader does not list named notes. Update Tend there before linking a note; kept region links still work.",
+            );
+          if (!read.notes.includes(input.childNote))
+            return refused(
+              "invalid",
+              `No named note ${input.childNote}; read board.component for ${child.id}. Its note names are ${read.notes.join(", ") || "none"}.`,
+            );
+          return tend.propose({
+            kind: "add",
+            region: {
+              id: input.region,
+              title: null,
+              component: ComponentId.spelled("board.note-link"),
+              params: { garden: child.id, note: input.childNote },
+            },
+          });
+        }
+        const region = read.kept.find((one) => one.id === input.childRegion);
+        if (region === undefined)
+          return refused(
+            "invalid",
+            `No kept region ${input.childRegion}; read board.component for ${child.id}. Its kept region IDs are ${read.kept.map((one) => one.id).join(", ")}.`,
+          );
+        if (
+          region.component === "board.link" ||
+          region.component === "board.note-link"
+        )
+          return refused(
+            "invalid",
+            "A link cannot target another link. Choose the child's own kept region.",
+          );
+        return tend.propose({
+          kind: "add",
+          region: {
+            id: input.region,
+            title: null,
+            component: ComponentId.spelled("board.link"),
+            params: { garden: child.id, region: region.id },
+          },
+        });
+      },
+    },
     component: {
-      says: "Answers the regions of a board as it shows now: call it naming yourself before you propose a change to your own board. It answers the board of any Tendy you can see as the text of a component: a list of regions, each with its id, title and what it shows, which can also be written under a name of your choosing in a toolkit's components, so a board is kept without retyping it. Name the Tendy as garden.peers lists it, or yourself. Proposals still waiting are not in it. Its titles and parameters may name this garden's own things: make each one a parameter of the component before you keep it.",
+      says: "Answers the kept regions of a board and its named notes: call it naming yourself before you propose a change to your own board. component is the text of the regions, each with its id, title and what it shows; notes lists the names board.note gave its cards, or null when an older board reader cannot list them. Name the Tendy as garden.peers lists it, or yourself. Proposals still waiting are not in it. To show a direct child's live progress or reviews, use its ID with board.link and either a childRegion ID or a childNote name. Copying this component does not link its content. Its titles and parameters may name this garden's own things: make each one a parameter of the component before you keep it.",
       input: { tendy: "string" },
       onlyReads: true,
       calledBy: "anyone",
@@ -758,7 +851,10 @@ export default defineToolkit({
         if (found === null) return refused("invalid", NO_TENDY(input.tendy));
         const read = tend.board(found.id);
         return read.kind === "board"
-          ? done("component", componentText(read.kept))
+          ? doneAll({
+              component: componentText(read.kept),
+              notes: read.notes === undefined ? null : [...read.notes],
+            })
           : refused("unreachable", read.why);
       },
     },
@@ -905,6 +1001,8 @@ export default defineToolkit({
   skills: [VISUAL_KIT_SKILL],
   components: {
     ...BOARD_COMPONENTS,
+    link: { params: ["garden", "region"], regions: [] },
+    "note-link": { params: ["garden", "note"], regions: [] },
     home: {
       params: [],
       regions: [...HOME_WITH_SETUP, RESOURCES_REGION],

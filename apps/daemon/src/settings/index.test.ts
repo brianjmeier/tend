@@ -2924,6 +2924,8 @@ describe("the board each role starts from, as the page picks it", () => {
         "board.code-tendy",
         "board.lead",
         "board.snoozed",
+        "board.link",
+        "board.note-link",
       ],
     ];
     const memory = ["memory", "Memory", "tend", ["memory.near"]];

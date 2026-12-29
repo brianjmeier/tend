@@ -312,6 +312,8 @@ export type BoardRead =
       readonly kind: "board";
       readonly kept: readonly Region[];
       readonly shown: readonly Region[];
+      /** Names in the existing description; absent on older board readers. */
+      readonly notes?: readonly string[];
     }
   | { readonly kind: "refused"; readonly why: string };
 

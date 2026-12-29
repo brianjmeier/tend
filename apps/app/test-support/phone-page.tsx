@@ -7,6 +7,7 @@ import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
 import type { Data } from "../../../packages/view/src/index";
 import { phoneWordsFor } from "../../../packages/view/src/phone-line";
 import { manualClock } from "../../../packages/world/src/manual-clock";
+import { HOME_TEMPLATE } from "../../../toolkits/board/index";
 import { sceneClient } from "../scenes/client";
 import { agent, heardFrom } from "../scenes/decide";
 import { HERO } from "../scenes/hero";
@@ -240,6 +241,26 @@ const talk = async () => {
   await press('[data-talk="t-moss"]');
   await ready('[data-page-of="t-moss"] [data-transcript]');
 };
+const homeBoard = async () => {
+  const initial = data(0);
+  stage.show({
+    ...initial,
+    tendies: initial.tendies.map((one) => ({ ...one, readings: [] })),
+    descriptions: [
+      ...initial.descriptions,
+      { tendy: juniper, text: HOME_TEMPLATE, kit: KIT_VERSION },
+    ],
+  });
+  await press("[data-home-bar]");
+  await press("[data-board-line]");
+  await ready("[data-board-sheet] [role=radio]");
+  const tendies = [
+    ...document.querySelectorAll<HTMLElement>("[role=radio]"),
+  ].find((one) => one.textContent?.startsWith("Tendies"));
+  if (tendies === undefined) throw new Error("Home has no Tendies tab");
+  tendies.click();
+  await ready("[data-board-sheet] [data-plots]");
+};
 const picker = async () => {
   await talk();
   await press('button[aria-label^="Choose the program"]');
@@ -285,6 +306,7 @@ Object.assign(window, {
     point,
     boardPlaces,
     talk,
+    homeBoard,
     picker,
     finding,
     hintFits,

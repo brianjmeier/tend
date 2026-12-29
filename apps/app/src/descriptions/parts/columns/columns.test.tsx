@@ -1104,6 +1104,18 @@ describe("GardenColumns", () => {
       groups,
       items: [
         ...items,
+        card("new-explicit", "New ticket", "New", {
+          reference: null,
+          press: NEW_PRESS,
+        }),
+        card("two-actions", "New ticket", "New", {
+          press: NEW_PRESS,
+          also: opening("backup"),
+        }),
+        card("information", "New ticket", "New", {
+          end: "Waiting on review",
+          press: NEW_PRESS,
+        }),
         card(WILLOW, "Willow", "New", { opens: WILLOW }),
         card("gone", "Old garden", "New", {
           opens: "t-gone",
@@ -1145,7 +1157,14 @@ describe("GardenColumns", () => {
     });
     expect(
       columnNamed(view.container, "New").querySelector("h4")?.textContent,
-    ).toBe("New5");
+    ).toBe("New6");
+    // The older creator omits reference, which the reader fills with its ID.
+    expect(view.container.querySelector('[data-card="new"]')).toBeNull();
+    expect(
+      view.container.querySelector('[data-card="new-explicit"]'),
+    ).toBeNull();
+    expect(view.getByText("Waiting on review")).toBeTruthy();
+    expect(view.getByText("New ticket")).toBeTruthy();
     expect(
       view.queryAllByRole("button", {
         name: /^Open|^New ticket|^Old garden|^Show what/,

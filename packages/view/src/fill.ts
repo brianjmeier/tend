@@ -1,3 +1,5 @@
+import { KIT_DESCRIBER, staticNote } from "../../kit/src/index";
+import { cardFrom, notesIn } from "../../tend/src/describe";
 import {
   bindsSource,
   callKindsOf,
@@ -112,6 +114,7 @@ import {
   troubleOf,
 } from "./calls";
 import { callsReach, snoozeOf } from "./snooze";
+import { withoutPresses } from "./offered";
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press";
 import { askLineOf, askViewOf, distinctMaps, mapKeyOf } from "./asks";
 import { holdsViewOf } from "./holds";
@@ -1177,12 +1180,49 @@ export const toolkitCardsOf = (
     });
 };
 
-export const fillBoard: FillBoard = (subject, board, data, now) => {
+const inlineRows = (view: SourceView | null): boolean =>
+  view === null ||
+  view.shape === "list" ||
+  view.shape === "graph" ||
+  (view.shape === "component" &&
+    view.view.regions.every((one) => inlineRows(one.view)));
+
+const isBoardLink = (region: Region): boolean =>
+  region.component === "board.link" || region.component === "board.note-link";
+
+export const linkedContent = (source: SourceView | null) => {
+  const drawn =
+    source?.shape === "drawing"
+      ? source.view
+      : source?.shape === "canvas"
+        ? source.view.drawn
+        : null;
+  if (drawn?.drawing.kind === "view")
+    return { kind: "drawing", by: drawn.by, drawing: drawn.drawing } as const;
+  return inlineRows(source)
+    ? ({ kind: "inline" } as const)
+    : ({ kind: "open" } as const);
+};
+
+export const fillBoard: FillBoard = (subject, board, data, now) =>
+  fillBoardIn(subject, board, data, now, true);
+
+const fillBoardIn = (
+  subject: Subject,
+  original: GardenBoard,
+  data: Data,
+  now: number,
+  references: boolean,
+): Board => {
   const { boards } = viewsAt(dataIndexOf(data), now);
-  let byKey = boards.get(board);
-  const cacheKey = subjectKey(subject);
+  let byKey = boards.get(original);
+  const cacheKey = `${subjectKey(subject)}:${references}`;
   const cachedBoard = byKey?.get(cacheKey);
   if (cachedBoard !== undefined) return cachedBoard;
+  const board =
+    references || original.proposals.length === 0
+      ? original
+      : { ...original, proposals: [] };
   const owner = tendyOf(data, subject);
   const { homeId, byId, startedOf, helpersOf, insideOf, rowOf } = lookupsOf(
     data,
@@ -1246,12 +1286,19 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const drawingOf = (view: View, region: Region, made: Maker): Drawing => {
     const on = { board: subject, region: RegionId.spelled(region.id) };
-    if (view.kind !== "page")
+    if (view.kind !== "page") {
+      const pieces = piecesOf(
+        view,
+        made.kind === "toolkit" ? "folded" : "open",
+      );
+      const locked =
+        cachedPressesIn(original, owner, region.id).kind === "drawn";
       return {
         kind: "view",
-        pieces: piecesOf(view, made.kind === "toolkit" ? "folded" : "open"),
+        pieces: locked ? pieces : withoutPresses(pieces),
         on,
       };
+    }
     const held = data.pages.find(
       (page) => page.tendy === view.tendy && page.page === view.page,
     );
@@ -1554,8 +1601,10 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       within: readonly string[],
     ) =>
     (region: Region): BoardRegion => {
-      const trouble =
-        insideTrouble(region, troubles, listing) ?? readTrouble(region, given);
+      const trouble = isBoardLink(region)
+        ? "A link must be a board region, not nested inside a component."
+        : (insideTrouble(region, troubles, listing) ??
+          readTrouble(region, given));
       return {
         region,
         view:
@@ -1605,7 +1654,9 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   };
 
   const pressedIn = (region: Region): Place => {
-    const presses = cachedPressesIn(board, owner, region.id);
+    // Linked content uses committed regions; press validation still sees every
+    // pending proposal, just as the daemon does when it receives the press.
+    const presses = cachedPressesIn(original, owner, region.id);
     const numbered = presser("open");
     const placed = new Map(
       presses.kind === "listed"
@@ -1631,6 +1682,104 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return why;
   };
 
+  const referenced = (
+    region: Region,
+  ): { view: SourceView | null; trouble: string | null } => {
+    const unavailable = (trouble: string) => ({ view: null, trouble });
+    if (!references)
+      return unavailable(
+        "A linked region cannot contain another link. Open the child garden.",
+      );
+    const params = bindsSource(region) ? {} : givenIn(region);
+    const child = params.garden ? byId.get(params.garden) : undefined;
+    if (child === undefined)
+      return unavailable(
+        "The child garden is missing or archived. The link will return when it is available; unlink to remove it.",
+      );
+    if (child.id === owner.id || child.parent !== owner.id || !isListed(child))
+      return unavailable(
+        "This garden is no longer a direct child. Move it back or unlink this region.",
+      );
+    if (
+      !data.machines.some(
+        (one) => one.machine === child.machine && one.kind !== "notConnected",
+      )
+    )
+      return unavailable(
+        "The child garden is offline. Reconnect its machine to see current content.",
+      );
+    if (!bindsSource(region) && region.component === "board.note-link") {
+      const description = data.descriptions.find(
+        (one) => one.tendy === child.id,
+      );
+      const name = params.note;
+      if (
+        description === undefined ||
+        name === undefined ||
+        !notesIn(description.text).includes(name)
+      )
+        return unavailable(
+          "The child no longer has this named note. Restore it under the same name there or unlink this region.",
+        );
+      // Reuse the named-note boundary and the read-only language. Never merge
+      // this child's statements into the parent's description or run its actions.
+      const lifted = cardFrom(KIT_DESCRIBER, description.text, name);
+      const safe =
+        lifted.kind === "card" ? staticNote(lifted.card.statements) : null;
+      return {
+        view: {
+          shape: "reference",
+          view: {
+            garden: child.id,
+            name: child.name,
+            shown: {
+              region: {
+                id: name,
+                title: lifted.kind === "card" ? lifted.card.title : name,
+                component: region.component,
+                params: { garden: child.id, note: name },
+              },
+              view: null,
+              trouble: null,
+              proposals: [],
+            },
+            note:
+              safe?.kind === "drawn"
+                ? safe
+                : {
+                    kind: "open",
+                    why: "Open the child garden for this note's questions, actions or live garden content.",
+                  },
+          },
+        },
+        trouble: null,
+      };
+    }
+    const kept = child.board.template.regions.find(
+      (one) => one.id === params.region,
+    );
+    if (kept === undefined)
+      return unavailable(
+        "The child no longer keeps this region. Restore it there or unlink this region.",
+      );
+    const shown = fillBoardIn(
+      { kind: "tendy", tendy: child.id },
+      child.board,
+      data,
+      now,
+      false,
+    ).regions.find((one) => one.region.id === kept.id);
+    if (shown === undefined)
+      return unavailable("The child's region is unavailable.");
+    return {
+      view: {
+        shape: "reference",
+        view: { garden: child.id, name: child.name, shown },
+      },
+      trouble: null,
+    };
+  };
+
   const shown = shownRegions(board);
 
   const regions: readonly BoardRegion[] = expandedBoard(
@@ -1638,10 +1787,19 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     shownComponents,
   ).regions.map(({ region, why }) => {
     const trouble = boardTrouble(region, why);
+    const content =
+      isBoardLink(region) && trouble === null
+        ? referenced(region)
+        : {
+            view:
+              trouble === null
+                ? viewIn(region, {}, pressedIn(region), [])
+                : null,
+            trouble,
+          };
     return {
       region,
-      view: trouble === null ? viewIn(region, {}, pressedIn(region), []) : null,
-      trouble,
+      ...content,
       proposals: board.proposals
         .filter((proposal) => regionOf(proposal.edit) === region.id)
         .map(proposalOf),
@@ -1657,7 +1815,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   };
   if (byKey === undefined) {
     byKey = new Map();
-    boards.set(board, byKey);
+    boards.set(original, byKey);
   }
   byKey.set(cacheKey, filled);
   return filled;

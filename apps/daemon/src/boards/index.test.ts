@@ -1465,3 +1465,85 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
     });
   });
 });
+
+test("a child reference uses the board proposal, keep, restart and unlink lifecycle without storing child content", async () => {
+  const on = await bench();
+  const catalogue: Catalogue = {
+    ...STOCKED,
+    components: { "board.link": { params: ["garden", "region"], regions: [] } },
+  };
+  on.catalogue = catalogue;
+  const link: Region = {
+    id: "progress",
+    title: null,
+    component: ComponentId.spelled("board.link"),
+    params: { garden: "t-moss", region: "plan" },
+  };
+  const first = await proposalOf(on, FERN_BOARD, link, BY_FERN);
+  expect(
+    on.board(FERN).template.regions.some((one) => one.id === "progress"),
+  ).toBe(false);
+  expect((await on.boards.drop(FERN_BOARD, first)).kind).toBe("changed");
+  const second = await proposalOf(on, FERN_BOARD, link, BY_FERN);
+  expect((await on.boards.keep(FERN_BOARD, second)).kind).toBe("changed");
+  const again = await reopened(on);
+  again.catalogue = catalogue;
+  const kept = again.board(FERN);
+  expect(kept.template.regions.find((one) => one.id === "progress")).toEqual(
+    link,
+  );
+  const initial = fixture();
+  const data = {
+    ...initial,
+    tendies: initial.tendies.map((one) =>
+      one.id === "t-moss"
+        ? { ...one, parent: FERN }
+        : one.id === FERN
+          ? {
+              ...one,
+              board: kept,
+              components: [
+                {
+                  id: ComponentId.spelled("board.link"),
+                  params: ["garden", "region"],
+                  regions: [],
+                  troubles: [],
+                },
+              ],
+            }
+          : one,
+    ),
+  };
+  const view = (next: typeof data) =>
+    fillBoard(FERN_BOARD, kept, next, FIXTURE_NOW).regions.find(
+      (one) => one.region.id === "progress",
+    )!;
+  expect(JSON.stringify(view(data))).toContain("2 of 6 slices shipped.");
+  const updated = {
+    ...data,
+    drawn: data.drawn.map((one) =>
+      one.by === "t-moss"
+        ? {
+            ...one,
+            view: { kind: "prose" as const, markdown: "All six shipped" },
+          }
+        : one,
+    ),
+  };
+  expect(JSON.stringify(view(updated))).toContain("All six shipped");
+  expect(
+    view({
+      ...updated,
+      tendies: updated.tendies.filter((one) => one.id !== "t-moss"),
+    }).view,
+  ).toBeNull();
+  expect(JSON.stringify(view({ ...updated }))).toContain("All six shipped");
+  expect((await again.boards.remove(FERN, "progress")).kind).toBe("changed");
+  expect(
+    again.board(FERN).template.regions.some((one) => one.id === "progress"),
+  ).toBe(false);
+  expect(data.tendies.find((one) => one.id === "t-moss")!.board).toEqual(
+    initial.tendies.find((one) => one.id === "t-moss")!.board,
+  );
+  await again.writer.close();
+});

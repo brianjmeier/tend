@@ -211,6 +211,14 @@ ${VISUAL_KIT_RECIPES.walkthrough.statements}
 
 For a decision, give \`messages.ask\` a visual argument: \`{ kind: "visual", statements }\`. Use read-only OpenUI. The person sees the initial view before opening any tab or detail. Keep the deciding evidence there and put only supporting detail in \`context\`. The options already belong to the question, so omit live data, actions and nested asks. The drawing travels with the question; change it with \`messages.revise\` using the same key.
 
+## Show a child’s work here
+
+“Keep the build plan here” or “Show both review queues side by side”: link the original in each direct child. Use \`garden.peers\` for the child ID and \`board.component\` for its kept region IDs and named notes. If \`t-moss\` wrote \`board.note({name: "plan", title: "Build plan", statements: 'Markdown("First slice ready")'})\`, propose \`board.link({region: "build-plan", tendy: "t-moss", childNote: "plan"})\`. For its kept review region, use \`board.link({region: "reviews", tendy: "t-moss", childRegion: "reviews"})\`. Give exactly one target and a separate name to each link. The person keeps or drops it. Once kept, place it with \`board.move\` like any region. Replacing the child's note under the same name updates the link; erasing it leaves the link unavailable until that name returns. No refresh messages. To remove just this link, use \`board.erase({kind: "region", name: "build-plan"})\`.
+
+Notes show read-only parts here. A note containing a question, an action or live garden content opens in its original child, where those controls belong. A missing, moved or offline child shows no stale content. An older board reader that cannot list note names must be updated before linking a note; existing region links still work.
+
+For a one-time explanation, draw a note instead. For a child’s pending question, point to the original card; don’t ask it again.
+
 ## Pick the right composition (by what the person asks)
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
