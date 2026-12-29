@@ -765,6 +765,207 @@ repoContract("real git older than 2.41", async () => {
   };
 });
 
+describe("preserving work during a rewrite", () => {
+  const topic = branch("topic");
+  const main = branch("main");
+  const target = branch("target");
+
+  const setup = async () => {
+    const { repo, bench, bare, under, remote } = await ready();
+    const dir = await ensured(repo, remote);
+    const at = join(bench.base, topic);
+    answered(
+      await repo.addWorktree(dir, topic, at, "kept-or-default"),
+      "added",
+    );
+    const original = (await bench.head(at)).commit;
+    const incoming = await picked(bare);
+    for (const name of [main, target])
+      await benchGit(["update-ref", `refs/heads/${name}`, incoming], bare);
+    const during = (
+      event: "fetch" | "rebase" | "remove" | "status",
+      work: () => Promise<void>,
+    ) => {
+      let fetched = false;
+      const processes: Processes = {
+        ...world.processes,
+        run: async (cmd, signal) => {
+          const ran = await world.processes.run(cmd, signal);
+          if (cmd.args.includes("fetch")) fetched = true;
+          if (fetched && cmd.args.includes(event)) await work();
+          return ran;
+        },
+      };
+      return gitRepo(
+        { processes, files: world.files },
+        under,
+        () => REACH,
+        GITHUB,
+        "the bench machine",
+      );
+    };
+    const standing = () => benchGit(["symbolic-ref", "--short", "HEAD"], at);
+    return { repo, bench, at, original, incoming, during, standing };
+  };
+
+  for (const action of ["move", "refresh", "rebase"] as const)
+    test(`${action} leaves an ignored file alone when the destination tracks it`, async () => {
+      const { repo, bench, at, original, standing } = await setup();
+      if (action === "refresh") await benchGit(["branch", target], at);
+      await bench.ignoreFile(at, "PICKED");
+      const answer =
+        action === "rebase"
+          ? await repo.rebase(at, main, { branch: topic, head: original }, null)
+          : await repo.move(at, target, "refuse", "open", null);
+      expect(await readFile(join(at, "PICKED"), "utf8")).toBe("secret\n");
+      expect(answer.kind).toBe("refused");
+      expect(await standing()).toBe(topic);
+      expect(await bench.head(at)).toEqual({
+        commit: original,
+        changed: false,
+      });
+      if (action === "refresh")
+        expect(await benchGit(["rev-parse", target], at)).toBe(original);
+    });
+
+  for (const change of ["edit", "switch", "commit"] as const)
+    test(`a move stops when the checkout changes during fetch: ${change}`, async () => {
+      const { at, bench, during, standing } = await setup();
+      const racing = during("fetch", async () => {
+        if (change === "edit") await bench.create(at);
+        if (change === "switch") await bench.byHand(at, branch("elsewhere"));
+        if (change === "commit") await bench.commit(at);
+      });
+      const answer = await racing.move(at, target, "refuse", "landed", null);
+      expect(answer.kind).toBe(change === "edit" ? "dirty" : "refused");
+      expect(await standing()).toBe(change === "switch" ? "elsewhere" : topic);
+    });
+
+  test("refreshing a branch cannot overwrite a new local tip", async () => {
+    const { at, original, during } = await setup();
+    await benchGit(["branch", target], at);
+    const local = await benchGit(
+      ["commit-tree", "HEAD^{tree}", "-p", original, "-m", "local"],
+      at,
+    );
+    const racing = during("status", async () => {
+      await benchGit(
+        ["update-ref", `refs/heads/${target}`, local, original],
+        at,
+      );
+    });
+    await racing.move(at, target, "refuse", "open", null);
+    expect(await benchGit(["rev-parse", target], at)).toBe(local);
+  });
+
+  test("switching branches at the same commit stops the replay", async () => {
+    const { at, original, during, standing, bench } = await setup();
+    const racing = during("rebase", () =>
+      bench.byHand(at, branch("elsewhere")),
+    );
+    expect(
+      (await racing.rebase(at, main, { branch: topic, head: original }, null))
+        .kind,
+    ).toBe("refused");
+    expect(await standing()).toBe("elsewhere");
+    expect(await bench.head(at)).toEqual({ commit: original, changed: false });
+    expect(await benchGit(["rev-parse", topic], at)).toBe(original);
+  });
+
+  test("the result names only the replay even if another commit arrives before the answer", async () => {
+    const { at, bench, incoming, during, repo } = await setup();
+    await bench.create(at);
+    const head = await bench.commit(at);
+    const to = ref(`refs/heads/${topic}`);
+    answered(await repo.push(at, { to, lease: "absent" }, null), "pushed");
+    const racing = during("remove", async () => {
+      await bench.create(at);
+      await bench.commit(at);
+    });
+    const { commit } = answered(
+      await racing.rebase(at, main, { branch: topic, head }, null),
+      "rebased",
+    );
+    expect(await benchGit(["rev-parse", "HEAD^"], at)).toBe(commit);
+    expect(await benchGit(["rev-parse", `${commit}^`], at)).toBe(incoming);
+    const push = await repo.push(
+      at,
+      {
+        to,
+        lease: head,
+        standing: { branch: topic, head: commit },
+      },
+      null,
+    );
+    expect(push.kind).toBe("refused");
+    expect(await bench.tip(topic)).toBe(head);
+  });
+
+  for (const event of ["fetch", "rebase"] as const)
+    test(`a commit made during ${event} stays on its original parent and cannot be offered for push`, async () => {
+      const { at, bench, during, standing } = await setup();
+      const head = await bench.commit(at);
+      let later = head;
+      const racing = during(event, async () => {
+        await bench.create(at);
+        later = await bench.commit(at);
+      });
+      const answer = await racing.rebase(
+        at,
+        main,
+        { branch: topic, head },
+        null,
+      );
+      expect(answer.kind).toBe("refused");
+      expect(await standing()).toBe(topic);
+      expect(await bench.head(at)).toEqual({ commit: later, changed: false });
+      expect(await benchGit(["rev-parse", "HEAD^"], at)).toBe(head);
+    });
+
+  test("a rebase leaves the index alone when only the staged contents differ", async () => {
+    const { at, bench, during, standing, original } = await setup();
+    const racing = during("rebase", async () => {
+      await writeFile(join(at, "README"), "staged");
+      await benchGit(["add", "README"], at);
+      await writeFile(join(at, "README"), "hours\n");
+    });
+    expect(
+      (await racing.rebase(at, main, { branch: topic, head: original }, null))
+        .kind,
+    ).toBe("dirty");
+    expect(await standing()).toBe(topic);
+    expect(await bench.head(at)).toEqual({ commit: original, changed: true });
+    expect(await benchGit(["show", ":README"], at)).toBe("staged");
+    expect(await readFile(join(at, "README"), "utf8")).toBe("hours\n");
+  });
+
+  test("cancelling the replay leaves the original branch and files in place", async () => {
+    const { at, bench, during, standing, original } = await setup();
+    const stop = new AbortController();
+    const racing = during("rebase", async () => stop.abort("cancelled"));
+    const result = await racing
+      .rebase(at, main, { branch: topic, head: original }, stop.signal)
+      .catch((error: unknown) => error);
+    expect(result).toBe("cancelled");
+    expect(await standing()).toBe(topic);
+    expect(await bench.head(at)).toEqual({ commit: original, changed: false });
+  });
+
+  test("a conflict names the file and leaves only the original checkout", async () => {
+    const { repo, at, bench, standing } = await setup();
+    await bench.touch(at);
+    const head = await bench.commit(at);
+    const before = await benchGit(["worktree", "list", "--porcelain"], at);
+    const result = await repo.rebase(at, main, { branch: topic, head }, null);
+    expect(answered(result, "refused").why).toContain("README");
+    expect(await benchGit(["worktree", "list", "--porcelain"], at)).toBe(
+      before,
+    );
+    expect(await standing()).toBe(topic);
+    expect(await bench.head(at)).toEqual({ commit: head, changed: false });
+  });
+});
+
 describe("the git repo", () => {
   test("of the folders git ignores, walks for a repository of its own only in those named, and stops walking when its signal ends", async () => {
     const served = await serve();
