@@ -12,6 +12,7 @@ export default defineRole({
     "messages.unfyi",
     "messages.show",
     "messages.withdraw",
+    "tendy.standing",
   ],
   listens: [],
   skills: SKILLS,

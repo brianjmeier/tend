@@ -131,9 +131,10 @@ const role = (id: string) =>
     offeredFirst: false,
   });
 
+/** Safety that rules on one call, or on every call where on is null. */
 export const allowing = (
   id: string,
-  on: string,
+  on: string | null,
   rule: (call: GatedCall) => Ruling | Promise<Ruling>,
 ): Toolkit =>
   defineToolkit({
@@ -162,7 +163,10 @@ export const allowing = (
         {
           id: "reviewer-requests",
           when: async (_tend: Tend, call: GatedCall) =>
-            call.gated.kind === "tool" && call.gated.call === on ? call : null,
+            on === null ||
+            (call.gated.kind === "tool" && call.gated.call === on)
+              ? call
+              : null,
           then: async (_tend: Tend, call: GatedCall) => rule(call),
         },
       ],

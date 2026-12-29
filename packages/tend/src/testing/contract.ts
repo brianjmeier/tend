@@ -3318,6 +3318,66 @@ export const briefs = (make: MakeBench): void => {
         ],
       ]);
     });
+
+    test("a Tendy started with limited reach reads its own role with that reach, and every other role as the garden gives it", async () => {
+      const notes = toolkit(
+        "notes",
+        {
+          read: {
+            says: "Reads the notes.",
+            input: {},
+            onlyReads: true,
+            calledBy: "anyone",
+            call: async () => done("read", 1),
+          },
+          send: {
+            says: "Sends a note to a Tendy.",
+            input: {},
+            onlyReads: false,
+            reachesTendies: true,
+            calledBy: "anyone",
+            call: async () => done("sent", 1),
+          },
+        },
+        [],
+      );
+      const b = await make(
+        [notes],
+        [
+          plain("planner", []),
+          plain("scribe", ["notes.read", "notes.send"]),
+          plain("clerk", ["notes.read", "notes.send"]),
+        ],
+      );
+      const planner = await b.wear("planner");
+      const scribeUnder = async (reach: "all" | "limited") => {
+        const started = await planner.start({
+          role: "scribe",
+          parent: actsFor(planner.caller),
+          name: null,
+          brief: "Keep the notes.",
+          machine: null,
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach,
+        });
+        if (started.kind !== "done") throw new Error("no scribe started");
+        const listed = (
+          await b.tendOf(started.done["started"] as TendyId)
+        ).startable();
+        const holdsOf = (role: string) =>
+          listed.find((one) => one.role === role)!.holds.map(String);
+        return { scribe: holdsOf("scribe"), clerk: holdsOf("clerk") };
+      };
+      const both = ["notes.read", "notes.send"];
+      expect([await scribeUnder("all"), await scribeUnder("limited")]).toEqual([
+        { scribe: both, clerk: both },
+        { scribe: ["notes.read"], clerk: both },
+      ]);
+    });
   });
 };
 

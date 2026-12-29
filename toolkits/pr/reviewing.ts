@@ -31,6 +31,7 @@ import {
 import { preflightClient, type Client } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
 import { sameLogin, type PrFacts } from "../github/facts";
+import { isReviewedFor } from "./agreed-for";
 import { refusingOf, sameRef, tendersOf } from "./tender";
 import { fresh, repositoryIn, type PrRef, invalid } from "./reads";
 import {
@@ -42,7 +43,12 @@ import {
 } from "./review";
 import { named, short, wrote, type Wrote } from "./send";
 import { answered, PR, refOf, refusing } from "./tools/answers";
-import { findingLines, thenSince, type Receiver } from "../review/index";
+import {
+  CHANGE_ENDED,
+  findingLines,
+  thenSince,
+  type Receiver,
+} from "../review/index";
 
 const NONE_TO_REVIEW =
   "has no repository chosen, so a Reviewer has none whose pull requests it reviews";
@@ -237,7 +243,9 @@ const assigned = struct<Assigned>({
   then: deliveryCodec,
 });
 
-const assignedKey = (key: string): string => `assigned/${key}`;
+const ASSIGNED = "assigned/";
+
+const assignedKey = (key: string): string => `${ASSIGNED}${key}`;
 
 const assignedAt = async (
   tend: Tend,
@@ -275,15 +283,34 @@ export const notGivenWords = (reviewer: string, ref: PrRef): string =>
 export const otherThenWords = (reviewer: string, then: Delivery): string =>
   `${reviewer} was given it with then ${deliveryWords(then)}, so nothing was given: name the same then to give it its next round, or name null as reviewer for a Reviewer of your own`;
 
+const besideKey = (url: string, by: string): string => `${url} for ${by}`;
+
 const ownKey = async (tend: Tend, url: string): Promise<string> => {
   if (tend.caller.kind !== "tendy") return url;
   const me = tend.caller.who.tendy;
-  const own = `${url} for ${me}`;
+  const own = besideKey(url, me);
   if ((await assignedAt(tend, own)) !== null) return own;
   const held = await assignedAt(tend, url);
   const reviewer =
     held === null ? null : getTendy(tend.roster(), held.reviewer as TendyId);
   return reviewer !== null && reviewer.parent !== me ? own : url;
+};
+
+/** Has every Reviewer of a pull request wait for its next head while it is open, and for nothing once it ended. Safety judges each call of an act, so an act names only a Reviewer pr knows of. A look, whose calls it lets through, also finds one that an earlier version kept no note of. */
+export const reviewersWait = async (
+  tend: Tend,
+  ref: PrRef,
+  url: string,
+  open: boolean,
+): Promise<void> => {
+  const beside = assignedKey(besideKey(url, ""));
+  const given = (await tend.store.keys())
+    .filter((one) => one === assignedKey(url) || one.startsWith(beside))
+    .map((one) => one.slice(ASSIGNED.length));
+  const isLooped =
+    tend.madeBy.kind === "listener" || (await isReviewedFor(tend, ref));
+  for (const key of new Set([...(isLooped ? [url] : []), ...given]))
+    await tend.call("review.follow", { key, open });
 };
 
 const keyFor = async (
@@ -551,7 +578,7 @@ export const reviewed = defineTool({
         input.round,
         found.facts,
       );
-    return answered(
+    const told = answered(
       await delivering(
         tend,
         github,
@@ -562,6 +589,9 @@ export const reviewed = defineTool({
         found.facts,
       ),
     );
+    return told.kind === "done" && found.facts.state !== "open"
+      ? doneAll({ ...told.done, [CHANGE_ENDED]: true })
+      : told;
   },
 });
 
