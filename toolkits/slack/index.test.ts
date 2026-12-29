@@ -380,7 +380,7 @@ describe("a Tendy sending to Slack", () => {
       },
       {
         tool: "slack_read_channel",
-        input: { channel_id: CHANNEL, limit: 15, response_format: "detailed" },
+        input: { channel_id: CHANNEL, limit: 16, response_format: "detailed" },
       },
     ]);
   });
@@ -889,6 +889,27 @@ describe("a Tendy whose message needs a reply", () => {
     ]);
   });
 
+  test("two waits share the delivery of a changed reply without a later gap warning", async () => {
+    const { g, moss, slack: pretend } = await asking(TO_ANA);
+    await send(moss, atTop(TO_ANA, true));
+    pretend.say("ana", "Checking.", null);
+    await look(g, REPLY_LOOK_MS);
+    pretend.change("Checking.", "Confirmed.");
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(1);
+    await look(g, LETTERS_APART_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    expect(mailTo(g, moss)[1]).toContain("Confirmed.");
+    expect(mailTo(g, moss)[1]).toContain("You also wait for a reply");
+    for (let i = 0; i < 16; i++) {
+      pretend.say("ben", `Unrelated ${i}.`, null);
+      await look(g, REPLY_LOOK_MS);
+    }
+    await look(g, LETTERS_APART_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    expect(g.promised(idOf(moss))).toHaveLength(2);
+  });
+
   test("a letter that ends one question without news of the channel neither names the other nor holds back its first letter", async () => {
     const { g, moss, slack: pretend } = await asking(TO_NOBODY);
     await send(moss, atTop("And who can write them?", true));
@@ -927,13 +948,122 @@ describe("a Tendy whose message needs a reply", () => {
     ]).toEqual([true, false]);
   });
 
+  test("exactly 15 unrelated messages since the question leave no gap", async () => {
+    const { g, moss, slack: pretend } = await asking(TO_ANA);
+    for (let i = 0; i < 15; i++) pretend.say("ben", `Unrelated ${i}.`, null);
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toEqual([]);
+  });
+
+  test("a second reply by the person asked wakes the Tendy during the hour", async () => {
+    const { g, moss, slack: pretend } = await asking(TO_ANA);
+    pretend.say("ana", "Checking.", null);
+    await look(g, REPLY_LOOK_MS);
+    pretend.say("ana", "Yes, Friday.", null);
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    expect(mailTo(g, moss)[1]).toContain("Yes, Friday.");
+  });
+
+  test.each([false, true])(
+    "a visible edit after continuous polling adds no gap warning, with immediate follow-up: %s",
+    async (immediate) => {
+      const { g, moss, slack: pretend } = await asking(TO_ANA);
+      for (let i = 0; i < 15; i++) pretend.say("ben", `Unrelated ${i}.`, null);
+      await look(g, REPLY_LOOK_MS);
+      pretend.say("ana", "Checking.", null);
+      await look(g, REPLY_LOOK_MS);
+      pretend.change("Checking.", "Confirmed.");
+      await look(g, REPLY_LOOK_MS);
+      expect(mailTo(g, moss)).toHaveLength(1);
+      if (immediate) pretend.say("ana", "And Monday too.", null);
+      await look(g, immediate ? REPLY_LOOK_MS : LETTERS_APART_MS);
+      const letters = mailTo(g, moss);
+      expect(letters).toHaveLength(2);
+      expect(letters[1]).toContain("Confirmed.");
+      expect(letters[1]).not.toContain("further back");
+    },
+  );
+
+  test("a changed reply that scrolls away during the hour is not lost", async () => {
+    const { g, moss, slack: pretend } = await asking(TO_ANA);
+    pretend.say("ana", "Checking.", null);
+    await look(g, REPLY_LOOK_MS);
+    pretend.change("Checking.", "Yes, Friday.");
+    await look(g, REPLY_LOOK_MS);
+    for (let i = 0; i < 18; i++) {
+      pretend.say("ben", `Unrelated ${i}.`, null);
+      await look(g, REPLY_LOOK_MS);
+    }
+    expect(mailTo(g, moss)).toHaveLength(1);
+    await look(g, LETTERS_APART_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    expect(mailTo(g, moss)[1]).toContain(furtherBack("1700000000.000300"));
+    await look(g, LETTERS_APART_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+  });
+
+  test("a reply buried by 15 unrelated channel messages gets a bounded gap notice", async () => {
+    const { g, moss, slack: pretend } = await asking(TO_ANA);
+    pretend.say("ana", "Yes, Friday.", null);
+    const burst = () => {
+      for (let one = 0; one < 15; one++)
+        pretend.say("ben", `Unrelated ${one}.`, null);
+    };
+    burst();
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(1);
+    expect(mailTo(g, moss)[0]).toContain(furtherBack("1700000000.000300"));
+    expect(g.promised(idOf(moss))).toHaveLength(1);
+    for (let minute = 0; minute < 59; minute++) {
+      pretend.say("ben", `Another ${minute}.`, null);
+      burst();
+      await look(g, REPLY_LOOK_MS);
+    }
+    expect(mailTo(g, moss)).toHaveLength(1);
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    await look(g, LETTERS_APART_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    pretend.say("ana", "And Monday too.", null);
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(3);
+    await moss.call("slack.unwatch", THREAD);
+    burst();
+    await look(g, WAIT_FOR_MS);
+    expect(mailTo(g, moss)).toHaveLength(3);
+    expect(g.promised(idOf(moss))).toHaveLength(0);
+  });
+
+  test("a gap with no new channel text is told once and keeps the hourly limit", async () => {
+    const { g, moss, slack: pretend } = await asking(TO_ANA);
+    for (let one = 0; one < 16; one++)
+      pretend.say("ben", `Unrelated ${one}.`, null);
+    await moss.call("slack.read_channel", {
+      channel_id: CHANNEL,
+      ...FIRST_PAGE,
+    });
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(1);
+    expect(mailTo(g, moss)[0]).toContain(furtherBack("1700000000.000300"));
+    for (let one = 0; one < 16; one++)
+      pretend.say("ben", `More unrelated ${one}.`, null);
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(1);
+    await look(g, LETTERS_APART_MS - REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    await look(g, LETTERS_APART_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+  });
+
   test("a letter that does not reach back to the question says how to read the rest, and never that nobody replied", async () => {
     const { g, moss, slack: pretend } = await asking(TO_ANA);
     await send(moss, inThread(TO_ANA, true));
     pretend.say("ben", "I can, on it.", null);
     for (let one = 0; one < 20; one++)
       pretend.say("ben", `Unrelated ${one}.`, null);
-    await look(g, WAIT_FOR_MS);
+    g.clock.hold(WAIT_FOR_MS);
+    await look(g, REPLY_LOOK_MS);
     const [letter, ...more] = mailTo(g, moss);
     expect([
       more,
@@ -1006,13 +1136,11 @@ describe("a Tendy whose message needs a reply", () => {
       await look(g, REPLY_LOOK_MS);
     });
     const lastSays = (letters: readonly string[], asked: string) =>
-      letters
-        .filter((one) => one.includes("A day has passed"))
-        .map((one) => one.includes(furtherBack(asked)));
+      letters.some((one) => one.includes(furtherBack(asked)));
     expect([
-      lastSays(askedLater, "1700000000.000300").includes(true),
+      lastSays(askedLater, "1700000000.000300"),
       lastSays(answeredFirst, "1700000000.000400"),
-    ]).toEqual([true, [true]]);
+    ]).toEqual([true, true]);
   });
 
   test("counts what Slack returned, also a message Tend cannot place in time, and names no time before the question", async () => {

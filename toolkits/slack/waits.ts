@@ -211,17 +211,20 @@ const endsWait = (wait: Wait, news: News): boolean =>
   wait.kind === "reply" &&
   (wait.thread === null ? countOf(news) : news.thread.length) > 0;
 
-const wakes = (wait: Wait, news: News, hourPassed: boolean): boolean => {
-  if (wait.kind === "watch" || news.thread.length > 0) return countOf(news) > 0;
+const channelDelivery = (wait: Wait, news: News, hourPassed: boolean) => {
   const { asked, by, names, anyone } = wait.question;
-  return news.posts.some((post) => {
-    if (post.ts <= asked) return false;
+  let edit: string | null = null;
+  for (const post of news.posts) {
+    if (post.ts <= asked) continue;
     const forIt =
       isDirect(wait.channel) ||
       (post.by !== null && names.includes(post.by)) ||
       (by !== null && post.names.includes(by));
-    return hourPassed ? forIt || anyone : forIt && !post.known;
-  });
+    if ((forIt && !post.known) || (hourPassed && (forIt || anyone)))
+      return { wake: true, edit: null };
+    if (forIt && (edit === null || post.ts < edit)) edit = post.ts;
+  }
+  return { wake: false, edit };
 };
 
 const waiting = async (tend: Tend): Promise<readonly Wait[] | null> => {
@@ -289,7 +292,8 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
     wait.kind === "reply" && tend.world.clock.now() - wait.since >= WAIT_FOR_MS;
   if (wait.kind === "reply" && !pastItsDay) await rest(tend, me, wait);
   const looked = await look(tend, me, wait);
-  if ((await tend.store.get(key)) === null) {
+  const current = await tend.store.get(key);
+  if (current === null) {
     if (wait.kind === "reply") await tend.unpromise(me, key, null);
     return SETTLED;
   }
@@ -314,30 +318,54 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
   const letter =
     last.kind === "decoded" && last.value.at > wait.since ? last.value : null;
   const hourPassed = letter === null || now - letter.at >= LETTERS_APART_MS;
-  if (!wakes(wait, news, hourPassed) && !pastItsDay) return SETTLED;
   const replied = endsWait(wait, news);
   const late = pastItsDay && !replied;
   const over = pastItsDay || replied;
   const { asked } = wait.question;
   const told = letter !== null && letter.asked <= asked ? letter : null;
-  const from = told?.read ?? asked;
+  const through = isRecord(current) ? current["through"] : null;
+  const lastTold = told?.read ?? asked;
+  const from =
+    typeof through === "string" && through > lastTold ? through : lastTold;
   const readAll =
     read.length < CHANNEL_WINDOW ||
+    (read.length === CHANNEL_WINDOW && !read.includes(null)) ||
     read.some((ts) => ts !== null && ts <= from);
   const saysNoMore = wait.kind === "watch" || replied;
-  const words = heardWords(
-    wait,
-    news,
-    late,
-    over,
-    readAll || saysNoMore ? null : from,
-    ((await waiting(tend)) ?? []).filter(
-      (one) =>
-        one.kind === "reply" &&
-        one.channel === wait.channel &&
-        (wait.kind === "watch" || one.thread !== wait.thread),
-    ),
+  const pending = isRecord(current) ? current["pendingEdit"] : null;
+  const missedEdit =
+    typeof pending === "string" &&
+    !read.slice(0, CHANNEL_WINDOW).includes(pending);
+  const gap = (!readAll || missedEdit) && !saysNoMore;
+  const { wake, edit } = saysNoMore
+    ? { wake: countOf(news) > 0, edit: null }
+    : channelDelivery(wait, news, hourPassed);
+  const newest = read.find((ts) => ts !== null) ?? from;
+  const progress = (fields: Record<string, Json>) =>
+    tend.store.update(key, (held) =>
+      isRecord(held) && held["since"] === wait.since
+        ? { ...held, ...fields }
+        : held,
+    );
+  if (!wake && !(gap && hourPassed) && !pastItsDay) {
+    const earlier =
+      edit !== null && (typeof pending !== "string" || edit < pending);
+    const advanced = readAll && !wait.question.anyone && newest > from;
+    if (earlier || advanced)
+      await progress({
+        ...(earlier ? { pendingEdit: edit } : {}),
+        ...(advanced ? { through: newest } : {}),
+      });
+    return SETTLED;
+  }
+  const others = ((await waiting(tend)) ?? []).filter(
+    (one) =>
+      one.kind === "reply" &&
+      one.channel === wait.channel &&
+      (wait.kind === "watch" || one.thread !== wait.thread),
   );
+  const unreadFrom = gap ? (missedEdit ? asked : from) : null;
+  const words = heardWords(wait, news, late, over, unreadFrom, others);
   const mailed = await tellOnce(
     {
       store: tend.store,
@@ -352,14 +380,35 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
   if (mailed.kind === "unsaid")
     return { kind: "failed", refusal: refusal("unreachable", mailed.why) };
   await sawNews(tend, me, wait.channel, news);
-  const newest = read.find((ts) => ts !== null) ?? from;
-  if (news.channel.length > 0)
-    await tend.store.put(letterKey(me, wait.channel), {
-      at: now,
-      asked: saysNoMore && !readAll ? newest : asked,
-      read: newest,
-    });
-  if (over) await tend.store.remove(key);
+  await tend.store.transact((stored) => {
+    const changes = new Map<string, Json | null>();
+    if (news.channel.length > 0 || gap) {
+      changes.set(letterKey(me, wait.channel), {
+        at: now,
+        asked: saysNoMore && !readAll ? newest : asked,
+        read: newest,
+      });
+      const delivered = new Set(news.posts.map((post) => post.ts));
+      for (const other of others) {
+        const otherKey = keyOf(other.kind, me, other);
+        const held = stored.get(otherKey);
+        if (!isRecord(held) || held["since"] !== other.since) continue;
+        const ts = held["pendingEdit"];
+        if (
+          typeof ts === "string" &&
+          (delivered.has(ts) || (unreadFrom !== null && ts > unreadFrom))
+        )
+          changes.set(otherKey, { ...held, pendingEdit: null });
+      }
+    }
+    const held = stored.get(key);
+    if (isRecord(held) && held["since"] === wait.since) {
+      if (over) changes.set(key, null);
+      else if (pending)
+        changes.set(key, { ...held, pendingEdit: null, through: newest });
+    }
+    return changes;
+  });
   return SETTLED;
 };
 
