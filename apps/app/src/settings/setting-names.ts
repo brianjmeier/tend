@@ -21,26 +21,39 @@ const NAMES: Readonly<Record<string, string>> = {
   repository: "Working repository",
   "rebuildable.folders": "Folders Tend can delete and rebuild",
   "rebuildable.freeUnder": "Free space threshold for cleanup",
-  "snooze.role": "Backyard role",
   "snooze.atOnce": "Snoozed turns at once",
 };
 
 /** What still reads as a name, on two lines at most in a narrow window. */
 export const NAME_MOST = 80;
 
-const FIRST_SENTENCE = /^.*?[.!?](?=\s+\p{Lu})/su;
+const SENTENCE_END = /[.!?](?=\s+\p{Lu})/gu;
+const ABBREVIATION = /\b(?:e\.g|i\.e|vs|dr|mr|mrs|ms|prof|sr|jr)\.$/iu;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+const firstSentence = (label: string): string => {
+  for (const match of label.matchAll(SENTENCE_END)) {
+    const sentence = label.slice(0, match.index + 1);
+    if (!ABBREVIATION.test(sentence)) return sentence;
+  }
+  return label;
+};
 
 /** A toolkit may write a whole paragraph as its label. Its first sentence is the name, or as many of its words as fit. */
 export const shortened = (label: string): string => {
   if (label.length <= NAME_MOST) return label;
-  const sentence = (FIRST_SENTENCE.exec(label)?.[0] ?? label).replace(
-    /\.$/,
-    "",
-  );
+  const sentence = firstSentence(label).replace(/\.$/, "");
   if (sentence.length <= NAME_MOST) return sentence;
-  const fits = sentence.slice(0, NAME_MOST);
+  let fits = "";
+  for (const { segment } of graphemes.segment(sentence)) {
+    if (fits.length + segment.length >= NAME_MOST) break;
+    fits += segment;
+  }
   const space = fits.lastIndexOf(" ");
-  const words = space > 0 ? fits.slice(0, space) : fits.slice(0, -1);
+  const words =
+    space > 0 && !/^\s/u.test(sentence.slice(fits.length))
+      ? fits.slice(0, space)
+      : fits;
   return `${words.replace(/[\s,;:]+$/, "")}…`;
 };
 

@@ -35,6 +35,7 @@ import { Group, GROUPS } from "../../../settings/group";
 import { titleOf } from "../../../settings/setting-names";
 import { WATCH_HERE, topicsFor, type Topic } from "../../../settings/topics";
 import { useScroll } from "../../../transcript/scroll";
+import { keptAt, shownRow, type Kept } from "../../../settings/row-position";
 import {
   helpersOf,
   waitersIn,
@@ -73,6 +74,7 @@ const aliases: Readonly<Record<string, string[]>> = {
     "passwords",
     "API keys",
     "daily resets",
+    "account limits",
   ],
   look: [
     "look and keys",
@@ -328,6 +330,7 @@ export function TopicPage({
   const scroll = useScroll();
   const clocks = useTimers();
   const positions = useRef(new Map<string, number>());
+  const anchors = useRef(new Map<string, Kept | null>());
   const jump = choice ? target : port.lands;
   const arrived = useRef("");
   const visit: Visit = (next, key, row) => {
@@ -378,6 +381,18 @@ export function TopicPage({
     if (!pane) return;
     pane.scrollTop = positions.current.get(shown) ?? 0;
   }, [shown, port.asked]);
+  useLayoutEffect(() => {
+    const pane = page.current;
+    const content = pane?.querySelector<HTMLElement>("[data-settings-top]");
+    if (!pane || !content) return;
+    const hold = () => {
+      const was = anchors.current.get(shown);
+      if (was && shownRow(scroll, was.row))
+        scroll.move(pane, scroll.box(was.row, pane).y - was.offset);
+    };
+    hold();
+    return scroll.resized(content, hold);
+  }, [shown, port.asked, scroll]);
   useLayoutEffect(() => {
     const pane = page.current;
     if (!pane || !jump || search || overview) return;
@@ -584,9 +599,13 @@ export function TopicPage({
         </aside>
         <article
           ref={page}
+          onScroll={(event) => {
+            if (event.target === event.currentTarget)
+              anchors.current.set(shown, keptAt(scroll, event.currentTarget));
+          }}
           data-settings-measure=""
           aria-label="Settings content"
-          className="relative min-h-0 min-w-0 mb-(--tendy-strip,0px) overflow-y-auto scroll-pt-4 pb-6 [overflow-anchor:none] @min-[740px]/settings:pt-7 @min-[740px]/settings:pr-2"
+          className="relative min-h-0 min-w-0 border-b-[length:var(--tendy-strip,0px)] border-transparent keyboard:border-b-0 overflow-y-auto scroll-pt-4 pb-6 [overflow-anchor:none] @min-[740px]/settings:pt-7 @min-[740px]/settings:pr-2"
         >
           <div
             data-settings-top=""

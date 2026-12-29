@@ -632,24 +632,24 @@ const WATCHED = `
   const over = (one, other) =>
     Math.min(one.right, other.right) - Math.max(one.left, other.left) > 0.5 &&
     Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 0.5;
-  const noticeAt = (HEAD) => {
+  const noticeAt = (HEAD, minimum = 48) => {
     const notice = boxOf("[data-ask-notice]");
     const host = boxOf("[data-notices-host]");
     const open = document.querySelector("[data-ask-notice] button").getBoundingClientRect();
     return {
       covers: ["[data-composer]", HEAD].filter((one) => over(notice, boxOf(one))),
-      whole: notice.top >= host.top - 0.5 && notice.bottom <= host.bottom + 0.5 && notice.bottom - notice.top >= 48,
+      whole: notice.top >= host.top - 0.5 && notice.bottom <= host.bottom + 0.5 && notice.bottom - notice.top >= minimum,
       opens: document.elementFromPoint(open.left + open.width / 2, open.top + open.height / 2)?.closest("[data-ask-notice]") !== null,
       box: boxOf("[data-composer]").bottom <= innerHeight + 0.5,
       typing: document.activeElement.matches("[data-composer] textarea"),
     };
   };
-  const eachBox = async (HEAD) => {
+  const eachBox = async (HEAD, minimum = 48) => {
     const seen = [];
     for (const words of ${JSON.stringify([1, 3, 8, 60].map(typedLines))}) {
       phone.wrote(words);
       await frames(3);
-      seen.push(noticeAt(HEAD));
+      seen.push(noticeAt(HEAD, minimum));
     }
     return seen;
   };
@@ -705,6 +705,80 @@ for (const [width, height, on] of [
   );
 
 const SHORT_QUESTION = "Delete the old harbour map for good?";
+
+for (const appearance of ["light", "dark"] as const)
+  browserTest(
+    `in a narrow desktop window notices leave the composer clear in ${appearance}`,
+    () =>
+      phone(
+        async (view) => {
+          await view.evaluate(
+            `document.documentElement.dataset.appearance = ${JSON.stringify(appearance)}`,
+          );
+          await view.evaluate("phone.bubble()");
+          expect(
+            await view.evaluate(`(async () => {
+        ${WATCHED}
+        phone.wrote("An unfinished thought");
+        await frames(3);
+        const field = document.querySelector("[data-composer] textarea");
+        phone.asked(${JSON.stringify(QUESTION)}, 0);
+        await phone.ready("[data-ask-notice]");
+        await frames(3);
+        const notice = document.querySelector("[data-ask-notice]");
+        const before = {
+          covers: over(boxOf("[data-ask-notice]"), boxOf("[data-composer]")),
+          typing: document.activeElement === field,
+          words: field.value,
+          beside: notice.closest("[data-notice-place]").dataset.noticePlace,
+        };
+        const seen = await eachBox("[data-bubble-name]", 40);
+        window.standing = notice;
+        window.writing = field;
+        return { before, seen };
+      })()`),
+          ).toEqual({
+            before: {
+              covers: false,
+              typing: true,
+              words: "An unfinished thought",
+              beside: "beside a message box",
+            },
+            seen: CLEAR,
+          });
+          for (const width of [1180, 700]) {
+            await view.cdp("Emulation.setDeviceMetricsOverride", {
+              width,
+              height: 820,
+              deviceScaleFactor: 1,
+              mobile: false,
+            });
+            expect(
+              await view.evaluate(`(async () => {
+          for (let n = 0; n < 12; n++) await phone.frame();
+          const notice = document.querySelector("[data-ask-notice]");
+          const field = document.querySelector("[data-composer] textarea");
+          return {
+            same: notice === window.standing && field === window.writing,
+            beside: notice.closest("[data-notice-place]").dataset.noticePlace,
+            words: field.value,
+            typing: document.activeElement === field,
+          };
+        })()`),
+            ).toEqual({
+              same: true,
+              beside: width < 720 ? "beside a message box" : "over the page",
+              words: typedLines(60),
+              typing: true,
+            });
+          }
+        },
+        700,
+        820,
+        (css) => css,
+        false,
+      ),
+  );
 
 for (const [fromEnd, question] of [
   [20, SHORT_QUESTION],
@@ -1020,7 +1094,7 @@ for (const [width, height] of [
             expect([seen, await view.evaluate("[...counts]")]).toEqual([
               [!first, first, !first].map((touch) => ({
                 same: true,
-                stands: touch ? BESIDE : PAGE,
+                stands: touch || width < 720 ? BESIDE : PAGE,
                 words: "One line",
               })),
               [1],

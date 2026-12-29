@@ -6,7 +6,7 @@ import {
   type Bridge,
   type Ended,
 } from "../../../../packages/client/src/bridge";
-import { wireLines } from "../../../../packages/client/src/fake";
+import { fakeClient, wireLines } from "../../../../packages/client/src/fake";
 import { fixture } from "../../../../packages/view/src/fake";
 import { manualClock } from "../../../../packages/world/src/manual-clock";
 import { useDaemon } from "../use-daemon";
@@ -50,6 +50,7 @@ const opened = (takesMs = Infinity) => {
     passes: (ms: number) => step(() => clock.advance(ms)),
     says: (nth: number) => step(() => lines[nth]!.says()),
     ends: (nth: number) => step(() => lines[nth]!.ends()),
+    redial: () => step(page.result.current.redial),
   };
 };
 
@@ -59,8 +60,8 @@ test("a data stream whose first line never comes is given up in words and asked 
   expect(page.daemon().kind).toBe("connecting");
   await page.passes(1);
   expect(page.daemon()).toEqual({
-    kind: "down",
-    why: "Tend on this machine has not answered in 15 seconds",
+    kind: "waiting",
+    why: "The gardens have not arrived after 15 seconds.",
   });
   expect(page.lines[0]!.stopped()).toBe(true);
   await page.passes(1_000);
@@ -75,7 +76,7 @@ test("a stream given up changes nothing when its first line comes after all", as
   const page = opened();
   await page.passes(LIMIT_MS);
   await page.says(0);
-  expect(page.daemon().kind).toBe("down");
+  expect(page.daemon().kind).toBe("waiting");
 });
 
 test("a stream that has begun may be silent for as long as nothing changes", async () => {
@@ -125,4 +126,76 @@ test("a first line that came brings the limit back to where it started", async (
   expect(page.lines[2]!.stopped()).toBe(false);
   await page.passes(1);
   expect(page.lines[2]!.stopped()).toBe(true);
+});
+
+test("a stream that ends on its own before its first line resets the next wait to 15 seconds", async () => {
+  const page = opened();
+  await page.passes(LIMIT_MS);
+  await page.passes(1_000);
+  await page.ends(1);
+  await page.passes(2_000);
+  await page.passes(LIMIT_MS - 1);
+  expect(page.lines[2]!.stopped()).toBe(false);
+  await page.passes(1);
+  expect(page.lines[2]!.stopped()).toBe(true);
+});
+
+test("a client resolving normally resets the wait, but a watchdog's abort resolving does not", async () => {
+  const clock = manualClock(0);
+  const client = fakeClient({
+    reachable: true,
+    stream: [],
+    live: [],
+    script: {},
+  });
+  const bounded = firstLineWithin(client, clock, LIMIT_MS);
+  const page = renderHook(() => useDaemon(bounded, clock, null));
+  const passes = (ms: number) => act(async () => clock.advance(ms));
+  await passes(LIMIT_MS);
+  await passes(1_000);
+  await passes(LIMIT_MS);
+  expect(page.result.current.daemon).toEqual({
+    kind: "waiting",
+    why: "The gardens have not arrived after 15 seconds.",
+  });
+  expect(client.dials()).toBe(2);
+  await act(async () => client.ends());
+  await passes(2_000);
+  await passes(LIMIT_MS - 1);
+  expect(page.result.current.daemon.kind).toBe("down");
+  await passes(1);
+  expect(page.result.current.daemon.kind).toBe("waiting");
+  page.unmount();
+  expect(clock.pending()).toEqual([]);
+});
+
+test("a cancelled older stream ending later cannot reset the growing wait or supply data", async () => {
+  const page = opened();
+  await page.passes(LIMIT_MS);
+  await page.passes(1_000);
+  await page.redial();
+  await page.ends(1);
+  await page.says(1);
+  expect(page.daemon().kind).toBe("waiting");
+  await page.passes(LIMIT_MS);
+  expect(page.lines[2]!.stopped()).toBe(false);
+  await page.passes(LIMIT_MS);
+  expect(page.lines[2]!.stopped()).toBe(true);
+});
+
+test("long first-line waits are readable in minutes", async () => {
+  const page = opened();
+  for (const [limit, retry] of [
+    [15_000, 1_000],
+    [30_000, 2_000],
+    [60_000, 3_000],
+  ] as const) {
+    await page.passes(limit);
+    await page.passes(retry);
+  }
+  await page.passes(120_000);
+  expect(page.daemon()).toEqual({
+    kind: "waiting",
+    why: "The gardens have not arrived after 2 minutes.",
+  });
 });

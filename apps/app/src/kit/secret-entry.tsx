@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
 
+import { useFieldDescription } from "./field-description";
 import { cx } from "./icons";
 import { GlyphPress } from "./glyph-press";
 import { FOCUS_RING, Press } from "./primitives";
@@ -36,6 +37,7 @@ export function SecretEntry({
       <input
         type="password"
         aria-label={`${label} value`}
+        aria-description={useFieldDescription()}
         autoComplete="off"
         autoFocus
         placeholder="Paste…"
