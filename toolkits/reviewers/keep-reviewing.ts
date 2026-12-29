@@ -54,8 +54,24 @@ const holdsOurLine = (question: string, repository: string): boolean =>
     .some(
       (line) =>
         line.startsWith(`${AUTO_REVIEW_LABEL}: `) &&
-        line.endsWith(` → \`${repository}\``),
+        line.toLowerCase().endsWith(` → \`${repository.toLowerCase()}\``),
     );
+
+/** Older notes kept the spelling shown then. An answer wins; otherwise the newest timestamp sets the daily limit. */
+const remembered = (
+  kept: { readonly [key: string]: Json },
+  repository: string,
+): Json => {
+  const name = repository.toLowerCase();
+  let latest: number | null = null;
+  for (const [key, value] of Object.entries(kept)) {
+    if (key.toLowerCase() !== name) continue;
+    if (value === ANSWERED) return ANSWERED;
+    if (typeof value === "number" && (latest === null || value > latest))
+      latest = value;
+  }
+  return latest;
+};
 
 /** Asks the person, on the garden's own settings card, whether to go on reviewing by itself where an older Tend did. Only their answer to it, or a choice of theirs in Settings, ends it. Until then it is asked at most once a day. */
 export const askToKeepReviewing = async (
@@ -65,7 +81,11 @@ export const askToKeepReviewing = async (
   here: Json,
 ): Promise<Answer> => {
   const kept = await tend.store.get(keyOf(me));
-  if (!isRecord(kept) || repository === null || kept[repository] === ANSWERED)
+  if (
+    !isRecord(kept) ||
+    repository === null ||
+    remembered(kept, repository) === ANSWERED
+  )
     return CHECKED;
   const old = await settingIn(tend, me, OLD_AUTO_REVIEW);
   if (old.kind === "refused") return old.answer;
@@ -73,7 +93,7 @@ export const askToKeepReviewing = async (
   const telling = await tend.told(me);
   if (telling.kind === "refused") return telling;
   const isAnswered = (about: string): boolean =>
-    kept[about] === ANSWERED ||
+    remembered(kept, about) === ANSWERED ||
     telling.told.said.some(
       ({ how }) =>
         how.kind === "answered" &&
@@ -81,21 +101,24 @@ export const askToKeepReviewing = async (
         how.picked.some((label) => label === "Save" || label === "Drop"),
     );
   if (isAnswered(repository))
-    return keeps(tend, me, { ...kept, [repository]: ANSWERED });
+    return keeps(tend, me, { ...kept, [repository.toLowerCase()]: ANSWERED });
   // A value our own card saved for another repository is no choice for this one.
   if (here !== null && !(typeof here === "string" && isAnswered(here)))
     return keeps(tend, me, OVER);
   const open = tend.openAsks();
   if (open.kind === "refused") return refused("denied", open.why);
   const now = tend.world.clock.now();
-  const last = kept[repository];
+  const last = remembered(kept, repository);
   if (
     open.asks.some(({ key }) => key === PROPOSALS) ||
     (typeof last === "number" && now - last < DAY_MS)
   )
     return CHECKED;
   // Noted first, so that a stop in between never asks twice in a day.
-  const noted = await keeps(tend, me, { ...kept, [repository]: now });
+  const noted = await keeps(tend, me, {
+    ...kept,
+    [repository.toLowerCase()]: now,
+  });
   if (noted.kind === "refused") return noted;
   const proposed = await tend.call("settings.change", {
     garden: me,

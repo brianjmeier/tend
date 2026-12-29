@@ -492,6 +492,8 @@ const opened = (asked: Asked): Round => ({
 type Sending = {
   /** The call that gives a change's rounds, by the change's key, until it settles or Tend cuts it. */
   readonly turns: Turns;
+  /** A close seen during a turn must also clear any wait that turn installs later. */
+  readonly ended: Set<string>;
   /** The last letter of a change that is on its way or went out. What a cut call began goes on, and it can no longer keep that. */
   readonly out: Map<string, Letter>;
 };
@@ -499,7 +501,11 @@ type Sending = {
 const sendings = new WeakMap<Tend["world"], Sending>();
 
 const sendingOf = ({ world }: Pick<Tend, "world">): Sending => {
-  const sending = sendings.get(world) ?? { turns: new Map(), out: new Map() };
+  const sending = sendings.get(world) ?? {
+    turns: new Map(),
+    out: new Map(),
+    ended: new Set(),
+  };
   sendings.set(world, sending);
   return sending;
 };
@@ -784,7 +790,19 @@ const giving = (
   key: string,
   work: () => Promise<Answer>,
 ): Promise<Answer> =>
-  inTurn(sendingOf(tend).turns, key, () => untilCut(tend, work()));
+  inTurn(sendingOf(tend).turns, key, async () => {
+    try {
+      return await untilCut(tend, work());
+    } finally {
+      if (sendingOf(tend).ended.delete(key))
+        await awaits(
+          tend,
+          await keptAt(tend, key),
+          false,
+          done("followed", key),
+        );
+    }
+  });
 
 const assign = async (
   tend: Tend,
@@ -1201,8 +1219,13 @@ const follow = async (
   key: string,
   open: boolean,
 ): Promise<Answer> => {
-  // Whoever has the turn gives this change's Reviewer its next round now.
-  if (sendingOf(tend).turns.has(key)) return done("followed", key);
+  // A follow can come back through the operation holding this turn. Clear a
+  // close now and again when that turn ends, without waiting on ourselves.
+  if (sendingOf(tend).turns.has(key)) {
+    if (open) return done("followed", key);
+    sendingOf(tend).ended.add(key);
+    return awaits(tend, await keptAt(tend, key), false, done("followed", key));
+  }
   return giving(tend, key, async () =>
     awaits(tend, await keptAt(tend, key), open, done("followed", key)),
   );
