@@ -16,6 +16,7 @@ const bench = async (room: number, limit = 1, fernReads?: Promise<void>) => {
   const life = new AbortController();
   const line = lineOf(room);
   let on = true;
+  let busy = () => false;
   let backyard = () => false;
   const talks = talking(
     world,
@@ -32,7 +33,7 @@ const bench = async (room: number, limit = 1, fernReads?: Promise<void>) => {
   });
   const fern = await talks.open(FERN, NONE, async () => {
     await fernReads;
-    return { kind: "taken" };
+    return busy() ? { kind: "busy" } : { kind: "taken" };
   });
   const moss = await talks.open(MOSS, NONE);
   const running = turns.follow(life.signal);
@@ -51,6 +52,9 @@ const bench = async (room: number, limit = 1, fernReads?: Promise<void>) => {
     finish,
     fern: fern.conversation,
     moss: moss.conversation,
+    refuses: (held: () => boolean) => {
+      busy = held;
+    },
     gate: (closed: () => boolean) => {
       backyard = closed;
     },
@@ -195,6 +199,38 @@ test("a turn paused by the Backyard gives back its grant until the Backyard wake
     expect([b.fern.pace().kind, b.line.stands()]).toEqual(["waits", []]);
     b.gate(() => false);
     await b.fern.carry();
+    await b.pass();
+    expect(b.fern.pace().kind).toBe("runs");
+  } finally {
+    await b.close();
+  }
+});
+
+test("a personal turn following an automatic one does not keep its slot", async () => {
+  const b = await bench(2);
+  try {
+    await b.fern.deliver(mail());
+    await b.pass();
+    await b.moss.deliver(mail());
+    await b.fern.deliver({ ...person(), goes: "after" });
+    await b.finish();
+    await b.pass();
+    expect([b.fern.pace().kind, b.moss.pace().kind]).toEqual(["runs", "runs"]);
+  } finally {
+    await b.close();
+  }
+});
+
+test("a busy program waits before another attempt to deliver the same mail", async () => {
+  const b = await bench(1);
+  try {
+    let attempts = 0;
+    b.refuses(() => ++attempts < 3);
+    await b.fern.deliver(mail());
+    await settle();
+    expect(b.fern.pace().kind).toBe("waits");
+    await b.pass();
+    expect(b.fern.pace().kind).toBe("waits");
     await b.pass();
     expect(b.fern.pace().kind).toBe("runs");
   } finally {

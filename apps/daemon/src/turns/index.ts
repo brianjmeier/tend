@@ -212,11 +212,12 @@ export type Holding = {
 };
 
 export type Pace =
-  | { readonly kind: "runs" }
+  | { readonly kind: "runs"; readonly automatic: boolean }
   | { readonly kind: "waits"; readonly order: number }
   | { readonly kind: "none" };
 
-const RUNS: Pace = { kind: "runs" };
+const RUNS: Pace = { kind: "runs", automatic: true };
+const PERSONAL: Pace = { kind: "runs", automatic: false };
 
 const NOT_PACED: Pace = { kind: "none" };
 
@@ -2951,7 +2952,13 @@ const owned = ({
       };
     },
     pace: () => {
-      if (turn !== null || opening) return RUNS;
+      if (turn !== null) {
+        const sent = turn.given?.delivery;
+        return turn.begun.kind === "person" || (sent && isSentByPerson(sent))
+          ? PERSONAL
+          : RUNS;
+      }
+      if (opening) return RUNS;
       return pacedAt !== null && queue.length > 0 && otherHold() === null
         ? { kind: "waits", order: pacedAt }
         : NOT_PACED;

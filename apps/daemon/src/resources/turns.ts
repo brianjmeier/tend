@@ -3,7 +3,11 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { ResourceClient } from "../../../../packages/tend/src/tend";
-import { within, type Clock } from "../../../../packages/world/src/index";
+import {
+  sleep,
+  within,
+  type Clock,
+} from "../../../../packages/world/src/index";
 import { leaseAnswer } from "../leasehold/answer";
 import type { Report } from "../scope/task";
 import { pulse } from "../serve/pulse";
@@ -74,7 +78,13 @@ export const automaticTurns = ({
       void conversation
         .carry()
         .catch((error: unknown) => report("starting an automatic turn", error))
-        .finally(() => {
+        .finally(async () => {
+          // The program did not take the words. They stay queued for the next check.
+          if (
+            places.get(id) === "running" &&
+            conversation.pace().kind === "waits"
+          )
+            await sleep(clock, CHECK_MS, signal).catch(() => undefined);
           delivering.delete(id);
           // Another gate kept the words. Only its wake should ask for a slot again.
           if (places.get(id) === "granted") places.set(id, "yielded");
@@ -84,14 +94,15 @@ export const automaticTurns = ({
     const reconcile = async () => {
       const ready = enabled();
       const returning = [...places].filter(([id, place]) => {
-        const state = talk(id)?.pace().kind;
         if (delivering.has(id)) return false;
-        if (place === "running") return state !== "runs";
+        const state = talk(id)?.pace();
+        if (place === "running")
+          return state?.kind !== "runs" || !state.automatic;
         return (
           !ready ||
           place === "returning" ||
           place === "yielded" ||
-          state !== "waits"
+          state?.kind !== "waits"
         );
       });
       await Promise.all(
@@ -176,8 +187,13 @@ export const automaticTurns = ({
   const inventory = () =>
     [...places].flatMap(([owner, place]) => {
       if (place === "returning" || place === "yielded") return [];
-      const waiting = talk(owner)?.pace().kind === "waits";
-      if (!waiting && place !== "running") return [];
+      const state = talk(owner)?.pace();
+      const waiting = state?.kind === "waits";
+      if (
+        !waiting &&
+        (state?.kind !== "runs" || !state.automatic || place !== "running")
+      )
+        return [];
       return [{ owner, turn: true, state: waiting ? "queued" : "ready" }];
     });
   type Pools = (toolkit: string) => ResourceClient | undefined;
