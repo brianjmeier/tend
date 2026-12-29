@@ -5,11 +5,13 @@ import { LONG_STOOD_MS } from "../../../packages/client/src/steady";
 import type { Data } from "../../../packages/view/src/index";
 import { thrownWords, type Clock } from "../../../packages/world/src/index";
 import { quietLines, type QuietLines } from "./quiet-lines";
+import { FirstLineLate } from "./start/first-line";
 
 export type Daemon =
   | { readonly kind: "connecting" }
   | { readonly kind: "ready"; readonly data: Data }
   | { readonly kind: "down"; readonly why: string }
+  | { readonly kind: "waiting"; readonly why: string }
   | { readonly kind: "lost"; readonly data: Data; readonly since: number };
 
 const REDIAL_MS: readonly number[] = [1_000, 2_000, 3_000];
@@ -21,10 +23,13 @@ const redialAfter = (missed: number): number =>
 
 const ENDED = "the daemon ended the data stream";
 
-const lostFrom = (was: Daemon, why: string, at: number): Daemon => {
+const lostFrom = (was: Daemon, error: unknown, at: number): Daemon => {
   if (was.kind === "ready") return { kind: "lost", data: was.data, since: at };
   if (was.kind === "lost") return was;
-  return { kind: "down", why };
+  return {
+    kind: error instanceof FirstLineLate ? "waiting" : "down",
+    why: thrownWords(error),
+  };
 };
 
 export const ShownAsOf = createContext<number | null>(null);
@@ -63,10 +68,10 @@ export const useDaemon = (
     let waiting: unknown = null;
     let held: Data | null = null;
     let stoodFrom: number | null = null;
-    const over = (why: string, older: boolean): void => {
+    const over = (error: unknown, older: boolean): void => {
       if (stop.signal.aborted) return;
       const at = clock.now();
-      setDaemon((was) => lostFrom(was, why, at));
+      setDaemon((was) => lostFrom(was, error, at));
       const stoodLong =
         stoodFrom !== null && clock.monotonic() - stoodFrom >= LONG_STOOD_MS;
       if (stoodLong && !older) {
@@ -99,7 +104,7 @@ export const useDaemon = (
         (error: unknown) => {
           const older = error instanceof OlderPage;
           if (older && !stop.signal.aborted) setOlder((count) => count + 1);
-          over(thrownWords(error), older);
+          over(error, older);
         },
       );
     return () => {

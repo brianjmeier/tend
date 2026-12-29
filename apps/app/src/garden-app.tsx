@@ -3686,10 +3686,10 @@ export function GardenApp(props: GardenAppProps) {
     [holdStore],
   );
   const page = (): ReactNode => {
-    if (daemon.kind === "down")
+    if (daemon.kind === "down" || daemon.kind === "waiting")
       return (
         <div
-          className="fades-in flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink"
+          className="fades-in flex h-full flex-col items-center justify-center gap-3 bg-paper px-5 text-center text-ink"
           data-app=""
         >
           <WindowShows kind="notice" />
@@ -3697,11 +3697,16 @@ export function GardenApp(props: GardenAppProps) {
             <UpdateSlot port={props.updates} daemon="down" />
           )}
           <h1 className="m-0 text-pane-title font-semibold">
-            {refreshing.kind === "late"
-              ? "The new Tend did not start"
-              : "The daemon is not reachable"}
+            {daemon.kind === "waiting"
+              ? "Still waiting for the gardens"
+              : refreshing.kind === "late"
+                ? "The new Tend did not start"
+                : "The daemon is not reachable"}
           </h1>
-          <p role="alert" className="m-0 text-ui text-muted">
+          <p
+            role={daemon.kind === "waiting" ? undefined : "alert"}
+            className="m-0 max-w-reading text-ui text-muted wrap-anywhere"
+          >
             {daemon.why}
           </p>
           <p role="status" className="m-0 text-ui text-muted">
@@ -3870,7 +3875,11 @@ export function GardenApp(props: GardenAppProps) {
                     clock={props.clock}
                     again={older}
                     refreshing={refreshing}
-                    reached={daemon.kind === "ready" || daemon.kind === "lost"}
+                    reached={
+                      daemon.kind === "ready" ||
+                      daemon.kind === "lost" ||
+                      daemon.kind === "waiting"
+                    }
                   >
                     {page()}
                   </BuildsGate>

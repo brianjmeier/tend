@@ -45,7 +45,7 @@ import {
   useFoundHere,
 } from "../../../settings/finding";
 import { shortNamed } from "../../../settings/setting-names";
-import { WhatTheyDo } from "../../../settings/what-they-do";
+import { ExplainedSetting, WhatTheyDo } from "../../../settings/what-they-do";
 import { drawn } from "../drawing";
 import { useHomeShown, type HomeShown } from "../settings/opened";
 import {
@@ -225,7 +225,9 @@ export function SettingRows({
                 <CardDivider name={group.name} />
               ) : null}
               {group.listed.map((one) => (
-                <Fragment key={one.setting.id}>{row(shortNamed(one))}</Fragment>
+                <ExplainedSetting key={one.setting.id} one={one}>
+                  {row(shortNamed(one))}
+                </ExplainedSetting>
               ))}
             </Fragment>
           ))}

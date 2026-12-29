@@ -1,6 +1,7 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 
+import { useFieldDescription } from "./field-description";
 import { cx, Icon, type IconName } from "./icons";
 import { FOCUS_RING } from "./primitives";
 import { ON_TRACK, RAISED_WHEN_CHECKED, TRACK } from "./track";
@@ -26,6 +27,7 @@ export function Segmented<T extends string>({
       value={value}
       onValueChange={(next) => onChange(next as T)}
       aria-label={label}
+      aria-description={useFieldDescription()}
       data-segmented=""
       className={TRACK}
     >

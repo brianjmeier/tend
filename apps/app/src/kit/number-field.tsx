@@ -1,6 +1,7 @@
 import { NumberField as BaseNumberField } from "@base-ui/react/number-field";
 import { useRef, useState } from "react";
 
+import { useFieldDescription } from "./field-description";
 import { cx, Icon } from "./icons";
 import { BOX_FOCUS_RING, NAV_GLYPH } from "./primitives";
 import { Tip } from "./tip";
@@ -79,6 +80,7 @@ export function NumberField({
         {steppers ? step("less") : null}
         <BaseNumberField.Input
           aria-label={label}
+          aria-description={useFieldDescription()}
           size={Math.max(2, digits)}
           onChange={() => (typing.current = true)}
           onKeyDown={(event) => {

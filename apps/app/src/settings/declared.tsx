@@ -13,6 +13,7 @@ import {
   type Setting,
 } from "../../../../packages/protocol/src/index";
 import { capitalised } from "../../../../packages/view/src/asks";
+import { useFieldDescription } from "../kit/field-description";
 import { typedOf } from "../../../../packages/view/src/item-fields";
 import { HOME_NAME } from "../../../../packages/view/src/index";
 import { Press, TYPED } from "../kit/primitives";
@@ -104,6 +105,7 @@ export function TextField({
       type="text"
       {...TYPED}
       aria-label={setting.label}
+      aria-description={useFieldDescription()}
       className={WIDE_FIELD}
       value={shown}
       onChange={(event) => setDraft(event.currentTarget.value)}

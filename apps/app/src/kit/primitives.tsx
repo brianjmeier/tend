@@ -1,5 +1,6 @@
 import { Fragment, type MouseEvent, type ReactNode } from "react";
 
+import { useFieldDescription } from "./field-description";
 import { cx, Icon, type IconName } from "./icons";
 import { WAITS } from "./waits";
 
@@ -194,7 +195,12 @@ export function Press({
   readonly onClick: (event: MouseEvent) => void;
 }) {
   return (
-    <button type="button" className={labelledPress(kind)} onClick={onClick}>
+    <button
+      type="button"
+      aria-description={useFieldDescription()}
+      className={labelledPress(kind)}
+      onClick={onClick}
+    >
       <Icon name={icon} size={14} />
       {children}
     </button>

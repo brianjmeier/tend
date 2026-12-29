@@ -25,11 +25,13 @@ const NOWHERE: Hold = () => () => {};
 
 const NoticePlaces = createContext<Hold>(NOWHERE);
 
+const BesideTheBox = createContext(false);
+
 const PlaceAbove = createContext<RefObject<HTMLDivElement | null> | null>(null);
 
-/** In the window the host has no box of its own, so the notices stand in the page's corner as its own children. */
+/** Over a wide window the host has no box of its own; beside a message box it holds the notices in a scrollable column. */
 const HOST_CLASS =
-  "pointer-events-none contents max-h-full min-h-0 flex-col items-center gap-2 overflow-y-auto touch:flex has-[>:not(:empty)]:py-2";
+  "pointer-events-none contents max-h-full min-h-0 flex-col items-center gap-2 overflow-y-auto touch:flex data-beside:flex has-[>:not(:empty)]:py-2";
 
 const noticesHost = (): HTMLDivElement => {
   const host = document.createElement("div");
@@ -45,9 +47,11 @@ const chosenOf = (places: readonly Place[]): Place | undefined =>
 /** Keeps the notices mounted in one element, which stands in the best place the drawn screen offers. */
 export function NoticesIn({
   notices,
+  narrow = false,
   children,
 }: {
   readonly notices: ReactNode;
+  readonly narrow?: boolean;
   readonly children: ReactNode;
 }) {
   const [host] = useState(noticesHost);
@@ -56,11 +60,16 @@ export function NoticesIn({
     setPlaces((was) => [...was, place]);
     return () => setPlaces((was) => was.filter((one) => one !== place));
   }, []);
-  const element = chosenOf(places)?.element ?? null;
-  useLayoutEffect(() => element?.append(host), [element, host]);
+  const chosen = chosenOf(places);
+  const element = chosen?.element ?? null;
+  const beside = chosen?.stands === "beside a message box";
+  useLayoutEffect(() => {
+    host.toggleAttribute("data-beside", beside);
+    element?.append(host);
+  }, [element, host, beside]);
   return (
     <NoticePlaces.Provider value={hold}>
-      {children}
+      <BesideTheBox.Provider value={narrow}>{children}</BesideTheBox.Provider>
       {createPortal(notices, host)}
     </NoticePlaces.Provider>
   );
@@ -102,7 +111,7 @@ export const usePushedDown = (pushed: (by: number) => void): void => {
   }, [above, scroll]);
 };
 
-/** In the window a message box offers no place: there notices only float over the page. */
+/** A message box offers a place on touch or in a narrow window; a wide window uses the page's corner. */
 export function NoticePlace({
   stands,
   className,
@@ -117,7 +126,9 @@ export function NoticePlace({
   const hold = useContext(NoticePlaces);
   const own = useRef<HTMLDivElement | null>(null);
   const place = at ?? own;
-  const offered = useTouched() || stands === "over the page";
+  const touched = useTouched();
+  const narrow = useContext(BesideTheBox);
+  const offered = touched || narrow || stands === "over the page";
   useLayoutEffect(() => {
     const element = place.current;
     return element === null ? undefined : hold({ element, stands });
