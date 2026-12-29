@@ -236,10 +236,10 @@ const TOPICS = [
   "Garden settings",
   "Roles and toolkits",
   "Repositories and storage",
-  "Development resources",
   "Accounts and secrets",
   "MCP servers",
   "Machines",
+  "Resources",
   "Phone and relay",
   "Appearance and shortcuts",
   "Voice and screen",
@@ -250,7 +250,7 @@ const JOB_TOPICS = [
   TOPICS[1]!,
   TOPICS[2]!,
   TOPICS[4]!,
-  TOPICS[10]!,
+  TOPICS[9]!,
   TOPICS[12]!,
 ];
 
@@ -2999,6 +2999,101 @@ describe("Settings by topic", () => {
       garden: MOSS,
       changes: [{ id: "reviewers.liveProgress", value: false, was: true }],
     });
+  });
+});
+
+describe("Resources", () => {
+  const limit = (
+    id: string,
+    label: string,
+    control: Control,
+    value: Json,
+  ): ListedSetting => ({
+    ...declared(`resources.${id}`, "Resources", "machines", label, control, 0),
+    from: { kind: "machine" },
+    setting: {
+      id: SettingId.spelled(`resources.${id}`),
+      path: [],
+      label,
+      control,
+      value,
+    },
+  });
+  const COUNT: Control = { kind: "count", least: 1, most: 100 };
+  const limits = (databases: number): readonly ListedSetting[] => [
+    limit("queue", "Heavy commands wait in line", { kind: "toggle" }, false),
+    limit("databases.maxRunning", "Databases at once", COUNT, databases),
+    limit("browsers.maxRunning", "Browsers at once", COUNT, 4),
+    limit("commands.maxRunning", "Heavy commands at once", COUNT, 3),
+  ];
+  const FOLDER = declared(
+    "code.own",
+    "Tend",
+    "gardens",
+    "Your folder",
+    { kind: "text", trims: true },
+    "",
+  );
+  const PROGRAM = declared(
+    "databases.cli",
+    "Databases",
+    "machines",
+    "The Supabase program",
+    { kind: "text", trims: true },
+    "supabase",
+  );
+  const opened = async (devbox: readonly ListedSetting[]) => {
+    pageOn(fixture(), {
+      ...SETTINGS,
+      "settings.list": () => answered([SAFETY, PROGRAM, ...HOME_RUNS]),
+      "settings.listHere": () => answered([FOLDER, ...limits(8)]),
+      "settings.listOn": () => answered([FOLDER, ...devbox]),
+    });
+    await settingsFromTheFoot();
+    await rail("Resources");
+  };
+  const block = (name: string): HTMLElement =>
+    within(job("resources")).getByRole("region", { name });
+  const ids = (at: HTMLElement): readonly string[] =>
+    [...at.querySelectorAll("[data-setting]")].map((one) =>
+      one.getAttribute("data-setting")!,
+    );
+  const LIMITS = limits(8).map((one) => one.setting.id as string);
+
+  test("each machine's block holds its own limits, the switch first and then kind by kind, and nothing else is there", async () => {
+    await opened(limits(2));
+    await waitFor(() => expect(ids(block("devbox"))).toEqual(LIMITS));
+    expect(ids(block("This machine"))).toEqual(LIMITS);
+    expect(ids(job("resources"))).toEqual([...LIMITS, ...LIMITS]);
+    const most = (machine: string): string | null =>
+      within(block(machine))
+        .getByRole("textbox", { name: "Databases at once" })
+        .getAttribute("value");
+    expect([most("This machine"), most("devbox")]).toEqual(["8", "2"]);
+  });
+
+  test("nothing there says that a garden holds them, and what a garden does choose is with its toolkits", async () => {
+    await opened(limits(8));
+    await waitFor(() => expect(ids(block("devbox"))).toEqual(LIMITS));
+    expect(
+      within(job("resources")).queryByRole("combobox", { name: "Garden" }),
+    ).toBeNull();
+    expect(job("resources").textContent).not.toMatch(/garden|home/i);
+    await rail("Machines");
+    expect(ids(job("machines"))).not.toContain("resources.queue");
+    await rail("Roles and toolkits");
+    expect(ids(job("roles"))).toContain("databases.cli");
+  });
+
+  test("a linked machine whose older Tend lists none of them says to update Tend there", async () => {
+    await opened([]);
+    await waitFor(() =>
+      expect(block("devbox").textContent).toContain(
+        "Update Tend on devbox to choose its limits here.",
+      ),
+    );
+    expect(ids(block("devbox"))).toEqual([]);
+    expect(ids(block("This machine"))).toEqual(LIMITS);
   });
 });
 

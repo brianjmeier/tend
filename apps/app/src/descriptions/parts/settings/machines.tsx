@@ -276,6 +276,7 @@ function MachineSettings({
       {none ? null : (
         <SettingRows
           unlisted={SAID_HERE}
+          divided={owned.topic ? "plain" : "by toolkit"}
           settings={declared}
           name={owned.at.name}
           row={machineRow(declared, owned)}
@@ -333,12 +334,16 @@ function LinkedMachine({
     nameOf,
     home: facts.home,
   });
+  const listsNone =
+    settings.listing.kind === "read" && !settings.listing.listed.length;
+  // Every Tend that knows these limits lists them, so one that lists none is older.
+  const isOlder = owned.topic === "resources" && listsNone;
   if (
     owned.topic &&
     owned.topic !== "machines" &&
     owned.topic !== "roles" &&
-    settings.listing.kind === "read" &&
-    !settings.listing.listed.length
+    listsNone &&
+    !isOlder
   )
     return null;
   return (
@@ -372,7 +377,14 @@ function LinkedMachine({
         )
       }
     >
-      {settings.listing.kind === "refused" ? (
+      {isOlder ? (
+        <div className={ROW}>
+          <RowLabel
+            label={`Update Tend on ${machine.label} to choose its limits here.`}
+            sub={null}
+          />
+        </div>
+      ) : settings.listing.kind === "refused" ? (
         reached ? (
           <div
             aria-label={machine.label}
@@ -390,6 +402,7 @@ function LinkedMachine({
         <>
           <SettingRows
             unlisted={SAID_HERE}
+            divided={owned.topic ? "plain" : "by toolkit"}
             settings={settings}
             name={owned.at.name}
             row={machineRow(settings, owned)}

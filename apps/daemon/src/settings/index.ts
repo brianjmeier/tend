@@ -213,7 +213,7 @@ export const onlyShrinksWords = (id: SettingId): string =>
   `${id} grows only by the person's own answer on the card that asks: here one is only taken out, so nothing was written`;
 
 export const thisMachineWords = (id: SettingId): string =>
-  `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`;
+  `${id} is this machine's own: it is chosen in Settings, under the machine it is for, and never in a garden's settings`;
 
 export const uncarriedWords = (id: string, toolkit: string): string =>
   `${id} is a setting of ${toolkit}, and no role carries ${toolkit}: carry it for a role through roles.carry, then read it again`;

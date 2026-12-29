@@ -206,22 +206,29 @@ export function SettingRows({
   settings,
   name,
   row,
+  divided,
   unlisted,
 }: {
   readonly settings: DeclaredState;
   readonly name: string;
   readonly row: RowOf;
+  readonly divided: Divided;
   readonly unlisted: Unlisted;
 }) {
   return (
     <Listed settings={settings} name={name} unlisted={unlisted}>
       {(listed) => (
         <>
-          {tendFirst(groupsOf(listed))
-            .flatMap((group) => group.listed)
-            .map((one) => (
-              <Fragment key={one.setting.id}>{row(shortNamed(one))}</Fragment>
-            ))}
+          {tendFirst(groupsOf(listed)).map((group) => (
+            <Fragment key={group.name}>
+              {divided === "by toolkit" && group.name !== TENDS_OWN ? (
+                <CardDivider name={group.name} />
+              ) : null}
+              {group.listed.map((one) => (
+                <Fragment key={one.setting.id}>{row(shortNamed(one))}</Fragment>
+              ))}
+            </Fragment>
+          ))}
           <WhatTheyDo items={listed} />
         </>
       )}

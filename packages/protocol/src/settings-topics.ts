@@ -28,7 +28,7 @@ export const SETTINGS_TOPICS: Readonly<Record<SettingsTopic, string>> = {
   gardens: "Garden settings",
   roles: "Roles and toolkits",
   repositories: "Repositories and storage",
-  resources: "Development resources",
+  resources: "Resources",
   accounts: "Accounts and secrets",
   mcp: "MCP servers",
   machines: "Machines",
@@ -84,8 +84,8 @@ export const topicOfId = (id: string, job: JobId | null): TopicKey => {
   if (id.startsWith("pr.") || id.startsWith("reviewers."))
     return "pullRequests";
   if (id.startsWith("overlay.")) return "voice";
-  if (/^(browsers|servers|databases|tunnels|commands)\./.test(id))
-    return "resources";
+  if (id.startsWith("resources.")) return "resources";
+  if (/^(browsers|servers|databases|tunnels)\./.test(id)) return "roles";
   return job === null ? "machines" : topicOfJob(job);
 };
 

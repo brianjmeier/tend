@@ -58,7 +58,7 @@ const listedOf = (
   items: null,
 });
 
-const daemon = () =>
+const daemon = (more: readonly ListedSetting[] = []) =>
   fakeClient({
     live: [],
     reachable: true,
@@ -74,6 +74,7 @@ const daemon = () =>
             "",
             "it decides what code Tend loads and runs",
           ),
+          ...more,
         ]),
       "settings.listOn": () =>
         answered([
@@ -245,5 +246,31 @@ test("your folder's box, while off screen, asks its machine once and no more, an
   await act(async () => drawn.clock.advance(YOUR_FOLDER_EVERY_MS));
   expect([hidden - first, asked(client, "code.yours").length - hidden]).toEqual(
     [0, 2],
+  );
+});
+
+test("on a board, a machine's limits stand under the heading Resources in its block, after its own settings", async () => {
+  const queue: ListedSetting = {
+    ...listedOf(
+      "resources.queue",
+      "Heavy commands wait in line",
+      { kind: "toggle" },
+      false,
+      "",
+    ),
+    heading: "Resources",
+    critical: null,
+  };
+  const { view } = await onBoard(
+    daemon([queue]),
+    'root = Stack("stack", [MachinesSection()])',
+  );
+  const words = await waitFor(() => {
+    const block = view.getByRole("region", { name: "This machine" });
+    expect(block.textContent).toContain(queue.setting.label);
+    return block.textContent!;
+  });
+  expect(words).toMatch(
+    new RegExp(`${FOLDER_LABEL}.*Resources${queue.setting.label}`, "s"),
   );
 });

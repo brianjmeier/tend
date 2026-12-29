@@ -41,7 +41,7 @@ const memoryEach = (label: string, byDefault: number): Limited => ({
 const KINDS = {
   databases: {
     maxRunning: mostAtOnce(
-      "The most databases running or being built at once on this machine",
+      "The most databases running or being built at once",
       8,
       100,
     ),
@@ -68,7 +68,7 @@ const KINDS = {
   },
   browsers: {
     maxRunning: mostAtOnce(
-      "The most browsers running or starting at once on this machine",
+      "The most browsers running or starting at once",
       4,
       32,
     ),
@@ -77,13 +77,13 @@ const KINDS = {
       15 * MINUTE,
     ),
     maxMemoryMb: memoryEach(
-      "Maximum memory (MB) per leased browser before Tend stops it to protect this machine",
+      "Maximum memory (MB) per leased browser before Tend stops it to protect the machine",
       2048,
     ),
   },
   servers: {
     maxRunning: mostAtOnce(
-      "The most servers running or starting at once on this machine",
+      "The most servers running or starting at once",
       4,
       32,
     ),
@@ -92,13 +92,13 @@ const KINDS = {
       30 * MINUTE,
     ),
     maxMemoryMb: memoryEach(
-      "Maximum memory (MB) per leased dev server before Tend stops it to protect this machine",
+      "Maximum memory (MB) per leased dev server before Tend stops it to protect the machine",
       2048,
     ),
   },
   commands: {
     maxRunning: mostAtOnce(
-      "How many heavy commands run at once on this machine while the others wait",
+      "How many heavy commands run at once while the others wait",
       3,
       64,
     ),
@@ -120,7 +120,7 @@ export const SETTINGS: readonly SettingDeclaration[] = [
   {
     id: QUEUE,
     label:
-      "Make heavy commands, such as builds and test runs, wait in line, and start no database, browser or server while this machine is full",
+      "Make heavy commands, such as builds and test runs, wait in line, and start no database, browser or server while the machine is full",
     default: false,
     control: { kind: "toggle" },
     refuses: refusesNothing,
