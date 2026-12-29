@@ -276,13 +276,14 @@ const COMMIT = /^[0-9a-f]{7,40}$/i;
 const replyOf = (
   item: Exclude<ReplyItem, { readonly outcome: "comment" }>,
   login: string | null,
+  sentBy: "tendy" | "person",
 ): Reply | string => {
   if (item.outcome === "fixed")
     return COMMIT.test(item.commit.trim())
       ? { kind: "fixed", commit: item.commit.trim() }
       : NO_COMMIT;
   if (item.outcome === "asked") return { kind: "asked", login };
-  return { kind: "left as it is" };
+  return { kind: "left as it is", sentBy };
 };
 
 const toOf = (item: ReplyItem): string => {
@@ -343,7 +344,9 @@ const replyOne = async (
     return failed(foreignThread(ref, where.thread));
   if ("finding" in item && !ownsFinding(facts, item.finding))
     return failed(foreignFinding(ref, item.finding));
-  const reply = item.outcome === "comment" ? null : replyOf(item, facts.tend);
+  const sentBy = tend.caller.kind === "person" ? "person" : "tendy";
+  const reply =
+    item.outcome === "comment" ? null : replyOf(item, facts.tend, sentBy);
   if (typeof reply === "string") return failed(reply);
   const body = marked(
     reply === null

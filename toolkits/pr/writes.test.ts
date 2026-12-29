@@ -1,14 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
   actsFor,
+  defineRole,
   FAR_READ_MS,
   TOOL_DEADLINE_MS,
   type Json,
   type Tend,
 } from "tend";
 import { RegionId } from "../../packages/protocol/src/index";
-import type { Garden } from "tend/testing";
+import { garden, type Garden } from "tend/testing";
 
+import github from "../github/index";
+import messages from "../messages/index";
 import { WRITE_STALL_MS } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import {
@@ -22,6 +25,7 @@ import {
   kindOf,
   older,
   ok,
+  onGitHub,
   person,
   pull,
   startOf,
@@ -36,6 +40,7 @@ import {
   call,
   doneOf,
   graphqlOk,
+  keeping,
   lostAnswer,
   missingPull,
   ONE,
@@ -468,7 +473,7 @@ describe("pr.reply", () => {
         url: GRAPHQL_URL,
         body: {
           thread: "T1",
-          body: "🌱 Tendy: leaving this one as it is. It holds.",
+          body: "🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is. It holds.",
         },
       },
       { method: "POST", url: GRAPHQL_URL, body: { thread: "T1" } },
@@ -520,7 +525,7 @@ describe("pr.reply", () => {
       },
     ]);
     expect(sentBodies(g)).toEqual([
-      `${answerMarker("comment:C1")}\n\n🌱 Tendy: leaving this one as it is. The walkthrough asks for nothing.`,
+      `${answerMarker("comment:C1")}\n\n🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is. The walkthrough asks for nothing.`,
     ]);
   });
 
@@ -684,12 +689,114 @@ describe("pr.reply", () => {
       ),
     );
     expect([second, third]).toEqual([
-      "🌱 Tendy: leaving this one as it is. The cache is cleared on every write already.",
+      "🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is. The cache is cleared on every write already.",
       `🌱 Tendy: that one is @${TEND}'s call, so I've asked. Should the kettle sing on boil?`,
     ]);
     expect(
       sentBodies(g).filter((body) => body.includes("Bye for now")),
     ).toEqual([]);
+  });
+
+  test("a reply left as it is that goes out by the person's press on a button a Tendy drew does not say a Tendy wrote it", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, detail(1, 1));
+    answer(g.world.http, REPLIED);
+    const fixer = g.wear("fixer");
+    const region = RegionId.spelled("canvas");
+    const press = {
+      label: "Leave it",
+      tool: "pr.reply",
+      input: {
+        ...ONE,
+        replies: [
+          {
+            outcome: "left as it is",
+            thread: "T1",
+            body: "It holds.",
+            resolve: false,
+          },
+        ],
+      },
+    };
+    doneOf(
+      await fixer.draw(
+        region,
+        {
+          kind: "stack",
+          items: [{ kind: "press", ...press, open: [], glyph: null }],
+        },
+        "own",
+      ),
+    );
+    doneOf(await g.pressOn(actsFor(fixer.caller), { region, at: 0, ...press }));
+    expect(sentBodies(g)).toEqual([
+      "🌱 Tendy: leaving this one as it is for this pull request. It holds.",
+    ]);
+  });
+
+  test("a reply left as it is that a Tendy sends after the person picked that says who wrote it, and nothing against the person's decision its reason names", async () => {
+    const g = garden({
+      toolkits: [github, keeping, messages],
+      roles: [
+        defineRole({
+          id: "asker",
+          tools: ["messages.ask", "pr.reply"],
+          listens: [],
+          skills: [],
+          settings: [],
+          secrets: [],
+          board: "board.garden",
+          helpers: [],
+          carries: [],
+          worksIn: { kind: "folder" },
+          programTools: "all",
+          palette: "role-1",
+          offeredFirst: false,
+        }),
+      ],
+    });
+    onGitHub(g.world, "t0ken");
+    answer(g.world.http, detail(1, 1));
+    answer(g.world.http, REPLIED);
+    const asker = g.wear("asker");
+    await asker.call("messages.ask", {
+      key: "kettle-loop",
+      holdsUp: "the kettle change",
+      answerWithinMinutes: 45,
+      argument: { kind: "none" },
+      context: "A reviewer asks why the kettle loops.",
+      questions: [
+        {
+          question: "Leave the loop in the kettle as it is?",
+          options: ["Leave it", "Change it"].map((label) => ({
+            label,
+            consequence: `${label} in this change`,
+            lean: false,
+            whole: null,
+          })),
+        },
+      ],
+      wait: { kind: "blocks" },
+    });
+    const picked = await g.answer(g.record().asks[0]!.id, "Leave it");
+    const sent = await asker.call("pr.reply", {
+      ...ONE,
+      replies: [
+        {
+          outcome: "left as it is",
+          thread: "T1",
+          body: "The person who owns this change decided to keep the loop.",
+          resolve: false,
+        },
+      ],
+    });
+    expect([picked.kind, doneOf(sent).posted, sentBodies(g)]).toEqual([
+      "done",
+      1,
+      [
+        "🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is. The person who owns this change decided to keep the loop.",
+      ],
+    ]);
   });
 
   test("a reply with no outcome is refused in words before anything is sent, naming the outcomes to choose from (AFTER-220)", async () => {
@@ -773,7 +880,7 @@ describe("pr.reply", () => {
       ],
     });
     expect(sentBodies(g)).toEqual([
-      `🌱 Tendy: leaving this one as it is.\n\n${fenced}`,
+      `🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is.\n\n${fenced}`,
       "🌱 Tendy here.\n\n- the lock\n- the write",
     ]);
   });
@@ -800,7 +907,7 @@ describe("pr.reply", () => {
       ],
     });
     expect(sentBodies(g)).toEqual([
-      "🌱 Tendy: leaving this one as it is. It holds.",
+      "🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is. It holds.",
       "🌱 Tendy here. Thanks, all.",
     ]);
   });
