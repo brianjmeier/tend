@@ -3365,9 +3365,11 @@ export const briefs = (make: MakeBench): void => {
           reach,
         });
         if (started.kind !== "done") throw new Error("no scribe started");
-        const listed = (
-          await b.tendOf(started.done["started"] as TendyId)
-        ).startable();
+        const id = started.done["started"] as TendyId;
+        const listed = (await b.tendOf(id)).startable();
+        expect(planner.toolsOf(id).map(String)).toEqual(
+          reach === "all" ? ["notes.read", "notes.send"] : ["notes.read"],
+        );
         const holdsOf = (role: string) =>
           listed.find((one) => one.role === role)!.holds.map(String);
         return { scribe: holdsOf("scribe"), clerk: holdsOf("clerk") };

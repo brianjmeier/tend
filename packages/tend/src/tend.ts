@@ -72,6 +72,7 @@ import { done, doneAll, refusal, refused, type Outcome } from "./answers";
 import { CallName, ListenerId, toolkitOf, type ToolkitId } from "./ids";
 import { inItsOwnNameRefusal } from "./press";
 import type { KeptAsked, KeptCommand } from "./kept-command";
+import type { Holding } from "./holding";
 import type { LinkedMachine } from "./machines";
 import { procedureInput } from "./procedure-input";
 import type { Supervisor } from "./toolkit";
@@ -504,6 +505,7 @@ export type Tend = {
   fetch(url: string): Promise<Answer>;
   roster(): Roster;
   linked(): readonly LinkedMachine[];
+  toolsOf(tendy: TendyId): readonly CallName[];
   startable(): readonly Startable[];
   opensRole(): boolean;
   covered(): readonly RosterEntry[];
@@ -729,6 +731,7 @@ export type Host = {
   items(tend: Tend, id: SettingId): readonly ListItem[];
   roster(tend: Tend): Roster;
   linked(tend: Tend): readonly LinkedMachine[];
+  readonly holds: Holding["holds"];
   startable(tend: Tend): readonly Startable[];
   opensRole(tend: Tend): boolean;
   covered(tend: Tend): readonly RosterEntry[];
@@ -1561,6 +1564,17 @@ export const openTend = (opening: Opening): Opened => {
       ),
     roster: () => host.roster(tend),
     linked: () => host.linked(tend),
+    toolsOf: (tendy) => {
+      const entry = inReach(host.roster(tend), caller.who).find(
+        (one) => one.id === tendy,
+      );
+      if (!entry) return [];
+      return host
+        .holds(entry)
+        .tools.flatMap(({ call, tool }) =>
+          tool?.calledBy === "anyone" ? [call] : [],
+        );
+    },
     startable: () => host.startable(tend),
     opensRole: () => host.opensRole(tend),
     covered: () => host.covered(tend),
