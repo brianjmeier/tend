@@ -322,26 +322,31 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
   const told = letter !== null && letter.asked <= asked ? letter : null;
   const through = isRecord(current) ? current["through"] : null;
   const lastTold = told?.read ?? asked;
-  const from =
-    typeof through === "string" && through > lastTold ? through : lastTold;
+  const pending = isRecord(current) && current["pendingEdit"] === true;
+  const from = pending
+    ? asked
+    : typeof through === "string" && through > lastTold
+      ? through
+      : lastTold;
   const readAll =
     read.length < CHANNEL_WINDOW ||
+    (read.length === CHANNEL_WINDOW && !read.includes(null)) ||
     read.some((ts) => ts !== null && ts <= from);
   const saysNoMore = wait.kind === "watch" || replied;
   const gap = !readAll && !saysNoMore;
   const newest = read.find((ts) => ts !== null) ?? from;
+  const progress = (fields: Record<string, Json>) =>
+    tend.store.update(key, (held) =>
+      isRecord(held) && held["since"] === wait.since
+        ? { ...held, ...fields }
+        : held,
+    );
   if (!wakes(wait, news, hourPassed) && !(gap && hourPassed) && !pastItsDay) {
-    if (
-      readAll &&
-      !wait.question.anyone &&
-      wait.kind === "reply" &&
-      newest > from
-    )
-      await tend.store.update(key, (held) =>
-        isRecord(held) && held["since"] === wait.since
-          ? { ...held, through: newest }
-          : held,
-      );
+    if (wait.kind === "reply" && !wait.question.anyone && !pending) {
+      if (!hourPassed && wakes(wait, news, true))
+        await progress({ pendingEdit: true });
+      else if (readAll && newest > from) await progress({ through: newest });
+    }
     return SETTLED;
   }
   const words = heardWords(
@@ -378,6 +383,7 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
       read: newest,
     });
   if (over) await tend.store.remove(key);
+  else if (pending) await progress({ pendingEdit: false, through: newest });
   return SETTLED;
 };
 
