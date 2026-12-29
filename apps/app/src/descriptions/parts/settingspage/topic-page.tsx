@@ -28,6 +28,7 @@ import { Icon, cx } from "../../../kit/icons";
 import { navRowClass } from "../../../kit/primitives";
 import { SearchBox } from "../../../kit/search-box";
 import { useTimers } from "../../../kit/timers";
+import { isHere } from "../../../settings/edits";
 import { FIELD, ROW } from "../../../settings/row";
 import { RowLabel } from "../../../settings/row-label";
 import { Group, GROUPS } from "../../../settings/group";
@@ -160,11 +161,17 @@ function resultsFor(
     ? reviews
     : storage;
   const repositoryByGarden = new Map(
-    repositories.map((row) => [row.garden, row.repository]),
+    repositories.map((row) => [row.garden, row]),
   );
-  for (const garden of at.facts.gardens) {
-    const address = repositoryByGarden.get(garden.id);
-    if (address) {
+  const offered = new Set(at.facts.gardens.map((g) => g.id));
+  for (const garden of at.facts.known) {
+    const visible = offered.has(garden.id);
+    const row = repositoryByGarden.get(garden.id);
+    if (
+      row?.repository &&
+      (visible || isHere(row.from, { kind: "chosen", at: garden.id }))
+    ) {
+      const address = row.repository;
       const name =
         repositoryName(address) ??
         (address.startsWith("/")
@@ -183,6 +190,7 @@ function resultsFor(
       }
     }
     if (
+      visible &&
       scored({
         id: garden.name,
         label: garden.name,

@@ -38,10 +38,10 @@ const hiddenIn = (data: Data): ReadonlySet<TendyId> => {
   return hidden;
 };
 
-/** A Backyard with nothing to show: empty and idle, on a machine with no other garden. No list a person reads names it; its page still opens, and agents still see it. */
+/** Hidden from everyday garden lists, not from recovery, saved settings or direct links. */
 export const isHiddenBackyard = (data: Data, garden: TendyId): boolean =>
   hiddenIn(data).has(garden);
 
-/** Whether the lists and counts a person reads hold this Tendy. */
+/** Whether to offer and count this Tendy in garden lists. */
 export const isShown = (data: Data, tendy: Tendy): boolean =>
   isListed(tendy) && !isHiddenBackyard(data, tendy.id);

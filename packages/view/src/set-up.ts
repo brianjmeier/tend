@@ -20,7 +20,6 @@ import {
   roleNameOf,
   type TendyId,
 } from "../../protocol/src/index";
-import { isHiddenBackyard } from "./backyards";
 import { homeOf, type Data, type Tendy } from "./index";
 import { heardSince } from "./machines";
 import { ladderMaps } from "./safety-setup";
@@ -213,14 +212,12 @@ export const homeOutOf = (
   const offered = out.kind === "away" && out.newHome.kind === "offered";
   const gardens =
     out.kind === "unreached"
-      ? out.gardens
-          .filter((one) => !isHiddenBackyard(data, one.id))
-          .map((one) => ({
-            id: one.id,
-            name: one.name,
-            role: roleNameOf(one.role),
-            stands: one.stands,
-          }))
+      ? out.gardens.map((one) => ({
+          id: one.id,
+          name: one.name,
+          role: roleNameOf(one.role),
+          stands: one.stands,
+        }))
       : [];
   const move = out.kind === "unreached" && out.movable ? MOVE_HERE : null;
   return {
