@@ -35,6 +35,7 @@ import {
   Press,
   pressClass,
 } from "../kit/primitives";
+import { NoticePlace } from "../notice-place";
 import { fromPress } from "../kit/dropdown";
 import {
   ChosenRoute,
@@ -404,6 +405,10 @@ export function SpawnComposer({
           Cancel
         </Press>
       </header>
+      <NoticePlace
+        stands="beside a message box"
+        className="mx-auto w-full max-w-reading flex-1 *:max-h-32"
+      />
       <div className="mx-auto my-auto flex w-full max-w-reading flex-col py-6">
         <div className="relative flex min-h-20 items-end justify-center pb-5 text-center @min-[540px]/new:min-h-24">
           <h1 className="sr-only">{name.trim() || NEW_TENDY}</h1>
@@ -642,6 +647,7 @@ export function SpawnComposer({
           )}
         </div>
       </div>
+      <div className="hidden flex-1 touch:block" />
     </section>
   );
 }

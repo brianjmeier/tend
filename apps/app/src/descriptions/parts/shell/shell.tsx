@@ -16,6 +16,7 @@ import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell";
 import { cx } from "../../../kit/icons";
 import { useTouched } from "../../../screen/on-screen";
 import { useScroll } from "../../../transcript/scroll";
+import { NoticePlace, NoticesIn } from "../../../notice-place";
 import { DRAGS, ROOM_DOWN, ROOM_START } from "../../../window-room";
 import { useFrame, type FrameScreen, type Side } from "../../frame-state";
 import { footOf, useLive } from "../../live";
@@ -79,7 +80,6 @@ function Framed({
   body,
   foot,
   over,
-  toast,
 }: {
   readonly side: ReactNode;
   readonly top: Band;
@@ -87,7 +87,6 @@ function Framed({
   readonly body: Body;
   readonly foot: ReactNode | null;
   readonly over: ReactNode;
-  readonly toast: ReactNode;
 }) {
   const [unfold, setUnfold] = useState<HTMLElement | null>(null);
   const [narrow, setNarrow] = useState(false);
@@ -181,12 +180,10 @@ function Framed({
                 >
                   {body.drawn}
                 </main>
-                <div
-                  data-shell-toast=""
-                  className="pointer-events-none absolute inset-x-0 top-[60%] bottom-3 z-[4] flex flex-col items-center justify-end gap-2 touch:bottom-16 touch:[[data-shell-pane]:has([data-board-dock])_&]:bottom-24"
-                >
-                  {toast}
-                </div>
+                <NoticePlace
+                  stands="over the page"
+                  className="absolute inset-x-0 top-[60%] bottom-3 z-[4] items-center justify-end gap-2 touch:bottom-14 touch:items-stretch touch:[[data-shell-pane]:has([data-board-dock])_&]:bottom-22"
+                />
               </div>
               {foot === null ? null : (
                 <div
@@ -217,22 +214,25 @@ export const DrawnShell = drawnFrame(Shell, ({ props, held, kept }) => {
     (child) => !PLACED.has(partOf(child)) && !COVERING.has(partOf(child)),
   );
   return (
-    <Framed
-      side={sides.map((side) => side.drawn)}
-      top={{
-        at: sides.length === 0 ? "flex" : BAND_BESIDE_SIDE[screen][side],
-        bars: at("top"),
-      }}
-      crumbs={sides.length === 0 ? "" : CRUMBS_AT[screen][side]}
-      body={{
-        flush:
-          inBody.length > 0 &&
-          inBody.every((child) => partOf(child) === Outlet.name),
-        drawn: held(inBody) ?? <Nothing />,
-      }}
-      foot={footed && feet.length > 0 ? feet : null}
-      over={held(props.children.filter((child) => COVERING.has(partOf(child))))}
-      toast={useSeats().toast()}
-    />
+    <NoticesIn notices={useSeats().toast()}>
+      <Framed
+        side={sides.map((side) => side.drawn)}
+        top={{
+          at: sides.length === 0 ? "flex" : BAND_BESIDE_SIDE[screen][side],
+          bars: at("top"),
+        }}
+        crumbs={sides.length === 0 ? "" : CRUMBS_AT[screen][side]}
+        body={{
+          flush:
+            inBody.length > 0 &&
+            inBody.every((child) => partOf(child) === Outlet.name),
+          drawn: held(inBody) ?? <Nothing />,
+        }}
+        foot={footed && feet.length > 0 ? feet : null}
+        over={held(
+          props.children.filter((child) => COVERING.has(partOf(child))),
+        )}
+      />
+    </NoticesIn>
   );
 });

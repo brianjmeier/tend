@@ -120,7 +120,7 @@ import {
   spokenWords,
   decodedOr,
   isOnTheRemote,
-  STANDING_AT_MOST,
+  cutStanding,
   refPlaceWords,
   THIS_MACHINE,
 } from "../../../../packages/protocol/src/index";
@@ -1152,13 +1152,6 @@ const endingIn = (doc: Doc, tendy: TendyId): Ending | null => {
   const existing = directKeysUnderIfIndexed(doc, ENDING_PREFIX);
   if (existing !== null && existing.length === 0) return null;
   return decodedOr(nullable(endingPart), doc.part(endingKey(tendy)), null);
-};
-
-const cutStanding = (words: string): string => {
-  const letters = [...words];
-  return letters.length > STANDING_AT_MOST
-    ? `${letters.slice(0, STANDING_AT_MOST - 1).join("")}…`
-    : words;
 };
 
 const recordParts = (

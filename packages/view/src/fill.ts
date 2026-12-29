@@ -14,6 +14,8 @@ import {
   givenTo,
   moveRefusal,
   andJoined,
+  wholeWorkWords,
+  workWords,
   movedSettingLine,
   type After,
   readingOf,
@@ -1035,6 +1037,14 @@ export const stateWordsOf = (
         ? []
         : [ageOf(tendy.activeAt, now)],
   };
+};
+
+/** What it does in full, where its line in a list may be cut. */
+export const wholeStateOf = (data: Data, tendy: Tendy): string => {
+  const { word } = faceIn(data, tendy);
+  return capital(
+    word === workWords(tendy.state) ? wholeWorkWords(tendy.state) : word,
+  );
 };
 
 export const listWaits = (list: ListView): number =>

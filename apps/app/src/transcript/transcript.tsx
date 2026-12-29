@@ -47,6 +47,7 @@ import { nextToBring } from "./bringing";
 import { FindBar } from "./find-bar";
 import { FinderContext, type Hit } from "./finding";
 import { entryOf, rangesIn, useFoundMarks } from "./found-marks";
+import { usePushedDown } from "../notice-place";
 import { useScroll, type Anchor, type ScrollAnchor } from "./scroll";
 import { Steady } from "./steady";
 import { useWhenShownAgain } from "./visibility";
@@ -736,6 +737,15 @@ export const TranscriptView = memo(function TranscriptView({
     pin(viewport.seen);
   };
   const broughtTo = useRef<number | null>(null);
+  usePushedDown((by) => {
+    const log = scroller.current;
+    const was = placed.current;
+    if (log === null || was === null || following) return;
+    // Counted from where the reader was: the browser may have cut the position short.
+    scroll.move(log, was.top + by);
+    broughtTo.current = scroll.position(log);
+    settled(log, false);
+  });
   const finding = useContext(FinderContext);
   const hit = finding?.hit ?? null;
   const own = finding?.tendy ?? null;
@@ -824,7 +834,7 @@ export const TranscriptView = memo(function TranscriptView({
           const was = placed.current;
           if (following && was && top === was.top && scroll.end(log) > was.end)
             return;
-          // Going to a found message near the end is not a wish to follow the end.
+          // Going to a found message near the end, or making room for a notice, is not a wish to follow the end.
           const brought = broughtTo.current === top;
           if (!brought) broughtTo.current = null;
           settled(log, brought ? following : judge(log, top));

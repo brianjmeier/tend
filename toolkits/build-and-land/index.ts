@@ -2761,8 +2761,15 @@ const UNWAITED: ReadonlySet<Step> = new Set<Step>([
   "stalled",
 ]);
 
-const landingWords = ({ title, stands: { step, line } }: Change): string =>
-  `${title} to land (${[step, line.replace(/^Waiting\b/, "waiting")].filter(Boolean).join(", ")})`;
+const landingWords = ([first, ...others]: readonly Change[]): string => {
+  if (first === undefined) return "";
+  const title = clipped(first.title, TITLE_WORDS);
+  if (others.length > 0)
+    return `${others.length + 1} changes to land, first ${title}`;
+  const { step, line } = first.stands;
+  const where = clipped(line.replace(/^Waiting\b/, "waiting"), LINE_WORDS);
+  return `${title} to land (${[step, where].filter(Boolean).join(", ")})`;
+};
 
 const landsCodec = struct<{ readonly words: string; readonly at: number }>({
   words: text,
@@ -2809,10 +2816,7 @@ const standOn = async (tend: Tend, head: TendyId): Promise<Answer> => {
   );
   const words = changes.some((one) => one.withHead)
     ? ""
-    : changes
-        .filter((one) => !UNWAITED.has(one.stands.step))
-        .map(landingWords)
-        .join("; ");
+    : landingWords(changes.filter((one) => !UNWAITED.has(one.stands.step)));
   const was = await landsAt(tend, head);
   if (words === "") return was === null ? LOOKED : endLands(tend, head);
   return was?.words === words &&

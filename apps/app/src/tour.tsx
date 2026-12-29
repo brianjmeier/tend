@@ -10,6 +10,7 @@ import {
 import { SETTINGS_TOPICS } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW } from "../../../packages/view/src/fake";
 import { manualClock } from "../../../packages/world/src/manual-clock";
+import { NO_ALERTS } from "./asks/alerts";
 import { Sprite } from "./face/sprite";
 import { SproutKey } from "./kit/logo";
 import { cx } from "./kit/icons";
@@ -21,7 +22,7 @@ import { FirstWindow } from "./first-home";
 import { FERN, PLOTMATE } from "../scenes/decide";
 import { practice } from "../scenes/hero";
 import { partsScene } from "../scenes/parts";
-import { SceneApp, type ScenePorts } from "../scenes/scene-app";
+import { NOTHING_MORE, SceneApp, type ScenePorts } from "../scenes/scene-app";
 import { SEE } from "../scenes/see";
 import { played, type Scene } from "../scenes/timeline";
 
@@ -115,6 +116,8 @@ function Example({
   return (
     <FirstWindow.Provider value="manual">
       <SceneApp
+        offered={NOTHING_MORE}
+        alerts={NO_ALERTS}
         arrivals={arrivals}
         client={sample.client}
         scene={sample.scene}

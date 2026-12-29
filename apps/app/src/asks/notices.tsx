@@ -188,7 +188,7 @@ export function AskNotices({
   return (
     <div
       data-ask-notices=""
-      className="pointer-events-none mr-3 flex max-h-full min-h-0 max-w-[min(480px,calc(100%-24px))] flex-col items-end gap-2 self-end"
+      className="pointer-events-none mr-3 flex max-h-full min-h-0 max-w-[min(480px,calc(100%-24px))] flex-col items-end gap-2 self-end touch:min-h-12 touch:empty:hidden"
     >
       {visible.length === 0 ? null : (
         <div

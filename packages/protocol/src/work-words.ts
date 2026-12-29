@@ -1,5 +1,6 @@
 import { placeWordsOf } from "./machines";
 import type { WorkState } from "./state";
+import { cutStanding } from "./tendies";
 
 const MINUTE_MS = 60_000;
 
@@ -22,7 +23,7 @@ const missedWords = (
 ): string =>
   `${STALLED} · owes ${state.owes}${state.owedTo === null ? "" : ` to ${state.owedTo}`} · ${state.failure}`;
 
-export const workWords = (state: WorkState): string => {
+export const wholeWorkWords = (state: WorkState): string => {
   switch (state.kind) {
     case "working":
       return state.silentFor === null
@@ -47,3 +48,8 @@ export const workWords = (state: WorkState): string => {
       return `moving to ${placeWordsOf(state.to)}`;
   }
 };
+
+export const workWords = (state: WorkState): string =>
+  state.kind === "waits"
+    ? cutStanding(wholeWorkWords(state))
+    : wholeWorkWords(state);

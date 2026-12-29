@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 
 import type { Client } from "../../../packages/client/src/index";
-import type { Offer } from "../../../packages/view/src/offered";
+import type { Offer, Offered } from "../../../packages/view/src/offered";
 import { seqIds } from "../../../packages/world/src/seq-ids";
-import { NO_ALERTS } from "../src/asks/alerts";
+import type { Alerts } from "../src/asks/alerts";
 import { revealInBrowser } from "../src/files/downloads";
 import { GardenApp, type GardenAppProps } from "../src/garden-app";
 import {
@@ -34,6 +34,8 @@ export const SCENE_REACH: GardenReach = {
   },
 };
 
+export const NOTHING_MORE: Partial<Offered> = {};
+
 export type ScenePorts = Pick<
   GardenAppProps,
   | "starts"
@@ -53,14 +55,25 @@ export function SceneApp({
   scene,
   client,
   ports,
+  alerts,
+  offered,
   arrivals,
 }: {
+  readonly offered: Partial<Offered>;
+  readonly alerts: Alerts;
   readonly arrivals: Arrivals;
   readonly scene: Pick<Scene, "bubbles" | "read" | "opening">;
   readonly client: Client;
   readonly ports: ScenePorts;
 }) {
-  const reach = useMemo(() => ({ ...SCENE_REACH, arrivals }), [arrivals]);
+  const reach = useMemo(
+    () => ({
+      ...SCENE_REACH,
+      offered: { ...SCENE_REACH.offered, ...offered },
+      arrivals,
+    }),
+    [arrivals, offered],
+  );
   const [held] = useState(() => ({
     stashes: sceneStashes(scene, ports.screens.now()?.kind ?? null),
     stored: fakeStored(),
@@ -76,7 +89,7 @@ export function SceneApp({
       opening={scene.opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       reveal={revealInBrowser}
-      alerts={NO_ALERTS}
+      alerts={alerts}
       updates={null}
       overlay={null}
       reach={reach}

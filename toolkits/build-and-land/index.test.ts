@@ -281,6 +281,20 @@ const EARLIER = {
         return done("kept", input.at);
       },
     },
+    promisedBefore: {
+      says: "Promises the head words of an earlier version, and keeps them as it did.",
+      input: { words: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend: Tend, { words }: { readonly words: string }) => {
+        const head = actsFor(tend.caller);
+        await tend.store.put(`lands/${head}`, {
+          words,
+          at: tend.world.clock.now(),
+        });
+        return tend.promise(head, "lands", words, 1_000_000);
+      },
+    },
     keptOf: {
       says: "What is stored of a Tendy's change.",
       input: { tendy: "string" },
@@ -1036,10 +1050,73 @@ describe("the head that starts a change waits on it, through Build and land's pr
       waiting.g.promised(waiting.head).map((one) => one.words),
     ]).toEqual([
       [],
-      [
-        "shelf to land (its Builder, starts); lid to land (waiting, waiting for shelf to land)",
-      ],
+      ["2 changes to land, first shelf"],
       ["shelf to land (its Builder, starts)"],
+    ] as never);
+  });
+});
+
+describe("what the head waits for stays short, and the board says the rest", () => {
+  const PROOF = Array.from({ length: 60 }, (_, n) => `proof${n}`).join(" ");
+
+  const named = (n: number): string => `shelf${n}`;
+
+  test("nine changes promise the head their number and the first one's name, and the graph says of each where it stands", async () => {
+    const loop = loopGarden();
+    const { g, lead, head, look } = loop;
+    for (let n = 1; n <= 9; n++)
+      await lead.call("build-and-land.start", {
+        key: named(n),
+        brief: "Build it.",
+        waitsOn: n === 1 ? [] : [named(1)],
+      });
+    await look();
+    const flow = JSON.stringify(await loop.flow());
+    expect([
+      g.promised(head).map((one) => one.words),
+      Array.from({ length: 9 }, (_, n) => flow.includes(named(n + 1))),
+    ]).toEqual([
+      ["9 changes to land, first shelf1"],
+      Array(9).fill(true),
+    ] as never);
+  });
+
+  test("one change with a whole proof for a title promises a line that holds its first words", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    loop.titles.set(built, PROOF);
+    await loop.handIn(built, "Build the shelf");
+    loop.shows(built);
+    await loop.look();
+    const [words] = loop.g.promised(loop.head).map((one) => one.words);
+    expect([
+      words!.includes("proof0"),
+      words!.split(/\s+/).length < 25,
+    ]).toEqual([true, true]);
+  });
+
+  test("the long words an earlier version promised are said again once, and a later look leaves them", async () => {
+    const { g, lead, head, look, start } = loopGarden();
+    await start("shelf", "Build the shelf.");
+    await start("lid", "Build the lid.");
+    await look();
+    await lead.call("build-and-land.promisedBefore", { words: PROOF });
+    const before = g.promised(head)[0]!;
+    await look();
+    const renewed = g.promised(head)[0]!;
+    await look();
+    expect([
+      before.words,
+      renewed.words,
+      renewed.until !== before.until,
+      g.promised(head),
+      g.record().mails,
+    ]).toEqual([
+      PROOF,
+      "2 changes to land, first shelf",
+      true,
+      [renewed],
+      [],
     ] as never);
   });
 });
