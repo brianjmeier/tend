@@ -91,10 +91,7 @@ const ran = async (): Promise<Seen> => {
         },
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
-      ladders: [
-        { name: "builders", programs: ["claude-code"], serves: ["builder"] },
-        { name: "reviewers", programs: ["pi"], serves: ["reviewer"] },
-      ],
+      piRole: "reviewer",
     });
     const send = sender(socket);
     const waits = await waiting(socket, app, AbortSignal.timeout(50_000));
@@ -186,7 +183,7 @@ afterAll(async () => {
 });
 
 describe("two programs of different kinds, run at once by one real daemon", () => {
-  test("a Builder laddered to Claude Code's stand-in and a Reviewer laddered to Pi's are each launched on their own program and each answers", () => {
+  test("a Builder using Claude Code's stand-in and a Reviewer using Pi's are each launched on their own program and each answers", () => {
     const { builder, reviewer, launched, builderRows, reviewerRows } = seen!;
     expect(
       launched.map((line) => [

@@ -136,11 +136,12 @@ and includes the history with the next message.
 
 ## Existing installations
 
-Ordinary setup and the new picker need no account orders or fallback pools.
-The daemon still reads earlier saved settings, including account restrictions
-and bans. The existing Safety reviewer has its own configuration. Earlier
-account restrictions remain visible in Settings where present. Review these
-before removing them because that can make more providers eligible.
+On first open, Tend retires saved account orders and pools. Affected
+Tendies, garden presets and reviewers wait on an unavailable provider
+until you choose a replacement or explicitly reset the lock. A ban tied
+to a retired pool applies everywhere until you give it a narrower scope.
+Verify regional endpoints before sending work. Programs that manage their
+own routing can supply models, but cannot guarantee a provider lock.
 
 The [provider tests](../../apps/daemon/src/models/providers.test.ts) cover
 priority, exact effort, locks and bans. The [daemon integration tests](../../apps/daemon/src/compose-model-choice.test.ts)

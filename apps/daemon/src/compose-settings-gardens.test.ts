@@ -4,7 +4,6 @@ import { rename, writeFile } from "node:fs/promises";
 import { NONE } from "../../../packages/programs/src/index";
 import {
   isListed,
-  sameJson,
   SETTINGS_SAVE,
   tendJobId,
   TEND_JOB_IDS,
@@ -392,18 +391,6 @@ const gateFlipped = async (daemon: Builders): Promise<GateChange> => {
 };
 const LANDING = { id: "pr.landNeedsApproval", value: false, was: null };
 
-const reachesNamed = (role: string, job: string): Answer =>
-  refused(
-    "denied",
-    `Model defaults: the change reaches what ${role} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`,
-  );
-
-const reachesGeneral = (role: string, job: string): Answer =>
-  refused(
-    "denied",
-    `Model defaults: the change reaches what ${role} runs on, through a pool that serves every role with none of its own, and ${job} keeps that role's models and accounts, not this garden. Give ${role} its own pool first, which the Tendy keeping ${job} or the person does, then change this one. Nothing was changed.`,
-  );
-
 const notThisGardens = (label: string): string =>
   `${label} is not this garden's to change: it keeps only Home's settings for Safety and permissions, and the Settings page or Home's Tendy changes this one, so nothing was changed`;
 
@@ -527,7 +514,7 @@ describe("what a keeper is launched with", () => {
 });
 
 describe("what each job's garden reaches at Home", () => {
-  test("each job's Tendy reads exactly the settings of its job and is refused another job's in words; Safety holds the reviewer's picks and reads Fallbacks, and Programs and models every other role's", async () => {
+  test("each job's Tendy reads exactly the settings of its job and is refused another job's in words; Safety owns its reviewer and Programs and models owns presets", async () => {
     const { daemon } = await homeCallerOn(
       await realRolesCode(),
       fakeSecretStore(),
@@ -576,24 +563,13 @@ describe("what each job's garden reaches at Home", () => {
             listed.find((one) => String(one.setting.id) === id)?.job.id ===
             tendJobId(job),
         );
-      const picks = (job: TendJob): readonly string[] =>
-        job === "safety"
-          ? ["safety-reviewer"]
-          : job === "models"
-            ? every.picks.filter((role) => role !== "safety-reviewer")
-            : [];
-      const settingsOf = (job: TendJob): readonly string[] =>
-        job === "safety"
-          ? [...ofJob(job), "models.ladders"].sort()
-          : ofJob(job);
       expect(seen).toEqual(
         TEND_JOB_IDS.map((job, at) => [
-          { settings: settingsOf(job), picks: picks(job) },
+          { settings: ofJob(job), picks: [] },
           refusals[at]!,
         ]),
       );
-      expect(every.picks).toContain("safety-reviewer");
-      expect(every.picks.length).toBeGreaterThan(1);
+      expect(every.picks).toEqual([]);
     } finally {
       await daemon.stop();
     }
@@ -612,7 +588,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       }),
       safetyCall("settings.read", {
         garden: "home",
-        find: "roles.safety-reviewer.models",
+        find: "gate.reviewer",
       }),
       safetyCall("settings.read", {
         garden: "home",
@@ -634,21 +610,24 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     expect([
       sections.map((one) => one.section),
       idsIn("Safety and permissions").filter(
-        (id) => id !== "gate.safety" && !id.startsWith("safety-rules."),
+        (id) =>
+          id !== "gate.safety" &&
+          id !== "gate.reviewer" &&
+          !id.startsWith("safety-rules."),
       ),
       idsIn("Safety and permissions").includes("safety-rules.rules"),
       idsIn("Programs and models").filter((id) => id.startsWith("roles.")),
       firstOf(gate, "settings"),
       firstOf(rules, "settings"),
       reviewer.kind === "done"
-        ? JSON.stringify(reviewer.done.runs).includes("safety-reviewer")
+        ? firstOf(reviewer, "settings") === "gate.reviewer"
         : reviewer,
       landing,
     ]).toEqual([
       ["Safety and permissions", "Programs and models"],
       [],
       true,
-      ["roles.safety-reviewer.models", "roles.safety-reviewer.accounts"],
+      [],
       "gate.safety",
       "safety-rules.rules",
       true,
@@ -812,7 +791,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     const gardener = await propose("roles.gardener.models", [
       { model: null, effort: null },
     ]);
-    const fallbacks = await propose("models.ladders", []);
+    const fallbacks = await propose("models.defaults", []);
     const undeclared = await propose("no.such", true);
     const [pull, uncarried] = await Promise.all([
       safetyCall("settings.read", { garden: "home", find: "pull request" }),
@@ -838,7 +817,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       card.words,
     ]).toEqual([
       refused("denied", notThisGardens("roles.gardener.models")),
-      reachesGeneral("Agent", "Programs and models"),
+      refused("denied", notThisGardens("Model presets")),
       refused("denied", notThisGardens("no.such")),
       none("pull request"),
       none("databases.checkout"),
@@ -868,203 +847,34 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     ]);
   });
 
-  test("Safety's Tendy proposes what Safety's reviewer runs on: after Save the reviewer runs on it at Home, and every other role runs as before", async () => {
-    const { daemon, call, safety, safetyCall } = await keptCallers();
-    const accountsOf = async (role: string): Promise<Json> => {
-      const read = await call("settings.read", {
-        garden: "home",
-        find: `roles.${role}.accounts`,
-      });
-      return read.kind === "done"
-        ? (
-            read.done.runs as readonly {
-              readonly accounts: { readonly now: Json };
-            }[]
-          )[0]!.accounts.now
-        : read;
-    };
-    const roles = ["safety-reviewer", "builder", "gardener", "reviewer"];
-    const before = await Promise.all(roles.map(accountsOf));
-    const only = [{ program: "stand-in", account: { kind: "own" } }];
-    const proposed = await safetyCall("settings.change", {
-      garden: "home",
-      changes: [
-        { id: "roles.safety-reviewer.accounts", value: only, was: before[0]! },
-      ],
-    });
-    const saved = await answerCard(daemon, safety, [SETTINGS_SAVE]);
-    const after = await Promise.all(roles.map(accountsOf));
-    await daemon.stop();
-    expect([proposed, saved.kind, after]).toEqual([
-      done("proposed", SETTINGS_PROPOSED),
-      "done",
-      [only, ...before.slice(1)],
-    ]);
-    expect(before[0]).not.toEqual(only);
-  });
-
-  test("a job's Tendy changes in Fallbacks only what serves the roles its job keeps: the rest is refused whole, in words naming the role and the job keeping it", async () => {
+  test("Safety can propose a reviewer through its own setting without changing any role defaults", async () => {
     const { daemon, safety, safetyCall } = await keptCallers();
-    const lines = await linesOf(daemon);
-    const models = lines.find(
-      (one) => one.kept.kind === "job" && one.kept.job === tendJobId("models"),
-    )!.id;
-    const modelsCall = await callerIn(daemon, models);
-    const stored = settingsIn(
-      (await rpc(daemon, "settings.list", daemon.app, {})).body,
-    ).find((one) => String(one.setting.id) === "models.ladders")!.setting
-      .value as readonly Json[];
-    const general = stored.find(
-      (one) => (one as { readonly kind: string }).kind === "models",
-    )! as { readonly [key: string]: Json };
-    const servingOnly = (role: string): Json => ({
-      ...general,
-      name: role,
-      applies: { kind: "roles", roles: [role] },
-    });
-    const propose = (
-      call: typeof safetyCall,
-      value: readonly Json[],
-    ): Promise<Answer> =>
-      call("settings.change", {
-        garden: "home",
-        changes: [{ id: "models.ladders", value, was: stored }],
-      });
-    const answers = [
-      await propose(modelsCall, [...stored, servingOnly("safety-reviewer")]),
-      await propose(
-        modelsCall,
-        stored.filter((one) => one !== general),
-      ),
-      await propose(safetyCall, [...stored, servingOnly("builder")]),
-      await propose(modelsCall, [...stored, servingOnly("builder")]),
-      await propose(safetyCall, [...stored, servingOnly("safety-reviewer")]),
-    ];
-    const cards = [
-      (await settingsCard(daemon, models)).words[0],
-      (await settingsCard(daemon, safety)).words[0],
-    ];
-    await daemon.stop();
-    expect([answers, cards]).toEqual([
-      [
-        reachesNamed("Safety reviewer", "Safety and permissions"),
-        reachesGeneral("Safety reviewer", "Safety and permissions"),
-        reachesNamed("Builder", "Programs and models"),
-        done("proposed", SETTINGS_PROPOSED),
-        done("proposed", SETTINGS_PROPOSED),
-      ],
-      ["Change 1 setting in Home", "Change 1 setting in Home"],
-    ]);
-  });
-
-  test("in Fallbacks a job's Tendy changes freely what names only its own roles, and a general pool only for the part each other job's role has its own pool for", async () => {
-    const { daemon, safetyCall } = await keptCallers();
-    const lines = await linesOf(daemon);
-    const modelsCall = await callerIn(
-      daemon,
-      lines.find(
-        (one) =>
-          one.kept.kind === "job" && one.kept.job === tendJobId("models"),
-      )!.id,
-    );
-    const listedLadders = async (): Promise<readonly Json[]> =>
-      settingsIn(
-        (await rpc(daemon, "settings.list", daemon.app, {})).body,
-      ).find((one) => String(one.setting.id) === "models.ladders")!.setting
-        .value as readonly Json[];
-    type Map = { readonly [key: string]: Json };
-    const first = await listedLadders();
-    const generalOf = (kind: string): Map =>
-      first.find((one) => (one as Map).kind === kind)! as Map;
-    const servingOnly = (role: string): Map => ({
-      ...generalOf("models"),
-      name: role,
-      applies: { kind: "roles", roles: [role] },
-    });
-    const moved = (map: Map): Map => ({
-      ...map,
-      name: `${String(map.name)} 2`,
-    });
-    const builder = servingOnly("builder");
-    const reviewer = servingOnly("safety-reviewer");
-    const written = await rpcAnswer(daemon, "settings.change", daemon.app, {
-      garden: "home",
-      changes: [
-        {
-          id: "models.ladders",
-          value: [...first, builder, reviewer],
-          was: first,
+    try {
+      const before = await homeHolds(daemon, "models.defaults");
+      const reviewer = await homeHolds(daemon, "gate.reviewer");
+      const value = {
+        model: null,
+        effort: null,
+        lock: {
+          machine: "local",
+          account: { program: "stand-in", credential: { kind: "own" } },
+          instance: null,
         },
-      ],
-    });
-    const stored = await listedLadders();
-    const swapped = (from: Map, to: Map): readonly Json[] =>
-      stored.map((one) => (sameJson(one, from) ? to : one));
-    const propose = async (
-      call: typeof safetyCall,
-      value: readonly Json[],
-    ): Promise<Answer> => {
-      const answer = await call("settings.change", {
+      };
+      const proposed = await safetyCall("settings.change", {
         garden: "home",
-        changes: [{ id: "models.ladders", value, was: stored }],
+        changes: [{ id: "gate.reviewer", value, was: reviewer?.[0] ?? null }],
       });
-      return answer.kind === "done" ? done("proposed", "") : answer;
-    };
-    const accounts = generalOf("accounts");
-    const models = generalOf("models");
-    const proposed = done("proposed", "");
-    const cases: readonly (readonly [string, Answer, Answer])[] = [
-      [
-        "Programs and models changes a map naming only Builder",
-        await propose(modelsCall, swapped(builder, moved(builder))),
-        proposed,
-      ],
-      [
-        "Programs and models adds a map naming only Gardener",
-        await propose(modelsCall, [...stored, servingOnly("gardener")]),
-        proposed,
-      ],
-      [
-        "Programs and models changes the general models map, the reviewer having models of its own",
-        await propose(modelsCall, swapped(models, moved(models))),
-        proposed,
-      ],
-      [
-        "Programs and models changes the general accounts map, the reviewer having no accounts of its own",
-        await propose(modelsCall, swapped(accounts, moved(accounts))),
-        reachesGeneral("Safety reviewer", "Safety and permissions"),
-      ],
-      [
-        "Programs and models removes the general accounts map",
-        await propose(
-          modelsCall,
-          stored.filter((one) => !sameJson(one, accounts)),
-        ),
-        reachesGeneral("Safety reviewer", "Safety and permissions"),
-      ],
-      [
-        "Programs and models changes the reviewer's own map",
-        await propose(modelsCall, swapped(reviewer, moved(reviewer))),
-        reachesNamed("Safety reviewer", "Safety and permissions"),
-      ],
-      [
-        "Safety changes the reviewer's own map",
-        await propose(safetyCall, swapped(reviewer, moved(reviewer))),
-        proposed,
-      ],
-      [
-        "Safety changes a map naming only Builder",
-        await propose(safetyCall, swapped(builder, moved(builder))),
-        reachesNamed("Builder", "Programs and models"),
-      ],
-    ];
-    await daemon.stop();
-    expect([written.kind, stored.length]).toEqual(["done", first.length + 2]);
-    expect(cases.map(([what, answer]) => [what, answer])).toEqual(
-      cases.map(([what, , want]) => [what, want]),
-    );
+      expect(proposed).toEqual(done("proposed", SETTINGS_PROPOSED));
+      expect((await answerCard(daemon, safety, [SETTINGS_SAVE])).kind).toBe(
+        "done",
+      );
+      expect((await homeHolds(daemon, "gate.reviewer"))?.[0]).toEqual(value);
+      expect(await homeHolds(daemon, "models.defaults")).toEqual(before);
+    } finally {
+      await daemon.stop();
+    }
   });
-
   test("a project Gardener is still refused at Home, and Home's Tendy still reads and proposes every job there", async () => {
     const { daemon, call } = await keptCallers();
     const shed = startedBy(

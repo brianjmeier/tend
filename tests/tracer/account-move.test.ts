@@ -11,11 +11,7 @@ import { tmpdir } from "node:os";
 
 import { lines } from "../../packages/programs/src/lines";
 import {
-  LadderName,
-  pairOfLadder,
   ProgramName,
-  RoleId,
-  samePicked,
   SayId,
   startedBy,
   type Answer,
@@ -36,11 +32,14 @@ import {
 const REOPENED =
   "Claude Code could not reopen this conversation, so it starts a new one. It gets this conversation's history with the next message.";
 
-type Send = "after reopen" | "on switch" | "after a restart";
+type Send = "after switch" | "on switch" | "after a restart";
 
 const GONE = "No conversation found with session ID";
 const BROKEN = "A file of yours cannot be read";
 
+// Open the resumed process as Claude Code does, with the word of Tend's gate,
+// and hold it until the real pipe carries the prompt.
+// Exit without a turn-start receipt, even though the process read it.
 const READ_PROMPT = `
   IFS= read -r isUp || exit 2
   word=$(printf '%s' "$*" | sed -n 's/.*[^a-z]word[^a-z0-9]*\\([0-9a-f]\\{16,\\}\\).*/\\1/p' | head -n 1)
@@ -155,22 +154,9 @@ const ran = async (
         "{}",
       );
     }
-    const ladders = pairOfLadder(
-      {
-        name: LadderName.spelled("builders"),
-        rungs: [onAccount("a")],
-        onWarning: "stay",
-        returnOnReset: true,
-        onRefusal: null,
-        serves: [RoleId.spelled("builder")],
-      },
-      samePicked,
-    ).maps;
-    await done("the ladder was not written", "settings.write", {
-      tendy: home.id,
-      id: "models.ladders",
-      path: [],
-      value: ladders,
+    await done("the provider catalog could not be read", "models.askAgain", {
+      of: { kind: "garden", garden: home.id, machine: "local" },
+      program: "claude-code",
     });
     await done("safety was not set", "settings.write", {
       tendy: home.id,
@@ -179,23 +165,21 @@ const ran = async (
       value: "yolo",
       typed: "let every call through",
     });
-    const builder = startedBy(
-      (await rpc("tendies.start", {
-        name: null,
-        role: "builder",
-        parent: home.id,
-        brief: "",
-        machine: "local",
-        route: null,
-        works: { kind: "garden" },
-        once: null,
-        reads: { kind: "tip" },
-        tells: "nobody",
-        reach: "all",
-      })) as Answer,
-    );
-    if (builder === null)
-      throw new Error("tendies.start did not start a builder");
+    const answer = (await rpc("tendies.start", {
+      name: null,
+      role: "builder",
+      parent: home.id,
+      brief: "",
+      machine: "local",
+      route: onAccount("a"),
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    })) as Answer;
+    const builder = startedBy(answer);
+    if (builder === null) throw new Error(JSON.stringify(answer));
     const rowsNow = async (): Promise<readonly TranscriptRow[]> =>
       (
         (await rpc("tendies.transcript", {
@@ -204,9 +188,8 @@ const ran = async (
         })) as TranscriptPage
       ).rows.map((one) => one.row);
     const heard = await waiting(socket, app, AbortSignal.timeout(50_000));
-    const reopened = (n: number) => (seen: readonly TranscriptRow[]) =>
-      seen.filter((row) => row.kind === "note" && row.words === REOPENED)
-        .length === n;
+    const switched = (n: number) => (seen: readonly TranscriptRow[]) =>
+      seen.filter((row) => row.kind === "switched").length === n;
     const answered = (words: string) => (seen: readonly TranscriptRow[]) =>
       seen.filter((row) => row.kind !== "turn").at(-1)?.kind === "agent" &&
       seen.some((row) => row.kind === "person" && row.words === words);
@@ -241,14 +224,10 @@ const ran = async (
       tendy: builder,
       on: { kind: "route", route: onAccount("b") },
     });
-    if (when === "on switch")
-      await heard.until("the builder did not move to b", rowsNow, (seen) =>
-        seen.some((row) => row.kind === "switched"),
-      );
-    else await heard.until("account b did not reopen", rowsNow, reopened(1));
+    await heard.until("the builder did not move to b", rowsNow, switched(1));
     await say("on b", "say-2");
     if (when === "on switch") {
-      await heard.until("account b did not reopen", rowsNow, reopened(1));
+      await heard.until("account b did not answer", rowsNow, answered("on b"));
       await say("check on b", "say-3");
       return await heard.until(
         "account b did not answer the check",
@@ -256,16 +235,12 @@ const ran = async (
         answered("check on b"),
       );
     }
-    await heard.until(
-      "account b did not answer after its resume failed",
-      rowsNow,
-      answered("on b"),
-    );
+    await heard.until("account b did not answer", rowsNow, answered("on b"));
     await done("the pin back was not kept", "tendies.pin", {
       tendy: builder,
-      on: { kind: "ladder", ladder: "builders" },
+      on: { kind: "route", route: onAccount("a") },
     });
-    await heard.until("account a did not reopen", rowsNow, reopened(2));
+    await heard.until("account a did not switch back", rowsNow, switched(2));
     await say("back on a", "say-3");
     return await heard.until(
       "account a did not answer after coming back",
@@ -287,8 +262,8 @@ afterEach(async () => {
 
 describe("a Claude Code Tendy moved between two accounts whose resume fails, on one real daemon", () => {
   for (const says of [GONE, BROKEN])
-    test(`each move starts a new conversation with a note, and the words said after each are answered there: ${says}`, async () => {
-      const rows = await ran("after reopen", says);
+    test(`each move starts a fresh session, and the words said after each are answered there: ${says}`, async () => {
+      const rows = await ran("after switch", says);
       const said = rows.flatMap((row) =>
         row.kind === "person" ? [row.words] : [],
       );
@@ -310,8 +285,8 @@ describe("a Claude Code Tendy moved between two accounts whose resume fails, on 
       });
       expect([said, moves, answered]).toEqual([
         ["hello", "on b", "back on a"],
-        ["moved", "reopened", "moved", "reopened"],
-        ["hello", "reopened", "on b", "reopened", "back on a"],
+        ["moved", "moved"],
+        ["hello", "on b", "back on a"],
       ]);
     }, 60_000);
 
@@ -329,41 +304,22 @@ describe("a Claude Code Tendy moved between two accounts whose resume fails, on 
     ]);
   }, 60_000);
 
-  test("a message read at the switch without a receipt stops the turn and reaches the fresh conversation only as history", async () => {
+  test("switching provider never sends a prompt to the old session, and carries history exactly once", async () => {
     const rows = await ran("on switch", GONE);
-    const received = await readFile(`${root}/claude-code.received`, "utf8");
-    expect(JSON.parse(received)).toMatchObject({
-      type: "user",
-      message: { content: [{ type: "text", text: "on b" }] },
-    });
+    await expect(
+      readFile(`${root}/claude-code.received`, "utf8"),
+    ).rejects.toMatchObject({ code: "ENOENT" });
     const after = rows.slice(
       rows.findIndex((row) => row.kind === "switched") + 1,
     );
-    const reopened = after.findIndex(
-      (row) => row.kind === "note" && row.words === REOPENED,
-    );
-    expect(after.slice(0, reopened + 1)).toMatchObject([
-      { kind: "turn", edge: "opened" },
-      { kind: "person", words: "on b", id: "say-2" },
-      {
-        kind: "note",
-        words: expect.stringContaining("Delivery unconfirmed."),
-        detail: { deliveryUnconfirmed: "say-2" },
-      },
-      { kind: "note", words: "Stopped." },
-      { kind: "turn", edge: "stopped" },
-      { kind: "note", words: REOPENED },
-    ]);
     expect(
       after.flatMap((row) => (row.kind === "person" ? [row.id] : [])),
     ).toEqual([SayId.spelled("say-2"), SayId.spelled("say-3")]);
-    const answers = after.flatMap((row) =>
-      row.kind === "agent"
-        ? [row.words.split("----- End of the history from Tend -----")]
-        : [],
-    );
-    expect(answers).toEqual([
-      [expect.stringContaining("The person: on b"), "\n\ncheck on b"],
+    expect(
+      after.flatMap((row) => (row.kind === "agent" ? [row.words] : [])),
+    ).toEqual([
+      expect.stringContaining("The person: hello"),
+      "I heard: check on b",
     ]);
-  }, 60_000);
+  }, 60000);
 });

@@ -1,3 +1,4 @@
+import { routePick } from "../../../packages/programs/src/index";
 import { afterEach, describe, expect, test } from "bun:test";
 import { UNPLANTED_WORDS } from "./tendies/kept";
 import { SW_VERS } from "./overlay/captures";
@@ -85,13 +86,7 @@ import { link, mintLinkCredential } from "./link/index";
 import type { ThisMachine } from "./machines/here";
 import { FAR_BUILD } from "./machines/linking";
 import { FAR_ZONE } from "./machines/zone";
-import {
-  ANYTHING,
-  LadderName,
-  NO_PROGRAM_CHOSEN,
-  REST,
-  stampOf,
-} from "./models/index";
+import { ANYTHING, NO_PROGRAM_CHOSEN, stampOf } from "./models/index";
 import { partKey } from "./runtime/stores";
 import { openWriter } from "./state/index";
 import { createDaemonRuntime } from "./scope/daemon-runtime";
@@ -116,20 +111,16 @@ import {
   LEAP_BUDGET,
   LEAP_MS,
   LEDGER,
-  NO_REVIEWER_LADDERS,
   POSTER,
   POST_TOOL,
   PRESSER,
   ROOT,
   SDK,
-  STAND_IN_LADDERS,
   STAND_IN_PROGRAMS,
   TAKES_GOOD_CODE,
-  UNLAUNCHABLE_REVIEWER_LADDERS,
   UNTOLD,
   WORDS,
   accountsOn,
-  asMaps,
   buildersAtHome,
   chosen,
   cleanupScratch,
@@ -160,7 +151,6 @@ import {
   listedOn,
   mcpTools,
   nameOn,
-  ownRung,
   partsOf,
   peersSeen,
   plainRole,
@@ -968,7 +958,7 @@ describe("the composed daemon, over its socket", () => {
 
   test("with reviewing chosen and nothing serving the reviewer, Safety is off: a Builder's writes run as under yolo, even one its rules refuse and one they leave to review, no reviewer starts and nothing is asked", async () => {
     const daemon = await started("reviewing");
-    await writtenAtHome(daemon, "models.ladders", NO_REVIEWER_LADDERS);
+    await writtenAtHome(daemon, "gate.reviewer", null);
     await startBuilder(daemon);
     const puts = [
       await rpc(daemon, "tools.call", tendyToken(daemon, 0), {
@@ -1009,11 +999,15 @@ describe("the composed daemon, over its socket", () => {
         on: false,
       },
     ]);
-    await writtenAtHome(
-      daemon,
-      "models.ladders",
-      UNLAUNCHABLE_REVIEWER_LADDERS,
-    );
+    await writtenAtHome(daemon, "gate.reviewer", {
+      model: null,
+      effort: null,
+      lock: {
+        machine: "local",
+        account: { program: "not-installed", credential: { kind: "own" } },
+        instance: null,
+      },
+    });
     const builder = await startBuilder(daemon);
     const put = await rpc(daemon, "tools.call", tendyToken(daemon, 0), {
       call: "shelf.put",
@@ -2476,26 +2470,11 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   const FIRST = rung("first");
   const SECOND = rung("second");
   const RESET_MS = 10 * 60_000;
-  const LADDERS: Json = [
-    ...asMaps({
-      name: "agents",
-      rungs: [FIRST, SECOND],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: [REST],
-    }),
-    ...asMaps({
-      name: "solo",
-      rungs: [FIRST],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: [],
-    }),
-  ];
   const settings: ModelSettings = {
-    fenceOf: () => ANYTHING,
+    fenceOf: () => ({
+      ...ANYTHING,
+      kinds: [{ program: STAND_IN, kinds: ["home"] }],
+    }),
     credentials: () =>
       [FIRST, SECOND].map((route) => ({
         account: { program: route.program, credential: route.credential },
@@ -2503,17 +2482,17 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       })),
   };
 
-  type Laddered = Daemon & {
+  type WithProviders = Daemon & {
     readonly clock: ManualClock;
-    restart(): Promise<Laddered>;
+    restart(): Promise<WithProviders>;
   };
 
-  const ladderedOn = async (
+  const withProvidersOn = async (
     shaped: (world: World) => World,
     adapted: (program: FakeProgram) => Program,
     signedIn: readonly string[],
-  ): Promise<Laddered> =>
-    ladderedAt(
+  ): Promise<WithProviders> =>
+    withProvidersAt(
       await scratch(),
       await scratch(),
       manualClock(FAKE_START),
@@ -2522,14 +2501,14 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       signedIn,
     );
 
-  const ladderedAt = async (
+  const withProvidersAt = async (
     under: string,
     home: string,
     clock: ManualClock,
     shaped: (world: World) => World,
     adapted: (program: FakeProgram) => Program,
     signedIn: readonly string[],
-  ): Promise<Laddered> => {
+  ): Promise<WithProviders> => {
     const world = shaped({ ...helperStandIn(realWorld()), clock });
     const runtime = createDaemonRuntime();
     const program = fakeProgram("claude-code", STAND_IN, NONE, world);
@@ -2569,35 +2548,32 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       await world.files.read(composed.credential),
     );
     const stop = (): Promise<void> => runtime.dispose();
-    return yolo(
-      {
-        under,
-        socket: composed.socket,
-        app,
-        program,
-        clock,
-        stop,
-        restart: async () => {
-          await stop();
-          return ladderedAt(under, home, clock, shaped, adapted, signedIn);
-        },
+    return yolo({
+      under,
+      socket: composed.socket,
+      app,
+      program,
+      clock,
+      stop,
+      restart: async () => {
+        await stop();
+        return withProvidersAt(under, home, clock, shaped, adapted, signedIn);
       },
-      LADDERS,
-    );
+    });
   };
 
-  const laddered = (): Promise<Laddered> =>
-    ladderedOn(
+  const withProviders = (): Promise<WithProviders> =>
+    withProvidersOn(
       (world) => world,
       (program) => program,
       ["first", "second"],
     );
 
-  const signingLaddered = async (): Promise<Laddered> => {
+  const signingWithProviders = async (): Promise<WithProviders> => {
     const script = `${await scratch()}/claude`;
     await writeFile(script, TAKES_GOOD_CODE);
     await chmod(script, 0o755);
-    return ladderedOn(
+    return withProvidersOn(
       (world) => standInSignIn(world, script),
       (program) => program,
       ["second"],
@@ -2656,13 +2632,15 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   };
 
   test("a spent first rung moves the Tendy to the second, and its next words are answered there", async () => {
-    const daemon = await laddered();
+    const daemon = await withProviders();
     const tendy = await spentFirst(daemon);
     const rows = await answered(daemon, tendy, "and the tests", "tests pass");
-    const routes = daemon.program.launches().map((plan) => plan.route);
+    const routes = daemon.program
+      .launches()
+      .map((plan) => routePick(plan.route));
     const resumed = daemon.program.launches()[1]?.resume?.kind;
     await daemon.stop();
-    expect([routes, resumed]).toEqual([[FIRST, SECOND], "continue"]);
+    expect([routes, resumed]).toEqual([[FIRST, SECOND], undefined]);
     expect(rows.slice(-2)).toEqual([
       {
         kind: "person",
@@ -2684,7 +2662,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   });
 
   test("a move onto an account whose home holds no sign-in is refused at its launch: that account is marked signed out, the note says to sign in to it again, and the Tendy holds until its own account frees", async () => {
-    const daemon = await ladderedOn(
+    const daemon = await withProvidersOn(
       (world) => world,
       (program) => program,
       ["first"],
@@ -2736,7 +2714,9 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       listed
         .flatMap((program) => program.accounts)
         .find((account) => account.name === "second") ?? null;
-    const routes = daemon.program.launches().map((plan) => plan.route);
+    const routes = daemon.program
+      .launches()
+      .map((plan) => routePick(plan.route));
     await daemon.stop();
     expect([routes, holding]).toEqual([
       [FIRST],
@@ -2761,7 +2741,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   test("a Tendy whose turn is moved to the next rung reads as working, not idle, while that rung's program starts", async () => {
     const second = Promise.withResolvers<void>();
     const reached = Promise.withResolvers<void>();
-    const daemon = await ladderedOn(
+    const daemon = await withProvidersOn(
       (world) => world,
       (program) => ({
         ...program,
@@ -2809,7 +2789,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   });
 
   test("tendies.hosting shows the spent limit where the Tendy moved, and none once the first rung frees", async () => {
-    const daemon = await laddered();
+    const daemon = await withProviders();
     const tendy = await spentFirst(daemon);
     const moved = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy }))
       .body;
@@ -2839,7 +2819,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   });
 
   test("a Tendy that moved climbs back when the first rung frees, and its next words are answered there", async () => {
-    const daemon = await laddered();
+    const daemon = await withProviders();
     const tendy = await spentFirst(daemon);
     daemon.clock.advance(RESET_MS);
     await until(
@@ -2853,7 +2833,9 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       "and the tests",
       "tests pass on first",
     );
-    const routes = daemon.program.launches().map((plan) => plan.route);
+    const routes = daemon.program
+      .launches()
+      .map((plan) => routePick(plan.route));
     await daemon.stop();
     expect(routes).toEqual([FIRST, SECOND, FIRST]);
     expect(
@@ -2874,12 +2856,12 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     ]);
   });
 
-  test("a pinned Tendy keeps to its ladder: spent there it holds, launches nothing new, and is asked again on the same rung at the reset", async () => {
-    const daemon = await laddered();
+  test("a Tendy locked to one provider waits for it: spent there it holds, launches nothing new, and is asked again on the same rung at the reset", async () => {
+    const daemon = await withProviders();
     const tendy = await startBuilder(daemon);
     const pinned = await rpc(daemon, "tendies.pin", daemon.app, {
       tendy,
-      on: { kind: "ladder", ladder: "solo" },
+      on: { kind: "route", route: FIRST },
     });
     daemon.program.play([
       {
@@ -2925,7 +2907,9 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       (seen) => seen.some((row) => row.kind === "agent"),
     );
     const unpinned = await rpc(daemon, "tendies.unpin", daemon.app, { tendy });
-    const routes = daemon.program.launches().map((plan) => plan.route);
+    const routes = daemon.program
+      .launches()
+      .map((plan) => routePick(plan.route));
     await daemon.stop();
     expect([(pinned.body as { kind: string }).kind, held, routes]).toEqual([
       "done",
@@ -2950,12 +2934,12 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     ]).toEqual([
       { kind: "agent", words: "after the reset", ended: { kind: "whole" } },
       ["build it", "build it"],
-      { kind: "done", done: { unpinned: "solo", by: { kind: "person" } } },
+      { kind: "done", done: { unpinned: "provider", by: { kind: "person" } } },
     ]);
   });
 
   test("a Tendy held until its only account is signed in takes its turn once that account is signed in from Settings, and nobody speaks to it", async () => {
-    const daemon = await signingLaddered();
+    const daemon = await signingWithProviders();
     const added = (
       await rpc(daemon, "accounts.add", daemon.app, {
         machine: "local",
@@ -2966,7 +2950,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const tendy = await startBuilder(daemon);
     await rpc(daemon, "tendies.pin", daemon.app, {
       tendy,
-      on: { kind: "ladder", ladder: "solo" },
+      on: { kind: "route", route: FIRST },
     });
     daemon.program.play([{ kind: "refused", refusal: { kind: "signed-out" } }]);
     await rpc(daemon, "tendies.say", daemon.app, {
@@ -3003,7 +2987,9 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       () => rowsOf(daemon, tendy),
       (seen) => seen.some((row) => row.kind === "agent"),
     );
-    const routes = daemon.program.launches().map((plan) => plan.route);
+    const routes = daemon.program
+      .launches()
+      .map((plan) => routePick(plan.route));
     await daemon.stop();
     expect([added, holding, done, routes]).toEqual([
       { kind: "done", done: { added: "first", program: "stand-in" } },
@@ -3020,7 +3006,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     ]);
   });
 
-  const heldWithWords = async (daemon: Laddered): Promise<TendyId> => {
+  const heldWithWords = async (daemon: WithProviders): Promise<TendyId> => {
     await rpc(daemon, "accounts.add", daemon.app, {
       machine: "local",
       program: "stand-in",
@@ -3029,7 +3015,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const tendy = await startBuilder(daemon);
     await rpc(daemon, "tendies.pin", daemon.app, {
       tendy,
-      on: { kind: "ladder", ladder: "solo" },
+      on: { kind: "route", route: FIRST },
     });
     daemon.program.play([{ kind: "refused", refusal: { kind: "signed-out" } }]);
     await rpc(daemon, "tendies.say", daemon.app, {
@@ -3056,8 +3042,8 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     return tendy;
   };
 
-  test("removing a signed-out account sends the held words once and retries only the refused request", async () => {
-    const daemon = await signingLaddered();
+  test("removing a locked account keeps the words held until an explicit reset", async () => {
+    const daemon = await signingWithProviders();
     const tendy = await heldWithWords(daemon);
     daemon.program.play([{ kind: "say", text: "on it" }]);
     daemon.program.play([{ kind: "say", text: "built it" }]);
@@ -3068,6 +3054,12 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         name: "first",
       })
     ).body;
+    expect(daemon.program.deliveries().map((d) => d.text)).toEqual([
+      "build it",
+    ]);
+    expect(
+      (await rpcAnswer(daemon, "tendies.unpin", daemon.app, { tendy })).kind,
+    ).toBe("done");
     const rows = await until(
       () => rowsOf(daemon, tendy),
       (seen) => seen.filter((row) => row.kind === "agent").length === 2,
@@ -3075,7 +3067,11 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     await daemon.stop();
     expect([
       removed,
-      daemon.program.deliveries().map((one) => one.text),
+      daemon.program
+        .deliveries()
+        .map((one) =>
+          one.text.split("----- End of the history from Tend -----\n\n").at(-1),
+        ),
       rows.flatMap((row) => (row.kind === "agent" ? [row.words] : [])),
     ]).toEqual([
       { kind: "done", done: { removed: "first", program: "stand-in" } },
@@ -3085,7 +3081,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   });
 
   test("words held for a sign-in across a restart of the daemon are held again for that sign-in at the start, and go out once on that account when it is signed in", async () => {
-    const daemon = await signingLaddered();
+    const daemon = await signingWithProviders();
     const tendy = await heldWithWords(daemon);
     const restarted = await daemon.restart();
     restarted.program.play([{ kind: "say", text: "after the sign-in" }]);
@@ -3124,7 +3120,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   });
 
   test("a Tendy the person stopped stays stopped at a start: of two whose words wait on a signed-out account, only the one not stopped is woken and held", async () => {
-    const daemon = await signingLaddered();
+    const daemon = await signingWithProviders();
     const going = await heldWithWords(daemon);
     const goingToken = tendyToken(daemon, daemon.program.launches().length - 1);
     const stopped = await heldWithWords(daemon);
@@ -3156,7 +3152,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   });
 });
 
-describe("a start is pinned to nothing: the programs and the ladders are the person's settings", () => {
+describe("a start is pinned to nothing: the person chooses the programs and presets", () => {
   const unprogrammed = async (): Promise<Daemon> => {
     const under = await scratch();
     const world = helperStandIn(realWorld());
@@ -3325,68 +3321,24 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     ]);
   });
 
-  test("models.ladders refuses where typed: a value that is not a list, a ladder, a map that does not read, two of one name, and a card naming a program not listed for the garden", async () => {
+  test("the daemon refuses malformed defaults, duplicate scopes and obsolete order settings", async () => {
     const daemon = await unprogrammed();
-    const before = await write(daemon, "models.ladders", STAND_IN_LADDERS);
-    const listed = await write(daemon, "programs", STAND_IN_PROGRAMS);
-    const map = (
-      STAND_IN_LADDERS as readonly { readonly [key: string]: Json }[]
-    )[0]!;
-    const cards = map["cards"] as readonly { readonly [key: string]: Json }[];
-    const answers = [
-      await write(daemon, "models.ladders", "stand-in"),
-      await write(daemon, "models.ladders", [
-        {
-          name: "stand-in",
-          rungs: [ownRung("stand-in")],
-          onWarning: "stay",
-          returnOnReset: true,
-          onRefusal: null,
-          serves: ["rest"],
-        },
-      ]),
-      await write(daemon, "models.ladders", [{ ...map, start: "nowhere" }]),
-      await write(daemon, "models.ladders", [map, map]),
-      await write(daemon, "models.ladders", [
-        { ...map, cards: [cards[0]!, { ...cards[1]!, program: "nowhere" }] },
-      ]),
-      await write(daemon, "models.ladders", STAND_IN_LADDERS),
-    ];
-    await daemon.stop();
-    expect([before, listed]).toEqual([
-      [
+    try {
+      const preset = { role: null, model: "gpt-5.4", effort: null, lock: null };
+      for (const value of [
+        [preset, preset],
+        [{ ...preset, model: null }],
+        "bad",
+      ])
+        expect((await write(daemon, "models.defaults", value))[0]).toBe(
+          "refused invalid",
+        );
+      expect((await write(daemon, "models.ladders", []))[0]).toBe(
         "refused invalid",
-        "Model defaults cannot take that value: the Accounts map stand-in has a card on the program stand-in, which is not listed under Programs for this garden: list it there first.",
-      ],
-      ["done"],
-    ]);
-    expect(answers.map((one) => one.join(": "))).toEqual([
-      "refused invalid: Model defaults cannot take that value: its list field cannot write it.",
-      "refused invalid: Model defaults cannot take that value: fallback 1 is not a fallback pool or map: write each as one.",
-      "refused invalid: Model defaults cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in starts on a card it does not have.",
-      "refused invalid: Model defaults cannot take that value: two Accounts maps are named stand-in: give each its own name.",
-      "refused invalid: Model defaults cannot take that value: the Accounts map stand-in has a card on the program nowhere, which is not listed under Programs for this garden: list it there first.",
-      "done",
-    ]);
-  });
-
-  test("models.ladders names a card's program as a person reads it when it refuses an Accounts map with two cards on one account", async () => {
-    const daemon = await unprogrammed();
-    await write(daemon, "programs", STAND_IN_PROGRAMS);
-    const map = (
-      STAND_IN_LADDERS as readonly { readonly [key: string]: Json }[]
-    )[0]!;
-    const cards = map["cards"] as readonly { readonly [key: string]: Json }[];
-    const answer = await write(daemon, "models.ladders", [
-      {
-        ...map,
-        cards: [cards[0]!, { ...cards[1]!, program: cards[0]!["program"]! }],
-      },
-    ]);
-    await daemon.stop();
-    expect(answer.join(": ")).toBe(
-      "refused invalid: Model defaults cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in has two cards on Claude Code · The machine's own sign-in.",
-    );
+      );
+    } finally {
+      await daemon.stop();
+    }
   });
 });
 
@@ -3474,7 +3426,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     return yolo(daemon);
   };
 
-  test("for a Tendy and for a start in its garden on this machine, it lists the garden's entries for this machine with what each last said it offers, and the ladders the role may take", async () => {
+  test("for a Tendy and for a start in its garden on this machine, it lists the garden's entries for this machine with what each last said it offers", async () => {
     const daemon = await offered(NO_MODEL_SETTINGS, ACCEPTED);
     const home = await homeOf(daemon);
     const tendy = await startBuilder(daemon);
@@ -3505,12 +3457,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     expect([
       forTendy.entries.map((one) => [one.name, one.kind, one.on]),
       modelsOf(forTendy),
-      forTendy.ladders,
-    ]).toEqual([
-      [["stand-in", "claude-code", true]],
-      [["stand-in", [OFFER]]],
-      [LadderName.spelled("stand-in")],
-    ]);
+    ]).toEqual([[["stand-in", "claude-code", true]], [["stand-in", [OFFER]]]]);
     expect(forStart).toEqual(forTendy);
     expect(
       refused.map((one) => [
@@ -3523,24 +3470,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     ]);
   });
 
-  test("each ladder the role may take comes with its cards in the map's order, each the program and the account it runs on, so the picker can say where following goes", async () => {
-    const daemon = await offered(NO_MODEL_SETTINGS, ACCEPTED);
-    const tendy = await startBuilder(daemon);
-    const seen = await picksOf(daemon, { kind: "tendy", tendy });
-    await daemon.stop();
-    const own = { kind: "own" };
-    expect((seen.body as { readonly [key: string]: Json })["maps"]).toEqual([
-      {
-        name: "stand-in",
-        cards: [
-          { program: "stand-in", credential: own },
-          { program: "stand-in-devbox", credential: own },
-        ],
-      },
-    ]);
-  });
-
-  test("for a garden's settings, with no role, it lists the garden's entries for the machine named and every ladder the garden holds, even one no role may take; a garden read for another machine is refused here", async () => {
+  test("for a garden's settings, with no role, it lists the garden's entries for the machine named; a garden read for another machine is refused here", async () => {
     const fenced: ModelSettings = {
       ...NO_MODEL_SETTINGS,
       fenceOf: () => ({ programs: [], kinds: [], denyProviders: [] }),
@@ -3571,48 +3501,9 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     expect([
       forGarden.entries.map((one) => [one.name, one.kind, one.on]),
       modelsOf(forGarden),
-      forGarden.ladders,
-    ]).toEqual([
-      [["stand-in", "claude-code", true]],
-      [["stand-in", [OFFER]]],
-      [LadderName.spelled("stand-in")],
-    ]);
-    expect(forStart.ladders).toEqual([]);
+    ]).toEqual([[["stand-in", "claude-code", true]], [["stand-in", [OFFER]]]]);
+    expect(forStart.entries).toEqual(forGarden.entries);
     expect(elsewhere.status).not.toBe(200);
-  });
-
-  test("for a garden's settings, it lists the model defaults kept in either form, each with its accounts, and none that only names models", async () => {
-    const daemon = await offered(NO_MODEL_SETTINGS, ACCEPTED);
-    const home = await homeOf(daemon);
-    const own = { kind: "own" };
-    const pool = (name: string, applies: Json, accounts: readonly Json[]) => ({
-      kind: "fallbacks",
-      name,
-      applies,
-      accounts,
-      models: [{ target: { kind: "default" }, effort: null }],
-    });
-    const written = await rpc(daemon, "settings.write", daemon.app, {
-      tendy: home,
-      id: "models.ladders",
-      path: [],
-      value: [
-        pool("Standard", { kind: "roles", roles: ["builder"] }, [
-          { program: "stand-in", credential: own },
-        ]),
-        pool("Models only", { kind: "roles", roles: ["fixer"] }, []),
-        ...(STAND_IN_LADDERS as readonly Json[]),
-      ],
-    });
-    const seen = picksIn(
-      await picksOf(daemon, { kind: "garden", garden: home, machine: "local" }),
-    );
-    await daemon.stop();
-    expect([
-      kindOfBody(written.body),
-      seen.ladders.map(String),
-      seen.maps.map((one) => String(one.name)),
-    ]).toEqual(["done", ["Standard", "stand-in"], ["Standard", "stand-in"]]);
   });
 
   test("asked through Home, the read for a Tendy on devbox and for a start on devbox is answered by devbox, with devbox's entries; a program Home lists for devbox afterwards is asked for its models as soon as devbox reads the change", async () => {
@@ -3671,12 +3562,9 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
       kindOfBody(written.body),
       before.entries.map((one) => one.name),
     ]).toEqual(["done", [ProgramName.spelled("stand-in-devbox")]]);
-    expect([modelsOf(after), after.ladders]).toEqual([
-      [
-        ["stand-in-devbox", null],
-        ["spare", [OFFER]],
-      ],
-      [LadderName.spelled("stand-in")],
+    expect(modelsOf(after)).toEqual([
+      ["stand-in-devbox", [expect.objectContaining({ id: "default" })]],
+      ["spare", [OFFER]],
     ]);
     expect([forTendy, onDevbox, gardenOnDevbox]).toEqual([after, after, after]);
   });
@@ -3708,6 +3596,10 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
       input: { machine: "local", garden: home, program: "stand-in" },
     });
     const afterTendy = modelsOf(picksIn(await picksOf(daemon, forTendy)));
+    daemon.program.offer({
+      kind: "unavailable",
+      why: "The program could not list its models.",
+    });
     const silent = await again(daemon.app, "models.askAgain", {
       of: forTendy,
       program: "stand-in",
@@ -3731,7 +3623,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
       [["stand-in", [OFFER, SMALL]]],
     ]);
     expect([silent, kept]).toEqual([
-      refused("unreachable", "stand-in was given no models to answer"),
+      refused("unreachable", "The program could not list its models."),
       [["stand-in", [OFFER, SMALL]]],
     ]);
     expect(unknown).toEqual(
@@ -3768,58 +3660,26 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     const after = picksIn(await picksOf(pair.home, forStart));
     await pair.stop();
     expect([modelsOf(before), again, modelsOf(after)]).toEqual([
-      [["stand-in-devbox", null]],
+      [["stand-in-devbox", [expect.objectContaining({ id: "default" })]]],
       done("models", ["opus-x"]),
       [["stand-in-devbox", [OFFER]]],
     ]);
   });
 
-  test("a start no card can take names the model as the program on this machine lists it, and says to tick it on the card of that program", async () => {
+  test("a start on an unavailable provider names the model as the program on this machine lists it, and says to tick it on the card of that program", async () => {
     const daemon = await offered(NO_MODEL_SETTINGS, ACCEPTED);
     const home = await homeOf(daemon);
     await until(
       () => picksOf(daemon, { kind: "garden", garden: home, machine: "local" }),
       (seen) => modelsOf(picksIn(seen))[0]?.[1] !== null,
     );
-    const asksOpus: Json = [
-      {
-        kind: "accounts",
-        name: "stand-in",
-        applies: { kind: "everything" },
-        start: "own",
-        cards: [
-          {
-            id: "own",
-            program: "stand-in",
-            credential: { kind: "own" },
-            serves: [{ kind: "default" }],
-            restore: true,
-            at: { x: 0, y: 0 },
-          },
-        ],
-        lines: [],
-      },
-      {
-        kind: "models",
-        name: "stand-in",
-        applies: { kind: "everything" },
-        start: "opus",
-        cards: [
-          {
-            id: "opus",
-            target: { kind: "model", model: "opus-x" },
-            effort: null,
-            at: { x: 0, y: 0 },
-          },
-        ],
-        lines: [],
-      },
-    ];
     const written = await rpc(daemon, "settings.write", daemon.app, {
       tendy: home,
-      id: "models.ladders",
+      id: "models.defaults",
       path: [],
-      value: asksOpus,
+      value: [
+        { role: "builder", model: "missing-4-6", effort: null, lock: null },
+      ],
     });
     const start = await rpc(daemon, "tendies.start", daemon.app, {
       name: null,
@@ -3838,10 +3698,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     expect([
       kindOfBody(written.body),
       (start.body as { refusal: { why: string } }).refusal.why,
-    ]).toEqual([
-      "done",
-      'No card of the Accounts map stand-in serves Opus X, the model the Models map stand-in asks for, so the role builder cannot start. Tick Opus X under "Models served…" on the card Claude Code · The machine\'s own sign-in, or change the Models map, under Model defaults.',
-    ]);
+    ]).toEqual(["done", expect.stringContaining("missing-4-6")]);
   });
 });
 
@@ -4134,18 +3991,11 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     model: ModelId.spelled("opus-x"),
     effort: Effort.spelled("high"),
   };
-  const MODELED_LADDERS: Json = [
-    ...asMaps({
-      name: "agents",
-      rungs: [PLAIN, MODELED],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: [REST],
-    }),
-  ];
   const modeled: ModelSettings = {
-    fenceOf: () => ANYTHING,
+    fenceOf: () => ({
+      ...ANYTHING,
+      kinds: [{ program: STAND_IN, kinds: ["home"] }],
+    }),
     credentials: () =>
       [PLAIN, MODELED].map((route) => ({
         account: { program: route.program, credential: route.credential },
@@ -4196,16 +4046,13 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const app = new TextDecoder().decode(
       await world.files.read(composed.credential),
     );
-    return yolo(
-      {
-        under,
-        socket: composed.socket,
-        app,
-        program,
-        stop: () => runtime.dispose(),
-      },
-      MODELED_LADDERS,
-    );
+    return yolo({
+      under,
+      socket: composed.socket,
+      app,
+      program,
+      stop: () => runtime.dispose(),
+    });
   };
 
   const stateOf = async (daemon: Daemon, tendy: TendyId): Promise<string> =>
@@ -4215,7 +4062,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       }
     ).kind;
 
-  test("tendies.hosting names a Builder's role, its live run, its pin, the ladders its role may take and the model and effort of the route it is on now; Home never launched skips the account the Builder found spent", async () => {
+  test("tendies.hosting names a Builder's role, its live run, its provider lock and the model and effort of the route it is on now; Home never launched skips the account the Builder found spent", async () => {
     const daemon = await onModels(modeled);
     const tendy = await startBuilder(daemon);
     const started = await rpc(daemon, "tendies.hosting", daemon.app, { tendy });
@@ -4245,7 +4092,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     );
     await rpc(daemon, "tendies.pin", daemon.app, {
       tendy,
-      on: { kind: "ladder", ladder: "agents" },
+      on: { kind: "route", route: { ...MODELED, model: null, effort: null } },
     });
     const hosting = await rpc(daemon, "tendies.hosting", daemon.app, { tendy });
     const home = await rpc(daemon, "tendies.hosting", daemon.app, {
@@ -4273,24 +4120,25 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
         displayName: name,
         alive: true,
         role: "builder",
-        pinned: { kind: "ladder", ladder: "agents" },
-        ladders: ["agents"],
+        pinned: {
+          kind: "choice",
+          model: null,
+          effort: null,
+          lock: {
+            machine: "local",
+            account: {
+              program: MODELED.program,
+              credential: MODELED.credential,
+            },
+            instance: null,
+          },
+        },
         steps: [
           {
-            program: "stand-in",
-            credential: { kind: "home", name: "first" },
+            ...MODELED,
             model: null,
             modelShown: null,
             effort: null,
-            state: "spent",
-            frees: stampOf(FAKE_START + 60_000),
-          },
-          {
-            program: "stand-in",
-            credential: { kind: "home", name: "work" },
-            model: "opus-x",
-            modelShown: "opus-x",
-            effort: "high",
             state: "now",
             frees: null,
           },
@@ -4299,9 +4147,9 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
         runsOn: {
           program: "stand-in",
           credential: { kind: "home", name: "work" },
-          model: "opus-x",
-          modelShown: "opus-x",
-          effort: "high",
+          model: null,
+          modelShown: null,
+          effort: null,
         },
         programs: [
           { name: "stand-in", kind: "claude-code", shown: "Claude Code" },
@@ -4322,7 +4170,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
           limit: "five-hour window",
           frees: stampOf(FAKE_START + 60_000),
           reason: null,
-          then: { kind: "moved", to: "Claude Code opus-x" },
+          then: { kind: "moved", to: "Claude Code (the program's own choice)" },
         },
         usage: [],
       },
@@ -4331,7 +4179,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       displayName: homeName,
       role: GARDENER,
       alive: false,
-      runsOn: MODELED,
+      runsOn: { ...MODELED, model: null, effort: null },
       programs: [
         { name: "stand-in", kind: "claude-code", shown: "Claude Code" },
         { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" },
@@ -4599,7 +4447,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const sameAccount = await heard();
     await rpc(daemon, "tendies.pin", daemon.app, {
       tendy: home,
-      on: { kind: "route", route: MODELED },
+      on: { kind: "route", route: { ...MODELED, model: null, effort: null } },
     });
     const otherAccount = await heard();
     await daemon.stop();
@@ -4912,8 +4760,8 @@ describe("the composed daemon reads and serves settings", () => {
         "rebuildable.folders",
         "rebuildable.freeUnder",
         "programs",
-        "models.ladders",
         "models.banned",
+        "gate.reviewer",
         "models.defaults",
         "models.matches",
         "models.spent",
@@ -4931,8 +4779,8 @@ describe("the composed daemon reads and serves settings", () => {
         "rebuildable.folders",
         "rebuildable.freeUnder",
         "programs",
-        "models.ladders",
         "models.banned",
+        "gate.reviewer",
         "models.defaults",
         "models.matches",
         "models.spent",
@@ -5084,7 +4932,7 @@ describe("the composed daemon reads and serves settings", () => {
         null,
         {
           programs: STAND_IN_PROGRAMS,
-          "models.ladders": STAND_IN_LADDERS,
+          "gate.reviewer": { model: null, effort: null, lock: null },
           "post.colour": "blue",
         },
         { "gate.safety": "yolo" },
@@ -5146,8 +4994,8 @@ describe("the composed daemon reads and serves settings", () => {
         "rebuildable.folders",
         "rebuildable.freeUnder",
         "programs",
-        "models.ladders",
         "models.banned",
+        "gate.reviewer",
         "models.defaults",
         "models.matches",
         "models.spent",
@@ -5589,7 +5437,7 @@ describe("a Tendy starts another inside its own garden or beside itself, through
     expect([mistyped, written, answer, after, picks.banned]).toEqual([
       [
         "refused invalid",
-        "Banned models cannot take that value: item 1 is not one: each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a pool, program, or account).",
+        "Banned models cannot take that value: item 1 is not one: each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a program or account).",
       ],
       ["done"],
       {

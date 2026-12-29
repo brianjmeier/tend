@@ -170,7 +170,6 @@ const wordsOf = (
   names: Names,
   written: Written,
 ): string | null => {
-  if (declared.kind === "fallbacks") return null;
   const control = plainOf(declared);
   if (control.kind !== "list")
     return controlWords(control, value, names, written);
@@ -418,7 +417,6 @@ export const changeLines = (
   after: Json,
   names: Names,
 ): readonly string[] | null => {
-  if (declared.kind === "fallbacks") return null;
   const control = plainOf(declared);
   if (control.kind === "json")
     return isRecord(before) && isRecord(after)

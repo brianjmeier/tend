@@ -551,26 +551,6 @@
                 }
               }
             },
-            "fallbacks": {
-              "list": {
-                "union": {
-                  "list": {
-                    "titledBy": "text",
-                    "shows": {
-                      "list": {
-                        "list": "text"
-                      }
-                    },
-                    "starts": "json",
-                    "fields": {
-                      "list": {
-                        "#": "itemField"
-                      }
-                    }
-                  }
-                }
-              }
-            },
             "gate": {
               "options": {
                 "list": {
@@ -4577,22 +4557,11 @@
       "answer": {
         "union": {
           "runs": {
-            "map": {
-              "id": "LadderName"
-            },
             "program": {
               "id": "ProgramName"
             }
           },
-          "none": {
-            "map": {
-              "id": "LadderName"
-            }
-          },
           "refused": {
-            "map": {
-              "id": "LadderName"
-            },
             "why": "text"
           },
           "unserved": {}
@@ -6674,23 +6643,43 @@
               "pinned": {
                 "nullable": {
                   "union": {
-                    "ladder": {
-                      "ladder": {
-                        "id": "LadderName"
-                      }
-                    },
-                    "model": {
-                      "pool": {
-                        "nullable": {
-                          "id": "LadderName"
-                        }
-                      },
+                    "choice": {
                       "model": {
-                        "id": "ModelId"
+                        "nullable": {
+                          "id": "ModelId"
+                        }
                       },
                       "effort": {
                         "nullable": {
                           "id": "Effort"
+                        }
+                      },
+                      "lock": {
+                        "nullable": {
+                          "struct": {
+                            "machine": "text",
+                            "account": {
+                              "struct": {
+                                "program": {
+                                  "id": "ProgramName"
+                                },
+                                "credential": {
+                                  "union": {
+                                    "own": {},
+                                    "home": {
+                                      "name": "text"
+                                    },
+                                    "tag": {
+                                      "name": "text"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "instance": {
+                              "nullable": "text"
+                            }
+                          }
                         }
                       }
                     },
@@ -6725,11 +6714,6 @@
                       }
                     }
                   }
-                }
-              },
-              "ladders": {
-                "list": {
-                  "id": "LadderName"
                 }
               },
               "steps": {
@@ -7155,7 +7139,6 @@
         "either": [
           {
             "filledSince": {
-              "maps": [],
               "banned": []
             },
             "of": {
@@ -7251,40 +7234,6 @@
                     }
                   }
                 },
-                "ladders": {
-                  "list": {
-                    "id": "LadderName"
-                  }
-                },
-                "maps": {
-                  "list": {
-                    "struct": {
-                      "name": {
-                        "id": "LadderName"
-                      },
-                      "cards": {
-                        "list": {
-                          "struct": {
-                            "program": {
-                              "id": "ProgramName"
-                            },
-                            "credential": {
-                              "union": {
-                                "own": {},
-                                "home": {
-                                  "name": "text"
-                                },
-                                "tag": {
-                                  "name": "text"
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                },
                 "banned": {
                   "list": {
                     "id": "ModelId"
@@ -7296,7 +7245,6 @@
           {
             "with": {
               "filledSince": {
-                "maps": [],
                 "banned": []
               },
               "of": {
@@ -7392,40 +7340,6 @@
                       }
                     }
                   },
-                  "ladders": {
-                    "list": {
-                      "id": "LadderName"
-                    }
-                  },
-                  "maps": {
-                    "list": {
-                      "struct": {
-                        "name": {
-                          "id": "LadderName"
-                        },
-                        "cards": {
-                          "list": {
-                            "struct": {
-                              "program": {
-                                "id": "ProgramName"
-                              },
-                              "credential": {
-                                "union": {
-                                  "own": {},
-                                  "home": {
-                                    "name": "text"
-                                  },
-                                  "tag": {
-                                    "name": "text"
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  },
                   "banned": {
                     "list": {
                       "id": "ModelId"
@@ -7449,11 +7363,6 @@
                     "on": {
                       "union": {
                         "everywhere": {},
-                        "pool": {
-                          "pool": {
-                            "id": "LadderName"
-                          }
-                        },
                         "program": {
                           "program": {
                             "id": "ProgramName"
@@ -7530,68 +7439,6 @@
                         "nullable": "text"
                       }
                     }
-                  }
-                }
-              },
-              "order": {
-                "accounts": {
-                  "nullable": {
-                    "list": {
-                      "struct": {
-                        "program": {
-                          "id": "ProgramName"
-                        },
-                        "credential": {
-                          "union": {
-                            "own": {},
-                            "home": {
-                              "name": "text"
-                            },
-                            "tag": {
-                              "name": "text"
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                },
-                "models": {
-                  "nullable": {
-                    "list": {
-                      "struct": {
-                        "model": {
-                          "nullable": {
-                            "id": "ModelId"
-                          }
-                        },
-                        "effort": {
-                          "nullable": {
-                            "id": "Effort"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "ladder": {
-                "ladder": {
-                  "id": "LadderName"
-                }
-              },
-              "model": {
-                "pool": {
-                  "nullable": {
-                    "id": "LadderName"
-                  }
-                },
-                "model": {
-                  "id": "ModelId"
-                },
-                "effort": {
-                  "nullable": {
-                    "id": "Effort"
                   }
                 }
               },
@@ -8791,48 +8638,6 @@
                 },
                 "duration": {
                   "words": ["inherit", "tendy", "turn"]
-                }
-              },
-              "order": {
-                "accounts": {
-                  "nullable": {
-                    "list": {
-                      "struct": {
-                        "program": {
-                          "id": "ProgramName"
-                        },
-                        "credential": {
-                          "union": {
-                            "own": {},
-                            "home": {
-                              "name": "text"
-                            },
-                            "tag": {
-                              "name": "text"
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                },
-                "models": {
-                  "nullable": {
-                    "list": {
-                      "struct": {
-                        "model": {
-                          "nullable": {
-                            "id": "ModelId"
-                          }
-                        },
-                        "effort": {
-                          "nullable": {
-                            "id": "Effort"
-                          }
-                        }
-                      }
-                    }
-                  }
                 }
               },
               "inherit": {}

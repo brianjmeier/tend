@@ -28,7 +28,7 @@ import {
   secretWords,
 } from "../../../../../../packages/view/src/machines";
 import { programItems } from "../../../settings/declared";
-import { mapRolesOf } from "../../../settings/fallbacks";
+
 import type { WrittenIn } from "../../../settings/asked-change";
 import { gardensOf } from "../../../settings/gardens";
 import {
@@ -94,7 +94,7 @@ const factsOf = (
     satAt: satAtWordsIn(data),
     machines: namedMachinesOf(data),
     roles,
-    mapRoles: mapRolesOf(data.roles),
+    mapRoles: data.roles.map((role) => ({ value: role.id, label: role.name })),
     now,
     viewer,
   };

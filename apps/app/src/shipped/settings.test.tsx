@@ -1,3 +1,5 @@
+import { reviewerFixture } from "../../../../packages/view/src/fake";
+import { providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -387,24 +389,25 @@ describe("Settings opened from the frame", () => {
       HOME_RUNS.map((r) => String(r.setting.id)).sort(),
     );
     expect(callsTo("settings.list").length - before).toBe(1);
-    expect(callsTo("accounts.list")).toHaveLength(0);
+    expect(callsTo("accounts.list").length).toBeGreaterThan(0);
     await rail("Safety and permissions");
     expect(rowsIn(job("safety"))).toEqual([
       "gate.safety",
       "safety-rules.decisions",
     ]);
     expect(groupsIn(job("safety"))).toContain("Reviewed now");
-    await rail("Accounts and secrets");
-    expect(rowsIn(job("accounts"))).toContain("github.token");
+    await rail("Programs and models");
     expect(
-      [...job("accounts").querySelectorAll("[data-accounts]")].map((el) =>
+      [...job("models").querySelectorAll("[data-accounts]")].map((el) =>
         el.getAttribute("data-accounts"),
       ),
     ).toEqual(["local", "devbox"]);
-    expect(callsTo("accounts.list")).toEqual([
+    expect(callsTo("accounts.list").slice(-2)).toEqual([
       { machine: "local" },
       { machine: "devbox" },
     ]);
+    await rail("Accounts and secrets");
+    expect(rowsIn(job("accounts"))).toContain("github.token");
     await rail("Machines");
     expect(
       [
@@ -521,18 +524,18 @@ describe("Settings opened from the frame", () => {
     ]).toEqual(["safety", "Safety and permissions"]);
   });
 
-  test("searching for Try next finds the model row and Escape restores all rows with focus still in search", async () => {
+  test("searching for Model presets finds the model row and Escape restores all rows with focus still in search", async () => {
     pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
-    await waitFor(() => expect(row("models.ladders")).toBeDefined());
+    await waitFor(() => expect(row("models.defaults")).toBeDefined());
     const field = within(panel()).getByRole("searchbox", {
       name: "Search settings",
     });
     field.focus();
-    fireEvent.change(field, { target: { value: "try next" } });
+    fireEvent.change(field, { target: { value: "model presets" } });
     expect(
       within(panel()).getByRole("button", {
-        name: /Models Programs and models/,
+        name: /Model presets.*Programs and models/,
       }),
     ).toBeTruthy();
     await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
@@ -542,13 +545,13 @@ describe("Settings opened from the frame", () => {
     ]).toEqual([true, HOME_RUNS.map((one) => one.setting.id).sort()]);
   });
 
-  test("Jump opens the model row by its backup action", async () => {
+  test("Jump opens the model presets row", async () => {
     const { scroll } = pageOn(fixture(), SETTINGS);
-    await jumpedTo("backup model");
-    await waitFor(() => expect(row("models.ladders")).toBeDefined());
+    await jumpedTo("model presets");
+    await waitFor(() => expect(row("models.defaults")).toBeDefined());
     act(() => scroll.resize());
     await waitFor(() =>
-      expect(row("models.ladders").hasAttribute("data-landed")).toBe(true),
+      expect(row("models.defaults").hasAttribute("data-landed")).toBe(true),
     );
   });
 
@@ -775,7 +778,7 @@ describe("what Settings keeps while it is open and when it opens again", () => {
       async () => void client.show({ ...fixture(), listenerSwitches: [] }),
     );
     expect(gardenShown(WILLOW)).not.toBeNull();
-    await rail("Accounts and secrets");
+    await rail("Programs and models");
     const program = await waitFor(() =>
       panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!,
     );
@@ -819,10 +822,11 @@ describe("covers in Settings hand focus back to the press that opened them", () 
   test("Escape in an account's zone picker closes it and puts focus back on the zone press", async () => {
     pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
-    await rail("Accounts and secrets");
+    await rail("Programs and models");
     const program = await waitFor(() =>
       panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!,
     );
+    await waitFor(() => expect(program.textContent).toContain("spare"));
     await chooseForAccount(panel(), "work-pi", "spare", "Set daily reset");
     const zone = within(
       program.querySelector<HTMLElement>("[data-account-schedule]")!,
@@ -939,14 +943,14 @@ const AT_THE_DOOR: Script = {
   ...SETTINGS,
   "settings.list": () =>
     answered([
+      reviewerFixture({ model: null, effort: null, lock: null }),
       { ...GATE, critical: { why: GATE_WHY, runs: "never" } },
       RULES,
       DECISIONS,
       TOKEN,
       ...HOME_RUNS,
     ]),
-  "models.startsOn": () =>
-    answered({ kind: "runs", map: "reviewers", program: "work-pi" }),
+  "models.startsOn": () => answered({ kind: "runs", program: "work-pi" }),
   ...Object.fromEntries(
     (Object.keys(PROCEDURES) as ProcedureName[])
       .filter((name) => !PHONE_CALLS.has(name))
@@ -961,7 +965,6 @@ const OPENING_CALLS = [
   "models.startsOn",
   "settings.list",
   "tendies.hosting",
-  "tendies.picks",
   "tendy.options",
 ];
 
@@ -1200,7 +1203,12 @@ describe("Settings on the phone through the relay", () => {
     ]).toEqual([
       [["device.alerts"], true, false],
       [
-        ["gate.safety", "safety-rules.rules", "safety-rules.decisions"],
+        [
+          "gate.safety",
+          "safety-rules.rules",
+          "safety-rules.decisions",
+          "gate.reviewer",
+        ],
         false,
         true,
       ],
@@ -1254,7 +1262,9 @@ describe("Settings on the phone through the relay", () => {
       fixture(),
       {
         ...AT_THE_DOOR,
-        "tendies.picks": () => answered({ entries: [], ladders: [] }),
+        "settings.list": () =>
+          answered([GATE, RULES, DECISIONS, TOKEN, ...HOME_RUNS]),
+        "tendy.options": () => providerReply({ entries: [] }),
       },
       IPHONE,
       null,
@@ -1561,7 +1571,9 @@ describe("the sidebar's Settings press", () => {
         fixture(),
         {
           ...AT_THE_DOOR,
-          "tendies.picks": () => answered({ entries: [], ladders: [] }),
+          "settings.list": () =>
+            answered([GATE, RULES, DECISIONS, TOKEN, ...HOME_RUNS]),
+          "tendy.options": () => providerReply({ entries: [] }),
         },
         reach,
         null,
@@ -1591,7 +1603,7 @@ const NEVER_STARTED: TendyHosting = {
   role: RoleId.spelled("settings-keeper"),
   worktree: false,
   pinned: null,
-  ladders: [],
+
   steps: [],
   facts: [],
   limit: null,
@@ -2089,7 +2101,7 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
         gateHolds = "yolo";
         return answered({ kind: "done", done: { changed: true } });
       },
-      "tendies.picks": () => answered({ entries: [], ladders: [] }),
+      "tendy.options": () => providerReply({ entries: [] }),
     });
     await settingsFromTheFoot();
     await rail("Safety and permissions");
@@ -2858,7 +2870,7 @@ describe("Settings left for another tab and shown again", () => {
 });
 
 describe("Settings by topic", () => {
-  test("account limits search reaches Accounts without loading accounts before choosing it", async () => {
+  test("account limits search reaches Accounts from Providers", async () => {
     const { callsTo } = pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
     const search = within(panel()).getByRole("searchbox", {
@@ -2868,7 +2880,7 @@ describe("Settings by topic", () => {
     const result = await within(
       panel().querySelector<HTMLElement>("[data-settings-measure]")!,
     ).findByRole("button", { name: /^Accounts and secrets/ });
-    expect(callsTo("accounts.list")).toHaveLength(0);
+    expect(callsTo("accounts.list").length).toBeGreaterThan(0);
     await press(result);
     expect(
       within(panel()).getByRole("heading", { name: "Accounts and secrets" }),
@@ -2903,9 +2915,9 @@ describe("Settings by topic", () => {
   test("a growing topic keeps the row being read at the same position", async () => {
     const { scroll } = pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
-    await waitFor(() => expect(row("models.ladders")).toBeDefined());
+    await waitFor(() => expect(row("models.defaults")).toBeDefined());
     const pane = panel().querySelector<HTMLElement>("[data-settings-measure]")!;
-    const anchor = row("models.ladders");
+    const anchor = row("models.defaults");
     let above = 280;
     scroll.top = 300;
     scroll.placeOf = () => ({ width: 300, height: 100 });
@@ -3078,12 +3090,12 @@ describe("Settings by topic", () => {
     await view.findByRole("button", { name: "See machine defaults" });
   });
 
-  test("opening a destination does not draw unrelated editors or contact their machines", async () => {
+  test("Programs and models reads its accounts without requesting unrelated service settings", async () => {
     const { callsTo } = pageOn(fixture(), WITH_POTS);
     await settingsFromTheFoot();
-    await waitFor(() => expect(row("models.ladders")).toBeDefined());
+    await waitFor(() => expect(row("models.defaults")).toBeDefined());
     expect(panel().querySelector('[data-setting="gate.safety"]')).toBeNull();
-    expect(callsTo("accounts.list")).toHaveLength(0);
+    expect(callsTo("accounts.list").length).toBeGreaterThan(0);
     expect(callsTo("mcpProxy.list")).toHaveLength(0);
     await rail("Pull requests and reviews");
     expect(

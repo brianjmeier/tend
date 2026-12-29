@@ -1,94 +1,22 @@
 import {
   SETTINGS_TOPICS,
-  isFallbackPool,
-  isRecord,
-  keptFallbacksOf,
-  LadderName,
-  pairOfChain,
-  pickedCredential,
-  poolOfChain,
-  SAFETY_REVIEWER,
-  samePicked,
-  targetOf,
+  REVIEWER_CHOICE,
+  type ListedSetting,
   type Json,
-  type Picked,
 } from "../../protocol/src/index";
-
-const REVIEWER_MAP = LadderName.spelled("safety-reviewer");
-
-export const ladderMaps = (item: Json): readonly Json[] => {
-  if (isFallbackPool(item)) return [item];
-  const read = keptFallbacksOf(pickedCredential, samePicked, String)(item);
-  return read.kind === "decoded" ? read.value.maps : [item];
-};
-
-const notReviewers = (item: Json): boolean =>
-  !isRecord(item) ||
-  (item as { readonly [key: string]: Json })["name"] !== REVIEWER_MAP;
-
-export const reviewerLadders = (ladders: Json, picked: Picked): Json => {
-  const existing = (Array.isArray(ladders) ? ladders : [])
-    .flatMap(ladderMaps)
-    .filter(notReviewers);
-  if (existing.some(isFallbackPool)) {
-    const models =
-      picked.model === null && picked.effort === null
-        ? []
-        : [{ target: targetOf(picked.model), effort: picked.effort }];
-    return [
-      ...existing,
-      poolOfChain(
-        REVIEWER_MAP,
-        [{ program: picked.program, credential: picked.credential }],
-        models,
-        { kind: "roles", roles: [SAFETY_REVIEWER] },
-      ) as unknown as Json,
-    ];
-  }
-  return [
-    ...existing,
-    ...pairOfChain(REVIEWER_MAP, [picked], [SAFETY_REVIEWER], samePicked),
-  ];
-};
-
-const includes = (list: unknown, one: string): boolean =>
-  Array.isArray(list) && list.includes(one);
-
-const reachesReviewer = (
-  applies: unknown,
-  around: readonly string[],
-): boolean => {
-  if (!isRecord(applies)) return false;
-  if (applies.kind === "everything") return true;
-  if (applies.kind === "roles") return includes(applies.roles, SAFETY_REVIEWER);
-  return (
-    applies.kind === "gardens" &&
-    around.some((garden) => includes(applies.gardens, garden))
-  );
-};
-
-const accountsIn = (item: Json): unknown => {
-  if (!isRecord(item)) return null;
-  if (isFallbackPool(item)) return item.accounts;
-  return item.kind === "accounts" ? item.cards : null;
-};
-
-export const reviewerServed = (
-  ladders: Json,
-  around: readonly string[],
+export const losesReviewer = (
+  now: ListedSetting,
+  choice: Json,
+  gate: Json | undefined,
 ): boolean =>
-  (Array.isArray(ladders) ? ladders : []).flatMap(ladderMaps).some((item) => {
-    const accounts = accountsIn(item);
-    return (
-      Array.isArray(accounts) &&
-      accounts.length > 0 &&
-      isRecord(item) &&
-      reachesReviewer(item.applies, around)
-    );
-  });
+  now.setting.id === REVIEWER_CHOICE &&
+  now.setting.value !== null &&
+  choice === null &&
+  now.aboveValue === null &&
+  gate !== "yolo";
 
 export const reviewerGoneWords = (where: string): string =>
-  `Safety turns off ${where}, and in any garden inside it that takes this from it, because no account is left for its reviewer to run on`;
+  `Safety turns off ${where}, and in any garden inside it that takes this from it, because no reviewer is selected`;
 
 export const SAFETY_QUESTION = "Should Safety check each call?";
 export const SAFETY_SAYS =

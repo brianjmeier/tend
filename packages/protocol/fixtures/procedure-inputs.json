@@ -385,8 +385,10 @@
   "tendies.pin": {
     "tendy": "t-juniper",
     "on": {
-      "kind": "ladder",
-      "ladder": "agents"
+      "kind": "choice",
+      "model": "sonnet",
+      "effort": "high",
+      "lock": null
     }
   },
   "tendies.unpin": {

@@ -78,7 +78,12 @@ export const topicOfId = (id: string, job: JobId | null): TopicKey => {
   const own = TOPIC_BY_ID.get(id);
   if (own !== undefined) return own;
   if (id === "programs" || id.startsWith("models.")) return "models";
-  if (id === "gate.safety" || id.startsWith("safety-rules.")) return "safety";
+  if (
+    id === "gate.safety" ||
+    id === "gate.reviewer" ||
+    id.startsWith("safety-rules.")
+  )
+    return "safety";
   if (id.startsWith("pr.") || id.startsWith("reviewers."))
     return "pullRequests";
   if (id.startsWith("overlay.")) return "voice";

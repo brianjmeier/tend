@@ -13,7 +13,8 @@ import {
   type ItemField,
   type Json,
   type ListedSetting,
-  type Picked,
+  type ProviderChoice,
+  REVIEWER_CHOICE,
   type StartsOn,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -24,7 +25,7 @@ import { ReviewerPick } from "../kit/reviewer-pick";
 import { READING, type Picks } from "../kit/route-picker";
 import type { GardenRowAt } from "./row-at";
 import { shown } from "./edits";
-import { allPicks, useMachineReads } from "./machine-picks";
+import { useMachineReads } from "./machine-picks";
 import type { DeclaredState } from "./use-declared";
 
 export const SAFETY_RULES = SettingId.spelled("safety-rules.rules");
@@ -67,7 +68,7 @@ export type StartsRead =
 
 export type ReviewerPlace = {
   readonly served: (garden: TendyId) => Promise<Picks>;
-  readonly keep: (picked: Picked) => Promise<string | null>;
+  readonly keep: (picked: ProviderChoice) => Promise<string | null>;
   readonly startsOn: (garden: TendyId, machine: string) => Promise<StartsRead>;
 };
 
@@ -102,12 +103,6 @@ const lineOf = (machine: string, read: StartsRead): MachineLine | null => {
       machine,
       words: `The reviewer cannot start on ${machine}. ${starts.why}`,
       off: false,
-    };
-  if (starts.kind === "none")
-    return {
-      machine,
-      words: `Safety is off on ${machine} because no account of ${starts.map} runs there, so every call there runs unchecked. Add an account that runs on ${machine} to ${starts.map} under Model defaults.`,
-      off: true,
     };
   return null;
 };
@@ -157,21 +152,21 @@ const isReviewing = (state: DeclaredState, at: GardenRowAt): boolean => {
   );
 };
 
-const laddersOf = (state: DeclaredState): string =>
+const reviewerOf = (state: DeclaredState): string =>
   JSON.stringify(
     state.listing.kind === "read"
-      ? (state.listing.listed.find(
-          (one) => one.setting.control.kind === "fallbacks",
-        )?.setting.value ?? null)
+      ? (state.listing.listed.find((one) => one.setting.id === REVIEWER_CHOICE)
+          ?.setting.value ?? null)
       : null,
   );
 
 export type ReviewerChosen = {
+  readonly picks: Picks;
   readonly reviewing: boolean;
   readonly none: boolean;
   readonly refuses: boolean;
   readonly after: string;
-  readonly keep: (picked: Picked) => Promise<string | null>;
+  readonly keep: (picked: ProviderChoice) => Promise<string | null>;
 };
 
 export const useReviewerChosen = (
@@ -180,7 +175,7 @@ export const useReviewerChosen = (
 ): ReviewerChosen => {
   const garden = at.here.at;
   const reviewing = isReviewing(state, at);
-  const ladders = laddersOf(state);
+  const reviewer = reviewerOf(state);
   const [asked, setAsked] = useState(0);
   const [served, setServed] = useState<Picks>(READING);
   const read = at.garden.reviewer.served;
@@ -197,15 +192,13 @@ export const useReviewerChosen = (
     return () => {
       live = false;
     };
-  }, [garden, reviewing, read, ladders, asked]);
+  }, [garden, reviewing, read, reviewer, asked]);
   return {
+    picks: served,
     reviewing,
-    none:
-      reviewing &&
-      served.kind === "read" &&
-      served.pickable.ladders.length === 0,
+    none: reviewing && served.kind === "read" && reviewer === "null",
     refuses: (gateOf(state)?.passes ?? null) !== null,
-    after: `${ladders} ${asked}`,
+    after: `${reviewer} ${asked}`,
     keep: async (picked) => {
       const why = await kept(picked);
       setAsked((was) => was + 1);
@@ -226,14 +219,8 @@ export function SafetyOff({
   readonly as: "banner" | "line";
 }) {
   const [refused, setRefused] = useState<string | null>(null);
-  const picks = allPicks(
-    useMachineReads(
-      at.garden.readPicks,
-      at.facts.machines.map((one) => one.value),
-      chosen.after,
-    ),
-  );
-  const pick = async (picked: Picked): Promise<void> => {
+  const picks = chosen.picks;
+  const pick = async (picked: ProviderChoice): Promise<void> => {
     setRefused(null);
     setRefused(await chosen.keep(picked));
   };

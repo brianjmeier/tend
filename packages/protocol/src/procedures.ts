@@ -61,7 +61,6 @@ import type { BoardEdit } from "./garden-template";
 import {
   CallId,
   Effort,
-  LadderName,
   ModelId,
   PageId,
   ProgramName,
@@ -181,7 +180,6 @@ import {
   pickable,
   pickedCredential,
   picksOf,
-  hostingPin,
   pinnedOn,
   recentModel,
   startsAsked,
@@ -189,7 +187,6 @@ import {
   type ModelsAskedAgain,
   type Picked,
   type PicksOf,
-  type HostingPin,
   type PinnedOn,
 } from "./picks";
 import {
@@ -419,8 +416,8 @@ export type TendyHosting = {
   readonly displayName: string;
   readonly alive: boolean;
   readonly role: RoleId;
-  readonly pinned: HostingPin | null;
-  readonly ladders: readonly LadderName[];
+  readonly pinned: PinnedOn | null;
+
   readonly steps: readonly LadderStep[];
   readonly worktree: boolean;
   readonly runsOn: RunsOn | null;
@@ -440,8 +437,8 @@ const hostingNow = filledSince(
     displayName: text,
     alive: flag,
     role: RoleId,
-    pinned: nullable(hostingPin),
-    ladders: list(LadderName),
+    pinned: nullable(pinnedOn),
+
     steps: list(ladderStep),
     worktree: flag,
     runsOn: nullable(runsOn),
@@ -1882,7 +1879,7 @@ export const PROCEDURES = {
     {
       call: "tendy.options",
       onlyReads: true,
-      says: "Shows what a Tendy runs on, its inherited and chosen model and account order, what is available on its machine, limits and any current issue. Give the Tendy id from garden.peers. Reading never changes its choice.",
+      says: "Shows what a Tendy runs on, its defaults, personal model, effort and provider lock, what is available on its machine, limits and any current issue. Give the Tendy id from garden.peers. Reading never changes its choice.",
     },
   ),
   "tendy.pick": unreadNext(
@@ -1890,7 +1887,7 @@ export const PROCEDURES = {
       call: "tendy.pick",
       onlyReads: false,
       reachesTendies: true,
-      says: "Choose a model, program, account or effort for one Tendy below you. Read tendy.options first. Use approved when present, otherwise order. Choose a ready account there and, when specific models are configured, a model from that list. Omit unchanged fields. The choice lasts one turn by default. Use duration tendy for an ongoing choice, or inherit alone to restore the original choice. Only the person can remove their own choice. Shared changes use settings.change and wait for the person.",
+      says: "Choose a model, program, account or effort for one Tendy below you. Read tendy.options first. Choose an available model from providers.connections. Omit program and account to let Tend prefer subscriptions, then API keys. A provider lock restricts every request. The choice lasts one turn by default. Use duration tendy for an ongoing choice, or inherit alone to restore the original choice. Only the person can remove their own choice. Shared changes use settings.change and wait for the person.",
     }),
   ),
   "tendies.pin": unreadNext(

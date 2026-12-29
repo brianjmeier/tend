@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 import { HOME_RUNS } from "../../test-support/home-runs";
 import { chooseIn } from "../../test-support/menus";
@@ -87,7 +88,7 @@ const scriptOf = (
 ): Script => ({
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "boards.page": answersBodies(fixtureBodies()),
-  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "tendy.options": () => providerReply({ entries: [connectedProgram] }),
   "settings.listHere": () => answered([]),
   "settings.list": () => answered(HOME_RUNS),
   "machines.links": () => answered(links),

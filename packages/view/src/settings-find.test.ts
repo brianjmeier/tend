@@ -91,40 +91,15 @@ describe("a search over settings, the palette's own matcher, the same for a Tend
     ]);
   });
 
-  test("model defaults can be found by their picker controls and earlier fallback terms in Settings, Jump and settings.read", () => {
+  test("model presets can be found by their picker controls in Settings, Jump and settings.read", () => {
     const defaults = listed(
-      "models.ladders",
-      "Model defaults",
+      "models.defaults",
+      "Model presets",
       "Tend",
       "models",
-      {
-        kind: "fallbacks",
-        list: {
-          kind: "list",
-          titledBy: "name",
-          shows: [],
-          starts: { name: "" },
-          fields: [
-            {
-              path: ["accounts"],
-              label: "Accounts",
-              control: { kind: "json" },
-              when: null,
-            },
-          ],
-        },
-      },
+      { kind: "list", titledBy: "role", shows: [], starts: {}, fields: [] },
     );
-    const queries = [
-      "fallback",
-      "fallbacks",
-      "fallback pools",
-      "backup model",
-      "try next",
-      "effort",
-      "model order",
-      "accounts",
-    ];
+    const queries = ["provider lock", "effort", "model presets"];
     for (const by of ["owner", "topic"] as const) {
       const setting = findableSetting(defaults, by);
       expect(queries.filter((q) => findScorer(q)(setting) === null)).toEqual(

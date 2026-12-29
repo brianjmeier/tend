@@ -14,6 +14,8 @@ export type ReadMachinePicks = ReadMachine<Picks> & {
   readonly preload?: (machine: string) => void;
 };
 
+// One reader belongs to one connection and garden. Keep the label and
+// catalog on return, and always check for changes in the background.
 export const retainPicks = (read: ReadMachinePicks) => {
   const last = new Map<string, Picks>();
   const latest = new Map<string, Promise<Picks>>();
@@ -112,7 +114,10 @@ export const useMachineReads = <T>(
   return held;
 };
 
-export const allPicks = (held: MachinePicks): Picks => {
+type Combined =
+  | Exclude<Picks, { kind: "read" }>
+  | Omit<Extract<Picks, { kind: "read" }>, "options">;
+export const allPicks = (held: MachinePicks): Combined => {
   const read = [...held.values()].flatMap(entriesOf);
   if (
     read.length === 0 &&
@@ -125,13 +130,6 @@ export const allPicks = (held: MachinePicks): Picks => {
   const onOneMachine = readFor.filter(
     ([program]) => readFor.filter(([other]) => other === program).length === 1,
   );
-  const ladders = [
-    ...new Set(
-      [...held.values()].flatMap((picks) =>
-        picks.kind === "read" ? picks.pickable.ladders : [],
-      ),
-    ),
-  ];
   const banned = [
     ...new Set(
       [...held.values()].flatMap((picks) =>
@@ -144,7 +142,7 @@ export const allPicks = (held: MachinePicks): Picks => {
   );
   return {
     kind: "read",
-    pickable: { entries: read, ladders, maps: [], banned, bans },
+    pickable: { entries: read, banned, bans },
     readFor: new Map(onOneMachine),
   };
 };

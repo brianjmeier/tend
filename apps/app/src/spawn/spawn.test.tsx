@@ -1,5 +1,5 @@
+import { optionsFor } from "../../test-support/providers";
 import "../../test-support/dom";
-import { markBeside, markOf, PLAIN } from "../../test-support/program-marks";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -12,7 +12,6 @@ import {
 
 import {
   Effort,
-  LadderName,
   ModelId,
   ProgramName,
   RoleId,
@@ -102,12 +101,9 @@ const SERVED: Pickable = {
       accounts: [],
     },
   ],
-  ladders: [LadderName.spelled("agents")],
-  maps: [],
+
   banned: [],
 };
-
-const UNSERVED: Pickable = { ...SERVED, ladders: [] };
 
 type Asked = { readonly role: RoleId; readonly machine: string };
 
@@ -198,6 +194,7 @@ const SERVING: Offers = () => ({
   kind: "read",
   readFor: new Map(),
   pickable: SERVED,
+  options: optionsFor(SERVED),
 });
 
 const OFFERED_FIRST = RoleId.spelled("builder");
@@ -641,6 +638,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
           kind: "read",
           readFor: new Map(),
           pickable: SERVED,
+          options: optionsFor(SERVED),
         })}
         host={pickerHost(heldRecents([], []), NEVER_ASKED)}
         repositoryOf={IN_FOLDERS}
@@ -720,11 +718,11 @@ describe("what the new Tendy runs on", () => {
   const spawnPress = (dialog: HTMLElement): HTMLButtonElement =>
     within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement;
 
-  test("when a ladder serves the role, the garden's ladder is chosen and the start sends no route", async () => {
+  test("a new Tendy uses defaults and sends no route", async () => {
     const { dialog, routes, asked } = dialogWith(roles("Builder"), null);
     expect(
       await within(dialog()).findByRole("button", {
-        name: "Runs on: The garden's fallbacks",
+        name: "Runs on: Use default",
       }),
     ).toBeDefined();
     expect(asked).toEqual([
@@ -735,91 +733,48 @@ describe("what the new Tendy runs on", () => {
     expect(routes).toEqual([null]);
   });
 
-  test("when none does, nothing is chosen, the start is off, and the dialog says a program must be picked; a picked route is sent", async () => {
-    const { dialog, routes, view } = dialogOn(
+  test("choose a model without choosing a program, then preserve the draft on refusal", async () => {
+    const { dialog, view, drafts, routes } = dialogOn(
       roles("Builder"),
       OFFERED_FIRST,
       null,
       ONE_MACHINE,
       "local",
-      () => ({ kind: "read", readFor: new Map(), pickable: UNSERVED }),
-      IN_FOLDERS,
-    );
-    const press = await within(dialog()).findByRole("button", {
-      name: "Runs on: Choose a program",
-    });
-    expect(
-      within(dialog()).getByText(
-        "No Accounts map serves this role here: pick a program for it to run on.",
-      ),
-    ).toBeDefined();
-    await typed(dialog(), "Tidy the README");
-    expect(waits(spawnPress(dialog()))).toBe(true);
-    await act(async () => fireEvent.click(press));
-    const picker = within(
-      view.getByRole("dialog", { name: "What the new Tendy runs on" }),
-    );
-    expect(picker.queryByRole("group", { name: "Fallbacks" })).toBeNull();
-    await act(async () =>
-      fireEvent.click(picker.getByRole("option", { name: "Opus X" })),
-    );
-    await act(async () =>
-      fireEvent.click(picker.getByRole("option", { name: "high" })),
-    );
-    expect(
-      within(dialog()).getByRole("button", {
-        name: "Runs on: Pi · Opus X · high",
+      () => ({
+        kind: "read",
+        readFor: new Map(),
+        pickable: SERVED,
+        options: optionsFor(SERVED),
       }),
-    ).toBeDefined();
-    expect(within(dialog()).queryByText(/No Accounts map serves/)).toBeNull();
-    await act(async () => fireEvent.click(spawnPress(dialog())));
-    expect(routes).toEqual([
-      {
-        program: ProgramName.spelled("work-pi"),
-        credential: { kind: "own" },
-        model: ModelId.spelled("opus-x"),
-        effort: Effort.spelled("high"),
-      },
-    ]);
-  });
-
-  test("the Runs on press draws the plain glyph until a program is picked, then the mark of the program's kind beside its name", async () => {
-    const { dialog, view } = dialogOn(
-      roles("Builder"),
-      OFFERED_FIRST,
-      null,
-      ONE_MACHINE,
-      "local",
-      () => ({ kind: "read", readFor: new Map(), pickable: UNSERVED }),
       IN_FOLDERS,
     );
-    const press = await within(dialog()).findByRole("button", {
-      name: "Runs on: Choose a program",
+    const opener = await within(dialog()).findByRole("button", {
+      name: "Runs on: Use default",
     });
-    expect(markBeside(press)).toBe(PLAIN);
-    await act(async () => fireEvent.click(press));
-    const picker = within(
-      view.getByRole("dialog", { name: "What the new Tendy runs on" }),
+    fireEvent.click(opener);
+    const menu = within(
+      await view.findByRole("dialog", { name: "What the new Tendy runs on" }),
     );
+    fireEvent.click(menu.getByRole("button", { name: /Opus X/ }));
+    fireEvent.click(menu.getByRole("button", { name: "high" }));
     await act(async () =>
-      fireEvent.click(picker.getByRole("option", { name: "Opus X" })),
+      fireEvent.click(menu.getByRole("button", { name: "Save" })),
     );
-    await act(async () =>
-      fireEvent.click(picker.getByRole("option", { name: "high" })),
-    );
-    expect(
-      markBeside(
-        within(dialog()).getByRole("button", {
-          name: "Runs on: Pi · Opus X · high",
-        }),
-      ),
-    ).toBe(markOf("pi"));
+    expect(opener.textContent).toContain("Opus X");
+    await typed(dialog(), "Tidy the README");
+    await act(async () => fireEvent.click(spawnPress(dialog())));
+    expect(routes).toEqual([null]);
+    expect(drafts[0]?.modelChoice).toMatchObject({
+      model: expect.any(String),
+      effort: "high",
+      lock: null,
+    });
   });
 
   test("Escape in the picker closes the picker and leaves the dialog open", async () => {
     const { dialog, view, cancelled } = dialogWith(roles("Builder"), null);
     const press = await within(dialog()).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     await act(async () => fireEvent.click(press));
     fireEvent.keyDown(
@@ -832,72 +787,37 @@ describe("what the new Tendy runs on", () => {
     ]).toEqual([null, []]);
   });
 
-  test("it reads again when the role or the machine changes; a picked route whose program is still on stays chosen", async () => {
-    const offers: Offers = ({ machine }) => ({
-      kind: "read",
-      readFor: new Map(),
-      pickable: machine === "devbox" ? SERVED : UNSERVED,
-    });
+  test("a machine change reads the new defaults and cannot carry a provider from the previous machine", async () => {
     const { dialog, view, asked } = dialogOn(
-      roles("Builder", "Fixer"),
+      roles("Builder"),
       OFFERED_FIRST,
       null,
       TWO_MACHINES,
       "local",
-      offers,
+      SERVING,
       IN_FOLDERS,
     );
-    expect(
-      await within(dialog()).findByRole("button", {
-        name: "Runs on: Choose a program",
-      }),
-    ).toBeDefined();
-    await act(async () =>
-      openMenu(within(dialog()).getByRole("button", { name: "Builder" })),
+    const opener = await within(dialog()).findByRole("button", {
+      name: "Runs on: Use default",
+    });
+    fireEvent.click(opener);
+    const menu = within(
+      await view.findByRole("dialog", { name: "What the new Tendy runs on" }),
     );
+    fireEvent.click(menu.getByRole("button", { name: /Opus X/ }));
     await act(async () =>
-      fireEvent.click(view.getByRole("menuitem", { name: "Fixer" })),
-    );
-    await act(async () =>
-      openMenu(within(dialog()).getByRole("button", { name: "This machine" })),
+      fireEvent.click(menu.getByRole("button", { name: "Save" })),
     );
     await act(async () =>
       fireEvent.click(
-        view.getByRole("menuitem", { name: "devbox · last heard 5m ago" }),
-      ),
-    );
-    expect(
-      await within(dialog()).findByRole("button", {
-        name: "Runs on: The garden's fallbacks",
-      }),
-    ).toBeDefined();
-    expect(asked).toEqual([
-      { role: RoleId.spelled("builder"), machine: "local" },
-      { role: RoleId.spelled("fixer"), machine: "local" },
-      { role: RoleId.spelled("fixer"), machine: "devbox" },
-    ]);
-    await act(async () =>
-      fireEvent.click(
-        within(dialog()).getByRole("button", { name: /^Runs on/ }),
+        within(dialog()).getByRole("button", { name: /This machine/ }),
       ),
     );
     await act(async () =>
-      fireEvent.click(view.getByRole("option", { name: "Pi" })),
+      fireEvent.click(view.getByRole("menuitem", { name: /devbox/ })),
     );
-    await act(async () =>
-      fireEvent.click(view.getByRole("option", { name: "Auto" })),
-    );
-    await act(async () =>
-      openMenu(within(dialog()).getByRole("button", { name: "Fixer" })),
-    );
-    await act(async () =>
-      fireEvent.click(view.getByRole("menuitem", { name: "Builder" })),
-    );
-    expect(
-      await within(dialog()).findByRole("button", {
-        name: "Runs on: Pi · Opus X · effort preview unavailable",
-      }),
-    ).toBeDefined();
+    expect(asked.map((x) => x.machine)).toEqual(["local", "devbox"]);
+    expect(opener.textContent).toBe("Use default");
   });
 
   test("a read that is refused says why, and nothing is chosen", async () => {
@@ -1130,6 +1050,7 @@ describe("the folder the new Tendy works in", () => {
           kind: "read",
           readFor: new Map(),
           pickable: SERVED,
+          options: optionsFor(SERVED),
         })}
         host={pickerHost(heldRecents([], []), NEVER_ASKED)}
         repositoryOf={ASKS}
@@ -1191,6 +1112,7 @@ describe("the folder the new Tendy works in", () => {
           kind: "read",
           readFor: new Map(),
           pickable: SERVED,
+          options: optionsFor(SERVED),
         })}
         host={pickerHost(heldRecents([], []), NEVER_ASKED)}
         repositoryOf={IN_FOLDERS}
@@ -1392,8 +1314,7 @@ describe("what a Start that cannot be pressed waits for", () => {
     };
     const off: Pickable = {
       entries: SERVED.entries.map((entry) => ({ ...entry, on: false })),
-      ladders: [],
-      maps: [],
+
       banned: [],
     };
     expect([
@@ -1406,6 +1327,7 @@ describe("what a Start that cannot be pressed waits for", () => {
         kind: "read",
         readFor: new Map(),
         pickable: off,
+        options: optionsFor(off),
       })),
     ]).toEqual([
       { waits: true, says: "Start waits while the programs are read." },
@@ -1472,7 +1394,12 @@ describe("what a Start that cannot be pressed waits for", () => {
         null,
         ONE_MACHINE,
         "local",
-        () => ({ kind: "read", readFor: new Map(), pickable: UNSERVED }),
+        () => ({
+          kind: "read",
+          readFor: new Map(),
+          pickable: SERVED,
+          options: optionsFor(SERVED),
+        }),
         IN_FOLDERS,
       );
       await typed(dialog(), "Tidy the README");
@@ -1486,7 +1413,12 @@ describe("what a Start that cannot be pressed waits for", () => {
         null,
         ONE_MACHINE,
         "local",
-        () => ({ kind: "read", readFor: new Map(), pickable: UNSERVED }),
+        () => ({
+          kind: "read",
+          readFor: new Map(),
+          pickable: SERVED,
+          options: optionsFor(SERVED),
+        }),
         ASKS,
       );
       await act(async () => {});
@@ -1495,10 +1427,10 @@ describe("what a Start that cannot be pressed waits for", () => {
     expect([opened, roleless, unserved, everything]).toEqual([
       { waits: true, says: "Start waits for what it is for." },
       { waits: true, says: "Start waits for a role." },
-      { waits: true, says: "Start waits for a program to run on." },
+      { waits: false, says: null },
       {
         waits: true,
-        says: "Start waits for a program to run on, a folder and what it is for.",
+        says: "Start waits for a folder and what it is for.",
       },
     ]);
   });

@@ -997,7 +997,7 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
       kind: "listed",
       models: ["opus", "haiku"].map((id) => ({
         id: ModelId.spelled(id),
-        name: id,
+        name: id === "haiku" ? "Claude Haiku 4.5" : "Claude Opus 4.6",
         efforts: [],
         defaultEffort: null,
         preferred: false,
@@ -1017,8 +1017,21 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
       false,
       "refused",
     ]);
-    expect(unheard.why).toContain("has not said which models it runs");
+    expect(unheard.why).toContain("offers no Haiku model");
 
+    const chosen = (model: string) => ({
+      kind: "choice" as const,
+      model: ModelId.spelled(model),
+      effort: null,
+      lock: {
+        machine: "local",
+        instance: null,
+        account: {
+          program: ProgramName.spelled("stand-in"),
+          credential: { kind: "own" as const },
+        },
+      },
+    });
     const states = [await seenNow()];
     await put(true);
     states.push(await seenNow());
@@ -1032,6 +1045,11 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
     });
     await launched(daemon, 2);
     await put(false);
+    await until(
+      () => pinnedOn(home),
+      (p) =>
+        p === null || (p.kind === "choice" && p.model === "claude-opus-4-6"),
+    );
     states.push(await seenNow());
     await rpc(daemon, "tendies.pin", daemon.app, {
       tendy: home,
@@ -1040,13 +1058,18 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
     await put(true);
     states.push(await seenNow());
     await put(false);
+    await until(
+      () => pinnedOn(home),
+      (p) =>
+        p === null || (p.kind === "choice" && p.model === "claude-opus-4-6"),
+    );
     states.push(await seenNow());
     expect(states).toEqual([
       [off, null, null],
-      [haiku, on("haiku"), null],
+      [haiku, chosen("claude-haiku-4-5"), null],
       [off, null, null],
-      [haiku, on("haiku"), null],
-      [off, on("opus"), null],
+      [haiku, chosen("claude-haiku-4-5"), null],
+      [off, chosen("claude-opus-4-6"), null],
     ]);
     const [inners, homes] = daemon.program.launches();
     expect([inners!.route.model, homes!.route.model]).toEqual([

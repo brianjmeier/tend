@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
 
@@ -99,7 +100,7 @@ const openedAt = (
       "tendies.find": () =>
         answered({ found: [{ tendy: MOSS, rows: [50] }], near: [] }),
       "boards.page": answersBodies(fixtureBodies()),
-      "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+      "tendy.options": () => providerReply({ entries: [connectedProgram] }),
     },
   });
   render(

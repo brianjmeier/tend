@@ -1,3 +1,7 @@
+import {
+  connectedProgram,
+  providerReply,
+} from "../../../../test-support/providers";
 import { SETTINGS } from "../../../../../../packages/tend/src/leases/kinds";
 import { openMenu, ringOf } from "../../../../test-support/dom";
 
@@ -385,7 +389,7 @@ const connected = async (declared: readonly Declared[], depth = 0) => {
       }),
     ).toMatchObject({ kind: "done" });
   };
-  if (depth > 0) await set("models.ladders", []);
+  if (depth > 0) await set("gate.reviewer", null);
   return {
     client,
     daemons,
@@ -464,7 +468,7 @@ const daemon = (
     script: {
       "settings.list": () => answered(listed(HOME)),
       "tendies.settings": ({ tendy }) => answered(listed(tendy)),
-      "tendies.picks": picks,
+      "tendy.options": picks,
       "models.startsOn": starts,
       "folders.list": ({ at }) =>
         answered({ at: at ?? "/srv", folders: [], known: ["/srv/shelf"] }),
@@ -529,7 +533,7 @@ const plantedIn = (planted: ReadonlyMap<TendyId, boolean>): FakeClient =>
       "settings.list": () => answered(soundIn(HOME, false)),
       "tendies.settings": ({ tendy }) =>
         answered(soundIn(tendy, planted.get(tendy) ?? false)),
-      "tendies.picks": NO_PICKS,
+      "tendy.options": NO_PICKS,
       "models.startsOn": NOT_SERVED,
     },
   });
@@ -543,7 +547,7 @@ const gardensRead = (client: FakeClient): readonly TendyId[] =>
     ),
   ].sort();
 
-const NO_PICKS = (): Frame => answered({ entries: [], ladders: [] });
+const NO_PICKS = (): Frame => providerReply({ entries: [] });
 
 const NOT_SERVED = (): Frame => answered({ kind: "unserved" });
 
@@ -1356,7 +1360,7 @@ describe("the one page", () => {
               ? [...soundIn(INNER, true), tempo]
               : soundIn(tendy, false),
           ),
-        "tendies.picks": NO_PICKS,
+        "tendy.options": NO_PICKS,
         "models.startsOn": NOT_SERVED,
       },
     });
@@ -1603,22 +1607,13 @@ const RULES: Declared = {
   },
   default: [],
 };
-const LADDERS_DECLARED: Declared = {
-  id: "models.ladders",
+const REVIEWER_DECLARED: Declared = {
+  id: "gate.reviewer",
   heading: "Tend",
-  job: "gardens",
-  label: "Fallbacks",
-  control: {
-    kind: "fallbacks",
-    list: {
-      kind: "list",
-      titledBy: "name",
-      shows: [],
-      starts: {},
-      fields: [],
-    },
-  },
-  default: [],
+  job: "safety",
+  label: "Safety reviewer",
+  control: { kind: "json" },
+  default: null,
 };
 const OFFER = {
   id: "fern-large",
@@ -1649,15 +1644,9 @@ const ENTRIES = [
 const NONE_STARTS =
   "Safety is off for Home because no reviewer is chosen, so every call runs unchecked.";
 const servedWhen =
-  (served: boolean) =>
-  (asked: unknown): Frame =>
-    answered({
-      entries: ENTRIES,
-      ladders:
-        (asked as { readonly kind: string }).kind === "start" && served
-          ? ["safety-reviewer"]
-          : [],
-    });
+  (_served: boolean) =>
+  (_asked: unknown): Frame =>
+    providerReply({ entries: ENTRIES });
 
 const SAFETY_IDS = [SAFETY.id, RULES.id, DECISIONS.id];
 
@@ -1675,7 +1664,7 @@ const sectionHidden = (kind: string): boolean =>
 describe("the Safety section", () => {
   const unreviewed = () =>
     daemon(
-      [SAFETY, RULES, DECISIONS, SOUND, LADDERS_DECLARED],
+      [SAFETY, RULES, DECISIONS, SOUND, REVIEWER_DECLARED],
       ALWAYS,
       ALWAYS,
       servedWhen(false),
@@ -1732,7 +1721,7 @@ describe("the Safety section", () => {
 describe("Safety that reviews each call where no reviewer is chosen", () => {
   test("leads the Safety section saying Safety is off and every call runs unchecked, with the picker of what the reviewer runs on", async () => {
     const shown = daemon(
-      [SAFETY, LADDERS_DECLARED],
+      [SAFETY, REVIEWER_DECLARED],
       ALWAYS,
       ALWAYS,
       servedWhen(false),
@@ -1750,9 +1739,9 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     ).not.toBeNull();
   });
 
-  test("a pick writes the reviewer's map to Home's Fallbacks, and once a reviewer can start the words leave", async () => {
+  test("a pick saves the provider lock for Home’s reviewer, and once a reviewer can start the words leave", async () => {
     const shown = await connected([]);
-    await shown.set(LADDERS_DECLARED.id, []);
+    await shown.set(REVIEWER_DECLARED.id, null);
     await shown.open();
     await press(
       await within(section("Safety and permissions")).findByRole("button", {
@@ -1762,29 +1751,24 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     const picker = await within(document.body).findByRole("dialog", {
       name: "What the reviewer runs on",
     });
-    await press(within(picker).getByRole("option", { name: /^Claude Code/ }));
-    await press(within(picker).getByRole("option", { name: "Auto" }));
+    await press(within(picker).getByRole("button", { name: /Provider/ }));
+    await press(within(picker).getByRole("button", { name: /Claude Code/ }));
+    await press(within(picker).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(
         within(section("Safety and permissions")).queryByText(NONE_STARTS),
       ).toBeNull(),
     );
-    expect((await shown.read(LADDERS_DECLARED.id)).setting.value).toEqual(
-      ["accounts", "models"].map((kind) =>
-        expect.objectContaining({
-          kind,
-          name: "safety-reviewer",
-          applies: { kind: "roles", roles: ["safety-reviewer"] },
-        }),
-      ),
-    );
+    expect(
+      (await shown.read(REVIEWER_DECLARED.id)).setting.value,
+    ).toMatchObject({ lock: { account: { credential: { kind: "own" } } } });
   });
 
-  test("a pick the daemon refuses says why at the pick, and not again on Home's Fallbacks", async () => {
+  test("a pick the daemon refuses says why at the pick, in the reviewer field", async () => {
     const shown = daemon(
-      [SAFETY, LADDERS_DECLARED],
+      [SAFETY, REVIEWER_DECLARED],
       (choice) =>
-        choice.id === "models.ladders"
+        choice.id === "gate.reviewer"
           ? refusedWrite("the map names an account Home does not hold")
           : null,
       ALWAYS,
@@ -1800,8 +1784,8 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     const picker = await within(document.body).findByRole("dialog", {
       name: "What the reviewer runs on",
     });
-    await press(within(picker).getByRole("option", { name: /^Pi/ }));
-    await press(within(picker).getByRole("option", { name: "Fern Large" }));
+    await press(within(picker).getByRole("button", { name: /Fern Large/ }));
+    await press(within(picker).getByRole("button", { name: "Save" }));
     const refused = await waitFor(() =>
       within(section("Safety and permissions")).getByRole("alert"),
     );
@@ -1810,15 +1794,13 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
         "the map names an account Home does not hold",
       ),
       refused.closest("[data-reviewer-missing]") !== null,
-      row("models.ladders").textContent?.includes(
-        "the map names an account Home does not hold",
-      ),
+      document.querySelector('[data-setting="gate.reviewer"]') !== null,
     ]).toEqual([true, true, false]);
   });
 
   test("a garden under one on a linked machine says that a call that needs a review is refused, with the same picker", async () => {
     const { client } = daemon(
-      [SAFETY, LADDERS_DECLARED],
+      [SAFETY, REVIEWER_DECLARED],
       ALWAYS,
       ALWAYS,
       servedWhen(false),
@@ -1854,7 +1836,13 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
   test("says nothing more where a reviewer can start, or where Safety lets every call through", async () => {
     await openHome(
       daemon(
-        [SAFETY, LADDERS_DECLARED],
+        [
+          SAFETY,
+          {
+            ...REVIEWER_DECLARED,
+            default: { model: "gpt-5.4", effort: null, lock: null },
+          },
+        ],
         ALWAYS,
         ALWAYS,
         servedWhen(true),
@@ -1867,7 +1855,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     ).toBeNull();
     cleanup();
     const letting = daemon(
-      [{ ...SAFETY, default: "yolo" }, LADDERS_DECLARED],
+      [{ ...SAFETY, default: "yolo" }, REVIEWER_DECLARED],
       ALWAYS,
       ALWAYS,
       servedWhen(false),
@@ -1893,12 +1881,15 @@ describe("Safety, said for each machine in reach", () => {
     { value: "elmwood", label: "elmwood" },
   ];
   const UNFIT =
-    "No card of the Accounts map everyday can run the reviewer: rowan-code cannot run a Tendy whose role holds none of its program's own tools.";
+    "The program rowan-code cannot run a Tendy whose role holds none of its program's own tools.";
   const STARTS: Readonly<Record<string, Frame>> = {
-    local: answered({ kind: "runs", map: "everyday", program: "pi" }),
-    devbox: answered({ kind: "none", map: "everyday" }),
+    local: answered({ kind: "runs", program: "pi" }),
+    devbox: answered({
+      kind: "refused",
+      why: "The locked provider is unavailable.",
+    }),
     oakbank: failed(503, "unreachable", "oakbank is not linked right now"),
-    birchwood: answered({ kind: "refused", map: "everyday", why: UNFIT }),
+    birchwood: answered({ kind: "refused", why: UNFIT }),
     elmwood: failed(
       400,
       "invalid",
@@ -1907,17 +1898,19 @@ describe("Safety, said for each machine in reach", () => {
   };
   const shown = () =>
     daemon(
-      [SAFETY],
+      [
+        SAFETY,
+        {
+          ...SAFETY,
+          id: "gate.reviewer",
+          label: "Safety reviewer",
+          control: { kind: "json" },
+          default: { model: null, effort: null, lock: null },
+        },
+      ],
       ALWAYS,
       ALWAYS,
-      (asked) =>
-        answered({
-          entries: [],
-          ladders:
-            (asked as { readonly kind: string }).kind === "start"
-              ? ["everyday"]
-              : [],
-        }),
+      () => providerReply({ entries: [connectedProgram] }),
       (asked) => STARTS[asked.machine]!,
     );
   const lines = (shown: HTMLElement): readonly string[] =>
@@ -1936,7 +1929,7 @@ describe("Safety, said for each machine in reach", () => {
   };
   const SAID = [
     "On this machine the reviewer runs on pi.",
-    "Safety is off on devbox because no account of everyday runs there, so every call there runs unchecked. Add an account that runs on devbox to everyday under Model defaults.",
+    "The reviewer cannot start on devbox. The locked provider is unavailable.",
     "What the reviewer runs on oakbank is not known: oakbank cannot be heard.",
     `The reviewer cannot start on birchwood. ${UNFIT}`,
     "elmwood refused to say what the reviewer runs on there: The garden asked about is not one elmwood keeps, so it cannot say what the reviewer starts on for it.",

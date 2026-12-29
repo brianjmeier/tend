@@ -1,3 +1,4 @@
+import { visibleSetting } from "../settingrow/providers";
 import { Fragment, useId, useState, type ReactNode } from "react";
 
 import {
@@ -512,7 +513,7 @@ function GardenIn({
   const rowAt = at.places.rowAtOf(garden);
   const settings = only(
     useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS),
-    (listed) => !isSecret(listed),
+    (listed) => !isSecret(listed) && visibleSetting(listed),
   );
   const [held, setHeld] = useState<Held>(
     shows === "all" ? { kind: "all" } : { kind: "own", ids: new Set() },

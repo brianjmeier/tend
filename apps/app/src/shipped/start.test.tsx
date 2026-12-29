@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
@@ -33,7 +34,7 @@ test("New Tendy opened with ⌘N reads what the role may run on, says what each 
   });
   await act(startTendy);
   const start = await within(dialog()).findByRole("button", {
-    name: "Runs on: The garden's fallbacks",
+    name: "Runs on: Use default",
   });
   const shown = within(dialog());
   expect({
@@ -57,12 +58,14 @@ test("New Tendy opened with ⌘N reads what the role may run on, says what each 
       shown
         .getByRole("button", { name: /^Start/ })
         .getAttribute("aria-disabled") === "true",
-    picks: callsTo("tendies.picks"),
+    picks: callsTo("tendy.options").map(
+      (value) => (value as { of: unknown }).of,
+    ),
   }).toEqual({
     heading: true,
     lines: [1, 1, 1, 1],
     role: ["Builder", true],
-    runsOn: "The garden's fallbacks",
+    runsOn: "Use default",
     boxes: ["New Tendy", "What should this Tendy work on?"],
     presses: [
       ["Start", true],
@@ -86,7 +89,7 @@ test("New Tendy opened with ⌘N reads what the role may run on, says what each 
 
   await act(startTendy);
   await within(dialog()).findByRole("button", {
-    name: "Runs on: The garden's fallbacks",
+    name: "Runs on: Use default",
   });
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "Name" }), {
     target: { value: "Thistle" },
@@ -184,7 +187,11 @@ test("a new top-level garden can be written before routes load, moved inline, pu
     ).value,
   ).toBe("Review invoices");
   expect(callsTo("tendies.start")).toEqual([]);
-  expect(callsTo("tendies.picks").at(-1)).toMatchObject({ parent: "t-moss" });
+  expect(
+    callsTo("tendy.options")
+      .map((value) => (value as { of: unknown }).of)
+      .at(-1),
+  ).toMatchObject({ parent: "t-moss" });
 });
 
 test("when the selected garden disappears, Use Home keeps the current name and brief and reads fresh choices", async () => {
@@ -212,7 +219,7 @@ test("when the selected garden disappears, Use Home keeps the current name and b
   );
   fireEvent.click(page().getByRole("button", { name: "Use Home" }));
   await within(dialog()).findByRole("button", {
-    name: "Runs on: The garden's fallbacks",
+    name: "Runs on: Use default",
   });
   const box = (name: string) =>
     (within(dialog()).getByRole("textbox", { name }) as HTMLInputElement).value;
@@ -220,7 +227,11 @@ test("when the selected garden disappears, Use Home keeps the current name and b
     "Fig",
     "Double-check totals",
   ]);
-  expect(callsTo("tendies.picks").at(-1)).toMatchObject({
+  expect(
+    callsTo("tendy.options")
+      .map((value) => (value as { of: unknown }).of)
+      .at(-1),
+  ).toMatchObject({
     parent: "t-juniper",
   });
   expect(callsTo("tendies.start")).toEqual([]);
@@ -229,8 +240,8 @@ test("when the selected garden disappears, Use Home keeps the current name and b
 test("resuming after changing program settings rechecks the available models without losing the brief", async () => {
   let enabled = false;
   const { callsTo } = pageOn(fixture(), {
-    "tendies.picks": () =>
-      answered({ entries: [], ladders: enabled ? ["agents"] : [] }),
+    "tendy.options": () =>
+      providerReply({ entries: enabled ? [connectedProgram] : [] }),
   });
   fireEvent.click(await page().findByRole("button", { name: "New Tendy" }));
   await act(async () => {});
@@ -245,9 +256,9 @@ test("resuming after changing program settings rechecks the available models wit
       void fireEvent.click(page().getByRole("button", { name: /^Resume / })),
   );
   expect(
-    callsTo("tendies.picks").filter(
-      (item) => (item as { kind: string }).kind === "start",
-    ),
+    callsTo("tendy.options")
+      .map((value) => (value as { of: unknown }).of)
+      .filter((item) => (item as { kind: string }).kind === "start"),
   ).toHaveLength(2);
   expect(
     (
@@ -282,7 +293,11 @@ test("starting from a helper uses the same selectable parent that the composer s
   expect(page().getByRole("button", { name: "Garden: Home" }).textContent).toBe(
     "Home",
   );
-  expect(callsTo("tendies.picks").at(-1)).toMatchObject({
+  expect(
+    callsTo("tendy.options")
+      .map((value) => (value as { of: unknown }).of)
+      .at(-1),
+  ).toMatchObject({
     parent: "t-juniper",
   });
 });

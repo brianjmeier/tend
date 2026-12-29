@@ -1032,7 +1032,7 @@ describe("the route line's states", () => {
       "Every fallback is spent. Nothing runs until 16:30, when Claude Code is free.Pick another model",
     ]);
     expect(press.getAttribute("aria-label")).toBe(
-      "Choose the program and model. Runs on Pi · work-key · Gemini 4 Neon · high. Every fallback is spent; nothing can run until 16:30. Open the fallbacks to wait or pick another model.",
+      "Choose the program and model. Runs on Pi · work-key · Gemini 4 Neon · high. Every fallback is spent; nothing can run until 16:30. Open the model picker to see available providers.",
     );
     fireEvent.click(view.getByRole("button", { name: "Pick another model" }));
     expect(picked).toEqual(["pick"]);

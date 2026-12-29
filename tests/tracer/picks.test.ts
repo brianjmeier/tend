@@ -1,3 +1,4 @@
+import { offeredBy } from "./daemon";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -105,7 +106,6 @@ const ran = async (): Promise<Seen> => {
         },
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
-      ladders: [],
     });
     const send = sender(socket);
     const rpc = async (procedure: string, input: unknown): Promise<unknown> =>
@@ -120,6 +120,7 @@ const ran = async (): Promise<Seen> => {
       value: "yolo",
       typed: "let every call through",
     });
+    await offeredBy(socket, app, "claude-code", "stand-in-large");
     const started = (await rpc("tendies.start", {
       name: null,
       role: "builder",
@@ -195,13 +196,10 @@ const ran = async (): Promise<Seen> => {
     const pinned = (await rpc("tendies.pin", {
       tendy: builder,
       on: {
-        kind: "route",
-        route: {
-          program: "pi",
-          credential: { kind: "own" },
-          model: "stand-in/thinker",
-          effort: null,
-        },
+        kind: "choice",
+        model: await offeredBy(socket, app, "pi", "stand-in/thinker"),
+        effort: null,
+        lock: null,
       },
     })) as Answer;
     await until(
@@ -229,13 +227,10 @@ const ran = async (): Promise<Seen> => {
     const repinned = (await rpc("tendies.pin", {
       tendy: builder,
       on: {
-        kind: "route",
-        route: {
-          program: "pi",
-          credential: { kind: "own" },
-          model: "stand-in/deep",
-          effort: "high",
-        },
+        kind: "choice",
+        model: await offeredBy(socket, app, "pi", "stand-in/deep"),
+        effort: "high",
+        lock: null,
       },
     })) as Answer;
     await until(
@@ -307,13 +302,14 @@ describe("a route picked from what the programs offer, on one real daemon with b
     expect([started.kind, first.pinned, first.runsOn]).toEqual([
       "done",
       {
-        kind: "route",
-        route: {
-          program: "claude-code",
-          credential: { kind: "own" },
-          model: "stand-in-large",
-          effort: "high",
+        kind: "choice",
+        model: expect.stringMatching(/^separate\./),
+        lock: {
+          account: { program: "claude-code", credential: { kind: "own" } },
+          machine: "local",
+          instance: null,
         },
+        effort: "high",
       } as never,
       {
         program: "claude-code" as never,
@@ -353,7 +349,7 @@ describe("a route picked from what the programs offer, on one real daemon with b
         ["stand-in/plain", "stand-in/thinker", "stand-in/deep"],
       ],
     ]);
-    expect([picks.ladders, startPicks]).toEqual([[], picks]);
+    expect(startPicks).toEqual(picks);
   });
 
   test("a pick onto the other stand-in moves the Tendy there at once, its switch row carries the hand-off note, and its next words are answered by pi", () => {
@@ -361,13 +357,10 @@ describe("a route picked from what the programs offer, on one real daemon with b
     expect([pinned.kind, moved.pinned, moved.runsOn]).toEqual([
       "done",
       {
-        kind: "route",
-        route: {
-          program: "pi",
-          credential: { kind: "own" },
-          model: "stand-in/thinker",
-          effort: null,
-        },
+        kind: "choice",
+        model: expect.stringMatching(/^separate\./),
+        lock: null,
+        effort: null,
       } as never,
       {
         program: "pi" as never,

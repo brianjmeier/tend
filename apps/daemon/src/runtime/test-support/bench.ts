@@ -1,3 +1,5 @@
+import { SAFETY_REVIEWER } from "../../../../../packages/protocol/src/index";
+import { providersOn } from "../../test-support/model-providers";
 import { afterAll } from "bun:test";
 
 import {
@@ -194,14 +196,7 @@ import { placer } from "../../../../../packages/tend/src/place";
 import { listeners, type Listeners } from "../../listeners/index";
 import { mail } from "../../mail/index";
 import { takesSentCards } from "../../descriptions/sent";
-import {
-  ANYTHING,
-  itemsOf,
-  LadderName,
-  models,
-  REST,
-  type Ladder,
-} from "../../models/index";
+import { ANYTHING, models } from "../../models/index";
 import {
   loadedCatalogue,
   toolkitsInUse,
@@ -249,22 +244,6 @@ const GARDENER_ROLE = defineRole({
   palette: "home",
   offeredFirst: false,
 });
-
-const SOLO: Ladder = {
-  name: LadderName.spelled("solo"),
-  rungs: [
-    {
-      program: ProgramName.spelled("stand-in"),
-      credential: { kind: "own" },
-      model: null,
-      effort: null,
-    },
-  ],
-  onWarning: "stay",
-  returnOnReset: true,
-  onRefusal: null,
-  serves: [REST],
-};
 
 const UNDER = "/bench";
 
@@ -653,10 +632,11 @@ const daemon = async (
       noSignIn: async () => null,
     });
     const choices = models({
+      providers: providersOn([program.name], () => [
+        { role: SAFETY_REVIEWER, model: null, effort: null, lock: null },
+      ]),
       world,
       writer,
-      defaults: () => itemsOf(SOLO) as unknown as Json,
-      gardensAround: (garden) => [garden],
       gardenOf: (tendy) => tendy,
       usable: () => ({ kind: "here" }),
       toolsRefusal: (_garden, role) =>
@@ -665,7 +645,6 @@ const daemon = async (
       bans: () => [],
       credentials: () => [],
       listings: () => [],
-      offered: () => [],
       words: {
         here: () => "birchwood",
         role: (role) => `the role ${role}`,
@@ -990,8 +969,6 @@ const daemon = async (
     const writeSetting = gardenWrite({
       settings,
       registry: () => registry,
-      programsIn: () => [],
-      shown: () => String,
       root: roster.root,
     });
     const takesSent = takesSentCards({

@@ -717,7 +717,7 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
     alive: true,
     role: RoleId.spelled("builder"),
     pinned: null,
-    ladders: [],
+
     steps: [],
     worktree: false,
     facts: [],

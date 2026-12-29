@@ -2576,8 +2576,6 @@ describe("what a garden's roles carry", () => {
     const write = gardenWrite({
       settings,
       registry: () => registry,
-      programsIn: () => [],
-      shown: () => String,
       root: () => HOME,
     });
     expect([
@@ -2612,8 +2610,6 @@ describe("what a garden's roles carry", () => {
       write: gardenWrite({
         settings,
         registry: () => registry,
-        programsIn: () => [],
-        shown: () => String,
         root: () => HOME,
       }),
     };
@@ -2735,8 +2731,6 @@ describe("which component a garden's boards start from", () => {
       write: gardenWrite({
         settings,
         registry: loaded,
-        programsIn: () => [],
-        shown: () => String,
         root: () => HOME,
       }),
     };
@@ -3041,8 +3035,6 @@ describe("the board each role starts from, as the page picks it", () => {
     const write = gardenWrite({
       settings,
       registry: () => loaded,
-      programsIn: () => [],
-      shown: () => String,
       root: () => HOME,
     });
     const written = [
@@ -3202,8 +3194,6 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const write = gardenWrite({
       settings,
       registry: () => then,
-      programsIn: () => [],
-      shown: () => String,
       root: () => HOME,
     });
     const written = [
@@ -3321,8 +3311,6 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const write = gardenWrite({
       settings,
       registry: () => now,
-      programsIn: () => [],
-      shown: () => String,
       root: () => HOME,
     });
     const again = await write(
@@ -3353,8 +3341,6 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const write = gardenWrite({
       settings,
       registry: () => loaded,
-      programsIn: () => [],
-      shown: () => String,
       root: () => HOME,
     });
     const stale = [
@@ -3435,8 +3421,6 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const write = gardenWrite({
       settings,
       registry: () => judged,
-      programsIn: () => [],
-      shown: () => String,
       root: () => HOME,
     });
     const pair = [{ role: "judge", toolkit: "clock" }];
@@ -3493,8 +3477,6 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const write = gardenWrite({
       settings,
       registry: () => now,
-      programsIn: () => [],
-      shown: () => String,
       root: () => HOME,
     });
     const based = await write(
@@ -3568,8 +3550,6 @@ describe("the garden's repository", () => {
       write: gardenWrite({
         settings,
         registry: () => registry,
-        programsIn: () => [],
-        shown: () => String,
         root: () => HOME,
       }),
     };

@@ -6,7 +6,6 @@ import {
   EVERYWHERE_BAN,
   isGloballyBanned,
   isModelBanned,
-  LadderName,
   matchModelOffer,
   ModelId,
   modelPatternMatches,
@@ -142,8 +141,6 @@ describe("matchModelOffer", () => {
 describe("model bans", () => {
   const PI = ProgramName.spelled("pi");
   const CLAUDE = ProgramName.spelled("claude-code");
-  const API = LadderName.spelled("API");
-  const DEFAULT = LadderName.spelled("Default");
 
   test("decodes legacy { model } entries as everywhere bans", () => {
     const decoded = decodeWith(pickedModelBan, { model: "glm-3.5.3" });
@@ -153,12 +150,12 @@ describe("model bans", () => {
     });
   });
 
-  test("decodes scoped bans for pools, programs, and accounts", () => {
+  test("rejects retired pool scopes and accepts programs and accounts", () => {
     const poolBan = decodeWith(pickedModelBan, {
       model: "opus",
       on: { kind: "pool", pool: "API" },
     });
-    expect(poolBan.kind).toBe("decoded");
+    expect(poolBan.kind).toBe("refused");
     const accountBan = decodeWith(pickedModelBan, {
       model: "opus",
       on: {
@@ -195,7 +192,6 @@ describe("model bans", () => {
   test("enforces global bans everywhere and scoped bans only in scope", () => {
     const bans: readonly ModelBan[] = [
       { model: "glm-3.5.3", on: { kind: "everywhere" } },
-      { model: "opus", on: { kind: "pool", pool: API } },
       {
         model: "opus",
         on: {
@@ -212,39 +208,32 @@ describe("model bans", () => {
       false,
     );
 
+    // Opus is allowed on Claude Code
     expect(
       isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, {
-        pool: DEFAULT,
         program: CLAUDE,
         credential: { kind: "own" },
       }),
     ).toBeNull();
-    expect(
-      isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, {
-        pool: API,
-        program: CLAUDE,
-        credential: { kind: "own" },
-      }),
-    ).not.toBeNull();
+    // Opus is banned on Pi api-key even
     expect(
       isModelBanned(
         bans,
         ModelId.spelled("anthropic/claude-opus-4-6"),
         PI_OFFERS,
         {
-          pool: DEFAULT,
           program: PI,
           credential: { kind: "tag", name: "api-key" },
         },
       ),
     ).not.toBeNull();
+    // Sonnet is still allowed on Pi api-key
     expect(
       isModelBanned(
         bans,
         ModelId.spelled("anthropic/claude-sonnet-4-6"),
         PI_OFFERS,
         {
-          pool: API,
           program: PI,
           credential: { kind: "tag", name: "api-key" },
         },

@@ -17,7 +17,6 @@ import { sealedClient } from "./phone/test-support/phone";
 import {
   ACCEPTANCE,
   accountsOn,
-  asMaps,
   cleanupScratch,
   FAKE_REPO,
   farBuilder,
@@ -26,9 +25,7 @@ import {
   letThroughOn,
   linesOf,
   linkedPairOn,
-  NO_REVIEWER_LADDERS,
   listedOf,
-  ownRung,
   realBuild,
   rpc,
   rpcAnswer,
@@ -704,7 +701,7 @@ describe("a garden on this machine, moved from the linked one", () => {
 });
 
 describe("a snoozed garden here that grew in one on the linked machine", () => {
-  const LADDERS = SettingId.spelled("models.ladders");
+  const LADDERS = SettingId.spelled("gate.reviewer");
 
   const asleep = async () => {
     const { pair, root } = await paired(await rulesCode(), "reviewing");
@@ -712,7 +709,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
       tendy: root,
       id: LADDERS,
       path: [],
-      value: NO_REVIEWER_LADDERS,
+      value: null,
     });
     const kitchen = await startOn(pair.home, root, "devbox", "reviewing");
     const near = await startOn(pair.home, kitchen, "local", "reviewing");
@@ -769,7 +766,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
     const parent = await parentOf(pair.home, near);
     await pair.stop();
     expect(whyOfBody(held)).toContain(
-      "The reviewer needs a program and an account under Model defaults in Settings.",
+      "Choose a model for the reviewer under Safety and permissions in Settings.",
     );
     expect(kindOfBody(woke.body)).toBe("done");
     expect(parent).toBe(kitchen);
@@ -787,7 +784,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
     const parent = await parentOf(pair.home, near);
     await pair.stop();
     expect(whyOfBody(held)).toContain(
-      "The reviewer needs a program and an account under Model defaults in Settings.",
+      "Choose a model for the reviewer under Safety and permissions in Settings.",
     );
     expect([there, here].map(({ body }) => kindOfBody(body))).toEqual([
       "refused unreachable",
@@ -827,7 +824,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
       "stays snoozed: the garden it grew in is not listed now, and it goes back there once that garden is listed again. To put it in Home instead, choose Wake now on its row in Tend on the computer you sit at.",
     );
     expect(whyOfBody(held)).toContain(
-      "The reviewer needs a program and an account under Model defaults in Settings.",
+      "Choose a model for the reviewer under Safety and permissions in Settings.",
     );
     expect([kindOfBody(here.body), parent, kindOfBody(open)]).toEqual([
       "done",
@@ -893,7 +890,7 @@ describe("Safety for a Tendy here", () => {
     ["give one to other gardens only", "elsewhere"],
     ["give none", "nowhere"],
   ] as const)(
-    "with Home's Fallbacks that %s, is reviewed under a garden of the linked machine, and goes by the Fallbacks where every garden above it runs here",
+    "with Home's reviewer settings that %s, is reviewed under a garden of the linked machine, and uses the local setting where every garden above it runs here",
     async (_give, where) => {
       const { pair, root } = await paired(await rulesCode(), "reviewing");
       const reviewed = await startOn(pair.home, root, "local", "reviewing");
@@ -902,25 +899,17 @@ describe("Safety for a Tendy here", () => {
       await startOn(pair.home, root, "local", "reviewing");
       await rpcAnswer(pair.home, "settings.write", pair.home.app, {
         tendy: root,
-        id: SettingId.spelled("models.ladders"),
+        id: SettingId.spelled("gate.reviewer"),
         path: [],
-        value: [
-          ...(NO_REVIEWER_LADDERS as readonly Json[]),
-          ...(where === "elsewhere"
-            ? [
-                {
-                  kind: "fallbacks",
-                  name: "for-one",
-                  applies: { kind: "gardens", gardens: [reviewed] },
-                  accounts: [
-                    { program: "stand-in", credential: { kind: "own" } },
-                  ],
-                  models: [],
-                },
-              ]
-            : []),
-        ],
+        value: null,
       });
+      if (where === "elsewhere")
+        await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+          tendy: reviewed,
+          id: "gate.reviewer",
+          path: [],
+          value: { model: null, effort: null, lock: null },
+        });
       const put = async (launched: number) =>
         (
           await rpc(pair.home, "tools.call", tendyToken(pair.home, launched), {
@@ -933,86 +922,49 @@ describe("Safety for a Tendy here", () => {
       await pair.stop();
       expect(gate).toBe("reviewing");
       expect(whyOfBody(held)).toContain(
-        "The reviewer needs a program and an account under Model defaults in Settings.",
+        "Choose a model for the reviewer under Safety and permissions in Settings.",
       );
       expect(kindOfBody(open)).toBe("done");
     },
   );
 
-  const REVIEWS_HERE_ONLY = {
-    "an Accounts map": asMaps({
-      name: "review",
-      rungs: [
-        {
-          program: "stand-in",
-          credential: { kind: "own" },
-          model: null,
-          effort: null,
+  test("a reviewer locked to a different machine remains configured and refuses calls here", async () => {
+    const { pair, root } = await paired(await rulesCode(), "reviewing");
+    const far = await startOn(pair.home, root, "devbox", "reviewing");
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: root,
+      id: SettingId.spelled("gate.reviewer"),
+      path: [],
+      value: {
+        model: null,
+        effort: null,
+        lock: {
+          machine: "local",
+          account: { program: "stand-in", credential: { kind: "own" } },
+          instance: null,
         },
-      ],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: ["safety-reviewer"],
-    }),
-    "a fallback pool": [
-      {
-        kind: "fallbacks",
-        name: "review",
-        applies: { kind: "roles", roles: ["safety-reviewer"] },
-        accounts: [{ program: "stand-in", credential: { kind: "own" } }],
-        models: [],
       },
-    ],
-  } satisfies Record<string, readonly Json[]>;
-
-  test.each(Object.entries(REVIEWS_HERE_ONLY))(
-    "on the linked machine, where %s gives the reviewer an account on this computer only, a call that needs a review is refused, and the refusal says to add an account for that machine",
-    async (_how, reviews) => {
-      const { pair, root } = await paired(await rulesCode(), "reviewing");
-      const far = await startOn(pair.home, root, "devbox", "reviewing");
-      await rpcAnswer(pair.home, "settings.write", pair.home.app, {
-        tendy: root,
-        id: SettingId.spelled("models.ladders"),
-        path: [],
-        value: [...reviews],
-      });
-      await pair.clock.until(
-        LEAP_BUDGET * LEAP_MS,
-        () => settingAt(pair.far(), far, "models.ladders"),
-        (seen) => JSON.stringify(seen).includes("review"),
-      );
-      const put = await rpc(
-        pair.far(),
-        "tools.call",
-        tendyToken(pair.far(), 0),
-        { call: "shelf.put", input: { item: "jam" } },
-      );
-      await pair.stop();
-      expect(whyOfBody(put.body)).toContain(
-        "review has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Model defaults.",
-      );
-    },
-  );
+    });
+    await pair.clock.until(
+      LEAP_BUDGET * LEAP_MS,
+      () => settingAt(pair.far(), far, "gate.reviewer"),
+      (seen) => JSON.stringify(seen).includes("stand-in"),
+    );
+    const put = await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), {
+      call: "shelf.put",
+      input: { item: "jam" },
+    });
+    await pair.stop();
+    expect(whyOfBody(put.body)).toContain("locked provider");
+  });
 
   test("is reviewed where no model may run the reviewer, and a call that needs a review is refused with the reason", async () => {
     const { pair, root } = await paired(await rulesCode(), "reviewing");
     await rpcAnswer(pair.home, "settings.write", pair.home.app, {
       tendy: root,
-      id: SettingId.spelled("models.ladders"),
+      id: SettingId.spelled("gate.reviewer"),
       path: [],
-      value: [
-        {
-          kind: "fallbacks",
-          name: "stand-in",
-          applies: { kind: "everything" },
-          accounts: ["stand-in", "stand-in-devbox"].map((program) => ({
-            program,
-            credential: { kind: "own" },
-          })),
-          models: [{ target: { kind: "model", model: "big" }, effort: null }],
-        },
-      ],
+      value: { model: "gpt-5.4", effort: null, lock: null },
     });
     const kitchen = await startOn(pair.home, root, "devbox", "reviewing");
     const near = await startOn(pair.home, kitchen, "local", "reviewing");
@@ -1033,7 +985,7 @@ describe("Safety for a Tendy here", () => {
     await pair.stop();
     expect(banned).toHaveLength(1);
     expect(whyOfBody(put.body)).toContain(
-      "runs the reviewer on here is banned: change Banned models, or the choices under Model defaults, in Settings.",
+      "No connected provider can run gpt-5.4",
     );
   });
 
@@ -1047,19 +999,19 @@ describe("Safety for a Tendy here", () => {
     );
     const here = pair.home;
     const root = await homeOf(here);
-    const review = asMaps({
-      name: "Standard",
-      rungs: [ownRung("stand-in-devbox")],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: ["safety-reviewer"],
-    });
     await rpcAnswer(here, "settings.write", here.app, {
       tendy: root,
-      id: SettingId.spelled("models.ladders"),
+      id: SettingId.spelled("gate.reviewer"),
       path: [],
-      value: review.concat(NO_REVIEWER_LADDERS),
+      value: {
+        model: null,
+        effort: null,
+        lock: {
+          machine: "devbox",
+          account: { program: "stand-in-devbox", credential: { kind: "own" } },
+          instance: null,
+        },
+      },
     });
     const team = await startOn(here, root, "local", "reviewing");
     const agent = await startOn(here, team, "local", "reviewing");
@@ -1086,7 +1038,7 @@ describe("Safety for a Tendy here", () => {
     expect(before).toHaveLength(1);
     expect(kindOfBody(allowed.body)).toBe("done");
     expect(after).toHaveLength(0);
-    expect(whyOfBody(held.body)).toContain("Standard has no account");
+    expect(whyOfBody(held.body)).toContain("locked provider");
     expect(whyOfBody(held.body)).toContain(
       "Adding an account does not turn off Safety or guarantee approval.",
     );
@@ -1191,9 +1143,9 @@ describe("Safety for a Tendy here", () => {
     const root = await homeOf(pair.home);
     await rpcAnswer(pair.home, "settings.write", pair.home.app, {
       tendy: root,
-      id: SettingId.spelled("models.ladders"),
+      id: SettingId.spelled("gate.reviewer"),
       path: [],
-      value: NO_REVIEWER_LADDERS,
+      value: null,
     });
     const near = await startOn(pair.home, root, "local", "reviewing");
     const put = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), {

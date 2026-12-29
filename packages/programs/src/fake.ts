@@ -1,3 +1,5 @@
+import { ModelId } from "../../protocol/src/index";
+import { UNSAID } from "./models";
 import type {
   Hand,
   Json,
@@ -668,8 +670,17 @@ export const fakeProgram = (
     ownCall: () => null,
     models: async () =>
       shared.offers.shift() ?? {
-        kind: "unavailable",
-        why: `${name} was given no models to answer`,
+        kind: "listed",
+        models: [
+          {
+            ...UNSAID,
+            id: ModelId.spelled("default"),
+            name: "Default",
+            preferred: true,
+            efforts: [],
+            defaultEffort: null,
+          },
+        ],
       },
     offer: (answer) => {
       shared.offers.push(answer);

@@ -5,7 +5,8 @@ import {
 import {
   DIALING_MACHINE,
   SAFETY_REVIEWER,
-  type Picked,
+  REVIEWER_CHOICE,
+  type ProviderChoice,
   type RoleId,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
@@ -13,7 +14,7 @@ import {
   HOME_NAME,
   type Choice,
 } from "../../../../../../packages/view/src/index";
-import { reviewerLadders } from "../../../../../../packages/view/src/safety-setup";
+
 import {
   foldersOfGarden,
   FOLDERS_NOWHERE,
@@ -89,9 +90,8 @@ export const placeCallsOn = (call: Call, here: string | null): PlaceCalls => {
       here === null
         ? NOT_HERE
         : readPicks(call, {
-            kind: "start",
-            parent: garden,
-            role: SAFETY_REVIEWER,
+            kind: "garden",
+            garden,
             machine: here,
           }),
     startsOn: async (garden, machine) => {
@@ -177,24 +177,27 @@ export const gardenPlaces = (
     home: garden === facts.home,
     around: byId.get(garden)?.around ?? [garden],
   });
-  const keep = async (picked: Picked): Promise<string | null> => {
+  const keep = async (next: ProviderChoice): Promise<string | null> => {
     const listing = readers.store.held(facts.home).listing;
-    const ladders =
+    const reviewer =
       listing.kind === "read"
-        ? listing.listed.find((one) => one.setting.control.kind === "fallbacks")
+        ? listing.listed.find((one) => one.setting.id === REVIEWER_CHOICE)
         : undefined;
-    if (ladders === undefined) return null;
-    const next = reviewerLadders(ladders.setting.value, picked);
+    if (reviewer === undefined)
+      return "The reviewer setting could not be read.";
+
     if (
-      !(await readers.asks(async () => askedChangeOf(ladders, HOME_NAME, next)))
+      !(await readers.asks(async () =>
+        askedChangeOf(reviewer, HOME_NAME, next),
+      ))
     )
       return null;
     const told = await readers.store.save(
       readers.sourceOf(atOf(facts.home)),
-      ladders.setting,
+      reviewer.setting,
       next,
       null,
-      { value: ownOf(ladders), edit: null },
+      { value: ownOf(reviewer), edit: null },
     );
     return told?.words ?? null;
   };

@@ -3384,7 +3384,7 @@ describe("the toast's undo", () => {
       fireEvent.click(body().getByRole("menuitem", { name: "Builder" })),
     );
     await within(dialog).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(
       within(dialog).getByRole("textbox", { name: "What it is for" }),

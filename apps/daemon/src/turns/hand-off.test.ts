@@ -127,7 +127,7 @@ describe("a hand-off is the Tendy's rows as text inside one envelope", () => {
       ].map((why) => opening(why as HandOffWhy)),
     ).toEqual([
       "This conversation moved from the program work-claude to the program home-pi, and home-pi starts it fresh",
-      "The program home-pi had not named this conversation yet, so it starts it fresh",
+      "The program home-pi starts a fresh session with this conversation’s history",
       "The program work-claude could not reopen this conversation (no conversation found), so it starts it fresh",
     ]);
   });

@@ -1,3 +1,4 @@
+import { optionsFor } from "../../test-support/providers";
 import {
   act,
   cleanup,
@@ -10,7 +11,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import {
   Effort,
-  LadderName,
   ModelId,
   ProgramName,
   type Json,
@@ -72,17 +72,24 @@ const PICKABLE: Pickable = {
       accounts: [{ kind: "tag", name: "api-key" }],
     },
   ],
-  ladders: [LadderName.spelled("Default"), LadderName.spelled("API")],
-  maps: [],
+
   banned: [],
 };
 
 const PICKS = new Map([
-  ["mac", { kind: "read" as const, pickable: PICKABLE, readFor: new Map() }],
+  [
+    "mac",
+    {
+      kind: "read" as const,
+      pickable: PICKABLE,
+      options: optionsFor(PICKABLE),
+      readFor: new Map(),
+    },
+  ],
 ]);
 
 describe("BannedModelsEditor", () => {
-  test("adds an everywhere ban and a pool-scoped ban via the UI", async () => {
+  test("adds an everywhere ban and a program-scoped ban via the UI", async () => {
     const written: (readonly Json[])[] = [];
     render(
       <BannedModelsEditor
@@ -108,9 +115,9 @@ describe("BannedModelsEditor", () => {
       { target: { value: "opus" } },
     );
     fireEvent.click(
-      within(document.body).getByRole("radio", { name: "Defaults" }),
+      within(document.body).getByRole("radio", { name: "Program" }),
     );
-    fireEvent.click(within(document.body).getByRole("button", { name: "API" }));
+    fireEvent.click(within(document.body).getByRole("button", { name: /Pi/ }));
     fireEvent.click(
       within(document.body).getByRole("button", { name: "Add ban" }),
     );
@@ -118,7 +125,7 @@ describe("BannedModelsEditor", () => {
     await waitFor(() => expect(written.length).toBe(1));
     expect(written[0]).toEqual([
       { model: "glm-3.5.3" },
-      { model: "opus", on: { kind: "pool", pool: "API" } },
+      { model: "opus", on: { kind: "program", program: PI } },
     ]);
   });
 

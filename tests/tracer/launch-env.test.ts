@@ -61,7 +61,6 @@ const ran = async (): Promise<readonly TranscriptRow[]> => {
       programs: [
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
-      ladders: [{ name: "builders", programs: ["pi"], serves: ["builder"] }],
     });
     const send = sender(socket);
     const waits = await waiting(socket, app, AbortSignal.timeout(50_000));

@@ -6,11 +6,16 @@ import {
   Effort,
   type ModelDefault,
 } from "../../../../packages/protocol/src/index";
-import { CredentialName } from "../../../../packages/programs/src/index";
+import {
+  CredentialName,
+  WindowName,
+} from "../../../../packages/programs/src/index";
 import { UNSAID } from "../../../../packages/programs/src/models";
 import {
   resolveProviders,
   providerDecision,
+  providerRecovery,
+  programConnections,
   type ProviderInputs,
 } from "./providers";
 import { ANYTHING } from "./routing";
@@ -55,7 +60,7 @@ const shared: ModelDefault = {
 };
 const builder: ModelDefault = { ...shared, role, model: opus };
 const lock = { machine: "mac", account: key, instance: null };
-const input: ProviderInputs = {
+const setup = {
   machine: "mac",
   role,
   defaults: [shared, builder],
@@ -77,6 +82,15 @@ const input: ProviderInputs = {
   restriction: () => null,
   ban: () => null,
   fence: ANYTHING,
+};
+const input: ProviderInputs = {
+  ...setup,
+  entries: programConnections(
+    program,
+    "subscription",
+    setup.setups,
+    () => entries[0]!.models,
+  ),
 };
 const ledger = { at: "2026-05-01T00:00:00.000Z" as const, marks: [] };
 test("Tendy, role, then garden. Model changes never drop a provider lock", () => {
@@ -105,7 +119,7 @@ test("Tendy, role, then garden. Model changes never drop a provider lock", () =>
     }).routes,
   ).toEqual([{ ...key, model: sonnet, effort: high }]);
   expect(resolveProviders({ ...locked, machine: "other" }).routes).toEqual([]);
-  expect(resolveProviders({ ...locked, setups: [] }).routes).toEqual([]);
+  expect(resolveProviders({ ...locked, entries: [] }).routes).toEqual([]);
 });
 test("every subscription before keys, then back on reset. A locked connection never fails over", () => {
   const plan = resolveProviders(input);
@@ -169,11 +183,9 @@ test("a child changing model still follows its parent endpoint and a child locki
 test("an API provider's own catalog determines eligibility, independent of the subscription", () => {
   const plan = resolveProviders({
     ...input,
-    entries: entries.map((e) => ({
-      ...e,
-      offersFor: (a: import("./ledger").Account) =>
-        a.credential.kind === "tag" ? [model(sonnet, "Sonnet")] : e.models,
-    })),
+    entries: input.entries.map((c) =>
+      c.billing === "key" ? { ...c, catalog: [model(sonnet, "Sonnet")] } : c,
+    ),
   });
   expect(plan.routes.map((r) => r.credential)).toEqual([
     own.credential,
@@ -185,11 +197,33 @@ test("a failed sign-in catalog never wins by advertising a program default", () 
   const plan = resolveProviders({
     ...input,
     defaults: [],
-    entries: entries.map((e) => ({
-      ...e,
-      offersFor: (account: (typeof input.setups)[number]["account"]) =>
-        account.credential.kind === "tag" ? e.models : null,
-    })),
+    entries: input.entries.map((c) =>
+      c.billing === "key" ? c : { ...c, catalog: null },
+    ),
   });
   expect(plan.routes.map((r) => r.credential)).toEqual([key.credential]);
+});
+
+test("an unavailable key catalog keeps the subscription reset armed while the key is in use", () => {
+  const at = "2026-05-01T01:00:00.000Z";
+  const plan = resolveProviders({
+    ...input,
+    entries: input.entries.map((e) =>
+      e.billing === "key" ? { ...e, catalog: null } : e,
+    ),
+  });
+  const marks = [own, work].map((account) => ({
+    account,
+    window: WindowName.spelled("quota"),
+    until: at,
+    end: "known" as const,
+    reason: null,
+  }));
+  expect(
+    providerRecovery(
+      plan,
+      { ...key, model: opus, effort: high },
+      { ...ledger, marks },
+    ),
+  ).toEqual({ at });
 });

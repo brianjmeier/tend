@@ -3,13 +3,10 @@ import { resolve } from "node:path";
 
 import { lines } from "../../packages/programs/src/lines";
 import {
-  pairOfChain,
-  samePicked,
-  LadderName,
-  ProgramName,
-  RoleId,
-  type PickedCredential,
-  type RouteOf,
+  type Answer,
+  type ModelOptions,
+  modelIdentity,
+  providerId,
 } from "../../packages/protocol/src/index";
 
 export const MAIN = resolve(
@@ -191,23 +188,41 @@ export type Listing = {
   readonly kind: "claude-code" | "pi" | "opencode" | "antigravity";
 } & Placed;
 
-export type Ladder = {
-  readonly name: string;
-  readonly programs: readonly string[];
-  readonly serves: readonly string[];
-};
-
 export type Chosen = {
   readonly programs: readonly Listing[];
-  readonly ladders: readonly Ladder[];
+  readonly piRole?: string;
 };
 
-const ownRung = (program: string): RouteOf<PickedCredential> => ({
-  program: ProgramName.spelled(program),
-  credential: { kind: "own" },
-  model: null,
-  effort: null,
-});
+export async function offeredBy(
+  socket: string,
+  app: string,
+  program: string,
+  offer: string,
+) {
+  const send = sender(socket);
+  const home = (
+    (await send("POST", "/v1/rpc/tendies.list", app, {})).body as Line[]
+  ).find((t) => t.parent === null)!;
+  const of = { kind: "garden", garden: home.id, machine: "local" };
+  const refreshed = await send("POST", "/v1/rpc/models.askAgain", app, {
+    of,
+    program,
+  });
+  if (!isDone(refreshed)) throw Error(JSON.stringify(refreshed.body));
+  const answer = (await send("POST", "/v1/rpc/tendy.options", app, { of }))
+    .body as Answer;
+  if (answer.kind !== "done") throw Error(JSON.stringify(answer));
+  const { machine, providers } = answer.done.options as ModelOptions;
+  const c = providers.connections.find((c) => c.account.program === program)!;
+  const m = c.offers.find((m) => m.id === offer);
+  if (!m) throw Error("Missing " + offer + " from " + program);
+  return modelIdentity(
+    c.account.program,
+    m,
+    providers.matches,
+    providerId(machine, c),
+  );
+}
 
 type Line = { readonly id: string; readonly parent: string | null };
 
@@ -258,17 +273,9 @@ export const programmed = async (
   const send = sender(socket);
   const home = await homeStarted(socket, app, "local");
   const programs = chosen.programs.map((listing) => ({ ...listing, on: true }));
-  const ladders = chosen.ladders.flatMap((ladder) =>
-    pairOfChain(
-      LadderName.spelled(ladder.name),
-      ladder.programs.map(ownRung),
-      ladder.serves.map(RoleId.spelled),
-      samePicked,
-    ),
-  );
   for (const [id, value] of [
     ["programs", programs],
-    ["models.ladders", ladders],
+    ["gate.reviewer", { model: null, effort: null, lock: null }],
   ] as const) {
     const written = await send("POST", "/v1/rpc/settings.write", app, {
       tendy: home.id,
@@ -278,6 +285,16 @@ export const programmed = async (
     });
     if (!isDone(written))
       throw new Error(`${id} was not written: ${JSON.stringify(written.body)}`);
+  }
+  if (chosen.piRole) {
+    const model = await offeredBy(socket, app, "pi", "stand-in/plain");
+    const written = await send("POST", "/v1/rpc/settings.write", app, {
+      tendy: home.id,
+      id: "models.defaults",
+      path: [],
+      value: [{ role: chosen.piRole, model, effort: null, lock: null }],
+    });
+    if (!isDone(written)) throw Error(JSON.stringify(written.body));
   }
 };
 
@@ -291,14 +308,5 @@ export const standingIn = (
     machine,
     executable,
   }));
-  return {
-    programs,
-    ladders: [
-      {
-        name: "tracer",
-        programs: programs.map((one) => one.name),
-        serves: ["rest"],
-      },
-    ],
-  };
+  return { programs };
 };

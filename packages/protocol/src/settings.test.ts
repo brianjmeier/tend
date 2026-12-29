@@ -233,7 +233,7 @@ describe("a setting", () => {
       { kind: "programs", list },
       { kind: "carried", list },
       { kind: "starts", list },
-      { kind: "fallbacks", list },
+
       { kind: "gate", options },
     ] as const;
     expect(owned.map((one) => decodeWith(control, one))).toEqual(

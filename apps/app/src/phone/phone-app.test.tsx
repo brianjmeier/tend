@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
 
@@ -120,7 +121,7 @@ const OURS: WireOurs = { wire: WIRE_MARK, version: "0.1.1" };
 const SCRIPT: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "boards.page": answersBodies(fixtureBodies()),
-  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "tendy.options": () => providerReply({ entries: [connectedProgram] }),
   "palette.history": () => answered(paletteHistoryOf([])),
   "tendies.say": () => answered({ kind: "done", done: { said: true } }),
   "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }),

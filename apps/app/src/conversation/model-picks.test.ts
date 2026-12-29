@@ -1,3 +1,4 @@
+import { optionsFor, providerReply } from "../../test-support/providers";
 import { answersOn } from "../answers";
 import { readPicks } from "../outcome";
 import { expect, test } from "bun:test";
@@ -10,7 +11,7 @@ import {
 } from "../../../../packages/client/src/fake";
 import type { Call } from "../../../../packages/client/src/index";
 import {
-  LadderName,
+  ModelId,
   ProgramName,
   RoleId,
   SettingId,
@@ -27,12 +28,11 @@ const REED = {
   machine: "local",
 };
 
-const listed = (ladder: string) =>
-  answered({
-    entries: [],
-    ladders: [LadderName.spelled(ladder)],
-    maps: [],
-    banned: [],
+const listed = (name: string) =>
+  providerReply({
+    entries: [
+      { name, kind: "pi", shown: name, on: true, models: null, accounts: [] },
+    ],
   });
 
 const connection = (read: () => Frame) =>
@@ -41,7 +41,7 @@ const connection = (read: () => Frame) =>
     stream: [],
     reachable: true,
     script: {
-      "tendies.picks": read,
+      "tendy.options": read,
       "models.askAgain": () =>
         answered({ kind: "done", done: { refreshed: true } }),
     },
@@ -101,7 +101,7 @@ test("asking the program again bypasses a pending read and its late answer canno
   );
   expect(answer.picks).toMatchObject({
     kind: "read",
-    pickable: { ladders: ["new"] },
+    pickable: { entries: [{ name: "new" }] },
   });
   release();
   expect(await first).toBe(answer.picks);
@@ -127,7 +127,7 @@ test("a dropped connection keeps the last good list, a refusal clears it and a r
   await source.read();
   expect(source.last()).toMatchObject({
     kind: "read",
-    pickable: { ladders: ["new"] },
+    pickable: { entries: [{ name: "new" }] },
   });
 });
 
@@ -163,20 +163,11 @@ test("a closed conversation's list expires with its warm transcript unless the c
 
 test("the conversation and Settings read the same typed options and never silently fall back after a denial", async () => {
   const targets: unknown[] = [];
-  const catalog = { entries: [], ladders: [], maps: [], banned: [] };
-  const order = { accounts: [], models: [] };
-  const options = {
-    catalog,
-    order,
-    inherited: order,
-    available: [],
+  const catalog = { entries: [], banned: [] };
+  const options = optionsFor(catalog, {
     machine: "devbox",
-    current: null,
-    custom: false,
-    temporary: false,
-    next: null,
     issue: "Needs a sign-in",
-  };
+  });
   const client = fakeClient({
     live: [],
     stream: [],
@@ -217,7 +208,7 @@ test("the conversation and Settings read the same typed options and never silent
   expect(denied.calls.map((x) => x.name)).toEqual(["tendy.options"]);
 });
 
-test("a devbox on the previous protocol can still serve its catalog", async () => {
+test("a missing model service is visible without requesting another catalog", async () => {
   const peer = fakeClient({
     live: [],
     reachable: true,
@@ -225,12 +216,12 @@ test("a devbox on the previous protocol can still serve its catalog", async () =
     script: {
       "tendy.options": () =>
         failed(404, "unknown", "no procedure is called tendy.options"),
-      "tendies.picks": () => listed("devbox"),
     },
   });
   expect(
     await readPicks(peer.call, { kind: "tendy", tendy: REED.id }),
-  ).toMatchObject({ kind: "read", pickable: { ladders: ["devbox"] } });
+  ).toMatchObject({ kind: "refused" });
+  expect(peer.calls.map((c) => c.name)).toEqual(["tendy.options"]);
 });
 
 const oldDevbox = (name: string) =>
@@ -247,38 +238,63 @@ const saveDefaults = (call: Call) =>
     garden: REED.parent,
     changes: [
       {
-        id: SettingId.spelled("models.ladders"),
+        id: SettingId.spelled("models.defaults"),
         was: ["before"],
         value: ["after"],
       },
     ],
   });
 
-test("a linked older daemon can still serve choices through its earlier procedure, and saving model defaults is one change of settings", async () => {
+test("a linked machine reports a missing service, and saving model defaults is one change of settings", async () => {
   const peer = fakeClient({
     live: [],
     reachable: true,
     stream: [],
     script: {
       "tendy.options": () => oldDevbox("tendy.options"),
-      "tendies.picks": () => listed("devbox"),
       "settings.change": () =>
-        answered({ kind: "done", done: { changed: ["models.ladders"] } }),
+        answered({ kind: "done", done: { changed: ["models.defaults"] } }),
     },
   });
   const of = { kind: "tendy" as const, tendy: REED.id };
   expect(await readPicks(peer.call, of)).toMatchObject({
-    kind: "read",
-    pickable: { ladders: ["devbox"] },
+    kind: "refused",
   });
   expect(await saveDefaults(peer.call)).toEqual({ kind: "done" });
   expect(peer.calls.map((c) => c.name)).toEqual([
     "tendy.options",
-    "tendies.picks",
     "settings.change",
   ]);
   expect(peer.calls.at(-1)?.input).toEqual({
     garden: REED.parent,
-    changes: [{ id: "models.ladders", was: ["before"], value: ["after"] }],
+    changes: [{ id: "models.defaults", was: ["before"], value: ["after"] }],
+  });
+});
+
+test("a pre-save read cannot overwrite a personal choice after refresh", async () => {
+  const catalog = { entries: [] };
+  const before = connection(() => providerReply(catalog));
+  const release = before.holds();
+  const options = optionsFor(catalog);
+  const personal = {
+    model: ModelId.spelled("gpt-5.4"),
+    effort: null,
+    lock: null,
+  };
+  const after = connection(() =>
+    providerReply(catalog, { providers: { ...options.providers, personal } }),
+  );
+  let saved = false;
+  const call: Call = (name, input) =>
+    (saved ? after : before).call(name, input);
+  const source = modelPicks(call, REED, manualClock(0));
+  const pending = source.read();
+  saved = true;
+  const current = await source.refresh();
+  release();
+  expect(await pending).toBe(current);
+  expect(source.last()).toMatchObject({
+    kind: "read",
+    options: { providers: { personal } },
   });
 });

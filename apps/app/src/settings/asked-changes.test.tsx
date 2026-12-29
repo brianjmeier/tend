@@ -11,7 +11,7 @@ import {
   type SettingChange,
 } from "../../../../packages/protocol/src/index";
 import {
-  fallbacksFixture,
+  reviewerFixture,
   settingsFixture,
 } from "../../../../packages/view/src/fake";
 import { editOf, type Edit } from "./edits";
@@ -23,43 +23,13 @@ afterEach(cleanup);
 const HOME = TendyId.spelled("t-juniper");
 const MOSS = TendyId.spelled("t-moss");
 
-const ACCOUNT = { program: "pi", credential: { kind: "own" } };
-
-const pool = (name: string, applies: Json): Json => ({
-  kind: "fallbacks",
-  name,
-  applies,
-  accounts: [ACCOUNT],
-  models: [],
-});
-
-const REVIEWERS = pool("Reviewer", {
-  kind: "roles",
-  roles: ["safety-reviewer"],
-});
-
-const BUILDERS = pool("Builders", { kind: "roles", roles: ["builder"] });
-
-const EVERYTHING = pool("Everything", { kind: "everything" });
-
 const HERE = { kind: "chosen", at: MOSS } as const;
-
-const ABOVE = { kind: "chosen", at: HOME } as const;
-
-const fallbacks = (
-  own: readonly Json[],
-  above: readonly Json[],
-): ListedSetting => ({
-  ...fallbacksFixture([...own, ...above]),
-  chosen: true,
-  from: HERE,
-  above: ABOVE,
-  passes: null,
-  aboveValue: [...above],
-  items: [
-    ...own.map((value) => ({ value, from: HERE })),
-    ...above.map((value) => ({ value, from: ABOVE })),
-  ],
+const choice = { model: "gpt-5.4", effort: null, lock: null };
+const reviewer = (here: Json, above: Json): ListedSetting => ({
+  ...reviewerFixture(here),
+  from: { kind: "chosen", at: MOSS },
+  above: { kind: "chosen", at: HOME },
+  aboveValue: above,
 });
 
 const gate = (value: string, above: string): ListedSetting => {
@@ -113,21 +83,21 @@ const pressed = async (
 };
 
 const GONE =
-  "it spends your seats and names your accounts. Safety turns off in Moss, and in any garden inside it that takes this from it, because no account is left for its reviewer to run on";
+  "it changes which provider reviews calls. Safety turns off in Moss, and in any garden inside it that takes this from it, because no reviewer is selected";
 
-test("a change of Fallbacks that leaves the reviewer no account is asked about on every screen and says Safety turns off there, with nothing to type", async () => {
-  const maps = fallbacks([REVIEWERS, BUILDERS], []);
+test("a change of Safety reviewer that leaves the reviewer no account is asked about on every screen and says Safety turns off there, with nothing to type", async () => {
+  const maps = reviewer(choice, null);
   const { asked, sent } = await pressed(
     [gate("reviewing", "reviewing"), maps],
     maps,
-    { kind: "value", value: [BUILDERS] },
+    { kind: "default" },
   );
   expect([asked, sent.length]).toEqual([
     [
       {
         how: "always",
         change: {
-          title: "Change Fallbacks in Moss?",
+          title: "Change Safety reviewer in Moss?",
           why: GONE,
           types: null,
         },
@@ -137,10 +107,10 @@ test("a change of Fallbacks that leaves the reviewer no account is asked about o
   ]);
 });
 
-test("a change of Fallbacks says nothing of Safety where the garden above still serves the reviewer, where nothing served it before, or where Safety lets every call through already", async () => {
-  const kept = fallbacks([REVIEWERS], [EVERYTHING]);
-  const never = fallbacks([BUILDERS], []);
-  const only = fallbacks([REVIEWERS], []);
+test("a change of Safety reviewer says nothing of Safety where the garden above still serves the reviewer, where nothing served it before, or where Safety lets every call through already", async () => {
+  const kept = reviewer(choice, choice);
+  const never = reviewer(null, null);
+  const only = reviewer(choice, null);
   const reviewing = gate("reviewing", "reviewing");
   const none = { kind: "default" } as const;
   const each = [
@@ -153,8 +123,8 @@ test("a change of Fallbacks says nothing of Safety where the garden above still 
       {
         how: "where a critical press asks",
         change: {
-          title: "Change Fallbacks in Moss?",
-          why: "it spends your seats and names your accounts",
+          title: "Change Safety reviewer in Moss?",
+          why: "it changes which provider reviews calls",
         },
       },
     ]),

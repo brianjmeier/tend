@@ -184,14 +184,7 @@ const held = async (root: string): Promise<Seen> => {
         },
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
-      ladders: [
-        {
-          name: "pi-readers",
-          programs: ["opencode", "pi"],
-          serves: ["pi-reader"],
-        },
-        ...claude.ladders,
-      ],
+      piRole: "pi-reader",
     });
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000));
     const home = (
@@ -405,7 +398,7 @@ describe("the tracer: a role that holds none of its program's own tools", () => 
     ]).toEqual([`My skill reading says: ${SKILL_LINE}`, []]);
   });
 
-  test("a ladder whose first rung is a program that cannot hold none starts it on the next rung that can, on Pi without Pi's built-in tools or any extension but Tend's add-on and Pi's mcp, with its skill's words and no skill folder", () => {
+  test("the role default starts it on Pi without Pi's built-in tools or any extension but Tend's add-on and Pi's mcp, with its skill's words and no skill folder", () => {
     expect([
       seen.opencodeInWork,
       seen.piReaderArgs.includes("--no-builtin-tools") &&

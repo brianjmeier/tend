@@ -1,3 +1,4 @@
+import { providerReply } from "../../../../test-support/providers";
 import { criticalListed } from "../../../../../../packages/view/src/setting-words";
 import "../../../../test-support/dom";
 
@@ -35,7 +36,8 @@ import {
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
-  fallbacksFixture,
+  reviewerFixture,
+  presetsFixture,
   fixture,
   settingsFixture,
 } from "../../../../../../packages/view/src/fake";
@@ -151,35 +153,7 @@ const SHELF_LISTED: ListedSetting = {
   items: null,
 };
 
-const LADDERS: ListedSetting = {
-  setting: {
-    id: SettingId.spelled("models.ladders"),
-    path: [],
-    label: "Fallbacks",
-    control: {
-      kind: "fallbacks",
-      list: {
-        kind: "list",
-        titledBy: "name",
-        shows: [],
-        starts: {},
-        fields: [],
-      },
-    },
-    value: [],
-  },
-  heading: "Tend",
-  job: tendJobListed("gardens"),
-  chosen: false,
-  from: { kind: "default" },
-  above: { kind: "default" },
-  critical: { why: "it changes what every Tendy runs on", runs: "never" },
-  passes: null,
-  aboveValue: [],
-  default: [],
-  items: [],
-};
-
+const DEFAULTS = presetsFixture([]);
 const OFFER = {
   id: "fern-large",
   name: "Fern Large",
@@ -220,7 +194,7 @@ const daemon = (
       "settings.list": () => answered(home),
       "tendies.settings": () => answered(garden),
       "settings.change": () => answered({ kind: "done", done: {} }),
-      "tendies.picks": () => answered({ entries: ENTRIES, ladders: [] }),
+      "tendy.options": () => providerReply({ entries: ENTRIES }),
     },
   });
 
@@ -475,118 +449,70 @@ test("a settings proposal's title bar states the change and who proposed it when
   ]).toEqual([QUESTION, expect.stringMatching(/^proposed .+ ago$/), null]);
 });
 
-const LADDERS_ID = SettingId.spelled("models.ladders");
-
-const builderOn = (model: string, x: number): Json => ({
-  kind: "models",
-  name: "Builder",
-  applies: { kind: "roles", roles: ["builder"] },
-  start: "model-1",
-  cards: [
-    {
-      id: "model-1",
-      target: { kind: "model", model },
-      effort: null,
-      at: { x, y: 0 },
+const DEFAULTS_ID = SettingId.spelled("models.defaults");
+const presetSetting = (): ListedSetting => ({
+  ...presetsFixture([]),
+  setting: {
+    id: DEFAULTS_ID,
+    label: "Model presets",
+    path: [],
+    value: [],
+    control: {
+      kind: "list",
+      titledBy: "role",
+      shows: [],
+      starts: {},
+      fields: [],
     },
-  ],
-  lines: [],
-});
-
-const mapsProposed = proposalsOf(MOSS, [
-  { kind: "setting", id: SOUND, value: true, now: "Off", says: null },
-  {
-    kind: "setting",
-    id: LADDERS_ID,
-    value: [builderOn("lamp-small", 0)],
-    now: "none",
-    says: null,
   },
-]);
-
-const mapsDaemon = () =>
-  daemon(
-    [...settingsFixture("home"), fallbacksFixture([])],
-    [...settingsFixture(MOSS), fallbacksFixture([])],
-  );
-
-const mapOn = (view: View): Promise<HTMLElement> =>
-  waitFor(() => {
-    const found = view.baseElement.querySelector<HTMLElement>(
-      `[data-held-row="${LADDERS_ID}"] [data-fallback-map="Builder"][data-kind="fallbacks"]`,
-    );
-    if (found === null) throw new Error("the proposed pool is not drawn yet");
-    return found;
-  });
-
-test("a change to Fallbacks or a role's models stands on the card holding the proposed pool, titled Fallbacks, with no Now line", async () => {
-  const { view } = onBoard(mapsDaemon(), mapsProposed);
-  const map = await mapOn(view);
-  const row = view.container.querySelector<HTMLElement>(
-    `[data-held-row="${LADDERS_ID}"]`,
-  )!;
-  expect([
-    within(map).queryByText("lamp-small") !== null,
-    within(row).queryByText("Fallbacks") !== null,
-    within(row).queryByText(/^Now /),
-  ]).toEqual([true, true, null]);
 });
-
-const poolOf = (name: string, role: string): Json => ({
-  kind: "fallbacks",
-  name,
-  applies: { kind: "roles", roles: [role] },
-  accounts: [{ program: "pi", credential: { kind: "own" } }],
-  models: [],
-});
-
-test("a change to Fallbacks that takes a pool out names the pool on the card and says what the change does to the roles", async () => {
-  const [builders, reviewers] = [
-    poolOf("Builders", "builder"),
-    poolOf("Reviewers", "reviewer"),
-  ];
-  const held = {
-    ...fallbacksFixture([builders, reviewers]),
-    chosen: true,
-    from: { kind: "chosen", at: MOSS } as const,
-    passes: null,
-    aboveValue: [],
-    items: [builders, reviewers].map((value) => ({
-      value,
-      from: { kind: "chosen", at: MOSS } as const,
-    })),
-  };
+test("a proposed reviewer shows the pending model even when no reviewer exists yet", async () => {
+  const reviewer = reviewerFixture();
+  const client = daemon(settingsFixture("home"), [
+    ...settingsFixture(MOSS).filter(
+      (row) => row.setting.id !== reviewer.setting.id,
+    ),
+    reviewer,
+  ]);
   const { view } = onBoard(
-    daemon(settingsFixture("home"), [...settingsFixture(MOSS), held]),
+    client,
     proposalsOf(MOSS, [
       {
         kind: "setting",
-        id: LADDERS_ID,
-        value: [builders],
-        now: "a value only the settings page shows",
-        says: {
-          label: "Fallbacks",
-          to: null,
-          effect: "Reviewer: pi → nothing",
-          critical: { why: "it spends your seats", runs: "never" },
-        },
+        id: reviewer.setting.id,
+        value: { model: "gpt-5.4", effort: "high", lock: null },
+        now: "none",
+        says: null,
       },
     ]),
   );
-  const row = await waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(
-      `[data-held-row="${LADDERS_ID}"]`,
-    );
-    if (found?.querySelector("[data-critical-why]") == null)
-      throw new Error("the held Fallbacks are not drawn yet");
-    return found;
-  });
-  expect([
-    row.querySelector("[data-pools-removed]")?.textContent,
-    row.querySelector("[data-held-effect]")?.textContent,
-  ]).toEqual(["Removed: Reviewers", "Reviewer: pi → nothing"]);
+  const row = await heldRow(view, reviewer.setting.id);
+  expect(row.textContent).toContain("gpt-5.4");
+  expect(row.textContent).toContain("high");
+  expect(client.calls.some((c) => c.name === "settings.write")).toBe(false);
 });
-
+test("a proposed garden default is displayed without an account order or a direct settings write", async () => {
+  const client = daemon(
+    [...settingsFixture("home"), presetSetting()],
+    [...settingsFixture(MOSS), presetSetting()],
+  );
+  const proposed = proposalsOf(MOSS, [
+    {
+      kind: "setting",
+      id: DEFAULTS_ID,
+      value: [{ role: null, model: "gpt-5.4", effort: "high", lock: null }],
+      now: "none",
+      says: null,
+    },
+  ]);
+  const { view } = onBoard(client, proposed);
+  const row = await heldRow(view, DEFAULTS_ID);
+  expect(row.textContent).toContain("gpt-5.4");
+  expect(row.textContent).toContain("high");
+  expect(client.calls.filter((c) => c.name === "settings.change")).toHaveLength(
+    0,
+  );
+});
 test("a held row says what it is now in the question's own words, so a value this window cannot name is said all the same", async () => {
   const client = daemon(settingsFixture("home"), [
     ...settingsFixture(MOSS),
@@ -690,7 +616,7 @@ test("a row changed back to a proposal that matches the garden above is no chang
 });
 
 test("Safety proposed as reviewing where no reviewer is chosen offers the pick, but a pick on the card writes nothing and says where a reviewer is chosen", async () => {
-  const client = daemon([...settingsFixture("home"), LADDERS], []);
+  const client = daemon([...settingsFixture("home"), reviewerFixture()], []);
   const { view } = onBoard(
     client,
     proposalsOf(JUNIPER, [
@@ -715,17 +641,11 @@ test("Safety proposed as reviewing where no reviewer is chosen offers the pick, 
   const picker = await within(document.body).findByRole("dialog", {
     name: "What the reviewer runs on",
   });
-  await act(
-    async () =>
-      void fireEvent.click(
-        within(picker).getAllByRole("option", { name: /^Pi/ })[0]!,
-      ),
+  await act(async () =>
+    fireEvent.click(within(picker).getByRole("button", { name: /Fern Large/ })),
   );
-  await act(
-    async () =>
-      void fireEvent.click(
-        within(picker).getByRole("option", { name: "Fern Large" }),
-      ),
+  await act(async () =>
+    fireEvent.click(within(picker).getByRole("button", { name: "Save" })),
   );
   await waitFor(() =>
     expect(
@@ -925,7 +845,7 @@ const unread = (home: readonly ListedSetting[]) =>
       "settings.list": () => answered(home),
       "tendies.settings": () =>
         failed(502, "unreachable", "the link to devbox is down"),
-      "tendies.picks": () => answered({ entries: ENTRIES, ladders: [] }),
+      "tendy.options": () => providerReply({ entries: ENTRIES }),
     },
   });
 
@@ -1056,32 +976,26 @@ test("a long rule proposed for a garden whose settings cannot be read is drawn t
   ]);
 });
 
-test("Fallbacks proposed for a garden whose settings cannot be read stand on the card as their whole code beside what the change does, and the cover names them without their value", async () => {
-  const pool = {
-    kind: "fallbacks",
-    name: "Fig",
-    applies: { kind: "gardens", gardens: ["t-fig"] },
-    accounts: [{ program: "pi", credential: { kind: "own" } }],
-    models: [],
-  };
+test("Model presets proposed for an unreadable garden show the complete choice and its effect", async () => {
+  const pool = { role: null, model: "gpt-5.4", effort: null, lock: null };
   const { view } = onBoard(
     unread(settingsFixture("home")),
     proposalsOf(MOSS, [
       {
         kind: "setting",
-        id: LADDERS_ID,
+        id: DEFAULTS_ID,
         value: [pool],
         now: "a value only the settings page shows",
         says: {
-          label: "Fallbacks",
+          label: "Model presets",
           to: null,
-          effect: "the maps change, and every role in Moss runs as now",
+          effect: "the garden default changes",
           critical: { why: "it spends your seats", runs: "never" },
         },
       },
     ]),
   );
-  const row = await rowShown(view, LADDERS_ID);
+  const row = await rowShown(view, DEFAULTS_ID);
   await waitFor(() =>
     expect(row.querySelector("[data-code-line] code")?.textContent).toBe(
       JSON.stringify([pool]),
@@ -1091,8 +1005,8 @@ test("Fallbacks proposed for a garden whose settings cannot be read stand on the
     row.querySelector("[data-held-effect]")?.textContent,
     await coverAfterSave(view),
   ]).toEqual([
-    "The maps change, and every role in Moss runs as now",
-    ["Change Fallbacks in Moss?", "It spends your seats."],
+    "The garden default changes",
+    ["Change Model presets in Moss?", "It spends your seats."],
   ]);
 });
 
@@ -1541,7 +1455,7 @@ test("a critical row on a card says why it asks first, under the row, for a sett
   ]);
 });
 
-test("a proposed command whose daemon says nothing of a review, since the same proposal changes Safety or Fallbacks, has no review promised by the settings listed here, under its row or on Save's cover", async () => {
+test("a proposed command whose daemon says nothing of a review, since the same proposal changes Safety or Model presets, has no review promised by the settings listed here, under its row or on Save's cover", async () => {
   const { view } = onBoard(
     daemon(settingsFixture("home"), [
       ...settingsFixture(MOSS),
@@ -1828,37 +1742,37 @@ test("a row that takes what a garden above not heard from holds says so in place
   ]);
 });
 
-test("Fallbacks set to take what a garden above not heard from holds say so beside what the change does", async () => {
-  const ladders: ListedSetting = {
-    ...LADDERS,
+test("Model presets set to take what a garden above not heard from holds say so beside what the change does", async () => {
+  const presets: ListedSetting = {
+    ...DEFAULTS,
     chosen: true,
     from: { kind: "chosen", at: MOSS },
     above: { kind: "unheard", at: FERN },
   };
   const { view } = onBoard(
     daemon(settingsFixture("home"), [
-      ...settingsFixture(MOSS).filter((one) => one.setting.id !== LADDERS_ID),
-      ladders,
+      ...settingsFixture(MOSS).filter((one) => one.setting.id !== DEFAULTS_ID),
+      presets,
     ]),
     proposalsOf(MOSS, [
       {
         kind: "setting",
-        id: LADDERS_ID,
+        id: DEFAULTS_ID,
         value: null,
         now: "x",
         says: {
-          label: "Fallbacks",
+          label: "Model presets",
           to: null,
-          effect: "the maps change",
+          effect: "the preset changes",
           critical: null,
         },
       },
     ]),
   );
-  const row = await rowShown(view, LADDERS_ID);
+  const row = await rowShown(view, DEFAULTS_ID);
   await waitFor(() =>
     expect([saidChanges(row), saidWhole(row)]).toEqual([
-      ["The maps change"],
+      ["The preset changes"],
       [`What ${UNREAD_ABOVE}`],
     ]),
   );
@@ -1924,32 +1838,25 @@ test("Save on a proposal that has the gate review each call again is one press, 
   ]);
 });
 
-test("Save on a proposal of Fallbacks that leaves the reviewer no account says Safety turns off there, with nothing to type", async () => {
-  const pool = {
-    kind: "fallbacks",
-    name: "Everything",
-    applies: { kind: "everything" },
-    accounts: [{ program: "pi", credential: { kind: "own" } }],
-    models: [],
-  };
+test("Save on a proposal to remove the last reviewer says Safety turns off", async () => {
+  const reviewer = reviewerFixture({
+    model: "gpt-5.4",
+    effort: null,
+    lock: null,
+  });
   const { view, seen } = onBoard(
     daemon(settingsFixture("home"), [
-      ...settingsFixture(MOSS),
-      {
-        ...fallbacksFixture([pool]),
-        chosen: true,
-        from: { kind: "chosen", at: MOSS },
-        passes: null,
-        aboveValue: [],
-        items: [{ value: pool, from: { kind: "chosen", at: MOSS } }],
-      },
+      ...settingsFixture(MOSS).filter(
+        (one) => one.setting.id !== reviewer.setting.id,
+      ),
+      { ...reviewer, chosen: true, from: { kind: "chosen", at: MOSS } },
     ]),
     proposalsOf(MOSS, [
       {
         kind: "setting",
-        id: SettingId.spelled("models.ladders"),
-        value: [],
-        now: "a value only the settings page shows",
+        id: reviewer.setting.id,
+        value: null,
+        now: "gpt-5.4",
         says: null,
       },
     ]),
@@ -1965,8 +1872,8 @@ test("Save on a proposal of Fallbacks that leaves the reviewer no account says S
   ];
   await pressChange(view);
   expect([...said, answersOf(seen).length]).toEqual([
-    "Change Fallbacks in Moss?",
-    "It spends your seats and names your accounts. Safety turns off in Moss, and in any garden inside it that takes this from it, because no account is left for its reviewer to run on.",
+    "Change Safety reviewer in Moss?",
+    "It changes which provider reviews calls. Safety turns off in Moss, and in any garden inside it that takes this from it, because no reviewer is selected.",
     1,
   ]);
 });

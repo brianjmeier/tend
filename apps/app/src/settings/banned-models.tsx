@@ -6,7 +6,6 @@ import {
   credentialWords,
   decodeWith,
   EVERYWHERE_BAN,
-  LadderName,
   OWN_SIGN_IN,
   pickedModelBan,
   ProgramName,
@@ -21,7 +20,7 @@ import { FIELD } from "../kit/field";
 import { GlyphPress } from "../kit/glyph-press";
 import { Press } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
-import { entriesOf } from "../kit/route-picker";
+
 import { Segmented } from "../kit/segmented";
 import { SourceChip, type Mark } from "../kit/source-mark";
 import { allPicks, type MachinePicks } from "./machine-picks";
@@ -45,7 +44,6 @@ type BanRowData = {
 const sameScope = (a: BanScope, b: BanScope): boolean => {
   if (a.kind !== b.kind) return false;
   if (a.kind === "everywhere") return true;
-  if (a.kind === "pool" && b.kind === "pool") return a.pool === b.pool;
   if (a.kind === "program" && b.kind === "program")
     return a.program === b.program;
   if (a.kind === "account" && b.kind === "account")
@@ -114,7 +112,7 @@ export function BannedModelsEditor({
   write,
 }: BannedModelsProps): ReactNode {
   const offered = allPicks(picks);
-  const entries = entriesOf(offered);
+  const entries = offered.kind === "read" ? offered.pickable.entries : [];
   const allAccounts = accountsIn(entries);
   const suggestedModels = [
     ...new Set(
@@ -123,16 +121,12 @@ export function BannedModelsEditor({
       ),
     ),
   ];
-  const poolOptions = offered.kind === "read" ? offered.pickable.ladders : [];
   const { rows, own } = readBans(items);
 
   const listId = useId();
   const [adding, setAdding] = useState(false);
   const [pattern, setPattern] = useState("");
   const [scopeKind, setScopeKind] = useState<BanScope["kind"]>("everywhere");
-  const [poolName, setPoolName] = useState<string>(
-    poolOptions[0] ? String(poolOptions[0]) : "",
-  );
   const [programName, setProgramName] = useState<string>(
     entries.find((e) => e.on)?.name ?? "",
   );
@@ -173,17 +167,7 @@ export function BannedModelsEditor({
       return;
     }
     let scope: BanScope = EVERYWHERE_BAN;
-    if (scopeKind === "pool") {
-      const parsed = LadderName.parse(poolName.trim());
-      if (parsed.kind === "refused") {
-        setNotice({
-          tone: "error",
-          words: "Choose a set of model defaults.",
-        });
-        return;
-      }
-      scope = { kind: "pool", pool: parsed.id };
-    } else if (scopeKind === "program") {
+    if (scopeKind === "program") {
       const parsed = ProgramName.parse(programName.trim());
       if (parsed.kind === "refused") {
         setNotice({ tone: "error", words: "Choose a program." });
@@ -308,41 +292,12 @@ export function BannedModelsEditor({
             value={scopeKind}
             options={[
               { value: "everywhere", label: "Everywhere" },
-              { value: "pool", label: "Defaults" },
+
               { value: "program", label: "Program" },
               { value: "account", label: "Account" },
             ]}
             onChange={setScopeKind}
           />
-          {scopeKind === "pool" ? (
-            poolOptions.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {poolOptions.map((pool) => {
-                  const on = poolName === String(pool);
-                  return (
-                    <button
-                      key={pool}
-                      type="button"
-                      aria-pressed={on}
-                      className={`rounded-chip border px-2.5 py-1 text-meta ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
-                      onClick={() => setPoolName(String(pool))}
-                    >
-                      {pool}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <input
-                type="text"
-                aria-label="Defaults name"
-                placeholder="Defaults name (e.g. API)"
-                className={FIELD}
-                value={poolName}
-                onChange={(event) => setPoolName(event.target.value)}
-              />
-            )
-          ) : null}
           {scopeKind === "program" ? (
             <div className="flex flex-wrap gap-1.5">
               {entries

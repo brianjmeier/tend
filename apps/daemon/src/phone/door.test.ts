@@ -35,7 +35,7 @@ import {
   tendJobListed,
   tendJobOf,
 } from "../../../../packages/protocol/src/index";
-import { GATE_SAFETY_SETTING, MODELS_LADDERS_SETTING } from "../settings/tend";
+import { GATE_SAFETY_SETTING, MODEL_DEFAULTS_SETTING } from "../settings/tend";
 import {
   DATA_STREAM,
   PACKED_DATA_STREAM,
@@ -635,7 +635,7 @@ test("an unpairing the Mac could not carry out says so to the phone and ends tha
 const HOME = "t-home-Kq4Wd8Ns2Lx";
 const GARDEN = "t-plot-Bv7Mc3Hr9Tz";
 
-const DECLARED = [GATE_SAFETY_SETTING, MODELS_LADDERS_SETTING];
+const DECLARED = [GATE_SAFETY_SETTING, MODEL_DEFAULTS_SETTING];
 
 const HOME_REACHED: PhoneReach = {
   home: () => TendyId.spelled(HOME),
@@ -676,9 +676,9 @@ test("a phone's change of Home's Safety passes the door with the words typed for
   const door = await pairedAtTheDoor(HOME_REACHED);
   const answers = [
     await door.change(HOME, ["gate.safety"]),
-    await door.change(HOME, ["models.ladders"]),
+    await door.change(HOME, ["models.defaults"]),
     await door.change(GARDEN, ["gate.safety"]),
-    await door.change(HOME, ["gate.safety", "models.ladders"]),
+    await door.change(HOME, ["gate.safety", "models.defaults"]),
     await door.change(HOME, ["made.up"]),
   ];
   door.stop();
@@ -686,9 +686,9 @@ test("a phone's change of Home's Safety passes the door with the words typed for
   expect([answers, door.served]).toEqual([
     [
       [200, { kind: "done" }],
-      refused(onTheComputer("Model defaults")),
+      refused(onTheComputer("Model presets")),
       refused(NOT_HOME_FROM_A_PHONE),
-      refused(onTheComputer("Model defaults")),
+      refused(onTheComputer("Model presets")),
       refused(undeclaredFromAPhone("made.up")),
     ],
     [

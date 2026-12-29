@@ -1,3 +1,14 @@
+import { REST } from "../../../../packages/protocol/src/index";
+type ProviderFixture = {
+  readonly routes: readonly Route[];
+  readonly serves: readonly RoleId[];
+};
+import {
+  modelIdentity,
+  providerId,
+} from "../../../../packages/protocol/src/index";
+import { UNSAID as UNREPORTED } from "../../../../packages/programs/src/models";
+import { providersOn } from "../test-support/model-providers";
 import {
   intoKeptWords,
   keeperHoldsWords,
@@ -117,14 +128,9 @@ import {
 import { realWorld } from "../../../../packages/world/src/real";
 import {
   ANYTHING,
-  LadderName,
-  itemsOf,
   models,
-  NO_PROGRAM_CHOSEN,
-  REST,
   type CredentialSetup,
   type Fence,
-  type Ladder,
   type Models,
 } from "../models/index";
 import { loadRegistry, type Registry } from "../registry/index";
@@ -382,7 +388,7 @@ type Setup = {
   readonly repo: FakeRepo;
   readonly chosen: Map<string, Json>;
   readonly starts: Map<TendyId, readonly KeptStart[]>;
-  readonly ladders: readonly Ladder[];
+  readonly providerSets: readonly ProviderFixture[];
   readonly faraway: readonly ProgramName[];
   readonly fences: ReadonlyMap<RoleId, Fence>;
   readonly banned: readonly ModelId[];
@@ -409,9 +415,8 @@ type Reopens = {
   delivered(): Promise<Delivered>;
 };
 
-const SOLO: Ladder = {
-  name: LadderName.spelled("solo"),
-  rungs: [
+const SOLO: ProviderFixture = {
+  routes: [
     {
       program: STAND_IN,
       credential: { kind: "own" },
@@ -419,9 +424,6 @@ const SOLO: Ladder = {
       effort: null,
     },
   ],
-  onWarning: "stay",
-  returnOnReset: true,
-  onRefusal: null,
   serves: [REST],
 };
 
@@ -447,7 +449,7 @@ const OPEN: Setup = {
   repo: fakeRepo(),
   chosen: new Map(),
   starts: new Map(),
-  ladders: [SOLO],
+  providerSets: [SOLO],
   faraway: [],
   fences: new Map(),
   banned: [],
@@ -836,10 +838,79 @@ const opening = async (
     noSignIn: async () => null,
   });
   const choices = models({
+    providers: {
+      machine: "local",
+      matches: () => [],
+      entries: (_, accounts) => {
+        const names = [
+          ...new Set([
+            ...setup.providerSets.flatMap((l) =>
+              l.routes.map((r) => r.program),
+            ),
+            setup.name,
+            ...setup.listed,
+          ]),
+        ];
+        return names.flatMap((name) =>
+          providersOn([name])
+            .entries(TendyId.spelled("home"), accounts)
+            .map((p) => ({
+              ...p,
+              catalog: ["deep-x", "opus-x", "other-model", "careful"].map(
+                (id) => ({
+                  ...UNREPORTED,
+                  id: ModelId.spelled(id),
+                  name: id,
+                  preferred: false,
+                  efforts: [Effort.spelled("low"), Effort.spelled("high")],
+                  defaultEffort: null,
+                }),
+              ),
+            })),
+        );
+      },
+      defaults: () =>
+        setup.providerSets.flatMap((l) =>
+          l.serves.flatMap((role) => {
+            const first = l.routes[0];
+            if (!first || (role === REST && !first.model)) return [];
+            return [
+              {
+                role: role === REST ? null : role,
+                model: first.model
+                  ? modelIdentity(
+                      first.program,
+                      {
+                        ...UNREPORTED,
+                        id: first.model,
+                        name: first.model,
+                        preferred: false,
+                        efforts: [
+                          Effort.spelled("low"),
+                          Effort.spelled("high"),
+                        ],
+                        defaultEffort: null,
+                      },
+                      [],
+                      providerId("local", { account: first, instance: null }),
+                    )
+                  : null,
+                effort: first.effort,
+                lock: {
+                  machine: "local",
+                  instance: null,
+                  account: {
+                    program: first.program,
+                    credential: first.credential,
+                  },
+                },
+              },
+            ];
+          }),
+        ),
+    },
     world: fake.world,
     writer,
-    defaults: () => setup.ladders.flatMap(itemsOf) as unknown as Json,
-    gardensAround: (garden) => [garden],
     gardenOf: (tendy) => tendy,
     usable: (_garden, name) =>
       setup.faraway.includes(name)
@@ -854,7 +925,6 @@ const opening = async (
     bans: () => setup.banned.map((model) => ({ model, on: EVERYWHERE_BAN })),
     credentials: () => setup.credentials,
     listings: () => [],
-    offered: () => [],
     words: {
       here: () => "birchwood",
       role: (role) => `the role ${role}`,
@@ -3068,7 +3138,7 @@ describe("the roster", () => {
     ]).toEqual([
       ["none"],
       "refused",
-      `No card of the Accounts map solo can run the role builder: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out.`,
+      `${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out`,
       0,
       1,
       revision,
@@ -3117,7 +3187,10 @@ describe("the roster", () => {
     ]).toEqual([
       {
         kind: "refused",
-        refusal: { kind: { kind: "invalid" }, why: NO_PROGRAM_CHOSEN },
+        refusal: {
+          kind: { kind: "denied" },
+          why: "Not available to this role.",
+        },
       },
       0,
       1,
@@ -4584,14 +4657,10 @@ describe("what a Tendy holds is kept with it", () => {
         ...OPEN,
         registry,
         listed: [secondary.program],
-        ladders: [
+        providerSets: [
           SOLO,
           {
-            name: LadderName.spelled("fixing"),
-            rungs: [secondary],
-            onWarning: "stay",
-            returnOnReset: true,
-            onRefusal: null,
+            routes: [secondary],
             serves: [FIXER],
           },
         ],
@@ -5617,7 +5686,7 @@ describe("ending a Tendy", () => {
     const b = await bench(fake);
     const tendy = await builderUnder(b, b.roster.root()!);
     await b.roster.pin(
-      { tendy, on: { kind: "ladder", ladder: LadderName.spelled("solo") } },
+      { tendy, on: { kind: "route", route: SOLO.routes[0]! } },
       PERSON,
     );
     const pinned = b.choices.pinned(tendy);
@@ -5871,11 +5940,19 @@ describe("pins are on the record", () => {
     const b = await bench(fakeWorld(FAKE_START));
     const tendy = await builderUnder(b, b.roster.root()!);
     const pinned = await b.roster.pin(
-      { tendy, on: { kind: "ladder", ladder: LadderName.spelled("solo") } },
+      { tendy, on: { kind: "route", route: SOLO.routes[0]! } },
       PERSON,
     );
     const missing = await b.roster.pin(
-      { tendy, on: { kind: "ladder", ladder: LadderName.spelled("nowhere") } },
+      {
+        tendy,
+        on: {
+          kind: "choice",
+          model: ModelId.spelled("absent-2.1"),
+          lock: null,
+          effort: null,
+        },
+      },
       PERSON,
     );
     const unpinned = await b.roster.unpin(tendy, PERSON);
@@ -5883,7 +5960,7 @@ describe("pins are on the record", () => {
     const nobody = await b.roster.pin(
       {
         tendy: TendyId.spelled("t-nobody"),
-        on: { kind: "ladder", ladder: LadderName.spelled("solo") },
+        on: { kind: "route", route: SOLO.routes[0]! },
       },
       PERSON,
     );
@@ -5894,9 +5971,9 @@ describe("pins are on the record", () => {
       kindOf(twice),
       kindOf(nobody),
     ]).toEqual([
-      "solo",
-      "unknown",
-      { kind: "done", done: { unpinned: "solo", by: PERSON } },
+      "provider",
+      "denied",
+      { kind: "done", done: { unpinned: "provider", by: PERSON } },
       "invalid",
       "unknown",
     ]);
@@ -5919,8 +5996,8 @@ describe("a route is picked from what the programs offer", () => {
     model: OPUS,
     effort: HIGH,
   };
-  const SOLO_ROUTE = SOLO.rungs[0]!;
-  const UNLADDERED: Setup = { ...OPEN, ladders: [] };
+  const SOLO_ROUTE = SOLO.routes[0]!;
+  const UNLADDERED: Setup = { ...OPEN, providerSets: [] };
   const startOn = async (b: Bench, route: Picked | null): Promise<Answer> =>
     b.roster.start(
       {
@@ -5955,7 +6032,12 @@ describe("a route is picked from what the programs offer", () => {
     ]).toEqual([
       [OWN_ROUTE],
       { home: OWN_ROUTE, on: OWN_ROUTE },
-      { kind: "route", route: PICKED },
+      expect.objectContaining({
+        kind: "choice",
+        lock: expect.objectContaining({
+          account: { program: STAND_IN, credential: { kind: "own" } },
+        }),
+      }),
     ]);
     expect(
       hosting.kind === "hosting" && [
@@ -5963,7 +6045,14 @@ describe("a route is picked from what the programs offer", () => {
         hosting.hosting.runsOn,
       ],
     ).toEqual([
-      { kind: "route", route: PICKED },
+      expect.objectContaining({
+        kind: "choice",
+        model: expect.stringMatching(/^separate\./),
+        effort: HIGH,
+        lock: expect.objectContaining({
+          account: { program: STAND_IN, credential: { kind: "own" } },
+        }),
+      }),
       {
         program: STAND_IN,
         credential: { kind: "own" },
@@ -6029,98 +6118,11 @@ describe("a route is picked from what the programs offer", () => {
     await b.stop();
   });
 
-  test("a start with no route and no ladder is refused in words that name both ways out, and nothing starts", async () => {
+  test("no saved orders are needed to start using the connected program", async () => {
     const b = await bench(fakeWorld(FAKE_START), UNLADDERED);
-    const refused = await startOn(b, null);
-    expect([
-      refusalOf(refused),
-      b.roster.lines().length,
-      b.program.launches().length,
-    ]).toEqual([["invalid", NO_PROGRAM_CHOSEN], 1, 0]);
-    await b.stop();
-  });
-
-  test("a start whose Accounts map has no account on this machine tells an asking Tendy the route that passes it, the program it runs on with its own sign-in, and the person only the map's step; the Tendy's start with that route starts", async () => {
-    const FAR = ProgramName.spelled("far-off");
-    const farMap: Ladder = {
-      name: LadderName.spelled("far"),
-      rungs: [
-        {
-          program: FAR,
-          credential: { kind: "own" },
-          model: null,
-          effort: null,
-        },
-      ],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: [BUILDER],
-    };
-    const b = await bench(fakeWorld(FAKE_START), {
-      ...OPEN,
-      ladders: [SOLO, farMap],
-      faraway: [FAR],
-    });
-    const lead = startedTendy(
-      await b.roster.start(
-        {
-          name: null,
-          role: GARDENER,
-          parent: b.roster.root()!,
-          brief: "",
-          machine: "local",
-          route: null,
-          works: { kind: "garden" },
-          once: null,
-          reads: { kind: "tip" },
-          tells: "nobody",
-          reach: "all",
-        },
-        PERSON,
-        null,
-      ),
-    );
-    const ask = (by: Hand, route: Picked | null): Promise<Answer> =>
-      b.roster.start(
-        {
-          name: null,
-          role: BUILDER,
-          parent: lead,
-          brief: "",
-          machine: "local",
-          route,
-          works: { kind: "garden" },
-          once: null,
-          reads: { kind: "tip" },
-          tells: "nobody",
-          reach: "all",
-        },
-        by,
-        null,
-      );
-    const map =
-      "The Accounts map far has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Model defaults.";
-    const byTendy = refusalOf(await ask({ kind: "tendy", tendy: lead }, null));
-    const byPerson = refusalOf(await ask(PERSON, null));
-    const passed = kindOf(
-      await ask(
-        { kind: "tendy", tendy: lead },
-        {
-          program: STAND_IN,
-          credential: { kind: "own" },
-          model: null,
-          effort: null,
-        },
-      ),
-    );
-    expect([byTendy, byPerson, passed]).toEqual([
-      [
-        "invalid",
-        `${map} To start it anyway, give garden.start the route {"program":"stand-in","credential":{"kind":"own"},"model":null,"effort":null}: stand-in, the program you run on, with its own sign-in.`,
-      ],
-      ["invalid", map],
-      "done",
+    expect((await startOn(b, null)).kind).toBe("done");
+    expect(b.program.launches().map((plan) => plan.route)).toEqual([
+      SOLO_ROUTE,
     ]);
     await b.stop();
   });
@@ -6155,7 +6157,15 @@ describe("a route is picked from what the programs offer", () => {
     );
     const unpinned = await b.roster.unpin(tendy, PERSON);
     const refused = await b.roster.pin(
-      { tendy, on: { kind: "ladder", ladder: LadderName.spelled("nowhere") } },
+      {
+        tendy,
+        on: {
+          kind: "choice",
+          model: ModelId.spelled("absent-2.1"),
+          lock: null,
+          effort: null,
+        },
+      },
       PERSON,
     );
     expect([
@@ -6163,7 +6173,7 @@ describe("a route is picked from what the programs offer", () => {
       kindOf(unpinned),
       kindOf(refused),
       b.repinned,
-    ]).toEqual(["done", "done", "unknown", [tendy, tendy]]);
+    ]).toEqual(["done", "done", "denied", [tendy, tendy]]);
     await b.stop();
   });
 
@@ -6176,7 +6186,7 @@ describe("a route is picked from what the programs offer", () => {
     await b.roster.pin({ tendy, on: { kind: "route", route: PICKED } }, PERSON);
     const onPick = recordOf(b, tendy).routes;
     await b.roster.unpin(tendy, PERSON);
-    const onLadder = recordOf(b, tendy).routes;
+    const onProvider = recordOf(b, tendy).routes;
     await b.roster.pin({ tendy, on: { kind: "route", route: PICKED } }, PERSON);
     await b.roster.say(
       {
@@ -6192,7 +6202,7 @@ describe("a route is picked from what the programs offer", () => {
     );
     expect([
       onPick,
-      onLadder,
+      onProvider,
       b.program.launches().map((plan) => plan.route),
       b.repinned,
     ]).toEqual([
@@ -6204,22 +6214,12 @@ describe("a route is picked from what the programs offer", () => {
     await b.stop();
   });
 
-  test("unpinning a Tendy whose garden has no ladder for its role is refused in words that say so, and it stays pinned on its route", async () => {
+  test("unpinning restores the current garden default without any saved order", async () => {
     const b = await bench(fakeWorld(FAKE_START), UNLADDERED);
     const tendy = startedTendy(await startOn(b, PICKED));
-    const refused = await b.roster.unpin(tendy, PERSON);
-    expect([
-      refusalOf(refused),
-      b.choices.pinned(tendy)?.on,
-      b.repinned,
-    ]).toEqual([
-      [
-        "invalid",
-        `${tendy} stays pinned: no defaults in this garden serve the role builder, so unpinned it would have no route. Choose an account for the role under Model defaults first, or pick another route.`,
-      ],
-      { kind: "route", route: PICKED },
-      [],
-    ]);
+    expect((await b.roster.unpin(tendy, PERSON)).kind).toBe("done");
+    expect(b.choices.pinned(tendy)).toBeNull();
+    expect(b.repinned).toEqual([tendy]);
     await b.stop();
   });
 });
@@ -6620,13 +6620,13 @@ describe("a compaction the person asks of a Tendy", () => {
 });
 
 describe("what hosts a Tendy is read whole", () => {
-  test("a Builder names its role, its live run, the route's model, its pin, the ladders its role may take; Home never launched has no run and lists the route its first turn takes", async () => {
+  test("a Builder names its role, its live run, the route's model, its pin, the providerSets its role may take; Home never launched has no run and lists the route its first turn takes", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const home = b.roster.root()!;
     const tendy = await builderUnder(b, home);
     const before = b.roster.hosting(tendy);
     await b.roster.pin(
-      { tendy, on: { kind: "ladder", ladder: LadderName.spelled("solo") } },
+      { tendy, on: { kind: "route", route: SOLO.routes[0]! } },
       PERSON,
     );
     const after = b.roster.hosting(tendy);
@@ -6639,7 +6639,7 @@ describe("what hosts a Tendy is read whole", () => {
         alive: true,
         role: BUILDER,
         pinned: null,
-        ladders: [SOLO.name],
+
         steps: [
           {
             program: STAND_IN,
@@ -6669,9 +6669,9 @@ describe("what hosts a Tendy is read whole", () => {
         continues: false,
       },
     });
-    expect(after.kind === "hosting" && after.hosting.pinned).toEqual({
-      kind: "ladder",
-      ladder: LadderName.spelled("solo"),
+    expect(after.kind === "hosting" && after.hosting.pinned).toMatchObject({
+      kind: "choice",
+      lock: { account: { program: STAND_IN, credential: { kind: "own" } } },
     });
     expect(
       resting.kind === "hosting" && [
@@ -6703,7 +6703,7 @@ describe("what hosts a Tendy is read whole", () => {
     };
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,
-      ladders: [{ ...SOLO, rungs: [first] }],
+      providerSets: [{ ...SOLO, routes: [first] }],
     });
     const home = b.roster.root()!;
     const before = b.roster.hosting(home);
@@ -7296,7 +7296,7 @@ describe("Home's Tendy runs", () => {
       b.program.launches().length,
       b.writer.doc().revision,
     ]).toEqual([
-      { kind: "asleep", why: NO_PROGRAM_CHOSEN },
+      { kind: "asleep", why: "Not available to this role." },
       "unreachable",
       0,
       revision,
@@ -11359,131 +11359,23 @@ describe("the person starts a Tendy over", () => {
   });
 });
 
-describe("a security blocker's lock on a Tendy's model lasts until the Tendy is started over", () => {
-  const account = (name: string): Route => ({
-    program: STAND_IN,
-    credential: { kind: "home", name: CredentialName.spelled(name) },
-    model: null,
-    effort: null,
-  });
-  const FIRST = account("first");
-  const SECOND = account("second");
-  const CAREFUL = ModelId.spelled("careful");
-  const GUARDED: Setup = {
-    ...OPEN,
-    credentials: [FIRST, SECOND].map((one) => ({
-      account: { program: one.program, credential: one.credential },
-      resets: [],
-    })),
-    ladders: [
-      SOLO,
-      {
-        name: LadderName.spelled("guarded"),
-        rungs: [FIRST, SECOND],
-        onWarning: "stay",
-        returnOnReset: true,
-        onRefusal: {
-          program: STAND_IN,
-          credential: null,
-          model: CAREFUL,
-          effort: null,
-          back: "nextMessage",
-        },
-        serves: [BUILDER],
-      },
-    ],
-  };
-  const onSecond = (b: Bench, tendy: TendyId) =>
-    b.choices.decide(
-      tendy,
-      BUILDER,
-      { route: { ...SECOND, model: CAREFUL }, startedHere: false },
-      { kind: "idle" },
-    );
-
-  const blocked = async (b: Bench) => {
-    const tendy = await unbriefedUnder(b, b.roster.root()!);
-    await rested(b, tendy);
-    b.program.play([{ kind: "say", text: "first answer" }]);
-    await b.roster.say(
-      {
-        tendy,
-        words: "one",
-        id: sayOf("one"),
-        goes: "now",
-        files: [],
-        pointed: [],
-      },
-      [],
-      "here",
-    );
-    await rested(b, tendy);
-    b.program.play([{ kind: "say", text: "second answer" }]);
-    await b.roster.say(
-      {
-        tendy,
-        words: "two",
-        id: sayOf("two"),
-        goes: "now",
-        files: [],
-        pointed: [],
-      },
-      [],
-      "here",
-    );
-    await rested(b, tendy);
-    const left = b.choices.decide(
-      tendy,
-      BUILDER,
-      { route: FIRST, startedHere: false },
-      { kind: "refused", refusal: { kind: "content-refused" } },
-    );
-    if (left.kind !== "move") throw new Error(JSON.stringify(left));
-    await b.choices.moved(tendy, FIRST, left.to, left.why, left.wanted);
-    const rows = (await b.talks.pages(tendy).page(null)).rows;
-    return {
-      tendy,
-      second: rows.find(
-        (one) => one.row.kind === "person" && one.row.words === "two",
-      )!.n,
-      locked: onSecond(b, tendy),
-    };
-  };
-
-  test("starting the Tendy over clears it, and the Tendy wants its map's start again", async () => {
-    const b = await bench(fakeWorld(FAKE_START), GUARDED);
-    const { tendy, locked } = await blocked(b);
-    const over = await b.roster.startOver(tendy, PERSON);
-    expect([over.kind, locked, onSecond(b, tendy)]).toEqual([
-      "done",
-      expect.objectContaining({
-        kind: "move",
-        to: { ...FIRST, model: CAREFUL },
-      }),
-      expect.objectContaining({ kind: "move", to: FIRST }),
-    ]);
+describe("a Tendy keeps its own model through a restart", () => {
+  test("the personal model remains independent from the route used for the last turn", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const id = await unbriefedUnder(b, b.roster.root()!);
+    const route = { ...SOLO.routes[0]!, model: ModelId.spelled("careful") };
+    expect(
+      (await b.roster.pin({ tendy: id, on: { kind: "route", route } }, PERSON))
+        .kind,
+    ).toBe("done");
     await b.stop();
-  });
-
-  test("going back to an earlier message keeps it: the Tendy relaunches and Models still wants the careful model for it", async () => {
-    const b = await bench(fakeWorld(FAKE_START), GUARDED);
-    const { tendy, second, locked } = await blocked(b);
-    const back = await b.roster.goBack(tendy, second, PERSON);
-    expect([
-      back.kind,
-      b.program.launches().length,
-      locked,
-      onSecond(b, tendy),
-    ]).toEqual([
-      "done",
-      2,
-      expect.objectContaining({
-        kind: "move",
-        to: { ...FIRST, model: CAREFUL },
-      }),
-      locked,
-    ]);
-    await b.stop();
+    const again = await bench(fake);
+    expect(again.choices.providerStart(id, BUILDER)).toMatchObject({
+      kind: "route",
+      route,
+    });
+    await again.stop();
   });
 });
 
@@ -11894,7 +11786,7 @@ describe("the person changes any Tendy's role", () => {
     ];
     await b.stop();
     expect([taken.kind === "refused" && taken.refusal.why, after]).toEqual([
-      `No card of the Accounts map solo can run the role fixer: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out.`,
+      `${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out`,
       [BUILDER, true, 1],
     ]);
   });
@@ -12198,14 +12090,10 @@ describe("the person changes any Tendy's role", () => {
     } as const;
     const routed: Setup = {
       ...OPEN,
-      ladders: [
+      providerSets: [
         SOLO,
         {
-          name: LadderName.spelled("fixing"),
-          rungs: [fixing],
-          onWarning: "stay",
-          returnOnReset: true,
-          onRefusal: null,
+          routes: [fixing],
           serves: [FIXER],
         },
       ],
@@ -12252,15 +12140,19 @@ describe("the person changes any Tendy's role", () => {
       fenced.writer.doc().revision,
       recordOf(fenced, other).role,
       fenced.ran.live(other) !== null,
-    ]).toEqual([["invalid", NO_PROGRAM_CHOSEN], revision, BUILDER, true]);
+    ]).toEqual([
+      ["denied", "Not available to this role."],
+      revision,
+      BUILDER,
+      true,
+    ]);
     await fenced.stop();
   });
 
-  test("a pin the new role may not take is dropped and the transcript says which and why; a pin it may take stays", async () => {
+  test("a role change never drops a personal provider lock", async () => {
     const outside = ProgramName.spelled("outside");
-    const far: Ladder = {
-      name: LadderName.spelled("far"),
-      rungs: [
+    const far: ProviderFixture = {
+      routes: [
         {
           program: outside,
           credential: { kind: "own" },
@@ -12268,14 +12160,11 @@ describe("the person changes any Tendy's role", () => {
           effort: null,
         },
       ],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
       serves: [],
     };
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,
-      ladders: [SOLO, far],
+      providerSets: [SOLO, far],
       fences: new Map([[FIXER, { ...ANYTHING, programs: [STAND_IN] }]]),
     });
     const dropped = await unbriefedUnder(b, b.roster.root()!);
@@ -12283,34 +12172,35 @@ describe("the person changes any Tendy's role", () => {
     await b.roster.pin(
       {
         tendy: dropped,
-        on: { kind: "ladder", ladder: LadderName.spelled("far") },
+        on: { kind: "route", route: far.routes[0]! },
       },
       PERSON,
     );
     await b.roster.pin(
       {
         tendy: kept,
-        on: { kind: "ladder", ladder: LadderName.spelled("solo") },
+        on: { kind: "route", route: SOLO.routes[0]! },
       },
       PERSON,
     );
-    await b.roster.takeRole({ tendy: dropped, role: FIXER }, PERSON, CALLER);
-    await b.roster.takeRole({ tendy: kept, role: FIXER }, PERSON, CALLER);
-    const rows = [await b.rows(dropped), await b.rows(kept)];
-    expect([b.choices.pinned(dropped), b.choices.pinned(kept)?.on]).toEqual([
-      null,
-      { kind: "ladder", ladder: LadderName.spelled("solo") },
-    ]);
-    expect(rows).toEqual([
-      [
-        {
-          kind: "note",
-          words: `Tend dropped ${nameIn(b, dropped)}'s pin on the fallback pool far: the role fixer may not take it.`,
-          detail: null,
-        },
-      ],
-      [],
-    ]);
+    for (const by of [PERSON, { kind: "tendy" as const, tendy: dropped }]) {
+      expect(
+        await b.roster.takeRole({ tendy: dropped, role: FIXER }, by, CALLER),
+      ).toMatchObject({ kind: "refused" });
+      expect(b.choices.pinned(dropped)?.on).toMatchObject({
+        kind: "choice",
+        lock: { account: { program: outside } },
+      });
+      expect(recordOf(b, dropped).role).toBe(BUILDER);
+    }
+    expect(
+      await b.roster.takeRole({ tendy: kept, role: FIXER }, PERSON, CALLER),
+    ).toMatchObject({ kind: "done" });
+    expect(b.choices.pinned(kept)?.on).toMatchObject({
+      kind: "choice",
+      lock: { account: { program: STAND_IN } },
+    });
+    expect(await b.rows(dropped)).toEqual([]);
     await b.stop();
   });
 
@@ -13704,14 +13594,10 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     const routed: Setup = {
       ...OPEN,
       listed: [elsewhere.program],
-      ladders: [
+      providerSets: [
         SOLO,
         {
-          name: LadderName.spelled("fixing"),
-          rungs: [elsewhere],
-          onWarning: "stay",
-          returnOnReset: true,
-          onRefusal: null,
+          routes: [elsewhere],
           serves: [FIXER],
         },
       ],
@@ -13734,6 +13620,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     );
     await idle(b, tendy, 1);
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
+    expect(recordOf(b, tendy).conversation).toBeNull();
     b.program.play([{ kind: "say", text: "fixing" }]);
     const said = await b.roster.say(
       {
@@ -13764,7 +13651,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     ]).toEqual(["done", elsewhere, null, false]);
     expect(
       first.startsWith(
-        `${OPENS}\n\nThis conversation moved from the program stand-in to the program other-program, and other-program starts it fresh.`,
+        `${OPENS}\n\nThe program other-program starts a fresh session with this conversation’s history.`,
       ),
     ).toBe(true);
     expect(
@@ -13781,7 +13668,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
       {
         kind: "note",
         words:
-          "Moved from stand-in to other-program. other-program gets this conversation's history with the next message.",
+          "other-program starts a fresh session and gets this conversation's history with the next message.",
         detail: null,
       },
     ]);
@@ -13799,14 +13686,10 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
       ...OPEN,
       listed: [elsewhere.program],
       silent: [elsewhere.program],
-      ladders: [
+      providerSets: [
         SOLO,
         {
-          name: LadderName.spelled("fixing"),
-          rungs: [elsewhere],
-          onWarning: "stay",
-          returnOnReset: true,
-          onRefusal: null,
+          routes: [elsewhere],
           serves: [FIXER],
         },
       ],
@@ -13851,9 +13734,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
       held,
       again.program.launches().at(-1)?.resume,
       text.startsWith(OPENS),
-      text.includes(
-        "The program other-program had not named this conversation yet",
-      ),
+      text.includes("The program other-program starts a fresh session"),
       text.includes("The person: fix it"),
       text.endsWith(`${CLOSES}\n\ngo on`),
     ]).toEqual([null, null, true, true, true, true]);
@@ -13869,14 +13750,10 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     } as const;
     const routed: Setup = {
       ...OPEN,
-      ladders: [
+      providerSets: [
         SOLO,
         {
-          name: LadderName.spelled("fixing"),
-          rungs: [sameProgram],
-          onWarning: "stay",
-          returnOnReset: true,
-          onRefusal: null,
+          routes: [sameProgram],
           serves: [FIXER],
         },
       ],
@@ -14028,7 +13905,7 @@ describe("the person restores an ended Tendy", () => {
       refusalOf(refused),
       b.writer.doc().revision,
       b.roster.ended(tendy),
-    ]).toEqual([["invalid", NO_PROGRAM_CHOSEN], before, true]);
+    ]).toEqual([["denied", "Not available to this role."], before, true]);
     await b.stop();
   });
 
@@ -19832,14 +19709,10 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const routed: Setup = {
       ...FORKS,
       listed: [elsewhere.program],
-      ladders: [
+      providerSets: [
         SOLO,
         {
-          name: LadderName.spelled("fixing"),
-          rungs: [elsewhere],
-          onWarning: "stay",
-          returnOnReset: true,
-          onRefusal: null,
+          routes: [elsewhere],
           serves: [FIXER],
         },
       ],
@@ -20019,14 +19892,10 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
   const fixingOn = (listed: readonly ProgramName[]): Setup => ({
     ...FORKS,
     listed,
-    ladders: [
+    providerSets: [
       SOLO,
       {
-        name: LadderName.spelled("fixing"),
-        rungs: [OTHER],
-        onWarning: "stay",
-        returnOnReset: true,
-        onRefusal: null,
+        routes: [OTHER],
         serves: [FIXER],
       },
     ],

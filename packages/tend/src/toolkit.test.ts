@@ -800,7 +800,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       { kind: "programs", list },
       { kind: "carried", list },
       { kind: "starts", list },
-      { kind: "fallbacks", list },
+
       { kind: "gate", options: [{ value: "on", words: "On" }] },
     ] as const;
     const declared = owned.map((control) => ({

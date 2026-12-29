@@ -1,3 +1,4 @@
+import { providersOn } from "../test-support/model-providers";
 import { describe, expect, test } from "bun:test";
 import {
   ProgramName,
@@ -56,10 +57,9 @@ const bench = async (entries: readonly ProgramEntry[], adapters = ADAPTERS) => {
   const opened = await openWriter(fake.world, "/state", "the accounts test");
   if (opened.kind !== "opened") throw new Error(opened.kind);
   const choices = models({
+    providers: providersOn([]),
     world: fake.world,
     writer: opened.writer,
-    defaults: () => [],
-    gardensAround: (garden) => [garden],
     gardenOf: () => TendyId.spelled("t-home"),
     usable: () => ({ kind: "here" }),
     toolsRefusal: () => null,
@@ -67,7 +67,7 @@ const bench = async (entries: readonly ProgramEntry[], adapters = ADAPTERS) => {
     bans: () => [],
     credentials: () => [],
     listings: () => [],
-    offered: () => [],
+
     words: {
       here: () => "birchwood",
       role: (role) => `the role ${role}`,

@@ -1,3 +1,4 @@
+import { providerReply } from "../test-support/providers";
 import "../test-support/dom";
 import {
   keptGardensIn,
@@ -250,7 +251,7 @@ describe("settings opened for the programs", () => {
     });
     await act(async () => fireEvent.click(runs));
     const press = await body().findByRole("button", {
-      name: "Open the garden's settings",
+      name: /Open the garden.*settings/,
     });
     await act(async () => fireEvent.click(press));
     expect(railAt(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([
@@ -1288,7 +1289,7 @@ describe("the garden shell on the daemon's data", () => {
         "boards.page": down,
         "tendies.transcript": down,
         "settings.list": down,
-        "tendies.picks": down,
+        "tendy.options": down,
       },
     });
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined();
@@ -1402,7 +1403,7 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(body().getByRole("menuitem", { name: "Builder" })),
     );
     await within(dialog).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(
       within(dialog).getByRole("textbox", { name: "What it is for" }),
@@ -1412,7 +1413,11 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })),
     );
 
-    expect(callsTo(client, "tendies.picks")).toContainEqual({
+    expect(
+      callsTo(client, "tendy.options").map(
+        (value) => (value as { of: unknown }).of,
+      ),
+    ).toContainEqual({
       kind: "start",
       parent: JUNIPER,
       role: "builder",
@@ -1452,7 +1457,7 @@ describe("the garden shell on the daemon's data", () => {
     startTendy();
     const dialog = body().getByRole("region", { name: "New Tendy in Home" });
     await within(dialog).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(
       within(dialog).getByRole("textbox", { name: "What it is for" }),
@@ -1494,7 +1499,7 @@ describe("the garden shell on the daemon's data", () => {
       startTendy();
       const dialog = body().getByRole("region", { name: "New Tendy in Home" });
       await within(dialog).findByRole("button", {
-        name: "Runs on: The garden's fallbacks",
+        name: "Runs on: Use default",
       });
       fireEvent.input(within(dialog).getByRole("textbox", { name: "Name" }), {
         target: { value: typed },
@@ -1734,7 +1739,7 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(body().getByRole("menuitem", { name: "Alder keeper" })),
     );
     await within(dialog).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(
       within(dialog).getByRole("textbox", { name: "What it is for" }),
@@ -1766,7 +1771,7 @@ describe("the garden shell on the daemon's data", () => {
     startTendy();
     const dialog = body().getByRole("region", { name: "New Tendy in Moss" });
     await within(dialog).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(
       within(dialog).getByRole("textbox", { name: "What it is for" }),
@@ -1809,7 +1814,7 @@ describe("the garden shell on the daemon's data", () => {
     startTendy();
     const dialog = body().getByRole("region", { name: "New Tendy in Home" });
     await within(dialog).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(within(dialog).getByRole("textbox", { name: "Name" }), {
       target: { value: "Thistle" },
@@ -1872,7 +1877,7 @@ describe("the garden shell on the daemon's data", () => {
       startTendy();
       const dialog = body().getByRole("region", { name: "New Tendy in Home" });
       await within(dialog).findByRole("button", {
-        name: "Runs on: The garden's fallbacks",
+        name: "Runs on: Use default",
       });
       fireEvent.input(
         within(dialog).getByRole("textbox", { name: "What it is for" }),
@@ -1955,7 +1960,7 @@ describe("the garden shell on the daemon's data", () => {
     }) as HTMLInputElement;
     fireEvent.input(name, { target: { value: "Thistle" } });
     await within(dialog).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(
       within(dialog).getByRole("textbox", { name: "What it is for" }),
@@ -4078,15 +4083,6 @@ describe("the garden shell on the daemon's data", () => {
         onRefusal: null,
         serves: ["rest"],
       };
-      const mainOn = (program: string) => [
-        {
-          kind: "fallbacks",
-          name: "Standard",
-          applies: { kind: "everything" },
-          accounts: [{ program, credential: { kind: "own" } }],
-          models: [],
-        },
-      ];
       const QUESTION = "Which programs should Tendies use?";
       const SAFETY_QUESTION = "Should Safety check each call?";
       const GO_ON = "Go on to Safety";
@@ -4310,13 +4306,7 @@ describe("the garden shell on the daemon's data", () => {
               accounts: [],
             },
           ],
-          ladders: [],
         };
-        const REVIEWER_MAPS = ["accounts", "models"].map((kind) => ({
-          kind,
-          name: "safety-reviewer",
-          applies: { kind: "roles", roles: ["safety-reviewer"] },
-        }));
         const setUpPress = () =>
           body().getByRole("button", { name: "Set up Safety" });
         const skipPress = () =>
@@ -4329,7 +4319,7 @@ describe("the garden shell on the daemon's data", () => {
               ...listedAre([ON], []),
               "machines.programs": () =>
                 answered([found("claude-code", "/usr/local/bin/claude")]),
-              "tendies.picks": () => answered(PICKS),
+              "tendy.options": () => providerReply(PICKS),
               "settings.write": WRITTEN,
               ...script,
             },
@@ -4391,27 +4381,22 @@ describe("the garden shell on the daemon's data", () => {
           const picker = await body().findByRole("dialog", {
             name: "What the reviewer runs on",
           });
-          expect(
-            within(picker).queryByText("What the reviewer runs on"),
-          ).toBeNull();
-          await act(
-            async () =>
-              void fireEvent.click(
-                within(picker).getByRole("option", { name: /^Claude Code/ }),
-              ),
+          await act(async () =>
+            fireEvent.click(
+              within(picker).getByRole("button", { name: /Fern Large/ }),
+            ),
           );
-          await act(
-            async () =>
-              void fireEvent.click(
-                within(picker).getByRole("option", { name: "Fern Large" }),
-              ),
+          await act(async () =>
+            fireEvent.click(
+              within(picker).getByRole("button", { name: "Save" }),
+            ),
           );
-          expect(
-            body().getByText("Claude Code · Fern Large · no effort setting"),
-          ).toBeDefined();
+          expect(body().getByText("Fern Large")).toBeDefined();
           await act(async () => void fireEvent.click(setUpPress()));
           await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
-          expect(inputsOf(client.calls, "tendies.picks")[0]).toEqual({
+          expect(
+            (inputsOf(client.calls, "tendy.options")[0] as { of: unknown }).of,
+          ).toEqual({
             kind: "garden",
             garden: "t-juniper",
             machine: "local",
@@ -4419,9 +4404,9 @@ describe("the garden shell on the daemon's data", () => {
           expect(inputsOf(client.calls, "settings.write")).toEqual([
             {
               tendy: "t-juniper",
-              id: "models.ladders",
+              id: "gate.reviewer",
               path: [],
-              value: REVIEWER_MAPS.map((map) => expect.objectContaining(map)),
+              value: { model: expect.any(String), effort: null, lock: null },
             },
             {
               tendy: "t-juniper",
@@ -4539,53 +4524,14 @@ describe("the garden shell on the daemon's data", () => {
         await waitFor(() =>
           expect(inputsOf(client.calls, "settings.write")).toEqual([
             { tendy: "t-juniper", id: "programs", path: [], value: [ON] },
-            {
-              tendy: "t-juniper",
-              id: "models.ladders",
-              path: [],
-              value: mainOn("claude-code"),
-            },
           ]),
         );
       });
 
-      test("a program listed while no fallback map is kept is offered again, and its press adds the map alone", async () => {
-        const { client } = mounted({
-          stream: [ALONE],
-          script: {
-            ...NO_TRANSCRIPT,
-            ...listedAre([ON], []),
-            "machines.programs": () =>
-              answered([found("claude-code", "/usr/local/bin/claude")]),
-            "settings.write": WRITTEN,
-          },
-        });
-        await startedThen(client, homeOn("local"));
-        await act(
-          async () =>
-            void fireEvent.click(
-              await body().findByRole("button", {
-                name: "Add Claude Code on this machine",
-              }),
-            ),
-        );
-        await waitFor(() =>
-          expect(inputsOf(client.calls, "settings.write")).toEqual([
-            {
-              tendy: "t-juniper",
-              id: "models.ladders",
-              path: [],
-              value: mainOn("claude-code"),
-            },
-          ]),
-        );
-      });
-
-      test("a refused ladder says the daemon's words under the press", async () => {
-        const why =
-          "models.ladders cannot take that value: the ladder main's rung 1 names the program claude-code, which is not listed under Programs for this garden: list it there first";
+      test("a refused program says the daemon's words under the press", async () => {
+        const why = "Tend could not keep this program.";
         const write = (input: unknown) =>
-          (input as { readonly id: string }).id === "models.ladders"
+          (input as { readonly id: string }).id === "programs"
             ? answered({
                 kind: "refused",
                 refusal: { kind: { kind: "invalid" }, why },
@@ -5050,7 +4996,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   };
   const startWith = async (dialog: HTMLElement) => {
     await within(dialog).findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(
       within(dialog).getByRole("textbox", { name: "What it is for" }),
@@ -6042,13 +5988,12 @@ describe("an ended Tendy's conversation", () => {
     const { client } = await archiveOpen({
       "tendies.transcript": () =>
         answered({ rows: [switched], older: null, newer: null }),
-      "tendies.picks": () =>
-        answered({
+      "tendy.options": () =>
+        providerReply({
           entries: [
             entry("claude-box", "claude-code", "Claude Code"),
             entry("pi-box", "pi", "Pi"),
           ],
-          ladders: [],
         }),
     });
     await read(YARROW);
@@ -6066,7 +6011,11 @@ describe("an ended Tendy's conversation", () => {
         ["Pi", "Pi"],
       ]),
     );
-    expect(callsTo(client, "tendies.picks")).toContainEqual({
+    expect(
+      callsTo(client, "tendy.options").map(
+        (value) => (value as { of: unknown }).of,
+      ),
+    ).toContainEqual({
       kind: "garden",
       garden: "t-fern",
       machine: "devbox",

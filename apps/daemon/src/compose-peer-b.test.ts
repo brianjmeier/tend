@@ -25,7 +25,6 @@ import {
   WORDS,
   accountsOn,
   accountsPair,
-  asMaps,
   cleanupScratch,
   cutOff,
   errorOf,
@@ -41,7 +40,6 @@ import {
   linkedPair,
   linkedThreeOn,
   listingNear,
-  ownRung,
   partsOf,
   rowsOf,
   rpc,
@@ -1358,7 +1356,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
   });
 
-  test("Home moves with models.ladders naming a chain on each machine and an account kept only on the first machine: Home's settings on devbox equal the first machine's value for value, the account stays where it was added, and a word to Home reaches it on devbox", async () => {
+  test("Home moves with a role preset and an account kept only on the first machine: Home's settings on devbox equal the first machine's value for value, the account stays where it was added, and a word to Home reaches it on devbox", async () => {
     const { pair } = await accountsPair(REGISTERED);
     const root = await homeOf(pair.home);
     const added = kindOfBody(
@@ -1370,31 +1368,16 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         })
       ).body,
     );
-    const ladders = [
-      ...asMaps({
-        name: "stand-in",
-        rungs: [
-          {
-            program: "stand-in",
-            credential: { kind: "home", name: "first" },
-            model: null,
-            effort: null,
-          },
-          ownRung("stand-in-devbox"),
-        ],
-        onWarning: "stay",
-        returnOnReset: true,
-        onRefusal: null,
-        serves: ["rest"],
-      }),
+    const presets = [
+      { role: "builder", model: "gpt-5.4", effort: null, lock: null },
     ];
     const written = kindOfBody(
       (
         await rpc(pair.home, "settings.write", pair.home.app, {
           tendy: root,
-          id: "models.ladders",
+          id: "models.defaults",
           path: [],
-          value: ladders,
+          value: presets,
         })
       ).body,
     );
@@ -1422,8 +1405,8 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect([added, written, moved]).toEqual(["done", "done", "done"]);
     expect([
       there,
-      before.find(([id]) => id === "models.ladders")?.[1],
-    ]).toEqual([before, ladders]);
+      before.find(([id]) => id === "models.defaults")?.[1],
+    ]).toEqual([before, presets]);
     expect([accounts, heard]).toEqual([[true, false], true]);
   });
 
@@ -1463,21 +1446,24 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const root = await homeOf(pair.home);
     await rootSpoken(pair, root);
     await homeIdle(pair.home, root);
-    const ladders = [
-      ...asMaps({
-        name: "stand-in",
-        rungs: [ownRung("stand-in")],
-        onWarning: "stay",
-        returnOnReset: true,
-        onRefusal: null,
-        serves: ["rest"],
-      }),
-    ];
     await rpc(pair.home, "settings.write", pair.home.app, {
       tendy: root,
-      id: "models.ladders",
+      id: "models.defaults",
       path: [],
-      value: ladders,
+      value: [
+        {
+          role: null,
+          ...{
+            model: null,
+            effort: null,
+            lock: {
+              machine: "local",
+              account: { program: "stand-in", credential: { kind: "own" } },
+              instance: null,
+            },
+          },
+        },
+      ],
     });
     const moved = kindOfBody(
       (
@@ -1506,7 +1492,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
     expect(said).toEqual([
       "unreachable",
-      "The Accounts map stand-in has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Model defaults.",
+      expect.stringContaining("locked provider"),
     ]);
   });
 

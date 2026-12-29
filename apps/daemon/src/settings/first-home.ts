@@ -2,15 +2,16 @@ import { programsRefusal } from "../../../../packages/programs/src/entries";
 import {
   DIALING_MACHINE,
   GATE_SAFETY,
+  REVIEWER_CHOICE,
   OWN_SIGN_IN,
   ProgramName,
   type Json,
   type ProgramFound,
 } from "../../../../packages/protocol/src/index";
-import { reviewerLadders } from "../../../../packages/view/src/safety-setup";
+
 import { programEntryOf } from "../../../../packages/view/src/set-up";
-import { laddersRefusal } from "../models/ladders";
-import { FIRST_RUN, MODELS_LADDERS, PROGRAMS } from "./tend";
+
+import { FIRST_RUN, PROGRAMS } from "./tend";
 
 export type FirstHome = {
   readonly machine: string;
@@ -24,6 +25,7 @@ type Prepared =
 export const firstHome = (
   found: readonly ProgramFound[],
   adapter: string,
+  billingFor: (adapter: string) => "subscription" | "managed",
 ): Prepared => {
   const entry = found.find((one) => one.adapter === adapter);
   if (entry?.kind !== "found")
@@ -34,18 +36,23 @@ export const firstHome = (
   const programs = [programEntryOf([], adapter, DIALING_MACHINE, entry.path)];
   const invalid = programsRefusal(programs);
   if (invalid !== null) return { kind: "refused", why: invalid };
-  const own = {
-    program: ProgramName.spelled(adapter),
-    credential: OWN_SIGN_IN,
-    model: null,
-    effort: null,
-  };
-  const maps = reviewerLadders([], own);
-  const why = laddersRefusal(maps);
-  if (why !== null) return { kind: "refused", why };
   const settings = {
     [PROGRAMS]: programs,
-    [MODELS_LADDERS]: maps,
+    [REVIEWER_CHOICE]: {
+      model: null,
+      effort: null,
+      lock:
+        billingFor(adapter) === "subscription"
+          ? {
+              machine: DIALING_MACHINE,
+              account: {
+                program: ProgramName.spelled(adapter),
+                credential: OWN_SIGN_IN,
+              },
+              instance: null,
+            }
+          : null,
+    },
     [GATE_SAFETY]: "reviewing",
     [FIRST_RUN]: "answered",
   };

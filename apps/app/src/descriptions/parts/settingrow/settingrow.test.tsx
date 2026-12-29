@@ -1,3 +1,8 @@
+import { reviewerFixture } from "../../../../../../packages/view/src/fake";
+import {
+  connectedProgram,
+  providerReply,
+} from "../../../../test-support/providers";
 import { openMenu } from "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
@@ -229,34 +234,9 @@ const SAYS = {
   ],
 } as const;
 
-const ROOM_MAP = {
-  kind: "accounts",
-  name: "room",
-  applies: { kind: "everything" },
-  start: "a",
-  cards: [
-    {
-      id: "a",
-      program: "lamp",
-      credential: { kind: "own" },
-      serves: [{ kind: "default" }],
-      restore: true,
-      at: { x: 184, y: 0 },
-    },
-    {
-      id: "b",
-      program: "fern",
-      credential: { kind: "own" },
-      serves: [{ kind: "default" }],
-      restore: true,
-      at: { x: 184, y: 160 },
-    },
-  ],
-  lines: [{ from: "a", on: "weekly", to: "b" }],
-};
-
 const HELD: readonly ListedSetting[] = [
   ...settingsFixture("home"),
+  reviewerFixture({ model: null, effort: null, lock: null }),
   heldAtHome(
     "programs",
     "Programs",
@@ -268,10 +248,10 @@ const HELD: readonly ListedSetting[] = [
     { says: "Allow git status" },
   ]),
   heldAtHome(
-    "models.ladders",
-    "Fallbacks",
-    { kind: "fallbacks", list: { ...SAYS, titledBy: "name" } },
-    [ROOM_MAP],
+    "models.defaults",
+    "Model presets",
+    { ...SAYS, titledBy: "role" },
+    [],
   ),
 ];
 
@@ -283,9 +263,8 @@ const holding = (change: (input: unknown) => Frame) =>
     script: {
       "settings.list": () => answered(HELD),
       "settings.change": change,
-      "models.startsOn": () =>
-        answered({ kind: "runs", map: "reviewer", program: "lamp" }),
-      "tendies.picks": () => answered({ entries: [], ladders: ["reviewer"] }),
+      "models.startsOn": () => answered({ kind: "runs", program: "lamp" }),
+      "tendy.options": () => providerReply({ entries: [connectedProgram] }),
     },
   });
 
@@ -528,41 +507,24 @@ test("on touch, the name of an item in a list setting is a press a finger can hi
   expect(name.className.split(" ")).toContain("touch:min-h-11");
 });
 
-test("the Fallbacks pool in a SettingRow on a board is titled by its label and renders at both wide and narrow widths", async () => {
-  const wide = await drawnOpen(
-    'root = Stack("stack", [SettingRow("home", "models.ladders")])',
-    holding(() => answered({ kind: "done", done: {} })).call,
-    { window: 300, row: 900 },
-  );
-  await waitFor(() =>
+test.each([
+  [300, 900],
+  [900, 300],
+])(
+  "model presets are available on a board at window width %i and row width %i",
+  async (window, row) => {
+    const view = await drawnOpen(
+      'root = Stack("stack", [SettingRow("home", "models.defaults")])',
+      holding(() => answered({ kind: "done", done: {} })).call,
+      { window, row },
+    );
     expect(
-      wide.container.querySelector('[data-fallback-map="room"]'),
-    ).not.toBeNull(),
-  );
-  expect(
-    within(
-      wide.container.querySelector<HTMLElement>(
-        '[data-setting-row="models.ladders"]',
-      )!,
-    ).queryByText("Fallbacks"),
-  ).not.toBeNull();
-  cleanup();
-  const narrow = await drawnOpen(
-    'root = Stack("stack", [SettingRow("home", "models.ladders")])',
-    holding(() => answered({ kind: "done", done: {} })).call,
-    { window: 900, row: 300 },
-  );
-  await waitFor(() =>
-    expect(
-      narrow.container.querySelector('[data-fallback-map="room"]'),
-    ).not.toBeNull(),
-  );
-  expect(
-    narrow.container
-      .querySelector('[data-fallback-map="room"]')
-      ?.getAttribute("data-kind"),
-  ).toBe("fallbacks");
-});
+      await within(view.container).findByRole("button", {
+        name: /Change model for/,
+      }),
+    ).toBeDefined();
+  },
+);
 
 test("two listeners removed one after the other while the first is still saving both go", async () => {
   const listener = (id: string) => ({

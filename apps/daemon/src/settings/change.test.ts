@@ -46,7 +46,7 @@ import {
   savedWords,
   withdrawnWords,
 } from "./followers";
-import { LADDERS_LIST } from "../models/ladders";
+
 import type { Decided } from "../proposals/index";
 import type { Hosting } from "../machines/route";
 import type { MachineId } from "../../../../packages/world/src/index";
@@ -219,10 +219,10 @@ describe("a Tendy's set with a setting the question says as code or not in words
       "it changes the model",
     ),
     shownOf(
-      "models.ladders",
-      "Fallbacks",
-      { kind: "fallbacks", list: LADDERS_LIST },
-      "it spends your seats and names your accounts",
+      "gate.reviewer",
+      "Safety reviewer",
+      { kind: "json" },
+      "it changes the reviewer",
     ),
     shownOf(
       "mcp.off",
@@ -295,7 +295,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   let farLate = false;
   let runReads = 0;
   const lookups: (string | null)[] = [];
-  let machinesRead: Json = [];
+  let machinesRead: readonly import("./change").MachineRead[] = [];
   const SPENT_ERRORS = Array.from({ length: 30 }, (_, at) => ({
     status: 400 + at,
     words: `budget ${at} exceeded`,
@@ -446,11 +446,16 @@ describe("a Tendy's set with a setting the question says as code or not in words
             );
           if (
             id !== "gate.safety" &&
-            id !== "models.ladders" &&
+            id !== "gate.reviewer" &&
             id !== "models.defaults"
           )
             return null;
-          const above = id === "gate.safety" ? gateAbove : [];
+          const above =
+            id === "gate.safety"
+              ? gateAbove
+              : id === "gate.reviewer"
+                ? null
+                : [];
           return {
             ...listedOf(
               id,
@@ -562,16 +567,9 @@ describe("a Tendy's set with a setting the question says as code or not in words
             : [{ id: "lamp", name: "Lamp", needs: "Needs nothing beside it." }],
         boards: [],
       }),
-      runs: {
-        compose: async () => ({ kind: "composed", own: null, lines: [] }),
-        read: async () => {
-          runReads++;
-          return { runs: [], machines: machinesRead };
-        },
-        worded: async () => [],
-        under: async () => [],
-        bansLeft: async () => [],
-        labelOf: (role, part) => `${role}'s ${part}`,
+      catalogs: async () => {
+        runReads++;
+        return machinesRead;
       },
       writer: {
         doc,
@@ -1323,116 +1321,25 @@ describe("a Tendy's set with a setting the question says as code or not in words
     );
   });
 
-  test("a Tendy's set that adds or changes a Fallbacks map naming a banned model is refused and nothing waits; a map beside one the person left naming it is still changed", async () => {
-    const mapOf = (name: string, model: string): Json => ({
-      kind: "models",
-      name,
-      applies: { kind: "roles", roles: ["builder"] },
-      start: "large",
-      cards: [
-        {
-          id: "large",
-          target: { kind: "model", model },
-          effort: null,
-          at: { x: 0, y: 0 },
-        },
-      ],
-      lines: [],
-    });
-    const fallbacks = (value: Json, was: Json | null): SettingsChange => ({
-      garden: HOME,
-      changes: [{ id: SettingId.spelled("models.ladders"), value, was }],
-    });
-    const banned = [{ model: "lamp-large" }];
-    const fresh = changingOf(
-      new Map<string, Json>([["models.banned", banned]]),
+  test("banned patterns apply to Safety and to ordinary model defaults through the same guard", async () => {
+    const changing = changingOf(
+      new Map<string, Json>([["models.banned", [{ model: "lamp-*" }]]]),
     );
-    const added = await fresh.change(
-      tendy,
-      fallbacks([mapOf("Builder", "lamp-large")], null),
-    );
-    const keptMaps = [mapOf("Builder", "lamp-large")];
-    const standing = changingOf(
-      new Map<string, Json>([
-        ["models.banned", banned],
-        ["models.ladders", keptMaps],
-      ]),
-    );
-    const renamed = await standing.change(
-      tendy,
-      fallbacks([mapOf("Builders", "lamp-large")], keptMaps),
-    );
-    const beside = await standing.change(
-      tendy,
-      fallbacks([...keptMaps, mapOf("Fixer", "lamp-small")], keptMaps),
-    );
-    const refusal = (map: string) =>
-      refused(
-        "denied",
-        `Model defaults cannot take that change from a Tendy: the map ${map} names lamp-large, which is listed under Banned models, so only the person changes that map. Nothing was changed.`,
-      );
-    expect([
-      added,
-      (await fresh.choices(HOME)).length,
-      renamed,
-      beside,
-    ]).toEqual([
-      refusal("Builder"),
-      0,
-      refusal("Builders"),
-      done("proposed", SETTINGS_PROPOSED),
-    ]);
-  });
-
-  test("a Tendy's set is judged by a ban on a set of model defaults, and by a pattern, as by a ban everywhere: it puts no banned model in there, and may still take a role out", async () => {
-    const pool = (
-      name: string,
-      roles: readonly string[],
-      models: readonly string[],
-    ): Json => ({
-      kind: "fallbacks",
-      name,
-      applies: { kind: "roles", roles },
-      accounts: [{ program: "pi", credential: { kind: "own" } }],
-      models: models.map((model) => ({
-        target: { kind: "model", model },
-        effort: null,
-      })),
-    });
-    const kept = [pool("Shared", ["builder", "fixer"], ["big", "small"])];
-    const asked = async (value: Json) => {
-      const answer = await changingOf(
-        new Map<string, Json>([
-          [
-            "models.banned",
-            [
-              { model: "big", on: { kind: "pool", pool: "Shared" } },
-              { model: "huge", on: { kind: "pool", pool: "Shared" } },
-              { model: "glm-*" },
-            ],
-          ],
-          ["models.ladders", kept],
-        ]),
-      ).change(tendy, {
+    const choice = { model: "lamp-large", effort: null, lock: null };
+    for (const [setting, value] of [
+      ["models.defaults", [{ ...choice, role: null }]],
+      ["gate.reviewer", choice],
+    ] as const) {
+      const answer = await changing.change(tendy, {
         garden: HOME,
-        changes: [
-          { id: SettingId.spelled("models.ladders"), value, was: kept },
-        ],
+        changes: [{ id: SettingId.spelled(setting), value, was: null }],
       });
-      return answer.kind === "refused"
-        ? /the map (.+) names (\S+), which/
-            .exec(answer.refusal.why)
-            ?.slice(1, 3)
-        : answer.kind;
-    };
-    expect([
-      await asked([pool("Shared", ["builder", "fixer"], ["huge", "small"])]),
-      await asked([...kept, pool("Mine", ["gardener"], ["glm-5"])]),
-      await asked([
-        pool("Shared", ["fixer"], ["big", "small"]),
-        pool("Mine", ["builder"], ["big"]),
-      ]),
-    ]).toEqual([["Shared", "huge"], ["Mine", "glm-5"], "done"]);
+      expect(answer).toMatchObject({
+        kind: "refused",
+        refusal: { kind: { kind: "denied" } },
+      });
+    }
+    expect(await changing.choices(HOME)).toEqual([]);
   });
 
   const folder = (value: string): SettingsChange => ({
@@ -1785,20 +1692,18 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ]);
   });
 
-  test("a proposal of Fallbacks that leaves the reviewer no account says Safety turns off there, and not where Safety lets every call through already", async () => {
-    const pool = {
-      kind: "fallbacks",
-      name: "Everything",
-      applies: { kind: "everything" },
-      accounts: [{ program: "pi", credential: { kind: "own" } }],
-      models: [],
-    };
+  test("a proposal clearing the last reviewer explains its effect on Safety", async () => {
+    const reviewer = { model: "gpt-5.4", effort: null, lock: null };
     const criticalOf = async (kept: ReadonlyMap<string, Json>) => {
       const changing = changingOf(kept);
       await changing.change(tendy, {
         garden: MOSS,
         changes: [
-          { id: SettingId.spelled("models.ladders"), value: null, was: [pool] },
+          {
+            id: SettingId.spelled("gate.reviewer"),
+            value: null,
+            was: reviewer,
+          },
         ],
       });
       const [choice] = await changing.choices(HOME);
@@ -1806,18 +1711,18 @@ describe("a Tendy's set with a setting the question says as code or not in words
         choice?.settings?.kind === "garden" ? choice.settings.rows[0] : null;
       return row?.kind === "setting" ? row.says?.critical?.why : null;
     };
-    const why = "it spends your seats and names your accounts";
+    const why = "it changes the reviewer";
     expect([
-      await criticalOf(new Map([["models.ladders", [pool]]])),
+      await criticalOf(new Map([["gate.reviewer", reviewer]])),
       await criticalOf(
         new Map<string, Json>([
-          ["models.ladders", [pool]],
+          ["gate.reviewer", reviewer],
           ["gate.safety", "yolo"],
         ]),
       ),
       await criticalOf(new Map()),
     ]).toEqual([
-      `${why}. Safety turns off in Moss, and in any garden inside it that takes this from it, because no account is left for its reviewer to run on`,
+      `${why}. Safety turns off in Moss, and in any garden inside it that takes this from it, because no reviewer is selected`,
       why,
       why,
     ]);
@@ -1919,23 +1824,22 @@ describe("a Tendy's set with a setting the question says as code or not in words
     );
   });
 
-  test("a proposal of Fallbacks says it has no whole words, and apart from that what it does in the garden named, so a pool for a garden inside it is not passed over", async () => {
-    const says = await saysIn(MOSS, {
-      id: SettingId.spelled("models.ladders"),
-      value: [
-        {
-          kind: "fallbacks",
-          name: "Fig",
-          applies: { kind: "gardens", gardens: ["t-fig"] },
-          accounts: [{ program: "pi", credential: { kind: "own" } }],
-          models: [],
-        },
-      ],
-      was: null,
+  test("a proposal names its actual model setting in the editable row", async () => {
+    const id = SettingId.spelled("models.defaults");
+    const changing = changingOf(new Map());
+    const value = [{ role: null, model: "gpt-5.4", effort: null, lock: null }];
+    expect(
+      (
+        await changing.change(tendy, {
+          garden: HOME,
+          changes: [{ id, value, was: null }],
+        })
+      ).kind,
+    ).toBe("done");
+    const [choice] = await changing.choices(HOME);
+    expect(choice?.settings).toMatchObject({
+      kind: "garden",
+      rows: [{ kind: "setting", id, value }],
     });
-    expect([says?.to, says?.effect]).toEqual([
-      null,
-      "the maps change, and every role in Moss runs as now",
-    ]);
   });
 });

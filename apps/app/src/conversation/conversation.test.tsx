@@ -1,3 +1,5 @@
+import { catalogRows } from "../kit/provider-picker";
+import { optionsFor, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 
 import { connectedApp, cuttable } from "../../test-support/connected-app";
@@ -44,7 +46,6 @@ import {
   withQuestions,
   CallId,
   Effort,
-  LadderName,
   ModelId,
   ProgramName,
   RoleId,
@@ -151,7 +152,7 @@ const HOSTING: TendyHosting = {
   alive: true,
   role: RoleId.spelled("builder"),
   pinned: null,
-  ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")],
+
   steps: [],
   worktree: false,
   facts: [],
@@ -456,9 +457,7 @@ const withReplies =
   (call) => {
     const fixed = fakeClient({ reachable: true, script, live: [], stream: [] });
     return (name, input) =>
-      script[name] || (name === "tendy.options" && script["tendies.picks"])
-        ? fixed.call(name, input)
-        : call(name, input);
+      script[name] ? fixed.call(name, input) : call(name, input);
   };
 
 const sentRow = (
@@ -3097,16 +3096,14 @@ describe("the conversation region", () => {
         accounts: [],
       },
     ],
-    ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")],
-    maps: [],
+
     banned: [],
   };
 
   const picking = (hosted: TendyHosting): Script => ({
     ...hostingScript(hosted),
-    "tendies.picks": () => answered(PICKS),
+    "tendy.options": () => providerReply(PICKS),
   });
-  const offeredModels = withReplies({ "tendies.picks": () => answered(PICKS) });
 
   const picker = async () => {
     fireEvent.click(
@@ -3117,135 +3114,38 @@ describe("the conversation region", () => {
     return within(await body().findByRole("dialog", { name: /runs on$/ }));
   };
 
-  const follow = async (
-    open: Awaited<ReturnType<typeof picker>>,
-    press: string,
-  ): Promise<void> => {
-    fireEvent.click(await open.findByRole("option", { name: "Fallbacks" }));
-    fireEvent.click(open.getByRole("option", { name: press }));
-  };
-
-  test("a pending pre-save read cannot replace a committed order after reopening", async () => {
-    const previous = {
-      accounts: [{ program: "claude-code", credential: { kind: "own" } }],
-      models: [
-        { model: "opus-x", effort: "high" },
-        { model: "haiku-x", effort: null },
-      ],
-    };
-    const changed = { ...previous, models: [...previous.models].reverse() };
-    let saved = false;
-    let reopening = false;
-    let reads = 0;
-    const stale = Promise.withResolvers<void>();
-    const later = Promise.withResolvers<void>();
-    talkingThrough(
-      {
-        ...hostingScript(HOSTING),
-        "tendy.options": () =>
-          answered({
-            kind: "done",
-            done: {
-              options: {
-                catalog: PICKS,
-                order: saved ? changed : previous,
-                inherited: previous,
-                current: HOSTING.runsOn,
-                available: [],
-                next: null,
-                issue: null,
-                temporary: false,
-                custom: saved,
-                machine: "local",
-              },
-            },
-          }),
-        "tendy.pick": () => {
-          saved = true;
-          return answered({ kind: "done", done: { changed: true } });
-        },
-      },
-      (call) => async (name, input) => {
-        const first = call(name, input);
-        if (name === "tendy.options") {
-          reads++;
-          if (reads === 2) await stale.promise;
-          if (reopening) await later.promise;
-        }
-        return first;
-      },
-      REED,
-      fixture(),
-      [],
-      [],
-      NOWHERE,
-    );
-    await act(async () => {});
-    const dlg = await picker();
-    const press = (name: string) =>
-      act(async () => void fireEvent.click(dlg.getByRole("button", { name })));
-    expect(reads).toBe(2);
-    await press("Try next");
-    await press("Move model 2 up");
-    await press("Save");
-    expect(saved).toBe(true);
-    await act(async () => stale.resolve());
-    reopening = true;
-    const again = await picker();
-    const label = again.getByRole("button", { name: "Model" }).textContent;
-    await act(async () => later.resolve());
-    expect(label).toContain("Haiku X");
-  });
-  test("the model picker searches across programs, keeps the inherited account order and submits one tendy.pick", async () => {
+  test("a personal choice never freezes a preferred provider or changes a role", async () => {
     const writes: unknown[] = [];
-    const order = {
-      accounts: [{ program: "claude-code", credential: { kind: "own" } }],
-      models: [],
-    };
     talking(
       {
-        ...hostingScript(HOSTING),
-        "tendy.options": () =>
-          answered({
-            kind: "done",
-            done: {
-              options: {
-                catalog: PICKS,
-                available: [],
-                order,
-                inherited: order,
-                current: null,
-                custom: false,
-                temporary: false,
-                issue: null,
-                next: null,
-                machine: "local",
-              },
-            },
-          }),
+        ...picking(HOSTING),
         "tendy.pick": (input) => {
           writes.push(input);
-          return answered({ kind: "done", done: { changed: true } });
+          return answered({ kind: "done", done: {} });
         },
       },
       REED,
       fixture(),
       [],
     );
-    const opened = await picker();
-    fireEvent.click(await opened.findByRole("button", { name: "Model" }));
-    fireEvent.click(opened.getByRole("button", { name: /^Opus X/ }));
-    fireEvent.click(opened.getByRole("button", { name: "high" }));
-    expect(writes).toEqual([]);
-    fireEvent.click(opened.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]).toMatchObject({
-      change: {
-        kind: "order",
-        accounts: null,
-        models: [{ model: "opus-x", effort: "high" }],
+    const open = await picker();
+    fireEvent.click(await open.findByRole("button", { name: /Opus X/ }));
+    fireEvent.click(open.getByRole("button", { name: "high" }));
+    expect(writes).toHaveLength(0);
+    await act(async () =>
+      fireEvent.click(open.getByRole("button", { name: "Save" })),
+    );
+    expect(writes).toEqual([
+      {
+        tendy: REED,
+        change: {
+          kind: "choice",
+          model: catalogRows(optionsFor(PICKS))[1]!.id,
+          effort: "high",
+          lock: null,
+        },
       },
-    });
+    ]);
   });
 
   test("the running fallback and its program list show the model reported to the composer", async () => {
@@ -3277,77 +3177,21 @@ describe("the conversation region", () => {
       fixture(),
       [],
     );
-    const open = await picker();
-    const active = await open.findByRole("option", {
-      name: /claude-opus-9 .*Runs now/,
-    });
-    expect(active.textContent).toContain("claude-opus-9");
-    expect(active.querySelector(".truncate")).toBeNull();
-    expect(
-      open.getByRole("option", { name: /Switch to .*second/ }).textContent,
-    ).not.toContain("claude-opus-9");
-    fireEvent.click(open.getByRole("option", { name: "Claude Code" }));
-    expect(
-      open
-        .getByRole("option", { name: "claude-opus-9 (auto)" })
-        .hasAttribute("data-chosen"),
-    ).toBe(true);
-  });
-
-  test("the route press opens the picker on what the Tendy may pick; a level picked pins that route through tendies.pin and the press names it", async () => {
-    const app = await connected();
-    await app.open(offeredModels);
-    const open = await picker();
-    expect(
-      (await open.findByRole("option", { name: "Fallbacks" })).getAttribute(
-        "data-chosen",
-      ),
-    ).toBe("");
-    fireEvent.click(open.getByRole("option", { name: "Claude Code" }));
-    fireEvent.click(open.getByRole("option", { name: "Opus X" }));
-    fireEvent.click(open.getByRole("option", { name: "low" }));
     expect(
       await body().findByRole("button", {
-        name: "Choose the program and model. Runs on Claude Code · the machine's own sign-in · opus-x · low.",
+        name: /Choose the program and model.*claude-opus-9/,
       }),
     ).toBeDefined();
-    expect(body().queryByRole("dialog", { name: /runs on$/ })).toBeNull();
-    expect(
-      (await app.daemon.call("tendies.hosting", { tendy: app.tendy }, PERSON))
-        .pinned,
-    ).toEqual({
-      kind: "route",
-      route: {
-        program: ProgramName.spelled("claude-code"),
-        credential: { kind: "own" },
-        model: OPUS.id,
-        effort: Effort.spelled("low"),
-      },
-    });
+    const open = await picker();
+    expect(await open.findByRole("button", { name: /Opus X/ })).toBeDefined();
+    expect(open.queryByRole("button", { name: /claude-opus-9/ })).toBeNull();
   });
 
   test("the model name is ready from the picker without waiting on the separate hosting read", async () => {
-    const order = { accounts: [], models: [] };
     talkingThrough(
       {
         "tendy.options": () =>
-          answered({
-            kind: "done",
-            done: {
-              options: {
-                catalog: PICKS,
-                order,
-                inherited: order,
-                current: HOSTING.runsOn,
-                available: [],
-                next: null,
-                issue: null,
-                temporary: false,
-                custom: false,
-                machine: "local",
-              },
-            },
-          }),
+          providerReply(PICKS, { current: HOSTING.runsOn }),
       },
       (call) => (name, input) =>
         name === "tendies.hosting" ? new Promise(() => {}) : call(name, input),
@@ -3397,13 +3241,13 @@ describe("the conversation region", () => {
     test(`reopening ${reopen} draws the last list immediately and replaces it when the refresh lands`, async () => {
       const refresh = Promise.withResolvers<void>();
       const updated = withReplies({
-        "tendies.picks": () => answered({ ...PICKS, entries: [] }),
+        "tendy.options": () => providerReply({ ...PICKS, entries: [] }),
       });
       let refreshing = false;
       const { remount } = talkingThrough(
         picking(HOSTING),
         (call) => async (name, input) => {
-          if (name !== "tendies.picks" || !refreshing) return call(name, input);
+          if (name !== "tendy.options" || !refreshing) return call(name, input);
           await refresh.promise;
           return updated(call)(name, input);
         },
@@ -3414,7 +3258,7 @@ describe("the conversation region", () => {
         NOWHERE,
       );
       const first = await picker();
-      await first.findByRole("option", { name: "Claude Code" });
+      await first.findByRole("button", { name: /Opus X/ });
       fireEvent.keyDown(
         body().getByRole("dialog", { name: "What Thistle runs on" }),
         { key: "Escape" },
@@ -3427,10 +3271,10 @@ describe("the conversation region", () => {
       refreshing = true;
       if (reopen === "the conversation") remount();
       const again = await picker();
-      expect(again.getByRole("option", { name: "Claude Code" })).toBeDefined();
+      expect(again.getByRole("button", { name: /Opus X/ })).toBeDefined();
       refresh.resolve();
-      await again.findByRole("button", { name: "Open the garden's settings" });
-      expect(again.queryByRole("option", { name: "Claude Code" })).toBeNull();
+      await again.findByText(/Connect a provider/);
+      expect(again.queryByRole("button", { name: /Opus X/ })).toBeNull();
     });
   }
 
@@ -3440,7 +3284,7 @@ describe("the conversation region", () => {
     talkingThrough(
       picking(HOSTING),
       (call) => async (name, input) => {
-        if (name === "tendies.picks") {
+        if (name === "tendy.options") {
           reads++;
           await ready.promise;
         }
@@ -3463,160 +3307,56 @@ describe("the conversation region", () => {
       body().getByRole("dialog", { name: "What Thistle runs on" }),
     );
     ready.resolve();
-    await open.findByRole("option", { name: "Claude Code" });
+    await open.findByRole("button", { name: /Opus X/ });
     expect(reads).toBe(1);
   });
 
-  test("a model picked is recorded as recent through models.recent, beside the pin; the recents are read when the picker opens", async () => {
-    const app = await connected();
-    await app.open(offeredModels);
-    const models = async () => {
-      const open = await picker();
-      fireEvent.click(await open.findByRole("option", { name: "Claude Code" }));
-      return open;
+  test("a provider lock is a separate choice and a model edit keeps it", async () => {
+    const options = optionsFor(PICKS);
+    const c = options.providers.connections[0]!;
+    const lock = {
+      machine: options.machine,
+      account: c.account,
+      instance: c.instance,
     };
-    const order = (open: Awaited<ReturnType<typeof models>>) =>
-      open
-        .getAllByRole("option", { name: /^(Opus|Haiku) X$/ })
-        .map((option) => option.getAttribute("aria-label"));
-    const open = await models();
-    expect(order(open)).toEqual(["Haiku X", "Opus X"]);
-    fireEvent.click(open.getByRole("option", { name: "Opus X" }));
-    fireEvent.click(open.getByRole("option", { name: "low" }));
-    await waitFor(async () =>
-      expect(await app.client.call("models.recents", {})).toEqual([
-        { program: ProgramName.spelled("claude-code"), model: OPUS.id },
-      ]),
-    );
-    expect(
-      (await app.daemon.call("tendies.hosting", { tendy: app.tendy }, PERSON))
-        .pinned,
-    ).toMatchObject({
-      kind: "route",
-      route: { model: "opus-x", effort: "low" },
-    });
-    cleanup();
-    await app.open(offeredModels);
-    const reopened = await models();
-    await waitFor(() => expect(order(reopened)).toEqual(["Opus X", "Haiku X"]));
-  });
-
-  test("the route press says what the Tendy runs on now, and the picker hanging from it does not say it again, nor when a change lands", async () => {
-    talking({ ...picking(HOSTING) }, MOSS, fixture(), []);
-    fireEvent.click(
-      await body().findByRole("button", {
-        name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high.",
-      }),
-    );
-    const dialog = await body().findByRole("dialog", { name: /runs on$/ });
-    await within(dialog).findByRole("option", { name: "Claude Code" });
-    expect([
-      dialog.querySelector("[data-runs-now]"),
-      within(dialog).queryByText("Claude Code · Claude Opus 5 · high"),
-      within(dialog).queryByText(/next turn/),
-    ]).toEqual([null, null, null]);
-  });
-
-  test("the route press names the account the Tendy stands on now, and the picker does not repeat it", async () => {
-    const onSeat: TendyHosting = {
-      ...HOSTING,
-      runsOn: {
-        ...HOSTING.runsOn!,
-        credential: { kind: "home", name: "seat one" },
-      },
-    };
-    talking({ ...picking(onSeat) }, MOSS, fixture(), []);
-    fireEvent.click(
-      await body().findByRole("button", {
-        name: "Choose the program and model. Runs on Claude Code · seat one · Claude Opus 5 · high.",
-      }),
-    );
-    const dialog = await body().findByRole("dialog", { name: /runs on$/ });
-    await within(dialog).findByRole("option", { name: "Claude Code" });
-    expect(
-      within(dialog).queryByText(
-        "Claude Code · seat one · Claude Opus 5 · high",
-      ),
-    ).toBeNull();
-  });
-
-  test("following its fallbacks, the picker checks the model and the level the Tendy runs on now", async () => {
-    const onOpus: TendyHosting = {
-      ...HOSTING,
-      runsOn: {
-        program: ProgramName.spelled("claude-code"),
-        credential: null,
-        model: "opus-x",
-        modelShown: "opus-x",
-        effort: "high",
-      },
-    };
-    talking({ ...picking(onOpus) }, MOSS, fixture(), []);
-    fireEvent.click(
-      await body().findByRole("button", {
-        name: /^Choose the program and model\./,
-      }),
-    );
-    const dialog = await body().findByRole("dialog", { name: /runs on$/ });
-    fireEvent.click(
-      await within(dialog).findByRole("option", { name: "Claude Code" }),
-    );
-    expect(
-      within(dialog)
-        .getAllByRole("option")
-        .filter((one) => one.getAttribute("data-chosen") !== null)
-        .map((one) => one.getAttribute("aria-label")),
-    ).toEqual(["Fallbacks", "Opus X", "high"]);
-  });
-
-  test("the route press opens on the Tendy's fallback ladder, and choosing a step pins that route through tendies.pin", async () => {
-    const stepOf = (
-      model: string,
-      state: "now" | "free",
-    ): TendyHosting["steps"][number] => ({
-      program: ProgramName.spelled("claude-code"),
-      credential: { kind: "own" },
-      model: ModelId.spelled(model),
-      modelShown: model === "opus-x" ? "Opus X" : "Haiku X",
-      effort: null,
-      state,
-      frees: null,
-    });
-    const laddered: TendyHosting = {
-      ...HOSTING,
-      steps: [stepOf("opus-x", "now"), stepOf("haiku-x", "free")],
-    };
-    const app = await connected();
-    await app.open(withReplies(picking(laddered)));
-    fireEvent.click(
-      await body().findByRole("button", {
-        name: /^Choose the program and model\./,
-      }),
-    );
-    const dialog = await body().findByRole("dialog", { name: /runs on$/ });
-    const next = await within(dialog).findByRole("option", {
-      name: "Switch to Claude Code · Haiku X · the machine's own sign-in",
-    });
-    expect(
-      dialog.querySelector('[data-rung="now"]')?.getAttribute("aria-selected"),
-    ).toBe("true");
-    fireEvent.click(next);
-    await waitFor(async () =>
-      expect(
-        (await app.daemon.call("tendies.hosting", { tendy: app.tendy }, PERSON))
-          .pinned,
-      ).toEqual({
-        kind: "route",
-        route: {
-          program: ProgramName.spelled("claude-code"),
-          credential: { kind: "own" },
-          model: ModelId.spelled("haiku-x"),
-          effort: null,
+    const writes: unknown[] = [];
+    talking(
+      {
+        ...hostingScript(HOSTING),
+        "tendy.options": () =>
+          providerReply(PICKS, {
+            providers: {
+              ...options.providers,
+              personal: { model: null, effort: null, lock },
+            },
+          }),
+        "tendy.pick": (input) => {
+          writes.push(input);
+          return answered({ kind: "done", done: {} });
         },
-      }),
+      },
+      REED,
+      fixture(),
+      [],
     );
+    const open = await picker();
+    expect(await open.findByText(/No fallback/)).toBeDefined();
+    fireEvent.click(open.getByRole("button", { name: /Haiku X/ }));
+    await act(async () =>
+      fireEvent.click(open.getByRole("button", { name: "Save" })),
+    );
+    expect(writes).toEqual([
+      {
+        tendy: REED,
+        change: {
+          kind: "choice",
+          model: catalogRows(options)[0]!.id,
+          effort: null,
+          lock,
+        },
+      },
+    ]);
   });
-
   test("the picker hangs from the route press as a dropdown: the press shows it open, and Escape gives it the focus back", async () => {
     talking({ ...picking(HOSTING) }, MOSS, fixture(), []);
     const press = await body().findByRole("button", {
@@ -3638,124 +3378,77 @@ describe("the conversation region", () => {
     ).toBe(true);
   });
 
-  test("held by a limit, the picker says it in one plain sentence with the Fallbacks map's name for the limit and the conversation's words for when it frees", async () => {
-    const held: TendyHosting = {
-      ...HOSTING,
-      limit: {
-        kind: "spent",
-        account: "seat one",
-        limit: "five-hour window",
-        frees: "2026-11-11T13:20:00.000Z",
-        reason: "You've hit your limit",
-        then: {
-          kind: "held",
-          until: { kind: "at", at: "2026-11-11T13:20:00.000Z" },
-        },
-      },
-    };
-    talking({ ...picking(held) }, MOSS, fixture(), []);
-    fireEvent.click(
-      await body().findByRole("button", {
-        name: /^Choose the program and model\./,
-      }),
-    );
-    const dialog = await body().findByRole("dialog", { name: /runs on$/ });
-    await within(dialog).findByRole("option", { name: "Claude Code" });
-    expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe(
-      "seat one reached its 5h limit and is free again at 13:20.",
-    );
-  });
-
-  test("a ladder picked pins it through tendies.pin; following the garden's ladder unpins through tendies.unpin", async () => {
-    const app = await connected();
-    await app.open(
-      withReplies({
-        "tendies.picks": () =>
-          answered({ ...PICKS, ladders: ["acceptance", "default"] }),
-      }),
-    );
-    const pinned = async () =>
-      (await app.daemon.call("tendies.hosting", { tendy: app.tendy }, PERSON))
-        .pinned;
-    await follow(await picker(), "acceptance");
-    await waitFor(async () =>
-      expect(await pinned()).toEqual({
-        kind: "ladder",
-        ladder: LadderName.spelled("acceptance"),
-      }),
-    );
-    const again = await picker();
-    expect(
-      (await again.findByRole("option", { name: "Fallbacks" })).getAttribute(
-        "data-chosen",
-      ),
-    ).toBe("");
-    expect(
-      again
-        .getByRole("option", { name: "acceptance" })
-        .getAttribute("data-chosen"),
-    ).toBe("");
-    await follow(again, "The garden's fallbacks");
-    await waitFor(async () => expect(await pinned()).toBeNull());
-  });
-
-  test("a refused pin shows its words under the route press, where the choice was made, and changes nothing", async () => {
-    const { client, notices } = talking(
+  test("resetting a personal model resumes the role preset", async () => {
+    const options = optionsFor(PICKS);
+    const [shared, mine] = catalogRows(options);
+    const writes: unknown[] = [];
+    talking(
       {
-        ...picking(HOSTING),
-        "tendies.pin": () =>
-          answered({
-            kind: "refused",
-            refusal: {
-              kind: { kind: "invalid" },
-              why: "us-only is not a ladder of this role",
+        ...hostingScript(HOSTING),
+        "tendy.options": () =>
+          providerReply(PICKS, {
+            providers: {
+              ...options.providers,
+              source: "role",
+              personal: { model: mine!.id, effort: null, lock: null },
+              defaults: { model: shared!.id, effort: null, lock: null },
             },
           }),
+        "tendy.pick": (input) => {
+          writes.push(input);
+          return answered({ kind: "done", done: {} });
+        },
       },
       REED,
       fixture(),
       [],
     );
     const open = await picker();
-    const hostingReads = callsOf(client.calls, "tendies.hosting");
-    await follow(open, "us-only");
-    const alert = await body().findByRole("alert");
-    expect([
-      alert.textContent,
-      alert.getAttribute("data-route-refusal"),
-      notices,
-    ]).toEqual(["us-only is not a ladder of this role", "", []]);
-    expect(callsOf(client.calls, "tendies.hosting")).toBe(hostingReads);
-    expect(
-      body().getByRole("button", {
-        name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high.",
+    fireEvent.click(
+      await open.findByRole("button", { name: /Use default.*Haiku X/ }),
+    );
+    await act(async () =>
+      fireEvent.click(open.getByRole("button", { name: "Save" })),
+    );
+    expect(writes).toEqual([{ tendy: REED, change: { kind: "inherit" } }]);
+  });
+  for (const [cause, result] of [
+    [
+      "denied",
+      answered({
+        kind: "refused",
+        refusal: { kind: { kind: "denied" }, why: "Cannot use this model" },
       }),
-    ).toBeDefined();
-  });
-
-  test("a pin that waits for a link informs on the strip with what waits, not as an error", async () => {
-    const { notices } = talking(
-      { ...picking(HOSTING), "tendies.pin": () => waiting("call-7", "devbox") },
-      REED,
-      fixture(),
-      [],
+    ],
+    ["waiting", waiting("call-7", "devbox")],
+  ] as const) {
+    test(
+      "a save that is " + cause + " leaves the choice open with the reason",
+      async () => {
+        talking(
+          { ...picking(HOSTING), "tendy.pick": () => result },
+          REED,
+          fixture(),
+          [],
+        );
+        const open = await picker();
+        fireEvent.click(await open.findByRole("button", { name: /Opus X/ }));
+        await act(async () =>
+          fireEvent.click(open.getByRole("button", { name: "Save" })),
+        );
+        expect(
+          await open.findByText(
+            cause === "denied" ? /Cannot use this model/ : /devbox/,
+          ),
+        ).toBeDefined();
+      },
     );
-    await follow(await picker(), "us-only");
-    await waitFor(() =>
-      expect(notices).toEqual([
-        {
-          words: "Pin Thistle to a fallback pool waits for the link to devbox.",
-          tone: "info",
-        },
-      ]),
-    );
-  });
-
+  }
   test("with no program on, the picker's one press opens the settings of the garden the Tendy stands in", async () => {
     const { settings } = talking(
       {
         ...picking(HOSTING),
-        "tendies.picks": () => answered({ entries: [], ladders: [] }),
+        "tendy.options": () => providerReply({ entries: [] }),
       },
       REED,
       fixture(),
@@ -3763,7 +3456,7 @@ describe("the conversation region", () => {
     );
     const open = await (
       await picker()
-    ).findByRole("button", { name: "Open the garden's settings" });
+    ).findByRole("button", { name: /Open the garden/ });
     await act(async () => void fireEvent.click(open));
     expect(settings).toEqual([
       fixture().tendies.find((each) => each.id === REED)!.parent!,
@@ -4367,8 +4060,7 @@ describe("Tend's commands typed in the box", () => {
         accounts: [],
       },
     ],
-    ladders: [],
-    maps: [],
+
     banned: [],
   };
   const RELOADS: TendyHosting = {
@@ -4505,7 +4197,9 @@ describe("Tend's commands typed in the box", () => {
 
   test("/model alone opens the route picker and says nothing; words after it go to the program as words", async () => {
     const app = await connected();
-    await app.open(withReplies({ "tendies.picks": () => answered(PICKS) }));
+    await app.open(
+      withReplies({ "tendy.options": () => providerReply(PICKS) }),
+    );
     const field = await sentAs("/model");
     const dialog = await body().findByRole("dialog", { name: /runs on$/ });
     expect([field.value, await app.people()]).toEqual(["", []]);
@@ -4516,40 +4210,26 @@ describe("Tend's commands typed in the box", () => {
     );
   });
 
-  const openOrderedConversation = async () => {
-    const order = {
-      accounts: [{ program: "claude-code", credential: { kind: "own" } }],
-      models: [
-        { model: "plain-x", effort: null },
-        { model: "OPUS-X", effort: null },
-        { model: "OPUS-X", effort: "high" },
-      ],
-    };
+  const openProviderConversation = async () => {
+    const options = optionsFor(PICKS);
+    const model = catalogRows(options).find(
+      (row) => row.name === OPUS.name,
+    )!.id;
     const writes: unknown[] = [];
     talking(
       {
         ...hostingScript(ON_OPUS),
         "tendy.options": () =>
-          answered({
-            kind: "done",
-            done: {
-              options: {
-                catalog: PICKS,
-                order,
-                inherited: order,
-                current: ON_OPUS.runsOn,
-                available: [],
-                next: null,
-                issue: null,
-                temporary: false,
-                custom: false,
-                machine: "local",
-              },
+          providerReply(PICKS, {
+            current: ON_OPUS.runsOn,
+            providers: {
+              ...options.providers,
+              defaults: { model, effort: Effort.spelled("high"), lock: null },
             },
           }),
         "tendy.pick": (input) => {
           writes.push(input);
-          return answered({ kind: "done", done: { changed: true } });
+          return answered({ kind: "done", done: {} });
         },
       },
       REED,
@@ -4559,18 +4239,17 @@ describe("Tend's commands typed in the box", () => {
     const opener = await body().findByRole("button", {
       name: /Choose the program and model.*opus-x/,
     });
-    return { order, writes, opener };
+    return { model, writes, opener };
   };
-
   test("/model keeps keyboard focus in the picker until Escape returns it to the opener", async () => {
-    const { opener, writes } = await openOrderedConversation();
+    const { opener, writes } = await openProviderConversation();
     (await box()).focus();
     await sentAs("/model");
     const dialog = await body().findByRole("dialog", {
       name: "What Thistle runs on",
     });
     const picker = within(dialog);
-    const model = picker.getByRole("button", { name: "Model" });
+    const model = picker.getByRole("button", { name: /Opus X/ });
     expect(document.activeElement).toBe(model);
     const close = picker.getByRole("button", { name: "Close" });
     close.focus();
@@ -4579,39 +4258,23 @@ describe("Tend's commands typed in the box", () => {
     expect(document.activeElement).toBe(last);
     fireEvent.keyDown(last, { key: "Tab" });
     expect(document.activeElement).toBe(close);
-    fireEvent.click(model);
-    const search = picker.getByRole("searchbox") as HTMLInputElement;
-    expect(document.activeElement).toBe(search);
-    fireEvent.change(search, { target: { value: "opus" } });
-    fireEvent.keyDown(search, { key: "Enter" });
-    expect(document.activeElement).toBe(
-      picker.getByRole("button", { name: "Model default" }),
-    );
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    const back = picker.getByRole("searchbox") as HTMLInputElement;
-    expect(document.activeElement).toBe(back);
-    expect(back.value).toBe("opus");
-    fireEvent.keyDown(back, { key: "Escape" });
-    expect(back.value).toBe("");
-    fireEvent.keyDown(back, { key: "Escape" });
-    expect(document.activeElement).toBe(model);
     fireEvent.keyDown(model, { key: "Escape" });
     expect(dialog.isConnected).toBe(false);
     expect(document.activeElement).toBe(opener);
     expect(writes).toHaveLength(0);
   });
 
-  test("Escape from the current effort lands on the Model button", async () => {
-    await openOrderedConversation();
+  test("Escape from the current effort returns focus to the opener", async () => {
+    const { opener } = await openProviderConversation();
     await sentAs("/effort");
     const dlg = within(
       await body().findByRole("dialog", { name: "What Thistle runs on" }),
     );
-    const high = dlg.getByRole("button", { name: "high", pressed: true });
-    fireEvent.keyDown(high, { key: "Escape" });
-    expect(document.activeElement).toBe(
-      dlg.getByRole("button", { name: "Model" }),
+    fireEvent.keyDown(
+      dlg.getByRole("button", { name: "high", pressed: true }),
+      { key: "Escape" },
     );
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
   const openLockedConversation = async () => {
@@ -4685,8 +4348,8 @@ describe("Tend's commands typed in the box", () => {
   });
 
   for (const trigger of ["/effort", "the effort shortcut"] as const) {
-    test(`${trigger} edits the running backup in place, preserving the alias and other efforts`, async () => {
-      const { order, writes } = await openOrderedConversation();
+    test(`${trigger} changes only effort and uses the grouped release`, async () => {
+      const { model, writes } = await openProviderConversation();
       if (trigger === "/effort") {
         await sentAs("/effort");
         const dlg = within(
@@ -4700,46 +4363,25 @@ describe("Tend's commands typed in the box", () => {
       } else fireEvent.keyDown(await box(), { key: "ArrowDown", altKey: true });
       await waitFor(() => expect(writes).toHaveLength(1));
       expect(writes[0]).toMatchObject({
-        change: {
-          kind: "order",
-          accounts: null,
-          models: [
-            ...order.models.slice(0, 2),
-            { model: "OPUS-X", effort: "low" },
-          ],
-        },
+        change: { kind: "choice", model, effort: "low", lock: null },
       });
     });
   }
 
   test("/effort opens the picker on the levels of the model in use with its level under the cursor; with none described it is refused in the old words", async () => {
-    talking(
-      { ...hostingScript(ON_OPUS), "tendies.picks": () => answered(PICKS) },
-      REED,
-      fixture(),
-      [],
-    );
-    await waitFor(() =>
-      expect(
-        body().getByRole("button", {
-          name: "Choose the program and model. Runs on Claude Code · opus-x · high.",
-        }),
-      ).toBeDefined(),
-    );
+    await openProviderConversation();
     await sentAs("/effort");
     const dialog = within(
       await body().findByRole("dialog", { name: "What Thistle runs on" }),
     );
     expect(
-      dialog
-        .getAllByRole("option", { selected: true })
-        .map((one) => one.textContent),
-    ).toEqual(["high"]);
+      dialog.getByRole("button", { name: "high", pressed: true }),
+    ).toBeDefined();
     expect(
-      within(dialog.getByRole("listbox", { name: "Effort of Opus X" }))
-        .getAllByRole("option")
-        .map((one) => one.textContent),
-    ).toEqual(["Model default", "low", "high"]);
+      within(dialog.getByRole("group", { name: "Effort" }))
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Default", "low", "high"]);
     cleanup();
     const plain = talking(
       {
@@ -4753,7 +4395,7 @@ describe("Tend's commands typed in the box", () => {
             effort: null,
           },
         }),
-        "tendies.picks": () => answered(PICKS),
+        "tendy.options": () => providerReply(PICKS),
       },
       REED,
       fixture(),
@@ -5903,7 +5545,7 @@ describe("the conversation draws each program's mark from the kinds its hosting 
     talkingThrough(
       hostingScript(ON_PI),
       (call) => async (name, input) => {
-        if (name === "tendies.picks") await ready.promise;
+        if (name === "tendy.options") await ready.promise;
         return call(name, input);
       },
       REED,

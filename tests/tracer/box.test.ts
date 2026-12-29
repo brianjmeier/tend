@@ -162,7 +162,6 @@ const ran = async (): Promise<Seen> => {
             executable: `${root}/pi`,
           },
         ],
-        ladders: [{ name: "builders", programs: ["pi"], serves: ["builder"] }],
       },
     );
     const home = (

@@ -1,3 +1,4 @@
+import { providerReply } from "../../../../test-support/providers";
 import "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
@@ -23,7 +24,7 @@ import {
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
-  fallbacksFixture,
+  reviewerFixture,
   fixture,
   settingsFixture,
 } from "../../../../../../packages/view/src/fake";
@@ -380,11 +381,11 @@ const unreviewed = () =>
     stream: [],
     script: {
       "settings.list": () =>
-        answered([...settingsFixture("home"), fallbacksFixture([])]),
+        answered([...settingsFixture("home"), reviewerFixture()]),
       "tendies.settings": ({ tendy }) =>
-        answered([...settingsFixture(tendy), fallbacksFixture([])]),
-      "tendies.picks": () =>
-        answered({
+        answered([...settingsFixture(tendy), reviewerFixture()]),
+      "tendy.options": () =>
+        providerReply({
           entries: [
             {
               name: "pi",
@@ -398,7 +399,6 @@ const unreviewed = () =>
               accounts: [],
             },
           ],
-          ladders: [],
         }),
       "models.startsOn": () => answered({ kind: "unserved" }),
       "settings.change": () => answered({ kind: "done", done: {} }),
@@ -418,8 +418,11 @@ const pickedReviewer = async (
   await act(
     async () =>
       void fireEvent.click(
-        within(picker).getByRole("option", { name: "Fern Large" }),
+        within(picker).getByRole("button", { name: /Fern Large/ }),
       ),
+  );
+  await act(async () =>
+    fireEvent.click(within(picker).getByRole("button", { name: "Save" })),
   );
 };
 
@@ -437,12 +440,10 @@ test("on a board, picking what the reviewer runs on asks first naming Fallbacks 
   );
   expect([
     title,
-    asking.textContent?.includes(
-      "It spends your seats and names your accounts.",
-    ),
+    asking.textContent?.includes("It changes which provider reviews calls."),
     view.queryByRole("alertdialog"),
     asked(client, "settings.change"),
-  ]).toEqual(["Change Fallbacks in Home?", true, null, []]);
+  ]).toEqual(["Change Safety reviewer in Home?", true, null, []]);
 });
 
 test("on a board, Change on that ask writes the reviewer's map to Home's Fallbacks", async () => {
@@ -462,10 +463,8 @@ test("on a board, Change on that ask writes the reviewer's map to Home's Fallbac
       garden: HOME,
       changes: [
         {
-          id: "models.ladders",
-          value: ["accounts", "models"].map((kind) =>
-            expect.objectContaining({ kind, name: "safety-reviewer" }),
-          ),
+          id: "gate.reviewer",
+          value: { model: expect.any(String), effort: null, lock: null },
           was: null,
         },
       ],

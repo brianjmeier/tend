@@ -2,7 +2,6 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 
 import {
   replacedWords,
-  MODEL_DEFAULTS,
   sameJson,
   type DrawnControl,
   type From,
@@ -21,7 +20,7 @@ import { Press, TYPED } from "../kit/primitives";
 import { cx } from "../kit/icons";
 import type { Notice } from "../kit/refusal";
 import { Confirm, type Confirmed } from "../kit/confirm";
-import { useScroll } from "../transcript/scroll";
+
 import {
   editOf,
   isHere,
@@ -32,7 +31,7 @@ import {
   type Shown,
 } from "./edits";
 import { ABOVE_UNREAD } from "./asked-change";
-import { FallbackMaps, type KeptMap } from "./fallbacks";
+
 import { BannedModelsEditor, type KeptBan } from "./banned-models";
 import { ListRows } from "./list-items";
 import type { MachinePicks } from "./machine-picks";
@@ -618,56 +617,6 @@ export function ListRow({
       {adds === null ? null : (
         <p className="m-0 pb-1 text-meta text-muted">{adds}</p>
       )}
-      <RowNote setting={setting} state={state} />
-    </div>
-  );
-}
-
-export function FallbackSetting({
-  listed,
-  state,
-  at,
-  picks,
-}: {
-  readonly listed: ListedSetting;
-  readonly state: DeclaredState;
-  readonly at: GardenRowAt;
-  readonly picks: MachinePicks;
-}) {
-  const { setting } = listed;
-  const kept = (items: readonly ListItem[]): readonly KeptMap[] =>
-    items.map((item) => ({
-      value: item.value,
-      keptAbove:
-        isHere(item.from, at.here) || item.from.kind === "default"
-          ? null
-          : (sourceOf(item.from, at) ?? NOT_HEARD),
-    }));
-  const maps = kept(shownItems(listed, state.edits.get(setting.id), at.here));
-  const was =
-    at.drawn.kind === "held"
-      ? kept(shownItems(listed, undefined, at.here))
-      : null;
-  return (
-    <div data-setting={setting.id}>
-      <FallbackMaps
-        earlierOnly={
-          state.listing.kind === "read" &&
-          state.listing.listed.some((row) => row.setting.id === MODEL_DEFAULTS)
-        }
-        maps={maps}
-        was={was}
-        offers={{
-          picks,
-          machines: at.facts.machines,
-          roles: at.facts.mapRoles,
-          gardens: at.facts.gardens,
-          known: at.facts.known,
-        }}
-        picker={at.calls.picker}
-        measure={useScroll()}
-        write={(own) => state.save(setting, own)}
-      />
       <RowNote setting={setting} state={state} />
     </div>
   );

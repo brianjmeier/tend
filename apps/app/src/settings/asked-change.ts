@@ -1,5 +1,6 @@
 import {
   GATE_SAFETY,
+  REVIEWER_CHOICE,
   GATE_WORDS,
   heardAbove,
   letsThrough,
@@ -17,19 +18,20 @@ import {
 import { machineWords } from "../../../../packages/view/src/machines";
 import {
   reviewerGoneWords,
-  reviewerServed,
+  losesReviewer,
 } from "../../../../packages/view/src/safety-setup";
 import {
   criticalWords,
   inlineWords,
 } from "../../../../packages/view/src/setting-words";
-import { shownItems, takesUnheard, type Edit } from "./edits";
+import { takesUnheard, type Edit } from "./edits";
 
 export type AskedChange = {
   readonly title: string;
   readonly why: string | null;
 };
 
+// A change asked about on every screen, the computer's Settings page too. Where `types` holds words, Change works only once the person has typed them.
 export type SureChange = {
   readonly title: string;
   readonly why: string;
@@ -40,6 +42,7 @@ export const isSure = (
   change: AskedChange | SureChange,
 ): change is SureChange => "types" in change;
 
+// A change handed over as it stands is always asked about; one still to be read is asked about only where a critical press asks first.
 export type AsksFirst = (
   change: SureChange | (() => Promise<AskedChange | SureChange>),
 ) => Promise<boolean>;
@@ -54,6 +57,7 @@ export const reaching =
         })
       : asks(change);
 
+// Where a setting is written: `where` says it as "in Moss" does, `around` names the garden and then each it grows in, and `listed` is what could be read there.
 export type WrittenIn = {
   readonly where: string;
   readonly around: readonly TendyId[];
@@ -92,6 +96,7 @@ const changeTitle = (
 export const whyOf = (critical: ListedCritical | null): string | null =>
   critical === null ? null : criticalWords(critical);
 
+// Whether a change has the gate let every call through: it does, or it takes the gate of a garden above that could not be read, which may.
 type Opens = "does" | "may";
 
 const opensOf = (id: string, own: Json, above: Json): Opens | null => {
@@ -115,30 +120,11 @@ const letThrough = (where: string, opens: Opens): SureChange => ({
 const editOf = (own: Json): Edit =>
   own === null ? { kind: "default" } : { kind: "value", value: own };
 
+// What writing `own` saves, said in words, or null where the page has none for it. A null `own` takes what the garden above holds.
 const savedWords = (listed: ListedSetting, own: Json): string | null => {
   if (takesUnheard(listed, editOf(own))) return ABOVE_UNREAD;
   const to = own ?? heardAbove(listed);
   return to === null ? null : toWords(listed, to);
-};
-
-const losesReviewer = (
-  at: WrittenIn,
-  listed: ListedSetting,
-  own: Json,
-): boolean => {
-  const [garden] = at.around;
-  if (listed.setting.control.kind !== "fallbacks" || garden === undefined)
-    return false;
-  const gate = at.listed.find((one) => one.setting.id === GATE_SAFETY);
-  if (gate !== undefined && gate.setting.value !== "reviewing") return false;
-  const left = shownItems(listed, editOf(own), { kind: "chosen", at: garden });
-  return (
-    reviewerServed(listed.setting.value, at.around) &&
-    !reviewerServed(
-      left.map((item) => item.value),
-      at.around,
-    )
-  );
 };
 
 type Judged = {
@@ -147,12 +133,17 @@ type Judged = {
   readonly endsReview: boolean;
 };
 
+// What writing `own` does to a setting read here, null taking what the garden above holds. A gate left reviewing asks for nothing.
 const judged = (at: WrittenIn, listed: ListedSetting, own: Json): Judged => {
   const opens = opensOf(listed.setting.id, own, heardAbove(listed));
   const why = whyOf(listed.critical);
   if (listed.setting.id === GATE_SAFETY)
     return { why: opens === null ? null : why, opens, endsReview: false };
-  const endsReview = losesReviewer(at, listed, own);
+  const endsReview = losesReviewer(
+    listed,
+    own,
+    at.listed.find((one) => one.setting.id === GATE_SAFETY)?.setting.value,
+  );
   const gone = endsReview ? reviewerGoneWords(at.where) : null;
   const all = [why, gone].filter((one) => one !== null);
   return {
@@ -205,6 +196,7 @@ export const askedIn = (
     : { title, why };
 };
 
+// One setting a Save writes. `why` is null only where it is known not to ask, and `opens` marks a gate that would, or may, let every call through.
 export type Saved = {
   readonly label: string;
   readonly where: string;
@@ -247,6 +239,7 @@ const savedUnlisted = (
   };
 };
 
+// One row of a proposal with the value it would save, read from the settings here where they list it and from what its daemon says of it where they do not.
 export const savedRow = (
   at: WrittenIn,
   row: SettingRow,
@@ -256,13 +249,14 @@ export const savedRow = (
   const proposed = sameJson(value, row.value) ? (row.says?.to ?? null) : null;
   if (listed === null) return savedUnlisted(at, row, value, proposed);
   const { why, opens } = judged(at, listed, value);
+  // The card says what changes in a list, which its whole value on the cover would only bury.
   const to =
     listOf(listed.setting.control) !== null
       ? null
       : (value ?? heardAbove(listed));
   const said = whyOf(row.says?.critical ?? null);
-  const countsHere =
-    row.id === GATE_SAFETY || listed.setting.control.kind === "fallbacks";
+  // What a change of the gate or reviewer does is worked out here, for the value as edited. Of any other row its daemon knows more: what the rest of the proposal does to a review.
+  const countsHere = row.id === GATE_SAFETY || row.id === REVIEWER_CHOICE;
   return {
     label: listed.setting.label,
     where: at.where,

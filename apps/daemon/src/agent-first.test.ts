@@ -201,10 +201,12 @@ test("the first local Home is kept with the detected program, a reviewer and a r
         on: true,
       },
     ]);
-    expect(value("models.ladders")).toMatchObject([
-      { name: "safety-reviewer", kind: "accounts" },
-      { name: "safety-reviewer", kind: "models" },
-    ]);
+    expect(value("gate.reviewer")).toMatchObject({
+      lock: {
+        machine: "local",
+        account: { program: "claude-code", credential: { kind: "own" } },
+      },
+    });
     expect(value("models.defaults")).toEqual([]);
     expect([value("gate.safety"), value("first-run")]).toEqual([
       "reviewing",
@@ -373,7 +375,6 @@ test("a connected key is available automatically for new choices without an acco
       done: {
         options: {
           providers: {
-            legacy: false,
             connections: [{ billing: "subscription" }, { billing: "key" }],
           },
         },

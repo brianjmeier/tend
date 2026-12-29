@@ -25,15 +25,8 @@ import { fakeSecretStore } from "../../apps/daemon/src/settings/fake";
 import type { FarEnd, FarEnds } from "../../packages/pipe/src/index";
 import {
   BuildId,
-  pairOfChain,
-  samePicked,
   DIALING_MACHINE,
-  LadderName,
-  ProgramName,
-  REST,
   SettingId,
-  type PickedCredential,
-  type RouteOf,
   type Hand,
   type TendyId,
   type TendyLine,
@@ -618,21 +611,9 @@ const programmed = async (home: Daemon, fakes: Fakes): Promise<void> => {
     executable: `/acceptance/programs/${programNamed(machine)}`,
     on: true,
   }));
-  const rungs = machines.map((machine): RouteOf<PickedCredential> => ({
-    program: ProgramName.spelled(programNamed(machine)),
-    credential: { kind: "own" },
-    model: null,
-    effort: null,
-  }));
-  const ladders = pairOfChain(
-    LadderName.spelled("acceptance"),
-    rungs,
-    [REST],
-    samePicked,
-  );
   for (const [id, value] of [
     ["programs", programs],
-    ["models.ladders", ladders],
+    ["gate.reviewer", { model: null, effort: null, lock: null }],
   ] as const) {
     const written = await home.call(
       "settings.write",

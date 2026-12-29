@@ -20,7 +20,11 @@
         ["phone", "Phone and relay"],
         ["machines", "Machines", "devbox"],
         ["safety", "Safety and secrets"],
-        ["fallbacks", "Fallbacks", "pools accounts models"],
+        [
+          "fallbacks",
+          "Models and providers",
+          "accounts models sign-ins API keys fallback",
+        ],
         ["settings", "Settings", "ask a Tendy"],
         ["memory", "Memory"],
       ],

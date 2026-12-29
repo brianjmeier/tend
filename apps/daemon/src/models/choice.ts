@@ -1,13 +1,12 @@
 import {
-  offersChoice,
+  groupModels,
+  providerId,
   connectionOffer,
   providerSelection,
-  orderChange,
   sameModelAccount as same,
   type Answer,
   type Hand,
   type ModelOptions,
-  type ModelPreference,
   type PickChange,
   type Pickable,
   type RoleId,
@@ -22,118 +21,55 @@ type Select = Extract<PickChange, { kind: "select" }>;
 export function selection(change: Select, options: ModelOptions) {
   const { model, account, program, effort } = change;
   if (!model && !program && !account && !effort) return null;
-  const current = options.order;
-  const approved = options.approved ?? current;
-  const accounts = (current.accounts ?? []).filter((a) =>
-    approved.accounts?.some((b) => same(a, b)),
-  );
-  const chosen = accounts.filter(
-    (a) =>
-      (program === null || a.program === program) &&
-      (account === null ||
-        (a.credential.kind === "own" ? "own" : a.credential.name) === account),
-  );
-  if (account !== null && chosen.length > 1 && (program || account !== "own"))
-    return null;
-  const allowed = approved.models ?? [];
-  const restricted = allowed.some((m) => m.model !== null);
   const view = options.providers;
-  if (view && !view.legacy) {
-    const current = providerSelection(view.personal, view.defaults);
-    const requested = model ?? current.model;
-    const level =
-      effort ?? (requested === current.model ? current.effort : null);
+  const current = providerSelection(view.personal, view.defaults);
+  const eligible = view.connections.filter((c) => {
+    const a = c.account;
+    if (program && a.program !== program) return false;
     if (
-      requested === null
-        ? restricted || level !== null
-        : restricted && !allowed.some((r) => r.model === requested)
+      account &&
+      (a.credential.kind === "own" ? "own" : a.credential.name) !== account
     )
-      return null;
-    const match = view.connections.find((connection) => {
-      const a = connection.account;
-      return (
-        chosen.some((c) => same(c, a)) &&
-        options.available.some((l) => same(l.account, a) && !l.reason) &&
-        connectionOffer(
-          connection,
-          options.machine,
-          { model: requested, effort: level, lock: current.lock },
-          view.matches,
-        )
-      );
-    });
-    if (!match) return null;
-    const lock =
-      !current.lock && (program || account)
-        ? {
-            machine: options.machine,
-            account: match.account,
-            instance: match.instance,
-          }
-        : (view.personal?.lock ?? null);
-    if (!requested && (!lock || !match.lockable)) return null;
-    return { kind: "choice" as const, model: requested, effort: level, lock };
-  }
-  const previous = (current.models ?? []).filter(
-    (m) => !restricted || allowed.some((a) => a.model === m.model),
+      return false;
+    if ((account || program) && !c.lockable) return false;
+    return options.available.some((l) => same(l.account, a) && !l.reason);
+  });
+  const catalog = groupModels(
+    eligible.map((c) => ({
+      program: c.account.program,
+      provider: providerId(options.machine, c),
+      models: c.offers,
+    })),
+    view.matches,
   );
-  const requested =
-    previous.find(
-      (step) =>
-        step.model === model && step.effort === effort && effort !== null,
-    ) ?? previous.find((step) => step.model === model);
-  if (model && restricted && !allowed.some((a) => a.model === model))
-    return null;
-  const steps: readonly ModelPreference[] = model
-    ? [{ model, effort: effort ?? requested?.effort ?? null }]
-    : previous.length
-      ? previous
-      : [{ model: null, effort: null }];
-  for (const step of steps) {
-    const first = { ...step, effort: effort ?? step.effort };
-    const match = chosen.find((a) => {
-      const live = options.available.find((x) => same(x.account, a));
-      const entry = options.catalog.entries.find((e) => e.name === a.program);
-      if (!live || !offersChoice(entry, live, first)) return false;
-      const listed = entry?.models?.listed?.models ?? [];
-      if (model && !requested && !live.models.includes(model)) return false;
-      return (
-        !effort ||
-        listed.some(
-          (m) =>
-            (first.model === null ? m.preferred : m.id === first.model) &&
-            m.efforts.includes(effort),
-        )
-      );
-    });
-    if (!match) continue;
-    const reordered =
-      program || account
-        ? [match, ...accounts.filter((a) => !same(a, match))]
-        : accounts;
-    const models =
-      model || effort || (step !== previous[0] && previous.length)
-        ? [
-            first,
-            ...previous.filter(
-              (m) =>
-                m !== (model ? requested : step) &&
-                (m.model !== first.model || m.effort !== first.effort),
-            ),
-          ]
-        : previous;
-    const changed = orderChange(
-      { accounts: reordered, models },
-      options.inherited,
-    );
-    if (changed.kind === "order") return changed;
-    return {
-      kind: "order" as const,
-      accounts: program || account ? reordered : null,
-      models: model || effort ? models : null,
-    };
-  }
-  return null;
+  const aliases = model
+    ? catalog.filter((row) => row.offers.some((o) => o.offer.id === model))
+    : [];
+  const requested = model
+    ? (catalog.find((row) => row.id === model)?.id ??
+      (aliases.length === 1 ? aliases[0]!.id : null))
+    : current.model;
+  if (model && !requested) return null;
+  if (!requested && !account && !program) return null;
+  const level = effort ?? (requested === current.model ? current.effort : null);
+  const match = eligible.find((c) =>
+    connectionOffer(
+      c,
+      options.machine,
+      { model: requested, effort: level, lock: current.lock },
+      view.matches,
+    ),
+  );
+  if (!match) return null;
+  const lock =
+    !current.lock && (program || account)
+      ? {
+          machine: options.machine,
+          account: match.account,
+          instance: match.instance,
+        }
+      : (view.personal?.lock ?? null);
+  return { kind: "choice" as const, model: requested, effort: level, lock };
 }
 
 export type ModelPorts = {
@@ -163,7 +99,7 @@ export function modelChoices(p: ModelPorts) {
     const { role, runsOn } = found.hosting;
     const garden = p.standing(tendy);
     const catalog = p.catalog(garden, role);
-    const options = p.models.options(garden, tendy, role, catalog);
+    const options = p.models.options(garden, tendy, role);
     return {
       machine: p.machine,
       catalog,
@@ -173,6 +109,25 @@ export function modelChoices(p: ModelPorts) {
       ...options,
       issue: p.issue(tendy),
     };
+  };
+  type Assignment = Extract<PickChange, { kind: "choice" }>;
+  const controls = (tendy: TendyId, by: Hand) => {
+    const pin = (on: Assignment) => p.roster.pin({ tendy, on }, by);
+    const turn = (on: Assignment) => p.roster.pin({ tendy, on }, by, true);
+    return by.kind === "person"
+      ? {
+          inherit: () => p.roster.unpin(tendy, by),
+          choice: pin,
+          tendy: pin,
+          turn,
+        }
+      : {
+          inherit: () => p.roster.takeOff(tendy, by),
+          choice: () =>
+            refused("denied", "Only the person changes a provider lock."),
+          tendy: (on: Assignment) => p.roster.layOver({ tendy, on }, by),
+          turn,
+        };
   };
   return {
     options: (tendy: TendyId, by: Hand): Answer => {
@@ -191,46 +146,20 @@ export function modelChoices(p: ModelPorts) {
         );
       const v = read(tendy, by);
       if ("kind" in v) return v;
-      if (
-        change.kind === "inherit" ||
-        (change.kind === "select" && change.duration === "inherit")
-      ) {
-        if (
-          change.kind === "select" &&
-          (change.program || change.account || change.model || change.effort)
-        )
-          return refused(
+      const apply = controls(tendy, by);
+      if (change.kind === "choice") return apply.choice(change);
+      if (change.kind === "inherit") return apply.inherit();
+      if (change.duration === "inherit")
+        return change.program || change.account || change.model || change.effort
+          ? refused("invalid", "Leave the other choices empty to inherit.")
+          : apply.inherit();
+      const on = selection(change, v);
+      return on
+        ? apply[change.duration](on)
+        : refused(
             "invalid",
-            "Leave the other choices empty to inherit.",
+            "No approved, available account matches that choice. Read tendy.options again.",
           );
-        return by.kind === "tendy"
-          ? p.roster.takeOff(tendy, by)
-          : p.roster.unpin(tendy, by);
-      }
-      if (change.kind === "choice") {
-        if (by.kind !== "person")
-          return refused("denied", "Only the person changes a provider lock.");
-        return p.roster.pin({ tendy, on: change }, by);
-      }
-      if (change.kind === "order" && by.kind !== "person")
-        return refused("denied", "Only the person chooses a new order.");
-      const on = change.kind === "order" ? change : selection(change, v);
-      if (!on)
-        return refused(
-          "invalid",
-          "No approved, available account matches that choice. Read tendy.options again.",
-        );
-      if (
-        by.kind === "tendy" &&
-        change.kind === "select" &&
-        change.duration === "tendy"
-      )
-        return p.roster.layOver({ tendy, on }, by);
-      return p.roster.pin(
-        { tendy, on },
-        by,
-        change.kind === "select" && change.duration === "turn",
-      );
     },
   };
 }

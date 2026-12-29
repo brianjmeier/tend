@@ -1,3 +1,4 @@
+import { offeredBy } from "./daemon";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -82,10 +83,6 @@ const ran = async (): Promise<Seen> => {
         },
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
-      ladders: [
-        { name: "builders", programs: ["claude-code"], serves: ["builder"] },
-        { name: "pis", programs: ["pi"], serves: [] },
-      ],
     });
     const send = sender(socket);
     const rpc = async (procedure: string, input: unknown): Promise<unknown> =>
@@ -148,7 +145,12 @@ const ran = async (): Promise<Seen> => {
     );
     const pinned = (await rpc("tendies.pin", {
       tendy: builder,
-      on: { kind: "ladder", ladder: "pis" },
+      on: {
+        kind: "choice",
+        model: await offeredBy(socket, app, "pi", "stand-in/plain"),
+        effort: null,
+        lock: null,
+      },
     })) as Answer;
     if (pinned.kind !== "done")
       throw new Error(`the pin was not kept: ${JSON.stringify(pinned)}`);

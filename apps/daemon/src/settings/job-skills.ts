@@ -7,10 +7,8 @@ import type { SkillDeclaration } from "../../../../packages/tend/src/role";
 export const JOB_SKILLS: { readonly [Job in TendJob]: SkillDeclaration } = {
   models: {
     name: "models-and-accounts",
-    description: `${SETTINGS_TOPICS.models}: the programs, fallbacks and banned models at Home, and what each role runs on.`,
-    body: `This job keeps how Home's Tendies reach their models: the programs, the fallbacks and the models nobody may use.
-
-It also keeps which program, model and account each role runs on: \`settings.read\` lists them as each role's models and accounts. The one exception is Safety's reviewer, whose picks Safety keeps.
+    description: `${SETTINGS_TOPICS.models}: providers, model presets, model matches and banned models.`,
+    body: `Use settings.read to see available providers and model IDs. Choose a model and effort. Tend tries subscriptions before API keys unless a provider is locked. Use models.defaults for garden and role presets. A personal choice wins over the role, then the nearest garden. Safety keeps its own reviewer in gate.reviewer.
 
 Draw this job's section on a board with JobSection("models").`,
   },

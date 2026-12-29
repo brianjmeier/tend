@@ -12,12 +12,15 @@ const PICKED = {
   effort: "high",
 };
 
-describe("a pin holds a ladder the garden names, or one route picked for the Tendy", () => {
+describe("a pin holds a model choice, or one route picked for the Tendy", () => {
   const pin = PROCEDURES["tendies.pin"].input;
 
-  test("a pin on a ladder names it, and a pin on a route names its program, the machine's own sign-in or an account home or key tag, its model or null for the program's own, and its effort or null for the model's own", () => {
+  test("a pin can name just a model, and a pin on a route names its program, the machine's own sign-in or an account home or key tag, its model or null for the program's own, and its effort or null for the model's own", () => {
     const pins = [
-      { tendy: "t-1", on: { kind: "ladder", ladder: "agents" } },
+      {
+        tendy: "t-1",
+        on: { kind: "choice", model: "gpt-5.4", effort: null, lock: null },
+      },
       { tendy: "t-1", on: { kind: "route", route: PICKED } },
       {
         tendy: "t-1",
@@ -102,7 +105,7 @@ describe("what the app is told about a Tendy's route", () => {
     displayName: "builder 1",
     alive: true,
     role: "builder",
-    ladders: ["agents"],
+
     steps: [],
     worktree: false,
     programs: [{ name: "pi", kind: "pi", shown: "Pi" }],
@@ -115,11 +118,11 @@ describe("what the app is told about a Tendy's route", () => {
     continues: false,
   };
 
-  test("its route names the program it runs on, and its pin is a ladder, a picked route or none", () => {
+  test("its route names the program it runs on, and its pin is a model, a picked route or none", () => {
     const runsOn = { program: "pi", model: "sonnet", effort: null };
     const pins = [
       null,
-      { kind: "ladder", ladder: "agents" },
+      { kind: "choice", model: "gpt-5.4", effort: null, lock: null },
       { kind: "route", route: PICKED },
     ];
     expect(
@@ -129,12 +132,16 @@ describe("what the app is told about a Tendy's route", () => {
     ).toEqual(["decoded", "decoded", "decoded"]);
   });
 
-  test("the ladders it may take are ladder names, and a name no ladder may have is refused", () => {
+  test("hosting refuses retired ladder pins", () => {
     const runsOn = { program: "pi", model: null, effort: null };
     expect([
       kindOf(decodeWith(hosting, { ...facts, pinned: null, runsOn })),
       kindOf(
-        decodeWith(hosting, { ...facts, ladders: [""], pinned: null, runsOn }),
+        decodeWith(hosting, {
+          ...facts,
+          pinned: { kind: "ladder", ladder: "retired" },
+          runsOn,
+        }),
       ),
     ]).toEqual(["decoded", "refused"]);
   });
@@ -210,7 +217,7 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
     ).toEqual(["refused", "refused"]);
   });
 
-  test("it answers each entry with its name, kind, on or off, its kept models or null when never asked, and the accounts it has on the machine that answers, the ladders the role may take, and the models banned in the garden", () => {
+  test("it answers each entry with its name, kind, on or off, its kept models or null when never asked, and the accounts it has on the machine that answers, and the models banned in the garden", () => {
     const answer = {
       entries: [
         {
@@ -238,13 +245,7 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
           accounts: [],
         },
       ],
-      ladders: ["agents"],
-      maps: [
-        {
-          name: "agents",
-          cards: [{ program: "pi", credential: { kind: "tag", name: "team" } }],
-        },
-      ],
+
       banned: ["lamp-large"],
     };
     expect(decodeWith(picks.answer, answer)).toEqual({
@@ -282,7 +283,6 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
           accounts: [],
         },
       ],
-      ladders: [],
     });
     const { images: _images, ...without } = offer;
     expect(

@@ -1,3 +1,6 @@
+import { retireOrders } from "./models/retire";
+import { stampOf } from "../../../packages/world/src/index";
+import { programConnections } from "./models/providers";
 import { modelIssues } from "./models/issues";
 import type { Mailing } from "../../../packages/protocol/src/procedures";
 import { modelChoices } from "./models/choice";
@@ -60,6 +63,8 @@ import {
   type ThreadId,
   type BuildId,
   SettingId,
+  REVIEWER_CHOICE,
+  providerChoice,
   MODEL_DEFAULTS,
   list,
   MODEL_MATCHES,
@@ -77,7 +82,6 @@ import {
   type ModelId,
   type ProgramName,
   type Json,
-  type LadderName,
   type Pickable,
   type PickAccount,
   type PicksOf,
@@ -336,9 +340,7 @@ import {
   accountOf,
   ANYTHING,
   models,
-  poolsIn,
   type ModelsOptions,
-  type Pool,
   type Usable,
 } from "./models/index";
 import { accounts } from "./models/accounts";
@@ -497,6 +499,7 @@ import {
   gardenWrite,
   MODELS_BANNED,
   MODELS_BANNED_SETTING,
+  REVIEWER_CHOICE_SETTING,
   MODEL_DEFAULTS_SETTING,
   MODEL_MATCHES_SETTING,
   MODELS_SPENT,
@@ -507,8 +510,6 @@ import {
   offeredIn,
   GATE_SAFETY_SETTING,
   keptIn,
-  MODELS_LADDERS,
-  MODELS_LADDERS_SETTING,
   ownFoldersOf,
   PROGRAMS,
   REPOSITORY,
@@ -565,7 +566,7 @@ import { openProposals } from "./proposals/index";
 import { regionsProposed } from "./proposals/boards";
 import { namesProposed } from "./proposals/tendies";
 import { deletionCards } from "./tendies/deletions";
-import { picksRead, roleRuns } from "./settings/roles";
+import { offeredPrograms } from "./settings/roles";
 import { holderLine, holderWords, type Holder } from "./state/holder";
 import {
   fellBackWords,
@@ -730,8 +731,8 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
       runs: "later",
     },
   },
-  MODELS_LADDERS_SETTING,
   MODELS_BANNED_SETTING,
+  REVIEWER_CHOICE_SETTING,
   MODEL_DEFAULTS_SETTING,
   MODEL_MATCHES_SETTING,
   MODELS_SPENT_SETTING,
@@ -1498,7 +1499,7 @@ const composeIn = async (
       programsIn(garden).flatMap((entry) => [
         entry,
         ...(entry.kind === "claude-code"
-          ? choices.accounts().flatMap(({ account, instance }) =>
+          ? choices.connections().flatMap(({ account, instance }) =>
               account.program === entry.name
                 ? [
                     {
@@ -1517,10 +1518,6 @@ const composeIn = async (
     report,
   });
   catalogued = keptCatalogs;
-  const defaultsFor = (garden: TendyId): Json =>
-    valueOf(settings.read(garden, MODELS_LADDERS));
-  const poolsFor = (garden: TendyId): readonly Pool[] =>
-    poolsIn(defaultsFor(garden));
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy);
     return entry === null ? tendy : standsIn(entry);
@@ -1538,8 +1535,8 @@ const composeIn = async (
   ) =>
     gatingOf({
       ...reads,
-      ladders: (garden) =>
-        settings.taken(accountsOf(garden), MODELS_LADDERS)?.from ?? null,
+      reviewer: (garden) =>
+        settings.taken(accountsOf(garden), REVIEWER_CHOICE)?.from ?? null,
       served: (garden) =>
         ["runs", "refused"].includes(
           choices.startsOn(accountsOf(garden), SAFETY_REVIEWER).kind,
@@ -1582,45 +1579,53 @@ const composeIn = async (
     bannedIn(valueOf(settings.read(garden, MODELS_BANNED)));
   const bansFor = (garden: TendyId) =>
     bansIn(valueOf(settings.read(garden, MODELS_BANNED)));
+  const billingFor = (adapter: string) =>
+    adapter === "claude-code" && !claudeExternallyManaged(world.env.vars())
+      ? "subscription"
+      : "managed";
   const choices = models({
     world,
     writer,
     providers: {
       machine,
-      entries: (garden) =>
+      entries: (garden, accounts) =>
         programsIn(garden)
           .filter((e) => e.machine === machine && e.on)
-          .map((entry) => ({
-            name: entry.name,
-            kind: entry.kind,
-            managed:
-              entry.kind === "claude-code" &&
-              claudeExternallyManaged(world.env.vars()),
-            offersFor: ({ credential }) => {
-              const kept = keptCatalogs.kept(
-                garden,
-                entry.name,
-                entry.kind === "claude-code" ? credential : undefined,
-              );
-              if (
-                kept?.failed ||
-                (!kept?.listed &&
-                  (credential.kind !== "own" ||
-                    choices
-                      .accounts()
-                      .some(({ account }) => account.program === entry.name)))
-              )
-                return null;
-              return kept?.listed?.models ?? [];
-            },
-            models: keptCatalogs.kept(garden, entry.name)?.listed?.models ?? [],
-          })),
+          .flatMap((entry) => {
+            const claude = entry.kind === "claude-code";
+
+            const named = accounts.some(
+              ({ account }) => account.program === entry.name,
+            );
+            return programConnections(
+              entry.name,
+              billingFor(entry.kind),
+              accounts,
+              ({ credential }) => {
+                const kept = keptCatalogs.kept(
+                  garden,
+                  entry.name,
+                  claude ? credential : undefined,
+                );
+                if (kept?.failed) return null;
+                if (kept?.listed) return kept.listed.models;
+                return credential.kind === "own" && !named ? [] : null;
+              },
+            );
+          }),
       defaults: (garden) => {
         const read = decodeWith(
           list(modelDefault),
           valueOf(settings.read(garden, MODEL_DEFAULTS)),
         );
-        return read.kind === "decoded" ? read.value : [];
+        const reviewer = decodeWith(
+          providerChoice,
+          valueOf(settings.read(garden, REVIEWER_CHOICE)),
+        );
+        const rows = read.kind === "decoded" ? read.value : [];
+        return reviewer.kind === "decoded"
+          ? [...rows, { ...reviewer.value, role: SAFETY_REVIEWER }]
+          : rows;
       },
       matches: (garden) => {
         const read = readModelMatches(
@@ -1629,15 +1634,12 @@ const composeIn = async (
         return read.kind === "decoded" ? read.value : [];
       },
     },
-    defaults: defaultsFor,
+
     bans: bansFor,
-    gardensAround: (garden) => [garden, ...showing.grownAbove(garden)],
     gardenOf: standing,
     usable,
     toolsRefusal,
     listings: keptCatalogs.listings,
-    offered: (garden, program) =>
-      keptCatalogs.kept(garden, program)?.listed?.models ?? [],
     words: {
       here: () => machineWords(machine),
       role: (role) =>
@@ -1649,7 +1651,14 @@ const composeIn = async (
   });
   const reviewerProgram = (garden: TendyId): string | null => {
     const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER);
-    return starts.kind === "runs" ? starts.program : null;
+    if (starts.kind === "runs") return starts.program;
+    const reviewer = decodeWith(
+      providerChoice,
+      valueOf(settings.read(standing(garden), REVIEWER_CHOICE)),
+    );
+    return reviewer.kind === "decoded"
+      ? (reviewer.value.lock?.account.program ?? null)
+      : null;
   };
   const listedHere = (): readonly ProgramEntry[] => {
     const all = showing
@@ -1803,8 +1812,7 @@ const composeIn = async (
     const role = lookup.get(tendy)?.role;
     if (!role) return false;
     const next = choices.providerStart(tendy, role);
-    if (!next || (next.kind === "route" && sameRoute(next.route, on)))
-      return false;
+    if (next.kind === "route" && sameRoute(next.route, on)) return false;
     routed.reconsider(tendy);
     return true;
   };
@@ -1965,7 +1973,7 @@ const composeIn = async (
         await world.files.remove(`${exportsFolder}/${tendy}`);
       },
     },
-    repinned: (tendy, restoreModel) => following.repinned(tendy, restoreModel),
+    repinned: (tendy) => following.repinned(tendy),
     watchProviders: (tendy) => routed?.watch(tendy),
     hasProgramIssue: (tendy) => following.issue(tendy) !== null,
     childEnded: (starter) => finishedLater?.childEnded(starter),
@@ -2254,6 +2262,17 @@ const composeIn = async (
     );
   };
   let mcpSettingsChanged = true;
+  const atUpgrade = stampOf(world.clock.now());
+  if (retireOrders(writer.doc(), atUpgrade).size) {
+    try {
+      await writer.commit((doc) => retireOrders(doc, atUpgrade));
+    } catch (error) {
+      return {
+        kind: "refused",
+        why: "Could not retire old model settings: " + thrownWords(error),
+      };
+    }
+  }
   const settingsOpening = await settingsOn({
     writer,
     declarations: () => declarations,
@@ -2295,7 +2314,14 @@ const composeIn = async (
       mcpSettingsChanged = true;
       changes.touch();
       catalogued?.heard();
-      if (ids?.some((id) => id === PROGRAMS || id.startsWith("models.")))
+      if (
+        ids?.some(
+          (id) =>
+            id === PROGRAMS ||
+            id === REVIEWER_CHOICE ||
+            id.startsWith("models."),
+        )
+      )
         checkLiveProviders();
     },
     report,
@@ -3440,8 +3466,6 @@ const composeIn = async (
   const gardenChecks = {
     settings,
     registry,
-    programsIn,
-    shown: (garden: TendyId) => shownNamesOf(adapters, programsIn(garden)),
     root: roster.root,
   };
   const writeSetting = gardenWrite(gardenChecks);
@@ -3503,43 +3527,26 @@ const composeIn = async (
         garden === roster.root(),
       ),
     hereRefusal: (id, value) => hereRefusal(id, value),
-    runs: roleRuns({
-      roles: () => offeredIn(registry()).roles,
-      served: (garden, role, items) => choices.served(garden, role, items),
-      nextStart: (garden, role, items) =>
-        choices.nextStart(garden, role, items),
-      runsOn: (garden, role, kept) => choices.runsOn(garden, role, kept),
-      bansLeft: (garden, role, was, next) =>
-        choices.bansLeft(garden, role, was, next),
-      own: (garden) => {
-        const kept = settings.own(garden, MODELS_LADDERS);
-        return Array.isArray(kept) ? kept : [];
-      },
-      defaults: (garden, own) => {
-        const above = settings.one(garden, MODELS_LADDERS)?.aboveValue;
-        return [...own, ...(Array.isArray(above) ? above : [])];
-      },
-      around: (garden) => [garden, ...showing.grownAbove(garden)],
-      named: (garden) =>
-        garden === roster.root()
-          ? "Home"
-          : (getTendy(showing.roster(), garden)?.name ?? garden),
-      programs: (garden) =>
-        programsIn(garden).map((entry) => ({
-          name: entry.name,
-          machine: String(entry.machine),
-        })),
-      here: String(machine),
-      picks: async (garden, on) =>
-        picksRead(
-          on,
-          await asked(
-            "tendies.picks",
-            { kind: "garden", garden, machine: on },
-            PERSON,
+    catalogs: async (garden) => {
+      const machines = [
+        ...new Set([
+          machine,
+          ...programsIn(garden).map((entry) => entry.machine),
+        ]),
+      ];
+      return Promise.all(
+        machines.map(async (on) =>
+          offeredPrograms(
+            on,
+            await asked(
+              "tendy.options",
+              { of: { kind: "garden", garden, machine: on } },
+              PERSON,
+            ),
           ),
         ),
-    }),
+      );
+    },
   });
   const heldHere = async (): Promise<HeldRepositories> => {
     const cloned = await repo.clones();
@@ -3915,16 +3922,13 @@ const composeIn = async (
 
   const accountsOf = (program: ProgramName): readonly PickAccount[] =>
     choices
-      .accounts()
+      .connections()
       .flatMap(({ account }) =>
         account.program === program && account.credential.kind !== "own"
           ? [{ kind: account.credential.kind, name: account.credential.name }]
           : [],
       );
-  const picksFor = (
-    garden: TendyId,
-    ladders: readonly LadderName[],
-  ): Pickable => {
+  const picksFor = (garden: TendyId): Pickable => {
     const listed = programsIn(garden);
     const shown = shownNamesOf(adapters, listed);
     return {
@@ -3938,22 +3942,9 @@ const composeIn = async (
           models: catalogued?.kept(garden, entry.name) ?? null,
           accounts: accountsOf(entry.name),
         })),
-      ladders,
+
       banned: bannedFor(garden),
       bans: bansFor(garden),
-      maps: poolsFor(garden).flatMap((pool) =>
-        pool.accounts.length > 0 && ladders.includes(pool.name)
-          ? [
-              {
-                name: pool.name,
-                cards: pool.accounts.map((step) => ({
-                  program: step.program,
-                  credential: step.credential,
-                })),
-              },
-            ]
-          : [],
-      ),
     };
   };
 
@@ -3991,27 +3982,13 @@ const composeIn = async (
   const readCatalog = (input: PicksOf): Answered<Pickable> => {
     const at = gardenPicked(input);
     if (at.kind === "refused") return at;
-    if (at.role !== null)
-      return answered(
-        picksFor(at.garden, choices.pinnable(at.garden, at.role)),
-      );
-    if (input.kind !== "start")
-      return answered(
-        picksFor(
-          at.garden,
-          poolsFor(at.garden).flatMap((pool) =>
-            pool.accounts.length > 0 ? [pool.name] : [],
-          ),
-        ),
-      );
-    if (registry().role(input.role) === null)
+    if (input.kind === "start" && registry().role(input.role) === null)
       return {
         kind: "refused",
         error: "unknown",
         why: `no role is called ${input.role}`,
       };
-    const serving = choices.serving(at.garden, input.role);
-    return answered(picksFor(at.garden, serving === null ? [] : [serving]));
+    return answered(picksFor(at.garden));
   };
   const picker = modelChoices({
     machine,
@@ -4019,8 +3996,7 @@ const composeIn = async (
     roster,
     standing,
     above: (id) => showing.grownAbove(id),
-    catalog: (garden, role) =>
-      picksFor(garden, role === null ? [] : choices.pinnable(garden, role)),
+    catalog: picksFor,
     issue: (tendy) => following.issue(tendy),
   });
   const changeByPerson = async (
@@ -5382,7 +5358,7 @@ const composeIn = async (
             world.files,
             world.env.var("PATH"),
           );
-          const prepared = firstHome(found, input.program);
+          const prepared = firstHome(found, input.program, billingFor);
           if (prepared.kind === "refused")
             return refused("invalid", prepared.why);
           const answer = await roster.startHome(prepared.home, handOf(as));
@@ -5425,7 +5401,6 @@ const composeIn = async (
                 of.kind === "garden" ? of.garden : of.parent,
                 null,
                 of.kind === "start" ? of.role : null,
-                read.answer,
               ),
               issue: null,
             })

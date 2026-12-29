@@ -113,7 +113,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "fallback",
-    says: "When an account runs out or signs out, Tend tries the other eligible accounts for the same model, even across programs. Each backup model uses that same account order. When no choice can continue or a program needs help, Tend alerts the person and the nearest Tendy above that can change the choice.",
+    says: "Tend uses an available subscription first, then an API key for the same model and effort. It returns to the subscription when usage resets and the current turn ends. A provider lock prevents switching. When no choice can continue or a program needs help, Tend alerts the person and the nearest Tendy above that can change the choice.",
   },
   {
     word: "fork",

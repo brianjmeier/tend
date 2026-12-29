@@ -83,33 +83,6 @@ test("JSON is said whole as its code, however long, so two values that differ la
   ).toEqual(`\`${JSON.stringify(recipe)}\``);
 });
 
-test("Fallbacks have no words of their own, never their maps as code: what each role runs says them", () => {
-  const maps: Control = {
-    kind: "fallbacks",
-    list: {
-      kind: "list",
-      titledBy: "name",
-      shows: [],
-      starts: {},
-      fields: [
-        {
-          path: ["name"],
-          label: "Name",
-          control: { kind: "text", trims: true },
-          when: null,
-        },
-        {
-          path: ["cards"],
-          label: "Cards",
-          control: { kind: "json" },
-          when: null,
-        },
-      ],
-    },
-  };
-  expect(valueWords(maps, [{ name: "Builder", cards: [] }], NAMES)).toBeNull();
-});
-
 test("a count of settings is said in the singular for one", () => {
   expect([settingsCounted(1), settingsCounted(3)]).toEqual([
     "1 setting",
@@ -128,17 +101,16 @@ test("the whole words of a list cut nothing, so the end of a long item is read t
   ]).toEqual([true, false, `\`${LONG}\`: On`]);
 });
 
-test("a value has no whole words where they would leave some of it out: a part no field of its list says, a list held in another shape, Fallbacks, JSON, or a length finer than a minute", () => {
-  const maps: Control = { kind: "fallbacks", list: MACHINES };
+test("a value has no whole words where they would leave some of it out: a part no field of its list says, a list held in another shape, JSON, or a length finer than a minute", () => {
   expect([
     wholeWords(MACHINES, [{ name: "lamp", on: true, runs: "sh" }], NAMES),
     wholeWords(MACHINES, { lamp: true }, NAMES),
-    wholeWords(maps, [{ name: "lamp", on: true }], NAMES),
+
     wholeWords({ kind: "json" }, { a: 1 }, NAMES),
     wholeWords({ kind: "duration", least: 0 }, 90_500, NAMES),
     wholeWords({ kind: "duration", least: 0 }, 120_000, NAMES),
     wholeWords({ kind: "text", trims: true }, `${LONG}\nthen stop`, NAMES),
-  ]).toEqual([null, null, null, null, null, "2 min", `${LONG}\nthen stop`]);
+  ]).toEqual([null, null, null, null, "2 min", `${LONG}\nthen stop`]);
 });
 
 test("a long value inside a sentence says how long it is where it is cut", () => {

@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -20,7 +21,7 @@ const MOSS = TendyId.spelled("t-moss");
 const SCRIPT: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "boards.page": answersBodies(fixtureBodies()),
-  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "tendy.options": () => providerReply({ entries: [connectedProgram] }),
   "palette.history": () => answered(paletteHistoryOf([])),
 };
 

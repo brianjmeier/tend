@@ -131,7 +131,6 @@ import {
   ROOT,
   SDK,
   SHELF,
-  STAND_IN_LADDERS,
   START_LINE,
   TENDY_TOOL,
   THREAD,
@@ -158,8 +157,6 @@ import {
   imported,
   keptListingOf,
   kindOfBody,
-  lampCard,
-  lampListed,
   launched,
   linesOf,
   linkedAs,
@@ -178,11 +175,9 @@ import {
   proposalsOf,
   realBuild,
   realRolesCode,
-  rolesRead,
   rowsOf,
   rpc,
   rpcAnswer,
-  runOf,
   running,
   sayOf,
   scratch,
@@ -203,8 +198,6 @@ import {
   type Peer,
   type Severable,
   LEAP_MS,
-  asMaps,
-  ownRung,
   STAND_IN_PROGRAMS,
   writtenAtHome,
 } from "./test-support/compose-harness";
@@ -2761,16 +2754,6 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
           on: true,
         },
       ]);
-      await writtenAtHome(daemon, "models.ladders", [
-        ...asMaps({
-          name: "stand-in",
-          rungs: [ownRung("stand-in"), ownRung("second-stand-in")],
-          onWarning: "stay",
-          returnOnReset: true,
-          onRefusal: null,
-          serves: ["rest"],
-        }),
-      ]);
       const parent = await startUnder(daemon, "builder", await homeOf(daemon));
       const name = (await linesOf(daemon)).find(
         (one) => one.id === parent,
@@ -5301,24 +5284,12 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
 
   const TAKEN = { owner: "acme", repo: "shelf", number: 7 };
 
-  test("a reader the pull request toolkit starts for the Fixer with pr.read runs on the model roles.reader.models was set to, on the account of its accounts map", async () => {
+  test("a reader the pull request toolkit starts for the Fixer with pr.read uses the Reader role preset and its locked provider", async () => {
     const daemon = await fixingWith({ ...NONE, holdsNone: true });
     daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] });
     daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] });
-    const readerOnLamp: Json = {
-      kind: "accounts",
-      name: "Reading",
-      applies: { kind: "roles", roles: ["reader"] },
-      start: "own",
-      cards: [lampCard("own", { kind: "own" })],
-      lines: [],
-    };
     for (const [id, value] of [
       ["programs", LAMP_PROGRAMS],
-      [
-        "models.ladders",
-        [...(STAND_IN_LADDERS as readonly Json[]), readerOnLamp],
-      ],
       ["pr.readFirst", true],
     ] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, {
@@ -5330,23 +5301,42 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       if (kindOfBody(written.body) !== "done")
         throw new Error(JSON.stringify(written.body));
     }
-    const listed = rolesRead(
-      await until(
-        () =>
-          rpcAnswer(daemon, "settings.read", daemon.app, {
-            garden: daemon.home,
-            find: "models",
-          }),
-        (seen) => lampListed(rolesRead(seen)),
-      ),
+    const listed = await until(
+      () =>
+        rpcAnswer(daemon, "settings.read", daemon.app, {
+          garden: daemon.home,
+          find: "local",
+        }),
+      (answer) => JSON.stringify(answer).includes("lamp-small"),
     );
+    if (listed.kind !== "done") throw new Error("Missing catalog");
+    const lamp = (
+      listed.done.machines as {
+        programs: {
+          program: string;
+          models: { id: string; offer: string }[];
+        }[];
+      }[]
+    )[0]!.programs.find((p) => p.program === "lamp")!;
+    const model = lamp.models.find((m) => m.offer === "lamp-small")!.id;
     const set = await rpcAnswer(daemon, "settings.change", daemon.app, {
       garden: daemon.home,
       changes: [
         {
-          id: "roles.reader.models",
-          value: [{ model: "lamp-small", effort: "low" }],
-          was: runOf(listed, "reader")?.models.now ?? null,
+          id: "models.defaults",
+          was: null,
+          value: [
+            {
+              role: "reader",
+              model,
+              effort: "low",
+              lock: {
+                machine: "local",
+                account: { program: "lamp", credential: { kind: "own" } },
+                instance: null,
+              },
+            },
+          ],
         },
       ],
     });

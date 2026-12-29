@@ -130,7 +130,7 @@ import type { KnownByOf } from "./known-by";
 import {
   CredentialName,
   sameProvider,
-  routePick,
+  sameRoute,
   Effort,
   resumeToken,
   type Credential,
@@ -209,7 +209,6 @@ import {
 } from "../../../../packages/world/src/index";
 import {
   accountOf,
-  type Asker,
   type Chosen,
   type Models,
   type Spawn,
@@ -442,22 +441,22 @@ export type TendiesOptions = {
     Models,
     | "resolveSpawn"
     | "providerStart"
+    | "resumes"
+    | "choiceForRoute"
     | "initialChoice"
-    | "startSpawn"
     | "pin"
     | "forTurn"
     | "unpin"
     | "layOver"
     | "takeOff"
     | "pinned"
-    | "pinnable"
     | "pickRefusal"
     | "limit"
     | "steps"
-    | "startedAnew"
+    | "finishTurn"
     | "signedOut"
   >;
-  readonly repinned: (tendy: TendyId, restoreModel?: boolean) => void;
+  readonly repinned: (tendy: TendyId) => void;
   readonly watchProviders: (tendy: TendyId) => void;
   readonly hasProgramIssue?: (tendy: TendyId) => boolean;
   readonly projects: Pick<ProjectAnswers, "waitsFor" | "answered" | "wentOn">;
@@ -2591,16 +2590,21 @@ const roster = (
         "denied",
         "A model choice belongs to the person starting this Tendy.",
       );
-    const picked: PinnedOn | null = start.choice
-      ? { kind: "choice", ...start.choice }
+    const picked = start.choice
+      ? { kind: "choice" as const, ...start.choice }
       : start.route === null
         ? null
-        : { kind: "route", route: start.route };
-    const spawn = models.startSpawn(
+        : models.choiceForRoute(
+            start.parent,
+            start.role,
+            start.route,
+            chooserOf(by, asked.pressed),
+          );
+    if (picked?.kind === "refused") return picked;
+    const spawn = models.resolveSpawn(
       start.parent,
       start.role,
       picked === null ? null : { on: picked, by: chooserOf(by, asked.pressed) },
-      askerOf(by),
     );
     if (spawn.kind === "refused")
       return { kind: "refused", refusal: spawn.refusal };
@@ -2700,7 +2704,7 @@ const roster = (
             [INDEX, { ids: [...order, entry.id] }],
             [keyOf(entry.id), written],
             ...(picked?.kind === "choice"
-              ? models.initialChoice(entry.id, picked, by, spawn.route)
+              ? models.initialChoice(entry.id, picked, by)
               : []),
             readsPart(entry.id, start.reads),
             folderPart(entry.id, place.kind === "given" ? place.at : null),
@@ -2748,8 +2752,6 @@ const roster = (
       );
     }
     const { written, latest } = listed;
-    if (picked !== null && picked.kind !== "choice")
-      await pinnedAtStart(latest, picked, by);
     if (launched?.kind === "launched") options.watchProviders(entry.id);
     if (latest !== written)
       await write(latest).catch((error: unknown) =>
@@ -3240,23 +3242,6 @@ const roster = (
       );
     });
 
-  const pinnedAtStart = async (
-    entry: Live,
-    on: PinnedOn,
-    by: Hand,
-  ): Promise<void> => {
-    const pinned = await models
-      .pin(entry.id, entry.role, on, by)
-      .catch((error: unknown): Answer =>
-        refused("unreachable", thrownWords(error)),
-      );
-    if (pinned.kind === "refused")
-      report(
-        `pinning ${entry.name} on the route it was started on`,
-        new Error(pinned.refusal.why),
-      );
-  };
-
   const briefed = async (
     entry: Live,
     { by, pressed, from }: BriefFrom,
@@ -3290,18 +3275,6 @@ const roster = (
       entry.id,
       `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`,
     );
-  };
-
-  const askerOf = (by: Hand): Asker => {
-    if (by.kind !== "tendy") return { kind: "person" };
-    const own = find(by.tendy);
-    return {
-      kind: "tendy",
-      runsOn:
-        own?.kind === "live"
-          ? (own.conversation?.program ?? own.routes?.on.program ?? null)
-          : null,
-    };
   };
 
   const startWith = (
@@ -4406,6 +4379,16 @@ const roster = (
       keptChoice(models.pinned(entry.id)?.on ?? null),
     );
 
+  // A token belongs to the provider that issued it. Losing either identity
+  // breaks continuity, even when the next route uses the same program.
+  const withRoutes = (was: Live, routes: Routes | null): Live => ({
+    ...was,
+    routes,
+    conversation:
+      was.routes && routes && sameProvider(was.routes.on, routes.on)
+        ? was.conversation
+        : null,
+  });
   const nextOn = (entry: Live): Route | null => {
     if (entry.routes !== null) return entry.routes.on;
     const spawn = spawnOf(entry);
@@ -4415,22 +4398,23 @@ const roster = (
   const routed = async (
     entry: Live,
   ): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
-    const fresh = models.providerStart(entry.id, entry.role);
-    if (fresh === null && entry.routes !== null)
+    const spawn = models.providerStart(entry.id, entry.role);
+    // Reopen a signed-out conversation only to hold its queued messages.
+    // Delivery still waits for sign-in, and a replaced login cannot resume it.
+    if (
+      spawn.kind === "refused" &&
+      entry.routes &&
+      models.signedOut(accountOf(entry.routes.on)) &&
+      models.resumes(entry.id, entry.role, entry.routes.on)
+    )
       return { kind: "routed", routes: entry.routes };
-    const spawn = fresh ?? spawnOf(entry);
     if (spawn.kind === "refused")
       return { kind: "asleep", why: spawn.refusal.why };
+    if (entry.routes && sameRoute(entry.routes.on, spawn.route))
+      return { kind: "routed", routes: entry.routes };
     const routes: Routes = { home: spawn.route, on: spawn.route };
     try {
-      await keep(entry.id, (was) => ({
-        ...was,
-        routes,
-        conversation:
-          was.routes && !sameProvider(was.routes.on, routes.on)
-            ? null
-            : was.conversation,
-      }));
+      await keep(entry.id, (was) => withRoutes(was, routes));
     } catch (error) {
       return {
         kind: "asleep",
@@ -4553,8 +4537,8 @@ const roster = (
         home: route.routes.home,
         resume:
           entry.conversation === null ||
-          (entry.routes !== null &&
-            !sameProvider(entry.routes.on, route.routes.on))
+          !entry.routes ||
+          !sameProvider(entry.routes.on, route.routes.on)
             ? null
             : {
                 token: resumeToken(entry.conversation.token),
@@ -6345,7 +6329,7 @@ const roster = (
     }
     if (had !== null) setAside.set(entry.id, had);
     await conversations.startedOver(entry.id);
-    await models.startedAnew(entry.id);
+    await models.finishTurn(entry.id);
     return doneAll({ startedOver: entry.id, setAside: setAside.has(entry.id) });
   };
 
@@ -6691,38 +6675,29 @@ const roster = (
     const refusing = roleRefusal(entry, role);
     if (refusing !== null) return refusing;
     const pinned = models.pinned(entry.id)?.on ?? null;
-    const dropped =
-      pinned !== null && !takes(entry, role, pinned) ? pinned : null;
     const spawn = models.resolveSpawn(
       gardenOf(entry),
       role,
-      dropped === null ? keptChoice(pinned) : null,
+      keptChoice(pinned),
     );
     if (spawn.kind === "refused")
       return { kind: "refused", refusal: spawn.refusal };
     try {
       const begun = await keepWithin(entry.id, (was) => ({
-        ...was,
+        ...withRoutes(was, { home: spawn.route, on: spawn.route }),
         role,
-        routes: { home: spawn.route, on: spawn.route },
       }));
       if (begun === "unstarted")
         return refused(
           "unreachable",
           `${entry.name}'s role was not changed, and nothing changed: ${UNSTARTED_WRITE}`,
         );
-      if (dropped !== null) await models.unpin(entry.id, role, by);
     } catch (error) {
       return refused(
         "unreachable",
         `${entry.name}'s role was not changed: its record could not be kept (${thrownWords(error)})`,
       );
     }
-    if (dropped !== null)
-      await conversations.note(
-        entry.id,
-        `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${role} may not take it.`,
-      );
     const next = registry().role(role);
     await conversations.notify(
       entry.id,
@@ -6736,27 +6711,6 @@ const roster = (
     if (!(await toAnswer(entry.id, by))) await retire(entry.id);
     return done("role", role);
   };
-
-  const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
-    on.kind === "ladder"
-      ? models.pinnable(gardenOf(entry), role).includes(on.ladder)
-      : on.kind === "choice"
-        ? on.lock !== null || models.steps(entry.id, role, null).length > 0
-        : on.kind === "model" || on.kind === "order"
-          ? models.resolveSpawn(gardenOf(entry), role, { on, by: TEND })
-              .kind === "route"
-          : models.pickRefusal(gardenOf(entry), role, on.route, TEND) === null;
-
-  const pinWords = (on: PinnedOn): string =>
-    on.kind === "ladder"
-      ? `the fallback pool ${on.ladder}`
-      : on.kind === "choice"
-        ? (on.model ?? "the selected provider")
-        : on.kind === "order"
-          ? "its model and account order"
-          : on.kind === "model"
-            ? `${on.model}${on.pool === null ? "" : ` on ${on.pool}`}`
-            : on.route.program;
 
   const seatOf = (id: TendyId): Seat | null => {
     const record = find(id);
@@ -6900,35 +6854,24 @@ const roster = (
       return done("after", ordering.after);
     });
 
-  const movedNow = async (
-    entry: Live,
-    answer: Answer,
-    restoreModel = false,
-  ): Promise<Answer> => {
+  const movedNow = async (entry: Live, answer: Answer): Promise<Answer> => {
     if (answer.kind !== "done") return answer;
     if (runs.live(entry.id) !== null) {
-      repinned(entry.id, restoreModel);
+      repinned(entry.id);
       return answer;
     }
     const spawn = spawnOf(entry);
     const routes =
       spawn.kind === "route" ? { home: spawn.route, on: spawn.route } : null;
     try {
-      await keep(entry.id, (was) => ({
-        ...was,
-        routes,
-        conversation:
-          was.routes && routes && !sameProvider(was.routes.on, routes.on)
-            ? null
-            : was.conversation,
-      }));
+      await keep(entry.id, (was) => withRoutes(was, routes));
     } catch (error) {
       return refused(
         "unreachable",
         `${entry.name}'s pin is kept, but its next route could not be (${thrownWords(error)})`,
       );
     }
-    if (options.hasProgramIssue?.(entry.id)) repinned(entry.id, restoreModel);
+    if (options.hasProgramIssue?.(entry.id)) repinned(entry.id);
     return answer;
   };
 
@@ -6953,12 +6896,8 @@ const roster = (
   const unpin = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    const restoreModel = models.pinned(entry.id)?.on.kind === "order";
-    return movedNow(
-      entry,
-      await models.unpin(entry.id, entry.role, by),
-      restoreModel,
-    );
+
+    return movedNow(entry, await models.unpin(entry.id, entry.role, by));
   };
 
   const layOver = async (pinning: Pinning, by: Hand): Promise<Answer> => {
@@ -6973,12 +6912,8 @@ const roster = (
   const takeOff = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    const restoreModel = models.pinned(entry.id)?.on.kind === "order";
-    return movedNow(
-      entry,
-      await models.takeOff(entry.id, entry.role, by),
-      restoreModel,
-    );
+
+    return movedNow(entry, await models.takeOff(entry.id, entry.role, by));
   };
 
   const hosting = (tendy: TendyId): Hosted => {
@@ -6995,13 +6930,7 @@ const roster = (
         displayName: entry.name,
         alive: runs.live(entry.id) !== null,
         role: entry.role,
-        pinned:
-          pin?.kind !== "order" && pin?.kind !== "choice"
-            ? pin
-            : on === null
-              ? null
-              : { kind: "route", route: routePick(on) },
-        ladders: models.pinnable(gardenOf(entry), entry.role),
+        pinned: pin,
         steps: stepsOf(entry, on, programs, names),
         worktree: entry.worktree !== null,
         runsOn: runsOnOf(on, names),
@@ -7243,7 +7172,7 @@ const roster = (
           inOrder(async () => {
             if (startedOverFrom.get(tendy) !== run.id)
               await keep(tendy, (was) => {
-                if (was.routes && !sameProvider(was.routes.on, run.plan.route))
+                if (!was.routes || !sameProvider(was.routes.on, run.plan.route))
                   return was;
                 return {
                   ...was,

@@ -1,3 +1,4 @@
+import { providerReply } from "../../../../test-support/providers";
 import {
   changedChoices,
   changedThrough,
@@ -217,7 +218,7 @@ const gardenWith = (
       "settings.list": () => answered([]),
       "tendies.settings": () => answered(listed()),
       "tendies.starts": () => answered(started()),
-      "tendies.picks": () => answered({ entries: [], ladders: [] }),
+      "tendy.options": () => providerReply({ entries: [] }),
       "settings.change": changedThrough((choice) => {
         if (answers.kind === "refused")
           return answered({
