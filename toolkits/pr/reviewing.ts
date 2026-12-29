@@ -31,6 +31,7 @@ import {
 import { preflightClient, type Client } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
 import { sameLogin, type PrFacts } from "../github/facts";
+import { byReviewCheck, thePersonReviews } from "./acting";
 import { isReviewedFor } from "./agreed-for";
 import { refusingOf, sameRef, tendersOf } from "./tender";
 import { fresh, repositoryIn, type PrRef, invalid } from "./reads";
@@ -41,10 +42,11 @@ import {
   type LineComment,
   type Verdict,
 } from "./review";
-import { named, short, wrote, type Wrote } from "./send";
+import { denied, named, short, wrote, type Wrote } from "./send";
 import { answered, PR, refOf, refusing } from "./tools/answers";
 import {
   CHANGE_ENDED,
+  directReviewRefusal,
   findingLines,
   thenSince,
   type Receiver,
@@ -69,6 +71,13 @@ export const FORKED_PULL =
 
 export const notYoursWords = (ref: PrRef): string =>
   `nothing was posted on ${named(ref)}: it is not yours to review, as pr.assignReview did not give it to you`;
+
+const GIVEN_ON = {
+  approve:
+    "If Tend offers approval, use the pull request’s card or the Reviewer’s card.",
+  "request-changes":
+    "If the pull request has a Reviewer in Tend, tell it what needs to change.",
+};
 
 const standsWords = (at: ReadingAt): string =>
   at.kind === "commit" ? at.commit : "the tip of the default branch";
@@ -748,12 +757,9 @@ const byItsReviewer = async (
   requireVerdict: boolean,
 ): Promise<Wrote> => {
   if ((await assignmentOf(tend, ref, me)) === null)
-    return {
-      kind: "refused",
-      missingPull: false,
-      refusing: "denied",
-      why: notYoursWords(ref),
-    };
+    return denied(notYoursWords(ref));
+  const refusal = directReviewRefusal(tend);
+  if (refusal !== null && !byReviewCheck(tend)) return denied(refusal);
   const stands = tend.readingOf(me);
   if (stands.kind === "refused") return invalid(stands.why);
   const pinned = stands.kind === "commit" && stands.commit === commit;
@@ -811,7 +817,9 @@ export const reviewOnGitHub = async (
 ): Promise<Wrote> => {
   const unfit = inputRefusal(verdict, body, comments);
   if (unfit !== null) return unfit;
-  if (tend.caller.kind === "person")
+  if (tend.caller.kind === "person") {
+    if (verdict !== "comment" && !thePersonReviews(tend))
+      return denied(GIVEN_ON[verdict]);
     return byThePerson(
       tend,
       ref,
@@ -821,6 +829,7 @@ export const reviewOnGitHub = async (
       commit,
       requireVerdict,
     );
+  }
   const me = callerOf(tend);
   if (me === null)
     return {

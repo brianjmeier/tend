@@ -305,6 +305,11 @@ export const KEPT_NOTHING =
 export const NO_ASSIGNMENT =
   "you were assigned no change to review, so there is no review to post: only a Reviewer started by review.assign posts with review.post";
 
+export const directReviewRefusal = (tend: Tend): string | null =>
+  tend.madeBy.kind === "caller"
+    ? null
+    : "Ask the assigned Reviewer to submit its own review.";
+
 export const EMPTY_SUMMARY =
   "the summary cannot be empty: say what you checked and what you found";
 
@@ -1110,6 +1115,8 @@ const post = async (
   const kept = key === null ? null : await keptAt(tend, key);
   if (me === null || kept === null || kept.reviewer !== me)
     return refused("denied", NO_ASSIGNMENT);
+  const refusal = directReviewRefusal(tend);
+  if (refusal !== null) return refused("denied", refusal);
   const read = decodeWith(reviewCodec, {
     verdict: input.verdict,
     summary: input.summary,

@@ -1,14 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Answer, Json, Tend } from "tend";
+import { ListenerId, type Answer, type Json, type Tend } from "tend";
 import type { Garden } from "tend/testing";
 
 import { RegionId } from "../../packages/protocol/src/index";
 import { submittedReview, ok } from "../github/fixtures";
+import github from "../github/index";
+import { pressAsReviewer } from "../review/fixtures";
+import review from "../review/index";
+import approval from "../review-approval/index";
 import { GROUPS } from "./authors";
-import { ONLY_ITS_OWN_PRESS } from "./index";
+import { CHECKED_MS, ONLY_ITS_OWN_PRESS } from "./index";
 import {
+  filesAt,
   leave,
+  readerStarts,
   COMMENTS,
   headOf,
   idOf,
@@ -86,6 +92,72 @@ const listedOn = async (g: Garden, lead: Tend): Promise<readonly string[]> => {
     .filter((row) => row.group === GROUPS.listed)
     .map((row) => row.title);
 };
+
+for (const [toolkit, listener] of [
+  [review, "checked"],
+  [approval, "progress"],
+] as const) {
+  test(`the assigned Reviewer leaves its own review while ${toolkit.id}.${listener} runs`, async () => {
+    const { g } = await reviewerOn();
+    const answers: string[] = [];
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...toolkit,
+        listens: [
+          {
+            id: ListenerId.spelled(listener),
+            every: CHECKED_MS,
+            when: async (tend) => tend.caller.role === "reviewer",
+            then: async (tend) => {
+              const sent = await tend.call("pr.review", {
+                owner: "o",
+                repo: "r",
+                number: 7,
+                commit: headOf(g, 7, 1),
+                verdict: "approve",
+                body: "Read it.",
+                comments: [],
+              });
+              answers.push(refusal(sent));
+              return { kind: "settled" };
+            },
+          },
+        ],
+      },
+    });
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond("POST", REVIEWS, submittedReview("APPROVED", 40));
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect([answers, reviewsSent(g)]).toEqual([
+      ["denied: Ask the assigned Reviewer to submit its own review."],
+      [],
+    ]);
+  });
+}
+
+test("checking a finding starts with the assigned Reviewer's own review", async () => {
+  const { g, reviewer } = await reviewerOn();
+  shownAt(g, 1, "OPEN");
+  filesAt(g);
+  const offered = await pressAsReviewer(g, github, reviewer, {
+    tool: "review.post",
+    input: {
+      head: headOf(g, 7, 1),
+      verdict: "changes",
+      summary: "Check the temperature.",
+      findings: [{ path: "src/kettle.ts", line: 1, body: "Too hot." }],
+    },
+  });
+  await g.advance(CHECKED_MS);
+  await g.acted();
+  expect([refusal(offered), readerStarts(g), reviewsSent(g)]).toEqual([
+    "denied: Ask the assigned Reviewer to submit its own review.",
+    [],
+    [],
+  ]);
+});
 
 describe("only a press this toolkit drew posts, starts a review or changes the list", () => {
   test("a press the Reviewer drew under another label, for its held approval, is refused and GitHub is not called", async () => {

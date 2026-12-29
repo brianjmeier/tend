@@ -1,29 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import {
-  defineRole,
-  defineToolkit,
-  type Answer,
-  type Json,
-  type Tend,
-  type TendyId,
-} from "tend";
+import { type Answer, type Json, type Tend, type TendyId } from "tend";
 import { RegionId } from "../../packages/protocol/src/index";
-import { garden, type Garden } from "tend/testing";
+import type { Garden } from "tend/testing";
 
 import {
   answer,
   detailOf,
   ok,
-  onGitHub,
   pull,
   TEND,
   why,
   type Pull,
 } from "../github/fixtures";
-import github from "../github/index";
 import { UNDRAWN_WORDS } from "./acting";
-import { doneOf, planted, REST, waits } from "./fixtures";
-import pr from "./index";
+import { doneOf, planted, pressedFrom, REST, waits } from "./fixtures";
 
 const ref = (number: number) => ({ owner: "o", repo: "r", number });
 
@@ -193,83 +183,9 @@ describe("a press sets a wait for whoever drew it", () => {
       tool: "pr.waitFor",
       input: { ...ref(2), on: "#1" },
     };
-    const shelf = defineToolkit({
-      id: "shelf",
-      name: "Shelf",
-      needs: "Needs nothing beside it.",
-      jobs: [],
-      settings: [],
-      secrets: [],
-      tools: {},
-      listens: [],
-      words: {},
-      publishes: {
-        rows: {
-          shape: "list",
-          every: 60_000,
-          params: [],
-          read: async () => ({
-            from: "shelf",
-            groups: [],
-            items: [
-              {
-                id: "A",
-                reference: null,
-                title: "A",
-                end: "",
-                word: null,
-                tone: "plain",
-                press: { ...press, open: [], glyph: "play" },
-                group: null,
-                tags: [],
-                progress: null,
-              },
-            ],
-          }),
-        },
-      },
-      base: false,
-      supervises: null,
-      skills: [],
-      components: {
-        rows: [
-          {
-            id: "rows",
-            title: "Rows",
-            component: "bound-list",
-            source: { name: "shelf.rows", params: {} },
-          },
-        ],
-      },
-      results: [],
-      ended: async () => {},
-    });
-    const lead = defineRole({
-      id: "lead",
-      tools: ["pr.tended"],
-      listens: [],
-      skills: [],
-      settings: [],
-      secrets: [],
-      board: "shelf.rows",
-      helpers: [],
-      carries: [],
-      worksIn: { kind: "folder" },
-      programTools: "all",
-      palette: "role-1",
-      offeredFirst: false,
-    });
-    const g = garden({ toolkits: [github, pr, shelf], roles: [lead] });
-    const tendy = g.wear("lead");
-    await g.advance(60_000);
-    await g.acted();
-    onGitHub(g.world, "t0ken");
-    ready(g, 2, 1);
-    const pressed = await g.pressOn(idOf(tendy), {
-      region: RegionId.spelled("rows"),
-      at: 0,
-      ...press,
-    });
+    const { g, pressed } = await pressedFrom("shelf", press, (g) =>
+      ready(g, 2, 1),
+    );
     expect([pressed.kind, why(pressed), await g.keys("pr")]).toEqual([
       "refused",
       UNDRAWN_WORDS,
