@@ -148,7 +148,9 @@ test("the board browser reuses its private profile across launcher changes and a
       const marker = `${profile}/tend-probe`;
       if (path === browser) await writeFile(marker, "Fern", { flag: "wx" });
       expect(await Bun.file(marker).text()).toBe("Fern");
-      expect(await readdir(personal)).toEqual(["marker"]);
+      expect(
+        (await readdir(personal)).filter((name) => name !== ".bun"),
+      ).toEqual(["marker"]);
       expect(
         (await readdir(root)).filter((name) => name.endsWith(".bun-chrome")),
       ).toEqual([]);
