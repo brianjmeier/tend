@@ -498,9 +498,12 @@ export function TopicPage({
         <aside
           className={shell + " gap-3 pb-3 pt-4 @min-[740px]/settings:py-6"}
         >
-          <h1 className="m-0 hidden px-2 text-page-heading font-semibold text-ink @min-[740px]/settings:block">
-            Settings
-          </h1>
+          {/* A tab names the page already, so a narrow page repeats the name only where no tab strip stands. */}
+          <header className="@max-[740px]/settings:in-[[data-pane]:has([data-pane-strip])]:hidden">
+            <h1 className="m-0 px-2 text-page-heading font-semibold text-ink">
+              Settings
+            </h1>
+          </header>
           <div ref={field} className="flex min-w-0 flex-wrap gap-2">
             <SearchBox
               label="Search settings"
