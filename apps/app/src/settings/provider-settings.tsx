@@ -3,6 +3,8 @@ import {
   matchEvidence,
   providerId,
   compatibleAlias,
+  providerSelection,
+  EMPTY_PROVIDER_CHOICE,
   modelIdentity,
   reportedIdentity,
   type ModelDefault,
@@ -64,17 +66,16 @@ export function ModelDefaults({
     const current = row
       ? { model: row.model, effort: row.effort, lock: row.lock }
       : null;
-    const parent = role ? (here ?? inherited) : undefined;
+    const parent = providerSelection(
+      role ? (here ?? null) : null,
+      inherited ?? EMPTY_PROVIDER_CHOICE,
+    );
     const context = {
       ...options,
       providers: options.providers
         ? {
             ...options.providers,
-            defaults: {
-              model: parent?.model ?? null,
-              effort: parent?.effort ?? null,
-              lock: parent?.lock ?? null,
-            },
+            defaults: parent,
           }
         : null,
     };
@@ -111,12 +112,22 @@ export function ModelDefaults({
               >
                 Change
               </button>
-              {row && (
+              {row?.model && (
                 <button
                   type="button"
                   className={BUTTON}
                   onClick={async () =>
-                    say(await write(own.filter((r) => r.role !== role)))
+                    say(
+                      await write(
+                        own.flatMap((r) =>
+                          r.role !== role
+                            ? [r]
+                            : r.lock
+                              ? [{ ...r, model: null, effort: null }]
+                              : [],
+                        ),
+                      ),
+                    )
                   }
                 >
                   {role ? "Use garden" : "Use default"}

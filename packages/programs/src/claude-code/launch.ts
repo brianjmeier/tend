@@ -257,24 +257,18 @@ export const launchEnv = (
 
 export type ApiConnection = { readonly endpoint: string; readonly key: string };
 // The native client receives keys for catalog and model calls only.
-// Never let a login borrow a key, proxy or cloud backend from the daemon.
-export const apiEnvironment = (
-  base: Vars,
-  connection: ApiConnection | null,
-): Vars => [
-  ...base.filter(
-    ([name]) =>
-      !name.startsWith("ANTHROPIC_") &&
-      !name.startsWith("CLAUDE_CODE_USE_") &&
-      !name.startsWith("CLAUDE_CODE_OAUTH_") &&
-      name !== "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
-  ),
-  ...(connection
-    ? ([
-        ["ANTHROPIC_BASE_URL", connection.endpoint],
-        ["ANTHROPIC_API_KEY", connection.key],
-      ] as const)
-    : []),
+// Preserve program-managed logins. A direct key must use its own endpoint.
+const providerVariable = (name: string) =>
+  name.startsWith("ANTHROPIC_") ||
+  name.startsWith("CLAUDE_CODE_USE_") ||
+  name.startsWith("CLAUDE_CODE_OAUTH_") ||
+  name === "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
+export const externallyManaged = (env: Daemon) =>
+  Object.keys(env).some((name) => !!env[name] && providerVariable(name));
+export const apiEnvironment = (base: Vars, connection: ApiConnection): Vars => [
+  ...base.filter(([name]) => !providerVariable(name)),
+  ["ANTHROPIC_BASE_URL", connection.endpoint],
+  ["ANTHROPIC_API_KEY", connection.key],
   ["CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1"],
 ];
 

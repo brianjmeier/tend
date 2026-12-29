@@ -196,7 +196,7 @@ export const claudeCode = (
                 program: options.executable,
                 args: launchArgs(plan, server, settings, handed.args),
                 cwd: plan.cwd,
-                env: options.api ? apiEnvironment(env, api ?? null) : env,
+                env: api ? apiEnvironment(env, api) : env,
                 stdin: new Uint8Array(),
               },
             };
@@ -284,7 +284,7 @@ export const claudeCode = (
           why: "This API provider is no longer available.",
         };
       const env = modelsEnv(world.env.vars());
-      const base = options.api ? apiEnvironment(env, api ?? null) : env;
+      const base = api ? apiEnvironment(env, api) : env;
       const scoped =
         credential?.kind === "home"
           ? [

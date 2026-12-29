@@ -319,6 +319,12 @@ export type BanLeft = {
 export type Models = {
   /** Null identifies an older saved order, which owns its own continuation. */
   providerStart(tendy: TendyId, role: RoleId): Spawn | null;
+  initialChoice(
+    tendy: TendyId,
+    on: Extract<PinnedOn, { kind: "choice" }>,
+    by: Hand,
+    route: Route,
+  ): ReadonlyMap<PartKey, Json | null>;
   resolveSpawn(garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn;
   startSpawn(
     garden: TendyId,
@@ -753,53 +759,66 @@ export const models = (options: ModelsOptions): Models => {
       setups: setups(),
     });
 
+  const choiceParts = (
+    base: KeptTendy,
+    was: KeptTendy,
+    tendy: TendyId,
+    change: (was: KeptTendy) => KeptTendy,
+    projected?: Route,
+  ) => {
+    const key = tendyKey(tendy);
+
+    const next = change(was);
+    const empty =
+      next.turn === null &&
+      next.pin === null &&
+      next.retry === null &&
+      next.landing === null &&
+      next.warnedOff === null &&
+      next.wanted === null;
+    const { pin, over, turn, ...state } = next;
+    const visiblePin = (one: Pinned | null): Pinned | null => {
+      if (one?.on.kind !== "order" && one?.on.kind !== "choice") return one;
+      if (one === was.pin) return base.pin;
+      if (one === was.over?.pin) return base.over?.pin ?? null;
+      if (!projected)
+        throw new Error("A new model order must include its effective route.");
+      return { ...one, on: { kind: "route", route: projected } };
+    };
+    const visible = {
+      pin: visiblePin(pin),
+      over: over === null ? null : { pin: visiblePin(over.pin) },
+    };
+    const extra =
+      turn ||
+      pin?.on.kind === "order" ||
+      over?.pin?.on.kind === "order" ||
+      pin?.on.kind === "choice" ||
+      over?.pin?.on.kind === "choice"
+        ? { visible, choices: { turn, pin, over } }
+        : null;
+    return new Map<PartKey, Json | null>([
+      [key, empty ? null : { ...state, ...visible }],
+      [ordersKey(tendy), extra],
+    ]);
+  };
+
   const keep = async (
     tendy: TendyId,
     change: (was: KeptTendy) => KeptTendy,
     projected?: Route,
-  ): Promise<void> => {
-    const key = tendyKey(tendy);
-    await writer.commit((now) => {
-      const base = read(now, key, keptTendy, NOTHING_KEPT);
-      const was = withOrders(now, tendy, base);
-      const next = change(was);
-      const empty =
-        next.turn === null &&
-        next.pin === null &&
-        next.retry === null &&
-        next.landing === null &&
-        next.warnedOff === null &&
-        next.wanted === null;
-      const { pin, over, turn, ...state } = next;
-      const visiblePin = (one: Pinned | null): Pinned | null => {
-        if (one?.on.kind !== "order" && one?.on.kind !== "choice") return one;
-        if (one === was.pin) return base.pin;
-        if (one === was.over?.pin) return base.over?.pin ?? null;
-        if (!projected)
-          throw new Error(
-            "A new model order must include its effective route.",
-          );
-        return { ...one, on: { kind: "route", route: projected } };
-      };
-      const visible = {
-        pin: visiblePin(pin),
-        over: over === null ? null : { pin: visiblePin(over.pin) },
-      };
-      const extra =
-        turn ||
-        pin?.on.kind === "order" ||
-        over?.pin?.on.kind === "order" ||
-        pin?.on.kind === "choice" ||
-        over?.pin?.on.kind === "choice"
-          ? { visible, choices: { turn, pin, over } }
-          : null;
-      return new Map<PartKey, Json | null>([
-        [key, empty ? null : { ...state, ...visible }],
-        [ordersKey(tendy), extra],
-      ]);
+  ) => {
+    await writer.commit((doc) => {
+      const base = read(doc, tendyKey(tendy), keptTendy, NOTHING_KEPT);
+      return choiceParts(
+        base,
+        withOrders(doc, tendy, base),
+        tendy,
+        change,
+        projected,
+      );
     });
   };
-
   const keepHeld = (garden: TendyId, role: RoleId, why: string): void => {
     held.set(heldKey(garden, role), {
       why,
@@ -1076,6 +1095,7 @@ export const models = (options: ModelsOptions): Models => {
       return { kind: "denied" as const, why: "Not available to this role." };
     return null;
   };
+  const failedThisTurn = new Map<TendyId, readonly Account[]>();
   // Read the former account scope only as a constraint. A new default may
   // narrow an old regional set, but must never quietly add a destination.
   const planFor = (
@@ -1084,6 +1104,7 @@ export const models = (options: ModelsOptions): Models => {
     role: RoleId | null,
     pin: PinnedOn | null,
     inspect = false,
+    tendy?: TendyId,
   ) => {
     const port = options.providers;
     if (!port) return null;
@@ -1128,6 +1149,13 @@ export const models = (options: ModelsOptions): Models => {
       setups: setups(),
       fence,
       restriction: (account) => {
+        if (
+          tendy &&
+          failedThisTurn
+            .get(tendy)
+            ?.some((failed) => sameAccount(failed, account))
+        )
+          return "Already tried this turn";
         if (pin && pin.kind !== "choice") {
           if (pin.kind === "route" && !sameModelAccount(pin.route, account))
             return "Outside the requested provider.";
@@ -1175,6 +1203,8 @@ export const models = (options: ModelsOptions): Models => {
       aroundOf(tendy),
       role,
       activePin(tendy)?.on ?? null,
+      false,
+      tendy,
     );
     return plan ? startProvider(plan) : null;
   };
@@ -1257,7 +1287,14 @@ export const models = (options: ModelsOptions): Models => {
     const around = tendy === null ? gardensAround(garden) : aroundOf(tendy);
     const state = tendy === null ? NOTHING_KEPT : kept(tendy);
     const pin = state.turn ?? state.pin;
-    const plan = planFor(garden, around, role, pin?.on ?? null);
+    const plan = planFor(
+      garden,
+      around,
+      role,
+      pin?.on ?? null,
+      false,
+      tendy ?? undefined,
+    );
     if (plan) {
       const now = ledger();
       const orderFor = (pick: ProviderChoice): ModelOrder => ({
@@ -1273,7 +1310,7 @@ export const models = (options: ModelsOptions): Models => {
           defaults: plan.inherited,
           source: plan.source,
           matches: plan.matches,
-          legacy: false,
+          legacy: !!pin && pin.on.kind !== "choice",
           keys: publicKeys(setups()),
         },
         order: orderFor(plan.pick),
@@ -1352,10 +1389,7 @@ export const models = (options: ModelsOptions): Models => {
     const priorPick = (order: ModelOrder): ProviderChoice => ({
       model: order.models?.[0]?.model ?? null,
       effort: order.models?.[0]?.effort ?? null,
-      lock:
-        order.accounts?.length === 1
-          ? { account: order.accounts[0]!, machine: options.providers!.machine }
-          : null,
+      lock: null,
     });
     return {
       ...(previous
@@ -1648,7 +1682,14 @@ export const models = (options: ModelsOptions): Models => {
     const { pin: base, turn, warnedOff: warned, wanted } = kept(tendy);
     const pin = turn ?? base;
     const garden = gardenOf(tendy);
-    const plan = planFor(garden, aroundOf(tendy), role, pin?.on ?? null);
+    const plan = planFor(
+      garden,
+      aroundOf(tendy),
+      role,
+      pin?.on ?? null,
+      false,
+      tendy,
+    );
     if (plan) return providerDecision(plan, standing.route, event, ledger());
     if (
       pin?.on.kind === "model" ||
@@ -2053,6 +2094,12 @@ export const models = (options: ModelsOptions): Models => {
         (!on.model && on.effort)
       )
         return refused("invalid", "Choose a model or lock a provider.");
+      const previous = activePin(tendy)?.on;
+      if (previous && previous.kind !== "choice")
+        return refused(
+          "denied",
+          "Reset the saved model and provider order before choosing a new model.",
+        );
       const plan = planFor(gardenOf(tendy), aroundOf(tendy), role, on);
       if (!plan) return refused("invalid", NO_PROGRAM_CHOSEN);
       const start = startProvider(plan);
@@ -2086,6 +2133,7 @@ export const models = (options: ModelsOptions): Models => {
             },
       checked?.route,
     );
+    failedThisTurn.delete(tendy);
     return doneAll({ pinned: pinWords(on), at });
   };
 
@@ -2331,6 +2379,16 @@ export const models = (options: ModelsOptions): Models => {
           : was.warnedOff,
       };
     });
+    if (
+      current &&
+      why.kind === "left" &&
+      (why.refusal.kind === "overloaded" || why.refusal.kind === "server-error")
+    ) {
+      failedThisTurn.set(tendy, [
+        ...(failedThisTurn.get(tendy) ?? []),
+        accountOf(from),
+      ]);
+    }
     return current;
   };
 
@@ -2527,6 +2585,14 @@ export const models = (options: ModelsOptions): Models => {
   return {
     resolveSpawn,
     providerStart,
+    initialChoice: (tendy, on, by, route) =>
+      choiceParts(
+        NOTHING_KEPT,
+        NOTHING_KEPT,
+        tendy,
+        (was) => ({ ...was, pin: { on, by, at: now() } }),
+        route,
+      ),
     startSpawn,
     pickRefusal,
     held: heldWhy,
@@ -2545,6 +2611,7 @@ export const models = (options: ModelsOptions): Models => {
     forTurn: (tendy, role, on, by) =>
       pinOver(tendy, role, on, by, () => null, true),
     finishTurn: async (tendy) => {
+      failedThisTurn.delete(tendy);
       if (!kept(tendy).turn) return false;
       await keep(tendy, (was) =>
         was.turn ? { ...was, turn: null, wanted: null } : was,
@@ -2570,6 +2637,7 @@ export const models = (options: ModelsOptions): Models => {
     startedAnew: (tendy) => keep(tendy, (was) => ({ ...was, wanted: null })),
     forget: async (tendy) => {
       refusals.delete(tendy);
+      failedThisTurn.delete(tendy);
       await writer.commit(
         () =>
           new Map<PartKey, Json | null>([

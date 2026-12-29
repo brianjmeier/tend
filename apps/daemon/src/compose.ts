@@ -102,6 +102,7 @@ import { SEAL_VERSION } from "../../../packages/protocol/src/seal";
 import type { Judge } from "../../../packages/programs/src/acp/hook";
 import {
   programOf,
+  claudeExternallyManaged,
   programsFound,
   shownNamesOf,
   type Adapters,
@@ -1591,13 +1592,25 @@ const composeIn = async (
           .map((entry) => ({
             name: entry.name,
             kind: entry.kind,
+            managed:
+              entry.kind === "claude-code" &&
+              claudeExternallyManaged(world.env.vars()),
             offersFor: ({ credential }) => {
               const kept = keptCatalogs.kept(
                 garden,
                 entry.name,
                 entry.kind === "claude-code" ? credential : undefined,
               );
-              return kept?.failed ? [] : (kept?.listed?.models ?? []);
+              if (
+                kept?.failed ||
+                (!kept?.listed &&
+                  (credential.kind !== "own" ||
+                    choices
+                      .accounts()
+                      .some(({ account }) => account.program === entry.name)))
+              )
+                return null;
+              return kept?.listed?.models ?? [];
             },
             models: keptCatalogs.kept(garden, entry.name)?.listed?.models ?? [],
           })),

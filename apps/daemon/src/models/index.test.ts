@@ -51,6 +51,7 @@ import {
   type Fence,
   type Ladder,
   type Models,
+  type ModelsOptions,
   type Pool,
   type Usable,
 } from "./index";
@@ -104,6 +105,7 @@ const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   }));
 
 type Setup = {
+  providers?: ModelsOptions["providers"];
   ladders: readonly (Ladder | FallbackItem)[];
   pools: readonly Pool[];
   fences: Map<RoleId, Fence>;
@@ -150,6 +152,7 @@ const bench = async (
   const make = (): Models =>
     models({
       world: fake.world,
+      ...(setup.providers && { providers: setup.providers }),
       writer,
       defaults,
       gardensAround: (garden) => [garden],
@@ -3550,4 +3553,128 @@ describe("a ban holds wherever a start chooses its model, whichever form the mod
       { kind: "move", to: { model: third.model } },
     ]);
   });
+});
+
+test("a Gardener cannot recreate a provider lock belonging to a different machine", () => {
+  const offer = {
+    id: ModelId.spelled("claude-opus-4-6"),
+    name: "Opus",
+    efforts: [],
+    preferred: true,
+    defaultEffort: null,
+    ...UNSAID,
+  };
+  const account = { program: CLAUDE, credential: { kind: "own" as const } };
+  const pick = { model: offer.id, effort: null };
+  const order = { models: [pick], accounts: [account] };
+  const options = {
+    machine: "local",
+    approved: null,
+    order,
+    inherited: order,
+    catalog: { entries: [], maps: [], banned: [], ladders: [] },
+    current: null,
+    next: null,
+    available: [{ account, models: [offer.id], reason: null, until: null }],
+    issue: null,
+    custom: false,
+    temporary: false,
+    providers: {
+      connections: [
+        {
+          account,
+          offers: [offer],
+          billing: "subscription" as const,
+          defaultAllowed: true,
+          lockable: true,
+        },
+      ],
+      personal: null,
+      legacy: false,
+      matches: [],
+      keys: [],
+      source: "role" as const,
+      defaults: { ...pick, lock: { machine: "remote", account } },
+    },
+  };
+  expect(
+    selection(
+      {
+        kind: "select",
+        duration: "turn",
+        program: CLAUDE,
+        account: "own",
+        ...pick,
+      },
+      options,
+    ),
+  ).toBeNull();
+});
+
+const providerBench = async () => {
+  const model = ModelId.spelled("claude-opus-4-6");
+  const offer = {
+    ...UNSAID,
+    id: model,
+    name: "Claude Opus 4.6",
+    preferred: true,
+    efforts: [],
+    defaultEffort: null,
+  };
+  const key = { program: CLAUDE, credential: tag("api.eu") };
+  const { models } = await bench({
+    ...standard(),
+    ladders: [],
+    credentials: [
+      {
+        account: key,
+        resets: [],
+        api: {
+          label: "EU",
+          endpoint: "https://eu.example.com",
+          executable: "/claude",
+        },
+      },
+    ],
+    providers: {
+      machine: "local",
+      entries: () => [{ kind: "claude-code", name: CLAUDE, models: [offer] }],
+      defaults: () => [{ role: null, model, effort: null, lock: null }],
+      matches: () => [],
+    },
+  });
+  return { m: models(), id: tendy("builder-1"), model, key };
+};
+test("a transient failure stays skipped during redelivery but not the next turn", async () => {
+  const { m, id, key } = await providerBench();
+  const from = routeOf(m.resolveSpawn(GARDEN, BUILDER, null));
+  expect(from.credential.kind).toBe("own");
+  const decision = m.decide(
+    id,
+    BUILDER,
+    { route: from, startedHere: true },
+    { kind: "refused", refusal: { kind: "overloaded" } },
+  );
+  if (decision.kind !== "move") throw Error("Expected another provider");
+  expect(decision.to).toMatchObject(key);
+  await m.moved(id, from, decision.to, decision.why, decision.wanted);
+  expect(m.providerStart(id, BUILDER)).toEqual({
+    kind: "route",
+    route: decision.to,
+  });
+  await m.finishTurn(id);
+  expect(m.providerStart(id, BUILDER)).toEqual({ kind: "route", route: from });
+});
+test("a stale picker cannot replace a saved single-provider route with unrestricted routing", async () => {
+  const { m, id, model } = await providerBench();
+  const saved = {
+    kind: "route" as const,
+    route: route(CLAUDE, { kind: "own" }, model),
+  };
+  expect((await m.pin(id, BUILDER, saved, PERSON)).kind).toBe("done");
+  const choice = { kind: "choice" as const, model, effort: null, lock: null };
+  expect((await m.pin(id, BUILDER, choice, PERSON)).kind).toBe("refused");
+  expect(m.pinned(id)?.on).toEqual(saved);
+  await m.unpin(id, BUILDER, PERSON);
+  expect((await m.pin(id, BUILDER, choice, PERSON)).kind).toBe("done");
 });

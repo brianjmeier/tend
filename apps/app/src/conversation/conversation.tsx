@@ -1505,7 +1505,7 @@ export function Talk({
     setStepped({ on: runsOn, effort: next });
     setRouteRefusal(null);
     const providers = picks.options?.providers;
-    if (providers) {
+    if (providers && !(providers.legacy && picks.options?.custom)) {
       const result = await applyProvider({
         model: modelIdentity(
           runsOn.program,

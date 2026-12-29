@@ -279,10 +279,14 @@ test("Home reads and changes a Tendy on devbox through the same two procedures",
   }
 });
 
-async function offeredModels(daemon: Daemon, tendy: TendyId) {
+async function offeredModels(
+  daemon: Daemon,
+  tendy: TendyId,
+  names = ["first", "backup", "other"],
+) {
   daemon.program.offer({
     kind: "listed",
-    models: ["first", "backup", "other"].map((name, i) => ({
+    models: names.map((name, i) => ({
       id: ModelId.spelled(name),
       name,
       preferred: i === 0,
@@ -295,7 +299,7 @@ async function offeredModels(daemon: Daemon, tendy: TendyId) {
     of: { kind: "tendy", tendy },
     program: "stand-in",
   });
-  return ["first", "backup"].map((model) => ({
+  return names.slice(0, 2).map((model) => ({
     model: ModelId.spelled(model),
     effort: null,
   }));
@@ -633,6 +637,7 @@ test("the Home overview includes the choices made on a linked devbox", async () 
   }
 });
 
+const releases = ["claude-opus-4-6", "claude-sonnet-4-6", "gpt-5.4"];
 test("a Builder follows role, personal, then the latest role default and never changes a sibling", async () => {
   const { daemon } = await homeCallerOn(
     await realRolesCode(),
@@ -640,7 +645,7 @@ test("a Builder follows role, personal, then the latest role default and never c
   );
   try {
     const tendy = daemon.builder;
-    await offeredModels(daemon, tendy);
+    await offeredModels(daemon, tendy, releases);
     const model = (name: string) => ({ model: name, effort: null, lock: null });
     const change = async (first: string) => {
       const id = SettingId.spelled("models.defaults");
@@ -648,7 +653,7 @@ test("a Builder follows role, personal, then the latest role default and never c
         await rpcAnswer(daemon, "settings.list", daemon.app, {})
       ).find((one) => one.setting.id === id)!;
       const value = [
-        { role: null, ...model("other") },
+        { role: null, ...model("gpt-5.4") },
         { role: "builder", ...model(first) },
       ];
       const result = await rpcAnswer(daemon, "settings.change", daemon.app, {
@@ -667,36 +672,36 @@ test("a Builder follows role, personal, then the latest role default and never c
       rpcAnswer(daemon, "tendy.options", daemon.app, {
         of: { kind: "tendy", tendy: id },
       });
-    await change("first");
+    await change("claude-opus-4-6");
     expect(await inspect(tendy)).toMatchObject({
       done: {
         options: {
           providers: { source: "role", personal: null },
-          next: { model: "first" },
+          next: { model: "claude-opus-4-6" },
         },
       },
     });
     const pick = await rpcAnswer(daemon, "tendy.pick", daemon.app, {
       tendy,
-      change: { kind: "choice", ...model("backup") },
+      change: { kind: "choice", ...model("claude-sonnet-4-6") },
     });
     expect(pick).toMatchObject({ kind: "done" });
-    await change("other");
+    await change("gpt-5.4");
     expect(await inspect(tendy)).toMatchObject({
       done: {
         options: {
           providers: {
-            personal: { model: "backup" },
-            defaults: { model: "other" },
+            personal: { model: "claude-sonnet-4-6" },
+            defaults: { model: "gpt-5.4" },
           },
-          next: { model: "backup" },
+          next: { model: "claude-sonnet-4-6" },
         },
       },
     });
     const sibling = await startUnder(daemon, "builder", daemon.home, "local");
     expect(await inspect(sibling)).toMatchObject({
       done: {
-        options: { providers: { personal: null }, next: { model: "other" } },
+        options: { providers: { personal: null }, next: { model: "gpt-5.4" } },
       },
     });
     expect(
@@ -707,7 +712,7 @@ test("a Builder follows role, personal, then the latest role default and never c
     ).toMatchObject({ kind: "done" });
     expect(await inspect(tendy)).toMatchObject({
       done: {
-        options: { providers: { personal: null }, next: { model: "other" } },
+        options: { providers: { personal: null }, next: { model: "gpt-5.4" } },
       },
     });
   } finally {
@@ -722,11 +727,11 @@ test("a garden lock also applies to explicit startup routes and existing saved c
   );
   try {
     const tendy = daemon.builder;
-    await offeredModels(daemon, tendy);
+    await offeredModels(daemon, tendy, releases);
     const route = {
       program: "stand-in",
       credential: { kind: "own" },
-      model: "first",
+      model: "claude-opus-4-6",
       effort: null,
     };
     const initial = await rpcAnswer(daemon, "tendies.pin", daemon.app, {
@@ -744,7 +749,9 @@ test("a garden lock also applies to explicit startup routes and existing saved c
         {
           id: SettingId.spelled("models.defaults"),
           was: null,
-          value: [{ role: "builder", model: "first", effort: null, lock }],
+          value: [
+            { role: "builder", model: "claude-opus-4-6", effort: null, lock },
+          ],
         },
       ],
     });
@@ -782,8 +789,8 @@ test("a personal pick at creation is applied before launch and survives a restar
   );
   let live: Restarting = daemon;
   try {
-    await offeredModels(daemon, daemon.builder);
-    const choice = { model: "backup", effort: null, lock: null };
+    await offeredModels(daemon, daemon.builder, releases);
+    const choice = { model: "claude-sonnet-4-6", effort: null, lock: null };
     const started = await rpcAnswer(daemon, "tendies.start", daemon.app, {
       parent: daemon.home,
       role: "builder",
@@ -802,7 +809,7 @@ test("a personal pick at creation is applied before launch and survives a restar
     const tendy = started.done.started;
     if (typeof tendy !== "string") throw new Error("missing started Tendy");
     expect(daemon.program.launches().at(-1)?.route.model).toEqual(
-      ModelId.spelled("backup"),
+      ModelId.spelled("claude-sonnet-4-6"),
     );
     live = await daemon.restart();
     const answer = await rpcAnswer(live, "tendy.options", live.app, {
@@ -822,7 +829,7 @@ test("a garden can set its own model but cannot create a private Builder preset"
     fakeSecretStore(),
   );
   try {
-    await offeredModels(daemon, daemon.builder);
+    await offeredModels(daemon, daemon.builder, releases);
     const change = (garden: TendyId, role: string | null, model: string) =>
       rpcAnswer(daemon, "settings.change", daemon.app, {
         garden,
@@ -834,13 +841,17 @@ test("a garden can set its own model but cannot create a private Builder preset"
           },
         ],
       });
-    expect(await change(daemon.builder, "builder", "other")).toMatchObject({
+    expect(await change(daemon.builder, "builder", "gpt-5.4")).toMatchObject({
       kind: "refused",
     });
-    expect(await change(daemon.home, "builder", "first")).toMatchObject({
+    expect(
+      await change(daemon.home, "builder", "claude-opus-4-6"),
+    ).toMatchObject({
       kind: "done",
     });
-    expect(await change(daemon.builder, null, "backup")).toMatchObject({
+    expect(
+      await change(daemon.builder, null, "claude-sonnet-4-6"),
+    ).toMatchObject({
       kind: "done",
     });
     const child = await startUnder(daemon, "builder", daemon.builder);
@@ -850,7 +861,10 @@ test("a garden can set its own model but cannot create a private Builder preset"
       }),
     ).toMatchObject({
       done: {
-        options: { providers: { source: "role" }, next: { model: "first" } },
+        options: {
+          providers: { source: "role" },
+          next: { model: "claude-opus-4-6" },
+        },
       },
     });
   } finally {

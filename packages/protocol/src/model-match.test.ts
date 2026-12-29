@@ -432,3 +432,13 @@ test("ambiguous model aliases are scoped to the provider while awaiting review",
     unknown.id,
   );
 });
+
+test("local deployment names cannot stand in for a release on another provider", () => {
+  const program = ProgramName.spelled("claude-code");
+  for (const id of ["auto", "default", "east/blue", "internal"]) {
+    const model = offer(id, "Provider model");
+    const a = modelIdentity(program, model, [], "a");
+    expect(a).not.toBe(modelIdentity(program, model, [], "b"));
+    expect(exactOffer(program, [model], a, null, [], "b")).toBeNull();
+  }
+});

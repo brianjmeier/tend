@@ -225,3 +225,49 @@ test("a manual model match records the provider id, offer and catalog evidence",
     evidence: expect.any(String),
   });
 });
+
+test("Use garden on a role resets only the model, and a provider-only default stays visible", async () => {
+  const writes: ModelDefault[][] = [];
+  const role = RoleId.spelled("builder");
+  const view = render(
+    <ModelDefaults
+      options={opts}
+      roles={[{ value: role, label: "Builder" }]}
+      name="Home"
+      held={false}
+      own={[{ role, model: sonnet, effort: high, lock }]}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Use garden" }));
+  });
+  expect(writes).toEqual([[{ role, model: null, effort: null, lock }]]);
+});
+test("a child preset editor keeps the inherited lock when choosing a model", async () => {
+  const view = render(
+    <ModelDefaults
+      options={{
+        ...opts,
+        providers: {
+          ...opts.providers!,
+          defaults: { model: opus, effort: high, lock },
+        },
+      }}
+      roles={[]}
+      name="Weather"
+      held={false}
+      own={[]}
+      write={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(
+    view.getByRole("button", { name: "Change model for Weather" }),
+  );
+  expect(view.getByText(/Next turn via EU West/)).toBeTruthy();
+});

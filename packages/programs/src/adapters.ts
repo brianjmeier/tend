@@ -41,7 +41,10 @@ import {
 import type { SpentSigns } from "./spent";
 import * as piHook from "./pi/hook";
 
-export { FOUND_BY_SEARCH } from "./claude-code/launch";
+export {
+  FOUND_BY_SEARCH,
+  externallyManaged as claudeExternallyManaged,
+} from "./claude-code/launch";
 
 export type Made = {
   readonly api?: (

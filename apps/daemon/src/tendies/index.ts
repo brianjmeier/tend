@@ -441,6 +441,7 @@ export type TendiesOptions = {
     Models,
     | "resolveSpawn"
     | "providerStart"
+    | "initialChoice"
     | "startSpawn"
     | "pin"
     | "forTurn"
@@ -2703,6 +2704,9 @@ const roster = (
           new Map<PartKey, Json | null>([
             [INDEX, { ids: [...order, entry.id] }],
             [keyOf(entry.id), written],
+            ...(picked?.kind === "choice"
+              ? models.initialChoice(entry.id, picked, by, spawn.route)
+              : []),
             readsPart(entry.id, start.reads),
             folderPart(entry.id, place.kind === "given" ? place.at : null),
             ...(start.works.kind === "repository"
@@ -2749,7 +2753,8 @@ const roster = (
       );
     }
     const { written, latest } = listed;
-    if (picked !== null) await pinnedAtStart(latest, picked, by);
+    if (picked !== null && picked.kind !== "choice")
+      await pinnedAtStart(latest, picked, by);
     if (latest !== written)
       await write(latest).catch((error: unknown) =>
         report(`keeping the record of ${entry.name}`, error),

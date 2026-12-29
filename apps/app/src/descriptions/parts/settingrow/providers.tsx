@@ -4,6 +4,7 @@ import {
   list,
   MODEL_DEFAULTS,
   modelDefault,
+  providerDefaults,
   readModelMatches,
   SayId,
   type Json,
@@ -48,9 +49,26 @@ export function ProviderSetting({
     if (setting.id === MODEL_DEFAULTS) {
       const read = decodeWith(list(modelDefault), own);
       if (read.kind === "refused") return <p role="alert">{read.why}</p>;
+      const above = decodeWith(
+        list(modelDefault),
+        items.filter((i) => !isHere(i.from, at.here)).map((i) => i.value),
+      );
+      if (above.kind === "refused") return <p role="alert">{above.why}</p>;
+      const parent = providerDefaults(above.value, null);
       return (
         <ModelDefaults
-          options={o}
+          options={
+            o.providers
+              ? {
+                  ...o,
+                  providers: {
+                    ...o.providers,
+                    defaults: parent.inherited,
+                    source: parent.source,
+                  },
+                }
+              : o
+          }
           roles={at.marks === "home" ? at.facts.roles : []}
           name={at.name}
           held={held}

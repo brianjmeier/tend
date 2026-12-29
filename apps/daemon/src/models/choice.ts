@@ -1,7 +1,7 @@
 import {
   offersChoice,
-  exactOffer,
-  providerId,
+  connectionOffer,
+  providerSelection,
   orderChange,
   sameModelAccount as same,
   type Answer,
@@ -39,7 +39,7 @@ export function selection(change: Select, options: ModelOptions) {
   const restricted = allowed.some((m) => m.model !== null);
   const view = options.providers;
   if (view && !view.legacy) {
-    const current = view.personal?.model ? view.personal : view.defaults;
+    const current = providerSelection(view.personal, view.defaults);
     const requested = model ?? current.model;
     if (
       !requested ||
@@ -53,13 +53,11 @@ export function selection(change: Select, options: ModelOptions) {
       return (
         connection &&
         options.available.some((l) => same(l.account, a) && !l.reason) &&
-        exactOffer(
-          a.program,
-          connection.offers,
-          requested,
-          level,
+        connectionOffer(
+          connection,
+          options.machine,
+          { model: requested, effort: level, lock: current.lock },
           view.matches,
-          providerId(options.machine, a),
         )
       );
     });
@@ -69,7 +67,7 @@ export function selection(change: Select, options: ModelOptions) {
       model: requested,
       effort: level,
       lock:
-        program || account
+        !current.lock && (program || account)
           ? { machine: options.machine, account: match }
           : (view.personal?.lock ?? null),
     };

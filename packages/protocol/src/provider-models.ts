@@ -124,6 +124,15 @@ export function modelIdentity(
       /^(opus|sonnet|haiku)$/i.test(m.id))
   )
     return pending();
+  // A private name such as "blue" or "default" has meaning only on its
+  // connection, even if a second catalog later advertises the same name.
+  if (
+    identity === m.id &&
+    !/(?:\d+[.-]\d+|\d{8}|^gpt-\d+(?:-mini|-nano)?$)/i.test(identity)
+  )
+    return ModelId.spelled(
+      "separate." + markOf([provider, m.id, matchEvidence(m)]),
+    );
   return identity;
 }
 

@@ -35,7 +35,8 @@ export type ProviderEntry = {
   readonly name: ProgramName;
   readonly kind: string;
   readonly models: readonly ModelOffer[];
-  readonly offersFor?: (account: Account) => readonly ModelOffer[];
+  readonly offersFor?: (account: Account) => readonly ModelOffer[] | null;
+  readonly managed?: boolean;
 };
 export type ProviderInputs = {
   readonly machine: string;
@@ -92,15 +93,21 @@ export function resolveProviders(input: ProviderInputs) {
         ),
       ];
       return accounts.map((account) => {
-        const why = restriction(account);
+        const catalog = entry.offersFor
+          ? entry.offersFor(account)
+          : entry.models;
+        const listed = catalog ?? [];
+        const why =
+          restriction(account) ??
+          (catalog === null ? "Model catalog unavailable" : null);
         const billing: ProviderConnection["billing"] =
           account.credential.kind === "tag"
             ? "key"
-            : entry.kind === "claude-code"
+            : entry.kind === "claude-code" && !entry.managed
               ? "subscription"
               : "managed";
-        const lockable = entry.kind === "claude-code";
-        const listed = entry.offersFor?.(account) ?? entry.models;
+        const lockable =
+          entry.kind === "claude-code" && (billing === "key" || !entry.managed);
         const id = providerId(machine, account);
         const offers = why
           ? []

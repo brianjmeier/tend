@@ -180,3 +180,16 @@ test("an API provider's own catalog determines eligibility, independent of the s
     work.credential,
   ]);
 });
+
+test("a failed sign-in catalog never wins by advertising a program default", () => {
+  const plan = resolveProviders({
+    ...input,
+    defaults: [],
+    entries: entries.map((e) => ({
+      ...e,
+      offersFor: (account: (typeof input.setups)[number]["account"]) =>
+        account.credential.kind === "tag" ? e.models : null,
+    })),
+  });
+  expect(plan.routes.map((r) => r.credential)).toEqual([key.credential]);
+});

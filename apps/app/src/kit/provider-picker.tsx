@@ -176,13 +176,16 @@ export function ProviderPicker({
       setBusy(false);
     }
   }
-  const source = pick.model
-    ? (scope ?? "Only this Tendy")
-    : info?.source === "role"
-      ? "From " + (roleName ?? "role")
-      : info?.source === "home"
-        ? "Home default"
-        : "From garden";
+  const earlier = info?.legacy && !draft && !scope;
+  const source = earlier
+    ? "Earlier settings"
+    : pick.model
+      ? (scope ?? "Only this Tendy")
+      : info?.source === "role"
+        ? "From " + (roleName ?? "role")
+        : info?.source === "home"
+          ? "Home default"
+          : "From garden";
   const standard =
     rows.find((r) => r.id === defaults.model)?.name ?? defaults.model;
   const effortRow = selected?.efforts.length ? (
@@ -390,7 +393,8 @@ export function ProviderPicker({
             <span className="flex-1">Provider</span>
             {locked && <Icon name="shield" size={15} />}
             <span className="break-words">
-              {locked?.name ?? "Subscriptions first"}
+              {locked?.name ??
+                (earlier ? "Saved providers" : "Subscriptions first")}
             </span>
             <Icon name="chevron_r" size={15} />
           </button>

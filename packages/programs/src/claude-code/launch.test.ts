@@ -582,7 +582,7 @@ test("Claude Code blocks the approved host for this launch, including plugin ser
   expect(args).not.toContain("--strict-mcp-config");
 });
 
-import { apiEnvironment } from "./launch";
+import { apiEnvironment, externallyManaged } from "./launch";
 
 test("a key launch uses only its configured origin and authentication method", () => {
   const env = apiEnvironment(
@@ -603,20 +603,12 @@ test("a key launch uses only its configured origin and authentication method", (
   });
 });
 
-test("a subscription cannot silently launch on an ambient API key or gateway", () => {
-  expect(
-    Object.fromEntries(
-      apiEnvironment(
-        [
-          ["ANTHROPIC_API_KEY", "ambient"],
-          ["ANTHROPIC_BASE_URL", "https://example.com"],
-          ["CLAUDE_CONFIG_DIR", "/homes/work"],
-        ],
-        null,
-      ),
-    ),
-  ).toEqual({
-    CLAUDE_CONFIG_DIR: "/homes/work",
-    CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
-  });
+test("the native sign-in retains an existing gateway and is marked externally managed", () => {
+  const env = {
+    ANTHROPIC_BASE_URL: "https://eu.example.com",
+    ANTHROPIC_API_KEY: "ambient",
+  };
+  expect(externallyManaged(env)).toBe(true);
+  expect(Object.fromEntries(launchEnv(plan({}), env, null))).toMatchObject(env);
+  expect(externallyManaged({ HOME: "/person" })).toBe(false);
 });

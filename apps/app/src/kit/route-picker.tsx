@@ -1353,7 +1353,9 @@ function ModelPicker({
             {options.issue}
           </p>
         )}
-        {options.providers && onProvider ? (
+        {options.providers &&
+        onProvider &&
+        !(options.providers.legacy && options.custom && apply) ? (
           <ProviderPicker
             roleName={roleName}
             options={options}
