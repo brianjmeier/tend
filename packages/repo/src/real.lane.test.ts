@@ -821,6 +821,165 @@ describe("preserving work during a rewrite", () => {
     };
   };
 
+  test("an unchanged replay needs no writable transaction and still requires a clean checkout", async () => {
+    const { repo, using, at, original, incoming, during, bench } =
+      await setup();
+    answered(
+      await repo.rebase(at, main, { branch: topic, head: original }, null),
+      "rebased",
+    );
+    const asked = { branch: topic, head: incoming };
+    const noWriter = using({
+      ...world.processes,
+      pipe: async () => ({ kind: "denied", program: "git" }),
+    });
+    expect(await noWriter.rebase(at, main, asked, null)).toEqual({
+      kind: "rebased",
+      commit: incoming,
+    });
+    const racing = during("rebase", async () => {
+      await bench.create(at);
+    });
+    expect(await racing.rebase(at, main, asked, null)).toEqual({
+      kind: "dirty",
+      path: at,
+    });
+    expect(await bench.head(at)).toEqual({ commit: incoming, changed: true });
+  });
+
+  test("a failed replay cannot count as an unchanged success", async () => {
+    const { repo, using, at, original, incoming, bench } = await setup();
+    answered(
+      await repo.rebase(at, main, { branch: topic, head: original }, null),
+      "rebased",
+    );
+    const blocked = using({
+      ...world.processes,
+      run: async (cmd, signal) => {
+        const ran = await world.processes.run(cmd, signal);
+        return cmd.args.includes("rebase")
+          ? {
+              ...ran,
+              exit: { kind: "code", code: 1 },
+              stderr: encoder.encode("replay failed"),
+            }
+          : ran;
+      },
+    });
+    expect(
+      (await blocked.rebase(at, main, { branch: topic, head: incoming }, null))
+        .kind,
+    ).toBe("refused");
+    expect(await bench.head(at)).toEqual({ commit: incoming, changed: false });
+  });
+
+  for (const action of ["rebase", "move"] as const)
+    for (const staged of [false, true])
+      test(`${action} preserves ${staged ? "independent staging" : "a partial checkout"} when checkout cannot change HEAD`, async () => {
+        const { using, bench, at, original, standing, incoming } =
+          await setup();
+        let locked = false;
+        const blocked = using({
+          ...world.processes,
+          run: async (cmd, signal) => {
+            if (locked || cmd.cwd !== at || !cmd.args.includes("checkout"))
+              return world.processes.run(cmd, signal);
+            const gitdir =
+              cmd.args
+                .find((arg) => arg.startsWith("--git-dir="))
+                ?.slice("--git-dir=".length) ?? new Map(cmd.env).get("GIT_DIR");
+            if (!gitdir) throw new Error("no checkout metadata");
+            if (staged) {
+              await benchGit(["rm", "README"], at);
+              await writeFile(join(at, "PICKED"), "picked\n");
+              await benchGit(["add", "PICKED"], at);
+            }
+            const lock = join(gitdir, "HEAD.lock");
+            await writeFile(lock, "busy", { flag: "wx" });
+            locked = true;
+            try {
+              return await world.processes.run(cmd, signal);
+            } finally {
+              await rm(lock);
+            }
+          },
+        });
+        const result =
+          action === "move"
+            ? await blocked.move(at, target, "refuse", "open", null)
+            : await blocked.rebase(
+                at,
+                main,
+                { branch: topic, head: original },
+                null,
+              );
+        expect(result.kind).toBe("refused");
+        expect(await standing()).toBe(topic);
+        expect(await bench.head(at)).toEqual({
+          commit: original,
+          changed: true,
+        });
+        expect(await benchGit(["write-tree"], at)).toBe(
+          await benchGit(["rev-parse", `${incoming}^{tree}`], at),
+        );
+        expect(await readFile(join(at, "PICKED"), "utf8")).toBe("picked\n");
+        expect(await exists(join(at, "README"))).toBe(false);
+        expect(answered(result, "refused").why).toContain("git diff --cached");
+      });
+
+  for (const failure of ["before EOF", "after EOF"] as const)
+    test(`a failed commit and close ${failure} leaves no Git process or staged changes`, async () => {
+      const { using, repo, bench, at, original, standing } = await setup();
+      let ended = false;
+      let release: (() => Promise<void>) | undefined;
+      const broken = using({
+        ...world.processes,
+        pipe: async (cmd) => {
+          const start = await world.processes.pipe(cmd);
+          if (start.kind !== "started") return start;
+          const { input, group } = start.piped;
+          void group.wait().then(() => {
+            ended = true;
+          });
+          release = async () => {
+            await input.close();
+            await group.wait();
+          };
+          return {
+            ...start,
+            piped: {
+              ...start.piped,
+              input: {
+                write: async (bytes) => {
+                  if (decoder.decode(bytes) === "commit\n")
+                    throw new Error("commit write failed");
+                  await input.write(bytes);
+                },
+                close: async () => {
+                  if (failure === "after EOF") await input.close();
+                  throw new Error("close failed");
+                },
+              },
+            },
+          };
+        },
+      });
+      const asked = { branch: topic, head: original };
+      try {
+        const result = await broken.rebase(at, main, asked, null);
+        expect(result.kind).toBe("refused");
+        expect(ended).toBe(true);
+        expect(await standing()).toBe(topic);
+        expect(await bench.head(at)).toEqual({
+          commit: original,
+          changed: false,
+        });
+        answered(await repo.rebase(at, main, asked, null), "rebased");
+      } finally {
+        await release?.();
+      }
+    });
+
   test("when Git cannot write the branch log the replay leaves no staged changes", async () => {
     const { repo, bench, at, original, standing, dir } = await setup();
     const log = join(dir.path, "logs", "refs", "heads", topic);

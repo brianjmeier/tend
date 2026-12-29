@@ -18,6 +18,7 @@ import {
   type CommitId,
   type Command,
   type Push,
+  type Piped,
   type ReadingAt,
   type RefName,
   type BranchAt,
@@ -2285,10 +2286,26 @@ export const gitRepo = (
       clone: found.clone,
       kept: found.kept,
     };
-    const prefix = replay === null ? [] : [`--git-dir=${replay.gitdir}`];
     const unknown = refusedBy(
       "The checkout changed during the switch. Check its branch, index and files before continuing.",
     );
+    const current = await attachment(found.clone, found.kept);
+    if ("kind" in current) return current;
+    // An unchanged HEAD cannot distinguish a partial checkout from a person's staging.
+    if (
+      current.ref === previous.ref &&
+      current.commit === previous.commit &&
+      (replay === null || (await headIn(replay.gitdir)) === previous.commit)
+    ) {
+      const dirty = await changed(found, previous.commit);
+      if (typeof dirty !== "boolean") return dirty;
+      return dirty
+        ? refusedBy(
+            "HEAD stayed put, but the index or files changed. Check git status, git diff --cached and git diff before continuing. Nothing was rolled back.",
+          )
+        : null;
+    }
+    const prefix = replay === null ? [] : [`--git-dir=${replay.gitdir}`];
     const matches = async (expected: Position) => {
       const on = await attachment(found.clone, found.kept);
       const actual = replay === null ? expected : previous;
@@ -2333,11 +2350,11 @@ export const gitRepo = (
     return (await matches(previous)) ? null : unknown;
   };
 
-  const prepared = async (
+  const acknowledged = async (
     output: ReadableStream<Uint8Array>,
+    expected: readonly string[],
     signal: AbortSignal | null,
   ): Promise<boolean> => {
-    const expected = "start: ok\nprepare: ok\n";
     const reader = output.getReader();
     const stop = () => {
       void reader.cancel().catch(() => undefined);
@@ -2346,18 +2363,51 @@ export const gitRepo = (
     try {
       signal?.throwIfAborted();
       let reply = "";
-      while (reply !== expected) {
+      while (!expected.includes(reply)) {
         const chunk = await reader.read();
         signal?.throwIfAborted();
         if (chunk.done) return false;
         reply += decoder.decode(chunk.value);
-        if (!expected.startsWith(reply)) return false;
+        if (!expected.some((line) => line.startsWith(reply))) return false;
       }
       return true;
     } finally {
       signal?.removeEventListener("abort", stop);
       reader.releaseLock();
     }
+  };
+
+  const finishTransaction = async (
+    { input, output, group }: Piped,
+    committed: boolean,
+  ): Promise<boolean> => {
+    let ended = false;
+    const exited = group.wait().then(() => {
+      ended = true;
+    });
+    const sent =
+      committed ||
+      (await input.write(encoder.encode("abort\n")).then(
+        () => true,
+        () => false,
+      ));
+    const close = () =>
+      input.close().then(
+        () => true,
+        () => false,
+      );
+    if (!(await close()) && !(await close())) {
+      // Git keeps reading after releasing its locks. Only a terminal reply
+      // lets us end an idle process whose input we could not close.
+      if (
+        !sent ||
+        !(await acknowledged(output, ["commit: ok\n", "abort: ok\n"], null))
+      )
+        return false;
+      if (!ended) await group.kill();
+    }
+    await exited;
+    return true;
   };
 
   const installReplay = async (
@@ -2376,18 +2426,20 @@ export const gitRepo = (
     if ("why" in cmd) return refusedBy(cmd.why);
     const started = await processes.pipe(cmd);
     if (started.kind !== "started") return refusedBy(spawnFaultWords(started));
-    const { group, input, output, errors } = started.piped;
+    const { input, output, errors } = started.piped;
     const ref = branchRef(asked.branch);
     const temporary = [`--git-dir=${replay.gitdir}`];
     let fault: RepoFault | null = null;
+    let sent = false;
+    let finished: boolean;
     try {
-      // Prepare locks the branch and its HEAD. Closing without commit aborts.
+      // Prepare locks the branch and its HEAD.
       await input.write(
         encoder.encode(
           `start\nupdate ${ref} ${commit} ${asked.head}\nprepare\n`,
         ),
       );
-      if (!(await prepared(output, signal)))
+      if (!(await acknowledged(output, ["start: ok\nprepare: ok\n"], signal)))
         return refusedBy(
           decoder.decode(errors()).trim() ||
             "Git could not lock the branch at the requested commit.",
@@ -2408,25 +2460,24 @@ export const gitRepo = (
         else {
           signal?.throwIfAborted();
           await input.write(encoder.encode("commit\n"));
+          sent = true;
         }
       }
     } catch (error) {
       fault = refusedBy(thrownWords(error));
     } finally {
-      await input.close();
-      await group.wait();
+      finished = await finishTransaction(started.piped, sent).catch(
+        () => false,
+      );
     }
     const now = await attachment(found.clone, found.kept);
+    if (!finished)
+      return refusedBy(
+        "Git did not confirm that the transaction ended. Check the branch and index before continuing.",
+      );
     if ("kind" in now) return now;
-    if (now.ref === ref && now.commit === commit) {
-      if (commit === asked.head) signal?.throwIfAborted();
-      return cleanAt(found, now);
-    }
-    if (
-      now.ref === ref &&
-      now.commit === asked.head &&
-      (await headIn(replay.gitdir)) === commit
-    ) {
+    if (now.ref === ref && now.commit === commit) return cleanAt(found, now);
+    if (now.ref === ref && now.commit === asked.head) {
       const failed = await switchBack(found, { ref, commit }, now, replay);
       if (failed !== null) return failed;
     }
@@ -2507,6 +2558,14 @@ export const gitRepo = (
         const commit = parseCommitId(now);
         if (typeof commit !== "string")
           return refusedBy(`git left ${now}, which is not a commit id`);
+        if (commit === asked.head) {
+          const fault = await cleanAt(found, {
+            ref: branchRef(asked.branch),
+            commit,
+          });
+          signal?.throwIfAborted();
+          return fault ?? { kind: "rebased", commit };
+        }
         tip = commit;
         const reset = await done(where, [
           "update-ref",
@@ -2912,7 +2971,10 @@ export const gitRepo = (
       );
       if (failed !== null) return failed;
       fault = blocked ?? stayed;
-    } else if (on.ref !== from.ref) return stayed;
+    } else if (on.ref === from.ref && on.commit === from.commit) {
+      const failed = await switchBack(found, { ref, commit: tip }, from, null);
+      if (failed !== null) return failed;
+    } else return stayed;
     if (mine !== null && mine !== tip) {
       const restored = await refresh(tip, mine);
       if (typeof restored !== "string") return restored;
