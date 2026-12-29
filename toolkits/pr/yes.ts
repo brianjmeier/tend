@@ -39,6 +39,7 @@ import {
   changeOf,
   checkCovers,
   decodeAgreement,
+  describesNeed,
   everyChangeCovers,
   isAboutCheck,
   isExplainedFirst,
@@ -55,6 +56,7 @@ import {
   type Asking,
   type Judging,
   type ManualWhy,
+  type Need,
 } from "./agreement";
 import {
   forLook,
@@ -415,37 +417,58 @@ const checkWords = (
 };
 
 // Their own rule is told in one sentence where it is all that asks.
-const needsLines = (asks: readonly Asking[]): readonly string[] => {
+const needsLines = (asks: readonly (Asking | Need)[]): readonly string[] => {
+  if (asks.length === 0) return [];
   const [only, ...more] = asks;
-  if (only !== undefined && more.length === 0 && isToEveryChange(only))
+  if (
+    only !== undefined &&
+    more.length === 0 &&
+    "covers" in only &&
+    isToEveryChange(only)
+  )
     return [inOneLine(`${capitalised(only.what)}.`)];
   return [
     "",
     "It needs you for:",
-    ...asks.map((one) =>
-      inOneLine(
-        isToEveryChange(one)
-          ? `- ${one.what}.`
-          : `- ${one.what}. Look at ${one.look}.`,
-      ),
-    ),
+    ...asks.map((one) => {
+      if ("covers" in one && isToEveryChange(one))
+        return inOneLine(`- ${one.what}.`);
+      const what = "covers" in one ? one.what : describesNeed(one);
+      return inOneLine(`- ${what}. Look at ${one.look}.`);
+    }),
   ];
 };
 
 /** What the person reads before a press that lets a change land, on its card and on its own detail. */
-export const beforeYes = (
-  { explaining, agreement, facts }: Judging,
+const beforeYes = (
+  { explaining, agreement, facts, manual }: Judging,
   asks: readonly Asking[],
   nameOf: Names,
 ): readonly string[] => [
   ...openingLines(openingOf(explaining, agreement, facts, nameOf)),
-  ...needsLines(asks),
+  ...needsLines(
+    manual === null ? asks : [...asks, ...(agreement.terms?.needsYou ?? [])],
+  ),
 ];
 
-export const drawingFacts = ({ explaining }: Judging): readonly string[] =>
-  explaining.kind === "said" && explaining.picture?.kind === "drawn"
-    ? pictureLines(explaining.picture)
-    : [];
+export const confirmationFacts = (
+  judging: Judging,
+  asks: readonly Asking[],
+  names: Names,
+): readonly string[] => {
+  const { explaining, manual, agreement } = judging;
+  const picture = explaining.kind === "said" ? explaining.picture : null;
+  const lines = picture?.kind === "drawn" ? pictureLines(picture) : [];
+  const explainedManual =
+    manual !== null &&
+    (explaining.kind === "said" || !!agreement.terms?.needsYou.length);
+  if (!isExplainedFirst(judging) && !explainedManual && lines.length === 0)
+    return [];
+  return [
+    ...beforeYes(judging, asks, names),
+    ...(lines.length === 0 ? [] : ["", ...lines]),
+  ];
+};
 
 const contextOf = (
   ref: PrRef,
@@ -704,12 +727,12 @@ const askMerge = async (
   why: Exclude<ManualWhy, "unknown">,
 ): Promise<Answer> => {
   const { facts } = judging;
-  const drawing = drawingFacts(judging);
+  const confirm = confirmationFacts(judging, [], namesOf(tend));
   const card: Card = {
     asks: "merge",
     head: facts.head,
     covers: checksCover(facts.head, facts.optionalRed),
-    shows: drawing.length > 0 ? shownOnCard(judging, []) : null,
+    shows: confirm.length > 0 ? shownOnCard(judging, []) : null,
   };
   const held = await tend.store.get(notMergedKey(ref));
   const tender = tenderOf(tend, tending);
@@ -736,7 +759,7 @@ const askMerge = async (
           : `the checks GitHub requires pass. ${together(facts.optionalRed)} failed`
       }.`,
       MANUAL_WORDS[why],
-      ...drawing,
+      ...confirm,
     ].join("\n"),
     questions: [
       {
@@ -799,7 +822,7 @@ const yesNow = (judging: Judging, asks: readonly Asking[]): YesNow => {
 
 // The proofs as they were shown and what to look at.
 const evidenceMark = (
-  { agreement, facts }: Judging,
+  { agreement, facts, manual }: Judging,
   asks: readonly Asking[],
 ): string =>
   shownKey(
@@ -810,6 +833,7 @@ const evidenceMark = (
         return [one.what, shown?.result, shown?.evidence];
       }),
       asks.filter((one) => !isAboutCheck(one)).map((one) => one.look),
+      ...(manual === null ? [] : [agreement.terms?.needsYou]),
     ]),
   );
 

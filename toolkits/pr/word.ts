@@ -25,7 +25,7 @@ import {
   type Judging,
   type Safe,
 } from "./agreement";
-import { beforeYes, drawingFacts, judgingNow } from "./yes";
+import { confirmationFacts, judgingNow } from "./yes";
 import { explainedMark } from "./explained";
 import { dismissalChoices, draftBlocks } from "./gates";
 import { giveToTend } from "./manual";
@@ -290,14 +290,8 @@ const landConfirm = (
   names: Names,
   question: string,
 ): string => {
-  const facts = drawingFacts(judging);
-  if (!isExplainedFirst(judging) && facts.length === 0) return question;
-  return [
-    ...beforeYes(judging, asks, names),
-    ...(facts.length === 0 ? [] : ["", ...facts]),
-    "",
-    question,
-  ].join("\n");
+  const facts = confirmationFacts(judging, asks, names);
+  return facts.length === 0 ? question : [...facts, "", question].join("\n");
 };
 
 const offered = (

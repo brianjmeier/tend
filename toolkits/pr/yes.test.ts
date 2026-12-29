@@ -2141,6 +2141,53 @@ describe("a manual change that only the person can land", () => {
     ).toEqual([]);
   });
 
+  test.each([
+    ["without a picture", { kind: "none", why: "Words suffice." }],
+    ["without pins", { ...songPicture, risks: [] }],
+    ["with pins", songPicture],
+  ] as const)(
+    "a manual merge %s shows the risk in words and withdraws both prior confirmations when only the prose changes",
+    async (_, picture) => {
+      const p = await taken([LOOK]);
+      await p.takesOver();
+      const detail = async () => {
+        const found = await p.g.wordDetail(p.g.home, LINK);
+        return {
+          revision: found?.revision,
+          confirm: found?.actions.find((one) => one.call.tool === "pr.merge")
+            ?.confirm,
+        };
+      };
+      const risk = "It could sing at night.";
+      const correction = "It could drown out the alarm.";
+      doneOf(await p.explains({ picture, risk }));
+      await p.look();
+      const first = p.yours()[0]!;
+      const before = await detail();
+      for (const words of [first.context, before.confirm]) {
+        expect(words).toContain(risk);
+        expect(words).toContain(LOOK.what);
+        expect(words).toContain(LOOK.look);
+      }
+      doneOf(await p.explains({ picture, risk: correction }));
+      await p.look();
+      const next = p.yours()[0]!;
+      const after = await detail();
+      expect(next.id).not.toBe(first.id);
+      expect(after.revision).not.toBe(before.revision);
+      for (const words of [next.context, after.confirm]) {
+        expect(words).toContain(correction);
+        expect(words).not.toContain(risk);
+        if (picture.kind === "drawn" && picture.risks.length > 0)
+          expect(words).toContain("Risk at Song: Might wake the house.");
+      }
+      expect((await p.g.answer(first.id, MERGE)).kind).toBe("refused");
+      expect(
+        allSent(p.g).filter((one) => one.url.endsWith("/pulls/1/merge")),
+      ).toEqual([]);
+    },
+  );
+
   test("Merge it merges the commit the card shows", async () => {
     const { g, at, look, yours, takesOver } = await taken();
     await takesOver();
