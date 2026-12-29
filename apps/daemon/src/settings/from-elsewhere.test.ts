@@ -114,31 +114,38 @@ const openedWith = async (made: {
   readonly far: ReadonlyMap<TendyId, readonly GardenValue[] | null>;
   readonly satAt: (garden: TendyId) => boolean;
   readonly sitsHere: boolean;
-}): Promise<{ readonly settings: Settings; readonly writer: Writer }> => {
+}): Promise<{
+  readonly settings: Settings;
+  readonly writer: Writer;
+  readonly reopen: () => Promise<Settings>;
+}> => {
   const { world } = fakeWorld(FAKE_START);
   const writing = await openWriter(world, "/bench/state", "a garden elsewhere");
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing));
-  const opening = await settingsOn({
-    writer: writing.writer,
-    declarations: () => declarations,
-    above: (at) => (at === SHELF ? made.above : [HOME]),
-    root: () => HOME,
-    secrets: fakeSecretStore(),
-    thisMachine: [],
-    gardenAlone: [],
-    onlyShrink: [],
-    safety: () => "reviewing",
-    inUse: () => new Set(shipped.map((t) => t.id)),
-    hosts: (at) => !made.far.has(at),
-    satAt: made.satAt,
-    sitsHere: made.sitsHere,
-    far: (at) => made.far.get(at) ?? null,
-    touched: () => {},
-    report: () => {},
-    chosenElsewhere: new Map(),
-  });
-  if (opening.kind !== "opened") throw new Error(opening.why);
-  return { settings: opening.settings, writer: writing.writer };
+  const reopen = async (): Promise<Settings> => {
+    const opening = await settingsOn({
+      writer: writing.writer,
+      declarations: () => declarations,
+      above: (at) => (at === SHELF ? made.above : [HOME]),
+      root: () => HOME,
+      secrets: fakeSecretStore(),
+      thisMachine: [],
+      gardenAlone: [],
+      onlyShrink: [],
+      safety: () => "reviewing",
+      inUse: () => new Set(shipped.map((t) => t.id)),
+      hosts: (at) => !made.far.has(at),
+      satAt: made.satAt,
+      sitsHere: made.sitsHere,
+      far: (at) => made.far.get(at) ?? null,
+      touched: () => {},
+      report: () => {},
+      chosenElsewhere: new Map(),
+    });
+    if (opening.kind !== "opened") throw new Error(opening.why);
+    return opening.settings;
+  };
+  return { settings: await reopen(), writer: writing.writer, reopen };
 };
 
 const settingsWith = async (
@@ -637,6 +644,30 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
   });
 });
 
+test.each(["reviewing", "yolo", null] as const)(
+  "upgrading Home’s old choice keeps the machine’s existing choice (%s), or adopts Home’s when none was saved",
+  async (existing) => {
+    const { settings, writer, reopen } = await openedWith({
+      above: [HOME],
+      far: new Map(),
+      satAt: () => false,
+      sitsHere: true,
+    });
+    const old = existing === "yolo" ? "reviewing" : "yolo";
+    if (existing !== null)
+      await settings.write({ kind: "machine" }, GATE_SAFETY, [], existing);
+    await writer.commit(
+      () => new Map([[HOME_PART, { [GATE_SAFETY]: old, automations: "off" }]]),
+    );
+    const upgraded = await reopen();
+    expect(upgraded.here(GATE_SAFETY)?.chosen).toBe(existing ?? old);
+    expect(upgraded.taken(SHELF, GATE_SAFETY)?.value).toBe(existing ?? old);
+    expect(writer.doc().part(HOME_PART)).toEqual({ automations: "off" });
+    expect((await reopen()).here(GATE_SAFETY)?.chosen).toBe(existing ?? old);
+    await writer.close();
+  },
+);
+
 describe("the computer the person sits at, with Home on another machine", () => {
   const MACHINE = { kind: "machine" } as const;
   const [ls, rm, git] = [
@@ -837,6 +868,60 @@ describe("the computer the person sits at, with Home on another machine", () => 
     ]);
   });
 
+  test("a garden and its inherited choice follow both changes of the machine default while Home stays here", async () => {
+    const settings = await settingsWith({
+      above: [HOME],
+      far: new Map(),
+      satAt: () => false,
+      sitsHere: true,
+    });
+    const read = () => {
+      const row = settings.one(SHELF, GATE_SAFETY);
+      return [
+        settings.taken(SHELF, GATE_SAFETY)?.value,
+        row?.setting.value,
+        row?.aboveValue,
+      ];
+    };
+    const before = read();
+    await settings.write(MACHINE, GATE_SAFETY, [], "yolo");
+    const opened = read();
+    await settings.write(MACHINE, GATE_SAFETY, [], "reviewing");
+    expect([before, opened, read()]).toEqual([
+      ["reviewing", "reviewing", "reviewing"],
+      ["yolo", "yolo", "yolo"],
+      ["reviewing", "reviewing", "reviewing"],
+    ]);
+  });
+
+  test("the local gate stays on this computer and applies to Home when it comes back", async () => {
+    const far = new Map([[HOME, listedAt(HOME, () => "reviewing")]]);
+    const settings = await settingsWith({
+      above: [HOME],
+      far,
+      satAt: () => false,
+      sitsHere: true,
+    });
+    await settings.write(MACHINE, GATE_SAFETY, [], "yolo");
+    const gate = () => settings.one(SHELF, GATE_SAFETY);
+    expect(gate()).toMatchObject({
+      setting: { value: "yolo" },
+      from: MACHINE,
+      aboveValue: "yolo",
+      chosen: false,
+    });
+    const elsewhere = settings
+      .listing([SHELF])[0]!
+      .values.find((one) => one.id === GATE_SAFETY);
+    expect(elsewhere?.value).toBe("reviewing");
+    far.delete(HOME);
+    expect(
+      settings.listedHere().some((one) => one.setting.id === GATE_SAFETY),
+    ).toBe(true);
+    expect(gate()?.setting.value).toBe("yolo");
+    expect(settings.one(HOME, GATE_SAFETY)?.setting.value).toBe("yolo");
+  });
+
   test("what was kept on it counts on and can be taken out once Home runs on it", async () => {
     const far = new Map([[HOME, listedAt(HOME, () => THERE)]]);
     const settings = await settingsWith({
@@ -856,8 +941,8 @@ describe("the computer the person sits at, with Home on another machine", () => 
     const before = [settings.items(SHELF, DECISIONS), listed()];
     await settings.write(MACHINE, DECISIONS, [], null);
     expect([before, [settings.items(SHELF, DECISIONS), listed()]]).toEqual([
-      [[{ value: own, from: MACHINE }], [DECISIONS]],
-      [[], []],
+      [[{ value: own, from: MACHINE }], [GATE_SAFETY, DECISIONS]],
+      [[], [GATE_SAFETY]],
     ]);
   });
 
@@ -876,7 +961,7 @@ describe("the computer the person sits at, with Home on another machine", () => 
       settings.items(SHELF, DECISIONS),
     ]).toEqual([
       "refused",
-      [],
+      [GATE_SAFETY],
       [{ value: own, from: { kind: "chosen", at: HOME } }],
     ]);
   });
@@ -906,6 +991,6 @@ describe("the computer the person sits at, with Home on another machine", () => 
       written.kind,
       settings.listedHere().map((one) => one.setting.id),
       settings.items(SHELF, DECISIONS).map((one) => one.value),
-    ]).toEqual(["home", "refused", [], [tea, jam]]);
+    ]).toEqual(["home", "refused", [GATE_SAFETY], [tea, jam]]);
   });
 });

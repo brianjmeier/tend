@@ -224,6 +224,7 @@ const builderOn = async (machine: string): Promise<string> => {
           id: "gate.safety",
           path: [],
           value: "yolo",
+          typed: "let every call through",
         })) as Answer
       ).kind,
     (kind) => kind === "done",
@@ -278,6 +279,7 @@ beforeAll(async () => {
     id: "gate.safety",
     path: [],
     value: "yolo",
+    typed: "let every call through",
   });
 }, 30_000);
 

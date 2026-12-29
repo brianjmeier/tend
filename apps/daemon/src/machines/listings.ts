@@ -40,6 +40,7 @@ import {
   RegionId,
   RoleId,
   tendJobOf,
+  GATE_SAFETY,
   SettingId,
   struct,
   TendyId,
@@ -386,6 +387,7 @@ export const READS = {
   origins: true,
   reach: true,
   maps: true,
+  machineSafety: true,
 } as const;
 
 const linesThen = (
@@ -546,9 +548,36 @@ const beforeMaps = (listing: FarListing): FarListing => {
   );
 };
 
+const beforeMachineSafety = (listing: FarListing): FarListing => {
+  const { relayed } = listing;
+  const home =
+    listing.live.find((one) => one.parent === null)?.id ?? relayed?.line.id;
+  const forGarden = (values: readonly GardenValue[]) =>
+    values.filter(
+      ({ id, from }) =>
+        id !== GATE_SAFETY ||
+        (from.kind === "chosen" &&
+          from.at !== home &&
+          from.at !== relayed?.line.id),
+    );
+  return {
+    ...listing,
+    settings: listing.settings.map((row) => ({
+      ...row,
+      values: forGarden(row.values),
+    })),
+    relayed:
+      relayed === null
+        ? null
+        : { ...relayed, settings: forGarden(relayed.settings) },
+  };
+};
+
 export const listingFor = (asked: Json, current: FarListing) => {
   const reads = isRecord(asked) ? asked : {};
-  const visible = reads["maps"] === true ? current : beforeMaps(current);
+  const scoped =
+    reads["machineSafety"] === true ? current : beforeMachineSafety(current);
+  const visible = reads["maps"] === true ? scoped : beforeMaps(scoped);
   const said = reads["says"] === true ? visible : asksThen(visible, askBefore);
   const left = reads["leaves"] === true ? said : beforeLeaving(said);
   const listing = reads["reach"] === true ? left : beforeReach(left);

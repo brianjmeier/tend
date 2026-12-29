@@ -122,7 +122,13 @@ export const mailFrom = (
 export const yoloAt = async (daemon: Daemon, tendy: TendyId): Promise<void> => {
   await daemon.call(
     "settings.write",
-    { tendy, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" },
+    {
+      tendy,
+      id: SettingId.spelled("gate.safety"),
+      path: [],
+      value: "yolo",
+      typed: "let every call through",
+    },
     PERSON,
   );
 };

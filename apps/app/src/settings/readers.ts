@@ -61,7 +61,7 @@ export const writtenIn = (
   at: Pick<SettingsSource, "name" | "around">,
   listing: Listing,
 ): WrittenIn => ({
-  where: `in ${at.name}`,
+  where: at.around.length === 0 ? `on ${at.name}` : `in ${at.name}`,
   around: at.around,
   listed: listing.kind === "read" ? listing.listed : [],
 });

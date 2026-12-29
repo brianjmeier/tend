@@ -379,6 +379,9 @@ const connected = async (declared: readonly Declared[], depth = 0) => {
         id: SettingId.spelled(id),
         path: [],
         value,
+        ...(id === SAFETY.id && value === "yolo"
+          ? { typed: "let every call through" }
+          : {}),
       }),
     ).toMatchObject({ kind: "done" });
   };
@@ -3277,6 +3280,111 @@ describe("Safety while Home runs on another machine", () => {
   };
   const group = (): HTMLElement | null =>
     within(document.body).queryByRole("region", { name: "On this computer" });
+
+  test("the separate local default needs the typed words and changes only this computer", async () => {
+    const gate = { ...listedOn(SAFETY, null, false), passes: HOME };
+    const client = await shownWith([gate, rulesRow([], HERE, [], HOME)], {
+      ...listedOn(SAFETY, "yolo", false),
+      from: AT_HOME,
+    });
+    const local = within(
+      section("Safety and permissions").querySelector<HTMLElement>(
+        '[data-setting="gate.safety"]',
+      )!,
+    );
+    expect(local.getByText("Safety on this computer")).toBeDefined();
+    expect(
+      within(section("Safety and permissions")).getByText(
+        /Set exceptions under Garden settings/,
+      ),
+    ).toBeDefined();
+    await press(local.getByRole("radio", { name: "Lets every call through" }));
+    const dialog = within(document.body).getByRole("alertdialog");
+    expect(dialog.textContent).toContain(
+      "Let every call through by default on this computer?",
+    );
+    const changes = () =>
+      client.calls.filter(
+        ({ name }) =>
+          name === "settings.changeHere" || name === "settings.change",
+      );
+    expect(changes()).toHaveLength(0);
+    await letThrough(dialog);
+    expect(changes().map(({ name, input }) => [name, input])).toEqual([
+      [
+        "settings.changeHere",
+        {
+          id: SAFETY.id,
+          value: "yolo",
+          was: null,
+          typed: "let every call through",
+        },
+      ],
+    ]);
+  });
+
+  test("each machine has one named default, including the one hosting Home, and the confirmation names the one changed", async () => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () =>
+          answered([{ ...listedOn(SAFETY, "yolo", false), from: AT_HOME }]),
+        "settings.listHere": () =>
+          answered([{ ...listedOn(SAFETY, null, false), passes: HOME }]),
+        "settings.listOn": ({ machine }) =>
+          answered([
+            listedOn(SAFETY, machine === "devbox" ? "yolo" : null, false),
+          ]),
+        "settings.changeOn": () =>
+          answered({ kind: "done", done: { written: SAFETY.id } }),
+      },
+    });
+    await drawnIn(
+      homeOn(
+        "devbox",
+        dataOn("local", [
+          ...LOCAL,
+          { value: "devbox", label: "devbox" },
+          { value: "box2", label: "box2" },
+        ]),
+      ),
+      client,
+      atJob("safety"),
+      null,
+      () => {},
+    );
+    const safety = within(section("Safety and permissions"));
+    await safety.findByText("Safety on box2");
+    expect(safety.getAllByRole("radio")).toHaveLength(6);
+    expect(safety.getByText(/Home runs on devbox/)).toBeDefined();
+    expect(safety.getByText("Safety on this computer")).toBeDefined();
+    const gate = (label: string) =>
+      within(
+        safety.getByText(label).closest<HTMLElement>("[data-setting]")!,
+      ).getByRole("radio", { name: "Lets every call through" });
+    expect(gate("Safety on devbox").getAttribute("aria-checked")).toBe("true");
+    await press(gate("Safety on box2"));
+    await letThrough(
+      within(document.body).getByRole("alertdialog", {
+        name: "Let every call through by default on box2?",
+      }),
+    );
+    expect(
+      client.calls
+        .filter((c) => c.name.startsWith("settings.change"))
+        .map((c) => c.input),
+    ).toEqual([
+      {
+        machine: "box2",
+        id: SAFETY.id,
+        value: "yolo",
+        was: null,
+        typed: "let every call through",
+      },
+    ]);
+  });
 
   test("what is kept on this computer stands in a group of its own, with what of Home's does not count here, and is taken out there", async () => {
     const client = await shownWith([

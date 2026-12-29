@@ -219,6 +219,7 @@ export function SetupTour({
             id: GATE_SAFETY,
             path: [],
             value: on ? "reviewing" : "yolo",
+            ...(!on ? { firstRun: true } : {}),
           }),
         noticeOf,
         (why) => `Safety was not changed: ${FAILED}: ${why}`,

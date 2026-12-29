@@ -4399,6 +4399,7 @@ describe("the garden shell on the daemon's data", () => {
                 id: "gate.safety",
                 path: [],
                 value: "yolo",
+                firstRun: true,
               },
               {
                 tendy: "t-juniper",

@@ -240,6 +240,7 @@ test("once answered or closed, the list of questions names the project and nothi
       "./setup.sh",
     );
     await answer(daemon, daemon.app, asked, "Use them");
+    await launched(daemon, 1);
     await noCard(daemon);
     await settingsNow(starts("./other.sh"));
     await startIn(daemon, shop, "");

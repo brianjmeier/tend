@@ -415,7 +415,7 @@ test("on a board, a machine's setting that is not critical asks first, naming th
       "It changes this machine for every garden on it.",
     ),
     before,
-  ]).toEqual([`Change ${EDITOR} in This machine to zed?`, true, []]);
+  ]).toEqual([`Change ${EDITOR} on this computer to zed?`, true, []]);
 });
 
 test("on a board, removing a linked machine confirms once, in its own words, and then writes", async () => {

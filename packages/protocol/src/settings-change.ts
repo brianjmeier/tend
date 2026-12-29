@@ -1,5 +1,6 @@
 import {
   eitherShape,
+  flag,
   isRecord,
   json,
   list,
@@ -9,10 +10,12 @@ import {
   words,
   type Json,
   type Schemed,
+  type Shaped,
   said,
 } from "./decode";
 import { SIGN_IN_OPENS, type SignInOpens } from "./ask";
 import { SettingId, TendyId } from "./ids";
+import { choiceFields, settingChoice, type SettingChoice } from "./settings";
 
 export type SettingChange = {
   readonly id: SettingId;
@@ -93,11 +96,56 @@ const secretChange = struct<SecretChange>({
   ),
 });
 
-const kindOfChange = (value: unknown): Schemed<ProposedChange> => {
-  if (!isRecord(value)) return settingChange;
-  if (Object.hasOwn(value, "secret")) return secretChange;
-  return Object.hasOwn(value, "typed") ? typedChange : settingChange;
+export type SettingChangedHere = SettingChange | TypedChange;
+
+const hasTyped = (value: unknown): boolean =>
+  isRecord(value) && Object.hasOwn(value, "typed");
+
+const withTypedWords = <T>(
+  plain: Shaped<T>,
+  typed: Shaped<T & { readonly typed: string }>,
+): Shaped<T | (T & { readonly typed: string })> => ({
+  shape: eitherShape([plain, typed]),
+  decode: (value, where, refuse) =>
+    (hasTyped(value) ? typed : plain).decode(value, where, refuse),
+});
+
+const ordinaryWrite = withTypedWords(
+  settingChoice,
+  struct({ ...choiceFields, typed: text }),
+);
+const setupWrite = struct<SettingChoice & { readonly firstRun: boolean }>({
+  ...choiceFields,
+  firstRun: flag,
+});
+export const settingWrite: Shaped<
+  | SettingChoice
+  | (SettingChoice & { readonly typed: string })
+  | (SettingChoice & { readonly firstRun: boolean })
+> = {
+  shape: eitherShape([ordinaryWrite, setupWrite]),
+  decode: (value, where, refuse) =>
+    (isRecord(value) && Object.hasOwn(value, "firstRun")
+      ? setupWrite
+      : ordinaryWrite
+    ).decode(value, where, refuse),
 };
+
+export const settingChangedHere = withTypedWords(settingChange, typedChange);
+export type SettingChangedOn = SettingChangedHere & {
+  readonly machine: string;
+};
+const onMachine = { machine: text, ...settingFields };
+export const settingChangedOn = withTypedWords<
+  SettingChange & { readonly machine: string }
+>(struct(onMachine), struct({ ...onMachine, typed: text }));
+
+const kindOfChange = (value: unknown): Schemed<ProposedChange> =>
+  isRecord(value) && Object.hasOwn(value, "secret")
+    ? secretChange
+    : hasTyped(value)
+      ? typedChange
+      : settingChange;
 
 // The typed words are the person's alone, so what a Tendy is shown leaves that kind of change out.
 const proposedChange: Schemed<ProposedChange> = {

@@ -226,6 +226,7 @@ const mailedAfterRestart = async (
     id: "gate.safety",
     path: [],
     value: "yolo",
+    typed: "let every call through",
   });
   const first = await builderUnder(before, home);
   const second = await builderUnder(before, home);
@@ -294,6 +295,7 @@ const gatedBySafety = async (
     id: "gate.safety",
     path: [],
     value: "yolo",
+    typed: "let every call through",
   });
   await turn(running, outer.id, "run `touch after`");
   await turn(running, inner.id, "run `touch inherited`");
@@ -335,6 +337,7 @@ const keptAcrossRestart = async (
     id: "gate.safety",
     path: [],
     value: "yolo",
+    typed: "let every call through",
   });
   await stopped(before);
   const after = await daemonOn(under, program, kept);

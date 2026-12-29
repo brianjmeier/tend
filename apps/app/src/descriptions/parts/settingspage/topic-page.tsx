@@ -466,7 +466,9 @@ export function TopicPage({
             ? "All gardens"
             : topic.key === "pullRequests"
               ? "All repositories"
-              : "Home defaults"}
+              : topic.key === "safety"
+                ? "Machine defaults"
+                : "Home defaults"}
         </option>
         {choices.map((g) => (
           <option key={g.id} value={g.id}>

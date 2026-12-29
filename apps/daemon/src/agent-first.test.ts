@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 
-import { startedBy } from "../../../packages/protocol/src/index";
+import { startedBy, type Json } from "../../../packages/protocol/src/index";
 import { partKey } from "./runtime/stores";
 import {
   ACCEPTANCE,
@@ -212,6 +212,78 @@ test("the first local Home is kept with the detected program, a reviewer and a r
     ]);
     expect((await start()).kind).toBe("refused");
     expect(daemon.program.launches()).toHaveLength(1);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("the initial Safety answer belongs only to the newly started Home and is spent once", async () => {
+  const daemon = await fresh();
+  try {
+    const tendy = startedBy(
+      await rpcAnswer(daemon, "tendies.startHome", daemon.app, {
+        machine: "local",
+        program: "claude-code",
+      }),
+    );
+    if (tendy === null) throw new Error("Home did not start");
+    const set = (value: string, fields: Record<string, Json>) =>
+      rpcAnswer(daemon, "settings.write", daemon.app, {
+        tendy,
+        id: "gate.safety",
+        path: [],
+        value,
+        ...fields,
+      });
+    expect((await set("yolo", {})).kind).toBe("refused");
+    expect((await set("yolo", { firstRun: true })).kind).toBe("done");
+    expect((await set("reviewing", {})).kind).toBe("done");
+    expect((await set("yolo", { firstRun: true })).kind).toBe("refused");
+    const gate = (
+      await rpcAnswer(daemon, "settings.list", daemon.app, {})
+    ).find((one) => one.setting.id === "gate.safety");
+    expect(gate?.setting.value).toBe("reviewing");
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("choosing a machine default supersedes the initial Safety question", async () => {
+  const daemon = await fresh();
+  try {
+    const tendy = startedBy(
+      await rpcAnswer(daemon, "tendies.startHome", daemon.app, {
+        machine: "local",
+        program: "claude-code",
+      }),
+    );
+    if (tendy === null) throw new Error("Home did not start");
+    const id = "gate.safety";
+    const change = (value: string, was: string, typed: string) =>
+      rpcAnswer(daemon, "settings.changeHere", daemon.app, {
+        id,
+        value,
+        was,
+        typed,
+      });
+    expect((await change("yolo", "reviewing", "not confirmed")).kind).toBe(
+      "refused",
+    );
+    expect(
+      (await change("yolo", "reviewing", "let every call through")).kind,
+    ).toBe("done");
+    expect((await change("reviewing", "yolo", "")).kind).toBe("done");
+    expect(
+      (
+        await rpcAnswer(daemon, "settings.write", daemon.app, {
+          tendy,
+          id,
+          path: [],
+          value: "yolo",
+          firstRun: true,
+        })
+      ).kind,
+    ).toBe("refused");
   } finally {
     await daemon.stop();
   }

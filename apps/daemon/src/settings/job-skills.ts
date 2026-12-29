@@ -19,9 +19,9 @@ Draw this job's section on a board with JobSection("models").`,
     description: `${SETTINGS_TOPICS.safety}: the gate, the rules Safety judges calls by, and what Safety's reviewer runs on.`,
     body: `Safety judges each call a Tendy makes before it runs.
 
-With no reviewer chosen, Safety is off however the gate is set, and every call runs unchecked: choosing what Safety's reviewer runs on is what turns it on, so say so before proposing the gate alone. A garden that stands under one on a linked machine is reviewed all the same: a call there that needs a review is refused until a reviewer can start.
+Settings › ${SETTINGS_TOPICS.safety} lists each machine’s default. Home uses the default on the machine where it runs. Moving Home does not move that choice. Gardens can override their machine’s default. Adding a reviewer account does not turn off Safety or guarantee approval.
 
-With Home on another machine, Home's rules and decisions count on the computer the person sits at only where they refuse or ask the reviewer. Propose what should be allowed there in a garden on that computer. What Home refuses stays refused there.
+Where review is chosen but no reviewer is configured, calls run unchecked unless a garden above runs on a linked machine. In that case a call needing review is refused until a reviewer can start. While reviewing, Home's rules and decisions on another machine count here only where they refuse or ask the reviewer. Propose what should be allowed here in a local garden. What Home refuses stays refused here.
 
 Draw this job's section on a board with JobSection("safety").`,
   },

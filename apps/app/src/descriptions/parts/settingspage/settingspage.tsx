@@ -125,7 +125,8 @@ const SETTINGS_ENTRY: Entry = {
   icon: "settings",
 };
 
-const SETTINGS_SUB = "Every garden starts with Home’s settings.";
+const SETTINGS_SUB =
+  "Gardens inherit defaults from Home or the computer they run on.";
 
 const placedAt = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
   switch (first.kind) {

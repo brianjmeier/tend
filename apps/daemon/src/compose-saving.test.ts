@@ -21,6 +21,7 @@ import {
   settingsCard,
   pressCard,
   firstData,
+  letThroughOn,
   linkedPairWith,
   realBuild,
   rpcAnswer,
@@ -72,6 +73,7 @@ const open = async () => {
   );
   try {
     const mac = pair.home;
+    await letThroughOn(mac, "devbox");
     expect(
       (
         await rpcAnswer(mac, "settings.writeHere", mac.app, {

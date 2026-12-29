@@ -180,6 +180,7 @@ const ran = async (
       id: "gate.safety",
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     const builder = startedBy(
       (await rpc("tendies.start", {

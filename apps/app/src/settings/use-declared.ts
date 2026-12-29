@@ -9,6 +9,7 @@ import type {
   ListedSetting,
   Setting,
   SettingId,
+  SettingChangedHere,
 } from "../../../../packages/protocol/src/index";
 import { changeAnswerOf, settingsAnswerOf } from "../answers";
 import type { Confirmed } from "../kit/confirm";
@@ -33,9 +34,7 @@ export type ReadListing = () => Promise<
 >;
 
 export type WriteSetting = (
-  id: SettingId,
-  value: Json | null,
-  was: Json,
+  change: SettingChangedHere,
 ) => Promise<Answer | Refused | Waits>;
 
 export type Written =
@@ -83,8 +82,7 @@ export const useDeclared = (
     name,
     around: [],
     read: async () => settingsAnswerOf(await readListing()),
-    change: async ({ id, value, was }) =>
-      changeAnswerOf(await writeSetting(id, value, was)),
+    change: async (change) => changeAnswerOf(await writeSetting(change)),
   };
   return useHeld(store, source, readListing, secrets, asks);
 };

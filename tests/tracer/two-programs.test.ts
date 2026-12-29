@@ -108,6 +108,7 @@ const ran = async (): Promise<Seen> => {
       id: "gate.safety",
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     const start = async (role: string): Promise<string> => {
       const answer = (await rpc("tendies.start", {

@@ -191,10 +191,11 @@ export const sectionCallsOf = (call: Call): SectionCalls => ({
   homeHaiku: homeHaikuCalls(call),
   settingsHere: {
     read: () => call("settings.listHere", {}),
-    write: (id, value, was) =>
-      sensesFirst(call, (id, value) =>
-        machineWrites(call).here(id, value, was),
-      )(id, value),
+    write: (change) =>
+      sensesFirst(call, () => machineWrites(call).here(change))(
+        change.id,
+        change.value,
+      ),
   },
   settingsOn: (machine) => ({
     read: () => call("settings.listOn", { machine }),

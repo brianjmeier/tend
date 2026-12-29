@@ -196,6 +196,7 @@ const ran = async (root: string): Promise<Seen> => {
       id: "gate.safety",
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     const startOn = async (running: Running): Promise<string> => {
       const id = startedBy(

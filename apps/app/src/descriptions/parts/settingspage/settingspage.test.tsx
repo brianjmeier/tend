@@ -126,7 +126,7 @@ test("the settings heading explains which gardens inherit these choices", async 
     title.nextElementSibling?.textContent,
   ]).toEqual([
     ["text-page-heading", "text-ink"],
-    "Every garden starts with Home’s settings.",
+    "Gardens inherit defaults from Home or the computer they run on.",
   ]);
 });
 

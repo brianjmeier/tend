@@ -306,6 +306,7 @@ const ran = async (root: string): Promise<Seen> => {
       id: "gate.safety",
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     await rpc("settings.write", app, {
       tendy: gardener.id,

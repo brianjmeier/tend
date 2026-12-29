@@ -2851,6 +2851,54 @@ describe("Settings left for another tab and shown again", () => {
 });
 
 describe("Settings by topic", () => {
+  test("Safety separates the machine defaults from a garden exception and writes to the named machine only", async () => {
+    const { callsTo } = pageOn(fixture(), {
+      ...SETTINGS,
+      "settings.list": () => answered([GATE, ...HOME_RUNS]),
+      "settings.listHere": () => answered([GATE]),
+      "settings.listOn": () => answered([GATE]),
+      "settings.changeOn": ({ id }) =>
+        answered({ kind: "done", done: { written: id } }),
+      "tendies.settings": () => answered([GATE]),
+    });
+    await settingsFromTheFoot();
+    await rail("Safety and permissions");
+    const view = within(panel());
+    const remote = await view.findByRole("radiogroup", {
+      name: "Safety on devbox",
+    });
+    expect(
+      view.getAllByRole("radiogroup", { name: /^Safety on / }),
+    ).toHaveLength(2);
+    expect(
+      view.getByRole("option", { name: "Machine defaults" }),
+    ).toBeDefined();
+    expect(view.queryByText(/Gardens and roles/)).toBeNull();
+    await press(
+      within(remote).getByRole("radio", { name: "Lets every call through" }),
+    );
+    await letThrough(
+      await page().findByRole("alertdialog", {
+        name: "Let every call through by default on devbox?",
+      }),
+    );
+    expect(callsTo("settings.changeOn")).toEqual([
+      {
+        machine: "devbox",
+        id: "gate.safety",
+        value: "yolo",
+        was: null,
+        typed: "let every call through",
+      },
+    ]);
+    expect(callsTo("settings.changeHere")).toHaveLength(0);
+    expect(callsTo("settings.change")).toHaveLength(0);
+    fireEvent.change(view.getByRole("combobox", { name: "Garden" }), {
+      target: { value: MOSS },
+    });
+    await view.findByRole("button", { name: "See machine defaults" });
+  });
+
   test("opening a destination does not draw unrelated editors or contact their machines", async () => {
     const { callsTo } = pageOn(fixture(), WITH_POTS);
     await settingsFromTheFoot();

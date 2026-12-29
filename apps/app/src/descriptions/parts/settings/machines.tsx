@@ -142,7 +142,7 @@ export const useKeptHere = (sections: SectionCalls): DeclaredState => {
     sections.listings,
     sections.secrets,
     here.write,
-    THIS_MACHINE,
+    "this computer",
     read,
     useEveryGardenOn("this machine"),
   );
@@ -289,6 +289,30 @@ function MachineSettings({
   );
 }
 
+export function useKeptOn(
+  sections: SectionCalls,
+  machine: Choice<string>,
+  reached: boolean,
+): DeclaredState {
+  const on = useMemo(
+    () => sections.settingsOn(machine.value),
+    [sections, machine.value],
+  );
+  // A link that goes or comes back makes it another reading, so what was said of a lost link does not stay.
+  const read = useMemo(
+    () => async () => withoutShownApart(await on.read()),
+    [on, reached],
+  );
+  return useDeclared(
+    sections.listings,
+    sections.secrets,
+    on.write,
+    machine.label,
+    read,
+    useEveryGardenOn(machine.label),
+  );
+}
+
 function LinkedMachine({
   sections,
   links,
@@ -306,26 +330,10 @@ function LinkedMachine({
   readonly owned: Owned;
   readonly facts: DaemonFacts;
 }) {
-  const on = useMemo(
-    () => sections.settingsOn(machine.value),
-    [sections, machine.value],
-  );
   const reached = facts.entry?.kind !== "notConnected";
-  // A link that goes or comes back makes it another reading, so what was said of a lost link does not stay.
-  const read = useMemo(
-    () => async () => withoutShownApart(await on.read()),
-    [on, reached],
-  );
   const settings = only(
-    useDeclared(
-      sections.listings,
-      sections.secrets,
-      on.write,
-      machine.label,
-      read,
-      useEveryGardenOn(machine.label),
-    ),
-    (one) => onTopic(one, owned.topic),
+    useKeptOn(sections, machine, reached),
+    (one) => one.setting.control.kind !== "gate" && onTopic(one, owned.topic),
   );
   const signsIn = useReach().offered.signInMachines;
   const home = useMoveHome({

@@ -75,6 +75,7 @@ const ran = async (): Promise<readonly TranscriptRow[]> => {
       id: "gate.safety",
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     const builder = startedBy(
       (await rpc("tendies.start", {

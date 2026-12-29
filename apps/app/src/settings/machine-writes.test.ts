@@ -34,8 +34,9 @@ test("a machine's setting is changed over what was read of it", async () => {
     "settings.changeOn": () => DONE,
   });
   const { here, on } = machineWrites(client.call);
-  await here(ID, ["one"], ["one", "two"]);
-  await on("devbox")(ID, ["one"], ["one", "two"]);
+  const change = { id: ID, value: ["one"], was: ["one", "two"] };
+  await here(change);
+  await on("devbox")(change);
   expect(client.calls.map(({ name, input }) => [name, input])).toEqual([
     ["settings.changeHere", { id: ID, value: ["one"], was: ["one", "two"] }],
     [
@@ -73,8 +74,9 @@ test.each([
       },
     });
     const write = machineWrites(client.call).on("devbox");
-    const first = await write(ID, ["one"], ["one", "two"]);
-    const stale = await write(ID, ["one", "two", "five"], ["one", "two"]);
+    const was = ["one", "two"];
+    const first = await write({ id: ID, value: ["one"], was });
+    const stale = await write({ id: ID, value: ["one", "two", "five"], was });
     expect([first, stale, held]).toEqual([
       { kind: "done", done: { written: ID } },
       expect.objectContaining({
