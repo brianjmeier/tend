@@ -109,13 +109,25 @@ test("the board browser reuses its private profile across launcher changes and a
       mode: 0o700,
     });
     const code = `
-      const {webViewsIn, realWorld} = await import(${world});
+      const {webViewsIn, realWorld, openOwnView} = await import(${world});
+      const {boardHome} = await import(${JSON.stringify(`${CHECKOUT}/packages/world/src/real-browser`)});
       const open = webViewsIn(${JSON.stringify(under)}, realWorld().env);
       for (const title of ["Fern", "Moss"]) {
         const page = open(160, 100);
         try {
           await page.navigate("data:text/html,<title>"+title+"</title>");
           if (await page.evaluate("document.title") !== title) throw Error("Wrong page");
+        } catch (error) {
+          console.error("failed", { path: process.env.BUN_CHROME_PATH, resolved: boardHome(${JSON.stringify(under)}, realWorld().env).executable(), title });
+          class Verbose extends Bun.WebView {
+            constructor(options) {
+              super(typeof options.backend === "object" ? { ...options, backend: { ...options.backend, stderr: "inherit" } } : options);
+            }
+          }
+          const probe = openOwnView(process.platform, Verbose, { width: 160, height: 100 }, boardHome(${JSON.stringify(under)}, realWorld().env));
+          await probe.navigate("about:blank").catch((e) => console.error("probe:", e));
+          probe.close();
+          throw error;
         } finally { page.close(); }
       }
     `;
