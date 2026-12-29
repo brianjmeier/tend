@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -18,7 +20,7 @@ import {
   type PressShown,
   type Typed,
 } from "../../../../packages/view/src/index";
-import type { PressAnswer } from "../descriptions/acts";
+import type { BoardResult, PressAnswer } from "../descriptions/acts";
 import { usePresses } from "../descriptions/presses";
 import { Confirm } from "./confirm";
 import { FIELD } from "./field";
@@ -228,12 +230,26 @@ type Pressing = {
   readonly send: () => Promise<void>;
 };
 
+export const ReceivePress = createContext<
+  (() => (reply: BoardResult) => void) | null
+>(null);
+
 const usePressing = (press: PressShown, on: PressedOn): Pressing => {
   const { ask } = usePresses();
   const timers = useTimers();
   const fields = useFields(press, on);
   const [typed, setTyped] = useState<Typed>({});
   const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
+  const receive = useContext(ReceivePress);
+  const generation = useRef(0);
+  const identity = receive === null ? null : JSON.stringify([on, press]);
+  useLayoutEffect(() => {
+    if (identity === null) return;
+    setOutcome((now) => (now.kind === "idle" ? now : { kind: "idle" }));
+    return () => {
+      generation.current++;
+    };
+  }, [identity]);
   useEffect(() => {
     if (outcome.kind !== "ran") return;
     const timer = timers.setTimeout(() => setOutcome({ kind: "idle" }), RAN_MS);
@@ -248,15 +264,22 @@ const usePressing = (press: PressShown, on: PressedOn): Pressing => {
     if (sendable.kind === "unready")
       return setOutcome({ kind: "refused", words: sendable.words });
     setOutcome({ kind: "pressing" });
+    const pending = generation.current;
+    const show = receive?.();
     const result = await ask({
       kind: "pressBoard",
       on,
       press,
       input: sendable.input,
     });
-    if (result.kind === "ran" && press.open.length > 0)
-      setTyped((now) => (now === typed ? {} : now));
-    setOutcome(result);
+    if (pending !== generation.current) return;
+    if (result.kind === "refused" || result.kind === "waits")
+      return setOutcome(result);
+    if (press.open.length > 0) setTyped((now) => (now === typed ? {} : now));
+    if (result.kind !== "ran" && show) {
+      setOutcome({ kind: "idle" });
+      show(result);
+    } else setOutcome({ kind: "ran" });
   };
   return {
     press,

@@ -7,8 +7,10 @@ import {
   type Waits,
 } from "../../../packages/client/src/index";
 import {
+  isRecord,
   leftOf,
   REPOSITORY,
+  startedBy,
   type AgainAnswer,
   type ArchivedLine,
   type DaemonReport,
@@ -25,6 +27,7 @@ import {
 import type { Answer } from "../../../packages/protocol/src/index";
 import type {
   Answering,
+  Answers,
   ArchiveAnswer,
   ArchivedAnswer,
   ChangeAnswer,
@@ -67,6 +70,23 @@ const pressAnswerOf = (
   if (called.kind === "queued")
     return { kind: "waits", waitsFor: called.condition.waitsFor };
   return { kind: "ran" };
+};
+
+const boardAnswerOf = (
+  called: Called<"boards.press">,
+): Answers["pressBoard"] => {
+  if (isRefused(called) || isWaits(called) || called.kind !== "done")
+    return pressAnswerOf(called);
+  const detail = called.done.detail;
+  if (
+    isRecord(detail) &&
+    typeof detail.title === "string" &&
+    detail.title.trim() &&
+    typeof detail.text === "string"
+  )
+    return { kind: "detail", title: detail.title, text: detail.text };
+  const tendy = startedBy(called);
+  return tendy === null ? { kind: "ran" } : { kind: "started", tendy };
 };
 
 const againOf = (called: Called<"boards.again">): AgainAnswer => {
@@ -236,7 +256,7 @@ const answering = (call: Call, writing: Writing): Answering => ({
           tool: press.tool,
           input,
         }),
-      pressAnswerOf,
+      boardAnswerOf,
       (why) => ({
         kind: "refused",
         words: `This press failed before the daemon answered: ${why}`,

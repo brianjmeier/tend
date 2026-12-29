@@ -11,12 +11,14 @@ import {
 
 import {
   answered,
+  failed,
   fakeClient,
   type Script,
 } from "../../../../../../packages/client/src/fake";
 import {
   RegionId,
   TendyId,
+  TO_BEGIN,
   type BoundRegion,
   type Json,
 } from "../../../../../../packages/protocol/src/index";
@@ -26,6 +28,7 @@ import {
   FIXTURE_NOW,
   LEASES,
   LEASES_VALUE,
+  planted,
 } from "../../../../../../packages/view/src/fake";
 import type { Data } from "../../../../../../packages/view/src/index";
 import {
@@ -34,8 +37,10 @@ import {
 } from "../../../../test-support/descriptions/ports";
 import {
   drawnLive,
+  drawnLiveCalling,
   recordedPresses,
 } from "../../../../test-support/descriptions/seen-live";
+import { selected, sprout } from "../../../../test-support/garden-app-harness";
 import { pageOn } from "../../../../test-support/page";
 import { GARDEN_IN_VIEW } from "../../live";
 import { FRAMES } from "../../region-kinds/frames";
@@ -1015,6 +1020,185 @@ describe("GardenColumns", () => {
       }),
     ],
   };
+
+  const replyOn = (
+    reply: Script["boards.press"],
+    data: Json = value,
+    text = GARDENS,
+  ) => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: { "boards.press": reply },
+    });
+    const shown = drawnLiveCalling(text, homeReading(data), client.call);
+    return { ...shown, client };
+  };
+  const openable = (secondary: boolean, id = "shelf"): Json => ({
+    from: "Shelves",
+    groups: [{ name: "New", waits: false }],
+    items: [
+      card(
+        "shelf",
+        "Count the jars",
+        "New",
+        secondary
+          ? {
+              press: opening("start"),
+              also: opening(id),
+              asks: {
+                question: "Start now?",
+                says: "This will start the work.",
+              },
+            }
+          : { press: opening(id) },
+      ),
+    ],
+  });
+  const pressButton = (name: string) =>
+    within(document.body).getByRole("button", { name });
+  const created = () =>
+    answered({ kind: "done", done: { started: sprout.id } });
+
+  test("the last line distinguishes equally named cards with and without a live garden", () => {
+    const { view } = drawnLive(
+      GARDENS,
+      draftsIn(
+        homeReading({
+          from: "Shelves",
+          groups: [{ name: "New", waits: false }],
+          items: [
+            card("a", "Willow", "New", {
+              opens: WILLOW,
+              end: "SH-1 · Top shelf",
+            }),
+            card("b", "Willow", "New", { end: "SH-2 · Bottom shelf" }),
+          ],
+        }),
+      ),
+    );
+    expect(view.getAllByText("Willow")).toHaveLength(2);
+    expect(view.getByText("SH-1 · Top shelf")).toBeTruthy();
+    expect(view.getByText("SH-2 · Bottom shelf")).toBeTruthy();
+  });
+
+  test("replacing a card while its detail loads cannot open the old text", async () => {
+    const { client, showing } = replyOn(
+      () =>
+        answered({
+          kind: "done",
+          done: { detail: { title: "Old", text: "Old words" } },
+        }),
+      openable(false),
+    );
+    const release = client.holds();
+    fireEvent.click(pressButton("Open shelf"));
+    showing(GARDENS, homeReading(openable(false, "cupboard")));
+    await act(async () => release());
+    expect(
+      within(document.body).queryByRole("dialog", { name: "Old" }),
+    ).toBeNull();
+    expect(pressButton("Open cupboard").hasAttribute("disabled")).toBe(false);
+  });
+
+  test("one press opens a new garden even when the roster arrives after the answer", async () => {
+    const before = homeColumns(value, "GardenColumns");
+    const { client } = pageOn(before, { "boards.press": created });
+    const make = await waitFor(() => pressButton("New ticket"));
+    await act(async () => fireEvent.click(make));
+    act(() =>
+      client.show(
+        planted(before, [
+          {
+            ...sprout,
+            parent: JUNIPER,
+            state: { kind: "waits", forStep: TO_BEGIN },
+          },
+        ]),
+      ),
+    );
+    await waitFor(() => expect(selected()).toBe(sprout.name));
+  });
+
+  test("only a garden press opens a started garden, and not from malformed or stale answers", async () => {
+    const opened = {
+      kind: "open",
+      subject: { kind: "tendy", tendy: sprout.id },
+    } as const;
+    for (const [text, reply, navigates] of [
+      [GARDENS, created, true],
+      [COLUMNS, created, false],
+      [
+        GARDENS,
+        () => answered({ kind: "done", done: { started: "bad id" } }),
+        false,
+      ],
+    ] as const) {
+      const { view, seen } = replyOn(reply, openable(false), text);
+      await act(async () => fireEvent.click(pressButton("Open shelf")));
+      expect(seen.acts.filter((one) => one.kind === "open")).toEqual(
+        navigates ? [opened] : [],
+      );
+      view.unmount();
+    }
+    const { client, seen, showing } = replyOn(created, openable(false));
+    const release = client.holds();
+    fireEvent.click(pressButton("Open shelf"));
+    showing(GARDENS, homeReading(openable(false, "cupboard")));
+    await act(async () => release());
+    expect(seen.acts.filter((one) => one.kind === "open")).toEqual([]);
+    expect(pressButton("Open cupboard").hasAttribute("disabled")).toBe(false);
+  });
+
+  test("a refusal stays on the card without moving the person", async () => {
+    const { seen } = replyOn(
+      () => failed(400, "invalid", "No garden here"),
+      openable(false),
+    );
+    await act(async () => fireEvent.click(pressButton("Open shelf")));
+    expect(within(document.body).getByRole("alert").textContent).toContain(
+      "No garden here",
+    );
+    expect(seen.acts.filter((one) => one.kind === "open")).toEqual([]);
+  });
+
+  for (const secondary of [false, true])
+    test(`the ${secondary ? "secondary" : "primary"} garden press shows long literal text and Escape returns focus`, async () => {
+      const detail = {
+        title: "Count the jars",
+        text: `<button>Not an action</button>\n${"A shelf. ".repeat(2200)}\nThe end`,
+      };
+      const { seen } = replyOn(
+        () => answered({ kind: "done", done: { detail } }),
+        openable(secondary),
+      );
+      const open = pressButton("Open shelf");
+      open.focus();
+      await act(async () => fireEvent.click(open));
+      const dialog = within(document.body).getByRole("dialog", {
+        name: detail.title,
+      });
+      expect(dialog.textContent).toContain(detail.text);
+      expect(
+        within(dialog).queryByRole("button", { name: "Not an action" }),
+      ).toBeNull();
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole("button", { name: "Close" }),
+      );
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      expect(dialog.isConnected).toBe(false);
+      expect(document.activeElement).toBe(open);
+      expect(seen.acts.filter((one) => one.kind === "open")).toEqual([]);
+      if (secondary) {
+        fireEvent.click(pressButton("Open start"));
+        expect(
+          within(document.body).getByRole("alertdialog", {
+            name: "Start now?",
+          }),
+        ).toBeTruthy();
+      }
+    });
 
   test("search reaches past the fold, follows a moving card, and leaves creation available even with no matches", async () => {
     const groups = ["New", "Ongoing", "In review", "Done", "Cancelled"].map(

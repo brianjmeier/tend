@@ -39,6 +39,7 @@ import { CardFace } from "../card/card";
 import { Lane, Lanes } from "../column/lane";
 import { drawn, LAID_OUT, Nothing } from "../drawing";
 import { RowsHead } from "../listed/listed";
+import { GardenPresses } from "./garden-presses";
 import { MeterBar } from "../meter/meter";
 import { grownOf, Grows } from "../plot/plot";
 import { Linked } from "../../../transcript/markdown";
@@ -83,9 +84,26 @@ function Said({
   const web =
     item.address !== null && WEB.test(item.address) ? item.address : null;
   const word = item.word === column ? null : item.word;
-  if (word === null && web === null && item.press === null) return null;
+  if (
+    word === null &&
+    web === null &&
+    item.end === "" &&
+    item.press === null &&
+    item.also === null
+  )
+    return null;
   return (
     <div className="relative z-[1] flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 self-stretch">
+      {item.end === "" ? null : (
+        <p
+          className={cx(
+            FACT,
+            "m-0 min-w-0 basis-full [overflow-wrap:anywhere]",
+          )}
+        >
+          {item.end}
+        </p>
+      )}
       {word === null ? null : (
         <p
           className={cx(
@@ -491,7 +509,7 @@ export function ColumnsOf({
   );
   const columns =
     view.items.length === 0 ? [] : view.groups.filter((group) => !group.waits);
-  return (
+  const board = (
     <section
       aria-label={title}
       data-wants={onCanvas ? "" : undefined}
@@ -532,6 +550,13 @@ export function ColumnsOf({
       {waiting.map(groupOf)}
       {columns.length === 0 ? null : <Lanes>{columns.map(groupOf)}</Lanes>}
     </section>
+  );
+  return gardens ? (
+    <GardenPresses key={JSON.stringify(view.on)} act={live.act}>
+      {board}
+    </GardenPresses>
+  ) : (
+    board
   );
 }
 
