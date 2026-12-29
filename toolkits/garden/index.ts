@@ -30,7 +30,7 @@ import { peersFrom } from "./peers";
 import { TOPICS } from "./topics";
 import { ADVISING } from "./advising";
 import { SPEAKING } from "./voice";
-import { WORDS } from "./words";
+import { saidTo, WORDS, type Word } from "./words";
 
 type Own = { readonly id: TendyId; readonly name: string };
 
@@ -254,10 +254,15 @@ const snoozedWords = (
 ): string =>
   `Your garden ${getTendy(roster, snooze.with)?.name ?? UNLISTED} is snoozed until ${snooze.until} in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes.`;
 
+type Startables = ReturnType<Tend["startable"]>;
+
+const heldBy = (roles: Startables, own: RosterEntry) =>
+  roles.find((one) => one.role === own.role)?.holds ?? null;
+
 /** Each role to start, with the tools it carries here that the one asking does not hold. */
 const rolesWords = (tend: Tend, own: RosterEntry): readonly string[] => {
   const roles = tend.startable();
-  const mine = roles.find((one) => one.role === own.role)?.holds ?? [];
+  const mine = heldBy(roles, own) ?? [];
   return roles.flatMap((one) => {
     const more = one.holds.filter(
       (call) => !one.picks.includes(call) && !mine.includes(call),
@@ -304,6 +309,14 @@ const youWords = (tend: Tend): Answer => {
   );
 };
 
+// What Home's Tendy holds is more than a Tendy it starts in its role would, and only that is told here.
+const wordFor = (tend: Tend, word: Word): string => {
+  const own = getTendy(tend.roster(), actsFor(tend.caller));
+  const holds =
+    own === null || own.parent === null ? null : heldBy(tend.startable(), own);
+  return holds === null ? word.says : saidTo(word, holds);
+};
+
 const about = (tend: Tend, word: string): Answer => {
   const asked = word.trim().toLowerCase();
   if (asked === "you") return youWords(tend);
@@ -313,7 +326,7 @@ const about = (tend: Tend, word: string): Answer => {
         { kind: "unknown", closest: closest(word.trim(), KEYS) },
         `Tend has no word ${word.trim()}: the words are ${KEYS.join(", ")}, and you`,
       )
-    : done("about", found.says);
+    : done("about", wordFor(tend, found));
 };
 
 const onPicked = (
@@ -373,7 +386,7 @@ export const gardenWith = (limits: SourceLimits) =>
     secrets: [],
     tools: {
       about: {
-        says: `Explains one word of Tend: what it is, the tool for it, and what only the person does. Call it when a word below meets you in a brief, a mail or a refusal and you are unsure what it asks of you. For how Tend implements a behavior, use garden.source. The words: ${KEYS.join(", ")}. Pass "you" for your own name and role, the garden you stand in and those above it, and the roles you can start. It names tools as toolkit.tool, for every role: you may not have all of them.`,
+        says: `Explains one word of Tend: what it is, the tool for it, and what only the person does. Call it when a word below meets you in a brief, a mail or a refusal and you are unsure what it asks of you. For how Tend implements a behavior, use garden.source. The words: ${KEYS.join(", ")}. Pass "you" for your own name and role, the garden you stand in and those above it, and the roles you can start. It names tools as toolkit.tool, for every role, and says which of them you do not hold.`,
         input: { word: "string" },
         onlyReads: true,
         calledUnasked: true,

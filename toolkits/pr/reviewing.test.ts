@@ -10,6 +10,7 @@ import {
   type RefName,
   type Tend,
   type TendyId,
+  type Toolkit,
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
@@ -27,6 +28,7 @@ import {
   status,
   head,
   kindOf,
+  livingGitHub,
   older,
   pageBefore,
   startOf,
@@ -36,9 +38,21 @@ import {
   TEND,
   why,
 } from "../github/fixtures";
-import { ONE, REST, reviewWords, writesSent } from "./fixtures";
+import {
+  allowing,
+  keeping,
+  ONE,
+  REST,
+  reviewWords,
+  writesSent,
+} from "./fixtures";
 import pr from "./index";
-import review from "../review/index";
+import { POSTED_UNPROMISED } from "../review/fixtures";
+import review, {
+  KEEP,
+  STANDS_BY_APPROVED,
+  STANDS_BY_CHANGES,
+} from "../review/index";
 import {
   FORKED_PULL,
   HANDED_TO_TENDER,
@@ -55,6 +69,7 @@ import {
   unchosenWords,
   UNKEPT_REVIEWER,
 } from "./reviewing";
+import { WATCH_LOOK_MS } from "./watch";
 
 const LEAD = defineRole({
   id: "lead",
@@ -615,21 +630,24 @@ test("pr.review and pr.unblock name only a way a Tendy can reach: no press that 
   ]).toEqual([false, false]);
 });
 
-const TENDER = defineRole({
-  id: "tender",
-  tools: ["pr.take"],
-  listens: [],
-  skills: [],
-  settings: [],
-  secrets: [],
-  board: "board.garden",
-  helpers: [],
-  carries: [],
-  worksIn: { kind: "folder" },
-  programTools: "all",
-  palette: "role-1",
-  offeredFirst: false,
-});
+const tenderHolding = (tools: readonly string[]) =>
+  defineRole({
+    id: "tender",
+    tools,
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: "board.garden",
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+
+const TENDER = tenderHolding(["pr.take", "pr.close", "pr.tended", "pr.plant"]);
 
 const ASSIGNER = defineRole({
   id: "assigner",
@@ -675,12 +693,16 @@ const RELAY = defineToolkit({
     },
     assign: {
       says: "Assigns a change through review, then pr.reviewed.",
-      input: { head: "string" },
+      input: {
+        key: "string",
+        head: "string",
+        then: { type: "string", enum: ["post", "keep"] },
+      },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) =>
         tend.call("review.assign", {
-          key: "elsewhere",
+          key: input.key,
           role: "reviewer",
           change: {
             repository: REMOTE,
@@ -690,7 +712,10 @@ const RELAY = defineToolkit({
           },
           round: 1,
           against: "",
-          then: { kind: "tool", tool: "pr.reviewed" },
+          then:
+            input.then === "keep"
+              ? KEEP
+              : { kind: "tool", tool: "pr.reviewed" },
         }),
     },
   },
@@ -710,7 +735,7 @@ const RELAY = defineToolkit({
 const ASSIGNMENT_TOOLKITS = [
   gardenToolkit,
   github,
-  pr,
+  keeping,
   { ...review, tools: { ...review.tools, relay: RELAY.tools.reviewed } },
   RELAY,
 ];
@@ -732,9 +757,10 @@ const FINDING = { path: "src/kettle.ts", line: 4, body: "It boils dry." };
 const assignedGarden = async (
   shown: (commit: string) => ReturnType<typeof at> = at,
   more = "",
+  supervising: readonly Toolkit[] = [],
 ) => {
   const g = garden({
-    toolkits: ASSIGNMENT_TOOLKITS,
+    toolkits: [...ASSIGNMENT_TOOLKITS, ...supervising],
     roles: [
       ASSIGNER,
       TENDER,
@@ -1242,7 +1268,11 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
   test("only review can deliver a review, for the assigned key and Reviewer", async () => {
     const { g, lead, commit } = await assignedGarden();
     const other = g.wear("relayer");
-    const elsewhere = await other.call("relay.assign", { head: commit });
+    const elsewhere = await other.call("relay.assign", {
+      key: "elsewhere",
+      head: commit,
+      then: "post",
+    });
     const stranger = g.tendOf(
       String(
         elsewhere.kind === "done" ? elsewhere.done["reviewer"] : "",
@@ -1290,5 +1320,258 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
       letter.includes(moved),
       letter.includes("Read the kettle closely."),
     ]).toEqual([true, true]);
+  });
+});
+
+describe("a Reviewer waits for the next head while the change it reviewed is open", () => {
+  const waits = (g: Garden, reviewer: TendyId) =>
+    g.promised(reviewer).map((one) => one.words);
+
+  const leaves = async (
+    g: Garden,
+    as: Tend,
+    commit: string,
+    verdict: "approve" | "changes",
+    findings: readonly Json[],
+  ): Promise<void> => {
+    answer(g.world.http, at(commit));
+    expect((await postAt(as, commit, verdict, findings)).kind).toBe("done");
+  };
+
+  type State = "OPEN" | "CLOSED" | "MERGED";
+
+  /** Looks once at the pull request in each state, one after the other. */
+  const looksAt = (g: Garden, commit: string) => {
+    const { change } = livingGitHub(g.world, "t0ken", [
+      { ...pull(1, 1), headRefOid: commit },
+    ]);
+    return async (state: State): Promise<void> => {
+      change(1, { state }, "seen");
+      await g.advance(WATCH_LOOK_MS);
+      await g.acted();
+    };
+  };
+
+  /** A pull request a Tendy tends, and its Reviewer before it posts. */
+  const tended = async (supervising: readonly Toolkit[] = []) => {
+    const { g, lead, as, id, commit } = await assignedGarden(
+      at,
+      "",
+      supervising,
+    );
+    const tender = g.wear("tender");
+    expect((await tender.call("pr.take", ONE)).kind).toBe("done");
+    return { g, lead, tender, as: as!, id: id!, commit };
+  };
+
+  test.each([
+    ["approve", [], STANDS_BY_APPROVED],
+    ["changes", [FINDING], STANDS_BY_CHANGES],
+  ] as const)(
+    "one whose %s an earlier version kept without a wait is given it at the next look",
+    async (verdict, findings, words) => {
+      const { g, as, id, commit } = await tended();
+      g.swap({ kind: "toolkit", toolkit: POSTED_UNPROMISED });
+      await leaves(g, as, commit, verdict, findings);
+      g.swap({ kind: "toolkit", toolkit: review });
+      const before = waits(g, id);
+      await looksAt(g, commit)("OPEN");
+      expect([before, waits(g, id)]).toEqual([[], [words]]);
+    },
+  );
+
+  test.each(["MERGED", "CLOSED"] as const)(
+    "once the change is %s, it waits for nothing",
+    async (state) => {
+      const { g, as, id, commit } = await tended();
+      await leaves(g, as, commit, "approve", []);
+      const before = waits(g, id);
+      await looksAt(g, commit)(state);
+      expect([before, waits(g, id)]).toEqual([[STANDS_BY_APPROVED], []]);
+    },
+  );
+
+  const closes = (g: Garden, tender: Tend): Promise<Answer> => {
+    g.world.http.respond(
+      "PATCH",
+      `${REST}/pulls/1`,
+      status(200, [], JSON.stringify({ html_url: LINK })),
+    );
+    return tender.call("pr.close", { ...ONE, comment: null });
+  };
+
+  test("once whoever tends the change closes it, it waits for nothing", async () => {
+    const { g, tender, as, id, commit } = await tended();
+    await leaves(g, as, commit, "approve", []);
+    const closed = await closes(g, tender);
+    expect([closed.kind, waits(g, id)]).toEqual(["done", []]);
+  });
+
+  /** Safety that is asked about every call, and what it was asked. */
+  const askedAbout = (hears: (call: string) => Promise<void>) =>
+    allowing("hears-all", null, async ({ gated }) => {
+      await hears(gated.kind === "tool" ? String(gated.call) : gated.kind);
+      return { kind: "allow", reason: "it is ordinary work", words: null };
+    });
+
+  test.each([
+    ["nobody was asked about", [], []],
+    [
+      "only other changes were asked about",
+      [
+        ["agreed:o/r:robin/pr-2", 2],
+        ["agreed:o/other:robin/pr-1", 1],
+      ],
+      [],
+    ],
+    [
+      "our Reviewer was asked about",
+      [["agreed:o/r:robin/pr-1", 1]],
+      ["review.follow"],
+    ],
+  ] as const)(
+    "closing a change that %s asks Safety about the close, and no more than it must",
+    async (_what, notes, more) => {
+      const asked: string[] = [];
+      const g = garden({
+        toolkits: [
+          gardenToolkit,
+          github,
+          keeping,
+          review,
+          askedAbout(async (call) => {
+            asked.push(call);
+          }),
+        ],
+        roles: [TENDER],
+      });
+      onGitHub(g.world, "t0ken");
+      const tender = g.wear("tender");
+      await tender.call("pr.take", ONE);
+      for (const [branch, reviewed] of notes)
+        await tender.call("pr.plant", {
+          key: `agreed-for:${branch}`,
+          value: JSON.stringify({ merged: [], reviewed }),
+        });
+      asked.length = 0;
+      expect((await closes(g, tender)).kind).toBe("done");
+      expect(asked).toEqual(["pr.close", ...more]);
+    },
+  );
+
+  test("a close forgets what was kept of the change before Safety is asked about its Reviewer, and asks once", async () => {
+    const seen: { tended: Json[]; tender: Tend | null } = {
+      tended: [],
+      tender: null,
+    };
+    const { g, tender, as, commit } = await tended([
+      askedAbout(async (call) => {
+        if (call !== "review.follow" || seen.tender === null) return;
+        const held = await seen.tender.call("pr.tended", {});
+        seen.tended.push(
+          held.kind === "done" ? (held.done.tended ?? null) : null,
+        );
+      }),
+    ]);
+    await leaves(g, as, commit, "approve", []);
+    await tender.call("pr.plant", {
+      key: "agreed-for:agreed:o/r:robin/pr-1",
+      value: JSON.stringify({ merged: [], reviewed: 1 }),
+    });
+    seen.tender = tender;
+    await closes(g, tender);
+    expect(seen.tended).toEqual([[]]);
+  });
+
+  test("once whoever tended its change ended, the look of the garden's head keeps it waiting, and ends that once the change merged", async () => {
+    const { g, tender, as, id, commit } = await tended();
+    expect(g.carry(g.home, "gardener", "pr").kind).toBe("done");
+    g.swap({ kind: "toolkit", toolkit: POSTED_UNPROMISED });
+    await leaves(g, as, commit, "approve", []);
+    g.swap({ kind: "toolkit", toolkit: review });
+    await g.leave(idOf(tender), { kind: "tendy", tendy: g.home });
+    const look = looksAt(g, commit);
+    await look("OPEN");
+    const open = waits(g, id);
+    await look("MERGED");
+    expect([open, waits(g, id)]).toEqual([[STANDS_BY_APPROVED], []]);
+  });
+
+  test("a look finds the Reviewer of a change that pr did not assign and has no note of", async () => {
+    const { g, id: first, commit } = await tended();
+    await g.leave(first, { kind: "person" });
+    const relayer = g.wear("relayer");
+    const id = assignedOf(
+      await relayer.call("relay.assign", {
+        key: LINK,
+        head: commit,
+        then: "keep",
+      }),
+    );
+    g.swap({ kind: "toolkit", toolkit: POSTED_UNPROMISED });
+    expect((await postAt(g.tendOf(id), commit, "approve", [])).kind).toBe(
+      "done",
+    );
+    g.swap({ kind: "toolkit", toolkit: review });
+    const look = looksAt(g, commit);
+    await look("OPEN");
+    const open = waits(g, id);
+    await look("MERGED");
+    expect([open, waits(g, id)]).toEqual([[STANDS_BY_APPROVED], []]);
+  });
+
+  test("one that posts after its change merged waits for nothing", async () => {
+    const { g, as, id, commit } = await assignedGarden();
+    answer(g.world.http, shownAt(commit, "MERGED", "robin", TEND));
+    g.world.http.respond("POST", REVIEWS, submittedReview("APPROVED", 40));
+    expect((await postAt(as!, commit, "approve", [])).kind).toBe("done");
+    expect(waits(g, id!)).toEqual([]);
+  });
+
+  test("one that still reads the change waits for nothing yet", async () => {
+    const { g, id, commit } = await tended();
+    await looksAt(g, commit)("OPEN");
+    expect(waits(g, id)).toEqual([]);
+  });
+
+  test("the end of one change leaves the Reviewer of another, whose number begins alike, waiting", async () => {
+    const { g, lead, commit } = await tended();
+    const twelfth = () =>
+      answer(
+        g.world.http,
+        detailOf({ ...pull(12, 1), headRefOid: commit }, { login: TEND }),
+      );
+    twelfth();
+    const id = assignedOf(
+      await lead.call("pr.assignReview", { ...ASSIGNED, number: 12 }),
+    );
+    twelfth();
+    g.world.http.respond(
+      "POST",
+      `${REST}/pulls/12/reviews`,
+      submittedReview("APPROVED", 41),
+    );
+    expect((await postAt(g.tendOf(id), commit, "approve", [])).kind).toBe(
+      "done",
+    );
+    await looksAt(g, commit)("MERGED");
+    expect(waits(g, id)).toEqual([STANDS_BY_APPROVED]);
+  });
+
+  test("each Reviewer of one change waits, whoever assigned it", async () => {
+    const { g, as, id, commit } = await tended();
+    const other = g.wear("assigner");
+    answer(g.world.http, at(commit));
+    const second = assignedOf(await other.call("pr.assignReview", ASSIGNED));
+    g.swap({ kind: "toolkit", toolkit: POSTED_UNPROMISED });
+    await leaves(g, as, commit, "approve", []);
+    await leaves(g, g.tendOf(second), commit, "approve", []);
+    g.swap({ kind: "toolkit", toolkit: review });
+    await looksAt(g, commit)("OPEN");
+    expect([id !== second, waits(g, id), waits(g, second)]).toEqual([
+      true,
+      [STANDS_BY_APPROVED],
+      [STANDS_BY_APPROVED],
+    ]);
   });
 });

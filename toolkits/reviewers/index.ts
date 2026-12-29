@@ -1604,6 +1604,13 @@ const waiting = async (
   return keeping(tend, key, waitsFor(review.tendy, why), mailed);
 };
 
+const roundGiven = (tend: Tend, review: Reviewing): Promise<Answer> =>
+  tend.call("review.deliver", {
+    reviewer: review.tendy,
+    head: review.head,
+    round: review.assigned,
+  });
+
 const reviewed = async (
   tend: Tend,
   look: Look,
@@ -1624,13 +1631,7 @@ const reviewed = async (
     living &&
     (found === null || found.kind === "here" || found.kind === "would");
   if (review !== null && isAt(review, at.head, at.round))
-    return ours
-      ? tend.call("review.deliver", {
-          reviewer: review.tendy,
-          head: review.head,
-          round: review.assigned,
-        })
-      : done("already", review.tendy);
+    return ours ? roundGiven(tend, review) : done("already", review.tendy);
   if (living && found?.kind === "taken" && found.reviewer === review.tendy)
     return handed(tend, key, was, at, { ...found, kind: "guardian" });
   if (ours) return moved(tend, key, was, review, at);
@@ -1887,6 +1888,9 @@ const taken = async (
       getTendy(tend.roster(), review.tendy as TendyId)?.owing === "open"
     )
       return waiting(tend, key, was, BACK_TO_REVIEWED);
+    // Its round is settled, so nothing is sent: its Reviewer waits for the next head.
+    if (review && settled(was, review.head, review.round))
+      await roundGiven(tend, review);
     return done("already", was.link);
   }
   if (!auto && !isAt(was.pressed, one.head, round))

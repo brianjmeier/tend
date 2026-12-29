@@ -1525,13 +1525,15 @@ export const gardenDescribedBy = (
       .filter((one) => startersOf(toolkits.values(), one.id).length === 0)
       .sort((a, b) => (a.id < b.id ? -1 : 1))
       .map(startableOf);
-  const startableIn = (garden: TendyId): readonly Startable[] =>
-    startable().map((one) => ({
+  const startableIn = (garden: TendyId): readonly Startable[] => {
+    const own = getTendy(roster.roster(), garden);
+    return startable().map((one) => ({
       ...one,
       holds: held
-        .starting(one.role, "all", getTendy(roster.roster(), garden))
+        .starting(one.role, own?.role === one.role ? own.reach : "all", own)
         .tools.map((tool) => tool.call),
     }));
+  };
 
   const owesAt = (
     role: RoleId,

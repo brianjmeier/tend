@@ -45,4 +45,21 @@ describe("the Agent, the general role a Tendy wears to do what its brief asks", 
       },
     ] as never);
   });
+
+  test.each(["all", "limited"] as const)(
+    "an Agent that waits for what only it knows says so on its own line, with %s reach",
+    async (reach) => {
+      const g = garden({
+        toolkits: [gardenToolkit, tendyToolkit, messagesToolkit],
+        roles: [gardener, agent],
+      });
+      const as = g.wear("agent");
+      const me = actsFor(as.caller);
+      const entry = g.roster.roster().entries.find((one) => one.id === me)!;
+      g.roster.put({ ...entry, reach });
+      const line = "waits for the nightly export, due at 6";
+      const said = await as.call("tendy.standing", { line });
+      expect([said.kind, g.standing(me)]).toMatchObject(["done", { line }]);
+    },
+  );
 });

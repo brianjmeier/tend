@@ -9,9 +9,10 @@ import {
 } from "tend";
 
 import type { PrFacts } from "../github/facts";
-import { decodeAgreement, type Agreement } from "./agreement";
+import { decodeAgreement, isAgreedIn, type Agreement } from "./agreement";
 import { explainedKey } from "./explained";
 import { carriedWrite } from "./old-trains";
+import type { PrRef } from "./reads";
 
 /** What is agreed is kept for a branch, which one pull request after another may have. */
 type OnBranch = {
@@ -28,7 +29,9 @@ const onBranch = struct<OnBranch>({
 
 const NONE: OnBranch = { merged: [], reviewed: null };
 
-const keyFor = (agreement: string): string => `agreed-for:${agreement}`;
+const AGREED_FOR = "agreed-for:";
+
+const keyFor = (agreement: string): string => `${AGREED_FOR}${agreement}`;
 
 const noteOf = (kept: Json | null): OnBranch => {
   const read = decodeWith(onBranch, kept);
@@ -44,6 +47,20 @@ export const reviewedFor = async (
     ...noteOf(now),
     reviewed: number,
   }));
+};
+
+/** Whether the change our Reviewer was last asked about on some branch is this one. */
+export const isReviewedFor = async (
+  tend: Pick<Tend, "store">,
+  ref: PrRef,
+): Promise<boolean> => {
+  const keys = (await tend.store.keys()).filter(
+    (key) =>
+      key.startsWith(AGREED_FOR) &&
+      isAgreedIn(key.slice(AGREED_FOR.length), ref),
+  );
+  const notes = await Promise.all(keys.map((key) => tend.store.get(key)));
+  return notes.some((note) => noteOf(note).reviewed === ref.number);
 };
 
 type Merged = Pick<PrFacts, "head" | "endedAt">;

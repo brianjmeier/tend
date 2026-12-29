@@ -22,7 +22,10 @@ import { NAMED_BY_A_TENDY } from "../../packages/tend/src/starting";
 import { ADVISING } from "./advising";
 import { SPEAKING } from "./voice";
 import { KIT_DESCRIBER } from "../../packages/kit/src/index";
+import { callsNamed } from "../../packages/tend/src/ids";
 import board from "../board/index";
+import messages from "../messages/index";
+import tendy from "../tendy/index";
 import gardenToolkit from "./index";
 import { WORDS } from "./words";
 
@@ -199,11 +202,98 @@ describe("garden.about", () => {
 
   test("a word answers its text, whatever its case", async () => {
     const builder = planted().wear("builder");
-    const garden = WORDS.find((one) => one.word === "garden")!;
+    const work = WORDS.find((one) => one.word === "work")!;
     expect([
-      aboutOf(await builder.call("garden.about", { word: "garden" })),
-      aboutOf(await builder.call("garden.about", { word: " Garden " })),
-    ]).toEqual([garden.says, garden.says]);
+      aboutOf(await builder.call("garden.about", { word: "work" })),
+      aboutOf(await builder.call("garden.about", { word: " Work " })),
+    ]).toEqual([work.says, work.says]);
+  });
+
+  const speaking = () =>
+    planting({
+      toolkits: [gardenToolkit, messages, tendy, board],
+      roles: [
+        role("teller", ["tendy.standing", "messages.mail", "messages.show"]),
+        role("quiet", ["board.note"]),
+        role("mailer", ["messages.mail"]),
+      ],
+    });
+
+  const saysOf = (word: string): string =>
+    WORDS.find((one) => one.word === word)!.says;
+
+  test.each(["standing", "mail", "look"])(
+    "%s is told as it stands to a Tendy that holds the tool it names, and with what to do instead to one that does not",
+    async (word) => {
+      const g = speaking();
+      const told = async (role: string): Promise<string> =>
+        aboutOf(await g.wear(role).call("garden.about", { word }));
+      const [held, lacked] = [await told("teller"), await told("quiet")];
+      const [tool] = callsNamed(saysOf(word));
+      const added = lacked.slice(saysOf(word).length);
+      expect(held).toBe(saysOf(word));
+      expect(lacked).toStartWith(saysOf(word));
+      expect(added).toStartWith(`\n\nYou do not hold \`${tool}\`. `);
+      expect(
+        callsNamed(added)
+          .filter((one) => one !== tool)
+          .map(String),
+      ).toEqual(word === "look" ? ["board.note"] : []);
+    },
+  );
+
+  test("a word names every tool in it that a Tendy lacks, and a toolkit its garden gave its role counts as held", async () => {
+    const g = speaking();
+    const added = async (word: string): Promise<string> =>
+      aboutOf(await g.wear("quiet").call("garden.about", { word })).slice(
+        saysOf(word).length,
+      );
+    const before = await added("listener");
+    g.carry(g.home, "quiet", "tendy");
+    expect([before, await added("listener")]).toEqual([
+      "\n\nYou do not hold `saving.lock`, `tendy.listeners` or `tendy.listen`.",
+      "\n\nYou do not hold `saving.lock`.",
+    ]);
+  });
+
+  test("a Tendy started with limited reach is told which tools that leaves it without, and reads every other role as before", async () => {
+    const g = speaking();
+    const as = g.wear("teller");
+    const entry = getTendy(g.roster.roster(), tendyOf(as))!;
+    const told = async (word: string): Promise<string> =>
+      aboutOf(await as.call("garden.about", { word }));
+    const others = () => as.startable().filter((one) => one.role !== "teller");
+    const before = others();
+    g.roster.put({ ...entry, reach: "limited" });
+    expect([
+      (await told("mail")).slice(saysOf("mail").length),
+      await told("standing"),
+      others(),
+      (await told("you")).includes("You can start"),
+    ]).toEqual([
+      "\n\nYou do not hold `messages.mail`. To answer mail, end your turn with the answer. Whoever wrote reads it in your conversation, and is not woken by it.",
+      saysOf("standing"),
+      before,
+      false,
+    ]);
+  });
+
+  test("what a Tendy does instead reads as a sentence of its own beside a word that names several tools", async () => {
+    const said = aboutOf(
+      await speaking().wear("quiet").call("garden.about", { word: "Gardener" }),
+    );
+    expect(said).toEndWith(
+      "is not woken by it. To show the person something, draw it on your board with `board.note`.",
+    );
+  });
+
+  test("Home's Tendy, whose own tools no Tendy below it is given, is told of none it lacks", async () => {
+    const g = speaking();
+    expect(
+      aboutOf(
+        await g.tendOf(g.home).call("garden.about", { word: "standing" }),
+      ),
+    ).toBe(saysOf("standing"));
   });
 
   test("a Tendy can look up the assignment, what to read and what an open question means", async () => {

@@ -48,7 +48,7 @@ test("every shipped role holds the garden's tools but the safety reviewer, which
   ]).toEqual([["safety-rules.verdict"], ["safety-rules"], []]);
 });
 
-test("an Agent with limited reach changes only its own board, its looks, its result and the Slack places it watches", () => {
+test("an Agent with limited reach changes only its own board, its looks, its line, its result and the Slack places it watches", () => {
   const held = withinReach(roleHeld(code, RoleId.spelled("agent")), "limited");
   expect(
     held.tools
@@ -75,6 +75,7 @@ test("an Agent with limited reach changes only its own board, its looks, its res
       "messages.withdraw",
       "slack.unwatch",
       "slack.watch",
+      "tendy.standing",
     ].sort(),
   );
 });

@@ -26,6 +26,7 @@ export default defineToolkit({
       says: "After each step, set where your own work stands, never another Tendy's, in one short line of at most 80 characters. It replaces the last one you set and is shown with its age on every board above you, as your line wherever you are listed, so do not repeat it in your reply.",
       input: { line: "string" },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => tend.stand(input.line),
     },

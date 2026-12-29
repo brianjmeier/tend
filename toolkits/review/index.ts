@@ -864,8 +864,12 @@ const deliver = async (
   // Whoever has the turn gives a round now, and the next look sees how that went.
   if (sendingOf(tend).turns.has(key)) return done("reviewer", reviewer);
   return giving(tend, key, async () => {
-    const seen: { owed: Kept | null } = { owed: null };
+    const seen: { now: Kept | null; owed: Kept | null } = {
+      now: null,
+      owed: null,
+    };
     const written = await editAssignment(tend, key, (now) => {
+      seen.now = now;
       const newest = now?.rounds.at(-1);
       seen.owed =
         now?.reviewer === reviewer &&
@@ -877,7 +881,7 @@ const deliver = async (
     });
     if (!written) return refused("unreachable", UNKEPT_START);
     return seen.owed === null
-      ? done("reviewer", reviewer)
+      ? awaits(tend, seen.now, true, done("reviewer", reviewer))
       : again(tend, reviewer, seen.owed, null, earlierOf(seen.owed));
   });
 };
@@ -1020,13 +1024,24 @@ const STANDS_BY = "next-head";
 
 const STANDS_BY_WITHIN = 24 * 24 * 60 * 60_000;
 
-export const STANDS_BY_APPROVED = "approved, waits for the next head";
+export const STANDS_BY_APPROVED = "the next commit, as it approved this one";
 
-export const STANDS_BY_CHANGES = "asked for changes, waits for the next head";
+export const STANDS_BY_CHANGES =
+  "the next commit, as it asked for changes to this one";
+
+// The last two are a wait an earlier version promised.
+const STANDS_BY_WORDS: readonly string[] = [
+  STANDS_BY_APPROVED,
+  STANDS_BY_CHANGES,
+  "approved, waits for the next head",
+  "asked for changes, waits for the next head",
+];
+
+/** What a receiver's answer holds once the change it received a review of has ended. */
+export const CHANGE_ENDED = "changeEnded";
 
 const standsByOnly = (state: WorkState): boolean =>
-  state.kind === "waits" &&
-  (state.forStep === STANDS_BY_APPROVED || state.forStep === STANDS_BY_CHANGES);
+  state.kind === "waits" && STANDS_BY_WORDS.includes(state.forStep);
 
 const standsBy = async (
   tend: Tend,
@@ -1034,7 +1049,8 @@ const standsBy = async (
   verdict: Verdict,
   answer: Answer,
 ): Promise<Answer> => {
-  if (answer.kind !== "done") return answer;
+  if (answer.kind !== "done" || answer.done[CHANGE_ENDED] === true)
+    return answer;
   const made = await tend.promise(
     reviewer,
     STANDS_BY,
@@ -1042,6 +1058,22 @@ const standsBy = async (
     STANDS_BY_WITHIN,
   );
   return made.kind === "refused" ? made : answer;
+};
+
+/** Has the Reviewer of a change wait for its next head while the change is open and its newest round is reviewed, and for nothing once the change ended. */
+const awaits = async (
+  tend: Tend,
+  kept: Kept | null,
+  open: boolean,
+  answer: Answer,
+): Promise<Answer> => {
+  const reviewer = getTendy(tend.roster(), kept?.reviewer as TendyId);
+  if (reviewer === null) return answer;
+  if (!open) return tend.unpromise(reviewer.id, STANDS_BY, null);
+  const review = kept?.rounds.at(-1)?.review ?? null;
+  return review === null || reviewer.state.kind !== "idle"
+    ? answer
+    : standsBy(tend, reviewer.id, review.verdict, answer);
 };
 
 const post = async (
@@ -1164,6 +1196,18 @@ const pause = async (tend: Tend, why: string): Promise<Answer> => {
     : leave(tend, me, key, newest, { verdict: WAITING, summary: why }, paused);
 };
 
+const follow = async (
+  tend: Tend,
+  key: string,
+  open: boolean,
+): Promise<Answer> => {
+  // Whoever has the turn gives this change's Reviewer its next round now.
+  if (sendingOf(tend).turns.has(key)) return done("followed", key);
+  return giving(tend, key, async () =>
+    awaits(tend, await keptAt(tend, key), open, done("followed", key)),
+  );
+};
+
 const reviewed = async (tend: Tend, key: string): Promise<Answer> => {
   const kept = await keptAt(tend, key);
   const read =
@@ -1216,11 +1260,18 @@ export default defineToolkit({
       call: assign,
     },
     deliver: {
-      says: "Gives a Reviewer the round it was assigned at that head where its letter never arrived. Where it arrived, was reviewed or gave way to a newer round, nothing is sent.",
+      says: "Gives a Reviewer the round of an open change it was assigned at that head where its letter never arrived. Where it arrived, was reviewed or gave way to a newer round, nothing is sent, and a Reviewer at rest that reviewed its newest round waits for the next head.",
       input: { reviewer: "string", head: "string", round: "number" },
       onlyReads: false,
       calledBy: "any-toolkit",
       call: deliver,
+    },
+    follow: {
+      says: "Says whether the change under a key is still open: its Reviewer waits for the next head while it is, once its newest round is reviewed, and for nothing after.",
+      input: { key: "string", open: "boolean" },
+      onlyReads: false,
+      calledBy: "any-toolkit",
+      call: (tend, input) => follow(tend, input.key, input.open),
     },
     post: {
       says: 'Leaves your review of the change you were assigned: head is the commit your checkout stands at, round is the number your assignment names when given, verdict "approve" or "changes", summary what you checked and found, findings [{ path, line, body }], each a file, a line on the new side and what goes wrong. A finding is one example of a kind of mistake: ask what made it possible, and name in its body that kind and every place in the change where it holds. "changes" needs a finding. This is your result: nothing else leaves it. Its answer says what received it.',

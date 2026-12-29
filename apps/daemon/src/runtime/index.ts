@@ -1921,17 +1921,15 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
     linked: () => linkedMachines(linked()),
-    startable: (tend) =>
-      startable().map((one) => ({
+    startable: (tend) => {
+      const own = getTendy(lookup.now(), actsFor(tend.caller));
+      return startable().map((one) => ({
         ...one,
         holds: holding
-          .starting(
-            one.role,
-            "all",
-            getTendy(lookup.now(), actsFor(tend.caller)),
-          )
+          .starting(one.role, own?.role === one.role ? own.reach : "all", own)
           .tools.map((tool) => tool.call),
-      })),
+      }));
+    },
     opensRole: (tend) =>
       asTendy(tend.caller, false, (tendy) => opensRole(tendy)),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),

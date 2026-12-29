@@ -14,10 +14,14 @@ import { spottedKey } from "./hazards";
 import { endOnTrain } from "./old-trains";
 import type { PrRef, Refused } from "./reads";
 import { change, keyOf, type PrRecord, type Tending } from "./record";
+import { reviewersWait } from "./reviewing";
 import { finishWord } from "./word-status";
 import { closeCards, MERGED, notMergedKey } from "./yes";
 
-type Change = Pick<PrFacts, "state" | "head" | "fork" | "headRef" | "endedAt">;
+type Change = Pick<
+  PrFacts,
+  "url" | "state" | "head" | "fork" | "headRef" | "endedAt"
+>;
 
 const cleared = (now: PrRecord): PrRecord => ({
   ...now,
@@ -56,6 +60,7 @@ const merged = async (
   }));
   const isKept = kept.kind === "changed";
   await finishWord(tend, ref, isKept ? kept.value : tending, "merged");
+  await reviewersWait(tend, ref, facts.url, false);
   return isKept ? null : kept;
 };
 
@@ -67,7 +72,10 @@ export const changeEnded = async (
   facts: Change,
 ): Promise<Refused | null> => {
   if (facts.state === "merged") return merged(tend, ref, tending, facts);
-  if (facts.state === "closed") await finishWord(tend, ref, tending, "closed");
+  if (facts.state === "closed") {
+    await finishWord(tend, ref, tending, "closed");
+    await reviewersWait(tend, ref, facts.url, false);
+  }
   return null;
 };
 
@@ -76,6 +84,7 @@ export const changeClosed = async (
   tend: Tend,
   ref: PrRef,
   tending: Tending | null,
+  url: string,
 ): Promise<Refused | null> => {
   const closer = callerOf(tend);
   const kept = await change(tend, ref, (now) => ({
@@ -88,5 +97,6 @@ export const changeClosed = async (
     value: null,
   }));
   await finishWord(tend, ref, tending, "closed");
+  await reviewersWait(tend, ref, url, false);
   return kept.kind === "refused" ? kept : null;
 };

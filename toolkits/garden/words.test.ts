@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { PROCEDURES, WHY_AT_MOST } from "../../packages/protocol/src/index";
+import { callsNamed } from "../../packages/tend/src/ids";
 import board from "../board/index";
 import build from "../build/index";
 import databases from "../databases/index";
@@ -17,7 +18,7 @@ import tickets from "../tickets/index";
 import tunnels from "../tunnels/index";
 import values from "../values/index";
 import garden from "./index";
-import { WORDS } from "./words";
+import { saidTo, WORDS } from "./words";
 
 const SHIPPED = [
   board,
@@ -187,14 +188,14 @@ describe("the texts a Tendy reads about Tend", () => {
     ]);
   });
 
-  test("garden.about says when to call it and that a tool it names may not be the caller's", () => {
+  test("garden.about says when to call it and that it tells which tools it names are not the caller's", () => {
     const says = garden.tools.about.says;
     expect([
       says.startsWith(
         "Explains one word of Tend: what it is, the tool for it, and what only the person does.",
       ),
       says.endsWith(
-        "It names tools as toolkit.tool, for every role: you may not have all of them.",
+        "It names tools as toolkit.tool, for every role, and says which of them you do not hold.",
       ),
     ]).toEqual([true, true]);
   });
@@ -264,6 +265,25 @@ describe("the texts a Tendy reads about Tend", () => {
       ),
       PROCEDURES["tendies.start"].tool.says.includes("You are not woken"),
     ]).toEqual([true, false]);
+  });
+
+  test("a Tendy that holds nothing is told of every tool a word names, as Tend itself reads tool names", () => {
+    const told = WORDS.map((one) => [
+      one.word,
+      [...new Set(callsNamed(one.says).map(String))].filter(
+        (call) => !saidTo(one, []).slice(one.says.length).includes(call),
+      ),
+      saidTo(one, callsNamed(one.says)) === one.says,
+    ]);
+    expect(told).toEqual(WORDS.map((one) => [one.word, [], true]));
+  });
+
+  test("a tool a word names twice is told as lacking once", () => {
+    const lid = { word: "lid", says: "`jar.open` lifts it, `jar.open` again." };
+    expect([saidTo(lid, []), saidTo(lid, ["jar.open"])]).toEqual([
+      `${lid.says}\n\nYou do not hold \`jar.open\`.`,
+      lid.says,
+    ]);
   });
 
   test("no two words of the glossary share a name, whatever its case", () => {

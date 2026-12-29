@@ -70,7 +70,7 @@ import {
   LETTERS_HANG,
   startedAgain,
 } from "../review/fixtures";
-import review from "../review/index";
+import review, { STANDS_BY_APPROVED } from "../review/index";
 import buildAndLand, {
   CLOSED_LINE,
   DEQUEUED,
@@ -2826,6 +2826,45 @@ describe("the flow lands what it approved, from the head's look", () => {
       [landedLetter(LINK)],
       "landed",
     ] as never);
+  });
+
+  test("its Reviewer waits for nothing once the person closes the change", async () => {
+    const loop = loopGarden();
+    await fixerOf(loop);
+    const reviewer = loop.reviewers().at(-1)!;
+    const before = loop.g.promised(reviewer).length;
+    loop.g.world.http.respond("PATCH", `${PULLS}/1`, ok({ html_url: LINK }));
+    const closed = await pressed(loop, "pr.close", {
+      owner: "o",
+      repo: "r",
+      number: 1,
+      comment: null,
+    });
+    expect([before, closed.kind, loop.g.promised(reviewer)]).toEqual([
+      1,
+      "done",
+      [],
+    ] as never);
+  });
+
+  test("its Reviewer waits for the next head from its approval until the change lands", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const waits = () =>
+      loop.g.promised(loop.reviewers().at(-1)!).map((one) => one.words);
+    const approved = waits();
+    shownTo(loop, built, LANDABLE, 3);
+    loop.g.world.http.respond(
+      "PUT",
+      MERGE,
+      ok({ merged: true, sha: loop.heads.get(built)! }),
+    );
+    await loop.look();
+    expect([approved, merges(loop).length, waits()]).toEqual([
+      [STANDS_BY_APPROVED],
+      1,
+      [],
+    ]);
   });
 
   test("where the repository allows a rebase alone, the head's look merges by it and the person is asked nothing", async () => {

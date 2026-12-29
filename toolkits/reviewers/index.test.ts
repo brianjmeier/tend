@@ -18,10 +18,10 @@ import memory from "../memory/index";
 import {
   CUT_WHILE_MOVING,
   LEFT_UNTOLD,
+  POSTED_UNPROMISED,
   startedAgain,
 } from "../review/fixtures";
-import review from "../review/index";
-import { otherReviewWords } from "../review/index";
+import review, { otherReviewWords, STANDS_BY_APPROVED } from "../review/index";
 import { commented } from "../garden/voice";
 import reviewers, {
   BEING_POSTED,
@@ -418,6 +418,27 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     ]);
   });
 
+  test("a Reviewer whose approval an earlier version kept without a wait waits for the next head once a look finds the pull request open", async () => {
+    const { g, as, look, reviewer } = await reviewerOn();
+    g.swap({ kind: "toolkit", toolkit: POSTED_UNPROMISED });
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
+    );
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    expect((await leave(g, as, 1, "approve", "Fine.")).kind).toBe("done");
+    g.swap({ kind: "toolkit", toolkit: review });
+    const before = g.promised(reviewer);
+    await look([opened(7, 1, KIM)]);
+    expect([before, g.promised(reviewer).map((one) => one.words)]).toEqual([
+      [],
+      [STANDS_BY_APPROVED],
+    ] as never);
+    expect(lettersTo(g, reviewer)).toEqual([]);
+  });
+
   test("a moved head an earlier version kept without telling the Reviewer is given at the first look after the update, once", async () => {
     const { g, look, lookStarting, starts, reviewer } = await approvedOnce();
     const moved = opened(7, 2, KIM);
@@ -430,6 +451,17 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     await look([moved]);
     expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 2)]);
     expect(starts()).toHaveLength(1);
+  });
+
+  test("a moved head an earlier version kept without telling the Reviewer is not given once the pull request is back at the head it approved", async () => {
+    const { g, look, lookStarting, reviewer } = await approvedOnce();
+    const moved = opened(7, 2, KIM);
+    g.swap({ kind: "toolkit", toolkit: LEFT_UNTOLD });
+    await lookStarting([moved], [moved]);
+    g.swap({ kind: "toolkit", toolkit: startedAgain() });
+    g.restart();
+    await look([opened(7, 1, KIM)]);
+    expect(lettersTo(g, reviewer)).toEqual([]);
   });
 
   test("a moved head an earlier version kept without telling the Reviewer is dropped where the pull request merged before the update", async () => {

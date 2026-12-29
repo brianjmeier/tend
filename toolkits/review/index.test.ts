@@ -17,16 +17,23 @@ import {
   text,
   whole,
   TOOL_DEADLINE_MS,
+  workWords,
   type Answer,
   type CommitId,
   type Json,
   type ResultId,
   type Tend,
   type TendyId,
+  type WorkState,
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
-import { assigningWith, LETTERS_HANG, startedAgain } from "./fixtures";
+import {
+  assigningWith,
+  LETTERS_HANG,
+  startedAgain,
+  WAITS_SLOWLY,
+} from "./fixtures";
 import review, {
   behindWords,
   KEEP,
@@ -91,6 +98,14 @@ const SEAM = defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => tend.call("review.deliver", input),
+    },
+    follow: {
+      says: "Says whether a change is still open, as a look does.",
+      input: { open: "boolean" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend, input) =>
+        tend.call("review.follow", { key: "shelf", open: input.open }),
     },
     receive: {
       says: "Receives a review.",
@@ -157,7 +172,11 @@ const planted = (): Garden => {
       role("reviewer", ["review.post"], "reading"),
       role("desk", ["review.post"], "folder"),
       role("glancer", [], "reading"),
-      role("lead", ["seam.go", "seam.look", "review.reviewed"], "folder"),
+      role(
+        "lead",
+        ["seam.go", "seam.look", "seam.follow", "review.reviewed"],
+        "folder",
+      ),
     ],
   });
   g.choose("repository", REMOTE);
@@ -210,6 +229,8 @@ const assigned = (
   });
 
 const LOST_MS = 5 * TOOL_DEADLINE_MS;
+
+const DAY = 24 * 60 * 60_000;
 
 const FINDING = {
   path: "src/shelf.ts",
@@ -1721,6 +1742,84 @@ describe("a Reviewer that posted stands by for the next head, through review's p
       g.promised(reviewer).map((one) => one.words),
     ]).toEqual([[], [STANDS_BY_APPROVED], [], [STANDS_BY_CHANGES]] as never);
   });
+
+  test("its line reads as one sentence", () => {
+    expect(
+      [STANDS_BY_APPROVED, STANDS_BY_CHANGES].map((forStep) =>
+        workWords({ kind: "waits", forStep }),
+      ),
+    ).toEqual([
+      "waits for the next commit, as it approved this one",
+      "waits for the next commit, as it asked for changes to this one",
+    ]);
+  });
+
+  const seen = (lead: Tend, reviewer: TendyId, head: string, round: number) =>
+    lead.call("seam.look", { reviewer, head, round });
+
+  const reads = (g: Garden, reviewer: TendyId, state: WorkState): void =>
+    g.roster.put({ ...getTendy(g.roster.roster(), reviewer)!, state });
+
+  test("a wait that ran out is promised again at the next look, and one that still holds is left as it is", async () => {
+    const { g, lead, first, reviewer } = await standingBy();
+    const until = () =>
+      g.promised(reviewer).map((one) => Date.parse(one.until));
+    const [promised] = until();
+    g.clock.advance(DAY);
+    reads(g, reviewer, { kind: "waits", forStep: STANDS_BY_APPROVED });
+    await seen(lead, reviewer, first.commit, 1);
+    const holding = until();
+    reads(g, reviewer, { kind: "idle" });
+    await seen(lead, reviewer, first.commit, 1);
+    expect([holding, until()]).toEqual([[promised!], [promised! + DAY]]);
+    expect(letters(g, reviewer)).toEqual([]);
+  });
+
+  test("a next round given while a look says its change is open leaves it waiting for nothing", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    const there = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    g.swap({
+      kind: "toolkit",
+      toolkit: WAITS_SLOWLY(async () => {
+        there.resolve();
+        await gate.promise;
+      }),
+    });
+    const looks = lead.call("seam.follow", { open: true });
+    await there.promise;
+    const given = assigned(lead, next, 2, KEEP);
+    // Room for the whole call, were it not to wait its turn.
+    for (let turn = 0; turn < 20; turn += 1) await g.settle();
+    gate.resolve();
+    await looks;
+    expect(reviewerOf(await given)).toBe(reviewer);
+    expect(g.promised(reviewer)).toEqual([]);
+  });
+
+  test("a look is answered at once while a letter hangs", async () => {
+    const { g, lead, reviewer, next } = await standingBy();
+    g.swap({ kind: "toolkit", toolkit: LETTERS_HANG });
+    const hangs = assigned(lead, next, 2, KEEP);
+    await g.settle();
+    expect((await lead.call("seam.follow", { open: true })).kind).toBe("done");
+    expect(g.promised(reviewer)).toEqual([]);
+    g.clock.advance(TOOL_DEADLINE_MS);
+    await hangs;
+  });
+
+  test.each([
+    "approved, waits for the next head",
+    "asked for changes, waits for the next head",
+  ])(
+    "a Reviewer an earlier version left waiting for “%s” still gets its checkout moved with the next round",
+    async (forStep) => {
+      const { g, lead, reviewer, next } = await standingBy();
+      reads(g, reviewer, { kind: "waits", forStep });
+      await assigned(lead, next, 2, KEEP);
+      expect(g.standsAt(reviewer)).toBe(next.commit as CommitId);
+    },
+  );
 });
 
 describe("review.reviewed reads the kept reviews", () => {
