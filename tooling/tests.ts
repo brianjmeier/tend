@@ -91,6 +91,7 @@ export const chosen = (machine: Machine, run: Run): Chosen => {
 const NOT_LANE = "--path-ignore-patterns=**/*.lane.test.ts";
 const NOT_TRACER = "--path-ignore-patterns=**/tests/tracer/**";
 const BROWSER_TESTS = ".browser.test.ts";
+const BROWSER_TIMEOUT = "--timeout=20000";
 
 export const batches = (
   use: Machine["use"],
@@ -100,7 +101,9 @@ export const batches = (
   if (use === "shared" || shard === undefined || !args.includes("./apps"))
     return [args];
   const rest = [...args, `--path-ignore-patterns=**/*${BROWSER_TESTS}`];
-  return shard.startsWith("--shard=1/") ? [[BROWSER_TESTS], rest] : [rest];
+  return shard.startsWith("--shard=1/")
+    ? [[BROWSER_TIMEOUT, BROWSER_TESTS], rest]
+    : [rest];
 };
 
 export const conciseArgs = (

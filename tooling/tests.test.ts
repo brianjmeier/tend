@@ -106,7 +106,7 @@ test("a hosted Linux suite runs browser tests once in isolation across all three
   );
   expect(batches("shared", [...suite, "--shard=1/3"])).toHaveLength(1);
   const browsers = runs.filter((args) => args.includes(".browser.test.ts"));
-  expect(browsers).toEqual([[".browser.test.ts"]]);
+  expect(browsers).toEqual([["--timeout=20000", ".browser.test.ts"]]);
   const rest = runs.filter((args) => args.includes("./apps"));
   expect(rest).toHaveLength(3);
   for (const args of rest)
