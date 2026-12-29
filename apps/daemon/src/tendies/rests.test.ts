@@ -175,7 +175,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     );
   });
 
-  test("each rest names its kind, an unanswered proposal before a promise, and a stall shows over a promise, an approval or the person's time but not over its own work or a Tendy it started", () => {
+  test("each rest names its kind, an unanswered proposal before a promise, and a stall shows over an approval or the person's time but not over current work or a promise", () => {
     const stall: WorkState = {
       kind: "missed",
       owes: ITS_RESULT,
@@ -201,7 +201,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
       ["nothing", "missed"],
       ["own", "working"],
       ["started", "waits"],
-      ["promised", "missed"],
+      ["promised", "waits"],
       ["approval", "missed"],
       ["snoozed", "missed"],
       ["approval", "missed"],
@@ -243,6 +243,30 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
       kind: "waits",
       forStep: "its jam",
     });
+  });
+
+  test("a current command queue promise reads as waiting over an earlier missed result", () => {
+    const stall: WorkState = {
+      kind: "missed",
+      owes: ITS_RESULT,
+      owedTo: null,
+      failure: "it went idle again after its reminder",
+      at: "2026-12-24T11:00:00.000Z",
+    };
+    const promised = promising("its turn to run a heavy command", AT + HOUR);
+    const queued = {
+      ...promised,
+      promised: promised.promised.map((one) => ({
+        ...one,
+        toolkit: ToolkitId.spelled("resources"),
+        key: "turn",
+      })),
+    };
+    expect(restState(restsIn({}, queued), stall)).toEqual({
+      kind: "waits",
+      forStep: "its turn to run a heavy command",
+    });
+    expect(restState(restsIn({ unheld: true }, queued), stall)).toEqual(stall);
   });
 
   test("a garden snoozed by another, or past the time the person gave, is no rest; only its own garden's snooze holds work a toolkit gave, past its time too", () => {

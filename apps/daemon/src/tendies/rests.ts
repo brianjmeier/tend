@@ -147,7 +147,12 @@ export const restState = (
   stall: WorkState | null,
 ): WorkState | null => {
   const first = rests.on[0];
-  if (first?.kind === "own" || first?.kind === "started") return stateOf(first);
+  if (
+    first?.kind === "own" ||
+    first?.kind === "started" ||
+    first?.kind === "promised"
+  )
+    return stateOf(first);
   return stall ?? (first === undefined ? null : stateOf(first));
 };
 

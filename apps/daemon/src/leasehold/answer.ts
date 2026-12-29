@@ -8,15 +8,15 @@ export const leaseAnswer = async <T>(
   work: Promise<T>,
   waitMs: number,
 ): Promise<T> => {
-  signal.throwIfAborted();
   const stop = Promise.withResolvers<never>();
   const stopped = (): void => stop.reject(new Error("Tend stops"));
-  signal.addEventListener("abort", stopped);
+  if (signal.aborted) stop.reject(signal.reason);
+  else signal.addEventListener("abort", stopped);
   try {
     return await within(
       clock,
       waitMs + ANSWERS_WITHIN_MS,
-      Promise.race([work, stop.promise]),
+      Promise.race([stop.promise, work]),
       () => {
         throw new Error("Leasehold does not answer");
       },

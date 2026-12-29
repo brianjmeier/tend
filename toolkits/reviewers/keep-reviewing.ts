@@ -15,7 +15,7 @@ export const AUTO_REVIEW = "reviewers.autoReviewFor";
 
 export const AUTO_REVIEW_LABEL = "Automatic reviews";
 
-/** What an older Tend kept. It is read only to ask the person whether to go on, and allows no review. */
+/** What an older Tend kept. It allows no review here; retiring it also waits for the person's Save. */
 export const OLD_AUTO_REVIEW = "reviewers.autoReview";
 
 const PROPOSALS = "proposals";
@@ -24,6 +24,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Kept for a garden with nothing to ask. Any other keeps, for each repository asked about, when that was, or that it is answered. */
 const OVER = "over";
 const ANSWERED = "answered";
+const DECLINED = "declined";
+
+// A null id follows an older note: it can delay a reminder, but cannot establish a Drop.
+type Asked = { readonly at: number; readonly ask: string | null };
+type Remembered = number | Asked | typeof ANSWERED | typeof DECLINED | null;
+
+const isAsked = (value: Remembered): value is Asked =>
+  value !== null && typeof value === "object";
 
 const CHECKED = done("checked", true);
 
@@ -57,18 +65,32 @@ const holdsOurLine = (question: string, repository: string): boolean =>
         line.toLowerCase().endsWith(` → \`${repository.toLowerCase()}\``),
     );
 
-/** Older notes kept the spelling shown then. An answer wins; otherwise the newest timestamp sets the daily limit. */
+/** Older notes kept the spelling shown then. An answer wins; otherwise only a finite, past timestamp can set the daily limit. */
 const remembered = (
   kept: { readonly [key: string]: Json },
   repository: string,
-): Json => {
+  now: number,
+): Remembered => {
   const name = repository.toLowerCase();
-  let latest: number | null = null;
+  let latest: Remembered = null;
   for (const [key, value] of Object.entries(kept)) {
     if (key.toLowerCase() !== name) continue;
     if (value === ANSWERED) return ANSWERED;
-    if (typeof value === "number" && (latest === null || value > latest))
-      latest = value;
+    if (value === DECLINED) latest = DECLINED;
+    if (latest === DECLINED) continue;
+    const at =
+      typeof value === "number" ? value : isRecord(value) ? value.at : null;
+    if (typeof at !== "number" || !Number.isFinite(at)) continue;
+    if (typeof value === "number" && at > now) continue;
+    const before = isAsked(latest) ? latest.at : latest;
+    if (typeof before === "number" && at < before) continue;
+    if (typeof value === "number") {
+      if (!isAsked(latest) || at > latest.at) latest = value;
+    } else if (
+      isRecord(value) &&
+      (value.ask === null || typeof value.ask === "string")
+    )
+      latest = { at: Math.min(at, now), ask: value.ask };
   }
   return latest;
 };
@@ -80,53 +102,107 @@ export const askToKeepReviewing = async (
   repository: string | null,
   here: Json,
 ): Promise<Answer> => {
-  const kept = await tend.store.get(keyOf(me));
-  if (
-    !isRecord(kept) ||
-    repository === null ||
-    remembered(kept, repository) === ANSWERED
-  )
-    return CHECKED;
+  const stored = await tend.store.get(keyOf(me));
+  if (!isRecord(stored) || repository === null) return CHECKED;
+  let kept = stored;
+  const now = tend.world.clock.now();
+  const last = remembered(kept, repository, now);
+  if (last === ANSWERED) return CHECKED;
+  const remember = async (
+    value: Exclude<Remembered, null>,
+  ): Promise<Answer> => {
+    const next = Object.fromEntries(
+      Object.entries(kept).filter(
+        ([key]) => key.toLowerCase() !== repository.toLowerCase(),
+      ),
+    );
+    next[repository.toLowerCase()] = value;
+    const written = await keeps(tend, me, next);
+    if (written.kind !== "refused") kept = next;
+    return written;
+  };
   const old = await settingIn(tend, me, OLD_AUTO_REVIEW);
   if (old.kind === "refused") return old.answer;
   if (old.value[0]?.now !== true) return CHECKED;
   const telling = await tend.told(me);
   if (telling.kind === "refused") return telling;
-  const isAnswered = (about: string): boolean =>
-    remembered(kept, about) === ANSWERED ||
-    telling.told.said.some(
-      ({ how }) =>
-        how.kind === "answered" &&
-        holdsOurLine(how.question, about) &&
-        how.picked.some((label) => label === "Save" || label === "Drop"),
+  const answerFor = (about: string) =>
+    telling.told.said
+      .filter(
+        ({ how }) =>
+          how.kind === "answered" &&
+          holdsOurLine(how.question, about) &&
+          how.picked.some((label) => label === "Save" || label === "Drop"),
+      )
+      .at(-1)?.how;
+  const isAnswered = (about: string): boolean => {
+    const memory = remembered(kept, about, now);
+    return (
+      memory === ANSWERED ||
+      memory === DECLINED ||
+      answerFor(about) !== undefined
     );
-  if (isAnswered(repository))
-    return keeps(tend, me, { ...kept, [repository.toLowerCase()]: ANSWERED });
+  };
+  const answer = answerFor(repository);
+  if (last === DECLINED || answer !== undefined) {
+    // Retirement needs a Drop naming both the tracked card and this repository.
+    // An older answer note or a truncated question supplies no such evidence.
+    if (last !== DECLINED) {
+      if (
+        answer?.kind !== "answered" ||
+        answer.picked.length !== 1 ||
+        answer.picked[0] !== "Drop" ||
+        !isAsked(last) ||
+        last.ask !== answer.ask
+      )
+        return remember(ANSWERED);
+      const noted = await remember(DECLINED);
+      if (noted.kind === "refused") return noted;
+    }
+    const open = tend.openAsks();
+    if (open.kind === "refused") return refused("denied", open.why);
+    if (open.asks.some(({ key }) => key === PROPOSALS)) return CHECKED;
+    const switchHere = old.value[0]?.here;
+    if (old.value.length !== 1 || (switchHere !== true && switchHere !== null))
+      return CHECKED;
+    const proposed = await tend.call("settings.change", {
+      garden: me,
+      changes: [{ id: OLD_AUTO_REVIEW, value: false, was: switchHere }],
+    });
+    return proposed.kind === "done" ? remember(ANSWERED) : proposed;
+  }
   // A value our own card saved for another repository is no choice for this one.
   if (here !== null && !(typeof here === "string" && isAnswered(here)))
     return keeps(tend, me, OVER);
   const open = tend.openAsks();
   if (open.kind === "refused") return refused("denied", open.why);
-  const now = tend.world.clock.now();
-  const last = remembered(kept, repository);
+  const waiting = open.asks.find(({ key }) => key === PROPOSALS);
   if (
-    open.asks.some(({ key }) => key === PROPOSALS) ||
-    (typeof last === "number" && now - last < DAY_MS)
+    isAsked(last) &&
+    (waiting === undefined || (last.ask !== null && waiting.ask !== last.ask))
   )
-    return CHECKED;
+    return remember(now);
+  if (waiting !== undefined)
+    return typeof last === "number"
+      ? remember({ at: now, ask: null })
+      : CHECKED;
+  if (typeof last === "number" && now - last < DAY_MS) return CHECKED;
   // Noted first, so that a stop in between never asks twice in a day.
-  const noted = await keeps(tend, me, {
-    ...kept,
-    [repository.toLowerCase()]: now,
-  });
+  const noted = await remember(now);
   if (noted.kind === "refused") return noted;
   const proposed = await tend.call("settings.change", {
     garden: me,
     changes: [{ id: AUTO_REVIEW, value: repository, was: here }],
   });
-  return proposed.kind === "refused"
-    ? proposed
-    : tend.fyi(me, proposedWords(repository));
+  if (proposed.kind !== "done") return proposed;
+  const asked = tend.openAsks();
+  if (asked.kind === "refused") return refused("denied", asked.why);
+  const card = asked.asks.find(({ key }) => key === PROPOSALS);
+  if (card !== undefined) {
+    const tracked = await remember({ at: now, ask: card.ask });
+    if (tracked.kind === "refused") return tracked;
+  }
+  return tend.fyi(me, proposedWords(repository));
 };
 
 const proposedWords = (repository: string): string =>

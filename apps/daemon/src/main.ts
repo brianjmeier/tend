@@ -419,6 +419,7 @@ export const runDaemon = async (
         resolve(flags.code),
         resolve(flags.under),
         report,
+        (path) => Bun.which("node", { PATH: path }),
       );
       const result = await compose({
         world: agentsWorld,

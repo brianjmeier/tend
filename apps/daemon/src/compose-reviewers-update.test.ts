@@ -236,6 +236,18 @@ const chosen = async (daemon: Daemon, garden: TendyId) =>
     await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: garden }),
   ).find(([id]) => id === NEW);
 
+const oldSwitch = async (daemon: Daemon, garden: TendyId) => {
+  const call = await callerIn(daemon, garden);
+  const read = await call("settings.read", { garden, find: OLD });
+  if (read.kind !== "done") throw new Error(JSON.stringify(read));
+  return read.done.settings;
+};
+
+const RETIREMENT = [
+  "Change 1 setting in Shed reviews",
+  "Old automatic reviews: On → Off",
+];
+
 test("a garden that reviewed by itself before the update gets the ordinary settings card, once, and Save turns it on for that repository", async () => {
   const at = await updated("itself", true);
   let { daemon } = at;
@@ -302,10 +314,15 @@ test("Drop leaves automatic reviews off in a garden that took the old switch fro
     expect(await proposalsOf(daemon, home)).toBeNull();
     expect(await answer(daemon, garden, "Drop")).toBe("done");
     await look(daemon);
+    expect(await cardOf(daemon, garden)).toEqual(RETIREMENT);
+    expect(await answer(daemon, garden, "Drop")).toBe("done");
     daemon = await daemon.restart();
     await aDayLater(daemon, look);
     expect(await proposalsOf(daemon, garden)).toBeNull();
     expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+    expect(await oldSwitch(daemon, garden)).toMatchObject([
+      { id: OLD, now: true, here: null },
+    ]);
     await boardSays(daemon, garden, "off");
   } finally {
     await daemon.stop();
@@ -447,6 +464,9 @@ for (const [how, loses] of LOST)
       await aDayLater(daemon, look);
       expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
       expect(await answer(daemon, garden, "Drop")).toBe("done");
+      await look(daemon);
+      expect(await cardOf(daemon, garden)).toEqual(RETIREMENT);
+      expect(await answer(daemon, garden, "Drop")).toBe("done");
       await aDayLater(daemon, look);
       expect(await proposalsOf(daemon, garden)).toBeNull();
     } finally {
@@ -462,7 +482,11 @@ for (const isSeen of [true, false])
     try {
       await look(daemon);
       expect(await answer(daemon, garden, "Drop")).toBe("done");
-      if (isSeen) await look(daemon);
+      if (isSeen) {
+        await look(daemon);
+        expect(await cardOf(daemon, garden)).toEqual(RETIREMENT);
+        expect(await answer(daemon, garden, "Drop")).toBe("done");
+      }
       await daemon.stop();
       await rm(`${daemon.under}/conversations/${garden}`, { recursive: true });
       daemon = await daemon.restart();
@@ -506,6 +530,176 @@ for (const [label, now] of [
 const KEPT = (garden: TendyId) =>
   partKey(["tools", "reviewers", `${garden}/keep-reviewing`.toLowerCase()]);
 
+test("upgrade reminder regression: a real Drop identifies a repository beyond 120 characters", async () => {
+  const { daemon, garden, look } = await updated("itself", true);
+  const repository = `${"orchard-".repeat(4)}grove/${"seedlings-".repeat(9)}bed`;
+  try {
+    expect(repository.length).toBeGreaterThan(120);
+    expect(
+      (
+        await write(
+          daemon,
+          garden,
+          "repository",
+          `https://github.com/${repository}.git`,
+        )
+      ).kind,
+    ).toBe("done");
+    await look(daemon);
+    expect(await cardOf(daemon, garden)).toEqual(CARD(repository));
+    expect(await answer(daemon, garden, "Drop")).toBe("done");
+    expect(
+      (
+        await write(
+          daemon,
+          garden,
+          "repository",
+          `https://github.com/${repository.toUpperCase()}.git`,
+        )
+      ).kind,
+    ).toBe("done");
+    await look(daemon);
+    expect(await cardOf(daemon, garden)).toEqual(RETIREMENT);
+    expect(await answer(daemon, garden, "Drop")).toBe("done");
+    await aDayLater(daemon, look);
+    expect(await proposalsOf(daemon, garden)).toBeNull();
+    const another = `${repository.slice(0, -1)}s`;
+    expect(
+      (
+        await write(
+          daemon,
+          garden,
+          "repository",
+          `https://github.com/${another}.git`,
+        )
+      ).kind,
+    ).toBe("done");
+    await look(daemon);
+    expect(await cardOf(daemon, garden)).toEqual(CARD(another));
+    expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("upgrade reminder regression: a future timestamp cannot silence the next proposal", async () => {
+  const at = await updated("itself", true);
+  let { daemon } = at;
+  const { garden, look } = at;
+  try {
+    await daemon.stop();
+    await editState(daemon.under, () => [
+      [KEPT(garden), { "O/Shed": daemon.clock.now() + 365 * DAY_MS }],
+    ]);
+    daemon = await daemon.restart();
+    await look(daemon);
+    expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
+    const card = (await proposalsOf(daemon, garden))!;
+    await look(daemon);
+    expect((await proposalsOf(daemon, garden))?.id).toBe(card.id);
+    expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+for (const action of ["Close", "Drop"] as const)
+  test(`after the clock moves back, ${action} still applies to the open reminder`, async () => {
+    const { daemon, garden, look } = await updated("itself", true);
+    try {
+      await look(daemon);
+      expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
+      daemon.clock.stepWall(-DAY_MS);
+      if (action === "Drop") await answer(daemon, garden, "Drop");
+      else await close(daemon, garden);
+      await look(daemon);
+      if (action === "Drop")
+        expect(await cardOf(daemon, garden)).toEqual(RETIREMENT);
+      else {
+        expect(await proposalsOf(daemon, garden)).toBeNull();
+        await aDayLater(daemon, look);
+        expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
+      }
+      expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+test("upgrade reminder regression: closing a day-old card starts a fresh daily delay", async () => {
+  const at = await updated("itself", true);
+  let { daemon } = at;
+  const { garden, look } = at;
+  try {
+    await look(daemon);
+    daemon.clock.advance(2 * DAY_MS);
+    await close(daemon, garden);
+    await look(daemon);
+    expect(await proposalsOf(daemon, garden)).toBeNull();
+    daemon = await daemon.restart();
+    await look(daemon);
+    expect(await proposalsOf(daemon, garden)).toBeNull();
+    await aDayLater(daemon, look);
+    expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
+    expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+for (const oldOn of ["itself", "Home"] as const)
+  test(`upgrade reminder regression: declining proposes retirement of the old switch from ${oldOn}, only Save writes it here`, async () => {
+    const { daemon, garden, home, look } = await updated(oldOn, true);
+    try {
+      await look(daemon);
+      expect(await answer(daemon, garden, "Drop")).toBe("done");
+      await look(daemon);
+      expect(await cardOf(daemon, garden)).toEqual(RETIREMENT);
+      expect(await oldSwitch(daemon, garden)).toMatchObject([
+        { id: OLD, now: true, here: oldOn === "itself" ? true : null },
+      ]);
+      expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+      expect(await answer(daemon, garden, "Save")).toBe("done");
+      expect(await oldSwitch(daemon, garden)).toMatchObject([
+        { id: OLD, now: false, here: false },
+      ]);
+      expect(await oldSwitch(daemon, home)).toMatchObject([
+        { id: OLD, now: oldOn === "Home" },
+      ]);
+      expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+      await aDayLater(daemon, look);
+      expect(await proposalsOf(daemon, garden)).toBeNull();
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+test("upgrade reminder regression: retirement waits behind another proposal, including across a restart", async () => {
+  const at = await updated("itself", true);
+  let { daemon } = at;
+  const { garden, look } = at;
+  try {
+    await look(daemon);
+    expect(await answer(daemon, garden, "Drop")).toBe("done");
+    await proposing(daemon, garden, GUARDIANS_SHOWN);
+    const card = (await proposalsOf(daemon, garden))!;
+    await look(daemon);
+    daemon = await daemon.restart();
+    await look(daemon);
+    const still = (await proposalsOf(daemon, garden))!;
+    expect([still.id, still.version]).toEqual([card.id, card.version]);
+    expect(await oldSwitch(daemon, garden)).toMatchObject([
+      { id: OLD, now: true },
+    ]);
+    expect(await answer(daemon, garden, "Drop")).toBe("done");
+    await look(daemon);
+    expect(await cardOf(daemon, garden)).toEqual(RETIREMENT);
+    expect(await chosen(daemon, garden)).toEqual([NEW, "off", false]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
 test("Tend stopping between noting the question and proposing it asks a day later, not never", async () => {
   const at = await updated("itself", true);
   let { daemon } = at;
@@ -535,6 +729,8 @@ test("a choice the person makes in Settings while the card waits stands, and not
       (kind) => kind === "done",
     );
     await look(daemon);
+    expect(await cardOf(daemon, garden)).toEqual(RETIREMENT);
+    expect(await answer(daemon, garden, "Drop")).toBe("done");
     expect((await write(daemon, garden, NEW, null)).kind).toBe("done");
     await look(daemon);
     expect(await proposalsOf(daemon, garden)).toBeNull();

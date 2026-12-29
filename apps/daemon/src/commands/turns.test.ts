@@ -48,6 +48,7 @@ const machine = (
   let hears = true;
   const promised = new Map(promisedBefore.map((one) => [one, Infinity]));
   let sees: boolean | "never answers" = true;
+  let readAfter = Promise.resolve();
   const listed = (): readonly Running[] => [
     ...[...LEADS.values()].map((lead) => ({
       pid: lead,
@@ -66,6 +67,7 @@ const machine = (
     clock,
     client: line.client,
     running: async () => {
+      await readAfter;
       if (sees === "never answers") await new Promise(() => {});
       if (!sees) throw new Error("ps is not here");
       return listed();
@@ -152,6 +154,9 @@ const machine = (
     },
     sees: (now: boolean | "never answers") => {
       sees = now;
+    },
+    readAfter: (wait: Promise<void>) => {
+      readAfter = wait;
     },
     uses: (which: number, cores: number) => {
       const one = commands.find((each) => each.pid === which)!;
@@ -776,6 +781,48 @@ test("switched off, it lets go of what it holds, calls who waits, and holds noth
     expect.stringContaining(`${MOSS}: No command waits in line here now`),
   ]);
   expect(m.line.stands()).toEqual([]);
+});
+
+test("a queue switched off while its last lease reply is coming promises no stale wait", async () => {
+  const line = lineOf(0);
+  const m = machine(1, {
+    ...line,
+    client: async (name, args, context) => {
+      const answer = await line.client(name, args, context);
+      if (name === "lease" && args.waitMs === 0) m.holds(false);
+      return answer;
+    },
+  });
+  try {
+    const asked = m.asks(FERN, BUILD);
+    await m.passes(HELD_AT_MOST_MS + 1_000);
+    expect([asked.answer, m.told, m.promised()]).toEqual([
+      { kind: "allow" },
+      [],
+      [],
+    ]);
+  } finally {
+    m.close();
+  }
+});
+
+test("a queue switched off while looking at the previous command promises no stale wait", async () => {
+  const m = machine(1);
+  const read = Promise.withResolvers<void>();
+  try {
+    await m.runs(FERN, BUILD);
+    const asked = m.asks(FERN, "bun test");
+    await m.passes(38_000);
+    m.readAfter(read.promise);
+    await m.passes(2_500);
+    m.holds(false);
+    read.resolve();
+    await flushed();
+    expect([asked.answer, m.told]).toEqual([{ kind: "allow" }, []]);
+  } finally {
+    read.resolve();
+    m.close();
+  }
 });
 
 test("nothing is held for long when the list of what runs never comes", async () => {
