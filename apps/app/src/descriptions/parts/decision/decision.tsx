@@ -403,6 +403,14 @@ function Proposal({
             />
           )}
         </div>
+        {words === null && written !== "" ? (
+          <p
+            tabIndex={0}
+            className="my-2.5 max-h-24 overflow-y-auto whitespace-pre-wrap wrap-anywhere text-ui text-ink"
+          >
+            {written}
+          </p>
+        ) : null}
         {words === null ? null : (
           <textarea
             rows={1}

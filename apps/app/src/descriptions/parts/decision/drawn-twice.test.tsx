@@ -300,12 +300,15 @@ test("words written with a settings proposal open a field only where they are wr
     ...cards.map((card) => card.querySelector("textarea")?.value ?? null),
   ];
   pressed(cards[0]!, "Add words");
-  fireEvent.change(document.activeElement!, { target: { value: "k" } });
+  fireEvent.change(document.activeElement!, {
+    target: { value: "A note to show before saving" },
+  });
   const written = seen();
+  expect(cards[1]!.textContent).toContain("A note to show before saving");
   pressed(cards[1]!, "Change your words");
   expect([written, seen()]).toEqual([
-    [0, "k", null],
-    [1, null, "k"],
+    [0, "A note to show before saving", null],
+    [1, null, "A note to show before saving"],
   ]);
 });
 

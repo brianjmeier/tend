@@ -14,6 +14,8 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import {
+  GATE_SAFETY,
+  GATE_WORDS,
   startedBy,
   type Answer,
   type Json,
@@ -189,6 +191,9 @@ async function verify() {
           value,
           tendy: home,
           path: [],
+          ...(id === GATE_SAFETY && value === "yolo"
+            ? { typed: GATE_WORDS }
+            : {}),
         })) as Answer
       ).kind,
       "done",

@@ -38,6 +38,7 @@ export const carriedLimits = (
   for (const id of new Set([...Object.keys(had), ...Object.keys(home)])) {
     const now = settingNow(id);
     if (!now || sameJson(had[id] ?? null, home[id] ?? null)) continue;
+    if (kept === null && Object.hasOwn(machine, now)) continue;
     if (Object.hasOwn(home, id)) next[now] = home[id]!;
     else if (sameJson(next[now] ?? null, had[id] ?? null)) delete next[now];
   }

@@ -184,6 +184,14 @@ describe("what a release gate asks a Home", () => {
     ).toEqual([]);
   });
 
+  test("a rehearsal confirms the Safety choice in the disposable Home it starts", async () => {
+    const requests = readBack(await render(realWorld().files, ROOT)).requests;
+    expect(requests.write(SAMPLES.write).input).toMatchObject({
+      ...SAMPLES.write,
+      typed: "let every call through",
+    });
+  });
+
   test("a gate programs a Home with the stand-in programs and ladder the tracer writes", () => {
     const chosen = standingIn(EXECUTABLE, ["local", "devbox"]);
     const requests = sent(HOME_REQUESTS);
