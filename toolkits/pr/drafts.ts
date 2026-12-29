@@ -12,7 +12,6 @@ import {
 import { isAnsweredNo, type Read } from "../github/client";
 import { loggedSince, type Drafts, type PrFacts } from "../github/facts";
 import {
-  acceptedNow,
   agreementKey,
   changeOf,
   decodeAgreement,
@@ -20,6 +19,7 @@ import {
   unshown,
   type Agreement,
 } from "./agreement";
+import { reviewedAt } from "./explained";
 import { passesButApprovals } from "./gates";
 import type { PrRef } from "./reads";
 import { keyOf, type PrRecord } from "./record";
@@ -401,7 +401,7 @@ export const rememberReady = async (
   if (read.kind !== "kept") return;
   const { agreement } = read;
   if (
-    !acceptedNow(agreement, facts.head) ||
+    !(await reviewedAt(tend, key, agreement, facts.head)) ||
     unshown(agreement, facts.head).length > 0 ||
     agreement.terms === null ||
     agreement.terms.proof.some(

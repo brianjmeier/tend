@@ -25,7 +25,8 @@ import {
   type Judging,
   type Safe,
 } from "./agreement";
-import { beforeYes, judgingNow } from "./yes";
+import { beforeYes, drawingFacts, judgingNow } from "./yes";
+import { explainedMark } from "./explained";
 import { dismissalChoices, draftBlocks } from "./gates";
 import { giveToTend } from "./manual";
 import { mergeWords } from "./merge-method";
@@ -289,8 +290,14 @@ const landConfirm = (
   names: Names,
   question: string,
 ): string => {
-  if (!isExplainedFirst(judging)) return question;
-  return [...beforeYes(judging, asks, names), "", question].join("\n");
+  const facts = drawingFacts(judging);
+  if (!isExplainedFirst(judging) && facts.length === 0) return question;
+  return [
+    ...beforeYes(judging, asks, names),
+    ...(facts.length === 0 ? [] : ["", ...facts]),
+    "",
+    question,
+  ].join("\n");
 };
 
 const offered = (
@@ -616,6 +623,7 @@ export const pullDetail = async (
       judging.manual,
       judging.agreement.terms,
       judging.agreement.review === null,
+      explainedMark(judging.explaining),
       judging.older.map((one) => one.by),
       asks,
     ]),

@@ -12,12 +12,8 @@ import {
   type TendyId,
 } from "tend";
 import { thePerson } from "./acting";
-import {
-  acceptedNow,
-  agreementKey,
-  changeOf,
-  decodeAgreement,
-} from "./agreement";
+import { agreementKey, changeOf, decodeAgreement } from "./agreement";
+import { reviewedAt } from "./explained";
 import { askedNumbers } from "./card";
 import { changeEnded } from "./ended";
 import type { PrFacts } from "../github/facts";
@@ -426,7 +422,7 @@ const mayBeAsked = async (
   if (read.kind === "refused") return false;
   const manual = await manualNow(tend, ref, read.agreement);
   return manual === null
-    ? acceptedNow(read.agreement, pull.head)
+    ? reviewedAt(tend, key, read.agreement, pull.head)
     : !pull.draft && manual.why !== "unknown";
 };
 

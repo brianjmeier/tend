@@ -19,7 +19,7 @@ const REMOTE = "https://github.com/o/r.git";
 
 const DEMO = { kind: "shown", what: "a demo" };
 
-const TESTS = { kind: "check", check: "test" };
+const TESTS = { kind: "check", check: "test" } as const;
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy");
@@ -207,7 +207,7 @@ describe("pr.agree keeps what the person reads before their yes", () => {
   const explaining = (
     head: string,
     over: { readonly [part: string]: Json } = {},
-  ): Json => ({
+  ) => ({
     explain: {
       head,
       picture: { kind: "none", why: "One sentence says it all." },
@@ -318,6 +318,45 @@ describe("pr.agree keeps what the person reads before their yes", () => {
       );
       expect(kindOf(answer)).toBe("invalid");
       expect(why(answer)).toContain(reason);
+    },
+  );
+
+  test.each([0, 1])(
+    "an interrupted agreement keeps the terms and picture together after %i writes",
+    async (after) => {
+      const { g, builder, head } = await agreedOnce();
+      doneOf(
+        await builder.call("pr.agree", explaining(head, { picture: drawing })),
+      );
+      const key = branchKey("o", "r", idOf(builder));
+      const read = async (part: string) =>
+        doneOf(await builder.call("pr.peek", { key: `${part}:${key}` })).value;
+      const before = await agreementIn(builder);
+      const said = await read("explained");
+      const picture = await read("picture");
+      g.breakOnce({ keep: "pr" }, after);
+      const result = await builder.call(
+        "pr.agree",
+        naming({
+          proof: [TESTS],
+          ...explaining(head, { changes: "The shelf whistles." }),
+        }),
+      );
+      if (after === 0) {
+        expect(kindOf(result)).toBe("unreachable");
+        expect(await agreementIn(builder)).toEqual(before);
+        expect(await read("explained")).toEqual(said);
+        expect(await read("picture")).toEqual(picture);
+      } else {
+        doneOf(result);
+        expect((await agreementIn(builder)).terms?.proof).toEqual([TESTS]);
+        expect(await read("explained")).toMatchObject({
+          said: { changes: "The shelf whistles." },
+        });
+        expect(await read("picture")).toMatchObject({
+          picture: { kind: "none" },
+        });
+      }
     },
   );
 
@@ -446,7 +485,7 @@ describe("pr.agree keeps what the person reads before their yes", () => {
     g.choose("pr.nothingWithoutYou", "always");
     const { explain } = explaining(head, {
       checked: { kind: "shown", what: DEMO.what },
-    }) as { readonly explain: Json };
+    });
     const both = { ...(naming({}) as object), explain } as Json;
     const first = doneOf(await builder.call("pr.agree", both));
     expect(first.explain).toBe(
@@ -462,6 +501,34 @@ describe("pr.agree keeps what the person reads before their yes", () => {
     expect(doneOf(await builder.call("pr.agree", { explain })).explain).toBe(
       null,
     );
+  });
+
+  test("a combined agreement that still owes proof does not keep showing a previous explanation", async () => {
+    const { builder, head } = await agreedOnce();
+    doneOf(
+      await builder.call("pr.agree", explaining(head, { picture: drawing })),
+    );
+    const answer = doneOf(
+      await builder.call(
+        "pr.agree",
+        naming({
+          proof: [DEMO],
+          ...explaining(head, { checked: { kind: "shown", what: DEMO.what } }),
+        }),
+      ),
+    );
+    expect(answer.explain).toContain(
+      "the proofs are agreed, but not the explanation yet",
+    );
+    const proved = doneOf(
+      await builder.call("pr.proved", {
+        what: DEMO.what,
+        head,
+        evidence: "A link",
+        result: "It sang.",
+      }),
+    );
+    expect(proved.explain).toBe(EXPLAIN_IT);
   });
 
   test("before anything is agreed, or with only some of the terms, it is refused", async () => {

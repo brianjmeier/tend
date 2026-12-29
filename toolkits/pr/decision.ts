@@ -166,7 +166,8 @@ export const decisionOf = (
               : row("Not answered", said.checked.words, "warn"),
           ]),
       ...rest.map((one) => one.part),
-      ...(acceptedNow(agreement, facts.head) && checked?.kind !== "reviewer"
+      ...(acceptedNow(agreement, facts.head, explaining) &&
+      checked?.kind !== "reviewer"
         ? [row("Accepted", "Tend review", "good")]
         : []),
     ]),

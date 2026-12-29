@@ -58,10 +58,11 @@ import {
   changeOf,
   decodeAgreement,
   NO_AGREEMENT,
-  termsId,
+  reviewRevision,
 } from "./agreement";
 import {
   askToExplain,
+  explanationAt,
   explainedKey,
   explainingOf,
   LETTERS_AT_ONCE,
@@ -310,7 +311,10 @@ const EARLIER = {
           { kind: input.kind, head: input.head, round: 1, by: "t-2" },
           input.kind === "accepted" && review?.head === input.head
             ? review.terms
-            : termsId(terms),
+            : reviewRevision(
+                terms,
+                await explanationAt(tend, key, kept.agreement, input.head),
+              ),
         );
         return done("kept", true);
       },
@@ -352,6 +356,16 @@ const LOOK = {
 } as const;
 
 /** What its Tendy tells the person of the change. */
+const songPicture = {
+  kind: "drawn",
+  arrows: [
+    ["Reader", "opens", "Shelf"],
+    ["Shelf", "plays", "Song"],
+  ],
+  marks: [{ name: "Song", is: "new" }],
+  risks: [{ at: "Song", could: "Might wake the house" }],
+};
+
 const SONG = {
   changes: "The shelf sings when you open it.",
   risk: "It could sing at night and wake the house.",
@@ -2099,6 +2113,32 @@ describe("a manual change that only the person can land", () => {
     expect(options()).toEqual([MERGE, HAND_BACK, NOT_YET]);
     const closed = g.record().closes.find((one) => one.ask === asked);
     expect(closed?.why ?? "").not.toContain("nothing is asked");
+  });
+
+  test("a manual merge and its card both show the current drawing before a decision", async () => {
+    const p = await taken();
+    await p.takesOver();
+    const merge = async () =>
+      (await p.g.wordDetail(p.g.home, LINK))?.actions.find(
+        (one) => one.call.tool === "pr.merge",
+      );
+    doneOf(await p.explains({ picture: songPicture }));
+    await p.look();
+    const before = await merge();
+    const first = p.yours()[0]!;
+    expect(before?.confirm).toContain("Risk at Song: Might wake the house.");
+    expect(first.context).toContain("Risk at Song: Might wake the house.");
+    doneOf(await p.explains({ picture: { ...songPicture, risks: [] } }));
+    await p.look();
+    const after = await merge();
+    expect(after?.confirm).toContain("Shelf plays Song.");
+    expect(after?.confirm).not.toContain("Might wake the house");
+    expect(p.yours()[0]?.id).not.toBe(first.id);
+    expect(p.yours()[0]?.context).not.toContain("Might wake the house");
+    expect((await p.g.answer(first.id, MERGE)).kind).toBe("refused");
+    expect(
+      allSent(p.g).filter((one) => one.url.endsWith("/pulls/1/merge")),
+    ).toEqual([]);
   });
 
   test("Merge it merges the commit the card shows", async () => {
@@ -5074,16 +5114,6 @@ describe("what the person reads before their yes", () => {
     accepted: 'Stack("row", [Badge("Accepted", "good"), Text("Tend review")])',
   } as const;
 
-  const songPicture = {
-    kind: "drawn",
-    arrows: [
-      ["Reader", "opens", "Shelf"],
-      ["Shelf", "plays", "Song"],
-    ],
-    marks: [{ name: "Song", is: "new" }],
-    risks: [{ at: "Song", could: "Might wake the house" }],
-  };
-
   test("the picture opens the card, its facts and comparison are in Full details and a correction replaces it", async () => {
     const p = await planted(null, ALWAYS);
     doneOf(
@@ -5097,6 +5127,8 @@ describe("what the person reads before their yes", () => {
     await p.reviewedAs("asked");
     await p.reviewedAs("accepted");
     doneOf(await p.explains({ picture: songPicture }));
+    await p.reviewedAs("asked");
+    await p.reviewedAs("accepted");
     await p.look(DRAFTED);
     const visual = drawnOn(p);
     expect(visual).toContain('Diagram("What changes for people", "flow"');
@@ -5120,9 +5152,41 @@ describe("what the person reads before their yes", () => {
     expect((await p.gates()).lands).toBe(false);
     doneOf(await p.explains({ picture: { ...songPicture, risks: [] } }));
     await p.look(DRAFTED);
+    expect(p.cards()).toHaveLength(0);
+    expect((await p.gates()).holds).toEqual(
+      expect.arrayContaining([expect.objectContaining({ who: "ourReviewer" })]),
+    );
+    await p.reviewedAs("asked");
+    await p.reviewedAs("accepted");
+    await p.look(DRAFTED);
     expect(drawnOn(p)).not.toContain("Might wake the house");
     await p.look();
     expect((await p.gates()).lands).toBe(false);
+  });
+
+  test("an accepted drawing still stands after a prose edit, but removing the drawing needs a new review", async () => {
+    const p = await unexplained();
+    expect(
+      doneOf(await p.explains({ picture: songPicture })).reviewedAgain,
+    ).toBe(true);
+    await p.accepted();
+    expect(
+      doneOf(
+        await p.explains({
+          picture: songPicture,
+          changes: "Opening the shelf plays a song.",
+        }),
+      ).reviewedAgain,
+    ).toBe(false);
+    await p.look(DRAFTED);
+    expect(p.said()).toContain("Opening the shelf plays a song.");
+    expect(p.said()).toContain("accepted this version");
+    expect(doneOf(await p.explains()).reviewedAgain).toBe(true);
+    await p.look(DRAFTED);
+    expect(p.cards()).toHaveLength(0);
+    expect((await p.gates()).holds).toContainEqual(
+      expect.objectContaining({ who: "ourReviewer" }),
+    );
   });
 
   test("a saved explanation from before pictures opens without a new request", async () => {
@@ -5691,6 +5755,24 @@ describe("what the person reads before their yes", () => {
       expect(call.input).toMatchObject({ head: p.at.head });
     });
 
+    test("the separate confirmation and its revision follow picture-only corrections", async () => {
+      const p = await unexplained();
+      doneOf(await p.explains({ picture: songPicture }));
+      await p.look(DRAFTED);
+      const first = await p.g.wordDetail(p.g.home, LINK);
+      const press = await pressOf(p);
+      expect(
+        first?.actions.find((one) => one.label === "Let it land")?.confirm,
+      ).toContain("Risk at Song: Might wake the house.");
+      doneOf(await p.explains({ picture: { ...songPicture, risks: [] } }));
+      const next = await p.g.wordDetail(p.g.home, LINK);
+      expect(next?.revision).not.toBe(first?.revision);
+      expect(await pressOf(p)).not.toEqual(press);
+      expect(
+        next?.actions.find((one) => one.label === "Let it land")?.confirm,
+      ).not.toContain("Risk at Song: Might wake the house.");
+    });
+
     test("before its Tendy answered it says that nobody explained it yet and why, and after half an hour what the card says", async () => {
       const p = await unexplained();
       p.shows(DRAFTED);
@@ -5756,6 +5838,12 @@ describe("what the person reads before their yes", () => {
         "other words",
         async (p: Awaited<ReturnType<typeof unexplained>>) => {
           doneOf(await p.explains({ risk: "It could sing off key." }));
+        },
+      ],
+      [
+        "a picture",
+        async (p: Awaited<ReturnType<typeof unexplained>>) => {
+          doneOf(await p.explains({ picture: songPicture }));
         },
       ],
     ])(

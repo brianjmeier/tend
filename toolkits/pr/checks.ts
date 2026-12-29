@@ -2,7 +2,6 @@ import { decodeWith, list, struct, text, type Tend } from "tend";
 
 import { checksStillRun, type PrFacts } from "../github/facts";
 import {
-  acceptedNow,
   agreementKey,
   changeOf,
   checkCovers,
@@ -14,6 +13,7 @@ import {
   type Agreement,
   type KeptAgreement,
 } from "./agreement";
+import { reviewedAt } from "./explained";
 import { changeAgreement } from "./agreeing";
 import { manualNow } from "./manual";
 import type { PrRef } from "./reads";
@@ -106,7 +106,12 @@ const withAskedChecks = async <Facts extends Checked>(
   const { agreement } = read;
   const isManual = (await manualNow(tend, ref, agreement)) !== null;
   const isSettled =
-    acceptedNow(agreement, facts.head) &&
+    (await reviewedAt(
+      tend,
+      agreementKey(changeOf(ref, facts)),
+      agreement,
+      facts.head,
+    )) &&
     !facts.optionalRed.some(
       (name) =>
         provenBy(agreement, name) ||

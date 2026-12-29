@@ -922,11 +922,22 @@ const postedOn = async (
   ];
 };
 
+const kettlePicture = {
+  kind: "drawn",
+  arrows: [
+    ["Cook", "sets down", "Kettle"],
+    ["Kettle", "rests on", "Shelf"],
+  ],
+  marks: [{ name: "Shelf", is: "changed" }],
+  risks: [{ at: "Kettle", could: "Could fall" }],
+};
+
 /** What a Tendy tells the person of its change, without which their card waits. */
 const explains = async (
   g: ReturnType<typeof gardenOf>["g"],
   tendy: TendyId,
   head: string,
+  picture: Json = { kind: "none", why: "A sentence says it all." },
 ): Promise<void> => {
   doneOf(
     await g.tendOf(tendy).call("seam.ask", {
@@ -934,15 +945,7 @@ const explains = async (
       input: {
         explain: {
           head,
-          picture: {
-            kind: "drawn",
-            arrows: [
-              ["Cook", "sets down", "Kettle"],
-              ["Kettle", "rests on", "Shelf"],
-            ],
-            marks: [{ name: "Shelf", is: "changed" }],
-            risks: [{ at: "Kettle", could: "Could fall" }],
-          },
+          picture,
           changes: "The shelf holds a kettle.",
           risk: "It could fall.",
           checked: {
@@ -2002,7 +2005,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
         },
       }),
     );
-    await explains(g, built, heads.get(built)!);
+    await explains(g, built, heads.get(built)!, kettlePicture);
     shows(built);
     await look();
     const brief = g
@@ -2025,6 +2028,52 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       brief?.includes("> - a demo of the lid: the lid holds at 40 cm"),
     ]).toEqual([[0, 1], 1, true]);
   });
+
+  test.each(["before", "after"] as const)(
+    "a picture supplied %s approval gets one review of its own and a correction gets another",
+    async (when) => {
+      const loop = loopGarden();
+      const { g, start, post, look, reviewers, readies, heads } = loop;
+      const built = await start("shelf", "Build the shelf.");
+      const reviewer = await firstRound(loop, built);
+      const explain = (picture: Json) =>
+        explains(g, built, heads.get(built)!, picture);
+      const seen = async () => {
+        shownTo(loop, built, {}, 3);
+        await look();
+      };
+      if (when === "before") await explain(kettlePicture);
+      doneOf(await post(reviewer, built, "approve"));
+      await seen();
+      if (when === "after") await explain(kettlePicture);
+      await seen();
+      const rounds = () =>
+        mailedTo(loop, reviewer).filter((line) =>
+          line.includes("Kettle rests on Shelf."),
+        );
+      expect(rounds()).toHaveLength(1);
+      expect(rounds()[0]).toContain("Risk at Kettle: Could fall.");
+      const corrected = {
+        ...kettlePicture,
+        risks: [{ at: "Kettle", could: "Could leak" }],
+      };
+      await explain(corrected);
+      doneOf(await post(reviewer, built, "approve", 2));
+      await seen();
+      await seen();
+      expect(rounds()).toHaveLength(2);
+      expect(rounds()[1]).toContain("Risk at Kettle: Could leak.");
+      expect(readies()).toBe(0);
+      doneOf(await post(reviewer, built, "approve", 3));
+      await seen();
+      await explain(corrected);
+      g.restart();
+      await seen();
+      expect(rounds()).toHaveLength(2);
+      expect(reviewers()).toEqual([reviewer]);
+      expect(loop.stepOf(await loop.flow(), "shelf")).toBe("checks");
+    },
+  );
 
   test("terms changed after the approval go back to the same Reviewer at the same head as a new round, and nothing lands meanwhile", async () => {
     const loop = loopGarden();

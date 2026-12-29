@@ -10,6 +10,7 @@ import {
   whole,
   type Answer,
   type Json,
+  type Stored,
   type Tend,
   type TendyId,
 } from "tend";
@@ -143,15 +144,12 @@ const aboutOf = (head: string, { terms }: Agreement): string =>
 const isAbout = ({ letter }: Asked, about: string, tender: TendyId): boolean =>
   letter?.about === about && letter.to === tender;
 
-export const explainingOf = (
-  kept: Json | null,
+const saidAt = (
+  said: Said | null,
   drawn: Json | null,
   agreement: Agreement,
   head: string,
-  tender: TendyId | null,
-  now: number,
-): Explaining => {
-  const { said, asked } = noteOf(kept);
+): Extract<Explaining, { kind: "said" }> | null => {
   if (said?.head === head && isAgreedProof(said.checked, agreement.terms)) {
     const read = decodeWith(keptPicture, drawn);
     const picture =
@@ -162,6 +160,20 @@ export const explainingOf = (
         : null;
     return { kind: "said", said, picture };
   }
+  return null;
+};
+
+export const explainingOf = (
+  kept: Json | null,
+  drawn: Json | null,
+  agreement: Agreement,
+  head: string,
+  tender: TendyId | null,
+  now: number,
+): Explaining => {
+  const { said, asked } = noteOf(kept);
+  const current = saidAt(said, drawn, agreement, head);
+  if (current !== null) return current;
   if (tender === null)
     return { kind: "nobody", why: "no Tendy works on it now" };
   if (asked === null) return { kind: "unasked" };
@@ -190,23 +202,37 @@ export const isExplained = async (
   );
 };
 
-export const keepExplained = async (
-  tend: Pick<Tend, "store">,
-  agreement: string,
-  { picture, ...said }: Said & { readonly picture: Picture },
-): Promise<boolean> => {
-  const key = explainedKey(agreement);
-  const kept = await tend.store.transact(
-    (store) =>
-      new Map<string, Json>([
-        [key, { ...noteOf(store.get(key)), said }],
-        [
-          pictureKey(agreement),
-          { about: shownKey(JSON.stringify(said)), picture },
-        ],
-      ]),
+export const writeExplanation = (
+  store: Stored,
+  writes: Map<string, Json | null>,
+  key: string,
+  kept: Agreement,
+  explanation: (Said & { readonly picture: Picture }) | null,
+): boolean => {
+  const words = explainedKey(key);
+  const drawing = pictureKey(key);
+  const note = noteOf(store.get(words));
+  const reviewed = kept.review;
+  const before =
+    reviewed === null
+      ? null
+      : saidAt(note.said, store.get(drawing), kept, reviewed.head)?.picture;
+  if (explanation === null) {
+    writes.set(words, { ...note, said: null });
+    writes.set(drawing, null);
+    return before?.kind === "drawn";
+  }
+  const { picture, ...said } = explanation;
+  writes.set(words, { ...note, said });
+  writes.set(drawing, {
+    about: shownKey(JSON.stringify(said)),
+    picture,
+  });
+  return (
+    reviewed?.head === said.head &&
+    JSON.stringify(before?.kind === "drawn" ? before : null) !==
+      JSON.stringify(picture.kind === "drawn" ? picture : null)
   );
-  return kept.kind === "written";
 };
 
 /** Ends the wait for an explanation once one counts, or the person answered without: what comes to need their yes later waits anew. */
@@ -335,11 +361,12 @@ const answer = (words: string): Checked => ({ answers: true, words });
 const noAnswer = (words: string): Checked => ({ answers: false, words });
 
 const checkedOf = (
-  checked: Check,
+  explaining: Extract<Explaining, { kind: "said" }>,
   agreement: Agreement,
   facts: PrFacts,
   who: string,
 ): Checked => {
+  const { checked } = explaining.said;
   if (checked.kind === "none")
     return noAnswer(`${sentence(checked.untried)} ${sentence(checked.would)}`);
   if (checked.kind === "check") {
@@ -362,7 +389,7 @@ const checkedOf = (
       ? noAnswer(`${who} named a proof with no result on this version.`)
       : answer(`${sentence(result)} ${who} ran this on this version.`);
   }
-  return acceptedNow(agreement, facts.head)
+  return acceptedNow(agreement, facts.head, explaining)
     ? answer(
         `${sentence(checked.showed)} The garden's own Reviewer accepted this version.`,
       )
@@ -405,31 +432,43 @@ export const openingOf = (
       kind: "unsaid",
       why: `Nobody explained the whole change yet: ${NOT_YET_WHY[explaining.kind]}.`,
     };
-  const { changes, risk, checked, by } = explaining.said;
+  const { changes, risk, by } = explaining.said;
   const who = nameOf(by);
   return {
     kind: "said",
     changes: sentence(changes),
     risk: sentence(risk),
-    checked: checkedOf(checked, agreement, facts, who),
+    checked: checkedOf(explaining, agreement, facts, who),
     by: `${who}, who works on it, wrote this.`,
   };
 };
 
-export const reviewLines = async (
-  tend: Tend,
+export const explanationAt = async (
+  tend: Pick<Tend, "store">,
   key: string,
   agreement: Agreement,
   head: string,
-): Promise<readonly string[]> => {
-  const now = explainingOf(
-    await tend.store.get(explainedKey(key)),
-    await tend.store.get(pictureKey(key)),
-    agreement,
-    head,
-    null,
-    tend.world.clock.now(),
+): Promise<Explaining> => {
+  const [note, picture] = await Promise.all([
+    tend.store.get(explainedKey(key)),
+    tend.store.get(pictureKey(key)),
+  ]);
+  return (
+    saidAt(noteOf(note).said, picture, agreement, head) ?? { kind: "unasked" }
   );
+};
+
+export const reviewedAt = async (
+  tend: Pick<Tend, "store">,
+  key: string,
+  agreement: Agreement,
+  head: string,
+): Promise<boolean> =>
+  agreement.review?.kind === "accepted" &&
+  agreement.review.head === head &&
+  acceptedNow(agreement, head, await explanationAt(tend, key, agreement, head));
+
+export const reviewLines = (now: Explaining): readonly string[] => {
   if (now.kind !== "said") return [];
   const { changes, risk, checked } = now.said;
   const proof =

@@ -4,6 +4,7 @@ import {
   unnamedReference,
   unnamedWords,
   type Json,
+  type Stored,
   type Tend,
   type TendyId,
 } from "tend";
@@ -24,6 +25,7 @@ import {
   needsResult,
   shownProof,
   proofDetails,
+  reviewRevision,
   termsId,
   unshown,
   type Agreement,
@@ -36,11 +38,11 @@ import {
 } from "./agreement";
 import {
   EXPLAIN_IT,
-  explainedKey,
+  explanationAt,
   reviewLines,
   isAgreedProof,
   isExplained,
-  keepExplained,
+  writeExplanation,
   labelRefusal,
   type Explained,
 } from "./explained";
@@ -222,7 +224,11 @@ type AgreementChanged = {
 export const changeAgreement = async (
   tend: Pick<Tend, "store">,
   key: string,
-  move: (kept: Agreement) => Agreement | Refused,
+  move: (
+    kept: Agreement,
+    store: Stored,
+    writes: Map<string, Json | null>,
+  ) => Agreement | Refused,
 ): Promise<AgreementChanged | Refused> => {
   const seen: { outcome: AgreementChanged | Refused } = {
     outcome: unkept(key),
@@ -233,13 +239,15 @@ export const changeAgreement = async (
       seen.outcome = read;
       return new Map();
     }
-    const now = move(read.agreement);
+    const writes = new Map<string, Json | null>();
+    const now = move(read.agreement, stored, writes);
     if ("kind" in now) {
       seen.outcome = now;
       return new Map();
     }
     seen.outcome = { kind: "changed", was: read.agreement, now };
-    return new Map([[key, now as unknown as Json]]);
+    writes.set(key, now as unknown as Json);
+    return writes;
   });
   return written.kind === "written" ? seen.outcome : unkept(key);
 };
@@ -308,7 +316,8 @@ export const agree = async (
   if (wrong !== null) return invalid(wrong);
   const at = tend.world.clock.now();
   const owed: { explain: string | null } = { explain: null };
-  const changed = await changeAgreement(tend, on.key, (kept) => {
+  let changedPicture = false;
+  const changed = await changeAgreement(tend, on.key, (kept, store, writes) => {
     const now =
       named === null ? kept : agreed(kept, { ...named, by: on.by, at });
     if (now.terms === null) return invalid(NAME_IT_FIRST);
@@ -317,24 +326,19 @@ export const agree = async (
     if (checked.kind === "shown" && !isAgreedProof(checked, now.terms))
       return invalid(notAgreedWords(checked.what, now));
     owed.explain = unprovedIn(explained, now);
-    // Given alone there is nothing else to keep.
-    return owed.explain !== null && named === null
-      ? invalid(owed.explain)
-      : now;
+    if (owed.explain !== null && named === null) return invalid(owed.explain);
+    const said = owed.explain === null ? { ...explained, by: on.by } : null;
+    changedPicture = writeExplanation(store, writes, on.key, kept, said);
+    return now;
   });
   if (changed.kind === "refused") return changed;
-  if (
-    explained !== null &&
-    owed.explain === null &&
-    !(await keepExplained(tend, on.key, { ...explained, by: on.by }))
-  )
-    return unkept(explainedKey(on.key));
   const review = changed.was.review;
   return wrote({
     agreed: on.branch,
     reviewedAgain:
       review !== null &&
-      termsId(changed.was.terms) !== termsId(changed.now.terms),
+      (changedPicture ||
+        termsId(changed.was.terms) !== termsId(changed.now.terms)),
     olderHolds: (await olderOn(tend, on, changed.now)).map(
       ({ on: pull, older }) => ({
         on: `${pull.owner}/${pull.repo}#${pull.number}`,
@@ -484,24 +488,25 @@ export const agreedOn = async (
     ...older.flatMap(olderProof),
   ];
   const control = await manualNow(tend, at, kept);
+  const explaining = await explanationAt(tend, key, kept, at.head);
+  const revision = reviewRevision(kept.terms, explaining);
   return wrote({
     manual: control !== null,
     canReview: control === null,
-    terms: termsId(kept.terms),
+    terms: revision,
     named: kept.terms !== null,
     owes: [...new Set(owes)],
-    words: [
-      agreementWords(kept, at.head),
-      ...(await reviewLines(tend, key, kept, at.head)),
-    ].join("\n"),
+    words: [agreementWords(kept, at.head), ...reviewLines(explaining)].join(
+      "\n",
+    ),
     reviewed: kept.review !== null,
     supersededRound:
       kept.review?.kind === "changes" &&
       kept.review.head === at.head &&
-      kept.review.terms !== termsId(kept.terms)
+      kept.review.terms !== revision
         ? kept.review.round
         : null,
-    accepted: acceptedNow(kept, at.head),
+    accepted: acceptedNow(kept, at.head, explaining),
   });
 };
 

@@ -77,6 +77,7 @@ import {
 } from "./explained";
 import { giveToTend, isListed, manualNow, manualOf } from "./manual";
 import { mergeWords } from "./merge-method";
+import { pictureLines } from "./picture";
 import { CARRIED, isCarried, isListUnread, wasOnTrain } from "./old-trains";
 import { olderOf } from "./older";
 import {
@@ -441,6 +442,11 @@ export const beforeYes = (
   ...needsLines(asks),
 ];
 
+export const drawingFacts = ({ explaining }: Judging): readonly string[] =>
+  explaining.kind === "said" && explaining.picture?.kind === "drawn"
+    ? pictureLines(explaining.picture)
+    : [];
+
 const contextOf = (
   ref: PrRef,
   judging: Judging,
@@ -698,11 +704,12 @@ const askMerge = async (
   why: Exclude<ManualWhy, "unknown">,
 ): Promise<Answer> => {
   const { facts } = judging;
+  const drawing = drawingFacts(judging);
   const card: Card = {
     asks: "merge",
     head: facts.head,
     covers: checksCover(facts.head, facts.optionalRed),
-    shows: null,
+    shows: drawing.length > 0 ? shownOnCard(judging, []) : null,
   };
   const held = await tend.store.get(notMergedKey(ref));
   const tender = tenderOf(tend, tending);
@@ -729,6 +736,7 @@ const askMerge = async (
           : `the checks GitHub requires pass. ${together(facts.optionalRed)} failed`
       }.`,
       MANUAL_WORDS[why],
+      ...drawing,
     ].join("\n"),
     questions: [
       {
@@ -805,9 +813,18 @@ const evidenceMark = (
     ]),
   );
 
+const shownOnCard = (
+  judging: Judging,
+  asks: readonly Asking[],
+): Card["shows"] => ({
+  explained: explainedMark(judging.explaining),
+  evidence: evidenceMark(judging, asks),
+  checks: checksShown(judging.explaining, judging.agreement, judging.facts),
+});
+
 // On a manual change the person clears a hold, which no commit and no check changes.
 const yesCard = (judging: Judging, asks: readonly Asking[]): Card => {
-  const { manual, agreement, facts, explaining } = judging;
+  const { manual, agreement, facts } = judging;
   const covers = asks.map((one) => one.covers);
   return manual !== null
     ? { asks: "yes", head: null, covers, shows: null }
@@ -820,13 +837,7 @@ const yesCard = (judging: Judging, asks: readonly Asking[]): Card => {
             ...checksCover(facts.head, unsaid(agreement, facts)),
           ]),
         ],
-        shows: isExplainedFirst(judging)
-          ? {
-              explained: explainedMark(explaining),
-              evidence: evidenceMark(judging, asks),
-              checks: checksShown(explaining, agreement, facts),
-            }
-          : null,
+        shows: isExplainedFirst(judging) ? shownOnCard(judging, asks) : null,
       };
 };
 

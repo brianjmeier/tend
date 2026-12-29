@@ -246,6 +246,16 @@ export const termsId = (named: Terms | null): string =>
     ? ""
     : JSON.stringify([named.proof, named.needsYou, named.safe]);
 
+export const reviewRevision = (
+  terms: Terms | null,
+  explaining: Explaining,
+): string => {
+  const id = termsId(terms);
+  return explaining.kind === "said" && explaining.picture?.kind === "drawn"
+    ? JSON.stringify([id, explaining.picture])
+    : id;
+};
+
 export const agreed = (kept: Agreement, named: Terms): Agreement => ({
   ...kept,
   terms: named,
@@ -497,17 +507,25 @@ export const unshown = (
       one.kind === "shown" && shownProof(kept, head, one.what) === undefined,
   );
 
-export const acceptedNow = (kept: Agreement, head: string): boolean =>
+export const acceptedNow = (
+  kept: Agreement,
+  head: string,
+  explaining: Explaining,
+): boolean =>
   kept.terms !== null &&
   kept.review?.kind === "accepted" &&
   kept.review.head === head &&
-  kept.review.terms === termsId(kept.terms);
+  kept.review.terms === reviewRevision(kept.terms, explaining);
 
 export const owesProof = (what: string): Hold =>
   drafts("tender", `owes its proof: ${what}`);
 
-const reviewHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
-  if (acceptedNow(kept, facts.head)) return [];
+const reviewHolds = ({
+  agreement: kept,
+  facts,
+  explaining,
+}: Judging): readonly Hold[] => {
+  if (acceptedNow(kept, facts.head, explaining)) return [];
   const review = kept.review;
   if (review === null)
     return [
@@ -517,7 +535,8 @@ const reviewHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
       ),
     ];
   const current =
-    review.head === facts.head && review.terms === termsId(kept.terms);
+    review.head === facts.head &&
+    review.terms === reviewRevision(kept.terms, explaining);
   return [
     review.kind === "changes" && current
       ? drafts("tender", `changes asked, round ${review.round}`)
@@ -672,9 +691,7 @@ export const agreementHolds = (judging: Judging): readonly Hold[] => {
   );
   return [
     ...proofs,
-    ...(proofs.length === 0
-      ? reviewHolds(judging.agreement, judging.facts)
-      : []),
+    ...(proofs.length === 0 ? reviewHolds(judging) : []),
     ...checkHolds(judging.agreement, judging.facts),
     ...olderHolds(judging, proofs),
     ...unreadHolds(judging),
