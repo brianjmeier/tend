@@ -117,7 +117,11 @@ import {
 import type { Limits, Repo } from "../../../packages/repo/src/index";
 import { checkBranch } from "../../../packages/tend/src/branch";
 import type { CallName } from "../../../packages/tend/src/ids";
-import { QUEUE, SETTINGS } from "../../../packages/tend/src/leases/kinds";
+import {
+  limitId,
+  QUEUE,
+  SETTINGS,
+} from "../../../packages/tend/src/leases/kinds";
 import { admission } from "../../../packages/tend/src/admission";
 import {
   knownBySources,
@@ -379,7 +383,7 @@ import {
 import type { DaemonRuntime } from "./scope/daemon-runtime";
 import { leaseDoor } from "./leasehold";
 import { sayWhoIsAtWork } from "./leasehold/at-work";
-import { sayWhenFull, type HostClient } from "./leasehold/full";
+import { FULL, sayWhenFull, type HostClient } from "./leasehold/full";
 import { warnLegacyLeases } from "./leasehold/legacy";
 import { tellOlderGit } from "./older-git/index";
 import { tellOwnLimits } from "./settings/carried-limits";
@@ -441,6 +445,7 @@ import {
 import { dropHeldLeases } from "./stored/held-leases";
 import { UPGRADES, upgradedAtStart, type Upgrade } from "./upgrades/index";
 import { openResources } from "./resources/index";
+import { AGENT_TURNS, automaticTurns } from "./resources/turns";
 import { openCommands } from "./commands/index";
 import { tellKeptToolkits } from "./settings/kept-toolkits";
 import {
@@ -489,7 +494,6 @@ import {
   keptIn,
   MODELS_LADDERS,
   MODELS_LADDERS_SETTING,
-  MODELS_RELEASE,
   ownFoldersOf,
   PROGRAMS,
   REPOSITORY,
@@ -583,12 +587,7 @@ import {
   homeWritesGate,
   unlinkMovingWords,
 } from "./tendies/home-move";
-import {
-  releaseMinutes,
-  RELEASE_OPTIONS,
-  releasing,
-  NEVER_RELEASED,
-} from "./tendies/release";
+import { releaseMinutes, releasing } from "./tendies/release";
 import { routing, type Routing } from "./tendies/routing";
 import {
   conversations,
@@ -721,16 +720,6 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
   MODELS_LADDERS_SETTING,
   MODELS_BANNED_SETTING,
   MODELS_SPENT_SETTING,
-  {
-    shownOn: "page",
-    job: tendJobId("models"),
-    id: MODELS_RELEASE,
-    label: "Stop a rested Tendy's program",
-    default: NEVER_RELEASED,
-    control: { kind: "select", options: RELEASE_OPTIONS },
-    refuses: refusesNothing,
-    critical: null,
-  },
   ROLES_CARRY_SETTING,
   ROLE_LISTENERS_SETTING,
   ROLES_BOARD_SETTING,
@@ -1065,6 +1054,8 @@ const composeIn = async (
   let asking: Asks | null = null;
   let routed: Routing | null = null;
   let pacer: Pacer | null = null;
+  let agents: ReturnType<typeof automaticTurns> | null = null;
+  let commandReady: (id: TendyId, words: string) => boolean = () => false;
   let finishedLater: Finished | null = null;
   const atOnceNow = (): AtOnce => {
     const home = roster.root();
@@ -1719,7 +1710,16 @@ const composeIn = async (
       reminded: (tendy, round) => finished.reminded(tendy, round),
       forking: (tendy) => roster.forking(tendy),
       signedOut: (on) => choices.signedOut(accountOf(on)),
-      paced: (tendy) => pacer?.paced(tendy) ?? false,
+      paced: (tendy, delivery) => {
+        if (pacer?.paced(tendy)) return true;
+        if (
+          delivery.by.kind === "tend" &&
+          delivery.letter &&
+          commandReady(tendy, delivery.letter.words)
+        )
+          return false;
+        return agents?.paced(tendy) ?? false;
+      },
       waitsFor: (tendy, why) => roster.waitsFor(tendy, why),
     },
     callOf(registry),
@@ -1998,7 +1998,10 @@ const composeIn = async (
       running.prepareRefusal(by, draft, brief),
     proposed: (tendy) => proposals.later(tendy),
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
-    pacedWords: () => pacedWords(atOnceNow()),
+    pacedWords: (tendy) =>
+      agents?.waiting(tendy)
+        ? "a free turn on this machine"
+        : pacedWords(atOnceNow()),
     log: diagnostics.log,
     report,
   });
@@ -2178,6 +2181,29 @@ const composeIn = async (
   if (settingsOpening.kind === "refused")
     return { kind: "refused", why: settingsOpening.why };
   const settings = settingsOpening.settings;
+  const queueSetting = SettingId.spelled(QUEUE);
+  const queues = (): boolean => valueOf(settings.here(queueSetting)) === true;
+  const resourcePool =
+    composition.resourcePool && sayWhenFull(composition.resourcePool, queues);
+  const turnsPort = resourcePool?.(AGENT_TURNS);
+  if (turnsPort) {
+    const limit = SettingId.spelled(limitId("agents", "maxRunning"));
+    const line = automaticTurns({
+      clock: world.clock,
+      client: turnsPort,
+      enabled: queues,
+      most: () => Number(valueOf(settings.here(limit))),
+      talk: talks.of,
+      report,
+    });
+    agents = line;
+    ownTask(
+      runtime.scope("serve"),
+      "waiting for automatic turns",
+      report,
+      line.follow,
+    );
+  }
   const lookingFor = (tendy: TendyId): Looking => {
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return { kind: "stopped", garden: tendy };
@@ -2724,11 +2750,17 @@ const composeIn = async (
     report,
   });
   finishedLater = finished;
+  const agentIdle = SettingId.spelled(limitId("agents", "idleLimit"));
   const releaser = releasing({
     world,
     turns: talks.events,
-    minutesOf: (tendy) =>
-      releaseMinutes(valueOf(settings.read(standing(tendy), MODELS_RELEASE))),
+    live: (tendy) => ran.live(tendy) !== null,
+    underMemoryPressure: () => {
+      if (!queues()) return false;
+      const free = world.gauges.memoryFreeBytes();
+      return free !== null && free < FULL.memoryFreeMb * 2 ** 20;
+    },
+    minutesOf: () => releaseMinutes(valueOf(settings.here(agentIdle))),
     release: (tendy) => roster.release(tendy),
     report,
   });
@@ -2753,12 +2785,22 @@ const composeIn = async (
       .follow(unrouting.signal)
       .catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined);
-  const queues = (): boolean =>
-    valueOf(settings.here(SettingId.spelled(QUEUE))) === true;
-  const resourcePool =
-    composition.resourcePool && sayWhenFull(composition.resourcePool, queues);
   const running = callRuntime({
-    resourcePool,
+    resourcePool:
+      resourcePool &&
+      ((toolkit) => {
+        const pool = resourcePool(toolkit);
+        if (toolkit !== "resources" || !pool) return pool;
+        return async (name, args, context) => {
+          const result = await pool(name, args, context);
+          return name === "held" &&
+            context.summary &&
+            context.owner === "board" &&
+            Array.isArray(result)
+            ? [...result, ...(agents?.inventory() ?? [])]
+            : result;
+        };
+      }),
     world,
     folders: `${under}/toolkits`,
     machine,
@@ -3243,6 +3285,7 @@ const composeIn = async (
         }),
     report,
   });
+  commandReady = commandsInLine.called;
   ownTask(
     runtime.scope("serve"),
     "taking a stopped Tendy out of the line",

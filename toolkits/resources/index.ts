@@ -1,6 +1,6 @@
 import { defineToolkit, MINUTE, resourcePools, type Json } from "tend";
 
-const HEAVY = "Heavy commands";
+const HEAVY = "Commands and turns";
 
 export default defineToolkit({
   id: "resources",
@@ -24,12 +24,16 @@ export default defineToolkit({
         groups: [{ name: HEAVY, waits: false }],
         items: (await resourcePools.holdersOf(tend)).map(
           ({ owner, title, opens, row }) => ({
-            id: owner,
+            id: row.turn ? `turn-${owner}` : owner,
             title,
             opens,
-            end: String(row.label ?? ""),
-            word: row.position ? `waiting · ${row.position}` : "running",
-            tone: row.position ? "waits" : "ok",
+            end: row.turn ? "Automatic turn" : String(row.label ?? ""),
+            word: row.position
+              ? `waiting · ${row.position}`
+              : row.state === "queued"
+                ? "waiting"
+                : "running",
+            tone: row.state === "queued" ? "waits" : "ok",
             address: null,
             asks: null,
             press: null,

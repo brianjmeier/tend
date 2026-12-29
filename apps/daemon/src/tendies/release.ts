@@ -1,33 +1,17 @@
-import type {
-  Json,
-  SelectOption,
-  TendyId,
-} from "../../../../packages/protocol/src/index";
+import type { Json, TendyId } from "../../../../packages/protocol/src/index";
 import type {
   TurnEvent,
   TurnEvents,
 } from "../../../../packages/programs/src/index";
 import type { World } from "../../../../packages/world/src/index";
+import {
+  NEVER_RELEASED,
+  RELEASE_CHOICES,
+} from "../../../../packages/tend/src/leases/kinds";
 import type { Report } from "../scope/task";
 
-export const NEVER_RELEASED = "never";
-
-export const RELEASE_CHOICES: readonly string[] = [
-  NEVER_RELEASED,
-  "5",
-  "15",
-  "30",
-  "60",
-];
-
-export const RELEASE_OPTIONS: readonly SelectOption[] = RELEASE_CHOICES.map(
-  (value) => ({
-    value,
-    words: value === NEVER_RELEASED ? "Never" : `After ${value} minutes idle`,
-  }),
-);
-
 const MINUTE_MS = 60_000;
+const REST_UNDER_PRESSURE_MS = 5 * MINUTE_MS;
 
 export const releaseMinutes = (value: Json): number | null =>
   typeof value === "string" &&
@@ -40,6 +24,8 @@ export type ReleasingOptions = {
   readonly world: Pick<World, "clock">;
   readonly turns: Pick<TurnEvents, "subscribe">;
   readonly minutesOf: (tendy: TendyId) => number | null;
+  readonly underMemoryPressure: () => boolean;
+  readonly live: (tendy: TendyId) => boolean;
   readonly release: (tendy: TendyId) => Promise<void>;
   readonly report: Report;
 };
@@ -50,69 +36,89 @@ export type Releasing = {
 };
 
 const STIRS: readonly TurnEvent["kind"][] = [
-  "started",
+  "stopped",
   "person-said",
   "working",
   "asked",
   "model-refused",
 ];
 
-const compaction = (event: TurnEvent): boolean =>
-  (event.kind === "started" || event.kind === "ended") &&
-  event.of === "compaction";
-
 export const releasing = ({
   world,
   turns,
   minutesOf,
+  underMemoryPressure,
+  live,
   release,
   report,
 }: ReleasingOptions): Releasing => {
   const { clock } = world;
-  const armed = new Map<TendyId, unknown>();
+  const resting = new Map<
+    TendyId,
+    { since: number; timer: unknown; overdue: boolean }
+  >();
   const open = new Set<TendyId>();
-
-  const settles = (tendy: TendyId, event: TurnEvent): boolean => {
-    if (event.kind === "ended")
-      return event.after === "nothing" && event.of === "work";
-    if (event.kind === "background")
-      return event.work === "none" && !open.has(tendy);
-    return event.kind === "switched";
-  };
-
-  const stirs = (event: TurnEvent): boolean =>
-    (STIRS.includes(event.kind) && !compaction(event)) ||
-    (event.kind === "background" && event.work === "running");
+  let check: unknown = null;
 
   const clear = (tendy: TendyId): void => {
-    const timer = armed.get(tendy);
-    if (timer !== undefined) clock.clearTimeout(timer);
-    armed.delete(tendy);
+    const rest = resting.get(tendy);
+    if (!rest) return;
+    if (rest.timer !== null) clock.clearTimeout(rest.timer);
+    resting.delete(tendy);
+    if (resting.size === 0 && check !== null) {
+      clock.clearTimeout(check);
+      check = null;
+    }
   };
 
-  const due = (tendy: TendyId, since: number): void => {
-    armed.delete(tendy);
-    const minutes = minutesOf(tendy);
-    if (minutes === null) return;
-    const left = since + minutes * MINUTE_MS - clock.now();
-    if (left > 0) return arm(tendy, since, left);
+  const forget = (tendy: TendyId): void => {
+    open.delete(tendy);
+    clear(tendy);
+  };
+
+  const releaseNow = (tendy: TendyId): void => {
+    clear(tendy);
     release(tendy).catch((error: unknown) =>
       report(`releasing the idle Tendy ${tendy}`, error),
     );
   };
 
-  const arm = (tendy: TendyId, since: number, after: number): void => {
-    clear(tendy);
-    armed.set(
-      tendy,
-      clock.setTimeout(() => due(tendy, since), after),
-    );
+  const checkPressure = (): void => {
+    check = null;
+    const cutoff = clock.now() - REST_UNDER_PRESSURE_MS;
+    let pressure: boolean | undefined;
+    for (const [tendy, rest] of resting) {
+      if (!live(tendy)) {
+        forget(tendy);
+        continue;
+      }
+      if (rest.since > cutoff || open.has(tendy)) continue;
+      pressure ??= underMemoryPressure();
+      if (pressure) releaseNow(tendy);
+    }
+    if (resting.size > 0) check = clock.setTimeout(checkPressure, MINUTE_MS);
+  };
+
+  const arm = (tendy: TendyId): void => {
+    const rest = resting.get(tendy);
+    if (!rest) return;
+    if (!live(tendy)) return forget(tendy);
+    rest.timer = null;
+    rest.overdue = open.has(tendy);
+    if (rest.overdue) return;
+    const minutes = minutesOf(tendy);
+    if (minutes === null) return;
+    const left = rest.since + minutes * MINUTE_MS - clock.now();
+    if (left <= 0) return releaseNow(tendy);
+    rest.timer = clock.setTimeout(() => arm(tendy), left);
   };
 
   const settled = (tendy: TendyId): void => {
-    const minutes = minutesOf(tendy);
-    if (minutes === null) return clear(tendy);
-    arm(tendy, clock.now(), minutes * MINUTE_MS);
+    clear(tendy);
+    resting.set(tendy, { since: clock.now(), timer: null, overdue: false });
+    if (check === null)
+      check = clock.setTimeout(checkPressure, REST_UNDER_PRESSURE_MS);
+    arm(tendy);
   };
 
   return {
@@ -120,17 +126,34 @@ export const releasing = ({
       signal.addEventListener(
         "abort",
         () => {
-          for (const tendy of [...armed.keys()]) clear(tendy);
+          for (const tendy of resting.keys()) clear(tendy);
+          open.clear();
         },
         { once: true },
       );
       for await (const { tendy, event } of turns.subscribe(signal)) {
-        if (event.kind === "started") open.add(tendy);
-        if (event.kind === "ended") open.delete(tendy);
-        if (settles(tendy, event)) settled(tendy);
-        if (stirs(event)) clear(tendy);
+        if (signal.aborted) break;
+        if (event.kind === "started") {
+          open.add(tendy);
+          if (event.of === "work") clear(tendy);
+        } else if (event.kind === "ended") {
+          open.delete(tendy);
+          if (event.after !== "nothing" || event.goesOn) clear(tendy);
+          else if (event.of === "work") settled(tendy);
+          else if (resting.get(tendy)?.overdue) arm(tendy);
+        } else if (event.kind === "background") {
+          if (event.work === "running") clear(tendy);
+          else if (!open.has(tendy)) settled(tendy);
+        } else if (event.kind === "switched" && !open.has(tendy)) {
+          settled(tendy);
+        } else if (
+          STIRS.includes(event.kind) ||
+          (event.kind === "compacting" && !open.has(tendy))
+        ) {
+          clear(tendy);
+        }
       }
     },
-    forget: clear,
+    forget,
   };
 };

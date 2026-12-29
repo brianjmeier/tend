@@ -65,3 +65,17 @@ test("expired reminders leave before pacing selects the first person's words", (
   expect(empty.queue).toEqual([]);
   expect(empty.at(unexpected)).toBe(-1);
 });
+
+test("a reserved command can go ahead of ordinary mail but not a person's words", () => {
+  const pick = (queue: string[]) =>
+    nextQueued(
+      queue,
+      () => true,
+      (word) => word === "person",
+    ).at((word) => word !== "reserved");
+  expect([
+    pick(["mail", "reserved"]),
+    pick(["mail", "reserved", "person"]),
+    pick(["mail", "more mail"]),
+  ]).toEqual([1, 2, -1]);
+});

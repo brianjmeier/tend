@@ -12,6 +12,7 @@ import {
   type Clock,
 } from "../../../../packages/world/src/index";
 import { heavyIn } from "../../../../toolkits/resources/heavy";
+import { leaseAnswer } from "../leasehold/answer";
 import type { Report } from "../scope/task";
 import { CALLED_FOR_MS, letters, type LetterPorts } from "./letters";
 import type { Running } from "./running";
@@ -20,7 +21,6 @@ import { SETTLES_MS, workSeen, type Command } from "./work";
 /** How long a command is held before its Tendy is told to go on without it. */
 export const HELD_AT_MOST_MS = 40_000;
 const LOOKS_WITHIN_MS = 5_000;
-const ANSWERS_WITHIN_MS = 5_000;
 const LOOK_BUSY_MS = 5_000;
 const LOOK_QUIET_MS = 10_000;
 const ONE_WAIT_MS = 5_000;
@@ -33,7 +33,7 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /** What a Tendy's slot is used for: a command that runs, or one it was called for. */
 type Slot =
-  | { readonly kind: "called"; readonly at: number }
+  | { readonly kind: "called"; readonly at: number; readonly words: string }
   | { readonly kind: "starting"; readonly line: string; readonly named: string }
   | { readonly kind: "running"; readonly command: Command };
 
@@ -60,6 +60,7 @@ export type TurnsOptions = LetterPorts & {
 };
 
 export type Turns = {
+  called(tendy: TendyId, words: string): boolean;
   /** Allows a command, once it has a slot if it is a heavy one. */
   take(tendy: TendyId, line: string, signal: AbortSignal): Promise<GateAnswer>;
   /** The person stopped it, so it waits for nothing. */
@@ -148,24 +149,8 @@ export const commandTurns = ({
 
   const isHeld = (): boolean => !blind && !isBroken() && holds();
 
-  const answered = async <T>(work: Promise<T>, waitMs: number): Promise<T> => {
-    over.signal.throwIfAborted();
-    const stop = Promise.withResolvers<never>();
-    const stopped = (): void => stop.reject(new Error("Tend stops"));
-    over.signal.addEventListener("abort", stopped);
-    try {
-      return await within(
-        clock,
-        waitMs + ANSWERS_WITHIN_MS,
-        Promise.race([work, stop.promise]),
-        () => {
-          throw new Error("Leasehold does not answer");
-        },
-      );
-    } finally {
-      over.signal.removeEventListener("abort", stopped);
-    }
-  };
+  const answered = <T>(work: Promise<T>, waitMs: number) =>
+    leaseAnswer(clock, over.signal, work, waitMs);
 
   // A command nobody knew to be heavy takes the room of one while it fills the machine.
   const room = (): number => Math.max(1, mostAtOnce() - work.fillers());
@@ -309,8 +294,10 @@ export const commandTurns = ({
           faulted(LINE, new Error(NO_SLOT));
           await owed.free(tendy);
         } else if (lease.state === "ready") {
-          slots.set(tendy, { kind: "called", at: now() });
-          if (!(await owed.call(tendy))) slots.delete(tendy);
+          const sent = await owed.call(tendy, (words) => {
+            slots.set(tendy, { kind: "called", at: now(), words });
+          });
+          if (!sent) slots.delete(tendy);
         }
       });
     }
@@ -429,6 +416,10 @@ export const commandTurns = ({
   };
 
   return {
+    called: (tendy, words) => {
+      const slot = slots.get(tendy);
+      return slot?.kind === "called" && slot.words === words;
+    },
     take: async (tendy, line, signal) => {
       if (!holds() && owed.of(tendy).length === 0) return ALLOW;
       const ran = heavyIn(line);

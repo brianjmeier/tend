@@ -115,6 +115,7 @@ test("where Home runs, its limits become the machine's at the first start, and H
     "databases.idleLimit": HOUR,
     "commands.held": true,
     "commands.maxRunning": 5,
+    "models.release": "15",
   };
   await chooses(writer, old);
   const first = await starts(writer, "here");
@@ -123,6 +124,7 @@ test("where Home runs, its limits become the machine's at the first start, and H
     "resources.databases.idleLimit": HOUR,
     "resources.queue": true,
     "resources.commands.maxRunning": 5,
+    "resources.agents.idleLimit": "15",
   });
   expect(writer.doc().part(HOME_PART)).toEqual(old);
   const { revision } = writer.doc();
@@ -232,3 +234,27 @@ test("Home hears once which gardens held limits of their own, and of no other", 
     ),
   ]);
 });
+
+for (const local of [true, false])
+  test(`a reset on an older Home clears only inherited limits on the ${local ? "local" : "linked"} machine`, async () => {
+    const writer = await writerOn();
+    const use = async (values: Record<string, Json>) => {
+      if (local) await chooses(writer, values);
+      return starts(writer, local ? "here" : listedBefore(values));
+    };
+    const old = { "databases.maxRunning": 12, "commands.maxRunning": 5 };
+    const first = await use(old);
+    await first.settings.write(
+      { kind: "machine" },
+      SettingId.spelled("resources.commands.maxRunning"),
+      [],
+      7,
+    );
+    expect((await use({})).limits()).toEqual({
+      "resources.commands.maxRunning": 7,
+    });
+    expect((await use(old)).limits()).toEqual({
+      "resources.commands.maxRunning": 5,
+      "resources.databases.maxRunning": 12,
+    });
+  });

@@ -1,7 +1,7 @@
 # Resource leases
 
 Tend is a client of [Leasehold](https://leasehold.brianmeier.dev).
-Leasehold manages browsers, databases, and development servers. Install
+Leasehold manages browsers, databases, development servers and slots for heavy commands and automatic agent turns. Install
 **Node.js 22.18 or newer** on Tend’s PATH. Tend ships a pinned copy of the
 Node MCP server, so native Tendies need no extra configuration.
 
@@ -16,7 +16,7 @@ External MCP client → session ticket ─┤
                               ├─ Chrome / Chromium
                               ├─ Supabase
                               ├─ Development servers
-                              └─ Slots for heavy commands
+                              └─ Slots for heavy commands and automatic agent turns
 ```
 
 ## What the client does
@@ -72,13 +72,15 @@ one. The [Resources toolkit](../toolkits/resources/index.ts) declares them as
 settings, `resources.<kind>.<limit>`. They belong to a machine: each has its own,
 under Resources in Settings, and no garden holds one. A linked machine whose Tend is
 older lists none, and Settings says to update it. A database has no limit on its
-cores and memory while those are 0. The most at once counts at the next ask. The
-other limits go with a lease as it is made, so one that is held keeps those it was
-made with.
+cores and memory while those are 0. The concurrency limit applies at the next request. Asking again for a lease
+updates its CPU and memory limits for its next start. For a database these
+apply to the Postgres container after Supabase starts, not to migrations during
+startup or to the other containers. Reducing a limit does not interrupt a
+running resource. The idle time stays with the lease.
 
 They used to be settings of a garden, such as `databases.maxRunning`. A proposal or a
 personal toolkit that still uses [such a name](../apps/daemon/src/settings/old-calls.ts)
-reads the new one. A machine
+gets a message naming its replacement. A machine
 takes over what Home had chosen [at its first start](../apps/daemon/src/settings/carried-limits.ts)
 with this build. Home keeps the old values and lists them to the other machines,
 for a build from before and for a linked machine that updates later. A value changed
@@ -88,17 +90,38 @@ which no longer count.
 
 ## When a machine is full
 
-While `resources.queue` is on, nothing new starts on a full machine: no database, browser
-or server, and no heavy command. Full is a load of 1.5 for each core, or less than 1 GB of
-free memory. On a Mac only the load counts. [Tend says so](../apps/daemon/src/leasehold/full.ts)
-with every call to Leasehold, and says `null` while the switch is off, since Leasehold keeps
-the last word it got.
+With `resources.queue` on, a new automatic turn, heavy command, database,
+browser or server waits when the load reaches 1.5 per core or, on Linux,
+available memory falls below 1 GiB. [Tend sends the thresholds](../apps/daemon/src/leasehold/full.ts)
+on every call, or `null` when the queue is off. Leasehold keeps them across
+worker restarts. To avoid starting a whole batch before the load average
+catches up, it counts a new start as two units of load and 512 MiB, reducing
+that estimate to zero over the first minute. A turn's own estimate does not
+block the work that turn requests.
 
-Leasehold then keeps one line over all kinds. Whoever asked first is first, and is passed
-only while its own kind has no room. One that only the full machine holds back starts after
-five minutes all the same, and late ones start ten seconds apart. What runs is never ended
-for it. A Tendy that only the full machine holds back reads that, in place of how many are
-ahead of it. Its promise lasts ten minutes longer while the switch is on.
+Leasehold considers requests in order across kinds. A request that cannot
+start because its own kind has no slots does not hold up other kinds. When
+only machine pressure prevents a start, the request becomes eligible after
+five minutes. Under continuing pressure, eligible requests start one at a
+time, at least ten seconds apart. Waiting for a slot of the right kind can
+take longer. The queue never interrupts running work to free a slot.
+
+## Agents
+
+`resources.agents.maxRunning` limits automatic turns, not the number of
+open conversations. The default is eight when the queue is on. Person-sent
+messages bypass that line, as does the notification to use an already
+reserved command slot. Stop cancels a pending turn. Leasehold does not
+start an extra program to represent a turn. A worker restart keeps turns of
+the same daemon; a new daemon recovers waiting mail from its conversations.
+If Leasehold is unavailable, turns proceed rather than waiting indefinitely.
+
+`resources.agents.idleLimit` replaces `models.release`. It controls the normal
+idle timer, which is off by default. With the queue on, Tend also checks for
+low memory once programs have rested for five minutes, then once a minute.
+It may close a rested program even without an idle timer. Work, including
+background commands and compaction, is not interrupted. Its conversation
+remains and the program can start again.
 
 ## On a board
 
@@ -206,7 +229,7 @@ blocks startup to prevent two owners from managing the same stack.
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/c2974077f29782d15659be68cd3fa4e66342c1cd/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/9d84000e96cc7720081b45bc68cec9a8502c040e/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 

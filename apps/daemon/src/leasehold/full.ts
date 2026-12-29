@@ -8,7 +8,7 @@ export type HostClient = (
   context: Parameters<ResourceClient>[2] & { readonly full: Full | null },
 ) => ReturnType<ResourceClient>;
 
-const FULL: Full = { loadPerCore: 1.5, memoryFreeMb: 1024 };
+export const FULL: Full = { loadPerCore: 1.5, memoryFreeMb: 1024 };
 
 /** Tells Leasehold with each call when this machine is full. It keeps the last word it got, so it hears that the queue is off too. */
 export const sayWhenFull =

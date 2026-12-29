@@ -122,6 +122,27 @@ test("one private MCP worker for all four toolkits, with lazy startup and recove
         await resources("lease", { variant: "slot", waitMs: 8000 }, slot),
       ).toMatchObject({ state: "ready" });
       await resources("release", { all: true }, slot);
+      const turns = worker.port("resources/agents")!;
+      const busy = { ...slot, full: { loadPerCore: 0, memoryFreeMb: 0 } };
+      expect(
+        await turns("lease", { variant: "slot", waitMs: 0 }, busy),
+      ).toMatchObject({
+        state: "queued",
+        lacks: "processor",
+      });
+      const resumed = await turns(
+        "lease",
+        { variant: "slot", waitMs: 8000 },
+        slot,
+      );
+      expect(resumed).toMatchObject({ state: "ready" });
+      expect(
+        await turns(
+          "lease",
+          { variant: "slot", waitMs: 0 },
+          { ...slot, owner: "peer" },
+        ),
+      ).toMatchObject({ state: "queued" });
       expect(worker.pid()).toBe(first);
       expect(existsSync(under + "/leasehold/leasehold.sock")).toBe(false);
       process.kill(first, "SIGKILL");
@@ -145,6 +166,15 @@ test("one private MCP worker for all four toolkits, with lazy startup and recove
         { id: (active as { id: string }).id, state: "ready" },
       ]);
       expect(worker.pid()).not.toBe(first);
+      expect(
+        await turns("held", {}, { owner: "board", summary: true, full: null }),
+      ).toMatchObject([
+        { owner: "agent", state: "ready" },
+        { owner: "peer", state: "queued" },
+      ]);
+      await turns("release", { all: true }, slot);
+      await turns("release", { all: true }, { ...slot, owner: "peer" });
+
       expect(launched).toEqual(["--supervised", "--supervised"]);
     } finally {
       await server("release", { all: true }, ctx);

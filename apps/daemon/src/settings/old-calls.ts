@@ -1,6 +1,10 @@
 import { isRecord, type Json } from "tend";
 
-import { QUEUE, SETTINGS } from "../../../../packages/tend/src/leases/kinds";
+import {
+  limitId,
+  QUEUE,
+  SETTINGS,
+} from "../../../../packages/tend/src/leases/kinds";
 
 export type RenamedTool = { readonly from: string; readonly to: string };
 
@@ -25,10 +29,11 @@ export const RENAMED_TOOLS: readonly RenamedTool[] = [
 
 /** Each limit of a machine by the id it had while a garden could hold it. */
 const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
-  ...SETTINGS.filter(({ id }) => id !== QUEUE).map(
-    ({ id }) => [id.replace("resources.", ""), id] as const,
-  ),
+  ...SETTINGS.filter(
+    ({ id }) => id !== QUEUE && !id.startsWith("resources.agents."),
+  ).map(({ id }) => [id.replace("resources.", ""), id] as const),
   ["commands.held", QUEUE],
+  ["models.release", limitId("agents", "idleLimit")],
 ]);
 
 export const settingNow = (id: string): string | null =>

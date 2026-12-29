@@ -85,11 +85,15 @@ export const letters = ({
     },
 
     /** Its turn has come for the command it waited for the longest. */
-    call: (tendy: TendyId): Promise<boolean> => {
+    call: (
+      tendy: TendyId,
+      reserve: (words: string) => void,
+    ): Promise<boolean> => {
       const [first, ...others] = of(tendy);
-      return first === undefined
-        ? Promise.resolve(false)
-        : settle(tendy, [first], turnWords(first, others));
+      if (first === undefined) return Promise.resolve(false);
+      const words = turnWords(first, others);
+      reserve(words);
+      return settle(tendy, [first], words);
     },
 
     /** Nothing holds its commands back any more. */
