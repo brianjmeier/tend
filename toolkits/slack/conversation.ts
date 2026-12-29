@@ -200,34 +200,40 @@ export const look = async (
   if (thread !== null && thread.kind === "refused") return thread;
   const channel = await ask(tend, "slack_read_channel", {
     channel_id: place.channel,
-    limit: CHANNEL_WINDOW,
+    limit: CHANNEL_WINDOW + 1,
     response_format: "detailed",
   });
   if (channel.kind === "refused") return channel;
   const seen = new Set(
     keysIn(await tend.store.get(bookOf(tendy, place.channel))),
   );
-  const freshIn = (words: string) =>
-    messagesIn(words)
-      .split(HEADS)
-      .flatMap((message) => {
-        const blocks = blocksOf(message);
-        const unseen = blocks.filter((block) => !seen.has(shownKey(block)));
-        if (unseen.length === 0) return [];
-        const stamp = STAMP.exec(message);
-        if (stamp === null) return [{ blocks: unseen, posts: [] }];
-        const by = WRITTEN_BY.exec(message.slice(0, stamp.index));
-        const known = seen.has(stamp[1]!);
-        const post: Post = {
-          ts: stamp[1]!,
-          by: by?.[1] ?? by?.[2] ?? null,
-          names: namesIn(message),
-          known,
-        };
-        return [{ blocks: known ? unseen : blocks, posts: [post] }];
-      });
-  const inThread = thread === null ? [] : freshIn(thread.words);
-  const inChannel = freshIn(channel.words);
+  const freshIn = (messages: readonly string[]) =>
+    messages.flatMap((message) => {
+      const blocks = blocksOf(message);
+      const unseen = blocks.filter((block) => !seen.has(shownKey(block)));
+      if (unseen.length === 0) return [];
+      const stamp = STAMP.exec(message);
+      if (stamp === null) return [{ blocks: unseen, posts: [] }];
+      const by = WRITTEN_BY.exec(message.slice(0, stamp.index));
+      const known = seen.has(stamp[1]!);
+      const post: Post = {
+        ts: stamp[1]!,
+        by: by?.[1] ?? by?.[2] ?? null,
+        names: namesIn(message),
+        known,
+      };
+      return [{ blocks: known ? unseen : blocks, posts: [post] }];
+    });
+  const inThread =
+    thread === null ? [] : freshIn(messagesIn(thread.words).split(HEADS));
+  const messages = messagesIn(channel.words).split(HEADS);
+  const read = messages.filter((message) =>
+    message.startsWith("=== Message from "),
+  );
+  // The extra timestamp distinguishes a full window from one with a gap.
+  const inChannel = freshIn(
+    read.length > CHANNEL_WINDOW ? messages.slice(0, -1) : messages,
+  );
   const threadBlocks = inThread.flatMap(({ blocks }) => blocks);
   return {
     kind: "looked",
@@ -238,10 +244,7 @@ export const look = async (
         .filter((block) => !threadBlocks.includes(block)),
       posts: [...inThread, ...inChannel].flatMap(({ posts }) => posts),
     },
-    read: messagesIn(channel.words)
-      .split(HEADS)
-      .filter((message) => message.startsWith("=== Message from "))
-      .map((message) => STAMP.exec(message)?.[1] ?? null),
+    read: read.map((message) => STAMP.exec(message)?.[1] ?? null),
   };
 };
 

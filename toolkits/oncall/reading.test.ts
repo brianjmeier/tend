@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Json, Tend } from "tend";
+import { memoryStore } from "tend/testing";
+import { isUnreadChanged, tellUnread } from "./unread";
 
 import { RoleId } from "../../packages/protocol/src/index";
 import {
@@ -145,7 +147,8 @@ describe("a real incident", () => {
     await looks(made.g, 1);
     expect(cards(made)).toEqual([
       cardOf(
-        "On-call could not read 2 open incidents",
+        "On-call could not read 2 open incident entries",
+        "Entries without readable ids may overlap across teams; the number of distinct incidents is unknown.",
         "- Incident 41: attributes.started_at must be a time",
         "- An incident without an id On-call knows: id must be an id",
       ),
@@ -193,6 +196,109 @@ describe("the card of incidents that cannot be read", () => {
     lists(made);
     await looks(made.g, 1);
     expect(cards(made)).toHaveLength(2);
+  });
+
+  test("counts anonymous entries with identical errors and tells only increases", async () => {
+    const made = watching();
+    const anonymous = {
+      ...(incidentOf("41", KETTLE, made.g.clock.now()) as object),
+      id: null,
+    };
+    lists(made, anonymous, anonymous);
+    await looks(made.g, 1);
+    expect(cards(made)[0]?.what).toBe(
+      "On-call could not read 2 open incident entries",
+    );
+    expect(cards(made)[0]?.context).toContain("distinct incidents");
+    await closed(made);
+    await looks(made.g, 2);
+    made.g.restart();
+    await looks(made.g, 1);
+    expect(cards(made)).toHaveLength(1);
+    lists(made, anonymous, anonymous, anonymous);
+    await looks(made.g, 1);
+    expect(cards(made).at(-1)?.what).toBe(
+      "On-call could not read 3 open incident entries",
+    );
+    await closed(made);
+    await looks(made.g, 2);
+    lists(made, anonymous);
+    await looks(made.g, 2);
+    expect(cards(made)).toHaveLength(2);
+    lists(made, anonymous, anonymous);
+    await looks(made.g, 1);
+    expect(cards(made)).toHaveLength(3);
+    expect(started(made)).toEqual([]);
+  });
+
+  test("counts an identified malformed incident once across repeated entries", async () => {
+    const made = watching();
+    unstarted(made, "41", "41");
+    await looks(made.g, 1);
+    expect(cards(made)).toEqual([UNREAD_41]);
+  });
+
+  test("reads the previously stored lines and notices anonymous multiplicity growing", async () => {
+    const made = watching();
+    const anonymous = { incident: null, why: "id must be an id" };
+    const identified = {
+      incident: "41",
+      why: "attributes.started_at must be a time",
+    };
+    const tend = {
+      ...made.home,
+      store: memoryStore(
+        {
+          unread: [
+            "Incident 41: attributes.started_at must be a time",
+            "An incident without an id On-call knows: id must be an id",
+          ],
+        },
+        () => false,
+      ),
+    };
+    expect(await isUnreadChanged(tend, [anonymous, identified])).toBe(false);
+    await tellUnread(tend, [anonymous, identified]);
+    expect(cards(made)).toEqual([]);
+    expect(
+      await isUnreadChanged(tend, [anonymous, identified, anonymous]),
+    ).toBe(true);
+    await tellUnread(tend, [anonymous, identified, anonymous]);
+    expect(cards(made)[0]?.what).toBe(
+      "On-call could not read 3 open incident entries",
+    );
+    expect(
+      await isUnreadChanged(tend, [identified, anonymous, anonymous]),
+    ).toBe(false);
+  });
+
+  test("keeps anonymous entries across overlapping teams without claiming distinct incidents", async () => {
+    const made = watching();
+    const at = made.g.clock.now();
+    made.stack.now.schedules = () =>
+      pageOf(
+        [KETTLE, BILLING].map((team) =>
+          scheduleOf(team, team, [
+            { from: at - HOUR, to: at + HOUR, who: ADA },
+          ]),
+        ),
+        null,
+      );
+    lists(
+      made,
+      { ...(incidentOf("41", KETTLE, at) as object), id: null },
+      incidentOf("42", KETTLE, at, { started_at: null }),
+    );
+    await looks(made.g, 1);
+    expect(cards(made)[0]?.what).toBe(
+      "On-call could not read 3 open incident entries",
+    );
+    expect(cards(made)[0]?.context).toContain(
+      "number of distinct incidents is unknown",
+    );
+    await closed(made);
+    await looks(made.g, 2);
+    expect(cards(made)).toHaveLength(1);
   });
 
   test("names none that has its Agent already", async () => {
