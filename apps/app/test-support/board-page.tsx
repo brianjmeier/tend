@@ -2,9 +2,12 @@ import { createRoot } from "react-dom/client";
 
 import { KIT_VERSION } from "../../../packages/kit/src/index";
 import {
+  CallId,
   PageId,
+  questionsOf,
   RegionId,
   TendyId,
+  withQuestions,
 } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
 import { answered } from "../../../packages/client/src/fake";
@@ -27,11 +30,34 @@ const moss = TendyId.spelled("t-moss");
 const text = document.getElementById("board")!.textContent;
 const garden = { kind: "tendy", tendy: moss } as const;
 const clock = manualClock(FIXTURE_NOW);
-const { asks, ...rest } = fixture();
+const { asks: kept, ...rest } = fixture();
 const home = rest.tendies.find((one) => one.parent === null)!;
 const databases = home.board.template.regions.find(
   (region) => region.id === "databases",
 )!;
+const [cap] = kept;
+const one = questionsOf(cap!)[0]!;
+const asks = [
+  ...kept,
+  {
+    ...cap!,
+    id: CallId.spelled("ask-two"),
+    key: "two-questions",
+    wants: withQuestions(cap!.wants, [
+      one,
+      {
+        ...one,
+        question: "And for the free tier?",
+        options: ["The same", "Lower"].map((label) => ({
+          label,
+          consequence: "",
+          lean: false,
+          whole: null,
+        })),
+      },
+    ]),
+  },
+];
 const poster = PageId.spelled("poster");
 const scene = {
   ...HERO,
@@ -100,6 +126,9 @@ const press = async (selector: string) => {
   found.click();
   await ready(selector);
 };
+const frames = async (count: number) => {
+  for (let n = 0; n < count; n++) await frame();
+};
 const HOLDERS =
   "[data-note], [data-kit-card], [data-side], [data-split] > div > *";
 const SPOKEN_ONLY_PX = 2;
@@ -154,8 +183,27 @@ const settled = async () => {
   }
   return fits();
 };
+let following: { readonly part: Element; readonly tops: number[] } | null =
+  null;
+const follow = (part: Element) => {
+  const one = { part, tops: [part.getBoundingClientRect().top] };
+  following = one;
+  const read = () => {
+    if (following !== one) return;
+    one.tops.push(part.getBoundingClientRect().top);
+    requestAnimationFrame(read);
+  };
+  requestAnimationFrame(read);
+};
+const followed = async () => {
+  await frames(4);
+  const { part, tops } = following!;
+  following = null;
+  if (!part.isConnected) throw new Error("The part followed is gone");
+  return Math.max(...tops.map((top) => Math.abs(top - tops[0]!)));
+};
 Object.assign(window, {
-  board: { ready, press, settled },
+  board: { ready, press, frames, settled, follow, followed },
 });
 
 createRoot(document.getElementById("root")!).render(

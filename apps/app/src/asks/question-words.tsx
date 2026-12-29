@@ -1,6 +1,9 @@
+import { useLayoutEffect, useRef } from "react";
+
 import { wordsUnder, type Chosen } from "../../../../packages/view/src/asks";
 import type { AskQuestionView } from "../../../../packages/view/src/index";
 import type { Answering, Taken } from "./answering";
+import { focusKept } from "../kit/use-overlay-focus";
 import { FIELD } from "../kit/field";
 import { cx, Icon, type IconName } from "../kit/icons";
 import { choiceClass, labelledPress } from "../kit/primitives";
@@ -91,7 +94,7 @@ type AsideProps = {
   readonly chosen: Chosen;
   readonly held: boolean;
   readonly className: string;
-  readonly answering: Pick<Answering, "chooseAside" | "writeOwn">;
+  readonly answering: Pick<Answering, "chooseAside" | "elsewhere" | "writeOwn">;
 };
 
 function AsideChoice({
@@ -140,6 +143,12 @@ export function AsideChoices({
   className,
   answering,
 }: AsideProps) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const requested = useRef(false);
+  useLayoutEffect(() => {
+    if (requested.current) focusKept(field.current);
+    requested.current = false;
+  });
   if (question.asides === "none") return null;
   const taken = chosen.aside;
   return (
@@ -159,7 +168,10 @@ export function AsideChoices({
           glyph="pencil"
           word={OWN_ANSWER}
           shortcut="W"
-          onChoose={() => answering.chooseAside(at, "own")}
+          onChoose={() => {
+            requested.current = true;
+            answering.chooseAside(at, "own");
+          }}
         />
         {alone ? null : (
           <AsideChoice
@@ -173,14 +185,14 @@ export function AsideChoices({
           />
         )}
       </div>
-      {taken === "own" ? (
+      {taken === "own" && !answering.elsewhere[at] ? (
         <textarea
           rows={1}
           data-aside-words="own"
           aria-keyshortcuts="W"
           aria-label={`Your answer: ${linksByName(question.words)}`}
           autoComplete="off"
-          autoFocus
+          ref={field}
           placeholder="Your answer"
           disabled={held}
           className={cx(

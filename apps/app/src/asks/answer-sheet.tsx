@@ -177,11 +177,13 @@ function Aside({
 function Field({
   label,
   words,
+  opened,
   onWrite,
   onCommit,
 }: {
   readonly label: string;
   readonly words: string;
+  readonly opened: boolean;
   readonly onWrite: (words: string) => void;
   readonly onCommit: () => void;
 }) {
@@ -191,7 +193,7 @@ function Field({
       aria-label={label}
       placeholder={label}
       autoComplete="off"
-      autoFocus
+      autoFocus={opened}
       className={cx(
         FIELD,
         "h-auto min-h-11 w-full resize-none py-2 field-sizing-content",
@@ -249,6 +251,7 @@ function Question({
 }) {
   const [asked, setAsked] = useState<Writing>("none");
   const writing = writingOf(question, chosen, asked);
+  const opened = asked !== "none" || answering.chosenHere;
   const withNotes = chosen.picked.filter(
     (label) => wordsUnder(chosen, label) !== "",
   );
@@ -341,6 +344,7 @@ function Question({
         <Field
           label={`${WORDS.ownField}: ${question.words}`}
           words={chosen.words}
+          opened={opened}
           onWrite={writeOwn}
           onCommit={answering.send}
         />
@@ -351,6 +355,7 @@ function Question({
               key={label}
               label={`${WORDS.noteField} on ${label}`}
               words={wordsUnder(chosen, label)}
+              opened={opened}
               onWrite={(words) => answering.writeUnder(at, label, words)}
               onCommit={answering.send}
             />

@@ -42,6 +42,7 @@ import {
   recordedPresses,
   type Pressed,
 } from "../../../../test-support/descriptions/seen-live";
+import { focusAskedWhile } from "../../../../test-support/focus";
 import { fakeScroll } from "../../../../test-support/scroll";
 import { fakeVisibility } from "../../../../test-support/visibility";
 
@@ -203,6 +204,25 @@ test("the phone's sheet for a question about a project's own settings shows its 
 });
 
 describe("questions first on the phone's garden board", () => {
+  test("a sheet opened on an answer already begun shows its words and leaves the keyboard down, and My own answer raises it", async () => {
+    onPhone(fixture());
+    openAsk(/Cap per endpoint/);
+    const raised = () => document.activeElement?.tagName === "TEXTAREA";
+    fireEvent.click(sheet().getByRole("button", { name: "My own answer" }));
+    const pressed = raised();
+    fireEvent.change(sheet().getByRole("textbox"), {
+      target: { value: "Per person" },
+    });
+    fireEvent.click(sheet().getByRole("button", { name: "Close" }));
+    const focused = await focusAskedWhile(() => openAsk(/Cap per endpoint/));
+    expect(sheet().getByDisplayValue("Per person")).toBeTruthy();
+    expect([
+      pressed,
+      focused.filter(({ by }) => by?.startsWith("Your answer")),
+      raised(),
+    ]).toEqual([true, [], false]);
+  });
+
   test("a new reader on a ruled-out branch needs consent even after leaving and reopening the map", async () => {
     const data = fixture();
     const map = {

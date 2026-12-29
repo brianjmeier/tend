@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { cx } from "../../../kit/icons";
 import { FOCUS_RING } from "../../../kit/primitives";
@@ -40,9 +40,11 @@ const FACED_ALREADY =
   "flex w-full min-w-0 flex-col items-start gap-2 *:max-w-full";
 
 export function CardFace({
+  ref,
   stop,
   children,
 }: {
+  readonly ref?: Ref<HTMLElement>;
   readonly stop: boolean;
   readonly children: ReactNode;
 }) {
@@ -50,6 +52,7 @@ export function CardFace({
   const faced = useOneCardTitle() !== null;
   return (
     <article
+      ref={ref}
       data-kit-card=""
       data-stop={stop ? "" : undefined}
       tabIndex={stop ? 0 : undefined}
