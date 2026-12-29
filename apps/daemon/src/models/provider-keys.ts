@@ -127,5 +127,7 @@ export function providerKeys(
     remove,
     read,
     has: (program: ProgramName, name: string) => !!find(program, name),
+    label: (program: ProgramName, tag: string) =>
+      find(program, tag)?.api?.label ?? null,
   };
 }

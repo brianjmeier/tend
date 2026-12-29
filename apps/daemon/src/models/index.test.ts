@@ -3734,8 +3734,35 @@ test("recreating a removed sign-in with the same name does not revive its old lo
     kind: "route",
     route: account,
   });
+  const current = routeOf(m.providerStart(id, BUILDER)!);
   await m.removeAccount(account);
   expect(m.providerStart(id, BUILDER)?.kind).toBe("refused");
   await m.addAccount(CLAUDE, credential);
   expect(m.providerStart(id, BUILDER)?.kind).toBe("refused");
+  const replacement = m
+    .accounts()
+    .find((a) => sameAccount(a.account, account))!.instance!;
+  expect(
+    (
+      await m.pin(
+        id,
+        BUILDER,
+        {
+          kind: "choice",
+          model,
+          effort: null,
+          lock: { ...lock, instance: replacement },
+        },
+        PERSON,
+      )
+    ).kind,
+  ).toBe("done");
+  expect(
+    m.decide(
+      id,
+      BUILDER,
+      { route: current, startedHere: true },
+      { kind: "pinned" },
+    ),
+  ).toMatchObject({ kind: "move", freshSession: true });
 });

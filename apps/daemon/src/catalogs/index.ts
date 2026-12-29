@@ -32,7 +32,10 @@ export const FAILED_AGAIN_MS = 60_000;
 
 export type { KeptModels };
 
-export type CatalogEntry = ProgramEntry & { readonly credential?: Credential };
+export type CatalogEntry = ProgramEntry & {
+  readonly credential?: Credential;
+  readonly instance?: string;
+};
 
 export type CatalogsOptions = {
   readonly writer: Writer;
@@ -79,7 +82,9 @@ const keyOf = (entry: CatalogEntry): string =>
         entry.kind,
         entry.machine,
         entry.executable,
-        ...(entry.credential ? [entry.name, entry.credential] : []),
+        ...(entry.credential
+          ? [entry.name, entry.credential, entry.instance ?? null]
+          : []),
       ]),
     )
     .digest("hex");

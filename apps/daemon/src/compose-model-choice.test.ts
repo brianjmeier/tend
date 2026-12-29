@@ -25,6 +25,7 @@ import {
   listedOn,
   until,
   sayOf,
+  rowsOf,
   setHomeAutomations,
   realRolesCode,
   rpcAnswer,
@@ -918,6 +919,90 @@ test("disabling the last enabled provider blocks delivery to an already running 
     expect(after).toMatchObject({
       done: { options: { providers: { legacy: false }, next: null } },
     });
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a refused subscription retries the same release on the connected key in a fresh session", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const tendy = daemon.builder;
+    const model = ModelId.spelled("claude-opus-4-6");
+    const supply = () =>
+      daemon.program.offer({
+        kind: "listed",
+        models: [
+          {
+            ...UNSAID,
+            id: model,
+            name: "Claude Opus 4.6",
+            preferred: true,
+            efforts: [],
+            defaultEffort: null,
+          },
+        ],
+      });
+    supply();
+    const added = await rpcAnswer(daemon, "accounts.addKey", daemon.app, {
+      machine: "local",
+      program: "stand-in",
+      name: "Regional",
+      key: "fake-test-only",
+      endpoint: "https://eu.example.com",
+    });
+    expect(added.kind).toBe("done");
+    supply();
+    supply();
+    await rpcAnswer(daemon, "models.askAgain", daemon.app, {
+      of: { kind: "tendy", tendy },
+      program: "stand-in",
+    });
+    const cleared = await rpcAnswer(daemon, "settings.write", daemon.app, {
+      tendy: daemon.home,
+      id: "models.ladders",
+      path: [],
+      value: [],
+    });
+    expect(cleared.kind).toBe("done");
+    expect(
+      await rpcAnswer(daemon, "tendy.pick", daemon.app, {
+        tendy,
+        change: { kind: "choice", model, effort: null, lock: null },
+      }),
+    ).toMatchObject({ kind: "done" });
+    const launches = async () =>
+      daemon.program.launches().filter((p) => p.route.model === model);
+    const initial = await until(launches, (all) => all.length > 0);
+    expect(initial.at(-1)?.route.credential.kind).toBe("own");
+    daemon.program.play([{ kind: "refused", refusal: { kind: "overloaded" } }]);
+    daemon.program.play([{ kind: "say", text: "Carried on" }]);
+    const words = "Try this on the chosen model";
+    await rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy,
+      words,
+      id: sayOf(words),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    await until(
+      () => rowsOf(daemon, tendy),
+      (rows) =>
+        rows.some((r) => r.kind === "agent" && r.words === "Carried on"),
+    );
+    expect(
+      (await launches()).find((p) => p.route.credential.kind === "tag"),
+    ).toMatchObject({ resume: null, route: { model } });
+    const attempts = daemon.program
+      .deliveries()
+      .filter((m) => m.text.endsWith(words));
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]?.text).toContain("Regional");
+    expect(attempts[1]?.text).not.toContain("fake-test-only");
   } finally {
     await daemon.stop();
   }

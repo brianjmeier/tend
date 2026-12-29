@@ -593,3 +593,26 @@ test("two credentials sharing a program retain distinct model catalogs", async (
     await b.writer().close();
   }
 });
+
+test("a replacement sign-in never reads the catalog of the old login with its name", async () => {
+  const credential = {
+    kind: "home" as const,
+    name: CredentialName.spelled("office"),
+  };
+  const entry = { ...claude("claude-code"), credential, instance: "first" };
+  const b = await bench([[HOME, [entry]]]);
+  try {
+    b.made().start();
+    await until(() => b.asks.length === 1);
+    await answered(b, 0, LISTED);
+    expect(b.made().kept(HOME, entry.name, credential)?.listed?.models).toEqual(
+      LARGE,
+    );
+    const replacement = { ...entry, instance: "second" };
+    b.lists.set(HOME, [replacement]);
+    expect(b.made().kept(HOME, entry.name, credential)).toBeNull();
+  } finally {
+    await b.made().stop();
+    await b.writer().close();
+  }
+});

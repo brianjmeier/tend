@@ -94,6 +94,8 @@ export type Credential =
   | { readonly kind: "own" };
 
 export type Route = {
+  /** Identity of a named login for this launch, independent of its display name. */
+  readonly instance?: string;
   readonly program: ProgramName;
   readonly credential: Credential;
   readonly model: ModelId | null;
@@ -103,10 +105,20 @@ export type Route = {
 const credentialName = (credential: Credential): CredentialName | null =>
   credential.kind === "own" ? null : credential.name;
 
+// Older wire projections expose the effective account and model only.
+export const routePick = ({ program, credential, model, effort }: Route) => ({
+  program,
+  credential,
+  model,
+  effort,
+});
+
 export const sameRoute = (a: Route, b: Route): boolean =>
+  sameProvider(a, b) && a.model === b.model && a.effort === b.effort;
+
+export const sameProvider = (a: Route, b: Route): boolean =>
   a.program === b.program &&
-  a.model === b.model &&
-  a.effort === b.effort &&
+  a.instance === b.instance &&
   a.credential.kind === b.credential.kind &&
   credentialName(a.credential) === credentialName(b.credential);
 

@@ -974,12 +974,20 @@ const remembered = (
 const saidAlready = (rows: readonly TurnRow[], id: SayId): boolean =>
   rows.some((row) => row.kind === "person" && row.id === id);
 
-const credentialWords = (credential: Route["credential"]): string => {
+const credentialWords = (
+  { program, credential }: Route,
+  names: RouteNames,
+): string => {
+  if (credential.kind === "tag") {
+    const label = names.keyLabel?.(program, credential.name);
+    if (label) return "the API key " + label;
+  }
   if (credential.kind === "own") return "its own sign-in";
   return `${credential.kind === "home" ? "the account" : "the key"} ${credential.name}`;
 };
 
 export type RouteNames = {
+  readonly keyLabel?: (program: ProgramName, tag: string) => string | null;
   readonly program: (program: ProgramName) => string;
   readonly model: (program: ProgramName, model: ModelId) => string;
 };
@@ -987,7 +995,9 @@ export type RouteNames = {
 export const routeNamesOf = (
   shown: (program: ProgramName) => string,
   kept: (program: ProgramName) => KeptModels | null,
+  keyLabel?: RouteNames["keyLabel"],
 ): RouteNames => ({
+  ...(keyLabel ? { keyLabel } : {}),
   program: shown,
   model: (program, model) =>
     shownModel(kept(program)?.listed?.models ?? [], model),
@@ -998,7 +1008,7 @@ export const routeWords = (route: Route, names: RouteNames): string => {
     ...(route.model === null ? [] : [names.model(route.program, route.model)]),
     ...(route.effort === null ? [] : [route.effort]),
   ];
-  return `${names.program(route.program)} on ${credentialWords(route.credential)}${tuned.length === 0 ? "" : ` (${tuned.join(" · ")})`}`;
+  return `${names.program(route.program)} on ${credentialWords(route, names)}${tuned.length === 0 ? "" : ` (${tuned.join(" · ")})`}`;
 };
 
 const busy = () =>

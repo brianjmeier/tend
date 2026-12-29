@@ -1500,13 +1500,17 @@ const composeIn = async (
       programsIn(garden).flatMap((entry) => [
         entry,
         ...(entry.kind === "claude-code"
-          ? choices
-              .accounts()
-              .flatMap(({ account }) =>
-                account.program === entry.name
-                  ? [{ ...entry, credential: account.credential }]
-                  : [],
-              )
+          ? choices.accounts().flatMap(({ account, instance }) =>
+              account.program === entry.name
+                ? [
+                    {
+                      ...entry,
+                      credential: account.credential,
+                      ...(instance ? { instance } : {}),
+                    },
+                  ]
+                : [],
+            )
           : []),
       ]),
     ask: (entry, signal) =>
@@ -1695,8 +1699,10 @@ const composeIn = async (
   });
   const picked = recents(writer);
   const gardenNames = (garden: TendyId): RouteNames =>
-    routeNamesOf(shownNamesOf(adapters, programsIn(garden)), (program) =>
-      keptCatalogs.kept(garden, program),
+    routeNamesOf(
+      shownNamesOf(adapters, programsIn(garden)),
+      (program) => keptCatalogs.kept(garden, program),
+      keysHere.label,
     );
   const routeNames = (tendy: TendyId): RouteNames =>
     gardenNames(standing(tendy));

@@ -13,12 +13,15 @@ import {
   type ProviderChoice,
   type RoleId,
 } from "../../../../packages/protocol/src/index";
-import { sameRoute, type Route } from "../../../../packages/programs/src/index";
+import {
+  sameProvider,
+  sameRoute,
+  type Route,
+} from "../../../../packages/programs/src/index";
 import {
   accountOf,
   freeAt,
   isFree,
-  sameAccount,
   type Account,
   type CredentialSetup,
   type Ledger,
@@ -137,7 +140,15 @@ export function resolveProviders(input: ProviderInputs) {
     .sort((a, b) => rank[a.billing] - rank[b.billing]);
   const routes = providers.flatMap((connection): Route[] => {
     const offered = connectionOffer(connection, machine, pick, matches);
-    return offered ? [{ ...connection.account, ...offered }] : [];
+    return offered
+      ? [
+          {
+            ...connection.account,
+            ...offered,
+            ...(connection.instance ? { instance: connection.instance } : {}),
+          },
+        ]
+      : [];
   });
   return {
     connections: providers.map(
@@ -171,9 +182,7 @@ export function providerDecision(
   if (event.kind === "refused" && event.refusal.kind === "content-refused")
     return { kind: "stay" };
   const candidates = plan.routes.filter(
-    (r) =>
-      event.kind !== "refused" ||
-      !sameAccount(accountOf(r), accountOf(current)),
+    (r) => event.kind !== "refused" || !sameProvider(r, current),
   );
   const best = candidates.find((r) => isFree(ledger, accountOf(r)));
   if (!best) {
@@ -189,7 +198,7 @@ export function providerDecision(
   if (sameRoute(current, best)) return { kind: "stay" };
   return {
     kind: "move",
-    freshSession: !sameAccount(current, best),
+    freshSession: !sameProvider(current, best),
     to: best,
     wanted: null,
     why:

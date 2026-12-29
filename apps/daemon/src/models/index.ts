@@ -67,6 +67,7 @@ import {
 import {
   CredentialName,
   sameRoute,
+  routePick,
   WindowName,
   type Credential,
   type ModelRefusal,
@@ -796,7 +797,7 @@ export const models = (options: ModelsOptions): Models => {
       if (one === was.over?.pin) return base.over?.pin ?? null;
       if (!projected)
         throw new Error("A new model order must include its effective route.");
-      return { ...one, on: { kind: "route", route: projected } };
+      return { ...one, on: { kind: "route", route: routePick(projected) } };
     };
     const visible = {
       pin: visiblePin(pin),
@@ -1291,6 +1292,7 @@ export const models = (options: ModelsOptions): Models => {
     const plan = planFor(garden, around, role, pin?.on ?? null);
     if (plan) {
       const now = ledger(tendy);
+      const next = plan.routes.find((r) => isFree(now, accountOf(r)));
       const orderFor = (pick: ProviderChoice): ModelOrder => ({
         accounts: pick.lock
           ? [pick.lock.account]
@@ -1322,7 +1324,7 @@ export const models = (options: ModelsOptions): Models => {
                 : "Account limit"),
           until: knownEnd(freeAt(now, account)),
         })),
-        next: plan.routes.find((r) => isFree(now, accountOf(r))) ?? null,
+        next: next ? routePick(next) : null,
       };
     }
     const base = poolWalkFor(garden, around, role, null);

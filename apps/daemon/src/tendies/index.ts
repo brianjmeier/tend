@@ -129,6 +129,8 @@ import {
 import type { KnownByOf } from "./known-by";
 import {
   CredentialName,
+  sameProvider,
+  routePick,
   Effort,
   resumeToken,
   type Credential,
@@ -207,7 +209,6 @@ import {
 } from "../../../../packages/world/src/index";
 import {
   accountOf,
-  sameAccount,
   type Asker,
   type Chosen,
   type Models,
@@ -1008,12 +1009,22 @@ const credential = union<Credential>({
   own: {},
 });
 
-const route = struct<Route>({
+const routeFields = {
   program: ProgramName,
   credential,
   model: nullable(ModelId),
   effort: nullable(Effort),
-});
+};
+const originalRoute = struct(routeFields);
+const namedRoute = struct({ ...routeFields, instance: text });
+const route = shaped<Route>(
+  { either: [originalRoute.shape, namedRoute.shape] },
+  (value, where, refuse) =>
+    (isRecord(value) && "instance" in value
+      ? namedRoute
+      : originalRoute
+    ).decode(value, where, refuse),
+);
 
 const routes = struct<Routes>({ home: route, on: route });
 
@@ -3394,7 +3405,10 @@ const roster = (
         kind: "fresh",
         why: movedWords(starter.conversation.program, role, on.program),
       };
-    if (!runs.forks(of, on))
+    if (
+      (starter.routes && !sameProvider(starter.routes.on, on)) ||
+      !runs.forks(of, on)
+    )
       return {
         kind: "fresh",
         why: cannotCarryWords(starter.conversation.program),
@@ -4438,8 +4452,7 @@ const roster = (
         ...was,
         routes,
         conversation:
-          was.routes &&
-          !sameAccount(accountOf(was.routes.on), accountOf(routes.on))
+          was.routes && !sameProvider(was.routes.on, routes.on)
             ? null
             : was.conversation,
       }));
@@ -4566,10 +4579,7 @@ const roster = (
         resume:
           entry.conversation === null ||
           (entry.routes !== null &&
-            !sameAccount(
-              accountOf(entry.routes.on),
-              accountOf(route.routes.on),
-            ))
+            !sameProvider(entry.routes.on, route.routes.on))
             ? null
             : {
                 token: resumeToken(entry.conversation.token),
@@ -6929,9 +6939,7 @@ const roster = (
         ...was,
         routes,
         conversation:
-          was.routes &&
-          routes &&
-          !sameAccount(accountOf(was.routes.on), accountOf(routes.on))
+          was.routes && routes && !sameProvider(was.routes.on, routes.on)
             ? null
             : was.conversation,
       }));
@@ -7014,7 +7022,7 @@ const roster = (
             ? pin
             : on === null
               ? null
-              : { kind: "route", route: on },
+              : { kind: "route", route: routePick(on) },
         ladders: models.pinnable(gardenOf(entry), entry.role),
         steps: stepsOf(entry, on, programs, names),
         worktree: entry.worktree !== null,
