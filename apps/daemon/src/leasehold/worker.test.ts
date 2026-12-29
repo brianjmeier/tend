@@ -78,6 +78,7 @@ test("one private MCP worker for all four toolkits, with lazy startup and recove
       code,
       under,
       () => {},
+      (path) => Bun.which("node", { PATH: path }),
     );
     expect(worker.port("other")).toBeUndefined();
     const chrome = worker.port("browsers")!;
@@ -210,6 +211,7 @@ test("an old Node reports the required version only when a worker is needed", as
       root,
       under,
       () => {},
+      (path) => Bun.which("node", { PATH: path }),
     );
     const server = worker.port("servers")!;
     const owner = { owner: "guest", full: null };

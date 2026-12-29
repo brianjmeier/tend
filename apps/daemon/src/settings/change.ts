@@ -511,14 +511,16 @@ const fromTo = (now: string, next: string): string => `${now} → ${next}`;
 
 const ABOVE = "as the garden above holds it";
 
-// No row of the page draws a value of this machine's own, so the line of a critical one says all of it.
 const proposedWords = (
   shown: SettingShown,
   value: Json,
   names: Names,
 ): string | null => {
   if (value === null) return ABOVE;
-  const words = shown.here && shown.critical !== null ? uncutWords : valueWords;
+  const words =
+    shown.critical !== null && (shown.here || shown.gardenOnly)
+      ? uncutWords
+      : valueWords;
   return words(shown.control, value, names);
 };
 

@@ -30,16 +30,21 @@ export function superviseLeases(
   code: string,
   under: string,
   report: Report,
+  nodeOnPath: (path: string) => string | null,
 ) {
   const home = under + "/leasehold";
   const host = world.ids.mint();
   let connecting: Promise<Connection> | null = null;
   let current: Connection | null = null;
   let stopped = false;
+  const requireNode = (path: string): string => {
+    const node = nodeOnPath(path);
+    if (node === null) throw new Error(NODE_REQUIRED);
+    return node;
+  };
   async function start(): Promise<Connection> {
     const path = world.env.var("PATH") ?? "";
-    const node = Bun.which("node", { PATH: path });
-    if (!node) throw new Error(NODE_REQUIRED);
+    const node = requireNode(path);
     const [starts, ...args] = world.processes.words(
       command(
         node,
@@ -182,7 +187,16 @@ export function superviseLeases(
       ) {
         const state = await world.files.kind(home + "/state.json");
         // A lease request can start the worker during the filesystem read.
-        if (state.kind === "missing" && idle()) return [];
+        if (state.kind === "missing" && idle()) {
+          // An enabled queue must say why it cannot hold work, even before its first lease.
+          if (
+            name === "held" &&
+            toolkit === "resources" &&
+            context.full !== null
+          )
+            requireNode(world.env.var("PATH") ?? "");
+          return [];
+        }
       }
       const { client } = await connection();
       const result = await client.callTool(

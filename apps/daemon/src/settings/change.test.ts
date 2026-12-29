@@ -185,6 +185,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     control,
     critical: critical === null ? null : { why: critical, runs: "never" },
     here,
+    gardenOnly: false,
     job: tendJobListed("gardens"),
   });
   const DECLARED = [
