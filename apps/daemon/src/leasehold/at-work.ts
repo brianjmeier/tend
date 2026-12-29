@@ -9,7 +9,7 @@ import {
   type Clock,
 } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
-import { LEASED } from "./pools";
+import { DATABASES, PAGES } from "./pools";
 
 export const SAID_EVERY_MS = 60_000;
 
@@ -53,18 +53,18 @@ export const sayWhoIsAtWork = async (
 ): Promise<void> => {
   const failed = new Map<string, string>();
   while (!signal.aborted) {
-    for (const { toolkit, unused } of LEASED) {
+    const pages = new Set<TendyId>();
+    for (const toolkit of [...PAGES, DATABASES]) {
       const asked = client(toolkit);
       if (asked === undefined) continue;
       try {
-        // The person may be looking at the browser or server they are asked about.
-        await spokenFor(
-          asked,
-          holders.living,
-          (tendy) =>
-            holders.atWork(tendy) ||
-            (unused === "ends" && holders.asksThePerson(tendy)),
-        );
+        await spokenFor(asked, holders.living, (tendy) => {
+          if (holders.atWork(tendy)) return true;
+          if (toolkit === DATABASES) return pages.has(tendy);
+          if (!holders.asksThePerson(tendy)) return false;
+          pages.add(tendy);
+          return true;
+        });
         failed.delete(toolkit);
       } catch (error) {
         if (signal.aborted) return;

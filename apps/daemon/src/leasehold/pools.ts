@@ -12,18 +12,15 @@ import { guests as databases } from "../../../../toolkits/databases/index";
 import type { Runtime } from "../runtime/index";
 
 // This is the complete allowlist. Only the host maps pool names to tools.
-// Unused, a database stops with its data kept. A browser or server ends, and what the person was shown there is gone.
 const POOLS = {
-  chrome: { id: "browsers", pool: browsers, unused: "ends" },
-  supabase: { id: "databases", pool: databases, unused: "stops" },
-  server: { id: "servers", pool: servers, unused: "ends" },
+  chrome: { id: "browsers", pool: browsers },
+  supabase: { id: "databases", pool: databases },
+  server: { id: "servers", pool: servers },
 } as const;
 export type Pool = keyof typeof POOLS;
 const names = Object.keys(POOLS) as Pool[];
-export const LEASED = Object.values(POOLS).map(({ id, unused }) => ({
-  toolkit: id,
-  unused,
-}));
+export const PAGES = [POOLS.chrome.id, POOLS.server.id] as const;
+export const DATABASES = POOLS.supabase.id;
 const local = TendyId.spelled("leasehold");
 
 // Every operation runs inside one toolkit hand. Session code has no access
