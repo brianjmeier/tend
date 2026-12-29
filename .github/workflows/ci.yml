@@ -95,6 +95,20 @@ jobs:
       - *bun
       - *identity
       - *install
+      - name: Allow the runner's unpacked Chromium binary to use its own sandbox
+        shell: bash
+        run: |
+          if [ -x /usr/local/share/chromium/chrome-linux/chrome ] && command -v apparmor_parser >/dev/null; then
+            sudo tee /etc/apparmor.d/tend-ci-chromium >/dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile tend-ci-chromium /usr/local/share/chromium/chrome-linux/chrome flags=(unconfined) {
+            userns,
+          }
+          EOF
+            sudo apparmor_parser -r /etc/apparmor.d/tend-ci-chromium
+          fi
       - run: bun run test lane
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run test linux

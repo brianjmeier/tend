@@ -130,41 +130,18 @@ test("the board browser reuses its private profile across launcher changes and a
         },
         stdio: ["ignore", "ignore", "inherit"],
       });
-      let exit = -1;
       try {
-        exit = await limited(
-          child.exited,
-          30_000,
-          `Board browser did not finish (${path})`,
-        );
+        expect(
+          await limited(
+            child.exited,
+            30_000,
+            `Board browser did not finish (${path})`,
+          ),
+        ).toBe(0);
       } finally {
         if (child.exitCode === null) child.kill();
         await child.exited;
       }
-      if (exit !== 0) {
-        const diag = Bun.spawnSync(
-          [
-            `${under}/browser/launch`,
-            `--user-data-dir=${under}/browser/profile`,
-            "--headless",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-gpu",
-            "--dump-dom",
-            `--tend-browser=${browser}`,
-            "data:text/html,<title>Fern</title>",
-          ],
-          { stdio: ["ignore", "pipe", "pipe"] },
-        );
-        console.error("diag", {
-          path,
-          browser,
-          code: diag.exitCode,
-          out: diag.stdout.toString().slice(0, 500),
-          err: diag.stderr.toString().slice(0, 2000),
-        });
-      }
-      expect(exit).toBe(0);
       const profile = `${under}/browser/profile`;
       await settled(profile);
       expect(await readdir(profile)).toContain("Default");
