@@ -13,10 +13,18 @@ const GUEST = "mcp-0123456789abcdef01234567";
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
-const talking = async () => {
+const talking = async (page: "servers" | "browsers" | null = null) => {
   const clock = manualClock(FAKE_START);
   const leasehold = leaseholdStandIn(clock, "stops");
   const working = new Set<string>([BUSY]);
+  const pages = leaseholdStandIn(clock, "ends");
+  const questions = new Set<string>([RESTS]);
+  if (page !== null)
+    await pages.client(
+      "lease",
+      { variant: "page" },
+      { owner: RESTS, launch: { idleMs: HOUR_MS } },
+    );
   const reports: string[] = [];
   const stop = new AbortController();
   const leased = (owner: string) =>
@@ -28,12 +36,17 @@ const talking = async () => {
   for (const owner of [BUSY, RESTS, ENDED, GUEST]) await leased(owner);
   const over = sayWhoIsAtWork(
     { clock },
-    (toolkit) => (toolkit === "databases" ? leasehold.client : undefined),
+    (toolkit) =>
+      toolkit === "databases"
+        ? leasehold.client
+        : toolkit === page
+          ? pages.client
+          : undefined,
     {
       living: (owner) =>
         owner === BUSY || owner === RESTS ? TendyId.spelled(owner) : null,
       atWork: (tendy) => working.has(tendy),
-      asksThePerson: (tendy) => tendy === RESTS,
+      asksThePerson: (tendy) => questions.has(tendy),
     },
     (what, error) => reports.push(`${what}: ${String(error)}`),
     stop.signal,
@@ -45,6 +58,7 @@ const talking = async () => {
   return {
     leasehold,
     working,
+    questions,
     reports,
     passes: async (ms: number) => {
       for (let left = ms; left > 0; left -= SAID_EVERY_MS) {
@@ -140,3 +154,18 @@ test("a Leasehold that does not answer is reported once for each reason, and Ten
     "telling Leasehold which databases are in use: Error: Connection closed";
   expect([stands, t.reports]).toEqual(["ready", [said, said]]);
 });
+
+for (const page of ["servers", "browsers"] as const)
+  test(`an open question keeps the database behind a page in ${page} ready while its Tendy waits`, async () => {
+    const t = await talking(page);
+    try {
+      await t.passes(3 * HOUR_MS);
+      expect(t.stands()[RESTS]).toBe("ready");
+      t.questions.clear();
+      await t.passes(3 * HOUR_MS);
+      expect(t.stands()[RESTS]).toBe("stopped");
+      expect(t.reports).toEqual([]);
+    } finally {
+      await t.stop();
+    }
+  });

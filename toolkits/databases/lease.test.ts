@@ -22,7 +22,7 @@ const worker = defineRole({
   offeredFirst: false,
 });
 
-type Leased = "starting" | "ready" | "failed" | "gone";
+type Leased = "starting" | "ready" | "failed" | "gone" | "stopped";
 
 const promisedAt = (now: number) => [
   {
@@ -159,4 +159,31 @@ describe("databases.lease promises its holder the mail it says it sends", () => 
     const kind = leaseOf(await w.call("databases.lease", { needs: "db" }));
     expect([kind, g.promised(owner)]).toEqual(["ready", []]);
   });
+});
+
+test("a stopped database leaves one FYI for the next work, with no wake-producing mail", async () => {
+  const { g, w, owner, becomes, mails } = fixture("ready");
+  await w.call("databases.lease", { needs: "db" });
+  await g.advance(5_000);
+  const before = mails();
+  becomes("stopped");
+  await g.advance(5_000);
+  await g.advance(5_000);
+  expect(mails()).toEqual(before);
+  expect(g.record().fyis.map(({ to, body }) => ({ to, body }))).toEqual([
+    {
+      to: owner,
+      body: "Your database was stopped and its data is kept. Do not use the saved address. Once you need it again, databases.lease brings it back.",
+    },
+  ]);
+  expect(g.promised(owner)).toEqual([]);
+});
+
+test("the lease guidance distinguishes resuming kept data from deleting it", () => {
+  // The tool description is the contract read by a Tendy.
+  expect(databases.tools.lease.says).toContain("if it was stopped");
+  expect(databases.tools.lease.says).toContain(
+    "databases.release removes its data",
+  );
+  expect(databases.tools.lease.says).not.toContain("it stops by itself");
 });

@@ -729,7 +729,7 @@ for (const [id, toolkit, variant, input] of [
           await changed("databases.lease", input),
         ]).toEqual([[false, false], true, true]);
       });
-      test("the mail about a stopped database says that its data is kept and how it comes back", async () => {
+      test("the FYI about a stopped database says that its data is kept and how it comes back", async () => {
         const { g, w, lost } = fixture();
         await w.call("databases.lease", input);
         await g.advance(5000);
@@ -737,7 +737,7 @@ for (const [id, toolkit, variant, input] of [
         lost();
         await g.advance(5000);
         await g.acted();
-        expect(g.record().mails.at(-1)?.body).toBe(
+        expect(g.record().fyis.at(-1)?.body).toBe(
           "Your database was stopped and its data is kept. Do not use the saved address. Once you need it again, databases.lease brings it back.",
         );
       });
@@ -866,7 +866,7 @@ for (const [id, toolkit, variant, input] of [
       ).toBe("refused");
       expect(calls).toEqual([]);
     });
-    test("notifies once after the lease leaves ready state", async () => {
+    test("leaves one FYI after the lease stops", async () => {
       const { g, w, lost } = fixture();
       await w.call(id + ".lease", input);
       await g.advance(5000);
@@ -879,8 +879,8 @@ for (const [id, toolkit, variant, input] of [
       expect(
         g
           .record()
-          .mails.filter((mail) =>
-            mail.body.includes("Do not use the saved address"),
+          .fyis.filter((notice) =>
+            notice.body.includes("Do not use the saved address"),
           ),
       ).toHaveLength(1);
     });
