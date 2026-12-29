@@ -3399,18 +3399,22 @@ export const callerIn = async (
   daemon: Daemon,
   tendy: TendyId,
 ): Promise<HomeCaller["call"]> => {
-  daemon.program.play([{ kind: "say", text: "hello" }]);
+  const prior = await rowsOf(daemon, tendy);
+  let n = 1;
+  let id = sayOf("hello");
+  while (prior.some((row) => row.kind === "person" && row.id === id))
+    id = sayOf(`hello ${++n}`);
   await rpc(daemon, "tendies.say", daemon.app, {
     tendy,
     words: "hello",
-    id: sayOf("hello"),
+    id,
     goes: "now",
     files: [],
     pointed: [],
   });
   await until(
     () => rowsOf(daemon, tendy),
-    (rows) => rows.some((row) => row.kind === "agent"),
+    (rows) => rows.some((row) => row.kind === "person" && row.id === id),
   );
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
   return (name, input) =>
@@ -3862,26 +3866,7 @@ export const homeTendyOver = async (
     "dialing",
   );
   const home = await homeOf(pair.home);
-  pair.home.program.play([{ kind: "say", text: "hello" }]);
-  await rpc(pair.home, "tendies.say", pair.home.app, {
-    tendy: home,
-    words: "hello",
-    id: sayOf("hello"),
-    goes: "now",
-    files: [],
-    pointed: [],
-  });
-  await until(
-    () => rowsOf(pair.home, home),
-    (rows) => rows.some((row) => row.kind === "agent"),
-  );
-  const token = tendyToken(pair.home, pair.home.program.launches().length - 1);
-  return {
-    pair,
-    home,
-    call: (name, input) =>
-      rpcAnswer(pair.home, "tools.call", token, { call: name, input }),
-  };
+  return { pair, home, call: await callerIn(pair.home, home) };
 };
 export const ONE_OFF = "One-off tickets";
 export const oneOffStart = (home: TendyId, machine: string | null): Json => ({
