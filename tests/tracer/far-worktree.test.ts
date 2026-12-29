@@ -221,13 +221,6 @@ const ran = async (root: string): Promise<Seen> => {
       path: [],
       value: `file://${bare}`,
     });
-    await rpc("settings.write", {
-      tendy: home.id,
-      id: "gate.safety",
-      path: [],
-      value: "yolo",
-      typed: "let every call through",
-    });
     const answer = (await start()) as Answer;
     const builder = startedBy(answer);
     if (builder === null)
@@ -246,6 +239,15 @@ const ran = async (root: string): Promise<Seen> => {
           seen.some((tendy) => tendy.id === builder),
         )
       ).find((tendy) => tendy.id === builder) ?? null;
+    expect(
+      await rpc("settings.write", {
+        tendy: builder,
+        id: "gate.safety",
+        path: [],
+        value: "yolo",
+        typed: "let every call through",
+      }),
+    ).toMatchObject({ kind: "done" });
     const head = await git(["rev-parse", "--abbrev-ref", "HEAD"], worktree);
     await writeFile(`${worktree}/shelf.txt`, "jam\n");
     await git(["add", "shelf.txt"], worktree);
