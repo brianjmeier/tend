@@ -35,7 +35,7 @@ export const lineOf = (atFirst: number) => {
     ...(lacks === null || one.ready
       ? {}
       : {
-          message: `Lease ${one.id}: your slot commands waits for the machine, which has ${lacks} free (you are number 1 in line). You will be told when it is ready; do not start one yourself.`,
+          lacks,
         }),
   });
   const client: ResourceClient = async (name, args, context) => {
@@ -72,9 +72,7 @@ export const lineOf = (atFirst: number) => {
       most = slots;
     },
     /** The machine is full, whatever its limits say, and Leasehold says of what it has too little. */
-    machineLacks: (
-      what: "too little memory" | "too little of its processor",
-    ) => {
+    machineLacks: (what: "memory" | "processor") => {
       lacks = what;
       most = 0;
     },

@@ -591,13 +591,10 @@ describe("a command nobody listed as heavy", () => {
 
 describe("a Tendy that waits in line", () => {
   for (const [lacks, words] of [
-    ["too little memory", "This machine has too little memory free"],
-    [
-      "too little of its processor",
-      "This machine has too little of its processor free",
-    ],
+    ["memory", "This machine has too little memory free"],
+    ["processor", "This machine has too little of its processor free"],
   ] as const)
-    test(`because the machine has ${lacks} free reads that, and not that as many run as may`, async () => {
+    test(`because the machine lacks ${lacks} reads that, and not that as many run as may`, async () => {
       const m = machine(3);
       m.line.machineLacks(lacks);
       const asked = m.asks(FERN, "bun run build");

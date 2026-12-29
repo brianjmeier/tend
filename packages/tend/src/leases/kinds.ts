@@ -40,24 +40,20 @@ const memoryEach = (label: string, byDefault: number): Limited => ({
 /** Everything Tend runs that a machine limits. A kind has the limits something can keep it to. */
 const KINDS = {
   databases: {
-    maxRunning: mostAtOnce(
-      "The most databases running or being built at once",
-      8,
-      100,
-    ),
+    maxRunning: mostAtOnce("Databases at once", 8, 100),
     idleLimit: unusedFor(
-      "Stop a database, keeping its data, once it and its Tendy sit unused this long",
+      "Stop an unused database, keeping its data, after",
       120 * MINUTE,
     ),
     maxCores: {
-      label: "The most cores each database may use, or 0 for no limit",
+      label: "Cores for each database (0: no limit)",
       default: 0,
       control: { kind: "count", least: 0, most: 256 },
       refuses: refusesNothing,
     },
     maxMemoryMb: {
       label:
-        "The most memory (MB) each database may take before Docker ends it, or 0 for no limit",
+        "Memory for each database, in MB (0: no limit). Docker ends one that takes more",
       default: 0,
       control: { kind: "count", least: 0, most: MOST_MB },
       refuses: (value) =>
@@ -67,38 +63,24 @@ const KINDS = {
     },
   },
   browsers: {
-    maxRunning: mostAtOnce(
-      "The most browsers running or starting at once",
-      4,
-      32,
-    ),
-    idleLimit: unusedFor(
-      "Reclaim a browser once it and its Tendy sit unused this long",
-      15 * MINUTE,
-    ),
+    maxRunning: mostAtOnce("Browsers at once", 4, 32),
+    idleLimit: unusedFor("Close an unused browser after", 15 * MINUTE),
     maxMemoryMb: memoryEach(
-      "Maximum memory (MB) per leased browser before Tend stops it to protect the machine",
+      "Memory for each browser, in MB. Tend closes one that takes more",
       2048,
     ),
   },
   servers: {
-    maxRunning: mostAtOnce(
-      "The most servers running or starting at once",
-      4,
-      32,
-    ),
-    idleLimit: unusedFor(
-      "Reclaim a server once it and its Tendy sit unused this long",
-      30 * MINUTE,
-    ),
+    maxRunning: mostAtOnce("Servers at once", 4, 32),
+    idleLimit: unusedFor("Stop an unused server after", 30 * MINUTE),
     maxMemoryMb: memoryEach(
-      "Maximum memory (MB) per leased dev server before Tend stops it to protect the machine",
+      "Memory for each server, in MB. Tend stops one that takes more",
       2048,
     ),
   },
   commands: {
     maxRunning: mostAtOnce(
-      "How many heavy commands run at once while the others wait",
+      "Heavy commands at once, such as builds and test runs, while they wait in line",
       3,
       64,
     ),
@@ -120,7 +102,7 @@ export const SETTINGS: readonly SettingDeclaration[] = [
   {
     id: QUEUE,
     label:
-      "Make heavy commands, such as builds and test runs, wait in line, and start no database, browser or server while the machine is full",
+      "Let heavy commands, databases, browsers and servers wait in line when the machine is full",
     default: false,
     control: { kind: "toggle" },
     refuses: refusesNothing,
