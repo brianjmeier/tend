@@ -116,6 +116,7 @@ function AsideChoice({
   readonly shortcut: string | null;
   readonly onChoose: () => void;
 }) {
+  const shared = useRef<HTMLSpanElement>(null);
   return (
     <button
       type="button"
@@ -124,13 +125,35 @@ function AsideChoice({
       aria-keyshortcuts={shortcut ?? undefined}
       aria-checked={on}
       disabled={held}
-      aria-label={word}
+      aria-label={answer === "" ? word : `${word}: ${answer}`}
       title={answer || undefined}
       className={cx(
         on ? cx(choiceClass(true), "press-label") : labelledPress("ghost"),
         answer !== "" && "grow",
       )}
       onClick={onChoose}
+      onKeyDown={(event) => {
+        const words = shared.current;
+        if (!words) return;
+        const distance =
+          event.key === "ArrowDown"
+            ? 24
+            : event.key === "ArrowUp"
+              ? -24
+              : event.key === "PageDown"
+                ? words.clientHeight
+                : event.key === "PageUp"
+                  ? -words.clientHeight
+                  : event.key === "End"
+                    ? words.scrollHeight
+                    : event.key === "Home"
+                      ? -words.scrollHeight
+                      : 0;
+        if (distance === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        words.scrollTop += distance;
+      }}
     >
       <Icon name={glyph} size={14} />
       {answer === "" ? (
@@ -138,7 +161,13 @@ function AsideChoice({
       ) : (
         <span className="relative grow text-left">
           <span className="invisible">{word}</span>
-          <span className="absolute inset-0 truncate">{answer}</span>
+          <span
+            ref={shared}
+            data-shared-answer=""
+            className="absolute inset-0 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >
+            {answer}
+          </span>
         </span>
       )}
       {shortcut === null ? null : <KeyHint keys={shortcut} />}

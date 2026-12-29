@@ -210,6 +210,28 @@ test("answering across two copies shows the shared words without a second editor
   });
 });
 
+test("a passive copy exposes every word of a multiline answer on its radio", () => {
+  const { cards } = drawn(TWO_QUESTIONS, 2);
+  const answer =
+    "First line\n" + "A long answer with more words. ".repeat(12) + "Last line";
+  press(cards[0]!, OWN);
+  fireEvent.change(document.activeElement!, { target: { value: answer } });
+  const radio = within(cards[1]!).getByRole("radio", {
+    name: (name) =>
+      name.replace(/\s+/g, " ") ===
+      `My own answer: ${answer.replace(/\s+/g, " ")}`,
+  });
+  expect(radio.textContent).toContain(answer);
+  expect(radio.querySelector("[data-shared-answer]")).toBeTruthy();
+  expect(
+    within(cards[1]!).queryByRole("textbox", { name: /^Your answer:/ }),
+  ).toBeNull();
+  const words = radio.querySelector<HTMLElement>("[data-shared-answer]")!;
+  Object.defineProperty(words, "scrollHeight", { value: 500 });
+  fireEvent.keyDown(radio, { key: "End" });
+  expect(words.scrollTop).toBe(500);
+});
+
 test("a copy that opened nothing for an answer written on another shows its words once My own answer is pressed there, and only for that question", () => {
   const { cards, focusedIn } = drawn(TWO_QUESTIONS, 2);
   press(cards[0]!, OWN);

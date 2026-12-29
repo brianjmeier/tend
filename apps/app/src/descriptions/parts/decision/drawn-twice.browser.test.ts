@@ -136,6 +136,63 @@ for (const [name, held] of [
   ["the window", WINDOW],
   ["a phone's board", PHONE],
 ] as const) {
+  browserTest(
+    `on ${name}, a passive shared answer can be read to its end without moving the pressed copy`,
+    () =>
+      onPage(page, boardOf("ask-two"), held, async (view) => {
+        const { opens, press, type } = answering(view, held);
+        await opens();
+        await press("lower", 0, OWN);
+        const moves = await type("lower", 0, LINES);
+        const radio = partOf("upper", 0, OWN);
+        const words = `${radio}.querySelector('[data-shared-answer]')`;
+        expect(
+          await view.evaluate(`${radio}.getAttribute('aria-label')`),
+        ).toContain(LINES.join(""));
+        expect(
+          await view.evaluate(`${words}.scrollHeight > ${words}.clientHeight`),
+        ).toBe(true);
+        await view.evaluate(`${radio}.focus()`);
+        await view.cdp("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "End",
+          code: "End",
+        });
+        await view.cdp("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "End",
+          code: "End",
+        });
+        expect(
+          await view.evaluate(
+            `${words}.scrollTop + ${words}.clientHeight >= ${words}.scrollHeight - 1`,
+          ),
+        ).toBe(true);
+        if (held.mobile) {
+          await view.evaluate(`${words}.scrollTop = 0`);
+          const point = (await view.evaluate(
+            `(({left, top, width, height}) => ({x: left + width / 2, y: top + height / 2}))(${words}.getBoundingClientRect())`,
+          )) as { x: number; y: number };
+          await view.cdp("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [{ ...point, id: 1 }],
+          });
+          await view.cdp("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x: point.x, y: point.y - 100, id: 1 }],
+          });
+          await view.cdp("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+          expect(await view.evaluate(`${words}.scrollTop > 0`)).toBe(true);
+          expect(
+            await view.evaluate(`${partOf("upper", 0, FIELD)} === null`),
+          ).toBe(true);
+        }
+        expect(moves).toBeLessThanOrEqual(STILL_PX);
+      }),
+  );
   for (const copy of COPIES)
     browserTest(
       `on ${name}, pressing and typing on the ${copy} copy keeps the control in place in every frame`,
