@@ -1108,6 +1108,10 @@ describe("GardenColumns", () => {
           reference: null,
           press: NEW_PRESS,
         }),
+        card("two-actions", "New ticket", "New", {
+          press: NEW_PRESS,
+          also: opening("backup"),
+        }),
         card("information", "New ticket", "New", {
           end: "Waiting on review",
           press: NEW_PRESS,

@@ -619,7 +619,7 @@ export type ListItem = {
 };
 
 /** A row that names only its own action, rather than a garden to open. */
-export const isPressRow = (item: ListItem): boolean =>
+export const actionsOnly = (item: ListItem): boolean =>
   item.opens === null &&
   item.press?.label === item.title &&
   item.end === "" &&
@@ -628,8 +628,7 @@ export const isPressRow = (item: ListItem): boolean =>
   item.word === null &&
   item.asks === null &&
   item.tags.length === 0 &&
-  item.progress === null &&
-  item.also === null;
+  item.progress === null;
 
 export type RowsFailed = {
   readonly why: string;

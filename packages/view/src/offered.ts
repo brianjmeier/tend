@@ -1,7 +1,7 @@
 import type { ProcedureName, Subject } from "../../protocol/src/index";
 import { refusedAtTheDoor } from "../../protocol/src/phone";
 import {
-  isPressRow,
+  actionsOnly,
   type Act,
   type Board,
   type BoardRegion,
@@ -312,7 +312,7 @@ const viewOffered = (
             ? DONE_ON_THE_COMPUTER
             : null),
         items: source.view.items
-          .filter((item) => !isPressRow(item))
+          .filter((item) => !actionsOnly(item))
           .map((item) => ({
             ...item,
             press: null,

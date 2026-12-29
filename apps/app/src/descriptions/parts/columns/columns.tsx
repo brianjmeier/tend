@@ -9,7 +9,7 @@ import type {
   TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import {
-  isPressRow,
+  actionsOnly,
   type BoardRegion,
   type ListItem,
   type ListView,
@@ -309,6 +309,9 @@ function FoldPress({
     </div>
   );
 }
+
+const isPressRow = (item: ListItem): boolean =>
+  actionsOnly(item) && item.also === null;
 
 function GardenTools({
   title,
