@@ -575,6 +575,8 @@ describe("the assembler", () => {
       true,
       true,
     ]);
+    made.read({ kind: "own-turn-started" });
+    expect(made.programIdle()).toBe(false);
   });
 
   test("resting a stopped turn closes what is left stopped, in the order it opened, and nothing it closed comes back", () => {

@@ -2020,6 +2020,7 @@ describe("runs", () => {
       NONE,
       fake.world,
     );
+    let before: readonly ProgramEvent[] = [];
     const dying = (plan: LaunchPlan): Running => ({
       deliver: async () => ({ kind: "gone" }),
       stop: async () => ({ kind: "nothing-running" }),
@@ -2039,6 +2040,7 @@ describe("runs", () => {
             hook: plan.hook,
           },
         };
+        yield* before;
         yield { kind: "exited", code: 1 };
       },
     });
@@ -2108,6 +2110,22 @@ describe("runs", () => {
       null,
       1,
     ]);
+    before = [{ kind: "own-turn-started" }];
+    const turned = await kept.launch({
+      tendy: BUILDER,
+      tools: ["files.give"],
+      worktree: null,
+      skills: [],
+      brief: "",
+      route: ONE,
+      home: ONE,
+      resume: HELD_ON_STAND_IN("found"),
+      history: "kept",
+    });
+    if (turned.kind !== "launched") throw new Error(turned.why);
+    await settle(() => kept.live(BUILDER) === null);
+    await settle(() => false);
+    expect([kept.all().length, owed.length]).toEqual([4, 1]);
     await runtime.dispose();
   });
 

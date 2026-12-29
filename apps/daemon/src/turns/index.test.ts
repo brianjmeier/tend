@@ -2799,7 +2799,7 @@ describe("a conversation retired for a new program", () => {
 });
 
 describe("asking a turn again", () => {
-  test("delivers the words that started the last turn once more, also after the conversation moved, and writes no row: the person's words stand once, as theirs", async () => {
+  test("delivers the words that started the refused turn once more, also after the conversation moved, and writes no row: the person's words stand once, as theirs", async () => {
     const b = bench(NONE, null);
     const { conversation } = await b.open(b.program);
     const none = await conversation.again();
@@ -2832,10 +2832,10 @@ describe("asking a turn again", () => {
     const again = await b.kept.of(BUILDER)!.again();
     await settle();
     expect([
-      none.kind,
+      none,
       again,
       b.program.deliveries().map((one) => one.text),
-    ]).toEqual(["refused", { kind: "started" }, ["build it", "build it"]]);
+    ]).toEqual([null, { kind: "started" }, ["build it", "build it"]]);
     expect(
       (await b.rows()).filter(
         (row) =>
@@ -2852,6 +2852,47 @@ describe("asking a turn again", () => {
       },
       { kind: "agent", words: "built", ended: { kind: "whole" } },
     ]);
+  });
+
+  test("a compaction the limit cuts off asks nothing again, also when the program runs it with no turn", async () => {
+    const REFUSED = {
+      kind: "model-refused",
+      refusal: { kind: "overloaded" },
+      said: null,
+    } as const;
+    const FAILED = { kind: "compaction-failed" } as const;
+    const turned = [
+      { kind: "turn-started" },
+      REFUSED,
+      FAILED,
+      { kind: "turn-ended" },
+    ] as const;
+    for (const events of [turned, [REFUSED, FAILED]] as const) {
+      const b = bench(COMPACTS, null);
+      const fed = fedRunning();
+      const conversation = b.kept.open(
+        BUILDER,
+        fed.running,
+        COMPACTS,
+        FOUR_IMAGES,
+        ON_FAKE,
+      );
+      await settle();
+      await conversation.deliver(mail("send the letter"));
+      for (const event of [{ kind: "turn-started" }, REFUSED] as const)
+        fed.feed(event);
+      fed.feed({ kind: "turn-ended" });
+      await until(() => conversation.settled());
+      expect(await conversation.again()).toEqual({ kind: "started" });
+      fed.feed({ kind: "turn-started" });
+      fed.feed({ kind: "turn-ended" });
+      await until(() => conversation.settled());
+      expect(await conversation.compact()).toBeNull();
+      for (const event of events) fed.feed(event);
+      await until(() => false);
+      expect(await conversation.again()).toBeNull();
+      expect((await b.rows()).some((row) => row.kind === "note")).toBe(false);
+    }
   });
 });
 

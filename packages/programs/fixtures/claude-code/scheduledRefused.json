@@ -1,0 +1,993 @@
+{
+  "program": "claude-code",
+  "version": "2.1.358",
+  "scenario": "scheduled-refused",
+  "recorded": "2026-12-29T00:19:12.888Z",
+  "traffic": [
+    {
+      "kind": "sent",
+      "message": "{\"type\":\"user\",\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"open the shop\"}]}}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"session_state_changed\",\"state\":\"running\",\"uuid\":\"d8b53b01-cc0d-4d72-a8f4-f76e1b0534fd\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:08:04.701Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000001\",\"state\":\"queued\",\"uuid\":\"409d7cf1-ee6b-4c25-a5db-9a8d9353b317\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:08:04.701Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000001\",\"state\":\"started\",\"uuid\":\"1227266b-1c5c-4abe-998a-74c248c08e64\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:08:04.703Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private[redacted]\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"ListAgents\",\"Monitor\",\"NotebookEdit\",\"Read\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskCreate\",\"TaskGet\",\"TaskList\",\"TaskStop\",\"TaskUpdate\",\"ToolSearch\",\"WebFetch\",\"WebSearch\",\"Workflow\",\"Write\"],\"mcp_servers\":[],\"model\":\"claude-haiku-4-5\",\"permissionMode\":\"bypassPermissions\",\"slash_commands\":[\"compact\",\"clear\",\"goal\",\"usage\",\"code-review\",\"context\",\"loop\",\"reload-skills\",\"deep-research\",\"dataviz\",\"update-config\",\"verify\",\"debug\",\"simplify\",\"batch\",\"fewer-permission-prompts\",\"doctor\",\"claude-api\",\"workflow-authoring\",\"run\",\"run-skill-generator\",\"plugin-authoring\",\"agents\",\"auto-mode-setup\",\"autocompact\",\"color\",\"config\",\"output-style\",\"effort\",\"fast\",\"focus\",\"heapdump\",\"init\",\"mcp\",\"model\",\"__remote-workflow\",\"workflow-launch-exec\",\"reload-plugins\",\"rename\",\"security-review\",\"insights\",\"recap\",\"list-agents\",\"team-onboarding\"],\"terminal_slash_commands\":[\"doctor\",\"color\",\"focus\",\"reload-plugins\"],\"apiKeySource\":\"ANTHROPIC_API_KEY\",\"claude_code_version\":\"2.1.358\",\"output_style\":\"default\",\"agents\":[\"claude\",\"Explore\",\"general-purpose\",\"Plan\",\"statusline-setup\"],\"skills\":[\"deep-research\",\"dataviz\",\"update-config\",\"verify\",\"debug\",\"code-review\",\"simplify\",\"batch\",\"fewer-permission-prompts\",\"doctor\",\"loop\",\"claude-api\",\"workflow-authoring\",\"run\",\"run-skill-generator\",\"plugin-authoring\"],\"plugins\":[{\"name\":\"cc-plugin-agents-md\",\"path\":\"builtin\",\"source\":\"cc-plugin-agents-md@builtin\"},{\"name\":\"cc-plugin-privacy\",\"path\":\"builtin\",\"source\":\"cc-plugin-privacy@builtin\"},{\"name\":\"cc-plugin-plugin-authoring\",\"path\":\"builtin\",\"source\":\"cc-plugin-plugin-authoring@builtin\"},{\"name\":\"cc-plugin-flag-gate\",\"path\":\"builtin\",\"source\":\"cc-plugin-flag-gate@builtin\"},{\"name\":\"cc-plugin-flag\",\"path\":\"builtin\",\"source\":\"cc-plugin-flag@builtin\"},{\"name\":\"cc-plugin-verbs\",\"path\":\"builtin\",\"source\":\"cc-plugin-verbs@builtin\"}],\"capabilities\":[\"interrupt_receipt_v1\",\"interrupt_cancel_queued_v1\",\"interrupt_send_now_v1\",\"interrupt_requeue_taken_v1\",\"msg_lifecycle_v1\",\"request_marker_lists_v1\",\"ask_user_question_unanswered_v1\",\"lifecycle_wakeup_source_v1\",\"sdk_mcp_tools_list_changed\",\"sdk_mcp_manifests\",\"mcp_read_resource_v1\",\"mcp_tool_ui_meta_v1\",\"ui_surface_v1\",\"mcp_call_result_not_for_model_v1\",\"mcp_call_soft_error_result_v1\",\"mcp_call_check_permissions_v1\",\"voice_call_talk_line_v1\",\"voice_call_talk_line_v1:next\",\"withdrawn_files_note_v2\",\"withdrawn_tools_v1\",\"file_attachments_keep_existing_v1\",\"ui_pane_widget_v1\",\"reload_plugins_refuse_if_busy_v1\",\"get_usage_detached_v1\",\"ask_remote_control_permission_v1\",\"mcp_set_servers_starts_in_v1\",\"rewind_replaces_restart_v1\",\"rewind_replaces_restart_v2\",\"rewind_refuse_if_open_elsewhere_v1\",\"draft_activity_no_model_request_v1\",\"notification_turn_card_host_v1\",\"lifecycle_idle_v1\",\"comment_images_v1\",\"rewind_if_unanswered_v1\"],\"analytics_disabled\":true,\"product_feedback_disabled\":true,\"served_by_anthropic\":false,\"uuid\":\"f35b9c71-f5b4-48ce-a95a-2417385b890e\",\"sandbox_enabled\":false,\"memory_paths\":{\"auto\":\"/private[redacted]\"},\"original_cwd\":\"/private[redacted]\",\"additional_directories\":[],\"messaging_socket_path\":\"/private[redacted]\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"per_turn_effort_active\":false,\"ultrathink_available\":false,\"ultrathink_typed_raises\":false,\"view_mode\":\"default\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"],\"written_at\":\"2026-12-29T00:08:04.733Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"status\",\"status\":\"requesting\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"2b81ad4a-eed1-41e6-bfb0-05dd2887f952\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"],\"written_at\":\"2026-12-29T00:08:04.738Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"open the shop\"}]},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"timestamp\":\"2026-12-29T00:08:04.726Z\",\"isReplay\":true}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-haiku-4-5\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":5,\"output_tokens\":1,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0}}},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"d083b779-0abc-40c0-baf6-de11bf452e96\",\"ttft_ms\":18,\"thinking_display\":\"updates\",\"api_message_id\":\"msg_1\",\"user_message_uuid\":\"00000000-0000-4000-8000-000000000001\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"],\"owed_rows\":[]}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"CronCreate\",\"input\":{}}},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"4bd20869-2825-4fe0-b746-19f78788688a\",\"api_message_id\":\"msg_1\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"cron\\\":\\\"* * * * *\\\",\\\"prompt\\\":\\\"look at the oven\\\",\\\"recurring\\\":false}\"}},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"bad14940-b8bd-46d3-a7f4-493ef3195df9\",\"api_message_id\":\"msg_1\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-haiku-4-5\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"CronCreate\",\"input\":{\"cron\":\"* * * * *\",\"prompt\":\"look at the oven\",\"recurring\":false}}],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":5,\"output_tokens\":1,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0},\"context_management\":null},\"parent_tool_use_id\":null,\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"3ca26e09-ea5f-4e17-9394-56f5630935ed\",\"timestamp\":\"2026-12-29T00:08:04.781Z\",\"user_message_uuid\":\"00000000-0000-4000-8000-000000000001\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"]}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_stop\",\"index\":0},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"451b93f5-0e6d-4075-a1ed-9f1221eb463b\",\"api_message_id\":\"msg_1\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":3}},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"6ed2174c-c9d5-498e-9101-3a265106e4de\",\"api_message_id\":\"msg_1\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"message_stop\"},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"5eb48f18-252e-424c-841c-1d4c93a03278\",\"api_message_id\":\"msg_1\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"tool_use_id\":\"toolu_1\",\"type\":\"tool_result\",\"content\":\"Scheduled one-shot task 3981d0cc (* * * * *). Next run: Dec 28 9:09pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.\"}]},\"parent_tool_use_id\":null,\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"00a9dbe3-e814-46a9-a325-cb90040ecd83\",\"timestamp\":\"2026-12-29T00:08:04.812Z\",\"tool_use_result\":{\"id\":\"3981d0cc\",\"humanSchedule\":\"* * * * *\",\"recurring\":false,\"durable\":false,\"nextFireAt\":1798502940000},\"tool_result_meta\":[{\"id\":\"toolu_1\",\"permission_decision\":{\"decision\":\"accept\",\"source\":\"config\",\"reason_type\":\"mode\"}}]}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"status\",\"status\":\"requesting\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"e8fc947a-edc0-46b0-ac9e-607e6afa9ce0\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"],\"written_at\":\"2026-12-29T00:08:04.819Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"message_start\",\"message\":{\"id\":\"msg_2\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-haiku-4-5\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":5,\"output_tokens\":1,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0}}},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"0e49c9dd-9c48-4569-a155-4115b5fd6bac\",\"ttft_ms\":2,\"thinking_display\":\"updates\",\"api_message_id\":\"msg_2\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"aa95b797-fb67-43f8-96e6-e0999ea0b20c\",\"api_message_id\":\"msg_2\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"answer 2\"}},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"7ffa5210-01a9-4a74-be4d-da11eb72b468\",\"api_message_id\":\"msg_2\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_2\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-haiku-4-5\",\"content\":[{\"type\":\"text\",\"text\":\"answer 2\"}],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":5,\"output_tokens\":1,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0},\"context_management\":null},\"parent_tool_use_id\":null,\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"a9798c92-a743-4988-b15b-988d18bf4c30\",\"timestamp\":\"2026-12-29T00:08:04.824Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_stop\",\"index\":0},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"7aec48bd-8f43-4e73-9c9a-233505178d19\",\"api_message_id\":\"msg_2\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":3}},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"b2770553-bf44-42dc-a0f1-7c747b2ce11e\",\"api_message_id\":\"msg_2\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"stream_event\",\"event\":{\"type\":\"message_stop\"},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"72166373-dcbd-4bf9-ad8b-daa4772822a9\",\"api_message_id\":\"msg_2\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"duration_api_ms\":41,\"stop_reason\":\"end_turn\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"total_cost_usd\":0.00004,\"usage\":{\"input_tokens\":10,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":6,\"output_tokens_details\":{\"thinking_tokens\":0},\"server_tool_use\":{\"web_search_requests\":0,\"web_fetch_requests\":0},\"service_tier\":\"standard\",\"cache_creation\":{\"ephemeral_1h_input_tokens\":0,\"ephemeral_5m_input_tokens\":0},\"inference_geo\":\"\",\"iterations\":[],\"speed\":\"standard\",\"fallback_credit\":null},\"modelUsage\":{\"claude-haiku-4-5\":{\"inputTokens\":10,\"outputTokens\":6,\"cacheReadInputTokens\":0,\"cacheCreationInputTokens\":0,\"webSearchRequests\":0,\"costUSD\":0.00004,\"contextWindow\":200000,\"maxOutputTokens\":32000,\"thinkingTokens\":0,\"cacheCreationEphemeral5mInputTokens\":0,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"claude-haiku-4-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"}},\"permission_denials\":[],\"terminal_reason\":\"completed\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"subagent_stats\":{\"spawned\":0,\"requested\":{\"background\":0,\"foreground\":0,\"unset\":0},\"started_in_background\":0,\"max_depth\":0,\"spawned_by_subagents\":0,\"completed\":0,\"failed\":0,\"killed\":{\"parent\":0,\"user\":0,\"system\":0},\"refused\":{\"depth_limit\":0,\"concurrency_limit\":0,\"budget\":0},\"by_type\":{}},\"safety_stops\":0,\"is_error\":false,\"num_turns\":2,\"subtype\":\"success\",\"api_error_status\":null,\"result\":\"answer 2\",\"ttft_ms\":77,\"type\":\"result\",\"duration_ms\":120,\"uuid\":\"c22350eb-91a9-4590-8124-81dad22a5609\",\"begun_message_ids\":[\"msg_1\",\"msg_2\"],\"ttft_stream_ms\":72,\"time_to_request_ms\":56,\"first_content_frame_ms\":74,\"user_message_uuid\":\"00000000-0000-4000-8000-000000000001\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"],\"request_sent_wall_ms\":1798502884762,\"first_request_input_tokens\":5,\"first_request_cache_read_input_tokens\":0,\"queued_turn_count\":0,\"result_index\":0,\"model_usage_since_last_result\":{\"claude-haiku-4-5\":{\"inputTokens\":10,\"outputTokens\":6,\"cacheReadInputTokens\":0,\"cacheCreationInputTokens\":0,\"webSearchRequests\":0,\"costUSD\":0.00004,\"contextWindow\":200000,\"maxOutputTokens\":32000,\"thinkingTokens\":0,\"cacheCreationEphemeral5mInputTokens\":0,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"claude-haiku-4-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"}},\"written_at\":\"2026-12-29T00:08:04.831Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000001\",\"state\":\"completed\",\"uuid\":\"757b5c8a-2ed3-4b97-91e5-997e90b88ffe\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:08:04.836Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"session_state_changed\",\"state\":\"idle\",\"uuid\":\"41d3dbfd-3e76-407a-9d50-9b2c1314fa79\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:08:04.836Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"session_state_changed\",\"state\":\"running\",\"uuid\":\"779bae3f-54d7-4303-8ef9-8f182a26e8b8\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:09:00.862Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"623e908e-7e32-4438-b124-c10dabb0023f\",\"state\":\"started\",\"wakeup_source\":\"schedule_wakeup\",\"uuid\":\"bb75525c-bb05-4156-b245-e708be11bcf3\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:09:00.863Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private[redacted]\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"ListAgents\",\"Monitor\",\"NotebookEdit\",\"Read\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskCreate\",\"TaskGet\",\"TaskList\",\"TaskStop\",\"TaskUpdate\",\"ToolSearch\",\"WebFetch\",\"WebSearch\",\"Workflow\",\"Write\"],\"mcp_servers\":[],\"model\":\"claude-haiku-4-5\",\"permissionMode\":\"bypassPermissions\",\"slash_commands\":[\"compact\",\"clear\",\"goal\",\"usage\",\"code-review\",\"context\",\"loop\",\"reload-skills\",\"deep-research\",\"dataviz\",\"update-config\",\"verify\",\"debug\",\"simplify\",\"batch\",\"fewer-permission-prompts\",\"doctor\",\"claude-api\",\"workflow-authoring\",\"run\",\"run-skill-generator\",\"plugin-authoring\",\"agents\",\"auto-mode-setup\",\"autocompact\",\"color\",\"config\",\"output-style\",\"effort\",\"fast\",\"focus\",\"heapdump\",\"init\",\"mcp\",\"model\",\"__remote-workflow\",\"workflow-launch-exec\",\"reload-plugins\",\"rename\",\"security-review\",\"insights\",\"recap\",\"list-agents\",\"team-onboarding\"],\"terminal_slash_commands\":[\"doctor\",\"color\",\"focus\",\"reload-plugins\"],\"apiKeySource\":\"ANTHROPIC_API_KEY\",\"claude_code_version\":\"2.1.358\",\"output_style\":\"default\",\"agents\":[\"claude\",\"Explore\",\"general-purpose\",\"Plan\",\"statusline-setup\"],\"skills\":[\"deep-research\",\"dataviz\",\"update-config\",\"verify\",\"debug\",\"code-review\",\"simplify\",\"batch\",\"fewer-permission-prompts\",\"doctor\",\"loop\",\"claude-api\",\"workflow-authoring\",\"run\",\"run-skill-generator\",\"plugin-authoring\"],\"plugins\":[{\"name\":\"cc-plugin-agents-md\",\"path\":\"builtin\",\"source\":\"cc-plugin-agents-md@builtin\"},{\"name\":\"cc-plugin-privacy\",\"path\":\"builtin\",\"source\":\"cc-plugin-privacy@builtin\"},{\"name\":\"cc-plugin-plugin-authoring\",\"path\":\"builtin\",\"source\":\"cc-plugin-plugin-authoring@builtin\"},{\"name\":\"cc-plugin-flag-gate\",\"path\":\"builtin\",\"source\":\"cc-plugin-flag-gate@builtin\"},{\"name\":\"cc-plugin-flag\",\"path\":\"builtin\",\"source\":\"cc-plugin-flag@builtin\"},{\"name\":\"cc-plugin-verbs\",\"path\":\"builtin\",\"source\":\"cc-plugin-verbs@builtin\"}],\"capabilities\":[\"interrupt_receipt_v1\",\"interrupt_cancel_queued_v1\",\"interrupt_send_now_v1\",\"interrupt_requeue_taken_v1\",\"msg_lifecycle_v1\",\"request_marker_lists_v1\",\"ask_user_question_unanswered_v1\",\"lifecycle_wakeup_source_v1\",\"sdk_mcp_tools_list_changed\",\"sdk_mcp_manifests\",\"mcp_read_resource_v1\",\"mcp_tool_ui_meta_v1\",\"ui_surface_v1\",\"mcp_call_result_not_for_model_v1\",\"mcp_call_soft_error_result_v1\",\"mcp_call_check_permissions_v1\",\"voice_call_talk_line_v1\",\"voice_call_talk_line_v1:next\",\"withdrawn_files_note_v2\",\"withdrawn_tools_v1\",\"file_attachments_keep_existing_v1\",\"ui_pane_widget_v1\",\"reload_plugins_refuse_if_busy_v1\",\"get_usage_detached_v1\",\"ask_remote_control_permission_v1\",\"mcp_set_servers_starts_in_v1\",\"rewind_replaces_restart_v1\",\"rewind_replaces_restart_v2\",\"rewind_refuse_if_open_elsewhere_v1\",\"draft_activity_no_model_request_v1\",\"notification_turn_card_host_v1\",\"lifecycle_idle_v1\",\"comment_images_v1\",\"rewind_if_unanswered_v1\"],\"analytics_disabled\":true,\"product_feedback_disabled\":true,\"served_by_anthropic\":false,\"uuid\":\"a4a8da3e-dd26-49d8-8f7c-5fd0ec2b09ce\",\"sandbox_enabled\":false,\"memory_paths\":{\"auto\":\"/private[redacted]\"},\"original_cwd\":\"/private[redacted]\",\"additional_directories\":[],\"messaging_socket_path\":\"/private[redacted]\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"per_turn_effort_active\":false,\"ultrathink_available\":false,\"ultrathink_typed_raises\":false,\"view_mode\":\"default\",\"written_at\":\"2026-12-29T00:09:00.865Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"status\",\"status\":\"requesting\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"da8d569a-c753-4cf5-8691-27e1369601bc\",\"written_at\":\"2026-12-29T00:09:00.866Z\"}"
+    },
+    {
+      "kind": "sent",
+      "message": "{\"type\":\"user\",\"uuid\":\"00000000-0000-4000-8000-000000000002\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"water the ferns\"}]}}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000002\",\"state\":\"queued\",\"uuid\":\"70fdcaae-cbdb-45d5-b394-8a6ce977da61\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:09:01.264Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"assistant\",\"message\":{\"diagnostics\":null,\"id\":\"69c85845-d520-4edf-b1ba-5914e92312d6\",\"container\":null,\"model\":\"<synthetic>\",\"role\":\"assistant\",\"stop_details\":null,\"stop_reason\":\"stop_sequence\",\"stop_sequence\":\"\",\"type\":\"message\",\"usage\":{\"output_tokens_details\":null,\"input_tokens\":0,\"output_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"server_tool_use\":{\"web_search_requests\":0,\"web_fetch_requests\":0},\"service_tier\":null,\"cache_creation\":{\"ephemeral_1h_input_tokens\":0,\"ephemeral_5m_input_tokens\":0},\"inference_geo\":null,\"iterations\":null,\"speed\":null,\"fallback_credit\":null},\"content\":[{\"type\":\"text\",\"text\":\"API Error: Request rejected (429) · stand-in limit\"}],\"context_management\":null},\"parent_tool_use_id\":null,\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"ce71dfc2-863d-43b3-b379-eefdcfe8edac\",\"timestamp\":\"2026-12-29T00:09:02.404Z\",\"error\":\"rate_limit\",\"is_api_error_message\":true,\"api_error_status\":429,\"api_error_params\":{\"server_message\":\"stand-in limit\"},\"api_error_type\":\"rate_limit_error\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"duration_api_ms\":41,\"stop_reason\":\"stop_sequence\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"total_cost_usd\":0.00004,\"usage\":{\"output_tokens_details\":{\"thinking_tokens\":0},\"input_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":0,\"server_tool_use\":{\"web_search_requests\":0,\"web_fetch_requests\":0},\"service_tier\":\"standard\",\"cache_creation\":{\"ephemeral_1h_input_tokens\":0,\"ephemeral_5m_input_tokens\":0},\"inference_geo\":\"\",\"iterations\":[],\"speed\":\"standard\",\"fallback_credit\":null},\"modelUsage\":{\"claude-haiku-4-5\":{\"inputTokens\":10,\"outputTokens\":6,\"cacheReadInputTokens\":0,\"cacheCreationInputTokens\":0,\"webSearchRequests\":0,\"costUSD\":0.00004,\"contextWindow\":200000,\"maxOutputTokens\":32000,\"thinkingTokens\":0,\"cacheCreationEphemeral5mInputTokens\":0,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"claude-haiku-4-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"}},\"permission_denials\":[],\"terminal_reason\":\"api_error\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"subagent_stats\":{\"spawned\":0,\"requested\":{\"background\":0,\"foreground\":0,\"unset\":0},\"started_in_background\":0,\"max_depth\":0,\"spawned_by_subagents\":0,\"completed\":0,\"failed\":0,\"killed\":{\"parent\":0,\"user\":0,\"system\":0},\"refused\":{\"depth_limit\":0,\"concurrency_limit\":0,\"budget\":0},\"by_type\":{}},\"safety_stops\":0,\"is_error\":true,\"num_turns\":1,\"subtype\":\"success\",\"api_error_status\":429,\"api_error_type\":\"rate_limit_error\",\"result\":\"API Error: Request rejected (429) · stand-in limit\",\"type\":\"result\",\"duration_ms\":1544,\"uuid\":\"2e923a11-9997-4f67-b502-d64e894f9734\",\"begun_message_ids\":[],\"queued_turn_count\":0,\"result_index\":1,\"model_usage_since_last_result\":{},\"written_at\":\"2026-12-29T00:09:02.408Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"623e908e-7e32-4438-b124-c10dabb0023f\",\"state\":\"cancelled\",\"uuid\":\"5a9b09d3-885d-4410-a561-3d08ea64d204\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:09:02.410Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000002\",\"state\":\"started\",\"uuid\":\"3b2af90e-d23b-45d1-9f6b-3ef2dad19d8d\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:09:02.410Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private[redacted]\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"ListAgents\",\"Monitor\",\"NotebookEdit\",\"Read\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskCreate\",\"TaskGet\",\"TaskList\",\"TaskStop\",\"TaskUpdate\",\"ToolSearch\",\"WebFetch\",\"WebSearch\",\"Workflow\",\"Write\"],\"mcp_servers\":[],\"model\":\"claude-haiku-4-5\",\"permissionMode\":\"bypassPermissions\",\"slash_commands\":[\"compact\",\"clear\",\"goal\",\"usage\",\"code-review\",\"context\",\"loop\",\"reload-skills\",\"deep-research\",\"dataviz\",\"update-config\",\"verify\",\"debug\",\"simplify\",\"batch\",\"fewer-permission-prompts\",\"doctor\",\"claude-api\",\"workflow-authoring\",\"run\",\"run-skill-generator\",\"plugin-authoring\",\"agents\",\"auto-mode-setup\",\"autocompact\",\"color\",\"config\",\"output-style\",\"effort\",\"fast\",\"focus\",\"heapdump\",\"init\",\"mcp\",\"model\",\"__remote-workflow\",\"workflow-launch-exec\",\"reload-plugins\",\"rename\",\"security-review\",\"insights\",\"recap\",\"list-agents\",\"team-onboarding\"],\"terminal_slash_commands\":[\"doctor\",\"color\",\"focus\",\"reload-plugins\"],\"apiKeySource\":\"ANTHROPIC_API_KEY\",\"claude_code_version\":\"2.1.358\",\"output_style\":\"default\",\"agents\":[\"claude\",\"Explore\",\"general-purpose\",\"Plan\",\"statusline-setup\"],\"skills\":[\"deep-research\",\"dataviz\",\"update-config\",\"verify\",\"debug\",\"code-review\",\"simplify\",\"batch\",\"fewer-permission-prompts\",\"doctor\",\"loop\",\"claude-api\",\"workflow-authoring\",\"run\",\"run-skill-generator\",\"plugin-authoring\"],\"plugins\":[{\"name\":\"cc-plugin-agents-md\",\"path\":\"builtin\",\"source\":\"cc-plugin-agents-md@builtin\"},{\"name\":\"cc-plugin-privacy\",\"path\":\"builtin\",\"source\":\"cc-plugin-privacy@builtin\"},{\"name\":\"cc-plugin-plugin-authoring\",\"path\":\"builtin\",\"source\":\"cc-plugin-plugin-authoring@builtin\"},{\"name\":\"cc-plugin-flag-gate\",\"path\":\"builtin\",\"source\":\"cc-plugin-flag-gate@builtin\"},{\"name\":\"cc-plugin-flag\",\"path\":\"builtin\",\"source\":\"cc-plugin-flag@builtin\"},{\"name\":\"cc-plugin-verbs\",\"path\":\"builtin\",\"source\":\"cc-plugin-verbs@builtin\"}],\"capabilities\":[\"interrupt_receipt_v1\",\"interrupt_cancel_queued_v1\",\"interrupt_send_now_v1\",\"interrupt_requeue_taken_v1\",\"msg_lifecycle_v1\",\"request_marker_lists_v1\",\"ask_user_question_unanswered_v1\",\"lifecycle_wakeup_source_v1\",\"sdk_mcp_tools_list_changed\",\"sdk_mcp_manifests\",\"mcp_read_resource_v1\",\"mcp_tool_ui_meta_v1\",\"ui_surface_v1\",\"mcp_call_result_not_for_model_v1\",\"mcp_call_soft_error_result_v1\",\"mcp_call_check_permissions_v1\",\"voice_call_talk_line_v1\",\"voice_call_talk_line_v1:next\",\"withdrawn_files_note_v2\",\"withdrawn_tools_v1\",\"file_attachments_keep_existing_v1\",\"ui_pane_widget_v1\",\"reload_plugins_refuse_if_busy_v1\",\"get_usage_detached_v1\",\"ask_remote_control_permission_v1\",\"mcp_set_servers_starts_in_v1\",\"rewind_replaces_restart_v1\",\"rewind_replaces_restart_v2\",\"rewind_refuse_if_open_elsewhere_v1\",\"draft_activity_no_model_request_v1\",\"notification_turn_card_host_v1\",\"lifecycle_idle_v1\",\"comment_images_v1\",\"rewind_if_unanswered_v1\"],\"analytics_disabled\":true,\"product_feedback_disabled\":true,\"served_by_anthropic\":false,\"uuid\":\"c2202b67-560d-498c-bffa-4a77d1006098\",\"sandbox_enabled\":false,\"memory_paths\":{\"auto\":\"/private[redacted]\"},\"original_cwd\":\"/private[redacted]\",\"additional_directories\":[],\"messaging_socket_path\":\"/private[redacted]\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"per_turn_effort_active\":false,\"ultrathink_available\":false,\"ultrathink_typed_raises\":false,\"view_mode\":\"default\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000002\"],\"written_at\":\"2026-12-29T00:09:02.411Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"status\",\"status\":\"requesting\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"5a117aaa-faf0-4a51-a721-840496c322e2\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000002\"],\"written_at\":\"2026-12-29T00:09:02.412Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"water the ferns\"}]},\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"parent_tool_use_id\":null,\"uuid\":\"00000000-0000-4000-8000-000000000002\",\"timestamp\":\"2026-12-29T00:09:02.411Z\",\"isReplay\":true}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"assistant\",\"message\":{\"diagnostics\":null,\"id\":\"95a5cbf3-c5c3-4aed-afd5-f369d08b8933\",\"container\":null,\"model\":\"<synthetic>\",\"role\":\"assistant\",\"stop_details\":null,\"stop_reason\":\"stop_sequence\",\"stop_sequence\":\"\",\"type\":\"message\",\"usage\":{\"output_tokens_details\":null,\"input_tokens\":0,\"output_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"server_tool_use\":{\"web_search_requests\":0,\"web_fetch_requests\":0},\"service_tier\":null,\"cache_creation\":{\"ephemeral_1h_input_tokens\":0,\"ephemeral_5m_input_tokens\":0},\"inference_geo\":null,\"iterations\":null,\"speed\":null,\"fallback_credit\":null},\"content\":[{\"type\":\"text\",\"text\":\"API Error: Request rejected (429) · stand-in limit\"}],\"context_management\":null},\"parent_tool_use_id\":null,\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"uuid\":\"553999b8-8e76-4dd5-a1d0-765e262a9f16\",\"timestamp\":\"2026-12-29T00:09:03.918Z\",\"error\":\"rate_limit\",\"is_api_error_message\":true,\"api_error_status\":429,\"api_error_params\":{\"server_message\":\"stand-in limit\"},\"api_error_type\":\"rate_limit_error\",\"user_message_uuid\":\"00000000-0000-4000-8000-000000000002\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000002\"]}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"duration_api_ms\":41,\"stop_reason\":\"stop_sequence\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"total_cost_usd\":0.00004,\"usage\":{\"output_tokens_details\":{\"thinking_tokens\":0},\"input_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":0,\"server_tool_use\":{\"web_search_requests\":0,\"web_fetch_requests\":0},\"service_tier\":\"standard\",\"cache_creation\":{\"ephemeral_1h_input_tokens\":0,\"ephemeral_5m_input_tokens\":0},\"inference_geo\":\"\",\"iterations\":[],\"speed\":\"standard\",\"fallback_credit\":null},\"modelUsage\":{\"claude-haiku-4-5\":{\"inputTokens\":10,\"outputTokens\":6,\"cacheReadInputTokens\":0,\"cacheCreationInputTokens\":0,\"webSearchRequests\":0,\"costUSD\":0.00004,\"contextWindow\":200000,\"maxOutputTokens\":32000,\"thinkingTokens\":0,\"cacheCreationEphemeral5mInputTokens\":0,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"claude-haiku-4-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"}},\"permission_denials\":[],\"terminal_reason\":\"api_error\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"subagent_stats\":{\"spawned\":0,\"requested\":{\"background\":0,\"foreground\":0,\"unset\":0},\"started_in_background\":0,\"max_depth\":0,\"spawned_by_subagents\":0,\"completed\":0,\"failed\":0,\"killed\":{\"parent\":0,\"user\":0,\"system\":0},\"refused\":{\"depth_limit\":0,\"concurrency_limit\":0,\"budget\":0},\"by_type\":{}},\"safety_stops\":0,\"is_error\":true,\"num_turns\":1,\"subtype\":\"success\",\"api_error_status\":429,\"api_error_type\":\"rate_limit_error\",\"result\":\"API Error: Request rejected (429) · stand-in limit\",\"type\":\"result\",\"duration_ms\":1508,\"uuid\":\"284ae5e3-631a-4511-acfb-ae84ae67ca44\",\"begun_message_ids\":[],\"user_message_uuid\":\"00000000-0000-4000-8000-000000000002\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000002\"],\"queued_turn_count\":0,\"result_index\":2,\"model_usage_since_last_result\":{},\"written_at\":\"2026-12-29T00:09:03.918Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000002\",\"state\":\"cancelled\",\"idle\":true,\"uuid\":\"ea2845e8-2adc-4e3f-be00-9b69a3095f88\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:09:03.918Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"session_state_changed\",\"state\":\"idle\",\"uuid\":\"954162ae-9dd7-4993-9095-86ac2734cbaa\",\"session_id\":\"916a6970-53ac-48da-982b-67592a2d6e84\",\"written_at\":\"2026-12-29T00:09:03.919Z\"}"
+    }
+  ],
+  "events": [
+    {
+      "kind": "resumable",
+      "token": "916a6970-53ac-48da-982b-67592a2d6e84"
+    },
+    {
+      "kind": "commands",
+      "commands": [
+        {
+          "name": "compact",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "clear",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "goal",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "usage",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "code-review",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "context",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "loop",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "reload-skills",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "deep-research",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "dataviz",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "update-config",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "verify",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "debug",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "simplify",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "batch",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "fewer-permission-prompts",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "doctor",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "claude-api",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "workflow-authoring",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "run",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "run-skill-generator",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "plugin-authoring",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "agents",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "auto-mode-setup",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "autocompact",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "color",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "config",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "output-style",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "effort",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "fast",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "focus",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "heapdump",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "init",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "mcp",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "model",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "__remote-workflow",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "workflow-launch-exec",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "reload-plugins",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "rename",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "security-review",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "insights",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "recap",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "list-agents",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "team-onboarding",
+          "description": null,
+          "kind": "unsaid"
+        }
+      ]
+    },
+    {
+      "kind": "turn-started"
+    },
+    {
+      "kind": "item-opened",
+      "item": "toolu_1",
+      "what": {
+        "kind": "call",
+        "does": "other",
+        "name": "CronCreate",
+        "title": "CronCreate",
+        "gist": "* * * * * · look at the oven"
+      }
+    },
+    {
+      "kind": "tool-input",
+      "item": "toolu_1",
+      "input": {
+        "cron": "* * * * *",
+        "prompt": "look at the oven",
+        "recurring": false
+      }
+    },
+    {
+      "kind": "tool-output",
+      "item": "toolu_1",
+      "output": {
+        "kind": "whole",
+        "text": "Scheduled one-shot task 3981d0cc (* * * * *). Next run: Dec 28 9:09pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete."
+      }
+    },
+    {
+      "kind": "item-closed",
+      "item": "toolu_1",
+      "outcome": {
+        "kind": "done"
+      }
+    },
+    {
+      "kind": "item-opened",
+      "item": "a9798c92-a743-4988-b15b-988d18bf4c30",
+      "what": {
+        "kind": "message"
+      }
+    },
+    {
+      "kind": "text-delta",
+      "item": "a9798c92-a743-4988-b15b-988d18bf4c30",
+      "text": "answer 2"
+    },
+    {
+      "kind": "item-closed",
+      "item": "a9798c92-a743-4988-b15b-988d18bf4c30",
+      "outcome": {
+        "kind": "done"
+      }
+    },
+    {
+      "kind": "usage",
+      "inputTokens": 10,
+      "outputTokens": 6
+    },
+    {
+      "kind": "turn-ended"
+    },
+    {
+      "kind": "resumable",
+      "token": "916a6970-53ac-48da-982b-67592a2d6e84"
+    },
+    {
+      "kind": "commands",
+      "commands": [
+        {
+          "name": "compact",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "clear",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "goal",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "usage",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "code-review",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "context",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "loop",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "reload-skills",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "deep-research",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "dataviz",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "update-config",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "verify",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "debug",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "simplify",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "batch",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "fewer-permission-prompts",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "doctor",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "claude-api",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "workflow-authoring",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "run",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "run-skill-generator",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "plugin-authoring",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "agents",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "auto-mode-setup",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "autocompact",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "color",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "config",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "output-style",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "effort",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "fast",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "focus",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "heapdump",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "init",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "mcp",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "model",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "__remote-workflow",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "workflow-launch-exec",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "reload-plugins",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "rename",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "security-review",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "insights",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "recap",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "list-agents",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "team-onboarding",
+          "description": null,
+          "kind": "unsaid"
+        }
+      ]
+    },
+    {
+      "kind": "item-opened",
+      "item": "ce71dfc2-863d-43b3-b379-eefdcfe8edac",
+      "what": {
+        "kind": "message"
+      }
+    },
+    {
+      "kind": "text-delta",
+      "item": "ce71dfc2-863d-43b3-b379-eefdcfe8edac",
+      "text": "API Error: Request rejected (429) · stand-in limit"
+    },
+    {
+      "kind": "item-closed",
+      "item": "ce71dfc2-863d-43b3-b379-eefdcfe8edac",
+      "outcome": {
+        "kind": "done"
+      }
+    },
+    {
+      "kind": "usage",
+      "inputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "kind": "turn-ended"
+    },
+    {
+      "kind": "resumable",
+      "token": "916a6970-53ac-48da-982b-67592a2d6e84"
+    },
+    {
+      "kind": "commands",
+      "commands": [
+        {
+          "name": "compact",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "clear",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "goal",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "usage",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "code-review",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "context",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "loop",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "reload-skills",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "deep-research",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "dataviz",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "update-config",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "verify",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "debug",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "simplify",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "batch",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "fewer-permission-prompts",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "doctor",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "claude-api",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "workflow-authoring",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "run",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "run-skill-generator",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "plugin-authoring",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "agents",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "auto-mode-setup",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "autocompact",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "color",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "config",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "output-style",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "effort",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "fast",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "focus",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "heapdump",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "init",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "mcp",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "model",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "__remote-workflow",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "workflow-launch-exec",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "reload-plugins",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "rename",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "security-review",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "insights",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "recap",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "list-agents",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "team-onboarding",
+          "description": null,
+          "kind": "unsaid"
+        }
+      ]
+    },
+    {
+      "kind": "turn-started"
+    },
+    {
+      "kind": "item-opened",
+      "item": "553999b8-8e76-4dd5-a1d0-765e262a9f16",
+      "what": {
+        "kind": "message"
+      }
+    },
+    {
+      "kind": "text-delta",
+      "item": "553999b8-8e76-4dd5-a1d0-765e262a9f16",
+      "text": "API Error: Request rejected (429) · stand-in limit"
+    },
+    {
+      "kind": "item-closed",
+      "item": "553999b8-8e76-4dd5-a1d0-765e262a9f16",
+      "outcome": {
+        "kind": "done"
+      }
+    },
+    {
+      "kind": "usage",
+      "inputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "kind": "turn-ended"
+    }
+  ],
+  "transcript": [],
+  "checksum": "sha256:a1a70ae48ddb615db0768804bc314c83647a500cc5498b7335c79ff1c3de360c"
+}

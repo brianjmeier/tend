@@ -140,8 +140,8 @@ const running = async (given: Partial<Given> = {}) => {
 const settled = (): Promise<void> =>
   new Promise((resolve) => setImmediate(resolve));
 
-const frameOf = (delivery: Delivery): string => {
-  const framed = promptFrame(delivery);
+const frameOf = (delivery: Delivery, id = "id-1"): string => {
+  const framed = promptFrame(delivery, id);
   if (framed.kind === "refused") throw new Error(framed.why);
   return framed.frame;
 };
@@ -189,9 +189,15 @@ test("it does so in a conversation that is carried on, for each message, whether
   await claude.deliver(prompt(OLD));
   await claude.deliver({ ...prompt(OLD), mode: "steer" });
   const replayed = { type: "text", text: BY_ITS_NAME };
+  await settled();
+  const [first, second] = frames.map((frame) => JSON.parse(frame).uuid);
+  const reads = (uuid: string) => [
+    { type: "command_lifecycle", state: "started", command_uuid: uuid },
+    { type: "user", uuid, isReplay: true, message: { content: [replayed] } },
+  ];
   for (const frame of [
-    { type: "user", isReplay: true, message: { content: [replayed] } },
-    { type: "user", isReplay: true, message: { content: [replayed] } },
+    ...reads(first),
+    ...reads(second),
     { type: "result", subtype: "success", is_error: false },
   ])
     await says(program, { ...frame, session_id: "6f0c1f0e" });
@@ -203,7 +209,9 @@ test("it does so in a conversation that is carried on, for each message, whether
   expect(JSON.stringify(heard)).not.toContain(BY_ITS_NAME.slice(0, 18));
   expect(await claude.deliver(prompt(OLD))).toEqual({ kind: "taken" });
   await settled();
-  expect(frames).toEqual(Array(3).fill(frameOf(prompt(BY_ITS_NAME))));
+  expect(frames).toEqual(
+    ["id-1", "id-2", "id-3"].map((id) => frameOf(prompt(BY_ITS_NAME), id)),
+  );
 });
 
 test("no other message changes by a byte", async () => {

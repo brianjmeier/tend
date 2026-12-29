@@ -83,6 +83,8 @@ export type Finished = {
   unstall(tendy: TendyId, how: Unstall): Answer;
   unrevived(tendy: TendyId): void;
   childEnded(starter: TendyId): void;
+  /** Looks again at one whose last turn was held back as owed, and is not to be asked again. */
+  nothingFollows(tendy: TendyId): void;
   woke(tendy: TendyId): void;
   forget(tendy: TendyId): void;
   resume(): void;
@@ -989,6 +991,9 @@ export const finishing = ({
       if (how === "dropped" && !open.has(tendy)) judge(tendy, LIFTED);
     },
     childEnded: (starter) => judge(starter, RECONCILED),
+    nothingFollows: (tendy) => {
+      if (!open.has(tendy)) judge(tendy, LIFTED);
+    },
     woke: awoke,
     forget: (tendy) => {
       for (const key of [...armed.keys()])

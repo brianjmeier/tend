@@ -103,7 +103,9 @@ import {
   handOffText,
   HISTORY_FILE,
   NO_NOTICE,
+  CUT_OFF_AFTER_WORK,
   noteWords,
+  ofItselfCutOff,
   sinceStartOver,
   writtenText,
   type HandOff,
@@ -280,7 +282,10 @@ export type Conversation = {
   notify(notice: string): Promise<void>;
   note(words: string, detail: Json): Promise<void>;
   switched(move: Switch): Promise<void>;
-  again(): Promise<Delivered>;
+  /** Asks what a program refused again, or answers null when none of it is left to ask. */
+  again(): Promise<Delivered | null>;
+  /** Nobody asks again what a program refused more often than this. Answers whether there was any. */
+  callOff(refusals: number): Promise<boolean>;
   compact(): Promise<Refusal | null>;
   compactWhenSettled(keep: string): Promise<Refusal | null>;
   offers(): Offers;
@@ -755,9 +760,25 @@ const overAtEnd = (rows: readonly Row[]): number | null =>
 
 type Ended = Extract<TurnEvent, { readonly kind: "ended" }>;
 
+/** One thing a program was asked, the same one however often it is asked again. */
+type Asked = {
+  words: string | null;
+  /** The same without the person's screen. */
+  readonly unscreened: string | null;
+  /** Whether a program had begun to act on it. */
+  isBegun: boolean;
+  refusals: number;
+};
+
 type Live = {
   readonly of: TurnOf;
   readonly begun: Begun;
+  /** What it was asked and has no result for yet. */
+  asked: readonly Asked[];
+  /** Whether the program answers something of its own. */
+  own: boolean;
+  /** Whether a result in it was a refusal, and whether that was the last one. */
+  refusal: "none" | "earlier" | "last";
   aborted: boolean;
   interrupted: boolean;
   cut: boolean;
@@ -775,6 +796,10 @@ type Given = {
   readonly again: boolean;
   readonly before: Unseen | null;
 };
+
+/** What Tend handed over waits behind a turn the program began itself. */
+const isOvertaken = (live: Live): boolean =>
+  live.own && live.given !== null && !live.seen;
 
 const sameWords = (one: Delivery, other: Delivery): boolean =>
   one.id === other.id &&
@@ -799,10 +824,8 @@ const ENDING: Draining = { kind: "ending" };
 type Owner = {
   readonly run: Serial;
   current: Owned | null;
-  /** What the turn now running was asked, to ask it again. */
-  started: string | null;
-  /** The same without the person's screen. */
-  startedUnscreened: string | null;
+  /** What programs refused, until it is asked again or called off. */
+  refused: readonly Asked[];
   readonly transcript: Transcript;
   readonly says: Map<SayId, Promise<Delivered>>;
   readonly drafts: Serial;
@@ -1033,6 +1056,9 @@ const owned = ({
   let kept = "";
   let forStorage: PendingHeld["forStorage"];
   let turn: Live | null = null;
+  /** What was steered in and not read by the end of its run. The program may begin a run for it yet. */
+  let late: readonly Asked[] = [];
+  const askedAgain = new WeakMap<Delivery, readonly Asked[]>();
   let draining: Draining | null = null;
   let continuing: Delivery | null = null;
   // Stop interrupts immediately, but its queue edits wait for the current
@@ -1161,16 +1187,29 @@ const owned = ({
     return takenBack.has(delivery) ? unscreened(delivery) : [delivery];
   };
 
-  const asked = (delivery: Delivery): void => {
-    if (isAnFyi(delivery) || tellsOfComing(delivery)) return;
-    owner.started = joined([
-      owner.started,
-      ...toSendAgain(delivery).map((one) => one.words),
-    ]);
-    owner.startedUnscreened = joined([
-      owner.startedUnscreened,
-      ...unscreened(delivery).map((one) => one.words),
-    ]);
+  const asksOf = (delivery: Delivery): readonly Asked[] => {
+    if (isAnFyi(delivery) || tellsOfComing(delivery)) return [];
+    return (
+      askedAgain.get(delivery) ?? [
+        {
+          words: joined(toSendAgain(delivery).map((one) => one.words)),
+          unscreened: joined(unscreened(delivery).map((one) => one.words)),
+          isBegun: false,
+          refusals: 0,
+        },
+      ]
+    );
+  };
+
+  const refuse = (asks: readonly Asked[]): void => {
+    const added = asks.filter((one) => !owner.refused.includes(one));
+    for (const one of added) one.refusals += 1;
+    owner.refused = [...owner.refused, ...added];
+  };
+
+  const handBack = (words: Delivery, { fyis, notice }: Given): void => {
+    queue = [words, ...queue];
+    putBack = { words, fyis, notice };
   };
 
   const waitsNow = (): SayWaits => {
@@ -1425,7 +1464,10 @@ const owned = ({
     );
     turn = null;
     const cutForMove = live?.cut === true && !live.interrupted && !gone;
-    if (cutForMove) continuing = tellToCarryOn(CARRY_ON_AFTER_MOVE);
+    const overtaken =
+      cutForMove && isOvertaken(live) ? (live.given?.delivery ?? null) : null;
+    if (cutForMove && overtaken === null)
+      continuing = tellToCarryOn(CARRY_ON_AFTER_MOVE);
     const verdictOwed = live?.aborted === true && live.interrupted && !gone;
     // Neither exit nor interruption proves that a steer was unread.
     // A person's Stop has its own drain and returns unanswered drafts.
@@ -1439,22 +1481,23 @@ const owned = ({
     const uncertain = lostWords !== null && identified(lostWords);
     if (uncertain) pending.unshift(lostWords);
     const waits = lostWords !== null && !uncertain && fromSomeone(lostWords);
-    if (unstarted !== null && waits && !unstarted.again) {
-      queue = [lostWords, ...queue];
-      putBack = {
-        words: lostWords,
-        fyis: unstarted.fyis,
-        notice: unstarted.notice,
-      };
-    }
+    if (unstarted !== null && waits && !unstarted.again)
+      handBack(lostWords, unstarted);
     if (live !== null && live.given !== null && writing === null) {
       if (unstarted !== null && waits) unseen = unstarted.before;
       if (uncertain && unseen) unseen = withoutPeople(unseen);
       if (live.aborted || !gone) unseen = null;
+      if (overtaken !== null) {
+        handBack(overtaken, live.given);
+        unseen = live.given.before;
+      }
     }
     if (pending.length) await uncertainHandoff(pending, live);
-    if (!verdictOwed && live?.aborted !== true && !gone)
+    if (!verdictOwed && live?.aborted !== true && !gone) {
+      late = unread.flatMap(asksOf);
+      if (live?.refusal === "last") refuse([...live.asked, ...late]);
       await writeUnread(live);
+    }
     const leaving = live === null ? null : leaveTurn(live);
     quiet();
     stalled = false;
@@ -1794,7 +1837,8 @@ const owned = ({
     const steered = unread.shift();
     const next = steered ?? givenBack.shift();
     if (next === undefined) return;
-    if (steered !== undefined) asked(steered);
+    if (steered !== undefined && turn !== null)
+      turn.asked = [...turn.asked, ...asksOf(steered)];
     showQueue();
     await recordTaken([next]);
   };
@@ -1803,7 +1847,6 @@ const owned = ({
     const left = unread;
     unread = [];
     if (left.length === 0) return;
-    left.forEach(asked);
     showQueue();
     await recordTaken(left, ending);
   };
@@ -2011,11 +2054,6 @@ const owned = ({
     toldOf = new Set(coming.map(comingAs));
     fyis = fyis.filter((one) => !reading.includes(one));
     took(delivery, "prompt");
-    owner.started = joined([...lostSaid, delivery.words]);
-    owner.startedUnscreened = joined([
-      ...saidIn(unscreenedIn(lost)),
-      ...unscreened(delivery).map((one) => one.words),
-    ]);
     const givenNow = {
       fyis: [...(carried?.fyis ?? []), ...reading],
       notice: {
@@ -2038,6 +2076,20 @@ const owned = ({
     const live: Live = {
       of: "work",
       begun: delivery.by,
+      asked:
+        purpose === "handoff"
+          ? []
+          : [
+              {
+                words: joined(lostSaid),
+                unscreened: joined(saidIn(unscreenedIn(lost))),
+                isBegun: false,
+                refusals: 0,
+              },
+              ...asksOf(delivery),
+            ],
+      own: false,
+      refusal: "none",
       aborted: false,
       interrupted: false,
       cut: false,
@@ -2259,12 +2311,18 @@ const owned = ({
     return into(delivery);
   };
 
-  const started = async (): Promise<void> => {
+  const started = async (isOwn: boolean): Promise<void> => {
     if (turn === null) {
       const of = compactionAsked ? "compaction" : "work";
+      const asked = isOwn ? [] : late;
+      late = [];
+      owner.refused = owner.refused.filter((one) => !asked.includes(one));
       turn = {
         of,
         begun: BY_THE_PROGRAM,
+        asked,
+        own: of === "work" && asked.length === 0,
+        refusal: "none",
         aborted: false,
         interrupted: false,
         cut: false,
@@ -2278,10 +2336,12 @@ const owned = ({
       compactionAsked = false;
       await write([OPENED]);
       tell(tendy, { kind: "started", of, begun: BY_THE_PROGRAM });
-    }
+    } else turn.own = isOwn;
     if (turn === null || turn.seen) return;
-    turn.seen = true;
-    if (turn.given !== null && writing === null) unseen = null;
+    if (!isOvertaken(turn)) {
+      turn.seen = true;
+      if (turn.given !== null && writing === null) unseen = null;
+    }
     // A requested Stop is already queued behind this event. Let its own
     // job collect the unanswered draft. Only a prior pause owns a late start.
     if (!turn.aborted && stopped) {
@@ -2356,20 +2416,46 @@ const owned = ({
   const read = async (event: ProgramEvent): Promise<void> => {
     if (rested) return;
     if (draining !== null) return drained(event);
-    if (event.kind === "turn-started") await started();
+    if (event.kind === "turn-started" || event.kind === "own-turn-started")
+      await started(event.kind === "own-turn-started");
     if (event.kind === "steered-in") await readIn();
     const over = minded(event);
     if (event.kind === "widget") keepWidget(event);
-    if (event.kind === "model-refused")
+    if (event.kind === "goes-on" && turn !== null) {
+      if (!isOvertaken(turn)) {
+        turn.asked = [];
+        turn.own = false;
+      }
+      if (turn.refusal === "last") turn.refusal = "earlier";
+    }
+    if (event.kind === "model-refused") {
+      const cutsOffOwn = turn?.own === true && turn.refusal !== "last";
+      if (turn !== null) {
+        if (!isOvertaken(turn)) refuse(turn.asked);
+        turn.refusal = "last";
+      }
       tell(tendy, {
         kind: "model-refused",
         refusal: event.refusal,
         said: event.said,
         on,
       });
+      if (cutsOffOwn)
+        await write([
+          {
+            kind: "note",
+            words: ofItselfCutOff(names().program(on.program)),
+            detail: null,
+          },
+        ]);
+    }
     if (event.kind === "asked")
       tell(tendy, { kind: "asked", asked: event.asked });
-    if (turn !== null && event.kind === "item-opened") turn.unanswered = null;
+    if (turn !== null && event.kind === "item-opened" && !isOvertaken(turn)) {
+      turn.unanswered = null;
+      if (event.what.kind !== "message" && event.what.kind !== "thinking")
+        for (const one of turn.asked) one.isBegun = true;
+    }
     if (turn !== null) listen();
     const moved = items.read(event);
     await move(moved);
@@ -2380,6 +2466,8 @@ const owned = ({
       cutForSwitch();
     }
     if (items.resting()) await restTurn();
+    if (event.kind === "exited" && !running.endedByTend?.aborted)
+      tell(tendy, { kind: "program-exited" });
     await restIfStoppedAndOver();
     if (event.kind === "context-reset")
       await keepRows([compacted(event.summary)], [null]);
@@ -2400,6 +2488,8 @@ const owned = ({
   const stopNow = (by: Hand): Stopping => {
     const person = by.kind === "person";
     const live = turn;
+    owner.refused = [];
+    late = [];
     const result = withdrawQueued(queue, person, continuing, isPerson);
     const taken = result.taken.map(returnedOf);
     queue = result.queue;
@@ -2616,7 +2706,10 @@ const owned = ({
   const forgetScreen = (): void => {
     queue = queue.flatMap(unscreened);
     // Until a program shows that it read what it was given, that may go out again.
-    unread.forEach((delivery) => takenBack.add(delivery));
+    for (const delivery of unread) {
+      takenBack.add(delivery);
+      askedAgain.delete(delivery);
+    }
     unseen = unscreenedIn(unseen);
     putBack = putBackUnscreened(putBack);
     if (turn !== null && turn.given !== null)
@@ -2628,7 +2721,8 @@ const owned = ({
             : unscreened(turn.given.delivery))[0] ?? null,
         before: unscreenedIn(turn.given.before),
       };
-    owner.started = owner.startedUnscreened;
+    for (const one of [...owner.refused, ...late, ...(turn?.asked ?? [])])
+      one.words = one.unscreened;
   };
 
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
@@ -2920,17 +3014,37 @@ const owned = ({
       });
       return begun ?? asked.promise;
     },
-    again: () => {
-      const words = owner.started;
-      if (words === null)
-        return Promise.resolve(
-          refused({ kind: "invalid" }, `${tendy} has no turn to ask again`),
-        );
-      return conversation.deliver({
-        ...wakeOf(words),
-        letter: { words: owner.startedUnscreened ?? "", about: ABOUT_NOTHING },
-      });
+    again: async () => {
+      const asks = owner.refused.filter((one) => one.words !== null);
+      owner.refused = [];
+      if (asks.length === 0) return null;
+      const checks = asks.some((one) => one.isBegun)
+        ? [CUT_OFF_AFTER_WORK]
+        : [];
+      const left = asks.flatMap((one) => one.unscreened ?? []);
+      const wake: Delivery = {
+        ...wakeOf([...checks, ...asks.map((one) => one.words)].join("\n\n")),
+        letter: {
+          words: left.length === 0 ? "" : [...checks, ...left].join("\n\n"),
+          about: ABOUT_NOTHING,
+        },
+      };
+      askedAgain.set(wake, asks);
+      const delivering = conversation.deliver(wake);
+      await job(async () => {
+        if ((await delivering).kind === "refused") return refuse(asks);
+        for (const words of checks) await write(said(wakeOf(words)));
+      }).catch(noted);
+      return delivering;
     },
+    callOff: (refusals) =>
+      job(async () => {
+        const off = owner.refused.filter((one) => one.refusals > refusals);
+        owner.refused = owner.refused.filter((one) => !off.includes(one));
+        if (turn !== null)
+          turn.asked = turn.asked.filter((one) => !off.includes(one));
+        return off.length > 0;
+      }),
     compact: () => job(compactNow),
     compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),
     offers: () => ({
@@ -3235,8 +3349,7 @@ export const conversations = (
     const made: Owner = {
       run: serially(),
       current: null,
-      started: null,
-      startedUnscreened: null,
+      refused: [],
       transcript: transcript(
         world.files,
         world.clock,

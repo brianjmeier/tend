@@ -740,7 +740,8 @@ export const runs = (options: RunsOptions): Runs => {
           update(id, (record) => ({ ...record, token: event.token }));
         if (event.kind === "exited" && exit.kind === "exited")
           exit = { kind: "exited", code: event.code };
-        if (event.kind === "turn-started") turned = true;
+        if (event.kind === "turn-started" || event.kind === "own-turn-started")
+          turned = true;
         if (event.kind === "exited" && reopens())
           trackStart(tendy, reopening.promise);
       };
