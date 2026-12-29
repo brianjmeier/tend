@@ -884,6 +884,8 @@ const benchOn = async (
       c,
     ),
     turns: shared.owner?.turns.events ?? fakeTurnEvents(),
+    betweenTurns:
+      shared.owner?.turns.whileReleased ?? ((_id, _words, change) => change()),
     programAdmission:
       shared.owner?.turns.programAdmission ?? (() => c.permit()),
     safety: () => c.safety,
@@ -2401,6 +2403,32 @@ describe("push, squash and rebase", () => {
       `squash ${BUILDER} onto main: one commit live`,
       `rebase ${BUILDER} onto main live`,
     ]);
+  });
+
+  test("a card cannot switch a worker whose new prompt is still being delivered", async () => {
+    const owner = await approvalTurn(BUILDER);
+    const b = await bench(asIs, owner);
+    try {
+      const accept = await owner.owner.offer();
+      const moving = b.calls.pickOffered(
+        HOME,
+        ToolkitId.spelled("git"),
+        {
+          tool: "git.move",
+          input: { tendy: BUILDER, branch: "fix/shelf-7", leaving: "open" },
+        },
+        BUILDER,
+        "",
+      );
+      await accept();
+      expect(kindOf(await moving)).toBe("denied");
+      expect(b.acted).toEqual([]);
+      await owner.owner.finish();
+    } finally {
+      await b.calls.stop();
+      await owner.stop();
+      await b.writer.close();
+    }
   });
 
   test("a card's press that names a Tendy in the pressed garden runs as that Tendy in its worktree; one that names a Tendy outside the garden runs nothing", async () => {

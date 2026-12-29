@@ -100,6 +100,7 @@ import {
   type FakeWorld,
 } from "../../../../packages/world/src/fake";
 import {
+  command,
   FileError,
   parseBranch,
   parseRefName,
@@ -360,6 +361,7 @@ type Bench = {
 type HeldLaunch = { readonly reached: () => void; readonly go: Promise<void> };
 
 type Setup = {
+  readonly adapters: (program: Program) => ReturnType<typeof fakeAdapters>;
   /** Whether the person has yet to say what agents may use of their project, or says it just as the first start asks. */
   hasToSay: boolean | "says at once";
   readonly wentOn: TendyId[];
@@ -426,6 +428,7 @@ const SOLO: Ladder = {
 };
 
 const OPEN: Setup = {
+  adapters: (program) => fakeAdapters(() => program),
   hasToSay: false,
   wentOn: [],
   lookedFor: [],
@@ -806,7 +809,7 @@ const opening = async (
       return { goesOn: () => taken, project: "acme/shop" };
     },
     world: fake.world,
-    adapters: fakeAdapters(() => program),
+    adapters: setup.adapters(program),
     here: {
       machine: setup.machine,
       words: (one) => one,
@@ -4939,6 +4942,87 @@ describe("the roster is kept on the state document", () => {
 });
 
 describe("words relaunch a Tendy with no live run", () => {
+  test("a checkout stays put until the released program has actually exited", async () => {
+    const fake = fakeWorld(FAKE_START);
+    fake.processes.script("/worker", { kind: "runs" });
+    const b = await bench(fake, {
+      ...OPEN,
+      adapters: (program) => {
+        const adapters = fakeAdapters(() => program);
+        const adapter = adapters["claude-code"];
+        return {
+          ...adapters,
+          "claude-code": {
+            ...adapter,
+            make: ({ world }) => ({
+              ...program,
+              launch: async (plan, signal) => {
+                const started = await world.processes.pipe(
+                  command("/worker", [], plan.cwd),
+                );
+                if (started.kind !== "started") throw new Error(started.kind);
+                return program.launch(plan, signal);
+              },
+            }),
+          },
+        };
+      },
+    });
+    const id = await builderUnder(b, b.roster.root()!);
+    await named(b, id);
+    await rested(b, id);
+    const worker = await fake.processes.piped();
+    const move = () =>
+      b.roster.betweenTurns(id, "now on tea", async () => done("on", "tea"));
+    const before = await move();
+    expect(b.ran.live(id)).toBeNull();
+    fake.processes.end(worker.group, { kind: "code", code: 0 });
+    await settle();
+    const after = await move();
+    await b.stop();
+    expect([kindOf(before), kindOf(after)]).toEqual(["denied", "done"]);
+  });
+
+  test("a card changes the checkout only with the program released, and the next message resumes it on the new branch", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const id = await builderUnder(b, b.roster.root()!);
+    const token = await named(b, id);
+    await rested(b, id);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const moved = b.roster.betweenTurns(id, "now on tea", async () => {
+      started.resolve();
+      await finish.promise;
+      return done("on", "tea");
+    });
+    await Promise.race([started.promise, moved]);
+    expect(b.ran.live(id)).toBeNull();
+    b.program.play([{ kind: "say", text: "finished" }]);
+    const next = b.roster.say(
+      {
+        tendy: id,
+        words: "continue",
+        id: sayOf("continue"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      [],
+      "here",
+    );
+    await settle();
+    expect(b.ran.live(id)).toBeNull();
+    finish.resolve();
+    expect(await moved).toEqual(done("on", "tea"));
+    await next;
+    expect(b.program.launches().at(-1)?.resume).toEqual({
+      kind: "continue",
+      token,
+    });
+    expect(b.program.deliveries().at(-1)?.text).toBe("now on tea\n\ncontinue");
+    await b.stop();
+  });
+
   test("a Tendy whose background work runs is not released, and a Tendy waiting only on a Tendy it started is released and still reads waits", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     b.fake.processes.script("/bun", { kind: "runs" });
