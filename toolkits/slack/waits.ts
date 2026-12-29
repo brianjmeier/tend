@@ -211,17 +211,20 @@ const endsWait = (wait: Wait, news: News): boolean =>
   wait.kind === "reply" &&
   (wait.thread === null ? countOf(news) : news.thread.length) > 0;
 
-const wakes = (wait: Wait, news: News, hourPassed: boolean): boolean => {
-  if (wait.kind === "watch" || news.thread.length > 0) return countOf(news) > 0;
+const channelDelivery = (wait: Wait, news: News, hourPassed: boolean) => {
   const { asked, by, names, anyone } = wait.question;
-  return news.posts.some((post) => {
-    if (post.ts <= asked) return false;
+  let edit: string | null = null;
+  for (const post of news.posts) {
+    if (post.ts <= asked) continue;
     const forIt =
       isDirect(wait.channel) ||
       (post.by !== null && names.includes(post.by)) ||
       (by !== null && post.names.includes(by));
-    return hourPassed ? forIt || anyone : forIt && !post.known;
-  });
+    if ((forIt && !post.known) || (hourPassed && (forIt || anyone)))
+      return { wake: true, edit: null };
+    if (forIt && (edit === null || post.ts < edit)) edit = post.ts;
+  }
+  return { wake: false, edit };
 };
 
 const waiting = async (tend: Tend): Promise<readonly Wait[] | null> => {
@@ -322,18 +325,21 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
   const told = letter !== null && letter.asked <= asked ? letter : null;
   const through = isRecord(current) ? current["through"] : null;
   const lastTold = told?.read ?? asked;
-  const pending = isRecord(current) && current["pendingEdit"] === true;
-  const from = pending
-    ? asked
-    : typeof through === "string" && through > lastTold
-      ? through
-      : lastTold;
+  const from =
+    typeof through === "string" && through > lastTold ? through : lastTold;
   const readAll =
     read.length < CHANNEL_WINDOW ||
     (read.length === CHANNEL_WINDOW && !read.includes(null)) ||
     read.some((ts) => ts !== null && ts <= from);
   const saysNoMore = wait.kind === "watch" || replied;
-  const gap = !readAll && !saysNoMore;
+  const pending = isRecord(current) ? current["pendingEdit"] : null;
+  const missedEdit =
+    typeof pending === "string" &&
+    !read.slice(0, CHANNEL_WINDOW).includes(pending);
+  const gap = (!readAll || missedEdit) && !saysNoMore;
+  const { wake, edit } = saysNoMore
+    ? { wake: countOf(news) > 0, edit: null }
+    : channelDelivery(wait, news, hourPassed);
   const newest = read.find((ts) => ts !== null) ?? from;
   const progress = (fields: Record<string, Json>) =>
     tend.store.update(key, (held) =>
@@ -341,12 +347,15 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
         ? { ...held, ...fields }
         : held,
     );
-  if (!wakes(wait, news, hourPassed) && !(gap && hourPassed) && !pastItsDay) {
-    if (wait.kind === "reply" && !wait.question.anyone && !pending) {
-      if (!hourPassed && wakes(wait, news, true))
-        await progress({ pendingEdit: true });
-      else if (readAll && newest > from) await progress({ through: newest });
-    }
+  if (!wake && !(gap && hourPassed) && !pastItsDay) {
+    const earlier =
+      edit !== null && (typeof pending !== "string" || edit < pending);
+    const advanced = readAll && !wait.question.anyone && newest > from;
+    if (earlier || advanced)
+      await progress({
+        ...(earlier ? { pendingEdit: edit } : {}),
+        ...(advanced ? { through: newest } : {}),
+      });
     return SETTLED;
   }
   const words = heardWords(
@@ -354,7 +363,7 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
     news,
     late,
     over,
-    gap ? from : null,
+    gap ? (missedEdit ? asked : from) : null,
     ((await waiting(tend)) ?? []).filter(
       (one) =>
         one.kind === "reply" &&
@@ -383,7 +392,7 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
       read: newest,
     });
   if (over) await tend.store.remove(key);
-  else if (pending) await progress({ pendingEdit: false, through: newest });
+  else if (pending) await progress({ pendingEdit: null, through: newest });
   return SETTLED;
 };
 

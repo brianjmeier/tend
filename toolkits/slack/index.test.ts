@@ -944,6 +944,26 @@ describe("a Tendy whose message needs a reply", () => {
     expect(mailTo(g, moss)[1]).toContain("Yes, Friday.");
   });
 
+  test.each([false, true])(
+    "a visible edit after continuous polling adds no gap warning, with immediate follow-up: %s",
+    async (immediate) => {
+      const { g, moss, slack: pretend } = await asking(TO_ANA);
+      for (let i = 0; i < 15; i++) pretend.say("ben", `Unrelated ${i}.`, null);
+      await look(g, REPLY_LOOK_MS);
+      pretend.say("ana", "Checking.", null);
+      await look(g, REPLY_LOOK_MS);
+      pretend.change("Checking.", "Confirmed.");
+      await look(g, REPLY_LOOK_MS);
+      expect(mailTo(g, moss)).toHaveLength(1);
+      if (immediate) pretend.say("ana", "And Monday too.", null);
+      await look(g, immediate ? REPLY_LOOK_MS : LETTERS_APART_MS);
+      const letters = mailTo(g, moss);
+      expect(letters).toHaveLength(2);
+      expect(letters[1]).toContain("Confirmed.");
+      expect(letters[1]).not.toContain("further back");
+    },
+  );
+
   test("a changed reply that scrolls away during the hour is not lost", async () => {
     const { g, moss, slack: pretend } = await asking(TO_ANA);
     pretend.say("ana", "Checking.", null);
