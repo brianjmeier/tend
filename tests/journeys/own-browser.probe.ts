@@ -109,25 +109,13 @@ test("the board browser reuses its private profile across launcher changes and a
       mode: 0o700,
     });
     const code = `
-      const {webViewsIn, realWorld, openOwnView} = await import(${world});
-      const {boardHome} = await import(${JSON.stringify(`${CHECKOUT}/packages/world/src/real-browser`)});
+      const {webViewsIn, realWorld} = await import(${world});
       const open = webViewsIn(${JSON.stringify(under)}, realWorld().env);
       for (const title of ["Fern", "Moss"]) {
         const page = open(160, 100);
         try {
           await page.navigate("data:text/html,<title>"+title+"</title>");
           if (await page.evaluate("document.title") !== title) throw Error("Wrong page");
-        } catch (error) {
-          console.error("failed", { path: process.env.BUN_CHROME_PATH, resolved: boardHome(${JSON.stringify(under)}, realWorld().env).executable(), title });
-          class Verbose extends Bun.WebView {
-            constructor(options) {
-              super(typeof options.backend === "object" ? { ...options, backend: { ...options.backend, stderr: "inherit" } } : options);
-            }
-          }
-          const probe = openOwnView(process.platform, Verbose, { width: 160, height: 100 }, boardHome(${JSON.stringify(under)}, realWorld().env));
-          await probe.navigate("about:blank").catch((e) => console.error("probe:", e));
-          probe.close();
-          throw error;
         } finally { page.close(); }
       }
     `;
@@ -142,18 +130,41 @@ test("the board browser reuses its private profile across launcher changes and a
         },
         stdio: ["ignore", "ignore", "inherit"],
       });
+      let exit = -1;
       try {
-        expect(
-          await limited(
-            child.exited,
-            30_000,
-            `Board browser did not finish (${path})`,
-          ),
-        ).toBe(0);
+        exit = await limited(
+          child.exited,
+          30_000,
+          `Board browser did not finish (${path})`,
+        );
       } finally {
         if (child.exitCode === null) child.kill();
         await child.exited;
       }
+      if (exit !== 0) {
+        const diag = Bun.spawnSync(
+          [
+            `${under}/browser/launch`,
+            `--user-data-dir=${under}/browser/profile`,
+            "--headless",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-gpu",
+            "--dump-dom",
+            `--tend-browser=${browser}`,
+            "data:text/html,<title>Fern</title>",
+          ],
+          { stdio: ["ignore", "pipe", "pipe"] },
+        );
+        console.error("diag", {
+          path,
+          browser,
+          code: diag.exitCode,
+          out: diag.stdout.toString().slice(0, 500),
+          err: diag.stderr.toString().slice(0, 2000),
+        });
+      }
+      expect(exit).toBe(0);
       const profile = `${under}/browser/profile`;
       await settled(profile);
       expect(await readdir(profile)).toContain("Default");
