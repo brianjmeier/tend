@@ -462,6 +462,7 @@ export type TendiesOptions = {
     | "end"
     | "live"
     | "launching"
+    | "programs"
     | "over"
     | "all"
     | "forks"
@@ -8458,6 +8459,11 @@ const roster = (
           !atRest(state(tendy))
         )
           return busy();
+        if (runs.programs().has(tendy))
+          return refused(
+            "denied",
+            `${entry.name}’s program is still stopping. The branch hasn’t changed. Try again after it stops.`,
+          );
         return conversations.whileReleased(tendy, words, change);
       };
       return changed(tendy, move());
