@@ -1,8 +1,13 @@
 import { createRoot } from "react-dom/client";
 
 import { KIT_VERSION } from "../../../packages/kit/src/index";
-import { TendyId } from "../../../packages/protocol/src/index";
+import {
+  PageId,
+  RegionId,
+  TendyId,
+} from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
+import { answered } from "../../../packages/client/src/fake";
 import { manualClock } from "../../../packages/world/src/manual-clock";
 import { sceneClient } from "../scenes/client";
 import { HERO } from "../scenes/hero";
@@ -23,12 +28,56 @@ const text = document.getElementById("board")!.textContent;
 const garden = { kind: "tendy", tendy: moss } as const;
 const clock = manualClock(FIXTURE_NOW);
 const { asks, ...rest } = fixture();
+const home = rest.tendies.find((one) => one.parent === null)!;
+const databases = home.board.template.regions.find(
+  (region) => region.id === "databases",
+)!;
+const poster = PageId.spelled("poster");
 const scene = {
   ...HERO,
+  script: () => ({
+    "boards.page": () =>
+      answered({
+        revision: 1,
+        body: {
+          kind: "html",
+          html: '<!doctype html><body style="margin:0"><div style="width:1100px;height:90px;background:#cde">A poster</div></body>',
+        },
+      }),
+  }),
   opening: openingOf([garden], garden),
   bubbles: [{ tendy: moss, kept: CLOSED, keptOnPhone: CLOSED }],
   first: {
     ...rest,
+    tendies: rest.tendies.map((one) =>
+      one.id !== moss
+        ? one
+        : {
+            ...one,
+            readings: home.readings,
+            board: {
+              ...one.board,
+              template: {
+                ...one.board.template,
+                regions: [...one.board.template.regions, databases],
+              },
+            },
+          },
+    ),
+    drawn: [
+      ...rest.drawn,
+      {
+        by: moss,
+        region: RegionId.spelled("canvas"),
+        view: { kind: "page" as const, tendy: moss, page: poster },
+        made: { kind: "tendy" as const, tendy: moss },
+        at: null,
+      },
+    ],
+    pages: [
+      ...rest.pages,
+      { tendy: moss, page: poster, format: "html" as const, revision: 1 },
+    ],
     asks: asks
       .filter((ask) => text.includes(ask.id))
       .map((ask) => ({ ...ask, from: moss })),
@@ -51,7 +100,63 @@ const press = async (selector: string) => {
   found.click();
   await ready(selector);
 };
-Object.assign(window, { board: { ready, press } });
+const HOLDERS =
+  "[data-note], [data-kit-card], [data-side], [data-split] > div > *";
+const SPOKEN_ONLY_PX = 2;
+/** For each card: how wide it is, how far anything in it stands out of what holds it, and how much of it is cut off or scrolls across. */
+const fits = () =>
+  Object.fromEntries(
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        "[data-note]:not([data-note] *)",
+      ),
+    ].map((card) => {
+      const zoom = card.getBoundingClientRect().width / card.offsetWidth;
+      let out = 0;
+      let hidden = 0;
+      for (const part of card.querySelectorAll<HTMLElement>("*")) {
+        const { right, width, height } = part.getBoundingClientRect();
+        if (width <= SPOKEN_ONLY_PX || height === 0) continue;
+        if (part instanceof SVGElement) continue;
+        if (getComputedStyle(part).overflowX !== "visible")
+          hidden += Math.max(0, part.scrollWidth - part.clientWidth - 1);
+        for (let at = part.parentElement!; card.contains(at);) {
+          if (at.matches(HOLDERS))
+            out = Math.max(
+              out,
+              (right - at.getBoundingClientRect().right) / zoom,
+            );
+          if (getComputedStyle(at).overflowX !== "visible") break;
+          at = at.parentElement!;
+        }
+      }
+      return [
+        card.dataset.note!,
+        { width: card.offsetWidth, out: Math.round(out), hidden },
+      ];
+    }),
+  );
+/** The cards once their drawings are laid out: the same through a few frames. */
+const settled = async () => {
+  await ready("[data-note]");
+  let last = "";
+  for (let same = 0, n = 0; same < 3 && n < 90; n++) {
+    await frame();
+    const next = [
+      ...document.querySelectorAll<HTMLElement>(
+        "[data-note], [data-note] iframe",
+      ),
+    ]
+      .map((one) => `${one.offsetWidth}x${one.offsetHeight}`)
+      .join();
+    same = next === last ? same + 1 : 0;
+    last = next;
+  }
+  return fits();
+};
+Object.assign(window, {
+  board: { ready, press, settled },
+});
 
 createRoot(document.getElementById("root")!).render(
   <SceneApp
