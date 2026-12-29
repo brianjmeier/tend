@@ -32,6 +32,7 @@ import {
   RoleId,
   type Call,
   type Control,
+  type From,
   type TendyHosting,
   type Json,
   type ListedJob,
@@ -45,7 +46,12 @@ import {
   SETTINGS_TOPICS,
   tendJobListed,
 } from "../../../../packages/protocol/src/index";
-import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake";
+import {
+  BACKYARD,
+  fixture,
+  fromDevboxFixture,
+  leftBehindFixture,
+} from "../../../../packages/view/src/fake";
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
 import { chooseForAccount, chooseIn } from "../../test-support/menus";
 import { HOME_RUNS } from "../../test-support/home-runs";
@@ -3129,6 +3135,105 @@ describe("Review settings in the frame", () => {
       );
     },
   );
+  describe("set in a Backyard that no list offers", () => {
+    const values = (listed: readonly ListedSetting[]) =>
+      listed.map(({ setting, from }) => ({
+        id: setting.id,
+        value: setting.value,
+        from,
+      }));
+    const pageWith = async (
+      yard: readonly ListedSetting[],
+      repository: From,
+    ) => {
+      const data = leftBehindFixture();
+      pageOn(
+        {
+          ...data,
+          repositories: [
+            {
+              garden: BACKYARD,
+              repository: "git@github.com:fern/studio.git",
+              from: repository,
+              above: { kind: "default" },
+            },
+          ],
+        },
+        {
+          ...SETTINGS,
+          "settings.list": () =>
+            answered([auto, watching, live, guardians, repo, ...HOME_RUNS]),
+          "settings.compare": () =>
+            answered(
+              data.tendies.map(({ id }) => ({
+                garden: id,
+                values: values(
+                  id === BACKYARD ? yard : [repo, watching, live, auto],
+                ),
+              })),
+            ),
+          "tendies.settings": ({ tendy }) =>
+            answered(tendy === BACKYARD ? yard : [repo, watching, live, auto]),
+        },
+      );
+      await settingsFromTheFoot();
+    };
+    const HERE = { kind: "chosen", at: BACKYARD } as const;
+
+    test.each([
+      ["watched", auto, "0 automatic · 1 watched", "Manual only"],
+      [
+        "reviewed on its own",
+        own(auto, BACKYARD, "fern/studio"),
+        "1 automatic · 1 watched",
+        "Automatic",
+      ],
+    ] as const)(
+      "a repository %s there is counted and listed, and opens",
+      async (_, approval, count, says) => {
+        await pageWith(
+          [repo, own(watching, BACKYARD, true), live, approval],
+          HERE,
+        );
+        await rail("Pull requests and reviews");
+        const here = within(panel());
+        expect(
+          here.getByRole("region", { name: "Repositories" }).textContent,
+        ).toContain(count);
+        const row = here.getByRole("button", {
+          name: /fern\/studio Backyard/,
+        });
+        expect([
+          row.textContent?.includes(says),
+          here.queryByText("No garden is set to watch a repository."),
+        ]).toEqual([true, null]);
+        await press(row);
+        expect(
+          (
+            await here.findByRole("switch", { name: "Watch pull requests" })
+          ).getAttribute("aria-checked"),
+        ).toBe("true");
+      },
+    );
+
+    test("a repository chosen there is found by its name, and one it only inherits is not", async () => {
+      const found = async (from: From): Promise<boolean> => {
+        await pageWith([repo, watching, live, auto], from);
+        await searched("fern/studio");
+        const shown =
+          within(panel()).queryByRole("button", {
+            name: /fern\/studio · Backyard/,
+          }) !== null;
+        cleanup();
+        return shown;
+      };
+      expect([
+        await found(HERE),
+        await found({ kind: "chosen", at: JUNIPER }),
+      ]).toEqual([true, false]);
+    });
+  });
+
   test.each(["legacy", "unheard"] as const)(
     "a %s linked review permission never appears manual or offers to grant it",
     async (mode) => {

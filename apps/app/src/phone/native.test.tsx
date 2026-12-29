@@ -40,10 +40,14 @@ import {
 import { rungOf } from "../../../../packages/client/src/relay";
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
 import {
+  BACKYARD,
   FIXTURE_NOW,
   fixture,
   fixtureBodies,
+  leftBehindFixture,
+  snoozedFixture,
 } from "../../../../packages/view/src/fake";
+import type { Data } from "../../../../packages/view/src/index";
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history";
 import {
   FAKE_START,
@@ -275,13 +279,14 @@ type Mounted = {
 const paired = async (
   fake: FakeWorld,
   script: Script,
+  data: Data = fixture(),
 ): Promise<{ readonly daemon: SceneDaemon; readonly keep: MemoryKeep }> => {
   const daemon = await sceneDaemon(
     fake,
     {
       reachable: true,
       script: { ...SCRIPT, ...script },
-      stream: [fixture()],
+      stream: [data],
       live: [],
     },
     [],
@@ -327,9 +332,10 @@ const mounted = async (
     surface: FakeSurface,
   ) => Promise<void> = async () => {},
   garden: ReturnType<typeof gardenWith> = gardenWith(NO_ALERTS),
+  data: Data = fixture(),
 ): Promise<Mounted> => {
   const fake = fakeWorld(FAKE_START);
-  const { daemon, keep } = await paired(fake, script);
+  const { daemon, keep } = await paired(fake, script, data);
   const surface = fakeSurface(first);
   await before(fake, keep, surface);
   const links = linksOver(surface);
@@ -829,6 +835,42 @@ describe("alerts on this phone", () => {
         { kind: "bubble", on: true },
       ]),
     );
+  });
+
+  test("Settings offers a Backyard for the widget only while it has something to show, and keeps the one pinned", async () => {
+    const offered = async (
+      data: Data,
+      pin: SurfaceRead["pin"],
+    ): Promise<readonly [boolean, string | undefined]> => {
+      await mounted({ pin }, {}, async () => {}, gardenWith(NO_ALERTS), data);
+      fireEvent.click(
+        within(
+          document.querySelector("[data-shell-side]") as HTMLElement,
+        ).getByRole("button", { name: "Settings" }),
+      );
+      const picker = await waitFor(
+        () =>
+          within(body().getByRole("region", { name: "This phone" })).getByRole(
+            "combobox",
+            {
+              name: "Tendy the widget and bubble open",
+            },
+          ) as HTMLSelectElement,
+      );
+      const names = [...picker.options].map((one) => one.textContent);
+      const picked = picker.selectedOptions[0]?.textContent ?? undefined;
+      cleanup();
+      return [names.includes("Backyard"), picked];
+    };
+    expect([
+      await offered(snoozedFixture(), null),
+      await offered(leftBehindFixture(), null),
+      await offered(leftBehindFixture(), { id: BACKYARD, name: "Backyard" }),
+    ]).toEqual([
+      [true, "Home"],
+      [false, "Home"],
+      [true, "Backyard"],
+    ]);
   });
 
   test("Settings offers the phone's assistant only where the phone can have one, and says when Tend is it", async () => {

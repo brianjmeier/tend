@@ -20,6 +20,7 @@ import {
   type Data,
   type Tendy,
 } from "../../../../../../packages/view/src/index";
+import { isHiddenBackyard } from "../../../../../../packages/view/src/backyards";
 import {
   machineWords,
   namedMachinesOf,
@@ -83,10 +84,12 @@ const factsOf = (
   const roles: readonly Choice<RoleId>[] = data.roles
     .filter((role) => role.pickable)
     .map((role) => ({ value: role.id, label: role.name }));
+  const known = gardensOf(data);
   return {
     home: home.id,
     homeOn: machineWords(home.machine),
-    gardens: gardensOf(data),
+    gardens: known.filter((one) => !isHiddenBackyard(data, one.id)),
+    known,
     secrets: secretWords(data),
     satAt: satAtWordsIn(data),
     machines: namedMachinesOf(data),

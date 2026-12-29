@@ -576,7 +576,10 @@ function GardenIn({
   );
 }
 
-const setsAnything = (settings: DeclaredState, at: GardenRowAt): boolean =>
+export const setsAnything = (
+  settings: DeclaredState,
+  at: GardenRowAt,
+): boolean =>
   settings.listing.kind === "read" &&
   settings.listing.listed.some(
     (one) => !isSecret(one) && isHere(one.from, at.here),

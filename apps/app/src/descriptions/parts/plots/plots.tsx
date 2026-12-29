@@ -4,7 +4,8 @@ import {
   Plots,
   PLOTS_AS,
 } from "../../../../../../packages/kit/src/parts/plots/plots";
-import { isListed, NEW_TENDY } from "../../../../../../packages/view/src/index";
+import { isShown } from "../../../../../../packages/view/src/backyards";
+import { NEW_TENDY } from "../../../../../../packages/view/src/index";
 import { cx, type IconName } from "../../../kit/icons";
 import { useOffered } from "../../../kit/offered";
 import { useTouched } from "../../../screen/on-screen";
@@ -34,7 +35,7 @@ const PLOT_OPTIONS = PLOTS_AS.map((value) => ({
 
 export const growingIn = (live: Live): readonly Grown[] =>
   live.data.tendies
-    .filter((tendy) => tendy.parent === live.here && isListed(tendy))
+    .filter((tendy) => tendy.parent === live.here && isShown(live.data, tendy))
     .flatMap((tendy) => grownOf(live, tendy.id) ?? []);
 
 function Planted({

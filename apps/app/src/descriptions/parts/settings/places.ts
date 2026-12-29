@@ -137,7 +137,10 @@ export const PLACE_CALLS_NONE: PlaceCalls = {
 export type PlaceFacts = {
   readonly home: TendyId;
   readonly homeOn: string;
+  /** The gardens the lists here offer. */
   readonly gardens: readonly Garden[];
+  /** Every garden, so one no list offers can still be opened, named and set. */
+  readonly known: readonly Garden[];
   readonly secrets: string;
   readonly satAt: string;
   readonly machines: readonly Choice<string>[];
@@ -160,11 +163,14 @@ export const gardenPlaces = (
   stashes: Stashes,
 ): GardenPlaces => {
   const byId = new Map<TendyId, Garden>();
-  const choices = [{ value: facts.home, label: HOME_NAME }];
-  for (const garden of facts.gardens) {
+  for (const garden of facts.known)
     if (!byId.has(garden.id)) byId.set(garden.id, garden);
-    choices.push({ value: garden.id, label: garden.name });
-  }
+  const choicesOf = (gardens: readonly Garden[]) => [
+    { value: facts.home, label: HOME_NAME },
+    ...gardens.map((garden) => ({ value: garden.id, label: garden.name })),
+  ];
+  const choices = choicesOf(facts.gardens);
+  const known = choicesOf(facts.known);
   const nameOf = (at: TendyId): string =>
     at === facts.home ? HOME_NAME : (byId.get(at)?.name ?? at);
   const atOf = (garden: TendyId): GardenAt => ({
@@ -210,6 +216,7 @@ export const gardenPlaces = (
         roles: facts.roles,
         mapRoles: facts.mapRoles,
         gardens: choices,
+        known,
         secrets: facts.secrets,
         satAt: facts.satAt,
         now: facts.now,

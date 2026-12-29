@@ -33,6 +33,21 @@ test("settings lookups keep the first matching garden and leave all choices in o
   };
   let reads = 0;
   const machines: string[] = [];
+  const gardens = [
+    {
+      ...first,
+      get id() {
+        reads++;
+        return moss;
+      },
+    },
+    {
+      id: moss,
+      name: "Other",
+      machine: "remote",
+      around: [moss, fern, home],
+    },
+  ];
   const places = gardenPlaces(
     {
       ...PLACE_CALLS_NONE,
@@ -44,21 +59,8 @@ test("settings lookups keep the first matching garden and leave all choices in o
     {
       home,
       homeOn: "desk",
-      gardens: [
-        {
-          ...first,
-          get id() {
-            reads++;
-            return moss;
-          },
-        },
-        {
-          id: moss,
-          name: "Other",
-          machine: "remote",
-          around: [moss, fern, home],
-        },
-      ],
+      gardens,
+      known: gardens,
       secrets: "",
       satAt: "",
       machines: [],

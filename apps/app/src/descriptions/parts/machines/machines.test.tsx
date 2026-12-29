@@ -5,6 +5,7 @@ import { cleanup, fireEvent, within } from "@testing-library/react";
 
 import {
   fixture,
+  leftBehindFixture,
   linkDownFixture,
 } from "../../../../../../packages/view/src/fake";
 import { drawnLive } from "../../../../test-support/descriptions/seen-live";
@@ -43,5 +44,15 @@ test("Machines as a list give each machine a row: in reach or not, when it was l
   expect(within(rows[1]!).getByText("Out of reach")).toBeTruthy();
   expect(
     within(rows[1]!).getByText("1 Tendy · last heard 5m ago"),
+  ).toBeTruthy();
+});
+
+test("a machine with only a Backyard that has nothing to show counts no Tendies", () => {
+  const { view } = drawnLive(
+    'root = Stack("stack", [Machines("list")])',
+    leftBehindFixture(),
+  );
+  expect(
+    within(view.getAllByRole("listitem")[0]!).getByText("0 Tendies"),
   ).toBeTruthy();
 });

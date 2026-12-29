@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   SETTINGS_TOPICS,
+  tendJobId,
   topicNameOf,
   type Json,
   type ListedSetting,
@@ -49,6 +50,7 @@ import {
   type Builders,
 } from "../../../daemon/src/test-support/compose-harness";
 import { fakeSecretStore } from "../../../daemon/src/settings/fake";
+import { PERSON_ZONE } from "../../../../packages/protocol/src/snooze";
 import { APPEARANCE_SETTING } from "./appearance";
 import { PHONE_SETTINGS } from "./phone-section";
 import { WATCH_HERE } from "./topics";
@@ -264,6 +266,95 @@ test("every setting a garden can hold for itself is offered once that garden is 
     expect(held.filter((id) => !offered.has(id))).toEqual(
       Object.keys(LEFT_OUT),
     );
+  } finally {
+    cleanup();
+    await daemon.stop();
+    await cleanupScratch();
+  }
+});
+
+test("a Backyard with nothing to show is offered in Settings only while it keeps settings of its own, and is open whenever it is opened itself", async () => {
+  const { daemon } = await homeCallerOn(
+    await staticRealRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const done = async (name: string, input: Json): Promise<void> => {
+      const { body } = await rpc(daemon, name, daemon.app, input);
+      expect(body).toMatchObject({ kind: "done" });
+    };
+    const snoozed = async (until: Json): Promise<void> =>
+      done("tendies.snooze", { of: daemon.builder, until, why: "" });
+    await done("stored.write", { key: PERSON_ZONE, value: "UTC" });
+    await snoozed({ kind: "preset", preset: "tomorrowMorning" });
+    await snoozed({ kind: "awake" });
+    const { data } = await firstData(daemon);
+    const yard = data.backyards[0]!.garden;
+    const left: Data = {
+      ...data,
+      tendies: data.tendies.map((one) =>
+        one.id === yard ? one : { ...one, machine: "devbox" },
+      ),
+    };
+    const alone: Data = {
+      ...left,
+      tendies: left.tendies.filter(
+        (one) => one.parent === null || one.id === yard,
+      ),
+    };
+    const { call } = clientOf(daemon);
+    const rowsOn = async (drawn: Data): Promise<readonly string[]> => {
+      cleanup();
+      await drawnPage(drawn, call, {
+        kind: "section",
+        section: tendJobId("gardens"),
+        topic: "gardens",
+      });
+      const list = await within(shown()).findByRole("region", {
+        name: "Choose a garden",
+      });
+      // Every read the page makes of a garden is answered before the rows are read.
+      await act(
+        async () => void (await call("tendies.settings", { tendy: yard })),
+      );
+      return [...list.querySelectorAll<HTMLElement>("[data-row-label]")].map(
+        (one) => one.firstChild!.textContent!,
+      );
+    };
+    const picker = () =>
+      document.querySelector<HTMLSelectElement>('select[aria-label="Garden"]');
+    const offered = () =>
+      [...(picker()?.options ?? [])].map((one) => one.textContent);
+    expect(await rowsOn(data)).toContain("Backyard");
+    expect(offered()).toContain("Backyard");
+
+    expect(await rowsOn(left)).not.toContain("Backyard");
+    expect(offered()).not.toContain("Backyard");
+    expect(await rowsOn(alone)).toEqual([]);
+    expect([
+      picker(),
+      within(shown()).queryByText("No gardens yet.") !== null,
+    ]).toEqual([null, true]);
+
+    cleanup();
+    await drawnPage(left, call, inGarden(yard));
+    await within(shown()).findByRole("region", {
+      name: "Settings for Backyard",
+    });
+    expect(picker()!.selectedOptions[0]!.textContent).toBe("Backyard");
+
+    await done("settings.write", {
+      tendy: yard,
+      id: "automations",
+      path: [],
+      value: "off",
+    });
+    expect(await rowsOn(alone)).toEqual(["Backyard"]);
+    expect(within(shown()).queryByText("No gardens yet.")).toBeNull();
+    await press(within(shown()).getByRole("button", { name: "Backyard" }));
+    await within(shown()).findByRole("region", {
+      name: "Settings for Backyard",
+    });
   } finally {
     cleanup();
     await daemon.stop();

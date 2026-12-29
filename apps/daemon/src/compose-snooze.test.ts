@@ -1029,6 +1029,7 @@ describe("a garden on another machine", () => {
       await movedTo(mac, "devbox");
       await homeOnly(pair, mac, "devbox");
       expect(await shelf()).toEqual([]);
+      expect(backyardIn(await linesOf(mac))).toBe(yard);
       const { home, far } = await farBuilder(pair, "yolo");
       await snooze(mac, far, LATER_TODAY);
       const asleep = await until(

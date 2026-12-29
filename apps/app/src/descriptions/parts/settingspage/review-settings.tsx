@@ -513,11 +513,11 @@ export function ReviewSettings({
   }, [read, compare, state.listing]);
   if (!status.watch && !status.choice && !status.progress && !status.guardians)
     return null;
-  const visible = isHome && status.watch ? at.facts.gardens : [];
+  const gardens = isHome && status.watch ? at.facts.known : [];
   const watched: Watched[] = [];
   let pending = 0;
   const byGarden = new Map(answers?.map((one) => [one.garden, one.values]));
-  for (const g of visible) {
+  for (const g of gardens) {
     const values = byGarden.get(g.id);
     if (
       !values ||
