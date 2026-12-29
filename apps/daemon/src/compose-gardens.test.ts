@@ -1199,6 +1199,18 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     );
   });
 
+  test("proposed by the name it had while a garden held it, a limit is refused with the name it has now", async () => {
+    const { daemon, call, shed } = await homeTendyIn();
+    const proposed = await call("settings.change", {
+      garden: shed,
+      changes: [{ id: "databases.maxRunning", value: 2, was: 8 }],
+    });
+    await daemon.stop();
+    expect(JSON.stringify(proposed)).toContain(
+      "which is resources.databases.maxRunning now",
+    );
+  });
+
   describe("the row of a proposed command", () => {
     const why = "it names the program run to build each database";
     const reviewed = {

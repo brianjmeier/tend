@@ -55,6 +55,7 @@ import {
   wasGardens,
   type Carried,
 } from "./carried-limits";
+import { undeclaredWords } from "./old-calls";
 
 export type Owner =
   | { readonly kind: "toolkit"; readonly id: ToolkitId }
@@ -1334,7 +1335,7 @@ export const settingsOn = async (
     if (declared === undefined)
       return {
         kind: "refused",
-        answer: refused("invalid", `nothing declares the setting ${id}`),
+        answer: refused("invalid", undeclaredWords(id)),
       };
     if (declared.control.kind === "secret")
       return {
@@ -1569,8 +1570,7 @@ export const settingsOn = async (
     },
     items: (garden, id) => {
       const declared = declarationsNow().get(id);
-      if (declared === undefined)
-        throw new Error(`nothing declares the setting ${id}`);
+      if (declared === undefined) throw new Error(undeclaredWords(id));
       if (listOf(declared.control) === null) return [];
       const doc = writer.doc();
       return seenDoc(doc, garden, id, declared, "taken").items ?? [];

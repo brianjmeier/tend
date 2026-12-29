@@ -133,6 +133,7 @@ import {
   type Followers,
   type SettingsSet,
 } from "./followers";
+import { undeclaredWords } from "./old-calls";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { serially } from "../scope/serial";
 
@@ -814,7 +815,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (shown === null)
       return refused(
         "invalid",
-        `nothing declares the setting ${change.id}: settings.read lists the settings of ${nameOf(garden)}`,
+        `${undeclaredWords(change.id)}: settings.read lists the settings of ${nameOf(garden)}`,
       );
     if (shown.control.kind === "secret")
       return refused("invalid", secretWords(changer, shown.label));
