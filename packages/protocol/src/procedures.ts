@@ -84,6 +84,9 @@ import {
   SETTINGS_READ_SAYS,
   SETTINGS_WITHDRAW_SAYS,
   settingsAsked,
+  settingWrite,
+  settingChangedHere,
+  settingChangedOn,
   settingsChange,
 } from "./settings-change";
 import {
@@ -130,9 +133,6 @@ import {
   secretGiving,
   secretNamed,
   settingAdded,
-  settingChoice,
-  settingChangedHere,
-  settingChangedOn,
   settingHere,
 } from "./settings";
 import {
@@ -1100,7 +1100,7 @@ export const PROCEDURES = {
   "settings.list": reading("anyMachine", noInput, list(listedSetting), daemon),
   "settings.write": procedure(
     "judgedWhereItLands",
-    settingChoice,
+    settingWrite,
     answer,
     itsTendy,
     "kept",

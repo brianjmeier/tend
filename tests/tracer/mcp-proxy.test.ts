@@ -158,6 +158,7 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
       id: "gate.safety",
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     const written = (
       await send("POST", "/v1/rpc/settings.writeHere", app, {

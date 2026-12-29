@@ -531,6 +531,9 @@ export function FirstPage({
             id,
             path: [],
             value,
+            ...(id === GATE_SAFETY && value === "yolo"
+              ? { firstRun: true }
+              : {}),
           }),
         );
         if (why !== null) return why;

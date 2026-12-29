@@ -446,7 +446,11 @@ export function TopicBody({
             className="text-accent-text"
             onClick={() => open(at.facts.home, key)}
           >
-            {key === "pullRequests" ? "All repositories" : "See Home defaults"}
+            {key === "pullRequests"
+              ? "All repositories"
+              : key === "safety"
+                ? "See machine defaults"
+                : "See Home defaults"}
           </button>
         </div>
       )}

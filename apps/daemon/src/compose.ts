@@ -16,6 +16,9 @@ import {
   doneWith,
   movedSinceRead,
   GATE_SAFETY,
+  GATE_WORDS,
+  typedIn,
+  typesGateWords,
   pageFileGone,
   raisedInName,
   SAFETY_REVIEWER,
@@ -3344,6 +3347,18 @@ const composeIn = async (
     root: roster.root,
   };
   const writeSetting = gardenWrite(gardenChecks);
+  let firstSafety: { readonly home: TendyId; readonly was: Json } | null = null;
+  const beginSafety = (home: TendyId) => {
+    firstSafety = { home, was: chosenHere(writer.doc(), GATE_SAFETY) };
+  };
+  writer.watch((doc) => {
+    if (
+      firstSafety !== null &&
+      (!roster.known(firstSafety.home) ||
+        chosenHere(doc, GATE_SAFETY) !== firstSafety.was)
+    )
+      firstSafety = null;
+  }, life.signal);
   changing = settingsChanging({
     settings,
     gardenRefusal: gardenRefusal(gardenChecks),
@@ -3716,6 +3731,11 @@ const composeIn = async (
     path: readonly string[],
     value: Json | null,
   ): Promise<Answer> => {
+    if (id === GATE_SAFETY)
+      return refused(
+        "invalid",
+        "Change Safety for this computer in Settings, where you confirm the change.",
+      );
     const asked = writtenValue(settings.here(id), path, value);
     const why =
       id === MACHINES_LINKED || id === MCP_PROXY_SERVERS
@@ -3744,10 +3764,24 @@ const composeIn = async (
 
   // Written only over what the page read, so a change made elsewhere since is not undone.
   const changeHere = async (
-    id: SettingId,
-    value: Json | null,
-    was: Json,
+    input: InputOf<"settings.changeHere">,
+    as: Caller,
   ): Promise<Answer> => {
+    const { id, value, was } = input;
+    if (id === GATE_SAFETY && !isFromHere(as))
+      return refused(
+        "denied",
+        "Only the person at their computer or on a paired phone can change Safety.",
+      );
+    if (
+      id === GATE_SAFETY &&
+      value === "yolo" &&
+      !typesGateWords(typedIn(input))
+    )
+      return refused(
+        "invalid",
+        `Letting every call through on this computer takes the person's typed words, "${GATE_WORDS}", so nothing was changed`,
+      );
     const why =
       id === MACHINES_LINKED || id === MCP_PROXY_SERVERS
         ? await hereRefusal(id, writtenValue(settings.here(id), [], value))
@@ -4300,10 +4334,48 @@ const composeIn = async (
           garden: input.tendy,
           id: input.id,
         }) ?? unrostered(input.tendy);
+      if (refusal !== null) return answered(refusal);
+      const { tendy, id, path, value } = input;
+      if ("firstRun" in input) {
+        if (
+          !input.firstRun ||
+          tendy !== firstSafety?.home ||
+          !roster.known(tendy) ||
+          tendy !== roster.root() ||
+          id !== GATE_SAFETY ||
+          path.length !== 0 ||
+          value !== "yolo"
+        )
+          return answered(
+            refused(
+              "invalid",
+              "The initial Safety choice is no longer available. Change Safety in Settings.",
+            ),
+          );
+        const { was } = firstSafety;
+        firstSafety = null;
+        return answered(
+          await settings.writeAll(
+            { kind: "home" },
+            [{ id, value, was }],
+            movedSinceRead,
+          ),
+        );
+      }
+      if (
+        id === GATE_SAFETY &&
+        tendy === firstSafety?.home &&
+        value === "reviewing"
+      )
+        firstSafety = null;
       return answered(
-        refusal === null
-          ? await writeSetting(input.tendy, input.id, input.path, input.value)
-          : refusal,
+        await writeSetting(
+          tendy,
+          id,
+          path,
+          value,
+          "typed" in input ? input.typed : "",
+        ),
       );
     }),
     procedure("settings.read", "app", async (input) =>
@@ -4592,9 +4664,7 @@ const composeIn = async (
     procedure("settings.writeHere", "app", (input) =>
       writeHere(input.id, input.path, input.value),
     ),
-    procedure("settings.changeHere", "app", (input) =>
-      changeHere(input.id, input.value, input.was),
-    ),
+    procedure("settings.changeHere", "app", changeHere),
     procedure("settings.secret", "app", (input) =>
       settings.keepSecret(input.id, input.value),
     ),
@@ -4678,9 +4748,7 @@ const composeIn = async (
     procedure("settings.writeOn", "app", (input) =>
       writeHere(input.id, input.path, input.value),
     ),
-    procedure("settings.changeOn", "app", (input) =>
-      changeHere(input.id, input.value, input.was),
-    ),
+    procedure("settings.changeOn", "app", changeHere),
     procedure("accounts.list", "app", async (_input, as) => {
       const listed = await accountsHere.list();
       return isFromHere(as)
@@ -5170,6 +5238,7 @@ const composeIn = async (
           const answer = await roster.startHome(prepared.home, handOf(as));
           const id = startedBy(answer);
           if (id === null) return answer;
+          beginSafety(id);
           keptCatalogs.heard();
           try {
             const ready = await roster.wake(id);
@@ -5181,7 +5250,11 @@ const composeIn = async (
           }
         }
         const started = await roster.startHome(input.machine, handOf(as));
-        return started.kind === "done" ? lettingThrough(started) : started;
+        if (started.kind !== "done") return started;
+        const result = await lettingThrough(started);
+        const id = startedBy(result);
+        if (id !== null) beginSafety(id);
+        return result;
       }),
     ),
     reading("tendies.picks", "app", async (input) => readCatalog(input)),

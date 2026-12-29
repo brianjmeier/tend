@@ -1012,6 +1012,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       "done",
       "refused unknown",
       [
+        ["gate.safety", "reviewing", false],
         ["machines.linked", {}, true],
         ["appearance", "system", false],
         ["mcpProxy.servers", [], false],

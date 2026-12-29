@@ -114,6 +114,7 @@ const builderOf = async (
     id: "gate.safety",
     path: [],
     value: "yolo",
+    typed: "let every call through",
   });
   const answer = (
     await running.send("POST", "/v1/rpc/tendies.start", running.app, {

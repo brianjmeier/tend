@@ -45,6 +45,7 @@ import {
   partsOf,
   rowsOf,
   rpc,
+  rpcAnswer,
   sayOf,
   shaping,
   socketPipe,
@@ -91,6 +92,52 @@ import {
 afterEach(cleanupScratch);
 
 describe("what a daemon keeps for the Tendies it hosts is shown by its peer", () => {
+  test("moving Home there and back uses each machine’s own Safety default and leaves the third machine alone", async () => {
+    const three = await linkedThreeOn(await rootCode(), BUILT, DIALING_HOME);
+    const home = three.home();
+    const id = "gate.safety";
+    const gate = async (machine: string) =>
+      (await rpcAnswer(home, "settings.listOn", home.app, { machine })).find(
+        (one) => one.setting.id === id,
+      )?.setting.value;
+    const choices = async () =>
+      Promise.all(["local", "devbox", "box2"].map(gate));
+    const homeGate = async () =>
+      (await rpcAnswer(home, "settings.list", home.app, {})).find(
+        (one) => one.setting.id === id,
+      )?.setting.value;
+    try {
+      const before = await choices();
+      const change = { machine: "box2", id, value: "yolo", was: null };
+      const refused = await rpcAnswer(
+        home,
+        "settings.changeOn",
+        home.app,
+        change,
+      );
+      const saved = await rpcAnswer(home, "settings.changeOn", home.app, {
+        ...change,
+        typed: "let every call through",
+      });
+      const there = await movedTo(home, "devbox");
+      const away = await homeGate();
+      const during = await choices();
+      const back = await movedTo(home, "local");
+      expect([refused.kind, saved.kind, there.kind, back.kind]).toEqual([
+        "refused",
+        "done",
+        "done",
+        "done",
+      ]);
+      expect(before).toEqual(["yolo", "reviewing", "reviewing"]);
+      expect([away, await homeGate()]).toEqual(["reviewing", "yolo"]);
+      expect(during).toEqual(["yolo", "reviewing", "yolo"]);
+      expect(await choices()).toEqual(during);
+    } finally {
+      await three.stop();
+    }
+  });
+
   test("while one copy of Home waits on devbox's answer, the cycles after it send none beside it", async () => {
     const pair = await rootPair();
     const root = await homeOf(pair.home);

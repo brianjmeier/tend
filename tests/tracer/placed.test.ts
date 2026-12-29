@@ -209,6 +209,7 @@ const linkAll = async (): Promise<void> => {
     id: "gate.safety",
     path: [],
     value: "yolo",
+    typed: "let every call through",
   });
   const answer = (await running().send("settings.writeHere", {
     id: "machines.linked",
@@ -425,6 +426,7 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
             id: "gate.safety",
             path: [],
             value: "yolo",
+            typed: "let every call through",
           })) as Answer
         ).kind,
       (kind) => kind === "done",

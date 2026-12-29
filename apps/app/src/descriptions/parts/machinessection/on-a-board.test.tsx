@@ -158,7 +158,7 @@ test("on a board, naming your folder asks first in words naming the setting, thi
     before,
     view.queryByRole("alertdialog"),
   ]).toEqual([
-    `Change ${FOLDER_LABEL} in This machine to ${FOLDER}?`,
+    `Change ${FOLDER_LABEL} on this computer to ${FOLDER}?`,
     true,
     [],
     null,

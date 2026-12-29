@@ -5073,6 +5073,7 @@ describe("the composed daemon reads and serves settings", () => {
     const parts = [
       opened.writer.doc().part(partKey(["settings", "gardens", garden])),
       opened.writer.doc().part(partKey(["settings", "home"])),
+      opened.writer.doc().part(partKey(["settings", "machine"])),
     ];
     await opened.writer.close();
     expect([kindOfBody(ended.body), parts]).toEqual([
@@ -5080,11 +5081,11 @@ describe("the composed daemon reads and serves settings", () => {
       [
         null,
         {
-          "gate.safety": "yolo",
           programs: STAND_IN_PROGRAMS,
           "models.ladders": STAND_IN_LADDERS,
           "post.colour": "blue",
         },
+        { "gate.safety": "yolo" },
       ],
     ]);
   });
@@ -5387,6 +5388,7 @@ describe("the gate reads Tend's own gate.safety", () => {
             id: "gate.safety",
             path: [],
             value,
+            ...(value === "yolo" ? { typed: "let every call through" } : {}),
           })
         ).body,
       );
@@ -5752,6 +5754,7 @@ describe("the composed daemon starts a supervisor's helper", () => {
         id: "gate.safety",
         path: [],
         value,
+        ...(value === "yolo" ? { typed: "let every call through" } : {}),
       });
     await leadSafety("yolo");
     const byTendy = (
