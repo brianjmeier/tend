@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { done, refused } from "../../../../packages/tend/src/answers";
 import { NO_SIGNS } from "../../../../packages/programs/src/spent";
 import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments";
 import { attached, type Attached } from "../attached/index";
@@ -1424,6 +1425,68 @@ describe("rest and restart", () => {
 });
 
 describe("notices, wakes and notes", () => {
+  test("a change between turns finishes and tells the next turn before its first words", async () => {
+    const b = bench(NONE, null);
+    const { conversation } = await b.open(b.program);
+    await conversation.notify("a previous notice");
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const moving = b.kept.betweenTurns(
+      BUILDER,
+      "now on the tea branch",
+      async () => {
+        entered.resolve();
+        await finish.promise;
+        return done("on", "tea");
+      },
+    );
+    await entered.promise;
+    const next = conversation.deliver(person("carry on"));
+    await settle();
+    expect(modes(b.program)).toEqual([]);
+    finish.resolve();
+    expect(await moving).toEqual(done("on", "tea"));
+    await next;
+    expect(modes(b.program)).toEqual([
+      ["prompt", "a previous notice\n\nnow on the tea branch\n\ncarry on"],
+    ]);
+  });
+
+  test("a change before launch survives a restart and a refused change adds no notice", async () => {
+    const b = bench(NONE, null);
+    await b.kept.betweenTurns(BUILDER, "on tea", async () => done("on", "tea"));
+    await b.kept.betweenTurns(BUILDER, "on jam", async () =>
+      refused("denied", "not moved"),
+    );
+    const restarted = b.again();
+    const { running } = await launched(b.program);
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE);
+    await next.deliver(person("carry on"));
+    expect(modes(b.program)).toEqual([["prompt", "on tea\n\ncarry on"]]);
+  });
+
+  test("a change between turns is refused while the program has background work", async () => {
+    const b = bench(NONE, null);
+    const fed = fedRunning();
+    const conversation = b.kept.open(
+      BUILDER,
+      fed.running,
+      NONE,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    await conversation.deliver(person("watch the oven"));
+    fed.feed({ kind: "turn-started" });
+    fed.feed({ kind: "background", work: "running" });
+    fed.feed({ kind: "turn-ended" });
+    await settle();
+    expect(conversation.background()).toBe("running");
+    const answer = await b.kept.betweenTurns(BUILDER, "on tea", async () =>
+      done("on", "tea"),
+    );
+    expect(answer.kind).toBe("refused");
+  });
+
   test("a notice never starts a turn or steers, goes first in the next turn as Tend's row, and a later one replaces it", async () => {
     const b = bench(STEERS, null);
     const { conversation } = await b.open(b.program);

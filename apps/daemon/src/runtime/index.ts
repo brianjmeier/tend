@@ -190,6 +190,7 @@ import {
   type PartKey,
   type Writer,
 } from "../state/index";
+import type { Conversations } from "../turns/index";
 import type { WorktreeActs } from "../worktrees/acts";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import {
@@ -299,6 +300,7 @@ export type RuntimeOptions = {
   readonly refusing: (refused: Refusing) => Asking;
   readonly heard: (heard: Heard) => void;
   readonly writer: Writer;
+  readonly betweenTurns: Conversations["betweenTurns"];
   readonly worktree: WorktreeActs;
   readonly fetched: (garden: TendyId) => Promise<Fetched>;
   readonly folderOf: (entry: RosterEntry) => Promise<string>;
@@ -1883,8 +1885,19 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         ),
         (me) => {
           const moved = selfOrBelow(me, tendy);
-          if (moved.reached)
-            return worktree.move(tendy, to, leaving, tend.signal);
+          if (moved.reached) {
+            const move = () => worktree.move(tendy, to, leaving, tend.signal);
+            if (tend.madeBy.kind !== "offered" || to.kind !== "branch")
+              return move();
+            return options.betweenTurns(
+              tendy,
+              `A card switched your worktree to branch ${JSON.stringify(to.branch)}.`,
+              async () =>
+                tend.signal.aborted
+                  ? refused("gone", "The card action was cancelled.")
+                  : move(),
+            );
+          }
           return refused(
             "denied",
             `${moved.name} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`,

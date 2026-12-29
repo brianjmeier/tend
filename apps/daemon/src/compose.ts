@@ -2759,6 +2759,7 @@ const composeIn = async (
     lookup,
     admit: admission(showing.roster, () => held),
     turns: talks.events,
+    betweenTurns: talks.betweenTurns,
     // A local token can outlive the owner while the last held write
     // finishes. Only callers without a local run may have no owner.
     programAdmission: (tendy) => {
