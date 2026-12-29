@@ -103,14 +103,6 @@ const core = [
     true,
   ),
   topic(
-    "resources",
-    GARDENS,
-    "terminal",
-    "machines",
-    "Set limits for browsers, servers, databases and heavy commands.",
-    true,
-  ),
-  topic(
     "accounts",
     LINKS,
     "key",
@@ -130,6 +122,13 @@ const core = [
     "monitor",
     "machines",
     "Check connections and choose where Home runs.",
+  ),
+  topic(
+    "resources",
+    LINKS,
+    "terminal",
+    "machines",
+    "Choose how much Tendies may run on each machine.",
   ),
   topic(
     "phone",

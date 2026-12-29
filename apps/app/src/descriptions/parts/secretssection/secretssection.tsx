@@ -42,6 +42,7 @@ export function Secrets({
   return (
     <SettingsCard>
       <SettingRows
+        divided="plain"
         settings={settings}
         name={rowAt.name}
         row={plainIn(settings, rowAt)}

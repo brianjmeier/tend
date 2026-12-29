@@ -76,5 +76,5 @@ export const tellOwnLimits = (
     );
     return names.length === 0
       ? null
-      : `The limits on what Tendies run, such as how many databases at once, now belong to each machine and not to a garden. These gardens on ${placeWordsOf(machine)} held limits of their own, which no longer count: ${names.join(", ")}. Tell the person: they choose that machine's limits in Settings, among its own settings.`;
+      : `The limits on what Tendies run, such as how many databases at once, now belong to each machine and not to a garden. These gardens on ${placeWordsOf(machine)} held limits of their own, which no longer count: ${names.join(", ")}. Tell the person: they choose that machine's limits in Settings, under Resources.`;
   });
