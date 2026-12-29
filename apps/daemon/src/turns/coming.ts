@@ -32,4 +32,4 @@ const named = (files: readonly { readonly name: string }[]): string => {
 export const comingWords = (coming: readonly FileFacts[]): string | null =>
   coming.length === 0
     ? null
-    : `The person is sharing ${named(coming)}, still on the way here. More files may follow.`;
+    : `The person is sharing ${named(coming)}, still uploading. Look for the files in a later message.`;

@@ -2471,7 +2471,16 @@ const owned = ({
     await restIfStoppedAndOver();
     if (event.kind === "context-reset")
       await keepRows([compacted(event.summary)], [null]);
-    if (over) await dispatch();
+    if (over) {
+      if (
+        (event.kind === "context-reset" ||
+          event.kind === "compaction-failed") &&
+        turn?.of === "work" &&
+        steersNow()
+      )
+        await steerWaiting();
+      else await dispatch();
+    }
   };
 
   const keepWidget = (

@@ -4757,6 +4757,44 @@ describe("a turn's end tells who began it and what follows it", () => {
     expect(ended(b.told)).toEqual([{ begun: PERSON, after: "queued" }]);
   });
 
+  for (const end of [
+    { kind: "context-reset", summary: null },
+    { kind: "compaction-failed" },
+  ] as const) {
+    test(`after ${end.kind} mid-turn, Send reaches that turn and Queue waits`, async () => {
+      const b = bench(STEERS, null);
+      const fed = fedRunning();
+      const conversation = b.kept.open(
+        BUILDER,
+        fed.running,
+        STEERS,
+        FOUR_IMAGES,
+        ON_FAKE,
+      );
+      await settle();
+      await conversation.deliver(say("start", "say-start"));
+      fed.feed({ kind: "turn-started" });
+      fed.feed({ kind: "compacting" });
+      await settle();
+      await conversation.deliver(sayAfter("later", "say-later"));
+      expect(await conversation.deliver(say("now", "say-now"))).toEqual({
+        kind: "held",
+        why: "compacting",
+      });
+      fed.feed(end);
+      fed.feed({ kind: "steered-in" });
+      await settle();
+      const words = async () =>
+        (await b.rows()).flatMap((row) =>
+          row.kind === "person" ? [row.words] : [],
+        );
+      expect(await words()).toEqual(["start", "now"]);
+      fed.feed({ kind: "turn-ended" });
+      await settle();
+      expect(await words()).toEqual(["start", "now", "later"]);
+    });
+  }
+
   test("a turn's end names who sent the mail it held: not what waits for the next turn, nor what a stop put back, and an ask to compact carries it to the turn after", async () => {
     const b = bench({ ...COMPACTS, steer: true }, null);
     const fed = fedRunning();
