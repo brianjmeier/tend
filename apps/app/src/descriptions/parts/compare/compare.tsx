@@ -19,7 +19,10 @@ import {
 
 export const DrawnSide = drawn(Side, ({ props, held }) => (
   <div data-side={props.label} className={useFrameLook(HELD_FRAME)}>
-    <div className="flex min-w-0 items-center justify-between gap-2 border-b border-line pb-1.5">
+    <div
+      data-spans=""
+      className="flex min-w-0 items-center justify-between gap-2 border-b border-line pb-1.5"
+    >
       <BadgeChip words={props.label} tone={props.tone} />
     </div>
     <Framed>
@@ -57,7 +60,10 @@ export const DrawnCompare = drawn(Compare, ({ props, kept }) => {
         "flex w-full min-w-0 flex-col gap-2.5",
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+      <div
+        data-spans=""
+        className="flex min-w-0 flex-wrap items-center justify-between gap-2"
+      >
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
           {props.name}
         </h3>
@@ -102,7 +108,7 @@ export const DrawnCompare = drawn(Compare, ({ props, kept }) => {
           <div className="min-w-0">{sides[shownIndex]?.drawn}</div>
         </div>
       ) : (
-        <div className={cx("grid items-start gap-3", columns)}>
+        <div data-beside="" className={cx("grid items-start gap-3", columns)}>
           {sides.map((side, at) => (
             <div key={at} className="min-w-0">
               {side.drawn}

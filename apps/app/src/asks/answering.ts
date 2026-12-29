@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -125,6 +126,11 @@ export type Answering = ReturnType<typeof answerPlanOf> & {
   readonly setMode: (mode: MapMode) => void;
   readonly localOnly: boolean;
   readonly chosen: readonly Chosen[];
+  /** What is chosen now was chosen on this copy of the card, not on another one or before it was drawn. */
+  readonly chosenHere: boolean;
+  /** Which questions another copy has answered since this one was drawn. This copy shows the choice and opens nothing for it. */
+  readonly elsewhere: readonly boolean[];
+  readonly acts: Acted;
   readonly pressed: string | null;
   readonly held: boolean;
   readonly sent: readonly CallReply[] | null;
@@ -147,8 +153,16 @@ export type Answering = ReturnType<typeof answerPlanOf> & {
   readonly asking: ReactNode;
 };
 
+/** Tells of each act on any copy of the card before it is drawn, and whether it was on this one. */
+export type Acted = (told: (here: boolean) => void) => () => void;
+
+type OneAct = { readonly copy: symbol; readonly chosen: readonly Chosen[] };
+
 export type Draft = {
   readonly localOnly?: boolean;
+  /** The last act on any copy of the card, and the last on each question by its key. */
+  readonly last?: OneAct;
+  readonly taken?: Readonly<Record<string, OneAct>>;
   readonly seen: AskView;
   readonly chosen: readonly Chosen[];
   readonly mode?: MapMode;
@@ -183,7 +197,7 @@ export const draftsOf = (stored?: Stored): Drafts => {
         const localOnly = localOnlyFor(latest, view);
         const chosen = update(before, localOnly);
         if (chosen !== null && (chosen !== before || localOnly))
-          put(key, { seen: view, mode: latest?.mode, chosen });
+          put(key, { ...latest, localOnly: false, seen: view, chosen });
       });
     },
     set: (key, draft) => {
@@ -263,18 +277,54 @@ const useDraft = (ask: AskView) => {
   const revision = revisionOf(ask);
   useEffect(() => drafts.follow(ask), [drafts, key, revision]);
   const chosen = useMemo(() => chosenIn(draft, ask), [draft, key, revision]);
+  const [copy] = useState(() => Symbol("copy"));
+  const [before] = useState(() => draft?.taken);
   const setChosen: Choosing = (next) => {
     const latest = drafts.get(key);
+    const was = chosenIn(latest, ask);
+    const picks = next(was);
+    const chosen = mapDraft(ask, picks);
+    const last = { copy, chosen };
+    const here = ask.questions.flatMap((question, at) =>
+      picks[at] === was[at] ? [] : [[question.key, last]],
+    );
     drafts.set(key, {
       seen: ask,
       mode: latest?.mode,
-      chosen: mapDraft(ask, next(chosenIn(latest, ask))),
+      chosen,
+      last,
+      taken: { ...latest?.taken, ...Object.fromEntries(here) },
     });
   };
-  const setMode = (mode: MapMode) =>
-    drafts.set(key, { ...(drafts.get(key) ?? { seen: ask, chosen }), mode });
+  const setMode = (mode: MapMode) => {
+    const latest = drafts.get(key) ?? { seen: ask, chosen };
+    drafts.set(key, { ...latest, mode, last: { copy, chosen: latest.chosen } });
+  };
+  const acts: Acted = useCallback(
+    (told) => {
+      let seen = drafts.get(key)?.last;
+      return drafts.watch(() => {
+        const last = drafts.get(key)?.last;
+        if (last === undefined || last === seen) return;
+        seen = last;
+        told(last.copy === copy);
+      });
+    },
+    [drafts, key, copy],
+  );
   return {
     chosen,
+    chosenHere:
+      draft?.last?.copy === copy && draft.last.chosen === draft.chosen,
+    elsewhere: ask.questions.map((question) => {
+      const taken = draft?.taken?.[question.key];
+      return (
+        taken !== undefined &&
+        taken.copy !== copy &&
+        taken !== before?.[question.key]
+      );
+    }),
+    acts,
     setChosen,
     localOnly: localOnlyFor(draft, ask),
     mode: draft?.mode ?? ("compact" as const),
@@ -289,7 +339,16 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const [pressed, setPressed] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly CallReply[] | null>(null);
   const [given, setGiven] = useState(false);
-  const { chosen, setChosen, mode, setMode, localOnly } = useDraft(ask);
+  const {
+    chosen,
+    chosenHere,
+    elsewhere,
+    acts,
+    setChosen,
+    mode,
+    setMode,
+    localOnly,
+  } = useDraft(ask);
   const revision = revisionOf(ask);
   const [version, setVersion] = useState(revision);
   const latest = useRef(revision);
@@ -454,6 +513,9 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const clear = () => acting("clear", ask.clear.act, () => {});
   return {
     chosen,
+    chosenHere,
+    elsewhere,
+    acts,
     mode,
     setMode,
     pressed,
