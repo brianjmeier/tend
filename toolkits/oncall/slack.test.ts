@@ -24,6 +24,7 @@ import {
   setUp,
   THREAD,
   toolOf,
+  withSafetyOff,
 } from "./fixtures";
 import oncall, { LOOK_MS } from "./index";
 import { BACKGROUND_WORK } from "./looking";
@@ -399,6 +400,137 @@ describe("whether somebody looks at an incident now", () => {
     message: expect.stringContaining(STOPPED_LOOKING),
   };
 
+  const withoutSafety = (made: Made) => {
+    const { code } = withSafetyOff(made);
+    const watch = oncall.listens[0]!;
+    return {
+      ...oncall,
+      supervises: null,
+      listens: [
+        {
+          ...watch,
+          when: (tend: Tend) => watch.when({ ...tend, code }),
+          then: (tend: Tend, seen: unknown) =>
+            watch.then({ ...tend, code }, seen),
+        },
+      ],
+    };
+  };
+
+  const reply = async (g: Made["g"], tendy: TendyId) => {
+    const agent = g.tendOf(tendy);
+    doneOf(
+      await agent.call("slack.read_thread", {
+        channel_id: ALERTS,
+        message_ts: THREAD,
+        limit: null,
+        oldest: null,
+        latest: null,
+        cursor: null,
+      }),
+    );
+    doneOf(await agent.call("slack.send_message", replyTo("Looking.")));
+  };
+
+  const switched = async (atStart: "on" | "off") => {
+    const made = setUp([slack]);
+    const { g } = made;
+    const off = withoutSafety(made);
+    const posts = pretendSlack(g, () => true);
+    onShift(made);
+    paged(made, "41");
+    if (atStart === "off") g.swap({ kind: "toolkit", toolkit: off });
+    await looks(g, 1);
+    const { tendy, brief } = answering(g)[0]!;
+    g.swap({ kind: "toolkit", toolkit: atStart === "on" ? off : oncall });
+    await reply(g, tendy);
+    expect(posts).toHaveLength(1);
+    becomes(g, tendy, { kind: "idle" }, "nothing");
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    return { brief, notices: posts.slice(1), shown: cards(made) };
+  };
+
+  test("Safety switched off before the first reply: On-call tells the person once without guessing a thread", async () => {
+    const { brief, notices, shown } = await switched("on");
+    expect(notices).toEqual([]);
+    expect(shown.map((one) => one.key)).toEqual(["oncall stopped 41"]);
+    expect(brief).not.toContain("Tend refuses");
+  });
+
+  test("Safety switched on before the first reply: On-call alone announces the stop", async () => {
+    const { brief, notices, shown } = await switched("off");
+    expect(notices).toEqual([last] as never);
+    expect(shown).toEqual([]);
+    expect(brief).not.toContain("say in the thread that no agent looks");
+  });
+
+  test("a reply between two looks still gets a stop when Safety was off only for that reply", async () => {
+    const made = await posting();
+    const { g, tendy, posts } = made;
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(posts).toHaveLength(1);
+    becomes(g, tendy, LOOKS[0]![1]);
+    g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+    await reply(g, tendy);
+    g.swap({ kind: "toolkit", toolkit: oncall });
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, MINUTE_OF_LOOKS - 1);
+    expect(posts).toHaveLength(2);
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(posts.slice(2)).toEqual([last] as never);
+    g.restart();
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(posts).toHaveLength(3);
+  });
+
+  test("without a saved claim Slack gets nothing until the next look can save it", async () => {
+    const made = await posting();
+    const { g, tendy, posts } = made;
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, MINUTE_OF_LOOKS);
+    g.breakOnce({ keep: "oncall" }, 0);
+    await looks(g, 1);
+    expect(posts).toHaveLength(0);
+    expect((await outcomes(made)).at(-1)).toContain("stop notice");
+    await looks(g, MINUTE_OF_LOOKS);
+    expect(posts).toEqual([last] as never);
+    expect(cards(made)).toHaveLength(0);
+  });
+
+  test("a stop sent just before a failed write is not posted again after restart", async () => {
+    const made = await posting();
+    const { g, tendy } = made;
+    const notices = pretendSlack(g, () => {
+      g.breakOnce({ keep: "oncall" }, 0);
+      return true;
+    });
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, MINUTE_OF_LOOKS + 1);
+    expect(notices).toHaveLength(1);
+    g.restart();
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(notices).toHaveLength(1);
+    expect(cards(made).map((one) => one.context)).toEqual([
+      expect.stringContaining("could not confirm"),
+    ]);
+  });
+
+  test("turning Automations off mid-incident pauses the watch and stop notice until it resumes", async () => {
+    const made = await posting();
+    const { g, tendy, posts, stack } = made;
+    const before = stack.asked();
+    g.automate(g.home, "off");
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(stack.asked()).toEqual(before);
+    expect(posts).toHaveLength(0);
+    expect(cards(made)).toHaveLength(0);
+    g.automate(g.home, "on");
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(posts).toEqual([last] as never);
+  });
+
   test.each(LOOKS.map((one) => [...one] as const))(
     "somebody does while %s",
     async (_name, state) => {
@@ -535,6 +667,26 @@ describe("whether somebody looks at an incident now", () => {
         ),
       ],
     ] as never);
+  });
+
+  test("an unknown thread is reported once after restart without claiming a reply", async () => {
+    const made = setUp([slack]);
+    const { g } = made;
+    const posts = pretendSlack(g, () => true);
+    onShift(made);
+    paged(made, "41");
+    g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+    await looks(g, 2);
+    const { tendy } = answering(g)[0]!;
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(posts).toEqual([]);
+    expect(cards(made)).toHaveLength(1);
+    expect(cards(made)[0]!.context).toContain("does not know its Slack thread");
+    g.restart();
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(cards(made)).toHaveLength(1);
+    expect(posts).toEqual([]);
   });
 
   test("one that never posted leaves no thread to tell", async () => {

@@ -190,15 +190,15 @@ export const SETUP_SKILL = `On-call watches Better Stack from Home while the per
 5. Before you propose anything, tell the person what they agree to, in these plain words:
 
 - Better Stack pages you as before.
-- An Agent is told never to acknowledge an incident and never to post secrets or customer data. Tend refuses the calls it can recognise that would acknowledge, resolve, escalate or snooze one. It also refuses every Slack post it can recognise that is not a plain reply in a thread of your channel. What it does not recognise goes to Safety's reviewer.
+- An Agent is told never to acknowledge an incident and never to post secrets or customer data. With Safety on, Tend refuses the calls it can recognise that would acknowledge, resolve, escalate or snooze one. It also refuses every Slack post it can recognise that is not a plain reply in a thread of your channel. What it does not recognise goes to Safety's reviewer.
 - Nobody checks what a reply says before it goes out.
 - Tend cannot see into a script that was there before, a call that is hidden, or a click in a browser. So sign the Better Stack tools an Agent can reach in with a read-only token: then it cannot acknowledge anything, whatever it runs.
 - The decisions about Slack count for every Agent, not only On-call's.
 - An incident gets an Agent if it began within the last hour, also when it was open before your shift or before today's set-up.
 - At most ${AGENTS_AT_ONCE} Agents look at once. The other incidents wait, and one card names them.
-- A thread is told once nobody has looked for a minute, also while an Agent waits for you or for a spent limit.
+- When nobody has looked for a minute, On-call tries to tell the threads it knows, even if an Agent is waiting for you or has hit a limit. If it cannot confirm delivery, it tells you instead of posting twice.
 - While the machine Home stands on sleeps, nothing is watched.
-- While Safety is off, On-call works on, and an Agent is still told these rules. But Tend then refuses it none of the calls above, and nothing is asked before a Slack post. Tend does not learn in which thread an Agent posts either, so an Agent started then is told to say there itself that it stops. One that is cut off, as by a spent limit, leaves the thread as it was.
+- With Safety off, On-call still starts Agents. They get the same instructions, but Tend does not enforce them or ask before a Slack post. On-call cannot learn new threads then. It can see recent sends through Tend’s Slack tool, but may miss other replies. If it sees a stop without knowing the thread, it tells you in Tend.
 - If you turn Automations off, On-call stands still: nothing is watched, and no thread is told that an Agent has stopped.
 
 6. Propose in one \`settings.change\`: oncall.betterstack.email, oncall.slack.channel, oncall.runbook and, if there is any, oncall.more. When they are saved, call \`oncall.check\`: its decisions let a reply go out at night without a question. Propose them for the setting safety-rules.decisions, beside those it holds. Where Tend's Slack server has another name than slack, put that name in the first one's pattern.

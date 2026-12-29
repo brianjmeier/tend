@@ -86,16 +86,18 @@
           With Safety on, Tend refuses calls it recognises that would silence a
           page or post anything other than a plain reply in a thread of your
           Slack channel. On-call tracks those threads. After a minute without
-          anyone working on the incident, it tries to notify the thread. If
-          Slack won’t take the notice, On-call tells you instead.
+          anyone working on the incident, it tries to notify the thread. If it
+          can’t confirm delivery, On-call tells you instead of posting again.
         </p>
         <p>
           With Safety off, On-call still starts Agents and keeps those already
           working. Safety lets commands and tool calls through without asking
           you, including incident changes and Slack posts outside the thread.
-          On-call cannot track replies made while Safety is off. Agents started
-          then are told to say when they stop, but if one is interrupted, the
-          thread may still say someone is looking.
+          On-call cannot learn new threads while Safety is off. It can still see
+          recent sends through Tend’s Slack tool, but may miss replies made
+          another way or no longer in the recent calls. When it sees a stop, it
+          tries to notify the threads it knows. If it knows none, it tells you
+          in Tend. That notice does not mean the Agent posted in Slack.
         </p>
         <p>
           Even with Safety on, Tend cannot see every action inside a script or a
