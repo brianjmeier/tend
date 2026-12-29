@@ -182,9 +182,11 @@ export function providerRecovery(
   on: Route,
   ledger: Ledger,
 ): { at: At | null } | null {
-  if (plan.pick.lock) return null;
   const current = plan.routes.findIndex((r) => sameProvider(r, on));
   if (current < 0 || sameAccount(plan.providers[0]!.account, on)) return null;
+  // A provider-only lock can be removed while this connection stays in use.
+  // Keep observing changes, but do not schedule any automatic return.
+  if (plan.pick.lock) return { at: null };
   let at: At | null = null;
   for (const candidate of plan.routes.slice(0, current)) {
     const free = freeAt(ledger, accountOf(candidate));

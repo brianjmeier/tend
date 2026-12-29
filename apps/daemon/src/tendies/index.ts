@@ -458,6 +458,7 @@ export type TendiesOptions = {
     | "signedOut"
   >;
   readonly repinned: (tendy: TendyId, restoreModel?: boolean) => void;
+  readonly watchProviders: (tendy: TendyId) => void;
   readonly hasProgramIssue?: (tendy: TendyId) => boolean;
   /** Whose start waits for the person's answer about a project's own settings. */
   readonly projects: Pick<ProjectAnswers, "waitsFor" | "answered" | "wentOn">;
@@ -2766,6 +2767,9 @@ const roster = (
     const { written, latest } = listed;
     if (picked !== null && picked.kind !== "choice")
       await pinnedAtStart(latest, picked, by);
+    // A process can open before its Tendy and personal lock are committed.
+    // Only the committed choice can schedule a return to a subscription.
+    if (launched?.kind === "launched") options.watchProviders(entry.id);
     if (latest !== written)
       await write(latest).catch((error: unknown) =>
         report(`keeping the record of ${entry.name}`, error),
@@ -3487,6 +3491,7 @@ const roster = (
         : { kind: "asleep", why };
     }
     await keepHeld(entry.id);
+    options.watchProviders(entry.id);
     const becoming = {
       name: entry.name,
       role: entry.role,
@@ -4607,6 +4612,7 @@ const roster = (
         () => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]),
       );
     await keepHeld(entry.id);
+    options.watchProviders(entry.id);
     if (owed.delete(entry.id)) await continued(entry);
     return { kind: "awake" };
   };

@@ -1902,7 +1902,6 @@ const composeIn = async (
     judge,
     opened: (tendy, run, running, can, limits, on) => {
       talks.open(tendy, running, can, limits, on);
-      routed?.opened(tendy);
       heardAgain(
         tendy,
         ran.all().find((one) => one.id === run)?.plan.resume?.kind ===
@@ -1972,6 +1971,7 @@ const composeIn = async (
       },
     },
     repinned: (tendy, restoreModel) => following.repinned(tendy, restoreModel),
+    watchProviders: (tendy) => routed?.watch(tendy),
     hasProgramIssue: (tendy) => following.issue(tendy) !== null,
     childEnded: (starter) => finishedLater?.childEnded(starter),
     forget: async (tendy) => {

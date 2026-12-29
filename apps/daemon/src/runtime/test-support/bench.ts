@@ -729,6 +729,7 @@ const daemon = async (
         wentOn: async () => {},
       },
       conversations: talks,
+      watchProviders: () => {},
       repinned: () => {},
       childEnded: () => {},
       forget: async (tendy) => choices.forget(tendy),

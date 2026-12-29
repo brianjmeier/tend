@@ -335,7 +335,7 @@ const listing = async (
     history: "new",
   });
   if (launched.kind === "refused") throw new Error(launched.why);
-  if (providers) routed.opened(TENDY);
+  if (providers) routed.watch(TENDY);
   await settle();
   return {
     fake,
@@ -3489,6 +3489,7 @@ describe("returning from an API key to a subscription", () => {
       b.program.carryOn();
       await settle();
       expect(b.program.deliveries()).toHaveLength(2);
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
       expect(b.reported).toEqual([]);
     } finally {
       await b.stop();

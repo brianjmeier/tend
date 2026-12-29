@@ -75,7 +75,7 @@ export type RoutingOptions = {
 };
 
 export type Routing = {
-  opened(tendy: TendyId): void;
+  watch(tendy: TendyId): void;
   reconsider(tendy: TendyId): void;
   follow(signal: AbortSignal): Promise<void>;
   repinned(tendy: TendyId, restoreModel?: boolean): void;
@@ -622,6 +622,7 @@ export const routing = (options: RoutingOptions): Routing => {
         (await models.finishTurn(tendy))
       )
         await route(tendy, RESTORED);
+      else if (backups.has(tendy)) await recover(tendy);
       return;
     }
     if (handingOff.has(tendy)) return;
@@ -695,7 +696,7 @@ export const routing = (options: RoutingOptions): Routing => {
   };
 
   return {
-    opened: (tendy) => inOrder(() => recover(tendy)),
+    watch: (tendy) => inOrder(() => recover(tendy)),
     reconsider: (tendy) =>
       inOrder(async () => {
         if (moving.has(tendy)) {

@@ -907,6 +907,7 @@ const opening = async (
       await setup.forgetting();
       await choices.forget(tendy);
     },
+    watchProviders: () => {},
     repinned: (tendy) => {
       repinned.push(tendy);
     },
