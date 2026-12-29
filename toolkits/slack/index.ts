@@ -31,12 +31,12 @@ import {
   type Place,
 } from "./conversation";
 import {
+  endWaits,
   forgetWaits,
   replies,
-  unwatch,
+  stampAt,
+  waitForReply,
   waitHere,
-  waitingWords,
-  watches,
   watchingWords,
 } from "./waits";
 import { CHECKS } from "./read-state";
@@ -190,9 +190,10 @@ const send = async (tend: Tend, input: Sending): Promise<Answer> => {
       : sending,
   );
   if (sent.kind === "refused") return sent.answer;
+  const ts = sentAt(sent.words);
   const watched: Place = {
     channel: place.channel,
-    thread: place.thread ?? sentAt(sent.words),
+    thread: place.thread ?? ts,
   };
   const after = await look(tend, me, watched);
   const since =
@@ -208,13 +209,17 @@ const send = async (tend: Tend, input: Sending): Promise<Answer> => {
       left_out,
       waiting: null,
     });
-  const kept = await waitHere(tend, "reply", me, watched);
+  const { news, read } = after.kind === "looked" ? after : before;
+  const waiting = await waitForReply(tend, me, watched, input.message, {
+    asked:
+      ts ?? read.find((one) => one !== null) ?? stampAt(tend.world.clock.now()),
+    by: news.posts.find((post) => post.ts === ts)?.by ?? null,
+  });
   return doneAll({
     sent: sent.words,
     since,
     left_out,
-    waiting:
-      kept.kind === "written" ? waitingWords(watched) : unkeptWords(watched),
+    waiting: waiting ?? unkeptWords(watched),
   });
 };
 
@@ -238,7 +243,7 @@ const watch = async (tend: Tend, input: Watching): Promise<Answer> => {
   const now = await look(tend, me, place);
   if (now.kind === "refused") return now.answer;
   await sawNews(tend, me, place.channel, now.news);
-  const kept = await waitHere(tend, "watch", me, place);
+  const kept = await waitHere(tend, "watch", me, place, null);
   if (kept.kind !== "written")
     return refused(
       "unreachable",
@@ -255,15 +260,18 @@ const unwatched = async (tend: Tend, input: Watching): Promise<Answer> => {
   if (me === null) return refused("denied", ONLY_A_TENDY_WATCHES);
   const place = placeOf(input);
   if (typeof place === "string") return refused("invalid", place);
-  if (!(await watches(tend, me, place)))
-    return refused("invalid", `you do not watch ${whereWords(place)}`);
-  const removed = await unwatch(tend, me, place);
-  if (removed.kind !== "written")
+  const ended = await endWaits(tend, me, place);
+  if (ended === null)
     return refused(
       "unreachable",
-      `Tend could not stop watching ${whereWords(place)}: call slack.unwatch again`,
+      `Tend could not end what you wait for in ${whereWords(place)}: call slack.unwatch again`,
     );
-  return doneAll({ watching: null });
+  return ended.length === 0
+    ? refused(
+        "invalid",
+        `you do not watch ${whereWords(place)}, and you wait for no reply there`,
+      )
+    : doneAll({ ended });
 };
 
 type Paged = {
@@ -338,7 +346,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     send_message: {
-      says: 'Sends a message to a Slack channel. where is { kind: "channel" } for the channel itself, or { kind: "thread", ts, reply_broadcast } for the thread whose first message has that ts, reply_broadcast true to show the reply in the channel too. Tend reads the thread and the channel first: when either holds something you were not shown, nothing is sent and the refusal carries it, so read it and send what still fits, or nothing. Tend opens every message with your name, also one the person asked you to send word for word, so write only what follows. When the news is good or light, end the sentence that carries it with one of your own emoji, such as :tendy-shipit: for what just went live, :tendy-party: for something finished, :tendy-love: for a thank you or :tendy-coffee: when there is no rush, and use none beside bad news. The speaking-as-tendy skill has them all. left_out in the answer names any that Tend took out, and why. needs_reply is true when your message asks for something: Tend then looks at the thread and the channel every minute and mails you what is new, so end your turn instead of waiting in it. The answer\'s since is what was new when it went out, your own message included.',
+      says: 'Sends a message to a Slack channel. where is { kind: "channel" } for the channel itself, or { kind: "thread", ts, reply_broadcast } for the thread whose first message has that ts, reply_broadcast true to show the reply in the channel too. Tend reads the thread and the channel first: when either holds something you were not shown, nothing is sent and the refusal carries it, so read it and send what still fits, or nothing. Tend opens every message with your name, also one the person asked you to send word for word, so write only what follows. When the news is good or light, end the sentence that carries it with one of your own emoji, such as :tendy-shipit: for what just went live, :tendy-party: for something finished, :tendy-love: for a thank you or :tendy-coffee: when there is no rush, and use none beside bad news. The speaking-as-tendy skill has them all. left_out in the answer names any that Tend took out, and why. needs_reply is true when your message asks for something: Tend then looks every minute and mails you a reply in the thread, a new message in the channel that is by someone your message mentions or that mentions you, and any new message in a direct message. A group direct message counts as a channel. When your message mentions nobody, Tend also mails you what else is new in the channel, at most once an hour. End your turn instead of waiting in it. slack.unwatch ends the wait, for example when you were answered elsewhere. The answer\'s since is what was new when it went out, your own message included.',
       input: {
         channel_id: "string",
         message: "string",
@@ -394,7 +402,7 @@ export default defineToolkit({
       call: async (tend, input) => watch(tend, input),
     },
     unwatch: {
-      says: "Stops watching a Slack thread or channel you watch with slack.watch, by the same channel_id and where.",
+      says: "Ends what you wait for in a Slack thread or channel: a watch you set with slack.watch, and the wait for a reply to what you sent with slack.send_message. channel_id and where name the thread or channel, and ended in the answer says what ended.",
       input: {
         channel_id: "string",
         where: {
