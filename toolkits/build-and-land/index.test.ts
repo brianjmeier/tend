@@ -6547,6 +6547,42 @@ describe("the tickets on the head's board", () => {
       shown.items.map((one) => [one.opens ?? "none", one.group]),
     );
 
+  test("only a toolkit can read all the ticket gardens of its own board, including those past the sixty most recent endings", async () => {
+    const loop = ticketGarden();
+    const read = (caller: Tend) =>
+      caller.call("seam.ask", { call: "build-and-land.ticketRows", input: {} });
+    const another = loop.g.wear("lead");
+    const apart = idIn(
+      await another.draft("builder", "A different garden", "inside", []),
+    );
+    const all = [];
+    for (let n = 0; n < 61; n++) {
+      const id = idIn(
+        await loop.lead.draft("builder", `Shelf ${n}`, "inside", []),
+      );
+      doneOf(await loop.lead.end(id as TendyId, "Not needed"));
+      all.push(id);
+    }
+    const board = await shownIn(loop);
+    expect(board.items.filter((row) => row.opens !== null)).toHaveLength(60);
+    const tickets = doneOf(await read(loop.lead)).tickets;
+    if (!isRecord(tickets) || !Array.isArray(tickets.items))
+      throw new Error("No ticket rows");
+    const ended = tickets.items.filter(
+      (row) => isRecord(row) && row.group === "Cancelled",
+    );
+    expect(ended.map((row) => row.opens).sort()).toEqual(all.sort());
+    expect(tickets.items.some((row) => row.opens === apart)).toBe(false);
+    expect(doneOf(await read(another)).tickets).toMatchObject({
+      items: [expect.anything(), expect.objectContaining({ opens: apart })],
+    });
+    for (const caller of [loop.lead, loop.g.press(loop.head)]) {
+      expect(
+        refusedAs(await caller.call("build-and-land.ticketRows", {}))[0],
+      ).toBe("denied");
+    }
+  });
+
   test("a Builder's garden goes from Ongoing to In review with its change, back when it is sent back, and stands in Done once it merged, also after it ended", async () => {
     const loop = ticketGarden();
     const builder = await loop.start("shelf", "Build the shelf.");

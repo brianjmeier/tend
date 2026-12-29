@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -18,10 +20,12 @@ import {
   type PressShown,
   type Typed,
 } from "../../../../packages/view/src/index";
-import type { PressAnswer } from "../descriptions/acts";
+import type { BoardResult, PressAnswer } from "../descriptions/acts";
 import { usePresses } from "../descriptions/presses";
 import { Confirm } from "./confirm";
 import { FIELD } from "./field";
+import { GlyphPress } from "./glyph-press";
+import { usePressShape } from "./press-button";
 import { cx, Icon, type IconName } from "./icons";
 import {
   Breakable,
@@ -228,12 +232,28 @@ type Pressing = {
   readonly send: () => Promise<void>;
 };
 
+export const PressNames = createContext<ReadonlyMap<number, string>>(new Map());
+
+export const ReceivePress = createContext<
+  (() => (reply: BoardResult) => void) | null
+>(null);
+
 const usePressing = (press: PressShown, on: PressedOn): Pressing => {
   const { ask } = usePresses();
   const timers = useTimers();
   const fields = useFields(press, on);
   const [typed, setTyped] = useState<Typed>({});
   const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
+  const receive = useContext(ReceivePress);
+  const generation = useRef(0);
+  const identity = receive === null ? null : JSON.stringify([on, press]);
+  useLayoutEffect(() => {
+    if (identity === null) return;
+    setOutcome((now) => (now.kind === "idle" ? now : { kind: "idle" }));
+    return () => {
+      generation.current++;
+    };
+  }, [identity]);
   useEffect(() => {
     if (outcome.kind !== "ran") return;
     const timer = timers.setTimeout(() => setOutcome({ kind: "idle" }), RAN_MS);
@@ -248,15 +268,22 @@ const usePressing = (press: PressShown, on: PressedOn): Pressing => {
     if (sendable.kind === "unready")
       return setOutcome({ kind: "refused", words: sendable.words });
     setOutcome({ kind: "pressing" });
+    const pending = generation.current;
+    const show = receive?.();
     const result = await ask({
       kind: "pressBoard",
       on,
       press,
       input: sendable.input,
     });
-    if (result.kind === "ran" && press.open.length > 0)
-      setTyped((now) => (now === typed ? {} : now));
-    setOutcome(result);
+    if (pending !== generation.current) return;
+    if (result.kind === "refused" || result.kind === "waits")
+      return setOutcome(result);
+    if (press.open.length > 0) setTyped((now) => (now === typed ? {} : now));
+    if (result.kind !== "ran" && show) {
+      setOutcome({ kind: "idle" });
+      show(result);
+    } else setOutcome({ kind: "ran" });
   };
   return {
     press,
@@ -330,10 +357,13 @@ function PressButton({
   const { press, outcome, fields, glyph } = pressing;
   const { proceed, confirm } = useConfirmation(pressing, asks);
   const same = useSamePress(JSON.stringify([press.tool, press.label]));
+  const shape = usePressShape();
+  const name = useContext(PressNames).get(press.at);
   return (
     <>
       <button
         type="button"
+        aria-label={name}
         aria-busy={outcome.kind === "pressing" || undefined}
         disabled={outcome.kind === "pressing" || fields.kind === "reading"}
         className={kind === "labelled" ? LABELLED_PRESS : QUIET_PRESS}
@@ -341,7 +371,9 @@ function PressButton({
           if (same(event)) proceed();
         }}
       >
-        <Icon name={glyph} size={14} />
+        {shape === "glyph" && press.glyph === null ? null : (
+          <Icon name={glyph} size={14} />
+        )}
         <bdi>{press.label}</bdi>
       </button>
       <Ran outcome={outcome} />
@@ -594,6 +626,9 @@ export function PressRow({
   readonly on: PressedOn;
 }) {
   const [open, setOpen] = useState(false);
+  const compact = usePressShape() === "glyph";
+  const toggle = () => setOpen(!open);
+  const words = foldWords(presses.length, open);
   return (
     <div className="flex min-w-0 max-w-full flex-col items-start gap-1 self-stretch">
       <div
@@ -610,6 +645,17 @@ export function PressRow({
             kind={at === 0 ? "labelled" : "quiet"}
           />
         ))}
+        {compact ? (
+          <GlyphPress
+            glyph={open ? "chevron_u" : "dots"}
+            words={words}
+            keys={null}
+            look="action"
+            current={false}
+            disabled={false}
+            onPress={toggle}
+          />
+        ) : null}
       </div>
       {open
         ? presses.map((press) => (
@@ -626,13 +672,11 @@ export function PressRow({
             </div>
           ))
         : null}
-      <Press
-        kind="ghost"
-        icon={open ? "up" : "down"}
-        onClick={() => setOpen(!open)}
-      >
-        {foldWords(presses.length, open)}
-      </Press>
+      {compact ? null : (
+        <Press kind="ghost" icon={open ? "up" : "down"} onClick={toggle}>
+          {words}
+        </Press>
+      )}
     </div>
   );
 }

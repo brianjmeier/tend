@@ -3646,7 +3646,11 @@ const gardenRow = (
 ) => ({ ...ticketRow(id, name, facts, stands), opens: id });
 
 /** Every garden here that is a ticket: a draft, or a Builder's, as it stands now or as it ended. */
-const ticketsShown = async (tend: Tend, garden: TendyId): Promise<Json> => {
+const ticketsShown = async (
+  tend: Tend,
+  history: "recent" | "all",
+): Promise<Json> => {
+  const garden = actsFor(tend.caller);
   const keys = await tend.store.keys();
   const changes = await changesIn(tend, garden, keys, true, true);
   const loops = (
@@ -3788,7 +3792,7 @@ const ticketsShown = async (tend: Tend, garden: TendyId): Promise<Json> => {
     }));
   const ended = [...archived, ...elsewhere]
     .sort((one, other) => other.at - one.at)
-    .slice(0, ENDED_TICKETS)
+    .slice(0, history === "recent" ? ENDED_TICKETS : undefined)
     .map((one) => {
       const last = standsNow(one.id);
       return gardenRow(
@@ -4218,6 +4222,13 @@ export default defineToolkit({
       calledBy: "anyone",
       call: reviewAgain,
     },
+    ticketRows: {
+      says: "Reads this garden's ticket board with all its ended gardens, not just the most recent ones.",
+      input: {},
+      onlyReads: true,
+      calledBy: "any-toolkit",
+      call: async (tend) => done("tickets", await ticketsShown(tend, "all")),
+    },
     newTicket: {
       says: NEW_TICKET_SAYS,
       input: {},
@@ -4270,7 +4281,7 @@ export default defineToolkit({
       shape: "list",
       every: FLOW_EVERY_MS,
       params: [],
-      read: async (tend) => ticketsShown(tend, tend.caller.garden),
+      read: async (tend) => ticketsShown(tend, "recent"),
     },
   },
   base: false,

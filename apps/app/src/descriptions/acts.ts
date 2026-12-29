@@ -34,6 +34,10 @@ import type {
   PressShown,
 } from "../../../../packages/view/src/index";
 
+export type BoardResult =
+  | { readonly kind: "started"; readonly tendy: TendyId }
+  | { readonly kind: "detail"; readonly title: string; readonly text: string };
+
 export type PressAnswer =
   | { readonly kind: "ran" }
   | { readonly kind: "waits"; readonly waitsFor: string }
@@ -98,7 +102,7 @@ export type ChangeAnswer =
   | { readonly kind: "refused"; readonly why: string };
 
 export type Answers = {
-  readonly pressBoard: PressAnswer;
+  readonly pressBoard: PressAnswer | BoardResult;
   readonly readFields: OpenFields;
   readonly tellBoard: TellAnswer;
   readonly setRepository: RepositoryAnswer;

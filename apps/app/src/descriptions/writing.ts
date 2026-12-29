@@ -4,7 +4,11 @@ import type {
   GardenDescription,
   TendyId,
 } from "../../../../packages/protocol/src/index";
-import { cardFrom, notesIn } from "../../../../packages/tend/src/describe";
+import {
+  cardFrom,
+  isSentCard,
+  notesIn,
+} from "../../../../packages/tend/src/describe";
 import type { Data } from "../../../../packages/view/src/index";
 
 export type Written = {
@@ -60,6 +64,16 @@ export const writingsOf = (
   const described = data.descriptions.find((one) => one.tendy === tendy);
   return described === undefined ? [] : cardsIn(described);
 };
+
+export const writtenTitles = (
+  data: Pick<Data, "descriptions">,
+  tendy: TendyId,
+) =>
+  writingsOf(data, tendy).flatMap(({ name, words }) =>
+    words.title === "" || isSentCard(name)
+      ? []
+      : [{ name, title: words.title }],
+  );
 
 const isBlank = ({ words: { title, texts } }: WritingCard): boolean =>
   [title, ...texts.map(([, , words]) => words)].every(

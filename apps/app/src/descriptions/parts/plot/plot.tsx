@@ -20,8 +20,7 @@ import {
   heardWords,
   machineToName,
 } from "../../../../../../packages/view/src/machines";
-import { writingsOf } from "../../writing";
-import { isSentCard } from "../../../../../../packages/tend/src/describe";
+import { writtenTitles } from "../../writing";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { useMachineWords } from "../../../kit/offered";
@@ -247,17 +246,15 @@ export const Grows = memo(function Grows({
   return (
     <Face as={as}>
       <Identity grown={grown} as={as} live={live} column={column} />
-      {writingsOf(live.data, grown.tendy.id).map(({ name, words }) =>
-        words.title === "" || isSentCard(name) ? null : (
-          <p
-            key={name}
-            data-written-title=""
-            className="m-0 min-w-0 max-w-full text-ui font-semibold text-ink [overflow-wrap:anywhere]"
-          >
-            {words.title}
-          </p>
-        ),
-      )}
+      {writtenTitles(live.data, grown.tendy.id).map(({ name, title }) => (
+        <p
+          key={name}
+          data-written-title=""
+          className="m-0 min-w-0 max-w-full text-ui font-semibold text-ink [overflow-wrap:anywhere]"
+        >
+          {title}
+        </p>
+      ))}
       {grown.standing === "" ? null : (
         <p
           className={cx(

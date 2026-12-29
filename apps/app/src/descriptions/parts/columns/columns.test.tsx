@@ -11,12 +11,14 @@ import {
 
 import {
   answered,
+  failed,
   fakeClient,
   type Script,
 } from "../../../../../../packages/client/src/fake";
 import {
   RegionId,
   TendyId,
+  TO_BEGIN,
   type BoundRegion,
   type Json,
 } from "../../../../../../packages/protocol/src/index";
@@ -26,6 +28,7 @@ import {
   FIXTURE_NOW,
   LEASES,
   LEASES_VALUE,
+  planted,
 } from "../../../../../../packages/view/src/fake";
 import type { Data } from "../../../../../../packages/view/src/index";
 import {
@@ -34,9 +37,13 @@ import {
 } from "../../../../test-support/descriptions/ports";
 import {
   drawnLive,
+  drawnLiveCalling,
   recordedPresses,
 } from "../../../../test-support/descriptions/seen-live";
+import { selected, sprout } from "../../../../test-support/garden-app-harness";
 import { pageOn } from "../../../../test-support/page";
+import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line";
+import { relayReach } from "../../../kit/offered";
 import { GARDEN_IN_VIEW } from "../../live";
 import { FRAMES } from "../../region-kinds/frames";
 
@@ -68,7 +75,7 @@ const card = (
   ...more,
 });
 
-const opening = (id: string): Json => ({
+const opening = (id: string) => ({
   label: `Open ${id}`,
   tool: "quill.open",
   input: { id },
@@ -147,6 +154,24 @@ const homeReading = (value: Json): Data => {
             ],
           }
         : tendy,
+    ),
+  };
+};
+
+const homeColumns = (value: Json, part: "Columns" | "GardenColumns"): Data => {
+  const data = homeReading(value);
+  return {
+    ...data,
+    descriptions: data.descriptions.map((one) =>
+      one.tendy === JUNIPER
+        ? {
+            ...one,
+            text: one.text.replace(
+              'Listed("databases")',
+              `${part}("databases")`,
+            ),
+          }
+        : one,
     ),
   };
 };
@@ -430,23 +455,6 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
   });
 
   test("moving a row from one group to another while the page is open moves its card to the new column and updates the counts", async () => {
-    const homeColumns = (value: Json): Data => {
-      const data = homeReading(value);
-      return {
-        ...data,
-        descriptions: data.descriptions.map((one) =>
-          one.tendy === JUNIPER
-            ? {
-                ...one,
-                text: one.text.replace(
-                  'Listed("databases")',
-                  'Columns("databases")',
-                ),
-              }
-            : one,
-        ),
-      };
-    };
     const moved: Json = {
       from: "Orchard",
       groups: [
@@ -467,7 +475,7 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
         }),
       ],
     };
-    const { client, view } = pageOn(homeColumns(PROJECT), {});
+    const { client, view } = pageOn(homeColumns(PROJECT, "Columns"), {});
     await waitFor(() =>
       expect(columnNamed(view.container, "Not started")).toBeTruthy(),
     );
@@ -476,7 +484,7 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
       cardsIn(columnNamed(view.container, "In work")),
     ];
     await act(async () => {
-      client.show(homeColumns(moved));
+      client.show(homeColumns(moved, "Columns"));
     });
     await waitFor(() =>
       expect(cardsIn(columnNamed(view.container, "In work"))).toContain("OR-4"),
@@ -1015,6 +1023,430 @@ describe("GardenColumns", () => {
     ],
   };
 
+  const replyOn = (
+    reply: Script["boards.press"],
+    data: Json = value,
+    text = GARDENS,
+  ) => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: { "boards.press": reply },
+    });
+    const shown = drawnLiveCalling(text, homeReading(data), client.call);
+    return { ...shown, client };
+  };
+  const openable = (secondary: boolean, id = "shelf"): Json => ({
+    from: "Shelves",
+    groups: [{ name: "New", waits: false }],
+    items: [
+      card(
+        "shelf",
+        "Count the jars",
+        "New",
+        secondary
+          ? {
+              press: opening("start"),
+              also: opening(id),
+              asks: {
+                question: "Start now?",
+                says: "This will start the work.",
+              },
+            }
+          : { press: opening(id) },
+      ),
+    ],
+  });
+  const pressButton = (name: string) =>
+    within(document.body).getByRole("button", { name });
+  const created = () =>
+    answered({ kind: "done", done: { started: sprout.id } });
+
+  const twins = () => ({
+    from: "Shelves",
+    groups: [{ name: "New", waits: false }],
+    items: [
+      card("new", "New ticket", "New", { press: NEW_PRESS }),
+      ...[1, 2].map((i) =>
+        card(`jar-${i}`, "Count jars", "New", {
+          end: `SH-${i}`,
+          reference: null,
+          address: `https://example.org/tickets/${i}`,
+          press: { ...opening(String(i)), label: "Open" },
+        }),
+      ),
+    ],
+  });
+
+  test("equally named cards distinguish their Open buttons without changing the visible label or the press sent", async () => {
+    const { view, seen } = replyOn(created, twins());
+    const buttons = [1, 2].map((n) =>
+      view.getByRole("button", {
+        name: new RegExp(`Open.*Count jars.*SH-${n}`),
+      }),
+    );
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Open",
+      "Open",
+    ]);
+    await act(async () => fireEvent.click(buttons[1]!));
+    expect(seen.acts.find((one) => one.kind === "pressBoard")).toMatchObject({
+      press: { label: "Open" },
+      input: { id: "2" },
+    });
+  });
+
+  test("a paired phone keeps real garden and file links without counting a creator or offering unsupported actions", () => {
+    const { items, groups, from } = twins();
+    const data = homeReading({
+      from,
+      groups,
+      items: [
+        ...items,
+        card(WILLOW, "Willow", "New", { opens: WILLOW }),
+        card("gone", "Old garden", "New", {
+          opens: "t-gone",
+          press: opening("again"),
+          also: opening("backup"),
+        }),
+        card("text", "No link", "New", {
+          address: "javascript:void(0)",
+          press: opening("hidden"),
+        }),
+      ],
+    });
+    const relay = relayReach({
+      name: "phone",
+      relay: "relay",
+      words: phoneWordsFor("phone"),
+      versions: { here: "0.0.1", computer: null, outdated: false },
+      forget: async () => {},
+    });
+    const { presses, seen } = recordedPresses(
+      fakeClient({ live: [], reachable: true, stream: [], script: {} }).call,
+    );
+    const ports = portsFor(
+      { data, now: FIXTURE_NOW, here: JUNIPER, inView: GARDEN_IN_VIEW },
+      presses,
+      () => {},
+    );
+    const opened: string[] = [];
+    const view = drawnWith(GARDENS, {
+      ...ports,
+      window: {
+        ...ports.window,
+        granted: relay,
+        words: {
+          ...ports.window.words,
+          open: (href) => void opened.push(href),
+        },
+      },
+    });
+    expect(
+      columnNamed(view.container, "New").querySelector("h4")?.textContent,
+    ).toBe("New5");
+    expect(
+      view.queryAllByRole("button", {
+        name: /^Open|^New ticket|^Old garden|^Show what/,
+      }),
+    ).toHaveLength(0);
+    expect(view.getByText(/on the computer/)).toBeTruthy();
+    fireEvent.click(view.getAllByRole("button", { name: /example.org/ })[1]!);
+    expect(opened).toEqual(["https://example.org/tickets/2"]);
+    fireEvent.click(view.getByRole("button", { name: "Willow" }));
+    expect(seen).toContainEqual({
+      kind: "open",
+      subject: { kind: "tendy", tendy: TendyId.spelled(WILLOW) },
+    });
+    expect(seen.some((one) => one.kind === "pressBoard")).toBe(false);
+  });
+
+  test("search matches the title written in a live garden, not a title sent from elsewhere", () => {
+    const data = draftsIn(homeReading(value));
+    const { view } = drawnLive(GARDENS, {
+      ...data,
+      descriptions: data.descriptions.map((one) =>
+        one.tendy === WILLOW
+          ? {
+              ...one,
+              text: [
+                'root = Stack("stack", [ticket, from-lilac])',
+                'ticket = Card([Title("Ticket"), Writing("Repair the sundial", "Title", [["Why", "Who?", "Visitors"]])])',
+                'from-lilac = Card([Title("Note"), Writing("Rebuild the greenhouse", "Title", [["Why", "Who?", "Guests"]])])',
+              ].join("\n"),
+            }
+          : one,
+      ),
+    });
+    expect(view.getByText("Repair the sundial")).toBeTruthy();
+    const search = view.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "sundial" } });
+    expect(cardsIn(columnNamed(view.container, "New"))).toEqual([WILLOW]);
+    fireEvent.change(search, { target: { value: "greenhouse" } });
+    expect(view.getByText("No matches")).toBeTruthy();
+  });
+
+  test("a resting garden keeps what its action runs behind a labelled glyph", () => {
+    const { view } = drawnLive(GARDENS, homeReading(openable(false)));
+    const details = pressButton("Show what this runs");
+    expect(details.textContent).toBe("");
+    expect(view.container.textContent).not.toContain("quill.open");
+    fireEvent.click(details);
+    expect(view.container.textContent).toContain("quill.open");
+    fireEvent.click(pressButton("Hide what this runs"));
+    expect(view.container.textContent).not.toContain("quill.open");
+  });
+
+  test("the last line distinguishes equally named cards with and without a live garden", () => {
+    const { view } = drawnLive(
+      GARDENS,
+      draftsIn(
+        homeReading({
+          from: "Shelves",
+          groups: [{ name: "New", waits: false }],
+          items: [
+            card("a", "Willow", "New", {
+              opens: WILLOW,
+              end: "SH-1 · Top shelf",
+            }),
+            card("b", "Willow", "New", { end: "SH-2 · Bottom shelf" }),
+          ],
+        }),
+      ),
+    );
+    expect(view.getAllByText("Willow")).toHaveLength(2);
+    expect(view.getByText("SH-1 · Top shelf")).toBeTruthy();
+    expect(view.getByText("SH-2 · Bottom shelf")).toBeTruthy();
+  });
+
+  test("replacing a card while its detail loads cannot open the old text", async () => {
+    const { client, showing } = replyOn(
+      () =>
+        answered({
+          kind: "done",
+          done: { detail: { title: "Old", text: "Old words" } },
+        }),
+      openable(false),
+    );
+    const release = client.holds();
+    fireEvent.click(pressButton("Open shelf"));
+    showing(GARDENS, homeReading(openable(false, "cupboard")));
+    await act(async () => release());
+    expect(
+      within(document.body).queryByRole("dialog", { name: "Old" }),
+    ).toBeNull();
+    expect(pressButton("Open cupboard").hasAttribute("disabled")).toBe(false);
+  });
+
+  test("one press opens a new garden even when the roster arrives after the answer", async () => {
+    const before = homeColumns(value, "GardenColumns");
+    const { client } = pageOn(before, { "boards.press": created });
+    const make = await waitFor(() => pressButton("New ticket"));
+    await act(async () => fireEvent.click(make));
+    act(() =>
+      client.show(
+        planted(before, [
+          {
+            ...sprout,
+            parent: JUNIPER,
+            state: { kind: "waits", forStep: TO_BEGIN },
+          },
+        ]),
+      ),
+    );
+    await waitFor(() => expect(selected()).toBe(sprout.name));
+  });
+
+  test("only a garden press opens a started garden, and not from malformed or stale answers", async () => {
+    const opened = {
+      kind: "open",
+      subject: { kind: "tendy", tendy: sprout.id },
+    } as const;
+    for (const [text, reply, navigates] of [
+      [GARDENS, created, true],
+      [COLUMNS, created, false],
+      [
+        GARDENS,
+        () => answered({ kind: "done", done: { started: "bad id" } }),
+        false,
+      ],
+    ] as const) {
+      const { view, seen } = replyOn(reply, openable(false), text);
+      await act(async () => fireEvent.click(pressButton("Open shelf")));
+      expect(seen.acts.filter((one) => one.kind === "open")).toEqual(
+        navigates ? [opened] : [],
+      );
+      view.unmount();
+    }
+    const { client, seen, showing } = replyOn(created, openable(false));
+    const release = client.holds();
+    fireEvent.click(pressButton("Open shelf"));
+    showing(GARDENS, homeReading(openable(false, "cupboard")));
+    await act(async () => release());
+    expect(seen.acts.filter((one) => one.kind === "open")).toEqual([]);
+    expect(pressButton("Open cupboard").hasAttribute("disabled")).toBe(false);
+  });
+
+  test("a refusal stays on the card without moving the person", async () => {
+    const { seen } = replyOn(
+      () => failed(400, "invalid", "No garden here"),
+      openable(false),
+    );
+    await act(async () => fireEvent.click(pressButton("Open shelf")));
+    expect(within(document.body).getByRole("alert").textContent).toContain(
+      "No garden here",
+    );
+    expect(seen.acts.filter((one) => one.kind === "open")).toEqual([]);
+  });
+
+  for (const secondary of [false, true])
+    test(`the ${secondary ? "secondary" : "primary"} garden press shows long literal text and Escape returns focus`, async () => {
+      const detail = {
+        title: "Count the jars",
+        text: `<button>Not an action</button>\n${"A shelf. ".repeat(2200)}\nThe end`,
+      };
+      const { seen } = replyOn(
+        () => answered({ kind: "done", done: { detail } }),
+        openable(secondary),
+      );
+      const open = pressButton("Open shelf");
+      open.focus();
+      await act(async () => fireEvent.click(open));
+      const dialog = within(document.body).getByRole("dialog", {
+        name: detail.title,
+      });
+      expect(dialog.textContent).toContain(detail.text);
+      expect(
+        within(dialog).queryByRole("button", { name: "Not an action" }),
+      ).toBeNull();
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole("button", { name: "Close" }),
+      );
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      expect(dialog.isConnected).toBe(false);
+      expect(document.activeElement).toBe(open);
+      expect(seen.acts.filter((one) => one.kind === "open")).toEqual([]);
+      if (secondary) {
+        fireEvent.click(pressButton("Open start"));
+        expect(
+          within(document.body).getByRole("alertdialog", {
+            name: "Start now?",
+          }),
+        ).toBeTruthy();
+      }
+    });
+
+  test("search reaches past the fold, follows a moving card, and leaves creation available even with no matches", async () => {
+    const groups = ["New", "Ongoing", "In review", "Done", "Cancelled"].map(
+      (name) => ({ name, waits: false }),
+    );
+    const board = (group: string) =>
+      homeColumns(
+        {
+          from: "Tickets",
+          groups,
+          items: [
+            card("new", "New ticket", "New", { press: NEW_PRESS }),
+            ...Array.from({ length: 128 }, (_, n) =>
+              card(
+                `jar-${n}`,
+                `Fill jar ${n}`,
+                groups[n % groups.length]!.name,
+                {},
+              ),
+            ),
+            card("last", "Label shelves", group, {
+              reference: "OR-130",
+              word: "Waiting for ink",
+              end: "Warehouse",
+              press: opening("last"),
+            }),
+          ],
+        },
+        "GardenColumns",
+      );
+    const { client, view } = pageOn(board("New"), {});
+    await waitFor(() =>
+      expect(columnNamed(view.container, "New")).toBeTruthy(),
+    );
+    const search = view.getByRole("searchbox", { name: "Search Databases" });
+    const find = (value: string) =>
+      fireEvent.change(search, { target: { value } });
+    const headings = () =>
+      groups.map(
+        ({ name }) =>
+          within(columnNamed(view.container, name)).getByRole("heading")
+            .textContent,
+      );
+    const all = ["New27", "Ongoing26", "In review26", "Done25", "Cancelled25"];
+    expect(headings()).toEqual(all);
+    expect(view.queryByText("Label shelves")).toBeNull();
+    find("WAREHOUSE ink shelves OR-130");
+    expect(headings()).toEqual([
+      "New1",
+      "Ongoing0",
+      "In review0",
+      "Done0",
+      "Cancelled0",
+    ]);
+    expect(
+      within(columnNamed(view.container, "New")).getByRole("button", {
+        name: "Open last",
+      }),
+    ).toBeTruthy();
+    expect(columnNamed(view.container, "New").textContent).not.toContain(
+      "quill.open",
+    );
+    await act(async () => {
+      client.show(board("In review"));
+    });
+    await waitFor(() =>
+      expect(cardsIn(columnNamed(view.container, "In review"))).toEqual([
+        "last",
+      ]),
+    );
+    expect(cardsIn(columnNamed(view.container, "New"))).toEqual([]);
+    find("quill.open");
+    expect(view.getByText("No matches")).toBeTruthy();
+    expect(
+      view.getByRole("button", { name: "New ticket" }).closest("[data-group]"),
+    ).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Clear search" }));
+    expect(headings()).toEqual([
+      "New26",
+      "Ongoing26",
+      "In review27",
+      "Done25",
+      "Cancelled25",
+    ]);
+    expect(view.queryByText("No matches")).toBeNull();
+  });
+
+  test("search finds the current garden name and Escape brings the other cards back", () => {
+    const { view } = drawnLive(
+      GARDENS,
+      draftsIn(
+        homeReading({
+          from: "Gardens",
+          groups: [{ name: "New", waits: false }],
+          items: [
+            card(WILLOW, "Old label", "New", { opens: WILLOW }),
+            card("other", "Other garden", "New", {}),
+          ],
+        }),
+      ),
+    );
+    const search = view.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Willow" } });
+    expect(cardsIn(columnNamed(view.container, "New"))).toEqual([WILLOW]);
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(cardsIn(columnNamed(view.container, "New"))).toEqual([
+      WILLOW,
+      "other",
+    ]);
+  });
+
   test("draws each row as its garden: a draft with its Begin, one that waits and one that ended at rest, and a press that makes one above them, which is not counted", () => {
     const { view, seen } = drawnLive(GARDENS, draftsIn(homeReading(value)));
     const column = (name: string) => within(columnNamed(view.container, name));
@@ -1025,7 +1457,7 @@ describe("GardenColumns", () => {
     expect([
       cardsIn(columnNamed(view.container, "New")),
       columnNamed(view.container, "New").textContent?.startsWith("New2"),
-      news.queryAllByRole("button", { name: "New ticket" }).length,
+      view.queryAllByRole("button", { name: "New ticket" }).length,
       news.queryAllByRole("button", { name: "Begin Willow" }).length,
       news.queryAllByText("Waiting for Willow to land").length,
       news.queryAllByRole("button", { name: "Put the jars up" }).length,

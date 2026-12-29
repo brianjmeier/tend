@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type PropsWithChildren, type ReactNode } from "react";
 
 import { Listed } from "../../../../../../packages/kit/src/parts/listed/listed";
 import type {
@@ -120,11 +120,12 @@ export function SourceHead({
   heading,
   from,
   fed,
-}: {
+  children,
+}: PropsWithChildren<{
   readonly heading: ReactNode;
   readonly from: string | null;
   readonly fed: SourceFed;
-}) {
+}>) {
   const offered = useOffered();
   return (
     <>
@@ -139,6 +140,7 @@ export function SourceHead({
             {WORDS.from(from)}
           </span>
         )}
+        {children}
         {offered.readAgain ? <AgainPress fed={fed} /> : null}
       </div>
       <AgeLine read={fed.read} />
@@ -153,12 +155,13 @@ function TitledHead({
   look,
   view,
   count,
-}: {
+  children,
+}: PropsWithChildren<{
   readonly title: string;
   readonly look: string;
   readonly view: ListView;
   readonly count: ReactNode;
-}) {
+}>) {
   return (
     <>
       <SourceHead
@@ -170,7 +173,9 @@ function TitledHead({
         }
         from={fromWords(title, view.from)}
         fed={fedBy(view)}
-      />
+      >
+        {children}
+      </SourceHead>
       {view.unpressed === null ? null : (
         <p className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">
           {view.unpressed}
@@ -180,16 +185,13 @@ function TitledHead({
   );
 }
 
-export function RowsHead({
-  title,
-  view,
-  count,
-}: {
-  readonly title: string;
-  readonly view: ListView;
-  readonly count: ReactNode;
-}) {
-  return <TitledHead title={title} look={TITLE} view={view} count={count} />;
+export function RowsHead(
+  props: PropsWithChildren<{
+    readonly title: string;
+    readonly view: ListView;
+  }>,
+) {
+  return <TitledHead {...props} look={TITLE} count={null} />;
 }
 
 const loneFormOf = (view: ListView, title: string) => {
@@ -247,7 +249,7 @@ function Rows({
           asks={first.asks}
         />
         {view.read.failed || view.read.quiet ? (
-          <RowsHead title={title} view={view} count={null} />
+          <RowsHead title={title} view={view} />
         ) : null}
         {view.items.slice(1).map(row)}
       </section>
