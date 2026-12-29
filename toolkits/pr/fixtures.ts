@@ -131,10 +131,10 @@ const role = (id: string) =>
     offeredFirst: false,
   });
 
-const allowing = (
+export const allowing = (
   id: string,
   on: string,
-  rule: (call: GatedCall) => Ruling,
+  rule: (call: GatedCall) => Ruling | Promise<Ruling>,
 ): Toolkit =>
   defineToolkit({
     id,

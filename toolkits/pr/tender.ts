@@ -68,6 +68,15 @@ export const tenderOf = (
 ): TendyId | null =>
   tending !== null && alive(tend, tending.tendy) ? tending.tendy : null;
 
+export const rewriteBy = (
+  tend: Tend,
+  tending: Tending | null,
+  branch: string,
+): TendyId | null =>
+  tending?.branch === branch && tending.left === null
+    ? tenderOf(tend, tending)
+    : null;
+
 export const nameOf = (tend: Tend, tendy: TendyId): string =>
   getTendy(tend.roster(), tendy)?.name ?? tendy;
 
@@ -425,7 +434,7 @@ const whyOf = (answer: Answer): string =>
 
 const matchesRepository = (repo: string | null, ref: PrRef) =>
   repo?.toLowerCase() === `${ref.owner}/${ref.repo}`.toLowerCase();
-const isRepository = (remote: string, ref: PrRef): boolean =>
+export const isRepository = (remote: string, ref: PrRef): boolean =>
   matchesRepository(repositoryIn(remote), ref);
 
 export type BranchHeld =

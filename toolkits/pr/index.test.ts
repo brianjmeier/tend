@@ -202,6 +202,7 @@ describe("the pr toolkit", () => {
       "tender",
       "leaveFor",
       "offHere",
+      "prepareRewrite",
       "waitFor",
       "unblock",
       "keepBlocks",

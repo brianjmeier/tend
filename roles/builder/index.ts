@@ -9,6 +9,7 @@ export default defineRole({
     "branch.stand",
     "branch.squash",
     "branch.rebase",
+    "pr.prepareRewrite",
     "build.handIn",
     "build.stop",
     "pr.leave",
