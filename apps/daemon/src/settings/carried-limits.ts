@@ -4,10 +4,10 @@ import {
   sameJson,
   type Json,
 } from "../../../../packages/protocol/src/index";
-import { QUEUE, SETTINGS } from "../../../../packages/tend/src/leases/kinds";
 import { partKey } from "../runtime/stores";
 import type { Doc } from "../state/index";
 import { noticed, type Noticing } from "../upgrades/notice";
+import { settingNow } from "./old-calls";
 
 type Choices = { readonly [id: string]: Json };
 
@@ -19,13 +19,7 @@ const LINKED_LATER = "started before it knew a Home";
 
 const GARDENS = `${partKey(["settings", "gardens"])}/`;
 
-/** Each limit by the id it had while a garden could hold it. */
-const NOW: ReadonlyMap<string, string> = new Map([
-  ...SETTINGS.map(({ id }) => [id.replace("resources.", ""), id] as const),
-  ["commands.held", QUEUE],
-]);
-
-export const wasGardens = (id: string): boolean => NOW.has(id);
+export const wasGardens = (id: string): boolean => settingNow(id) !== null;
 
 export type Carried = { readonly kept: Json; readonly machine: Choices };
 
@@ -47,7 +41,9 @@ export const carriedLimits = (
     kept: { ...had, ...home },
     machine: {
       ...machine,
-      ...Object.fromEntries(taken.map(([id, value]) => [NOW.get(id)!, value])),
+      ...Object.fromEntries(
+        taken.map(([id, value]) => [settingNow(id)!, value]),
+      ),
     },
   };
 };

@@ -1,5 +1,7 @@
 import { isRecord, type Json } from "tend";
 
+import { QUEUE, SETTINGS } from "../../../../packages/tend/src/leases/kinds";
+
 export type RenamedTool = { readonly from: string; readonly to: string };
 
 export type RenamedToolkit = RenamedTool & {
@@ -20,6 +22,25 @@ export const RENAMED_TOOLKITS: readonly RenamedToolkit[] = [
 export const RENAMED_TOOLS: readonly RenamedTool[] = [
   { from: "garden.startOnce", to: "garden.start" },
 ];
+
+/** Each limit of a machine by the id it had while a garden could hold it. */
+const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
+  ...SETTINGS.filter(({ id }) => id !== QUEUE).map(
+    ({ id }) => [id.replace("resources.", ""), id] as const,
+  ),
+  ["commands.held", QUEUE],
+]);
+
+export const settingNow = (id: string): string | null =>
+  RENAMED_SETTINGS.get(id) ?? null;
+
+const settingWords = (id: string, now: string): string =>
+  `the setting ${id}, which is ${now} now, set for each machine and not for a garden`;
+
+export const undeclaredWords = (id: string): string => {
+  const now = settingNow(id);
+  return `nothing declares ${now === null ? `the setting ${id}` : settingWords(id, now)}`;
+};
 
 const escaped = (words: string): string =>
   words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -166,9 +187,19 @@ const renamedToolNotes = (name: string, code: string): readonly string[] =>
       `${name} names ${one.from}, which is now ${one.to}: where it calls that or tells an agent to, write ${one.to} and leave the input as it is`,
   );
 
+// A setting is named in quotes. Without them it can be a field of something else.
+const renamedSettingNotes = (name: string, code: string): readonly string[] =>
+  [...RENAMED_SETTINGS]
+    .filter(([id]) => new RegExp(`(["'\`])${escaped(id)}\\1`).test(code))
+    .map(
+      ([id, now]) =>
+        `${name} names ${settingWords(id, now)}: write that in its place`,
+    );
+
 export const oldNameNotes = (name: string, code: string): readonly string[] => [
   ...goneMethodNotes(name, code),
   ...renamedToolNotes(name, code),
+  ...renamedSettingNotes(name, code),
 ];
 
 export const unknownCallWords = (name: string, words: string): string => {

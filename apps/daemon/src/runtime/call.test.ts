@@ -2540,11 +2540,21 @@ describe("a Tendy's settings and mail", () => {
       null,
     );
     const missing = await call(b, "probe.setting", { id: "probe.nothing" });
-    expect([own, deep, kindOf(missing), whyOf(missing)]).toEqual([
+    const renamed = await call(b, "probe.setting", {
+      id: "databases.maxRunning",
+    });
+    expect([
+      own,
+      deep,
+      kindOf(missing),
+      whyOf(missing),
+      whyOf(renamed),
+    ]).toEqual([
       done("setting", "blue"),
       done("setting", "grey"),
       "unreachable",
       "probe.setting failed: nothing declares the setting probe.nothing",
+      "probe.setting failed: nothing declares the setting databases.maxRunning, which is resources.databases.maxRunning now, set for each machine and not for a garden",
     ]);
   });
 
