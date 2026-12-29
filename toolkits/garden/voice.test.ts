@@ -46,12 +46,20 @@ describe("Tendy's voice on a thread", () => {
   test("a reply left as it is says so, then the Tendy's reason", () => {
     expect(
       replied(
-        { kind: "left as it is" },
+        { kind: "left as it is", sentBy: "tendy" },
         0,
         "The cache is cleared on every write already.",
       ),
     ).toBe(
-      "🌱 Tendy: leaving this one as it is. The cache is cleared on every write already.",
+      "🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is. The cache is cleared on every write already.",
+    );
+  });
+
+  test("a reply left as it is that the person sent does not say a Tendy wrote it", () => {
+    expect(
+      replied({ kind: "left as it is", sentBy: "person" }, 0, "It holds."),
+    ).toBe(
+      "🌱 Tendy: leaving this one as it is for this pull request. It holds.",
     );
   });
 
@@ -73,7 +81,7 @@ describe("Tendy's voice on a thread", () => {
   test("a thread reply never carries the goodbye", () => {
     const replies = [
       replied({ kind: "fixed", commit: SHA }, 3, "x"),
-      replied({ kind: "left as it is" }, 3, "x"),
+      replied({ kind: "left as it is", sentBy: "tendy" }, 3, "x"),
       replied({ kind: "asked", login: "moss" }, 3, "x"),
     ];
     expect(replies.filter((one) => one.includes("Bye for now"))).toEqual([]);
@@ -99,8 +107,8 @@ describe("the agent's words stand after the opening without breaking their markd
     expect(starts.map((body) => commented(body))).toEqual(
       starts.map((body) => `🌱 Tendy here.\n\n${body}`),
     );
-    expect(replied({ kind: "left as it is" }, 0, FENCED)).toBe(
-      `🌱 Tendy: leaving this one as it is.\n\n${FENCED}`,
+    expect(replied({ kind: "left as it is", sentBy: "tendy" }, 0, FENCED)).toBe(
+      `🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is.\n\n${FENCED}`,
     );
   });
 
@@ -142,12 +150,12 @@ describe("the agent's words stand after the opening without breaking their markd
   test("a body of one plain line stays on the opening's line", () => {
     expect(
       replied(
-        { kind: "left as it is" },
+        { kind: "left as it is", sentBy: "tendy" },
         0,
         "The split keeps the migration reviewable.  ",
       ),
     ).toBe(
-      "🌱 Tendy: leaving this one as it is. The split keeps the migration reviewable.",
+      "🌱 Tendy: leaving this one as it is for this pull request. A Tendy wrote this, not the person whose account this is. The split keeps the migration reviewable.",
     );
   });
 });
