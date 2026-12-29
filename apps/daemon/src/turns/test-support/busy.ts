@@ -109,7 +109,7 @@ const fed = () => {
 export const talking = (
   world: Pick<World, "files" | "clock" | "ids">,
   touch: () => void,
-  paced: () => boolean,
+  paced: (tendy: TendyId) => boolean,
 ) => {
   const life = new AbortController();
   const kept = conversations(
@@ -137,9 +137,19 @@ export const talking = (
       ),
     (_name, work) => work(),
   );
-  const open = async (tendy: TendyId, can: Capabilities) => {
+  const open = async (
+    tendy: TendyId,
+    can: Capabilities,
+    accepts?: Running["deliver"],
+  ) => {
     const { running, feed } = fed();
-    const conversation = kept.open(tendy, running, can, FOUR_IMAGES, ON_FAKE);
+    const conversation = kept.open(
+      tendy,
+      accepts ? { ...running, deliver: accepts } : running,
+      can,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
     await settle();
     return { conversation, feed };
   };

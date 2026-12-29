@@ -52,6 +52,7 @@ const owner = async (
   beforeOpen?: (talks: ReturnType<typeof conversations>) => Promise<void>,
   delivering?: () => Promise<void | { readonly kind: "gone" }>,
   can = NONE,
+  paced = () => false,
 ) => {
   const fake = fakeWorld(FAKE_START);
   for (const [path, bytes] of copy) fake.files.place(path, bytes.slice());
@@ -71,7 +72,7 @@ const owner = async (
       reminded: () => true,
       forking: () => held,
       signedOut: () => false,
-      paced: () => false,
+      paced,
       waitsFor: (_, why) => why,
     },
     unexpected,
@@ -1444,3 +1445,34 @@ test.each([
     }
   },
 );
+
+test("a restart revives automatic mail that waited for a free turn after an ended turn", async () => {
+  const first = await owner(
+    new Map(),
+    undefined,
+    undefined,
+    undefined,
+    NONE,
+    () => true,
+  );
+  await first.talks.marked(id, "ended");
+  const mail: Delivery = {
+    ...prompt,
+    kind: "mail",
+    id: SayId.spelled("say-queued-mail"),
+    by: { kind: "tendy", tendy: TendyId.spelled("t-peer") },
+    words: "sort the books",
+  };
+  expect(await first.c.deliver(mail)).toEqual({ kind: "held", why: "paced" });
+  const saved = await first.snapshot();
+  await first.close();
+  const next = await owner(saved);
+  try {
+    expect(next.queued).toBeTrue();
+    expect(next.talks.recovered.has(id)).toBeTrue();
+    await next.c.carry();
+    expect(next.entries).toEqual([mail.words]);
+  } finally {
+    await next.close();
+  }
+});

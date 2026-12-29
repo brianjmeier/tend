@@ -1,4 +1,8 @@
-import { oldInputWords, unknownCallWords } from "../settings/old-calls";
+import {
+  oldInputWords,
+  undeclaredWords,
+  unknownCallWords,
+} from "../settings/old-calls";
 import {
   TEND_HAND,
   CheckId,
@@ -1928,7 +1932,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
       ),
     give: async (_tend, by, path, label) => give(by, path, label),
-    setting: (tend, id) => setting(tend.caller.garden, id),
+    setting: (tend, id) => {
+      const value = setting(tend.caller.garden, id);
+      if (value === null) throw new Error(undeclaredWords(id));
+      return value;
+    },
     computer: options.computer,
     lastWrote: (tendy) => options.lastWrote(tendy),
     items: (tend, id) => items(tend.caller.garden, id),

@@ -1,5 +1,5 @@
 import type { TendyId } from "../../../../packages/protocol/src/index";
-import { worksElsewhere } from "../../../../toolkits/commands/heavy";
+import { worksElsewhere } from "../../../../toolkits/resources/heavy";
 import { beneath, type Running } from "./running";
 
 /** How long after it was allowed the first process of a command may come. */

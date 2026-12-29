@@ -75,14 +75,12 @@ import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server";
 import {
   answerEdited,
   dataLines,
-  homeTendyCarryingDatabases,
+  homeTendyCarrying,
   SHELF,
-  IDLE,
-  IDLE_LABEL,
-  idleOf,
-  NINETY_MINUTES,
+  GUARDIANS,
+  GUARDIANS_LABEL,
+  guardiansOf,
   SHED_ROWS,
-  THREE_HOURS,
   ACCEPTANCE,
   ANSWERS,
   BUILD,
@@ -225,6 +223,8 @@ import { SHOWN_CHANGED } from "./proposals/index";
 import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change";
 
 afterEach(cleanupScratch);
+
+const REVIEWING = { role: "gardener", toolkit: "reviewers" } as const;
 
 describe("the person's folder is named by asking Home's Tendy", () => {
   test("a proposed folder that steps back out of a link is refused when the folder it reads as is not there", async () => {
@@ -792,16 +792,16 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
   });
 
   test("a set with nothing critical in it waits all the same, and a Send with one row the person changed writes their value and the rest as proposed, and tells the Tendy what it proposed and what they set", async () => {
-    const { daemon, call, shed } = await homeTendyCarryingDatabases();
+    const { daemon, call, shed } = await homeTendyCarrying(REVIEWING);
     const proposed = await call("settings.change", {
       garden: shed,
       changes: [
-        { id: IDLE, value: THREE_HOURS, was: null },
+        { id: GUARDIANS, value: "hand", was: null },
         { id: "automations", value: "on", was: null },
       ],
     });
     const before = [
-      await idleOf(daemon, shed),
+      await guardiansOf(daemon, shed),
       (await shedChosen(daemon, shed)).find(([id]) => id === "automations"),
     ];
     const ask = (await proposalsOf(daemon, daemon.home))!;
@@ -809,10 +809,10 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       daemon,
       daemon.home,
       ["Save"],
-      [{ id: IDLE, value: NINETY_MINUTES }],
+      [{ id: GUARDIANS, value: "show" }],
     );
     const after = [
-      await idleOf(daemon, shed),
+      await guardiansOf(daemon, shed),
       (await shedChosen(daemon, shed)).find(([id]) => id === "automations"),
     ];
     const letter = (
@@ -829,12 +829,12 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect([proposed, before, answered.kind, after]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
       [
-        [7_200_000, false],
+        ["off", false],
         ["automations", "off", false],
       ],
       "done",
       [
-        [NINETY_MINUTES, true],
+        ["show", true],
         ["automations", "on", true],
       ],
     ]);
@@ -842,42 +842,42 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       [
         `[tend answer] ${ask.id} — asked ${ask.raisedAt.slice(11, 16)} UTC`,
         "1. Change 2 settings in Shed reviews → Save",
-        `   ${IDLE_LABEL}: 2 h → 3 h`,
+        `   ${GUARDIANS_LABEL}: Off: every review is read here → Hand it to its guardian`,
         "   Automations: Off → On",
         "   The person changed what you proposed before it was written:",
-        `   - ${IDLE_LABEL}: you proposed 3 h, they set 1 h 30`,
+        `   - ${GUARDIANS_LABEL}: you proposed Hand it to its guardian, they set Show who would guard it, and read it here`,
       ].join("\n"),
     ]);
   });
 
   test("a row the person changed and then dropped writes nothing, and the letter says Drop with nothing of the change", async () => {
-    const { daemon, call, shed } = await homeTendyCarryingDatabases();
+    const { daemon, call, shed } = await homeTendyCarrying(REVIEWING);
     await call("settings.change", {
       garden: shed,
-      changes: [{ id: IDLE, value: THREE_HOURS, was: null }],
+      changes: [{ id: GUARDIANS, value: "hand", was: null }],
     });
     const answered = await answerEdited(
       daemon,
       daemon.home,
       ["Drop"],
-      [{ id: IDLE, value: NINETY_MINUTES }],
+      [{ id: GUARDIANS, value: "show" }],
     );
-    const after = await idleOf(daemon, shed);
+    const after = await guardiansOf(daemon, shed);
     const told = await toldOf(daemon, daemon.home, "→ Drop");
     await daemon.stop();
     expect([answered.kind, after, told.includes("you proposed")]).toEqual([
       "done",
-      [7_200_000, false],
+      ["off", false],
       false,
     ]);
   });
 
   test("an answer changing a setting the set does not hold, or one the field cannot take, is refused and writes nothing, and the set still waits", async () => {
-    const { daemon, call, shed } = await homeTendyCarryingDatabases();
+    const { daemon, call, shed } = await homeTendyCarrying(REVIEWING);
     await call("settings.change", {
       garden: shed,
       changes: [
-        { id: IDLE, value: THREE_HOURS, was: null },
+        { id: GUARDIANS, value: "hand", was: null },
         { id: "automations", value: "on", was: null },
       ],
     });
@@ -892,8 +892,8 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       daemon.home,
       ["Save"],
       [
-        { id: IDLE, value: NINETY_MINUTES },
-        { id: IDLE, value: THREE_HOURS },
+        { id: GUARDIANS, value: "show" },
+        { id: GUARDIANS, value: "hand" },
       ],
     );
     const unfit = await answerEdited(
@@ -903,7 +903,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       [{ id: "automations", value: "sideways" }],
     );
     const after = [
-      await idleOf(daemon, shed),
+      await guardiansOf(daemon, shed),
       (await shedChosen(daemon, shed)).find(([id]) => id === "automations"),
     ];
     const left = await settingsCard(daemon, daemon.home);
@@ -915,13 +915,13 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       ),
       refused(
         "invalid",
-        `"${IDLE}" is changed twice in one answer: change each setting once`,
+        `"${GUARDIANS}" is changed twice in one answer: change each setting once`,
       ),
     ]);
     expect([unfit.kind, after, left.presses.map((one) => one.label)]).toEqual([
       "refused",
       [
-        [7_200_000, false],
+        ["off", false],
         ["automations", "off", false],
       ],
       ["Save", "Drop"],
@@ -1117,7 +1117,10 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
   });
 
   test("a JSON setting a Tendy changes, though critical and never on the settings page, goes up on the card as its JSON code beside its name and why it is critical, Change writes the person's edit, and the letter says what was proposed and set as its JSON code", async () => {
-    const { daemon, call, shed } = await homeTendyCarryingDatabases();
+    const { daemon, call, shed } = await homeTendyCarrying({
+      role: "builder",
+      toolkit: "databases",
+    });
     const checkout = {
       envFile: ".env",
       env: {
@@ -1193,6 +1196,18 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       JSON.stringify(
         `you proposed \`${JSON.stringify(checkout)}\`, they set \`${JSON.stringify(set)}\``,
       ).slice(1, -1),
+    );
+  });
+
+  test("proposed by the name it had while a garden held it, a limit is refused with the name it has now", async () => {
+    const { daemon, call, shed } = await homeTendyIn();
+    const proposed = await call("settings.change", {
+      garden: shed,
+      changes: [{ id: "databases.maxRunning", value: 2, was: 8 }],
+    });
+    await daemon.stop();
+    expect(JSON.stringify(proposed)).toContain(
+      "which is resources.databases.maxRunning now",
     );
   });
 

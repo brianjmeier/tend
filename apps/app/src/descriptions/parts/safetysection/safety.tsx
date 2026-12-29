@@ -95,6 +95,7 @@ function KeptOnThisComputer({
   return (
     <Group level="h3" name={ON_THIS_COMPUTER} note={note}>
       <SettingRows
+        divided="plain"
         unlisted={SAID_HERE}
         settings={kept}
         name={ON_THIS_COMPUTER}

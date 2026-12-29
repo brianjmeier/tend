@@ -205,16 +205,19 @@ export type Holding = {
   readonly reminded: (tendy: TendyId, round: number) => boolean;
   readonly forking: (tendy: TendyId) => boolean;
   readonly signedOut: (on: Route) => boolean;
-  readonly paced: (tendy: TendyId) => boolean;
+  readonly paced: (
+    tendy: TendyId,
+  ) => boolean | ((delivery: Delivery) => boolean);
   readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string;
 };
 
 export type Pace =
-  | { readonly kind: "runs" }
+  | { readonly kind: "runs"; readonly automatic: boolean }
   | { readonly kind: "waits"; readonly order: number }
   | { readonly kind: "none" };
 
-const RUNS: Pace = { kind: "runs" };
+const RUNS: Pace = { kind: "runs", automatic: true };
+const PERSONAL: Pace = { kind: "runs", automatic: false };
 
 const NOT_PACED: Pace = { kind: "none" };
 
@@ -1137,10 +1140,14 @@ const owned = ({
   const holdNow = (): HeldWhy | null =>
     otherHold() ?? (turn === null && pacedAt !== null ? "paced" : null);
 
-  const heldForPace = (): boolean => {
-    if (!holding.paced(tendy)) return false;
-    pacedAt ??= heldNext();
-    return true;
+  const heldForPace = () => {
+    let gate: ReturnType<Holding["paced"]> | undefined;
+    return (delivery: Delivery): boolean => {
+      gate ??= holding.paced(tendy);
+      if (!(typeof gate === "function" ? gate(delivery) : gate)) return false;
+      pacedAt ??= heldNext();
+      return true;
+    };
   };
 
   const heldForSignIn = (): boolean => {
@@ -2166,7 +2173,7 @@ const owned = ({
     if (action === "compact") return compactArmed(armed!);
     const pick = nextQueued(queue, stillDue, isSentByPerson);
     queue = pick.queue;
-    const at = pick.at(heldForPace);
+    const at = pick.at(heldForPace());
     if (at >= 0) return takeNext(at);
   };
 
@@ -2234,7 +2241,7 @@ const owned = ({
     if (turn === null && !holding.forking(tendy)) {
       if (isSentByPerson(delivery) && pacedAt !== null)
         return begin(delivery, since, "work");
-      if (!isSentByPerson(delivery) && heldForPace()) {
+      if (!isSentByPerson(delivery) && heldForPace()(delivery)) {
         queue.push(delivery);
         return held("paced");
       }
@@ -2945,7 +2952,13 @@ const owned = ({
       };
     },
     pace: () => {
-      if (turn !== null || opening) return RUNS;
+      if (turn !== null) {
+        const sent = turn.given?.delivery;
+        return turn.begun.kind === "person" || (sent && isSentByPerson(sent))
+          ? PERSONAL
+          : RUNS;
+      }
+      if (opening) return RUNS;
       return pacedAt !== null && queue.length > 0 && otherHold() === null
         ? { kind: "waits", order: pacedAt }
         : NOT_PACED;
@@ -3507,7 +3520,9 @@ export const conversations = (
     // withdrawn. Only a missing opening proves a new handoff in that case.
     if (
       mark?.edge !== "opened" &&
-      held.words.some(identified) &&
+      held.words.some(
+        (one) => identified(one) || one.kind === "mail" || one.kind === "wake",
+      ) &&
       (mark?.edge !== "stopped" || missingAfterStop)
     )
       recovered.set(tendy, mark);

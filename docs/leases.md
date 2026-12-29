@@ -1,7 +1,7 @@
 # Resource leases
 
 Tend is a client of [Leasehold](https://leasehold.brianmeier.dev).
-Leasehold manages browsers, databases, and development servers. Install
+Leasehold manages browsers, databases, development servers and slots for heavy commands and automatic agent turns. Install
 **Node.js 22.18 or newer** on Tend’s PATH. Tend ships a pinned copy of the
 Node MCP server, so native Tendies need no extra configuration.
 
@@ -16,7 +16,7 @@ External MCP client → session ticket ─┤
                               ├─ Chrome / Chromium
                               ├─ Supabase
                               ├─ Development servers
-                              └─ Slots for heavy commands
+                              └─ Slots for heavy commands and automatic agent turns
 ```
 
 ## What the client does
@@ -32,9 +32,9 @@ Tend’s [toolkit adapter](../packages/tend/src/leases/hosted.ts) checks
 permissions and translates MCP results to existing tool outputs and
 board rows. [Browsers](../toolkits/browsers/index.ts),
 [databases](../toolkits/databases/index.ts) and
-[servers](../toolkits/servers/index.ts) declare settings, tool descriptions
-and connection fields. The SDK has no pool for custom toolkits:
-`defineLeasePool` went with SDK 95.
+[servers](../toolkits/servers/index.ts) declare tool descriptions, connection
+fields and the settings that are theirs alone, such as the command of a server.
+The SDK has no pool for custom toolkits: `defineLeasePool` went with SDK 95.
 
 Leasehold owns the queue, limits, port reservations, readiness checks, seed
 commands, environment file edits, credential checks, idle stops, recovery
@@ -63,6 +63,65 @@ and name other database roles:
 `{dbUrl:app_user}` logs in as `app_user`, a role the migrations or the seed
 create. Its password belongs to that lease alone, so a URL left from an ended
 lease cannot reach the next one on its port.
+
+## Limits
+
+[One table](../packages/tend/src/leases/kinds.ts) holds each kind Tend limits: the
+most at once, how long one may sit unused, and the most cores and memory for each
+one. The [Resources toolkit](../toolkits/resources/index.ts) declares them as
+settings, `resources.<kind>.<limit>`. They belong to a machine: each has its own,
+under Resources in Settings, and no garden holds one. A linked machine whose Tend is
+older lists none, and Settings says to update it. A database has no limit on its
+cores and memory while those are 0. The concurrency limit applies at the next request. Asking again for a lease
+updates its CPU and memory limits for its next start. For a database these
+apply to the Postgres container after Supabase starts, not to migrations during
+startup or to the other containers. Reducing a limit does not interrupt a
+running resource. The idle time stays with the lease.
+
+They used to be settings of a garden, such as `databases.maxRunning`. A proposal or a
+personal toolkit that still uses [such a name](../apps/daemon/src/settings/old-calls.ts)
+gets a message naming its replacement. A machine
+takes over what Home had chosen [at its first start](../apps/daemon/src/settings/carried-limits.ts)
+with this build. Home keeps the old values and lists them to the other machines,
+for a build from before and for a linked machine that updates later. A value changed
+there on an earlier build is taken over at the next start. A machine linked later
+starts with the defaults. Home is told once which gardens held limits of their own,
+which no longer count.
+
+## When a machine is full
+
+With `resources.queue` on, a new automatic turn, heavy command, database,
+browser or server waits when the load reaches 1.5 per core or, on Linux,
+available memory falls below 1 GiB. [Tend sends the thresholds](../apps/daemon/src/leasehold/full.ts)
+on every call, or `null` when the queue is off. Leasehold keeps them across
+worker restarts. To avoid starting a whole batch before the load average
+catches up, it counts a new start as two units of load and 512 MiB, reducing
+that estimate to zero over the first minute. A turn's own estimate does not
+block the work that turn requests.
+
+Leasehold considers requests in order across kinds. A request that cannot
+start because its own kind has no slots does not hold up other kinds. When
+only machine pressure prevents a start, the request becomes eligible after
+five minutes. Under continuing pressure, eligible requests start one at a
+time, at least ten seconds apart. Waiting for a slot of the right kind can
+take longer. The queue never interrupts running work to free a slot.
+
+## Agents
+
+`resources.agents.maxRunning` limits automatic turns, not the number of
+open conversations. The default is eight when the queue is on. Person-sent
+messages bypass that line, as does the notification to use an already
+reserved command slot. Stop cancels a pending turn. Leasehold does not
+start an extra program to represent a turn. A worker restart keeps turns of
+the same daemon; a new daemon recovers waiting mail from its conversations.
+If Leasehold is unavailable, turns proceed rather than waiting indefinitely.
+
+`resources.agents.idleLimit` replaces `models.release`. It controls the normal
+idle timer, which is off by default. With the queue on, Tend also checks for
+low memory once programs have rested for five minutes, then once a minute.
+It may close a rested program even without an idle timer. Work, including
+background commands and compaction, is not interrupted. Its conversation
+remains and the program can start again.
 
 ## On a board
 
@@ -124,22 +183,19 @@ it would delete that one's data.
 ## Heavy commands
 
 Builds, test runs and type checks fill a machine when many Tendies run them at
-once. With `commands.held` turned on, so many of them run at a time on each
-machine as `commands.maxRunning` says, and the rest wait in line. It is off until
-someone turns it on.
+once. With `resources.queue` turned on, so many of them run at a time on the
+machine as `resources.commands.maxRunning` says, and the rest wait in line. It is
+off until someone turns it on, and a command then costs one look at that setting.
 
-Both are under Development resources in Settings, and chosen there they count
-for every machine. A garden can hold its own: the gear at the top of its board
-opens its settings, where both are under Development resources too and follow
-Home until they are set there. Those count for the garden and the gardens in
-it, so the switch can be on for the gardens of one machine alone. No role carries
-this and no Tendy asks for it:
+Both are [settings of the machine](#limits), so the switch can be on for one machine
+alone and not for one garden. It also holds back what would start
+[while the machine is full](#when-a-machine-is-full). No role carries this and no Tendy asks for it:
 [the queue](../apps/daemon/src/commands/turns.ts) looks at each command after
 Safety allowed it, also where Safety is off.
 
-A command on [the list](../toolkits/commands/heavy.ts) is held for up to 40
-seconds. When no slot frees up in that time it does not run, and its Tendy reads
-its place in line, waits, and is written to once it is its turn. It then has
+A command on [the list](../toolkits/resources/heavy.ts) is held for up to 40
+seconds. When it gets no slot in that time it does not run, and its Tendy reads why
+and its place in line, waits, and is written to once it is its turn. It then has
 three minutes to run the command. One Tendy runs one heavy command at a time,
 also when slots are free.
 
@@ -149,7 +205,7 @@ it used less than half a core for two minutes, as a watcher does, and after half
 an hour at the latest. Docker and Gradle do their work elsewhere, so they have
 fifteen quiet minutes. A command that is on
 no list takes the room of one while it keeps more than one and a half cores
-busy, and no longer. One heavy command may always run, and nothing that already
+busy, and no longer. Such a command never takes the last slot, and nothing that already
 runs is stopped or slowed down.
 
 The queue sees what a Tendy's program runs beneath it. It does not see a command
@@ -173,7 +229,7 @@ blocks startup to prevent two owners from managing the same stack.
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/c2974077f29782d15659be68cd3fa4e66342c1cd/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/3560c4fcf89da464db4bec98ae106241f0f78793/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 
@@ -213,8 +269,8 @@ Clients use MCP at `/v1/mcp` on [the daemon’s Unix socket](../apps/daemon/src/
 No Leasehold daemon runs in this mode.
 
 - An independent client uses the private `credentials/leasehold` file to open a
-  session. Its ticket is scoped to its own resources. The session uses Home's
-  capacity, memory and idle limits with its own workspace. Executables and
+  session. Its ticket is scoped to its own resources. The session uses the
+  machine's limits with its own workspace. Executables and
   server commands come from Leasehold's configuration. The session never runs
   a garden's checkout command or edits a Tendy's env file. Closing the connection requests cleanup.
   If the bridge crashes, its session expires after 45 seconds without a heartbeat.

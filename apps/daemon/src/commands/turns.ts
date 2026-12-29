@@ -3,6 +3,7 @@ import {
   type GateAnswer,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
+import { machineFull } from "../../../../packages/tend/src/leases/full";
 import type { ResourceClient } from "../../../../packages/tend/src/tend";
 import {
   sleep,
@@ -10,7 +11,8 @@ import {
   within,
   type Clock,
 } from "../../../../packages/world/src/index";
-import { heavyIn } from "../../../../toolkits/commands/heavy";
+import { heavyIn } from "../../../../toolkits/resources/heavy";
+import { leaseAnswer } from "../leasehold/answer";
 import type { Report } from "../scope/task";
 import { CALLED_FOR_MS, letters, type LetterPorts } from "./letters";
 import type { Running } from "./running";
@@ -19,7 +21,6 @@ import { SETTLES_MS, workSeen, type Command } from "./work";
 /** How long a command is held before its Tendy is told to go on without it. */
 export const HELD_AT_MOST_MS = 40_000;
 const LOOKS_WITHIN_MS = 5_000;
-const ANSWERS_WITHIN_MS = 5_000;
 const LOOK_BUSY_MS = 5_000;
 const LOOK_QUIET_MS = 10_000;
 const ONE_WAIT_MS = 5_000;
@@ -32,11 +33,16 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /** What a Tendy's slot is used for: a command that runs, or one it was called for. */
 type Slot =
-  | { readonly kind: "called"; readonly at: number }
+  | { readonly kind: "called"; readonly at: number; readonly words: string }
   | { readonly kind: "starting"; readonly line: string; readonly named: string }
   | { readonly kind: "running"; readonly command: Command };
 
-type Lease = { readonly state: string; readonly position: number | null };
+type Lease = {
+  readonly state: string;
+  readonly position: number | null;
+  /** That the machine is full, where that alone holds it back. */
+  readonly full: string | null;
+};
 
 export type TurnsOptions = LetterPorts & {
   readonly clock: Clock;
@@ -47,13 +53,14 @@ export type TurnsOptions = LetterPorts & {
   readonly programs: () => ReadonlyMap<TendyId, readonly number[]>;
   /** The Tendy with this id while it lives on this machine. */
   readonly living: (owner: string) => TendyId | null;
-  /** Whether the person lets this Tendy's commands be held at all. */
-  readonly holds: (tendy: TendyId) => boolean;
-  readonly mostAtOnce: (tendy: TendyId) => Promise<number>;
+  /** Whether the person lets commands be held on this machine at all. */
+  readonly holds: () => boolean;
+  readonly mostAtOnce: () => number;
   readonly report: Report;
 };
 
 export type Turns = {
+  called(tendy: TendyId, words: string): boolean;
   /** Allows a command, once it has a slot if it is a heavy one. */
   take(tendy: TendyId, line: string, signal: AbortSignal): Promise<GateAnswer>;
   /** The person stopped it, so it waits for nothing. */
@@ -72,14 +79,15 @@ const leaseOf = (value: unknown): Lease => {
   return {
     state: String(row.state),
     position: typeof row.position === "number" ? row.position : null,
+    full: machineFull(row.lacks),
   };
 };
 
 const WAITS_WORDS =
   "Go on with work that needs no build or test run, or end your turn: Tend writes to you when it is your turn, and then you run it. Asking again before that changes nothing.";
 
-const inLineWords = (named: string, position: number | null): string =>
-  `This machine already runs as many heavy commands as it may, so \`${named}\` has not run. It is ${position === null ? "" : `number ${position} `}in line. ${WAITS_WORDS}`;
+const inLineWords = (named: string, { position, full }: Lease): string =>
+  `${full ?? "This machine has no room for another heavy command now"}, so \`${named}\` has not run. It is ${position === null ? "" : `number ${position} `}in line for heavy commands. ${WAITS_WORDS}`;
 
 const ownWords = (named: string, own: string): string =>
   `Your \`${own}\` still runs, and one Tendy runs one heavy command at a time, so \`${named}\` has not run. ${WAITS_WORDS}`;
@@ -137,41 +145,22 @@ export const commandTurns = ({
   const isBroken = (): boolean => misses >= FAILS_AT_MOST;
 
   // Where nobody turned it on, Leasehold is asked for nothing.
-  const isUsed = (): boolean =>
-    asked > 0 || [...programs().keys()].some((tendy) => holds(tendy));
+  const isUsed = (): boolean => asked > 0 || (holds() && programs().size > 0);
 
-  const isHeld = (tendy: TendyId): boolean =>
-    !blind && !isBroken() && holds(tendy);
+  const isHeld = (): boolean => !blind && !isBroken() && holds();
 
-  const answered = async <T>(work: Promise<T>, waitMs: number): Promise<T> => {
-    over.signal.throwIfAborted();
-    const stop = Promise.withResolvers<never>();
-    const stopped = (): void => stop.reject(new Error("Tend stops"));
-    over.signal.addEventListener("abort", stopped);
-    try {
-      return await within(
-        clock,
-        waitMs + ANSWERS_WITHIN_MS,
-        Promise.race([work, stop.promise]),
-        () => {
-          throw new Error("Leasehold does not answer");
-        },
-      );
-    } finally {
-      over.signal.removeEventListener("abort", stopped);
-    }
-  };
+  const answered = <T>(work: Promise<T>, waitMs: number) =>
+    leaseAnswer(clock, over.signal, work, waitMs);
 
   // A command nobody knew to be heavy takes the room of one while it fills the machine.
-  const roomFor = async (tendy: TendyId): Promise<number> =>
-    Math.max(1, (await mostAtOnce(tendy)) - work.fillers());
+  const room = (): number => Math.max(1, mostAtOnce() - work.fillers());
 
   const ask = async (
     tendy: TendyId,
     named: string,
     waitMs: number,
   ): Promise<Lease> => {
-    const limit = await roomFor(tendy);
+    const limit = room();
     asked += 1;
     mayKeep = true;
     const lease = leaseOf(
@@ -224,9 +213,7 @@ export const commandTurns = ({
 
   const lookAtCommands = async (): Promise<void> => {
     const at = now();
-    const held = new Map<TendyId, readonly number[]>();
-    for (const [tendy, leads] of programs())
-      if (holds(tendy)) held.set(tendy, leads);
+    const held: ReturnType<typeof programs> = holds() ? programs() : new Map();
     const commands = new Map(
       [...slots].flatMap(([tendy, slot]) =>
         slot.kind === "running" ? [[tendy, slot.command] as const] : [],
@@ -248,24 +235,14 @@ export const commandTurns = ({
     for (const tendy of owed.all())
       await tried(LETTER, async () => {
         if (living(tendy) === null) owed.forget(tendy);
-        else if (!asking.has(tendy) && !isHeld(tendy)) await owed.free(tendy);
+        else if (!asking.has(tendy) && !isHeld()) await owed.free(tendy);
       });
   };
 
   const rowsNow = async (): Promise<ReadonlyMap<string, string> | null> => {
-    const [first] = [...owed.all(), ...slots.keys()];
     try {
-      const limit = first === undefined ? null : await roomFor(first);
       const rows = await answered(
-        client(
-          "held",
-          {},
-          {
-            owner: "board",
-            summary: true,
-            ...(limit === null ? {} : { limit }),
-          },
-        ),
+        client("held", {}, { owner: "board", summary: true, limit: room() }),
         0,
       );
       if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
@@ -317,8 +294,10 @@ export const commandTurns = ({
           faulted(LINE, new Error(NO_SLOT));
           await owed.free(tendy);
         } else if (lease.state === "ready") {
-          slots.set(tendy, { kind: "called", at: now() });
-          if (!(await owed.call(tendy))) slots.delete(tendy);
+          const sent = await owed.call(tendy, (words) => {
+            slots.set(tendy, { kind: "called", at: now(), words });
+          });
+          if (!sent) slots.delete(tendy);
         }
       });
     }
@@ -397,7 +376,7 @@ export const commandTurns = ({
     let failures = 0;
     for (;;) {
       signal.throwIfAborted();
-      if (!isHeld(tendy)) return letThrough(tendy, named);
+      if (!isHeld()) return letThrough(tendy, named);
       const slot = slots.get(tendy);
       let reason: string;
       if (slot?.kind === "starting" || slot?.kind === "running") {
@@ -422,7 +401,7 @@ export const commandTurns = ({
         if (lease.state === "ready") return starts(tendy, line, named, signal);
         failures = lease.state === "failed" ? failures + 1 : 0;
         if (failures >= FAILS_AT_MOST) throw new Error(NO_SLOT);
-        reason = inLineWords(named, lease.position);
+        reason = inLineWords(named, lease);
       }
       if (now() >= until) {
         await owed.promise(tendy, named);
@@ -437,8 +416,12 @@ export const commandTurns = ({
   };
 
   return {
+    called: (tendy, words) => {
+      const slot = slots.get(tendy);
+      return slot?.kind === "called" && slot.words === words;
+    },
     take: async (tendy, line, signal) => {
-      if (!holds(tendy) && owed.of(tendy).length === 0) return ALLOW;
+      if (!holds() && owed.of(tendy).length === 0) return ALLOW;
       const ran = heavyIn(line);
       if (ran.length === 0) return ALLOW;
       const named = ran.join(" && ");

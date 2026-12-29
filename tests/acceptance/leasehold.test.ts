@@ -7,6 +7,7 @@ import { guests as guestDatabases } from "../../toolkits/databases/index";
 import databases from "../../toolkits/databases/index";
 import browsers from "../../toolkits/browsers/index";
 import servers from "../../toolkits/servers/index";
+import resources from "../../toolkits/resources/index";
 import {
   ALLOWED,
   commandJudge,
@@ -153,7 +154,7 @@ for (const [id, toolkit, variant, input] of [
       };
       const judge = commandJudge();
       const g = garden({
-        toolkits: [toolkit, judge.toolkit],
+        toolkits: [resources, toolkit, judge.toolkit],
         roles: [worker],
         resources: (key) => (key === id ? client : undefined),
       });
@@ -286,6 +287,38 @@ for (const [id, toolkit, variant, input] of [
       expect(await w.call(id + ".held", {})).toMatchObject({
         done: { lease: { kind: "none" } },
       });
+    });
+    test("the machine's limits go with each lease, and a database has none on its cores and memory unless someone sets one", async () => {
+      const { g, w, calls } = fixture();
+      const asked = async (): Promise<Json> => {
+        await w.call(id + ".lease", input);
+        const { limit, launch } = calls.at(-1)!.context;
+        const { idleMs, memoryMb = null, cores = null } = launch!;
+        return { limit: limit!, idleMs: idleMs!, memoryMb, cores };
+      };
+      const untouched = await asked();
+      g.choose(`resources.${id}.maxRunning`, 2);
+      g.choose(`resources.${id}.idleLimit`, 600_000);
+      g.choose(`resources.${id}.maxMemoryMb`, 4096);
+      if (id === "databases") g.choose("resources.databases.maxCores", 3);
+      expect([untouched, await asked()]).toEqual([
+        {
+          browsers: { limit: 4, idleMs: 900_000, memoryMb: 2048, cores: null },
+          servers: { limit: 4, idleMs: 1_800_000, memoryMb: 2048, cores: null },
+          databases: {
+            limit: 8,
+            idleMs: 7_200_000,
+            memoryMb: null,
+            cores: null,
+          },
+        }[id],
+        {
+          limit: 2,
+          idleMs: 600_000,
+          memoryMb: 4096,
+          cores: id === "databases" ? 3 : null,
+        },
+      ]);
     });
     test("guests keep the memory cap without inheriting commands or checkout recipes", async () => {
       const { w, client, calls } = fixture();
@@ -995,6 +1028,44 @@ for (const [id, toolkit, variant, input] of [
         done: { lease: { kind: "building" } },
       });
       expect(JSON.stringify(result)).not.toContain("private");
+    });
+    test("one that waits says how many of its kind are ahead, or that the machine is full when that is what holds it back", async () => {
+      const { w, setState, reads } = fixture();
+      const waits = async (lacks: Record<string, string>): Promise<unknown> => {
+        reads({ position: 2, ...lacks });
+        const { done } = (await w.call(id + ".held", {})) as unknown as {
+          readonly done: { readonly lease: { readonly waits: unknown } };
+        };
+        return done.lease.waits;
+      };
+      setState("queued");
+      await w.call(id + ".lease", input);
+      expect([
+        await waits({}),
+        await waits({ lacks: "memory" }),
+        await waits({ lacks: "processor" }),
+      ]).toEqual([
+        { ahead: 1 },
+        {
+          why: "This machine has too little memory free to start more, whatever its kind.",
+        },
+        {
+          why: "This machine has too little of its processor free to start more, whatever its kind.",
+        },
+      ]);
+    });
+    test("its promise outlasts the five minutes a full machine can hold it back, while the switch is on", async () => {
+      const promisedFor = async (isOn: boolean): Promise<number> => {
+        const { g, w, owner, setState } = fixture();
+        if (isOn) g.choose("resources.queue", true);
+        setState("queued");
+        const asked = g.clock.now();
+        await w.call(id + ".lease", input);
+        return Date.parse(g.promised(owner)[0]!.until) - asked;
+      };
+      const usual = { browsers: 5, servers: 15, databases: 30 }[id] * 60_000;
+      expect(await promisedFor(false)).toBe(usual);
+      expect(await promisedFor(true)).toBeGreaterThan(usual + 5 * 60_000);
     });
     test("the board uses a redacted inventory and does not expose login material", async () => {
       const { client, w, calls } = fixture();

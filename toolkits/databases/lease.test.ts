@@ -3,6 +3,7 @@ import { defineRole, type Answer, type Json, type Tend } from "tend";
 import { garden } from "tend/testing";
 
 import { commandJudge } from "../safety-rules/fixtures";
+import resources from "../resources/index";
 import databases from "./index";
 
 const worker = defineRole({
@@ -62,7 +63,7 @@ const fixture = (first: Leased) => {
   };
   const judge = commandJudge();
   const g = garden({
-    toolkits: [databases, judge.toolkit],
+    toolkits: [resources, databases, judge.toolkit],
     roles: [worker],
     resources: (key) => (key === "databases" ? client : undefined),
   });

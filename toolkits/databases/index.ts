@@ -20,10 +20,7 @@ const pool = resourcePools.clientPool({
   name: "Databases",
   singular: "database",
   variants: NEEDS,
-  limit: 8,
-  slots: 100,
   buildsWithin: 30 * 60_000,
-  idleMs: 7200000,
   requiresWorkspace: true,
   needs:
     "Carried by a role that works in a worktree of a repository holding a supabase/config.toml; builds nothing until Automations is on in the garden.",
