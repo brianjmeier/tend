@@ -741,6 +741,7 @@ test("a garden lock also applies to explicit startup routes and existing saved c
     expect(initial.kind).toBe("done");
     const lock = {
       machine: "different-machine",
+      instance: null,
       account: { program: "stand-in", credential: { kind: "own" } },
     };
     const applied = await rpcAnswer(daemon, "settings.change", daemon.app, {
@@ -866,6 +867,56 @@ test("a garden can set its own model but cannot create a private Builder preset"
           next: { model: "claude-opus-4-6" },
         },
       },
+    });
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("disabling the last enabled provider blocks delivery to an already running Tendy", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const tendy = daemon.builder;
+    const clear = async (id: string) => {
+      const result = await rpcAnswer(daemon, "settings.write", daemon.app, {
+        tendy: daemon.home,
+        id,
+        path: [],
+        value: [],
+      });
+      expect(result).toMatchObject({ kind: "done" });
+    };
+    await offeredModels(daemon, tendy, releases);
+    await clear("models.ladders");
+    const read = () =>
+      rpcAnswer(daemon, "tendy.options", daemon.app, {
+        of: { kind: "tendy", tendy },
+      });
+    expect(await read()).toMatchObject({
+      done: {
+        options: {
+          providers: { legacy: false },
+          next: { program: "stand-in" },
+        },
+      },
+    });
+    await clear("programs");
+    const words = "Do not deliver to a disabled provider";
+    await rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy,
+      words,
+      id: sayOf(words),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    const after = await read();
+    expect(daemon.program.deliveries().map((m) => m.text)).not.toContain(words);
+    expect(after).toMatchObject({
+      done: { options: { providers: { legacy: false }, next: null } },
     });
   } finally {
     await daemon.stop();

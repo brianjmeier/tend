@@ -16,12 +16,19 @@ import type {
 import type { ProviderConnection } from "./model-choice";
 import { markOf } from "./marked";
 
-export const providerId = (machine: string, { program, credential }: MapCard) =>
+export const providerId = (
+  machine: string,
+  {
+    account: { program, credential },
+    instance,
+  }: { readonly account: MapCard; readonly instance: string | null },
+) =>
   JSON.stringify([
     machine,
     program,
     credential.kind,
     credential.kind === "own" ? null : credential.name,
+    instance,
   ]);
 
 export const MODEL_MATCHES = SettingId.spelled("models.matches");
@@ -209,11 +216,10 @@ export function connectionOffer(
   pick: ProviderChoice,
   matches: readonly ModelMatch[],
 ): { model: ModelId | null; effort: Effort | null } | null {
-  const id = providerId(machine, connection.account);
+  const id = providerId(machine, connection);
   if (
     pick.lock &&
-    (!connection.lockable ||
-      id !== providerId(pick.lock.machine, pick.lock.account))
+    (!connection.lockable || id !== providerId(pick.lock.machine, pick.lock))
   )
     return null;
   if (!pick.model)

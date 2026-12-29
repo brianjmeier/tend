@@ -15,7 +15,7 @@ afterEach(cleanup);
 const program = ProgramName.spelled("claude-code");
 const own: MapCard = { program, credential: { kind: "own" } };
 const key: MapCard = { program, credential: { kind: "tag", name: "api.1" } };
-const lock = { machine: "mac", account: key };
+const lock = { machine: "mac", account: key, instance: null };
 const high = Effort.spelled("high");
 const opus = ModelId.spelled("claude-opus-5-6");
 const sonnet = ModelId.spelled("claude-sonnet-4-6");
@@ -66,6 +66,7 @@ const opts: ModelOptions = {
         billing: "subscription",
         offers: models,
         lockable: true,
+        instance: null,
         defaultAllowed: true,
       },
       {
@@ -73,6 +74,7 @@ const opts: ModelOptions = {
         billing: "key",
         offers: models,
         lockable: true,
+        instance: null,
         defaultAllowed: true,
       },
     ],

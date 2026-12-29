@@ -1506,15 +1506,19 @@ export function Talk({
     setRouteRefusal(null);
     const providers = picks.options?.providers;
     if (providers && !(providers.legacy && picks.options?.custom)) {
+      const connection = providers.connections.find((c) =>
+        sameModelAccount(c.account, {
+          program: runsOn.program,
+          credential: runsOn.credential ?? OWN_SIGN_IN,
+        }),
+      );
+      if (!connection) return;
       const result = await applyProvider({
         model: modelIdentity(
           runsOn.program,
           offer,
           providers.matches,
-          providerId(picks.options!.machine, {
-            program: runsOn.program,
-            credential: runsOn.credential ?? OWN_SIGN_IN,
-          }),
+          providerId(picks.options!.machine, connection),
         ),
         effort: next,
         lock: providers.personal?.lock ?? null,

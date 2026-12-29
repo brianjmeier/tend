@@ -2827,6 +2827,9 @@ describe("a garden's head sets which program and model a role runs on, with sett
 
   test("a role that leaves a set of model defaults with a ban on it: the question names the model, the set and the role, for a change of its accounts and for one of Fallbacks, and says nothing of a ban that still holds", async () => {
     const shed = await lampShedOn([
+      // Keep the caller on its original program while replacing the Builder's
+      // saved account set. Switching Home would retire its tool session.
+      poolOn("Home", ["gardener"], ["stand-in"], []),
       poolOn(
         "Shared",
         ["builder", "fixer"],

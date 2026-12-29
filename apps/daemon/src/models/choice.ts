@@ -48,10 +48,10 @@ export function selection(change: Select, options: ModelOptions) {
       return null;
     const level =
       effort ?? (requested === current.model ? current.effort : null);
-    const match = chosen.find((a) => {
-      const connection = view.connections.find((c) => same(c.account, a));
+    const match = view.connections.find((connection) => {
+      const a = connection.account;
       return (
-        connection &&
+        chosen.some((c) => same(c, a)) &&
         options.available.some((l) => same(l.account, a) && !l.reason) &&
         connectionOffer(
           connection,
@@ -68,7 +68,11 @@ export function selection(change: Select, options: ModelOptions) {
       effort: level,
       lock:
         !current.lock && (program || account)
-          ? { machine: options.machine, account: match }
+          ? {
+              machine: options.machine,
+              account: match.account,
+              instance: match.instance,
+            }
           : (view.personal?.lock ?? null),
     };
   }

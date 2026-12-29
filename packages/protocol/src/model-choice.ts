@@ -90,6 +90,7 @@ export const modelAccount = message({
 });
 export type ModelAccount = MessageOf<typeof modelAccount>;
 export const providerConnection = message({
+  instance: nullable(text),
   account: mapCard,
   billing: words(["subscription", "key", "managed"] as const),
   lockable: flag,

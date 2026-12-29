@@ -46,6 +46,7 @@ export type Reset = {
 };
 
 export type CredentialSetup = {
+  readonly instance?: string;
   readonly account: Account;
   readonly resets: readonly Reset[];
   readonly api?: {

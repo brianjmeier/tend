@@ -52,6 +52,7 @@ export function providerWords(options: ModelOptions, a: MapCard) {
         ? "Subscription"
         : "Program sign-in",
     lockable: connection?.lockable ?? false,
+    instance: connection?.instance ?? null,
     metered,
   };
 }
@@ -60,7 +61,7 @@ export function catalogRows(options: ModelOptions) {
   return groupModels(
     options.providers?.connections.map((c) => ({
       program: c.account.program,
-      provider: providerId(options.machine, c.account),
+      provider: providerId(options.machine, c),
       models: c.offers,
     })) ?? [],
     options.providers?.matches,
@@ -120,15 +121,24 @@ export function ProviderPicker({
     !query && selected && rows.indexOf(selected) >= limit
       ? [selected, ...filtered.filter((r) => r !== selected)]
       : filtered;
+  const connectionFor = (a: MapCard) =>
+    info?.connections.find((c) => sameModelAccount(a, c.account));
   const meets = (a: MapCard, l: ProviderLock) =>
-    l.machine === options.machine && sameModelAccount(a, l.account);
-  const can = (live: ModelAccount, row: ModelGroup, level = effort) =>
-    row.offers.some(
-      ({ provider, offer }) =>
-        providerId(options.machine, live.account) === provider &&
-        live.models.includes(offer.id) &&
-        (!level || offer.efforts.includes(level)),
+    l.machine === options.machine &&
+    sameModelAccount(a, l.account) &&
+    connectionFor(a)?.instance === l.instance;
+  const can = (live: ModelAccount, row: ModelGroup, level = effort) => {
+    const connection = connectionFor(live.account);
+    return (
+      !!connection &&
+      row.offers.some(
+        ({ provider, offer }) =>
+          providerId(options.machine, connection) === provider &&
+          live.models.includes(offer.id) &&
+          (!level || offer.efforts.includes(level)),
+      )
     );
+  };
   const next =
     !draft && !scope
       ? options.next
@@ -259,7 +269,11 @@ export function ProviderPicker({
                 disabled={!item.lockable || missing || busy}
                 onClick={() => {
                   update({
-                    lock: { machine: options.machine, account: live.account },
+                    lock: {
+                      machine: options.machine,
+                      account: live.account,
+                      instance: item.instance,
+                    },
                   });
                   open(false);
                 }}
@@ -314,7 +328,7 @@ export function ProviderPicker({
               const distinct = row.id.startsWith("separate.")
                 ? info?.connections.find(
                     (c) =>
-                      providerId(options.machine, c.account) ===
+                      providerId(options.machine, c) ===
                       row.offers[0]?.provider,
                   )
                 : null;

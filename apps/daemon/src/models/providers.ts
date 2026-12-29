@@ -86,13 +86,11 @@ export function resolveProviders(input: ProviderInputs) {
   const blocked = (route: Route) => !!fencedBy(fence, route) || !!ban(route);
   const providers = entries
     .flatMap((entry) => {
-      const accounts: Account[] = [
-        { program: entry.name, credential: { kind: "own" } },
-        ...input.setups.flatMap(({ account }) =>
-          account.program === entry.name ? [account] : [],
-        ),
+      const accounts: Pick<CredentialSetup, "account" | "instance">[] = [
+        { account: { program: entry.name, credential: { kind: "own" } } },
+        ...input.setups.filter(({ account }) => account.program === entry.name),
       ];
-      return accounts.map((account) => {
+      return accounts.map(({ account, instance = null }) => {
         const catalog = entry.offersFor
           ? entry.offersFor(account)
           : entry.models;
@@ -108,7 +106,7 @@ export function resolveProviders(input: ProviderInputs) {
               : "managed";
         const lockable =
           entry.kind === "claude-code" && (billing === "key" || !entry.managed);
-        const id = providerId(machine, account);
+        const id = providerId(machine, { account, instance });
         const offers = why
           ? []
           : listed.filter(
@@ -125,7 +123,15 @@ export function resolveProviders(input: ProviderInputs) {
           !why &&
           (!preferred || offers.includes(preferred)) &&
           !blocked({ ...account, model: null, effort: null });
-        return { account, billing, lockable, offers, why, defaultAllowed };
+        return {
+          account,
+          instance,
+          billing,
+          lockable,
+          offers,
+          why,
+          defaultAllowed,
+        };
       });
     })
     .sort((a, b) => rank[a.billing] - rank[b.billing]);
@@ -135,7 +141,8 @@ export function resolveProviders(input: ProviderInputs) {
   });
   return {
     connections: providers.map(
-      ({ account, billing, lockable, offers, defaultAllowed }) => ({
+      ({ account, instance, billing, lockable, offers, defaultAllowed }) => ({
+        instance,
         account,
         billing,
         lockable,

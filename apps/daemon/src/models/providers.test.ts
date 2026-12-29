@@ -54,7 +54,7 @@ const shared: ModelDefault = {
   lock: null,
 };
 const builder: ModelDefault = { ...shared, role, model: opus };
-const lock = { machine: "mac", account: key };
+const lock = { machine: "mac", account: key, instance: null };
 const input: ProviderInputs = {
   machine: "mac",
   role,

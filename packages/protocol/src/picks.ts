@@ -112,7 +112,11 @@ export const modelPreference = message({
   effort: nullable(Effort),
 });
 export type ModelPreference = MessageOf<typeof modelPreference>;
-export const providerLock = message({ machine: text, account: mapCard });
+export const providerLock = message({
+  machine: text,
+  account: mapCard,
+  instance: nullable(text),
+});
 export type ProviderLock = MessageOf<typeof providerLock>;
 export const providerChoiceFields = {
   model: nullable(ModelId),

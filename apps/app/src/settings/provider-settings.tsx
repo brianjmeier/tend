@@ -206,8 +206,9 @@ export function ModelMatches({
   const groups = catalogRows(options);
   const duplicates = groups.filter((g) => g.offers.length > 1);
   const offers =
-    options.providers?.connections.flatMap(({ account, offers }) => {
-      const provider = providerId(options.machine, account);
+    options.providers?.connections.flatMap((connection) => {
+      const { account, offers } = connection;
+      const provider = providerId(options.machine, connection);
       const entry = {
         name: account.program,
         shown: providerWords(options, account).name,

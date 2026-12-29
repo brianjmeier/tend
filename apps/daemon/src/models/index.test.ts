@@ -36,6 +36,7 @@ import { partKey } from "../runtime/stores";
 import { openWriter, type Writer } from "../state/index";
 import {
   accountOf,
+  sameAccount,
   ANYTHING,
   CardId,
   JITTER_MS,
@@ -297,7 +298,7 @@ describe("spawn resolution", () => {
       refusal: { kind: { kind: "invalid" }, why: NO_PROGRAM_CHOSEN },
     });
     expect(NO_PROGRAM_CHOSEN).toBe(
-      "No program is chosen for this garden. Pick one when starting the Tendy or add an account under Model defaults in Settings.",
+      "No provider is available for this garden. Connect one in Settings under Programs and models.",
     );
   });
 
@@ -3587,6 +3588,7 @@ test("a Gardener cannot recreate a provider lock belonging to a different machin
           billing: "subscription" as const,
           defaultAllowed: true,
           lockable: true,
+          instance: null,
         },
       ],
       personal: null,
@@ -3594,7 +3596,10 @@ test("a Gardener cannot recreate a provider lock belonging to a different machin
       matches: [],
       keys: [],
       source: "role" as const,
-      defaults: { ...pick, lock: { machine: "remote", account } },
+      defaults: {
+        ...pick,
+        lock: { machine: "remote", account, instance: null },
+      },
     },
   };
   expect(
@@ -3622,7 +3627,7 @@ const providerBench = async () => {
     defaultEffort: null,
   };
   const key = { program: CLAUDE, credential: tag("api.eu") };
-  const { models } = await bench({
+  const { models, fake } = await bench({
     ...standard(),
     ladders: [],
     credentials: [
@@ -3643,12 +3648,13 @@ const providerBench = async () => {
       matches: () => [],
     },
   });
-  return { m: models(), id: tendy("builder-1"), model, key };
+  return { m: models(), id: tendy("builder-1"), model, key, clock: fake.clock };
 };
 test("a transient failure stays skipped during redelivery but not the next turn", async () => {
   const { m, id, key } = await providerBench();
   const from = routeOf(m.resolveSpawn(GARDEN, BUILDER, null));
   expect(from.credential.kind).toBe("own");
+  await m.retry(id, { kind: "overloaded" }, 0);
   const decision = m.decide(
     id,
     BUILDER,
@@ -3677,4 +3683,59 @@ test("a stale picker cannot replace a saved single-provider route with unrestric
   expect(m.pinned(id)?.on).toEqual(saved);
   await m.unpin(id, BUILDER, PERSON);
   expect((await m.pin(id, BUILDER, choice, PERSON)).kind).toBe("done");
+});
+
+test("a transient refusal still has a wake when the next provider is signed out", async () => {
+  const { m, id, key, clock } = await providerBench();
+  const from = routeOf(m.resolveSpawn(GARDEN, BUILDER, null));
+  const overload = { kind: "overloaded" as const };
+  const retry = await m.retry(id, overload, 0);
+  if (retry.kind !== "at") throw Error("Expected a timed retry");
+  const decision = m.decide(
+    id,
+    BUILDER,
+    { route: from, startedHere: true },
+    { kind: "refused", refusal: overload },
+  );
+  if (decision.kind !== "move") throw Error("Expected another provider");
+  await m.moved(id, from, decision.to, decision.why, decision.wanted);
+  const refusal = { kind: "signed-out" as const };
+  await m.mark(key, refusal);
+  await m.retry(id, refusal, 1);
+  const current = { route: decision.to, startedHere: false };
+  expect(
+    m.decide(id, BUILDER, current, { kind: "refused", refusal }),
+  ).toMatchObject({ kind: "hold", until: { at: retry.at } });
+  clock.advance(15000);
+  expect(m.decide(id, BUILDER, current, { kind: "wake" })).toMatchObject({
+    kind: "move",
+    to: from,
+  });
+});
+test("recreating a removed sign-in with the same name does not revive its old lock", async () => {
+  const { m, id, model } = await providerBench();
+  const credential = home("office");
+  const account = { program: CLAUDE, credential };
+  await m.addAccount(CLAUDE, credential);
+  const instance =
+    m.accounts().find((a) => sameAccount(a.account, account))?.instance ?? null;
+  const lock = { machine: "local", account, instance };
+  expect(
+    (
+      await m.pin(
+        id,
+        BUILDER,
+        { kind: "choice", model, effort: null, lock },
+        PERSON,
+      )
+    ).kind,
+  ).toBe("done");
+  expect(m.providerStart(id, BUILDER)).toMatchObject({
+    kind: "route",
+    route: account,
+  });
+  await m.removeAccount(account);
+  expect(m.providerStart(id, BUILDER)?.kind).toBe("refused");
+  await m.addAccount(CLAUDE, credential);
+  expect(m.providerStart(id, BUILDER)?.kind).toBe("refused");
 });

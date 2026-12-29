@@ -7456,6 +7456,9 @@
                             }
                           }
                         }
+                      },
+                      "instance": {
+                        "nullable": "text"
                       }
                     }
                   }
@@ -7960,6 +7963,9 @@
                               }
                             }
                           }
+                        },
+                        "instance": {
+                          "nullable": "text"
                         }
                       }
                     }
@@ -8687,6 +8693,9 @@
                             }
                           }
                         }
+                      },
+                      "instance": {
+                        "nullable": "text"
                       }
                     }
                   }

@@ -50,8 +50,11 @@ a key and an optional HTTPS origin for an Anthropic-compatible endpoint.
 Saving the key makes it eligible immediately. There is no extra billing prompt.
 
 The key goes into that machine’s secret store. The daemon keeps a public
-reference and binds it to the endpoint and executable. A new key with the
-same display name gets a new identity. The Claude Code adapter resolves the
+reference and binds it to the endpoint and executable. A new key or named sign-in gets
+a new identity even if it reuses a removed provider’s name. A lock on a
+program’s own sign-in follows the current login on that machine.
+
+The Claude Code adapter resolves the
 key for model discovery and launch. The key stays out of argument lists,
 helper files and the picker. Other adapters continue to manage their own
 authentication. Tend offers locks only where the adapter controls routing.
@@ -103,10 +106,12 @@ return unavailable
 
 [The daemon](../../apps/daemon/src/models/providers.ts) resolves the choice
 at startup, on changes and before delivery. A blocked lock never falls through
-to another credential. If the selected release is unavailable, Tend keeps
-the selection. Only a missing setting allows the next default to apply.
+to another credential. Disabling the last provider also blocks delivery to an open session.
+If the selected release is unavailable, Tend keeps the selection. Only a missing setting allows the next default to apply.
 
 A refusal before work begins can advance to another eligible provider.
+After a transient failure the retry time applies to that turn alone.
+If the next provider also fails, Tend can wake at the first retry time.
 A content refusal stops the attempt. If output or a tool action has begun,
 Tend reports the interruption and avoids automatically repeating the work.
 A provider change starts a fresh session with a conversation handoff.
