@@ -289,7 +289,8 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
     wait.kind === "reply" && tend.world.clock.now() - wait.since >= WAIT_FOR_MS;
   if (wait.kind === "reply" && !pastItsDay) await rest(tend, me, wait);
   const looked = await look(tend, me, wait);
-  if ((await tend.store.get(key)) === null) {
+  const current = await tend.store.get(key);
+  if (current === null) {
     if (wait.kind === "reply") await tend.unpromise(me, key, null);
     return SETTLED;
   }
@@ -314,23 +315,41 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
   const letter =
     last.kind === "decoded" && last.value.at > wait.since ? last.value : null;
   const hourPassed = letter === null || now - letter.at >= LETTERS_APART_MS;
-  if (!wakes(wait, news, hourPassed) && !pastItsDay) return SETTLED;
   const replied = endsWait(wait, news);
   const late = pastItsDay && !replied;
   const over = pastItsDay || replied;
   const { asked } = wait.question;
   const told = letter !== null && letter.asked <= asked ? letter : null;
-  const from = told?.read ?? asked;
+  const through = isRecord(current) ? current["through"] : null;
+  const lastTold = told?.read ?? asked;
+  const from =
+    typeof through === "string" && through > lastTold ? through : lastTold;
   const readAll =
     read.length < CHANNEL_WINDOW ||
     read.some((ts) => ts !== null && ts <= from);
   const saysNoMore = wait.kind === "watch" || replied;
+  const gap = !readAll && !saysNoMore;
+  const newest = read.find((ts) => ts !== null) ?? from;
+  if (!wakes(wait, news, hourPassed) && !(gap && hourPassed) && !pastItsDay) {
+    if (
+      readAll &&
+      !wait.question.anyone &&
+      wait.kind === "reply" &&
+      newest > from
+    )
+      await tend.store.update(key, (held) =>
+        isRecord(held) && held["since"] === wait.since
+          ? { ...held, through: newest }
+          : held,
+      );
+    return SETTLED;
+  }
   const words = heardWords(
     wait,
     news,
     late,
     over,
-    readAll || saysNoMore ? null : from,
+    gap ? from : null,
     ((await waiting(tend)) ?? []).filter(
       (one) =>
         one.kind === "reply" &&
@@ -352,8 +371,7 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
   if (mailed.kind === "unsaid")
     return { kind: "failed", refusal: refusal("unreachable", mailed.why) };
   await sawNews(tend, me, wait.channel, news);
-  const newest = read.find((ts) => ts !== null) ?? from;
-  if (news.channel.length > 0)
+  if (news.channel.length > 0 || gap)
     await tend.store.put(letterKey(me, wait.channel), {
       at: now,
       asked: saysNoMore && !readAll ? newest : asked,
