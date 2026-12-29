@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import { heard, seen } from "../../test-support/logo";
 import { frame, openMenu, tipSaid } from "../../test-support/dom";
 import { WINDOW_REACH } from "../kit/offered";
@@ -79,7 +80,7 @@ const SETTINGS_TAB: Subject = { kind: "settings" };
 const NO_TRANSCRIPT: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "boards.page": answersBodies(fixtureBodies()),
-  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "tendy.options": () => providerReply({ entries: [connectedProgram] }),
 };
 
 type Outside = {

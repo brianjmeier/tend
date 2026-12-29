@@ -192,19 +192,16 @@ describe("what a release gate asks a Home", () => {
     });
   });
 
-  test("a gate programs a Home with the stand-in programs and ladder the tracer writes", () => {
+  test("a gate programs a Home with the stand-in programs and reviewer the tracer writes", () => {
     const chosen = standingIn(EXECUTABLE, ["local", "devbox"]);
     const requests = sent(HOME_REQUESTS);
     expect(valueOf(requests.programs!)).toEqual(
       chosen.programs.map((listing) => ({ ...listing, on: true })),
     );
-    expect(
-      (
-        valueOf(requests.ladders!) as readonly {
-          readonly cards: readonly { readonly program?: string }[];
-        }[]
-      )[0]!.cards.map((card) => card.program),
-    ).toEqual([...chosen.ladders[0]!.programs]);
+    expect(requests.ladders!.input).toMatchObject({
+      id: "gate.reviewer",
+      value: { model: null, effort: null, lock: null },
+    });
   });
 
   test("this source and every tagged release that carries its own requests render through the path a release takes, and its own protocol reads every request", async () => {

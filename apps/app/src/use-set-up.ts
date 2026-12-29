@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Call, Client } from "../../../packages/client/src/index";
 import {
   SettingId,
-  MODEL_DEFAULTS,
   type Json,
   type ListedSetting,
 } from "../../../packages/protocol/src/index";
@@ -23,8 +22,6 @@ import { useQuietLine } from "./quiet-lines";
 import { linksOf, useMachineLinks } from "./use-machine-links";
 
 export const PROGRAMS = SettingId.spelled("programs");
-
-export const LADDERS = SettingId.spelled("models.ladders");
 
 export const FIRST_RUN = SettingId.spelled("first-run");
 
@@ -61,13 +58,8 @@ export const homeNeedsSetUp = async (client: Client): Promise<boolean> => {
 
 const NOTHING_READ: ReadonlyMap<string, ProgramsRead> = new Map();
 
-export type LaddersRead =
-  | { readonly kind: "reading" }
-  | { readonly kind: "read"; readonly ladders: Json };
-
 export type SetUpRead = {
   readonly shown: SetUp;
-  readonly ladders: LaddersRead;
   readonly readLinks: () => Promise<void>;
   readonly readListed: () => Promise<void>;
 };
@@ -102,7 +94,6 @@ export const useSetUp = (
           chosen,
           programs: NOTHING_READ,
           listed: [],
-          ladders: [],
         }
       : {
           hosts,
@@ -110,8 +101,6 @@ export const useSetUp = (
           chosen,
           programs,
           listed: valueIn(listed, PROGRAMS),
-          hasProviders: listed.some((row) => row.setting.id === MODEL_DEFAULTS),
-          ladders: valueIn(listed, LADDERS),
         },
   );
   const home = shown.kind === "programs" ? shown.home : null;
@@ -137,10 +126,6 @@ export const useSetUp = (
   }, [client, reading, homeId, readListed]);
   return {
     shown,
-    ladders:
-      listed === null
-        ? { kind: "reading" }
-        : { kind: "read", ladders: valueIn(listed, LADDERS) },
     readLinks,
     readListed,
   };

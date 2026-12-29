@@ -1,65 +1,95 @@
 import { useState } from "react";
-
-import type { Picked } from "../../../../packages/protocol/src/index";
-import { THIS_MACHINE_WORDS } from "../../../../packages/view/src/machines";
+import {
+  EMPTY_PROVIDER_CHOICE,
+  type ProviderChoice,
+} from "../../../../packages/protocol/src/index";
 import { fromPress } from "./dropdown";
 import {
-  entriesOf,
-  NO_LADDER,
-  NOT_STARTED,
+  ModelMenu,
   OPENS_ON_ROUTE,
-  pickedWords,
   PickerPress,
-  RoutePicker,
   type PickerHost,
   type Picks,
 } from "./route-picker";
-
+import { catalogRows, providerWords } from "./provider-picker";
+export function reviewerPicks(picks: Picks): Picks {
+  if (picks.kind !== "read") return picks;
+  const { options } = picks;
+  return {
+    ...picks,
+    options: {
+      ...options,
+      next: null,
+      current: null,
+      providers: {
+        ...options.providers,
+        personal: null,
+        defaults: EMPTY_PROVIDER_CHOICE,
+        source: "home",
+      },
+    },
+  };
+}
 export function ReviewerPick({
   picks,
-  host,
   chosen,
   onChoose,
 }: {
   readonly picks: Picks;
   readonly host: PickerHost;
-  readonly chosen: Picked | null;
-  readonly onChoose: (picked: Picked) => void;
+  readonly chosen: ProviderChoice | null;
+  readonly onChoose: (picked: ProviderChoice) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const reviewer = reviewerPicks(picks);
+  const options = reviewer.kind === "read" ? reviewer.options : null;
+  const label =
+    options && chosen
+      ? [
+          catalogRows(options).find((c) => c.id === chosen.model)?.name ??
+            chosen.model,
+          chosen.effort,
+          chosen.lock ? providerWords(options, chosen.lock.account).name : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Program default"
+      : "";
   return (
     <div data-reviewer-pick="" className="flex flex-wrap items-center gap-2">
-      {chosen === null ? null : (
-        <span className="min-w-0 flex-1 text-row-title text-ink">
-          {pickedWords(chosen, entriesOf(picks))}
-        </span>
+      {label && (
+        <span className="min-w-0 flex-1 text-row-title text-ink">{label}</span>
       )}
-      <RoutePicker
+      {!chosen &&
+        options?.providers.connections.some((c) => c.defaultAllowed) && (
+          <button
+            type="button"
+            className="text-ui text-ink underline"
+            onClick={() => onChoose(EMPTY_PROVIDER_CHOICE)}
+          >
+            Use program default
+          </button>
+        )}
+      <ModelMenu
+        scope="Safety reviewer"
         title="What the reviewer runs on"
-        titleRow="said by its press"
-        machineNamed={THIS_MACHINE_WORDS}
         from={fromPress(
           <PickerPress kind="quiet" icon="program">
-            {chosen === null
-              ? "Choose what the reviewer runs on"
-              : "Change what the reviewer runs on"}
+            {chosen
+              ? "Change what the reviewer runs on"
+              : "Choose what the reviewer runs on"}
           </PickerPress>,
         )}
         open={open}
         onOpenChange={setOpen}
-        picks={picks}
-        chosen={chosen === null ? null : { kind: "picked", picked: chosen }}
-        ladders="none"
-        ladder={NO_LADDER}
+        picks={reviewer}
+        value={() => chosen}
         opens={OPENS_ON_ROUTE}
-        host={host}
-        now={NOT_STARTED}
-        onModel={null}
-        onChoose={(choice) => {
-          if (choice.kind === "picked") onChoose(choice.picked);
-          setOpen(false);
+        roleName="Safety reviewer"
+        save={async (value) => {
+          onChoose(value ?? EMPTY_PROVIDER_CHOICE);
+          return null;
         }}
-        onSettings={() => setOpen(false)}
+        onSettings={null}
       />
     </div>
   );

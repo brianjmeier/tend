@@ -1,10 +1,6 @@
 import {
   GATE_WORDS,
-  LadderName,
-  pairOfChain,
-  ProgramName,
   RoleId,
-  samePicked,
   type InputOf,
   type Json,
   type ProcedureName,
@@ -71,13 +67,6 @@ const setting = (tendy: string, id: string, value: Json): HomeRequest =>
     value,
   });
 
-const ownRung = (program: string) => ({
-  program: ProgramName.spelled(program),
-  credential: { kind: "own" as const },
-  model: null,
-  effort: null,
-});
-
 export const HOME_REQUESTS: HomeRequests = {
   tendies: () => asked("tendies.list", {}),
   startHome: ({ machine }) => asked("tendies.startHome", { machine }),
@@ -94,16 +83,7 @@ export const HOME_REQUESTS: HomeRequests = {
       })),
     ),
   ladders: ({ tendy }) =>
-    setting(
-      tendy,
-      "models.ladders",
-      pairOfChain(
-        LadderName.spelled("tracer"),
-        PROGRAMS.map(ownRung),
-        [RoleId.spelled("rest")],
-        samePicked,
-      ),
-    ),
+    setting(tendy, "gate.reviewer", { model: null, effort: null, lock: null }),
   links: () => asked("machines.links", {}),
   write: ({ tendy, id, value }) =>
     asked("settings.write", {

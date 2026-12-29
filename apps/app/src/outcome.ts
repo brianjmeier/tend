@@ -6,16 +6,14 @@ import {
   type Refused,
   type Waits,
 } from "../../../packages/client/src/index";
-import { parseMachineId } from "../../../packages/world/src/index";
+
 import { UNREACHABLE } from "../../../packages/client/src/real";
 import {
   decodeWith,
   modelOptions,
-  olderProcedureWords,
   type ModelOptions,
   type PickAsked,
   type Answer,
-  type Pickable,
   type PicksOf,
 } from "../../../packages/protocol/src/index";
 import { waitsWords } from "../../../packages/view/src/waiting";
@@ -111,32 +109,12 @@ export const toldOf = (
   return why === null ? null : { words: why, tone: "error" };
 };
 
-type Choices = Pickable & { readonly options?: ModelOptions };
-
-const optionsNotServed = (result: Answer | Refused | Waits): boolean => {
-  const name = "tendy.options";
-  if (isRefused(result))
-    return (
-      (result.kind === "unknown" &&
-        (result.why === `no procedure ${name}` ||
-          result.why === `no procedure is called ${name}`)) ||
-      (result.kind === "unwired" &&
-        result.why === `${name} is not served by the daemon yet`)
-    );
-  if (isWaits(result) || result.kind !== "refused") return false;
-  const { kind, why } = result.refusal;
-  if (kind.kind !== "unknown" || kind.closest.length !== 0) return false;
-  const machine = parseMachineId(why.split(" ", 1)[0] ?? "");
-  return (
-    typeof machine === "string" && why === olderProcedureWords(machine, name)
-  );
-};
 export const readModelOptions = async (
   call: Call,
   of: PicksOf,
-): Promise<Choices | Refused | Waits> => {
+): Promise<ModelOptions | Refused | Waits> => {
   const reply = await call("tendy.options", { of });
-  if (optionsNotServed(reply)) return call("tendies.picks", of);
+
   if (isRefused(reply) || isWaits(reply)) return reply;
   if (reply.kind !== "done")
     return refusal(
@@ -145,24 +123,24 @@ export const readModelOptions = async (
     );
   const decoded = decodeWith(modelOptions, reply.done.options);
   if (decoded.kind === "refused") return refusal("undecodable", decoded.why);
-  return { ...decoded.value.catalog, options: decoded.value };
+  return decoded.value;
 };
 
 export const pickModel = (call: Call, change: PickAsked) =>
   call("tendy.pick", change);
 
 export const picksOf = (
-  called: Choices | Refused | Waits,
+  called: ModelOptions | Refused | Waits,
   of: PicksOf,
 ): Picks => {
   const outcome = outcomeOf(called);
   return outcome.kind === "answer"
     ? {
         kind: "read",
-        pickable: outcome.answer.options?.catalog ?? outcome.answer,
-        options: outcome.answer.options,
+        pickable: outcome.answer.catalog,
+        options: outcome.answer,
         readFor: new Map(
-          outcome.answer.entries.map((entry) => [entry.name, of]),
+          outcome.answer.catalog.entries.map((entry) => [entry.name, of]),
         ),
       }
     : { kind: "refused", why: outcome.why };

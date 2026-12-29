@@ -51,12 +51,7 @@ const opts: ModelOptions = {
       },
     ],
     banned: [],
-    maps: [],
-    ladders: [],
   },
-  order: { accounts: [own, key], models: [] },
-  inherited: { accounts: null, models: null },
-  approved: null,
   providers: {
     defaults: { model: opus, effort: high, lock: null },
     personal: null,
@@ -78,7 +73,7 @@ const opts: ModelOptions = {
         defaultAllowed: true,
       },
     ],
-    legacy: false,
+
     source: "role",
     matches: [],
     keys: [

@@ -18,7 +18,6 @@ import { FIELD } from "./field";
 import { Icon, cx } from "./icons";
 import { labelledPress, FOCUS_RING } from "./primitives";
 import type { Notice } from "./refusal";
-import { accountKey } from "./account-preview";
 
 const ROW = cx(
   "flex w-full min-w-0 items-center gap-2 rounded-row px-3 py-2 text-left text-ui touch:min-h-11 enabled:hover:bg-hover disabled:opacity-55",
@@ -31,15 +30,17 @@ export function providerWords(options: ModelOptions, a: MapCard) {
   const entry = options.catalog.entries.find((e) => e.name === a.program);
   const key =
     credential.kind === "tag"
-      ? options.providers?.keys.find(
+      ? options.providers.keys.find(
           (k) => k.program === a.program && k.tag === credential.name,
         )
       : null;
-  const program = entry?.shown ?? a.program;
+  const program =
+    entry?.shown ??
+    (a.program === "choose-provider" ? "Choose a new provider" : a.program);
   const name =
     key?.label ??
     (credential.kind === "own" ? program : program + " · " + credential.name);
-  const connection = options.providers?.connections.find((item) =>
+  const connection = options.providers.connections.find((item) =>
     sameModelAccount(item.account, a),
   );
   const metered = connection?.billing === "key";
@@ -59,12 +60,12 @@ export function providerWords(options: ModelOptions, a: MapCard) {
 
 export function catalogRows(options: ModelOptions) {
   return groupModels(
-    options.providers?.connections.map((c) => ({
+    options.providers.connections.map((c) => ({
       program: c.account.program,
       provider: providerId(options.machine, c),
       models: c.offers,
-    })) ?? [],
-    options.providers?.matches,
+    })),
+    options.providers.matches,
   );
 }
 function makerFor(row: ModelGroup) {
@@ -95,7 +96,7 @@ export function ProviderPicker({
   readonly initialEffort?: boolean;
 }) {
   const info = options.providers;
-  const defaults = info?.defaults ?? EMPTY;
+  const defaults = info.defaults;
   const [draft, setDraft] = useState<{
     before: ProviderChoice | null;
     next: ProviderChoice;
@@ -120,7 +121,7 @@ export function ProviderPicker({
       ? [selected, ...filtered.filter((r) => r !== selected)]
       : filtered;
   const connectionFor = (a: MapCard) =>
-    info?.connections.find((c) => sameModelAccount(a, c.account));
+    info.connections.find((c) => sameModelAccount(a, c.account));
   const meets = (a: MapCard, l: ProviderLock) =>
     l.machine === options.machine &&
     sameModelAccount(a, l.account) &&
@@ -140,7 +141,7 @@ export function ProviderPicker({
   const next =
     !draft && !scope
       ? options.next
-      : info?.connections.find(
+      : info.connections.find(
           (c) =>
             connectionOffer(
               c,
@@ -184,16 +185,15 @@ export function ProviderPicker({
       setBusy(false);
     }
   }
-  const earlier = info?.legacy && !draft && !scope;
-  const source = earlier
-    ? "Earlier settings"
-    : pick.model
-      ? (scope ?? "Only this Tendy")
-      : info?.source === "role"
+  const source =
+    scope ??
+    (pick.model
+      ? "Only this Tendy"
+      : info.source === "role"
         ? "From " + (roleName ?? "role")
-        : info?.source === "home"
+        : info.source === "home"
           ? "Home default"
-          : "From garden";
+          : "From garden");
   const standard =
     rows.find((r) => r.id === defaults.model)?.name ?? defaults.model;
   const effortRow = selected?.efforts.length ? (
@@ -260,7 +260,10 @@ export function ProviderPicker({
             const missing = !!model && (!selected || !can(live, selected));
             return (
               <button
-                key={accountKey(live.account)}
+                key={providerId(options.machine, {
+                  account: live.account,
+                  instance: item.instance,
+                })}
                 type="button"
                 className={cx(ROW, current && "bg-selected")}
                 aria-pressed={current}
@@ -300,12 +303,6 @@ export function ProviderPicker({
         </>
       ) : (
         <>
-          {info?.legacy && (
-            <p className={SUB}>
-              Earlier account restrictions still apply. See Providers in
-              Settings.
-            </p>
-          )}
           {initialEffort && effortRow}
           {rows.length > 7 && (
             <input
@@ -324,7 +321,7 @@ export function ProviderPicker({
             {visible.slice(0, limit).map((row) => {
               const active = row.id === model;
               const distinct = row.id.startsWith("separate.")
-                ? info?.connections.find(
+                ? info.connections.find(
                     (c) =>
                       providerId(options.machine, c) ===
                       row.offers[0]?.provider,
@@ -405,8 +402,7 @@ export function ProviderPicker({
             <span className="flex-1">Provider</span>
             {locked && <Icon name="shield" size={15} />}
             <span className="break-words">
-              {locked?.name ??
-                (earlier ? "Saved providers" : "Subscriptions first")}
+              {locked?.name ?? "Subscriptions first"}
             </span>
             <Icon name="chevron_r" size={15} />
           </button>

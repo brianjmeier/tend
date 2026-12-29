@@ -93,7 +93,7 @@ const HOSTED = {
   alive: true,
   role: "builder",
   pinned: null,
-  ladders: [],
+
   steps: [],
   worktree: false,
   runsOn: null,
@@ -1025,47 +1025,29 @@ describe("the procedures the acceptance run drives", () => {
     ]).toEqual([true, false, false, false]);
   });
 
-  test("what may be picked carries each map's cards in order; one from a build before that sent none reads as no cards told, and one from a build before bans as none banned", () => {
+  test("a catalog carries banned model IDs", () => {
     const picksOf = (value: unknown): unknown => {
       const read = decodeWith(PROCEDURES["tendies.picks"].answer, value);
       return read.kind === "decoded" ? read.value : read.kind;
     };
-    const cards = [
-      {
-        program: "claude-code",
-        credential: { kind: "home", name: "seat one" },
-      },
-      { program: "pi", credential: { kind: "own" } },
-    ];
     expect(
       picksOf({
         entries: [],
-        ladders: ["agents"],
-        maps: [{ name: "agents", cards }],
+
         banned: ["lamp-large"],
       }),
     ).toEqual({
       entries: [],
-      ladders: ["agents"],
-      maps: [{ name: "agents", cards }],
+
       banned: ["lamp-large"],
     });
     expect(
       picksOf({
         entries: [],
-        ladders: ["agents"],
-        maps: [{ name: "agents", cards }],
       }),
     ).toEqual({
       entries: [],
-      ladders: ["agents"],
-      maps: [{ name: "agents", cards }],
-      banned: [],
-    });
-    expect(picksOf({ entries: [], ladders: ["agents"] })).toEqual({
-      entries: [],
-      ladders: ["agents"],
-      maps: [],
+
       banned: [],
     });
   });
@@ -1224,7 +1206,7 @@ describe("the procedures the acceptance run drives", () => {
       alive: true,
       role: "builder",
       pinned: null,
-      ladders: [],
+
       steps: [],
       worktree: false,
       runsOn: null,

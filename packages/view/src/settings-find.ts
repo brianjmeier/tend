@@ -18,17 +18,7 @@ export const controlWords = (control: Control): readonly string[] => {
     return control.options.map((option) => option.words);
   const plain = plainOf(control);
   if (plain.kind !== "list") return [];
-  const words = plain.fields.map((field) => field.label);
-  if (control.kind === "fallbacks")
-    words.push(
-      "Fallback pools",
-      "Fallbacks",
-      "Add backup",
-      "Try next",
-      "Effort",
-      "Model order",
-    );
-  return words;
+  return plain.fields.map((field) => field.label);
 };
 
 export const findableSetting = (
@@ -43,7 +33,13 @@ export const findableSetting = (
     id: listed.setting.id,
     label: listed.setting.label,
     section,
-    words: [...also, ...controlWords(listed.setting.control)],
+    words: [
+      ...also,
+      ...(listed.setting.id === "models.defaults"
+        ? ["Model presets", "Provider lock", "Effort"]
+        : []),
+      ...controlWords(listed.setting.control),
+    ],
   };
 };
 

@@ -7,10 +7,12 @@ import {
   type Shaped,
   type Json,
 } from "./decode";
-import { Effort, LadderName, ModelId, ProgramName } from "./ids";
+import { Effort, ModelId, ProgramName } from "./ids";
 import { shortModel } from "./model-names";
 import type { ModelOffer, PickedCredential } from "./picks";
-import type { ModelTarget } from "./fallback-maps";
+export type ModelTarget =
+  | { readonly kind: "model"; readonly model: ModelId }
+  | { readonly kind: "default" };
 
 const EFFORT_SCALE = [
   "off",
@@ -74,7 +76,6 @@ export const modelPatternMatches = (
 
 export type BanScope<C = PickedCredential> =
   | { readonly kind: "everywhere" }
-  | { readonly kind: "pool"; readonly pool: LadderName }
   | { readonly kind: "program"; readonly program: ProgramName }
   | {
       readonly kind: "account";
@@ -92,7 +93,6 @@ export const EVERYWHERE_BAN: BanScope<never> = { kind: "everywhere" };
 export const banScopeCodec = <C>(credential: Shaped<C>): Shaped<BanScope<C>> =>
   union<BanScope<C>>({
     everywhere: {},
-    pool: { pool: LadderName },
     program: { program: ProgramName },
     account: { program: ProgramName, credential },
   });
@@ -119,7 +119,6 @@ const sameCred = (a: PickedCredential, b: PickedCredential): boolean =>
   (a.kind === "own" || (b.kind !== "own" && a.name === b.name));
 
 export type BanContext<C = PickedCredential> = {
-  readonly pool: LadderName | null;
   readonly program: ProgramName;
   readonly credential: C;
 };
@@ -129,8 +128,6 @@ export const banScopeMatches = <C extends PickedCredential>(
   context: BanContext<C>,
 ): boolean => {
   if (scope.kind === "everywhere") return true;
-  if (scope.kind === "pool")
-    return context.pool !== null && context.pool === scope.pool;
   if (scope.kind === "program") return context.program === scope.program;
   return (
     context.program === scope.program &&
@@ -270,7 +267,6 @@ export const matchModelOffer = (
 
 export const banScopeWords = (scope: BanScope): string => {
   if (scope.kind === "everywhere") return "everywhere";
-  if (scope.kind === "pool") return `on pool ${scope.pool}`;
   if (scope.kind === "program") return `on ${scope.program}`;
   const cred =
     scope.credential.kind === "own" ? "own sign-in" : scope.credential.name;

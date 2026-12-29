@@ -1,3 +1,4 @@
+import { providerReply } from "../test-support/providers";
 import { KIT_DESCRIBER } from "../../../packages/kit/src/describer";
 import { noted, TAKES_NOTHING } from "./note";
 import { keptDraft, type KeptDraft } from "../test-support/drafts";
@@ -45,23 +46,7 @@ const FIXER = RoleId.spelled("fixer");
 export const REVIEWER = RoleId.spelled("reviewer");
 
 export const sceneOptions = (entries: readonly PickEntry[]) =>
-  answered({
-    kind: "done",
-    done: {
-      options: {
-        machine: "local",
-        catalog: { entries, ladders: [], maps: [], banned: [] },
-        current: null,
-        custom: false,
-        temporary: false,
-        order: { accounts: [], models: [] },
-        inherited: { accounts: [], models: [] },
-        available: [],
-        issue: null,
-        next: null,
-      },
-    },
-  });
+  providerReply({ entries, banned: [] });
 
 export const HOME = TendyId.spelled("t-birch");
 export const PLOTMATE = TendyId.spelled("t-plotmate");
@@ -322,23 +307,7 @@ const RUNS: readonly ListedSetting[] = [
       on: true,
     },
   ]),
-  kept("models.ladders", "Models", [
-    {
-      name: "main",
-      rungs: [
-        {
-          program: "claude-code",
-          credential: { kind: "own" },
-          model: null,
-          effort: null,
-        },
-      ],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: ["rest"],
-    },
-  ]),
+  kept("models.defaults", "Model defaults", []),
 ];
 
 const hostingOf = (planting: Planting): TendyHosting => ({
@@ -346,7 +315,7 @@ const hostingOf = (planting: Planting): TendyHosting => ({
   alive: true,
   role: planting.role,
   pinned: null,
-  ladders: [],
+
   steps: [],
   worktree: planting.role !== GARDENER,
   facts: [],

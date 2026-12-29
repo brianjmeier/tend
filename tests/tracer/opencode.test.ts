@@ -221,7 +221,6 @@ const ran = async (root: string, version: "1" | "2"): Promise<Seen> => {
           executable: `${root}/opencode`,
         },
       ],
-      ladders: [{ name: "builders", programs: ["opencode"], serves: ["rest"] }],
     });
     const send = sender(socket);
     const waits = await waiting(

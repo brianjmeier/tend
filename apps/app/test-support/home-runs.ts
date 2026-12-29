@@ -44,21 +44,5 @@ export const HOME_RUNS: readonly ListedSetting[] = [
       on: true,
     },
   ]),
-  kept("models.ladders", "Models", { kind: "fallbacks", list: NAMED }, [
-    {
-      name: "main",
-      rungs: [
-        {
-          program: "pi",
-          credential: { kind: "own" },
-          model: null,
-          effort: null,
-        },
-      ],
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: ["rest"],
-    },
-  ]),
+  kept("models.defaults", "Model presets", { ...NAMED, titledBy: "role" }, []),
 ];

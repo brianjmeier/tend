@@ -1,3 +1,4 @@
+import { optionsFor } from "../../test-support/providers";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -20,7 +21,8 @@ const entry = (name: string): PickEntry => ({
 
 const readOn = (machine: string, names: readonly string[]): Picks => ({
   kind: "read",
-  pickable: { entries: names.map(entry), ladders: [], maps: [], banned: [] },
+  options: optionsFor({ entries: names.map(entry) }, { machine }),
+  pickable: { entries: names.map(entry), banned: [] },
   readFor: new Map(
     names.map(
       (name) =>

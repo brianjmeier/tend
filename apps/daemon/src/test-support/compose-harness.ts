@@ -21,8 +21,6 @@ import {
   questionsOf,
   BuildId,
   isRecord,
-  keptFallbacksOf,
-  pickedCredential,
   ModelId,
   ProgramName,
   startedBy,
@@ -401,12 +399,6 @@ export type Daemon = {
   readonly program: FakeProgram;
   stop(): Promise<void>;
 };
-export const ownRung = (program: string): Json => ({
-  program,
-  credential: { kind: "own" },
-  model: null,
-  effort: null,
-});
 export const STAND_IN_PROGRAMS: Json = [
   {
     name: "stand-in",
@@ -423,58 +415,16 @@ export const STAND_IN_PROGRAMS: Json = [
     on: true,
   },
 ];
-export const asMaps = (ladder: Json): readonly Json[] => {
-  const read = keptFallbacksOf(
-    pickedCredential,
-    (a, b) => JSON.stringify(a) === JSON.stringify(b),
-    String,
-  )(ladder);
-  if (read.kind === "refused") throw new Error(read.why);
-  return read.value.maps as unknown as readonly Json[];
-};
-export const STAND_IN_LADDERS: Json = [
-  ...asMaps({
-    name: "stand-in",
-    rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")],
-    onWarning: "stay",
-    returnOnReset: true,
-    onRefusal: null,
-    serves: ["rest"],
-  }),
-];
-export const NO_REVIEWER_LADDERS: Json = [
-  ...asMaps({
-    name: "stand-in",
-    rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")],
-    onWarning: "stay",
-    returnOnReset: true,
-    onRefusal: null,
-    serves: ["builder", "gardener"],
-  }),
-];
-export const UNLAUNCHABLE_REVIEWER_LADDERS: Json = [
-  ...asMaps({
-    name: "stand-in",
-    rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")],
-    onWarning: "stay",
-    returnOnReset: true,
-    onRefusal: null,
-    serves: ["builder", "gardener"],
-  }),
-  ...asMaps({
-    name: "unlaunchable",
-    rungs: [ownRung("not-installed")],
-    onWarning: "stay",
-    returnOnReset: true,
-    onRefusal: null,
-    serves: ["safety-reviewer"],
-  }),
-];
+export const REVIEWER_DEFAULT = {
+  model: null,
+  effort: null,
+  lock: null,
+} as const;
 export const programmedAs = (chosen: boolean) =>
   [
     ["programs", STAND_IN_PROGRAMS, chosen],
-    ["models.ladders", STAND_IN_LADDERS, chosen],
     ["models.banned", [], false],
+    ["gate.reviewer", REVIEWER_DEFAULT, chosen],
     ["models.defaults", [], false],
     ["models.matches", [], false],
     ["models.spent", [], false],
@@ -500,13 +450,12 @@ export const homeStarted = async (
 };
 export const programmed = async (
   daemon: Pick<Daemon, "socket" | "app">,
-  ladders: Json = STAND_IN_LADDERS,
 ): Promise<void> => {
   await homeStarted(daemon, "local");
   const home = await homeOf(daemon);
   for (const [id, value] of [
     ["programs", STAND_IN_PROGRAMS],
-    ["models.ladders", ladders],
+    ["gate.reviewer", REVIEWER_DEFAULT],
   ] as const) {
     const written = await rpcAnswer(daemon, "settings.write", daemon.app, {
       tendy: home,
@@ -552,11 +501,8 @@ export const chosen = async (
   });
   if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
 };
-export const yolo = async <D extends Daemon>(
-  daemon: D,
-  ladders: Json = STAND_IN_LADDERS,
-): Promise<D> => {
-  await programmed(daemon, ladders);
+export const yolo = async <D extends Daemon>(daemon: D): Promise<D> => {
+  await programmed(daemon);
   await chosen(daemon, await homeOf(daemon), "yolo");
   return daemon;
 };
@@ -3643,172 +3589,6 @@ export const LAMP_PROGRAMS: Json = [
     on: true,
   },
 ];
-export const lampCard = (id: string, credential: Json): Json => ({
-  id,
-  program: "lamp",
-  credential,
-  serves: [
-    { kind: "model", model: "lamp-small" },
-    { kind: "model", model: "lamp-large" },
-  ],
-  restore: true,
-  at: { x: 0, y: 0 },
-});
-export const LAMP_LADDERS: Json = [
-  ...(STAND_IN_LADDERS as readonly Json[]),
-  {
-    kind: "accounts",
-    name: "Lamp",
-    applies: { kind: "roles", roles: ["builder"] },
-    start: "own",
-    cards: [lampCard("own", { kind: "own" })],
-    lines: [],
-  },
-  {
-    kind: "models",
-    name: "Lamp",
-    applies: { kind: "roles", roles: ["builder", "fixer"] },
-    start: "large",
-    cards: [
-      {
-        id: "large",
-        target: { kind: "model", model: "lamp-large" },
-        effort: null,
-        at: { x: 0, y: 0 },
-      },
-    ],
-    lines: [],
-  },
-];
-export type RoleRun = {
-  readonly role: string;
-  readonly models: {
-    readonly id: string;
-    readonly now: Json;
-    readonly words: string;
-    readonly from: string | null;
-  };
-  readonly accounts: {
-    readonly id: string;
-    readonly now: Json;
-    readonly words: string;
-    readonly from: string | null;
-  };
-};
-export type OfferedProgram = {
-  readonly program: string;
-  readonly models: readonly { readonly id: string }[];
-};
-export type RolesRead = {
-  readonly runs: readonly RoleRun[];
-  readonly machines: readonly (
-    | { readonly machine: string; readonly programs: readonly OfferedProgram[] }
-    | { readonly machine: string; readonly unanswered: string }
-  )[];
-};
-export const rolesRead = (answer: Answer): RolesRead => {
-  const read =
-    answer.kind === "done"
-      ? (answer.done as unknown as Partial<RolesRead>)
-      : {};
-  return { runs: read.runs ?? [], machines: read.machines ?? [] };
-};
-export const runOf = (read: RolesRead, role: string): RoleRun | undefined =>
-  read.runs.find((one) => one.role === role);
-export const lampListed = (read: RolesRead): boolean =>
-  read.machines.some(
-    (one) =>
-      "programs" in one &&
-      one.programs.some(
-        (program) => program.program === "lamp" && program.models.length > 0,
-      ),
-  );
-export const servingOnly = (
-  id: string,
-  program: string,
-  serves: readonly Json[],
-): Json => ({
-  id,
-  program,
-  credential: { kind: "own" },
-  serves,
-  restore: true,
-  at: { x: 0, y: 0 },
-});
-export const SMALL_TARGET: Json = { kind: "model", model: "lamp-small" };
-export const LARGE_TARGET: Json = { kind: "model", model: "lamp-large" };
-export const threeAccounts = (wickServes: readonly Json[]): Json => [
-  ...(STAND_IN_LADDERS as readonly Json[]),
-  {
-    kind: "accounts",
-    name: "Lamp",
-    applies: { kind: "roles", roles: ["builder"] },
-    start: "a1",
-    cards: [
-      servingOnly("a1", "lamp", [SMALL_TARGET, LARGE_TARGET]),
-      servingOnly("a2", "wick", wickServes),
-      servingOnly("a3", "taper", [SMALL_TARGET]),
-    ],
-    lines: [
-      { from: "a1", on: "any-refusal", to: "a2" },
-      { from: "a2", on: "any-refusal", to: "a3" },
-    ],
-  },
-  {
-    kind: "models",
-    name: "Lamp",
-    applies: { kind: "roles", roles: ["builder"] },
-    start: "large",
-    cards: [
-      { id: "large", target: LARGE_TARGET, effort: null, at: { x: 0, y: 0 } },
-    ],
-    lines: [],
-  },
-];
-export const THREE_ACCOUNTS = threeAccounts([LARGE_TARGET]);
-export const SMALL_NOW: Json = [{ model: "lamp-small", effort: null }];
-export const OWN = "The machine's own sign-in";
-export const lampShed = (): Promise<Shed> => lampShedOn(LAMP_LADDERS);
-export const lampShedOn = async (ladders: Json): Promise<Shed> => {
-  const shed = await homeTendyIn();
-  for (const _ of [1, 2, 3, 4])
-    shed.daemon.program.offer({
-      kind: "listed",
-      models: [LAMP_SMALL, LAMP_LARGE],
-    });
-  for (const [id, value] of [
-    ["programs", LAMP_PROGRAMS],
-    ["models.ladders", ladders],
-  ] as const) {
-    const written = await rpcAnswer(
-      shed.daemon,
-      "settings.write",
-      shed.daemon.app,
-      { tendy: shed.daemon.home, id, path: [], value },
-    );
-    if (written.kind !== "done")
-      throw new Error(`${id} was not written: ${JSON.stringify(written)}`);
-  }
-  return shed;
-};
-export const readRoles = async (shed: Shed): Promise<RolesRead> =>
-  rolesRead(
-    await until(
-      () => shed.call("settings.read", { garden: shed.shed, find: "models" }),
-      (seen) => lampListed(rolesRead(seen)),
-    ),
-  );
-export const SMALL_SET = (garden: TendyId, was: Json): Json => ({
-  garden,
-  changes: [
-    {
-      id: "roles.builder.models",
-      value: [{ model: "lamp-small", effort: "high" }],
-      was,
-    },
-  ],
-});
-export const LARGE_NOW: Json = [{ model: "lamp-large", effort: null }];
 export const WORK = "file:///work/orchard.git";
 export const holding =
   (onHome: boolean, onFar: boolean): RepoOf =>
@@ -4479,20 +4259,6 @@ export const THREE_PROGRAMS: Json = [
     on: true,
   },
 ];
-export const THREE_LADDERS: Json = [
-  ...asMaps({
-    name: "stand-in",
-    rungs: [
-      ownRung("stand-in"),
-      ownRung("stand-in-devbox"),
-      ownRung("stand-in-box2"),
-    ],
-    onWarning: "stay",
-    returnOnReset: true,
-    onRefusal: null,
-    serves: ["rest"],
-  }),
-];
 export type Three = {
   readonly clock: RestingClock;
   home(): Daemon;
@@ -4740,7 +4506,7 @@ export const linkedThreeOn = async (
   await homePlacedOn(three.home(), homeOn);
   for (const [id, value] of [
     ["programs", THREE_PROGRAMS],
-    ["models.ladders", THREE_LADDERS],
+    ["gate.reviewer", REVIEWER_DEFAULT],
     ["gate.safety", "yolo"],
   ] as const)
     await writtenAtHome(three.home(), id, value);
@@ -4818,16 +4584,6 @@ export const stateText = async (daemon: Daemon): Promise<string> => {
 };
 export const ONLY_HERE_PROGRAMS: Json = [
   (STAND_IN_PROGRAMS as readonly Json[])[0]!,
-];
-export const ONLY_HERE_LADDERS: Json = [
-  ...asMaps({
-    name: "stand-in",
-    rungs: [ownRung("stand-in")],
-    onWarning: "stay",
-    returnOnReset: true,
-    onRefusal: null,
-    serves: ["rest"],
-  }),
 ];
 export const stillWaiting = async <T>(
   clock: LeapingClock,

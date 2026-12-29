@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered";
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
@@ -66,7 +67,7 @@ const WREN = TendyId.spelled("t-tidal-wren");
 const SCRIPT: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "boards.page": answersBodies(fixtureBodies()),
-  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "tendy.options": () => providerReply({ entries: [connectedProgram] }),
   "palette.history": () => answered(paletteHistoryOf([])),
   "asks.answer": (input) =>
     answered({

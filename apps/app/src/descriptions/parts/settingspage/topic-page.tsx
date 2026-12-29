@@ -61,10 +61,10 @@ const aliases: Readonly<Record<string, string[]>> = {
   models: [
     "models and accounts",
     "model defaults",
-    "backup",
+    "providers",
     "effort",
-    "try next",
-    "fallbacks",
+    "provider lock",
+    "model matches",
     "programs",
   ],
   accounts: [

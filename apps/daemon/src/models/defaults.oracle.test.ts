@@ -1,256 +1,142 @@
-import { describe, expect, test } from "bun:test";
+import { test, expect } from "bun:test";
 import {
-  ProgramName,
+  ModelId,
   RoleId,
-  TendyId,
-  type BanScope,
-  type Json,
-  type LadderName,
-  type ModelBan,
+  ProgramName,
+  Effort,
+  type ModelDefault,
 } from "../../../../packages/protocol/src/index";
+import { UNSAID } from "../../../../packages/programs/src/models";
+import { resolveProviders, providerDecision } from "./providers";
+import { ANYTHING } from "./routing";
 import {
-  FAKE_START,
-  fakeWorld,
-  seededRandom,
-} from "../../../../packages/world/src/fake";
-import { openWriter } from "../state/index";
-import { ANYTHING, laddersRefusal, models } from "./index";
+  CredentialName,
+  WindowName,
+} from "../../../../packages/programs/src/index";
+import { stampOf } from "../../../../packages/world/src/index";
+import { FAKE_START } from "../../../../packages/world/src/fake";
 
-const CASES = 5_000;
-const HOME = TendyId.spelled("t-home");
-const GARDEN = TendyId.spelled("t-garden");
-const AROUND = [GARDEN, HOME];
-const ROLES = ["builder", "fixer"].map((role) => RoleId.spelled(role));
-const PROGRAMS = ["lamp", "wick", "taper"];
-const MODELS = ["big", "small", "tiny"];
-const NAMES = ["Main", "Standard", "Ma in"];
-const OWN = { kind: "own" } as const;
-
-type Applies =
-  | { readonly kind: "everything" }
-  | { readonly kind: "roles"; readonly roles: readonly string[] }
-  | { readonly kind: "gardens"; readonly gardens: readonly string[] };
-type Half = {
-  readonly of: "accounts" | "models";
-  readonly name: string;
-  readonly applies: Applies;
-  readonly steps: readonly string[];
-};
-type Item = {
-  readonly old: boolean;
-  readonly kept: Json;
-  readonly halves: readonly Half[];
-};
-
-const drawing = (seed: bigint) => {
-  const random = seededRandom(seed);
-  const bytes = new Uint8Array(4);
-  const below = (n: number): number => {
-    random.fill(bytes);
-    return new DataView(bytes.buffer).getUint32(0, true) % n;
-  };
-  const pick = <T>(from: readonly T[]): T => from[below(from.length)]!;
-  const some = (from: readonly string[]): readonly string[] => {
-    const at = below(from.length);
-    return [...from.slice(at), ...from.slice(0, at)].slice(
-      0,
-      1 + below(from.length),
-    );
-  };
-  return { below, pick, some };
-};
-type Draw = ReturnType<typeof drawing>;
-
-const appliesDrawn = ({ below, pick, some }: Draw): Applies =>
-  below(2) === 0
-    ? { kind: "everything" }
-    : below(3) > 0
-      ? { kind: "roles", roles: some(ROLES) }
-      : { kind: "gardens", gardens: [pick(AROUND)] };
-
-const cardsOf = (steps: readonly string[], card: (step: string) => object) => ({
-  start: steps[0]!,
-  cards: steps.map((step) => ({ id: step, at: { x: 0, y: 0 }, ...card(step) })),
-  lines: [],
-});
-
-const itemDrawn = (draw: Draw): Item => {
-  const name = draw.pick(NAMES);
-  const applies = appliesDrawn(draw);
-  const accounts: Half = {
-    of: "accounts",
-    name,
-    applies,
-    steps: draw.some(PROGRAMS),
-  };
-  const run: Half = { of: "models", name, applies, steps: draw.some(MODELS) };
-  const target = (model: string) => ({ kind: "model", model });
-  const shape = draw.below(5);
-  if (shape === 0)
-    return {
-      old: true,
-      halves: [accounts],
-      kept: {
-        kind: "accounts",
-        name,
-        applies,
-        ...cardsOf(accounts.steps, (program) => ({
-          program,
-          credential: OWN,
-          serves: MODELS.map(target),
-          restore: true,
-        })),
-      } as unknown as Json,
-    };
-  if (shape === 1)
-    return {
-      old: true,
-      halves: [run],
-      kept: {
-        kind: "models",
-        name,
-        applies,
-        ...cardsOf(run.steps, (model) => ({
-          target: target(model),
-          effort: null,
-        })),
-      } as unknown as Json,
-    };
-  const halves = [[accounts], [run], [accounts, run]][shape - 2]!;
-  const stepsOf = (of: Half["of"]) =>
-    halves.find((half) => half.of === of)?.steps ?? [];
-  return {
-    old: false,
-    halves,
-    kept: {
-      kind: "fallbacks",
-      name,
-      applies,
-      accounts: stepsOf("accounts").map((program) => ({
-        program,
-        credential: OWN,
-      })),
-      models: stepsOf("models").map((model) => ({
-        target: target(model),
-        effort: null,
-      })),
-    } as unknown as Json,
-  };
-};
-
-const gardenDrawn = (draw: Draw): readonly Item[] => {
-  for (;;) {
-    const items = Array.from({ length: draw.below(4) }, () => itemDrawn(draw));
-    if (laddersRefusal(items.map((item) => item.kept)) === null) return items;
-  }
-};
-
-const sameName = (a: string, b: string): boolean =>
-  a.replaceAll(" ", "") === b.replaceAll(" ", "");
-
-const readPlainly = (
-  halves: readonly Half[],
-  of: Half["of"],
-  role: string,
-): Half | null => {
-  const standing = halves
-    .filter((half) => half.of === of)
-    .filter(
-      (half, at, all) =>
-        all.findIndex((other) => sameName(other.name, half.name)) === at,
-    );
-  const first = (fits: (applies: Applies) => boolean) =>
-    standing.find((half) => fits(half.applies));
-  return (
-    first((one) => one.kind === "roles" && one.roles.includes(role)) ??
-    AROUND.flatMap(
-      (garden) =>
-        first(
-          (one) => one.kind === "gardens" && one.gardens.includes(garden),
-        ) ?? [],
-    )[0] ??
-    first((one) => one.kind === "everything") ??
-    null
+test("provider choices agree with role and garden precedence and strict effort, lock, ban and usage filters", () => {
+  const role = RoleId.spelled("builder"),
+    other = RoleId.spelled("reviewer");
+  const releases = ["claude-opus-4-6", "claude-sonnet-4-6"].map((id) =>
+    ModelId.spelled(id),
   );
-};
-
-const bansDrawn = (draw: Draw): readonly ModelBan[] =>
-  Array.from({ length: draw.below(3) }, () => ({
-    model: draw.pick(MODELS),
-    on: draw.pick<BanScope>([
-      { kind: "everywhere" },
-      { kind: "pool", pool: draw.pick(NAMES) as LadderName },
-    ]),
-  }));
-
-describe("what a role starts on, against the settings read plainly", () => {
-  test("in made-up gardens keeping old lists, new ones and both, under bans everywhere and on a list, each role starts as the settings say", async () => {
-    const opened = await openWriter(
-      fakeWorld(FAKE_START).world,
-      "/state",
-      "the defaults test",
-    );
-    if (opened.kind !== "opened") throw new Error(opened.kind);
-    let kept: readonly Json[] = [];
-    let bans: readonly ModelBan[] = [];
-    const choices = models({
-      world: fakeWorld(FAKE_START).world,
-      writer: opened.writer,
-      defaults: () => kept,
-      gardensAround: () => AROUND,
-      gardenOf: () => GARDEN,
-      usable: () => ({ kind: "here" }),
-      toolsRefusal: () => null,
-      fenceOf: () => ANYTHING,
-      bans: () => bans,
-      credentials: () => [],
-      listings: () => [],
-      offered: () => [],
-      words: {
-        here: () => "birchwood",
-        role: (role) => role,
-        program: (_garden, program: ProgramName) => program,
+  const high = Effort.spelled("high");
+  const program = ProgramName.spelled("claude-code");
+  const accounts = [
+    { program, credential: { kind: "own" as const } },
+    {
+      program,
+      credential: {
+        kind: "home" as const,
+        name: CredentialName.spelled("Work"),
       },
-    });
-    const draw = drawing(20261227n);
-    const wrong: Json[] = [];
-    const seen = { started: 0, refused: 0 };
-    for (let at = 0; at < CASES; at += 1) {
-      const items = [...gardenDrawn(draw), ...gardenDrawn(draw)];
-      kept = items.map((item) => item.kept);
-      bans = bansDrawn(draw);
-      const halves = items.flatMap((item) => item.halves);
-      for (const role of ROLES) {
-        const accounts = readPlainly(halves, "accounts", role);
-        const run = readPlainly(halves, "models", role);
-        const allowed = (step: string): boolean =>
-          !bans.some(
-            (ban) =>
-              ban.model === step &&
-              (ban.on.kind === "everywhere" ||
-                (ban.on.kind === "pool" && ban.on.pool === accounts?.name)),
-          );
-        const model =
-          run !== null
-            ? run.steps.find(allowed)
-            : items.every((item) => item.old)
-              ? MODELS.find(allowed)
-              : null;
-        const expected =
-          accounts === null || model === undefined
-            ? null
-            : `${accounts.steps[0]} ${model}`;
-        const spawn = choices.resolveSpawn(GARDEN, role, null);
-        const started =
-          spawn.kind === "route"
-            ? `${spawn.route.program} ${spawn.route.model}`
-            : null;
-        seen[started === null ? "refused" : "started"] += 1;
-        if (started !== expected)
-          wrong.push({ role, expected, started, kept, bans } as never);
-      }
-    }
-    expect([wrong.length, wrong[0] ?? null]).toEqual([0, null]);
-    expect(Math.min(seen.started, seen.refused)).toBeGreaterThan(CASES / 10);
+    },
+    {
+      program,
+      credential: {
+        kind: "tag" as const,
+        name: CredentialName.spelled("api.eu"),
+      },
+    },
+  ];
+  const entries = accounts.map((account, i) => ({
+    account,
+    instance: null,
+    billing: i === 2 ? ("key" as const) : ("subscription" as const),
+    lockable: true,
+    catalog: releases.map((id) => ({
+      ...UNSAID,
+      id,
+      name: id,
+      efforts: i === 1 ? [] : [high],
+      defaultEffort: null,
+      preferred: false,
+    })),
+  }));
+  const make = (
+    index: number,
+    who: typeof role | null = null,
+  ): ModelDefault => ({
+    role: who,
+    model: releases[index]!,
+    effort: null,
+    lock: null,
   });
+  const cases = [];
+  for (let n = 0; n < 8192; n++) {
+    const mine = !!(n & 1),
+      preset = !!(n & 2),
+      here = !!(n & 4),
+      effort = n & 8 ? high : null;
+    const locked = (n >> 4) & 3,
+      ban = (n >> 6) & 7,
+      spent = (n >> 9) & 7;
+    const lock = locked
+      ? {
+          machine: n & 4096 ? "away" : "local",
+          account: accounts[locked - 1]!,
+          instance: null,
+        }
+      : null;
+    const defaults = [
+      ...(here ? [make(1)] : []),
+      make(0),
+      make(1, other),
+      ...(preset ? [make(0, role)] : []),
+      { role: null, model: null, effort: null, lock },
+    ].map((row) => ({ ...row, effort: row.model ? effort : null }));
+    const plan = resolveProviders({
+      machine: "local",
+      entries: [entries[2]!, entries[0]!, entries[1]!],
+      defaults,
+      personal: mine ? { ...make(1), effort } : null,
+      matches: [],
+      role,
+      fence: ANYTHING,
+      restriction: () => null,
+      ban: (r) =>
+        ban & (1 << accounts.findIndex((a) => a.credential === r.credential))
+          ? { model: "*", on: { kind: "everywhere" } }
+          : null,
+    });
+    const want = mine ? 1 : preset ? 0 : here ? 1 : 0;
+    const expected = accounts.findIndex(
+      (_, i) =>
+        (!locked || (locked === i + 1 && !(n & 4096))) &&
+        !(ban & (1 << i)) &&
+        !(spent & (1 << i)) &&
+        (!effort || i !== 1),
+    );
+    const at = stampOf(FAKE_START);
+    const marks = accounts
+      .filter((_, i) => spent & (1 << i))
+      .map((account) => ({
+        account,
+        window: WindowName.spelled("five_hour"),
+        until: null,
+        end: "known" as const,
+        reason: null,
+      }));
+    const current = { ...accounts[2]!, model: releases[want]!, effort };
+    const decision = providerDecision(
+      plan,
+      current,
+      { kind: "wake" },
+      { at, marks },
+    );
+    const to =
+      decision.kind === "move"
+        ? decision.to
+        : decision.kind === "stay"
+          ? current
+          : null;
+    if (
+      to?.credential !== accounts[expected]?.credential ||
+      (to && (to.model !== releases[want] || to.effort !== effort))
+    )
+      cases.push({ n, expected, to });
+  }
+  expect(cases.slice(0, 4)).toEqual([]);
 });

@@ -18,7 +18,6 @@ import {
 } from "./decode";
 import {
   Effort,
-  LadderName,
   ModelId,
   ProgramName,
   RoleId,
@@ -107,11 +106,6 @@ export const mapCard = message({
   credential: pickedCredential,
 });
 
-export const modelPreference = message({
-  model: nullable(ModelId),
-  effort: nullable(Effort),
-});
-export type ModelPreference = MessageOf<typeof modelPreference>;
 export const providerLock = message({
   machine: text,
   account: mapCard,
@@ -130,30 +124,11 @@ export const modelDefault = message({
   ...providerChoiceFields,
 });
 export type ModelDefault = MessageOf<typeof modelDefault>;
+export const REVIEWER_CHOICE = SettingId.spelled("gate.reviewer");
 export const MODEL_DEFAULTS = SettingId.spelled("models.defaults");
-export const orderFields = {
-  accounts: nullable(list(mapCard)),
-  models: nullable(list(modelPreference)),
-};
-export const modelOrder = message(orderFields);
-export type ModelOrder = MessageOf<typeof modelOrder>;
-
-const hostingPins = {
-  ladder: { ladder: LadderName },
-  model: {
-    pool: nullable(LadderName),
-    model: ModelId,
-    effort: nullable(Effort),
-  },
-  route: { route: picked },
-};
-
-export const hostingPin = variants(hostingPins);
-export type HostingPin = MessageOf<typeof hostingPin>;
 export const pinnedOn = variants({
   choice: providerChoiceFields,
-  order: orderFields,
-  ...hostingPins,
+  route: { route: picked },
 });
 export type PinnedOn = MessageOf<typeof pinnedOn>;
 
@@ -207,26 +182,17 @@ export const pickEntry = message({
 
 export const REST: RoleId = RoleId.spelled("rest");
 
-export type PickMap = MessageOf<typeof pickMap>;
-export const pickMap = message({
-  name: LadderName,
-  cards: list(mapCard),
-});
-
 export type Pickable = {
   readonly entries: readonly PickEntry[];
-  readonly ladders: readonly LadderName[];
-  readonly maps: readonly PickMap[];
   readonly banned: readonly ModelId[];
   readonly bans?: readonly ModelBan[];
 };
-const BEFORE_BANS: Pick<Pickable, "maps" | "banned"> = { maps: [], banned: [] };
+const BEFORE_BANS: Pick<Pickable, "banned"> = { banned: [] };
 const basePickable = filledSince(
   BEFORE_BANS,
   struct<Omit<Pickable, "bans">>({
     entries: list(pickEntry),
-    ladders: list(LadderName),
-    maps: list(pickMap),
+
     banned: list(ModelId),
   }),
 );
@@ -291,9 +257,9 @@ export const ASK_MODELS_AGAIN_SAYS =
 
 export type StartsOn = MessageOf<typeof startsOn>;
 export const startsOn = variants({
-  runs: { map: LadderName, program: ProgramName },
-  none: { map: LadderName },
-  refused: { map: LadderName, why: text },
+  runs: { program: ProgramName },
+
+  refused: { why: text },
   unserved: {},
 });
 

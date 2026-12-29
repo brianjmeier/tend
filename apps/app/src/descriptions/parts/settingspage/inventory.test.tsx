@@ -1,3 +1,4 @@
+import { providerReply } from "../../../../test-support/providers";
 import { connectedApp } from "../../../../test-support/connected-app";
 import {
   homeTendy,
@@ -132,11 +133,11 @@ const INHERITED: readonly Row[] = [
     default: [],
   },
   {
-    id: "models.ladders",
+    id: "models.defaults",
     heading: "Tend",
     job: "gardens",
-    label: "Fallbacks",
-    control: { kind: "fallbacks", list: LIST("name") },
+    label: "Model presets",
+    control: LIST("role"),
     default: [],
   },
   {
@@ -315,7 +316,7 @@ const daemon = () => {
         answered(listedOf(INHERITED, { kind: "chosen", at: tendy }, new Map())),
       "settings.listHere": () =>
         answered(listedOf(MACHINE_OWN, { kind: "machine" }, new Map())),
-      "tendies.picks": () => answered({ entries: [], ladders: [] }),
+      "tendy.options": () => providerReply({ entries: [] }),
       "tendies.carried": () => answered([]),
       "tendies.starts": () => answered({ roles: [], starts: [] }),
       "accounts.list": () => answered([]),
@@ -448,7 +449,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
         "roles.carry",
         "roles.board",
         "pr.followUps",
-        "models.ladders",
+        "models.defaults",
         "github.token",
       ],
       machines: ["machines.linked", "mcpProxy.servers", "code.own"],
@@ -458,39 +459,18 @@ describe("every row of the inventory can be read and set on the one page", () =>
     });
   });
 
-  test("Gardens seats the fallback pools in a section of their own, ending on one add, said once, and no ladder or rung anywhere", async () => {
+  test("model presets have one editor and do not require a named account group", async () => {
     const shown = daemon();
     const view = await open(shown.client);
     await waitFor(() =>
       expect(
-        document.querySelector('[data-setting="models.ladders"]'),
+        document.querySelector('[data-setting="models.defaults"]'),
       ).not.toBeNull(),
     );
-    const seat = view.getByRole("region", { name: "Fallbacks" });
-    const words =
-      document.querySelector('[data-settings-section="gardens"]')
-        ?.textContent ?? "";
-    expect({
-      inGardens: seat.closest('[data-settings-section="gardens"]') !== null,
-      inCard:
-        seat.querySelector(
-          '[data-settings-card] [data-setting="models.ladders"]',
-        ) !== null,
-      headings: within(seat)
-        .getAllByRole("heading")
-        .map((one) => one.textContent),
-      adds: within(seat).getAllByRole("button", { name: "Add model defaults" })
-        .length,
-      saidOnce: words.split("Fallbacks").length - 1,
-      ladder: /ladder|rung/i.test(words),
-    }).toEqual({
-      inGardens: true,
-      inCard: true,
-      headings: ["Fallbacks"],
-      adds: 1,
-      saidOnce: 1,
-      ladder: false,
-    });
+    expect(view.getAllByRole("region", { name: "Model presets" })).toHaveLength(
+      1,
+    );
+    expect(view.queryByText("Fallbacks")).toBeNull();
   });
 
   test("a garden's settings opened show every inherited row under Home's once the rest are listed, its own programs and models among them", async () => {
@@ -508,12 +488,12 @@ describe("every row of the inventory can be read and set on the one page", () =>
     expect(shownInGarden).toEqual(
       [
         ...INHERITED.filter(
-          (row) => row.heading === "Tend" && row.id !== "models.ladders",
+          (row) => row.heading === "Tend" && row.id !== "models.defaults",
         ),
         ...INHERITED.filter(
           (row) => row.heading !== "Tend" && row.control.kind !== "secret",
         ),
-        INHERITED.find((row) => row.id === "models.ladders")!,
+        INHERITED.find((row) => row.id === "models.defaults")!,
       ].map((row) => row.id),
     );
   });
@@ -535,7 +515,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
       expect(
         await client.call("settings.write", {
           tendy: home,
-          id: SettingId.spelled("models.ladders"),
+          id: SettingId.spelled("models.defaults"),
           path: [],
           value: [],
         }),

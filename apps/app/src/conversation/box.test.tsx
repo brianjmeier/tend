@@ -1,3 +1,4 @@
+import { providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 
 import { OnTheMac } from "../../test-support/reach";
@@ -22,7 +23,6 @@ import {
 } from "../../../../packages/client/src/fake";
 import {
   Effort,
-  LadderName,
   ModelId,
   ProgramName,
   RoleId,
@@ -97,11 +97,10 @@ const picksOf = (efforts: readonly Effort[]): Pickable => ({
         listed: { models: [offerOf(efforts)], at: "2026-11-18T09:00:00.000Z" },
         failed: null,
       },
-      accounts: [],
+      accounts: [{ kind: "home", name: "seat one" }],
     },
   ],
-  ladders: [LadderName.spelled("default")],
-  maps: [],
+
   banned: [],
 });
 
@@ -110,7 +109,7 @@ const hostingOn = (effort: string | null): TendyHosting => ({
   alive: true,
   role: RoleId.spelled("builder"),
   pinned: null,
-  ladders: [LadderName.spelled("default")],
+
   steps: [],
   worktree: false,
   facts: [],
@@ -203,20 +202,14 @@ const clientOf = (
         daemon.hostingRefused === null
           ? answered(daemon.hosting)
           : failed(503, "unreachable", daemon.hostingRefused),
-      "tendies.picks": () => answered(daemon.picks),
-      "tendies.pin": ({ on }) => {
-        daemon.pins.push(on);
-        if (on.kind === "route")
-          daemon.hosting = {
-            ...daemon.hosting,
-            runsOn: {
-              program: on.route.program,
-              credential: on.route.credential,
-              model: on.route.model,
-              modelShown: on.route.model,
-              effort: on.route.effort,
-            },
-          };
+      "tendy.options": () => providerReply(daemon.picks),
+      "tendy.pick": ({ change }) => {
+        if (change.kind !== "choice") throw Error("Expected a provider choice");
+        daemon.pins.push(change);
+        daemon.hosting = {
+          ...daemon.hosting,
+          runsOn: { ...daemon.hosting.runsOn!, effort: change.effort },
+        };
         return answered({ kind: "done", done: { pinned: true } });
       },
       ...over,
@@ -861,51 +854,38 @@ describe("⌥↑ and ⌥↓ step the effort", () => {
       .getAttribute("aria-label")!
       .replace(/^Choose the program and model\. Runs on (.+)\.$/, "$1");
 
-  test("through the model's levels, pinned as the route picker pins a route, shown on the route line at once, and round at each end", async () => {
+  test("through the model's levels, using the same choice as the picker, shown on the route line at once, and round at each end", async () => {
     const daemon = daemonOf();
     const box = boxed(daemon);
     await waitFor(() => expect(routeLine()).toBe("Claude Code · opus-x · low"));
     keyIn(box.field(), "ArrowUp", { altKey: true });
     await waitFor(() =>
-      expect(routeLine()).toBe(
-        "Claude Code · the machine's own sign-in · opus-x · medium",
-      ),
+      expect(routeLine()).toBe("Claude Code · opus-x · medium"),
     );
     keyIn(box.field(), "ArrowUp", { altKey: true });
     await waitFor(() =>
-      expect(routeLine()).toBe(
-        "Claude Code · the machine's own sign-in · opus-x · high",
-      ),
+      expect(routeLine()).toBe("Claude Code · opus-x · high"),
     );
     keyIn(box.field(), "ArrowUp", { altKey: true });
-    await waitFor(() =>
-      expect(routeLine()).toBe(
-        "Claude Code · the machine's own sign-in · opus-x · low",
-      ),
-    );
+    await waitFor(() => expect(routeLine()).toBe("Claude Code · opus-x · low"));
     keyIn(box.field(), "ArrowDown", { altKey: true });
     await waitFor(() =>
-      expect(routeLine()).toBe(
-        "Claude Code · the machine's own sign-in · opus-x · high",
-      ),
+      expect(routeLine()).toBe("Claude Code · opus-x · high"),
     );
     expect(
       daemon.pins.map((on) =>
-        on.kind === "route" ? String(on.route.effort) : null,
+        on.kind === "choice" ? String(on.effort) : null,
       ),
     ).toEqual(["medium", "high", "low", "high"]);
-    expect(daemon.pins[0]).toEqual({
-      kind: "route",
-      route: {
-        program: ProgramName.spelled("claude-code"),
-        credential: { kind: "own" },
-        model: ModelId.spelled("opus-x"),
-        effort: Effort.spelled("medium"),
-      },
+    expect(daemon.pins[0]).toMatchObject({
+      kind: "choice",
+      model: expect.any(String),
+      effort: "medium",
+      lock: null,
     });
   });
 
-  test("while the Tendy follows its fallbacks on an account the person added, a step pins that account, never the machine's own sign-in", async () => {
+  test("changing effort on a fallback keeps provider selection automatic", async () => {
     const daemon = daemonOf();
     daemon.hosting = {
       ...daemon.hosting,
@@ -920,14 +900,11 @@ describe("⌥↑ and ⌥↓ step the effort", () => {
     );
     keyIn(box.field(), "ArrowUp", { altKey: true });
     await waitFor(() => expect(daemon.pins).toHaveLength(1));
-    expect(daemon.pins[0]).toEqual({
-      kind: "route",
-      route: {
-        program: ProgramName.spelled("claude-code"),
-        credential: { kind: "home", name: "seat one" },
-        model: ModelId.spelled("opus-x"),
-        effort: Effort.spelled("medium"),
-      },
+    expect(daemon.pins[0]).toMatchObject({
+      kind: "choice",
+      model: expect.any(String),
+      effort: "medium",
+      lock: null,
     });
   });
 

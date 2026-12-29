@@ -137,7 +137,7 @@ export const whyWords = (why: HandOffWhy): string => {
   if (why.kind === "moved")
     return `This conversation moved from the program ${why.from} to the program ${why.to}, and ${why.to} starts it fresh.`;
   if (why.kind === "unnamed")
-    return `The program ${why.on} had not named this conversation yet, so it starts it fresh.`;
+    return `The program ${why.on} starts a fresh session with this conversation’s history.`;
   if (why.kind === "rehomed")
     return `This conversation moved here from another machine, and the program ${why.on} on this machine starts it fresh.`;
   return `The program ${why.on} could not reopen this conversation (${why.why}), so it starts it fresh.`;
@@ -151,7 +151,7 @@ export const noteWords = (
   if (why.kind === "moved")
     return `Moved from ${shown(why.from)} to ${shown(why.to)}. ${shown(why.to)} ${next}`;
   if (why.kind === "unnamed")
-    return `${shown(why.on)} starts a new conversation, because it had not named this one yet. It ${next}`;
+    return `${shown(why.on)} starts a fresh session and ${next}`;
   if (why.kind === "written")
     return `Moved from ${shown(why.from)} to ${shown(why.to)}. ${shown(why.to)} gets the handoff ${shown(why.from)} wrote, not the whole history, with the next message.`;
   if (why.kind === "rehomed")

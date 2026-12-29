@@ -81,7 +81,6 @@ export type TendsOwn =
   | { readonly kind: "programs"; readonly list: ListControl }
   | { readonly kind: "carried"; readonly list: ListControl }
   | { readonly kind: "starts"; readonly list: ListControl }
-  | { readonly kind: "fallbacks"; readonly list: ListControl }
   | { readonly kind: "gate"; readonly options: readonly SelectOption[] };
 
 export type Control = Plain | TendsOwn;
@@ -90,7 +89,7 @@ export const TENDS_OWN_KINDS: readonly TendsOwn["kind"][] = [
   "programs",
   "carried",
   "starts",
-  "fallbacks",
+
   "gate",
 ];
 
@@ -100,8 +99,7 @@ export const plainOf = (control: Control): Plain => {
   if (
     control.kind === "programs" ||
     control.kind === "carried" ||
-    control.kind === "starts" ||
-    control.kind === "fallbacks"
+    control.kind === "starts"
   )
     return control.list;
   return control;
@@ -167,7 +165,7 @@ export const control = union<Control>({
   programs: { list: listControl },
   carried: { list: listControl },
   starts: { list: listControl },
-  fallbacks: { list: listControl },
+
   gate: { options: SELECT_OPTIONS },
 });
 

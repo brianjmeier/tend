@@ -91,7 +91,7 @@ test("Settings and the Gardener see the same eligible account and a pick works w
           account: { program: "stand-in", credential: { kind: "own" } },
           reason: null,
           until: null,
-          models: [],
+          models: ["default"],
         },
       ],
     };
@@ -244,9 +244,14 @@ test("Home reads and changes a Tendy on devbox through the same two procedures",
       done: {
         options: {
           machine: "devbox",
-          order: {
-            accounts: [
-              { program: "stand-in-devbox", credential: { kind: "own" } },
+          providers: {
+            connections: [
+              {
+                account: {
+                  program: "stand-in-devbox",
+                  credential: { kind: "own" },
+                },
+              },
             ],
           },
         },
@@ -316,64 +321,96 @@ test("a Gardener can change an open choice twice and can never remove the person
   );
   try {
     const tendy = daemon.builder;
-    const models = await offeredModels(daemon, tendy);
+    await offeredModels(daemon, tendy, releases);
     const pick = (model: string) =>
       call("tendy.pick", { tendy, model, duration: "tendy" });
     const inherit = () => call("tendy.pick", { tendy, duration: "inherit" });
-    expect((await pick("first")).kind).toBe("done");
-    expect((await pick("other")).kind).toBe("done");
+    expect((await pick("claude-opus-4-6")).kind).toBe("done");
+    expect((await pick("gpt-5.4")).kind).toBe("done");
     expect((await inherit()).kind).toBe("done");
     expect(
       (
         await rpcAnswer(daemon, "tendy.pick", daemon.app, {
           tendy,
-          change: { kind: "order", accounts: null, models },
+          change: {
+            kind: "choice",
+            model: "claude-opus-4-6",
+            effort: null,
+            lock: null,
+          },
         })
       ).kind,
     ).toBe("done");
     expect((await inherit()).kind).toBe("refused");
-    expect((await pick("other")).kind).toBe("refused");
+    expect((await pick("gpt-5.4")).kind).toBe("refused");
     for (const duration of ["turn", "tendy"]) {
       expect(
-        (await call("tendy.pick", { tendy, model: "backup", duration })).kind,
+        (
+          await call("tendy.pick", {
+            tendy,
+            model: "claude-opus-4-6",
+            duration,
+          })
+        ).kind,
       ).toBe("done");
       expect((await inherit()).kind).toBe("done");
       expect(await call("tendy.options", { tendy })).toMatchObject({
-        done: { options: { order: { models }, custom: true } },
+        done: {
+          options: {
+            providers: { personal: { model: "claude-opus-4-6" } },
+            custom: true,
+          },
+        },
       });
-      expect((await pick("other")).kind).toBe("refused");
+      expect((await pick("gpt-5.4")).kind).toBe("refused");
     }
   } finally {
     await daemon.stop();
   }
 });
 
-test("the Gardener can promote an approved backup but cannot add a third model or change itself", async () => {
+test("a one-turn model restores the role default and a Gardener cannot change itself or choose an unavailable release", async () => {
   const { daemon, call } = await homeCallerOn(
     await realRolesCode(),
     fakeSecretStore(),
   );
   try {
     const tendy = daemon.builder;
-    const models = await offeredModels(daemon, tendy);
+    await offeredModels(daemon, tendy, releases);
     expect(
-      await rpcAnswer(daemon, "tendy.pick", daemon.app, {
-        tendy,
-        change: { kind: "order", accounts: null, models },
-      }),
-    ).toMatchObject({ kind: "done" });
+      (
+        await rpcAnswer(daemon, "settings.write", daemon.app, {
+          tendy: daemon.home,
+          id: "models.defaults",
+          path: [],
+          value: [
+            {
+              role: "builder",
+              model: "claude-opus-4-6",
+              effort: null,
+              lock: null,
+            },
+          ],
+        })
+      ).kind,
+    ).toBe("done");
     expect(await call("tendy.pick", { tendy, model: "other" })).toMatchObject({
       kind: "refused",
     });
     expect(
       await call("tendy.pick", { tendy: daemon.home, program: "stand-in" }),
     ).toMatchObject({ kind: "refused" });
-    expect(await call("tendy.pick", { tendy, model: "backup" })).toMatchObject({
-      kind: "done",
-    });
+    expect(await call("tendy.pick", { tendy, model: "gpt-5.4" })).toMatchObject(
+      {
+        kind: "done",
+      },
+    );
     expect(await call("tendy.options", { tendy })).toMatchObject({
       done: {
-        options: { temporary: true, order: { models: [models[1], models[0]] } },
+        options: {
+          temporary: true,
+          providers: { personal: { model: "gpt-5.4" } },
+        },
       },
     });
     await until(
@@ -382,7 +419,7 @@ test("the Gardener can promote an approved backup but cannot add a third model o
         a.kind === "done" &&
         isRecord(a.done.options) &&
         isRecord(a.done.options.current) &&
-        a.done.options.current.model === "backup",
+        a.done.options.current.model === "gpt-5.4",
     );
     const words = "Handle this turn";
     daemon.program.play([{ kind: "say", text: "Handled" }]);
@@ -402,17 +439,21 @@ test("the Gardener can promote an approved backup but cannot add a third model o
         a.done.options.temporary === false,
     );
     expect(restored).toMatchObject({
-      done: { options: { order: { models } } },
+      done: {
+        options: {
+          providers: { personal: null, defaults: { model: "claude-opus-4-6" } },
+        },
+      },
     });
     expect(
-      daemon.program.launches().some((p) => p.route.model === "backup"),
+      daemon.program.launches().some((p) => p.route.model === "gpt-5.4"),
     ).toBe(true);
   } finally {
     await daemon.stop();
   }
 });
 
-test("saving Home's model order on devbox includes the committed values even while its next full listing is held", async () => {
+test("saving Home's model default on devbox includes the committed values even while its next full listing is held", async () => {
   const pair = await linkedPairOn(
     await realRolesCode(),
     (under) => realBuild(`${under}/builds`, SDK),
@@ -424,23 +465,15 @@ test("saving Home's model order on devbox includes the committed values even whi
     const tendy = await homeOf(pair.home);
     const current = async () =>
       (await rpcAnswer(pair.home, "settings.list", pair.home.app, {})).find(
-        (r) => r.setting.id === "models.ladders",
+        (r) => r.setting.id === "models.defaults",
       )!.setting.value;
-    const was = await current();
-    const value = [
-      {
-        kind: "fallbacks",
-        name: "Everyday",
-        applies: { kind: "everything" },
-        accounts: [{ program: "stand-in-devbox", credential: { kind: "own" } }],
-        models: [],
-      },
-    ];
+    const was = null;
+    const value = [{ role: null, model: "gpt-5.4", effort: null, lock: null }];
     pair.holdListingsOut();
     let answered = false;
     const pending = rpcAnswer(pair.home, "settings.change", pair.home.app, {
       garden: tendy,
-      changes: [{ id: SettingId.spelled("models.ladders"), was, value }],
+      changes: [{ id: SettingId.spelled("models.defaults"), was, value }],
     }).then((answer) => {
       answered = true;
       return answer;
@@ -449,7 +482,7 @@ test("saving Home's model order on devbox includes the committed values even whi
     const changed = await current();
     const immediate = answered;
     pair.letListingsOutGo();
-    expect(await pending).toEqual(doneAll({ changed: ["models.ladders"] }));
+    expect(await pending).toEqual(doneAll({ changed: ["models.defaults"] }));
     expect([immediate, changed]).toEqual([true, value]);
     await until(
       current,
@@ -491,7 +524,7 @@ test("an older devbox reports a missing picker procedure in the answer while sti
   }
 });
 
-test("the legacy hosting answer projects a custom order to a route while a resting Tendy keeps its one-turn choice", async () => {
+test("a resting Tendy keeps a one-turn provider choice before it first runs", async () => {
   const pair = await linkedPair("yolo");
   try {
     const { home } = pair;
@@ -513,13 +546,10 @@ test("the legacy hosting answer projects a custom order to a route while a resti
     });
     expect(hosted.alive).toBe(false);
     expect(hosted.pinned).toMatchObject({
-      kind: "route",
-      route: {
-        program: "stand-in",
-        credential: { kind: "own" },
-        model: null,
-        effort: null,
-      },
+      kind: "choice",
+      lock: { account: { program: "stand-in", credential: { kind: "own" } } },
+      model: null,
+      effort: null,
     });
     expect(
       await rpcAnswer(home, "tendy.options", home.app, {
@@ -530,8 +560,13 @@ test("the legacy hosting answer projects a custom order to a route while a resti
         options: {
           custom: true,
           temporary: true,
-          order: {
-            accounts: [{ program: "stand-in", credential: { kind: "own" } }],
+          providers: {
+            personal: {
+              lock: {
+                machine: "local",
+                account: { program: "stand-in", credential: { kind: "own" } },
+              },
+            },
           },
         },
       },
@@ -739,16 +774,6 @@ async function withLocalSignIns() {
 }
 
 async function lockSignIn(daemon: Daemon, tendy: TendyId) {
-  expect(
-    (
-      await rpcAnswer(daemon, "settings.write", daemon.app, {
-        tendy: await homeOf(daemon),
-        id: "models.ladders",
-        path: [],
-        value: [],
-      })
-    ).kind,
-  ).toBe("done");
   const signIn = { machine: "local", program: "stand-in", name: "office" };
   const { files } = realWorld();
   const home = `${daemon.under}/homes/${signIn.program}/${signIn.name}`;
@@ -832,7 +857,7 @@ test("turning off Haiku restores Home's personal model without adding a provider
   const daemon = await withLocalSignIns();
   try {
     const tendy = daemon.home;
-    await offeredModels(daemon, tendy, ["claude-opus-4-6", "haiku"]);
+    await offeredModels(daemon, tendy, ["claude-opus-4-6", "claude-haiku-4-5"]);
     const choice = { model: "claude-opus-4-6", effort: null, lock: null };
     expect(
       await rpcAnswer(daemon, "tendy.pick", daemon.app, {
@@ -849,7 +874,7 @@ test("turning off Haiku restores Home's personal model without adding a provider
         of: { kind: "tendy", tendy },
       }),
     ).toMatchObject({
-      done: { options: { providers: { personal: choice, legacy: false } } },
+      done: { options: { providers: { personal: choice } } },
     });
   } finally {
     await daemon.stop();
@@ -971,9 +996,9 @@ test("a garden lock also applies to explicit startup routes and existing saved c
       model: "claude-opus-4-6",
       effort: null,
     };
-    const initial = await rpcAnswer(daemon, "tendies.pin", daemon.app, {
+    const initial = await rpcAnswer(daemon, "tendy.pick", daemon.app, {
       tendy,
-      on: { kind: "route", route },
+      change: { kind: "choice", model: route.model, effort: null, lock: null },
     });
     expect(initial.kind).toBe("done");
     const lock = {
@@ -1127,7 +1152,7 @@ test("disabling the last enabled provider blocks delivery to an already running 
       expect(result).toMatchObject({ kind: "done" });
     };
     await offeredModels(daemon, tendy, releases);
-    await clear("models.ladders");
+
     const read = () =>
       rpcAnswer(daemon, "tendy.options", daemon.app, {
         of: { kind: "tendy", tendy },
@@ -1135,7 +1160,7 @@ test("disabling the last enabled provider blocks delivery to an already running 
     expect(await read()).toMatchObject({
       done: {
         options: {
-          providers: { legacy: false },
+          providers: { source: "home" },
           next: { program: "stand-in" },
         },
       },
@@ -1153,7 +1178,7 @@ test("disabling the last enabled provider blocks delivery to an already running 
     const after = await read();
     expect(daemon.program.deliveries().map((m) => m.text)).not.toContain(words);
     expect(after).toMatchObject({
-      done: { options: { providers: { legacy: false }, next: null } },
+      done: { options: { providers: { source: "home" }, next: null } },
     });
   } finally {
     await daemon.stop();
@@ -1211,14 +1236,6 @@ test.each([
         });
       };
       await refresh();
-      const useProviders = () =>
-        rpcAnswer(live, "settings.write", live.app, {
-          tendy: daemon.home,
-          id: "models.ladders",
-          path: [],
-          value: [],
-        });
-      expect((await useProviders()).kind).toBe("done");
       const accounts = await rpcAnswer(daemon, "accounts.list", daemon.app, {
         machine: "local",
       });
@@ -1355,7 +1372,7 @@ test.each([
       }
       if (scenario === "restart") {
         live = await daemon.restart();
-        expect((await useProviders()).kind).toBe("done");
+
         await refresh();
         expect(
           await rpcAnswer(live, "tendy.options", live.app, {

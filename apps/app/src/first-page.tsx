@@ -7,7 +7,8 @@ import {
   GATE_SAFETY,
   SettingId,
   type Json,
-  type Picked,
+  REVIEWER_CHOICE,
+  type ProviderChoice,
 } from "../../../packages/protocol/src/index";
 import {
   linkedWith,
@@ -19,7 +20,6 @@ import {
 } from "../../../packages/view/src/set-up";
 import type { Data, Tendy } from "../../../packages/view/src/index";
 import {
-  reviewerLadders,
   SAFETY_QUESTION,
   SAFETY_SAYS,
   SKIPPED_WORDS,
@@ -30,14 +30,7 @@ import { LastHeard } from "./kit/heard";
 import { cx, Icon } from "./kit/icons";
 import { FOCUS_RING, pressClass } from "./kit/primitives";
 import { noticeOf, outcomeOf, pickerHostOf, readPicks } from "./outcome";
-import {
-  FIRST_RUN,
-  LADDERS,
-  PROGRAMS,
-  useSetUp,
-  valueIn,
-  type LaddersRead,
-} from "./use-set-up";
+import { FIRST_RUN, PROGRAMS, useSetUp, valueIn } from "./use-set-up";
 import { ProgramMark } from "./kit/program-mark";
 import { ReviewerPick } from "./kit/reviewer-pick";
 import type { PickerHost, Picks } from "./kit/route-picker";
@@ -307,7 +300,6 @@ function ProgramsStep({
 function SafetyStep({
   picks,
   host,
-  ladders,
   pressed,
   onSetUp,
   onSkip,
@@ -315,14 +307,13 @@ function SafetyStep({
 }: {
   readonly picks: Picks;
   readonly host: PickerHost;
-  readonly ladders: LaddersRead;
   readonly pressed: Pressed;
-  readonly onSetUp: (picked: Picked, ladders: Json) => void;
+  readonly onSetUp: (picked: ProviderChoice) => void;
   readonly onSkip: () => void;
   readonly onBack: () => void;
 }) {
-  const [chosen, setChosen] = useState<Picked | null>(null);
-  const reading = ladders.kind === "reading";
+  const [chosen, setChosen] = useState<ProviderChoice | null>(null);
+  const reading = picks.kind === "reading";
   const busy = pressed.kind === "busy";
   return (
     <>
@@ -342,11 +333,7 @@ function SafetyStep({
             type="button"
             className={pressClass("primary")}
             disabled={busy || chosen === null || reading}
-            onClick={() =>
-              chosen !== null && ladders.kind === "read"
-                ? onSetUp(chosen, ladders.ladders)
-                : undefined
-            }
+            onClick={() => (chosen !== null ? onSetUp(chosen) : undefined)}
           >
             <Icon name="check" size={14} />
             Set up Safety
@@ -423,7 +410,7 @@ export function FirstPage({
   const [chosen, setChosen] = useState<string | null>(null);
   const [pressed, setPressed] = useState<Pressed>(READY);
   const [step, setStep] = useState<Step>("programs");
-  const { shown, ladders, readLinks, readListed } = useSetUp(
+  const { shown, readLinks, readListed } = useSetUp(
     client,
     data,
     now,
@@ -503,19 +490,8 @@ export function FirstPage({
                 value: line.programs,
               }),
             );
-      const laddered =
-        why !== null || line.ladders === null
-          ? why
-          : noticeOf(
-              await client.call("settings.write", {
-                tendy: homeId,
-                id: LADDERS,
-                path: [],
-                value: line.ladders,
-              }),
-            );
       await readListed();
-      return laddered;
+      return why;
     });
   };
 
@@ -590,11 +566,10 @@ export function FirstPage({
           <SafetyStep
             picks={picks}
             host={picker}
-            ladders={ladders}
             pressed={pressed}
-            onSetUp={(picked, kept) =>
+            onSetUp={(picked) =>
               safetyWritten([
-                [LADDERS, reviewerLadders(kept, picked)],
+                [REVIEWER_CHOICE, picked],
                 [GATE_SAFETY, "reviewing"],
                 [FIRST_RUN, "answered"],
               ])

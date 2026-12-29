@@ -589,7 +589,7 @@ const spentWhat = (stuck: Stuck): string =>
   stuck.fallbacks ? "Every fallback is spent" : "This route is spent";
 
 const stuckWords = (stuck: Stuck): string =>
-  `${spentWhat(stuck)}; nothing can run${stuck.back === null ? "" : ` until ${stuck.back}`}. ${stuck.fallbacks ? "Open the fallbacks to wait or pick another model." : "Open the picker to pick another model."}`;
+  `${spentWhat(stuck)}; nothing can run${stuck.back === null ? "" : ` until ${stuck.back}`}. ${stuck.fallbacks ? "Open the model picker to see available providers." : "Open the picker to pick another model."}`;
 
 const saidAlone = (words: string): Pick<Pressed, "words" | "tip"> => ({
   words,

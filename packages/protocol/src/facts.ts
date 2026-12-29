@@ -1,6 +1,6 @@
 import { message, type MessageOf } from "./message";
 import { at, nullable, real, text, union, whole, type At } from "./decode";
-import { LIMIT_WORDS, limitOf } from "./fallback-maps";
+import { LIMIT_WORDS, limitOf } from "./usage-limits";
 import { limitThen, untilWords, type LimitThen } from "./landing";
 
 export type Gauge = MessageOf<typeof gauge>;

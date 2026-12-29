@@ -21,6 +21,9 @@ import {
   typesGateWords,
   isRecord,
   ModelId,
+  SAFETY_REVIEWER,
+  REVIEWER_CHOICE,
+  providerChoice,
   MODEL_DEFAULTS,
   MODEL_MATCHES,
   modelDefault,
@@ -36,7 +39,6 @@ import {
   type From,
   type GardenRepository,
   type ModelBan,
-  type ProgramName,
   type Json,
   type ListControl,
   type ListedSetting,
@@ -70,7 +72,7 @@ import {
   WAKE_WORDS_DEFAULT,
   watchForRefusal,
 } from "../../../../packages/protocol/src/overlay";
-import type { ProgramEntry } from "../../../../packages/programs/src/entries";
+
 import type { SpentSign } from "../../../../packages/programs/src/spent";
 import {
   gardenCalled,
@@ -112,16 +114,7 @@ import {
 } from "../../../../packages/tend/src/starts";
 import type { SettingValue } from "../../../../packages/tend/src/tend";
 import type { Safety } from "../gate/index";
-import {
-  BANNED_MODELS_TITLE,
-  LADDERS_LIST,
-  laddersIn,
-  laddersRefusal,
-  laddersRefusalIn,
-  poolsIn,
-  unlistedPoolRefusal,
-  unlistedRefusal,
-} from "../models/index";
+import { BANNED_MODELS_TITLE } from "../models/index";
 import type { Registry } from "../registry/index";
 import { foldersRefusal } from "../worktrees/rebuildable";
 import type { Offered } from "./change";
@@ -352,23 +345,28 @@ export const LISTENERS_SETTING: SettingDecl = {
 
 export const PROGRAMS = SettingId.spelled("programs");
 
-export const MODELS_LADDERS = SettingId.spelled("models.ladders");
+export const MODELS_BANNED = SettingId.spelled("models.banned");
 
-export const MODELS_LADDERS_SETTING: SettingDecl = {
+export const REVIEWER_CHOICE_SETTING: SettingDecl = {
   shownOn: "page",
-  job: tendJobId("models"),
-  id: MODELS_LADDERS,
-  label: "Model defaults",
-  default: [],
-  control: { kind: "fallbacks", list: LADDERS_LIST },
-  refuses: laddersRefusal,
+  job: tendJobId("safety"),
+  id: REVIEWER_CHOICE,
+  label: "Safety reviewer",
+  default: null,
+  control: { kind: "json" },
+  refuses: (value) => {
+    if (value === null) return null;
+    const read = decodeWith(providerChoice, value);
+    if (read.kind === "refused") return read.why;
+    return read.value.effort && !read.value.model
+      ? "Choose a reviewer model for this effort."
+      : null;
+  },
   critical: {
-    why: "it spends your seats and names your accounts",
+    why: "it changes which provider reviews tool calls",
     runs: "never",
   },
 };
-
-export const MODELS_BANNED = SettingId.spelled("models.banned");
 
 export const MODEL_DEFAULTS_SETTING: SettingDecl = {
   shownOn: "page",
@@ -444,7 +442,7 @@ export const MODEL_MATCHES_SETTING: SettingDecl = {
 };
 
 const BANNED_WORDS =
-  "each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a pool, program, or account)";
+  "each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a program or account)";
 
 const banOf = (item: Json): ModelBan | null => {
   const read = decodeWith(pickedModelBan, item);
@@ -554,7 +552,7 @@ export const MODELS_SPENT_SETTING: SettingDecl = {
   control: SPENT_LIST,
   refuses: spentRefusal,
   critical: {
-    why: "it decides when a Tendy leaves its model for the next one on its Fallbacks",
+    why: "it decides which errors make Tend try another provider",
     runs: "never",
   },
 };
@@ -1176,7 +1174,7 @@ const HOME_UNHEARD =
 
 export type SafetyReads = {
   readonly safety: (garden: TendyId) => Taken | null;
-  readonly ladders: (garden: TendyId) => From | null;
+  readonly reviewer: (garden: TendyId) => From | null;
   readonly served: (garden: TendyId) => boolean;
   readonly unreviewed: (garden: TendyId) => boolean;
 };
@@ -1188,7 +1186,7 @@ export type Gating = {
 
 export const gatingOf = (reads: SafetyReads): Gating => {
   const reviewerFor = (garden: TendyId): Reviewer => {
-    if (reads.ladders(garden)?.kind === "unheard") return { kind: "unheard" };
+    if (reads.reviewer(garden)?.kind === "unheard") return { kind: "unheard" };
     return reads.served(garden) ? { kind: "set" } : { kind: "unset" };
   };
   return {
@@ -1261,8 +1259,6 @@ export const repositoryRefusal = (value: Json | null): string | null => {
 export type GardenWriteOptions = {
   readonly settings: Pick<Settings, "read" | "items" | "write" | "one">;
   readonly registry: () => Registry;
-  readonly programsIn: (garden: TendyId) => readonly ProgramEntry[];
-  readonly shown: (garden: TendyId) => (program: ProgramName) => string;
   readonly root: () => TendyId | null;
 };
 
@@ -1273,13 +1269,7 @@ export type GardenRefusal = (
 ) => Answer | null;
 
 export const gardenRefusal =
-  ({
-    root,
-    settings,
-    registry,
-    programsIn,
-    shown,
-  }: GardenWriteOptions): GardenRefusal =>
+  ({ root, settings, registry }: GardenWriteOptions): GardenRefusal =>
   (garden, id, whole) => {
     if (id === MODEL_DEFAULTS && Array.isArray(whole)) {
       for (const setting of whole) {
@@ -1295,8 +1285,11 @@ export const gardenRefusal =
         const entry = registry()
           .roles()
           .find((one) => one.id === role);
-        if (!entry || !entry.pickable)
-          return refused("invalid", "Choose a role available for new Tendies.");
+        if (!entry || role === SAFETY_REVIEWER)
+          return refused(
+            "invalid",
+            "Choose an installed role. The Safety reviewer has its own setting.",
+          );
       }
     }
     if (id === ROLE_LISTENERS && whole !== null) {
@@ -1332,21 +1325,7 @@ export const gardenRefusal =
         : null;
     if (started !== null)
       return refused("invalid", cannotTake(id, ROLES_BOARD_SETTING, started));
-    if (id !== MODELS_LADDERS) return null;
-    const unread = Array.isArray(whole)
-      ? laddersRefusalIn(whole, shown(garden))
-      : null;
-    if (unread !== null)
-      return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unread));
-    const listed = programsIn(garden).map((entry) => entry.name);
-    const unlisted =
-      whole === null
-        ? null
-        : (unlistedRefusal(laddersIn(whole), listed) ??
-          unlistedPoolRefusal(poolsIn(whole), listed));
-    return unlisted === null
-      ? null
-      : refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unlisted));
+    return null;
   };
 
 export const gardenWrite = (

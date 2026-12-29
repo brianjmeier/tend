@@ -1,3 +1,8 @@
+import {
+  connectedProgram,
+  providerReply,
+  optionsFor,
+} from "../../test-support/providers";
 import "../../test-support/dom";
 import type { OutsideSaying } from "../transcript/words-context";
 import {
@@ -36,7 +41,6 @@ import {
   withQuestions,
   CallId,
   GARDENER,
-  LadderName,
   ModelId,
   PAGE_CONTRACT,
   PageId,
@@ -133,7 +137,7 @@ const HOSTING: TendyHosting = {
   role: GARDENER,
   worktree: false,
   pinned: null,
-  ladders: [],
+
   steps: [],
   facts: [],
   limit: null,
@@ -149,8 +153,7 @@ const HOSTING: TendyHosting = {
 const PHONE_SCRIPT: Script = {
   ...doorRefuses,
   "tendies.hosting": () => answered(HOSTING),
-  "tendies.picks": () =>
-    answered({ entries: [], ladders: [], maps: [], banned: [] }),
+  "tendy.options": () => providerReply({ entries: [], banned: [] }),
   "models.recents": () => answered([]),
   "boards.phonePage": (input) => {
     const held = fixtureBodies().find(
@@ -638,9 +641,12 @@ describe("the garden through the phone's door", () => {
 
   test("the paired phone changes the program and model and can return to the garden default without opening settings", async () => {
     let hosting = HOSTING;
+    let personal:
+      import("../../../../packages/protocol/src/index").ProviderChoice | null =
+      null;
     const model = {
       ...UNSAID,
-      id: ModelId.spelled("orchid"),
+      id: ModelId.spelled("orchid-1.1"),
       name: "Orchid",
       preferred: true,
       efforts: [],
@@ -651,8 +657,8 @@ describe("the garden through the phone's door", () => {
       script: {
         ...PHONE_SCRIPT,
         "tendies.hosting": () => answered(hosting),
-        "tendies.picks": () =>
-          answered({
+        "tendy.options": () => {
+          const catalog = {
             entries: [
               {
                 ...HOSTING.programs[0]!,
@@ -664,29 +670,35 @@ describe("the garden through the phone's door", () => {
                 },
               },
             ],
-            ladders: [
-              LadderName.spelled("default"),
-              LadderName.spelled("other"),
-            ],
-            maps: [],
-            banned: [],
-          }),
-        "models.recent": () => answered({ kept: "orchid" }),
-        "tendies.pin": ({ on }) => {
-          if (on.kind === "route")
-            hosting = {
-              ...hosting,
-              pinned: on,
-              runsOn: {
-                ...on.route,
-                modelShown: on.route.model === null ? null : model.name,
-              },
-            };
-          return answered({ kind: "done", done: { pinned: true } });
+          };
+          const options = optionsFor(catalog);
+          return providerReply(catalog, {
+            providers: { ...options.providers, personal },
+          });
         },
-        "tendies.unpin": () => {
-          hosting = HOSTING;
-          return answered({ kind: "done", done: { unpinned: true } });
+        "tendy.pick": ({ change }) => {
+          personal =
+            change.kind === "choice"
+              ? {
+                  model: change.model,
+                  effort: change.effort,
+                  lock: change.lock,
+                }
+              : null;
+          hosting = personal
+            ? {
+                ...HOSTING,
+                runsOn: {
+                  ...HOSTING.runsOn!,
+                  program: HOSTING.programs[0]!.name,
+                  credential: { kind: "own" },
+                  model: model.id,
+                  modelShown: model.name,
+                  effort: null,
+                },
+              }
+            : HOSTING;
+          return answered({ kind: "done", done: { changed: true } });
         },
       },
     });
@@ -706,23 +718,25 @@ describe("the garden through the phone's door", () => {
     expect(
       open.queryByRole("button", { name: "Open the garden's settings" }),
     ).toBeNull();
-    fireEvent.click(await open.findByRole("option", { name: "Claude Code" }));
-    fireEvent.click(open.getByRole("option", { name: "Orchid" }));
+    fireEvent.click(await open.findByRole("button", { name: /Orchid/ }));
+    fireEvent.click(open.getByRole("button", { name: "Save" }));
     await settled();
     expect(talk.querySelector("[data-route-model]")?.textContent).toBe(
       "Orchid",
     );
     const again = await picker();
-    fireEvent.click(await again.findByRole("option", { name: "Fallbacks" }));
-    fireEvent.click(
-      again.getByRole("option", { name: "The garden's fallbacks" }),
-    );
+    fireEvent.click(await again.findByRole("button", { name: /Use default/ }));
+    fireEvent.click(again.getByRole("button", { name: "Save" }));
     await settled();
     expect(
-      client.calls
-        .filter((one) => one.name === "tendies.unpin")
-        .map((one) => one.input),
-    ).toEqual([{ tendy: MOSS }]);
+      client.calls.filter((c) => c.name === "tendy.pick").map((c) => c.input),
+    ).toEqual([
+      {
+        tendy: MOSS,
+        change: { kind: "choice", model: model.id, effort: null, lock: null },
+      },
+      { tendy: MOSS, change: { kind: "inherit" } },
+    ]);
     expect(outsideOf(client)).toEqual([]);
   });
 
@@ -888,8 +902,8 @@ describe("the garden through the phone's door", () => {
       ...ON_A_PHONE,
       script: {
         ...PHONE_SCRIPT,
-        "tendies.picks": () =>
-          answered({ entries: [], ladders: ["agents"], maps: [], banned: [] }),
+        "tendy.options": () =>
+          providerReply({ entries: [connectedProgram], banned: [] }),
         "tendies.start": () =>
           answered({ kind: "done", done: { started: SPROUT } }),
       },
@@ -926,7 +940,7 @@ describe("the garden through the phone's door", () => {
       name: /New Tendy/,
     }).length;
     await sheet.findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(sheet.getByRole("textbox", { name: "What it is for" }), {
       target: { value: "Sort the jam jars" },
@@ -955,8 +969,8 @@ describe("the garden through the phone's door", () => {
       ...ON_A_PHONE,
       script: {
         ...PHONE_SCRIPT,
-        "tendies.picks": () =>
-          answered({ entries: [], ladders: ["agents"], maps: [], banned: [] }),
+        "tendy.options": () =>
+          providerReply({ entries: [connectedProgram], banned: [] }),
         "tendies.start": () =>
           answered({ kind: "done", done: { started: SPROUT } }),
       },
@@ -975,7 +989,7 @@ describe("the garden through the phone's door", () => {
       await body().findByRole("region", { name: "New Tendy in Home" }),
     );
     await sheet.findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     const brief = sheet.getByRole("textbox", { name: "What it is for" });
     fireEvent.input(brief, { target: { value: "Sort the jam jars" } });
@@ -997,8 +1011,8 @@ describe("the garden through the phone's door", () => {
       ...ON_A_PHONE,
       script: {
         ...PHONE_SCRIPT,
-        "tendies.picks": () =>
-          answered({ entries: [], ladders: ["agents"], maps: [], banned: [] }),
+        "tendy.options": () =>
+          providerReply({ entries: [connectedProgram], banned: [] }),
         "tendies.start": () =>
           answered({
             kind: "refused",
@@ -1020,7 +1034,7 @@ describe("the garden through the phone's door", () => {
       await body().findByRole("region", { name: "New Tendy in Home" }),
     );
     await sheet.findByRole("button", {
-      name: "Runs on: The garden's fallbacks",
+      name: "Runs on: Use default",
     });
     fireEvent.input(sheet.getByRole("textbox", { name: "What it is for" }), {
       target: { value: "Sort the jam jars" },
@@ -1061,8 +1075,7 @@ describe("the garden through the phone's door", () => {
       ...ON_A_PHONE,
       script: {
         ...PHONE_SCRIPT,
-        "tendies.picks": () =>
-          answered({ entries: [], ladders: [], maps: [], banned: [] }),
+        "tendy.options": () => providerReply({ entries: [], banned: [] }),
       },
     });
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
@@ -1091,7 +1104,7 @@ describe("the garden through the phone's door", () => {
       machineLine.includes("The computer"),
       machineLine.includes("This machine"),
       said.includes("Start waits: no program is on for the computer."),
-      said.includes("No program is on for the computer."),
+      said.includes("Connect a provider in Settings to see its models."),
       said.includes("this machine"),
     ]).toEqual([true, false, true, true, false]);
   });

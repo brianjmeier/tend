@@ -1226,20 +1226,37 @@ const SAFETY_CHOICES = [
   { value: "yolo", words: "Lets every call through" },
 ];
 
-const FALLBACKS_LIST = {
-  kind: "list",
-  titledBy: "name",
-  shows: [],
-  starts: { name: "" },
-  fields: [],
-} as const;
-
-export const fallbacksFixture = (value: Json): ListedSetting => ({
+export const reviewerFixture = (value: Json = null): ListedSetting => ({
   setting: {
-    id: SettingId.spelled("models.ladders"),
+    id: SettingId.spelled("gate.reviewer"),
     path: [],
-    label: "Fallbacks",
-    control: { kind: "fallbacks", list: FALLBACKS_LIST },
+    label: "Safety reviewer",
+    control: { kind: "json" },
+    value,
+  },
+  heading: "Tend",
+  job: tendJobListed("safety"),
+  chosen: value !== null,
+  from: { kind: "default" },
+  above: { kind: "default" },
+  critical: { why: "it changes which provider reviews calls", runs: "never" },
+  passes: null,
+  aboveValue: null,
+  default: null,
+  items: null,
+});
+export const presetsFixture = (value: Json): ListedSetting => ({
+  setting: {
+    id: SettingId.spelled("models.defaults"),
+    path: [],
+    label: "Model presets",
+    control: {
+      kind: "list",
+      titledBy: "role",
+      shows: [],
+      starts: {},
+      fields: [],
+    },
     value,
   },
   heading: "Tend",
@@ -1248,7 +1265,7 @@ export const fallbacksFixture = (value: Json): ListedSetting => ({
   from: { kind: "default" },
   above: { kind: "default" },
   critical: {
-    why: "it spends your seats and names your accounts",
+    why: "it changes which model and provider a Tendy uses",
     runs: "never",
   },
   passes: null,

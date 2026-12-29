@@ -310,7 +310,7 @@ export const SHAPES: readonly (readonly [
   ["Components", 23, "43fdf371e61318a2"],
   ["ComponentsDeclaration", 23, "9a31f2e832ad8bc5"],
   ["Condition", 23, "7c9326875e9cf6e7"],
-  ["Control", 23, "745e41f99648c562"],
+  ["Control", 107, "3bbb9f6585230192"],
   ["Covers", 23, "26b76216b48d808a"],
   ["Critical", 83, "251b171e4aefc386"],
   ["Decoder", 23, "92c55a36cf1f4011"],

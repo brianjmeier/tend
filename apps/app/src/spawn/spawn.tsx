@@ -41,16 +41,12 @@ import { NoticePlace } from "../notice-place";
 import { fromPress } from "../kit/dropdown";
 import {
   ChosenRoute,
-  NO_LADDER,
-  NOT_STARTED,
   OPENS_ON_ROUTE,
-  pickedWords,
-  RoutePicker,
+  ModelMenu,
   type PickerHost,
   type Picks,
-  type RouteChoice,
 } from "../kit/route-picker";
-import { kindIn } from "../kit/program-mark";
+
 import type { MovedBy } from "../screen/moved-by";
 import {
   FolderPicker,
@@ -79,7 +75,6 @@ export type Draft = {
   readonly name: string;
   readonly brief: string;
   readonly given: Given;
-  readonly choice: RouteChoice | null;
 };
 
 export type Unstarted = {
@@ -120,29 +115,6 @@ const unchosenWords = (repository: SpawnRepository): string =>
     ? "Works in a folder of its own"
     : repository.words;
 
-const choiceWords = (choice: RouteChoice | null, picks: Picks): string => {
-  if (picks.kind === "reading") return "Reading…";
-  if (choice === null) return "Choose a program";
-  if (choice.kind === "picked")
-    return pickedWords(
-      choice.picked,
-      picks.kind === "read" ? picks.pickable.entries : [],
-    );
-  if (choice.kind === "model")
-    return [choice.model, choice.effort, choice.pool]
-      .filter((one) => one !== null)
-      .join(" · ");
-  return choice.kind === "garden" ? "The garden's fallbacks" : choice.ladder;
-};
-
-const choiceKind = (choice: RouteChoice | null, picks: Picks): string | null =>
-  choice !== null && choice.kind === "picked" && picks.kind === "read"
-    ? kindIn(picks.pickable.entries, choice.picked.program)
-    : null;
-
-const routeOf = (choice: RouteChoice | null): Picked | null =>
-  choice !== null && choice.kind === "picked" ? choice.picked : null;
-
 const listed = (missing: readonly string[]): string =>
   missing.length === 1
     ? missing[0]!
@@ -153,8 +125,7 @@ const programsWait = (picks: Picks, machine: string): string | null => {
     return "Start waits while the programs are read.";
   if (picks.kind === "refused")
     return "Start waits: the programs could not be read.";
-  return picks.pickable.ladders.length === 0 &&
-    picks.pickable.entries.every((entry) => !entry.on)
+  return picks.pickable.entries.every((entry) => !entry.on)
     ? `Start waits: no program is on for ${machine}.`
     : null;
 };
@@ -232,7 +203,6 @@ export function SpawnComposer({
   machine,
   unstarted,
   readPicks,
-  host,
   repositoryOf,
   foldersOn,
   lookFolder,
@@ -327,11 +297,7 @@ export function SpawnComposer({
   const returnKey = returnKeyOn(useTouched());
   const purpose = brief.trim();
   const asking = role?.value ?? null;
-  const {
-    picks,
-    choice,
-    choose: setChoice,
-  } = useRoutePicks(readPicks, asking, on, kept?.choice ?? null);
+  const picks = useRoutePicks(readPicks, asking, on);
   useLayoutEffect(() => {
     onDraft({
       role: chosen,
@@ -339,10 +305,9 @@ export function SpawnComposer({
       name,
       brief,
       given,
-      choice,
       ...(modelChoice ? { modelChoice } : {}),
     });
-  }, [chosen, on, name, brief, given, choice, modelChoice, onDraft]);
+  }, [chosen, on, name, brief, given, modelChoice, onDraft]);
   const repository: SpawnRepository =
     role === null
       ? { kind: "folder" }
@@ -351,7 +316,7 @@ export function SpawnComposer({
     role === null ? null : programsWait(picks, machineNamed(on)),
     [
       { words: "a role", is: role === null },
-      { words: "a program to run on", is: role !== null && choice === null },
+
       {
         words: "a folder",
         is: !reading && repositoryNeeded(repository, given.kind === "chosen"),
@@ -367,7 +332,7 @@ export function SpawnComposer({
       name.trim() === "" ? null : name,
       purpose,
       on,
-      routeOf(choice),
+      null,
       worksOf(given, repository),
       {
         role: role.value,
@@ -375,28 +340,27 @@ export function SpawnComposer({
         name,
         brief,
         given,
-        choice,
         ...(modelChoice ? { modelChoice } : {}),
       },
       by,
     );
   };
-  const providerOptions =
-    picks.kind === "read" && picks.options?.providers ? picks.options : null;
+  const options = picks.kind === "read" ? picks.options : null;
   const effective = modelChoice?.model
     ? modelChoice
-    : providerOptions?.providers?.defaults;
-  const words = providerOptions
-    ? effective?.model
+    : options?.providers.defaults;
+  const words =
+    options && effective?.model
       ? [
-          catalogRows(providerOptions).find((m) => m.id === effective.model)
+          catalogRows(options).find((row) => row.id === effective.model)
             ?.name ?? effective.model,
           effective.effort,
         ]
           .filter(Boolean)
           .join(" · ")
-      : "Use default"
-    : choiceWords(choice, picks);
+      : picks.kind === "reading"
+        ? "Reading…"
+        : "Use default";
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
     if (
       event.nativeEvent.isComposing ||
@@ -546,10 +510,9 @@ export function SpawnComposer({
               {role === null ? null : (
                 <IntakeLine label="Runs on">
                   <div className="relative min-w-0">
-                    <RoutePicker
+                    <ModelMenu
+                      scope={null}
                       title={PICKER_TITLE}
-                      titleRow="drawn"
-                      machineNamed={machineNamed(on)}
                       from={fromPress(
                         <button
                           type="button"
@@ -561,32 +524,18 @@ export function SpawnComposer({
                             FOCUS_RING,
                           )}
                         >
-                          <ChosenRoute
-                            kind={choiceKind(choice, picks)}
-                            words={words}
-                          />
+                          <ChosenRoute kind={null} words={words} />
                         </button>,
                       )}
                       open={picking}
                       onOpenChange={setPicking}
                       picks={picks}
-                      chosen={choice}
-                      ladders="garden"
-                      ladder={NO_LADDER}
                       opens={OPENS_ON_ROUTE}
-                      host={host}
-                      now={NOT_STARTED}
-                      onModel={null}
                       roleName={roleWords}
-                      personal={modelChoice ?? null}
-                      onProvider={async (value) => {
+                      value={() => modelChoice ?? null}
+                      save={async (value) => {
                         setModelChoice(value ?? undefined);
-                        setChoice({ kind: "garden" });
                         return null;
-                      }}
-                      onChoose={(next) => {
-                        setChoice(next);
-                        setPicking(false);
                       }}
                       onSettings={onSettings}
                     />
@@ -599,12 +548,7 @@ export function SpawnComposer({
                 {picks.why}
               </p>
             ) : null}
-            {picks.kind === "read" && choice === null ? (
-              <p className="m-0 px-4 pb-2 text-meta text-muted">
-                No Accounts map serves this role here: pick a program for it to
-                run on.
-              </p>
-            ) : null}
+
             {role === null ? null : (
               <div className="flex min-w-0 flex-wrap items-start gap-2 px-4 pb-3 text-meta text-muted">
                 <span className="mt-0.5 flex flex-none">

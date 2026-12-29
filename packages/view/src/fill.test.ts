@@ -72,7 +72,7 @@ import {
   type SetUp,
   type SetUpReads,
 } from "./fill";
-import { laddersFor } from "./set-up";
+
 import {
   boardOf,
   isTroubleView,
@@ -2836,7 +2836,6 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
     chosen: null,
     programs: new Map(),
     listed: [],
-    ladders: [],
   };
   const hostsRead = (
     hosts: readonly string[],
@@ -3238,7 +3237,6 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
               on: true,
             },
           ],
-          ladders: laddersFor([], "claude-code"),
         },
         {
           key: "local:codex",
@@ -3257,7 +3255,6 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
               on: true,
             },
           ],
-          ladders: laddersFor([], "codex"),
         },
       ]);
     });
@@ -3275,7 +3272,6 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       const reads: SetUpReads = {
         ...READING,
         listed,
-        ladders: laddersFor([], "claude-code")!,
         programs: new Map<string, ProgramsRead>([
           [
             "devbox",
@@ -3303,10 +3299,9 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
           line.where,
           line.added,
           line.programs,
-          line.ladders,
         ]),
       ).toEqual([
-        ["Claude Code", "devbox", true, null, null],
+        ["Claude Code", "devbox", true, null],
         [
           "Claude Code",
           "this machine",
@@ -3321,7 +3316,6 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
               on: true,
             },
           ],
-          null,
         ],
         [
           "Pi",
@@ -3337,7 +3331,6 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
               on: true,
             },
           ],
-          null,
         ],
       ]);
     });
@@ -3360,7 +3353,6 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       const reads: SetUpReads = {
         ...READING,
         listed: [off, pi],
-        ladders: laddersFor([], "pi")!,
         programs: new Map<string, ProgramsRead>([
           [
             "local",
@@ -3376,15 +3368,10 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       };
       const shown = programsIn(setUpOf(home("local"), FIXTURE_NOW, reads));
       expect(
-        shown.lines.map((line) => [
-          line.name,
-          line.added,
-          line.programs,
-          line.ladders,
-        ]),
+        shown.lines.map((line) => [line.name, line.added, line.programs]),
       ).toEqual([
-        ["Claude Code", false, [{ ...off, on: true }, pi], null],
-        ["Pi", true, null, null],
+        ["Claude Code", false, [{ ...off, on: true }, pi]],
+        ["Pi", true, null],
       ]);
     });
 

@@ -19,7 +19,7 @@ import { replyWords } from "../../../../packages/view/src/asks";
 import {
   archivedFixture,
   BACKYARD,
-  fallbacksFixture,
+  presetsFixture,
   FIXTURE_NOW,
   backyardsIn,
   fixtureBodies,
@@ -306,27 +306,6 @@ const yesOrNo = (
   settings: null,
 });
 
-const modelCard = (id: string, model: string, y: number): Json => ({
-  id,
-  target: { kind: "model", model },
-  effort: null,
-  at: { x: 0, y },
-});
-
-const KIT_PROPOSED_MAPS: Json = [
-  {
-    kind: "models",
-    name: "Builder",
-    applies: { kind: "roles", roles: ["builder"] },
-    start: "model-1",
-    cards: [
-      modelCard("model-1", "lamp-small", 0),
-      modelCard("model-2", "lamp-large", 160),
-    ],
-    lines: [{ from: "model-1", on: "security-blocker", to: "model-2" }],
-  },
-];
-
 const KIT_PROPOSES: Call = {
   id: CallId.spelled("ask-kit-proposals"),
   from: KIT_HERE,
@@ -381,8 +360,15 @@ const KIT_PROPOSES: Call = {
             },
             {
               kind: "setting",
-              id: SettingId.spelled("models.ladders"),
-              value: KIT_PROPOSED_MAPS,
+              id: SettingId.spelled("models.defaults"),
+              value: [
+                {
+                  role: "builder",
+                  model: "lamp-small",
+                  effort: null,
+                  lock: null,
+                },
+              ],
               now: "none",
               says: null,
             },
@@ -714,7 +700,7 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   ),
   readSettings: async ({ garden }) => ({
     kind: "read",
-    listed: [...settingsFixture(garden), fallbacksFixture([])],
+    listed: [...settingsFixture(garden), presetsFixture([])],
   }),
   changeSettings: async ({ garden, changes }) => (
     did(`change ${changes.map((one) => one.id).join(", ")} in ${garden}`),

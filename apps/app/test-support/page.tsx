@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "./providers";
 import {
   act,
   fireEvent,
@@ -36,7 +37,7 @@ import { memoryStashes } from "./bubbles";
 export const ON_THE_PAGE: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "boards.page": answersBodies(fixtureBodies()),
-  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "tendy.options": () => providerReply({ entries: [connectedProgram] }),
   "settings.listHere": () => answered([]),
   "settings.list": () => answered(HOME_RUNS),
 };

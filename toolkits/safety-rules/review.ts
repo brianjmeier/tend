@@ -920,7 +920,7 @@ const toldChain = async (tend: Tend, tendy: TendyId): Promise<Chain> =>
   );
 
 const WITHOUT_REVIEWER =
-  "The reviewer needs a program and an account under Model defaults in Settings. Adding an account does not turn off Safety or guarantee approval. The person can change Safety in this garden’s own settings.";
+  "Choose a model for the reviewer under Safety and permissions in Settings. Adding an account does not turn off Safety or guarantee approval. The person can change Safety in this garden’s own settings.";
 
 const settled = (answer: Reviewed): Answer => done("settle", answer as Json);
 

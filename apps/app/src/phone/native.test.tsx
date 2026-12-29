@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
 
@@ -100,7 +101,7 @@ const SHARE_ID = "0b0e7c9a-5d1f-4c55-9b38-2f6a1e0d7c11";
 const SCRIPT: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "boards.page": answersBodies(fixtureBodies()),
-  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "tendy.options": () => providerReply({ entries: [connectedProgram] }),
   "palette.history": () => answered(paletteHistoryOf([])),
   "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }),
   "phone.push": () => answered({ kind: "done", done: { push: "kept" } }),

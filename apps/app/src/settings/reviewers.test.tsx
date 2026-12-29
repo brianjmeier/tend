@@ -9,7 +9,6 @@ import {
 } from "@testing-library/react";
 
 import {
-  LadderName,
   ProgramName,
   RoleId,
   TendyId,
@@ -29,7 +28,7 @@ const HOSTING: TendyHosting = {
   alive: true,
   role: RoleId.spelled("safety-reviewer"),
   pinned: null,
-  ladders: [LadderName.spelled("default")],
+
   steps: [],
   worktree: false,
   facts: [],

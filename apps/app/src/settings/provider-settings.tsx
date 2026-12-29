@@ -4,7 +4,6 @@ import {
   providerId,
   compatibleAlias,
   providerSelection,
-  EMPTY_PROVIDER_CHOICE,
   modelIdentity,
   reportedIdentity,
   type ModelDefault,
@@ -59,25 +58,17 @@ export function ModelDefaults({
       .filter(Boolean)
       .join(" · ");
   };
-  const inherited = options.providers?.defaults;
+  const inherited = options.providers.defaults;
   const here = own.find((row) => !row.role);
   const setting = (role: RoleId | null) => {
     const row = own.find((x) => x.role === role);
     const current = row
       ? { model: row.model, effort: row.effort, lock: row.lock }
       : null;
-    const parent = providerSelection(
-      role ? (here ?? null) : null,
-      inherited ?? EMPTY_PROVIDER_CHOICE,
-    );
+    const parent = providerSelection(role ? (here ?? null) : null, inherited);
     const context = {
       ...options,
-      providers: options.providers
-        ? {
-            ...options.providers,
-            defaults: parent,
-          }
-        : null,
+      providers: { ...options.providers, defaults: parent },
     };
     return (
       <div
@@ -205,26 +196,25 @@ export function ModelMatches({
   const [notice, say] = useState<Notice | null>(null);
   const groups = catalogRows(options);
   const duplicates = groups.filter((g) => g.offers.length > 1);
-  const offers =
-    options.providers?.connections.flatMap((connection) => {
-      const { account, offers } = connection;
-      const provider = providerId(options.machine, connection);
-      const entry = {
-        name: account.program,
-        shown: providerWords(options, account).name,
-      };
-      return offers.map((m) => ({
-        entry,
-        provider,
-        m,
-        key: provider + "/" + m.id,
-      }));
-    }) ?? [];
+  const offers = options.providers.connections.flatMap((connection) => {
+    const { account, offers } = connection;
+    const provider = providerId(options.machine, connection);
+    const entry = {
+      name: account.program,
+      shown: providerWords(options, account).name,
+    };
+    return offers.map((m) => ({
+      entry,
+      provider,
+      m,
+      key: provider + "/" + m.id,
+    }));
+  });
   const pending = offers.filter((o) =>
     modelIdentity(
       o.entry.name,
       o.m,
-      options.providers?.matches,
+      options.providers.matches,
       o.provider,
     ).startsWith("review."),
   );
@@ -240,7 +230,7 @@ export function ModelMatches({
             modelIdentity(
               chosen.entry.name,
               chosen.m,
-              options.providers?.matches,
+              options.providers.matches,
               chosen.provider,
             ),
       )

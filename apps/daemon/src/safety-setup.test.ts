@@ -1,3 +1,4 @@
+import { UNSAID } from "../../../packages/programs/src/models";
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,9 +6,7 @@ import { join, resolve } from "node:path";
 
 import {
   BuildId,
-  keptFallbacksOf,
   ModelId,
-  pickedCredential,
   ProgramName,
   startedBy,
   type Answer,
@@ -21,7 +20,7 @@ import {
   type FakeProgram,
 } from "../../../packages/programs/src/fake";
 import { NONE } from "../../../packages/programs/src/index";
-import { reviewerLadders } from "../../../packages/view/src/safety-setup";
+
 import { realWorld } from "../../../packages/world/src/real";
 import { FROM_UNKNOWN, type World } from "../../../packages/world/src/index";
 import { compose, NO_MODEL_SETTINGS } from "./compose";
@@ -166,16 +165,6 @@ const own = (program: string): Json => ({
   effort: null,
 });
 
-const asMaps = (ladder: Json): readonly Json[] => {
-  const read = keptFallbacksOf(
-    pickedCredential,
-    (a, b) => JSON.stringify(a) === JSON.stringify(b),
-    String,
-  )(ladder);
-  if (read.kind === "refused") throw new Error(read.why);
-  return read.value.maps;
-};
-
 const PROGRAMS: Json = [
   {
     name: "stand-in",
@@ -185,14 +174,6 @@ const PROGRAMS: Json = [
     on: true,
   },
 ];
-const LADDERS: Json = asMaps({
-  name: "stand-in",
-  rungs: [own("stand-in")],
-  onWarning: "stay",
-  returnOnReset: true,
-  onRefusal: null,
-  serves: ["rest"],
-});
 
 const homeOf = async (daemon: Daemon): Promise<TendyId> =>
   (
@@ -234,7 +215,11 @@ const withHome = async (daemon: Daemon): Promise<Daemon> => {
   })) as Answer;
   if (started.kind !== "done") throw new Error(JSON.stringify(started));
   await written(daemon, "programs", PROGRAMS);
-  await written(daemon, "models.ladders", LADDERS);
+  await written(daemon, "gate.reviewer", {
+    model: null,
+    effort: null,
+    lock: null,
+  });
   return daemon;
 };
 
@@ -367,11 +352,36 @@ describe("Safety set up through first run's step", () => {
     const picked: Picked = {
       program: ProgramName.spelled("stand-in"),
       credential: { kind: "own" },
-      model: ModelId.spelled("fern-review"),
+      model: ModelId.spelled("fern-review-1.2"),
       effort: null,
     };
     const daemon = await withHome(await openedOn(await scratch()));
-    await written(daemon, "models.ladders", reviewerLadders(LADDERS, picked));
+    daemon.program.offer({
+      kind: "listed",
+      models: [
+        {
+          ...UNSAID,
+          id: picked.model!,
+          name: "Fern Review",
+          efforts: [],
+          defaultEffort: null,
+          preferred: true,
+        },
+      ],
+    });
+    await rpc(daemon, "models.askAgain", daemon.app, {
+      of: { kind: "garden", garden: await homeOf(daemon), machine: "local" },
+      program: picked.program,
+    });
+    await written(daemon, "gate.reviewer", {
+      model: picked.model,
+      effort: null,
+      lock: {
+        instance: null,
+        machine: "local",
+        account: { program: picked.program, credential: picked.credential },
+      },
+    });
     await written(daemon, "gate.safety", "reviewing");
     const token = await builderOf(daemon);
     void rpc(daemon, "tools.call", token, {
@@ -391,7 +401,7 @@ describe("Safety set up through first run's step", () => {
     await daemon.stop();
     expect(launches.map((one) => one.route.model)).toEqual([
       null,
-      ModelId.spelled("fern-review"),
+      ModelId.spelled("fern-review-1.2"),
     ]);
     expect(listed.filter((one) => one.role === "safety-reviewer")).toHaveLength(
       1,
@@ -399,7 +409,7 @@ describe("Safety set up through first run's step", () => {
   });
 });
 
-describe("Safety on a machine, by the cards of the reviewer's map that run there", () => {
+describe("Safety on a machine, with a reviewer lock", () => {
   const FAR = {
     name: "stand-in-far",
     kind: "claude-code",
@@ -414,28 +424,18 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     executable: "/programs/stand-in",
     on: false,
   };
-  const reviewerMap = (name: string, rungs: readonly Json[]): readonly Json[] =>
-    asMaps({
-      name,
-      rungs,
-      onWarning: "stay",
-      returnOnReset: true,
-      onRefusal: null,
-      serves: ["safety-reviewer"],
-    });
-  const unjoined = (maps: readonly Json[]): readonly Json[] =>
-    maps.map((map) =>
-      (map as { readonly kind: string }).kind === "accounts"
-        ? { ...(map as Record<string, Json>), lines: [] }
-        : map,
-    );
-  const reviewing = async (ladders: readonly Json[]): Promise<Daemon> => {
+  const reviewing = async (program: string): Promise<Daemon> => {
     const daemon = await withHome(await openedOn(await scratch()));
     await written(daemon, "programs", [...(PROGRAMS as Json[]), FAR, OFF]);
-    await written(daemon, "models.ladders", [
-      ...(LADDERS as Json[]),
-      ...ladders,
-    ]);
+    await written(daemon, "gate.reviewer", {
+      model: null,
+      effort: null,
+      lock: {
+        machine: program === FAR.name ? FAR.machine : "local",
+        instance: null,
+        account: { program, credential: { kind: "own" } },
+      },
+    });
     await written(daemon, "gate.safety", "reviewing");
     return daemon;
   };
@@ -446,25 +446,19 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
       machine: "local",
     });
 
-  test("where no account of the reviewer's map runs on this machine, a gated call is judged all the same, and what the reviewer starts on here says why none can", async () => {
-    const daemon = await reviewing(
-      reviewerMap("far-review", [own("stand-in-far")]),
-    );
+  test("when a reviewer is locked to another machine, a gated call is judged all the same, and what the reviewer starts on here says why none can", async () => {
+    const daemon = await reviewing("stand-in-far");
     const judged = await poisoned(daemon);
     const starts = await startsOnHere(daemon);
     await daemon.stop();
     const why =
-      "The Accounts map far-review has no account that runs on the machine you sit at, where this Tendy runs: add one for the machine you sit at to it under Model defaults.";
-    expect(starts).toEqual({ kind: "refused", map: "far-review", why });
+      "The locked provider cannot run the default model on this machine. No other provider will be used.";
+    expect(starts).toEqual({ kind: "refused", why });
     expect(judged).toContain(REFUSED);
   });
 
-  test("where a card of the reviewer's map runs on this machine, joined by no arrow, a gated call starts the reviewer on it", async () => {
-    const daemon = await reviewing(
-      unjoined(
-        reviewerMap("both-review", [own("stand-in-far"), own("stand-in")]),
-      ),
-    );
+  test("when the reviewer is configured here, a gated call starts the reviewer on it", async () => {
+    const daemon = await reviewing("stand-in");
     const starts = await startsOnHere(daemon);
     const token = await builderOf(daemon);
     void rpc(daemon, "tools.call", token, {
@@ -487,16 +481,14 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
       launches.map((one) => one.route.program),
       listed.filter((one) => one.role === "safety-reviewer").length,
     ]).toEqual([
-      { kind: "runs", map: "both-review", program: "stand-in" },
+      { kind: "runs", program: "stand-in" },
       ["stand-in", "stand-in"],
       1,
     ]);
   });
 
   test("a reviewer that cannot start is trouble in Health naming the machine and the cause, the Builder's ask is still raised, and a check its reviewer judges clears it", async () => {
-    const daemon = await reviewing(
-      reviewerMap("off-review", [own("stand-in-off")]),
-    );
+    const daemon = await reviewing("stand-in-off");
     const builder = await builderOf(daemon);
     await rpc(daemon, "tools.call", builder, {
       call: "shelf.put",
@@ -534,7 +526,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
       {
         subject: `Safety's reviewer for ${home} on the machine you sit at, which runs on stand-in-off`,
         words:
-          "Safety could not judge a call: No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and stand-in-off is turned off: turn it on under Programs in the garden's settings.",
+          "Safety could not judge a call: No reviewer could be started, so the call is refused: The locked provider cannot run the default model on this machine. No other provider will be used.",
         count: 1,
       },
     ]);
@@ -546,9 +538,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
   }, 60_000);
 
   test("a reviewer's trouble in Health goes when the garden's Safety is turned off", async () => {
-    const daemon = await reviewing(
-      reviewerMap("off-review", [own("stand-in-off")]),
-    );
+    const daemon = await reviewing("stand-in-off");
     await rpc(daemon, "tools.call", await builderOf(daemon), {
       call: "shelf.put",
       input: { item: "jam" },
@@ -561,9 +551,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
   }, 60_000);
 
   test("a refusal names a machine as a person reads it and the reviewer by what it is", async () => {
-    const daemon = await reviewing(
-      reviewerMap("off-review", [own("stand-in-off")]),
-    );
+    const daemon = await reviewing("stand-in-off");
     const judged = JSON.stringify(
       await rpc(daemon, "tools.call", await builderOf(daemon), {
         call: "shelf.put",
@@ -585,7 +573,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     })) as Answer;
     await daemon.stop();
     expect(judged).toContain(
-      "No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and stand-in-off is turned off: turn it on under Programs in the garden's settings.",
+      "No reviewer could be started, so the call is refused: The locked provider cannot run the default model on this machine. No other provider will be used.",
     );
     expect(picked.kind === "refused" && picked.refusal.why).toBe(
       "Picking Claude Code was refused: Claude Code is listed for oakbank, not for the machine you sit at, where this Tendy runs.",

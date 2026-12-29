@@ -184,7 +184,7 @@ const HOSTING: TendyHosting = {
   alive: true,
   role: RoleId.spelled("builder"),
   pinned: null,
-  ladders: [],
+
   steps: [],
   worktree: false,
   facts: [],
@@ -294,12 +294,7 @@ const REREAD: Readonly<Record<ViewName, readonly string[]>> = {
   "Home with its chat open": ["downloads.list", "tendies.hosting"],
   "a garden with its chat open": ["downloads.list", "tendies.hosting"],
   "the archive": ["downloads.list", "tendies.archived"],
-  settings: [
-    "downloads.list",
-    "settings.list",
-    "tendies.picks",
-    "tendy.options",
-  ],
+  settings: ["downloads.list", "settings.list", "tendy.options"],
   "the first page": ["machines.links"],
   "a phone": ["downloads.list"],
 };
@@ -416,7 +411,7 @@ const played = async (view: View, handed: Handed, steps: readonly Step[]) => {
 };
 
 const besidePicks = (calls: readonly string[]): readonly string[] =>
-  calls.filter((call) => !call.startsWith("tendies.picks "));
+  calls.filter((call) => !call.startsWith("tendy.options "));
 
 describe("over drawn runs of whole, changed, empty and dropped lines, the page and its calls are those of a page handed a new document on every line", () => {
   test.each(

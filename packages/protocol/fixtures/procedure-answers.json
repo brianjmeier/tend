@@ -752,19 +752,27 @@
         "machine": "local",
         "catalog": {
           "entries": [],
-          "ladders": [],
-          "maps": [],
           "banned": [],
           "bans": []
         },
         "current": null,
-        "inherited": { "accounts": [], "models": [] },
-        "order": { "accounts": [], "models": [] },
         "available": [],
         "custom": false,
         "temporary": false,
         "next": null,
-        "issue": null
+        "issue": null,
+        "providers": {
+          "connections": [],
+          "keys": [],
+          "personal": null,
+          "defaults": {
+            "model": null,
+            "effort": null,
+            "lock": null
+          },
+          "source": "home",
+          "matches": []
+        }
       }
     }
   },
@@ -772,7 +780,7 @@
   "tendies.pin": {
     "kind": "done",
     "done": {
-      "pinned": "agents",
+      "pinned": "sonnet",
       "at": "2026-11-14T09:00:00.000Z"
     }
   },
@@ -885,22 +893,18 @@
     "alive": true,
     "role": "builder",
     "pinned": {
-      "kind": "route",
-      "route": {
+      "kind": "choice",
+      "model": "sonnet",
+      "effort": "high",
+      "lock": null
+    },
+    "steps": [
+      {
         "program": "pi",
         "credential": {
           "kind": "tag",
           "name": "team"
         },
-        "model": "sonnet",
-        "effort": "high"
-      }
-    },
-    "ladders": ["second"],
-    "steps": [
-      {
-        "program": "pi",
-        "credential": { "kind": "tag", "name": "team" },
         "model": "sonnet",
         "modelShown": "Sonnet",
         "effort": "high",
@@ -909,7 +913,10 @@
       },
       {
         "program": "pi",
-        "credential": { "kind": "home", "name": "work" },
+        "credential": {
+          "kind": "home",
+          "name": "work"
+        },
         "model": "sonnet",
         "modelShown": "Sonnet",
         "effort": "high",
@@ -918,7 +925,9 @@
       },
       {
         "program": "claude-code",
-        "credential": { "kind": "own" },
+        "credential": {
+          "kind": "own"
+        },
         "model": null,
         "modelShown": null,
         "effort": null,
@@ -927,7 +936,9 @@
       },
       {
         "program": "codex",
-        "credential": { "kind": "own" },
+        "credential": {
+          "kind": "own"
+        },
         "model": null,
         "modelShown": null,
         "effort": null,
@@ -958,7 +969,11 @@
         "id": "context",
         "label": "context",
         "value": "41.2k / 1m (4%)",
-        "gauge": { "used": 41200, "size": 1000000, "percent": 4 }
+        "gauge": {
+          "used": 41200,
+          "size": 1000000,
+          "percent": 4
+        }
       },
       {
         "id": "cost",
@@ -1069,32 +1084,10 @@
         "accounts": []
       }
     ],
-    "ladders": ["second"],
-    "banned": ["lamp-large"],
-    "maps": [
-      {
-        "name": "second",
-        "cards": [
-          {
-            "program": "pi",
-            "credential": {
-              "kind": "tag",
-              "name": "team"
-            }
-          },
-          {
-            "program": "claude-code",
-            "credential": {
-              "kind": "own"
-            }
-          }
-        ]
-      }
-    ]
+    "banned": ["lamp-large"]
   },
   "models.startsOn": {
     "kind": "runs",
-    "map": "main",
     "program": "pi"
   },
   "models.askAgain": {

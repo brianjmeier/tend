@@ -1,3 +1,4 @@
+import { providerReply } from "../../../../test-support/providers";
 import { CarrySummary } from "../../../settings/carrying";
 import { everyRowOf } from "../../../../test-support/garden-settings";
 import {
@@ -159,7 +160,7 @@ const gardenWith = (
       "settings.list": () => answered([]),
       "tendies.settings": () => answered(listed()),
       "tendies.carried": () => answered(carried()),
-      "tendies.picks": () => answered({ entries: [], ladders: [] }),
+      "tendy.options": () => providerReply({ entries: [] }),
       "settings.change": changedThrough((choice) => {
         if (answers.kind === "refused")
           return answered({

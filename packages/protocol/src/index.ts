@@ -33,8 +33,8 @@ export * from "./long-message";
 export * from "./prose";
 export * from "./picks";
 export * from "./model-match";
-export * from "./fallback-maps";
-export * from "./fallback-pools";
+export * from "./usage-limits";
+
 export * from "./transcript";
 export * from "./find-words";
 export * from "./near-words";

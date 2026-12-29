@@ -17,7 +17,6 @@ import {
   homeKnownOf,
   homeOutOf,
   homeRuns,
-  laddersFor,
   hostsAwayWords,
   keptRefusal,
   linkedMachinesOf,
@@ -672,30 +671,7 @@ describe("whether Home can answer", () => {
     executable: "/opt/claude",
     on: true,
   };
-  const RUNG = {
-    program: "claude-code",
-    credential: { kind: "own" },
-    model: null,
-    effort: null,
-  };
-  const LADDER = {
-    name: "agents",
-    rungs: [RUNG],
-    onWarning: "stay",
-    returnOnReset: true,
-    onRefusal: null,
-    serves: ["rest"],
-  };
-
-  const MAP = {
-    name: "drawn",
-    serves: ["rest"],
-    start: "a",
-    cards: [{ id: "a", route: RUNG, at: { x: 0, y: 0 } }],
-    lines: [],
-  };
-
-  test("whenever Home keeps a program that is on, with or without a fallback map", () => {
+  test("whenever Home keeps a program that is on, with no model selected", () => {
     expect([
       homeRuns([ON]),
       homeRuns([ON, { ...ON, name: "pi", on: false }]),
@@ -703,48 +679,6 @@ describe("whether Home can answer", () => {
       homeRuns([{ ...ON, on: false }]),
       homeRuns(null),
     ]).toEqual([true, true, false, false, false]);
-  });
-
-  test("a program added where no fallback pool is kept brings the Standard pool for everything on that program's own sign-in", () => {
-    expect(laddersFor([], "pi")).toEqual([
-      {
-        kind: "fallbacks",
-        name: "Standard",
-        applies: { kind: "everything" },
-        accounts: [{ program: "pi", credential: { kind: "own" } }],
-        models: [],
-      },
-    ]);
-    expect(laddersFor(null, "pi")).toEqual(laddersFor([], "pi"));
-    expect([
-      laddersFor([LADDER], "pi"),
-      laddersFor([MAP], "pi"),
-      laddersFor(laddersFor([], "pi"), "pi"),
-    ]).toEqual([null, null, null]);
-  });
-
-  test("where nothing kept has a card, Standard is added beside the ones kept, in place of empty ones of its name, a kept ladder written as its two maps", () => {
-    const empty = { ...LADDER, rungs: [] };
-    const emptyMaps = ["accounts", "models"].map((kind) => ({
-      kind,
-      name: "agents",
-      applies: { kind: "everything" },
-      start: null,
-      cards: [],
-      lines: [],
-    }));
-    const main = laddersFor([], "pi") as readonly Json[];
-    expect(laddersFor([empty], "pi")).toEqual([...emptyMaps, ...main]);
-    expect(laddersFor([{ ...empty, name: "main" }, empty], "pi")).toEqual([
-      ...emptyMaps,
-      ...main,
-    ]);
-    expect(
-      laddersFor(
-        [{ ...empty, name: "Standard" }, { ...empty, name: "main" }, empty],
-        "pi",
-      ),
-    ).toEqual([...emptyMaps, ...main]);
   });
 });
 

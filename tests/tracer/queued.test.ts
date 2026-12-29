@@ -75,7 +75,6 @@ const ran = async (): Promise<Seen> => {
       programs: [
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
-      ladders: [{ name: "builders", programs: ["pi"], serves: ["builder"] }],
     });
     const send = sender(socket);
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000));

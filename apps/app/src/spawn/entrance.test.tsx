@@ -45,7 +45,7 @@ const mount = async (
   await body().findByRole("button", { name: "New Tendy" });
   startTendy();
   await body().findByRole("button", {
-    name: "Runs on: The garden's fallbacks",
+    name: "Runs on: Use default",
   });
   fireEvent.input(body().getByRole("textbox", { name: "What it is for" }), {
     target: { value: "Review the test" },

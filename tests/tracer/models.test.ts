@@ -72,7 +72,6 @@ const ran = async (): Promise<readonly Json[]> => {
         },
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
-      ladders: [],
     });
     for (let read = 0; read < READS; read += 1) {
       const found = await catalogsIn(`${under}/state`);

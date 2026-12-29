@@ -1,5 +1,6 @@
 import {
   GATE_SAFETY,
+  REVIEWER_CHOICE,
   GATE_WORDS,
   heardAbove,
   letsThrough,
@@ -17,13 +18,13 @@ import {
 import { machineWords } from "../../../../packages/view/src/machines";
 import {
   reviewerGoneWords,
-  reviewerServed,
+  losesReviewer,
 } from "../../../../packages/view/src/safety-setup";
 import {
   criticalWords,
   inlineWords,
 } from "../../../../packages/view/src/setting-words";
-import { shownItems, takesUnheard, type Edit } from "./edits";
+import { takesUnheard, type Edit } from "./edits";
 
 export type AskedChange = {
   readonly title: string;
@@ -121,26 +122,6 @@ const savedWords = (listed: ListedSetting, own: Json): string | null => {
   return to === null ? null : toWords(listed, to);
 };
 
-const losesReviewer = (
-  at: WrittenIn,
-  listed: ListedSetting,
-  own: Json,
-): boolean => {
-  const [garden] = at.around;
-  if (listed.setting.control.kind !== "fallbacks" || garden === undefined)
-    return false;
-  const gate = at.listed.find((one) => one.setting.id === GATE_SAFETY);
-  if (gate !== undefined && gate.setting.value !== "reviewing") return false;
-  const left = shownItems(listed, editOf(own), { kind: "chosen", at: garden });
-  return (
-    reviewerServed(listed.setting.value, at.around) &&
-    !reviewerServed(
-      left.map((item) => item.value),
-      at.around,
-    )
-  );
-};
-
 type Judged = {
   readonly why: string | null;
   readonly opens: Opens | null;
@@ -152,7 +133,11 @@ const judged = (at: WrittenIn, listed: ListedSetting, own: Json): Judged => {
   const why = whyOf(listed.critical);
   if (listed.setting.id === GATE_SAFETY)
     return { why: opens === null ? null : why, opens, endsReview: false };
-  const endsReview = losesReviewer(at, listed, own);
+  const endsReview = losesReviewer(
+    listed,
+    own,
+    at.listed.find((one) => one.setting.id === GATE_SAFETY)?.setting.value,
+  );
   const gone = endsReview ? reviewerGoneWords(at.where) : null;
   const all = [why, gone].filter((one) => one !== null);
   return {
@@ -261,8 +246,7 @@ export const savedRow = (
       ? null
       : (value ?? heardAbove(listed));
   const said = whyOf(row.says?.critical ?? null);
-  const countsHere =
-    row.id === GATE_SAFETY || listed.setting.control.kind === "fallbacks";
+  const countsHere = row.id === GATE_SAFETY || row.id === REVIEWER_CHOICE;
   return {
     label: listed.setting.label,
     where: at.where,

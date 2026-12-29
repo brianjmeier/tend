@@ -1,103 +1,95 @@
 import {
+  modelIdentity,
+  providerId,
+  providerSelection,
+  connectionOffer,
   ModelId,
-  OWN_SIGN_IN,
   type Answer,
   type HomeHaiku,
-  type KeptModels,
-  type KeptProgram,
-  type LadderStep,
-  type Picked,
-  type PinnedOn,
+  type ProviderView,
+  type ProviderChoice,
   type ProgramName,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { matchModelOffer } from "../../../../packages/protocol/src/model-match";
-import type { AdapterKind } from "../../../../packages/programs/src/index";
 import { done, refused } from "../../../../packages/tend/src/answers";
-
-export const HAIKU = ModelId.spelled("haiku");
-
-const CLAUDE_CODE: AdapterKind = "claude-code";
-
+const HAIKU = ModelId.spelled("haiku");
 const NO_HOME = "There is no Home on this machine yet.";
-
-type Selection = Extract<PinnedOn, { kind: "choice" | "route" }>;
-type Found = Selection | { readonly kind: "none"; readonly why: string };
-
+type Catalog = {
+  machine: string;
+  providers: ProviderView;
+  claude: (program: ProgramName) => boolean;
+};
+type Found =
+  { kind: "found"; choice: ProviderChoice } | { kind: "none"; why: string };
 export type HomeOnHaiku = {
   seen(): HomeHaiku;
   put(on: boolean): Promise<Answer>;
 };
 
-export const homeOnHaiku = ({
+function findHaiku(
+  { machine, providers, claude }: Catalog,
+  here: string,
+): Found {
+  const { personal, defaults, matches } = providers;
+  const { lock } = providerSelection(personal, defaults);
+  const connections = providers.connections.filter((c) =>
+    claude(c.account.program),
+  );
+  for (const connection of connections) {
+    const offer = matchModelOffer(
+      { kind: "model", model: HAIKU },
+      null,
+      connection.offers,
+    )?.offer;
+    if (!offer) continue;
+    const model = modelIdentity(
+      connection.account.program,
+      offer,
+      matches,
+      providerId(machine, connection),
+    );
+    if (
+      connectionOffer(
+        connection,
+        machine,
+        { model, effort: null, lock },
+        matches,
+      )
+    )
+      return {
+        kind: "found",
+        choice: { model, effort: null, lock: personal?.lock ?? null },
+      };
+  }
+  if (lock)
+    return {
+      kind: "none",
+      why: "The locked provider cannot run Home on Haiku.",
+    };
+  return {
+    kind: "none",
+    why: connections.length
+      ? `Claude Code on ${here} offers no Haiku model.`
+      : `Claude Code is not set up on ${here}, where Home runs. Add it under Programs and models to run Home on Haiku.`,
+  };
+}
+export function homeOnHaiku({
   home: homeNow,
   here,
-  programs,
-  lockedModel,
-  steps,
-  refuses,
-  models,
+  catalog,
   laidOver,
   layOver,
   takeOff,
 }: {
   readonly home: () => TendyId | null;
   readonly here: () => string;
-  readonly programs: (
-    home: TendyId,
-  ) => readonly Pick<KeptProgram, "name" | "kind">[];
-  readonly lockedModel: (home: TendyId, model: ModelId) => Found | null;
-  readonly steps: (home: TendyId) => readonly LadderStep[];
-  readonly refuses: (home: TendyId, picked: Picked) => string | null;
-  readonly models: (home: TendyId, program: ProgramName) => KeptModels | null;
+  readonly catalog: (home: TendyId) => Catalog;
   readonly laidOver: (home: TendyId) => boolean;
-  readonly layOver: (home: TendyId, on: Selection) => Promise<Answer>;
+  readonly layOver: (home: TendyId, choice: ProviderChoice) => Promise<Answer>;
   readonly takeOff: (home: TendyId) => Promise<Answer>;
-}): HomeOnHaiku => {
-  const unoffered = (home: TendyId, program: ProgramName): string | null => {
-    const kept = models(home, program);
-    if (kept === null) return null;
-    if (kept.listed === null)
-      return kept.failed === null
-        ? null
-        : `Claude Code on ${here()} has not said which models it runs: ${kept.failed.why}`;
-    return matchModelOffer(
-      { kind: "model", model: HAIKU },
-      null,
-      kept.listed.models,
-    ) === null
-      ? `Claude Code on ${here()} offers no Haiku model.`
-      : null;
-  };
-
-  const found = (home: TendyId): Found => {
-    const locked = lockedModel(home, HAIKU);
-    if (locked) return locked;
-    const claudes = programs(home).filter((one) => one.kind === CLAUDE_CODE);
-    const walked = steps(home).filter((step) =>
-      claudes.some((one) => one.name === step.program),
-    );
-    const accounts = [
-      ...(["now", "free"] as const).flatMap((state) =>
-        walked.filter((step) => step.state === state),
-      ),
-      ...claudes.map((one) => ({ program: one.name, credential: OWN_SIGN_IN })),
-    ];
-    const whys: string[] = [];
-    for (const { program, credential } of accounts) {
-      const picked = { program, credential, model: HAIKU, effort: null };
-      const why = unoffered(home, program) ?? refuses(home, picked);
-      if (why === null) return { kind: "route", route: picked };
-      whys.push(why);
-    }
-    return {
-      kind: "none",
-      why:
-        whys[0] ??
-        `Claude Code is not set up on ${here()}, where Home runs. Add it under Programs to run Home on Haiku.`,
-    };
-  };
-
+}): HomeOnHaiku {
+  const found = (home: TendyId) => findHaiku(catalog(home), here());
   return {
     seen: () => {
       const home = homeNow();
@@ -114,7 +106,7 @@ export const homeOnHaiku = ({
         const at = found(home);
         return at.kind === "none"
           ? refused("invalid", at.why)
-          : layOver(home, at);
+          : layOver(home, at.choice);
       }
       const back = await takeOff(home);
       return back.kind === "refused"
@@ -125,4 +117,4 @@ export const homeOnHaiku = ({
         : back;
     },
   };
-};
+}

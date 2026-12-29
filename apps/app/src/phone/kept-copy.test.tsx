@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
 
@@ -116,7 +117,7 @@ const opened = async ({
     "tendies.transcript": () =>
       answered({ rows: [], older: null, newer: null }),
     "boards.page": answersBodies(fixtureBodies()),
-    "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+    "tendy.options": () => providerReply({ entries: [connectedProgram] }),
     "tendies.heldDraft": () => answered(box.held()),
     "tendies.replaceDraft": ({ version, draft }) => {
       const held = box.replace(version, draft);

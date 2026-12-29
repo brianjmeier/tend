@@ -5,11 +5,7 @@ import {
   placeWordsOf,
   type AwayTo,
   type NewHome,
-  LadderName,
   linkRuns,
-  OWN_SIGN_IN,
-  poolOfChain,
-  ProgramName,
   type Json,
   type MachineEntry,
   type MachineLink,
@@ -21,7 +17,6 @@ import {
 } from "../../protocol/src/index";
 import { homeOf, type Data, type Tendy } from "./index";
 import { heardSince, lostReach, machineProgress } from "./machines";
-import { ladderMaps } from "./safety-setup";
 
 export type HomeKnown =
   | { readonly kind: "home"; readonly home: Tendy }
@@ -258,13 +253,11 @@ export type ProgramsRead =
   | { readonly kind: "refused"; readonly why: string };
 
 export type SetUpReads = {
-  readonly hasProviders?: boolean;
   readonly hosts: HostsRead;
   readonly links: readonly MachineLink[];
   readonly chosen: string | null;
   readonly programs: ReadonlyMap<string, ProgramsRead>;
   readonly listed: Json;
-  readonly ladders: Json;
 };
 
 export type LinkStage =
@@ -297,7 +290,6 @@ export type ProgramLine = {
   readonly path: string;
   readonly added: boolean;
   readonly programs: Json | null;
-  readonly ladders: Json | null;
 };
 
 export type SetUp =
@@ -750,49 +742,16 @@ export const programOffersOf = (
   ),
 });
 
-const hasRung = (ladder: { readonly [key: string]: Json }): boolean =>
-  listOf(ladder["rungs"]).length > 0 ||
-  listOf(ladder["cards"]).length > 0 ||
-  listOf(ladder["accounts"]).length > 0;
-
 export const homeRuns = (programs: Json): boolean =>
   listedEntries(programs).some((one) => one["on"] === true);
-
-const MAIN = LadderName.spelled("main");
-
-const STANDARD = LadderName.spelled("Standard");
-
-export const laddersFor = (ladders: Json, program: string): Json | null => {
-  if (listedEntries(ladders).some(hasRung)) return null;
-  const others = listOf(ladders).filter(
-    (one) =>
-      !isRecord(one) ||
-      ![MAIN, STANDARD].includes(
-        (one as { readonly [key: string]: Json })["name"] as LadderName,
-      ),
-  );
-  const main = poolOfChain(
-    STANDARD,
-    [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN }],
-    [],
-    { kind: "everything" },
-  );
-  return [...others.flatMap(ladderMaps), main as unknown as Json];
-};
 
 const lineOf = (
   reads: SetUpReads,
   adapter: string,
   machine: string,
   path: string,
-): Pick<ProgramLine, "added" | "programs" | "ladders"> => {
+): Pick<ProgramLine, "added" | "programs"> => {
   const kept = keptOf(reads.listed, adapter, machine, path);
-  const ladders = reads.hasProviders
-    ? null
-    : laddersFor(
-        reads.ladders,
-        kept?.name ?? nameFor(reads.listed, adapter, machine),
-      );
   if (kept === null)
     return {
       added: false,
@@ -800,12 +759,10 @@ const lineOf = (
         reads.listed,
         programEntryOf(reads.listed, adapter, machine, path),
       ),
-      ladders,
     };
   return {
-    added: kept.on && ladders === null,
+    added: kept.on,
     programs: kept.on ? null : turnedOn(reads.listed, kept.name),
-    ladders,
   };
 };
 

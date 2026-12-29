@@ -61,9 +61,8 @@ const changesOf = (
 ): string | null => {
   const said = row.says?.effect ?? null;
   if (listed === null) return null;
-  if (listed.setting.control.kind === "fallbacks") return said;
-  if (takesUnheard(listed, editOf(value))) return null;
   if (said !== null && sameJson(value, row.value)) return said;
+  if (takesUnheard(listed, editOf(value))) return null;
   const [before, after] = isList(listed)
     ? [ownOf(listed), value]
     : [listed.setting.value, value ?? heardAbove(listed)];

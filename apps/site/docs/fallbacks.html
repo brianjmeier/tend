@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Fallbacks: pools and models &#183; Tend docs</title>
+    <title>Models and providers &#183; Tend docs</title>
     <link rel="icon" href="../tendy/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
     <link rel="stylesheet" href="../site.css" />
@@ -26,26 +26,42 @@
     <div class="docs">
       <nav class="sidebar" aria-label="Pages"></nav>
       <main class="page">
-        <h1>Fallbacks: pools and models</h1>
+        <h1>Models and providers</h1>
         <p class="lede">
-          When an account hits a usage limit, rate limit, overload, server
-          error, or sign-out, Tend moves the conversation to the next free
-          account in its <span class="kw">fallback</span> pool — staying on the
-          model you chose, even across programs.
+          Choose a model and effort. Tend tries subscriptions first, then
+          program-managed sign-ins, then connected API keys. An API key may
+          incur charges. Tend uses it without asking again.
+        </p>
+        <h2>Choose a default</h2>
+        <p>
+          In Settings under <strong>Programs and models</strong>, set a garden
+          preset or set a role preset at Home. A Builder follows the Builder
+          preset in every garden, including Builders you start later. Without a
+          role preset, the nearest garden preset applies.
         </p>
         <p>
-          Each pool is an ordered priority list of accounts (Claude Code homes,
-          Pi API keys or homes, OpenCode, Antigravity). Tend stays on the
-          current account until it is actually spent or refused, moves down the
-          list on failure, and automatically returns to higher-priority accounts
-          once they reset.
+          Changing the model in a conversation affects that Tendy alone.
+          <strong>Use default</strong> restores the shared model and effort.
+          Safety has its own reviewer choice under Safety and permissions.
+        </p>
+        <h2>Keep one provider</h2>
+        <p>
+          Open <strong>Provider</strong> to lock a specific connection. If it
+          cannot serve the selected model, the Tendy waits. Changing just the
+          model keeps the lock. For a regional endpoint, verify the provider’s
+          location and retention policy before using it.
+        </p>
+        <h2>When usage resets</h2>
+        <p>
+          If a subscription reaches a limit, Tend looks for another provider
+          offering the same model and effort. Tend can return once usage is
+          available again. An active turn finishes before the switch. A change
+          of provider starts a fresh session with the conversation history.
         </p>
         <p>
-          You can define multiple pools (such as <strong>Default</strong> and
-          <strong>API</strong> for zero-retention or US-only endpoints) and
-          switch a Tendy between them without losing failover. Use
-          <strong>Banned models</strong> to disallow models globally or on a
-          specific pool, program, or account.
+          Tend combines matching releases. Review uncertain names under
+          <strong>Model matches</strong> or ask a Tendy to propose a match.
+          Banned models can apply everywhere, to one program, or to one account.
         </p>
       </main>
     </div>

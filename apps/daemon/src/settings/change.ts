@@ -3,6 +3,8 @@ import {
   appliesTo,
   closest,
   GATE_SAFETY,
+  REVIEWER_CHOICE,
+  providerChoice,
   MODEL_DEFAULTS,
   modelDefault,
   list,
@@ -20,27 +22,20 @@ import {
   isSecretChange,
   listOf,
   plainOf,
-  modelOfTarget,
   isGloballyBanned,
-  modelPatternMatches,
   movedSinceRead,
   OLD_LISTENERS,
   REPOSITORY,
   sameJson,
   holdsPicks,
   picksHeld,
-  RoleId,
-  TEND_JOB_IDS,
   SETTINGS_TOPICS,
   topicNameOf,
-  tendJobId,
   valueAt,
   SETTINGS_SAVE,
   settingsChange,
   type Answer,
-  type LadderName,
   type ModelBan,
-  type ModelId,
   type Control,
   type FieldControl,
   type Hand,
@@ -73,7 +68,7 @@ import { derivedToolkit } from "../../../../packages/tend/src/derived";
 import { mcpProposal } from "../../../../packages/view/src/mcp-proposal";
 import {
   reviewerGoneWords,
-  reviewerServed,
+  losesReviewer,
 } from "../../../../packages/view/src/safety-setup";
 import {
   criticalListed,
@@ -112,22 +107,11 @@ import {
 } from "./index";
 import type { Hosting } from "../machines/route";
 import {
-  runChangeOf,
-  type RoleRuns,
-  type RunChange,
-  type Worded,
-} from "./roles";
-import {
   ROLES_CARRY,
   MODELS_BANNED_SETTING,
-  MODELS_LADDERS,
-  MODELS_LADDERS_SETTING,
   ANSWERED_BY_THE_PERSON,
   type GardenRefusal,
 } from "./tend";
-import { laddersIn, poolsIn } from "../models/ladders";
-import { rolesTouched } from "../models/pools";
-import type { FallbackItem } from "../models/routing";
 import type { SecretsAsking } from "../asks/index";
 import { decidedBy, type Choice, type Decided } from "../proposals/index";
 import type { HandleRefusal, Handles } from "./handles";
@@ -163,31 +147,6 @@ const namedIn =
   (id: string): string | null =>
     offers.find((one) => one.id === id)?.name ?? null;
 
-const modelsOn = (map: FallbackItem): readonly ModelId[] =>
-  (map.kind === "models"
-    ? map.cards.map((card) => card.target)
-    : map.cards.flatMap((card) => card.serves)
-  ).flatMap((target) => modelOfTarget(target) ?? []);
-
-type NamedModels = {
-  readonly name: LadderName;
-  readonly models: readonly ModelId[];
-  readonly kept: Json;
-};
-
-const setsIn = (value: Json): readonly NamedModels[] => [
-  ...laddersIn(value).map((map) => ({
-    name: map.name,
-    models: modelsOn(map),
-    kept: map as unknown as Json,
-  })),
-  ...poolsIn(value).map((pool) => ({
-    name: pool.name,
-    models: pool.models.flatMap((step) => modelOfTarget(step.target) ?? []),
-    kept: pool as unknown as Json,
-  })),
-];
-
 type BanCheck = (change: Chosen, bans: readonly ModelBan[]) => string | null;
 const presetsIn = (value: Json) => {
   const read = decodeWith(list(modelDefault), value ?? []);
@@ -205,32 +164,17 @@ const bannedPreset: BanCheck = (change, bans) => {
     ? `Only the person can choose ${blocked.model} for ${blocked.role ?? "this garden"}. It is listed under ${MODELS_BANNED_SETTING.label}.`
     : null;
 };
-const bannedSet: BanCheck = (change, bans) => {
-  const before = setsIn(change.was);
-  const changed = setsIn(change.value).filter(
-    (set) => !before.some((was) => sameJson(was.kept, set.kept)),
-  );
-  for (const set of changed) {
-    const shared = bans.filter(
-      (b) => b.on.kind === "pool" && b.on.pool === set.name,
-    );
-    const kept = before
-      .filter((was) => was.name === set.name)
-      .flatMap((was) => was.models);
-    const model = set.models.find(
-      (id) =>
-        isGloballyBanned(bans, id, null) ||
-        (!kept.includes(id) &&
-          shared.some((b) => modelPatternMatches(b.model, id, null))),
-    );
-    if (model)
-      return `${MODELS_LADDERS_SETTING.label} cannot take that change from a Tendy: the map ${set.name} names ${model}, which is listed under ${MODELS_BANNED_SETTING.label}, so only the person changes that map. Nothing was changed.`;
-  }
-  return null;
+const bannedReviewer: BanCheck = (change, bans) => {
+  const result = decodeWith(providerChoice, change.value);
+  if (result.kind === "refused" || !result.value.model) return null;
+  const { model } = result.value;
+  return isGloballyBanned(bans, model, null)
+    ? `The Safety reviewer cannot use the banned model ${model}.`
+    : null;
 };
 const banChecks = new Map<SettingId, BanCheck>([
   [MODEL_DEFAULTS, bannedPreset],
-  [MODELS_LADDERS, bannedSet],
+  [REVIEWER_CHOICE, bannedReviewer],
 ]);
 
 const namesOf = (offered: Offered): Names => ({
@@ -259,7 +203,6 @@ const unofferedIn = (
   value: Json,
   names: Names,
 ): string | null => {
-  if (declared.kind === "fallbacks") return null;
   const control = plainOf(declared);
   if (control.kind !== "list") return unofferedOf(control, value, names);
   const items = Array.isArray(value) ? value : [];
@@ -313,7 +256,7 @@ export type ChangeOptions = {
     readonly name: string;
   }[];
   readonly offered: (garden: TendyId) => Offered;
-  readonly runs: RoleRuns;
+  readonly catalogs: (garden: TendyId) => Promise<readonly MachineRead[]>;
   readonly writer: Pick<Writer, "doc" | "commit">;
   readonly proposed: (tendy: TendyId) => Promise<void>;
   readonly followers: Pick<
@@ -375,9 +318,6 @@ type Reach =
 
 const EVERY: Reach = { kind: "every" };
 
-const runHeld = (reach: Reach, role: string): boolean =>
-  reach.kind !== "job" || picksHeld(reach.job, role);
-
 const SECRETS = "Secrets";
 
 const ROLES = "Roles";
@@ -407,7 +347,6 @@ type Place =
   | "roles"
   | "toolkits"
   | "boards"
-  | "runs"
   | "machines"
   | "thisMachine";
 
@@ -418,28 +357,21 @@ type Found = {
   readonly role: string | null;
 };
 
-type RunPartRead = {
-  readonly id: string;
-  readonly label: string;
-  readonly words: string;
-  readonly from: string | null;
-};
-
-type RunRead = {
-  readonly role: string;
-  readonly name: string;
-  readonly models: RunPartRead;
-  readonly accounts: RunPartRead;
-};
-
 type ProgramRead = Readonly<Record<string, Json>> & {
   readonly program: string;
   readonly name: string;
-  readonly models: readonly { readonly id: string; readonly name: string }[];
-  readonly accounts: readonly { readonly name?: string }[];
+  readonly models: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly efforts: readonly string[];
+  }[];
+  readonly accounts: readonly {
+    readonly kind: string;
+    readonly name?: string;
+  }[];
 };
 
-type MachineRead = {
+export type MachineRead = {
   readonly machine: string;
   readonly programs?: readonly ProgramRead[];
 };
@@ -495,17 +427,12 @@ type Checked =
   | {
       readonly kind: "checked";
       readonly chosen: readonly Chosen[];
-      readonly runs: readonly Worded[];
     }
   | {
       readonly kind: "refused";
       readonly answer: Answer;
       readonly moved: string | null;
     };
-
-type Shown =
-  | { readonly kind: "shown"; readonly changes: readonly ProposedChange[] }
-  | { readonly kind: "refused"; readonly answer: Answer };
 
 export type Changing = {
   carry(changer: Changer, input: InputOf<"settings.carry">): Promise<Answer>;
@@ -548,9 +475,6 @@ const UNDECLARED: ListedCritical = {
   why: "nothing loaded now declares it, so what it does cannot be said",
   runs: "never",
 };
-
-const mapsChange = (garden: string): string =>
-  `the maps change, and every role in ${garden} runs as now`;
 
 const UNSAID = "a value only the settings page shows";
 
@@ -774,9 +698,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const holds = (reach: Reach, id: SettingId): boolean => {
     if (reach.kind !== "job") return true;
-    const run = runChangeOf(String(id), reach.roles);
-    if (run !== null) return runHeld(reach, run.role);
-    if (id === MODELS_LADDERS) return holdsPicks(reach.job);
     return settings.declared(id)?.job.id === reach.job;
   };
 
@@ -801,25 +722,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       }
       return null;
     }
-    if (change.id !== MODELS_LADDERS) return null;
-    const touched = rolesTouched(
-      poolsIn(settings.own(garden, MODELS_LADDERS)),
-      poolsIn(change.value),
-      reach.roles.map((one) => RoleId.spelled(one.id)),
-    ).find((one) => !picksHeld(reach.job, one.role));
-    if (touched === undefined) return null;
-    const { role, through } = touched;
-    const keeper =
-      TEND_JOB_IDS.find((job) => picksHeld(tendJobId(job), role)) ?? "models";
-    const job = SETTINGS_TOPICS[keeper];
-    const roleName =
-      reach.roles.find((one) => one.id === role)?.name ?? String(role);
-    return refused(
-      "denied",
-      through === "named"
-        ? `${MODELS_LADDERS_SETTING.label}: the change reaches what ${roleName} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`
-        : `${MODELS_LADDERS_SETTING.label}: the change reaches what ${roleName} runs on, through a pool that serves every role with none of its own, and ${job} keeps that role's models and accounts, not this garden. Give ${roleName} its own pool first, which the Tendy keeping ${job} or the person does, then change this one. Nothing was changed.`,
-    );
+    return null;
   };
 
   const outsideRefusal = (
@@ -911,13 +814,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       change.id === REPOSITORY && change.value === "" ? null : change.value,
     was: change.was,
   });
-
-  const runOf = (garden: TendyId, change: SettingChange): RunChange | null => {
-    const run = runChangeOf(String(change.id), options.offered(garden).roles);
-    return run === null
-      ? null
-      : { ...run, value: change.value, was: change.was };
-  };
 
   const bannedChanged = (
     garden: TendyId,
@@ -1033,28 +929,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       .find((one) => one !== null);
     if (secret !== undefined) return refusing(secret);
     const values = valuesOf(input.changes);
-    const runs = values.flatMap((change) => runOf(input.garden, change) ?? []);
-    const plain = values.filter(
-      (change) => runOf(input.garden, change) === null,
-    );
+    const plain = values;
     const away = awayOn(input.garden);
-    if (
-      away !== null &&
-      (runs.length > 0 || plain.some((change) => change.id === MODELS_LADDERS))
-    )
-      return refusing(
-        refused(
-          "invalid",
-          `${nameOf(input.garden)} is hosted on ${away}, and a role's models and accounts, and Fallbacks, are not proposed from here for a garden on another machine yet: mail the Tendy heading it, which proposes them on its own card, so nothing was changed`,
-        ),
-      );
-    if (runs.length > 0 && plain.some((change) => change.id === MODELS_LADDERS))
-      return refusing(
-        refused(
-          "invalid",
-          "a set changes a role's models or accounts, or Fallbacks whole, not both, so nothing was changed",
-        ),
-      );
     const each = plain
       .map(
         (change) =>
@@ -1068,27 +944,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       .flatMap((change) => unofferedRefusal(change, names) ?? [])
       .at(0);
     if (unoffered !== undefined) return refusing(unoffered);
-    const composed =
-      runs.length === 0
-        ? null
-        : await options.runs.compose(input.garden, runs, moved);
-    if (composed !== null && composed.kind === "refused")
-      return refusing(refused("invalid", composed.why));
-    const ladders =
-      composed === null
-        ? []
-        : [
-            {
-              id: MODELS_LADDERS,
-              value: composed.own,
-              was: settings.own(input.garden, MODELS_LADDERS),
-            },
-          ];
-    const laddersRefused = ladders
-      .map((one) => options.gardenRefusal(input.garden, one.id, one.value))
-      .find((one) => one !== null);
-    if (laddersRefused !== undefined) return refusing(laddersRefused);
-    const chosen = [...plain.map(chosenOf), ...ladders];
+    const chosen = plain.map(chosenOf);
     const whole =
       chosen.length === 0 || away !== null
         ? null
@@ -1117,7 +973,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return {
       kind: "checked",
       chosen,
-      runs: composed === null ? [] : composed.lines,
     };
   };
 
@@ -1187,10 +1042,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         : options.offered(garden);
     const unsecret = (one: ListedSetting): boolean =>
       one.setting.control.kind !== "secret";
-    const runs =
-      away === null
-        ? await options.runs.read(garden)
-        : { runs: [], machines: [] };
     const here =
       headsHere(changer, garden) && changer.kind === "tendy"
         ? settings
@@ -1201,24 +1052,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
                 settings.declared(one.setting.id)?.here === true,
             )
         : [];
-    const runParts = (runs.runs as unknown as readonly RunRead[])
-      .filter((run) => runHeld(reach, run.role))
-      .flatMap((run) =>
-        [run.models, run.accounts].map((part): Found => ({
-          findable: {
-            id: part.id,
-            label: part.label,
-            section: RUNS,
-            words: [part.words, part.from ?? ""],
-          },
-          place: "runs",
-          shown: () => run as unknown as Json,
-          role: run.role,
-        })),
-      );
     const offersMachines = reach.kind !== "job" || holdsPicks(reach.job);
     const machines = (
-      offersMachines ? (runs.machines as unknown as readonly MachineRead[]) : []
+      offersMachines && away === null ? await options.catalogs(garden) : []
     ).map((one): Found => ({
       findable: {
         id: one.machine,
@@ -1241,7 +1077,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       ...offered.roles.map(offerFound(ROLES, "roles")),
       ...offered.toolkits.map(offerFound(TOOLKITS, "toolkits")),
       ...offered.boards.map(offerFound(BOARDS, "boards")),
-      ...runParts,
+
       ...machines,
       ...here.map((one) =>
         settingFound(garden, "thisMachine", [
@@ -1277,18 +1113,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       chosen.filter((one) => one.place === place);
     const shown = (place: Place): readonly Json[] =>
       at(place).map((one) => one.shown(exact(one.findable)));
-    const runs = [...new Set(at("runs").map((one) => one.role))].map((role) =>
-      at("runs")
-        .find((one) => one.role === role)!
-        .shown(false),
-    );
     const lists: readonly (readonly [string, readonly Json[]])[] = [
       ["settings", shown("settings")],
       ["secrets", shown("secrets")],
       ["roles", shown("roles")],
       ["toolkits", shown("toolkits")],
       ["boards", shown("boards")],
-      ["runs", runs],
+
       ["machines", shown("machines")],
     ];
     const here = shown("thisMachine");
@@ -1381,51 +1212,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
-  const runsLines = async (
-    garden: TendyId,
-    from: Json,
-    to: Json,
-  ): Promise<
-    readonly {
-      readonly label: string;
-      readonly from: string;
-      readonly to: string;
-    }[]
-  > => {
-    const [before, after] = await Promise.all([
-      options.runs.under(garden, from),
-      options.runs.under(garden, to),
-    ]);
-    return after.flatMap((one) => {
-      const was = before.find((other) => other.label === one.label);
-      return was === undefined || was.words === one.words
-        ? []
-        : [{ label: one.label, from: was.words, to: one.words }];
-    });
-  };
-
-  const mapsWords = async (
-    garden: TendyId,
-    shown: SettingShown,
-    value: Json,
-  ): Promise<string | null> => {
-    const own = settings.own(garden, shown.id);
-    const runs = await runsLines(garden, own, value);
-    const said = [
-      ...runs.map((one) => `${one.label}: ${fromTo(one.from, one.to)}`),
-      ...(await options.runs.bansLeft(garden, own, value)),
-    ];
-    return said.length === 0 ? null : said.join("; ");
-  };
-
-  const mapsLine = async (
-    garden: TendyId,
-    shown: SettingShown,
-    value: Json,
-  ): Promise<string> =>
-    (await mapsWords(garden, shown, value)) ??
-    `${shown.label}: ${mapsChange(nameOf(garden))}`;
-
   const lineFor = async (
     input: SettingsChange,
     change: SettingChange,
@@ -1433,8 +1219,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   ): Promise<string> => {
     const shown = settings.declared(change.id);
     if (shown === null) return `${change.id}: ${UNSAID_NEXT}`;
-    if (shown.control.kind === "fallbacks")
-      return mapsLine(input.garden, shown, change.value);
+
     if (shown.here && change.id === "mcpProxy.servers") {
       const before = settings.written(
         shown.id,
@@ -1470,28 +1255,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const labelOf = (id: SettingId): string =>
     settings.declared(id)?.label ?? String(id);
 
-  const linesOf = (
-    input: SettingsChange,
-    worded: readonly Worded[],
-  ): Promise<readonly string[]> => {
+  const linesOf = (input: SettingsChange): Promise<readonly string[]> => {
     const names = namesOf(options.offered(input.garden));
-    const runs = input.changes.map((change) =>
-      isSecretChange(change) ? null : runOf(input.garden, change),
-    );
-    const runLine = (at: number): string | null => {
-      const run =
-        runs[at] === null
-          ? undefined
-          : worded[runs.slice(0, at).filter((one) => one !== null).length];
-      return run === undefined
-        ? null
-        : `${run.label}: ${fromTo(run.was, run.now)}${run.tries === null ? "" : `; ${run.tries}`}`;
-    };
     return Promise.all(
-      input.changes.map((change, at): string | Promise<string> =>
+      input.changes.map((change) =>
         isSecretChange(change)
           ? `${labelOf(change.id)}: ${SECRET_TYPED}`
-          : (runLine(at) ?? lineFor(input, change, names)),
+          : lineFor(input, change, names),
       ),
     );
   };
@@ -1658,22 +1428,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       ? reviseProposal(changer.tendy, () => withdrawn(changer.tendy))
       : Promise.resolve(refused("denied", WITHDRAW_IS_A_TENDYS));
 
-  const shownLines = async (
-    input: SettingsChange,
-    checked: Checked,
-  ): Promise<readonly string[]> => {
-    const worded =
-      checked.kind === "checked"
-        ? checked.runs
-        : await options.runs.worded(
-            input.garden,
-            valuesOf(input.changes).flatMap(
-              (one) => runOf(input.garden, one) ?? [],
-            ),
-          );
-    return linesOf(input, worded);
-  };
-
   const shownValue = (change: SettingChange): Json =>
     change.value === null ? null : settings.written(change.id, change.value);
 
@@ -1687,40 +1441,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   };
 
   const notKept = new Map<string, string>();
-
-  const shownOf = async (
-    tendy: TendyId,
-    input: SettingsChange,
-  ): Promise<Shown> => {
-    const runs = valuesOf(input.changes).flatMap(
-      (change) => runOf(input.garden, change) ?? [],
-    );
-    if (runs.length === 0) return { kind: "shown", changes: input.changes };
-    const composed = await options.runs.compose(input.garden, runs, (label) =>
-      movedWords({ kind: "proposed", by: tendy }, label),
-    );
-    if (composed.kind === "refused")
-      return { kind: "refused", answer: refused("invalid", composed.why) };
-    const fallbacks: SettingChange = {
-      id: MODELS_LADDERS,
-      value: composed.own,
-      was: settings.own(input.garden, MODELS_LADDERS),
-    };
-    const first = input.changes.findIndex(
-      (change) =>
-        !isSecretChange(change) && runOf(input.garden, change) !== null,
-    );
-    return {
-      kind: "shown",
-      changes: input.changes.flatMap((change, at) =>
-        isSecretChange(change) || runOf(input.garden, change) === null
-          ? [change]
-          : at === first
-            ? [fallbacks]
-            : [],
-      ),
-    };
-  };
 
   const toWords = (
     garden: TendyId,
@@ -1738,27 +1458,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     change: SettingChange,
     names: Names,
   ): Promise<string | null> => {
-    if (shown.control.kind === "fallbacks")
-      return (
-        (await mapsWords(garden, shown, change.value)) ??
-        mapsChange(nameOf(garden))
-      );
     const changes = changesOf(garden, shown, shownValue(change), names);
     return changes.length === 0 ? null : changes.join("\n");
-  };
-
-  const losesReviewer = (garden: TendyId, change: SettingChange): boolean => {
-    const now = settings.one(garden, change.id);
-    const gate = settings.one(garden, GATE_SAFETY);
-    if (change.id !== MODELS_LADDERS || now === null) return false;
-    if (gate !== null && gate.setting.value !== "reviewing") return false;
-    const around = [garden, ...options.above(garden)];
-    const left = [change.value, now.aboveValue].flatMap((one) =>
-      Array.isArray(one) ? one : [],
-    );
-    return (
-      reviewerServed(now.setting.value, around) && !reviewerServed(left, around)
-    );
   };
 
   const criticalOf = (
@@ -1774,13 +1475,23 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       shown.critical?.runs === "reviewed" &&
       beside.some(
         ({ id }) =>
-          id === GATE_SAFETY || (id === MODELS_LADDERS && !letsThrough),
+          id === GATE_SAFETY || (id === REVIEWER_CHOICE && !letsThrough),
       );
     const critical = unknown
       ? criticalListed({ ...shown.critical, runs: "never" })
       : (settings.one(garden, change.id)?.critical ??
         criticalListed(shown.critical));
-    if (critical === null || !losesReviewer(garden, change)) return critical;
+    const now = settings.one(garden, change.id);
+    if (
+      !critical ||
+      !now ||
+      !losesReviewer(
+        now,
+        change.value,
+        settings.one(garden, GATE_SAFETY)?.setting.value,
+      )
+    )
+      return critical;
     return {
       ...critical,
       why: `${critical.why}. ${reviewerGoneWords(`in ${nameOf(garden)}`)}`,
@@ -1848,7 +1559,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const heldSettings = async (
     input: SettingsChange,
-    shown: Shown,
   ): Promise<ProposedSettings | null> => {
     if (onMachine(input))
       return {
@@ -1856,13 +1566,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         machine: options.machine,
         rows: hereRowsOf(input),
       };
-    return shown.kind === "shown"
-      ? {
-          kind: "garden",
-          garden: input.garden,
-          rows: await rowsOf(input.garden, shown.changes),
-        }
-      : null;
+    return {
+      kind: "garden",
+      garden: input.garden,
+      rows: await rowsOf(input.garden, input.changes),
+    };
   };
 
   const proposedOf = (
@@ -1876,23 +1584,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   ): readonly SettingEdit[] =>
     edits.filter((edit) => !sameJson(edit.value, proposedOf(values, edit)));
 
-  const mapsChanged = async (
-    garden: TendyId,
-    shown: SettingShown,
-    proposed: Json,
-    set: Json,
-  ): Promise<readonly string[]> => {
-    const runs = await runsLines(garden, proposed, set);
-    return runs.length === 0
-      ? [
-          `- ${shown.label}: they changed the maps you proposed, and every role runs on what you proposed`,
-        ]
-      : runs.map(
-          (one) =>
-            `- ${one.label}: you proposed ${one.from}, they set ${one.to}`,
-        );
-  };
-
   const changedLines = async (
     garden: TendyId,
     values: readonly SettingChange[],
@@ -1903,13 +1594,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       edited(values, edits).map(async (edit): Promise<readonly string[]> => {
         const shown = settings.declared(edit.id);
         if (shown === null) return [`- ${edit.id}`];
-        if (shown.control.kind === "fallbacks")
-          return mapsChanged(
-            garden,
-            shown,
-            proposedOf(values, edit),
-            edit.value,
-          );
         const words = (value: Json): string =>
           proposedWords(
             shown,
@@ -2007,9 +1691,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       );
       return { kind: "decided", said: [] };
     }
-    const shown = await shownOf(tendy, input);
-    if (shown.kind === "refused") return decidedBy(shown.answer);
-    const values = valuesOf(shown.changes);
+    const values = valuesOf(input.changes);
     const valueEdits = edits.filter((edit) =>
       values.some((change) => change.id === edit.id),
     );
@@ -2086,15 +1768,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   };
 
   const setNamed = (input: SettingsChange): SettingsSet => {
-    const labels = input.changes.map((change) => {
-      const run = runChangeOf(
-        String(change.id),
-        options.offered(input.garden).roles,
-      );
-      return run === null
-        ? labelOf(change.id)
-        : options.runs.labelOf(run.role, run.decl.part);
-    });
+    const labels = input.changes.map((change) => labelOf(change.id));
     return {
       words: `${titleOf(input)}: ${labels.join(", ")}`,
       names: [
@@ -2137,10 +1811,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       { kind: "proposed", by: tendy },
       { ...input, changes: valuesOf(input.changes) },
     );
-    const [lines, shown] = await Promise.all([
-      shownLines(input, checked),
-      shownOf(tendy, input),
-    ]);
+    const lines = await linesOf(input);
     const moved = checked.kind === "refused" ? checked.moved : null;
     const servers = changesServers(input);
     return [
@@ -2161,7 +1832,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
             moved === null ? "Nothing is written." : staleWords(moved),
         },
         generation: proposal ?? null,
-        settings: await heldSettings(input, shown),
+        settings: await heldSettings(input),
         decide,
       },
     ];

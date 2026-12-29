@@ -1,3 +1,4 @@
+import { providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -64,7 +65,7 @@ describe("an ended fork's conversation", () => {
       reachable: true,
       stream: [],
       script: {
-        "tendies.picks": () => answered({ entries: [], ladders: [] }),
+        "tendy.options": () => providerReply({ entries: [] }),
         "tendies.transcript": () =>
           answered({
             rows: [

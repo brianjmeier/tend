@@ -1,3 +1,4 @@
+import { connectedProgram, providerReply } from "./providers";
 import "./dom";
 import { WINDOW_REACH, type GardenReach } from "../src/kit/offered";
 import {
@@ -135,7 +136,7 @@ export const homeProposing = (): Data => {
 export const NO_TRANSCRIPT: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "boards.page": answersBodies(fixtureBodies()),
-  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "tendy.options": () => providerReply({ entries: [connectedProgram] }),
 };
 export const OWN_ASKS = lines(
   'root = Stack("stack", [asks])',

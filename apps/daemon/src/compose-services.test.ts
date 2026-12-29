@@ -80,7 +80,6 @@ import {
   NOTES_SERVER,
   OFFERS_NO_PAGE,
   ONCE_TAKEN,
-  ONLY_HERE_LADDERS,
   ONLY_HERE_PROGRAMS,
   OWN_STARTS,
   PAGE_IN_TWO_WRITES,
@@ -98,12 +97,10 @@ import {
   SIGNED_OUT,
   SIGN_IN_PAGE,
   SILENT_AFTER_CODE,
-  STAND_IN_LADDERS,
   STAND_IN_PROGRAMS,
   START_DRAWER,
   START_FIVE,
   TAKES_GOOD_CODE,
-  THREE_LADDERS,
   THREE_PROGRAMS,
   UNAVAILABLE_BODY,
   UNREAD,
@@ -1589,14 +1586,14 @@ describe("with three machines, a linked daemon learns where Home runs from the m
       three.clock,
       async () => ({
         tree: await treeOn(initial),
-        ladders: (
+        programs: (
           await rpcAnswer(initial, "settings.list", initial.app, {})
-        ).find((one) => one.setting.id === "models.ladders")?.from,
+        ).find((one) => one.setting.id === "programs")?.from,
       }),
-      ({ tree, ladders }) =>
+      ({ tree, programs }) =>
         tree.some((line) => line.startsWith(`${root} `)) &&
-        ladders?.kind === "chosen" &&
-        ladders.at === root,
+        programs?.kind === "chosen" &&
+        programs.at === root,
     );
     const started = await startedThere(initial, root, "devbox");
     const builder = startedBy(started);
@@ -1718,7 +1715,6 @@ describe("with three machines, a linked daemon learns where Home runs from the m
 describe("a call across the link is judged after the receiver has read what its sender had listed when it sent it", () => {
   const narrowed = async (): Promise<Severable> => {
     const pair = await linkedPair("yolo");
-    await writtenAtHome(pair.home, "models.ladders", ONLY_HERE_LADDERS);
     await writtenAtHome(pair.home, "programs", ONLY_HERE_PROGRAMS);
     await leapedUntil(
       pair.clock,
@@ -1730,7 +1726,6 @@ describe("a call across the link is judged after the receiver has read what its 
 
   const widened = async (pair: Severable): Promise<void> => {
     await writtenAtHome(pair.home, "programs", STAND_IN_PROGRAMS);
-    await writtenAtHome(pair.home, "models.ladders", STAND_IN_LADDERS);
   };
 
   test("the composer reads the host’s new program choices after a lost listing without a second press", async () => {
@@ -1750,7 +1745,6 @@ describe("a call across the link is judged after the receiver has read what its 
         ProgramName.spelled("stand-in-devbox"),
       );
       pair.holdListings();
-      await writtenAtHome(pair.home, "models.ladders", ONLY_HERE_LADDERS);
       await writtenAtHome(pair.home, "programs", ONLY_HERE_PROGRAMS);
       const request = read();
       expect(
@@ -1878,7 +1872,6 @@ describe("a call across the link is judged after the receiver has read what its 
     const three = await linkedThreeOn(ACCEPTANCE, () => imported, DIALING_HOME);
     const home = three.home();
     const root = await homeOf(home);
-    await writtenAtHome(home, "models.ladders", ONLY_HERE_LADDERS);
     await writtenAtHome(home, "programs", ONLY_HERE_PROGRAMS);
     for (const machine of [DEVBOX, BOX2])
       await leapedUntil(
@@ -1888,7 +1881,6 @@ describe("a call across the link is judged after the receiver has read what its 
       );
     three.holdListings();
     await writtenAtHome(home, "programs", THREE_PROGRAMS);
-    await writtenAtHome(home, "models.ladders", THREE_LADDERS);
     const asked = [
       startAsked(home, root, "devbox"),
       startAsked(home, root, "box2"),

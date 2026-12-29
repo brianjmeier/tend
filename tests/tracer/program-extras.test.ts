@@ -86,10 +86,7 @@ const ran = async (): Promise<Seen> => {
         },
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
-      ladders: [
-        { name: "builders", programs: ["claude-code"], serves: ["builder"] },
-        { name: "reviewers", programs: ["pi"], serves: ["reviewer"] },
-      ],
+      piRole: "reviewer",
     });
     const send = sender(socket);
     const rpc = async (procedure: string, input: unknown): Promise<unknown> =>

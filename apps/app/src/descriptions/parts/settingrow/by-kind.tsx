@@ -1,7 +1,5 @@
 import {
   ROLE_LISTENERS,
-  MODEL_DEFAULTS,
-  MODEL_MATCHES,
   lockList,
   decodeWith,
   unseenEscaped,
@@ -18,7 +16,6 @@ import type {
 import { CarryRows } from "../../../settings/carrying";
 import {
   BannedModelsSetting,
-  FallbackSetting,
   ListRow,
   markOf,
   SecretRow,
@@ -33,10 +30,7 @@ import { Note } from "../../../settings/note";
 import { SafetyRow } from "../../../settings/safety-row";
 import { StartRows } from "../../../settings/starting";
 import type { DeclaredState } from "../../../settings/use-declared";
-import { ProviderSetting } from "./providers";
-
-const providerSetting = (one: ListedSetting) =>
-  one.setting.id === MODEL_DEFAULTS || one.setting.id === MODEL_MATCHES;
+import { ProviderSetting, providerSetting } from "./providers";
 
 const holdsBans = (listed: ListedSetting): boolean =>
   String(listed.setting.id) === "models.banned";
@@ -44,20 +38,19 @@ const holdsBans = (listed: ListedSetting): boolean =>
 export const routesPicks = (listed: ListedSetting): boolean =>
   providerSetting(listed) ||
   listed.setting.control.kind === "programs" ||
-  listed.setting.control.kind === "fallbacks" ||
   holdsBans(listed);
 
 export const standsApart = (listed: ListedSetting): boolean =>
-  listed.setting.control.kind === "fallbacks" || providerSetting(listed);
+  providerSetting(listed);
 
 const DRAWN_APART: ReadonlySet<ListedSetting["setting"]["control"]["kind"]> =
-  new Set(["programs", "fallbacks", "carried", "starts", "secret", "list"]);
+  new Set(["programs", "carried", "starts", "secret", "list"]);
 
 export const drawnAsValue = (listed: ListedSetting): boolean =>
   !DRAWN_APART.has(listed.setting.control.kind);
 
 const SAYS_ALL: ReadonlySet<ListedSetting["setting"]["control"]["kind"]> =
-  new Set(["select", "gate", "toggle", "count", "json", "fallbacks"]);
+  new Set(["select", "gate", "toggle", "count", "json"]);
 
 const FIELD_SHOWS = 32;
 
@@ -188,10 +181,7 @@ export function ByKind({
           words={(item) => markOf(item.from, at)}
         />
       );
-    case "fallbacks":
-      return (
-        <FallbackSetting listed={listed} state={state} at={at} picks={picks} />
-      );
+
     case "carried":
       return <CarryRows listed={listed} state={state} at={at} />;
     case "starts":

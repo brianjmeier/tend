@@ -37,11 +37,30 @@ import {
 } from "./routing";
 
 export type ProviderEntry = {
-  readonly name: ProgramName;
-  readonly kind: string;
-  readonly models: readonly ModelOffer[];
-  readonly offersFor?: (account: Account) => readonly ModelOffer[] | null;
-  readonly managed?: boolean;
+  readonly account: Account;
+  readonly instance: string | null;
+  readonly billing: ProviderConnection["billing"];
+  readonly lockable: boolean;
+  readonly catalog: readonly ModelOffer[] | null;
+};
+export const programConnections = (
+  program: ProgramName,
+  billing: "subscription" | "managed",
+  accounts: readonly CredentialSetup[],
+  catalog: (account: Account) => readonly ModelOffer[] | null,
+): readonly ProviderEntry[] => {
+  const named = accounts.filter((s) => s.account.program === program);
+  const own: CredentialSetup = {
+    account: { program, credential: { kind: "own" } },
+    resets: [],
+  };
+  return [own, ...named].map(({ account, api, instance = null }) => ({
+    account,
+    instance,
+    catalog: catalog(account),
+    billing: api || account.credential.kind === "tag" ? "key" : billing,
+    lockable: !!api || billing === "subscription",
+  }));
 };
 export type ProviderInputs = {
   readonly machine: string;
@@ -50,7 +69,6 @@ export type ProviderInputs = {
   readonly personal: ProviderChoice | null;
   readonly matches: readonly ModelMatch[];
   readonly entries: readonly ProviderEntry[];
-  readonly setups: readonly CredentialSetup[];
   readonly restriction: (account: Account) => string | null;
   readonly ban: BanOn;
   readonly fence: Fence;
@@ -86,56 +104,41 @@ export function resolveProviders(input: ProviderInputs) {
   } = input;
   const { inherited, source } = providerDefaults(defaults, role);
   const pick = providerSelection(personal, inherited);
-  const blocked = (route: Route) => !!fencedBy(fence, route) || !!ban(route);
+
   const providers = entries
-    .flatMap((entry) => {
-      const accounts: Pick<CredentialSetup, "account" | "instance">[] = [
-        { account: { program: entry.name, credential: { kind: "own" } } },
-        ...input.setups.filter(({ account }) => account.program === entry.name),
-      ];
-      return accounts.map(({ account, instance = null }) => {
-        const catalog = entry.offersFor
-          ? entry.offersFor(account)
-          : entry.models;
-        const listed = catalog ?? [];
-        const why =
-          restriction(account) ??
-          (catalog === null ? "Model catalog unavailable" : null);
-        const billing: ProviderConnection["billing"] =
-          account.credential.kind === "tag"
-            ? "key"
-            : entry.kind === "claude-code" && !entry.managed
-              ? "subscription"
-              : "managed";
-        const lockable =
-          entry.kind === "claude-code" && (billing === "key" || !entry.managed);
-        const id = providerId(machine, { account, instance });
-        const offers = why
-          ? []
-          : listed.filter(
-              (m) =>
-                !blocked({ ...account, model: m.id, effort: null }) &&
-                !blocked({
-                  ...account,
-                  model: modelIdentity(account.program, m, matches, id),
-                  effort: null,
-                }),
-            );
-        const preferred = listed.find((m) => m.preferred);
-        const defaultAllowed =
-          !why &&
-          (!preferred || offers.includes(preferred)) &&
-          !blocked({ ...account, model: null, effort: null });
-        return {
-          account,
-          instance,
-          billing,
-          lockable,
-          offers,
-          why,
-          defaultAllowed,
-        };
-      });
+    .map(({ account, instance, billing, lockable, catalog }) => {
+      const listed = catalog ?? [];
+      const blocked = (route: Route) =>
+        !!fencedBy(fence, route) || !!ban(route, listed);
+      const why =
+        restriction(account) ??
+        (catalog === null ? "Model catalog unavailable" : null);
+      const id = providerId(machine, { account, instance });
+      const offers = why
+        ? []
+        : listed.filter(
+            (m) =>
+              !blocked({ ...account, model: m.id, effort: null }) &&
+              !blocked({
+                ...account,
+                model: modelIdentity(account.program, m, matches, id),
+                effort: null,
+              }),
+          );
+      const preferred = listed.find((m) => m.preferred);
+      const defaultAllowed =
+        !why &&
+        (!preferred || offers.includes(preferred)) &&
+        !blocked({ ...account, model: null, effort: null });
+      return {
+        account,
+        instance,
+        billing,
+        lockable,
+        offers,
+        why,
+        defaultAllowed,
+      };
     })
     .sort((a, b) => rank[a.billing] - rank[b.billing]);
   const routes = providers.flatMap((connection): Route[] => {
@@ -177,11 +180,16 @@ export function providerRecovery(
   on: Route,
   ledger: Ledger,
 ): { at: At | null } | null {
-  const current = plan.routes.findIndex((r) => sameProvider(r, on));
-  if (current < 0 || sameAccount(plan.providers[0]!.account, on)) return null;
+  const current = plan.providers.findIndex(
+    (c) => sameAccount(c.account, on) && c.instance === (on.instance ?? null),
+  );
+  if (current === 0) return null;
+  const higher =
+    current < 0 ? plan.providers : plan.providers.slice(0, current);
   if (plan.pick.lock) return { at: null };
   let at: At | null = null;
-  for (const candidate of plan.routes.slice(0, current)) {
+  for (const candidate of plan.routes) {
+    if (!higher.some((c) => sameAccount(c.account, candidate))) continue;
     const free = freeAt(ledger, accountOf(candidate));
     if (free && (!at || Date.parse(free.at) < Date.parse(at))) at = free.at;
   }
@@ -216,7 +224,7 @@ export function providerDecision(
     kind: "move",
     freshSession: !sameProvider(current, best),
     to: best,
-    wanted: null,
+
     why:
       event.kind === "refused"
         ? { kind: "left", refusal: event.refusal }
