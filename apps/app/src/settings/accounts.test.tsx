@@ -1344,3 +1344,44 @@ describe("an account signs in from its row", () => {
     expect(panel.queryByRole("link")).toBeNull();
   });
 });
+
+test("a local API key is submitted once and only the label and endpoint return in Providers", async () => {
+  const backing = kept(STARTING, NO_SIGN_IN);
+  const inputs: string[] = [];
+  const calls: AccountCalls = {
+    ...backing.calls,
+    addKey: async (program, name, key, endpoint) => {
+      inputs.push([program, name, key, endpoint].join("|"));
+      return done("added");
+    },
+  };
+  const view = render(
+    <WordsContext.Provider value={WORDS}>
+      <TimersContext.Provider value={manualClock(0)}>
+        <AccountsSection
+          calls={calls}
+          machine="local"
+          on={null}
+          where={{ kind: "here" }}
+          now={NOW}
+          viewer={TEST_VIEWER}
+        />
+      </TimersContext.Provider>
+    </WordsContext.Provider>,
+  );
+  const add = await view.findByRole("button", { name: "Add API key" });
+  fireEvent.click(add);
+  const change = (label: string, value: string) =>
+    fireEvent.change(view.getByLabelText(label), { target: { value } });
+  change("Provider name", "EU West");
+  change("Endpoint", "https://eu.example.com");
+  change("API key value", "example-private");
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Keep" }));
+  });
+  expect(inputs).toEqual([
+    "claude-code|EU West|example-private|https://eu.example.com",
+  ]);
+  expect(view.queryByLabelText("API key value")).toBeNull();
+  expect(view.container.textContent).not.toContain("example-private");
+});

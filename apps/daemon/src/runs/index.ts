@@ -7,9 +7,11 @@ import type {
   Skill,
   TendyId,
 } from "../../../../packages/protocol/src/index";
+import { sameCredential } from "../../../../packages/protocol/src/index";
 import {
   programOf,
   type Adapters,
+  type Made,
 } from "../../../../packages/programs/src/adapters";
 import type { Judge } from "../../../../packages/programs/src/acp/hook";
 import type { SpentSign } from "../../../../packages/programs/src/spent";
@@ -69,6 +71,7 @@ export type Helper = {
 };
 
 export type RunsOptions = {
+  readonly api?: Made["api"];
   readonly withoutMcp: (
     tendy: TendyId,
     kind: Program["kind"],
@@ -354,6 +357,7 @@ export const runs = (options: RunsOptions): Runs => {
           adapters,
           {
             world: notedFor(tendy),
+            api: options.api,
             homes: `${under}/homes`,
             spent: () => options.spent(tendy),
             judge: options.judge,
@@ -554,7 +558,11 @@ export const runs = (options: RunsOptions): Runs => {
             },
           }
         : continuing(
-            was.token === null
+            was.token === null ||
+              handover.kind === "provider" ||
+              ((was.plan.route.credential.kind === "tag" ||
+                to.credential.kind === "tag") &&
+                !sameCredential(was.plan.route.credential, to.credential))
               ? null
               : {
                   token: was.token,

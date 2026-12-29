@@ -107,6 +107,7 @@ import {
   type StartWorks,
   type Tells,
   type TendyStart,
+  type PersonStart,
   type Revival,
   type WorkState,
   type AwayTo,
@@ -206,6 +207,7 @@ import {
 } from "../../../../packages/world/src/index";
 import {
   accountOf,
+  sameAccount,
   type Asker,
   type Chosen,
   type Models,
@@ -438,6 +440,7 @@ export type TendiesOptions = {
   readonly models: Pick<
     Models,
     | "resolveSpawn"
+    | "providerStart"
     | "startSpawn"
     | "pin"
     | "forTurn"
@@ -2574,7 +2577,7 @@ const roster = (
   };
 
   const started = async (
-    start: TendyStart,
+    start: PersonStart,
     by: Hand,
     asked: Asked,
   ): Promise<Answer> => {
@@ -2586,8 +2589,16 @@ const roster = (
         ? placeIn(role, start.parent, readerOf(by, start.parent))
         : await placeGiven(role, start.works);
     if (place.kind === "refused") return place;
-    const picked: PinnedOn | null =
-      start.route === null ? null : { kind: "route", route: start.route };
+    if (start.choice && (by.kind !== "person" || start.route !== null))
+      return refused(
+        "denied",
+        "A model choice belongs to the person starting this Tendy.",
+      );
+    const picked: PinnedOn | null = start.choice
+      ? { kind: "choice", ...start.choice }
+      : start.route === null
+        ? null
+        : { kind: "route", route: start.route };
     const spawn = models.startSpawn(
       start.parent,
       start.role,
@@ -4410,13 +4421,23 @@ const roster = (
   const routed = async (
     entry: Live,
   ): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
-    if (entry.routes !== null) return { kind: "routed", routes: entry.routes };
-    const spawn = spawnOf(entry);
+    const fresh = models.providerStart(entry.id, entry.role);
+    if (fresh === null && entry.routes !== null)
+      return { kind: "routed", routes: entry.routes };
+    const spawn = fresh ?? spawnOf(entry);
     if (spawn.kind === "refused")
       return { kind: "asleep", why: spawn.refusal.why };
     const routes: Routes = { home: spawn.route, on: spawn.route };
     try {
-      await keep(entry.id, (was) => ({ ...was, routes }));
+      await keep(entry.id, (was) => ({
+        ...was,
+        routes,
+        conversation:
+          was.routes &&
+          !sameAccount(accountOf(was.routes.on), accountOf(routes.on))
+            ? null
+            : was.conversation,
+      }));
     } catch (error) {
       return {
         kind: "asleep",
@@ -4538,7 +4559,12 @@ const roster = (
         route: route.routes.on,
         home: route.routes.home,
         resume:
-          entry.conversation === null
+          entry.conversation === null ||
+          (entry.routes !== null &&
+            !sameAccount(
+              accountOf(entry.routes.on),
+              accountOf(route.routes.on),
+            ))
             ? null
             : {
                 token: resumeToken(entry.conversation.token),
@@ -6722,7 +6748,7 @@ const roster = (
   const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
     on.kind === "ladder"
       ? models.pinnable(gardenOf(entry), role).includes(on.ladder)
-      : on.kind === "model" || on.kind === "order"
+      : on.kind === "model" || on.kind === "order" || on.kind === "choice"
         ? models.resolveSpawn(gardenOf(entry), role, { on, by: TEND }).kind ===
           "route"
         : models.pickRefusal(gardenOf(entry), role, on.route, TEND) === null;
@@ -6730,11 +6756,13 @@ const roster = (
   const pinWords = (on: PinnedOn): string =>
     on.kind === "ladder"
       ? `the fallback pool ${on.ladder}`
-      : on.kind === "order"
-        ? "its model and account order"
-        : on.kind === "model"
-          ? `${on.model}${on.pool === null ? "" : ` on ${on.pool}`}`
-          : on.route.program;
+      : on.kind === "choice"
+        ? (on.model ?? "the selected provider")
+        : on.kind === "order"
+          ? "its model and account order"
+          : on.kind === "model"
+            ? `${on.model}${on.pool === null ? "" : ` on ${on.pool}`}`
+            : on.route.program;
 
   const seatOf = (id: TendyId): Seat | null => {
     const record = find(id);
@@ -6892,7 +6920,16 @@ const roster = (
     const routes =
       spawn.kind === "route" ? { home: spawn.route, on: spawn.route } : null;
     try {
-      await keep(entry.id, (was) => ({ ...was, routes }));
+      await keep(entry.id, (was) => ({
+        ...was,
+        routes,
+        conversation:
+          was.routes &&
+          routes &&
+          !sameAccount(accountOf(was.routes.on), accountOf(routes.on))
+            ? null
+            : was.conversation,
+      }));
     } catch (error) {
       return refused(
         "unreachable",
@@ -6968,7 +7005,7 @@ const roster = (
         alive: runs.live(entry.id) !== null,
         role: entry.role,
         pinned:
-          pin?.kind !== "order"
+          pin?.kind !== "order" && pin?.kind !== "choice"
             ? pin
             : on === null
               ? null

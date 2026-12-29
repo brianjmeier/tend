@@ -22,6 +22,8 @@ import {
   type SignsIn,
 } from "../../../../../../packages/protocol/src/index";
 import { TimeOfDay } from "../../../kit/time-field";
+import { SecretEntry } from "../../../kit/secret-entry";
+import { FIELD } from "../../../kit/field";
 import { cx } from "../../../kit/icons";
 import { FOCUS_RING, Press, ROW_PRESS, TYPED } from "../../../kit/primitives";
 import { ComboboxFace, type HeldPress } from "./combobox-face";
@@ -45,6 +47,12 @@ import {
 import { GlyphPress } from "../../../kit/glyph-press";
 
 export type AccountCalls = {
+  readonly addKey?: (
+    program: ProgramName,
+    name: string,
+    key: string,
+    endpoint: string,
+  ) => Promise<Answer | Refused | Waits>;
   readonly list: () => Promise<readonly ProgramAccounts[] | Refused | Waits>;
   readonly add: (
     program: ProgramName,
@@ -77,6 +85,8 @@ export type AccountCalls = {
 
 export const accountCalls = (call: Call, machine: string): AccountCalls => ({
   list: () => call("accounts.list", { machine }),
+  addKey: (program, name, key, endpoint) =>
+    call("accounts.addKey", { machine, program, name, key, endpoint }),
   add: (program, name) => call("accounts.add", { machine, program, name }),
   remove: (program, name) =>
     call("accounts.remove", { machine, program, name }),
@@ -167,8 +177,12 @@ const UNDER_NAME = "row-inset-5.5";
 
 const OWN_ONLY = "Runs on the machine's own sign-in";
 
-const namesOf = (rows: readonly AccountRow[]): string => {
-  const names = rows.flatMap((row) => (row.kind === "own" ? [] : [row.name]));
+const namesOf = (accounts: ProgramAccounts): string => {
+  const names = accounts.accounts.flatMap((row) =>
+    row.kind === "own"
+      ? []
+      : [accounts.keys?.find((k) => k.tag === row.name)?.label ?? row.name],
+  );
   return names.length === 0 ? OWN_ONLY : names.join(" · ");
 };
 
@@ -657,7 +671,7 @@ function ProgramHead({
         data-row-sub=""
         className={cx(SUB, "pl-[22px] [overflow-wrap:anywhere]")}
       >
-        {subLine([namesOf(accounts.accounts), on === null ? null : `on ${on}`])}
+        {subLine([namesOf(accounts), on === null ? null : `on ${on}`])}
       </span>
     </>
   );
@@ -691,6 +705,102 @@ function ProgramHead({
   );
 }
 
+function AddKey({
+  program,
+  add,
+  reread,
+}: {
+  readonly program: ProgramName;
+  readonly add: NonNullable<AccountCalls["addKey"]>;
+  readonly reread: () => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [endpoint, setEndpoint] = useState("");
+  const [why, setWhy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const close = () => {
+    setEditing(false);
+    setName("");
+    setEndpoint("");
+    setWhy(null);
+  };
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2 py-2 row-inset">
+      {!editing ? (
+        <Press kind="quiet" icon="key" onClick={() => setEditing(true)}>
+          Add API key
+        </Press>
+      ) : (
+        <>
+          <label className="flex w-full min-w-0 flex-col gap-1 text-meta">
+            Provider name
+            <input
+              {...TYPED}
+              className={FIELD}
+              maxLength={64}
+              placeholder="Anthropic API"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label className="flex w-full min-w-0 flex-col gap-1 text-meta">
+            Endpoint
+            <input
+              {...TYPED}
+              className={FIELD}
+              type="url"
+              placeholder="https://api.anthropic.com"
+              value={endpoint}
+              onChange={(e) => setEndpoint(e.target.value)}
+            />
+          </label>
+          <span className="text-meta text-muted">
+            Use an Anthropic-compatible HTTPS endpoint. Leave blank for
+            Anthropic.
+          </span>
+          {busy ? (
+            <span role="status">Connecting…</span>
+          ) : (
+            <div className="w-full">
+              <SecretEntry
+                label="API key"
+                onCancel={close}
+                onSave={async (key) => {
+                  setBusy(true);
+                  try {
+                    const issue = savedNoticeOf(
+                      await add(
+                        program,
+                        name.trim() || "Anthropic API",
+                        key,
+                        endpoint.trim(),
+                      ),
+                    );
+                    if (issue) {
+                      setWhy(issue);
+                      return;
+                    }
+                    close();
+                    await reread();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+            </div>
+          )}
+          {why && (
+            <p className="m-0 text-meta text-red" role="alert">
+              {why}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function Program({
   accounts,
   on,
@@ -709,7 +819,9 @@ function Program({
   const list = useId();
   const [why, setWhy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [open, setOpen] = useState(accounts.underWay.length > 0);
+  const [open, setOpen] = useState(
+    accounts.underWay.length > 0 || !!accounts.keys?.length,
+  );
   const act = async (
     call: () => Promise<Answer | Refused | Waits>,
   ): Promise<string | null> => {
@@ -750,25 +862,71 @@ function Program({
           aria-label={shown}
           className="m-0 list-none p-0 [&>li>[data-account-row]]:row-inset-5.5"
         >
-          {rows.map((row) => (
-            <li key={row.kind === "own" ? "own" : row.name} data-list-item="">
-              <Account
-                row={row}
-                program={program}
-                signs={{
-                  shown,
-                  signsIn: accounts.signsIn,
-                  underWay: accounts.underWay,
-                  where,
-                }}
-                clock={clock}
-                calls={calls}
-                act={act}
-                reread={reread}
-              />
-            </li>
-          ))}
+          {rows.map((row) => {
+            const api =
+              row.kind === "tag"
+                ? accounts.keys?.find((k) => k.tag === row.name)
+                : null;
+            return (
+              <li key={row.kind === "own" ? "own" : row.name} data-list-item="">
+                {api ? (
+                  <StatusRow
+                    marks={{ "data-account-row": program + "/" + api.tag }}
+                    title={
+                      <RowLabel
+                        label={api.label}
+                        sub={"API key · " + api.endpoint}
+                      />
+                    }
+                    status={standing(row.spent, null)}
+                    press={null}
+                    under={null}
+                    more={
+                      <More
+                        name={api.label}
+                        items={[
+                          [
+                            removeItem(
+                              () =>
+                                void act(() => calls.remove(program, api.tag)),
+                            ),
+                          ],
+                        ]}
+                      />
+                    }
+                  />
+                ) : (
+                  <Account
+                    row={row}
+                    program={program}
+                    signs={{
+                      shown,
+                      signsIn: accounts.signsIn,
+                      underWay: accounts.underWay,
+                      where,
+                    }}
+                    clock={clock}
+                    calls={calls}
+                    act={act}
+                    reread={reread}
+                  />
+                )}
+              </li>
+            );
+          })}
         </ul>
+      ) : null}
+      {where.kind === "here" &&
+      accounts.adapter === "claude-code" &&
+      calls.addKey ? (
+        <AddKey
+          program={program}
+          add={calls.addKey}
+          reread={async () => {
+            await reread();
+            setOpen(true);
+          }}
+        />
       ) : null}
       {takes !== "none" && adding ? (
         <AddForm

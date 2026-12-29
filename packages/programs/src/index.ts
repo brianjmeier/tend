@@ -814,7 +814,7 @@ export type Program = {
   launch(plan: LaunchPlan, signal: AbortSignal): Promise<Launch>;
   translate(message: string): readonly ProgramEvent[];
   ownCall(tool: string, input: Json): OwnCall | null;
-  models(signal: AbortSignal): Promise<ModelsAnswer>;
+  models(signal: AbortSignal, credential?: Credential): Promise<ModelsAnswer>;
 };
 
 const REASON_AT_MOST = 120;
@@ -878,6 +878,7 @@ export type TurnEvent =
       readonly refusal: ModelRefusal;
       readonly said: string | null;
       readonly on: Route;
+      readonly workStarted?: boolean;
     }
   | { readonly kind: "asked"; readonly asked: Asked }
   | {
@@ -892,6 +893,7 @@ export type TendyTurnEvent = {
 };
 
 export type Handover =
+  | { readonly kind: "provider" }
   | { readonly kind: "conversation" }
   | { readonly kind: "written"; readonly words: string };
 

@@ -1977,6 +1977,10 @@
       "program": "claude-code"
     }
   },
+  "accounts.addKey": {
+    "kind": "done",
+    "done": { "added": "Regional", "program": "claude-code" }
+  },
   "accounts.remove": {
     "kind": "done",
     "done": {

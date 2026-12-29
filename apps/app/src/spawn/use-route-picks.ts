@@ -16,7 +16,10 @@ const kept = (was: RouteChoice | null, picks: Picks): RouteChoice | null => {
     on.some((entry) => entry.name === was.picked.program)
   )
     return was;
-  return picks.pickable.ladders.length > 0 ? { kind: "garden" } : null;
+  return picks.pickable.ladders.length > 0 ||
+    (picks.options?.providers && !picks.options.providers.legacy)
+    ? { kind: "garden" }
+    : null;
 };
 
 export type RoutePicks = {

@@ -1,6 +1,14 @@
 import {
   SETTINGS_TOPICS,
+  providerDefaults,
+  SAFETY_REVIEWER,
   filledSince,
+  shaped,
+  isRecord,
+  type ProviderView,
+  type ProviderChoice,
+  type ModelDefault,
+  type ModelMatch,
   accountCardWords,
   at,
   banScopeWords,
@@ -138,7 +146,20 @@ import {
   type PoolWalk,
   type ServingPools,
 } from "./pools";
-import { keepsPools, laddersIn, poolsIn, servingIn } from "./ladders";
+import {
+  keepsPools,
+  laddersIn,
+  poolsIn,
+  servingIn,
+  previousProviders,
+} from "./ladders";
+import {
+  providerDecision,
+  publicKeys,
+  resolveProviders,
+  type ProviderEntry,
+  type ProviderPlan,
+} from "./providers";
 
 export * from "./ledger";
 export * from "./retry";
@@ -148,6 +169,12 @@ export * from "./timer";
 export * from "./ladders";
 
 export type ModelsOptions = {
+  readonly providers?: {
+    readonly machine: string;
+    readonly entries: (garden: TendyId) => readonly ProviderEntry[];
+    readonly defaults: (garden: TendyId) => readonly ModelDefault[];
+    readonly matches: (garden: TendyId) => readonly ModelMatch[];
+  };
   readonly world: Pick<World, "clock" | "random">;
   readonly writer: Writer;
   /** The model defaults a garden reads, its own first, in whichever form each is kept. */
@@ -265,6 +292,20 @@ const pickedRoute = (picked: Picked): Route => ({
   effort: picked.effort,
 });
 
+function priorChoice(
+  pin: Exclude<PinnedOn, { kind: "choice" }>,
+): ProviderChoice | null {
+  const pick =
+    pin.kind === "route"
+      ? pin.route
+      : pin.kind === "model"
+        ? pin
+        : pin.kind === "order"
+          ? pin.models?.[0]
+          : null;
+  return pick ? { model: pick.model, effort: pick.effort, lock: null } : null;
+}
+
 export type Added = Exclude<Credential, { readonly kind: "own" }>;
 
 const missingAccountWords = (program: string, credential: Added): string =>
@@ -276,6 +317,8 @@ export type BanLeft = {
 };
 
 export type Models = {
+  /** Null identifies an older saved order, which owns its own continuation. */
+  providerStart(tendy: TendyId, role: RoleId): Spawn | null;
   resolveSpawn(garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn;
   startSpawn(
     garden: TendyId,
@@ -315,6 +358,7 @@ export type Models = {
     catalog: Pickable,
   ): {
     readonly order: ModelOrder;
+    readonly providers?: ProviderView;
     readonly approved: ModelOrder | null;
     readonly inherited: ModelOrder;
     readonly available: readonly ModelAccount[];
@@ -368,7 +412,11 @@ export type Models = {
   lastRetry(tendy: TendyId): RetryRecord | null;
   forget(tendy: TendyId): Promise<void>;
   startedAnew(tendy: TendyId): Promise<void>;
-  addAccount(program: ProgramName, credential: Added): Promise<Answer>;
+  addAccount(
+    program: ProgramName,
+    credential: Added,
+    api?: CredentialSetup["api"],
+  ): Promise<Answer>;
   removeAccount(account: Account): Promise<Answer>;
   signedIn(account: Account): Promise<void>;
   answered(account: Account): Promise<void>;
@@ -405,10 +453,21 @@ const keptGuess = struct<KeptGuess>({
 
 const reset = struct<Reset>({ window: WindowName, at: text, zone: text });
 
-const credentialSetup = struct<CredentialSetup>({
-  account,
-  resets: list(reset),
+const accountFields = { account, resets: list(reset) };
+const signInSetup = struct(accountFields);
+const apiSetup = struct({
+  ...accountFields,
+  api: struct({ label: text, endpoint: text, executable: text }),
 });
+const credentialSetup = shaped<CredentialSetup>(
+  { either: [signInSetup.shape, apiSetup.shape] },
+  (value, where, refuse) =>
+    (isRecord(value) && "api" in value ? apiSetup : signInSetup).decode(
+      value,
+      where,
+      refuse,
+    ),
+);
 
 const modelRefusal = union<ModelRefusal>({
   spent: { window: WindowName, resets: nullable(at), reason: nullable(text) },
@@ -713,7 +772,7 @@ export const models = (options: ModelsOptions): Models => {
         next.wanted === null;
       const { pin, over, turn, ...state } = next;
       const visiblePin = (one: Pinned | null): Pinned | null => {
-        if (one?.on.kind !== "order") return one;
+        if (one?.on.kind !== "order" && one?.on.kind !== "choice") return one;
         if (one === was.pin) return base.pin;
         if (one === was.over?.pin) return base.over?.pin ?? null;
         if (!projected)
@@ -727,7 +786,11 @@ export const models = (options: ModelsOptions): Models => {
         over: over === null ? null : { pin: visiblePin(over.pin) },
       };
       const extra =
-        turn || pin?.on.kind === "order" || over?.pin?.on.kind === "order"
+        turn ||
+        pin?.on.kind === "order" ||
+        over?.pin?.on.kind === "order" ||
+        pin?.on.kind === "choice" ||
+        over?.pin?.on.kind === "choice"
           ? { visible, choices: { turn, pin, over } }
           : null;
       return new Map<PartKey, Json | null>([
@@ -1013,6 +1076,108 @@ export const models = (options: ModelsOptions): Models => {
       return { kind: "denied" as const, why: "Not available to this role." };
     return null;
   };
+  // Read the former account scope only as a constraint. A new default may
+  // narrow an old regional set, but must never quietly add a destination.
+  const planFor = (
+    garden: TendyId,
+    around: readonly TendyId[],
+    role: RoleId | null,
+    pin: PinnedOn | null,
+    inspect = false,
+  ) => {
+    const port = options.providers;
+    if (!port) return null;
+    const fence = fenceOf(role ?? REST);
+    const prefs = port.defaults(garden);
+    const required = providerDefaults(prefs, role).inherited.lock;
+    if (pin && pin.kind !== "choice" && !required) return null;
+    const previous = previousProviders(
+      defaults(garden),
+      role ?? REST,
+      around,
+      fence,
+    );
+    if (
+      !inspect &&
+      !pin &&
+      !prefs.some((d) => d.role === null || d.role === role) &&
+      previous.configured
+    )
+      return null;
+    if (
+      !inspect &&
+      !pin &&
+      (role === SAFETY_REVIEWER ||
+        (!port.entries(garden).length && !prefs.length))
+    )
+      return null;
+    const matches = port.matches(garden);
+    const personal =
+      pin?.kind === "choice"
+        ? { model: pin.model, effort: pin.effort, lock: pin.lock }
+        : pin
+          ? priorChoice(pin)
+          : null;
+    const plan = resolveProviders({
+      machine: port.machine,
+      role,
+      defaults: prefs,
+      personal,
+      matches,
+      entries: port.entries(garden),
+      setups: setups(),
+      fence,
+      restriction: (account) => {
+        if (pin && pin.kind !== "choice") {
+          if (pin.kind === "route" && !sameModelAccount(pin.route, account))
+            return "Outside the requested provider.";
+          if (
+            pin.kind === "order" &&
+            pin.accounts &&
+            !pin.accounts.some((a) => sameModelAccount(a, account))
+          )
+            return "Outside the requested providers.";
+          if (
+            pin.kind === "ladder" ||
+            (pin.kind === "model" && pin.pool !== null)
+          )
+            return "Choose the locked provider instead of a saved order.";
+        }
+        if (
+          previous.accounts &&
+          !previous.accounts.some((a) => sameAccount(a, account))
+        )
+          return "Outside the saved provider restrictions";
+        return accountRestriction(garden, role, account, fence)?.why ?? null;
+      },
+      ban: banOn(garden, previous.name),
+    });
+    return { ...plan, personal, matches };
+  };
+  const unavailable = (plan: ProviderPlan) => {
+    const pick =
+      [plan.pick.model, plan.pick.effort].filter(Boolean).join(" · ") ||
+      "the default model";
+    return plan.pick.lock
+      ? `The locked provider cannot run ${pick} on this machine. No other provider will be used.`
+      : `No connected provider can run ${pick} here. Check Providers in Settings.`;
+  };
+  const startProvider = (plan: ProviderPlan): Spawn => {
+    const now = ledger();
+    const first = plan.routes.find((r) => isFree(now, accountOf(r)));
+    return first
+      ? { kind: "route", route: first }
+      : { kind: "refused", refusal: refusal("denied", unavailable(plan)) };
+  };
+  const providerStart: Models["providerStart"] = (tendy, role) => {
+    const plan = planFor(
+      gardenOf(tendy),
+      aroundOf(tendy),
+      role,
+      activePin(tendy)?.on ?? null,
+    );
+    return plan ? startProvider(plan) : null;
+  };
   const poolWalkFor = (
     garden: TendyId,
     around: readonly TendyId[],
@@ -1090,9 +1255,46 @@ export const models = (options: ModelsOptions): Models => {
 
   const choicesFor: Models["options"] = (garden, tendy, role, catalog) => {
     const around = tendy === null ? gardensAround(garden) : aroundOf(tendy);
-    const base = poolWalkFor(garden, around, role, null);
     const state = tendy === null ? NOTHING_KEPT : kept(tendy);
     const pin = state.turn ?? state.pin;
+    const plan = planFor(garden, around, role, pin?.on ?? null);
+    if (plan) {
+      const now = ledger();
+      const orderFor = (pick: ProviderChoice): ModelOrder => ({
+        accounts: pick.lock
+          ? [pick.lock.account]
+          : plan.providers.filter((p) => !p.why).map((p) => p.account),
+        models: pick.model ? [{ model: pick.model, effort: pick.effort }] : [],
+      });
+      return {
+        providers: {
+          connections: plan.connections,
+          personal: plan.personal,
+          defaults: plan.inherited,
+          source: plan.source,
+          matches: plan.matches,
+          legacy: false,
+          keys: publicKeys(setups()),
+        },
+        order: orderFor(plan.pick),
+        inherited: orderFor(plan.inherited),
+        approved: null,
+        available: plan.providers.map(({ account, offers, why }) => ({
+          account,
+          models: offers.map((m) => m.id),
+          reason:
+            why ??
+            (isFree(now, account)
+              ? null
+              : marksOf(account).some((m) => m.window === SIGNED_OUT)
+                ? "Signed out"
+                : "Account limit"),
+          until: knownEnd(freeAt(now, account)),
+        })),
+        next: plan.routes.find((r) => isFree(now, accountOf(r))) ?? null,
+      };
+    }
+    const base = poolWalkFor(garden, around, role, null);
     const selected = pin ? poolWalkFor(garden, around, role, pin.on) : base;
     const original = state.over === null ? state.pin : state.over.pin;
     const orderOfWalk = (walk: PoolWalk | null): ModelOrder => ({
@@ -1144,15 +1346,39 @@ export const models = (options: ModelsOptions): Models => {
         };
       }),
     );
+    const previous = planFor(garden, around, role, null, true);
+    const current = orderOfWalk(selected);
+    const parent = orderOfWalk(base);
+    const priorPick = (order: ModelOrder): ProviderChoice => ({
+      model: order.models?.[0]?.model ?? null,
+      effort: order.models?.[0]?.effort ?? null,
+      lock:
+        order.accounts?.length === 1
+          ? { account: order.accounts[0]!, machine: options.providers!.machine }
+          : null,
+    });
     return {
+      ...(previous
+        ? {
+            providers: {
+              personal: pin ? priorPick(current) : null,
+              defaults: priorPick(parent),
+              source: previous.source,
+              connections: previous.connections,
+              matches: previous.matches,
+              keys: publicKeys(setups()),
+              legacy: true,
+            },
+          }
+        : {}),
       approved:
         state.turn || state.over
           ? orderOfWalk(
               original ? poolWalkFor(garden, around, role, original.on) : base,
             )
           : null,
-      inherited: orderOfWalk(base),
-      order: orderOfWalk(selected),
+      inherited: parent,
+      order: current,
       available,
       next: selected
         ? (orderOnPool(selected, state.wanted).find((r) =>
@@ -1252,6 +1478,18 @@ export const models = (options: ModelsOptions): Models => {
     chosen: Chosen | null,
     asker: Asker,
   ): Spawn => {
+    const plan = planFor(
+      garden,
+      gardensAround(garden),
+      role,
+      chosen?.on ?? null,
+    );
+    if (plan) return startProvider(plan);
+    if (chosen?.on.kind === "choice")
+      return {
+        kind: "refused",
+        refusal: refusal("invalid", NO_PROGRAM_CHOSEN),
+      };
     if (chosen !== null && chosen.on.kind === "route") {
       const refusing = pickRefusal(garden, role, chosen.on.route, chosen.by);
       return refusing === null
@@ -1380,7 +1618,10 @@ export const models = (options: ModelsOptions): Models => {
     const fence = fenceOf(role);
     const garden = gardenOf(tendy);
     const on = activePin(tendy)?.on ?? null;
-    if (on !== null && (on.kind === "model" || on.kind === "order"))
+    if (
+      on !== null &&
+      (on.kind === "model" || on.kind === "order" || on.kind === "choice")
+    )
       return NOWHERE(fence);
     if (on !== null && on.kind === "route")
       return hereOnly(
@@ -1407,6 +1648,8 @@ export const models = (options: ModelsOptions): Models => {
     const { pin: base, turn, warnedOff: warned, wanted } = kept(tendy);
     const pin = turn ?? base;
     const garden = gardenOf(tendy);
+    const plan = planFor(garden, aroundOf(tendy), role, pin?.on ?? null);
+    if (plan) return providerDecision(plan, standing.route, event, ledger());
     if (
       pin?.on.kind === "model" ||
       pin?.on.kind === "order" ||
@@ -1485,6 +1728,14 @@ export const models = (options: ModelsOptions): Models => {
         accountShown(account, (program) => words.program(garden, program)),
       ),
     });
+    const plan = planFor(garden, aroundOf(tendy), role, pin);
+    if (plan)
+      return (plan.routes.length ? plan.routes : [on]).map((route) => ({
+        route,
+        why: plan.routes.length
+          ? limited(accountOf(route))
+          : { kind: "unserved" },
+      }));
     if (pin?.kind === "model" || pin?.kind === "order" || usesPools(garden)) {
       const poolWalk = poolWalkFor(garden, aroundOf(tendy), role, pin);
       if (poolWalk === null)
@@ -1541,10 +1792,22 @@ export const models = (options: ModelsOptions): Models => {
     role: RoleId,
     on: Route | null,
   ): readonly Rung[] => {
-    const walk = walkFor(tendy, role);
     const now = ledger();
     const pin = activePin(tendy)?.on ?? null;
     const garden = gardenOf(tendy);
+    const plan = planFor(garden, aroundOf(tendy), role, pin);
+    if (plan)
+      return plan.routes.map((route) => ({
+        route,
+        state:
+          on && sameRoute(route, on)
+            ? "now"
+            : isFree(now, accountOf(route))
+              ? "free"
+              : "spent",
+        frees: knownEnd(freeAt(now, accountOf(route))),
+      }));
+    const walk = walkFor(tendy, role);
     const chosen =
       pin?.kind === "order" || pin?.kind === "model" || usesPools(garden)
         ? poolWalkFor(garden, aroundOf(tendy), role, pin)
@@ -1765,13 +2028,15 @@ export const models = (options: ModelsOptions): Models => {
       : refused("denied", "No chosen account can run this model.");
   };
   const pinWords = (on: PinnedOn): Json =>
-    on.kind === "order"
-      ? "model and account order"
-      : on.kind === "ladder"
-        ? on.ladder
-        : on.kind === "model"
-          ? on.model
-          : on.route.program;
+    on.kind === "choice"
+      ? (on.model ?? "provider")
+      : on.kind === "order"
+        ? "model and account order"
+        : on.kind === "ladder"
+          ? on.ladder
+          : on.kind === "model"
+            ? on.model
+            : on.route.program;
 
   const pinOver = async (
     tendy: TendyId,
@@ -1781,14 +2046,30 @@ export const models = (options: ModelsOptions): Models => {
     over: (was: KeptTendy) => LaidOver | null,
     temporary = false,
   ): Promise<Answer> => {
+    const checkChoice = (): Answer | { kind: "route"; route: Route } => {
+      if (
+        on.kind !== "choice" ||
+        (!on.model && !on.lock) ||
+        (!on.model && on.effort)
+      )
+        return refused("invalid", "Choose a model or lock a provider.");
+      const plan = planFor(gardenOf(tendy), aroundOf(tendy), role, on);
+      if (!plan) return refused("invalid", NO_PROGRAM_CHOSEN);
+      const start = startProvider(plan);
+      return start.kind === "route"
+        ? start
+        : { kind: "refused", refusal: start.refusal };
+    };
     const checked =
-      on.kind === "order"
-        ? checkedOrder(tendy, role, on)
-        : on.kind === "ladder"
-          ? ladderRefusal(tendy, role, on.ladder)
-          : on.kind === "model"
-            ? modelPinRefusal(tendy, role, on)
-            : routeRefusal(tendy, role, on.route, by);
+      on.kind === "choice"
+        ? checkChoice()
+        : on.kind === "order"
+          ? checkedOrder(tendy, role, on)
+          : on.kind === "ladder"
+            ? ladderRefusal(tendy, role, on.ladder)
+            : on.kind === "model"
+              ? modelPinRefusal(tendy, role, on)
+              : routeRefusal(tendy, role, on.route, by);
     if (checked !== null && checked.kind !== "route") return checked;
     const at = now();
     await keep(
@@ -1837,7 +2118,7 @@ export const models = (options: ModelsOptions): Models => {
       aroundOf(tendy),
       fenceOf(role),
     );
-    if (accounts === null) {
+    if (accounts === null && !planFor(garden, aroundOf(tendy), role, null)) {
       return refused(
         "invalid",
         `${tendy} stays pinned: no defaults in this garden serve ${words.role(role)}, so unpinned it would have no route. Choose an account for the role under Model defaults first, or pick another route.`,
@@ -1885,6 +2166,14 @@ export const models = (options: ModelsOptions): Models => {
   };
 
   const startsOn = (garden: TendyId, role: RoleId): StartsOn => {
+    const plan = planFor(garden, gardensAround(garden), role, null);
+    if (plan) {
+      const first = plan.routes.find((r) => isFree(ledger(), accountOf(r))),
+        map = LadderName.spelled("Providers");
+      return first
+        ? { kind: "runs", map, program: first.program }
+        : { kind: "refused", map, why: unavailable(plan) };
+    }
     if (usesPools(garden)) {
       const walk = poolWalkFor(garden, gardensAround(garden), role, null);
       if (walk === null || walk.name === null) return { kind: "unserved" };
@@ -2113,6 +2402,7 @@ export const models = (options: ModelsOptions): Models => {
   const addAccount = async (
     program: ProgramName,
     credential: Added,
+    api?: CredentialSetup["api"],
   ): Promise<Answer> => {
     const name = credential.name;
     if (
@@ -2135,7 +2425,11 @@ export const models = (options: ModelsOptions): Models => {
             ACCOUNTS,
             [
               ...accountsIn(doc),
-              { account: { program, credential }, resets: [] },
+              {
+                account: { program, credential },
+                resets: [],
+                ...(api ? { api } : {}),
+              },
             ],
           ],
         ]),
@@ -2232,6 +2526,7 @@ export const models = (options: ModelsOptions): Models => {
 
   return {
     resolveSpawn,
+    providerStart,
     startSpawn,
     pickRefusal,
     held: heldWhy,

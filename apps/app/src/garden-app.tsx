@@ -2289,9 +2289,11 @@ function Shell(props: ShellProps) {
     works: StartWorks,
     entrance: Entrance,
     turned: Promise<void>,
+    modelChoice: Draft["modelChoice"],
   ): Promise<Notice | null> => {
     const outcome = outcomeOf(
       await client.call("tendies.start", {
+        ...(modelChoice ? { choice: modelChoice } : {}),
         role,
         parent: parent.id,
         name,
@@ -2391,6 +2393,7 @@ function Shell(props: ShellProps) {
           works,
           entrance,
           turned,
+          draft.modelChoice,
         ),
       (notice) => notice,
       (why): Notice => ({

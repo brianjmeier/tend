@@ -513,3 +513,54 @@ describe("an account's sign-in", () => {
     ]);
   });
 });
+
+import { fakeSecretStore } from "../settings/fake";
+import { providerKeys } from "./provider-keys";
+
+test("a direct API key stays in machine secrets, and a lock cannot silently follow a replacement endpoint", async () => {
+  const b = await bench(ENTRIES);
+  let n = 0;
+  const store = fakeSecretStore();
+  const keys = providerKeys(
+    store,
+    b.models,
+    () => ENTRIES,
+    () => String(++n).padStart(32, "0"),
+  );
+  const input = {
+    program: CLAUDE,
+    name: "Regional",
+    endpoint: "https://eu.example.com",
+    key: "private-value",
+  };
+  expect(
+    (await keys.add({ ...input, endpoint: "http://eu.example.com" })).kind,
+  ).toBe("refused");
+  expect(
+    (await keys.add({ ...input, endpoint: "https://key@example.com" })).kind,
+  ).toBe("refused");
+  expect((await keys.add({ ...input, program: PI })).kind).toBe("refused");
+  const added = await keys.add(input);
+  expect(added.kind).toBe("done");
+  const tag = b.models.accounts()[0]!.account.credential;
+  if (tag.kind !== "tag") throw new Error("expected provider");
+  expect(
+    JSON.stringify([added, b.models.accounts(), await b.accounts.list()]),
+  ).not.toContain(input.key);
+  expect(await keys.read(ENTRIES[0]!, tag.name)).toEqual({
+    endpoint: input.endpoint,
+    key: input.key,
+  });
+  expect(
+    await keys.read({ ...ENTRIES[0]!, executable: "/other" }, tag.name),
+  ).toBeNull();
+  expect(await keys.read(ENTRIES[1]!, tag.name)).toBeNull();
+  expect((await keys.add(input)).kind).toBe("refused");
+  expect((await keys.remove(CLAUDE, tag.name)).kind).toBe("done");
+  expect(
+    (await keys.add({ ...input, endpoint: "https://us.example.com" })).kind,
+  ).toBe("done");
+  expect(await keys.read(ENTRIES[0]!, tag.name)).toBeNull();
+  expect(b.models.accounts()[0]!.account.credential).not.toEqual(tag);
+  await b.writer.close();
+});

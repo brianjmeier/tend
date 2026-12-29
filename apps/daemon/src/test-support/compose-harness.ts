@@ -477,6 +477,8 @@ export const programmedAs = (chosen: boolean) =>
     ["programs", STAND_IN_PROGRAMS, chosen],
     ["models.ladders", STAND_IN_LADDERS, chosen],
     ["models.banned", [], false],
+    ["models.defaults", [], false],
+    ["models.matches", [], false],
     ["models.spent", [], false],
     ["roles.carry", [], false],
     ["roles.board", [], false],

@@ -74,6 +74,7 @@ export type RoutingOptions = {
 };
 
 export type Routing = {
+  reconsider(tendy: TendyId): void;
   follow(signal: AbortSignal): Promise<void>;
   repinned(tendy: TendyId, restoreModel?: boolean): void;
   released(): void;
@@ -437,7 +438,12 @@ export const routing = (options: RoutingOptions): Routing => {
     holding(tendy, null);
     if (decision.kind === "stay") return;
     if (decision.why.kind === "warned") return handOff(tendy, from, decision);
-    switchTo(tendy, from, decision, CONVERSATION_HANDED);
+    switchTo(
+      tendy,
+      from,
+      decision,
+      decision.freshSession ? { kind: "provider" } : CONVERSATION_HANDED,
+    );
   };
 
   const route = async (
@@ -514,6 +520,15 @@ export const routing = (options: RoutingOptions): Routing => {
   };
 
   const heard = async (tendy: TendyId, event: TurnEvent): Promise<void> => {
+    if (event.kind === "model-refused" && event.workStarted) {
+      await models.mark(accountOf(event.on), event.refusal);
+      await dropped(tendy);
+      const why =
+        "The provider stopped after work began. Review the last turn before continuing. Tend did not repeat it.";
+      problem(tendy, why);
+      await conversations.of(tendy)?.note(why, null);
+      return;
+    }
     if (event.kind === "model-refused")
       return refused(tendy, event.refusal, event.said, event.on);
     if (event.kind === "words-held") return heldForSignIn(tendy);
@@ -612,6 +627,17 @@ export const routing = (options: RoutingOptions): Routing => {
   };
 
   return {
+    reconsider: (tendy) =>
+      inOrder(async () => {
+        if (moving.has(tendy)) {
+          redecide.add(tendy);
+          return;
+        }
+        if (waiting.has(tendy) || needsChoice(tendy)) return;
+        const decision = await route(tendy, WAKE);
+        if (decision?.kind === "stay" && !pending.has(tendy))
+          await conversations.of(tendy)?.carry();
+      }),
     follow: async (signal) => {
       signal.addEventListener("abort", () => ticking.stop(), { once: true });
       for await (const { tendy, event } of turns.subscribe(signal))

@@ -77,6 +77,8 @@ export type BoxCommand = Extract<
 >;
 
 export type Route = {
+  readonly provider?: string;
+  readonly locked?: string | null;
   readonly program: string;
   readonly credential: PickedCredential | null;
   readonly model: string | null;
@@ -547,8 +549,11 @@ const modelOf = (route: Omit<Route, "kind">): string =>
 export const routeWords = (route: Omit<Route, "kind">): string => {
   const model = route.model === null ? autoModel(route.ran) : modelOf(route);
   return [
-    route.program,
-    ...(route.credential === null ? [] : [standsOnWords(route.credential)]),
+    route.provider ?? route.program,
+    ...(route.provider || route.credential === null
+      ? []
+      : [standsOnWords(route.credential)]),
+    ...(route.locked ? ["Locked to " + route.locked] : []),
     model,
     ...(route.effort === null ? [] : [route.effort]),
   ].join(" · ");
@@ -568,8 +573,11 @@ type Pressed = {
 };
 
 const drawnOf = (route: Route): Drawn => ({
-  account:
-    route.credential === null || route.credential.kind === "own"
+  account: route.provider
+    ? route.locked
+      ? "Locked · " + route.locked
+      : null
+    : route.credential === null || route.credential.kind === "own"
       ? null
       : accountNamed(route.credential),
   model: modelOf(route),

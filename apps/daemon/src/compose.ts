@@ -59,6 +59,11 @@ import {
   type ThreadId,
   type BuildId,
   SettingId,
+  MODEL_DEFAULTS,
+  list,
+  MODEL_MATCHES,
+  modelDefault,
+  readModelMatches,
   type Answer,
   type Done,
   type Refusal,
@@ -115,6 +120,7 @@ import {
 import { onDaemon } from "../../../packages/programs/src/environment";
 import {
   programToolsRefusal,
+  sameRoute,
   servedOf,
   servedTitle,
 } from "../../../packages/programs/src/index";
@@ -333,6 +339,7 @@ import {
   type Usable,
 } from "./models/index";
 import { accounts } from "./models/accounts";
+import { providerKeys } from "./models/provider-keys";
 import { signIns } from "./models/sign-in";
 import {
   askedSignIns,
@@ -488,6 +495,8 @@ import {
   gardenWrite,
   MODELS_BANNED,
   MODELS_BANNED_SETTING,
+  MODEL_DEFAULTS_SETTING,
+  MODEL_MATCHES_SETTING,
   MODELS_SPENT,
   MODELS_SPENT_SETTING,
   moveChanges,
@@ -723,6 +732,8 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
   },
   MODELS_LADDERS_SETTING,
   MODELS_BANNED_SETTING,
+  MODEL_DEFAULTS_SETTING,
+  MODEL_MATCHES_SETTING,
   MODELS_SPENT_SETTING,
   ROLES_CARRY_SETTING,
   ROLE_LISTENERS_SETTING,
@@ -1472,14 +1483,34 @@ const composeIn = async (
           judged(tendy, call, signal, false),
         );
   };
-  const made: Made = { world, homes: `${under}/homes`, spent: NO_SIGNS, judge };
-  const keptCatalogs = catalogs({
+  const made: Made = {
+    world,
+    homes: `${under}/homes`,
+    spent: NO_SIGNS,
+    judge,
+    api: (entry, name) => keysHere.read(entry, name),
+  };
+  const keptCatalogs: Catalogs = catalogs({
     writer,
     clock: world.clock,
     machine,
     gardens: () => showing.roster().entries.map((entry) => entry.id),
-    entries: programsIn,
-    ask: (entry, signal) => programOf(adapters, made, entry).models(signal),
+    entries: (garden) =>
+      programsIn(garden).flatMap((entry) => [
+        entry,
+        ...(entry.kind === "claude-code"
+          ? choices
+              .accounts()
+              .flatMap(({ account }) =>
+                account.program === entry.name
+                  ? [{ ...entry, credential: account.credential }]
+                  : [],
+              )
+          : []),
+      ]),
+    ask: (entry, signal) =>
+      programOf(adapters, made, entry).models(signal, entry.credential),
+    updated: () => routed?.released(),
     report,
   });
   catalogued = keptCatalogs;
@@ -1552,6 +1583,38 @@ const composeIn = async (
   const choices = models({
     world,
     writer,
+    providers: {
+      machine,
+      entries: (garden) =>
+        programsIn(garden)
+          .filter((e) => e.machine === machine && e.on)
+          .map((entry) => ({
+            name: entry.name,
+            kind: entry.kind,
+            offersFor: ({ credential }) => {
+              const kept = keptCatalogs.kept(
+                garden,
+                entry.name,
+                entry.kind === "claude-code" ? credential : undefined,
+              );
+              return kept?.failed ? [] : (kept?.listed?.models ?? []);
+            },
+            models: keptCatalogs.kept(garden, entry.name)?.listed?.models ?? [],
+          })),
+      defaults: (garden) => {
+        const read = decodeWith(
+          list(modelDefault),
+          valueOf(settings.read(garden, MODEL_DEFAULTS)),
+        );
+        return read.kind === "decoded" ? read.value : [];
+      },
+      matches: (garden) => {
+        const read = readModelMatches(
+          valueOf(settings.read(garden, MODEL_MATCHES)),
+        );
+        return read.kind === "decoded" ? read.value : [];
+      },
+    },
     defaults: defaultsFor,
     bans: bansFor,
     gardensAround: (garden) => [garden, ...showing.grownAbove(garden)],
@@ -1583,6 +1646,9 @@ const composeIn = async (
       (entry, at) => all.findIndex((one) => one.name === entry.name) === at,
     );
   };
+  const keysHere = providerKeys(secrets, choices, listedHere, () =>
+    unguessable(world),
+  );
   const accountsHere = accounts({
     world,
     homes: made.homes,
@@ -1592,11 +1658,21 @@ const composeIn = async (
       ...choices,
       signedIn: async (account) => {
         await choices.signedIn(account);
+        keptCatalogs.heard();
+        const garden = showing
+          .roster()
+          .entries.find((one) =>
+            programsIn(one.id).some(
+              (e) => e.name === account.program && e.machine === machine,
+            ),
+          );
+        if (garden) await keptCatalogs.again(garden.id, account.program);
         following.released();
       },
       removeAccount: async (account) => {
         const removed = await choices.removeAccount(account);
-        following.released();
+        keptCatalogs.heard();
+        checkLiveProviders();
         return removed;
       },
     },
@@ -1705,6 +1781,25 @@ const composeIn = async (
     report,
   });
   await given.start();
+  const checkProvider = (
+    tendy: TendyId,
+    on: import("../../../packages/programs/src/index").Route,
+  ) => {
+    if (!routed) return false;
+    const role = lookup.get(tendy)?.role;
+    if (!role) return false;
+    const next = choices.providerStart(tendy, role);
+    if (!next || (next.kind === "route" && sameRoute(next.route, on)))
+      return false;
+    routed.reconsider(tendy);
+    return true;
+  };
+  const checkLiveProviders = () => {
+    if (!routed) return;
+    for (const run of ran.all())
+      if (!run.ended) checkProvider(run.tendy, run.plan.route);
+    routed.released();
+  };
   const talks = conversations(
     world,
     `${under}/conversations`,
@@ -1714,6 +1809,7 @@ const composeIn = async (
       reminded: (tendy, round) => finished.reminded(tendy, round),
       forking: (tendy) => roster.forking(tendy),
       signedOut: (on) => choices.signedOut(accountOf(on)),
+      providerChanged: checkProvider,
       paced: (tendy) => {
         if (pacer?.paced(tendy)) return true;
         const line = agents;
@@ -1769,6 +1865,7 @@ const composeIn = async (
     report,
   });
   const ran = runs({
+    api: made.api,
     withoutMcp: (tendy, program, place) =>
       nativeMcps.forLaunch(tendy, program, place),
     project: projects.forLaunch,
@@ -2180,10 +2277,12 @@ const composeIn = async (
     sitsHere: here.kind === "dialing",
     far: (garden) => farListings.settings(garden),
     safety: (garden) => gatingIn.safety(garden),
-    touched: () => {
+    touched: (ids) => {
       mcpSettingsChanged = true;
       changes.touch();
       catalogued?.heard();
+      if (ids?.some((id) => id === PROGRAMS || id.startsWith("models.")))
+        checkLiveProviders();
     },
     report,
   });
@@ -4756,12 +4855,29 @@ const composeIn = async (
         ? listed
         : listed.map((one) => ({ ...one, underWay: [] }));
     }),
-    procedure("accounts.add", "app", (input) =>
-      accountsHere.add(input.program, input.name),
-    ),
-    procedure("accounts.remove", "app", (input) =>
-      accountsHere.remove(input.program, input.name),
-    ),
+    procedure("accounts.add", "app", async (input) => {
+      const answer = await accountsHere.add(input.program, input.name);
+      if (answer.kind === "done") keptCatalogs.heard();
+      return answer;
+    }),
+    procedure("accounts.addKey", "app", async (input, as) => {
+      if (as.kind !== "app" || as.from !== "here" || input.machine !== machine)
+        return refused("denied", "Add an API key on its own machine.");
+      const answer = await keysHere.add(input);
+      if (answer.kind === "done") {
+        keptCatalogs.heard();
+        following.released();
+      }
+      return answer;
+    }),
+    procedure("accounts.remove", "app", async (input) => {
+      if (!keysHere.has(input.program, input.name))
+        return accountsHere.remove(input.program, input.name);
+      const answer = await keysHere.remove(input.program, input.name);
+      keptCatalogs.heard();
+      checkLiveProviders();
+      return answer;
+    }),
     procedure("accounts.schedule", "app", (input) =>
       accountsHere.schedule(input.program, input.name, input.reset),
     ),

@@ -581,3 +581,42 @@ test("Claude Code blocks the approved host for this launch, including plugin ser
   ]);
   expect(args).not.toContain("--strict-mcp-config");
 });
+
+import { apiEnvironment } from "./launch";
+
+test("a key launch uses only its configured origin and authentication method", () => {
+  const env = apiEnvironment(
+    [
+      ["ANTHROPIC_AUTH_TOKEN", "other"],
+      ["CLAUDE_CODE_OAUTH_TOKEN", "session"],
+      ["CLAUDE_CODE_USE_VERTEX", "1"],
+      ["ANTHROPIC_BASE_URL", "https://other.example.com"],
+      ["LANG", "C"],
+    ],
+    { endpoint: "https://eu.example.com", key: "test-key" },
+  );
+  expect(Object.fromEntries(env)).toEqual({
+    LANG: "C",
+    ANTHROPIC_API_KEY: "test-key",
+    ANTHROPIC_BASE_URL: "https://eu.example.com",
+    CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+  });
+});
+
+test("a subscription cannot silently launch on an ambient API key or gateway", () => {
+  expect(
+    Object.fromEntries(
+      apiEnvironment(
+        [
+          ["ANTHROPIC_API_KEY", "ambient"],
+          ["ANTHROPIC_BASE_URL", "https://example.com"],
+          ["CLAUDE_CONFIG_DIR", "/homes/work"],
+        ],
+        null,
+      ),
+    ),
+  ).toEqual({
+    CLAUDE_CONFIG_DIR: "/homes/work",
+    CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+  });
+});

@@ -2707,3 +2707,46 @@ programContract("Claude Code on the stand-in", () => ({
   world,
   base: (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, ""),
 }));
+
+test("a key connection launches Claude Code against only that endpoint without putting its secret in arguments or helper files", async () => {
+  const w = fakeWorld(FAKE_START);
+  w.env.set("HOME", "/Users/person");
+  w.env.set("ANTHROPIC_API_KEY", "wrong-key");
+  w.env.set("CLAUDE_CODE_OAUTH_TOKEN", "ambient");
+  w.env.set("ANTHROPIC_BASE_URL", "https://wrong.example.com");
+  w.processes.script(EXECUTABLE, { kind: "runs" });
+  printing(w, "2.1.300");
+  const asked = plan();
+  const name = CredentialName.spelled("api.123");
+  const program = claudeCode(w.world, {
+    name: CLAUDE_CODE,
+    executable: EXECUTABLE,
+    homes: "/homes",
+    spent: NO_SIGNS,
+    api: async (tag) =>
+      tag === name
+        ? { endpoint: "https://eu.example.com", key: "example-only" }
+        : null,
+  });
+  const { launch, program: started } = await sayingItsGateHolds(
+    w,
+    program.launch(
+      {
+        ...asked,
+        route: { ...asked.route, credential: { kind: "tag", name } },
+      },
+      new AbortController().signal,
+    ),
+  );
+  expect(launch.kind).toBe("running");
+  const command = w.processes.ran().find((r) => r.args[0] === "-p")!;
+  const env = Object.fromEntries(command.env);
+  expect(env.ANTHROPIC_BASE_URL).toBe("https://eu.example.com");
+  expect(env.ANTHROPIC_API_KEY).toBe("example-only");
+  expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+  expect(command.args.join(" ")).not.toContain("example-only");
+  expect(
+    new TextDecoder().decode(await w.files.read(asked.valuesAt)),
+  ).not.toContain("example-only");
+  if (started) w.processes.end(started.group, { kind: "code", code: 0 });
+});

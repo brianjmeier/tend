@@ -259,6 +259,7 @@ export type ProgramsRead =
   | { readonly kind: "refused"; readonly why: string };
 
 export type SetUpReads = {
+  readonly hasProviders?: boolean;
   readonly hosts: HostsRead;
   readonly links: readonly MachineLink[];
   readonly chosen: string | null;
@@ -786,10 +787,12 @@ const lineOf = (
   path: string,
 ): Pick<ProgramLine, "added" | "programs" | "ladders"> => {
   const kept = keptOf(reads.listed, adapter, machine, path);
-  const ladders = laddersFor(
-    reads.ladders,
-    kept?.name ?? nameFor(reads.listed, adapter, machine),
-  );
+  const ladders = reads.hasProviders
+    ? null
+    : laddersFor(
+        reads.ladders,
+        kept?.name ?? nameFor(reads.listed, adapter, machine),
+      );
   if (kept === null)
     return {
       added: false,

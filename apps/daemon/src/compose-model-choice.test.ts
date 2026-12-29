@@ -632,3 +632,228 @@ test("the Home overview includes the choices made on a linked devbox", async () 
     await pair.stop();
   }
 });
+
+test("a Builder follows role, personal, then the latest role default and never changes a sibling", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const tendy = daemon.builder;
+    await offeredModels(daemon, tendy);
+    const model = (name: string) => ({ model: name, effort: null, lock: null });
+    const change = async (first: string) => {
+      const id = SettingId.spelled("models.defaults");
+      const row = (
+        await rpcAnswer(daemon, "settings.list", daemon.app, {})
+      ).find((one) => one.setting.id === id)!;
+      const value = [
+        { role: null, ...model("other") },
+        { role: "builder", ...model(first) },
+      ];
+      const result = await rpcAnswer(daemon, "settings.change", daemon.app, {
+        garden: daemon.home,
+        changes: [
+          {
+            id,
+            was: row.from.kind === "default" ? null : row.setting.value,
+            value,
+          },
+        ],
+      });
+      expect(result).toMatchObject({ kind: "done" });
+    };
+    const inspect = (id: TendyId) =>
+      rpcAnswer(daemon, "tendy.options", daemon.app, {
+        of: { kind: "tendy", tendy: id },
+      });
+    await change("first");
+    expect(await inspect(tendy)).toMatchObject({
+      done: {
+        options: {
+          providers: { source: "role", personal: null },
+          next: { model: "first" },
+        },
+      },
+    });
+    const pick = await rpcAnswer(daemon, "tendy.pick", daemon.app, {
+      tendy,
+      change: { kind: "choice", ...model("backup") },
+    });
+    expect(pick).toMatchObject({ kind: "done" });
+    await change("other");
+    expect(await inspect(tendy)).toMatchObject({
+      done: {
+        options: {
+          providers: {
+            personal: { model: "backup" },
+            defaults: { model: "other" },
+          },
+          next: { model: "backup" },
+        },
+      },
+    });
+    const sibling = await startUnder(daemon, "builder", daemon.home, "local");
+    expect(await inspect(sibling)).toMatchObject({
+      done: {
+        options: { providers: { personal: null }, next: { model: "other" } },
+      },
+    });
+    expect(
+      await rpcAnswer(daemon, "tendy.pick", daemon.app, {
+        tendy,
+        change: { kind: "inherit" },
+      }),
+    ).toMatchObject({ kind: "done" });
+    expect(await inspect(tendy)).toMatchObject({
+      done: {
+        options: { providers: { personal: null }, next: { model: "other" } },
+      },
+    });
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a garden lock also applies to explicit startup routes and existing saved choices", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const tendy = daemon.builder;
+    await offeredModels(daemon, tendy);
+    const route = {
+      program: "stand-in",
+      credential: { kind: "own" },
+      model: "first",
+      effort: null,
+    };
+    const initial = await rpcAnswer(daemon, "tendies.pin", daemon.app, {
+      tendy,
+      on: { kind: "route", route },
+    });
+    expect(initial.kind).toBe("done");
+    const lock = {
+      machine: "different-machine",
+      account: { program: "stand-in", credential: { kind: "own" } },
+    };
+    const applied = await rpcAnswer(daemon, "settings.change", daemon.app, {
+      garden: daemon.home,
+      changes: [
+        {
+          id: SettingId.spelled("models.defaults"),
+          was: null,
+          value: [{ role: "builder", model: "first", effort: null, lock }],
+        },
+      ],
+    });
+    expect(applied.kind).toBe("done");
+    const options = await rpcAnswer(daemon, "tendy.options", daemon.app, {
+      of: { kind: "tendy", tendy },
+    });
+    expect(options).toMatchObject({ done: { options: { next: null } } });
+    const asked = await rpcAnswer(daemon, "tendies.start", daemon.app, {
+      parent: daemon.home,
+      role: "builder",
+      brief: "Do nothing",
+      name: null,
+      route,
+      machine: "local",
+      works: { kind: "garden" },
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+      once: null,
+    });
+    expect(asked).toMatchObject({
+      kind: "refused",
+      refusal: { why: expect.stringContaining("locked") },
+    });
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a personal pick at creation is applied before launch and survives a restart", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  let live: Restarting = daemon;
+  try {
+    await offeredModels(daemon, daemon.builder);
+    const choice = { model: "backup", effort: null, lock: null };
+    const started = await rpcAnswer(daemon, "tendies.start", daemon.app, {
+      parent: daemon.home,
+      role: "builder",
+      brief: "",
+      name: null,
+      route: null,
+      choice,
+      machine: "local",
+      works: { kind: "garden" },
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+      once: null,
+    });
+    if (started.kind !== "done") throw new Error(JSON.stringify(started));
+    const tendy = started.done.started;
+    if (typeof tendy !== "string") throw new Error("missing started Tendy");
+    expect(daemon.program.launches().at(-1)?.route.model).toEqual(
+      ModelId.spelled("backup"),
+    );
+    live = await daemon.restart();
+    const answer = await rpcAnswer(live, "tendy.options", live.app, {
+      of: { kind: "tendy", tendy },
+    });
+    expect(answer).toMatchObject({
+      done: { options: { providers: { personal: choice } } },
+    });
+  } finally {
+    await live.stop();
+  }
+});
+
+test("a garden can set its own model but cannot create a private Builder preset", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    await offeredModels(daemon, daemon.builder);
+    const change = (garden: TendyId, role: string | null, model: string) =>
+      rpcAnswer(daemon, "settings.change", daemon.app, {
+        garden,
+        changes: [
+          {
+            id: SettingId.spelled("models.defaults"),
+            was: null,
+            value: [{ role, model, effort: null, lock: null }],
+          },
+        ],
+      });
+    expect(await change(daemon.builder, "builder", "other")).toMatchObject({
+      kind: "refused",
+    });
+    expect(await change(daemon.home, "builder", "first")).toMatchObject({
+      kind: "done",
+    });
+    expect(await change(daemon.builder, null, "backup")).toMatchObject({
+      kind: "done",
+    });
+    const child = await startUnder(daemon, "builder", daemon.builder);
+    expect(
+      await rpcAnswer(daemon, "tendy.options", daemon.app, {
+        of: { kind: "tendy", tendy: child },
+      }),
+    ).toMatchObject({
+      done: {
+        options: { providers: { source: "role" }, next: { model: "first" } },
+      },
+    });
+  } finally {
+    await daemon.stop();
+  }
+});

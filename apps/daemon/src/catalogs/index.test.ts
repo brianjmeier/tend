@@ -568,3 +568,28 @@ describe("a program asked for its models again on request", () => {
     expect(b.asks).toHaveLength(0);
   });
 });
+
+import { CredentialName } from "../../../../packages/programs/src/index";
+
+test("two credentials sharing a program retain distinct model catalogs", async () => {
+  const api = {
+    kind: "tag" as const,
+    name: CredentialName.spelled("api.regional"),
+  };
+  const own = claude("claude-code");
+  const regional = { ...own, credential: api };
+  const b = await bench([[HOME, [own, regional]]]);
+  try {
+    b.made().start();
+    await until(() => b.asks.length === 2);
+    await answered(b, 0, LISTED);
+    await answered(b, 1, RELISTED);
+    expect(b.made().kept(HOME, own.name)?.listed?.models).toEqual(LARGE);
+    expect(b.made().kept(HOME, own.name, api)?.listed?.models[0]?.name).toBe(
+      "Small",
+    );
+  } finally {
+    await b.made().stop();
+    await b.writer().close();
+  }
+});

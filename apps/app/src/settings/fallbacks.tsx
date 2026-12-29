@@ -65,6 +65,7 @@ export type MapOffers = {
 };
 
 export type FallbackMapsProps = {
+  readonly earlierOnly?: boolean;
   readonly maps: readonly KeptMap[];
   readonly was: readonly KeptMap[] | null;
   readonly offers: MapOffers;
@@ -522,6 +523,7 @@ export function FallbackMaps({
   was,
   offers,
   write,
+  earlierOnly = false,
 }: FallbackMapsProps): ReactNode {
   const offered = allPicks(offers.picks);
   const entries = entriesOf(offered);
@@ -664,7 +666,7 @@ export function FallbackMaps({
           {`Removed: ${removed.map((pool) => pool.name).join(", ")}`}
         </p>
       )}
-      {was === null ? (
+      {was === null && !earlierOnly ? (
         <AddPool
           offers={offers}
           everythingTaken={everythingTaken}

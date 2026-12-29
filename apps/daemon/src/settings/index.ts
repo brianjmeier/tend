@@ -143,7 +143,7 @@ export type SettingsOptions = {
   readonly sitsHere: boolean;
   readonly far: (garden: TendyId) => readonly GardenValue[] | null;
   readonly safety: (garden: TendyId) => Safety;
-  readonly touched: () => void;
+  readonly touched: (settings?: readonly SettingId[]) => void;
   readonly report: (what: string, error: unknown) => void;
 };
 
@@ -1265,10 +1265,11 @@ export const settingsOn = async (
   const committed = async (
     failing: string,
     change: (doc: Doc) => Change,
+    settings?: readonly SettingId[],
   ): Promise<Answer | null> => {
     try {
       await writer.commit(change);
-      options.touched();
+      options.touched(settings);
       return null;
     } catch (error) {
       return refused("unreachable", `${failing}: ${thrownWords(error)}`);
@@ -1503,38 +1504,42 @@ export const settingsOn = async (
     if (placed.kind === "refused") return placed.answer;
     const { declared, part } = placed;
     let answer: Answer = done("written", id);
-    const failed = await committed(`${id} was not written`, (doc) => {
-      const choices = choicesIn(doc.part(part.key));
-      if (choosing.kind === "clear") {
-        answer = done("cleared", id);
-        return new Map([[part.key, without(choices, id)]]);
-      }
-      const written = choosing.written(part.now(doc));
-      if (written === null) {
-        answer = refused("invalid", choosing.nowhere);
-        return new Map();
-      }
-      const checked = wholeOf(id, declared, written, part.now(doc));
-      if (checked.kind === "refused") {
-        answer = checked.answer;
-        return new Map();
-      }
-      const whole = checked.whole;
-      const grown =
-        choosing.kind === "add" ? null : growth(id, part.now(doc), whole);
-      if (grown !== null) {
-        answer = grown;
-        return new Map();
-      }
-      if (
-        at.kind === "garden" &&
-        Object.hasOwn(choices, id) &&
-        Array.isArray(whole) &&
-        keptAs(declared.older, choices[id]!).kind === "replaces"
-      )
-        answer = replacedAbove(doc, at.garden, id, declared) ?? answer;
-      return new Map([[part.key, { ...choices, [id]: whole }]]);
-    });
+    const failed = await committed(
+      `${id} was not written`,
+      (doc) => {
+        const choices = choicesIn(doc.part(part.key));
+        if (choosing.kind === "clear") {
+          answer = done("cleared", id);
+          return new Map([[part.key, without(choices, id)]]);
+        }
+        const written = choosing.written(part.now(doc));
+        if (written === null) {
+          answer = refused("invalid", choosing.nowhere);
+          return new Map();
+        }
+        const checked = wholeOf(id, declared, written, part.now(doc));
+        if (checked.kind === "refused") {
+          answer = checked.answer;
+          return new Map();
+        }
+        const whole = checked.whole;
+        const grown =
+          choosing.kind === "add" ? null : growth(id, part.now(doc), whole);
+        if (grown !== null) {
+          answer = grown;
+          return new Map();
+        }
+        if (
+          at.kind === "garden" &&
+          Object.hasOwn(choices, id) &&
+          Array.isArray(whole) &&
+          keptAs(declared.older, choices[id]!).kind === "replaces"
+        )
+          answer = replacedAbove(doc, at.garden, id, declared) ?? answer;
+        return new Map([[part.key, { ...choices, [id]: whole }]]);
+      },
+      [id],
+    );
     return failed ?? answer;
   };
 
@@ -1768,6 +1773,7 @@ export const settingsOn = async (
           answer = plan.answer;
           return new Map();
         },
+        chosen.map((one) => one.id),
       );
       return failed ?? answer;
     },

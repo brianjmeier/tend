@@ -496,6 +496,8 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
       "programs",
       "models.ladders",
       "models.banned",
+      "models.defaults",
+      "models.matches",
       "models.spent",
       "roles.carry",
       "roles.board",

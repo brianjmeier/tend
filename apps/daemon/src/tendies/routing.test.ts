@@ -57,7 +57,6 @@ import { openWriter } from "../state/index";
 import { heldWriter } from "../test-support/held-writer";
 import {
   CLOSES,
-  CUT_OFF_AFTER_WORK,
   HANDOFF_ASKED,
   NO_HANDOFF_WRITTEN,
   ofItselfCutOff,
@@ -855,7 +854,7 @@ describe("only a turn that was cut off is asked again", () => {
     await b.stop();
   });
 
-  test("a refused turn that had begun to act is asked again with a word to check first what is done, which the chat shows each time it is sent", async () => {
+  test("a refused turn that had begun to act stops without replaying an action", async () => {
     const b = await bench([ladder("own", [OWN], [BUILDER])], []);
     const overloaded = refusedBy({ kind: "overloaded" });
     b.program.play([USED, overloaded]);
@@ -865,13 +864,10 @@ describe("only a turn that was cut off is asked again", () => {
       b.fake.clock.advance(HOUR_MS);
       await settle();
     }
-    const again = `${CUT_OFF_AFTER_WORK}\n\nsend the letter`;
-    expect([
-      asks(b),
-      (await b.rows()).filter(
-        (row) => row.kind === "mail" && row.words === CUT_OFF_AFTER_WORK,
-      ).length,
-    ]).toEqual([["send the letter", again, again], 2]);
+    expect(asks(b)).toEqual(["send the letter"]);
+    expect((await b.rows()).map((row) => said(row))).toContainEqual(
+      expect.stringContaining("Tend did not repeat it"),
+    );
     await b.stop();
   });
 

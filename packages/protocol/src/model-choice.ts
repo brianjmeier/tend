@@ -20,6 +20,9 @@ import {
   type PickEntry,
   sameCredential,
   mapCard,
+  modelOffer,
+  providerChoice,
+  providerChoiceFields,
   modelOrder,
   orderFields,
   pickable,
@@ -28,6 +31,8 @@ import {
 } from "./picks";
 import { matchModelOffer } from "./model-match";
 import { runsOn } from "./transcript";
+import { modelMatch } from "./provider-models";
+import { keyInfo } from "./accounts";
 
 const duration = {
   ...words(["turn", "tendy", "inherit"] as const),
@@ -60,6 +65,7 @@ export const pickForTool: Schemed<MessageOf<typeof select>> = {
 export const optionsForTool = message({ tendy: TendyId });
 export const optionsAsked = message({ of: picksOf });
 const change = variants({
+  choice: providerChoiceFields,
   select: selectFields,
   order: orderFields,
   inherit: {},
@@ -83,9 +89,28 @@ export const modelAccount = message({
   models: list(ModelId),
 });
 export type ModelAccount = MessageOf<typeof modelAccount>;
+export const providerConnection = message({
+  account: mapCard,
+  billing: words(["subscription", "key", "managed"] as const),
+  lockable: flag,
+  defaultAllowed: flag,
+  offers: list(modelOffer),
+});
+export type ProviderConnection = MessageOf<typeof providerConnection>;
+export const providerView = message({
+  connections: list(providerConnection),
+  keys: list(keyInfo),
+  personal: nullable(providerChoice),
+  defaults: providerChoice,
+  source: words(["role", "garden", "home"] as const),
+  legacy: flag,
+  matches: list(modelMatch),
+});
+export type ProviderView = MessageOf<typeof providerView>;
 export const modelOptions = filledSince(
-  { approved: null },
+  { approved: null, providers: null },
   message({
+    providers: nullable(providerView),
     approved: nullable(modelOrder),
     machine: text,
     catalog: pickable,
@@ -99,7 +124,9 @@ export const modelOptions = filledSince(
     issue: nullable(text),
   }),
 );
-export type ModelOptions = MessageOf<typeof modelOptions>;
+export type ModelOptions = Omit<MessageOf<typeof modelOptions>, "providers"> & {
+  readonly providers?: ProviderView | null;
+};
 
 export const sameModelAccount = (a: MapCard, b: MapCard) =>
   a.program === b.program && sameCredential(a.credential, b.credential);

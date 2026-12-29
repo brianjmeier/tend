@@ -362,6 +362,7 @@ export type Decision =
   | { readonly kind: "stay" }
   | {
       readonly kind: "move";
+      readonly freshSession?: boolean;
       readonly to: Route;
       readonly wanted: Wanted | null;
       readonly why: Why;

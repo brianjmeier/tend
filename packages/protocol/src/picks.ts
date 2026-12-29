@@ -22,6 +22,7 @@ import {
   ModelId,
   ProgramName,
   RoleId,
+  SettingId,
   TendyId,
 } from "./ids";
 import { modelBanCodec, type ModelBan } from "./model-match";
@@ -111,6 +112,21 @@ export const modelPreference = message({
   effort: nullable(Effort),
 });
 export type ModelPreference = MessageOf<typeof modelPreference>;
+export const providerLock = message({ machine: text, account: mapCard });
+export type ProviderLock = MessageOf<typeof providerLock>;
+export const providerChoiceFields = {
+  model: nullable(ModelId),
+  effort: nullable(Effort),
+  lock: nullable(providerLock),
+};
+export const providerChoice = message(providerChoiceFields);
+export type ProviderChoice = MessageOf<typeof providerChoice>;
+export const modelDefault = message({
+  role: nullable(RoleId),
+  ...providerChoiceFields,
+});
+export type ModelDefault = MessageOf<typeof modelDefault>;
+export const MODEL_DEFAULTS = SettingId.spelled("models.defaults");
 export const orderFields = {
   accounts: nullable(list(mapCard)),
   models: nullable(list(modelPreference)),
@@ -132,7 +148,11 @@ const hostingPins = {
 // The full order belongs to tendy.options and the stored pin.
 export const hostingPin = variants(hostingPins);
 export type HostingPin = MessageOf<typeof hostingPin>;
-export const pinnedOn = variants({ order: orderFields, ...hostingPins });
+export const pinnedOn = variants({
+  choice: providerChoiceFields,
+  order: orderFields,
+  ...hostingPins,
+});
 export type PinnedOn = MessageOf<typeof pinnedOn>;
 
 export const pickedModelBan: Shaped<ModelBan<PickedCredential>> =

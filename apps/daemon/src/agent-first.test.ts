@@ -203,9 +203,10 @@ test("the first local Home is kept with the detected program, a reviewer and a r
       },
     ]);
     expect(value("models.ladders")).toMatchObject([
-      { name: "Standard", kind: "fallbacks" },
-      { name: "safety-reviewer", kind: "fallbacks" },
+      { name: "safety-reviewer", kind: "accounts" },
+      { name: "safety-reviewer", kind: "models" },
     ]);
+    expect(value("models.defaults")).toEqual([]);
     expect([value("gate.safety"), value("first-run")]).toEqual([
       "reviewing",
       "answered",
@@ -337,6 +338,51 @@ test("a missing or unrecognized program, a supplied path and a remote target can
     ).toBe(400);
     expect(await rpcAnswer(daemon, "tendies.list", daemon.app, {})).toEqual([]);
     expect(daemon.program.launches()).toHaveLength(0);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a connected key is available automatically for new choices without an account list or approval", async () => {
+  const daemon = await fresh();
+  try {
+    const home = startedBy(
+      await rpcAnswer(daemon, "tendies.startHome", daemon.app, {
+        machine: "local",
+        program: "claude-code",
+      }),
+    )!;
+    const added = await rpcAnswer(daemon, "accounts.addKey", daemon.app, {
+      machine: "local",
+      program: "claude-code",
+      name: "Regional",
+      endpoint: "https://eu.example.com",
+      key: "fake-key-only",
+    });
+    expect(added).toMatchObject({ kind: "done" });
+    const providers = await rpcAnswer(daemon, "accounts.list", daemon.app, {
+      machine: "local",
+    });
+    expect(providers[0]?.keys?.[0]).toMatchObject({
+      label: "Regional",
+      endpoint: "https://eu.example.com",
+    });
+    const read = await rpcAnswer(daemon, "tendy.options", daemon.app, {
+      of: { kind: "tendy", tendy: home },
+    });
+    expect(read).toMatchObject({
+      done: {
+        options: {
+          providers: {
+            legacy: false,
+            connections: [{ billing: "subscription" }, { billing: "key" }],
+          },
+        },
+      },
+    });
+    expect(JSON.stringify([added, providers, read])).not.toContain(
+      "fake-key-only",
+    );
   } finally {
     await daemon.stop();
   }

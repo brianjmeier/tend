@@ -147,6 +147,7 @@ import {
 } from "./mcp-proxy";
 import {
   accountOn,
+  addKeyOn,
   accountSchedule,
   accountsOn,
   programAccounts,
@@ -172,6 +173,8 @@ import { archivedLine, roleInfo, tendyLine } from "./tendies";
 import {
   ASK_MODELS_AGAIN_SAYS,
   modelsAskedAgain,
+  providerChoice,
+  type ProviderChoice,
   picked,
   pickable,
   pickedCredential,
@@ -511,6 +514,7 @@ export const tendyReach: Schemed<TendyReach> = {
   ...words(REACHES),
   schema: { type: "string", enum: [...REACHES] },
 };
+export type PersonStart = TendyStart & { readonly choice?: ProviderChoice };
 export type StartAsk = Omit<TendyStart, "reads" | "tells" | "reach">;
 const asked = {
   role: RoleId,
@@ -523,12 +527,27 @@ const asked = {
   once: nullable(text),
 };
 export const startAsk = struct<StartAsk>(asked);
-export const tendyStart = struct<TendyStart>({
+const startFields = {
   ...asked,
   reads: readingAt,
   tells,
   reach: tendyReach,
-});
+};
+const startWithRoute = struct(startFields);
+const startWithChoice = struct({ ...startFields, choice: providerChoice });
+// The page may send an exact model choice. Keep garden.start's schema
+// and its existing program permissions unchanged.
+export const tendyStart: Schemed<PersonStart> = {
+  ...shaped<PersonStart>(
+    eitherShape([startWithRoute, startWithChoice]),
+    (value, where, refuse) =>
+      (isRecord(value) && "choice" in value
+        ? startWithChoice
+        : startWithRoute
+      ).decode(value, where, refuse),
+  ),
+  schema: startWithRoute.schema,
+};
 const startAddress = (input: TendyStart): Address =>
   input.machine === null ? caller() : itsMachine({ machine: input.machine });
 const START_SAYS =
@@ -1330,6 +1349,13 @@ export const PROCEDURES = {
   "accounts.add": procedure(
     "theirMachine",
     accountOn,
+    answer,
+    itsMachine,
+    unkept,
+  ),
+  "accounts.addKey": procedure(
+    "theirMachine",
+    addKeyOn,
     answer,
     itsMachine,
     unkept,

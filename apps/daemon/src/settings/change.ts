@@ -3,6 +3,9 @@ import {
   appliesTo,
   closest,
   GATE_SAFETY,
+  MODEL_DEFAULTS,
+  modelDefault,
+  list,
   GATE_WORDS,
   heardAbove,
   letsThrough,
@@ -736,7 +739,23 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     garden: TendyId,
     change: SettingChange,
   ): Answer | null => {
-    if (reach.kind !== "job" || change.id !== MODELS_LADDERS) return null;
+    if (reach.kind !== "job") return null;
+    if (change.id === MODEL_DEFAULTS) {
+      for (const value of [
+        settings.own(garden, MODEL_DEFAULTS),
+        change.value,
+      ]) {
+        const rows = decodeWith(list(modelDefault), value ?? []);
+        if (rows.kind === "refused") return refused("invalid", rows.why);
+        if (rows.value.some((r) => r.role && !picksHeld(reach.job, r.role)))
+          return refused(
+            "denied",
+            "This role’s model is managed by another settings garden.",
+          );
+      }
+      return null;
+    }
+    if (change.id !== MODELS_LADDERS) return null;
     const touched = rolesTouched(
       poolsIn(settings.own(garden, MODELS_LADDERS)),
       poolsIn(change.value),
@@ -860,6 +879,23 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   ): { readonly map: string; readonly model: ModelId } | null => {
     const maps = chosen.find((one) => one.id === MODELS_LADDERS);
     const bans = options.bans(garden);
+    const presets = chosen.find((one) => one.id === MODEL_DEFAULTS);
+    if (presets && bans.length) {
+      const read = decodeWith(list(modelDefault), presets.value ?? []);
+      if (read.kind === "decoded")
+        for (const row of read.value) {
+          const model = row.model;
+          if (
+            model &&
+            bans.some(
+              (b) =>
+                b.on.kind === "everywhere" &&
+                modelPatternMatches(b.model, model, null),
+            )
+          )
+            return { map: row.role ?? "garden", model };
+        }
+    }
     if (maps === undefined || bans.length === 0) return null;
     const before = setsIn(maps.was);
     // A ban on a set refuses a model put in there. One the person left there stays theirs, and so does the ban on it.

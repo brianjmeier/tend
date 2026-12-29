@@ -204,6 +204,7 @@ export type HeldWhy =
   | "paced";
 
 export type Holding = {
+  readonly providerChanged?: (tendy: TendyId, route: Route) => boolean;
   readonly reminded: (tendy: TendyId, round: number) => boolean;
   readonly forking: (tendy: TendyId) => boolean;
   readonly signedOut: (on: Route) => boolean;
@@ -771,6 +772,7 @@ type Asked = {
 };
 
 type Live = {
+  workStarted?: boolean;
   readonly of: TurnOf;
   readonly begun: Begun;
   /** What it was asked and has no result for yet. */
@@ -1783,6 +1785,7 @@ const owned = ({
     // preparation, with no await between this check and the handoff.
     if (stops !== stoppedThrough) return { kind: "busy" };
     if (ready?.kind === "refused") return ready;
+    if (holding.providerChanged?.(tendy, on)) return { kind: "busy" };
     const delivery: ProgramDelivery = {
       text,
       mode,
@@ -2420,6 +2423,19 @@ const owned = ({
       await started(event.kind === "own-turn-started");
     if (event.kind === "steered-in") await readIn();
     const over = minded(event);
+    if (
+      turn &&
+      ((event.kind === "text-delta" && event.text.length > 0) ||
+        event.kind === "tool-input" ||
+        event.kind === "tool-output" ||
+        event.kind === "tool-edits" ||
+        event.kind === "inner-calls" ||
+        event.kind === "asked" ||
+        (event.kind === "item-opened" &&
+          event.what.kind !== "message" &&
+          event.what.kind !== "thinking"))
+    )
+      turn.workStarted = true;
     if (event.kind === "widget") keepWidget(event);
     if (event.kind === "goes-on" && turn !== null) {
       if (!isOvertaken(turn)) {
@@ -2439,6 +2455,7 @@ const owned = ({
         refusal: event.refusal,
         said: event.said,
         on,
+        ...(turn?.workStarted ? { workStarted: true } : {}),
       });
       if (cutsOffOwn)
         await write([

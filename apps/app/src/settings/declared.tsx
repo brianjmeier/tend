@@ -2,6 +2,7 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 
 import {
   replacedWords,
+  MODEL_DEFAULTS,
   sameJson,
   type DrawnControl,
   type From,
@@ -627,6 +628,10 @@ export function FallbackSetting({
   return (
     <div data-setting={setting.id}>
       <FallbackMaps
+        earlierOnly={
+          state.listing.kind === "read" &&
+          state.listing.listed.some((row) => row.setting.id === MODEL_DEFAULTS)
+        }
         maps={maps}
         was={was}
         offers={{

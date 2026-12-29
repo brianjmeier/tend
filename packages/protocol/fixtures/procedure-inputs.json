@@ -828,6 +828,13 @@
     "program": "claude-code",
     "name": "work"
   },
+  "accounts.addKey": {
+    "machine": "mac",
+    "program": "claude-code",
+    "name": "Regional",
+    "endpoint": "https://eu.example.com",
+    "key": "example"
+  },
   "accounts.remove": {
     "machine": "mac",
     "program": "claude-code",

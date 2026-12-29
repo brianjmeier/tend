@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import {
   ProgramName,
+  ModelId,
   SkillName,
   TendyId,
   type ProgramTools,
@@ -955,7 +956,8 @@ describe("runs", () => {
       history: "new",
     });
     await settle(() => kept.live(BUILDER)?.token !== null);
-    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED);
+    const tuned = { ...ONE, model: ModelId.spelled("alternate") };
+    const moved = await kept.replace(BUILDER, tuned, CONVERSATION_HANDED);
     if (moved.kind !== "launched") throw new Error(moved.why);
     await kept.launch({
       tendy: OTHER,
@@ -1420,7 +1422,8 @@ describe("runs", () => {
     await settle(() => kept.live(BUILDER)?.token !== null);
     const first = kept.live(BUILDER)!;
     const oldToken = program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!;
-    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED);
+    const tuned = { ...ONE, model: ModelId.spelled("alternate") };
+    const moved = await kept.replace(BUILDER, tuned, CONVERSATION_HANDED);
     if (moved.kind !== "launched") throw new Error(moved.why);
     await settle(() => seen.some((event) => event.kind === "exited"));
     const plan = program.launches()[1]!;
@@ -1431,7 +1434,7 @@ describe("runs", () => {
       plan.cwd,
       plan.guidance.items.at(-1),
     ]).toEqual([
-      TWO,
+      tuned,
       { kind: "continue", token: first.token! },
       program.launches()[0]!.cwd,
       "Your brief: build it",
@@ -2479,4 +2482,38 @@ describe("the first words a launch plan carries", () => {
       [],
     ]);
   });
+});
+
+test("switching to an API key on the same program hands off without resuming the subscription session", async () => {
+  const fake = fakeWorld(FAKE_START);
+  const program = fakeProgram("claude-code", ONE.program, NONE, fake.world);
+  const { runtime, kept } = composed(fake.world, program, true);
+  try {
+    const launched = await kept.launch({
+      tendy: BUILDER,
+      tools: [],
+      worktree: null,
+      skills: [],
+      brief: "",
+      route: ONE,
+      home: ONE,
+      resume: null,
+      history: "new",
+    });
+    expect(launched.kind).toBe("launched");
+    await settle(() => kept.live(BUILDER)?.token !== null);
+    const moved = await kept.replace(
+      BUILDER,
+      {
+        ...ONE,
+        credential: { kind: "tag", name: CredentialName.spelled("api.eu") },
+      },
+      CONVERSATION_HANDED,
+    );
+    expect(moved.kind).toBe("launched");
+    expect(program.launches()[1]?.resume).toBeNull();
+  } finally {
+    await kept.end(BUILDER, { kind: "tend" });
+    await runtime.dispose();
+  }
 });

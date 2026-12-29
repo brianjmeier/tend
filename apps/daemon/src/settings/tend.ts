@@ -20,6 +20,10 @@ import {
   typesGateWords,
   isRecord,
   ModelId,
+  MODEL_DEFAULTS,
+  MODEL_MATCHES,
+  modelDefault,
+  readModelMatches,
   pickedModelBan,
   REPOSITORY,
   RoleId,
@@ -368,6 +372,79 @@ export const MODELS_LADDERS_SETTING: SettingDecl = {
 };
 
 export const MODELS_BANNED = SettingId.spelled("models.banned");
+
+export const MODEL_DEFAULTS_SETTING: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("models"),
+  id: MODEL_DEFAULTS,
+  label: "Model presets",
+  default: [],
+  control: {
+    kind: "list",
+    titledBy: "role",
+    shows: [],
+    starts: { role: null, model: null, effort: null, lock: null },
+    fields: ["role", "model", "effort", "lock"].map((field) => ({
+      path: [field],
+      label: field,
+      control: { kind: "json" as const },
+      when: null,
+    })),
+  },
+  refuses: (value) => {
+    const read = decodeWith(list(modelDefault), value);
+    if (read.kind === "refused") return read.why;
+    const seen = new Set<RoleId | null>();
+    for (const preset of read.value) {
+      if (seen.has(preset.role))
+        return "Choose one default per role or garden.";
+      seen.add(preset.role);
+      if (!preset.model && (!preset.lock || preset.effort))
+        return "Choose a model or lock a provider.";
+      if (preset.lock && !preset.lock.machine.trim())
+        return "Choose a provider on a machine.";
+    }
+    return null;
+  },
+  critical: {
+    why: "it changes which model and provider a Tendy uses",
+    runs: "never",
+  },
+};
+export const MODEL_MATCHES_SETTING: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("models"),
+  id: MODEL_MATCHES,
+  label: "Model matches",
+  default: [],
+  control: {
+    kind: "list",
+    titledBy: "id",
+    shows: [],
+    starts: { provider: "", program: "", id: "", evidence: "", model: null },
+    fields: ["provider", "program", "id", "evidence", "model"].map((field) => ({
+      path: [field],
+      label: field,
+      control: { kind: "json" as const },
+      when: null,
+    })),
+  },
+  refuses: (value) => {
+    const read = readModelMatches(value);
+    if (read.kind === "refused") return read.why;
+    const seen = new Set<string>();
+    for (const rule of read.value) {
+      const id = JSON.stringify([rule.provider, rule.id]);
+      if (seen.has(id)) return "Decide each model match once.";
+      seen.add(id);
+    }
+    return null;
+  },
+  critical: {
+    why: "it changes which provider offers can run a model",
+    runs: "never",
+  },
+};
 
 const BANNED_WORDS =
   "each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a pool, program, or account)";
@@ -1206,12 +1283,31 @@ export type GardenRefusal = (
 
 export const gardenRefusal =
   ({
+    root,
     settings,
     registry,
     programsIn,
     shown,
-  }: Omit<GardenWriteOptions, "root">): GardenRefusal =>
+  }: GardenWriteOptions): GardenRefusal =>
   (garden, id, whole) => {
+    if (id === MODEL_DEFAULTS && Array.isArray(whole)) {
+      for (const setting of whole) {
+        const read = decodeWith(modelDefault, setting);
+        if (read.kind === "refused") return refused("invalid", read.why);
+        const { role } = read.value;
+        if (!role) continue;
+        if (garden !== root())
+          return refused(
+            "denied",
+            "Change role defaults in Home. This garden can set its own default.",
+          );
+        const entry = registry()
+          .roles()
+          .find((one) => one.id === role);
+        if (!entry || !entry.pickable)
+          return refused("invalid", "Choose a role available for new Tendies.");
+      }
+    }
     if (id === ROLE_LISTENERS && whole !== null) {
       const kept = lockedIn(valueOf(settings.read(garden, id)));
       if (

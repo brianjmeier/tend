@@ -308,3 +308,21 @@ export const unlistedPoolRefusal = (
     ? null
     : `the fallback pool ${missing.pool} lists the program ${missing.step.program}, which is not listed under Programs for this garden: list it there first`;
 };
+
+// Compatibility boundary. Never guess from a list name whether a user
+// intended to restrict traffic. A saved account list remains a constraint.
+export function previousProviders(
+  kept: Json,
+  role: RoleId,
+  around: readonly TendyId[],
+  fence: Fence,
+) {
+  if (!Array.isArray(kept) || !kept.length)
+    return { configured: false, name: null, accounts: null };
+  const saved = servingIn(kept, role, around, fence);
+  return {
+    configured: !!saved.accounts || !!saved.models,
+    name: saved.accounts?.name ?? null,
+    accounts: saved.accounts?.accounts ?? null,
+  };
+}

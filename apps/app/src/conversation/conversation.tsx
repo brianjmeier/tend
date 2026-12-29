@@ -24,6 +24,11 @@ import {
   isDraftState,
   accountNamed,
   orderChange,
+  modelIdentity,
+  roleNameIn,
+  providerId,
+  sameModelAccount,
+  type ProviderChoice,
   type ModelOrder,
   type ModelOptions,
   COMPACTING,
@@ -116,6 +121,7 @@ import { isCommandLine, tendCommandsFor } from "../composer/commands";
 import { namingIn } from "../comments/naming";
 import { fallenOf, movedOf, type Shown } from "../composer/fallen";
 import { kindIn, shownIn } from "../kit/program-mark";
+import { providerWords } from "../kit/provider-picker";
 import {
   earPortsOf,
   HEARD_NOTHING,
@@ -523,6 +529,23 @@ const routeShownOf = (
   }
   if (hosting.kind === "unread") return { kind: "unread", why: hosting.why };
   if (route === null) return { kind: "none" };
+  const on = runsOnOf(hosting);
+  if (options?.providers && on) {
+    const view = options.providers;
+    const lock = view.personal?.lock ?? view.defaults.lock;
+    const live = providerWords(options, {
+      program: on.program,
+      credential: on.credential ?? OWN_SIGN_IN,
+    });
+    const fixed = lock ? providerWords(options, lock.account) : null;
+    route = {
+      ...route,
+      provider: live.name + (live.metered ? " · Metered" : ""),
+      locked: fixed
+        ? fixed.name + (fixed.endpoint ? " · " + fixed.endpoint : "")
+        : null,
+    };
+  }
   return hosting.kind === "stale"
     ? { kind: "stale", route, why: hosting.why }
     : { kind: "chosen", route };
@@ -532,10 +555,25 @@ const offerIn = (
   entries: readonly PickEntry[],
   on: RunsOn,
   model: string,
-): ModelOffer | null =>
-  entries
-    .find((entry) => entry.name === on.program)
-    ?.models?.listed?.models.find((offer) => offer.id === model) ?? null;
+  options?: ModelOptions,
+): ModelOffer | null => {
+  if (options?.providers) {
+    const account = {
+      program: on.program,
+      credential: on.credential ?? OWN_SIGN_IN,
+    };
+    return (
+      options.providers.connections
+        .find((c) => sameModelAccount(account, c.account))
+        ?.offers.find((m) => m.id === model) ?? null
+    );
+  }
+  return (
+    entries
+      .find((entry) => entry.name === on.program)
+      ?.models?.listed?.models.find((offer) => offer.id === model) ?? null
+  );
+};
 
 export const effortStep = (
   levels: readonly Effort[],
@@ -558,7 +596,8 @@ const lastSaid = (rows: readonly Row[]): number =>
   rows.filter((one) => one.row.kind === "person").at(-1)?.n ?? -1;
 
 const choiceOf = (on: PinnedOn | null): RouteChoice => {
-  if (on === null || on.kind === "order") return { kind: "garden" };
+  if (on === null || on.kind === "order" || on.kind === "choice")
+    return { kind: "garden" };
   if (on.kind === "ladder") return { kind: "ladder", ladder: on.ladder };
   if (on.kind === "model")
     return { kind: "model", pool: on.pool, model: on.model, effort: on.effort };
@@ -1408,6 +1447,18 @@ export function Talk({
     hostAgain();
   };
 
+  const applyProvider = async (value: ProviderChoice | null) => {
+    const result = await pickModel(client.call, {
+      tendy: tendy.id,
+      change: value ? { kind: "choice", ...value } : { kind: "inherit" },
+    });
+    const told = toldOf(result, "Changing the model for " + tendy.name);
+    if (!told) {
+      hostAgain();
+      void list.refresh();
+    }
+    return told;
+  };
   const applyOrder = async (
     order: ModelOrder | null,
     options: ModelOptions,
@@ -1437,7 +1488,12 @@ export function Talk({
     if (runsOn === null || route === null || route.model === null) return;
     const picks = await list.read();
     if (picks.kind !== "read") return;
-    const offer = offerIn(picks.pickable.entries, runsOn, route.model);
+    const offer = offerIn(
+      picks.pickable.entries,
+      runsOn,
+      route.model,
+      picks.options,
+    );
     if (offer === null) return;
     const next = effortStep(
       offer.efforts,
@@ -1448,6 +1504,27 @@ export function Talk({
     if (next === null) return;
     setStepped({ on: runsOn, effort: next });
     setRouteRefusal(null);
+    const providers = picks.options?.providers;
+    if (providers) {
+      const result = await applyProvider({
+        model: modelIdentity(
+          runsOn.program,
+          offer,
+          providers.matches,
+          providerId(picks.options!.machine, {
+            program: runsOn.program,
+            credential: runsOn.credential ?? OWN_SIGN_IN,
+          }),
+        ),
+        effort: next,
+        lock: providers.personal?.lock ?? null,
+      });
+      if (result) {
+        setStepped(null);
+        return setRouteRefusal(result.words);
+      }
+      return;
+    }
     const nextOrder =
       picks.options &&
       withEffort(
@@ -1492,7 +1569,7 @@ export function Talk({
     const picks = await list.read();
     const offer =
       picks.kind === "read"
-        ? offerIn(picks.pickable.entries, runsOn, route.model)
+        ? offerIn(picks.pickable.entries, runsOn, route.model, picks.options)
         : null;
     if (offer === null || offer.efforts.length === 0) return refused(NO_EFFORT);
     setRouteRefusal(null);
@@ -2187,6 +2264,8 @@ export function Talk({
                           host={list.host}
                           onModel={null}
                           onOrder={applyOrder}
+                          onProvider={applyProvider}
+                          roleName={roleNameIn(data.roles, tendy.role)}
                           onChoose={choose}
                           onSettings={
                             offers.readSettings

@@ -36,6 +36,7 @@ import type { Report } from "../scope/task";
 import { parseReset, sameAccount, type Account, type Mark } from "./ledger";
 import type { Added, Models } from "./index";
 import { signIns, type Signing } from "./sign-in";
+import { publicKeys } from "./providers";
 
 export type AccountsOptions = {
   readonly world: Pick<World, "files" | "env" | "clock" | "processes">;
@@ -194,8 +195,12 @@ export const accounts = (options: AccountsOptions): Accounts => {
     );
     const signsIn: SignsIn =
       takes.kind === "home" && takes.home.signIn !== null ? "here" : "none";
+    const keys = publicKeys(models.accounts()).filter(
+      (k) => k.program === entry.name,
+    );
     return {
       program: entry.name,
+      ...(keys.length ? { keys } : {}),
       shown: shownNamesOf(adapters, programs())(entry.name),
       adapter: entry.kind,
       takes: takes.kind,

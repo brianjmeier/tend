@@ -255,9 +255,33 @@ export const launchEnv = (
     Object.entries(plan.hook?.env ?? {}),
   );
 
+export type ApiConnection = { readonly endpoint: string; readonly key: string };
+// The native client receives keys for catalog and model calls only.
+// Never let a login borrow a key, proxy or cloud backend from the daemon.
+export const apiEnvironment = (
+  base: Vars,
+  connection: ApiConnection | null,
+): Vars => [
+  ...base.filter(
+    ([name]) =>
+      !name.startsWith("ANTHROPIC_") &&
+      !name.startsWith("CLAUDE_CODE_USE_") &&
+      !name.startsWith("CLAUDE_CODE_OAUTH_") &&
+      name !== "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+  ),
+  ...(connection
+    ? ([
+        ["ANTHROPIC_BASE_URL", connection.endpoint],
+        ["ANTHROPIC_API_KEY", connection.key],
+      ] as const)
+    : []),
+  ["CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1"],
+];
+
 export const refusal = (
   can: Capabilities,
   plan: LaunchPlan,
+  managed = false,
 ): LaunchRefusal | null => {
   if (plan.hook === null || !gated(can))
     return invalid(
@@ -265,7 +289,7 @@ export const refusal = (
     );
   if (plan.resume?.kind === "fork" && !can.fork)
     return invalid("Claude Code here does not fork");
-  if (plan.route.credential.kind === "tag")
+  if (plan.route.credential.kind === "tag" && !managed)
     return invalid(
       `Claude Code runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`,
     );

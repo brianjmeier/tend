@@ -3004,6 +3004,7 @@ test("promoting a model at high effort retains its low-effort fallback", async (
     },
     { ...v, order, inherited: order },
   );
+  if (chosen?.kind !== "order") throw new Error("Expected the saved order");
   expect(chosen?.models?.map((x) => x.effort)).toEqual([
     Effort.spelled("high"),
     null,

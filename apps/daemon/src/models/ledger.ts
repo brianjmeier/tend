@@ -48,6 +48,11 @@ export type Reset = {
 export type CredentialSetup = {
   readonly account: Account;
   readonly resets: readonly Reset[];
+  readonly api?: {
+    readonly label: string;
+    readonly endpoint: string;
+    readonly executable: string;
+  };
 };
 
 const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
