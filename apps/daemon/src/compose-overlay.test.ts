@@ -1066,7 +1066,7 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
     states.push(await seenNow());
     expect(states).toEqual([
       [off, null, null],
-      [haiku, chosen("claude-haiku-4-5"), null],
+      [haiku, { ...chosen("claude-haiku-4-5"), lock: null }, null],
       [off, null, null],
       [haiku, chosen("claude-haiku-4-5"), null],
       [off, chosen("claude-opus-4-6"), null],

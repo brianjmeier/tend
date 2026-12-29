@@ -4567,28 +4567,30 @@ const composeIn = async (
     homeOnHaiku({
       home: () => homeEntry()?.id ?? null,
       here: () => machineWords(machine),
-      programs: (home) =>
-        programsIn(standing(home)).filter((one) => one.machine === machine),
-      lockedModel: (home, model) => {
-        const role = homeEntry()?.role;
-        return role === undefined
-          ? { kind: "none", why: HOME_AWAY }
-          : choices.lockedModel(home, role, model);
+      catalog: (home) => {
+        const garden = standing(home);
+        const { providers } = choices.options(
+          garden,
+          home,
+          homeEntry()?.role ?? null,
+        );
+        const claudes = new Set(
+          programsIn(garden)
+            .filter(
+              (entry) =>
+                entry.machine === machine && entry.kind === "claude-code",
+            )
+            .map((entry) => entry.name),
+        );
+        return {
+          providers,
+          machine,
+          claude: (program) => claudes.has(program),
+        };
       },
-      steps: (home) => {
-        const hosted = roster.hosting(home);
-        return hosted.kind === "hosting" ? hosted.hosting.steps : [];
-      },
-      refuses: (home, picked) => {
-        const role = homeEntry()?.role;
-        return role === undefined
-          ? HOME_AWAY
-          : (choices.pickRefusal(standing(home), role, picked, by)?.why ??
-              null);
-      },
-      models: keptCatalogs.kept,
       laidOver: choices.laidOver,
-      layOver: (home, on) => roster.layOver({ tendy: home, on }, by),
+      layOver: (home, choice) =>
+        roster.layOver({ tendy: home, on: { kind: "choice", ...choice } }, by),
       takeOff: (home) => roster.takeOff(home, by),
     });
   const HOME_AWAY =

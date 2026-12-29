@@ -34,7 +34,9 @@ export function providerWords(options: ModelOptions, a: MapCard) {
           (k) => k.program === a.program && k.tag === credential.name,
         )
       : null;
-  const program = entry?.shown ?? a.program;
+  const program =
+    entry?.shown ??
+    (a.program === "choose-provider" ? "Choose a new provider" : a.program);
   const name =
     key?.label ??
     (credential.kind === "own" ? program : program + " · " + credential.name);
