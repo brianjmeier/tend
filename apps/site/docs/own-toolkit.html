@@ -114,8 +114,9 @@
         <p>
           Tend loads your own toolkits and roles from one folder you name. It
           holds a <code>toolkits</code> folder and a <code>roles</code> folder.
-          Name it in Settings, under Machines and phone, This machine,
-          <b>Your folder of toolkits/ and roles/</b>.
+          Name it in Settings, under <b>Roles and toolkits</b>.
+          <b>Personal code</b> lists your machines, and <b>This machine</b> has
+          the row <b>Your folder of toolkits/ and roles/</b>.
         </p>
         <p>
           Every example below that does not ship with Tend is a demo in
@@ -136,7 +137,7 @@
 
         <h2 id="jobs">Jobs and settings</h2>
         <p>
-          Settings are grouped by job. A toolkit lists the jobs it owns in
+          Every setting belongs to a job. A toolkit lists the jobs it owns in
           <code>jobs</code>, each <code>{ id, name, skill }</code>. The ID is
           the toolkit’s ID or under it. The name is what you read in Settings.
           The skill is what the job’s Tendy gets. A toolkit that owns no job
@@ -153,10 +154,10 @@
 })</code></pre>
         <p>
           Tend plants a garden and a Tendy under Settings for each declared job.
-          The job gets its own section on the Settings page, after Tend’s jobs,
-          with its Tendy beside its rows. When the toolkit is no longer loaded,
-          Tend archives that garden. Load the toolkit again and the same garden
-          comes back.
+          The job gets its own topic in Settings, under <b>Toolkits</b>, with
+          its Tendy in the corner. When the toolkit is no longer loaded, Tend
+          archives that garden. Load the toolkit again and the same garden comes
+          back.
         </p>
         <p>
           A job has one owner. When a second toolkit declares a job that another
@@ -169,7 +170,7 @@
           <code>gardens</code>, <code>machines</code> or <code>look</code>, or
           any job a toolkit declares, another toolkit’s included. A setting
           whose job no loaded toolkit declares is still listed, under
-          <b>Gardens and roles</b>, and a note on your folder names the setting
+          <b>Garden settings</b>, and a note on your folder names the setting
           and the job. It moves to its job once a toolkit that declares the job
           loads.
         </p>
@@ -320,9 +321,10 @@ export default defineToolkit({
           </li>
           <li>
             <p>
-              To give another role that board, choose your component, as
-              <code>greeting.desk</code> here, for it in the garden's settings,
-              under <b>The board each role starts from here</b>.
+              To give another role that board, open the garden's settings, then
+              <b>Roles and toolkits</b>. Under
+              <b>The board each role starts from here</b>, choose your
+              component, as <code>greeting.desk</code> here, for that role.
             </p>
           </li>
         </ol>
@@ -372,7 +374,7 @@ components: {
           </li>
           <li>
             <p>
-              In the garden's settings, under
+              In the garden's settings, open <b>Roles and toolkits</b>. Under
               <b>The board each role starts from here</b>, choose your
               component, as <code>notes.desk</code> here, for a role.
             </p>
@@ -427,8 +429,8 @@ components: {
           and choose <b>Lock for all Builders</b> once. Tend runs the same
           functions and interval on current and future Builders across gardens,
           using each Builder’s own permissions and state. Dropping the proposal
-          leaves the trial running. Remove a shared watch in Home settings under
-          <b>Locked Builder listeners</b>.
+          leaves the trial running. Remove a shared watch in Settings, under
+          <b>Roles and toolkits</b>, <b>Locked Builder listeners</b>.
           <a href="../demos/listeners/">Watch the whole flow</a>, from the first
           ask to the one approval.
         </p>
@@ -449,8 +451,9 @@ components: {
           </li>
           <li>
             <p>
-              In the garden's settings, under <b>Each role's toolkits here</b>,
-              add your toolkit, as <b>Presses</b> here, to a role.
+              In the garden's settings, open <b>Roles and toolkits</b>. Under
+              <b>Each role's toolkits here</b>, add your toolkit, as
+              <b>Presses</b> here, to a role.
             </p>
           </li>
           <li>
