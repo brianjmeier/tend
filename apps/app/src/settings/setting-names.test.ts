@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { NAME_MOST, shortened } from "./setting-names";
+import { NAME_MOST, nameOf, shortened } from "./setting-names";
 
 test("a label short enough to be a name stays as its toolkit wrote it, a full stop inside it too", () => {
   for (const label of [
@@ -36,4 +36,31 @@ test("one long sentence is named by its first whole words, and shows that more f
 
 test("a label without a space to end at is still cut to a name", () => {
   expect(shortened("w".repeat(300)).length).toBe(NAME_MOST);
+});
+
+test("the Backyard role keeps the daemon's name in both its control and confirmation", () => {
+  const label = "The Backyard's role";
+  expect(nameOf({ id: "snooze.role", label })).toBe(label);
+});
+
+test("abbreviations inside a long label do not end its name", () => {
+  for (const name of [
+    "Compare local vs. Remote models",
+    "Use examples, e.g. Python and Ruby",
+    "Ask Dr. Green before watering",
+  ])
+    expect(
+      shortened(
+        `${name}. This explanation is deliberately long enough to need a shorter name in Settings.`,
+      ),
+    ).toBe(name);
+});
+
+test("shortening keeps emoji and combining marks whole", () => {
+  for (const letter of ["🌱", "👩🏽‍🌾", "e\u0301"]) {
+    const name = shortened(letter.repeat(100));
+    expect(name.endsWith("…")).toBe(true);
+    expect(name.length).toBeLessThanOrEqual(NAME_MOST);
+    expect(name.slice(0, -1).split(letter).join("")).toBe("");
+  }
 });

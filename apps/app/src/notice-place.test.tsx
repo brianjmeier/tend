@@ -19,11 +19,12 @@ type Shown = {
   readonly screen: Screen;
   readonly boxes: readonly ("first" | "second")[];
   readonly elsewhere: boolean;
+  readonly narrow?: boolean;
 };
 
-const screenOf = ({ screen, boxes, elsewhere }: Shown) => (
+const screenOf = ({ screen, boxes, elsewhere, narrow = false }: Shown) => (
   <ScreenContext.Provider value={screen}>
-    <NoticesIn notices={<Notice />}>
+    <NoticesIn notices={<Notice />} narrow={narrow}>
       <NoticePlace stands="over the page" className="page" />
       <NoticesElsewhere when={elsewhere} above={null}>
         {boxes.map((one) => (
@@ -38,7 +39,7 @@ const screenOf = ({ screen, boxes, elsewhere }: Shown) => (
   </ScreenContext.Provider>
 );
 
-test("on touch notices stand beside the message box drawn last, else over the page, in the window always over the page, and no move draws them anew", () => {
+test("on touch and in narrow windows notices stand beside the message box drawn last, else over the page, and no move draws them anew", () => {
   const view = render(
     screenOf({ screen: TABLET, boxes: [], elsewhere: false }),
   );
@@ -56,6 +57,13 @@ test("on touch notices stand beside the message box drawn last, else over the pa
     { screen: TABLET, boxes: ["first"], elsewhere: false },
     { screen: TABLET, boxes: ["first", "second"], elsewhere: false },
     { screen: DESKTOP, boxes: ["first", "second"], elsewhere: false },
+    {
+      screen: DESKTOP,
+      boxes: ["first", "second"],
+      elsewhere: false,
+      narrow: true,
+    },
+    { screen: DESKTOP, boxes: ["first", "second"], elsewhere: false },
     { screen: TABLET, boxes: ["first", "second"], elsewhere: false },
     { screen: TABLET, boxes: ["first"], elsewhere: false },
     { screen: TABLET, boxes: ["first"], elsewhere: true },
@@ -68,6 +76,8 @@ test("on touch notices stand beside the message box drawn last, else over the pa
   expect(seen).toEqual([
     ["page", true, 1],
     ["first", true, 2],
+    ["second", true, 3],
+    ["page", true, 1],
     ["second", true, 3],
     ["page", true, 1],
     ["second", true, 3],

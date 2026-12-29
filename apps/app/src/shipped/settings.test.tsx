@@ -88,6 +88,7 @@ import {
   WINDOW_REACH,
 } from "../kit/offered";
 import { GATHER_MS } from "../transcript/live-words";
+import { computedStyleOf, isVisibleIn } from "../../test-support/drawn-style";
 import { CHOSEN_ON_THE_COMPUTER } from "../settings/safety-row";
 import type { UpdatesPort } from "../updates/updates";
 
@@ -2851,6 +2852,178 @@ describe("Settings left for another tab and shown again", () => {
 });
 
 describe("Settings by topic", () => {
+  test("account limits search reaches Accounts without loading accounts before choosing it", async () => {
+    const { callsTo } = pageOn(fixture(), SETTINGS);
+    await settingsFromTheFoot();
+    const search = within(panel()).getByRole("searchbox", {
+      name: "Search settings",
+    });
+    fireEvent.change(search, { target: { value: "limits" } });
+    const result = await within(
+      panel().querySelector<HTMLElement>("[data-settings-measure]")!,
+    ).findByRole("button", { name: /^Accounts and secrets/ });
+    expect(callsTo("accounts.list")).toHaveLength(0);
+    await press(result);
+    expect(
+      within(panel()).getByRole("heading", { name: "Accounts and secrets" }),
+    ).toBeDefined();
+  });
+
+  test("a shortened setting describes its controls in Home and in a garden", async () => {
+    const words =
+      "Choose whether these beds get watered. This explanation belongs to the watering control wherever its garden is edited.";
+    const watering: ListedSetting = {
+      ...WATERING,
+      setting: { ...WATERING.setting, label: words },
+    };
+    pageOn(fixture(), {
+      ...WITH_POTS,
+      "settings.list": () => answered([watering, ...HOME_RUNS]),
+      "tendies.settings": () => answered([watering]),
+    });
+    await settingsFromTheFoot();
+    await rail("Pots and beds");
+    const name = "Choose whether these beds get watered";
+    const home = await within(panel()).findByRole("switch", { name });
+    expect(home.getAttribute("aria-description")).toBe(words);
+    fireEvent.change(
+      within(panel()).getByRole("combobox", { name: "Garden" }),
+      { target: { value: MOSS } },
+    );
+    const garden = await within(panel()).findByRole("combobox", { name });
+    expect(garden.getAttribute("aria-description")).toBe(words);
+  });
+
+  test("a growing topic keeps the row being read at the same position", async () => {
+    const { scroll } = pageOn(fixture(), SETTINGS);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("models.ladders")).toBeDefined());
+    const pane = panel().querySelector<HTMLElement>("[data-settings-measure]")!;
+    const anchor = row("models.ladders");
+    let above = 280;
+    scroll.top = 300;
+    scroll.placeOf = () => ({ width: 300, height: 100 });
+    scroll.boxOf = (element) => ({
+      x: 0,
+      y: element === anchor ? above : 0,
+      width: 300,
+      height: element === anchor ? 100 : 0,
+    });
+    fireEvent.scroll(pane);
+    above += 70;
+    act(() => scroll.resize());
+    expect(scroll.moved.at(-1)).toBe(370);
+    scroll.top = 0;
+    fireEvent.scroll(pane);
+    scroll.moved.splice(0);
+    above += 70;
+    act(() => scroll.resize());
+    expect(scroll.moved).toEqual([]);
+  });
+
+  test("explanations reach numeric, choice, time and folder controls", async () => {
+    const controls: readonly Control[] = [
+      { kind: "count", least: 0, most: 10 },
+      { kind: "duration", least: 0 },
+      {
+        kind: "select",
+        options: [
+          { value: "one", words: "One" },
+          { value: "two", words: "Two" },
+        ],
+      },
+      { kind: "role", none: null },
+      { kind: "moment" },
+      { kind: "folder" },
+    ];
+    const items = controls.map((control, index): ListedSetting => ({
+      ...WATERING,
+      setting: {
+        ...WATERING.setting,
+        id: SettingId.spelled(`pots.field${index}`),
+        control,
+        value: control.kind === "count" || control.kind === "duration" ? 1 : "",
+        label: `Field ${index}. These explanatory words belong to this control even while the disclosure containing them is closed.`,
+      },
+    }));
+    pageOn(fixture(), {
+      ...WITH_POTS,
+      "settings.list": () => answered([...HOME_RUNS, ...items]),
+    });
+    await settingsFromTheFoot();
+    await rail("Pots and beds");
+    for (const [index, one] of items.entries()) {
+      await waitFor(() => expect(row(one.setting.id)).toBeDefined());
+      const fields = within(row(one.setting.id));
+      const name = `Field ${index}`;
+      const control =
+        one.setting.control.kind === "folder"
+          ? fields.getByRole("button", { name: "Browse" })
+          : fields.getByLabelText(
+              one.setting.control.kind === "duration" ? `Hours: ${name}` : name,
+            );
+      expect(control.getAttribute("aria-description")).toBe(one.setting.label);
+    }
+  });
+
+  test("a larger bubble at 936–960px leaves a usable compact topic or overlays it", async () => {
+    for (const [width, enlarge] of [
+      [936, true],
+      [948, true],
+      [960, true],
+      [1440, true],
+      [1440, false],
+    ] as const) {
+      const { scroll } = pageOn(keptGardensIn(fixture()), SETTINGS);
+      scroll.wide = width;
+      await settingsFromTheFoot();
+      await rail("Safety and permissions");
+      const bubble = await talkOpened("Safety and permissions");
+      if (enlarge)
+        await press(
+          within(bubble).getByRole("button", { name: "Make it bigger" }),
+        );
+      const topic = panel().querySelector<HTMLElement>("[data-by-topic]")!;
+      const beside =
+        Number.parseFloat(topic.parentElement!.style.paddingRight) || 0;
+      const available = width - beside;
+      expect(available).toBeGreaterThanOrEqual(328);
+      for (const appearance of ["light", "dark"] as const) {
+        const env = { appearance, touch: false, containerWidth: available };
+        const nav = within(topic).getByRole("navigation", {
+          name: "Settings sections",
+        });
+        const picker = within(topic).getByRole("combobox", {
+          name: "Settings topic",
+        });
+        expect([isVisibleIn(nav, env), isVisibleIn(picker, env)]).toEqual(
+          available >= 740 ? [true, false] : [false, true],
+        );
+      }
+      cleanup();
+    }
+  });
+
+  test("the bottom reserve belongs to the scroll target and disappears with the phone keyboard", async () => {
+    pageOn(keptGardensIn(fixture()), SETTINGS);
+    await settingsFromTheFoot();
+    const pane = panel().querySelector<HTMLElement>("[data-settings-measure]")!;
+    for (const appearance of ["light", "dark"] as const) {
+      const env = { appearance, touch: true, containerWidth: 390 };
+      const style = computedStyleOf(pane, env);
+      expect(style.get("margin-bottom") ?? "0px").toBe("0px");
+      expect(style.get("border-bottom-width")).toBe("var(--tendy-strip,0px)");
+      document.documentElement.setAttribute("data-keyboard", "");
+      try {
+        expect(computedStyleOf(pane, env).get("border-bottom-width")).toBe(
+          "0px",
+        );
+      } finally {
+        document.documentElement.removeAttribute("data-keyboard");
+      }
+    }
+  });
+
   test("Safety separates the machine defaults from a garden exception and writes to the named machine only", async () => {
     const { callsTo } = pageOn(fixture(), {
       ...SETTINGS,
@@ -2972,6 +3145,19 @@ describe("Settings by topic", () => {
         .getAllByText("What these settings do")
         .find((one) => one.closest("[data-topic-current]"))!
         .closest("details")!;
+      if (topic !== "Accounts and secrets") {
+        const control = here.getByRole("textbox", { name: label! });
+        expect(control.getAttribute("aria-description")).toBe(
+          more.querySelector("dd")!.textContent,
+        );
+      } else {
+        await press(here.getByRole("button", { name: `Replace ${label}` }));
+        expect(
+          here
+            .getByLabelText(`${label} value`)
+            .getAttribute("aria-description"),
+        ).toBe(KEY);
+      }
       return [label, more.open, more.querySelector("dd")!.textContent];
     };
     expect([

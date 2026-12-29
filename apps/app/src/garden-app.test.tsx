@@ -74,6 +74,8 @@ import { bubblesFolded } from "../test-support/descriptions/ports";
 import { fakeStored } from "./stored/fake";
 import type { UpdateSnapshot, UpdatesPort } from "./updates/updates";
 import { REFRESH_LIMIT_MS } from "./updates/refreshing";
+import { firstLineWithin } from "./start/first-line";
+import { START_LIMIT_MS } from "./start/first-paint";
 import {
   DUSK_OTTER,
   HOME_PROPOSAL,
@@ -3176,6 +3178,58 @@ describe("the garden shell on the daemon's data", () => {
       );
     const REPLACED = "0.0.26+872.ab12cd34.0123456789ab";
 
+    for (const refreshedFrom of [null, REPLACED])
+      test(`late first data has an accurate root heading, retries and opens the garden${refreshedFrom === null ? "" : " after Refresh"}`, async () => {
+        const { client, clock } = mountedWith(
+          { stream: [] },
+          HOME_OPENING,
+          { runs: [] },
+          refreshedFrom === null ? null : refreshedPort(refreshedFrom),
+          "other",
+          WINDOW_REACH,
+          NOWHERE_OUTSIDE,
+          TURNS_AT_ONCE,
+          (client, clock) => firstLineWithin(client, clock, START_LIMIT_MS),
+        );
+        await waited(clock, START_LIMIT_MS);
+        expect(
+          body().getByRole("heading", {
+            name: "Still waiting for the gardens",
+          }),
+        ).toBeDefined();
+        expect(
+          body().queryByRole("heading", {
+            name: "The daemon is not reachable",
+          }),
+        ).toBeNull();
+        expect(body().getByRole("status").textContent).toContain(
+          "Trying again.",
+        );
+        await waited(clock, 1_000);
+        expect(client.dials()).toBe(2);
+        await waited(clock, REFRESH_LIMIT_MS);
+        expect(
+          body().getByRole("heading", {
+            name: "Still waiting for the gardens",
+          }),
+        ).toBeDefined();
+        expect(
+          body().queryByRole("heading", { name: "The new Tend did not start" }),
+        ).toBeNull();
+        const before = client.dials();
+        await act(async () =>
+          fireEvent.click(body().getByRole("button", { name: "Try now" })),
+        );
+        expect(client.dials()).toBe(before + 1);
+        await act(async () => client.show(fixture()));
+        expect(await waitFor(() => gardenLine(MOSS))).toBeDefined();
+        expect(
+          body().queryByRole("heading", {
+            name: "Still waiting for the gardens",
+          }),
+        ).toBeNull();
+      });
+
     test("after a Refresh, the window says the new Tend is starting until its daemon answers, then opens the board, and a later loss is the ordinary lost line", async () => {
       const { client, clock } = mountedAfter(REPLACED);
       const starting = await body().findByText("Starting the new Tend…");
@@ -4900,6 +4954,64 @@ describe("the garden shell on the daemon's data", () => {
           }) as HTMLTextAreaElement
         ).value,
       ).toBe("half a thought");
+    });
+
+    test("a late first line on reconnect preserves the mounted composer and edits until Try now succeeds", async () => {
+      let arrives = true;
+      const { client, clock } = mountedWith(
+        {},
+        HOME_OPENING,
+        { runs: [] },
+        null,
+        "other",
+        WINDOW_REACH,
+        NOWHERE_OUTSIDE,
+        TURNS_AT_ONCE,
+        (client, clock) =>
+          firstLineWithin(
+            {
+              ...client,
+              data: (signal, seen) =>
+                client.data(signal, (data) => {
+                  if (arrives) seen(data);
+                }),
+            },
+            clock,
+            START_LIMIT_MS,
+          ),
+      );
+      fireEvent.click(await waitFor(() => gardenLine(MOSS)));
+      const field = (await within(talk()).findByRole("textbox", {
+        name: "Message",
+      })) as HTMLTextAreaElement;
+      fireEvent.change(field, { target: { value: "half a thought" } });
+      arrives = false;
+      await act(async () => client.ends());
+      await waited(clock, 1_000);
+      await waited(clock, START_LIMIT_MS);
+      expect(within(talk()).getByRole("textbox", { name: "Message" })).toBe(
+        field,
+      );
+      expect(field.value).toBe("half a thought");
+      expect(
+        body().queryByRole("heading", {
+          name: "Still waiting for the gardens",
+        }),
+      ).toBeNull();
+      fireEvent.change(field, {
+        target: { value: "a thought kept through the wait" },
+      });
+      arrives = true;
+      await act(async () =>
+        fireEvent.click(
+          within(lostLine()!).getByRole("button", { name: "Try now" }),
+        ),
+      );
+      expect(lostLine()).toBeNull();
+      expect(within(talk()).getByRole("textbox", { name: "Message" })).toBe(
+        field,
+      );
+      expect(field.value).toBe("a thought kept through the wait");
     });
   });
 });

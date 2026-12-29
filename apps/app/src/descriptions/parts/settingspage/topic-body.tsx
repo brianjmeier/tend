@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import {
   SAT_AT_WORDS,
@@ -12,10 +12,11 @@ import { Group, GROUPS } from "../../../settings/group";
 import { isHere, shown } from "../../../settings/edits";
 import { Note } from "../../../settings/note";
 import type { Topic } from "../../../settings/topics";
+import { useFieldDescription } from "../../../kit/field-description";
 import { FIELD, ROW, ROW_LINE, SETTING } from "../../../settings/row";
 import { RowLabel } from "../../../settings/row-label";
 import { shortNamed, titleOf } from "../../../settings/setting-names";
-import { WhatTheyDo } from "../../../settings/what-they-do";
+import { ExplainedSetting, WhatTheyDo } from "../../../settings/what-they-do";
 import {
   KEPT_UNDER_SECRETS,
   useGardenSettings,
@@ -99,6 +100,7 @@ function TopicValue({
   readonly state: DeclaredState;
   readonly children: ReactNode;
 }) {
+  const description = useFieldDescription();
   if (at.marks !== "garden" || one.setting.control.kind !== "toggle")
     return children;
   const now = shown(one, state.edits.get(one.setting.id), at.here);
@@ -116,6 +118,7 @@ function TopicValue({
         <select
           className={FIELD + " max-w-full"}
           aria-label={label}
+          aria-description={description}
           value={own ? (now.value === true ? "on" : "off") : "follow"}
           onChange={(e) =>
             void state.write(
@@ -154,7 +157,9 @@ function Rows({
   return (
     <Group level="h3" name={name} note={null}>
       {items.map((one) => (
-        <Fragment key={one.setting.id}>{draw(one)}</Fragment>
+        <ExplainedSetting key={one.setting.id} one={one}>
+          {draw(one)}
+        </ExplainedSetting>
       ))}
       <WhatTheyDo items={items} />
     </Group>

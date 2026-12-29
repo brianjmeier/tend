@@ -1,5 +1,24 @@
+import type { ReactNode } from "react";
+
 import type { ListedSetting } from "../../../../packages/protocol/src/index";
+import { FieldDescription } from "../kit/field-description";
 import { titleOf } from "./setting-names";
+
+export function ExplainedSetting({
+  one,
+  children,
+}: {
+  readonly one: ListedSetting;
+  readonly children: ReactNode;
+}) {
+  return (
+    <FieldDescription
+      value={titleOf(one) === one.setting.label ? undefined : one.setting.label}
+    >
+      {children}
+    </FieldDescription>
+  );
+}
 
 export function WhatTheyDo({
   items,

@@ -7,6 +7,7 @@ import type {
   SelectOption,
 } from "../../../../packages/protocol/src/index";
 import type { Choice } from "../../../../packages/view/src/index";
+import { useFieldDescription } from "../kit/field-description";
 import {
   machinePicksOf,
   momentOf,
@@ -241,6 +242,7 @@ function MomentField({
     <input
       type="datetime-local"
       aria-label={label}
+      aria-description={useFieldDescription()}
       className={FIELD}
       value={momentShownOf(value, timeZone)}
       onChange={(event) =>

@@ -14,6 +14,7 @@ import {
   type Script,
 } from "../../../packages/client/src/fake";
 import { lines } from "../../../packages/kit/src/part";
+import type { Client } from "../../../packages/client/src/index";
 import {
   NO_NOTE_FACTS,
   HOLDS_NOTHING,
@@ -207,6 +208,9 @@ export const mountedWith = (
   reach: GardenReach,
   outside: Outside,
   turn: Turn = TURNS_AT_ONCE,
+  connect: (client: Client, clock: ReturnType<typeof manualClock>) => Client = (
+    client,
+  ) => client,
 ) => {
   const clock = manualClock(FIXTURE_NOW);
   const client = fakeClient({
@@ -233,7 +237,7 @@ export const mountedWith = (
       })}
       stored={stored}
       starts={memoryNotes().notes}
-      client={client}
+      client={connect(client, clock)}
       clock={clock}
       every={ticks.every}
       opening={opening}

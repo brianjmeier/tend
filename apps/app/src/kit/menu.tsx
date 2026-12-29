@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useFieldDescription } from "./field-description";
 import { cx, Icon, type IconName } from "./icons";
 import { Kbd, NAV_GLYPH, pressClass, type PressKind } from "./primitives";
 import { glyphPressClass } from "./glyph-press";
@@ -496,6 +497,7 @@ export function MenuPress({
         type="button"
         aria-label={label}
         aria-describedby={describedBy ?? undefined}
+        aria-description={useFieldDescription()}
         className={cx(className, open && "bg-selected")}
       >
         {children}

@@ -1,5 +1,6 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 
+import { useFieldDescription } from "./field-description";
 export function Switch({
   label,
   on,
@@ -14,6 +15,7 @@ export function Switch({
       checked={on}
       onCheckedChange={(next) => onFlip(next)}
       aria-label={label}
+      aria-description={useFieldDescription()}
       className="group relative inline-flex h-7 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none touch:min-h-11 touch:min-w-11 touch:rounded-press"
     >
       <span

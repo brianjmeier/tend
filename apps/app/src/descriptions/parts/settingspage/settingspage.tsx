@@ -97,6 +97,7 @@ import {
   HomeShownBy,
   type OpenPort,
 } from "../settings/opened";
+import { keptAt, shownRow, type Kept } from "../../../settings/row-position";
 import { TopicPage } from "./topic-page";
 import { LANDS, WaitsAt } from "./settings-section";
 
@@ -376,8 +377,8 @@ const folded = (): KeptBubble => CLOSED;
 
 const ROWS_LEAST_PX = 720;
 
-/** What a bubble of the smallest width leaves in the narrowest pane it stands at the side of. */
-const TOPIC_LEAST_PX = 216;
+/** The compact topic still needs room for its row insets and controls. */
+const TOPIC_LEAST_PX = 328;
 
 const ROWS_LEAST_TALL_PX = 160;
 
@@ -609,28 +610,6 @@ function OwnSettings({
     </SettingsFrame>
   );
 }
-
-type Kept = { readonly row: HTMLElement; readonly offset: number };
-
-const shownRow = (scroll: Scroll, row: HTMLElement): boolean =>
-  row.isConnected && scroll.place(row).height > 0;
-
-const keptAt = (scroll: Scroll, page: HTMLElement): Kept | null => {
-  const at = scroll.position(page);
-  if (at <= 0) return null;
-  // Anchor the setting the person is editing, even if its top is offscreen.
-  // Anchoring the next row instead moves the page by the height of every
-  // control that opens or closes inside the editor.
-  for (const row of page.querySelectorAll<HTMLElement>(
-    "[data-settings-section], [data-setting]",
-  )) {
-    if (!shownRow(scroll, row)) continue;
-    const { y, height } = scroll.box(row, page);
-    if (y >= at || (row.hasAttribute("data-setting") && y + height > at))
-      return { row, offset: y - at };
-  }
-  return null;
-};
 
 type Held =
   | { readonly kind: "section"; readonly section: SectionKey }
