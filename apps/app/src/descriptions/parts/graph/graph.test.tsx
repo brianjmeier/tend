@@ -145,8 +145,8 @@ test("on a canvas, a card holding a Graph is as wide as its drawing, not the boa
   const card = view.container.querySelector<HTMLElement>("[data-kit-card]")!;
   expect([
     card.querySelector("[data-graph]")!.hasAttribute("data-wide"),
-    card.className.split(" ").filter((one) => /(^|:)(min-|max-)?w-/.test(one)),
-  ]).toEqual([true, ["min-w-0", "has-[[data-wide]]:w-max", "*:max-w-full"]]);
+    card.classList.contains("has-[[data-wide]]:as-wide-as-its-drawings"),
+  ]).toEqual([true, true]);
 });
 
 test("a Graph draws its name and each node as a box with its title, its line and its state as a word in its tone, with no problems", () => {

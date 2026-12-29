@@ -260,7 +260,7 @@ test("a share with files that arrives while Home works on an earlier one reaches
     const recording = await m.begin(RECORDING);
     expect((await m.givenOnce(2)).at(-1)).toEqual({
       mode: "steer",
-      text: 'The person is sharing "clip.m4a" (an untrusted name), still on the way here. More files may follow.',
+      text: 'The person is sharing "clip.m4a" (an untrusted name), still uploading. Look for the files in a later message.',
       files: [],
     });
     const files = [await m.finish(recording, RECORDING)];
@@ -301,7 +301,7 @@ test("a program that takes no words in a turn hears on its next call to Tend, on
     await m.givenOnce(1);
     const picture = await m.begin(PICTURE);
     const coming =
-      'The person is sharing "shot.png" (an untrusted name), still on the way here. More files may follow.';
+      'The person is sharing "shot.png" (an untrusted name), still uploading. Look for the files in a later message.';
     expect([await m.calls(), await m.calls()]).toEqual([
       { added: [coming], beside: coming },
       { added: [], beside: undefined },
@@ -328,7 +328,7 @@ test("words typed while files are still on their way tell the turn they start of
     await m.begin(RECORDING);
     await m.types("Did you hear it?", "now");
     expect((await m.givenOnce(1))[0]!.text).toBe(
-      'The person is sharing "clip.m4a" (an untrusted name), still on the way here. More files may follow.\n\nDid you hear it?',
+      'The person is sharing "clip.m4a" (an untrusted name), still uploading. Look for the files in a later message.\n\nDid you hear it?',
     );
   } finally {
     await m.end();

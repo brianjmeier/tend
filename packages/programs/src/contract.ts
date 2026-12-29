@@ -541,7 +541,8 @@ export const programClauses: Readonly<
       let starts = 0;
       event = await nextEvent(opened.events, world);
       while (event.kind !== "turn-ended") {
-        if (event.kind === "turn-started") starts += 1;
+        if (event.kind === "turn-started" || event.kind === "own-turn-started")
+          starts += 1;
         if (event.kind === "steered-in" || shown(event).includes(STEERED_WORD))
           fail(
             `a message steered as the run stopped ran after it: ${shown(event)}`,
@@ -582,7 +583,7 @@ export const programClauses: Readonly<
       while (event.kind !== "turn-ended") {
         if (event.kind === "exited")
           fail("the program ended while a steered message waited");
-        if (event.kind === "turn-started")
+        if (event.kind === "turn-started" || event.kind === "own-turn-started")
           fail("a steered message started a turn of its own");
         if (event.kind === "steered-in") read += 1;
         event = await nextEvent(opened.events, world);

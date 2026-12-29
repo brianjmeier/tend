@@ -98,7 +98,7 @@ test("a note holding two stacked Branches off a canvas fills its room, which the
       ],
     ],
     [
-      ["has-[[data-wide]]:w-max"],
+      ["has-[[data-wide]]:as-wide-as-its-drawings"],
       false,
       [
         [null, null],

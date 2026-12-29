@@ -31,6 +31,7 @@ import { garden, type Garden } from "tend/testing";
 import {
   assigningWith,
   LETTERS_HANG,
+  pressAsReviewer,
   startedAgain,
   WAITS_SLOWLY,
 } from "./fixtures";
@@ -1502,6 +1503,35 @@ describe("review.post is the Reviewer's one way out", () => {
     const reviewer = reviewerOf(await assigned(lead, offered, 1, then));
     return { g, lead, offered, reviewer, as: g.tendOf(reviewer) };
   };
+
+  for (const then of [KEEP, RECEIVE]) {
+    test(`the assigned Reviewer submits its own review for ${then.kind}`, async () => {
+      const { g, lead, offered, reviewer, as } = await onChange(then);
+      const head = offered.commit;
+      const input = {
+        head,
+        verdict: "approve",
+        summary: "Read the change.",
+        findings: [],
+      };
+      const choice = await pressAsReviewer(g, SEAM, reviewer, {
+        tool: "review.post",
+        input,
+      });
+      expect(await keptOf(lead)).toMatchObject({
+        rounds: [{ head, round: 1, review: null }],
+      });
+      expect(received).toEqual([]);
+      expect([kindOf(choice), why(choice)]).toEqual([
+        "denied",
+        "Ask the assigned Reviewer to submit its own review.",
+      ]);
+      expect((await posted(as, head, "changes", [FINDING])).kind).toBe("done");
+      expect(await keptOf(lead)).toMatchObject({
+        rounds: [{ head, round: 1, review: { verdict: "changes" } }],
+      });
+    });
+  }
 
   test("each review in the wrong shape is refused in its own words and keeps nothing", async () => {
     const { g, lead, offered, as } = await onChange(RECEIVE);

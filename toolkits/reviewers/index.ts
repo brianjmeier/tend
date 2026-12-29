@@ -7,6 +7,7 @@ import {
   type ItemOutcome,
 } from "../reading/index";
 import { PATHS_AT_MOST, validTopic, validPath } from "../memory/limits";
+import { byReviewCheck } from "../pr/acting";
 import { isAdr } from "../pr/gates";
 import { REVIEW_UNCHECKED } from "../pr/review";
 import { ADR_LABEL, adrLabelOf, DEFAULT_RULINGS } from "../pr/rulings";
@@ -3985,8 +3986,7 @@ const finishCheck = async (tend: Tend): Promise<Answer> => {
   if (
     tend.caller.kind !== "tendy" ||
     tend.caller.role !== REVIEWER_ROLE ||
-    tend.madeBy.kind !== "listener" ||
-    tend.madeBy.listener !== "checked"
+    !byReviewCheck(tend)
   )
     return refused(
       "denied",

@@ -12,7 +12,7 @@ export type Framed =
   | { readonly kind: "frame"; readonly frame: string }
   | { readonly kind: "refused"; readonly why: string };
 
-export const promptFrame = (delivery: Delivery): Framed => {
+export const promptFrame = (delivery: Delivery, id: string): Framed => {
   const split = splitInline(delivery.attachments, FOUR_IMAGES);
   if (split.kind === "refused") return split;
   const text = withSelection(
@@ -26,6 +26,7 @@ export const promptFrame = (delivery: Delivery): Framed => {
     kind: "frame",
     frame: JSON.stringify({
       type: "user",
+      uuid: id,
       message: {
         role: "user",
         content: [
@@ -51,9 +52,10 @@ export const interruptFrame = (request: string): string =>
     request: { subtype: "interrupt", cancel_queued: true },
   });
 
-export const compactFrame = (keep: string | null): string =>
+export const compactFrame = (keep: string | null, id: string): string =>
   JSON.stringify({
     type: "user",
+    uuid: id,
     message: {
       role: "user",
       content: keep === null ? "/compact" : `/compact ${keep}`,

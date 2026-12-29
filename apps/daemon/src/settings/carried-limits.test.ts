@@ -188,6 +188,27 @@ test("a machine that has not heard Home yet looks again at its next start", asyn
   ).toEqual({ "resources.browsers.maxRunning": 2 });
 });
 
+test("a machine configured offline keeps its choice when it first hears Home’s older limits", async () => {
+  const writer = await writerOn();
+  const offline = await starts(writer, () => null);
+  await offline.settings.write(
+    { kind: "machine" },
+    SettingId.spelled("resources.browsers.maxRunning"),
+    [],
+    4,
+  );
+  const home = listedBefore({
+    "browsers.maxRunning": 2,
+    "databases.maxRunning": 3,
+  });
+  for (const _start of ["reconnect", "restart"]) {
+    expect((await starts(writer, home)).limits()).toEqual({
+      "resources.browsers.maxRunning": 4,
+      "resources.databases.maxRunning": 3,
+    });
+  }
+});
+
 test("a machine linked later starts with the defaults and keeps them", async () => {
   const writer = await writerOn();
   await starts(writer, "nowhere");

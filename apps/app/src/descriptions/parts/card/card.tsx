@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { cx } from "../../../kit/icons";
 import { FOCUS_RING } from "../../../kit/primitives";
@@ -25,13 +25,13 @@ import { Drawn } from "../../../transcript/markdown";
 import type { WordsDrawn } from "../../../../../../packages/view/src/index";
 
 const HOLDING_WIDE: Readonly<Record<SizedBy, string>> = {
-  "what it holds": "has-[[data-wide]]:w-max",
+  "what it holds": "has-[[data-wide]]:as-wide-as-its-drawings",
   "its room": "has-[[data-wide]]:w-full [&>*:has([data-wide])]:w-full",
 };
 
 export const useFace = (): string =>
   cx(
-    "flex min-w-0",
+    "flex min-w-0 break-words",
     HOLDING_WIDE[useSizedBy()],
     "flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card *:max-w-full",
   );
@@ -40,9 +40,11 @@ const FACED_ALREADY =
   "flex w-full min-w-0 flex-col items-start gap-2 *:max-w-full";
 
 export function CardFace({
+  ref,
   stop,
   children,
 }: {
+  readonly ref?: Ref<HTMLElement>;
   readonly stop: boolean;
   readonly children: ReactNode;
 }) {
@@ -50,6 +52,7 @@ export function CardFace({
   const faced = useOneCardTitle() !== null;
   return (
     <article
+      ref={ref}
       data-kit-card=""
       data-stop={stop ? "" : undefined}
       tabIndex={stop ? 0 : undefined}
@@ -76,6 +79,7 @@ export function CardTitle({
   return (
     <div
       data-card-title=""
+      data-spans=""
       className="-mx-3.5 -mt-3.5 flex min-w-0 max-w-none! items-baseline gap-2 self-stretch border-b border-line px-3.5 py-2"
     >
       <h2 className="m-0 min-w-0 flex-1 break-words text-ui font-semibold text-ink">

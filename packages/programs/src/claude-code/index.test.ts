@@ -29,6 +29,7 @@ import {
 } from "../index";
 import { DISMISSED } from "./asks";
 import { CLAUDE_CODE, claudeCode } from "./index";
+import { fieldsOf, listOf, textOf, type Fields } from "../fields";
 import { lineBytes, lines } from "../lines";
 import { installUnder } from "../../../world/src/install";
 
@@ -112,6 +113,8 @@ type Bench = {
   readonly events: AsyncIterator<ProgramEvent>;
   readonly program: PipedProgram;
   readonly written: AsyncIterator<string>;
+  /** The id each message was sent with, by its words. */
+  readonly sent: Map<string, string>;
 };
 
 const launched = async (
@@ -164,6 +167,7 @@ const launched = async (
     events: launch.running.events()[Symbol.asyncIterator](),
     program,
     written,
+    sent: new Map(),
     env: Object.fromEntries(ran.env),
     end: (code) => {
       w.processes.end(program.group, { kind: "code", code });
@@ -171,8 +175,41 @@ const launched = async (
   };
 };
 
-const said = (bench: Bench, frame: object): Promise<void> =>
+const textsOf = (frame: object): readonly string[] => {
+  const { message } = frame as { readonly message?: Fields };
+  const content = fieldsOf(message).content;
+  return typeof content === "string"
+    ? [content]
+    : listOf(content).flatMap((block) => textOf(fieldsOf(block).text) ?? []);
+};
+
+const says = (bench: Bench, frame: object): Promise<void> =>
   bench.program.says.write(lineBytes(JSON.stringify(frame)));
+
+const lives = async (
+  bench: Bench,
+  state: "started" | "completed" | "cancelled",
+  ...texts: readonly string[]
+): Promise<void> => {
+  for (const text of texts)
+    await says(bench, {
+      type: "command_lifecycle",
+      state,
+      command_uuid: bench.sent.get(text),
+    });
+};
+
+/** Messages Tend sent are said to start, and then replayed each with its id, as Claude Code does. */
+const said = async (bench: Bench, frame: object): Promise<void> => {
+  const texts =
+    "isReplay" in frame && frame.isReplay === true
+      ? textsOf(frame).filter((text) => bench.sent.has(text))
+      : [];
+  if (texts.length === 0) return says(bench, frame);
+  await lives(bench, "started", ...texts);
+  for (const text of texts)
+    await says(bench, { ...frame, uuid: bench.sent.get(text) });
+};
 
 const nextEvent = async (bench: Bench): Promise<ProgramEvent> => {
   const got = await bench.events.next();
@@ -183,7 +220,9 @@ const nextEvent = async (bench: Bench): Promise<ProgramEvent> => {
 const nextWritten = async (bench: Bench): Promise<unknown> => {
   const got = await bench.written.next();
   if (got.done === true) throw new Error("nothing more was written");
-  return JSON.parse(got.value);
+  const { uuid, ...frame } = JSON.parse(got.value);
+  if (uuid !== undefined) bench.sent.set(textsOf(frame)[0]!, uuid);
+  return frame;
 };
 
 describe("files given to Claude Code", () => {
@@ -572,6 +611,7 @@ describe("Claude Code launched through the world", () => {
     const bench = await launched();
     await bench.running.deliver(prompt("hello"));
     await nextWritten(bench);
+    await said(bench, replayed("hello"));
     await said(bench, {
       type: "result",
       subtype: "success",
@@ -612,11 +652,13 @@ describe("Claude Code launched through the world", () => {
   test("reads the program's lines as events and ends with its exit", async () => {
     const bench = await launched();
     await bench.running.deliver(prompt("hello"));
+    await nextWritten(bench);
     await said(bench, {
       type: "system",
       subtype: "init",
       session_id: "conversation-1",
     });
+    await said(bench, replayed("hello"));
     await said(bench, {
       type: "result",
       subtype: "success",
@@ -629,7 +671,7 @@ describe("Claude Code launched through the world", () => {
       kinds.push(got.value.kind);
       got = await bench.events.next();
     }
-    expect(kinds).toEqual(["launched", "resumable", "usage"]);
+    expect(kinds).toEqual(["launched", "resumable", "turn-started", "usage"]);
     expect(await bench.running.stop()).toEqual({ kind: "nothing-running" });
     bench.end(3);
     expect(await nextEvent(bench)).toEqual({ kind: "exited", code: 3 });
@@ -1061,7 +1103,7 @@ const woken = (text: string): readonly object[] => [
 ];
 
 const turnEdges = (kind: string): boolean =>
-  kind === "turn-started" || kind === "turn-ended";
+  ["turn-started", "own-turn-started", "goes-on", "turn-ended"].includes(kind);
 
 describe("a turn Claude Code starts on its own once a background command it left running finishes", () => {
   const rested = async (): Promise<
@@ -1076,9 +1118,9 @@ describe("a turn Claude Code starts on its own once a background command it left
   test("is a turn: it starts at Claude Code's first words, a prompt waits while it runs, and it ends at its result", async () => {
     const bench = await rested();
     for (const frame of woken("WOKEN")) await said(bench, frame);
-    expect(await kindsUntil(bench, "turn-started")).toEqual([
+    expect(await kindsUntil(bench, "own-turn-started")).toEqual([
       "background",
-      "turn-started",
+      "own-turn-started",
     ]);
     expect(await bench.running.deliver(prompt("too soon"))).toEqual({
       kind: "busy",
@@ -1095,7 +1137,7 @@ describe("a turn Claude Code starts on its own once a background command it left
   test("can be stopped like any turn, and ends at the stopped turn's result", async () => {
     const bench = await rested();
     for (const frame of woken("WOKEN")) await said(bench, frame);
-    await kindsUntil(bench, "turn-started");
+    await kindsUntil(bench, "own-turn-started");
     const stopping = bench.running.stop();
     expect(await nextWritten(bench)).toEqual({
       type: "control_request",
@@ -1128,6 +1170,7 @@ describe("a turn Claude Code starts on its own once a background command it left
     await said(bench, RESULT);
     const stopping = bench.running.stop();
     await nextWritten(bench);
+    await lives(bench, "cancelled", "never read");
     await said(bench, {
       type: "control_response",
       response: {
@@ -1137,11 +1180,14 @@ describe("a turn Claude Code starts on its own once a background command it left
       },
     });
     expect(await stopping).toEqual({ kind: "accepted" });
-    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"]);
+    expect(await kindsUntil(bench, "turn-ended")).toEqual([
+      "goes-on",
+      "turn-ended",
+    ]);
     for (const frame of woken("WOKEN")) await said(bench, frame);
-    expect(await kindsUntil(bench, "turn-started")).toEqual([
+    expect(await kindsUntil(bench, "own-turn-started")).toEqual([
       "background",
-      "turn-started",
+      "own-turn-started",
     ]);
     await said(bench, RESULT);
     expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual([
@@ -1157,9 +1203,9 @@ describe("a turn Claude Code starts on its own once a background command it left
     await nextWritten(bench);
     for (const frame of woken("WOKEN")) await said(bench, frame);
     await said(bench, RESULT);
-    expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual([
-      "turn-started",
-      "turn-ended",
+    expect((await kindsUntil(bench, "goes-on")).filter(turnEdges)).toEqual([
+      "own-turn-started",
+      "goes-on",
     ]);
     await said(bench, replayed("next"));
     expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"]);
@@ -1185,9 +1231,9 @@ describe("a turn Claude Code starts on its own once a background command it left
     });
     expect(await stopping).toEqual({ kind: "accepted" });
     for (const frame of woken("WOKEN")) await said(bench, frame);
-    expect(await kindsUntil(bench, "turn-started")).toEqual([
+    expect(await kindsUntil(bench, "own-turn-started")).toEqual([
       "background",
-      "turn-started",
+      "own-turn-started",
     ]);
     expect(await bench.running.deliver(steer("and this"))).toEqual({
       kind: "taken",
@@ -1253,7 +1299,10 @@ describe("a message steered into Claude Code's running turn", () => {
       session_id: "conversation-1",
     });
     await said(bench, replayed("and then say done"));
-    expect(await kindsUntil(bench, "steered-in")).toEqual(["steered-in"]);
+    expect(await kindsUntil(bench, "steered-in")).toEqual([
+      "goes-on",
+      "steered-in",
+    ]);
     expect(await bench.running.deliver(prompt("too soon"))).toEqual({
       kind: "busy",
     });
@@ -1290,6 +1339,7 @@ describe("a message steered into Claude Code's running turn", () => {
       request_id: "tend-stop-1",
       request: { subtype: "interrupt", cancel_queued: true },
     });
+    await lives(bench, "cancelled", "never read");
     await said(bench, {
       type: "control_response",
       response: {
@@ -1299,7 +1349,10 @@ describe("a message steered into Claude Code's running turn", () => {
       },
     });
     expect(await stopping).toEqual({ kind: "accepted" });
-    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"]);
+    expect(await kindsUntil(bench, "turn-ended")).toEqual([
+      "goes-on",
+      "turn-ended",
+    ]);
     expect(await bench.running.deliver(prompt("next"))).toEqual({
       kind: "taken",
     });
@@ -1311,6 +1364,7 @@ describe("a message steered into Claude Code's running turn", () => {
     await nextWritten(bench);
     const stopping = bench.running.stop();
     await nextWritten(bench);
+    await lives(bench, "cancelled", "never read");
     await said(bench, {
       type: "control_response",
       response: {
@@ -1329,66 +1383,301 @@ describe("a message steered into Claude Code's running turn", () => {
     expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"]);
   });
 
-  test("a stop answered as Claude Code begins the turn of a steer folds that turn into the stopped run: no run starts after the stop, and the words it read are said read", async () => {
+  test("a stop asked as Claude Code begins the turn of a steer stops that turn: its words are said read, and nothing runs after it", async () => {
     const bench = await steering();
     await bench.running.deliver(steer("late words"));
     await nextWritten(bench);
     await said(bench, RESULT);
     const stopping = bench.running.stop();
     await nextWritten(bench);
+    await said(bench, replayed("late words"));
     await said(bench, {
       type: "control_response",
       response: {
         subtype: "success",
         request_id: "tend-stop-1",
-        response: { still_queued: [] },
+        response: { still_queued: [], cancelled: [] },
       },
     });
     expect(await stopping).toEqual({ kind: "accepted" });
-    await said(bench, {
-      type: "system",
-      subtype: "init",
-      session_id: "conversation-1",
-    });
-    await said(bench, replayed("late words"));
-    await said(bench, {
-      type: "stream_event",
-      event: {
-        type: "message_start",
-        message: {
-          id: "msg-late",
-          usage: { input_tokens: 1, output_tokens: 0 },
-        },
-      },
-      session_id: "conversation-1",
-    });
-    await said(bench, {
-      type: "assistant",
-      message: {
-        id: "msg-late",
-        role: "assistant",
-        content: [{ type: "text", text: "late" }],
-      },
-      session_id: "conversation-1",
-    });
     await said(bench, {
       type: "result",
       subtype: "error_during_execution",
       is_error: true,
       usage: { input_tokens: 0, output_tokens: 0 },
     });
-    expect(await kindsUntil(bench, "steered-in")).toEqual([
-      "turn-ended",
+    await lives(bench, "cancelled", "late words");
+    expect(await kindsUntil(bench, "turn-ended")).toEqual([
+      "goes-on",
       "steered-in",
+      "turn-ended",
     ]);
     expect(await bench.running.deliver(prompt("next"))).toEqual({
       kind: "taken",
     });
+  });
+
+  test("two steers read after a turn that was held for its background work are both read after it, though the first is replayed before the next turn says that it begins", async () => {
+    const bench = await steering();
+    await said(bench, {
+      type: "system",
+      subtype: "session_state_changed",
+      state: "running",
+    });
+    await said(bench, {
+      type: "system",
+      subtype: "task_started",
+      task_id: "bg-1",
+    });
+    for (const words of ["one", "two"]) {
+      await bench.running.deliver(steer(words));
+      await nextWritten(bench);
+    }
+    await said(bench, BACKGROUND_FINISHED);
+    await said(bench, RESULT);
+    await said(bench, replayed("one"));
+    await said(bench, {
+      type: "system",
+      subtype: "init",
+      session_id: "conversation-1",
+    });
+    await said(bench, replayed("two"));
+    await said(bench, RESULT);
+    await said(bench, {
+      type: "system",
+      subtype: "session_state_changed",
+      state: "idle",
+    });
+    expect(
+      (await kindsUntil(bench, "turn-ended")).filter(
+        (kind) => turnEdges(kind) || kind === "steered-in",
+      ),
+    ).toEqual(["goes-on", "steered-in", "steered-in", "turn-ended"]);
+  });
+
+  const INTERRUPTED = {
+    type: "result",
+    subtype: "error_during_execution",
+    is_error: true,
+    usage: { input_tokens: 0, output_tokens: 0 },
+  };
+  const accepted = {
+    type: "control_response",
+    response: { subtype: "success", request_id: "tend-stop-1", response: {} },
+  };
+  const edgesBeforeTheNext = async (
+    bench: Bench,
+  ): Promise<readonly string[]> => {
+    await said(bench, {
+      type: "control_request",
+      request_id: "heard-it",
+      request: { subtype: "unknown" },
+    });
     await nextWritten(bench);
-    await said(bench, replayed("next"));
+    expect(await bench.running.deliver(prompt("the next one"))).toEqual({
+      kind: "taken",
+    });
+    await nextWritten(bench);
+    await said(bench, replayed("the next one"));
+    return (await kindsUntil(bench, "turn-started")).filter(turnEdges);
+  };
+
+  test("a scheduled turn can be stopped before its first answer", async () => {
+    const bench = await launched();
+    await nextEvent(bench);
+    await said(bench, {
+      type: "command_lifecycle",
+      state: "started",
+      command_uuid: "scheduled",
+    });
+    await said(bench, { type: "system", subtype: "init", session_id: "shop" });
+    expect(await kindsUntil(bench, "resumable")).toEqual([
+      "own-turn-started",
+      "resumable",
+    ]);
+    const stopping = bench.running.stop();
+    expect(await nextWritten(bench)).toMatchObject({
+      request: { subtype: "interrupt" },
+    });
+    await said(bench, accepted);
+    await said(bench, INTERRUPTED);
+    expect(await stopping).toEqual({ kind: "accepted" });
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"]);
+  });
+
+  test("a scheduled turn releases a result held for background work before it begins", async () => {
+    const bench = await steering();
+    await said(bench, {
+      type: "system",
+      subtype: "session_state_changed",
+      state: "running",
+    });
+    await said(bench, {
+      type: "system",
+      subtype: "task_started",
+      task_id: "bg-1",
+    });
+    await said(bench, BACKGROUND_FINISHED);
+    await said(bench, RESULT);
+    await said(bench, {
+      type: "command_lifecycle",
+      command_uuid: "scheduled",
+      state: "started",
+    });
+    await said(bench, { type: "system", subtype: "init", session_id: "shop" });
+    expect((await kindsUntil(bench, "resumable")).filter(turnEdges)).toEqual([
+      "turn-ended",
+      "own-turn-started",
+    ]);
+  });
+
+  test("a slash command's answer before its replay does not start a scheduled turn", async () => {
+    const bench = await launched();
+    await nextEvent(bench);
+    await bench.running.deliver(prompt("/cost"));
+    await nextWritten(bench);
+    await lives(bench, "started", "/cost");
+    await said(bench, { type: "assistant", message: { content: [] } });
+    await says(bench, { ...replayed("/usage"), uuid: bench.sent.get("/cost") });
     await said(bench, RESULT);
     expect(await kindsUntil(bench, "turn-ended")).toEqual([
       "turn-started",
+      "turn-ended",
+    ]);
+  });
+
+  test("a stop that cancels a prompt behind a turn of Claude Code's own, before that turn said a word, ends the run once", async () => {
+    const bench = await steering();
+    await said(bench, RESULT);
+    await kindsUntil(bench, "turn-ended");
+    await bench.running.deliver(prompt("never started"));
+    await nextWritten(bench);
+    const stopping = bench.running.stop();
+    await nextWritten(bench);
+    await lives(bench, "cancelled", "never started");
+    await said(bench, accepted);
+    await said(bench, INTERRUPTED);
+    await stopping;
+    expect(await edgesBeforeTheNext(bench)).toEqual([
+      "turn-ended",
+      "turn-started",
+    ]);
+  });
+
+  test.each(["while a turn runs", "between two turns"] as const)(
+    "a stop that cancels two steers %s ends the run once, and only when that turn is over",
+    async (when) => {
+      const bench = await steering();
+      const between = when === "between two turns";
+      for (const words of ["one", "two"]) {
+        await bench.running.deliver(steer(words));
+        await nextWritten(bench);
+      }
+      if (between) await said(bench, RESULT);
+      const stopping = bench.running.stop();
+      await nextWritten(bench);
+      await lives(bench, "cancelled", "one", "two");
+      await said(bench, accepted);
+      await stopping;
+      const whileItRuns = between
+        ? "over"
+        : (await bench.running.deliver(prompt("too soon"))).kind;
+      if (!between) await said(bench, INTERRUPTED);
+      if (!between) await kindsUntil(bench, "turn-ended");
+      expect([whileItRuns, await edgesBeforeTheNext(bench)]).toEqual([
+        between ? "over" : "busy",
+        between ? ["goes-on", "turn-ended", "turn-started"] : ["turn-started"],
+      ]);
+    },
+  );
+
+  test("a prompt Claude Code only said it starts is not said read, since it has not kept it yet, so an exit there leaves it unread", async () => {
+    const bench = await launched();
+    expect((await nextEvent(bench)).kind).toBe("launched");
+    await bench.running.deliver(prompt("not kept yet"));
+    await nextWritten(bench);
+    await lives(bench, "started", "not kept yet");
+    await bench.program.says.close();
+    bench.end(1);
+    expect(await kindsUntil(bench, "exited")).toEqual(["exited"]);
+  });
+
+  test("a message Claude Code completes without ever saying that it read it does not keep the run open", async () => {
+    const bench = await steering();
+    await bench.running.deliver(steer("unread"));
+    await nextWritten(bench);
+    await said(bench, RESULT);
+    await lives(bench, "started", "unread");
+    await lives(bench, "completed", "unread");
+    expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual([
+      "goes-on",
+      "turn-ended",
+    ]);
+  });
+
+  test("a compaction Claude Code makes for itself and that fails begins no turn inside the one that runs", async () => {
+    const bench = await steering();
+    for (const frame of [
+      { type: "system", subtype: "status", status: "compacting" },
+      {
+        type: "system",
+        subtype: "status",
+        status: null,
+        compact_result: "failed",
+      },
+      RESULT,
+    ])
+      await said(bench, frame);
+    expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual([
+      "turn-ended",
+    ]);
+  });
+
+  test("a prompt a stop cancels before Claude Code starts it ends the run there, since no result comes", async () => {
+    const bench = await launched();
+    expect((await nextEvent(bench)).kind).toBe("launched");
+    await bench.running.deliver(prompt("never started"));
+    await nextWritten(bench);
+    const stopping = bench.running.stop();
+    await nextWritten(bench);
+    await lives(bench, "cancelled", "never started");
+    await said(bench, {
+      type: "control_response",
+      response: { subtype: "success", request_id: "tend-stop-1", response: {} },
+    });
+    expect(await stopping).toEqual({ kind: "accepted" });
+    expect(await nextEvent(bench)).toEqual({ kind: "turn-ended" });
+    expect(await bench.running.deliver(prompt("next"))).toEqual({
+      kind: "taken",
+    });
+  });
+
+  test("a turn that starts for a steer while the one before it is held for its background work is that steer's, not one of Claude Code's own", async () => {
+    const bench = await steering();
+    await said(bench, {
+      type: "system",
+      subtype: "session_state_changed",
+      state: "running",
+    });
+    await said(bench, {
+      type: "system",
+      subtype: "task_started",
+      task_id: "bg-1",
+    });
+    await bench.running.deliver(steer("and then this"));
+    await nextWritten(bench);
+    await said(bench, BACKGROUND_FINISHED);
+    await said(bench, RESULT);
+    await said(bench, replayed("and then this"));
+    for (const frame of woken("so it is")) await said(bench, frame);
+    await said(bench, RESULT);
+    await said(bench, {
+      type: "system",
+      subtype: "session_state_changed",
+      state: "idle",
+    });
+    expect((await kindsUntil(bench, "turn-ended")).filter(turnEdges)).toEqual([
+      "goes-on",
       "turn-ended",
     ]);
   });
@@ -1473,6 +1762,12 @@ const COMPACT_FRAMES = [
       role: "user",
       content: "<local-command-stdout>Compacted </local-command-stdout>",
     },
+    session_id: "conversation-1",
+    isReplay: true,
+  },
+  {
+    type: "user",
+    message: { role: "user", content: "/compact" },
     session_id: "conversation-1",
     isReplay: true,
   },
@@ -1642,6 +1937,7 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
   test("the init line's commands stand in only while none are known, and a commands_changed replaces them", async () => {
     const bench = await launched();
     await bench.running.deliver(prompt("hello"));
+    await nextWritten(bench);
     await said(bench, {
       type: "system",
       subtype: "init",
@@ -1740,6 +2036,8 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
   test("a compaction that fails says so inside the turn it ran, so its end is no turn of work", async () => {
     const bench = await launched();
     expect(await bench.running.compact(null)).toEqual({ kind: "taken" });
+    await nextWritten(bench);
+    await lives(bench, "started", "/compact");
     for (const frame of [
       { type: "system", subtype: "status", status: "compacting" },
       {
@@ -1756,6 +2054,11 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
           content: [{ type: "text", text: "Error during compaction" }],
         },
       },
+      {
+        type: "user",
+        isReplay: true,
+        message: { role: "user", content: "/compact" },
+      },
       { type: "result", subtype: "success", is_error: false, result: "" },
     ])
       await said(bench, frame);
@@ -1767,9 +2070,19 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
     }
     expect(
       seen.filter((kind) =>
-        ["compacting", "turn-started", "compaction-failed"].includes(kind),
+        [
+          "compacting",
+          "turn-started",
+          "own-turn-started",
+          "compaction-failed",
+        ].includes(kind),
       ),
-    ).toEqual(["compacting", "turn-started", "compaction-failed"]);
+    ).toEqual([
+      "compacting",
+      "turn-started",
+      "compaction-failed",
+      "turn-started",
+    ]);
   });
 
   test("a compaction's own turn takes no steer, so words said while it fails wait for a turn of work", async () => {
@@ -2010,6 +2323,8 @@ describe("Claude Code's own question, read from its control requests (from claud
 
   test("a question still open when the turn ends is taken back first, and so is one open when Claude Code exits", async () => {
     const bench = await turnBegun();
+    await said(bench, replayed("ask me"));
+    await kindsUntil(bench, "turn-started");
     await askedIn(bench, QUESTION_REQUEST);
     await said(bench, {
       type: "result",

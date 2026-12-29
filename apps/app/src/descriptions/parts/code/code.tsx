@@ -82,7 +82,10 @@ export const DrawnCode = drawn(Code, ({ props }) => {
       look="flex w-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-paper"
       marks={{ "data-code": props.kind }}
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-paper-deep/60 px-3 py-1.5">
+      <div
+        data-spans=""
+        className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-paper-deep/60 px-3 py-1.5"
+      >
         <div className="flex min-w-0 items-baseline gap-2">
           <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">
             {props.title}

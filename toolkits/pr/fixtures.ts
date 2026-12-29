@@ -1,4 +1,5 @@
 import {
+  actsFor,
   defineRole,
   defineToolkit,
   done,
@@ -13,6 +14,8 @@ import {
   type Toolkit,
 } from "tend";
 import { garden, type contract, type Garden } from "tend/testing";
+
+import { RegionId } from "../../packages/protocol/src/index";
 
 import github from "../github/index";
 import {
@@ -130,6 +133,106 @@ const role = (id: string) =>
     palette: "role-1",
     offeredFirst: false,
   });
+
+type Pressed = {
+  readonly label: string;
+  readonly tool: string;
+  readonly input: Json;
+};
+
+/** A toolkit beside pr whose rows show one press, in the region "rows" of the board its Lead starts from. */
+const publishing = (id: string, press: Pressed): Toolkit =>
+  defineToolkit({
+    id,
+    name: `Toolkit ${id}`,
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {},
+    listens: [],
+    words: {},
+    publishes: {
+      rows: {
+        shape: "list",
+        every: 60_000,
+        params: [],
+        read: async () => ({
+          from: id,
+          groups: [],
+          items: [
+            {
+              id: "A",
+              reference: null,
+              title: "A",
+              end: "",
+              word: null,
+              tone: "plain",
+              press: { ...press, open: [], glyph: "play" },
+              group: null,
+              tags: [],
+              progress: null,
+            },
+          ],
+        }),
+      },
+    },
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {
+      rows: [
+        {
+          id: "rows",
+          title: "Rows",
+          component: "bound-list",
+          source: { name: `${id}.rows`, params: {} },
+        },
+      ],
+    },
+    results: [],
+    ended: async () => {},
+  });
+
+const leadOf = (id: string) =>
+  defineRole({
+    id: "rows-lead",
+    tools: ["pr.tended"],
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: `${id}.rows`,
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+
+/** Presses it where that toolkit shows it, answering GitHub's reads and writes as scripted. */
+export const pressedFrom = async (
+  id: string,
+  press: Pressed,
+  script: (g: Garden) => void,
+): Promise<{ readonly g: Garden; readonly pressed: Answer }> => {
+  const g = garden({
+    toolkits: [github, pr, publishing(id, press)],
+    roles: [leadOf(id)],
+  });
+  const lead = g.wear("rows-lead");
+  await g.advance(60_000);
+  await g.acted();
+  onGitHub(g.world, "t0ken");
+  script(g);
+  const pressed = await g.pressOn(actsFor(lead.caller), {
+    region: RegionId.spelled("rows"),
+    at: 0,
+    ...press,
+  });
+  return { g, pressed };
+};
 
 /** Safety that rules on one call, or on every call where on is null. */
 export const allowing = (
