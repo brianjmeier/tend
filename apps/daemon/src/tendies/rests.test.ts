@@ -175,7 +175,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     );
   });
 
-  test("each rest names its kind, an unanswered proposal before a promise, and a stall shows over an approval or the person's time but not over current work or a promise", () => {
+  test("each rest names its kind, an unanswered proposal before a promise, and a stall shows over a promise, an approval or the person's time but not over its own work or a Tendy it started", () => {
     const stall: WorkState = {
       kind: "missed",
       owes: ITS_RESULT,
@@ -201,7 +201,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
       ["nothing", "missed"],
       ["own", "working"],
       ["started", "waits"],
-      ["promised", "waits"],
+      ["promised", "missed"],
       ["approval", "missed"],
       ["snoozed", "missed"],
       ["approval", "missed"],

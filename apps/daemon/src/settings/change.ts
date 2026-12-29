@@ -511,14 +511,17 @@ const fromTo = (now: string, next: string): string => `${now} → ${next}`;
 
 const ABOVE = "as the garden above holds it";
 
-// The question is also kept with the person's answer, so its proposed value must identify the whole choice.
 const proposedWords = (
   shown: SettingShown,
   value: Json,
   names: Names,
 ): string | null => {
   if (value === null) return ABOVE;
-  return uncutWords(shown.control, value, names);
+  const words =
+    shown.critical !== null && (shown.here || shown.gardenOnly)
+      ? uncutWords
+      : valueWords;
+  return words(shown.control, value, names);
 };
 
 const lineOf = (
