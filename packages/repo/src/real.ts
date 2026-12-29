@@ -2938,15 +2938,16 @@ export const gitRepo = (
     };
     const ref = branchRef(to);
     const tip = theirs ?? mine ?? from.commit;
-    const refresh = (old: string, next: string) =>
-      done(where, ["update-ref", "--", ref, next, old]);
-    if (mine !== null && mine !== tip) {
+    const refresh = async (old: string, next: string) => {
       const listed = await listedWorktrees(found.clone);
       if (
         listed.length === 0 ||
         listed.some((fields) => fields.includes(`branch ${ref}`))
       )
         return refusedBy(`Cannot refresh ${to} without knowing it is free.`);
+      return done(where, ["update-ref", "--", ref, next, old]);
+    };
+    if (mine !== null && mine !== tip) {
       const updated = await refresh(mine, tip);
       if (typeof updated !== "string") return updated;
     }

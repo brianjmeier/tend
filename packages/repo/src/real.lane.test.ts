@@ -1274,6 +1274,31 @@ describe("preserving work during a rewrite", () => {
       expect(await standing()).toBe(change === "switch" ? "elsewhere" : topic);
     });
 
+  test("a failed switch leaves a branch claimed by another checkout at its new tip", async () => {
+    const { at, using, bench, incoming, standing } = await setup();
+    const other = join(bench.base, "second");
+    await benchGit(["branch", target], at);
+    const racing = using({
+      ...world.processes,
+      run: async (cmd, signal) => {
+        if (
+          cmd.cwd === at &&
+          cmd.args.includes("checkout") &&
+          cmd.args.at(-1) === target
+        )
+          await benchGit(["worktree", "add", "--quiet", other, target], at);
+        return world.processes.run(cmd, signal);
+      },
+    });
+    const result = await racing.move(at, target, "refuse", "open", null);
+    expect(result.kind).toBe("refused");
+    expect(await standing()).toBe(topic);
+    expect(await bench.head(other)).toEqual({
+      commit: incoming,
+      changed: false,
+    });
+  });
+
   test("refreshing a branch cannot overwrite a new local tip", async () => {
     const { at, original, during } = await setup();
     await benchGit(["branch", target], at);
