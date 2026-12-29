@@ -121,9 +121,11 @@ export const forTender = (tend: Tend, record: PrRecord): boolean => {
 
 /** Whoever tends a pull request, or stands at the head of the garden it is kept in. */
 export const looksAfter = (tend: Tend, record: PrRecord): boolean => {
-  const me = callerOf(tend);
+  const actor = actingOf(tend);
   return (
-    forTender(tend, record) || (me !== null && record.tending?.garden === me)
+    actor.kind === "tendy" &&
+    (actor.tendy === tenderOf(tend, record.tending) ||
+      actor.tendy === record.tending?.garden)
   );
 };
 

@@ -5,6 +5,7 @@ import { endAgreedFor } from "./agreed-for";
 import { agreementKey, changeOf } from "./agreement";
 import {
   draftKey,
+  outKey,
   manualKey,
   returnedKey,
   seenKey,
@@ -39,6 +40,7 @@ const merged = async (
   for (const key of [
     spottedKey(on),
     draftKey(ref),
+    outKey(ref),
     seenKey(ref),
     manualKey(ref),
     notMergedKey(ref),

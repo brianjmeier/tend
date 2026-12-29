@@ -36,6 +36,7 @@ import {
   prBlock,
   prRef,
   same,
+  sameRepository,
 } from "./record";
 import type { PrRef, Refused } from "./reads";
 import { named, wrote, type Wrote } from "./send";
@@ -276,6 +277,50 @@ export const owedIn = async (tend: Tend): Promise<readonly OwedAt[]> => {
   return owed;
 };
 
+// A replacement cannot remove the previous list and roll back later. Advertise
+// the proposed edges to linked readers until the one local commit finishes.
+const proposals = new WeakMap<
+  Tend["world"],
+  Set<{ readonly machine: Tend["machine"]; readonly edge: WaitsFor<PrRef> }>
+>();
+
+const proposedHere = (tend: Tend, pull: PrRef): readonly WaitsFor<PrRef>[] =>
+  [...(proposals.get(tend.world) ?? [])].flatMap(({ machine, edge }) =>
+    machine === tend.machine && sameRepository(edge.waits, pull) ? [edge] : [],
+  );
+
+export const replaceChecked = async <T>(
+  tend: Tend,
+  pull: PrRef,
+  numbers: readonly number[],
+  edit: (repo: Repo, far: Far) => Edited<T> | Refused,
+): Promise<Committed<T>> => {
+  const edges = numbers.map((number) => ({
+    machine: tend.machine,
+    edge: {
+      waits: pull,
+      on: { ...pull, number },
+    },
+  }));
+  const pending =
+    proposals.get(tend.world) ?? new Set<(typeof edges)[number]>();
+  proposals.set(tend.world, pending);
+  for (const edge of edges) pending.add(edge);
+  try {
+    const far = await farWaits(tend, pull);
+    return await commitWaits(tend, pull, (repo) =>
+      edit(
+        repo,
+        far.kind === "read"
+          ? { kind: "read", waits: [...far.waits, ...proposedHere(tend, pull)] }
+          : far,
+      ),
+    );
+  } finally {
+    for (const edge of edges) pending.delete(edge);
+  }
+};
+
 const waitsHere = async (
   tend: Tend,
   owner: string,
@@ -290,7 +335,7 @@ const waitsHere = async (
           refusing: "invalid",
           why: `what pr keeps for ${now.unreadable.join(", ")} does not read here`,
         }
-      : unedited(waitsIn(now)),
+      : unedited([...waitsIn(now), ...proposedHere(tend, pull)]),
   );
   return read.kind === "committed"
     ? doneAll({ waits: read.value as unknown as Json })

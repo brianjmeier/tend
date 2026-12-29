@@ -1,6 +1,7 @@
 import {
   decodeWith,
   defineTool,
+  list,
   nullable,
   refused,
   text,
@@ -43,12 +44,18 @@ const HEAD = {
 
 export const landingTools = {
   waitFor: defineTool({
-    says: `Say what a pull request you tend, or one kept in the garden you head, waits for: on is a ticket key, until it closes, a pull request like #41, until it merges, review: <login>, until that person, already asked for a review, approves it or asks for changes, approvals: <n>, until it has that many at its head, check: <check>, until it passes there, or until <time in UTC>, such as its turn at a review bot that reads only so often. A comment of theirs ends nothing: you are told of it once, and lift the wait with pr.unblock only if a comment was all you were told to wait for. An agreed change can merge once nothing holds it, a review still asked for or not: told to wait for someone's review, or for another change to go first, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. A time also excuses what it owes you until it comes, and a ticket or pull request for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. A review, approvals or a check excuses your rest for ${WAIT_LASTS_WORDS} but not what it owes you, and saying it again renews it too. The ticket its own branch names is refused, as it closes only when this pull request merges. What proves the change, and what needs the person's yes, is said with pr.agree, never held here. Stop waiting with pr.unblock. To put this wait in the place of one that stands, such as a later time, name that one as insteadOf: it stays held throughout, with one comment. Without insteadOf every wait stands.`,
+    says: `Say what a pull request you tend, or one kept in the garden you head, waits for: on is a list of all the waits you set now. It replaces yours together, leaving everyone else’s waits in place. Use [] to end yours. A single string adds one as before. Each is a ticket key, until it closes, a pull request like #41, until it merges, review: <login>, until that person, already asked for a review, approves it or asks for changes, approvals: <n>, until it has that many at its head, check: <check>, until it passes there, or until <time in UTC>, such as its turn at a review bot that reads only so often. A comment of theirs ends nothing: you are told of it once, and lift the wait with pr.unblock only if a comment was all you were told to wait for. An agreed change can merge once nothing holds it, a review still asked for or not: told to wait for someone's review, or for another change to go first, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. A time also excuses what it owes you until it comes, and a ticket or pull request for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. A review, approvals or a check excuses your rest for ${WAIT_LASTS_WORDS} but not what it owes you, and saying it again renews it too. The ticket its own branch names is refused, as it closes only when this pull request merges. What proves the change, and what needs the person's yes, is said with pr.agree, never held here. Stop waiting with pr.unblock. With a single string, insteadOf replaces one of your waits.`,
     input: {
       ...PR,
       on: {
-        type: "string",
-        description: `What it waits for: ${BLOCK_FORMS}.`,
+        type: "schema",
+        schema: {
+          oneOf: [
+            { type: "array", items: { type: "string" } },
+            { type: "string" },
+          ],
+        },
+        description: `Your complete list, or one more wait: ${BLOCK_FORMS}.`,
       },
       insteadOf: {
         type: "string",
@@ -59,10 +66,25 @@ export const landingTools = {
     },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) =>
-      answered(
-        await waitFor(tend, refOf(input), input.on, input.insteadOf ?? null),
-      ),
+    call: async (tend, input) => {
+      const on =
+        typeof input.on === "string"
+          ? input.on
+          : decodeWith(list(text), input.on);
+      if (typeof on !== "string" && on.kind === "refused")
+        return refused(
+          "invalid",
+          "on must be a wait or a list of waits written as strings",
+        );
+      return answered(
+        await waitFor(
+          tend,
+          refOf(input),
+          typeof on === "string" ? on : on.value,
+          input.insteadOf ?? null,
+        ),
+      );
+    },
   }),
   unblock: defineTool({
     says: "Stop a pull request you tend, or one kept in the garden you head, from waiting for one thing, written as pr.view lists it, whoever set it. To set another wait in its place, call pr.waitFor with insteadOf, not this. If that leaves nothing to hold it, Tend marks it ready at its next look, not in this call. What the person set, only the person lifts. A hold an earlier version kept is lifted by whoever was to clear it, a proof one by whoever set it. The person lifts any of them. The person's yes is not a wait: they give it on their card or on the pull request.",

@@ -1,6 +1,5 @@
 import {
   decodeWith,
-  flag,
   list,
   nullable,
   struct,
@@ -11,13 +10,7 @@ import {
 } from "tend";
 
 import { isAnsweredNo, type Read } from "../github/client";
-import {
-  absentOr,
-  loggedSince,
-  shape,
-  type Drafts,
-  type PrFacts,
-} from "../github/facts";
+import { loggedSince, type Drafts, type PrFacts } from "../github/facts";
 import {
   acceptedNow,
   agreementKey,
@@ -47,13 +40,10 @@ export type DraftMark = {
 /** Kept beside the record, which a version before this one reads with no field it does not know. */
 export const draftKey = (ref: PrRef): string => `tends-draft:${keyOf(ref)}`;
 
-// A mark an earlier version kept does not say whether it was out of draft.
-const mark = shape<DraftMark>({
-  after: nullable(text),
-  by: words(MAKERS),
-  outOfDraft: absentOr(flag, false),
-});
+// Older readers require exactly two fields, including inside a pending attempt.
+export const outKey = (ref: PrRef): string => `draft-from-ready:${keyOf(ref)}`;
 
+const mark = struct({ after: nullable(text), by: words(MAKERS) });
 const pending = struct({
   previous: nullable(mark),
   attempts: list(struct({ token: text, intent: mark })),
@@ -64,17 +54,31 @@ const pendingOf = (kept: Json | null) => {
   return read.kind === "decoded" ? read.value : null;
 };
 
-export const draftMark = (kept: Json | null): DraftMark | null => {
-  const read = decodeWith(mark, kept);
-  return read.kind === "decoded"
-    ? read.value
-    : (pendingOf(kept)?.attempts.at(-1)?.intent ?? null);
+const evidence = list(text);
+const seenReady = (kept: Json | null) => {
+  const read = decodeWith(evidence, kept);
+  return read.kind === "decoded" ? read.value : [];
 };
 
-const intentOf = (facts: PrFacts, by: Maker): DraftMark => ({
+const savedOf = (kept: Json | null) => {
+  const read = decodeWith(mark, kept);
+  return read.kind === "decoded" ? read.value : null;
+};
+
+const madeWith = (kept: Json | null, out: Json | null): DraftMark | null => {
+  const attempt = pendingOf(kept)?.attempts.at(-1);
+  const saved = attempt?.intent ?? savedOf(kept);
+  if (saved === null) return null;
+  const id = attempt?.token ?? JSON.stringify([saved.by, saved.after]);
+  return { ...saved, outOfDraft: seenReady(out).includes(id) };
+};
+
+export const draftMark = (kept: Json | null): DraftMark | null =>
+  madeWith(kept, null);
+
+const intentOf = (facts: PrFacts, by: Maker) => ({
   after: facts.drafts.log.at(-1)?.id ?? null,
   by,
-  outOfDraft: !facts.draft,
 });
 
 // Of what GitHub logged after a mark made out of draft, a ready that comes first was there before it: the log only told of it late.
@@ -130,6 +134,7 @@ export const markPersonalDraft = async (
       ? new Map()
       : new Map<string, Json>([
           [draftKey(ref), intentOf(facts, "person")],
+          [outKey(ref), null],
           [manualKey(ref), "person"],
         ]),
   );
@@ -142,7 +147,7 @@ const provenMark = (facts: PrFacts, record: PrRecord): DraftMark | null =>
   facts.draft &&
   facts.drafts.whole &&
   facts.drafts.log.filter((one) => !one.ready).length === 1
-    ? handedBackMark(facts)
+    ? draftMark(handedBackMark(facts))
     : null;
 
 export type FinishDraft = (sent: Read<Json>) => Promise<void>;
@@ -156,7 +161,8 @@ export const reserveDraft = (
   const ref = local.pull;
   const key = draftKey(ref);
   const kept = local.kept(key);
-  const previous = draftMark(kept);
+  const previous = savedOf(kept);
+  const out = outKey(ref);
   const before = pendingOf(kept) ?? { previous, attempts: [] };
   const token = tend.world.ids.mint();
   const intent = intentOf(facts, by);
@@ -164,6 +170,7 @@ export const reserveDraft = (
   const others = new Map<string, Json>([
     [key, { ...before, attempts: [...before.attempts, { token, intent }] }],
   ]);
+  if (!facts.draft) others.set(out, [...seenReady(local.kept(out)), token]);
   const taker = takerRead(local.kept, ref, facts, local.record);
   if (taker !== null) others.set(manualKey(ref), taker);
   const finish: FinishDraft = async (sent) => {
@@ -173,12 +180,18 @@ export const reserveDraft = (
       if (!current?.attempts.some((one) => one.token === token)) return writes;
       if (sent.kind === "fault" && isAnsweredNo(sent.fault)) {
         const attempts = current.attempts.filter((one) => one.token !== token);
+        const left = seenReady(store.get(out)).filter((id) => id !== token);
+        writes.set(out, left.length === 0 ? null : left);
         writes.set(
           key,
           attempts.length === 0 ? current.previous : { ...current, attempts },
         );
       } else {
         writes.set(key, intent);
+        writes.set(
+          out,
+          facts.draft ? null : [JSON.stringify([intent.by, intent.after])],
+        );
         if (stamp !== null && sent.kind === "read")
           writes.set(returnedKey(ref), stamp);
       }
@@ -235,14 +248,20 @@ export const draftByNow = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
   facts: PrFacts,
-): Promise<DraftBy> =>
-  draftBy(
+): Promise<DraftBy> => {
+  const [saved, out, seen, verified] = await Promise.all([
+    tend.store.get(draftKey(ref)),
+    tend.store.get(outKey(ref)),
+    tend.store.get(seenKey(ref)),
+    tend.store.get(verifiedKey(ref)),
+  ]);
+  return draftBy(
     facts,
-    draftMark(await tend.store.get(draftKey(ref))),
-    seenOf(await tend.store.get(seenKey(ref))),
-    (await tend.store.get(seenKey(ref))) !== null ||
-      (await tend.store.get(verifiedKey(ref))) !== null,
+    madeWith(saved, out),
+    seenOf(seen),
+    seen !== null || verified !== null,
   );
+};
 
 export const manualKey = (ref: PrRef): string => `manual:${keyOf(ref)}`;
 
@@ -253,10 +272,10 @@ const lastConversionId = (drafts: Drafts): string | null =>
   drafts.log[lastConversion(drafts)]?.id ?? null;
 
 /** Makes the draft shown Tend's own, also one GitHub's log does not tell of yet. */
-export const handedBackMark = (facts: PrFacts): DraftMark | null => {
+export const handedBackMark = (facts: PrFacts) => {
   if (isLogBehind(facts)) return intentOf(facts, "tend");
   const after = lastConversionId(facts.drafts);
-  return after === null ? null : { after, by: "tend", outOfDraft: false };
+  return after === null ? null : { after, by: "tend" as const };
 };
 
 /** Whoever made the last conversion on GitHub still has the change when the next look sees it ready again. */
@@ -300,7 +319,7 @@ const takerRead = (
 ): Taker | null => {
   const before = kept(manualKey(ref));
   if (before === "person") return "person";
-  const mark = draftMark(kept(draftKey(ref)));
+  const mark = madeWith(kept(draftKey(ref)), kept(outKey(ref)));
   const made = mark ?? provenMark(facts, record);
   const shown =
     made?.by === "person"
@@ -336,7 +355,10 @@ export const keepTaker = async (
       writes.set(manualKey(ref), taker);
     const proven =
       kept(draftKey(ref)) === null ? provenMark(facts, record) : null;
-    if (proven !== null) writes.set(draftKey(ref), proven);
+    if (proven !== null) {
+      writes.set(draftKey(ref), { after: proven.after, by: proven.by });
+      writes.set(outKey(ref), null);
+    }
     if (
       isLogged(facts.drafts) &&
       !isLogBehind(facts) &&
@@ -381,7 +403,7 @@ export const historyOf = (
 ): DraftHistory => {
   const stamp = verificationAt(kept, ref, facts);
   return {
-    made: draftMark(kept(draftKey(ref))),
+    made: madeWith(kept(draftKey(ref)), kept(outKey(ref))),
     seen: seenOf(kept(seenKey(ref))),
     wasReady: kept(seenKey(ref)) !== null || kept(verifiedKey(ref)) !== null,
     returned: stamp !== null && kept(returnedKey(ref)) === stamp,
@@ -396,6 +418,7 @@ export const draftHistory = async (
 ): Promise<DraftHistory> => {
   const keys = [
     draftKey(ref),
+    outKey(ref),
     seenKey(ref),
     returnedKey(ref),
     verifiedKey(ref),

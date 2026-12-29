@@ -33,6 +33,7 @@ import {
   type Pull,
 } from "../github/fixtures";
 import {
+  acceptedAt,
   allSent,
   doneOf,
   graphqlOk,
@@ -43,6 +44,7 @@ import {
   writesSent,
 } from "./fixtures";
 import pr from "./index";
+import { branchKey, saidNotYet } from "./agreement";
 import { WAIT_LASTS_MS, WAIT_LASTS_WORDS } from "./owes";
 import { DRAFT_BY_HAND, TENDS_DRAFT } from "./waits";
 import { WATCH_LOOK_MS } from "./watch";
@@ -718,6 +720,122 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
   const waitAs = (tend: Tend, on: string): Promise<Answer> =>
     call(tend, "pr.waitFor", { ...ONE, on });
 
+  test("a list replaces the caller's waits together, including an empty list", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    doneOf(await waitAs(fixer, "approvals: 9"));
+    shows(g, DRAFT);
+    comments(g, 1);
+    const replaced = doneOf(
+      await call(fixer, "pr.waitFor", {
+        ...ONE,
+        on: ["check: lint", "approvals: 3"],
+      }),
+    );
+    expect(
+      (replaced.blocks as readonly { by: string }[]).map((one) => one.by),
+    ).toEqual(["check: lint", "approvals: 3"]);
+    shows(g, DRAFT);
+    comments(g, 1);
+    const cleared = doneOf(await call(fixer, "pr.waitFor", { ...ONE, on: [] }));
+    expect(cleared.blocks).toEqual([]);
+  });
+
+  test("an invalid list or ambiguous replacement leaves all waits alone", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await blockAs(fixer, "approvals: 9"));
+    const sent = did(g).length;
+    const invalidInputs: readonly { readonly [key: string]: Json }[] = [
+      { on: ["check: lint", "#1"] },
+      { on: ["check: lint", 42] },
+      { on: [], insteadOf: "approvals: 9" },
+    ];
+    for (const input of invalidInputs) {
+      expect(
+        kindOf(await call(fixer, "pr.waitFor", { ...ONE, ...input })),
+      ).toBe("invalid");
+    }
+    expect(did(g)).toHaveLength(sent);
+    shows(g, DRAFT);
+    expect(doneOf(await call(fixer, "pr.gates", ONE)).blocked).toMatchObject([
+      { by: "approvals: 9" },
+    ]);
+  });
+
+  test("an empty list clears only the caller's reasons, not the person's or another Tendy's", async () => {
+    const { g } = planted();
+    const lead = g.wear("fixer");
+    const started = await lead.start({
+      role: "fixer",
+      parent: actsFor(lead.caller),
+      name: "Fern",
+      brief: "Fix the lid.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    });
+    const fixer = g.tendOf(String(doneOf(started).started) as TendyId);
+    doneOf(await call(fixer, "pr.take", ONE));
+    for (const [who, on] of [
+      [fixer, "approvals: 9"],
+      [g.press(g.home), "approvals: 9"],
+      [lead, "check: test"],
+      [fixer, "check: lint"],
+    ] as const) {
+      shows(g, DRAFT);
+      comments(g, 1);
+      doneOf(await waitAs(who, on));
+    }
+    shows(g, DRAFT);
+    comments(g, 1);
+    const cleared = doneOf(await call(fixer, "pr.waitFor", { ...ONE, on: [] }));
+    expect(cleared.blocks).toMatchObject([
+      { by: "approvals: 9", setBy: "the person" },
+      { by: "check: test", setBy: nameOf(lead) },
+    ]);
+  });
+
+  test("pressing another Tendy's button cannot set or replace the tender's waits", async () => {
+    const { g } = planted();
+    await call(g.wear("fixer"), "pr.take", ONE);
+    const other = g.wear("fixer");
+    const region = RegionId.spelled("canvas");
+    for (const on of ["check: test", ["check: test"], []]) {
+      const press = {
+        label: "Wait",
+        tool: "pr.waitFor",
+        input: { ...ONE, on },
+      };
+      doneOf(
+        await other.draw(
+          region,
+          {
+            kind: "stack",
+            items: [{ kind: "press", ...press, open: [], glyph: null }],
+          },
+          "own",
+        ),
+      );
+      const result = await g.pressOn(idOf(other), { region, at: 0, ...press });
+      expect([kindOf(result), why(result)]).toEqual([
+        "denied",
+        notTendedWords(ONE),
+      ]);
+    }
+    expect(writesSent(g)).toEqual([]);
+  });
+
   test("only the Tendy that tends the pull request says what it waits for", async () => {
     const { g } = planted();
     const other = g.wear("fixer");
@@ -1004,6 +1122,49 @@ describe("a hold replaced, or lifted by mistake", () => {
 
   const replacedBy = (tend: Tend, on: string, insteadOf: string) =>
     call(tend, "pr.waitFor", { ...ONE, on, insteadOf });
+
+  test("replacing every wait and clearing the list never frees the draft in that call", async () => {
+    const held = await heldUntil(HOUR, AUTO);
+    const { g, fixer } = held;
+    for (const on of [[untilIn(g, 2 * HOUR), "check: test"], []]) {
+      held.drafted(approvedAt(head(1, 1), "ana", "kim"));
+      comments(g, 1);
+      doneOf(await call(fixer, "pr.waitFor", { ...ONE, on }));
+    }
+    expect(held.since()).toEqual(["comment", "comment"]);
+    held.drafted();
+    expect(doneOf(await call(fixer, "pr.gates", ONE)).blocked).toEqual([]);
+  });
+
+  test("clearing the last wait does not change Not yet into permission", async () => {
+    const held = await heldUntil(HOUR);
+    const { g, fixer } = held;
+    g.choose("pr.nothingWithoutYou", "always");
+    const at = g.clock.now();
+    const decision = saidNotYet(
+      acceptedAt(head(1, 1), g.home, at),
+      head(1, 1),
+      at,
+    );
+    doneOf(
+      await g.press(g.home).call("pr.plant", {
+        key: branchKey("o", "r", "robin/pr-1"),
+        value: JSON.stringify(decision),
+      }),
+    );
+    held.drafted();
+    comments(g, 1);
+    doneOf(await call(fixer, "pr.waitFor", { ...ONE, on: [] }));
+    held.drafted(approvedAt(head(1, 1), "ana", "kim"));
+    const kept = doneOf(await keepAs(fixer));
+    held.drafted();
+    expect(doneOf(await call(fixer, "pr.gates", ONE)).holds).toContainEqual(
+      expect.objectContaining({
+        line: expect.stringContaining("you said not yet"),
+      }),
+    );
+    expect([kept.wrote, held.since()]).toEqual([[], ["comment"]] as const);
+  });
 
   test("a wait takes the place of another in one step: it stays a draft, one comment says both, and the old time ends nothing", async () => {
     const held = await heldUntil(HOUR);

@@ -48,7 +48,13 @@ const checkedOnce = async (
   const settled =
     checked.moved === null
       ? null
-      : await settleMoved(tend, checked.moved, BY_TEND, tend.world.clock.now());
+      : await settleMoved(
+          tend,
+          checked.moved,
+          BY_TEND,
+          tend.world.clock.now(),
+          "atNextLook",
+        );
   const told = await toldSetter(tend, owed, checked.why);
   return [
     ...(settled !== null && settled.kind === "refused"

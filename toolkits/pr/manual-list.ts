@@ -25,6 +25,7 @@ import { atWrite } from "./at-write";
 import { unedited, type Committed } from "./depends";
 import {
   draftKey,
+  outKey,
   handedBackMark,
   keepTaker,
   keptTaker,
@@ -113,6 +114,7 @@ const handedBack = async (
     const others = new Map<string, Json | null>([
       [manualKey(ref), null],
       [draftKey(ref), handedBackMark(facts)],
+      [outKey(ref), null],
       [notMergedKey(ref), null],
     ]);
     if (agreement.pressed !== null)

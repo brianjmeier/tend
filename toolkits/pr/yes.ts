@@ -92,7 +92,14 @@ import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, inOneLine, named, short, wrote, type Wrote } from "./send";
 import { linkOf, tenderOf } from "./tender";
 import { clockWords } from "./until";
-import { draftKey, takerNow, keepTaker, manualKey, seenKey } from "./drafts";
+import {
+  draftKey,
+  outKey,
+  takerNow,
+  keepTaker,
+  manualKey,
+  seenKey,
+} from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -275,6 +282,7 @@ export const judgingNow = async (
     explainedKey(agreed),
     spottedKey(changeOf(ref, facts)),
     draftKey(ref),
+    outKey(ref),
     seenKey(ref),
     manualKey(ref),
     CARRIED,

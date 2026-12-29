@@ -47,6 +47,7 @@ import {
   unmetOf,
   withoutLifted,
   withReason,
+  withSet,
   type Judged,
   type Names,
   type Note,
@@ -65,7 +66,7 @@ import {
 } from "./depends";
 import { changeClosed, changeEnded } from "./ended";
 import { isCarried } from "./old-trains";
-import { keptChecked, stillChecking } from "./far";
+import { keptChecked, replaceChecked, stillChecking } from "./far";
 import { approvalWords, changesStand, draftBlocks, landBlocks } from "./gates";
 import {
   methodFor,
@@ -958,7 +959,7 @@ const saysOf = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string =>
 type Pass = { readonly answer: KeepAnswer; readonly again: boolean };
 
 /** When a keep sends what lets a pull request go on: at once, or, right after a hand changed what it waits for, at the next look, so a wait set before then still finds a draft. */
-type Frees = "now" | "atNextLook";
+type Frees = "now" | "atNextLook" | "never";
 
 const FREEING: ReadonlySet<Write> = new Set(["ready", "autoMergeOn"]);
 
@@ -969,7 +970,8 @@ const leftToLook = async (
   owed: Owed,
   frees: Frees,
 ): Promise<readonly Write[]> =>
-  frees === "atNextLook" && (await watcherOf(tend, ref, record)) !== null
+  frees === "never" ||
+  (frees === "atNextLook" && (await watcherOf(tend, ref, record)) !== null)
     ? owed.writes.filter((write) => FREEING.has(write))
     : [];
 
@@ -1279,22 +1281,20 @@ const blocksAnswer = async (
   return wrote({ blocks, ...saidOf(kept) });
 };
 
-export type Moved =
-  | { readonly kind: "moved"; readonly answer: Wrote; readonly kept: boolean }
-  | Refused;
-
 export type BlockEdit =
   | { readonly kind: "add"; readonly block: Block }
-  | { readonly kind: "remove"; readonly block: Block };
+  | { readonly kind: "remove"; readonly block: Block }
+  | {
+      readonly kind: "replace";
+      readonly blocks: readonly Block[];
+      readonly previous: readonly SetBlock[];
+      readonly insteadOf: Block | null;
+    };
 
-export const settingOf = (
-  tend: Tend,
-  by: string,
-  record: PrRecord | null,
-): Setting => ({
+const settingOf = (tend: Tend, by: string, record: PrRecord): Setting => ({
   by,
   person: thePerson(tend),
-  tender: record !== null && looksAfter(tend, record),
+  tender: looksAfter(tend, record),
   at: tend.world.clock.now(),
   names: namesOf(tend),
 });
@@ -1342,26 +1342,41 @@ export const blocksEdited = (
   const read = recordOf(repo, pull);
   if (read.kind === "refused") return read;
   const record = read.record;
-  const target = edit.block;
-  if (edit.kind === "remove") return removed(pull, record, target, setting);
-  if (target.kind === "pr") {
-    const loop = loopRefusal(
-      repo,
-      { waits: pull, on: { ...pull, number: target.pr } },
-      far,
-    );
-    if (loop !== null) return invalid(loop);
+  if (edit.kind === "remove") return removed(pull, record, edit.block, setting);
+  if (!setting.person && !setting.tender) return denied(notTendedWords(pull));
+  const targets = edit.kind === "add" ? [edit.block] : edit.blocks;
+  let next = record.blocked ?? NOT_BLOCKED;
+  if (edit.kind === "replace") {
+    if (JSON.stringify(edit.previous) !== JSON.stringify(next.blocks))
+      return invalid(
+        `The waits on ${named(pull)} changed while Tend checked them. Read pr.view before replacing them.`,
+      );
+    for (const { block, reasons } of next.blocks) {
+      if (edit.insteadOf !== null && !sameBlock(edit.insteadOf, block))
+        continue;
+      if (targets.some((target) => sameBlock(target, block))) continue;
+      const left = reasons.filter(
+        (one) => one.kind !== "hand" || one.by !== setting.by,
+      );
+      if (left.length !== reasons.length) next = withSet(next, block, left);
+    }
   }
-  return blocksWritten(
-    pull,
-    record,
-    withReason(record.blocked ?? NOT_BLOCKED, target, {
+  for (const target of targets) {
+    if (target.kind === "pr") {
+      const loop = loopRefusal(
+        repo,
+        { waits: pull, on: { ...pull, number: target.pr } },
+        far,
+      );
+      if (loop !== null) return invalid(loop);
+    }
+    next = withReason(next, target, {
       kind: "hand",
       by: setting.by,
       at: setting.at,
-    }),
-    null,
-  );
+    });
+  }
+  return blocksWritten(pull, record, next, null);
 };
 
 export const settleMoved = async (
@@ -1369,9 +1384,10 @@ export const settleMoved = async (
   moved: Rewritten,
   by: string,
   at: number,
+  frees: Frees,
 ): Promise<Wrote> => {
   const names = namesOf(tend);
-  const kept = await keep(tend, moved.pull, "atNextLook");
+  const kept = await keep(tend, moved.pull, frees);
   const now = await readRecord(tend, moved.pull);
   if (now.kind === "refused") return now;
   const note = changedNote(
@@ -1393,62 +1409,60 @@ export const settleMoved = async (
   );
 };
 
-const notReplacedWords = (ref: PrRef, block: Block): string =>
-  `${named(ref)} may still wait for ${byWords(block)}, too, as it was not taken off: lift it with pr.unblock once the new wait is sure to stay`;
-
-/** Adds or removes a wait. One that takes the place of another is kept first, so the pull request is held throughout, and one comment says both. */
-export const moveBlocks = async (
+const moveBlocks = async (
   tend: Tend,
   ref: PrRef,
   edit: BlockEdit,
-  insteadOf: Block | null,
-): Promise<Moved> => {
+): Promise<Wrote> => {
   const by = actingHand(tend);
   if (by === null) return denied(UNDRAWN_WORDS);
-  const kept = await readRecord(tend, ref);
-  if (kept.kind === "refused") return kept;
-  const setting = settingOf(tend, by, kept.record);
-  if (insteadOf !== null) {
-    const may = lifted(kept.record.blocked ?? NOT_BLOCKED, insteadOf, setting);
-    if (may.kind === "refused") return denied(may.why);
-  }
+  const at = tend.world.clock.now();
+  const commit = (repo: Repo, far: Far) => {
+    const current = recordOf(repo, ref);
+    if (current.kind === "refused") return current;
+    const setting = settingOf(tend, by, current.record);
+    if (edit.kind === "replace") {
+      const branch = current.record.tending?.branch;
+      for (const block of edit.blocks) {
+        const late = untilRefusal(tend, block);
+        if (late !== null) return late;
+        if (
+          branch &&
+          block.kind === "ticket" &&
+          namesTicket(branch, block.ticket)
+        )
+          return invalid(ownTicketWords(ref, block.ticket));
+      }
+    }
+    return blocksEdited(repo, ref, edit, setting, far);
+  };
+  const pulls =
+    edit.kind === "replace"
+      ? edit.blocks.flatMap((block) => (block.kind === "pr" ? [block.pr] : []))
+      : [];
   const committed =
     edit.kind === "add" && edit.block.kind === "pr"
       ? await keptChecked(
           tend,
           { waits: ref, on: { ...ref, number: edit.block.pr } },
-          (repo, far) => blocksEdited(repo, ref, edit, setting, far),
+          commit,
         )
-      : await commitWaits(tend, ref, (repo) =>
-          blocksEdited(repo, ref, edit, setting, NO_FAR),
-        );
+      : pulls.length > 0 && tend.linked().length > 0
+        ? await replaceChecked(tend, ref, pulls, commit)
+        : await commitWaits(tend, ref, (repo) => commit(repo, NO_FAR));
   if (committed.kind === "refused") return committed;
-  // A wait still read against the linked machines may come off again, so what it replaces stands.
-  const replaced =
-    insteadOf === null || committed.kind === "unchecked"
-      ? null
-      : await commitWaits(tend, ref, (repo) =>
-          blocksEdited(
-            repo,
-            ref,
-            { kind: "remove", block: insteadOf },
-            setting,
-            NO_FAR,
-          ),
-        );
-  const settled = await settleMoved(tend, committed.moved[0]!, by, setting.at);
-  const added =
-    insteadOf === null ? committed.value : notReplacedWords(ref, insteadOf);
-  const stillWaits = replaced?.kind === "committed" ? replaced.value : added;
+  const settled = await settleMoved(
+    tend,
+    committed.moved[0]!,
+    by,
+    at,
+    edit.kind === "replace" ? "never" : "atNextLook",
+  );
   const answer =
-    settled.kind === "done" && stillWaits !== null
-      ? wrote({ ...settled.done, stillWaits })
+    settled.kind === "done" && committed.value !== null
+      ? wrote({ ...settled.done, stillWaits: committed.value })
       : settled;
-  return {
-    kind: "moved",
-    answer: stillChecking(answer, committed),
-    kept: answer.kind === "done",
-  };
+  return upstreamAfter(tend, ref, stillChecking(answer, committed));
 };
 
 // A ticket its branch names is the one it closes by merging, as a branch is cut from its ticket: waiting for it would never end.
@@ -1556,45 +1570,68 @@ export const notTendedWords = (ref: PrRef): string =>
 export const waitFor = async (
   tend: Tend,
   ref: PrRef,
-  on: string,
+  on: string | readonly string[],
   insteadOf: string | null,
 ): Promise<Wrote> => {
-  const read = parseBlock(on, ref.number);
-  if (read.kind === "refused") return invalid(read.why);
-  if (tend.caller.kind === "tendy") {
-    const kept = await readRecord(tend, ref);
-    if (kept.kind === "refused") return kept;
-    if (!looksAfter(tend, kept.record)) return denied(notTendedWords(ref));
+  if (typeof on !== "string" && insteadOf !== null)
+    return invalid("A list replaces all your waits. Leave insteadOf out.");
+  const targets: Block[] = [];
+  for (const words of typeof on === "string" ? [on] : on) {
+    const read = parseBlock(words, ref.number);
+    if (read.kind === "refused") return invalid(read.why);
+    if (!targets.some((block) => sameBlock(block, read.block)))
+      targets.push(read.block);
   }
+  const by = actingHand(tend);
+  if (by === null) return denied(UNDRAWN_WORDS);
+  const kept = await readRecord(tend, ref);
+  if (kept.kind === "refused") return kept;
+  if (!thePerson(tend) && !looksAfter(tend, kept.record))
+    return denied(notTendedWords(ref));
   const replaced =
-    insteadOf === null ? null : await replacedBlock(tend, ref, insteadOf);
+    insteadOf === null
+      ? null
+      : replacedBlock(tend, ref, kept.record, insteadOf);
   if (replaced?.kind === "refused") return replaced;
-  const refused = await blockRefusal(tend, ref, read.block);
-  if (refused !== null) return refused;
-  if (read.block.kind === "ticket") {
-    const kept = await readRecord(tend, ref);
-    if (kept.kind === "refused") return kept;
-    if ((kept.record.tending?.branch ?? null) === null) {
-      const found = await fresh(tend, ref, "all");
-      if (found.kind !== "found") return found;
-      if (namesTicket(found.facts.headRef, read.block.ticket))
-        return invalid(ownTicketWords(ref, read.block.ticket));
+  const previous = kept.record.blocked?.blocks ?? [];
+  if (
+    replaced !== null &&
+    !previous.some(
+      (set) =>
+        sameBlock(set.block, replaced.block) &&
+        set.reasons.some(
+          (reason) => reason.kind === "hand" && reason.by === by,
+        ),
+    )
+  )
+    return denied(
+      `Only a wait you set can be replaced. Read pr.view to see who set ${byWords(replaced.block)}.`,
+    );
+  let branch = kept.record.tending?.branch ?? null;
+  for (const block of targets) {
+    const refused = await blockRefusal(tend, ref, block);
+    if (refused !== null) return refused;
+    if (block.kind === "ticket") {
+      if (branch === null) {
+        const found = await fresh(tend, ref, "all");
+        if (found.kind !== "found") return found;
+        branch = found.facts.headRef;
+      }
+      if (namesTicket(branch, block.ticket))
+        return invalid(ownTicketWords(ref, block.ticket));
     }
   }
-  const insteadOfBlock =
-    replaced === null || sameBlock(replaced.block, read.block)
-      ? null
-      : replaced.block;
-  const moved = await moveBlocks(
+  return moveBlocks(
     tend,
     ref,
-    { kind: "add", block: read.block },
-    insteadOfBlock,
-  );
-  return upstreamAfter(
-    tend,
-    ref,
-    moved.kind === "moved" ? moved.answer : moved,
+    typeof on === "string" && replaced === null
+      ? { kind: "add", block: targets[0]! }
+      : {
+          kind: "replace",
+          blocks: targets,
+          previous,
+          insteadOf: replaced?.block ?? null,
+        },
   );
 };
 
@@ -1642,19 +1679,18 @@ const namedBlock = (
 export const carriedStaysWords = (written: string): string =>
   `an earlier version kept "${written.trim()}", so no wait takes its place: set this wait first, then lift that one with pr.unblock`;
 
-const replacedBlock = async (
+const replacedBlock = (
   tend: Tend,
   ref: PrRef,
+  record: PrRecord,
   written: string,
-): Promise<{ readonly kind: "found"; readonly block: Block } | Refused> => {
-  const kept = await readRecord(tend, ref);
-  if (kept.kind === "refused") return kept;
-  const { blocked, carried } = kept.record;
+): { readonly kind: "found"; readonly block: Block } | Refused => {
+  const { blocked, carried } = record;
   if (carriedNamed(tend, carried, written) !== null)
     return invalid(carriedStaysWords(written));
   const block = namedBlock(ref, blocked, written);
   return block === null
-    ? invalid(notBlockedWords(tend, ref, written, kept.record))
+    ? invalid(notBlockedWords(tend, ref, written, record))
     : { kind: "found", block };
 };
 
@@ -1688,17 +1724,7 @@ export const unblock = async (
   const target = namedBlock(ref, kept.record.blocked, written);
   if (target === null)
     return invalid(notBlockedWords(tend, ref, written, kept.record));
-  const moved = await moveBlocks(
-    tend,
-    ref,
-    { kind: "remove", block: target },
-    null,
-  );
-  return upstreamAfter(
-    tend,
-    ref,
-    moved.kind === "moved" ? moved.answer : moved,
-  );
+  return moveBlocks(tend, ref, { kind: "remove", block: target });
 };
 
 const blocksRefusal = (
