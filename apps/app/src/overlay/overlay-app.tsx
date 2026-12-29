@@ -11,7 +11,12 @@ import {
   type PointerEvent,
   type TransitionEvent,
 } from "react";
+import { answersOn } from "../answers";
 import { draftsOf, KeptDrafts } from "../asks/answering";
+import { DrawEvidence } from "../asks/ask-content";
+import { pressesOf } from "../descriptions/acts";
+import { drawStaticNote } from "../descriptions/description";
+import { PressesIn } from "../descriptions/presses";
 import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
@@ -883,6 +888,12 @@ export function OverlayApp({
     () => askedHere(given, stashes(ASKED_KEY), () => cardsHere.current),
     [given, stashes],
   );
+  const drawEvidence = useMemo(() => {
+    const presses = pressesOf(() => {}, answersOn(client.call), ids);
+    return (text: string) => (
+      <PressesIn presses={presses}>{drawStaticNote(text)}</PressesIn>
+    );
+  }, [client.call, ids]);
   const isAskedHere = useCallback(
     (id: SayId) => askedFrom(id) !== null,
     [askedFrom],
@@ -1263,46 +1274,48 @@ export function OverlayApp({
                   act: onAct,
                 }}
               >
-                {cards.held === null ? null : (
-                  <KeptDrafts.Provider value={drafts}>
-                    <WaitingCard
-                      waiting={cards.held}
-                      platform={platform}
-                      clock={clock}
-                      onAct={onAct}
-                      onSkip={cards.skip}
-                      onGone={toMessageBox}
-                    />
-                  </KeptDrafts.Provider>
-                )}
-                <PointingTalk
-                  platform={platform}
-                  asked={{ shownBut: notInTheChat(talking) }}
-                  transcript="shown"
-                  client={client}
-                  ids={ids}
-                  data={talking.data}
-                  tendy={talking.home}
-                  now={now}
-                  viewer={viewer}
-                  outside={outside}
-                  leaves={leaves}
-                  notice={setNotice}
-                  held={held}
-                  onHeld={(change) => setHeld(change)}
-                  onSettings={() =>
-                    setNotice({ words: FROM_TEND, tone: "info" })
-                  }
-                  stashAt={stashes(stashKey(talking.home.id))}
-                  outbox={outbox}
-                  readingAt={stashes(readingKey(talking.home.id))}
-                  boxes={NO_BOXES}
-                  stops={stops}
-                  onAct={onAct}
-                  files={files}
-                  sighting={sighting}
-                  lostKeyboard={keyboard.isLost}
-                />
+                <DrawEvidence.Provider value={drawEvidence}>
+                  {cards.held === null ? null : (
+                    <KeptDrafts.Provider value={drafts}>
+                      <WaitingCard
+                        waiting={cards.held}
+                        platform={platform}
+                        clock={clock}
+                        onAct={onAct}
+                        onSkip={cards.skip}
+                        onGone={toMessageBox}
+                      />
+                    </KeptDrafts.Provider>
+                  )}
+                  <PointingTalk
+                    platform={platform}
+                    asked={{ shownBut: notInTheChat(talking) }}
+                    transcript="shown"
+                    client={client}
+                    ids={ids}
+                    data={talking.data}
+                    tendy={talking.home}
+                    now={now}
+                    viewer={viewer}
+                    outside={outside}
+                    leaves={leaves}
+                    notice={setNotice}
+                    held={held}
+                    onHeld={(change) => setHeld(change)}
+                    onSettings={() =>
+                      setNotice({ words: FROM_TEND, tone: "info" })
+                    }
+                    stashAt={stashes(stashKey(talking.home.id))}
+                    outbox={outbox}
+                    readingAt={stashes(readingKey(talking.home.id))}
+                    boxes={NO_BOXES}
+                    stops={stops}
+                    onAct={onAct}
+                    files={files}
+                    sighting={sighting}
+                    lostKeyboard={keyboard.isLost}
+                  />
+                </DrawEvidence.Provider>
               </LiveData>
               {notice === null ? null : (
                 <TrayNotice notice={notice} onGone={() => setNotice(null)} />
