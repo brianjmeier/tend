@@ -538,9 +538,7 @@ export function ReviewSettings({
   if (isHome && status.watching)
     watched.unshift({ id: home, name: "Home", status });
   const paused = new Set(
-    data.automations
-      .filter((a) => a.automations === "off")
-      .map((a) => a.garden),
+    data.listenerSwitches.filter((a) => a.value === "off").map((a) => a.garden),
   );
   const active = watched.filter(
     (row) => row.status.automatic && !paused.has(row.id),
@@ -627,7 +625,7 @@ export function ReviewSettings({
                       (s.address ? name + " · " : "") +
                       "Progress " +
                       onOff(s.progress?.value === true).toLowerCase() +
-                      (paused.has(id) ? " · Automations off" : "")
+                      (paused.has(id) ? " · Listeners off" : "")
                     }
                   />
                   <span

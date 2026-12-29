@@ -38,7 +38,7 @@ const GARDEN = "shelf reviews";
 const SET_UP = [
   "roles.carry",
   "roles.board",
-  "automations",
+  "listeners",
   "reviewers.watch",
   "reviewers.guardians",
   "reviewers.autoReviewFor",
@@ -184,7 +184,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     expect(set.kind).toBe("done");
     expect(card.words[0]).toBe(`Change 4 settings in ${GARDEN}`);
     expect(after).toEqual([
-      ["automations", "on", false],
+      ["listeners", "on", false],
       ["repository", SHELF, true],
       [
         "roles.carry",
@@ -251,7 +251,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
       };
       await write(garden, "repository", GITHUB_SHED);
       await write(daemon.home, "reviewers.watch", false);
-      await write(daemon.home, "automations", "on");
+      await write(daemon.home, "listeners", "on");
       const child = await startUnder(daemon, "gardener", garden);
       const watchers = async () => {
         const { data } = await firstData(daemon);

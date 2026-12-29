@@ -609,7 +609,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
       (
         (await running().send("settings.write", {
           tendy,
-          id: "automations",
+          id: "listeners",
           path: [],
           value: "on",
         })) as Answer

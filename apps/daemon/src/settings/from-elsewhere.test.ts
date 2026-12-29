@@ -208,13 +208,13 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         value,
       );
     await chooses("gate.safety", "yolo");
-    await chooses("automations", "off");
+    await chooses("listeners", "off");
     await chooses("safety-rules.rules", [
       { kind: "command", tier: "allow", pattern: "ls" },
       { kind: "command", tier: "deny", pattern: "rm *" },
     ]);
     expect(
-      ["gate.safety", "automations", "safety-rules.rules"].map(
+      ["gate.safety", "listeners", "safety-rules.rules"].map(
         (id) => settings.taken(SHELF, id as SettingId)!.value,
       ),
     ).toEqual([
@@ -279,7 +279,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     // even for an exact lookup of a different setting.
     const offered = settings.shown(KITCHEN, "agent", null);
     expect(offered.some((row) => row.from.kind === "unheard")).toBe(false);
-    expect(offered.some((row) => row.setting.id === "automations")).toBe(true);
+    expect(offered.some((row) => row.setting.id === "listeners")).toBe(true);
     expect(offered.some((row) => row.setting.id === "reviewers.watch")).toBe(
       true,
     );
@@ -289,6 +289,25 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     ).toBe(false);
     expect(settings.shown(SHELF, "agent", id)).toHaveLength(1);
     expect(settings.shownAt(SHELF, id)?.from).toEqual({ kind: "default" });
+  });
+
+  test("an older peer can still send and receive Off without adding another setting", async () => {
+    const old = SettingId.spelled("automations");
+    const id = SettingId.spelled("listeners");
+    const rows = listedAt(HOME, () => "off").map((row) =>
+      row.id === id ? { ...row, id: old } : row,
+    );
+    const settings = await settingsWith({
+      above: [HOME],
+      far: new Map([[HOME, rows]]),
+      satAt: () => true,
+      sitsHere: false,
+    });
+    expect(settings.taken(SHELF, id)?.value).toBe("off");
+    expect(settings.one(SHELF, old)).toBeNull();
+    const told = settings.listing([SHELF])[0]!.values;
+    expect(told.find((row) => row.id === old)?.value).toBe("off");
+    expect(told.find((row) => row.id === id)?.value).toBe("off");
   });
 
   test("the old Auto Review switch of Home is still told to other machines and read from them, and turns on no repository", async () => {
@@ -382,7 +401,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
   test("keeps what is stricter there beside what is chosen here, and Settings names the garden that does not decide", async () => {
     const strict: Readonly<Record<string, Json>> = {
       "gate.safety": "reviewing",
-      automations: "off",
+      listeners: "off",
       "models.banned": { model: "glm-*" },
       "safety-rules.rules": { kind: "command", tier: "deny", pattern: "rm *" },
       "safety-rules.decisions": { grants: { kind: "refuse" } },
@@ -398,7 +417,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     const here = { kind: "command", tier: "allow", pattern: "ls" };
     for (const [id, value] of [
       ["gate.safety", "yolo"],
-      ["automations", "on"],
+      ["listeners", "on"],
       ["safety-rules.rules", [here]],
     ] as const)
       expect(
@@ -473,7 +492,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
       });
       const chosen: Readonly<Record<string, Json>> = {
         [RULES]: [{ kind: "command", tier: "deny", pattern: "rm *" }],
-        automations: "off",
+        listeners: "off",
       };
       for (const [id, value] of Object.entries(chosen))
         await settings.write({ kind: "home" }, id as SettingId, [], value);
@@ -513,7 +532,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         [DECISIONS, [decision("allow", "make tea"), ...held[DECISIONS]!]],
         [BANNED, [ban]],
         [GATE_SAFETY, "yolo"],
-        ["automations", "on"],
+        ["listeners", "on"],
         ["safety-rules.policy", "Stocking the shelf is ordinary."],
       ] as const)
         expect(
@@ -534,7 +553,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
       }
       const unheard = { kind: "unheard", at: KITCHEN } as const;
       expect(
-        [GATE_SAFETY, "automations", "safety-rules.policy"].map((id) => {
+        [GATE_SAFETY, "listeners", "safety-rules.policy"].map((id) => {
           const { value, from } = settings.taken(SHELF, id as SettingId)!;
           return [value, from];
         }),
@@ -657,12 +676,12 @@ test.each(["reviewing", "yolo", null] as const)(
     if (existing !== null)
       await settings.write({ kind: "machine" }, GATE_SAFETY, [], existing);
     await writer.commit(
-      () => new Map([[HOME_PART, { [GATE_SAFETY]: old, automations: "off" }]]),
+      () => new Map([[HOME_PART, { [GATE_SAFETY]: old, listeners: "off" }]]),
     );
     const upgraded = await reopen();
     expect(upgraded.here(GATE_SAFETY)?.chosen).toBe(existing ?? old);
     expect(upgraded.taken(SHELF, GATE_SAFETY)?.value).toBe(existing ?? old);
-    expect(writer.doc().part(HOME_PART)).toEqual({ automations: "off" });
+    expect(writer.doc().part(HOME_PART)).toEqual({ listeners: "off" });
     expect((await reopen()).here(GATE_SAFETY)?.chosen).toBe(existing ?? old);
     await writer.close();
   },

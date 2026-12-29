@@ -73,14 +73,14 @@ const ALWAYS = (): boolean => true;
 const RUNS_HERE: DaemonStatus = { tone: "fine", words: "running" };
 
 const atWorkWords = (atWork: AtWork): string | null => {
-  const count = atWork.continues.length + atWork.waits.length;
+  const count = atWork.continues.length;
   if (count === 0) return null;
   return count === 1 ? "1 Tendy at work" : `${count} Tendies at work`;
 };
 
 const UNHEARD: DaemonFacts = {
   entry: null,
-  atWork: { continues: [], waits: [], judging: 0 },
+  atWork: { continues: [], judging: 0 },
   home: { kind: "unheard" },
 };
 

@@ -2698,7 +2698,7 @@ describe("a tended pull request, as pr's watch records it and the judge holds it
       roles: [fixer],
     });
     onGitHub(g.world, "t0ken");
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     const wearer = g.wear("fixer");
     await wearer.call("pr.take", ONE);
     const me =

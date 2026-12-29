@@ -81,7 +81,7 @@ const watches = async (daemon: Daemon, garden: TendyId): Promise<void> => {
     ["roles.board", [{ role: "gardener", component: "reviewers.desk" }]],
     ["repository", GITHUB_SHED],
     ["reviewers.watch", true],
-    ["automations", "on"],
+    ["listeners", "on"],
   ] as const) {
     const written = await write(daemon, garden, id, value as Json);
     if (written.kind !== "done") throw new Error(JSON.stringify(written));

@@ -559,9 +559,9 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     expect([didFrom(g, from), await blockedBy(tender)]).toEqual([[], []]);
   });
 
-  test("with automations off in the garden the look writes nothing and reads nothing", async () => {
+  test("with listeners off in the garden the look writes nothing and reads nothing", async () => {
     const { g, tender, from } = await waitingOn(4, []);
-    g.automate(g.home, "off");
+    g.setListeners(g.home, "off");
     stands(g, 4, "merged", 2);
     shows(g, DRAFT);
     mutates(g, 2);

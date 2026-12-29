@@ -123,7 +123,7 @@ import {
   WORK,
   answerCard,
   asking,
-  automationsOn,
+  listenersOn,
   bareRemote,
   boardBeside,
   chosen,
@@ -146,7 +146,7 @@ import {
   letThroughOn,
   filesUnder,
   homeTendyIn,
-  setHomeAutomations,
+  setHomeListeners,
   homeTendyOn,
   homeTendyOver,
   homeTendyWith,
@@ -588,7 +588,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop();
     expect(proposed).toEqual(done("proposed", SETTINGS_PROPOSED));
     expect(before).toEqual([
-      ["automations", "off", false],
+      ["listeners", "off", false],
       ["roles.carry", [], false],
       ["roles.board", [], false],
     ]);
@@ -599,7 +599,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ] as never);
     expect(pressed.kind).toEqual("done");
     expect(after).toEqual([
-      ["automations", "on", true],
+      ["listeners", "on", true],
       [
         "roles.carry",
         [
@@ -722,7 +722,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop();
     expect(dropped.kind).toEqual("done");
     expect(after).toEqual([
-      ["automations", "off", false],
+      ["listeners", "off", false],
       ["roles.carry", [], false],
       ["roles.board", [], false],
     ]);
@@ -733,7 +733,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ]).toEqual([true, { words: [], presses: [] }, false]);
   });
 
-  test("the head of Shed reviews, started from the reviewers desk, changes its own Automations, and the question waits on its own proposals card, not Home's", async () => {
+  test("the head of Shed reviews, started from the reviewers desk, changes its own Listeners, and the question waits on its own proposals card, not Home's", async () => {
     const { daemon, call, shed } = await homeTendyIn();
     await call("settings.change", {
       garden: shed,
@@ -755,7 +755,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       rpcAnswer(daemon, "tools.call", token, { call: name, input });
     const proposed = await shedCall("settings.change", {
       garden: shed,
-      changes: [{ id: "automations", value: "on", was: null }],
+      changes: [{ id: "listeners", value: "on", was: null }],
     });
     const card = await settingsCard(daemon, shed);
     const atHome = await proposalsOf(daemon, daemon.home);
@@ -775,15 +775,15 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       card.presses.map((one) => one.label),
       pressed?.kind,
     ]).toEqual([
-      ["Change 1 setting in Shed reviews", "Automations: Off → On"],
+      ["Change 1 setting in Shed reviews", "Listeners: Off → On"],
       ["Save", "Drop"],
       "done",
     ]);
     expect([
-      after.find(([id]) => id === "automations"),
+      after.find(([id]) => id === "listeners"),
       after.find(([id]) => id === "roles.board"),
     ]).toEqual([
-      ["automations", "on", true],
+      ["listeners", "on", true],
       [
         "roles.board",
         [{ role: "gardener", component: "reviewers.desk" }],
@@ -798,12 +798,12 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       garden: shed,
       changes: [
         { id: GUARDIANS, value: "hand", was: null },
-        { id: "automations", value: "on", was: null },
+        { id: "listeners", value: "on", was: null },
       ],
     });
     const before = [
       await guardiansOf(daemon, shed),
-      (await shedChosen(daemon, shed)).find(([id]) => id === "automations"),
+      (await shedChosen(daemon, shed)).find(([id]) => id === "listeners"),
     ];
     const ask = (await proposalsOf(daemon, daemon.home))!;
     const answered = await answerEdited(
@@ -814,7 +814,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     );
     const after = [
       await guardiansOf(daemon, shed),
-      (await shedChosen(daemon, shed)).find(([id]) => id === "automations"),
+      (await shedChosen(daemon, shed)).find(([id]) => id === "listeners"),
     ];
     const letter = (
       await until(
@@ -831,12 +831,12 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       done("proposed", SETTINGS_PROPOSED),
       [
         ["off", false],
-        ["automations", "off", false],
+        ["listeners", "off", false],
       ],
       "done",
       [
         ["show", true],
-        ["automations", "on", true],
+        ["listeners", "on", true],
       ],
     ]);
     expect(letter).toEqual([
@@ -844,7 +844,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         `[tend answer] ${ask.id} — asked ${ask.raisedAt.slice(11, 16)} UTC`,
         "1. Change 2 settings in Shed reviews → Save",
         `   ${GUARDIANS_LABEL}: Off: every review is read here → Hand it to its guardian`,
-        "   Automations: Off → On",
+        "   Listeners: Off → On",
         "   The person changed what you proposed before it was written:",
         `   - ${GUARDIANS_LABEL}: you proposed Hand it to its guardian, they set Show who would guard it, and read it here`,
       ].join("\n"),
@@ -879,7 +879,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       garden: shed,
       changes: [
         { id: GUARDIANS, value: "hand", was: null },
-        { id: "automations", value: "on", was: null },
+        { id: "listeners", value: "on", was: null },
       ],
     });
     const stray = await answerEdited(
@@ -901,11 +901,11 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       daemon,
       daemon.home,
       ["Save"],
-      [{ id: "automations", value: "sideways" }],
+      [{ id: "listeners", value: "sideways" }],
     );
     const after = [
       await guardiansOf(daemon, shed),
-      (await shedChosen(daemon, shed)).find(([id]) => id === "automations"),
+      (await shedChosen(daemon, shed)).find(([id]) => id === "listeners"),
     ];
     const left = await settingsCard(daemon, daemon.home);
     await daemon.stop();
@@ -923,7 +923,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       "refused",
       [
         ["off", false],
-        ["automations", "off", false],
+        ["listeners", "off", false],
       ],
       ["Save", "Drop"],
     ]);
@@ -935,7 +935,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const card = await settingsCard(daemon, daemon.home);
     const onPage = await rpcAnswer(daemon, "settings.change", daemon.app, {
       garden: shed,
-      changes: [{ id: "automations", value: "on", was: null }],
+      changes: [{ id: "listeners", value: "on", was: null }],
     });
     const pressed = await pressCard(daemon, daemon.home, card.presses[0]!);
     const shown = await restatedCard(daemon, daemon.home, card);
@@ -946,7 +946,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect((onPage as Answer).kind).toEqual("done");
     expect([
       pressed,
-      shown.words.includes("Automations: On → On"),
+      shown.words.includes("Listeners: On → On"),
       shown.presses.map((one) => one.label),
     ]).toEqual([
       refused(
@@ -957,7 +957,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       ["Drop"],
     ]);
     expect(after).toEqual([
-      ["automations", "on", true],
+      ["listeners", "on", true],
       ["roles.carry", [], false],
       ["roles.board", [], false],
     ]);
@@ -969,7 +969,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await call("settings.change", shedSet(shed));
     const second = await call("settings.change", {
       garden: shed,
-      changes: [{ id: "automations", value: "on", was: null }],
+      changes: [{ id: "listeners", value: "on", was: null }],
     });
     const card = await settingsCard(daemon, daemon.home);
     await daemon.stop();
@@ -985,7 +985,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
   test("a Tendy withdraws its own waiting set: nothing is written, an answer to the card as it was shown is refused, and a second withdraw finds no set", async () => {
     const code = await shedCode();
     const { daemon, call } = await homeCallerOn(code, fakeSecretStore());
-    await setHomeAutomations(daemon, "off");
+    await setHomeListeners(daemon, "off");
     const shed = startedBy(
       await call("garden.start", {
         role: "gardener",
@@ -1017,7 +1017,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       refused("gone", NO_SET_WAITS),
     ]);
     expect(after).toEqual([
-      ["automations", "off", false],
+      ["listeners", "off", false],
       ["roles.carry", [], false],
       ["roles.board", [], false],
     ]);
@@ -1136,7 +1136,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const asked = await call("settings.change", {
       garden: shed,
       changes: [
-        { id: "automations", value: "on", was: null },
+        { id: "listeners", value: "on", was: null },
         { id: "databases.checkout", value: checkout, was: null },
       ],
     });
@@ -1177,7 +1177,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       true,
     ]);
     expect(says).toEqual([
-      AUTOMATIONS_SAY,
+      LISTENERS_SAY,
       {
         label:
           "How a checkout is pointed at its database and seeded: the env files and their lines, and the seed command with what it needs",
@@ -1315,7 +1315,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await call("settings.change", {
       garden: shed,
       changes: [
-        { id: "automations", value: "on", was: null },
+        { id: "listeners", value: "on", was: null },
         { id: "databases.checkout", value: checkout, was: null },
       ],
     });
@@ -1460,7 +1460,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       call: "settings.change",
       input: {
         garden: daemon.home,
-        changes: [{ id: "automations", value: "on", was: null }],
+        changes: [{ id: "listeners", value: "on", was: null }],
       },
     });
     const secret = await call("settings.change", {
@@ -1481,8 +1481,8 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         'Linear API key is a secret, and a secret\'s value never passes through a Tendy: ask the person for it with secrets.ask, and pass the handle their answer gives as {"id":"<the secret\'s id>","secret":"<handle>"}',
       ),
     ]);
-    expect(homeAfter.find(([id]) => id === "automations")).toEqual([
-      "automations",
+    expect(homeAfter.find(([id]) => id === "listeners")).toEqual([
+      "listeners",
       "off",
       true,
     ]);
@@ -1559,17 +1559,17 @@ const letterWith = async (
 const secretSet = (garden: TendyId, handle: string): Json => ({
   garden,
   changes: [
-    { id: "automations", value: "on", was: null },
+    { id: "listeners", value: "on", was: null },
     { id: LINEAR, secret: handle },
   ],
 });
 
-const AUTOMATIONS_SAY: ProposedSays = {
-  label: "Automations",
+const LISTENERS_SAY: ProposedSays = {
+  label: "Listeners",
   to: "On",
   effect: null,
   critical: {
-    why: "it starts work on a clock and hands pull requests on to be fixed",
+    why: "listeners can start work on a schedule",
     runs: "never",
   },
 };
@@ -1643,9 +1643,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     const after = [
       await secrets.read(LINEAR as never),
       await keptLinear(daemon),
-      (await shedChosen(daemon, shed.shed)).find(
-        ([id]) => id === "automations",
-      ),
+      (await shedChosen(daemon, shed.shed)).find(([id]) => id === "listeners"),
     ];
     const read = await call("settings.read", {
       garden: shed.shed,
@@ -1661,10 +1659,10 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
       [
         {
           kind: "setting",
-          id: "automations",
+          id: "listeners",
           value: "on",
           now: "Off",
-          says: AUTOMATIONS_SAY,
+          says: LISTENERS_SAY,
         },
         { kind: "secret", id: LINEAR, label: "Linear API key", why: null },
       ],
@@ -1672,7 +1670,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     expect([before, saved.kind, after]).toEqual([
       [null, false],
       "done",
-      [TYPED_KEY, true, ["automations", "on", true]],
+      [TYPED_KEY, true, ["listeners", "on", true]],
     ]);
     expect(told).toContain(
       "   Linear API key: typed by you\n   Secrets:\n   - Linear API key: typed by you, kept for every garden",
@@ -1784,7 +1782,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     const wrongValue = await call("settings.change", {
       garden: shed.shed,
       changes: [
-        { id: "automations", value: "sideways", was: null },
+        { id: "listeners", value: "sideways", was: null },
         { id: LINEAR, secret: handle },
       ],
     });
@@ -1833,7 +1831,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     await call("settings.change", secretSet(shed.shed, first));
     await call("settings.change", {
       garden: shed.shed,
-      changes: [{ id: "automations", value: "on", was: null }],
+      changes: [{ id: "listeners", value: "on", was: null }],
     });
     const replaced = await call("settings.change", {
       garden: shed.shed,
@@ -1889,21 +1887,21 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
       shed.daemon.home,
       (seen) => seen?.rows.length === 1,
     );
-    const automations = (await shedChosen(restarted, shed.shed)).find(
-      ([id]) => id === "automations",
+    const listeners = (await shedChosen(restarted, shed.shed)).find(
+      ([id]) => id === "listeners",
     );
     const kept = await secrets.read(LINEAR as never);
     await restarted.stop();
     const why =
       "it is no secret the person typed since Tend last started: leave it out and pick Save, and the Tendy asks for it again";
-    expect([saved.kind, waiting, automations, kept]).toEqual([
+    expect([saved.kind, waiting, listeners, kept]).toEqual([
       "done",
       {
         kind: "garden",
         garden: shed.shed,
         rows: [{ kind: "secret", id: LINEAR, label: "Linear API key", why }],
       },
-      ["automations", "on", true],
+      ["listeners", "on", true],
       null,
     ] as never);
   });
@@ -1916,7 +1914,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     await heldUntil(daemon, daemon.home, (seen) => seen !== null);
     await rpc(daemon, "settings.write", daemon.app, {
       tendy: shed.shed,
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "off",
     });
@@ -1958,20 +1956,20 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
       (seen) => seen?.rows.length === 1,
     );
     const card = await settingsCard(shed.daemon, shed.daemon.home);
-    const automations = (await shedChosen(shed.daemon, shed.shed)).find(
-      ([id]) => id === "automations",
+    const listeners = (await shedChosen(shed.daemon, shed.shed)).find(
+      ([id]) => id === "listeners",
     );
     await shed.daemon.stop();
     const why =
       "the secret tickets.linear.token was not kept: the keychain is locked";
     expect([
       saved.kind,
-      automations,
+      listeners,
       waiting,
       card.presses.map((one) => one.label),
     ]).toEqual([
       "done",
-      ["automations", "on", true],
+      ["listeners", "on", true],
       {
         kind: "garden",
         garden: shed.shed,
@@ -1990,7 +1988,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     const shedToken = tendyToken(daemon, daemon.program.launches().length - 1);
     const setting = await call("secrets.ask", {
       garden: shed.shed,
-      ids: ["automations"],
+      ids: ["listeners"],
     });
     const unknown = await call("secrets.ask", {
       garden: shed.shed,
@@ -2005,7 +2003,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     expect([setting, unknown, above.kind, open]).toEqual([
       refused(
         "invalid",
-        "Automations is a setting, not a secret: change it with settings.change",
+        "Listeners is a setting, not a secret: change it with settings.change",
       ),
       refused(
         "invalid",
@@ -3288,11 +3286,11 @@ describe("a garden's own repository is the one its Reviewer reviews", () => {
 });
 
 describe("a garden hosted on another machine is set up by asking Home's Tendy", () => {
-  const FAR_IDS = ["automations", "roles.carry"];
+  const FAR_IDS = ["listeners", "roles.carry"];
   const farSet = (garden: TendyId): Json => ({
     garden,
     changes: [
-      { id: "automations", value: "on", was: null },
+      { id: "listeners", value: "on", was: null },
       {
         id: "roles.carry",
         value: [{ role: "gardener", toolkit: "shelf" }],
@@ -3311,7 +3309,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
       await farGardenCode(),
       holding(false, true),
     );
-    await setHomeAutomations(pair.home, "off");
+    await setHomeListeners(pair.home, "off");
     const garden = startedBy(
       await call("garden.start", oneOffStart(home, "devbox")),
     )!;
@@ -3321,7 +3319,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
       repository: WORK,
     });
     const read = await until(
-      () => call("settings.read", { garden, find: "automations" }),
+      () => call("settings.read", { garden, find: "listeners" }),
       (seen) => seen.kind === "done",
     );
     return { pair, home, call, garden, chose, read };
@@ -3344,7 +3342,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
         : [];
     expect([
       chose.kind,
-      rows.find((one) => one.id === "automations")?.here,
+      rows.find((one) => one.id === "listeners")?.here,
       proposed,
     ]).toEqual(["done", null, done("proposed", SETTINGS_PROPOSED)]);
     expect([
@@ -3356,13 +3354,13 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
       `Change 2 settings in ${ONE_OFF}`,
       ["Save", "Drop"],
       [
-        ["automations", "off", false],
+        ["listeners", "off", false],
         ["roles.carry", [], false],
       ],
       "done",
     ]);
     expect(after).toEqual([
-      ["automations", "on", true],
+      ["listeners", "on", true],
       ["roles.carry", [{ role: "gardener", toolkit: "shelf" }], true],
     ]);
   });
@@ -3375,12 +3373,11 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
       pair.far(),
       "settings.write",
       pair.far().app,
-      { tendy: garden, id: "automations", path: [], value: "on" },
+      { tendy: garden, id: "listeners", path: [], value: "on" },
     );
     await until(
-      async () => (await firstData(pair.home)).data.automations,
-      (rows) =>
-        rows.some((row) => row.garden === garden && row.automations === "on"),
+      async () => (await firstData(pair.home)).data.listenerSwitches,
+      (rows) => rows.some((row) => row.garden === garden && row.value === "on"),
     );
     const pressed = await answerCard(pair.home, home, ["Save"]);
     const after = await farChosen(pair, garden);
@@ -3397,11 +3394,11 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
       "done",
       SHOWN_CHANGED,
       [
-        ["automations", "on", true],
+        ["listeners", "on", true],
         ["roles.carry", [], false],
       ],
-      "Automations: Off → On",
-      "Automations: On → On",
+      "Listeners: Off → On",
+      "Listeners: On → On",
       ["Save", "Drop"],
     ]);
   });
@@ -7815,7 +7812,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     const app = new TextDecoder().decode(
       await world.files.read(composed.credential),
     );
-    return automationsOn(
+    return listenersOn(
       await yolo({
         under,
         socket: composed.socket,

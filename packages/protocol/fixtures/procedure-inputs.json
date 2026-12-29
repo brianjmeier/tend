@@ -1,5 +1,5 @@
 {
-  "settings.compare": { "ids": ["automations"] },
+  "settings.compare": { "ids": ["listeners"] },
   "settings.list": {},
   "settings.add": {
     "tendy": "home",
@@ -16,7 +16,7 @@
   "settings.change": {
     "garden": "home",
     "changes": [
-      { "id": "automations", "value": "on", "was": null },
+      { "id": "listeners", "value": "on", "was": null },
       { "id": "tickets.linear.token", "secret": "secret-made-up" }
     ]
   },

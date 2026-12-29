@@ -98,11 +98,11 @@ const offOf = async (tend: Tend): Promise<readonly Missing[]> => {
   const active = (await tend.code()).active;
   return [
     ...(active?.safety === "yolo" ? [{ id: "safety", how: SAFETY_OFF }] : []),
-    ...(active?.automations === "off"
+    ...(active?.listenerSwitch === "off"
       ? [
           {
-            id: "automations",
-            how: "Automations is off here, so nothing watches: propose it on with settings.change",
+            id: "listeners",
+            how: "Listeners are off here. Propose turning them on with settings.change to watch for incidents.",
           },
         ]
       : []),
@@ -212,7 +212,7 @@ export const SETUP_SKILL = `On-call watches Better Stack from Home while the per
 - At most ${AGENTS_AT_ONCE} Agents look at once. The other incidents wait, and one card names them.
 - A thread is told once nobody has looked for a minute, also while an Agent waits for you or for a spent limit.
 - While the machine Home stands on sleeps, nothing is watched.
-- If you turn Safety off, On-call ends its Agents and starts none. If you turn Automations off, On-call stands still: nothing is watched, and no thread is told that an Agent has stopped.
+- If you turn Safety off, On-call ends its Agents and starts none. If you turn Listeners off, On-call stands still: nothing is watched, and no thread is told that an Agent has stopped.
 
 6. Propose in one \`settings.change\`: oncall.betterstack.email, oncall.slack.channel, oncall.runbook and, if there is any, oncall.more. When they are saved, call \`oncall.check\`: its decisions let a reply go out at night without a question. Propose them for the setting safety-rules.decisions, beside those it holds. Where Tend's Slack server has another name than slack, put that name in the first one's pattern.
 7. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams, and any holiday it names. Its latestIncidents says how many incidents it could read just now, resolved ones included: when that is none, or it names some it could not read, tell the person that too. To stop On-call they ask for it: oncall.betterstack.email is then proposed as empty.`;

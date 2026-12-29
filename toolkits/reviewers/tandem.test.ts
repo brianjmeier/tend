@@ -1079,9 +1079,9 @@ describe("a reader that fails holds the draft for the person, never posting it u
     await g.advance(CHECKED_MS);
     await g.acted();
     const reader = lastReader(g);
-    g.automate(idOf(head), "off");
+    g.setListeners(idOf(head), "off");
     await g.advance(CHECKED_WITHIN_MS);
-    g.automate(idOf(head), "on");
+    g.setListeners(idOf(head), "on");
     toldAuthor(g);
     await g.advance(CHECKED_MS);
     await g.acted();

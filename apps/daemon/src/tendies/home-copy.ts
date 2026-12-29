@@ -31,7 +31,7 @@ import type { Read } from "../serve/index";
 import { HELD_FILE } from "../turns/held";
 import { transcript, WHOLES_BYTES, type Transcript } from "../turns/transcript";
 import { heldToSend } from "../turns/unscreened";
-import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
+import { KEPT_LISTENERS } from "../settings/kept-listeners";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { HOME_PART, type SecretGiven } from "../settings/index";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
@@ -44,7 +44,7 @@ export const crossesHome = (
   value: Json | null,
   withHome?: (id: string) => boolean,
 ): boolean => {
-  if (key === HOME_PART || key === KEPT_TOOLKITS || key === KEPT_AUTOMATIONS)
+  if (key === HOME_PART || key === KEPT_TOOLKITS || key === KEPT_LISTENERS)
     return true;
   const owns = (id: string) => id === tendy || withHome?.(id) === true;
   if (key.startsWith("asks/"))

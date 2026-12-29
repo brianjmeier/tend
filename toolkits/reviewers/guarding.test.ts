@@ -252,8 +252,9 @@ const plantedAs = async (
       ? { word: null, opens: null, group: null }
       : { word: first.word, opens: first.opens, group: first.group };
   };
-  // The guardian stands in Home's garden and the Lookout in the keeper's, so Home's Automations stop the guardian's take alone.
-  const takes = (on: boolean): void => g.automate(g.home, on ? "on" : "off");
+  // The guardian stands in Home's garden and the Lookout in the keeper's, so Home's Listeners stop the guardian's take alone.
+  const takes = (on: boolean): void =>
+    g.setListeners(g.home, on ? "on" : "off");
   const asks = async (): Promise<readonly string[]> =>
     (await g.keys("reviewers")).filter((key) => key.startsWith("ask "));
   return {
@@ -655,13 +656,13 @@ describe("the guardian's claim and the Lookout's fallback never both start a Rev
       asks,
       row,
     } = await askedWhileAway();
-    g.automate(keeper, "off");
+    g.setListeners(keeper, "off");
     await g.advance(20 * TAKE_MS);
     detailed(opened(7, 1, KIM));
     takes(true);
     await g.advance(TAKE_MS);
     await g.acted();
-    g.automate(keeper, "on");
+    g.setListeners(keeper, "on");
     await look([opened(7, 1, KIM)]);
     expect([
       starts().map((one) => parentOf(one.tendy)),

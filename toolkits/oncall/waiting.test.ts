@@ -214,7 +214,7 @@ test("Safety turned off ends the Agents that look, and one card says so", async 
         garden: made.g.home,
         role: RoleId.spelled("gardener"),
         safety: "yolo",
-        automations: "on",
+        listenerSwitch: "on",
         toolkits: [],
         listeners: [],
       },

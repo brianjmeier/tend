@@ -156,21 +156,21 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
     ).toBe("unknown");
   });
 
-  test("with the garden's Automations off, a listener is still kept and the answer says it does not look until the person turns them on, as the daemon answers", async () => {
+  test("with the garden's Listeners off, a listener is still kept and the answer says it does not look until the person turns them on, as the daemon answers", async () => {
     const g = planted();
-    g.choose("automations", "off");
+    g.choose("listeners", "off");
     const builder = g.wear("builder");
     expect(await builder.call("tendy.listen", LISTENER)).toEqual(
       doneAll({
         kept: "pr-green",
         looks:
-          "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you",
+          "not until listeners are on in this garden. Its head can propose turning them on with settings.change. Mail the head if that is not you",
       }),
     );
     expect(await builder.call("tendy.listeners", {})).toEqual(
       done("listeners", [{ ...LISTENER, looks: 0, last: null, next: null }]),
     );
-    g.choose("automations", null);
+    g.choose("listeners", null);
     expect(await builder.call("tendy.listen", LISTENER)).toEqual(
       doneAll({ listening: "pr-green", firstLook: expect.any(String) }),
     );

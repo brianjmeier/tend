@@ -857,10 +857,18 @@ for (const [id, toolkit, variant, input] of [
       });
     }
 
-    test("enforces automation and owner gates before MCP", async () => {
+    test("with listeners off a Tendy can still request its own lease", async () => {
       const { g, w, calls } = fixture();
-      g.choose("automations", "off");
-      expect((await w.call(id + ".lease", input)).kind).toBe("refused");
+      g.choose("listeners", "off");
+      expect(await w.call(id + ".lease", input)).toMatchObject({
+        kind: "done",
+        done: { lease: { kind: "ready" } },
+      });
+      expect(calls.at(-1)?.name).toBe("lease");
+    });
+
+    test("enforces ownership before MCP", async () => {
+      const { w, calls } = fixture();
       expect(
         (await w.call(id + ".keep", { tendy: "another", kept: true })).kind,
       ).toBe("refused");
@@ -977,11 +985,11 @@ for (const [id, toolkit, variant, input] of [
         await looks(g);
         expect([kind, seen(g).fyis]).toEqual(["done", [[owner, ENDED]]]);
       });
-      test("stays untold while automations are off", async () => {
+      test("stays untold while listeners are off", async () => {
         const { g, w, ends } = fixture();
         await w.call(id + ".lease", input);
         await looks(g);
-        g.choose("automations", "off");
+        g.choose("listeners", "off");
         ends();
         await looks(g, 3);
         expect(seen(g)).toEqual({ fyis: [], mails: 1 });

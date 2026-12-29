@@ -25,7 +25,7 @@ import {
   listedOn,
   until,
   sayOf,
-  setHomeAutomations,
+  setHomeListeners,
   realRolesCode,
   rpcAnswer,
   cleanupScratch,
@@ -120,8 +120,8 @@ test("Settings and the Gardener see the same eligible account and a pick works w
 
 test.each([
   "on the same daemon",
-  "after restart",
-  "after automatic recovery",
+  "after recovery with listeners off",
+  "after recovery with listeners on",
 ] as const)(
   "a program exit tells the Gardener once and its reminder agrees with tendy.options %s",
   async (when) => {
@@ -136,11 +136,10 @@ test.each([
         (await rpcAnswer(active, "asks.list", active.app, {})).filter(
           (a) => a.key === "model-choice/" + tendy,
         );
-      // A restart can finish the interrupted turn before we read the card.
       if (when !== "on the same daemon")
-        await setHomeAutomations(
+        await setHomeListeners(
           daemon,
-          when === "after restart" ? "off" : "on",
+          when === "after recovery with listeners off" ? "off" : "on",
         );
       const words = "build the shelf";
       daemon.program.play([
@@ -172,30 +171,20 @@ test.each([
       let inspect = () => call("tendy.options", { tendy });
       if (when !== "on the same daemon") {
         active = await daemon.restart();
-        if (when === "after automatic recovery") {
-          await until(reminders, (a) => a.length === 0);
-          expect(active.program.deliveries().map((m) => m.text)).toContain(
-            CONTINUE_WORDS,
-          );
-          inspect = () =>
-            rpcAnswer(active, "tendy.options", active.app, {
-              of: { kind: "tendy", tendy },
-            });
-        } else {
-          const gardener = await callerIn(active, daemon.home);
-          inspect = () => gardener("tendy.options", { tendy });
-          expect(await reminders()).toEqual(notices);
-          expect(await inspect()).toMatchObject({
-            done: { options: { issue: notices[0]!.context } },
+        await until(reminders, (a) => a.length === 0);
+        expect(active.program.deliveries().map((m) => m.text)).toContain(
+          CONTINUE_WORDS,
+        );
+        inspect = () =>
+          rpcAnswer(active, "tendy.options", active.app, {
+            of: { kind: "tendy", tendy },
           });
-        }
         expect(
           active.program
             .deliveries()
             .filter((m) => m.text.includes("tendy.pick")),
         ).toHaveLength(0);
-      }
-      if (when !== "after automatic recovery") {
+      } else {
         active.program.play([{ kind: "say", text: "finished" }]);
         await rpcAnswer(active, "tendies.say", active.app, {
           tendy,
@@ -573,7 +562,7 @@ test("Settings can compare public choices across gardens in one read without exp
     fakeSecretStore(),
   );
   try {
-    const id = SettingId.spelled("automations");
+    const id = SettingId.spelled("listeners");
     const name = SettingId.spelled("tickets.linear.token");
     const rows = await rpcAnswer(daemon, "settings.compare", daemon.app, {
       ids: [id, id, name],

@@ -22,7 +22,7 @@
                   "tendy": {},
                   "delivery": {},
                   "gate": {},
-                  "automations": {},
+                  "listeners": {},
                   "authored": {}
                 }
               }

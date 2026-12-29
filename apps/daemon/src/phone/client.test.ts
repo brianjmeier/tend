@@ -77,7 +77,7 @@ const EMPTY: Data = {
   threads: [],
   waiting: [],
   machines: [],
-  automations: [],
+  listenerSwitches: [],
   repositories: [],
   descriptions: [],
   views: [],

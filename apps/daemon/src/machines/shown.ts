@@ -2,8 +2,8 @@ import {
   markOf,
   sameJson,
   type GardenBackyard,
-  type Automations,
-  type GardenAutomations,
+  type ListenerSwitch,
+  type GardenListenerSwitch,
   type GardenRepository,
   type Json,
   type TendyId,
@@ -38,7 +38,7 @@ export type Near = Pick<
   | "appearances"
   | "moves"
 > & {
-  readonly automationsOf: (garden: TendyId) => Automations;
+  readonly listenerSwitchOf: (garden: TendyId) => ListenerSwitch;
   readonly repositoryOf: (garden: TendyId) => GardenRepository;
 };
 
@@ -272,24 +272,24 @@ export const shown = ({
       ? { kind: "on", garden: at.parent ?? tendy }
       : { kind: "off" };
   };
-  const automationsCache = new Map<
+  const listenerSwitchCache = new Map<
     TendyId,
-    { readonly on: GardenAutomations; readonly off: GardenAutomations }
+    { readonly on: GardenListenerSwitch; readonly off: GardenListenerSwitch }
   >();
-  const automationItem = (
+  const listenerSwitchItem = (
     garden: TendyId,
-    automations: Automations,
-  ): GardenAutomations => {
-    let pair = automationsCache.get(garden);
+    value: ListenerSwitch,
+  ): GardenListenerSwitch => {
+    let pair = listenerSwitchCache.get(garden);
     if (pair === undefined) {
       pair = {
-        on: { garden, automations: "on" },
-        off: { garden, automations: "off" },
+        on: { garden, value: "on" },
+        off: { garden, value: "off" },
       };
-      if (automationsCache.size > 4096) automationsCache.clear();
-      automationsCache.set(garden, pair);
+      if (listenerSwitchCache.size > 4096) listenerSwitchCache.clear();
+      listenerSwitchCache.set(garden, pair);
     }
-    return automations === "on" ? pair.on : pair.off;
+    return value === "on" ? pair.on : pair.off;
   };
   const repoCache = new Map<TendyId, GardenRepository>();
   const repoItem = (next: GardenRepository): GardenRepository => {
@@ -305,7 +305,7 @@ export const shown = ({
   };
   const EMPTY_SNOOZES: readonly ReturnType<typeof snoozesShown>[number][] = [];
   const EMPTY_BACKYARDS: readonly GardenBackyard[] = [];
-  let lastAutomations: readonly GardenAutomations[] | null = null;
+  let lastListenerSwitches: readonly GardenListenerSwitch[] | null = null;
   let lastRepositories: readonly GardenRepository[] | null = null;
   let lastBackyardGarden: TendyId | null = null;
   let lastBackyardValue: readonly GardenBackyard[] = EMPTY_BACKYARDS;
@@ -348,13 +348,13 @@ export const shown = ({
         farItems.length === 0 ? nearItems : [...nearItems, ...farItems];
       const farTendies = far.tendies();
       const farRoles = far.roles();
-      const nextAutomations = reuseSameArray(
-        lastAutomations,
-        held.entries.map((entry): GardenAutomations =>
-          automationItem(entry.id, near.automationsOf(entry.id)),
+      const nextListenerSwitches = reuseSameArray(
+        lastListenerSwitches,
+        held.entries.map((entry): GardenListenerSwitch =>
+          listenerSwitchItem(entry.id, near.listenerSwitchOf(entry.id)),
         ),
       );
-      lastAutomations = nextAutomations;
+      lastListenerSwitches = nextListenerSwitches;
       const nextRepositories = reuseSameArray(
         lastRepositories,
         held.entries.map((entry) => repoItem(near.repositoryOf(entry.id))),
@@ -400,7 +400,7 @@ export const shown = ({
         waiting: near.waiting,
         machines: near.machines,
         appearances: near.appearances,
-        automations: nextAutomations,
+        listenerSwitches: nextListenerSwitches,
         repositories: nextRepositories,
         machineRoles: join(own.machineRoles, farRoles),
         homesAway: own.homesAway,

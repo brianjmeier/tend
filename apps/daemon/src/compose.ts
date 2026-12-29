@@ -51,7 +51,8 @@ import {
   type McpProxyServer,
   done as doneOf,
   doneLeaving,
-  type Automations,
+  LISTENERS,
+  type ListenerSwitch,
   type Looking,
   type Answering,
   type CallId,
@@ -200,7 +201,7 @@ import {
   toolWordsIn,
 } from "./gate/asked";
 import { openPaletteRuns } from "./palette/index";
-import { reviveCut, reviveHeard } from "./boot/revive";
+import { reviveCut } from "./boot/revive";
 import { madeHere, refusedUnder } from "./boot/folder";
 import { catalogs, type Catalogs } from "./catalogs/index";
 import { exportBoard } from "./boards/export";
@@ -464,9 +465,8 @@ import {
   snoozeRoleOf,
   APPEARANCE,
   appearanceOf,
-  AUTOMATIONS,
   ANSWERED_BY_THE_PERSON,
-  AUTOMATIONS_SETTING,
+  LISTENERS_SETTING,
   OVERLAY_ALLOWED,
   OVERLAY_EXCLUDED,
   OVERLAY_HERE,
@@ -475,7 +475,7 @@ import {
   OVERLAY_OUT_OF_CAPTURES_DECL,
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
-  automationsOf,
+  listenerSwitchOf,
   CODE_OWN,
   CODE_OWN_SETTING,
   FIRST_RUN_SETTING,
@@ -705,7 +705,7 @@ const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
 
 export const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
-  AUTOMATIONS_SETTING,
+  LISTENERS_SETTING,
   REPOSITORY_SETTING,
   ...REBUILDABLE_SETTINGS,
   {
@@ -2078,7 +2078,7 @@ const composeIn = async (
   let dataSettingsVer = -1;
   let dataTopoRev = -1;
   let dataFarVer = -1;
-  let autoCache = new Map<TendyId, ReturnType<typeof automationsOf>>();
+  let listenerCache = new Map<TendyId, ReturnType<typeof listenerSwitchOf>>();
   let repoCache = new Map<TendyId, ReturnType<typeof repositoryOf>>();
   const joinedData = (): Data => {
     const own = roster.roster();
@@ -2099,7 +2099,7 @@ const composeIn = async (
       canCacheGardenSettings &&
       (sVer !== dataSettingsVer || tRev !== dataTopoRev || fVer !== dataFarVer)
     ) {
-      autoCache = new Map();
+      listenerCache = new Map();
       repoCache = new Map();
       dataSettingsVer = sVer;
       dataTopoRev = tRev;
@@ -2118,13 +2118,13 @@ const composeIn = async (
         machines: machines.entries(),
         appearances: lastAppearances,
         moves: movesBook.read().waiting,
-        automationsOf: (garden) => {
+        listenerSwitchOf: (garden) => {
           if (!canCacheGardenSettings)
-            return automationsOf(settings.shownAt(garden, AUTOMATIONS));
-          let cached = autoCache.get(garden);
+            return listenerSwitchOf(settings.shownAt(garden, LISTENERS));
+          let cached = listenerCache.get(garden);
           if (cached === undefined) {
-            cached = automationsOf(settings.shownAt(garden, AUTOMATIONS));
-            autoCache.set(garden, cached);
+            cached = listenerSwitchOf(settings.shownAt(garden, LISTENERS));
+            listenerCache.set(garden, cached);
           }
           return cached;
         },
@@ -2223,26 +2223,12 @@ const composeIn = async (
   const lookingFor = (tendy: TendyId): Looking => {
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return { kind: "stopped", garden: tendy };
-    return automationsOf(settings.taken(standing.garden, AUTOMATIONS)) === "on"
+    return listenerSwitchOf(settings.taken(standing.garden, LISTENERS)) === "on"
       ? { kind: "looks" }
       : { kind: "stopped", garden: standing.garden };
   };
-  const automationsFor = (tendy: TendyId): Automations =>
+  const listenerSwitchFor = (tendy: TendyId): ListenerSwitch =>
     lookingFor(tendy).kind === "looks" ? "on" : "off";
-  const automationsKeptOn = (tendy: TendyId): MachineId | null => {
-    const above =
-      here.kind === "linked" ? (DIALING_MACHINE as MachineId) : null;
-    const standing = showing.gardenOf(tendy);
-    if (standing.kind === "off") return above;
-    const from = settings.taken(standing.garden, AUTOMATIONS)?.from;
-    const at =
-      from?.kind === "chosen" || from?.kind === "unheard"
-        ? from.at
-        : roster.root();
-    if (at === null || roster.known(at)) return null;
-    const host = showing.host(at);
-    return above ?? (host.kind === "away" ? host.machine : null);
-  };
   const paced = pacing({
     sleepers: () => roster.sleepers(),
     cut: () => new Set(roster.cut().map((one) => one.tendy)),
@@ -3128,7 +3114,7 @@ const composeIn = async (
                 garden: caller.garden,
                 role: entry.role,
                 safety: gating.safety(caller.garden),
-                automations: automationsFor(entry.id),
+                listenerSwitch: listenerSwitchFor(entry.id),
                 toolkits: heldShown(
                   registry(),
                   held.holds(entry),
@@ -3164,7 +3150,7 @@ const composeIn = async (
       lockedListeners().some((l) => l.role === role && l.id === id),
     farVersion: farListings.version,
     listening: (tendy) => (schedule === null ? [] : schedule.written(tendy)),
-    automations: automationsFor,
+    listenerSwitch: listenerSwitchFor,
     root: roster.root,
     onMachine: async (on, within, call, input, signal) =>
       ranIn(
@@ -3253,7 +3239,7 @@ const composeIn = async (
     touched: changes.touch,
     held: diagnostics.held,
     isolate: isolate(world.processes, composition.isolate),
-    automations: automationsFor,
+    listenerSwitch: listenerSwitchFor,
     shows: () =>
       withNoteSources(
         boardsShown(
@@ -6038,7 +6024,7 @@ const composeIn = async (
     "reviving the Tendies a restart cut off",
     report,
     (signal) =>
-      reviveHeard(
+      reviveCut(
         {
           cut: () => [
             ...roster.cut(),
@@ -6049,8 +6035,7 @@ const composeIn = async (
             })),
           ],
           revive: async (tendy) => {
-            // Respect the same automation settings and machine checks as a
-            // cut turn, but carry the actual queue without adding a wake prompt.
+            // Carry the recovered queue without adding a wake prompt.
             if (recover.has(tendy)) {
               const mark = recover.get(tendy);
               recover.delete(tendy);
@@ -6071,10 +6056,8 @@ const composeIn = async (
             return revived;
           },
         },
-        automationsKeptOn,
-        farListings.readAfter,
-        (reviving) =>
-          reviveCut(reviving, automationsFor, world.clock, report, signal),
+        world.clock,
+        report,
         signal,
       ),
   );

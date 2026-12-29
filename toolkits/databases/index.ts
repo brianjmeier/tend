@@ -23,7 +23,7 @@ const pool = resourcePools.clientPool({
   buildsWithin: 30 * 60_000,
   requiresWorkspace: true,
   needs:
-    "Carried by a role that works in a worktree of a repository holding a supabase/config.toml; builds nothing until Automations is on in the garden.",
+    "Carried by a role that works in a worktree of a repository holding a supabase/config.toml.",
   settings: [
     {
       shownOn: "page",

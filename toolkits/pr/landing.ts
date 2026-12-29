@@ -654,7 +654,7 @@ export type KeepAnswer =
   | Refused;
 
 export const LOOKS_AGAIN =
-  "a look tries again while automations are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears";
+  "a look tries again while listeners are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears";
 
 export const NOBODY_LOOKS =
   "nothing looks at it again by itself: call pr.keepBlocks once the trouble clears";

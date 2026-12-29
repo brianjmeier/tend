@@ -18,14 +18,15 @@ import {
 } from "../drawn-asks";
 import {
   atRest,
-  AUTOMATIONS_DEFAULT,
-  AUTOMATIONS_OPTIONS,
+  LISTENERS,
+  LISTENERS_DEFAULT,
+  LISTENERS_OPTIONS,
   sameJson,
   type TendyReach,
   type TendyStart,
   type Tells,
   pageToldRefusal,
-  type Automations,
+  type ListenerSwitch,
   BOARD_COMPONENTS,
   BuildId,
   askerOf,
@@ -336,7 +337,7 @@ import {
   tendyDrawer,
   ASK_RAISED_BY_ITS_TENDY,
   ASK_REVISED_BY_ITS_TENDY,
-  AUTOMATIONS_OFF,
+  LISTENERS_OFF,
   LOOK_SHOWN_BY_ITS_TENDY,
   awayCallsWords,
   hear,
@@ -653,7 +654,7 @@ export type Garden = RoleBook &
     settingNow(id: string): Json | null;
     clone(remote: string): void;
     link(machine: string, linked: Linked): void;
-    automate(garden: TendyId, automations: Automations): void;
+    setListeners(garden: TendyId, value: ListenerSwitch): void;
     write(field: Setting, value: Json): void;
     leave(tendy: TendyId, by: Hand): Promise<void>;
     endTurn(tendy: TendyId): void;
@@ -856,8 +857,6 @@ const settledSoon = async (work: Promise<void>): Promise<void> => {
     await Promise.resolve();
 };
 
-const AUTOMATIONS = SettingId.spelled("automations");
-
 export const KEEPS_NO_DESCRIPTION =
   "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description";
 
@@ -942,11 +941,11 @@ export const gardenDescribedBy = (
   > =>
     new Map([
       [
-        AUTOMATIONS,
+        LISTENERS,
         {
-          label: "Automations",
-          default: AUTOMATIONS_DEFAULT,
-          control: { kind: "select", options: AUTOMATIONS_OPTIONS },
+          label: "Listeners",
+          default: LISTENERS_DEFAULT,
+          control: { kind: "select", options: LISTENERS_OPTIONS },
           refuses: refusesNothing,
           older: null,
           why: null,
@@ -1036,9 +1035,9 @@ export const gardenDescribedBy = (
     readonly tendy: TendyId;
     readonly drawn: OverlayDrawn;
   }[] = [];
-  const automated = new Map<TendyId, Automations>();
-  const automationsIn = (garden: TendyId): Json | null =>
-    automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? AUTOMATIONS_DEFAULT;
+  const switches = new Map<TendyId, ListenerSwitch>();
+  const listenerSwitchIn = (garden: TendyId): Json | null =>
+    switches.get(garden) ?? chosen.get(LISTENERS) ?? LISTENERS_DEFAULT;
   const openAsks = new Map<CallId, Hand>();
   const askEnds = new Map<CallId, AskStanding>();
   const authored = new Map<TendyId, AuthoredWords>();
@@ -3386,12 +3385,12 @@ export const gardenDescribedBy = (
       since.set(`source:${key}`, ticks());
       lastLook.delete(`source:${key}`);
       looksOf.delete(`source:${key}`);
-      return automationsIn(tend.caller.garden) === "on"
+      return listenerSwitchIn(tend.caller.garden) === "on"
         ? doneAll({
             listening: listener.id,
             firstLook: stampOf(now() + listener.every),
           })
-        : doneAll({ kept: listener.id, looks: AUTOMATIONS_OFF });
+        : doneAll({ kept: listener.id, looks: LISTENERS_OFF });
     },
     unlisten: async (tend, listener) => {
       const own = ownSources(tend.caller.who);
@@ -3416,7 +3415,7 @@ export const gardenDescribedBy = (
     },
     listeners: (tend) =>
       ownSources(tend.caller.who).map((source) =>
-        heldOfSource(source, automationsIn(tend.caller.garden) === "on"),
+        heldOfSource(source, listenerSwitchIn(tend.caller.garden) === "on"),
       ),
     push: async (tend, by, push) => {
       const own = worktrees.get(by);
@@ -4249,7 +4248,7 @@ export const gardenDescribedBy = (
     const by = unit.opening.caller.who;
     if (
       running.has(unit.key) ||
-      automationsIn(unit.opening.caller.garden) !== "on"
+      listenerSwitchIn(unit.opening.caller.garden) !== "on"
     )
       return { listener: unit.listener, for: by, seen: "skipped" };
     const look = await runWhen(unit.opening, unit.when);
@@ -4620,8 +4619,8 @@ export const gardenDescribedBy = (
     settingNow: (id) => chosen.get(id as SettingId) ?? null,
     clone: (remote) => void clones.add(remote),
     link: (machine, linked) => void links.set(machine, linked),
-    automate: (garden, automations) => {
-      automated.set(garden, automations);
+    setListeners: (garden, value) => {
+      switches.set(garden, value);
     },
     write: (field, value) => {
       const declared = settings.get(field.id);

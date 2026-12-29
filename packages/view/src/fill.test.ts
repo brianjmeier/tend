@@ -3604,17 +3604,9 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       stopped({ kind: "looks" }),
       stopped({ kind: "stopped", garden: TendyId.spelled("t-far") }),
     ]).toEqual([
-      [
-        null,
-        null,
-        "Automations are off in Fern, so Poppy's listeners do not look.",
-      ],
+      [null, null, "Poppy's listeners are off in Fern."],
       [null, null, null],
-      [
-        null,
-        null,
-        "Automations are off in a garden not listed here, so Poppy's listeners do not look.",
-      ],
+      [null, null, "Poppy's listeners are off in a garden not listed here."],
     ]);
     expect(
       viewOf(

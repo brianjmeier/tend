@@ -8,7 +8,6 @@ import {
   type CallTrouble,
   type TendyId,
 } from "../../protocol/src/index";
-import { automationsIn } from "./automations";
 import { capitalised, cardOfAsk, mapPaused } from "./asks";
 import {
   faceOf,
@@ -127,17 +126,13 @@ const indexOf = (data: Data): CallsIndex => {
   return index;
 };
 
-const stateTroubles = (data: Data, tendy: Tendy): readonly CallTrouble[] => {
+const stateTroubles = (tendy: Tendy): readonly CallTrouble[] => {
   const { state } = tendy;
   if (state.kind === "chooses") return [{ kind: "chooses", to: state.to }];
   // A stall told to no Tendy is told to the person.
   if (state.kind === "missed" && state.owedTo === null)
     return [{ kind: "stalled", state }];
-  if (
-    state.kind === "stoppedByDaemon" &&
-    state.revival.kind === "refused" &&
-    automationsIn(data, tendy.parent ?? tendy.id) === "on"
-  )
+  if (state.kind === "stoppedByDaemon" && state.revival.kind === "refused")
     return [{ kind: "unrevived", why: state.revival.why }];
   return [];
 };
@@ -148,7 +143,7 @@ export const callsOf = (data: Data, tendy: Tendy): readonly Call[] => {
   if (cached !== undefined) return cached;
   const asks = index.asksByFrom.get(tendy.id) ?? EMPTY_ASKS;
   const refused = index.refusedByCaller.get(tendy.id) ?? EMPTY_REFUSED;
-  const state = stateTroubles(data, tendy);
+  const state = stateTroubles(tendy);
   const result: readonly Call[] =
     asks.length === 0 && refused.length === 0 && state.length === 0
       ? EMPTY_CALLS
@@ -309,7 +304,7 @@ const askKey = (ask: Call): string =>
 
 const stallAlerts = (data: Data, tendies: readonly Tendy[]): readonly Alert[] =>
   tendies.flatMap((tendy) =>
-    stateTroubles(data, tendy).flatMap((trouble) => {
+    stateTroubles(tendy).flatMap((trouble) => {
       if (trouble.kind !== "stalled") return [];
       const key = JSON.stringify(["stalled", tendy.id, trouble.state.at]);
       return [{ key, card: key, from: tendy.id }];

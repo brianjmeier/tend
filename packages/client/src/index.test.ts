@@ -99,31 +99,31 @@ describe("a line of the data stream", () => {
   ];
 
   test("decodes the machines the daemon knows, each with its link's state", () => {
-    const line = lineOf(frame({ ...empty, machines, automations: [] }));
+    const line = lineOf(frame({ ...empty, machines, listenerSwitches: [] }));
     expect(line.kind === "data" ? line.data.machines : line.why).toEqual(
       machines as never,
     );
   });
 
-  test("decodes whether each garden's automations are on or off", () => {
-    const automations = [
-      { garden: "t-home", automations: "off" },
-      { garden: "t-fern", automations: "on" },
+  test("decodes whether each garden's listeners are on or off", () => {
+    const listenerSwitches = [
+      { garden: "t-home", value: "off" },
+      { garden: "t-fern", value: "on" },
     ];
-    const line = lineOf(frame({ ...empty, machines, automations }));
-    expect(line.kind === "data" ? line.data.automations : line.why).toEqual(
-      automations as never,
-    );
+    const line = lineOf(frame({ ...empty, machines, listenerSwitches }));
+    expect(
+      line.kind === "data" ? line.data.listenerSwitches : line.why,
+    ).toEqual(listenerSwitches as never);
   });
 
-  test("is broken when it does not say whether a garden's automations are on", () => {
+  test("is broken when it does not say whether a garden's listeners are on", () => {
     expect([
       lineOf(frame({ ...empty, machines })).kind,
       lineOf(
         frame({
           ...empty,
           machines,
-          automations: [{ garden: "t-home", automations: "sometimes" }],
+          listenerSwitches: [{ garden: "t-home", value: "sometimes" }],
         }),
       ).kind,
     ]).toEqual(["broken", "broken"]);
@@ -145,17 +145,17 @@ describe("a line of the data stream", () => {
       },
     ];
     const line = lineOf(
-      frame({ ...empty, machines, automations: [], repositories }),
+      frame({ ...empty, machines, listenerSwitches: [], repositories }),
     );
     const { repositories: _left, ...without } = empty;
     expect([
       line.kind === "data" ? line.data.repositories : line.why,
-      lineOf(frame({ ...without, machines, automations: [] })).kind,
+      lineOf(frame({ ...without, machines, listenerSwitches: [] })).kind,
       lineOf(
         frame({
           ...empty,
           machines,
-          automations: [],
+          listenerSwitches: [],
           repositories: [{ garden: "t-home", repository: "/x" }],
         }),
       ).kind,
@@ -171,12 +171,12 @@ describe("a line of the data stream", () => {
       },
     ];
     const line = lineOf(
-      frame({ ...empty, machines, automations: [], descriptions }),
+      frame({ ...empty, machines, listenerSwitches: [], descriptions }),
     );
     const { descriptions: _left, ...without } = empty;
     expect([
       line.kind === "data" ? line.data.descriptions : line.why,
-      lineOf(frame({ ...without, machines, automations: [] })).kind,
+      lineOf(frame({ ...without, machines, listenerSwitches: [] })).kind,
     ]).toEqual([descriptions as never, "broken"]);
   });
 
@@ -186,7 +186,7 @@ describe("a line of the data stream", () => {
     ];
     const lastRelease = {
       ...empty,
-      automations: [],
+      listenerSwitches: [],
       machines: [
         { kind: "here", machine: "the shed" },
         { kind: "connected", machine: "the loft", listed: true },

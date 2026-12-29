@@ -409,7 +409,7 @@ describe("off until it is set up", () => {
           garden: made.g.home,
           role: RoleId.spelled("gardener"),
           safety: "yolo",
-          automations: "on",
+          listenerSwitch: "on",
           toolkits: [],
           listeners: [],
         },

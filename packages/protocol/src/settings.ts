@@ -723,29 +723,32 @@ export const secretNamed = struct<SecretNamed>({ id: SettingId });
 
 export const REPOSITORY = SettingId.spelled("repository");
 
-export const AUTOMATIONS_CHOICES = ["off", "on"] as const;
+export const LISTENERS = SettingId.spelled("listeners");
 
-export type Automations = (typeof AUTOMATIONS_CHOICES)[number];
+export const LISTENERS_CHOICES = ["off", "on"] as const;
 
-export const AUTOMATIONS_DEFAULT: Automations = "on";
+export type ListenerSwitch = (typeof LISTENERS_CHOICES)[number];
 
-const AUTOMATIONS_WORDS: Readonly<Record<Automations, string>> = {
+export const LISTENERS_DEFAULT: ListenerSwitch = "on";
+
+const LISTENERS_WORDS: Readonly<Record<ListenerSwitch, string>> = {
   off: "Off",
   on: "On",
 };
 
-export const AUTOMATIONS_OPTIONS: readonly SelectOption[] =
-  AUTOMATIONS_CHOICES.map((value) => ({
+export const LISTENERS_OPTIONS: readonly SelectOption[] = LISTENERS_CHOICES.map(
+  (value) => ({
     value,
-    words: AUTOMATIONS_WORDS[value],
-  }));
+    words: LISTENERS_WORDS[value],
+  }),
+);
 
-export const automations = words<Automations>(AUTOMATIONS_CHOICES);
+export const listenerSwitch = words<ListenerSwitch>(LISTENERS_CHOICES);
 
-export type GardenAutomations = MessageOf<typeof gardenAutomations>;
-export const gardenAutomations = message({
+export type GardenListenerSwitch = MessageOf<typeof gardenListenerSwitch>;
+export const gardenListenerSwitch = message({
   garden: TendyId,
-  automations,
+  value: listenerSwitch,
 });
 
 export type GardenRepository = MessageOf<typeof gardenRepository>;

@@ -111,7 +111,7 @@ import {
   WHEN,
   accountsOn,
   accountsPair,
-  automationsOn,
+  listenersOn,
   buildersAtHome,
   buildersIn,
   buildersOn,
@@ -1850,7 +1850,7 @@ describe("a call across the link is judged after the receiver has read what its 
       pointed: [],
     });
     pair.holdListings();
-    await writtenAtHome(pair.home, "automations", "on");
+    await writtenAtHome(pair.home, "listeners", "on");
     pair.mend();
     const settled = await leapedUntil(
       pair.clock,
@@ -3778,7 +3778,7 @@ describe("the update hold on the real daemon", () => {
     const app = new TextDecoder().decode(
       await world.files.read(composed.credential),
     );
-    return automationsOn(
+    return listenersOn(
       await yolo({
         under,
         socket: composed.socket,

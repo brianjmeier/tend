@@ -14,7 +14,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "garden",
-    says: "What every Tendy has: its own space, where it puts the Tendies it starts and what it shows or explains to the person on its board. You have one and are its head, and you stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board. A garden's settings, such as the toolkits its roles carry, the board each role starts from and its Automations switch, are proposed with `settings.change` by its head or any Tendy above it, Home included, and applied when the person chooses Save on the proposal card.",
+    says: "What every Tendy has: its own space, where it puts the Tendies it starts and what it shows or explains to the person on its board. You have one and are its head, and you stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board. A garden's settings, such as the toolkits its roles carry, the board each role starts from and its Listeners switch, are proposed with `settings.change` by its head or any Tendy above it, Home included, and applied when the person chooses Save on the proposal card.",
   },
   {
     word: "Gardener",
@@ -98,11 +98,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "listener",
-    says: "Code that checks something on a schedule. It can show an alert on the board or mail you when you need to act. Roles and toolkits can supply listeners. A Builder can lock its tested listener for all Builders with `saving.lock` and one board approval. `tendy.listeners` only lists the ones you added with `tendy.listen`. All of them use Automations in the garden you stand in.",
+    says: "Code that checks something on a schedule. It can show an alert on the board or mail you when you need to act. Roles and toolkits can supply listeners. A Builder can lock its tested listener for all Builders with `saving.lock` and one board approval. `tendy.listeners` only lists the ones you added with `tendy.listen`. The Listeners switch in the garden you stand in controls all of them.",
   },
   {
-    word: "Automations",
-    says: "A switch that starts on in a new Home. Each garden inherits it unless changed. The garden you stand in controls your listeners. Your own switch controls the Tendies you start in your garden. The garden’s head or a Tendy above it proposes it with `settings.change`, and the person chooses Save to apply it. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. `tendy.listen` answers when it is off.",
+    word: "Listeners",
+    says: "The switch for scheduled checks. It starts on in a new Home. Each garden inherits it unless changed. The garden you stand in controls your listeners. Your own switch controls the listeners of Tendies in your garden. The garden’s head or a Tendy above it can propose changing listeners to on or off with `settings.change`, and the person chooses Save to apply it. Off keeps listeners registered but pauses their checks.",
   },
   {
     word: "settings",

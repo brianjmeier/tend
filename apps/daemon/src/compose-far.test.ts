@@ -304,7 +304,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([throughHome, onDevbox, atHome]).toEqual([
       [
         ["gate.safety", "yolo", true],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -312,7 +312,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
       ],
       [
         ["gate.safety", "yolo", true],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -1295,7 +1295,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
       "done",
       [
         ["gate.safety", "yolo", true],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -2649,7 +2649,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
       "done",
       [
         ["gate.safety", "reviewing", false],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],

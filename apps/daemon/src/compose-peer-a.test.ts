@@ -1473,7 +1473,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const near = await startOn(pair.home, root, "local", "yolo");
     const written = await rpc(pair.home, "settings.write", pair.home.app, {
       tendy: root,
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "on",
     });
@@ -1486,7 +1486,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
               tendy: near,
             })
           ).body,
-        ).find(([id]) => id === "automations"),
+        ).find(([id]) => id === "listeners"),
       (seen) => seen?.[1] === "on",
     );
     const across = await rpc(pair.home, "settings.write", pair.home.app, {
@@ -1521,7 +1521,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     await pair.stop();
     expect([kindOfBody(written.body), read, kept]).toEqual([
       "done",
-      ["automations", "on", false],
+      ["listeners", "on", false],
       [false, true],
     ]);
     expect([
@@ -1642,7 +1642,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const ask = await raised(pair.home, rootToken);
     await rpc(pair.home, "settings.write", pair.home.app, {
       tendy: root,
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "on",
     });
@@ -1683,7 +1683,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
               tendy: near,
             })
           ).body,
-        ).find(([id]) => id === "automations"),
+        ).find(([id]) => id === "listeners"),
       (seen) => seen?.[1] === "on",
     );
     const tree = (await linesOf(pair.home))
@@ -1740,7 +1740,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(there).toEqual({ ...before, parts });
     expect(left).toEqual({ parts: [], conversation: false });
     expect([nearReads, tree]).toEqual([
-      ["automations", "on", false],
+      ["listeners", "on", false],
       [
         [near, root, "local"],
         [far, root, "devbox"],
@@ -1896,7 +1896,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     await homeIdle(pair.home, root);
     await rpc(pair.home, "settings.write", pair.home.app, {
       tendy: root,
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "on",
     });
@@ -1921,7 +1921,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       LEAP_BUDGET * LEAP_MS,
       () => textUnder(join(pair.home.under, "state", folder)),
       (seen) =>
-        seen.includes("said while cut off") && seen.includes("automations"),
+        seen.includes("said while cut off") && seen.includes("listeners"),
     );
     const asked = await dataUntil(pair.far(), (data) =>
       data.asks.some((one) => one.from === root),
@@ -1935,7 +1935,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
     const context = asked.asks.find((one) => one.from === root)?.context ?? "";
     expect([
-      aside.includes("said while cut off") && aside.includes("automations"),
+      aside.includes("said while cut off") && aside.includes("listeners"),
       context.includes(folder),
       context.includes(placeWordsOf("local")),
     ]).toEqual([true, true, false]);

@@ -560,21 +560,21 @@ export const yolo = async <D extends Daemon>(
   await chosen(daemon, await homeOf(daemon), "yolo");
   return daemon;
 };
-export const setHomeAutomations = async <D extends Daemon>(
+export const setHomeListeners = async <D extends Daemon>(
   daemon: D,
   value: "on" | "off",
 ): Promise<D> => {
   const written = await rpcAnswer(daemon, "settings.write", daemon.app, {
     tendy: await homeOf(daemon),
-    id: "automations",
+    id: "listeners",
     path: [],
     value,
   });
   if (written.kind !== "done") throw new Error(JSON.stringify(written));
   return daemon;
 };
-export const automationsOn = <D extends Daemon>(daemon: D): Promise<D> =>
-  setHomeAutomations(daemon, "on");
+export const listenersOn = <D extends Daemon>(daemon: D): Promise<D> =>
+  setHomeListeners(daemon, "on");
 export const started = async (safety: Safety): Promise<Daemon> =>
   startedOn(
     helperStandIn(realWorld()),
@@ -1076,7 +1076,7 @@ export const rostersInOnePulse = async (tendies: number): Promise<number> => {
     const before = await settledCount(() => built.rosters);
     await rpc(daemon, "settings.write", daemon.app, {
       tendy: await homeOf(daemon),
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "off",
     });
@@ -3300,21 +3300,21 @@ export const shedSet = (garden: TendyId): Json => ({
       value: [{ role: "gardener", component: "reviewers.desk" }],
       was: null,
     },
-    { id: "automations", value: "on", was: null },
+    { id: "listeners", value: "on", was: null },
     { id: "reviewers.autoReviewFor", value: "o/r", was: null },
   ],
 });
 export const SHED_IDS: readonly string[] = [
   "roles.carry",
   "roles.board",
-  "automations",
+  "listeners",
   "reviewers.autoReviewFor",
 ];
 export const SHED_CARD = [
   "Change 4 settings in Shed reviews",
   "Each role's toolkits here: Added Gardener · Toolkit: Reviewers; Added Gardener · Toolkit: GitHub",
   "The board each role starts from here: Added Gardener · Board starts from: Reviewers desk",
-  "Automations: Off → On",
+  "Listeners: Off → On",
   "Automatic reviews: `off` → `o/r`",
 ];
 export const SHED_ROWS = (garden: TendyId): Json => ({
@@ -3354,15 +3354,15 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
     },
     {
       kind: "setting",
-      id: "automations",
+      id: "listeners",
       value: "on",
       now: "Off",
       says: {
-        label: "Automations",
+        label: "Listeners",
         to: "On",
         effect: null,
         critical: {
-          why: "it starts work on a clock and hands pull requests on to be fixed",
+          why: "listeners can start work on a schedule",
           runs: "never",
         },
       },
@@ -3460,8 +3460,8 @@ export const ownNotes = async (): Promise<string> => {
 export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
   const code = await staticRealRolesCode();
   const { daemon, call } = await homeCallerOn(code, secrets);
-  // The Shed proposal turns on Automations in a garden that inherits Off.
-  await setHomeAutomations(daemon, "off");
+  // The Shed proposal turns on Listeners in a garden that inherits Off.
+  await setHomeListeners(daemon, "off");
   const shed = startedBy(
     await call("garden.start", {
       role: "gardener",

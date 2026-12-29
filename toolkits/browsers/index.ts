@@ -8,7 +8,7 @@ const pool = resourcePools.clientPool({
   id: "browsers",
   name: "Browsers",
   needs:
-    "Carried by any role that drives a browser (Playwright, agent-browser, screenshots, demos); starts nothing until Automations is on in the garden.",
+    "Carried by any role that drives a browser (Playwright, agent-browser, screenshots, demos).",
   settings: [
     {
       shownOn: "agent",

@@ -82,8 +82,8 @@ const groupOf = (topic: Topic, one: ListedSetting) => {
       return one.heading === "Tend" ? "Roles" : one.heading;
     case "repositories":
       return id === "repository" ? "Repository" : "Worktree cleanup";
-    case "automations":
-      return id === "automations" ? "Automatic work" : "Backyard";
+    case "listeners":
+      return id === "listeners" ? "Scheduled checks" : "Backyard";
     default:
       return one.heading === "Tend" ? "Preferences" : one.heading;
   }

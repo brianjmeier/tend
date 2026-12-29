@@ -65,7 +65,6 @@ const STUCK: DaemonStatus = { tone: "warn", words: "not running" };
 
 export type AtWork = {
   readonly continues: readonly string[];
-  readonly waits: readonly string[];
   readonly judging: number;
 };
 
@@ -189,25 +188,13 @@ const judgingLines = (machine: string, judging: number): readonly string[] => {
 };
 
 const tendyLines = (machine: string, atWork: AtWork): readonly string[] => {
-  const all = [...atWork.continues, ...atWork.waits];
+  const all = atWork.continues;
   if (all.length === 0) return [`No Tendy is at work on ${machine}.`];
   const one = all.length === 1;
-  const lines = [
+  return [
     `${all.length} ${one ? "Tendy is" : "Tendies are"} at work on ${machine}: ${listed(all)}. Stopping ends ${one ? "its turn" : "their turns"} now.`,
+    `When ${machine} starts again, ${listed(all)} ${one ? "continues" : "continue"} the interrupted work.`,
   ];
-  if (atWork.continues.length > 0)
-    lines.push(
-      `When ${machine} starts again, ${listed(atWork.continues)} ${atWork.continues.length === 1 ? "continues" : "continue"} the interrupted work.`,
-    );
-  if (atWork.waits.length === 1)
-    lines.push(
-      `${listed(atWork.waits)} waits for you to tell it to continue: its garden's automations are off.`,
-    );
-  if (atWork.waits.length > 1)
-    lines.push(
-      `${listed(atWork.waits)} wait for you to tell them to continue: their gardens' automations are off.`,
-    );
-  return lines;
 };
 
 export const stopLines = (
@@ -223,17 +210,8 @@ export const atWorkOn = (data: Data, machine: string): AtWork => {
     (tendy) => tendy.machine === machine && tendy.state.kind === "working",
   );
   const working = busy.filter(isListed);
-  const continues = (garden: string): boolean =>
-    data.automations.some(
-      (one) => one.garden === garden && one.automations === "on",
-    );
   return {
-    continues: working
-      .filter((tendy) => continues(tendy.parent ?? tendy.id))
-      .map((tendy) => tendy.name),
-    waits: working
-      .filter((tendy) => !continues(tendy.parent ?? tendy.id))
-      .map((tendy) => tendy.name),
+    continues: working.map((tendy) => tendy.name),
     judging: busy.length - working.length,
   };
 };

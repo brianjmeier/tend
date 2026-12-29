@@ -33,7 +33,7 @@ import {
   type Raising,
   type Revision,
   type Showing,
-  type Automations,
+  type ListenerSwitch,
   type CallId,
   type Decoder,
   type At,
@@ -125,7 +125,7 @@ import {
   actsFor,
 } from "../../../../packages/tend/src/ports";
 import {
-  AUTOMATIONS_OFF,
+  LISTENERS_OFF,
   awayCallsWords,
   hear,
   nobodyRuled,
@@ -493,7 +493,7 @@ export type RuntimeOptions = {
   readonly locked?: (role: string, id: string) => boolean;
   readonly farVersion?: () => number;
   readonly listening: (tendy: TendyId) => readonly ListenerHeld[];
-  readonly automations: (tendy: TendyId) => Automations;
+  readonly listenerSwitch: (tendy: TendyId) => ListenerSwitch;
   readonly root: () => TendyId | null;
   readonly startable: () => readonly RoleOffered[];
   readonly opensRole: (tendy: TendyId) => boolean;
@@ -825,7 +825,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     listened,
     stored,
     listening,
-    automations,
+    listenerSwitch,
     root,
     onMachine,
     give,
@@ -1384,12 +1384,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       );
     const written = world.clock.now();
     let answer =
-      automations(tendy) === "on"
+      listenerSwitch(tendy) === "on"
         ? doneAll({
             listening: source.id,
             firstLook: stampOf(written + source.every),
           })
-        : doneAll({ kept: source.id, looks: AUTOMATIONS_OFF });
+        : doneAll({ kept: source.id, looks: LISTENERS_OFF });
     await writer.commit((doc) => {
       const own = writtenBy(doc, tendy);
       if (

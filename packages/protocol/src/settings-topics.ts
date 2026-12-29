@@ -9,7 +9,7 @@ import {
 
 export type SettingsTopic =
   | TendJob
-  | "automations"
+  | "listeners"
   | "roles"
   | "repositories"
   | "resources"
@@ -24,7 +24,7 @@ export const SETTINGS_TOPICS: Readonly<Record<SettingsTopic, string>> = {
   models: "Programs and models",
   safety: "Safety and permissions",
   pullRequests: "Pull requests and reviews",
-  automations: "Automations and Backyard",
+  listeners: "Listeners and Backyard",
   gardens: "Garden settings",
   roles: "Roles and toolkits",
   repositories: "Repositories and storage",
@@ -51,9 +51,9 @@ const TOPIC_BY_ID: ReadonlyMap<string, SettingsTopic> = new Map([
   ["code.own", "roles"],
   ["mcpProxy.servers", "mcp"],
   ["mcpProxy.offInPrograms", "mcp"],
-  ["automations", "automations"],
-  ["snooze.role", "automations"],
-  ["snooze.atOnce", "automations"],
+  ["listeners", "listeners"],
+  ["snooze.role", "listeners"],
+  ["snooze.atOnce", "listeners"],
   ["repository", "repositories"],
   ["rebuildable.folders", "repositories"],
   ["rebuildable.freeUnder", "repositories"],

@@ -72,11 +72,11 @@ const core = [
     true,
   ),
   topic(
-    "automations",
+    "listeners",
     WORK,
     "clock",
     "gardens",
-    "Choose when Tend can start work on its own.",
+    "Turn scheduled checks on or off and configure the Backyard.",
     true,
   ),
   topic(

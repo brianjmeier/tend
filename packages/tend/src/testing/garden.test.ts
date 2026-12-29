@@ -1262,7 +1262,7 @@ describe("listeners, draws and the repository", () => {
     expect(tend.listeners()).toEqual([]);
   });
 
-  test("with automations chosen off, no listener looks, as the daemon's do not; chosen on again, it looks at its next due time", async () => {
+  test("with listeners chosen off, no listener looks, as the daemon's do not; chosen on again, it looks at its next due time", async () => {
     const source = "async () => true";
     const looked: number[] = [];
     const g = garden({ toolkits: [], roles: [role("planner", [])] });
@@ -1273,13 +1273,13 @@ describe("listeners, draws and the repository", () => {
     await g
       .wear("planner")
       .listen({ id: "own", every: 60_000, when: source, then: source });
-    g.choose("automations", "off");
+    g.choose("listeners", "off");
     expect((await g.advance(180_000)).map((look) => look.seen)).toEqual([
       "skipped",
       "skipped",
       "skipped",
     ]);
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     await g.advance(60_000);
     expect(looked).toHaveLength(1);
   });

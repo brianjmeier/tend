@@ -67,7 +67,6 @@ const fixture = (first: Leased) => {
     roles: [worker],
     resources: (key) => (key === "databases" ? client : undefined),
   });
-  g.choose("automations", "on");
   const w = g.wear("worker");
   if (w.caller.who.kind !== "tendy") throw new Error("no owner");
   const owner = w.caller.who.tendy;

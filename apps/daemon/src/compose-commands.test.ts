@@ -18,7 +18,7 @@ import {
   postedInWorld,
   rpc,
   scratch,
-  setHomeAutomations,
+  setHomeListeners,
   startUnder,
   staticRealRolesCode,
   tendyToken,
@@ -72,7 +72,7 @@ const started = async (asked: { readonly held: boolean | null }) => {
           : undefined,
   );
   const home = await homeOf(daemon);
-  await setHomeAutomations(daemon, "on");
+  await setHomeListeners(daemon, "on");
   if (asked.held !== null)
     await rpc(daemon, "settings.writeHere", daemon.app, {
       id: QUEUE,

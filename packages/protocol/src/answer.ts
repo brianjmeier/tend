@@ -62,7 +62,7 @@ export type Waits =
   | { readonly kind: "tendy" }
   | { readonly kind: "delivery" }
   | { readonly kind: "gate" }
-  | { readonly kind: "automations" }
+  | { readonly kind: "listeners" }
   | { readonly kind: "authored" };
 
 export const waits = union<Waits>({
@@ -71,7 +71,7 @@ export const waits = union<Waits>({
   tendy: {},
   delivery: {},
   gate: {},
-  automations: {},
+  listeners: {},
   authored: {},
 });
 

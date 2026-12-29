@@ -768,7 +768,7 @@ describe("the real build", () => {
     if (loaded.kind === "refused")
       throw new Error("the shipped code did not load");
     expect(refusedIn(loaded.code.state())).toEqual([
-      `${join(root, "older/toolkits/lamp")}: toolkit "lamp": needs must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Automations on", or needs: "Needs nothing beside it."`,
+      `${join(root, "older/toolkits/lamp")}: toolkit "lamp": needs must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Listeners on", or needs: "Needs nothing beside it."`,
     ]);
   });
 

@@ -41,7 +41,7 @@ const local = "local" as MachineId;
 const SHED = TendyId.spelled("t-shed");
 const ROOT = TendyId.spelled("t-root");
 const ASK = CallId.spelled("ask-1");
-const ON = SettingId.spelled("automations");
+const ON = SettingId.spelled("listeners");
 const REST = SettingId.spelled("models.release");
 
 const app = (from?: MachineId) =>
@@ -159,7 +159,7 @@ const opened = (typed: string): Writing => ({
 
 const DECLARED = new Map(
   [
-    [ON, "Automations", { why: "it runs by itself", runs: "later" }, "gardens"],
+    [ON, "Listeners", { why: "it runs by itself", runs: "later" }, "gardens"],
     [GATE_SAFETY, "Safety", { why: "it reviews", runs: "never" }, "safety"],
     [REST, "Stop a rested Tendy's program", null, "models"],
   ].map(([id, label, critical, job]) => [
@@ -315,11 +315,11 @@ describe("a request in the person's hand from a linked machine", () => {
       decision("ls"),
     ].map((one) => whyOf(person.writeRefusal(app(devbox), one)));
     expect(whys).toEqual([
-      "Automations is changed in Tend on the computer you sit at, so nothing was changed",
+      "Listeners is changed in Tend on the computer you sit at, so nothing was changed",
       "Safety is changed in Tend on the computer you sit at, or on a phone paired with it, so nothing was changed",
       "Safety is changed in Tend on the computer you sit at, so nothing was changed",
       "shelf.unheard is changed in Tend on the computer you sit at, so nothing was changed",
-      "Automations is changed in Tend on the computer you sit at, so nothing was changed",
+      "Listeners is changed in Tend on the computer you sit at, so nothing was changed",
       "safety-rules.decisions is changed in Tend on the computer you sit at, so nothing was changed",
     ]);
   });
@@ -351,7 +351,7 @@ describe("a request in the person's hand from a linked machine", () => {
       ),
       person.writeRefusal({ ...tend, from: "here" }, value(ON)),
     ]).toEqual([
-      "Automations is changed in Tend on the computer you sit at, so nothing was changed",
+      "Listeners is changed in Tend on the computer you sit at, so nothing was changed",
       null,
     ]);
   });

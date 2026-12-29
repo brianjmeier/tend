@@ -148,7 +148,7 @@ test("Settings and Safety transcripts and drafts reach the new owner", async () 
       (
         await rpcAnswer(pair.home, "settings.write", pair.home.app, {
           tendy: settings.id,
-          id: "automations",
+          id: "listeners",
           path: [],
           value: "off",
         })
@@ -156,14 +156,14 @@ test("Settings and Safety transcripts and drafts reach the new owner", async () 
     ).toBe("done");
     const key = "settings/gardens/" + settings.id;
     expect((await stateValuesOf(pair.home)).get(key)).toMatchObject({
-      automations: "off",
+      listeners: "off",
     });
     expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
     await homeOnly(pair, pair.home, "devbox");
     const after = await planted(pair, pair.far(), "devbox");
     expect(await snapshot(pair.far(), after)).toEqual(initial);
     expect((await stateValuesOf(pair.far())).get(key)).toMatchObject({
-      automations: "off",
+      listeners: "off",
     });
     expect((await stateValuesOf(pair.home)).has(key)).toBe(false);
     await message(pair.far(), settings.id, "after the move");

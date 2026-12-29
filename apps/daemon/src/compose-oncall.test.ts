@@ -104,7 +104,7 @@ test("the daemon starts one Agent for an incident once Safety is on, also over a
   };
   try {
     await written(daemon, first.home, {
-      automations: "on",
+      listeners: "on",
       "roles.carry": [{ role: "gardener", toolkit: "oncall" }],
       "oncall.betterstack.email": ADA,
       "oncall.slack.channel": ALERTS,

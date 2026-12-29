@@ -58,7 +58,7 @@ const planted = (): Garden => {
     roles: [role("gardener", "home"), role("fixer", "role-1")],
   });
   onGitHub(g.world, "t0ken");
-  g.automate(g.home, "on");
+  g.setListeners(g.home, "on");
   return g;
 };
 

@@ -355,7 +355,7 @@ test("a Backyard with nothing to show is offered in Settings only while it keeps
 
     await done("settings.write", {
       tendy: yard,
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "off",
     });

@@ -4764,7 +4764,7 @@ describe("the composed daemon reads and serves settings", () => {
     ]);
     expect(listedOf(listed.body)).toEqual([
       ["gate.safety", "yolo", true],
-      ["automations", "on", false],
+      ["listeners", "on", false],
       ["repository", "", false],
       ["rebuildable.folders", [], false],
       ["rebuildable.freeUnder", 0, false],
@@ -4813,7 +4813,7 @@ describe("the composed daemon reads and serves settings", () => {
     expect([listedOf(there.body), listedOf(atHome.body)]).toEqual([
       [
         ["gate.safety", "yolo", false],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -4822,7 +4822,7 @@ describe("the composed daemon reads and serves settings", () => {
       ],
       [
         ["gate.safety", "yolo", true],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -4910,7 +4910,7 @@ describe("the composed daemon reads and serves settings", () => {
     expect([ids(there.body), ids(atHome.body)]).toEqual([
       [
         "gate.safety",
-        "automations",
+        "listeners",
         "repository",
         "rebuildable.folders",
         "rebuildable.freeUnder",
@@ -4927,7 +4927,7 @@ describe("the composed daemon reads and serves settings", () => {
       ],
       [
         "gate.safety",
-        "automations",
+        "listeners",
         "repository",
         "rebuildable.folders",
         "rebuildable.freeUnder",
@@ -5140,7 +5140,7 @@ describe("the composed daemon reads and serves settings", () => {
       ],
       [
         "gate.safety",
-        "automations",
+        "listeners",
         "repository",
         "rebuildable.folders",
         "rebuildable.freeUnder",

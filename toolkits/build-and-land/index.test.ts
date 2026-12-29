@@ -10004,14 +10004,14 @@ describe("Build and land looks at once at what its own Tendies just did", () => 
     },
   );
 
-  test("with Automations off nothing is looked at, and the clock finds it once they are on", async () => {
+  test("with Listeners off nothing is looked at, and the clock finds it once they are on", async () => {
     const loop = living(buildAndLand);
     const built = await loop.starts("shelf");
-    loop.g.automate(loop.lead.caller.garden, "off");
+    loop.g.setListeners(loop.lead.caller.garden, "off");
     await loop.handsIn(built);
     await loop.passes(2 * LOOK_MS);
     expect(loop.reviewers()).toEqual([]);
-    loop.g.automate(loop.lead.caller.garden, "on");
+    loop.g.setListeners(loop.lead.caller.garden, "on");
     await loop.passes(LOOK_MS);
     expect(loop.reviewers()).toHaveLength(1);
   });

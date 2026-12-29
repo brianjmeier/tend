@@ -167,7 +167,6 @@ async function verify() {
     ["repository", "file://" + temp + "/fixture.git"],
     ["gate.safety", "yolo"],
     ["roles.carry", [{ role: "builder", toolkit: "databases" }]],
-    ["automations", "on"],
     ["servers.command", "node dev.mjs"],
     [
       "databases.checkout",

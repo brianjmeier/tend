@@ -3749,7 +3749,7 @@ export const conversations = (
       return made.conversation;
     },
     of,
-    // A restart may be waiting for automation settings or a program launch.
+    // A restart may be waiting for a program launch.
     // Use the same serial queue as open so it cannot load a pre-Stop snapshot.
     stopPending: (tendy) => {
       // A share can be in flight before the first launch or queue entry.

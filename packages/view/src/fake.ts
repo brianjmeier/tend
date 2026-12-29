@@ -764,9 +764,9 @@ export const fixture = (): Data => ({
     },
     { kind: "connected", machine: "devbox" },
   ],
-  automations: tendies().map((tendy) => ({
+  listenerSwitches: tendies().map((tendy) => ({
     garden: tendy.id,
-    automations: tendy.id === MOSS ? "on" : "off",
+    value: tendy.id === MOSS ? "on" : "off",
   })),
   repositories: tendies().map((tendy) => ({
     garden: tendy.id,

@@ -146,7 +146,7 @@ const held = async (
 }> => {
   const g = garden({ toolkits: [github, keeping], roles: [role] });
   onGitHub(g.world, "t0ken");
-  g.choose("automations", "on");
+  g.choose("listeners", "on");
   const tend = g.wear("fixer");
   await tend.call("pr.take", ONE);
   if (!manual) await plantAccepted(g, AT, "robin/pr-1");
@@ -824,7 +824,7 @@ describe("watch authority and reconciliation", () => {
     });
     const g = garden({ toolkits: [github, keeping], roles: [limited] });
     onGitHub(g.world, "t0ken");
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     const wearer = g.wear("fixer");
     await plantAccepted(g, AT, "robin/pr-1");
     expect((await wearer.call("pr.take", ONE)).kind).toBe("done");
@@ -929,7 +929,7 @@ const judgedBy = async (
     roles: [role],
   });
   onGitHub(g.world, "t0ken");
-  g.choose("automations", "on");
+  g.choose("listeners", "on");
   const tend = g.wear("fixer");
   await tend.call("pr.take", ONE);
   const me = (
@@ -1313,7 +1313,7 @@ describe("what the person decides and what GitHub refused hold until the evidenc
     });
     const g = garden({ toolkits: [github, pr], roles: [mimic] });
     onGitHub(g.world, "t0ken");
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     g.wear("mimic");
     await look(g, [pending, pending, pending, DISMISS_OK]);
     expect([heard, writesSent(g)]).toEqual([[ONLY_THE_PERSON_DISMISSES], []]);

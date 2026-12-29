@@ -7,7 +7,7 @@ import {
   sourceKey,
   type AgainAnswer,
   type Answer,
-  type Automations,
+  type ListenerSwitch,
   type Json,
   type ListenerFailed,
   type ListenerOf,
@@ -119,7 +119,7 @@ export type ListenersOptions = {
   readonly touched: () => void;
   readonly held: Diagnostics["held"];
   readonly isolate: Isolate;
-  readonly automations: (tendy: TendyId) => Automations;
+  readonly listenerSwitch: (tendy: TendyId) => ListenerSwitch;
   readonly shows: () => readonly Shown[];
 };
 
@@ -629,7 +629,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     touched,
     held,
     isolate,
-    automations,
+    listenerSwitch,
     shows,
   } = options;
   const clock = world.clock;
@@ -991,7 +991,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   ): Promise<void> => {
     const unit = units.get(key);
     if (stopped || unit === undefined || unit.kind !== "listener") return;
-    if (automations(unit.looker.entry.id) === "off") {
+    if (listenerSwitch(unit.looker.entry.id) === "off") {
       arm(key, last);
       return;
     }
@@ -1660,7 +1660,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
           source,
           checking.get(unit.key) ?? ranOf(unit),
           dueOf(unit),
-          automations(tendy) === "on",
+          listenerSwitch(tendy) === "on",
         );
       }),
     reload,

@@ -2,7 +2,10 @@ import { thrownWords } from "../../../../packages/world/src/index";
 import { forgetSavedTemplates } from "../boards/index";
 import { turnLeaseLists } from "../boards/lease-lists";
 import { forgetTrains } from "../boards/old-trains";
-import { keepAutomations } from "../settings/kept-automations";
+import {
+  keepListenerDefault,
+  renameListenerSwitch,
+} from "../settings/kept-listeners";
 import { restoreDroppedToolkits } from "../settings/kept-toolkits";
 import {
   carryRenames,
@@ -58,10 +61,16 @@ export const UPGRADES: readonly Upgrade[] = [
     step: moveCommandTurns,
   },
   {
+    runs: "as the state opens",
+    failing: "refuses the start",
+    unfinished: "the garden listener settings could not be kept",
+    step: renameListenerSwitch,
+  },
+  {
     runs: "once the roster opens, where Home is",
     failing: "refuses the start",
-    unfinished: "Home's Automations setting could not be kept",
-    step: keepAutomations,
+    unfinished: "Home's Listeners setting could not be kept",
+    step: keepListenerDefault,
   },
   {
     runs: "once Home's writes are gated",

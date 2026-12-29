@@ -310,7 +310,7 @@ const ran = async (root: string): Promise<Seen> => {
     });
     await rpc("settings.write", app, {
       tendy: gardener.id,
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "on",
     });

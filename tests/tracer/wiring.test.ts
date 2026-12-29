@@ -459,9 +459,9 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
         },
         {
           setting: {
-            id: "automations",
+            id: "listeners",
             path: [],
-            label: "Automations",
+            label: "Listeners",
             value: "on",
             control: {
               kind: "select",
@@ -477,7 +477,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
           from: { kind: "default" },
           above: { kind: "default" },
           critical: {
-            why: "it starts work on a clock and hands pull requests on to be fixed",
+            why: "listeners can start work on a schedule",
             runs: "never",
           },
           passes: null,
@@ -489,7 +489,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
     ]);
     expect(body.map((one) => one.setting.id)).toEqual([
       "gate.safety",
-      "automations",
+      "listeners",
       "repository",
       "rebuildable.folders",
       "rebuildable.freeUnder",

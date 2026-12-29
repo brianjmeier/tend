@@ -42,7 +42,7 @@ const spokenFor = async (
 
 /**
  * Tells Leasehold which leases are in use and which Tendies still live, for as long as Tend runs.
- * It asks no garden's automations and no review: of a ready lease "using" runs nothing.
+ * Recording use of a ready lease runs nothing and needs no review.
  */
 export const sayWhoIsAtWork = async (
   world: { readonly clock: Clock },

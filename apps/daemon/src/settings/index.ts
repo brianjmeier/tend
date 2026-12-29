@@ -4,6 +4,7 @@ import {
   listOf,
   replacedWords,
   GATE_SAFETY,
+  LISTENERS,
   sameJson,
   SettingId,
   ROLE_LISTENERS,
@@ -348,6 +349,9 @@ type Choices = { readonly [id: string]: Json };
 
 export const HOME_PART = partKey(["settings", "home"]);
 
+// Earlier daemons still use this id when exchanging garden settings.
+export const OLD_LISTENERS = SettingId.spelled("automations");
+
 export const gardenPart = (garden: TendyId): PartKey =>
   partKey(["settings", "gardens", garden]);
 const MACHINE_PART = partKey(["settings", "machine"]);
@@ -631,7 +635,11 @@ export const settingsOn = async (
     const far = options.far(garden);
     if (far === null)
       return { ...fallen(declared), from: { kind: "unheard", at: garden } };
-    const found = far.find((one) => one.id === id);
+    const found =
+      far.find((one) => one.id === id) ??
+      (id === LISTENERS
+        ? far.find((one) => one.id === OLD_LISTENERS)
+        : undefined);
     // Older peers can lack a garden-only declaration altogether. Its
     // default is safe locally, but tells us nothing about what that peer runs.
     if (found === undefined)
@@ -1653,17 +1661,23 @@ export const settingsOn = async (
       return gardens.map((garden) => ({
         garden,
         values: [
-          ...values.map(([id, declared]) => ({
-            id,
-            ...walked(
+          ...values.flatMap(([id, declared]) => {
+            const seen = walked(
               (key) => doc.part(key),
               wayUp(garden, reachOf(id, declared)),
               id,
               declared,
               "taken",
               "elsewhere",
-            ),
-          })),
+            );
+            // Keep Off effective on a linked machine until it updates too.
+            return id === LISTENERS
+              ? [
+                  { id, ...seen },
+                  { id: OLD_LISTENERS, ...seen },
+                ]
+              : [{ id, ...seen }];
+          }),
           ...limits,
         ],
       }));

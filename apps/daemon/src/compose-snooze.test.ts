@@ -64,6 +64,7 @@ import {
   rpc,
   rpcAnswer,
   sayOf,
+  setHomeListeners,
   SHED,
   startBuilder,
   startUnder,
@@ -277,10 +278,10 @@ describe("a garden snoozes into this machine's Backyard and wakes back to its ex
     ]).toEqual([true, true, false]);
   });
 
-  test("G's own Tendy runs under M's Safety rules and Automations before, during and after the snooze, though G stands under the Backyard meanwhile", async () => {
+  test("G's own Tendy runs under M's Safety rules and Listeners before, during and after the snooze, though G stands under the Backyard meanwhile", async () => {
     const { daemon, m, g } = await threeUnderM(await readsCode());
     for (const [id, value] of [
-      ["automations", "on"],
+      ["listeners", "on"],
       ["safety-rules.rules", M_RULES],
     ] as const)
       expect(
@@ -354,20 +355,9 @@ describe("a garden snoozes into this machine's Backyard and wakes back to its ex
     ]);
   });
 
-  test("a garden whose time passed while Tend was down wakes as Tend starts and says so, and its cut turn is revived in its place under M's Automations", async () => {
+  test("a garden whose time passed while Tend was down wakes as Tend starts and says so, and its cut turn resumes in place with listeners off", async () => {
     const { daemon, m, b, g, c } = await threeUnderM();
-    expect(
-      kindOfBody(
-        (
-          await rpc(daemon, "settings.write", daemon.app, {
-            tendy: m,
-            id: "automations",
-            path: [],
-            value: "on",
-          })
-        ).body,
-      ),
-    ).toBe("done");
+    await setHomeListeners(daemon, "off");
     daemon.program.play([
       { kind: "say", text: "on it" },
       { kind: "agent", name: "helper" },

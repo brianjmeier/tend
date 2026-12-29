@@ -4164,7 +4164,7 @@ export default defineToolkit({
   name: "Build and land",
   jobs: [],
   needs:
-    "Carried by the head of a garden with build, review, pr and github; the garden needs a repository on GitHub and Automations on.",
+    "Carried by the head of a garden with build, review, pr and github; the garden needs a repository on GitHub and Listeners on.",
   settings: [],
   secrets: [],
   tools: {

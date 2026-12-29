@@ -33,7 +33,7 @@ import {
   type ReportedGroup,
   type TendyId,
   type TendyHolds,
-  type Automations,
+  type ListenerSwitch,
   type TendyStart,
   type Thread,
   type ThreadId,
@@ -254,7 +254,7 @@ export type CodeHere = {
     readonly garden: TendyId;
     readonly role: RoleId;
     readonly safety: "yolo" | "reviewing";
-    readonly automations: Automations;
+    readonly listenerSwitch: ListenerSwitch;
     readonly toolkits: TendyHolds["toolkits"];
     readonly listeners: TendyHolds["listeners"];
   };
@@ -804,8 +804,8 @@ export const notPinnedWords = (name: string): string =>
 export const noWorktreeWords = (kind: Caller["kind"]): string =>
   `a ${kind} has no worktree of its own; only a Tendy pushes, squashes or rebases, from its worktree`;
 
-export const AUTOMATIONS_OFF =
-  "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you";
+export const LISTENERS_OFF =
+  "not until listeners are on in this garden. Its head can propose turning them on with settings.change. Mail the head if that is not you";
 
 export const ROLE_TAKEN_BY_ITS_TENDY =
   "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none";

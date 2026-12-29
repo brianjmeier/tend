@@ -21,7 +21,7 @@ import { fakeSecretStore } from "./settings/fake";
 import { CONTINUE_WORDS, GIVEN_AGAIN } from "./turns/index";
 import {
   ACCEPTANCE,
-  automationsOn,
+  listenersOn,
   BUILD,
   BUILT_FROM,
   cleanupScratch,
@@ -130,7 +130,7 @@ const daemonAt = async (
   const app = new TextDecoder().decode(
     await world.files.read(composed.credential),
   );
-  return automationsOn(
+  return listenersOn(
     await yolo({
       under,
       socket: composed.socket,

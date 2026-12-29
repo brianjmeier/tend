@@ -290,7 +290,7 @@ const composed = async (
     listened: () => {},
     stored: () => {},
     listening: () => [],
-    automations: () => "on",
+    listenerSwitch: () => "on",
     root: () => HOME,
     onMachine: async () =>
       refused("unreachable", "no tool runs on another machine in this test"),

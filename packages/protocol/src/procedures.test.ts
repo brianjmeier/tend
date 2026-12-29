@@ -822,7 +822,7 @@ describe("the procedures the acceptance run drives", () => {
     const decoded = decodeWith(change, {
       garden: "home",
       changes: [
-        { id: "automations", value: "on", was: null },
+        { id: "listeners", value: "on", was: null },
         { id: "tickets.linear.token", secret: "secret-1" },
       ],
     });
@@ -833,7 +833,7 @@ describe("the procedures the acceptance run drives", () => {
       decodes(decodeWith(asking, { garden: "home" })),
     ]).toEqual([true, false]);
     expect(decoded.kind === "decoded" ? decoded.value.changes : null).toEqual([
-      { id: "automations", value: "on", was: null },
+      { id: "listeners", value: "on", was: null },
       { id: "tickets.linear.token", secret: "secret-1" },
     ] as never);
     expect(

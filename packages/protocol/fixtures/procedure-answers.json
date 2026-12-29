@@ -3,7 +3,7 @@
     {
       "garden": "t-moss",
       "values": [
-        { "id": "automations", "from": { "kind": "default" }, "value": "on" }
+        { "id": "listeners", "from": { "kind": "default" }, "value": "on" }
       ]
     }
   ],
@@ -50,7 +50,7 @@
   },
   "settings.change": {
     "kind": "done",
-    "done": { "changed": ["automations"] }
+    "done": { "changed": ["listeners"] }
   },
   "settings.carry": {
     "kind": "done",

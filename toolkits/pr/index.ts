@@ -31,7 +31,7 @@ export default defineToolkit({
   name: PULL_REQUESTS,
   jobs: [],
   needs:
-    "Carried by the head of a garden that reviews or lands pull requests, beside github; the garden needs a repository on GitHub and Automations on, and Fixers start as the role fixer.",
+    "Carried by the head of a garden that reviews or lands pull requests, beside github; the garden needs a repository on GitHub and Listeners on, and Fixers start as the role fixer.",
   settings: [
     ...SETTINGS,
     BOT_ASK_SETTING,

@@ -290,7 +290,7 @@ function BoardSheet({
         </header>
         <div
           data-base-ui-swipe-ignore=""
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-paper [&_[data-automations]]:ml-0! [&_[data-garden-strip]]:mx-4! [&_[data-head-face]]:hidden! [&_[data-head-tendy]]:hidden [&_[data-head-identity]_h1]:hidden [&_[data-head-trail]]:hidden!"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-paper [&_[data-listener-switch]]:ml-0! [&_[data-garden-strip]]:mx-4! [&_[data-head-face]]:hidden! [&_[data-head-tendy]]:hidden [&_[data-head-identity]_h1]:hidden [&_[data-head-trail]]:hidden!"
         >
           {children}
         </div>

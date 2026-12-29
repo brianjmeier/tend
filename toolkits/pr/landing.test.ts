@@ -654,7 +654,7 @@ describe("blocks: what a keep does", () => {
     const kept = await keepAs(fixer);
     expect([kindOf(kept), why(kept)]).toEqual([
       "unreachable",
-      "not kept whole: the comment saying why: GitHub answered HTTP 422; draft went through; a look tries again while automations are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears",
+      "not kept whole: the comment saying why: GitHub answered HTTP 422; draft went through; a look tries again while listeners are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears",
     ]);
     shows(g, DRAFT);
     await keepAs(fixer);

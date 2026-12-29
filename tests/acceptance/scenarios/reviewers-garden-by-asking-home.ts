@@ -21,7 +21,7 @@ import {
   yoloAt,
 } from "../steps";
 
-const SET_IDS = ["roles.carry", "roles.board", "automations"];
+const SET_IDS = ["roles.carry", "roles.board", "listeners"];
 
 const SET: readonly Json[] = [
   {
@@ -34,7 +34,7 @@ const SET: readonly Json[] = [
     value: [{ role: "gardener", component: "board.garden" }],
     was: null,
   },
-  { id: "automations", value: "on", was: null },
+  { id: "listeners", value: "on", was: null },
 ];
 
 const chosenIn = async (
@@ -94,7 +94,7 @@ export const reviewersGardenByAskingHome: Scenario = {
   ],
   waitsFor: [],
   daemons: "one",
-  automations: "off",
+  listenerSwitch: "off",
   run: async (daemons) => {
     const daemon = daemons.daemon(0);
     const program = daemons.program(0);
@@ -168,7 +168,7 @@ export const reviewersGardenByAskingHome: Scenario = {
       (rows) => agentSaid(rows, "I wait for the person's answer."),
     );
     expect([...(await chosenIn(daemon, reviews))].sort()).toEqual([
-      ["automations", false],
+      ["listeners", false],
       ["roles.board", false],
       ["roles.carry", false],
     ]);
@@ -199,7 +199,7 @@ export const reviewersGardenByAskingHome: Scenario = {
       (now) => now.every(([, chosen]) => chosen),
     );
     expect([...written].sort()).toEqual([
-      ["automations", true],
+      ["listeners", true],
       ["roles.board", true],
       ["roles.carry", true],
     ]);

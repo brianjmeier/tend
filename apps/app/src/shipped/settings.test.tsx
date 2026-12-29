@@ -239,7 +239,7 @@ const TOPICS = [
   "Programs and models",
   "Safety and permissions",
   "Pull requests and reviews",
-  "Automations and Backyard",
+  "Listeners and Backyard",
   "Garden settings",
   "Roles and toolkits",
   "Repositories and storage",
@@ -769,7 +769,9 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     const { client } = pageOn(fixture(), SETTINGS);
     await settingsFromTheGear("Willow");
     await waitFor(() => expect(gardenShown(WILLOW)).not.toBeNull());
-    await act(async () => void client.show({ ...fixture(), automations: [] }));
+    await act(
+      async () => void client.show({ ...fixture(), listenerSwitches: [] }),
+    );
     expect(gardenShown(WILLOW)).not.toBeNull();
     await rail("Accounts and secrets");
     const program = await waitFor(() =>
@@ -780,7 +782,9 @@ describe("what Settings keeps while it is open and when it opens again", () => {
       within(program).getByRole("textbox", { name: "New Pi key tag name" }),
       { target: { value: "night-shift" } },
     );
-    await act(async () => void client.show({ ...fixture(), automations: [] }));
+    await act(
+      async () => void client.show({ ...fixture(), listenerSwitches: [] }),
+    );
     expect(
       (
         within(program).getByRole("textbox", {

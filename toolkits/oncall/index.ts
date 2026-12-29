@@ -271,7 +271,7 @@ export default defineToolkit({
   id: "oncall",
   name: "On-call",
   needs:
-    "Added by Home's Tendy to the role it wears, with settings.carry; its on-call-setup skill then says the rest. Needs Safety and Automations on, a Better Stack account, and the Slack MCP server signed in on the machine Home stands on.",
+    "Added by Home's Tendy to the role it wears, with settings.carry; its on-call-setup skill then says the rest. Needs Safety and Listeners on, a Better Stack account, and the Slack MCP server signed in on the machine Home stands on.",
   jobs: [],
   settings: [
     {

@@ -8,7 +8,6 @@ import {
   isRecord,
   sameJson,
   whole,
-  words,
   type Json,
   type Decoder,
   type Answer,
@@ -746,8 +745,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
               "denied",
               "A " + singular + " is leased for a Tendy.",
             );
-          if (settingOf(tend, "automations", words(["off", "on"])) === "off")
-            return refused("invalid", "Automations are off in this garden.");
           return laned(
             tend,
             who,

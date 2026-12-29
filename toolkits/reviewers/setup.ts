@@ -138,7 +138,7 @@ const READ = [
   "repository",
   "roles.carry",
   "roles.board",
-  "automations",
+  "listeners",
   "reviewers.watch",
   "reviewers.guardians",
 ];
@@ -224,7 +224,7 @@ const changesOf = (
         ];
   });
   const values = [
-    { id: "automations", value: "on" },
+    { id: "listeners", value: "on" },
     { id: "reviewers.watch", value: true },
     { id: "reviewers.guardians", value: guardians },
   ].flatMap(({ id, value }) => {

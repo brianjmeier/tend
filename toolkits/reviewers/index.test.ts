@@ -515,13 +515,13 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     ] as never);
   });
 
-  test("with automations off the listener does not look: nothing is asked of GitHub and nothing starts; on again, it looks", async () => {
+  test("with listeners off the listener does not look: nothing is asked of GitHub and nothing starts; on again, it looks", async () => {
     const { g, look, detailed, starts } = planted(true);
-    g.choose("automations", "off");
+    g.choose("listeners", "off");
     await look([opened(7, 1, KIM)]);
     const sentOff = g.world.http.sent().length;
     detailed(opened(7, 1, KIM));
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     await g.advance(LOOK_MS);
     await g.acted();
     expect([sentOff, starts().length]).toEqual([0, 1]);

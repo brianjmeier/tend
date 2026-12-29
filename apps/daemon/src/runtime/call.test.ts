@@ -1167,7 +1167,7 @@ const benchOn = async (
     listened: () => {},
     stored: () => {},
     listening: () => [],
-    automations: () => "on",
+    listenerSwitch: () => "on",
     root: () => c.root,
     onMachine: async (machine, _within, call, input) => {
       c.events.push(`on ${machine} ${call} ${JSON.stringify(input)}`);

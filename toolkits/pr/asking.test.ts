@@ -133,7 +133,7 @@ type Tended = { readonly g: Garden; readonly me: TendyId };
 const held = async (): Promise<Tended> => {
   const g = garden({ toolkits: [github, pr], roles: [role("fixer")] });
   onGitHub(g.world, "t0ken");
-  g.choose("automations", "on");
+  g.choose("listeners", "on");
   const tend = g.wear("fixer");
   await tend.call("pr.take", ONE);
   return {
@@ -332,13 +332,13 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
     expect([await asked(""), await asked("approvals")]).toEqual([0, 1]);
   });
 
-  test("a pull request nobody holds, and automations off in the garden, read nothing", async () => {
+  test("a pull request nobody holds, and listeners off in the garden, read nothing", async () => {
     const off = await held();
-    off.g.choose("automations", "off");
+    off.g.choose("listeners", "off");
     await off.g.advance(WATCH_LOOK_MS);
     const nobody = garden({ toolkits: [github, pr], roles: [role("fixer")] });
     signedIn(nobody.world.processes, "t0ken");
-    nobody.choose("automations", "on");
+    nobody.choose("listeners", "on");
     nobody.wear("fixer");
     await nobody.advance(WATCH_LOOK_MS);
     expect(

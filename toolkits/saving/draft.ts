@@ -216,7 +216,7 @@ export const lock = async (
   )
     return refused(
       "invalid",
-      "Wait for a successful scheduled check of this version in tendy.listeners. Check Automations if paused.",
+      "Wait for a successful scheduled check of this version in tendy.listeners. Check Listeners if paused.",
     );
   const explained = decodeWith(saveExplanation, explanation);
   if (explained.kind === "refused") return refused("invalid", explained.why);

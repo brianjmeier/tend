@@ -172,8 +172,8 @@ function Explanation({
           </p>
           <p className="m-0">
             <code>{review.listener.id}</code> from {review.machine} will run on
-            current and future Builders with their own permissions and
-            Automations. Drop keeps the local trial running.
+            current and future Builders wherever listeners are on. Each Builder
+            uses its own permissions. Drop keeps the local trial running.
           </p>
         </div>
       ) : (

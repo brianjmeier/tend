@@ -370,7 +370,7 @@ import {
   type Placing,
   type Reader,
 } from "./place";
-import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
+import { KEPT_LISTENERS } from "../settings/kept-listeners";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { withoutKeptBoards } from "../boards/lease-lists";
 import { gardenHeldIn } from "../stored/held-leases";
@@ -3664,7 +3664,7 @@ const roster = (
           [INDEX, { ids: [...order, home.id] }],
           [keyOf(home.id), home],
         ]);
-        parts.set(KEPT_AUTOMATIONS, true);
+        parts.set(KEPT_LISTENERS, true);
         parts.set(KEPT_TOOLKITS, true);
         if (initial !== null) {
           if (doc.part(HOME_PART) !== null)
@@ -8424,7 +8424,7 @@ const roster = (
         threads: [],
         waiting: [],
         machines: [],
-        automations: [],
+        listenerSwitches: [],
         repositories: [],
         descriptions: [],
         views: [],

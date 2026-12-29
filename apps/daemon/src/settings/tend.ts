@@ -9,8 +9,9 @@ import {
   lockList,
   sameJson,
   type LockedListener,
-  AUTOMATIONS_DEFAULT,
-  AUTOMATIONS_OPTIONS,
+  LISTENERS,
+  LISTENERS_DEFAULT,
+  LISTENERS_OPTIONS,
   ComponentId,
   decodeWith,
   GATE_SAFETY,
@@ -27,7 +28,7 @@ import {
   writeAt,
   type Answer,
   type Appearance,
-  type Automations,
+  type ListenerSwitch,
   type From,
   type GardenRepository,
   type ModelBan,
@@ -332,18 +333,16 @@ export const FIRST_RUN_SETTING: SettingDecl = {
   },
 };
 
-export const AUTOMATIONS = SettingId.spelled("automations");
-
-export const AUTOMATIONS_SETTING: SettingDecl = {
+export const LISTENERS_SETTING: SettingDecl = {
   job: tendJobId("gardens"),
   shownOn: "page",
-  id: AUTOMATIONS,
-  label: "Automations",
-  default: AUTOMATIONS_DEFAULT,
-  control: { kind: "select", options: AUTOMATIONS_OPTIONS },
+  id: LISTENERS,
+  label: "Listeners",
+  default: LISTENERS_DEFAULT,
+  control: { kind: "select", options: LISTENERS_OPTIONS },
   refuses: refusesNothing,
   critical: {
-    why: "it starts work on a clock and hands pull requests on to be fixed",
+    why: "listeners can start work on a schedule",
     runs: "never",
     tightens: (value) => value === "off",
   },
@@ -1135,8 +1134,8 @@ export const gatingOf = (reads: SafetyReads): Gating => {
   };
 };
 
-// A linked machine must hear the parent garden's choice before starting work.
-export const automationsOf = (taken: Taken | null): Automations =>
+// A linked machine must hear the parent garden's choice before running listeners.
+export const listenerSwitchOf = (taken: Taken | null): ListenerSwitch =>
   taken !== null && taken.from.kind !== "unheard" && taken.value === "on"
     ? "on"
     : "off";

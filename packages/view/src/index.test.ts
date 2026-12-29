@@ -127,7 +127,7 @@ describe("a face", () => {
       },
     ],
     [
-      "stopped by the daemon, its revival refused, Automations off",
+      "stopped by the daemon, its revival refused, without a call on the person",
       {
         kind: "stoppedByDaemon",
         revival: { kind: "refused", why: "its role is gone" },

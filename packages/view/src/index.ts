@@ -25,7 +25,7 @@ import {
   type OwnWords,
   type Asides,
   type CallId,
-  type GardenAutomations,
+  type GardenListenerSwitch,
   type GardenBackyard,
   type GardenSnooze,
   type SnoozeUntil,
@@ -136,7 +136,7 @@ export type Data = {
   readonly threads: readonly Thread[];
   readonly waiting: readonly WaitingCall[];
   readonly machines: readonly MachineEntry[];
-  readonly automations: readonly GardenAutomations[];
+  readonly listenerSwitches: readonly GardenListenerSwitch[];
   readonly repositories: readonly GardenRepository[];
   readonly descriptions: readonly GardenDescription[];
   readonly views: readonly ViewAsked[];
