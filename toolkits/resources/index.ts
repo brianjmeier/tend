@@ -1,4 +1,4 @@
-import { defineToolkit, MINUTE, resourcePools, type Json } from "tend";
+import { defineToolkit, flag, MINUTE, resourcePools, type Json } from "tend";
 
 const HEAVY = "Commands and turns";
 
@@ -19,31 +19,35 @@ export default defineToolkit({
       every: MINUTE,
       params: [],
       lists: "leases",
-      read: async (tend): Promise<Json> => ({
-        from: HEAVY,
-        groups: [{ name: HEAVY, waits: false }],
-        items: (await resourcePools.holdersOf(tend)).map(
-          ({ owner, title, opens, row }) => ({
-            id: row.turn ? `turn-${owner}` : owner,
-            title,
-            opens,
-            end: row.turn ? "Automatic turn" : String(row.label ?? ""),
-            word: row.position
-              ? `waiting · ${row.position}`
-              : row.state === "queued"
-                ? "waiting"
-                : "running",
-            tone: row.state === "queued" ? "waits" : "ok",
-            address: null,
-            asks: null,
-            press: null,
-            also: null,
-            group: HEAVY,
-            tags: [],
-            progress: null,
-          }),
-        ),
-      }),
+      read: async (tend): Promise<Json> => {
+        const holders = await resourcePools.holdersOf(tend);
+        const queues = resourcePools.settingOf(tend, "resources.queue", flag);
+        return {
+          from: HEAVY,
+          groups: [{ name: HEAVY, waits: false }],
+          items: holders
+            .filter(({ row }) => queues || row.state !== "queued")
+            .map(({ owner, title, opens, row }) => ({
+              id: row.turn ? `turn-${owner}` : owner,
+              title,
+              opens,
+              end: row.turn ? "Automatic turn" : String(row.label ?? ""),
+              word: row.position
+                ? `waiting · ${row.position}`
+                : row.state === "queued"
+                  ? "waiting"
+                  : "running",
+              tone: row.state === "queued" ? "waits" : "ok",
+              address: null,
+              asks: null,
+              press: null,
+              also: null,
+              group: HEAVY,
+              tags: [],
+              progress: null,
+            })),
+        };
+      },
     },
   },
   base: true,

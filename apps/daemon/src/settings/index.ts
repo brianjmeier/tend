@@ -83,6 +83,7 @@ export type SettingShown = {
   readonly control: Control;
   readonly critical: Critical;
   readonly here: boolean;
+  readonly gardenOnly: boolean;
   readonly job: ListedJob;
 };
 
@@ -1739,6 +1740,7 @@ export const settingsOn = async (
             control: declared.control,
             critical: declared.critical,
             here: reachOf(id, declared) === "thisMachine",
+            gardenOnly: declared.gardenOnly,
             job: declared.job,
           };
     },

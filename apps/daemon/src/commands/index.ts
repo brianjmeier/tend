@@ -18,6 +18,9 @@ const RESOURCES = ToolkitId.spelled("resources");
 
 const TURN = "turn";
 
+export const waitsForCommand = ({ toolkit, key }: Obligated): boolean =>
+  toolkit === RESOURCES && key === TURN;
+
 const NO_LINE: Turns = {
   called: () => false,
   take: async () => ({ kind: "allow" }),
@@ -87,11 +90,7 @@ export const openCommands = ({
       said(await as(tendy, (tend) => tend.unpromise(tendy, TURN, words))),
     waiting: () =>
       promised()
-        .filter((one) =>
-          one.promised.some(
-            ({ toolkit, key }) => toolkit === RESOURCES && key === TURN,
-          ),
-        )
+        .filter((one) => one.promised.some(waitsForCommand))
         .map((one) => one.tendy),
     report,
   });

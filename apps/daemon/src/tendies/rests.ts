@@ -13,6 +13,7 @@ import {
   type Promised,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
+import { waitsForCommand } from "../commands/index";
 import {
   excuses,
   promisesNow,
@@ -147,7 +148,12 @@ export const restState = (
   stall: WorkState | null,
 ): WorkState | null => {
   const first = rests.on[0];
-  if (first?.kind === "own" || first?.kind === "started") return stateOf(first);
+  if (
+    first?.kind === "own" ||
+    first?.kind === "started" ||
+    (first?.kind === "promised" && first.held.some(waitsForCommand))
+  )
+    return stateOf(first);
   return stall ?? (first === undefined ? null : stateOf(first));
 };
 

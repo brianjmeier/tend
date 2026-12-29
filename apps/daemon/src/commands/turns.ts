@@ -390,12 +390,13 @@ export const commandTurns = ({
           return ALLOW;
         if (slot.kind === "running" && now() - slot.command.at >= SETTLES_MS)
           await look();
-        if (slots.get(tendy) !== slot) continue;
+        if (slots.get(tendy) !== slot || !isHeld()) continue;
         reason = ownWords(named, own.named);
       } else {
         const left = Math.max(0, until - now());
         const lease = await ask(tendy, named, Math.min(ONE_WAIT_MS, left));
         signal.throwIfAborted();
+        if (!isHeld()) return letThrough(tendy, named);
         const taken = slots.get(tendy)?.kind;
         if (taken === "starting" || taken === "running") continue;
         if (lease.state === "ready") return starts(tendy, line, named, signal);
@@ -439,7 +440,7 @@ export const commandTurns = ({
         if (left > 0) asking.set(tendy, left);
         else asking.delete(tendy);
         if (
-          signal.aborted &&
+          (signal.aborted || !holds()) &&
           left === 0 &&
           !slots.has(tendy) &&
           owed.of(tendy).length === 0

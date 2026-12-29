@@ -245,6 +245,30 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     });
   });
 
+  test("a current command queue promise reads as waiting over an earlier missed result", () => {
+    const stall: WorkState = {
+      kind: "missed",
+      owes: ITS_RESULT,
+      owedTo: null,
+      failure: "it went idle again after its reminder",
+      at: "2026-12-24T11:00:00.000Z",
+    };
+    const promised = promising("its turn to run a heavy command", AT + HOUR);
+    const queued = {
+      ...promised,
+      promised: promised.promised.map((one) => ({
+        ...one,
+        toolkit: ToolkitId.spelled("resources"),
+        key: "turn",
+      })),
+    };
+    expect(restState(restsIn({}, queued), stall)).toEqual({
+      kind: "waits",
+      forStep: "its turn to run a heavy command",
+    });
+    expect(restState(restsIn({ unheld: true }, queued), stall)).toEqual(stall);
+  });
+
   test("a garden snoozed by another, or past the time the person gave, is no rest; only its own garden's snooze holds work a toolkit gave, past its time too", () => {
     const byOther = restsIn(
       { snoozed: { until: AT + HOUR, with: CHILD } },

@@ -21,11 +21,16 @@ const HEAVY: readonly string[] = [
   "cargo check",
   "cargo test",
   "cargo clippy",
+  "cargo nextest run",
+  "cargo nextest list",
   "go build",
   "go test",
   "swift build",
   "swift test",
   "make",
+  "mvn",
+  "mvnw",
+  "ninja",
   "xcodebuild",
   "gradle",
   "gradlew",
@@ -83,6 +88,7 @@ const withoutRunner = (words: readonly string[]): readonly string[] => {
 
 const scriptOf = (manager: string, args: readonly string[]): string | null => {
   let at = 0;
+  let explicit = false;
   while (at < args.length) {
     const word = args[at]!;
     if (
@@ -91,8 +97,11 @@ const scriptOf = (manager: string, args: readonly string[]): string | null => {
       (manager === "npm" && ["-w", "--workspace"].includes(word))
     )
       at += 2;
-    else if (word.startsWith("-") || word === "run") at += 1;
-    else return word;
+    else if (word === "run") {
+      explicit = true;
+      at += 1;
+    } else if (word.startsWith("-")) at += 1;
+    else return manager === "npm" && !explicit && word === "t" ? "test" : word;
   }
   return null;
 };
@@ -103,6 +112,16 @@ const isHeavy = (words: readonly string[]): boolean => {
     return SCRIPT.test(scriptOf(program, args) ?? "");
   if (TASK_RUNNERS.includes(program))
     return args.some((word) => SCRIPT.test(word.split(":").at(-1)!));
+  const end = args.indexOf("--");
+  const options = end < 0 ? args : args.slice(0, end);
+  if (options.includes("--help") || options.includes("--version")) return false;
+  if (
+    ["tsc", "make", "mvn", "mvnw"].includes(program) &&
+    options.includes("-v")
+  )
+    return false;
+  if (program === "make" && args.length === 1 && args[0] === "help")
+    return false;
   const line = words.join(" ");
   return HEAVY.some((one) => line === one || line.startsWith(`${one} `));
 };
