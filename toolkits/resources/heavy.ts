@@ -112,18 +112,16 @@ const isHeavy = (words: readonly string[]): boolean => {
     return SCRIPT.test(scriptOf(program, args) ?? "");
   if (TASK_RUNNERS.includes(program))
     return args.some((word) => SCRIPT.test(word.split(":").at(-1)!));
-  const end = args.indexOf("--");
-  const options = end < 0 ? args : args.slice(0, end);
-  if (options.includes("--help") || options.includes("--version")) return false;
-  if (
-    ["tsc", "make", "mvn", "mvnw"].includes(program) &&
-    options.includes("-v")
-  )
-    return false;
-  if (program === "make" && args.length === 1 && args[0] === "help")
-    return false;
   const line = words.join(" ");
-  return HEAVY.some((one) => line === one || line.startsWith(`${one} `));
+  const command = HEAVY.find(
+    (one) => line === one || line.startsWith(`${one} `),
+  );
+  if (!command) return false;
+  const option = line.slice(command.length + 1);
+  if (option === "--help" || option === "--version") return false;
+  if (option === "-v" && ["tsc", "make", "mvn", "mvnw"].includes(program))
+    return false;
+  return !(program === "make" && option === "help");
 };
 
 const SHELLS: readonly string[] = ["sh", "bash", "zsh", "dash"];
