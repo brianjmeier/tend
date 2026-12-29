@@ -26,7 +26,11 @@ import { pressesOf } from "../../acts";
 import { Surface } from "../../description";
 import { GARDEN_IN_VIEW } from "../../live";
 import { portsFor } from "../../../../test-support/descriptions/ports";
-import { drawnShipped } from "../../../../test-support/descriptions/seen-live";
+import {
+  drawnShipped,
+  drawnShippedCalling,
+} from "../../../../test-support/descriptions/seen-live";
+import { NO_SETTINGS } from "../../settings-port";
 import {
   breakSegmentsOf,
   computedStyleOf,
@@ -88,6 +92,79 @@ test("a machine that reconnects while Health is open gets a report without polli
   expect(reports()).toHaveLength(1);
   await act(async () => movedTo(fixture(), FIXTURE_NOW + 1000));
   expect(reports()).toHaveLength(1);
+});
+
+test("Health follows placement and loss without waiting for a daemon connection or a manual refresh", async () => {
+  const down = linkDownFixture();
+  const build = BuildId.spelled("b1d2");
+  let placing = false;
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "machines.links": () =>
+        answered(
+          placing
+            ? [
+                {
+                  machine: "devbox",
+                  host: "tend-devbox",
+                  seen: null,
+                  build: null,
+                  link: { kind: "updating" },
+                  ownHandOff: { kind: "clear" },
+                  start: { kind: "placing", build, step: { kind: "fetching" } },
+                },
+              ]
+            : [],
+        ),
+      "daemon.report": () =>
+        answered({
+          build,
+          startedAt: "2026-11-11T09:15:00.000Z",
+          phases: [],
+          groups: [],
+        }),
+    },
+  });
+  const { view, movedTo, clock } = drawnShippedCalling(
+    'root = Stack("stack", [Reports("Health")])',
+    down,
+    client.call,
+    NO_SETTINGS,
+  );
+  await act(async () => {});
+  expect(view.getByText(/Out of reach since/)).toBeTruthy();
+  placing = true;
+  await act(async () =>
+    movedTo(
+      {
+        ...down,
+        machines: down.machines.map((entry) =>
+          entry.kind === "notConnected"
+            ? { ...entry, reach: { kind: "trying" } }
+            : entry,
+        ),
+      },
+      FIXTURE_NOW,
+    ),
+  );
+  expect(view.getByText("devbox is downloading Tend b1d2")).toBeTruthy();
+  expect(view.getByText("Updating")).toBeTruthy();
+  await act(async () => movedTo(down, FIXTURE_NOW));
+  expect(view.getByText(/Out of reach since/)).toBeTruthy();
+  expect(view.queryByText("Updating")).toBeNull();
+  placing = false;
+  await act(async () => movedTo(fixture(), FIXTURE_NOW));
+  expect(view.queryByText(/Out of reach since/)).toBeNull();
+  expect(view.getAllByText("Healthy")).toHaveLength(2);
+  placing = true;
+  await act(async () => void clock.advance(1_000));
+  expect(view.getByText("Updating")).toBeTruthy();
+  placing = false;
+  await act(async () => void clock.advance(1_000));
+  expect(view.getAllByText("Healthy")).toHaveLength(2);
 });
 
 test("a machine build id breaks after hyphens and dots rather than mid-word", async () => {

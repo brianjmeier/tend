@@ -53,7 +53,6 @@ export const sharedRefusal = (
     ? "Sharing questions needs reach to other Tendies in your garden. Omit map and after to ask privately."
     : mapRefusal(map, open, own);
 
-/** Only the questions and choices deliberately shared with peers. */
 export const sharedAsksOf = (
   caller: Caller,
   roster: Roster,
@@ -115,7 +114,6 @@ const readerOf = (caller: Caller): TendyId | null => {
   return null;
 };
 
-/** Its own keyed questions, and the card its proposals wait on. */
 const isOpenOf =
   (tendy: TendyId) =>
   (ask: Call): ask is Call & { readonly key: string } =>

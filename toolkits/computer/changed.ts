@@ -10,10 +10,8 @@ import {
 } from "./seen";
 import { NO_ROWS_BEFORE, OLD_AFTER, plain, quoted, whyNoRows } from "./words";
 
-// For the reading after an action and its list of windows together.
 const READ_MS = 2_000;
 
-/** What is held against an earlier reading. */
 const AGAINST = {
   include_screenshot: false,
   tree_format: "both",
@@ -22,10 +20,8 @@ const AGAINST = {
 
 const SETTLES_MS = 40;
 
-// An app takes this long to open a window. The driver does not wait for it after a menu.
 const OPENS_MS = 400;
 
-// An app whose window takes this long to read is not read twice.
 const SLOW_MS = 200;
 
 const MOST_ROWS = 40;
@@ -43,13 +39,9 @@ const NOT_READ =
 const UNCHANGED =
   "No row of your latest look has changed after this yet. Look again before you repeat it.";
 
-/** What an action changed in its window, so that a look is often not needed. */
 export type Changed = {
-  /** Null when there is nothing to tell. */
   readonly words: string | null;
-  /** Whether a change was seen. That none was is no proof, least of all in a window without rows. */
   readonly isSeen: boolean;
-  /** The rows that changed, when nothing but rows did. */
   readonly rows: ReadonlySet<string>;
 };
 const unseen = (words: string | null): Changed => ({
@@ -58,7 +50,6 @@ const unseen = (words: string | null): Changed => ({
   rows: new Set(),
 });
 
-/** Names the windows an action opened, which shows them to the Tendy. */
 const namesOpened = (
   { tend, who }: Doing,
   app: string,
@@ -79,7 +70,6 @@ const namesOpened = (
   ];
 };
 
-/** What a menu did in a window that has no look to hold it against: only the windows it opened. */
 const openedAlone = async (doing: Doing, target: Window): Promise<Changed> => {
   const mac = macOf(doing.tend);
   let opened = await mac.openedBy(doing, target);
@@ -95,7 +85,6 @@ const openedAlone = async (doing: Doing, target: Window): Promise<Changed> => {
 const changedBy = async (
   doing: Doing,
   target: Window,
-  /** Told whether the window is being read now, and does not wait behind another call. */
   reads: (now: boolean) => void,
 ): Promise<Changed> => {
   const { tend, who } = doing;
@@ -130,18 +119,15 @@ const changedBy = async (
     return unseen(
       "This window could not be read afterwards, and may have closed. List the windows again.",
     );
-  // It ended at another row than the one before, so the rows after that would seem gone.
   if (isCutByTime(now.facts)) return unseen(TOO_SLOW);
   const { snapshot_id: reading } = now.facts;
   const status = now.facts.since_status;
   const why = whyNoRows(now.facts);
-  // The next reading is held against one that had rows.
   if (why === null)
     mac.readAfter(who.tendy, seen, {
       reading: typeof reading === "string" ? reading : null,
     });
   const opened = await mac.openedBy(doing, target);
-  // Rows of a page that only came now are no change of this action's.
   const rows =
     status === "diff" && !seen.isMissingRows && why === null
       ? changedRows(now.facts)
@@ -174,7 +160,6 @@ const changedBy = async (
   };
 };
 
-/** Whether each of these rows changed once more with nothing done since, as those of a clock do. */
 export const changeByThemselves = async (
   doing: Doing,
   target: Window,
@@ -201,7 +186,6 @@ export const changeByThemselves = async (
   return [...rows].every((one) => again.has(one));
 };
 
-/** The same, or that nothing was read when it takes too long. The action was sent, so nothing that ends the reading makes it undone. */
 export const changedInTime = async (
   doing: Doing,
   target: Window,

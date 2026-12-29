@@ -54,7 +54,6 @@ const portsOf = (
 ): DraftPorts => {
   const asked = async <A>(calling: Promise<A | Refused | Waits>) =>
     outcomeOf<A>(await patient(timers, calling, null));
-  // A linked machine on an older Tend knows no versions, so its words stand in for them, and two screens that save there at once can still miss each other.
   const older: Pick<DraftPorts, "read" | "replace"> = {
     read: async () => {
       const outcome = await asked(client.call("tendies.draft", { tendy }));
@@ -88,7 +87,6 @@ const portsOf = (
     },
     canKeep: (words) => !isLongMessage(words),
     refused: (why) => latest.box.refused(why),
-    // Drawn at once, so the next key lands in the words that came and not in the ones before.
     changed: (words) => flushSync(() => latest.box.changed(words)),
   };
 };
@@ -99,7 +97,6 @@ type Box = Pick<DraftPorts, "changed" | "refused"> & {
   readonly holds: (keeper: BoxKeeper) => void;
 };
 
-/** A box has one keeper for as long as the page holds the box, however often its chat is left and opened. */
 export type BoxKeeper = {
   readonly client: Client;
   readonly tendy: TendyId;
@@ -128,7 +125,6 @@ const keeperOf = (
 };
 
 export type BoxDraft = Pick<Draft, "replacing"> & {
-  /** For the element around the field. */
   readonly field: {
     readonly onFocus: () => void;
     readonly onBlur: () => void;
@@ -185,7 +181,6 @@ export const useKeptDraft = (
       replacing: keeper.replacing,
       field: {
         onFocus: keeper.look,
-        // Not every keyboard says that composing has ended.
         onBlur: () => keeper.composing(false),
         onCompositionStart: () => keeper.composing(true),
         onCompositionEnd: () => keeper.composing(false),

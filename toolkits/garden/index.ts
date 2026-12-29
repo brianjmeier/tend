@@ -259,7 +259,6 @@ type Startables = ReturnType<Tend["startable"]>;
 const heldBy = (roles: Startables, own: RosterEntry) =>
   roles.find((one) => one.role === own.role)?.holds ?? null;
 
-/** Each role to start, with the tools it carries here that the one asking does not hold. */
 const rolesWords = (tend: Tend, own: RosterEntry): readonly string[] => {
   const roles = tend.startable();
   const mine = heldBy(roles, own) ?? [];
@@ -309,7 +308,6 @@ const youWords = (tend: Tend): Answer => {
   );
 };
 
-// What Home's Tendy holds is more than a Tendy it starts in its role would, and only that is told here.
 const wordFor = (tend: Tend, word: Word): string => {
   const own = getTendy(tend.roster(), actsFor(tend.caller));
   const holds =

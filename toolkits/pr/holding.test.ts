@@ -134,7 +134,11 @@ const run = (row: Row) => {
     (write === "dequeue" && row.queue.includes("refuses"));
   const apply = (write: Write): void => {
     if (write === "draft")
-      made.mark = { after: log.at(-1)?.id ?? null, by: "tend" };
+      made.mark = {
+        after: log.at(-1)?.id ?? null,
+        by: "tend",
+        outOfDraft: true,
+      };
     if (write === "draft" || write === "ready")
       log.push({ id: `E${log.length + 1}`, ready: write === "ready" });
     if (write === "draft") {
@@ -174,9 +178,13 @@ const run = (row: Row) => {
       [],
       DEFAULT_RULINGS,
       (hand) => hand,
-      row.label === "ADR"
-        ? [{ who: "person", line: "your yes: an ADR", holds: "merge" }]
-        : [],
+      {
+        preserve: false,
+        own:
+          row.label === "ADR"
+            ? [{ who: "person", line: "your yes: an ADR", holds: "merge" }]
+            : [],
+      },
       {
         made: made.mark,
         seen: { last: null },

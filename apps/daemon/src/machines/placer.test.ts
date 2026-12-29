@@ -383,7 +383,6 @@ describe("placing Tend on a machine before it is started", () => {
     );
     const far = machine();
     far.uname = "Darwin arm64";
-    // A marker matching the release cannot prove the current inputs match.
     far.placed.set(FOLDER + "/placed", sha256(MAC));
     await files.writeAtomic("/ships/macos-arm64.tar.gz", MAC);
     const reached = placer({

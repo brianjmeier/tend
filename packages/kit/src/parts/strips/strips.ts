@@ -6,7 +6,7 @@ import { SIGNED } from "./strips.signature";
 export const Strips = part({
   name: "Strips",
   description:
-    "The state of the garden in view and its presses, read live, made to sit in a Head's corner: changes to its layout to lock or discard, whether automations are on or off where that is set, at Home or where a garden differs from the one above, with a way to its settings. The repository it works in is the chip at the end of the Head.",
+    "Shows changes to the garden’s layout to lock or discard in the corner of a Head. Shows Listeners on or Listeners off at Home and wherever a garden differs from its parent. The repository is the chip at the end of the Head.",
   props: z.object({}),
   controls: {},
   signed: SIGNED,

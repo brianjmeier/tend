@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
-  accessSync,
-  constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -226,31 +224,30 @@ describe("the command", () => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `#!/bin/bash\nset -eu\n${body}\n`, { mode: 0o700 });
   };
+  const command = join(import.meta.dir, "android-upgrade.ts");
   const run = async (
     words: readonly string[],
     env: Readonly<Record<string, string>> = {},
+    entry: readonly string[] = [command],
   ) => {
     writeFileSync(log, "");
-    const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, "android-upgrade.ts"), ...words],
-      {
-        cwd: checkout,
-        env: {
-          HOME: root,
-          PATH: `${join(root, "bin")}:/usr/bin:/bin`,
-          LOG: log,
-          RUNNER_TEMP: temp,
-          ANDROID_HOME: join(root, "sdk"),
-          BASE_DIR: base,
-          CURRENT: "0.1.77",
-          OLD_NUMBER: "1077",
-          VERSION: "0.1.78",
-          BUILD_NUMBER: "1078",
-          ...env,
-        },
-        stdio: ["ignore", "ignore", "pipe"],
+    const child = Bun.spawn([process.execPath, ...entry, ...words], {
+      cwd: checkout,
+      env: {
+        HOME: root,
+        PATH: `${join(root, "bin")}:/usr/bin:/bin`,
+        LOG: log,
+        RUNNER_TEMP: temp,
+        ANDROID_HOME: join(root, "sdk"),
+        BASE_DIR: base,
+        CURRENT: "0.1.77",
+        OLD_NUMBER: "1077",
+        VERSION: "0.1.78",
+        BUILD_NUMBER: "1078",
+        ...env,
       },
-    );
+      stdio: ["ignore", "ignore", "pipe"],
+    });
     const [said, code] = await Promise.all([
       new Response(child.stderr).text(),
       child.exited,
@@ -313,15 +310,6 @@ else echo "Signer #1 certificate SHA-256 digest: aa"; fi`,
 
   const old = () => join(temp, "android-old.apk");
   const next = () => join(temp, "android-new.apk");
-
-  const kvm = (() => {
-    try {
-      accessSync("/dev/kvm", constants.R_OK | constants.W_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  })();
 
   test("builds each side from its own source with one Cargo cache, and leaves a checksum GitHub can check", async () => {
     expect(await run(["build", "old"])).toMatchObject({
@@ -389,20 +377,25 @@ else echo "Signer #1 certificate SHA-256 digest: aa"; fi`,
     }
   });
 
-  test.skipIf(process.platform === "linux" && !kvm)(
-    "an emulator that exits before booting fails in words, and the signing key and adb server go with it",
-    async () => {
-      writeFileSync(old(), "1077\n");
-      writeFileSync(next(), "1078\n");
-      const before = readdirSync(temp);
-      const { code, said, steps } = await run(["rehearse-apks", old(), next()]);
-      expect([code, said]).toEqual([
-        1,
-        "android-upgrade failed: the emulator exited: no room for it\n",
-      ]);
-      expect(steps).toContain("emulator -avd\n");
-      expect(steps).toEndWith("adb kill-server\n");
-      expect(readdirSync(temp)).toEqual(before);
-    },
-  );
+  test("an emulator that exits before booting fails in words, and the signing key and adb server go with it", async () => {
+    writeFileSync(old(), "1077\n");
+    writeFileSync(next(), "1078\n");
+    const before = readdirSync(temp);
+    const { code, said, steps } = await run(
+      ["rehearse-apks", old(), next()],
+      {},
+      [
+        "-e",
+        `import {runAndroidUpgrade} from ${JSON.stringify(command)};
+       await runAndroidUpgrade(process.argv.slice(1), () => {});`,
+      ],
+    );
+    expect([code, said]).toEqual([
+      1,
+      "android-upgrade failed: the emulator exited: no room for it\n",
+    ]);
+    expect(steps).toContain("emulator -avd\n");
+    expect(steps).toEndWith("adb kill-server\n");
+    expect(readdirSync(temp)).toEqual(before);
+  });
 });

@@ -1,15 +1,15 @@
 import { Strips } from "../../../../../../packages/kit/src/parts/strips/strips";
-import type { Automations } from "../../../../../../packages/protocol/src/index";
-import { automationsSaidIn } from "../../../../../../packages/view/src/automations";
+import type { ListenerSwitch } from "../../../../../../packages/protocol/src/index";
+import { listenerSwitchShownIn } from "../../../../../../packages/view/src/listener-switch";
 import type { Board } from "../../../../../../packages/view/src/index";
 import { useOffered } from "../../../kit/offered";
 import { Press } from "../../../kit/primitives";
 import { NOT_HERE, boardIn, Reading, type Live } from "../../live";
 import { drawn } from "../drawing";
 
-const AUTOMATIONS_WORDS: Readonly<Record<Automations, string>> = {
-  on: "Automations on",
-  off: "Automations off",
+const LISTENERS_WORDS: Readonly<Record<ListenerSwitch, string>> = {
+  on: "Listeners on",
+  off: "Listeners off",
 };
 
 function Lines({
@@ -20,7 +20,7 @@ function Lines({
   readonly live: Live;
 }) {
   const offers = useOffered();
-  const said = automationsSaidIn(live.data, board.of);
+  const said = listenerSwitchShownIn(live.data, board.of);
   const changes =
     board.layout.kind === "changes" && offers.arrangeBoards
       ? board.layout.count
@@ -54,7 +54,7 @@ function Lines({
       )}
       {said === null ? null : (
         <span
-          data-automations={said}
+          data-listener-switch={said}
           className="flex flex-wrap items-center gap-2 touch:gap-1.5"
         >
           <span
@@ -65,9 +65,7 @@ function Lines({
                 : "order-last size-1.5 rounded-full bg-line-strong touch:order-first"
             }
           />
-          <span className="text-meta text-muted">
-            {AUTOMATIONS_WORDS[said]}
-          </span>
+          <span className="text-meta text-muted">{LISTENERS_WORDS[said]}</span>
         </span>
       )}
     </div>

@@ -387,7 +387,6 @@ export function GraphShown({
     const stops = watched.map((element) => scroll.resized(element, read));
     return () => stops.forEach((stop) => stop());
   }, [graph, scroll]);
-  // Fresh readings can change the words without changing any box or connection.
   const geometry = toLay(graph, measured);
   const key = JSON.stringify(geometry);
   const { across, down, column } = useMemo(() => {

@@ -52,14 +52,12 @@ export type LiveView = {
   readonly epoch: string | null;
 };
 
-/** Text grew in an item already open, or something else changed. */
 export type Told = "words" | "more";
 
 export type Live = {
   readonly view: () => LiveView;
   readonly heard: (listener: (told: Told) => void) => () => void;
   readonly redial: () => void;
-  /** Dials now if it was waiting to dial again; a line on its way is left alone. */
   readonly wake: () => void;
   readonly earlier: () => Promise<void>;
   readonly read: (at: Cursor) => Promise<void>;
@@ -159,8 +157,6 @@ export const following = (
 
   const hold = (item: OpenItem, grown?: Grown): void => {
     const was = sizes.get(item.item) ?? 0;
-    // Appending words adds only the bytes between their JSON quotes. A leading
-    // low surrogate can pair with an earlier high surrogate, changing its encoding.
     const size =
       item.kind !== "tool" &&
       grown?.kind === "words" &&
@@ -177,7 +173,6 @@ export const following = (
 
   const opened = (item: OpenItem): void => {
     if (item.kind === "tool" && tools() >= PAINT_TOOLS) return interrupt();
-    // A fresh reply can stream independently of a preview that was cut off.
     if (item.kind === "message") interrupted = false;
     if (!interrupted) hold(item);
   };
@@ -246,7 +241,6 @@ export const following = (
       }, delay);
       publish("more");
     };
-    // A resumed line with nothing new says nothing, so a lost one asks where it stands.
     const from = lost ? null : since;
     client.live({ tendy, since: from }, mine.signal, heard).then(
       () => ended(null),

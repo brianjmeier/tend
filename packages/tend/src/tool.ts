@@ -27,9 +27,7 @@ export type Tool<Schema extends ToolInputSchema = ToolInputSchema> = {
   readonly says: string;
   readonly input: Schema;
   readonly onlyReads: boolean;
-  /** What it changes is outside Tend: no Tendy, garden, setting or ask is another way after it. */
   readonly changesOutsideTend?: true;
-  /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
   readonly reachesTendies?: boolean;
   readonly calledUnasked?: true;
   readonly calledBy: CalledBy;
@@ -42,9 +40,7 @@ export type ToolDeclaration<Schema extends ToolInputSchema> = {
   readonly says: string;
   readonly input: Schema;
   readonly onlyReads: boolean;
-  /** What it changes is outside Tend: no Tendy, garden, setting or ask is another way after it. */
   readonly changesOutsideTend?: true;
-  /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
   readonly reachesTendies?: boolean;
   readonly calledUnasked?: true;
   readonly calledBy: CalledBy;

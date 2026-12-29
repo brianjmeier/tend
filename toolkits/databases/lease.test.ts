@@ -67,7 +67,6 @@ const fixture = (first: Leased) => {
     roles: [worker],
     resources: (key) => (key === "databases" ? client : undefined),
   });
-  g.choose("automations", "on");
   const w = g.wear("worker");
   if (w.caller.who.kind !== "tendy") throw new Error("no owner");
   const owner = w.caller.who.tendy;
@@ -180,7 +179,13 @@ test("a stopped database leaves one FYI for the next work, with no wake-producin
 });
 
 test("the lease guidance distinguishes resuming kept data from deleting it", () => {
-  // The tool description is the contract read by a Tendy.
+  expect(databases.tools.lease.says).toContain(
+    "An idle database can stop automatically with its data kept",
+  );
+  expect(databases.tools.lease.says).toContain(
+    "do not release it just to wait",
+  );
+  expect(databases.tools.release.says).toContain("remove its data");
   expect(databases.tools.lease.says).toContain("if it was stopped");
   expect(databases.tools.lease.says).toContain(
     "databases.release removes its data",

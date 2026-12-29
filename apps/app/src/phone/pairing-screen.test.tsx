@@ -223,7 +223,7 @@ const EMPTY: Data = {
   threads: [],
   waiting: [],
   machines: [],
-  automations: [],
+  listenerSwitches: [],
   repositories: [],
   descriptions: [],
   views: [],
@@ -690,7 +690,6 @@ describe("scanning the code on the computer", () => {
       "Point me at the code on the computer.",
       [],
     ]);
-    // Keep the intermediate view observable until the scanner assertions finish.
     daemon.quiet("proof");
     await scanned(fake, camera, daemon.link);
     await waitFor(() => expect(heading()).toBe("Found it!"));

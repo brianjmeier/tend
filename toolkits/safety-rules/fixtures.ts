@@ -8,7 +8,6 @@ export const refusing = (reason: string): Ruling => ({
   stands: "until the person speaks",
 });
 
-// A reviewer of every command, with no rules, for tests of the toolkits that run one. It keeps each command it was asked about, and the folder it was told a kept one runs in.
 export const commandJudge = () => {
   const judged: string[] = [];
   const folders: { [line: string]: string } = {};

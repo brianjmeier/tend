@@ -38,7 +38,6 @@ const oneOf =
 const isNames = (value: unknown): boolean =>
   isText(value) || (Array.isArray(value) && value.every(isText));
 
-/** What Claude Code takes in each field of an agent. It drops an agent with anything else, so Tend names that one. */
 const AGENT_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
   background: isFlag,
   description: isText,
@@ -67,7 +66,6 @@ const agentParts = (
   return orNotUsed(file, async () => {
     const { fields, body } = pageOf((await reading.text(path)) ?? "");
     const name = nameIn(fields);
-    // Claude Code takes a page for an agent only where it says both.
     if (name === null || !fields.some((one) => one.name === "description"))
       return [];
     const who = `The agent ${written(name)}`;

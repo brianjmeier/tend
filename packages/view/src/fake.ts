@@ -764,9 +764,9 @@ export const fixture = (): Data => ({
     },
     { kind: "connected", machine: "devbox" },
   ],
-  automations: tendies().map((tendy) => ({
+  listenerSwitches: tendies().map((tendy) => ({
     garden: tendy.id,
-    automations: tendy.id === MOSS ? "on" : "off",
+    value: tendy.id === MOSS ? "on" : "off",
   })),
   repositories: tendies().map((tendy) => ({
     garden: tendy.id,
@@ -1096,7 +1096,6 @@ export const snoozedIn = (data: Data): Data => {
   );
 };
 
-/** The gardens with one map that two Tendies share, a question from each, and nothing else asked. */
 export const sharedMapFixture = (): Data => {
   const data = fixture();
   const cap = data.asks.find((one) => one.id === ASK_CAP)!;
@@ -1139,7 +1138,6 @@ export const wokenIn = (asleep: Data): Data => ({
   asks: [...asleep.asks, wokeAsk()],
 });
 
-/** Home and every garden on the devbox, and this machine's Backyard left with nothing in it. */
 export const leftBehindFixture = (): Data => {
   const woken = wokenIn(snoozedFixture());
   return {
@@ -1189,7 +1187,6 @@ export const backyardsIn = (data: Data): Data => {
 
 export const backyardsFixture = (): Data => backyardsIn(fixture());
 
-/** Two of Moss's Tendies as drafts, which run nothing until somebody begins them. */
 export const draftsIn = (data: Data): Data => ({
   ...data,
   tendies: data.tendies.map((tendy) =>

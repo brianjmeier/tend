@@ -95,7 +95,6 @@ const sent = (words: string, carried: Carried, caption: Caption) =>
 
 type Step = readonly [Carried, Caption];
 
-/** What a screen reader is told, in order, while one message goes through these steps. */
 const heardOver = (steps: readonly Step[]): readonly string[] => {
   const view = render(<div />);
   const heard: string[] = [];
@@ -120,7 +119,6 @@ const filesIn = (root: HTMLElement) =>
     one.querySelector("[data-file-facts]")?.textContent,
     saysIn(one),
   ]);
-/** How far each half of the ring is turned into view, in degrees. */
 const turnsIn = (root: HTMLElement) =>
   [...root.querySelectorAll<SVGPathElement>("[role=progressbar] path")].map(
     (half) => half.style.transform,

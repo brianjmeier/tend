@@ -49,6 +49,7 @@ import { named } from "./send";
 import { markStand, standOf } from "./stand";
 import { promiseWaits } from "./upstream";
 import { waitsNow } from "./waits";
+import { progressOf, type Progress } from "./agreement";
 import { askYes, judgingNow } from "./yes";
 
 export const WATCH_LOOK_MS = 15 * 60_000;
@@ -59,7 +60,6 @@ const NEEDS: { readonly [K in Owing]: string } = {
   rebase: "rebase",
 };
 
-// The words open with what the pull request still needs, up to the colon: a name for the work that reads on its own.
 const tenderOwesWords = (
   pull: PrRef,
   debts: readonly Debt[],
@@ -133,13 +133,11 @@ const afterWrites = async (
 const yesAsked = async (
   tend: Tend,
   tended: Tended,
-  facts: PrFacts,
   record: PrRecord,
-  rulings: Rulings,
+  progress: Progress,
 ): Promise<Outcome | null> => {
-  const judging = await judgingNow(tend, tended, record, facts, rulings);
-  if ("kind" in judging) return failedOf(judging);
-  const asked = await askYes(tend, tended, record.tending, judging);
+  const { judging } = progress;
+  const asked = await askYes(tend, tended, record.tending, progress);
   if (asked.kind === "refused")
     return { kind: "failed", refusal: asked.refusal };
   return judging.unread === null
@@ -184,13 +182,16 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
       }));
       if (known.kind === "refused") return failedOf(known);
     }
-    const asked = await yesAsked(
+    const judging = await judgingNow(
       tend,
       tended,
-      facts,
       now.record,
+      facts,
       ruled.rulings,
     );
+    if ("kind" in judging) return failedOf(judging);
+    const progress = progressOf(judging);
+    const asked = await yesAsked(tend, tended, now.record, progress);
     if (asked !== null) outcomes.push(asked);
     if (facts.state === "open") {
       await markStand(
@@ -201,7 +202,7 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
           tend.world.clock.now(),
           facts,
           ruled.rulings,
-          await waitsNow(tend, tended, facts, now.record, ruled.rulings),
+          await waitsNow(tend, tended, now.record, progress),
         ),
       );
       await reviewersWait(tend, tended, facts.url, true);

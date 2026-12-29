@@ -1167,7 +1167,7 @@ const benchOn = async (
     listened: () => {},
     stored: () => {},
     listening: () => [],
-    automations: () => "on",
+    listenerSwitch: () => "on",
     root: () => c.root,
     onMachine: async (machine, _within, call, input) => {
       c.events.push(`on ${machine} ${call} ${JSON.stringify(input)}`);
@@ -2116,7 +2116,6 @@ describe("deadlines, crashes and cancels", () => {
     const b = await bench(recording);
     b.watch();
     const state = program(b.c);
-    // Watched calls enter this span in the microtask after approval.
     b.c.beforeRun = (name) => {
       if (name !== "shelf.put") return;
       state.stops++;
@@ -3498,8 +3497,6 @@ describe("program requests crossing a real turn owner's Stop", () => {
     const yes = kind === "tool" ? "done" : "allow";
     const no = kind === "tool" ? "denied" : "refuse";
 
-    // Insert the verdict at every cut of both orderings of Resume and
-    // the program's final event. Stop starts before both in this family.
     for (const after of [
       ["resume", "end"],
       ["end", "resume"],
@@ -3578,7 +3575,6 @@ describe("program requests crossing a real turn owner's Stop", () => {
         const old = request(b, "old");
         await gate.entered;
         const opening = open();
-        // Capture during initialization, before the replacement reads held state.
         const early = request(b, "early");
         const next = await opening;
         gate.finish(allowed);

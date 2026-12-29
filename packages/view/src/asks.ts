@@ -64,7 +64,6 @@ import { partsIn } from "../../kit/src/presses";
 import { ageOf, whenWords } from "./age";
 import { isAboutKept, isWaiting } from "./waiting";
 
-// M comments on the card, S skips it, and W is for My own answer.
 const LETTERS = "ABCDEFGHIJKLNOPQRTUVXYZ1234567890";
 
 export const letterOf = (index: number): string =>
@@ -550,8 +549,6 @@ export const answeredAsks = (
 
 export const mapKeyOf = (view: AskView): string => view.shared?.key ?? view.key;
 
-/** Keep each separate ask addressable on its author's board. A list
- * containing several of those addresses only needs the first card. */
 export const distinctMaps = <T>(
   all: readonly T[],
   key: (one: T) => string,
@@ -570,8 +567,6 @@ type MapGroup = {
   drawn?: { readonly now: number; readonly content: MapContent };
 };
 
-// Every member has its own address. Build their common diagram only once
-// per snapshot and clock tick, without carrying it across roster changes.
 const maps = new WeakMap<Data, Map<string, MapGroup>>();
 const groupFor = (data: Data, ask: Call): MapGroup | undefined => {
   if (!ask.map) return undefined;
@@ -616,7 +611,6 @@ const joinedOn = (map: SharedMap, entry: MapGroup): SharedQuestions | null => {
   return entry.joined;
 };
 
-/** The card the person answers an ask on: its own, or the one of the map it shares. */
 export const cardOfAsk = (data: Data, ask: Call): string => {
   const entry = groupFor(data, ask);
   return entry === undefined || entry.paused || !joinedOn(ask.map!, entry)
@@ -726,7 +720,6 @@ export const tendyAsks = (
 export type Aside = "none" | "out" | "own";
 
 export type Chosen = {
-  /** Per answer, since edits elsewhere must never approve a new recipient. */
   readonly review?: {
     readonly readers: readonly string[];
     readonly restored: boolean;
@@ -858,8 +851,6 @@ const draftsOf = (view: AskView, chosen: readonly Chosen[]) =>
     replyOf(question, chosen[index] ?? NOTHING_CHOSEN),
   );
 
-// Keep the audience the person saw when they answered. Leaving a branch
-// keeps the draft but clears permission to send it if it reopens.
 export const mapDraft = (
   view: AskView,
   chosen: readonly Chosen[],
@@ -949,7 +940,6 @@ export const answerPlanOf = (view: AskView, chosen: readonly Chosen[]) => {
       ? reviewOf(question, chosen[at]!, at)
       : null,
   );
-  // Keep the original positions for the daemon, without sending a draft from another branch.
   const replies = drafts.map((reply, at): CallReply | null =>
     states[at] !== "open"
       ? { kind: "skipped", words: "" }

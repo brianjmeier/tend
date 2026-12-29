@@ -9,7 +9,7 @@ import {
   type Schedule,
 } from "./betterstack";
 import { shown } from "./data";
-import { AGENTS_AT_ONCE } from "./responding";
+import { START_LIMITS } from "./responding";
 import { holidayOf, nextShift, onShift, onUntil, windowsFor } from "./shifts";
 import { decisionsFor } from "./slack";
 import { unreadLine } from "./unread";
@@ -85,29 +85,15 @@ export const missingOf = (tend: Tend, set: SetUp): readonly Missing[] => [
     : []),
 ];
 
-export const SAFETY_OFF =
-  "Safety is off here, and only with Safety on can Tend refuse an Agent what On-call forbids it, so On-call starts nobody until it is on";
-
-export const AGENTS_ENDED =
-  "Safety was turned off, and without it Tend refuses an Agent nothing On-call forbids it";
-
-export const safetyOff = async (tend: Tend): Promise<boolean> =>
-  (await tend.code()).active?.safety === "yolo";
-
-const offOf = async (tend: Tend): Promise<readonly Missing[]> => {
-  const active = (await tend.code()).active;
-  return [
-    ...(active?.safety === "yolo" ? [{ id: "safety", how: SAFETY_OFF }] : []),
-    ...(active?.automations === "off"
-      ? [
-          {
-            id: "automations",
-            how: "Automations is off here, so nothing watches: propose it on with settings.change",
-          },
-        ]
-      : []),
-  ];
-};
+const offOf = async (tend: Tend): Promise<readonly Missing[]> =>
+  (await tend.code()).active?.listenerSwitch === "off"
+    ? [
+        {
+          id: "listeners",
+          how: "Listeners are off here. Propose turning them on with settings.change to watch for incidents.",
+        },
+      ]
+    : [];
 
 const emailsIn = (users: readonly OnShift[]): readonly string[] => [
   ...new Set(users.map((one) => shown(one.email))),
@@ -148,13 +134,14 @@ const betterStackOf = async (tend: Tend, email: string): Promise<Json> => {
   const read = await schedules(tend);
   if (read.kind !== "value") return { reached: false, why: whyOf(read) };
   const now = tend.world.clock.now();
-  const windows = email === "" ? [] : windowsFor(read.value, email);
+  const windows = email === "" ? [] : windowsFor(read.value.schedules, email);
   const until = onUntil(windows, now);
   const next = nextShift(windows, now);
-  const holiday = holidayOf(read.value, email, now);
+  const holiday = holidayOf(read.value.schedules, email, now);
   return {
     reached: true,
-    schedules: read.value.map((one) => scheduleJson(one, now)),
+    schedules: read.value.schedules.map((one) => scheduleJson(one, now)),
+    unreadSchedules: [...read.value.unread],
     holiday:
       holiday === null
         ? null
@@ -204,15 +191,17 @@ export const SETUP_SKILL = `On-call watches Better Stack from Home while the per
 5. Before you propose anything, tell the person what they agree to, in these plain words:
 
 - Better Stack pages you as before.
-- An Agent is told never to acknowledge an incident and never to post secrets or customer data. Tend refuses the calls it can recognise that would acknowledge, resolve, escalate or snooze one. It also refuses every Slack post it can recognise that is not a plain reply in a thread of your channel. What it does not recognise goes to Safety's reviewer.
+- An Agent is told never to acknowledge an incident and never to post secrets or customer data. With Safety on, Tend refuses the calls it can recognise that would acknowledge, resolve, escalate or snooze one. It also refuses every Slack post it can recognise that is not a plain reply in a thread of your channel. What it does not recognise goes to Safety's reviewer.
 - Nobody checks what a reply says before it goes out.
 - Tend cannot see into a script that was there before, a call that is hidden, or a click in a browser. So sign the Better Stack tools an Agent can reach in with a read-only token: then it cannot acknowledge anything, whatever it runs.
 - The decisions about Slack count for every Agent, not only On-call's.
 - An incident gets an Agent if it began within the last hour, also when it was open before your shift or before today's set-up.
-- At most ${AGENTS_AT_ONCE} Agents look at once. The other incidents wait, and one card names them.
-- A thread is told once nobody has looked for a minute, also while an Agent waits for you or for a spent limit.
+- ${START_LIMITS} The other incidents wait, and one card names them.
+- When nobody has looked for a minute, On-call tries to tell the threads it knows, even if an Agent is waiting for you or has hit a limit. If it cannot confirm delivery, it tells you instead of posting twice. An Agent held before its first post is reported in Tend, where no thread is known yet.
+- After five reported stops, On-call tells you in Tend that, with Safety on, that Agent can no longer post in Slack. What it finds next stays in its result.
 - While the machine Home stands on sleeps, nothing is watched.
-- If you turn Safety off, On-call ends its Agents and starts none. If you turn Automations off, On-call stands still: nothing is watched, and no thread is told that an Agent has stopped.
+- With Safety off, On-call still starts Agents. They get the same instructions, but Tend does not enforce them or ask before a Slack post. On-call cannot learn new threads then. It can see recent sends through Tend’s Slack tool, but may miss other replies. If it sees a stop without knowing the thread, it tells you in Tend.
+- If you turn Listeners off, On-call stands still: nothing is watched, and no thread is told that an Agent has stopped.
 
 6. Propose in one \`settings.change\`: oncall.betterstack.email, oncall.slack.channel, oncall.runbook and, if there is any, oncall.more. When they are saved, call \`oncall.check\`: its decisions let a reply go out at night without a question. Propose them for the setting safety-rules.decisions, beside those it holds. Where Tend's Slack server has another name than slack, put that name in the first one's pattern.
-7. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams, and any holiday it names. Its latestIncidents says how many incidents it could read just now, resolved ones included: when that is none, or it names some it could not read, tell the person that too. To stop On-call they ask for it: oncall.betterstack.email is then proposed as empty.`;
+7. Call \`oncall.check\` once more. When it is ready, tell the person in one or two sentences whether they are on call now, until when, their next shift and for which teams, and any holiday it names. Its unreadSchedules names schedules it could not read: only the readable ones are watched, so tell the person about any it names. Its latestIncidents says how many incidents it could read just now, resolved ones included: when that is none, or it names some it could not read, tell the person that too. To stop On-call they ask for it: oncall.betterstack.email is then proposed as empty.`;

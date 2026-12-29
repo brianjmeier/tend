@@ -45,7 +45,6 @@ test("an image is immutable and checked before replay", () => {
   }
 });
 const standIn = (root: string) => {
-  // A stand-in for the model program, using the actual private MCP server.
   writeFileSync(
     join(root, "claude"),
     "#!" +
@@ -102,7 +101,6 @@ test("a fresh home, both roles, repeats, one failed launch and replay without pr
         rows.filter((r) => r.suite === suite.name),
       );
     const m = read(out, "manifest.json");
-    // A duplicate or reordered manifest must fail even with a fresh checksum.
     const replace = (results: unknown[]) => {
       const data = JSON.stringify({ ...m, results });
       writeFileSync(join(out, "manifest.json"), data);
@@ -201,7 +199,6 @@ test("a suite that adds a toolkit to its role offers its tools, records it and r
     const overnight = live("unattended", "overnight", "build-and-land.start");
     expect(overnight.carries).toEqual(["build-and-land"]);
     expect(overnight.offers).toBe(true);
-    // The stand-in never starts the ticket. An observed miss must survive replay.
     expect(replay([unattended], overnight.dir)[0]?.grade).toMatchObject({
       passed: false,
       selection: false,

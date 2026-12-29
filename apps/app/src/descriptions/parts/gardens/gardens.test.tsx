@@ -399,7 +399,6 @@ test("showing more siblings doesn't inspect the last garden for every row's move
   const readsWhileClosed = async (count: number) => {
     const data = fixture();
     const moss = data.tendies.find((one) => one.id === at("t-moss"))!;
-    // The last sibling is visited when computing both destinations and order.
     const id = at("t-last");
     let reads = 0;
     const last = {

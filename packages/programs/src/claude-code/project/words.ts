@@ -20,7 +20,6 @@ const pathsIn = (fields: readonly PageField[]): string | null => {
   return paths === undefined || paths === "" ? null : paths;
 };
 
-/** Rules that are for some files only, which an agent is told of and reads for itself. */
 export const rules: Kind = async (finding) => {
   const { place, reading } = finding;
   const lines: string[] = [];
@@ -59,7 +58,6 @@ export const rules: Kind = async (finding) => {
 
 const LOCAL = "CLAUDE.local.md";
 
-/** The words for an agent that Claude Code no longer finds by itself. Those of the folder an agent starts in it reads, once it is told of them. */
 export const localWords: Kind = (finding) =>
   eachOf(finding.levels, (folder) => {
     const path = under(folder, LOCAL);
@@ -78,7 +76,6 @@ export const localWords: Kind = (finding) =>
     });
   });
 
-/** The folders above the one an agent starts in whose words it reads too. */
 export const above: Kind = (finding) =>
   eachOf(parentsOf(finding.place.cwd).slice(0, -1), (folder) =>
     orNotUsed(`The words in ${written(folder)}`, async () => {
@@ -98,7 +95,6 @@ export const above: Kind = (finding) =>
 const SENTENCE =
   "Some folders here have instructions of their own. Before you work in a folder, look for a CLAUDE.md, a CLAUDE.local.md and a .claude/rules folder in it and in the folders above it, and read them.";
 
-/** Words in the folders below, which an agent looks up where it works. */
 export const below: Kind = async ({ git }) => {
   const held = (await git).below;
   return held === null || held.some((path) => !path.endsWith("/SKILL.md"))

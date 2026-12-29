@@ -30,7 +30,6 @@ const rowsOf = (printed: string): readonly Row[] =>
         ];
   });
 
-// Claude Code gives each command it runs a process group of its own; its MCP servers stay in its own group.
 export const commandsNow = async (
   world: Pick<World, "processes" | "env">,
   program: GroupId,

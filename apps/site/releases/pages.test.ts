@@ -461,7 +461,6 @@ test("a clip plays by itself once the page rests on most of it, and again on a p
           private readonly seen: (entries: readonly object[]) => void,
           private readonly options: { readonly threshold: number },
         ) {}
-        // Like a browser's, it tells only when the threshold is crossed.
         observe = () => {
           let was: boolean | null = null;
           sees = (intersectionRatio) => {

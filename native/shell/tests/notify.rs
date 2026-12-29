@@ -37,7 +37,6 @@ fn only_the_main_window_reads_whether_macos_allows_notes_and_opens_its_settings(
             };
             test::get_ipc_response(window, asked).expect_err("this app is given no commands").to_string()
         });
-        // Past the permissions, the only thing missing is the command, which this app leaves out.
         assert_eq!(from_main, format!("\"Command {command} not found\""));
         assert!(from_board.contains("not allowed on window"), "{from_board}");
     }

@@ -96,7 +96,6 @@ const asItComes = (taken: (bytes: Uint8Array) => void): Taking => ({
   then: (next) => next(),
 });
 
-/** Hands on a packed stream as a plain one, in the order it came: what comes while the first line is unpacked waits for it. When that line does not unpack, nothing of the stream is handed on. */
 const unpacked = (
   unpack: Unpack,
   taken: (bytes: Uint8Array) => void,
@@ -284,7 +283,6 @@ export const relayClient = (
           stop();
           reject(error);
         });
-      // A computer with no packed stream, or a first line that is no use, leads back to the plain one.
       const ask = (unpack: Unpack | null): void => {
         const decoder = new TextDecoder();
         const split = lineSplitter();
@@ -293,7 +291,6 @@ export const relayClient = (
         const taken = (bytes: Uint8Array): void => {
           if (settled || state.kind === "stopped") return;
           const text = held + decoder.decode(bytes, { stream: true });
-          // Keep a refused response whole until it ends.
           if (status !== 200) {
             held = text;
             return;
@@ -327,7 +324,6 @@ export const relayClient = (
               taking.then(() => {
                 if (status === null)
                   return done(() => reject(new Error(UNANSWERED)));
-                // Asked at once, so it takes the place this one had and waits behind no call.
                 if (status === 404 && unpack !== null) return ask(null);
                 if (status !== 200)
                   return done(() =>

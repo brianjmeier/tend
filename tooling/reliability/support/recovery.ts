@@ -1,5 +1,3 @@
-// Helpers shared by the crash and torn-tail probes. Never read a path outside
-// the caller's disposable garden. Check disk independently of the native cache.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +10,6 @@ import {
 import { follow, setup, type Daemon } from "../support/daemon";
 import { rpcFor, say, start } from "../support/client";
 
-// Keep all fault injection inside the disposable sandbox created by the runner.
 export async function inGarden(run: (home: string) => Promise<void>) {
   const room = tmpdir();
   assert(

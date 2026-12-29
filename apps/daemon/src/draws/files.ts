@@ -47,7 +47,6 @@ export type PageFiles = {
   piece(hash: string, at: number): Promise<Pieced>;
   html(hash: string): Promise<string | null>;
   holds(hash: string): Promise<boolean>;
-  /** Keeps a file read from another machine, only when its bytes are its hash. */
   keep(hash: string, bytes: Uint8Array): Promise<boolean>;
   forget(hash: string): Promise<void>;
   sweep(named: ReadonlySet<string>): Promise<void>;

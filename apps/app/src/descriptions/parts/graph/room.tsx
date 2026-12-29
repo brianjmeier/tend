@@ -10,7 +10,6 @@ import { cx } from "../../../kit/icons";
 import { PressButton } from "../../../kit/press-button";
 import { READABLE_SCALE, type Size } from "./layout";
 
-// A phone's card may be this much taller than it is wide before a drawing on it lies down.
 const PHONE_CARD_TALL = 1.5;
 
 export const useDrawingRoom = () => {

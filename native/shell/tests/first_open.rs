@@ -51,7 +51,6 @@ impl Agent {
         false
     }
 
-    // Whether the daemon, and a program it starts with taskpolicy as Tend starts its agents, run above a Standard job.
     fn are_raised(&self) -> [bool; 2] {
         let path = self.home.path().join("priorities");
         let until = Instant::now() + Duration::from_secs(8);

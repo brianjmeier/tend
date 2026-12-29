@@ -22,7 +22,6 @@ const LISTS: readonly string[] = [
 const isLeaseList = (region: Region): boolean =>
   bindsSource(region) && LISTS.includes(region.source.name);
 
-// A garden's board draws this one only under its Details, so a card that stood in the open gives Resources its place.
 const IN_DETAILS = "databases";
 
 export const withResources = (board: GardenBoard): GardenBoard | null => {
@@ -42,7 +41,6 @@ export const withResources = (board: GardenBoard): GardenBoard | null => {
   return settled(board, { ...board.template, regions: next }, board.proposals);
 };
 
-// The marker holds each board as it was, by its key, so what this replaced can be put back.
 export const turnLeaseLists = async (writer: Writer): Promise<void> => {
   if (writer.doc().part(LEASE_LISTS_TURNED) !== null) return;
   await writer.commit((doc) => {

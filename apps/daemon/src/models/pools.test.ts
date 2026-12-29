@@ -139,7 +139,6 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
       effort: HIGH,
     };
 
-    // 1. Work hits 5h limit -> falls back to Personal, still on Sonnet!
     const toPersonal = decideOnPool(
       { route: workSonnet, wanted: null, startedHere: true, warnedOff: null },
       {
@@ -156,7 +155,6 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
     );
     expect(toPersonal).toMatchObject({ kind: "move", to: personalSonnet });
 
-    // 2. Personal ALSO hits 5h limit -> falls back across programs to Pi (anthropic/claude-sonnet-4-6), preserving effort!
     const toPi = decideOnPool(
       {
         route: personalSonnet,
@@ -178,7 +176,6 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
     );
     expect(toPi).toMatchObject({ kind: "move", to: piSonnet });
 
-    // 3. Work resets -> always comes back to Work (highest priority), still on Sonnet!
     const backToWork = decideOnPool(
       { route: piSonnet, wanted: null, startedHere: false, warnedOff: null },
       { kind: "idle" },
@@ -216,7 +213,6 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
       },
     ];
     const w = walk({ ban: judged(bans, "Default") });
-    // Order for Opus includes only the two Claude accounts, NOT Pi API key
     expect(
       orderOnPool(w, null).map(
         (r) =>
@@ -224,7 +220,6 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
       ),
     ).toEqual(["claude-code:work:opus", "claude-code:personal:opus"]);
 
-    // When both Claude accounts are spent, Opus holds instead of spilling onto Pi API key
     const personalOpus: Route = {
       program: CLAUDE,
       credential: home("personal"),

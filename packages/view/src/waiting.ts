@@ -50,7 +50,6 @@ export const isWaiting = (call: WaitingCall): boolean => call.refused === null;
 export const isAboutTendy = (call: WaitingCall, tendy: TendyId): boolean =>
   call.about.kind === "tendy" && call.about.tendy === tendy;
 
-/** Whether a begin of this draft waits for a link, which the line about its waiting calls says. */
 export const beginWaits = (
   data: Pick<Data, "waiting">,
   tendy: TendyId,

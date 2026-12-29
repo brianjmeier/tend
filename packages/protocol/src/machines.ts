@@ -78,6 +78,11 @@ export const machineStartWords = (
   return null;
 };
 
+export const placingBuild = (start: MachineStart): boolean =>
+  start.kind === "placing" &&
+  start.step.kind !== "waiting" &&
+  start.step.kind !== "resuming";
+
 export type OwnHandOff = MessageOf<typeof ownHandOff>;
 export const ownHandOff = variants({
   clear: {},

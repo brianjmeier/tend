@@ -31,8 +31,13 @@ const useNextKeys = (
       const keys = pressedKeys(event);
       if (keys !== null) heard(keys);
     };
+    const cancel = (): void => heard(null);
     window.addEventListener("keydown", down, true);
-    return () => window.removeEventListener("keydown", down, true);
+    window.addEventListener("blur", cancel);
+    return () => {
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("blur", cancel);
+    };
   }, [listening, heard]);
 };
 
@@ -65,7 +70,14 @@ export function OverlaySettings({
         />
       </div>
       <div className={cx(ROW_LINE, "flex-wrap row-inset")}>
-        <RowLabel label={KEYS_TITLE} sub={HELD_ELSEWHERE} />
+        <RowLabel
+          label={KEYS_TITLE}
+          sub={
+            chosen.on
+              ? HELD_ELSEWHERE
+              : "Turn on Home's Tendy to use these keys."
+          }
+        />
         <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <span
             className="inline-flex gap-1"

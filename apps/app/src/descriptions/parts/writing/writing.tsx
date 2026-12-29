@@ -48,7 +48,6 @@ function Text({
   readonly onWrite: (value: string) => void;
   readonly onLeave: () => void;
 }) {
-  // The words lie under the box too, so it is always as tall as they are.
   const laid = cx(
     "col-start-1 row-start-1 m-0 min-w-0 whitespace-pre-wrap px-1.5 py-0.5 font-sans [overflow-wrap:anywhere] touch:text-touch",
     look,
@@ -84,7 +83,6 @@ function Writes({
 }) {
   const { ask } = usePresses();
   const timers = useTimers();
-  // Only what this window typed is laid over the card, so what another writes beside it stays.
   const [edits, setEdits] = useState<Edits>(new Map());
   const [said, setSaid] = useState<string | null>(null);
   const unsaved = useRef(false);
@@ -185,7 +183,6 @@ function Shown({ words }: { readonly words: Written }) {
   const writes = useOffered().writeCards;
   const garden = gardenInView(live);
   const state = garden === null ? null : tendyIn(live.data, garden)?.state;
-  // Two that read the same cannot be told apart, so neither is written until one is written elsewhere.
   const [card, ...more] =
     garden === null
       ? []

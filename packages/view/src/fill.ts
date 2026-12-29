@@ -381,8 +381,6 @@ type DataIndex = {
   readonly stepsCache: Map<TendyId, Pick<Moves, "up" | "down" | "beside">>;
 };
 
-// The same snapshot can stay on screen for many ticks. Keep its indexes,
-// but replace the views that show ages whenever the clock changes.
 const viewsAt = (index: DataIndex, now: number): TimedViews => {
   if (index.views?.now === now) return index.views;
   index.views = {
@@ -770,8 +768,6 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
         beside: [],
         ...waits,
       };
-    // Keep the other gardens out of the cost of displaying a row. The
-    // snapshot's caches share each lookup across menu and drag reads.
     return {
       role: tendy.role,
       roles,
@@ -1034,7 +1030,6 @@ export const stateWordsOf = (
   };
 };
 
-/** What it does in full, where its line in a list may be cut. */
 export const wholeStateOf = (data: Data, tendy: Tendy): string => {
   const { word } = faceIn(data, tendy);
   return capital(
@@ -1654,8 +1649,6 @@ const fillBoardIn = (
   };
 
   const pressedIn = (region: Region): Place => {
-    // Linked content uses committed regions; press validation still sees every
-    // pending proposal, just as the daemon does when it receives the press.
     const presses = cachedPressesIn(original, owner, region.id);
     const numbered = presser("open");
     const placed = new Map(
@@ -1721,8 +1714,6 @@ const fillBoardIn = (
         return unavailable(
           "The child no longer has this named note. Restore it under the same name there or unlink this region.",
         );
-      // Reuse the named-note boundary and the read-only language. Never merge
-      // this child's statements into the parent's description or run its actions.
       const lifted = cardFrom(KIT_DESCRIBER, description.text, name);
       const safe =
         lifted.kind === "card" ? staticNote(lifted.card.statements) : null;

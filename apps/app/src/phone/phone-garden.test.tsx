@@ -200,7 +200,6 @@ const ON_A_PHONE: OnPhone = {
 
 const mountedOnPhone = (data: Data) => mountedAs({ ...ON_A_PHONE, data });
 
-/** An iPad keeps its garden: the board with the chat floating over it. */
 const ON_AN_IPAD: OnPhone = {
   ...ON_A_PHONE,
   screens: heldScreens("tablet", "one"),
@@ -277,7 +276,6 @@ const templated = (data: Data): Data => ({
           : GARDEN_TEMPLATE,
   })),
 });
-/** The card computer use raises on the Mac when a Tendy of Moss, on a linked machine, needs Chrome. */
 const appCard = async (): Promise<Call> => {
   const g = garden({
     toolkits: [computer, personsSettings("", "not listed")],
@@ -2236,7 +2234,6 @@ describe("a page a Tendy drew, on the phone", () => {
     ].map((href) => {
       const link = inside.createElement("a");
       link.setAttribute("href", href);
-      // A browser reads it against the page Tend is on, which Android serves over http.
       Object.defineProperty(link, "href", {
         value: new URL(href, "http://tauri.localhost/index.html").href,
       });

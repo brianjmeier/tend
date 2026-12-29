@@ -203,7 +203,6 @@ export const onceShared = (
     );
 };
 
-// A retry may upload the same files again under new ids, so a share is known by its words and its files' names, types and bytes, in order.
 const mediaDigest = async (
   crypto: Cryptography,
   files: Pick<Files, "read">,

@@ -549,7 +549,7 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
           garden: seen.home,
           role: RoleId.spelled("saver"),
           safety: "yolo",
-          automations: "on",
+          listenerSwitch: "on",
           toolkits: expect.arrayContaining([
             { toolkit: "saving", name: "Saving", from: [{ kind: "role" }] },
             { toolkit: "board", name: "Board", from: [{ kind: "role" }] },

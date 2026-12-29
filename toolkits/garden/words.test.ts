@@ -103,7 +103,7 @@ describe("the texts a Tendy reads about Tend", () => {
     const entries = [
       "garden",
       "toolkit",
-      "Automations",
+      "Listeners",
       "settings",
       "person's folder",
     ].map((word) => WORDS.find((one) => one.word === word)!.says);
@@ -176,7 +176,7 @@ describe("the texts a Tendy reads about Tend", () => {
       "toolkit",
       "tool",
       "listener",
-      "Automations",
+      "Listeners",
       "settings",
       "program",
       "fallback",

@@ -14,7 +14,6 @@ export type SendsFrom = "window" | "overlay";
 export const sendsKey = (tendy: TendyId, from: SendsFrom): string =>
   `tend.chat.sends.${from}.${tendy}`;
 
-/** Which Tendies have a message on its way, so a page can go on with them all. */
 export const sendsOpenKey = (from: SendsFrom): string =>
   `tend.chat.sends.${from}`;
 

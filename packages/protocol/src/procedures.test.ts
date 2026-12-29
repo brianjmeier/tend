@@ -34,6 +34,18 @@ const region = {
 };
 
 describe("an account listing from a machine one build apart", () => {
+  test("an unversioned retry cannot be mistaken for approval of a current hold", () => {
+    const input = {
+      machine: "devbox",
+      program: "claude-code",
+      account: { kind: "own" },
+      spent: { window: "seven_day", until: null, reason: null },
+    };
+    expect(decodeWith(PROCEDURES["accounts.retry"].input, input).kind).toBe(
+      "refused",
+    );
+  });
+
   test("a listing without the sign-in fields reads as accounts that cannot be signed in from here until that machine is updated, with no sign-in under way", () => {
     const work = {
       kind: "home",
@@ -822,7 +834,7 @@ describe("the procedures the acceptance run drives", () => {
     const decoded = decodeWith(change, {
       garden: "home",
       changes: [
-        { id: "automations", value: "on", was: null },
+        { id: "listeners", value: "on", was: null },
         { id: "tickets.linear.token", secret: "secret-1" },
       ],
     });
@@ -833,7 +845,7 @@ describe("the procedures the acceptance run drives", () => {
       decodes(decodeWith(asking, { garden: "home" })),
     ]).toEqual([true, false]);
     expect(decoded.kind === "decoded" ? decoded.value.changes : null).toEqual([
-      { id: "automations", value: "on", was: null },
+      { id: "listeners", value: "on", was: null },
       { id: "tickets.linear.token", secret: "secret-1" },
     ] as never);
     expect(
@@ -1380,7 +1392,10 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.changeOn": machine("devbox"),
   "accounts.list": machine("mac"),
   "accounts.add": machine("mac"),
+  "accounts.addKey": machine("mac"),
   "accounts.remove": machine("mac"),
+  "accounts.retryable": machine("mac"),
+  "accounts.retry": machine("mac"),
   "accounts.schedule": machine("mac"),
   "accounts.signIn.begin": machine("mac"),
   "accounts.signIn.complete": machine("mac"),

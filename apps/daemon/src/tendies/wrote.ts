@@ -29,11 +29,8 @@ const keptIn = (doc: Doc): Readonly<Record<string, At>> => {
   return decoded.value;
 };
 
-/** When the person last wrote to each Tendy from this machine. A linked machine can speak in the person's hand, so what one says they wrote is not in it. */
 export type Wrote = {
-  /** Throws while the record does not read, which closes what asks. */
   at(tendy: TendyId): string;
-  /** Never fails, since the person's words go out whatever becomes of the record. One that does not read is started anew. */
   note(tendy: TendyId, at: At, id?: SayId | null): Promise<void>;
 };
 
@@ -58,8 +55,6 @@ export const wroteFromHere = (
     try {
       await writer.commit((doc) => {
         const changes = new Map<PartKey, Json | null>();
-        // This machine records words before routing, even when only a linked
-        // machine has the transcript. A retry is not new writing after Stop.
         if (id !== null) {
           const key = messagesOf(tendy);
           const recent = decodeWith(list(SayId), doc.part(key) ?? []);
@@ -68,8 +63,6 @@ export const wroteFromHere = (
           if (recent.value.includes(id)) return changes;
           changes.set(key, [...recent.value, id].slice(-SAYS_KEPT));
         }
-        // A recipient missing from the current listing can come back.
-        // Its ID history follows the roster's forget and sweep rules.
         const kept = Object.entries(keptOrNone(doc)).filter(([one]) =>
           isListed(one as TendyId),
         );
@@ -82,7 +75,6 @@ export const wroteFromHere = (
   },
 });
 
-/** Whom the person writes to with this request, or null when it holds no words of theirs. Picking an option of a card is no writing. */
 export const writtenTo = (
   name: ProcedureName,
   input: unknown,
@@ -92,8 +84,6 @@ export const writtenTo = (
   if (name === "overlay.say") return root();
   if (name !== "asks.answer") return null;
   const { ask, replies, together } = input as Answering;
-  // The map owner records each direct recipient after validating the whole
-  // submission. Its anchor alone says nothing about who received words.
   if (together || !replies.some((one) => one.words !== "")) return null;
   const found = asks().find((one) => one.id === ask);
   return found?.map === undefined ? (found?.from ?? null) : null;

@@ -31,7 +31,6 @@ import {
   OLD_AUTO_REVIEW,
 } from "./keep-reviewing";
 
-/** A garden an older Tend reviewed in by itself, with Settings as the daemon keeps it: a value stands only once it was written. */
 const updated = (oldOn: "itself" | "a garden above" = "itself") => {
   const written = new Map<string, Json>(
     oldOn === "itself" ? [[OLD_AUTO_REVIEW, true]] : [],
@@ -92,7 +91,6 @@ const updated = (oldOn: "itself" | "a garden above" = "itself") => {
   const planting = plantedWith(false, "reviewers.desk", settings as never);
   planting.g.choose(AUTO_REVIEW, null);
   planting.g.choose(OLD_AUTO_REVIEW, true);
-  /** The person saves what was proposed. */
   const save = (): void => {
     written.set(AUTO_REVIEW, "o/r");
     planting.g.choose(AUTO_REVIEW, "o/r");

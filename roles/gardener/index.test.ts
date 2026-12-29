@@ -110,7 +110,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
         "Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing` whenever where you stand changes, the end included, and end a Tendy with `garden.end` once its work is finished.",
       ),
       body.includes(
-        "A pull request it still tends is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with `pr.leave` first.",
+        "A pull request it still tends is then handed on to be fixed while the garden's Listeners are on; when the person wants it left alone, leave it with `pr.leave` first.",
       ),
       body.includes("merged, closed or left alone"),
       Object.keys(gardenToolkit.tools.end.input).includes("why"),

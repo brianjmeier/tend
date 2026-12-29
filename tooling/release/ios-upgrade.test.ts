@@ -51,7 +51,6 @@ const NEXT: App = {
   CFBundleVersion: "1078",
 };
 
-/** What a rejected promise said, or that it was kept. */
 const outcome = (work: Promise<unknown>) =>
   work.then(
     () => "passed",
@@ -207,7 +206,6 @@ test("UI tests run one at a time, without coverage, performance traces or failur
     expect(command).toContain(part);
 });
 
-/** A UI runner that gives these runs in turn, and what was asked of it. */
 const runnerOf = (...runs: readonly UiRun[]) => {
   const asked: string[] = [];
   const left = [...runs];

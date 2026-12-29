@@ -32,8 +32,6 @@ permit = src / "turns/admission.ts"
 recover = src / "turns/recover.ts"
 roster = src / "tendies/index.ts"
 
-# Each control names the required failure. The handoff test stops on its first
-# failing schedule, so check the barrier in the decoded witness as well.
 suites = {
     "progress": (kits / "reviewers/due.test.ts", "a delayed progress report cannot erase", 1),
     "saving": (kits / "reviewers/attempt.test.ts", "a reassignment during pr.diff cannot save|a delayed review cannot|a new hold takes precedence|a previously stored changes draft", 8),

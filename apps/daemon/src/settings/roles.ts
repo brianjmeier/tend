@@ -98,7 +98,6 @@ export type RunsOptions = {
     items: readonly FallbackItem[],
   ) => NextStart;
   readonly own: (garden: TendyId) => readonly Json[];
-  /** What the garden reads where it keeps these itself: them, then what it takes from above. */
   readonly defaults: (garden: TendyId, own: readonly Json[]) => readonly Json[];
   readonly around: (garden: TendyId) => readonly TendyId[];
   readonly named: (garden: TendyId) => string;
@@ -676,7 +675,6 @@ export const roleRuns = (options: RunsOptions) => {
     credential: pick.account as Pool["accounts"][number]["credential"],
   });
 
-  /** These defaults with the role's own pool changed. What the garden's pools gave the role beside that goes along. */
   const withPool = (
     garden: TendyId,
     stored: readonly Json[],

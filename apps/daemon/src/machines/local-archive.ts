@@ -22,8 +22,6 @@ type Cached = {
   readonly bytes: number;
 };
 
-// Read file contents rather than relying on mtimes. Editors and build
-// tools can preserve both size and mtime when replacing a source.
 const fingerprint = async (
   files: Files,
   daemon: string,
@@ -55,9 +53,6 @@ const fingerprint = async (
   return hash.digest("hex");
 };
 
-// This runs in a short-lived copy of the daemon, never on Home's event loop.
-// A development or re-signed binary can differ from the cross-built archive.
-// Only Home's own previous result can authorize reuse of such a cache entry.
 export const prepareArchive = async (
   files: Files,
   daemon: string,
@@ -70,8 +65,6 @@ export const prepareArchive = async (
   const companion = runtime === daemon ? undefined : runtime;
   const inputs = await fingerprint(files, daemon, code, companion);
   const record = path + ".inputs";
-  // A persisted fingerprint can rule out a hit, but cannot authorize a
-  // binary. After restart the signed manifest is the only trusted digest.
   const matches = previous
     ? previous.inputs === inputs
     : (await files.kind(record)).kind === "file" &&

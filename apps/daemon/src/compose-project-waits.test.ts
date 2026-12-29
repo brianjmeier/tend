@@ -39,7 +39,6 @@ import {
   rootPair,
 } from "./test-support/compose-peer-harness";
 
-// The first daemon of a file builds and loads the roles, which is no part of any one test.
 beforeAll(async () => {
   await staticRealRolesCode();
 });
@@ -151,7 +150,6 @@ const answer = (daemon: Daemon, { id, version }: Call, label = "Use them") =>
     replies: [{ kind: "picked", labels: [label], words: "" }],
   });
 
-/** Answers the one card that stands, once the machines have settled which one that is. */
 const answered = (daemon: Daemon, leaps: Leaps): Promise<unknown> =>
   seen(
     leaps,
@@ -164,7 +162,6 @@ const toldIn = (daemon: Daemon, words: readonly string[]): readonly string[] =>
     .deliveries()
     .flatMap(({ text }) => words.filter((one) => text.includes(one)));
 
-/** Waits until agents there were told just these words of all asked for here, in this order. */
 const heard = async (
   daemon: Daemon,
   leaps: Leaps,

@@ -1,8 +1,7 @@
-import { expect } from "bun:test";
+import { expect, test as browserTest } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 
-import { browserTest } from "../../../packages/renderer/src/boards/test-support/browser";
 import { read } from "../test-support/motion-bed";
 
 const SHEET = new URL("./design-system.css", import.meta.url);
@@ -64,8 +63,6 @@ browserTest(
         ${before}
       })()`);
       const first = await view.evaluate(LAST_WORDS);
-      // Chrome on Linux can acknowledge a synthesized scroll with only
-      // touchstart and touchend. Send the intervening moves explicitly.
       const touch = (type: string, y: number) =>
         view.cdp("Input.dispatchTouchEvent", {
           type,

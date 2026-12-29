@@ -11,7 +11,6 @@ import type { AskView, Data } from "../../../../packages/view/src/index";
 import type { Stashes } from "../composer/stash";
 import { lastOf } from "./asked-here";
 
-/** The cards that Home and the Tendies in it raised for the person, but for those that were here before their words went out. No clock is asked, since the machines that raise them can have clocks that differ. */
 export const cardsAfter = (
   data: Data,
   before: readonly CallId[] | null,
@@ -45,13 +44,11 @@ export type WaitingCard = { readonly card: AskView; readonly more: number };
 const cardIds = (card: AskView) =>
   card.shared?.together.map((one) => one.ask) ?? [card.ask];
 
-/** Remember the last cards as groups, including a map larger than the history. */
 const useIds = (stashes: Stashes, key: string) => {
   const place = useMemo(() => stashes(key), [stashes, key]);
   const kept = useMemo(() => lastOf(place, list(CallId)), [place]);
   const [groups, setGroups] = useState(() => {
     const saved = kept.read();
-    // Older windows kept one id per card.
     return saved.length
       ? saved
       : lastOf(place, CallId)
@@ -76,7 +73,6 @@ const cardOf = (
 ): WaitingCard | null =>
   card === undefined ? null : { card, more: waiting.length - 1 };
 
-/** One card at a time, in the order they are given: the bubble names a new one until it is read, and the open chat holds it until it is answered or skipped. */
 export const useCards = (
   raised: readonly AskView[],
   open: boolean,
@@ -106,7 +102,6 @@ export const useCards = (
     newest: unread.at(-1)?.ask ?? null,
     held,
     open: (card: AskView) => setOpened(card.ask),
-    /** Puts one card's line away. One that came just before has its own line next. */
     dismiss: reads,
     skip: (card: AskView) => addSkipped(card),
   };

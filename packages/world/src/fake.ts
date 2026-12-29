@@ -1275,7 +1275,6 @@ export type FakeHttp = Http & {
   respond(method: Method, url: string, answer: HttpAnswer): void;
   respondStreamed(method: Method, url: string, answer: HttpStreamed): void;
   respondNever(method: Method, url: string): void;
-  /** Answers what it knows, each time it is asked, before anything queued; null leaves a request to what was set before it, then to the queue. */
   respondAlways(answers: (request: HttpRequest) => HttpAnswer | null): void;
   sent(): HttpRequest[];
 };

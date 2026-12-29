@@ -72,8 +72,6 @@ function operation(
   }
 }
 
-// Rebuild each authorized request from the allowlist. A guest cannot set
-// trusted launch metadata, an owner, or an executable.
 export function leaseDoor(host: Options): LeaseDoor {
   const { world, credential, granted, running, report } = host;
   const registry = poolRegistry(host);

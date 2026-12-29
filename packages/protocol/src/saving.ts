@@ -108,7 +108,6 @@ export const savePaths = (paths: readonly string[]): boolean =>
         ),
   );
 
-// Locked sources run through the written-listener isolate. They never become files.
 export const ROLE_LISTENERS = SettingId.spelled("roles.listeners");
 export const lockedListener = message({
   role: words(["builder"] as const),

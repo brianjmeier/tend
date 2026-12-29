@@ -120,7 +120,7 @@ export type Fixers = { readonly owing: string; readonly count: number };
 
 export type Tending = {
   readonly pull: PrRef;
-  readonly garden: string;
+  readonly garden: string | null;
   readonly tendy: string | null;
   readonly was: string | null;
   readonly watching: boolean;
@@ -130,14 +130,11 @@ export type Tending = {
   readonly fork: boolean | null;
 };
 
-/** A hold a version before agreements kept as a block. It is stored back as it was, so that version still reads the record. */
 export type Carried = {
-  /** Who was to clear it, the person or one Tendy, or null for a proof, which whoever works on the change shows. */
   readonly doer: string | null;
   readonly what: string;
   readonly reasons: Reasons;
   readonly kept: Json;
-  /** What that version kept as shown for it, and the heads it was shown at. */
   readonly proofs: readonly Json[];
   readonly shownAt: readonly string[];
 };
@@ -253,7 +250,6 @@ const reasonNow = struct<Reason>({
 const isArrow = (reason: unknown): boolean =>
   isRecord(reason) && reason.kind === "train";
 
-// Versions before 0.1.0 told a wait an arrow of a merge train set apart, with steps nothing ran. It is a wait as any other.
 export const reasonOf: Decoder<Reason> = {
   decode: (value, where, refuse) =>
     reasonNow.decode(
@@ -270,7 +266,6 @@ const listedReasons = list(reasonOf);
 const isPersons = (reason: unknown): boolean =>
   isRecord(reason) && reason.by === "person";
 
-// An arrow beside another reason adds nothing to it, but where the person drew it, only they lift that wait.
 const withoutArrows = (value: unknown): unknown => {
   if (!Array.isArray(value)) return value;
   const others = value.filter((one) => !isArrow(one));
@@ -397,7 +392,7 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
   tending: nullable(
     struct<Tending>({
       pull: struct<PrRef>({ owner: text, repo: text, number: whole }),
-      garden: text,
+      garden: nullable(text),
       tendy: nullable(text),
       was: nullable(text),
       watching: flag,
@@ -558,7 +553,6 @@ const carriedAs = (block: Json | undefined): CarriedAs | null => {
     : null;
 };
 
-// Versions before this one know no wait that ends at a time, so it is stored as something for the person to clear, in words that read back.
 const timed = (block: Json): Json => {
   if (!isObject(block) || block.kind !== "action") return block;
   const at = typeof block.what === "string" ? untilOf(block.what) : null;
@@ -664,7 +658,6 @@ const isEmpty = (kept: PrRecord): boolean =>
   kept.waits.length === 0 &&
   kept.tending === null;
 
-// Written as the versions before agreements wrote it, so one of them that runs again after an update still reads it.
 const blockedStored = ({ blocked: book, carried }: PrRecord): Json => {
   if (book === null && carried.length === 0) return null;
   const kept = carried.map((one) => one.kept);
@@ -685,7 +678,6 @@ export const storedRecord = (record: PrRecord): Json | null => {
   const { carried: _carried, ...rest } = record;
   return {
     ...rest,
-    // The versions before 0.1.0 read no record without it.
     claim: null,
     blocked: blockedStored(record),
   } as unknown as Json;

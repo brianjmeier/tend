@@ -39,7 +39,6 @@ export type WholeRead<S> =
   | { readonly kind: "stopped"; readonly stopped: S }
   | { readonly kind: "torn" };
 
-/** The first piece tells how long a piece is, and the rest are asked for side by side. A file that is not as long as its page says is torn. */
 export const pageFileWhole = async <S>(
   total: number,
   ask: (at: number) => Promise<PieceRead<S>>,

@@ -1,5 +1,7 @@
 import {
   ROLE_LISTENERS,
+  MODEL_DEFAULTS,
+  MODEL_MATCHES,
   lockList,
   decodeWith,
   unseenEscaped,
@@ -31,17 +33,22 @@ import { Note } from "../../../settings/note";
 import { SafetyRow } from "../../../settings/safety-row";
 import { StartRows } from "../../../settings/starting";
 import type { DeclaredState } from "../../../settings/use-declared";
+import { ProviderSetting } from "./providers";
+
+const providerSetting = (one: ListedSetting) =>
+  one.setting.id === MODEL_DEFAULTS || one.setting.id === MODEL_MATCHES;
 
 const holdsBans = (listed: ListedSetting): boolean =>
   String(listed.setting.id) === "models.banned";
 
 export const routesPicks = (listed: ListedSetting): boolean =>
+  providerSetting(listed) ||
   listed.setting.control.kind === "programs" ||
   listed.setting.control.kind === "fallbacks" ||
   holdsBans(listed);
 
 export const standsApart = (listed: ListedSetting): boolean =>
-  listed.setting.control.kind === "fallbacks";
+  listed.setting.control.kind === "fallbacks" || providerSetting(listed);
 
 const DRAWN_APART: ReadonlySet<ListedSetting["setting"]["control"]["kind"]> =
   new Set(["programs", "fallbacks", "carried", "starts", "secret", "list"]);
@@ -52,12 +59,10 @@ export const drawnAsValue = (listed: ListedSetting): boolean =>
 const SAYS_ALL: ReadonlySet<ListedSetting["setting"]["control"]["kind"]> =
   new Set(["select", "gate", "toggle", "count", "json", "fallbacks"]);
 
-// How much of a value its field is sure to show at once, on a phone too.
 const FIELD_SHOWS = 32;
 
 const readsAsIs = (text: string): boolean => unseenEscaped(text) === text;
 
-// Whether the row of a held setting shows all of the value held, so that nothing under it has to.
 export const rowSaysAll = (listed: ListedSetting, value: Json): boolean => {
   const { control, value: now } = listed.setting;
   if (SAYS_ALL.has(control.kind) || holdsBans(listed)) return true;
@@ -115,6 +120,10 @@ export function ByKind({
   readonly picks: MachinePicks;
 }): ReactNode {
   const removing = useRemoves();
+  if (providerSetting(listed))
+    return (
+      <ProviderSetting listed={listed} state={state} at={at} picks={picks} />
+    );
   if (listed.setting.id === ROLE_LISTENERS && at.drawn.kind === "live") {
     const locked = decodeWith(
       lockList,

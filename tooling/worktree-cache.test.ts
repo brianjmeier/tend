@@ -71,9 +71,7 @@ describe("worktree cache detection and timings sharing", () => {
       version: 1,
       files: { "tests/tracer/window.test.ts": 12000 },
     });
-    // Does not overwrite existing timings in wtB.
     expect(await seedTimingsCache(wtB, timingsRel, {})).toBe(false);
-    // Disabled on GitHub-hosted runners.
     expect(
       await publishTimingsCache(wtA, timingsRel, {
         RUNNER_ENVIRONMENT: "github-hosted",

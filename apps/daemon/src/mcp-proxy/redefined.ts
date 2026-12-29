@@ -123,11 +123,6 @@ const configuredHolding = (
     toolkit: (id) => available.get(id) ?? null,
   };
   const held = holding(() => active, carried);
-  // The active registry and MCP settings own these caches. Carry order and
-  // origin affect provenance. An assignment to another role has no effect.
-  // Keep both the current and previous pass. Interleaved gardens with
-  // different assignments can reuse their own selections without retaining
-  // historical settings after those gardens leave the roster.
   let last = new Map<string, Held>();
   let activeHolds = new Map<string, Held>();
   const byRef = new WeakMap<readonly KeptCarry[], Map<string, Held>>();
@@ -175,7 +170,6 @@ const configuredHolding = (
     }
     const worn = roleHeld(active, role, pairs);
     const all = home ? worn : heldAway(active, worn);
-    // Hidden proxy tools still contribute their toolkit's listeners.
     const result =
       internal.size === 0
         ? all

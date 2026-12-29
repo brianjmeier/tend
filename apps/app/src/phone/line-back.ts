@@ -30,7 +30,6 @@ export const onLineBack =
       if (state.kind === "up") again();
     });
 
-/** The paired page's client: what a drop cut off is asked for again the moment the line is up. */
 export const backAtOnce = (line: RelayClient): RelayClient => {
   const client: RelayClient = {
     ...line,

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Local stand-ins only. The process and fault checks use macOS sandbox-exec.
 set -euo pipefail
 unset CDPATH
 cd -P -- "$(dirname "$0")/../.."
@@ -24,7 +23,6 @@ effects=$("$confine" "$bun" "$qa/delivery/effects.ts")
 memory=$("$confine" "$bun" "$qa/delivery/replay.ts")
 controls=$("$confine" "$(xcrun --find python3)" -I "$qa/delivery/controls.py" "$bun")
 if [[ ${1:-} = --full ]]; then
-  # The observer reads process counters. Only its workers run inside the sandbox.
   "$bun" "$qa/load/scale.ts" 10 stop >&2
   for count in 1 10 50 100; do "$bun" "$qa/load/scale.ts" "$count" 20 >&2; done
   "$bun" "$qa/load/scale.ts" 100 60s >&2

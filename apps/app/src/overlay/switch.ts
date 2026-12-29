@@ -17,7 +17,6 @@ import type { Shell } from "../shell-bridge";
 
 export type OverlayChoice = { readonly on: boolean; readonly keys: Keys };
 
-/** The choice as this machine's settings hold it, and whether the window is kept out of screen recordings, as the setting is listed and on. */
 export type OverlayRead = OverlayChoice & { readonly outOfCaptures: boolean };
 
 export type OverlayKept = {
@@ -29,7 +28,6 @@ export type OverlayKept = {
 };
 
 export type OverlayShell = {
-  /** Whether the window is kept out of screen recordings counts only when the shell makes it. */
   readonly set: (
     choice: OverlayChoice,
     outOfCaptures: boolean,
@@ -164,35 +162,44 @@ export const keptOverlay = async (
     told();
     return words;
   };
+  let applied = false;
+  const apply = async (choice: OverlayChoice): Promise<string | null> => {
+    const why = await edge.set(choice, outOfCaptures);
+    applied = why === null;
+    return why;
+  };
   const handed = async (choice: OverlayChoice): Promise<string | null> => {
-    const shellRefused = await edge.set(choice, outOfCaptures);
-    if (shellRefused !== null) {
-      await edge.set(chosen, outOfCaptures);
-      return shellRefused;
-    }
-    const daemonRefused = await edge.write(choice, chosen);
-    if (daemonRefused !== null) {
-      await edge.set(chosen, outOfCaptures);
-      return daemonRefused;
+    const why = (await apply(choice)) ?? (await edge.write(choice, chosen));
+    if (why !== null) {
+      const restored = await apply(chosen);
+      return restored === null || restored === why ? why : `${why} ${restored}`;
     }
     chosen = choice;
     return null;
   };
-  if (read !== null) refused = await edge.set(chosen, outOfCaptures);
+  let pending = Promise.resolve<string | null>(null);
+  const inTurn = (run: () => Promise<string | null>) => {
+    pending = pending.then(run, run);
+    return pending;
+  };
+  if (read !== null) refused = await apply(chosen);
   edge.onShown(() => {
-    void edge.read().then(async (again) => {
-      if (again === null) return;
+    void inTurn(async () => {
+      const again = await edge.read();
+      if (again === null) return null;
       outOfCaptures = again.outOfCaptures;
-      if (sameChoice(again, chosen)) return;
+      if (applied && sameChoice(again, chosen)) return null;
       chosen = choiceOf(again);
-      said(await edge.set(chosen, outOfCaptures));
+      return said(await apply(chosen));
     });
   });
   return {
     chosen: () => chosen,
     refused: () => refused,
-    choose: async (choice) =>
-      said(keysRefusal(spelledKeys(choice.keys)) ?? (await handed(choice))),
+    choose: (choice) =>
+      inTurn(async () =>
+        said(keysRefusal(spelledKeys(choice.keys)) ?? (await handed(choice))),
+      ),
     watch: (changed) => {
       watchers.add(changed);
       return () => {

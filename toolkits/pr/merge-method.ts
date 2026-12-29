@@ -16,7 +16,6 @@ const HOWS: Readonly<Record<MergeMethod, MergeHow>> = {
   REBASE: "rebase",
 };
 
-/** The method Tend names to GitHub: the one its auto-merge has, else one the repository allows, a squash where it may be. */
 export const methodFor = ({
   autoMergeMethod,
   mergeMethods,
@@ -27,11 +26,9 @@ export const methodFor = ({
     : (mergeMethods[0] ?? "SQUASH");
 };
 
-/** How a pull request merges where nobody picks a way. */
 export const wayFor = (facts: Merging): MergeWay =>
   facts.mergeQueue ? "queue" : HOWS[methodFor(facts)];
 
-/** Why the way is a choice Tend would make, or null where the repository or the pull request leaves only one. */
 export const whyUnsettled = (facts: Merging): string | null => {
   const allowed = facts.mergeMethods;
   if (facts.mergeQueue || facts.autoMergeMethod !== null) return null;
@@ -52,7 +49,6 @@ const PRESS: Readonly<
   queue: { label: "Join merge queue", does: "It joins the merge queue for" },
 };
 
-/** What a press to merge is called, and what it does to the branch it names next. */
 export const mergeWords = (facts: Merging) =>
   !facts.mergeQueue &&
   facts.autoMergeMethod === null &&

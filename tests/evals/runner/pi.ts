@@ -1,5 +1,3 @@
-// Loaded explicitly by Pi with extension discovery and built-in tools disabled.
-// Use the same isolated garden and tools as the Claude Code trials.
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";

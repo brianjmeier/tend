@@ -127,7 +127,6 @@ fn the_native_launch_targets_never_replace_a_pairing_offer() {
     assert_eq!(opened.take().as_deref(), Some(PAIRING));
 }
 
-// apps/app/src/phone/surface.test.ts holds the page to the same list.
 #[test]
 fn the_shell_reads_everything_the_page_asks_of_the_phone() {
     use tend_window::phone::SurfaceRequest;

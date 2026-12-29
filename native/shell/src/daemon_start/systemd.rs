@@ -37,7 +37,6 @@ fn transient(run: &Run, application: &Path, place: &Place, home: &Path, environm
     done(run(Path::new("systemd-run"), &list, ASK_BOUND)?)
 }
 
-// An older daemon would write to the newer one's data, so a version nobody can read counts as newer.
 fn outranks(running: Option<&str>, ours: Option<&str>) -> bool {
     let order = running.zip(ours).and_then(|(running, ours)| crate::updater::build_order(running, ours));
     order.is_none_or(std::cmp::Ordering::is_gt)
@@ -59,7 +58,6 @@ pub fn start(run: &Run, facts: &Facts, application: &Path, place: &Place, home: 
         if program.as_deref() == Some(&Shape::LinuxDirectory.daemon(application)) {
             return Ok(());
         }
-        // A window can use any daemon of its own build, and replacing one cuts its agents off, so only one whose files are gone is.
         let build = (facts.running_build)();
         let serves_us = build.is_some() && build == facts.our_build && program.is_some_and(|program| program.is_file());
         if serves_us || outranks(build.as_deref(), facts.our_build.as_deref()) {
@@ -73,10 +71,8 @@ pub fn start(run: &Run, facts: &Facts, application: &Path, place: &Place, home: 
         return Ok(done(asked(run, "systemctl", &["--user", "start", DAEMON_UNIT])?)?);
     }
     if started_by_a_window {
-        // Another build's daemon makes way, since a window opens a garden only on a daemon of its own build.
         done(within(run, STOP_BOUND, "systemctl", &["--user", "stop", DAEMON_UNIT])?)?;
     }
-    // Two windows opened at once both get here, and systemd takes the unit from the first alone.
     let already = || show().is_ok_and(|unit| unit.stdout.lines().any(|said| said == "Transient=yes"));
     transient(run, application, place, home, environment).or_else(|why| if already() { Ok(()) } else { Err(why.into()) })
 }

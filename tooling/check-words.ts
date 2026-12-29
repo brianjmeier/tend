@@ -51,7 +51,6 @@ export const addedIn = (diff: string): readonly Added[] | null => {
     ) {
       return null;
     } else if (!inHunk && text.startsWith("+++ ")) {
-      // Git terminates an unquoted path containing a space with a tab.
       const named = FILE.exec(text.replace(/\t$/, ""));
       if (named === null && text !== "+++ /dev/null") return null;
       file = named?.[1] ?? null;
@@ -158,7 +157,6 @@ export const shippingDiff = [
   "--no-renames",
   "--no-ext-diff",
   "--no-textconv",
-  // Even a small source file can exceed the user's core.bigFileThreshold.
   "--text",
   "--unified=0",
   "--no-color",
@@ -173,7 +171,6 @@ const verdictIn = (stdout: string): string => {
       readonly modelUsage?: unknown;
       readonly structured_output?: unknown;
     } | null;
-    // Settings can point the name "opus" at another model.
     const models = Object.keys(said?.modelUsage ?? {});
     return said?.is_error === false &&
       models.length > 0 &&
@@ -193,8 +190,6 @@ export const opusJudge =
     deadline: () => AbortSignal,
   ): Judge =>
   async (prompt) => {
-    // Keep source off the process command line, and Claude's own output out
-    // of the logs: it may echo the identifiers this check protects.
     const signal = deadline();
     try {
       const asked = await processes.run(
@@ -220,8 +215,6 @@ export const opusJudge =
             ],
             cwd,
           ),
-          // Claude Code reads a file mentioned with @ into the request itself,
-          // whatever tools it is given.
           env: [...env, ["CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"]],
           stdin: new TextEncoder().encode(prompt),
         },
@@ -229,9 +222,7 @@ export const opusJudge =
       );
       if (!signal.aborted && succeeded(asked))
         return { kind: "answered", text: verdictIn(decoded(asked.stdout)) };
-    } catch {
-      // Failed launches and cancellations leave the verdict unknown.
-    }
+    } catch {}
     return {
       kind: "unreachable",
       why: signal.aborted

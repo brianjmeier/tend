@@ -327,6 +327,250 @@ describe("a machine's accounts", () => {
     ]);
   });
 
+  test("retrying the displayed quota frees just that account without a turn, and a new refusal holds again", async () => {
+    const near = await bench(ENTRIES);
+    const far = await bench(ENTRIES);
+    const home = { kind: "home", name: CredentialName.spelled("day") } as const;
+    const account = { program: CLAUDE, credential: home };
+    const own = { program: CLAUDE, credential: { kind: "own" } } as const;
+    const report = {
+      kind: "spent",
+      window: WindowName.spelled("seven_day"),
+      resets: "2026-01-07T16:00:00.000Z",
+      reason: "You've hit your weekly limit",
+    } as const;
+    for (const machine of [near, far]) {
+      await machine.accounts.add(CLAUDE, home.name);
+      await machine.models.mark(account, report);
+    }
+    await far.models.mark(own, report);
+    const listed = async () =>
+      rowsOf(await far.accounts.list(), CLAUDE)[1]!.spent;
+    const held = far.accounts
+      .retryable()
+      .find(
+        (one) => one.account.kind === "home" && one.account.name === home.name,
+      )!.spent;
+    expect((await far.accounts.retry(CLAUDE, home, held)).kind).toBe("done");
+    expect(await listed()).toBeNull();
+    expect(far.models.marksOf(account)).toEqual([]);
+    expect(near.models.freeAt(account)?.at).toBe(report.resets);
+    expect(far.models.freeAt(own)?.at).toBe(report.resets);
+    const later = "2026-01-08T16:00:00.000Z";
+    await far.models.mark(account, { ...report, resets: later });
+    expect((await far.accounts.retry(CLAUDE, home, held)).kind).toBe("refused");
+    expect(far.models.freeAt(account)?.at).toBe(later);
+  });
+
+  test.each([null, "2026-01-07T16:00:00.000Z"])(
+    "a second client cannot release an identical new refusal with reset %s",
+    async (resets) => {
+      const { models: choices, accounts: kept } = await bench(ENTRIES);
+      const account = { program: CLAUDE, credential: { kind: "own" } } as const;
+      const report = {
+        kind: "spent",
+        window: WindowName.spelled("seven_day"),
+        reason: null,
+        resets,
+      } as const;
+      await choices.mark(account, report);
+      const listed = async () => rowsOf(await kept.list(), CLAUDE)[0]!.spent!;
+      const first = kept.retryable()[0]!.spent;
+      const second = kept.retryable()[0]!.spent;
+      expect((await kept.retry(CLAUDE, account.credential, first)).kind).toBe(
+        "done",
+      );
+      await choices.mark(account, report);
+      expect((await kept.retry(CLAUDE, account.credential, second)).kind).toBe(
+        "refused",
+      );
+      expect(await listed()).toMatchObject({
+        window: report.window,
+        until: resets,
+      });
+    },
+  );
+
+  test("a spend limit reported alongside a quota window is not a retryable usage limit", async () => {
+    const { accounts: kept, models: choices } = await bench(ENTRIES);
+    const account = { program: CLAUDE, credential: { kind: "own" } } as const;
+    const window = WindowName.spelled("five_hour");
+    const resets = "2026-01-07T16:00:00.000Z";
+    const reason = "You've hit your individual spend limit";
+    await choices.mark(account, { kind: "spent", window, resets, reason });
+    expect(kept.retryable()).toEqual([]);
+    const held = choices.spent(account)!;
+    expect((await kept.retry(CLAUDE, account.credential, held)).kind).toBe(
+      "refused",
+    );
+    await choices
+      .turnLimits()
+      .allowed(account, { kind: "limit-allowed", window, resets });
+    await choices.turnLimits().answered(account);
+    expect(choices.freeAt(account)?.at).toBe(resets);
+  });
+
+  test("retry and usage reports cannot dismiss a budget, spend or sign-in hold", async () => {
+    const { accounts: kept, models: choices } = await bench(ENTRIES);
+    const account = { program: CLAUDE, credential: { kind: "own" } } as const;
+    const window = WindowName.spelled("budget");
+    const resets = "2026-01-07T16:00:00.000Z";
+    await choices.mark(account, {
+      kind: "spent",
+      window,
+      resets,
+      reason: null,
+    });
+    const retry = async () =>
+      kept.retry(CLAUDE, account.credential, choices.spent(account)!);
+    expect((await retry()).kind).toBe("refused");
+    await choices
+      .turnLimits()
+      .allowed(account, { kind: "limit-allowed", window, resets });
+    await choices.mark(account, { kind: "spend-limit" });
+    expect((await retry()).kind).toBe("refused");
+    await choices.mark(account, { kind: "signed-out" });
+    expect((await retry()).kind).toBe("refused");
+    await choices.turnLimits().answered(account);
+    expect(
+      choices
+        .marksOf(account)
+        .map((mark) => String(mark.window))
+        .sort(),
+    ).toEqual(["budget", "signed_out", "spend_limit"]);
+  });
+
+  test.each([
+    ["budget", null],
+    ["seven_day", "Budget has been exceeded"],
+    ["usage", "You've hit your individual spend limit"],
+    ["seven_day_opus", null],
+  ] as const)(
+    "a successful answer does not disprove a guessed %s hold (%s)",
+    async (name, reason) => {
+      const { accounts: kept, models: choices } = await bench(ENTRIES);
+      const account = { program: CLAUDE, credential: { kind: "own" } } as const;
+      const window = WindowName.spelled(name);
+      await choices.mark(account, {
+        kind: "spent",
+        window,
+        reason,
+        resets: null,
+      });
+      await choices.turnLimits().answered(account);
+      expect(rowsOf(await kept.list(), CLAUDE)[0]?.spent).toEqual({
+        window,
+        reason,
+        until: null,
+      });
+    },
+  );
+
+  test("an older refusal written alongside a later reset cannot shorten the quota", async () => {
+    const { models: choices } = await bench(ENTRIES);
+    const account = { program: CLAUDE, credential: { kind: "own" } } as const;
+    const window = WindowName.spelled("seven_day");
+    const resets = "2026-01-07T16:00:00.000Z";
+    await Promise.all(
+      [resets, "2026-01-06T16:00:00.000Z"].map((at) =>
+        choices.mark(account, {
+          kind: "spent",
+          window,
+          resets: at,
+          reason: null,
+        }),
+      ),
+    );
+    expect(choices.freeAt(account)?.at).toBe(resets);
+  });
+
+  test("an undated throttle cannot shorten a confirmed rate limit", async () => {
+    const { models: choices } = await bench(ENTRIES);
+    const account = { program: CLAUDE, credential: { kind: "own" } } as const;
+    const resets = "2026-01-07T16:00:00.000Z";
+    await choices.mark(account, { kind: "rate-limited", resets });
+    await choices.mark(account, { kind: "rate-limited", resets: null });
+    expect(choices.freeAt(account)?.at).toBe(resets);
+  });
+
+  test("an undated allowance cannot release a confirmed quota", async () => {
+    const { models: choices } = await bench(ENTRIES);
+    const account = { program: CLAUDE, credential: { kind: "own" } } as const;
+    const window = WindowName.spelled("seven_day");
+    const resets = "2026-01-07T16:00:00.000Z";
+    await choices.mark(account, {
+      kind: "spent",
+      window,
+      resets,
+      reason: null,
+    });
+    await choices.turnLimits().allowed(account, {
+      kind: "limit-allowed",
+      window,
+      resets: null,
+    });
+    expect(choices.freeAt(account)?.at).toBe(resets);
+  });
+
+  test("an older weekly report cannot shorten a current hold, and only its machine's matching account can clear it", async () => {
+    const near = await bench(ENTRIES);
+    const far = await bench(ENTRIES);
+    const name = CredentialName.spelled("day");
+    const account = {
+      program: CLAUDE,
+      credential: { kind: "home", name },
+    } as const;
+    const resets = "2026-01-07T16:00:00.000Z";
+    const report = {
+      kind: "spent",
+      window: WindowName.spelled("seven_day"),
+      resets,
+      reason: "You've hit your weekly limit",
+    } as const;
+    for (const machine of [near, far]) {
+      await machine.accounts.add(CLAUDE, name);
+      await machine.models.mark(account, report);
+    }
+    const listed = async (machine: typeof near) =>
+      rowsOf(await machine.accounts.list(), CLAUDE).map(
+        (row) => row.spent?.until ?? null,
+      );
+    await near.models.turnLimits().answered(account);
+    await far.models
+      .turnLimits()
+      .answered({ program: CLAUDE, credential: { kind: "own" } });
+    await far.models.signedIn(account);
+    for (const older of [
+      "2026-01-04T16:00:00.000Z",
+      "2026-01-05T16:00:00.000Z",
+    ]) {
+      await far.models.mark(account, { ...report, resets: older });
+      expect(far.models.freeAt(account)?.at).toBe(resets);
+    }
+    expect([await listed(near), await listed(far)]).toEqual([
+      [null, null],
+      [null, resets],
+    ]);
+    far.fake.clock.advance(Date.parse(resets) - far.fake.clock.now());
+    expect(await listed(far)).toEqual([null, null]);
+  });
+
+  test("a successful answer clears a weekly window but not one scoped to a model", async () => {
+    const { accounts: kept, models: choices } = await bench(ENTRIES);
+    const account = { program: CLAUDE, credential: { kind: "own" } } as const;
+    for (const window of ["weekly", "seven_day_opus"])
+      await choices.mark(account, {
+        kind: "spent",
+        window: WindowName.spelled(window),
+        resets: "2026-01-07T16:00:00.000Z",
+        reason: null,
+      });
+    await choices.turnLimits().answered(account);
+    expect(rowsOf(await kept.list(), CLAUDE)[0]?.spent?.window).toBe(
+      "seven_day_opus",
+    );
+  });
+
   test("an account spent with no reset named or declared lists as spent with no end known, its guess kept off the list", async () => {
     const { models: choices, accounts: kept } = await bench(ENTRIES);
     await kept.add(PI, "team");
@@ -512,4 +756,55 @@ describe("an account's sign-in", () => {
       },
     ]);
   });
+});
+
+import { fakeSecretStore } from "../settings/fake";
+import { providerKeys } from "./provider-keys";
+
+test("a direct API key stays in machine secrets, and a lock cannot silently follow a replacement endpoint", async () => {
+  const b = await bench(ENTRIES);
+  let n = 0;
+  const store = fakeSecretStore();
+  const keys = providerKeys(
+    store,
+    b.models,
+    () => ENTRIES,
+    () => String(++n).padStart(32, "0"),
+  );
+  const input = {
+    program: CLAUDE,
+    name: "Regional",
+    endpoint: "https://eu.example.com",
+    key: "private-value",
+  };
+  expect(
+    (await keys.add({ ...input, endpoint: "http://eu.example.com" })).kind,
+  ).toBe("refused");
+  expect(
+    (await keys.add({ ...input, endpoint: "https://key@example.com" })).kind,
+  ).toBe("refused");
+  expect((await keys.add({ ...input, program: PI })).kind).toBe("refused");
+  const added = await keys.add(input);
+  expect(added.kind).toBe("done");
+  const tag = b.models.accounts()[0]!.account.credential;
+  if (tag.kind !== "tag") throw new Error("expected provider");
+  expect(
+    JSON.stringify([added, b.models.accounts(), await b.accounts.list()]),
+  ).not.toContain(input.key);
+  expect(await keys.read(ENTRIES[0]!, tag.name)).toEqual({
+    endpoint: input.endpoint,
+    key: input.key,
+  });
+  expect(
+    await keys.read({ ...ENTRIES[0]!, executable: "/other" }, tag.name),
+  ).toBeNull();
+  expect(await keys.read(ENTRIES[1]!, tag.name)).toBeNull();
+  expect((await keys.add(input)).kind).toBe("refused");
+  expect((await keys.remove(CLAUDE, tag.name)).kind).toBe("done");
+  expect(
+    (await keys.add({ ...input, endpoint: "https://us.example.com" })).kind,
+  ).toBe("done");
+  expect(await keys.read(ENTRIES[0]!, tag.name)).toBeNull();
+  expect(b.models.accounts()[0]!.account.credential).not.toEqual(tag);
+  await b.writer.close();
 });

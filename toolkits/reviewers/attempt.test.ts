@@ -27,6 +27,7 @@ import {
   reviewsSent,
   shownAt,
   heldInput,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 
 const sent = submittedReview("APPROVED", 40, LINK);
@@ -78,7 +79,6 @@ async function gardenWith(intercept: (tend: Tend, input: Input) => Tend) {
     restored,
     reload: (pull: Json) => {
       g.restart();
-      // Use a fresh live call. An earlier tool loses write access at return.
       restore = JSON.parse(JSON.stringify(pull));
     },
   };
@@ -224,8 +224,6 @@ for (const phase of ["success", "refusal", "preflight"]) {
         const replace = async () => {
           const first = await claim(tend.store, key);
           attempts.push(first);
-          // Model an intervening claim for B and a return to A. The real
-          // Reviewer takes the new A claim and its HTTP answer is lost.
           const raw = await tend.store.get(key);
           if (!isRecord(raw)) throw Error("Missing assignment");
           await tend.store.put(key, {
@@ -250,7 +248,6 @@ for (const phase of ["success", "refusal", "preflight"]) {
                 const saved = await tend.store.get(name);
                 if (name === "comment " + key && attempts.length === 0) {
                   await replace();
-                  // Supply a response so an unintended stale POST is visible.
                   shownAt(c.g, 1, "OPEN");
                   c.g.world.http.respond("POST", REVIEWS, sent);
                 }
@@ -333,6 +330,7 @@ async function approveDuring(
   await as.call("review-approval.hold", {
     reasons: ["critical code"],
     weakSpots: [],
+    explain: EXAMPLE_CHANGE,
   });
   for (let i = 0; i < 3; i++) shownAt(g, 1, "OPEN");
   g.world.http.respond("POST", COMMENTS, ok({ id: 40, html_url: LINK }));
@@ -380,7 +378,6 @@ async function approveDuring(
                 call: async (tool, args) => {
                   const result = await tend.call(tool, args);
                   if (when === "legacy draft" && tool === "pr.view") {
-                    // Before approval IDs, both records could survive a restart.
                     await tend.store.put("draft " + key, {
                       link: LINK,
                       reviewer,
@@ -550,7 +547,6 @@ test("a held draft press overtaken during pr.view cannot displace another head's
                 call: async (tool, args) => {
                   const result = await tend.call(tool, args);
                   if (tool === "pr.view" && result.kind === "done") {
-                    // Commit B's claim while the answer for A is in flight.
                     const change = await tend.store.update(key, (raw) => {
                       if (!isRecord(raw) || !isRecord(raw.review))
                         throw Error("No assignment");
@@ -619,7 +615,6 @@ test("a delayed review cannot post under a later assignment at the same commit",
       },
     },
   });
-  // Enter the callback just before the next scheduled look.
   await g.advance(LOOK_MS - 30_000);
   await g.acted();
   const first = leave(g, as, 1, "approve", "Earlier review.");
@@ -659,6 +654,7 @@ for (const cut of [
       const answer = await c.as.call("review-approval.hold", {
         reasons: ["critical code"],
         weakSpots: [why],
+        explain: EXAMPLE_CHANGE,
       });
       expect(answer.kind).toBe("done");
     };

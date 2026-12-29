@@ -320,7 +320,6 @@ describe("the folder of a Tendy that reads, while a fetch of another repository 
         await fetching.promise;
         return fetched;
       },
-      // Answers once every read asked for so far has done all it does.
       free: async (): Promise<void> => {
         freed.resolve();
         await repo.ensure(mine, "latest", null);
@@ -330,7 +329,6 @@ describe("the folder of a Tendy that reads, while a fetch of another repository 
   };
   const asIs = (files: Files): Files => files;
 
-  /** Does `first` at the next look at what a folder holds, and says when that look came. */
   const atNextLook = () => {
     let first: (() => Promise<void>) | null = null;
     let came = (): void => {};
@@ -358,7 +356,6 @@ describe("the folder of a Tendy that reads, while a fetch of another repository 
   const fails = (): Promise<never> =>
     Promise.reject(new Error("too many open files"));
 
-  // A slow disk: the folder a failed read makes again comes well after the queue moved on.
   const slowFolders = (files: Files): Files => ({
     ...files,
     createDirAll: async (path) => {

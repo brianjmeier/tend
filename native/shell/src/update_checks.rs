@@ -191,7 +191,6 @@ fn bind_requests(path: &Path) -> std::io::Result<tokio::net::UnixListener> {
     Ok(listener)
 }
 
-// A first open runs before the daemon has made its data folder.
 async fn bind_once_there(path: &Path, sleep: Sleep) -> std::io::Result<tokio::net::UnixListener> {
     loop {
         match bind_requests(path) {

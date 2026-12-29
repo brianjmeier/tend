@@ -29,7 +29,7 @@ export const boardChangedByProposal: Scenario = {
   ],
   waitsFor: [],
   daemons: "one",
-  automations: "off",
+  listenerSwitch: "off",
   run: async (daemons) => {
     const home = daemons.daemon(0);
     const files = daemons.world(0).files;

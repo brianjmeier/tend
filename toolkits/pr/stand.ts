@@ -66,7 +66,9 @@ export const readStand = async (
   ref: PrRef,
 ): Promise<Stand | null> => {
   const read = decodeWith(kept, await tend.store.get(standKey(ref)));
-  return read.kind === "decoded" ? read.value : null;
+  return read.kind === "decoded" && read.value?.short !== "Manual"
+    ? read.value
+    : null;
 };
 
 export const markStand = async (
@@ -81,13 +83,12 @@ export const markStand = async (
     : tend.store.put(standKey(ref), stand));
 };
 
-// Tend's words to a tender say "you", too: those are the person's only where they wait on a press.
 const isYours = (one: Wait): boolean =>
   one.who === "person" || (one.who === "you" && one.tone === "waits");
 
-/** Who has a pull request now, as its first wait says. */
 export const hasNow = ({ waits: [first] }: Stand): string => {
-  if (first === undefined) return WHO_HAS.tend;
+  if (first === undefined || (first.who === "you" && first.tone === "ok"))
+    return WHO_HAS.tend;
   if (isYours(first)) return WHO_HAS.person;
   return first.who === "you" || first.who === "draft"
     ? WHO_HAS.tender

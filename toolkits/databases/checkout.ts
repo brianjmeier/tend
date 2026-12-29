@@ -1,7 +1,6 @@
 import { readRecipe, recipeRefuses } from "leasehold/checkout";
 import { shellLine, type Decoder, type Json } from "tend";
 
-// The recipe as it was written, once Leasehold's rules accept it.
 export const recipeDecoder: Decoder<Json> = {
   decode: (value, where, refuse) => {
     const why = recipeRefuses(value);
@@ -16,7 +15,6 @@ export const envNamesOf = (value: Json): readonly string[] => {
     .map(({ name }) => name);
 };
 
-// The part of a recipe that runs: the seed, with the env lines it is handed. The rest only says which files to write and when to seed.
 export const seedLineOf = (value: Json): string => {
   if (recipeRefuses(value) !== null)
     throw new Error("the database's checkout could not be read");

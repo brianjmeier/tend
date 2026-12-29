@@ -30,7 +30,6 @@ export const readingOf = (value: unknown): Reading => {
   return { kind: "at", at: { row, offset } };
 };
 
-/** The last row said that the person had read when they left. */
 export const readIn = (value: unknown): number | null => {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return null;

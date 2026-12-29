@@ -34,7 +34,6 @@ const taskOf = (text: string): Task | null => {
   return summary ? { kind: "task", status, summary } : null;
 };
 
-// Only inspect whole lines of prose. Fenced code and inline examples stay literal.
 const partsOf = (
   block: MarkdownBlock,
   writing: boolean,

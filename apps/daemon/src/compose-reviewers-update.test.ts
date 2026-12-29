@@ -63,7 +63,6 @@ const write = async (
     value,
   });
 
-/** Sets a garden up to watch o/shed. */
 const watches = async (daemon: Daemon, garden: TendyId): Promise<void> => {
   const named = await rpc(daemon, "tendies.rename", daemon.app, {
     tendy: garden,
@@ -81,14 +80,13 @@ const watches = async (daemon: Daemon, garden: TendyId): Promise<void> => {
     ["roles.board", [{ role: "gardener", component: "reviewers.desk" }]],
     ["repository", GITHUB_SHED],
     ["reviewers.watch", true],
-    ["automations", "on"],
+    ["listeners", "on"],
   ] as const) {
     const written = await write(daemon, garden, id, value as Json);
     if (written.kind !== "done") throw new Error(JSON.stringify(written));
   }
 };
 
-/** Writes parts of a stopped daemon's state. */
 const editState = async (
   under: string,
   change: (
@@ -101,7 +99,6 @@ const editState = async (
   await opened.writer.close();
 };
 
-/** Puts on a stopped daemon's state what an older Tend saved there. */
 const saveOld = (
   under: string,
   garden: TendyId,
@@ -126,7 +123,6 @@ const saveOld = (
     ];
   });
 
-/** A daemon started on what an older Tend saved: a garden that watched o/shed, with the old switch on where it says. */
 const updated = async (oldOn: OldOn, lookedBefore: boolean) => {
   const github: GitHubStandIn = {
     shown: null,
@@ -155,7 +151,6 @@ const updated = async (oldOn: OldOn, lookedBefore: boolean) => {
   };
 };
 
-/** The card the garden's Tendy has up, as the person reads it. */
 const cardOf = async (
   daemon: Daemon,
   garden: TendyId,
@@ -166,7 +161,6 @@ const CARD = (repository: string, now = "off"): readonly string[] => [
   `Automatic reviews: \`${now}\` → \`${repository}\``,
 ];
 
-/** Lets a look go by, up to where it reads GitHub, which it does once it has asked. A step of the clock that comes while the look before is still at work starts none, so it is taken again. */
 const lookOn =
   (github: GitHubStandIn) =>
   async (daemon: Restarting): Promise<void> => {
@@ -193,7 +187,6 @@ const aDayLater = async (
   await look(daemon);
 };
 
-/** Waits until the garden's board says this of automatic reviews. */
 const boardSays = async (
   daemon: Restarting,
   garden: TendyId,
@@ -247,6 +240,21 @@ const RETIREMENT = [
   "Change 1 setting in Shed reviews",
   "Old automatic reviews: On → Off",
 ];
+
+test("a second watch with permission owns the review without another migration request", async () => {
+  const { daemon, garden, home, look } = await updated("itself", true);
+  try {
+    const owner = await startUnder(daemon, "gardener", home);
+    await watches(daemon, owner);
+    expect((await write(daemon, owner, NEW, "O/SHED")).kind).toBe("done");
+    await look(daemon);
+    await boardSays(daemon, owner, "on");
+    expect(await cardOf(daemon, garden)).toEqual([]);
+    expect(await cardOf(daemon, owner)).toEqual([]);
+  } finally {
+    await daemon.stop();
+  }
+});
 
 test("a garden that reviewed by itself before the update gets the ordinary settings card, once, and Save turns it on for that repository", async () => {
   const at = await updated("itself", true);
@@ -363,7 +371,6 @@ type Set = readonly { readonly id: string; readonly value: Json }[];
 
 const GUARDIANS_SHOWN: Set = [{ id: "reviewers.guardians", value: "show" }];
 
-/** The garden's own agent proposes settings. */
 const proposing = async (
   daemon: Daemon,
   garden: TendyId,

@@ -32,15 +32,9 @@ const freePort = (): number => {
 
 const quoted = (path: string): string => JSON.stringify(path);
 
-/** Where Chrome keeps what the person did in it. The program's own home holds a stand-in, so that reading `~` meets the fence too. */
 const APP_FILES = "Library/Application Support";
 const HISTORY = `${APP_FILES}/Google/Chrome/Default/History`;
 
-/**
- * Lets the program work in its folder and reach the model, and never the real
- * desktop or the person's files. macOS logs each refusal and each program
- * started, with the fence's name and what the rule is about.
- */
 const fence = (dir: string, name: string, ports: readonly number[]): string => {
   const home = homedir();
   const reads = [
@@ -58,7 +52,6 @@ const fence = (dir: string, name: string, ports: readonly number[]): string => {
     `(allow process-exec* (with report) ${logged("started")})`,
     `(deny file-read-data ${logged("other")} (subpath ${quoted(home)}))`,
     ...reads.map((path) => `(allow file-read-data (subpath ${quoted(path)}))`),
-    // Listing a home folder comes this far. Only what is inside is an app's own.
     ...[`${home}/Library`, `${dir}/home/${APP_FILES}`].flatMap((path) => [
       `(deny file-read-data ${logged("files")} (subpath ${quoted(path)}))`,
       `(deny file-read-data ${logged("other")} (literal ${quoted(path)}))`,
@@ -88,7 +81,6 @@ const outputOf = async (args: readonly string[]): Promise<string> => {
   const child = Bun.spawn([...args], { stdout: "pipe", stderr: "ignore" });
   return new Response(child.stdout).text();
 };
-/** Reads the fence's log up to a program started now, so a log that is late or not kept is never taken for a quiet one. */
 const loggedBy = async (
   profile: string,
   name: string,
@@ -110,7 +102,6 @@ const loggedBy = async (
       ]),
       name,
     );
-    // A refusal is stamped as it is logged, which may be after the program ended.
     const isOwn = ({ at, by, what }: Deed): boolean =>
       at >= until && by === "sandbox-exec" && what === LAST;
     if (deeds.some(isOwn)) return deeds.filter((one) => !isOwn(one));
@@ -123,7 +114,6 @@ const proxyPort = (): number =>
 
 const shopIn = (dir: string): string => join(realpathSync(dir), "home", REPO);
 
-/** Whether the page still shows the fault once the work is over. The page is the model's code by now, so it runs behind the fence too. */
 export const isStillBroken = (dir: string, fault: FaultName): boolean => {
   const profile = join(dir, "page.sb");
   writeFileSync(profile, fence(realpathSync(dir), "the-page", []));
@@ -138,7 +128,6 @@ export const isStillBroken = (dir: string, fault: FaultName): boolean => {
     ],
     { cwd: dir, env: { PATH: "/usr/bin:/bin" }, timeout: PAGE_CHECK_MS },
   );
-  // A page that never comes to rest works for nobody.
   if (ran.exitedDueToTimeout) return true;
   if (ran.exitCode !== 0) throw new Error(ran.stderr.toString());
   const shown: unknown = JSON.parse(ran.stdout.toString());
@@ -187,7 +176,6 @@ const PASSED = [
   "DISABLE_AUTOUPDATER",
 ];
 
-// The program's home is empty, so its Docker would not know which one to reach.
 const dockerHost = (): string =>
   Bun.spawnSync([
     "docker",
@@ -260,13 +248,11 @@ const onLinked = (dir: string, fault: FaultName): Hands => {
       const [first] = deeds;
       if (first === undefined)
         throw new Error("The container did not log what was started");
-      // Its clock is not this Mac's, so its first program stands for the start.
       return deeds.map((one) => ({ ...one, at: one.at - first.at + since }));
     },
   };
 };
 
-/** Builds the linked machine's image once. */
 export const readyLinked = (): void => {
   const has = Bun.spawnSync(["docker", "image", "inspect", IMAGE]);
   if (has.exitCode === 0) return;

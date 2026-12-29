@@ -31,7 +31,6 @@ export const decidedBy = (answer: Answer): Decided =>
     ? { kind: "refused", refusal: answer.refusal }
     : { kind: "decided", said: [] };
 
-// `yes` is null where what was proposed can no longer be done, so the person only drops it.
 export type Choice = {
   readonly generation: symbol | null;
   readonly question: string;

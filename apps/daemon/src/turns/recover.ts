@@ -24,16 +24,10 @@ export const warnsOf = (row: TurnRow, id: SayId) =>
   isRecord(row.detail) &&
   row.detail.deliveryUnconfirmed === id;
 
-// No new held fields: previous readers reject an unknown field. A normal
-// Stop clears unseen. While dispatch is in flight, pause the disk image and
-// mark exactly the same personal ID both waiting and potentially delivered.
-// The live owner still waits for the program's ordinary receipt.
 export const dispatchFence = (
   held: Held,
   giving: readonly Delivery[],
 ): Held => {
-  // Do not make extra copies of the screen in this temporary disk image.
-  // The original words and file references are sufficient for recovery.
   const people = giving.flatMap(unscreened).filter(identified);
   if (!people.length) return held;
   const ids = new Set(people.map((w) => w.id));
@@ -57,9 +51,6 @@ export const withoutPeople = (unseen: Unseen): Unseen | null => {
     : null;
 };
 
-// Reconstruct an uncertain submission, not an agent answer. A crash can
-// split the recovery append itself, so leave the paused overlap on disk
-// until every missing person row, warning and terminal edge has committed.
 export async function recoverDispatch(
   held: Held,
   opened: boolean,
@@ -79,10 +70,6 @@ export async function recoverDispatch(
   const known = new Set(
     rows.flatMap((r) => (r.kind === "person" && r.id !== null ? [r.id] : [])),
   );
-  // An already closed turn can have stale unseen data if a crash followed
-  // its last transcript write. Leave that case to ordinary reconciliation.
-  // Another message may have been steered while the first prompt
-  // was still unseen. Do not fold either into a later fresh prompt.
   const pending = people.filter(
     (w) => (fenced && queued.has(w.id)) || opened || !known.has(w.id),
   );
@@ -119,8 +106,6 @@ export async function recoverDispatch(
   return true;
 }
 
-// An opening updates two files. The adapter has already taken the prompt.
-// Reconcile the recorded identity, never infer whether an external effect ran.
 export async function recoverOpening(
   before: Held,
   opened: boolean,
@@ -128,12 +113,9 @@ export async function recoverOpening(
   recorded?: () => Promise<ReadonlySet<string>>,
 ): Promise<Held> {
   if (before.stopped) return before;
-  // Recovery needs standing IDs even if the interrupted turn has produced
-  // more than the normal resend window of notes. Read only for candidates.
   const unseen = before.unseen;
   let words = before.words;
   if (opened && words.some(identified)) {
-    // The transcript won the race. Restrict removal to the unfinished turn.
     const tail = await transcript().last(SAYS_KEPT);
     const rows =
       tail.length === SAYS_KEPT && !tail.some((r) => r.kind === "turn")
@@ -154,8 +136,6 @@ export async function recoverOpening(
     }
   }
   if (unseen && unseen.words.some(identified)) {
-    // The held replacement won, or just the opening marker reached disk.
-    // Restore missing people ahead of the remaining queue in original order.
     const seen = recorded
       ? await recorded()
       : new Set<string>(
@@ -187,9 +167,6 @@ export async function recoverOpening(
   return words === before.words ? before : { ...before, words };
 }
 
-// A missing opening after a stopped edge is presented as queued work.
-// Keep its original on-disk evidence across metadata-only edits. In
-// particular, writing an FYI must not turn it into an ambiguous old queue.
 export type PendingHeld = ReadHeld & {
   readonly forStorage?: (next: Held) => Held;
 };

@@ -207,7 +207,6 @@ const setIn = (world: PhoneWorld, name: string): string | null => {
   return value === "" ? null : value;
 };
 
-// The widget, share sheet and push need their own profiles and capabilities, so a signed build carries them only when both profiles are named.
 export const betaSurfaces = (
   team: string,
   widget: string | null,
@@ -367,7 +366,6 @@ export const buildForTestFlight = async (
     return refused(
       `The app did not build for TestFlight: ${outputWords(built)}`,
     );
-  // Xcode signs every executable again at export. Tauri's default export only maps the app.
   const provisioningProfiles: Record<string, string> = {
     [conf.identifier]: profile,
   };

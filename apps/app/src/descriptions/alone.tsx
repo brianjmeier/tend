@@ -27,7 +27,6 @@ import { READABLE_SCALE } from "./parts/graph/layout";
 
 export const AloneContext = createContext(false);
 
-/** Whether this is drawn over everything, where a press is for the drawing itself and never picks its card. */
 export const useAlone = (): boolean => useContext(AloneContext);
 
 const openedAt = (drawing: Size, pane: Size, minimum: number): Camera => {
@@ -41,7 +40,6 @@ const openedAt = (drawing: Size, pane: Size, minimum: number): Camera => {
   };
 };
 
-/** One drawing over everything, at a size to read, to pinch and move. */
 function Alone({
   name,
   drawing,
@@ -62,8 +60,6 @@ function Alone({
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const pane = useSizeOf(element, scroll.size);
   const [moved, moveTo] = useState<Camera | null>(null);
-  // A frame takes touches in its own document. Fit the whole design initially,
-  // and let the person give those touches to the canvas to move and zoom.
   const [moving, setMoving] = useState(false);
   const camera = moved ?? openedAt(drawing, pane, frame ? 0 : READABLE_SCALE);
   const now = useRef({ camera, pane, open: { x: 0, y: 0, ...pane } });
@@ -140,7 +136,6 @@ function Alone({
 
 const AS_WIDE_AS_ITS_CARD = 0;
 
-/** A drawing wider than a phone: whole on its card, too small to press into, and alone once pressed. One with no width of its own takes its card's. */
 export function OpensAlone({
   name,
   drawing,
@@ -150,7 +145,6 @@ export function OpensAlone({
   readonly name: string;
   readonly drawing: Size;
   readonly children: ReactNode;
-  /** A design owns its touches. Its credit and comment pins stay at the person's scale. */
   readonly frame?: {
     readonly credit: ReactNode;
     readonly mark: (preview: ReactNode) => ReactNode;

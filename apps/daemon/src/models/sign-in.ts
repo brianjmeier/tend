@@ -72,21 +72,17 @@ export type SignInPlan = {
   readonly signedIn: () => Promise<void>;
 };
 
-/** Which sign-ins under way to read: those of a program in every slot, or those of one slot alone. */
 export type UnderWayOf =
   | { readonly kind: "program"; readonly program: string }
   | { readonly kind: "slot"; readonly slot: string };
 
-/** A yes or no the program waits for before it offers its page, in its own words. */
 export type SignInQuestion = { readonly key: string; readonly asks: string };
 
 export type SignInNext = SignInStarted | SignInQuestion;
 
 export type SignIns = {
   begin(plan: SignInPlan): Promise<Signing<SignInStarted>>;
-  /** Begins a sign-in whose program may ask the person yes or no first. */
   beginAsking(plan: SignInPlan): Promise<Signing<SignInNext>>;
-  /** Tells the program yes to the question last given, and gives what comes next. */
   sayYes(key: string): Promise<Signing<SignInNext>>;
   complete(key: string, code: string): Promise<Signing<SignInStanding>>;
   status(key: string): Signing<SignInStanding>;

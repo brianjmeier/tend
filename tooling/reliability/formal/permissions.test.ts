@@ -40,8 +40,6 @@ const changes = [
   [["replace", "load"], true],
 ] as const;
 
-// A gate can approve immediately. Stop may then precede the deferred span,
-// the nested request, SDK folder resolution, a second gate or completion.
 function path(route: Route) {
   return [
     "capture",
@@ -129,8 +127,6 @@ async function observe(
       },
     }),
   });
-  // Wire only the runtime ports used by these calls. Every endpoint is local
-  // and records entry before returning, independent of the runtime's answer.
   const unused = () => {
     throw Error("unexpected comment");
   };
@@ -216,12 +212,9 @@ async function observe(
   }
 }
 
-// A cut at zero changes the owner before the request. Later cuts exercise
-// pending calls. Folder preparation is outside the promised effect boundary.
 function expected(stages: string[], cut: number, fresh: boolean) {
   if ((cut === 0 && fresh) || cut === stages.length)
     return { trace: stages, answer: "done" } as const;
-  // run and fetch resolve the working folder before their first check.
   const end = cut === 0 ? 1 : stages[cut] === "folder" ? cut + 1 : cut;
   return { trace: stages.slice(0, end), answer: "denied" } as const;
 }

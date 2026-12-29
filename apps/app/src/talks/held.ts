@@ -8,7 +8,6 @@ import {
 import type { TendyId } from "../../../../packages/protocol/src/index";
 import type { Looked } from "./talks";
 
-/** How the line that opens a board begins. */
 export const BOARD_BEHIND = "Board: ";
 
 export type Unsent = { readonly words: string; readonly files: number };
@@ -20,23 +19,18 @@ export type UnsentStore = {
   readonly now: (tendy: TendyId) => Unsent;
 };
 
-/** What a phone's list and pages are handed: who stands over a page, what is new, what is unsent, and the ways between them. */
 export type TalksHeld = {
   readonly faces: readonly TendyId[];
   readonly looked: Looked;
   readonly unsent: UnsentStore;
   readonly open: (tendy: TendyId, writing: boolean) => void;
   readonly leave: () => void;
-  /** The list as it lies under a page that is dragged off it. */
   readonly list: () => ReactNode;
-  /** Whether this list only lies under a page, and is nowhere to talk from. */
   readonly under: boolean;
   readonly writes: TendyId | null;
   readonly board: (tendy: TendyId) => ReactNode;
-  /** Whose board lies open over its talk. */
   readonly boardOf: TendyId | null;
   readonly showBoard: (tendy: TendyId | null) => void;
-  /** What Tend says about a press, drawn again over the sheet that covers it. */
   readonly notice: () => ReactNode;
 };
 

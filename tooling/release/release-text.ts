@@ -1,14 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** What a release's page says, and how it is read back. The App Store job installs no package, so this imports none. */
-
 const SOURCE = /^Source commit ([a-f0-9]{40})[ \t]*$/gm;
 const NOT_NOTARIZED = "Mac build is ad hoc and not notarized by Apple.";
 const UNSIGNED_CANDIDATE = `${NOT_NOTARIZED} No TestFlight build in this candidate.`;
 const UNSIGNED_RELEASE = `${NOT_NOTARIZED} No TestFlight build in this release.`;
 
-/** Every commit the text names on a line of its own. */
 export const sourceCommits = (text: string): readonly string[] => [
   ...new Set([...text.matchAll(SOURCE)].map((found) => found[1]!)),
 ];
@@ -25,7 +22,6 @@ export const notesOf = (
   return words === null ? source : `${words}\n\n${source}`;
 };
 
-/** The commit a release's iPhone build came from, or why the App Store cannot take it. */
 export const deliveredFrom = (
   text: string,
 ): { readonly commit: string } | { readonly why: string } => {

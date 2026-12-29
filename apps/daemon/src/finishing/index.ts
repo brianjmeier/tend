@@ -83,7 +83,6 @@ export type Finished = {
   unstall(tendy: TendyId, how: Unstall): Answer;
   unrevived(tendy: TendyId): void;
   childEnded(starter: TendyId): void;
-  /** Looks again at one whose last turn was held back as owed, and is not to be asked again. */
   nothingFollows(tendy: TendyId): void;
   woke(tendy: TendyId): void;
   forget(tendy: TendyId): void;
@@ -357,7 +356,6 @@ export const finishing = ({
     idle: false,
   });
 
-  // A toolkit's obligation that stalls is told to the live Tendy that started its holder, as a result it owes would be.
   const stalledOne = (
     tendy: TendyId,
     part: Finishing,

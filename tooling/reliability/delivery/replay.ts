@@ -1,5 +1,3 @@
-// A user can explicitly repeat an uncertain prompt. Count the inputs independently
-// and read committed destination state through a fresh SQLite connection.
 import assert from "node:assert/strict";
 import { Database } from "bun:sqlite";
 import { readFile, writeFile } from "node:fs/promises";
@@ -33,9 +31,6 @@ const key = (id: TendyId) => partKey(["tools", "memory", "garden " + id]);
 const receiptKey = (id: TendyId, operationId: string) =>
   partKey(["tools", "memory", JSON.stringify(["keep", 1, id, operationId])]);
 
-// Install this observer only in the disposable test database with the first
-// daemon fully shut down. Triggers in the same transaction count committed
-// row writes, even a redundant update that leaves the final count unchanged.
 function instrument(
   home: string,
   id: TendyId,
@@ -109,8 +104,6 @@ function inspect(
 }
 
 async function exercise(home: string, keyed: boolean, audited: boolean) {
-  // Mint once before the first send. The program will receive this literal
-  // value in every copy of the prompt, including after process death.
   const operationId = crypto.randomUUID();
   const distinct = crypto.randomUUID();
   const input = keyed ? { ...data, operationId } : data;

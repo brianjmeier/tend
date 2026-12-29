@@ -56,7 +56,6 @@ const readPlace = (place: Place): number | null => {
 
 const MOVED_BY_HAND = ["pointerdown", "touchstart", "wheel", "keydown"];
 
-/** Goes back to the place kept, again and again while the drawings take their room, until it is reached or the person moves. */
 const useKeptPlace = (
   board: { readonly current: HTMLElement | null },
   place: Place,
@@ -139,7 +138,6 @@ function Stands({ tendy }: { readonly tendy: TendyId }) {
   );
 }
 
-/** A phone's board: its cards one under another, each as wide as the screen. It scrolls with its head and never zooms. */
 export function PhoneBoard({ tendy, held, panePart }: BoardParts) {
   const live = useLive();
   const scroll = useScroll();

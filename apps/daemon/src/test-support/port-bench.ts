@@ -48,8 +48,6 @@ const GIT_ENV: readonly (readonly [string, string])[] = [
 const made: string[] = [];
 const live: (() => Promise<void>)[] = [];
 
-// A lock file left open is closed by the collector instead, which throws in
-// whichever test is running by then.
 export const cleanupBenches = async (): Promise<void> => {
   for (const stop of live.splice(0)) await stop();
   for (const dir of made.splice(0))

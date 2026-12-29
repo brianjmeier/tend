@@ -768,7 +768,7 @@ describe("the real build", () => {
     if (loaded.kind === "refused")
       throw new Error("the shipped code did not load");
     expect(refusedIn(loaded.code.state())).toEqual([
-      `${join(root, "older/toolkits/lamp")}: toolkit "lamp": needs must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Automations on", or needs: "Needs nothing beside it."`,
+      `${join(root, "older/toolkits/lamp")}: toolkit "lamp": needs must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Listeners on", or needs: "Needs nothing beside it."`,
     ]);
   });
 
@@ -1050,6 +1050,8 @@ describe("the real build", () => {
         await writeFile(join(root, path), text);
       for (const [path, target] of Object.entries(links))
         await symlink(target, join(root, path));
+      if (!existsSync(join(root, typed)))
+        await symlink("mine", join(root, typed));
       const stop = new AbortController();
       const loaded = await loadCode(
         { files: realWorld().files, clock: fakeWorld(FAKE_START).clock },
@@ -1082,22 +1084,18 @@ describe("the real build", () => {
       ).toEqual({ refused: [], toolkits: ["fan", "shelf"] });
     }, 2_000);
 
-    test.skipIf(!existsSync(import.meta.dir.toUpperCase()))(
-      "loads, as the toolkit beside it does, when your folder's path is typed in another case",
-      async () => {
-        expect(
-          await loadedWith(
-            {
-              "mine/lib/fan.ts": kit("fan", ""),
-              "mine/toolkits/vase.ts": kit("vase", ""),
-            },
-            { "mine/toolkits/fan.ts": "../lib/fan.ts" },
-            "MINE",
-          ),
-        ).toEqual({ refused: [], toolkits: ["fan", "shelf", "vase"] });
-      },
-      2_000,
-    );
+    test("loads, as the toolkit beside it does, when your folder's path is typed in another case", async () => {
+      expect(
+        await loadedWith(
+          {
+            "mine/lib/fan.ts": kit("fan", ""),
+            "mine/toolkits/vase.ts": kit("vase", ""),
+          },
+          { "mine/toolkits/fan.ts": "../lib/fan.ts" },
+          "MINE",
+        ),
+      ).toEqual({ refused: [], toolkits: ["fan", "shelf", "vase"] });
+    }, 2_000);
 
     test("is refused naming the refused sibling it imports, and so is a toolkit that imports the link", async () => {
       const { refused, toolkits } = await loadedWith(
@@ -1371,7 +1369,6 @@ describe("your folder, however its path is typed", () => {
   );
 });
 
-// A file system may stamp files only every few milliseconds, and a build is kept only when its files are older than it.
 const stamped = (): Promise<void> => Bun.sleep(20);
 
 describe("on-disk build cache", () => {
@@ -1401,7 +1398,6 @@ describe("on-disk build cache", () => {
       expect(first.kind).toBe("built");
       expect(builtSpy).toHaveBeenCalledTimes(1);
 
-      // Fresh realBuild instance hits the on-disk cache without invoking Bun.build.
       const second = await realBuild(builds, SDK)(folder, [entry], never);
       expect(second.kind).toBe("built");
       expect(builtSpy).toHaveBeenCalledTimes(1);
@@ -1415,21 +1411,18 @@ describe("on-disk build cache", () => {
       expect(readValue(first)).toBe("From index.:A");
       expect(readValue(second)).toBe("From index.:A");
 
-      // Editing a source file invalidates the cache.
       await writeFile(join(helperDir, "index.ts"), helper("Edited."));
       await stamped();
       const third = await realBuild(builds, SDK)(folder, [entry], never);
       expect(builtSpy).toHaveBeenCalledTimes(2);
       expect(readValue(third)).toBe("Edited.:A");
 
-      // Adding a file that shadows directory/index.ts invalidates the cache.
       await writeFile(join(root, "code/lib/says.ts"), helper("Shadowed."));
       await stamped();
       const fourth = await realBuild(builds, SDK)(folder, [entry], never);
       expect(builtSpy).toHaveBeenCalledTimes(3);
       expect(readValue(fourth)).toBe("Shadowed.:A");
 
-      // Retargeting a symlink invalidates the cache.
       await unlink(join(root, "code/lib/link.ts"));
       await symlink(realTargetB, join(root, "code/lib/link.ts"));
       await stamped();
@@ -1437,7 +1430,6 @@ describe("on-disk build cache", () => {
       expect(builtSpy).toHaveBeenCalledTimes(4);
       expect(readValue(fifth)).toBe("Shadowed.:B");
 
-      // Pruning a deleted folder also removes its cache manifest.
       const otherDir = join(root, "other");
       const otherEntry = join(otherDir, "toolkits/lamp.ts");
       await mkdir(join(otherDir, "toolkits"), { recursive: true });
@@ -1593,7 +1585,6 @@ describe("on-disk build cache", () => {
         builtSpy.mock.calls.length,
       ]).toEqual(["a:ok", "b:ok", 1]);
 
-      // Locate the cached manifest and truncate one of the emitted outputs.
       const cacheFiles = await readdir(`${builds}-cache`);
       expect(cacheFiles).toHaveLength(1);
       const manifestPath = join(`${builds}-cache`, cacheFiles[0]!);
@@ -1604,7 +1595,6 @@ describe("on-disk build cache", () => {
       expect(manifest.files.length).toBeGreaterThanOrEqual(2);
       await writeFile(manifest.files[0]![0], "export const broken =");
 
-      // A fresh realBuild detects the damaged output, rebuilds, and loads cleanly.
       await stamped();
       const healed = await realBuild(builds, sdkV1)(folder, entries, never);
       expect([
@@ -1613,7 +1603,6 @@ describe("on-disk build cache", () => {
         builtSpy.mock.calls.length,
       ]).toEqual(["a:ok", "b:ok", 2]);
 
-      // Subsequent call hits the healed cache.
       const hit = await realBuild(builds, sdkV1)(folder, entries, never);
       expect([
         valueOf(hit, entryA),
@@ -1621,7 +1610,6 @@ describe("on-disk build cache", () => {
         builtSpy.mock.calls.length,
       ]).toEqual(["a:ok", "b:ok", 2]);
 
-      // Changing the Tend runtime version invalidates the cache.
       const sdkV2 = { ...SDK, runtime: "0.2.0:digest-b" };
       const upgraded = await realBuild(builds, sdkV2)(folder, entries, never);
       expect([
@@ -1630,7 +1618,6 @@ describe("on-disk build cache", () => {
         builtSpy.mock.calls.length,
       ]).toEqual(["a:ok", "b:ok", 3]);
 
-      // A cache manifest recorded under a different Bun version is rejected.
       const manifestV2 = JSON.parse(await readFile(manifestPath, "utf8")) as {
         bunVersion: string;
       };

@@ -33,7 +33,6 @@ const machine = (
   const told: string[] = [];
   const reported: string[] = [];
   const living = new Set<string>([FERN, MOSS, SORREL]);
-  // Each command that runs, with the share of a core it uses.
   let commands: {
     readonly pid: number;
     readonly of: TendyId;
@@ -135,7 +134,6 @@ const machine = (
     passes,
     asks,
     starts,
-    /** Those that wait for a letter by Tend's own record. */
     promised: () => [...promised.keys()],
     hears: (now: boolean) => {
       hears = now;
@@ -265,7 +263,6 @@ describe("a heavy command", () => {
   });
 });
 
-// Whoever read "Tend writes to you" gets a letter, runs the command, or was stopped or ended. These are the ways there.
 describe("a Tendy that was promised a letter", () => {
   const LETTER = "a letter";
   const SILENCE = "no letter";

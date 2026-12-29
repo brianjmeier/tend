@@ -262,7 +262,6 @@ const gap = (
       ]
     : [];
 
-// The site a named link opens, unless its own words are that site already.
 const siteBeside = (token: string): string | null => {
   const split = token.indexOf("](");
   const destination = hrefOf(token.slice(split + 2, -1));

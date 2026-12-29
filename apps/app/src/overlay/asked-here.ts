@@ -14,7 +14,6 @@ export const ASKED_KEY = "tend.overlay.asked";
 
 const KEPT = 16;
 
-/** The last of a kind, kept over a reload. */
 export const lastOf = <T>(place: Place, one: Decoder<T>) => ({
   read: (): readonly T[] => {
     const kept = decodeWith(list(one), readKept(place));
@@ -25,7 +24,6 @@ export const lastOf = <T>(place: Place, one: Decoder<T>) => ({
 
 export type Asked = {
   readonly id: SayId;
-  /** The cards that were here already as these words went out. */
   readonly before: readonly CallId[];
 };
 
@@ -36,7 +34,6 @@ export type AskedHere = {
   readonly find: (id: SayId) => Asked | null;
 };
 
-/** Remembers which words to Home went out through this client and which cards were here by then, a reload included. */
 export const askedHere = (
   client: Client,
   place: Place,
@@ -49,7 +46,6 @@ export const askedHere = (
   const call: Client["call"] = (name, input, ...rest) => {
     if (name === "tendies.say" || name === "overlay.speak") {
       const { id } = input as { readonly id: SayId };
-      // Words sent again count from when they first went out.
       const now = find(id) ?? { id, before: cardsHere() };
       asked = [...asked.filter((one) => one !== now), now].slice(-KEPT);
       kept.write(asked);

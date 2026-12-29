@@ -55,7 +55,6 @@ export const ALWAYS_RETURNS_FOCUS = (): boolean => true;
 export const RETURNS_WHEN_LOST = (): boolean =>
   document.activeElement === null || document.activeElement === document.body;
 
-// Tend's window is WebKit, where a press with the pointer focuses no button, so the button pressed last is kept here.
 let pressed: HTMLElement | null = null;
 
 document.addEventListener(
@@ -187,7 +186,6 @@ const keepsOpenInField = (event: KeyboardEvent<HTMLElement>): void => {
   if (isEditable(event.target)) keepsOpen(event);
 };
 
-/** Escape closes this wherever the focus is, and leaves it to a dialog that has opened over it. In a field it closes nothing: the content takes the keys returned, since the cover and a sheet each close on an Escape that reaches them. */
 export const useEscapeClosesOnTop = (
   cover: RefObject<HTMLElement | null>,
   close: () => void,

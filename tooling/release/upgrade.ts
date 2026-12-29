@@ -108,7 +108,6 @@ export const previousRelease = (releases: readonly Release[]): string => {
 const CANDIDATE = /^candidate-[0-9a-f]{8}$/;
 const COUNTED = /, commit ([1-9]\d*) on main$/;
 
-/** The candidate an update has to jump furthest from: the oldest still offered that came after the latest release. */
 export const oldestCandidate = (
   releases: readonly Release[],
   released: number,
@@ -129,7 +128,6 @@ export const oldestCandidate = (
 
 const APK = /^Tend-(\d+)\.apk$/;
 
-/** The number a release's phones carry: its APK names it, and before candidates the version gave it. */
 export const phoneNumberOf = (
   releases: readonly Release[],
   tag: string,

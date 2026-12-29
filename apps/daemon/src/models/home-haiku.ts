@@ -7,6 +7,7 @@ import {
   type KeptProgram,
   type LadderStep,
   type Picked,
+  type PinnedOn,
   type ProgramName,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -20,9 +21,8 @@ const CLAUDE_CODE: AdapterKind = "claude-code";
 
 const NO_HOME = "There is no Home on this machine yet.";
 
-type Found =
-  | { readonly kind: "found"; readonly picked: Picked }
-  | { readonly kind: "none"; readonly why: string };
+type Selection = Extract<PinnedOn, { kind: "choice" | "route" }>;
+type Found = Selection | { readonly kind: "none"; readonly why: string };
 
 export type HomeOnHaiku = {
   seen(): HomeHaiku;
@@ -33,6 +33,7 @@ export const homeOnHaiku = ({
   home: homeNow,
   here,
   programs,
+  lockedModel,
   steps,
   refuses,
   models,
@@ -45,11 +46,12 @@ export const homeOnHaiku = ({
   readonly programs: (
     home: TendyId,
   ) => readonly Pick<KeptProgram, "name" | "kind">[];
+  readonly lockedModel: (home: TendyId, model: ModelId) => Found | null;
   readonly steps: (home: TendyId) => readonly LadderStep[];
   readonly refuses: (home: TendyId, picked: Picked) => string | null;
   readonly models: (home: TendyId, program: ProgramName) => KeptModels | null;
   readonly laidOver: (home: TendyId) => boolean;
-  readonly layOver: (home: TendyId, picked: Picked) => Promise<Answer>;
+  readonly layOver: (home: TendyId, on: Selection) => Promise<Answer>;
   readonly takeOff: (home: TendyId) => Promise<Answer>;
 }): HomeOnHaiku => {
   const unoffered = (home: TendyId, program: ProgramName): string | null => {
@@ -69,6 +71,8 @@ export const homeOnHaiku = ({
   };
 
   const found = (home: TendyId): Found => {
+    const locked = lockedModel(home, HAIKU);
+    if (locked) return locked;
     const claudes = programs(home).filter((one) => one.kind === CLAUDE_CODE);
     const walked = steps(home).filter((step) =>
       claudes.some((one) => one.name === step.program),
@@ -83,7 +87,7 @@ export const homeOnHaiku = ({
     for (const { program, credential } of accounts) {
       const picked = { program, credential, model: HAIKU, effort: null };
       const why = unoffered(home, program) ?? refuses(home, picked);
-      if (why === null) return { kind: "found", picked };
+      if (why === null) return { kind: "route", route: picked };
       whys.push(why);
     }
     return {
@@ -110,7 +114,7 @@ export const homeOnHaiku = ({
         const at = found(home);
         return at.kind === "none"
           ? refused("invalid", at.why)
-          : layOver(home, at.picked);
+          : layOver(home, at);
       }
       const back = await takeOff(home);
       return back.kind === "refused"

@@ -22,7 +22,7 @@ export type Refusing =
   "unreachable" | "gone" | "denied" | "invalid" | RefusalKind;
 
 export type Waiting =
-  "role" | "tendy" | "delivery" | "gate" | "automations" | "authored" | Waits;
+  "role" | "tendy" | "delivery" | "gate" | "listeners" | "authored" | Waits;
 
 export type Got<T> =
   | { readonly kind: "value"; readonly value: T }

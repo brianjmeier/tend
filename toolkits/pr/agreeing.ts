@@ -1,20 +1,22 @@
 import {
   callerOf,
+  isRecord,
   parseCommitId,
   unnamedReference,
   unnamedWords,
   type Json,
+  type Stored,
   type Tend,
-  type TendyId,
 } from "tend";
 
 import { headMoved } from "../github/looks";
 
-import { reviewedFor } from "./agreed-for";
+import { decodeRecord, keyOf, storedRecord } from "./record";
+
+import { reviewedFor, reviewedPull } from "./agreed-for";
 import {
   acceptedNow,
   agreed,
-  AGREED_PREFIX,
   branchKey,
   decodeAgreement,
   describesNeed,
@@ -24,6 +26,7 @@ import {
   needsResult,
   shownProof,
   proofDetails,
+  reviewRevision,
   termsId,
   unshown,
   type Agreement,
@@ -36,10 +39,11 @@ import {
 } from "./agreement";
 import {
   EXPLAIN_IT,
-  explainedKey,
+  explanationAt,
+  reviewLines,
   isAgreedProof,
   isExplained,
-  keepExplained,
+  writeExplanation,
   labelRefusal,
   type Explained,
 } from "./explained";
@@ -50,9 +54,9 @@ import {
   type PrRef,
   type Refused,
 } from "./reads";
-import { manualNow } from "./manual";
 import { carriedWrite } from "./old-trains";
 import { olderOf } from "./older";
+import { wrongPicture } from "./picture";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
 import { everyChangeAsks, rulingsOf } from "./rulings";
@@ -153,7 +157,9 @@ const wrongInExplained = (one: Explained): string | null => {
   ];
   const wrong = said.flatMap(([what, words]) => oneLine(what, words) ?? [])[0];
   if (wrong !== undefined) return wrong;
-  return wrongForPerson(said.map(([, words]) => words));
+  return (
+    wrongForPerson(said.map(([, words]) => words)) ?? wrongPicture(one.picture)
+  );
 };
 
 export type OnBranch = {
@@ -162,10 +168,8 @@ export type OnBranch = {
   readonly branch: string;
 };
 
-/** An older hold, and the pull request it stands on. */
 export type OnPull = { readonly on: PrRef; readonly older: Older };
 
-/** Reads what an earlier version still holds the pull requests of a branch for. */
 export type OlderOn = (
   tend: Tend,
   on: OnBranch,
@@ -207,7 +211,21 @@ const unkept = (key: string): Refused => ({
 const readAgreement = async (
   tend: Pick<Tend, "store">,
   key: string,
-): Promise<KeptAgreement> => decodeAgreement(key, await tend.store.get(key));
+): Promise<KeptAgreement> => {
+  const raw = await tend.store.get(key);
+  const read = decodeAgreement(key, raw);
+  if (
+    read.kind === "refused" ||
+    !isRecord(raw) ||
+    !isRecord(raw.review) ||
+    !Object.hasOwn(raw.review, "garden")
+  )
+    return read;
+  const changed = await changeAgreement(tend, key, (kept) => kept);
+  return changed.kind === "refused"
+    ? changed
+    : { kind: "kept", agreement: changed.now };
+};
 
 type AgreementChanged = {
   readonly kind: "changed";
@@ -218,7 +236,11 @@ type AgreementChanged = {
 export const changeAgreement = async (
   tend: Pick<Tend, "store">,
   key: string,
-  move: (kept: Agreement) => Agreement | Refused,
+  move: (
+    kept: Agreement,
+    store: Stored,
+    writes: Map<string, Json | null>,
+  ) => Agreement | Refused,
 ): Promise<AgreementChanged | Refused> => {
   const seen: { outcome: AgreementChanged | Refused } = {
     outcome: unkept(key),
@@ -229,18 +251,19 @@ export const changeAgreement = async (
       seen.outcome = read;
       return new Map();
     }
-    const now = move(read.agreement);
+    const writes = new Map<string, Json | null>();
+    const now = move(read.agreement, stored, writes);
     if ("kind" in now) {
       seen.outcome = now;
       return new Map();
     }
     seen.outcome = { kind: "changed", was: read.agreement, now };
-    return new Map([[key, now as unknown as Json]]);
+    writes.set(key, now as unknown as Json);
+    return writes;
   });
   return written.kind === "written" ? seen.outcome : unkept(key);
 };
 
-/** What is still to come before a proof can stand as what was checked, or null: the card tells it in the words its result was recorded in. */
 const unprovedIn = (
   { checked, head }: Explained,
   kept: Agreement,
@@ -250,7 +273,6 @@ const unprovedIn = (
     ? `record “${checked.what}” at ${head} with pr.proved and its result, as the person reads that as what was checked, then call pr.agree with explain alone`
     : null;
 
-/** What its Tendy still has to tell the person of a change that needs their yes as far as anyone knows yet, or null. A migration, or an ADR, shows only on the pull request. */
 const toExplain = async (
   tend: Tend,
   key: string,
@@ -268,7 +290,6 @@ const toExplain = async (
     : null;
 };
 
-/** What its Tendy is told where the commit it explained is not the one its pull request shows, or null. One not pushed yet is kept for then. */
 const elsewhere = async (
   tend: Tend,
   { owner, repo, branch }: OnBranch,
@@ -289,7 +310,6 @@ const elsewhere = async (
     : `kept for ${head}, but the pull request stands at ${found.facts.head}, and the person reads only what is said of that one: push the commit you explained, or explain ${found.facts.head}`;
 };
 
-/** Keeps how a change is proven, or leaves that as agreed where nothing is named, and what its Tendy tells the person of it. */
 export const agree = async (
   tend: Tend,
   named: Naming | null,
@@ -304,7 +324,8 @@ export const agree = async (
   if (wrong !== null) return invalid(wrong);
   const at = tend.world.clock.now();
   const owed: { explain: string | null } = { explain: null };
-  const changed = await changeAgreement(tend, on.key, (kept) => {
+  let changedPicture = false;
+  const changed = await changeAgreement(tend, on.key, (kept, store, writes) => {
     const now =
       named === null ? kept : agreed(kept, { ...named, by: on.by, at });
     if (now.terms === null) return invalid(NAME_IT_FIRST);
@@ -313,24 +334,19 @@ export const agree = async (
     if (checked.kind === "shown" && !isAgreedProof(checked, now.terms))
       return invalid(notAgreedWords(checked.what, now));
     owed.explain = unprovedIn(explained, now);
-    // Given alone there is nothing else to keep.
-    return owed.explain !== null && named === null
-      ? invalid(owed.explain)
-      : now;
+    if (owed.explain !== null && named === null) return invalid(owed.explain);
+    const said = owed.explain === null ? { ...explained, by: on.by } : null;
+    changedPicture = writeExplanation(store, writes, on.key, kept, said);
+    return now;
   });
   if (changed.kind === "refused") return changed;
-  if (
-    explained !== null &&
-    owed.explain === null &&
-    !(await keepExplained(tend, on.key, { ...explained, by: on.by }))
-  )
-    return unkept(explainedKey(on.key));
   const review = changed.was.review;
   return wrote({
     agreed: on.branch,
     reviewedAgain:
       review !== null &&
-      termsId(changed.was.terms) !== termsId(changed.now.terms),
+      (changedPicture ||
+        termsId(changed.was.terms) !== termsId(changed.now.terms)),
     olderHolds: (await olderOn(tend, on, changed.now)).map(
       ({ on: pull, older }) => ({
         on: `${pull.owner}/${pull.repo}#${pull.number}`,
@@ -409,7 +425,6 @@ export const prove = async (
   });
 };
 
-/** What a hand-in still owes at its head, or the refusal of one whose proof nobody named. */
 export const owedAtHandIn = async (
   tend: Pick<Tend, "store">,
   owner: string,
@@ -436,7 +451,6 @@ const proofLine = (kept: Agreement, head: string, proof: Proof): string => {
   return `- ${proof.what}: ${proofDetails(shown)}`;
 };
 
-/** The agreement as its Reviewer reads it, with what was shown at the head it reads. */
 const agreementWords = (kept: Agreement, head: string): string => {
   const { terms } = kept;
   if (terms === null) return "";
@@ -463,15 +477,12 @@ const agreementWords = (kept: Agreement, head: string): string => {
 const olderProof = ({ by, waits }: Older): readonly string[] =>
   waits.kind === "lift" && waits.hold.who === "tender" ? [by] : [];
 
-/** What Build and land asks of an agreement before a Reviewer reads the change, and after. */
 export const agreedOn = async (
   tend: Tend,
   at: OnBranch & { readonly number: number; readonly head: string },
 ): Promise<Wrote> => {
-  const read = await readAgreement(
-    tend,
-    branchKey(at.owner, at.repo, at.branch),
-  );
+  const key = branchKey(at.owner, at.repo, at.branch);
+  const read = await readAgreement(tend, key);
   if (read.kind === "refused") return read;
   const kept = read.agreement;
   const record = await readRecord(tend, at);
@@ -481,59 +492,93 @@ export const agreedOn = async (
     ...unshown(kept, at.head).map((one) => one.what),
     ...older.flatMap(olderProof),
   ];
-  const control = await manualNow(tend, at, kept);
+  const explaining = await explanationAt(tend, key, kept, at.head);
+  const revision = reviewRevision(kept.terms, explaining);
   return wrote({
-    manual: control !== null,
-    canReview: control === null,
-    terms: termsId(kept.terms),
+    canReview: kept.terms !== null,
+    terms: revision,
     named: kept.terms !== null,
     owes: [...new Set(owes)],
-    words: agreementWords(kept, at.head),
+    words: [agreementWords(kept, at.head), ...reviewLines(explaining)].join(
+      "\n",
+    ),
     reviewed: kept.review !== null,
     supersededRound:
       kept.review?.kind === "changes" &&
       kept.review.head === at.head &&
-      kept.review.terms !== termsId(kept.terms)
+      kept.review.terms !== revision
         ? kept.review.round
         : null,
-    accepted: acceptedNow(kept, at.head),
+    accepted: acceptedNow(kept, at.head, explaining),
   });
 };
 
 export const keepOurReview = async (
   tend: Tend,
   at: OnBranch & Pick<PrRef, "number">,
-  review: Omit<OurReview, "terms" | "garden">,
+  review: Omit<OurReview, "terms">,
   assignedTerms: string | null,
 ): Promise<Wrote> => {
-  const garden = callerOf(tend) ?? tend.caller.garden;
   const key = branchKey(at.owner, at.repo, at.branch);
   await reviewedFor(tend, key, at.number);
   const changed = await changeAgreement(tend, key, (kept) =>
-    ourReview(kept, { ...review, garden }, assignedTerms),
+    ourReview(kept, review, assignedTerms),
   );
   return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
 };
 
-/** Once a garden ends, what its Reviewer had not accepted is held for a Reviewer no longer: another garden may take the change, and the rest of its agreement stands. */
-export const endReviews = async (
+export const endReview = async (
   tend: Tend,
-  garden: TendyId,
-): Promise<void> => {
-  const keys = (await tend.store.keys()).filter((key) =>
-    key.startsWith(AGREED_PREFIX),
-  );
-  for (const key of keys) {
-    const read = await readAgreement(tend, key);
-    if (
-      read.kind === "kept" &&
-      read.agreement.review?.garden === garden &&
-      read.agreement.review.kind !== "accepted"
-    )
-      await changeAgreement(tend, key, (kept) =>
-        kept.review?.garden === garden && kept.review.kind !== "accepted"
-          ? { ...kept, review: null }
-          : kept,
+  at: PrRef &
+    Pick<OurReview, "round" | "by"> & {
+      readonly branch: string | null;
+      readonly head: string | null;
+      readonly assignedTerms?: string | null;
+    },
+): Promise<Wrote> => {
+  const key =
+    at.branch === null ? null : branchKey(at.owner, at.repo, at.branch);
+  const read = key === null ? null : await readAgreement(tend, key);
+  if (read?.kind === "refused") return read;
+  const seen = read?.agreement.review ?? null;
+  let answer: Wrote = unkept(keyOf(at));
+  const saved = await carriedWrite(tend, (stored) => {
+    const record = decodeRecord(keyOf(at), stored.get(keyOf(at)));
+    if (record.kind === "refused") {
+      answer = record;
+      return new Map();
+    }
+    const writes = new Map<string, Json | null>();
+    if (record.record.tending !== null && record.record.tending.garden !== null)
+      writes.set(
+        keyOf(at),
+        storedRecord({
+          ...record.record,
+          tending: { ...record.record.tending, garden: null },
+        }),
       );
-  }
+    answer = wrote({ ended: false });
+    if (
+      key === null ||
+      seen === null ||
+      seen.kind === "accepted" ||
+      seen.head !== at.head ||
+      seen.round !== at.round ||
+      seen.by !== at.by ||
+      (at.assignedTerms !== undefined && seen.terms !== at.assignedTerms) ||
+      reviewedPull(stored, key)?.number !== at.number
+    )
+      return writes;
+    const now = decodeAgreement(key, stored.get(key));
+    if (now.kind === "refused") {
+      answer = now;
+      return new Map();
+    }
+    if (JSON.stringify(now.agreement.review) === JSON.stringify(seen)) {
+      writes.set(key, { ...now.agreement, review: null } as unknown as Json);
+      answer = wrote({ ended: true });
+    }
+    return writes;
+  });
+  return saved.kind === "written" ? answer : unkept(keyOf(at));
 };

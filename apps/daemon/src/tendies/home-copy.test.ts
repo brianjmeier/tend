@@ -22,6 +22,7 @@ import { transcript, WHOLES_BYTES } from "../turns/transcript";
 import { NOTHING_HELD, readHeld, writeHeld } from "../turns/held";
 import type { Delivery } from "../turns/index";
 import {
+  asideFolderOf,
   homeCopy,
   PAGE_FILES_LACKING,
   type Copy,
@@ -242,6 +243,21 @@ test("nothing kept reads as no copy, and what does not read as a copy is refused
     () => "refused",
   );
   expect([await copy.read(), refused]).toEqual([null, "refused"]);
+});
+
+test("a recovery copy keeps both stored choices, without translating them for a peer", async () => {
+  const { files } = fakeWorld(FAKE_START);
+  const { copy, writer } = await benchOn(files);
+  const value = { listeners: "off", automations: "on" };
+  await writer.commit(() => new Map([[HOME_PART, value]]));
+  const at = copyAt("r1", "", 1).home.at;
+  await copy.setAside(FERN, at, []);
+  const bytes = await files.read(`${STATE}/${asideFolderOf(at)}/parts.json`);
+  expect(JSON.parse(new TextDecoder().decode(bytes))).toContainEqual({
+    key: HOME_PART,
+    value,
+  });
+  await writer.close();
 });
 
 test("what is set aside stays under the folder for set-aside conversations, whatever name the claim carries", async () => {

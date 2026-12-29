@@ -6,7 +6,6 @@ import type {
 import { done, refused } from "../answers";
 import { reachWords } from "../machines";
 
-// lacks names the calls a linked machine on an older Tend does not know, so it answers them as unknown tools.
 export type Linked =
   | {
       readonly kind: "answers";
@@ -16,7 +15,6 @@ export type Linked =
   | { readonly kind: "hangs" }
   | { readonly kind: "silent"; readonly reach: MachineReach };
 
-// home is the machine the links run from: a linked machine sees only itself and home, as a linked daemon does.
 export const linkedEntries = (
   here: string,
   links: ReadonlyMap<string, Linked>,

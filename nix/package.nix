@@ -55,9 +55,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   dontConfigure = true;
   dontBuild = true;
-  # The daemon and its runtime carry their program after the ELF sections.
   dontStrip = true;
-  # The window finds its files beside itself, so a wrapper runs it from there.
   dontWrapGApps = true;
 
   installPhase = ''

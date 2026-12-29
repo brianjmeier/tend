@@ -126,7 +126,6 @@ export type Verifying = Pick<Cryptography, "digest" | "verify">;
 export const hexOf = (bytes: Uint8Array): string =>
   [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
-/** Gives back what was deflated, with no header or checksum around it. It fails, and stops at once, when that is not as long as was said. */
 export type Unpack = (bytes: Uint8Array, length: number) => Promise<Uint8Array>;
 
 export const tokenOf = (random: Random, bytes: number): string => {
@@ -362,13 +361,10 @@ export type Processes = {
   kill(id: GroupId): boolean;
 };
 
-/** Starts programs at Tend's own priority. */
 export type OwnProcesses = Processes & { readonly isTends: true };
 
-/** Starts programs for agents, so never Tend's own. */
 export type AgentProcesses = Processes & { readonly isTends?: never };
 
-/** Runs programs behind Tend, and is never given what runs them at its own priority. */
 export type RunsBehind = Pick<AgentProcesses, "run" | "isTends">;
 
 export type FileKind =
@@ -588,7 +584,6 @@ export type Lines = {
   dial(url: string, heard: LineHeard): Promise<LineDialed>;
 };
 
-/** Tend's own dialling. Stopped before it opens, a dial is let go at once: a browser may hold back every later one to the same place until it is. */
 export type StoppableLines = {
   dialUntil(
     url: string,
@@ -720,7 +715,6 @@ export type ReadingAt =
   | {
       readonly kind: "commit";
       readonly commit: CommitId;
-      /** The commit it is read against, held beside it. */
       readonly base: CommitId | null;
       readonly from: ReadingFrom;
     };

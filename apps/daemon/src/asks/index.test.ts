@@ -559,8 +559,6 @@ describe("a question map shared by Tendies", () => {
     const initial = { revision, picks: [[0], []] };
     expect((await store.write(key, initial)).kind).toBe("done");
     const changed = { revision, picks: [[1], []] };
-    // Both screens worked from the first choice. Only the first of these
-    // competing writes can still be based on what the person saw.
     const [desktop, phone] = await Promise.all([
       store.write(key, { ...changed, previous: initial.picks }),
       store.write(key, {
@@ -3053,7 +3051,6 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
           b = await opened(fake, roster, mailer.send);
           fake.clock.advance(1);
           await settle();
-          // What an option runs is not up before the daemon says so.
           expect(b.picked).toEqual([]);
           await b.asks.resume();
           fake.clock.advance(1);
@@ -3065,7 +3062,6 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
       ]);
       expect(b.asks.open()).toEqual([]);
       expect(b.late).toEqual([]);
-      // Nobody picked it when its time ran out, so nothing is kept as the person's answer.
       const isAnswer = how === "closed";
       expect(b.asks.answered()).toMatchObject([
         isAnswer

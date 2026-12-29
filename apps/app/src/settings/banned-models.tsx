@@ -141,7 +141,6 @@ export function BannedModelsEditor({
   );
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  // Each opening of the form has its own number, so a save of one closed since says and holds up nothing.
   const opened = useRef(0);
   const saving = useRef<number | null>(null);
   const saveBans = async (next: readonly ModelBan[]): Promise<boolean> => {

@@ -60,8 +60,6 @@ type EffortTarget = {
   readonly effort: string | null;
 };
 
-// The current model may be a backup, and different programs may list an
-// alias under a different ID. Keep the user's spelling and order intact.
 export function withEffort(
   order: Order,
   entries: readonly PickEntry[],
@@ -224,7 +222,6 @@ export function ModelOrderEditor({
     [entries, available, preview],
   );
   const open = (next: Panel | null) => {
-    // Hand focus to the one control that survives the change of panel.
     if (
       (next === "order" || next === "accounts") &&
       choicesPanel.current?.contains(document.activeElement)

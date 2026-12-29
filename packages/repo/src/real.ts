@@ -99,10 +99,6 @@ type Ledger = {
   readonly going: readonly Going[];
 };
 
-/**
- * A removed worktree's folder, renamed in one step and then deleted. The marker is what its own .git
- * file said: it goes last, so whatever stands at that path without it is not this folder.
- */
 type Going = {
   readonly at: string;
   readonly under: string;
@@ -278,7 +274,6 @@ const isGoing = (each: unknown): each is Going => {
   );
 };
 
-// What does not read is kept by its text, so that a sweep says it and forgets it.
 const parsedGoing = (raw: unknown): readonly Going[] =>
   (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).map((each) =>
     isGoing(each)
@@ -388,7 +383,6 @@ export const gitRepo = (
   };
 
   let ensures = 0;
-  // The last fetch, until other work runs. It serves the ensures asked for before it began.
   let fetched: { readonly clone: string; readonly serves: number } | null =
     null;
 
@@ -449,8 +443,6 @@ export const gitRepo = (
 
   const pathOf = (): string => new Map(reach()).get("PATH") ?? "";
 
-  // Once per git on PATH: Git 2.41 and newer take --attr-source, older Git
-  // reads the isolating line Tend keeps last in the clone's info/attributes.
   const isolation = async (): Promise<Probed | Unknown> => {
     const path = pathOf();
     const known = isolations.get(path);
@@ -489,8 +481,6 @@ export const gitRepo = (
     }
   };
 
-  // With --attr-source Tend's line is not needed, and it would keep a
-  // person's own filters, Git LFS among them, off in Tend's worktrees.
   const release = async (clone: string): Promise<void> => {
     if (released.has(clone)) return;
     const file = `${clone}/info/attributes`;
@@ -608,7 +598,6 @@ export const gitRepo = (
   const resolve = async (clone: string, ref: string): Promise<string | null> =>
     (await resolveAll(clone, [ref]))[0] ?? null;
 
-  // A fetch that was cut off can leave a commit without its files or its history. What a ref reaches is whole.
   const holdsWhole = async (
     clone: string,
     commits: readonly CommitId[],
@@ -786,7 +775,6 @@ export const gitRepo = (
     return ran.ok ? null : unreached(remote, ran.stderr, signal);
   };
 
-  // Git leaves the pack of a fetch that was cut off, as large as what had come.
   const clearCutOff = async (clone: string): Promise<void> => {
     const packs = `${clone}/objects/pack`;
     if ((await files.kind(packs)).kind !== "folder") return;
@@ -794,7 +782,6 @@ export const gitRepo = (
       if (lastOf(at).startsWith("tmp_")) await files.remove(at);
   };
 
-  // Reading a clone that lacks objects can make Git fetch them into it.
   const lacksHistory = async (
     folder: string,
     signal: AbortSignal | null,
@@ -824,7 +811,6 @@ export const gitRepo = (
     return partial.code !== 1;
   };
 
-  // Whatever this cannot take, the fetch from the origin that follows brings.
   const takeFrom = async (
     folder: Remote,
     clone: string,
@@ -927,8 +913,6 @@ export const gitRepo = (
     return false;
   };
 
-  // Git gives a new worktree the record name of a pruned one, and may write
-  // the path with its links followed or relative to the record.
   const recordedAt = async (kept: Reading): Promise<boolean> => {
     const pointer = `${kept.gitdir}/gitdir`;
     if ((await files.kind(pointer)).kind !== "file") return false;
@@ -944,7 +928,6 @@ export const gitRepo = (
     );
   };
 
-  // A disk that is away leaves its mount folder missing or empty.
   const inReach = async (folder: string): Promise<boolean> =>
     (await files.kind(`${folder}/.`)).kind === "folder" &&
     (await files.list(folder)).length > 0;
@@ -964,15 +947,12 @@ export const gitRepo = (
       : "deleted";
   };
 
-  // What cannot be read cannot be told from what is away, so it is kept.
   const fateOf = (kept: Reading): Promise<Fate> =>
     fateRead(kept).catch((error: unknown) => {
       if (error instanceof FileError) return "waited-for";
       throw error;
     });
 
-  // Git prunes every worktree it cannot see, so one on a disk that is away
-  // would come back unknown to it. Then only the deleted ones go.
   const prune = async (
     clone: string,
     at: string,
@@ -1002,8 +982,6 @@ export const gitRepo = (
       ? decoder.decode(await files.read(`${gitdir}/HEAD`)).trim()
       : null;
 
-  // Git keeps a branch for a deleted worktree until its record goes. One that
-  // stands elsewhere keeps its record, and with it commits on no branch.
   const vacate = async (
     trees: readonly Kept[],
     target: Branch,
@@ -1016,7 +994,6 @@ export const gitRepo = (
         await files.remove(tree.gitdir);
   };
 
-  // Git before 2.36 has no -z for worktree list.
   const listedWorktrees = async (
     clone: string,
   ): Promise<readonly (readonly string[])[]> => {
@@ -1030,8 +1007,6 @@ export const gitRepo = (
       : [];
   };
 
-  // The ledger remembers what Tend assigned. Only Git can say whether
-  // that checkout still occupies the branch. A rebase temporarily detaches it.
   const holder = async (
     clone: string,
     trees: readonly Kept[],
@@ -1039,8 +1014,6 @@ export const gitRepo = (
     at: string,
     exists = true,
   ) => {
-    // A hand switch can occupy a branch that the ledger never assigned.
-    // Ask Git once for all worktrees instead of spawning git for every folder.
     if (
       exists &&
       trees.some((tree) => tree.at !== at && tree.branch !== target)
@@ -1090,7 +1063,6 @@ export const gitRepo = (
     }
     const on = await attachment(found.clone, found.kept);
     if ("kind" in on) return on;
-    // Retirement follows the actual commit. This never authorizes a push.
     if (use === "inspect") return on.commit;
     if (use === "remove") {
       if (await protectedTree(found.kept.gitdir))
@@ -1150,8 +1122,6 @@ export const gitRepo = (
       NOTHING,
     );
     if (!edited.ok) return edited.code === 1 ? true : refusedBy(edited.stderr);
-    // The files can match the recorded commit while the index still holds
-    // someone's staged changes. Also check untracked files before removing.
     const status = await done(where, STATUS);
     return typeof status === "string" ? status !== "" : status;
   };
@@ -1464,8 +1434,6 @@ export const gitRepo = (
     while (folders.length > 0) {
       signal?.throwIfAborted();
       const folder = folders.pop()!;
-      // Only a preview can skip regular files seen at listing time. Removal
-      // and cleanup always check each entry, even after a recent preview.
       const regular = purpose === "preview" ? new Set<string>() : undefined;
       const listed = regular
         ? await listWithHints(files, folder, regular)
@@ -1695,7 +1663,6 @@ export const gitRepo = (
         if ("kind" in found) return found;
         if (!(await present(found.kept))) {
           await prune(found.clone, at);
-          // Git holds the branch as long as it has a record of this worktree.
           const fate = await fateOf(found.kept);
           if (fate !== "waited-for" && fate !== "deleted") await forget(found);
           return { kind: "missing", path: at };
@@ -1734,15 +1701,12 @@ export const gitRepo = (
           throw error;
         }
         leaving.push({ clone: found.clone, going });
-        // It is gone from its path, so what git still records is only behind:
-        // the next look at a missing worktree brings that up to date.
         await prune(found.clone, at)
           .then((unpruned) => (unpruned === null ? forget(found) : undefined))
           .catch(() => undefined);
         return { kind: "removed", changes: saved };
       },
     );
-    // Outside the queue, since it can take minutes. A sweep reports what stays.
     for (const { clone, going } of leaving)
       await gone(clone, going, parentOf(at), limits.entries, null);
     return answer;
@@ -1848,7 +1812,6 @@ export const gitRepo = (
       }
       const why = await strange(going, entries, signal);
       if (why !== null) return why;
-      // The look through it can take minutes, so both are asked again.
       if (!(await isNamed(clone, going)) || !(await isLeft(going, root)))
         return null;
       for (const path of await files.list(at))
@@ -2273,8 +2236,6 @@ export const gitRepo = (
 
   type Position = { readonly ref: string; readonly commit: string };
 
-  // Only switch back over paths that still hold exactly what we put there.
-  // A normal checkout keeps unrelated edits, including their staging.
   const switchBack = async (
     found: Found,
     installed: Position,
@@ -2291,7 +2252,6 @@ export const gitRepo = (
     );
     const current = await attachment(found.clone, found.kept);
     if ("kind" in current) return current;
-    // An unchanged HEAD cannot distinguish a partial checkout from a person's staging.
     if (
       current.ref === previous.ref &&
       current.commit === previous.commit &&
@@ -2397,8 +2357,6 @@ export const gitRepo = (
         () => false,
       );
     if (!(await close()) && !(await close())) {
-      // Git keeps reading after releasing its locks. Only a terminal reply
-      // lets us end an idle process whose input we could not close.
       if (
         !sent ||
         !(await acknowledged(output, ["commit: ok\n", "abort: ok\n"], null))
@@ -2433,7 +2391,6 @@ export const gitRepo = (
     let sent = false;
     let finished: boolean;
     try {
-      // Prepare locks the branch and its HEAD.
       await input.write(
         encoder.encode(
           `start\nupdate ${ref} ${commit} ${asked.head}\nprepare\n`,
@@ -2447,7 +2404,6 @@ export const gitRepo = (
       const blocked = await cleanAt(found, { ref, commit: asked.head });
       if (blocked !== null) return blocked;
       signal?.throwIfAborted();
-      // Switch the real files and index, but only ever detach the disposable HEAD.
       const checked = await checkoutFiles(where, temporary, [
         "--detach",
         commit,

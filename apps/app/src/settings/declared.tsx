@@ -2,6 +2,7 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 
 import {
   replacedWords,
+  MODEL_DEFAULTS,
   sameJson,
   type DrawnControl,
   type From,
@@ -36,6 +37,7 @@ import { BannedModelsEditor, type KeptBan } from "./banned-models";
 import { ListRows } from "./list-items";
 import type { MachinePicks } from "./machine-picks";
 import { Note } from "./note";
+import { ApprovalList, ApprovalTime } from "./landing-approval";
 import { SecretEntry } from "../kit/secret-entry";
 import { SET_HERE, type Mark } from "../kit/source-mark";
 import { Fold } from "../kit/fold";
@@ -80,7 +82,6 @@ export function TextField({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  // Only the last value sent says what became of the field.
   const last = useRef(0);
   const commit = async (): Promise<void> => {
     const typed = draft === null ? null : typedOf(control, draft);
@@ -201,6 +202,31 @@ const fieldOf = ({
         </HeldNumber>
       ),
     };
+  if (
+    at.marks !== "machine" &&
+    at.drawn.kind === "live" &&
+    control.kind === "text" &&
+    typeof now.value === "string"
+  ) {
+    const props = { label: setting.label, value: now.value, choose };
+    const key = JSON.stringify([at.here.at, setting.id, now.value]);
+    if (setting.id === "pr.nothingWithoutYou")
+      return {
+        wide: true,
+        drawn: <ApprovalTime key={key} {...props} now={at.facts.now} />,
+      };
+    if (setting.id === "pr.approvalChecks" || setting.id === "pr.hazardPaths")
+      return {
+        wide: true,
+        drawn: (
+          <ApprovalList
+            key={at.here.at}
+            {...props}
+            paths={setting.id === "pr.hazardPaths"}
+          />
+        ),
+      };
+  }
   const picked = pickedField({
     label: setting.label,
     control,
@@ -247,7 +273,6 @@ const sourceOf = (from: From, at: RowAt): Mark | null => {
   };
 };
 
-/** What a machine keeps of Safety's lists is listed with what of Home's does not count there. */
 const uncountedOf = (
   listed: ListedSetting,
   from: From,
@@ -470,7 +495,6 @@ const removedWords = (above: From, at: RowAt): string => {
   return `Until they are removed, every call here is refused. Once they are removed, ${after}.`;
 };
 
-/** What a rule that refuses unless a more exact one allows says in this list. A more exact rule counts only where the refusing one stands, and one from a machine that does not decide here counts nowhere here. */
 const refusalWords = (
   listed: ListedSetting,
   from: From,
@@ -627,6 +651,10 @@ export function FallbackSetting({
   return (
     <div data-setting={setting.id}>
       <FallbackMaps
+        earlierOnly={
+          state.listing.kind === "read" &&
+          state.listing.listed.some((row) => row.setting.id === MODEL_DEFAULTS)
+        }
         maps={maps}
         was={was}
         offers={{

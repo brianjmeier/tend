@@ -3,11 +3,9 @@ import {
   TERMINAL_OUTPUT_BOUND,
 } from "../../../../packages/protocol/src/index";
 
-/** What a program printed and its viewer has not read yet, never more than the newest TERMINAL_OUTPUT_BOUND of it. */
 export type Backlog = {
   add(bytes: Uint8Array): void;
   isEmpty(): boolean;
-  /** Empties it. Where older output was dropped, the first chunk says so. */
   take(): readonly Uint8Array[];
 };
 
@@ -24,11 +22,6 @@ const FULL_SCREENS = [47, 1047, 1049];
 const MOUSE = [9, 1000, 1002, 1003, 1004, 1005, 1006, 1015, 1016];
 const BRACKETED_PASTE = 2004;
 const DRAWS_AT_ONCE = 2026;
-/**
- * A program sets these once and counts on them until it unsets them, so they are set again after a skip.
- * Until the program draws again, a skip can leave wrong the scroll region, insert and origin mode,
- * line-drawing letters and an open link, and after a skipped full reset the alternate screen and mouse reporting.
- */
 const LASTING = new Set([
   CURSOR_KEYS,
   WRAPS,
@@ -39,7 +32,6 @@ const LASTING = new Set([
   DRAWS_AT_ONCE,
 ]);
 
-/** Ends a sequence that was cut in the middle, then goes back to plain letters. */
 const PLAIN_AGAIN = "\x18\x1b(B\x1b[m";
 
 const skippedWords = (bytes: number): string =>
@@ -78,7 +70,6 @@ const droppedOutput = (): Dropped => {
   };
 };
 
-/** The first place that starts no letter, sequence or line in its middle, or as near to that as there is. */
 const cleanStart = (bytes: Uint8Array): number => {
   const line = bytes.indexOf(LINE_FEED);
   if (line !== -1) return line + 1;

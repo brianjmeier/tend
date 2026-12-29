@@ -28,9 +28,6 @@ function* histories(prefix: Event[] = []): Generator<Event[]> {
   else for (const event of events) yield* histories([...prefix, event]);
 }
 
-// Two unrelated recipients, each stopped directly. The Stop oracle uses
-// no timestamps. Only a first submission to that recipient (or an answer
-// without an ID) removes the recipient from the blocked set.
 async function check(history: Event[], loseRetryId = false) {
   const { world, clock } = fakeWorld(FAKE_START);
   const blocked = new Set<TendyId>();
@@ -38,7 +35,6 @@ async function check(history: Event[], loseRetryId = false) {
     [fern, new Set<SayId>()],
     [moss, new Set<SayId>()],
   ]);
-  // Also check the visible writing times while each recipient is listed.
   const latest = new Map([
     [fern, ""],
     [moss, ""],
@@ -83,14 +79,11 @@ async function check(history: Event[], loseRetryId = false) {
           }
           break;
         case "restart":
-          // Wait for any removal saved by the last computer check.
           await subject.stops.holds([]);
           await subject.writer.close();
           subject = await open();
           break;
         case "unlisted":
-          // Exercise a listing gap, including cleanup on a write elsewhere.
-          // The visible time may be pruned. The IDs must survive.
           latest.delete(fern);
           listed = false;
           await say(moss, null);
@@ -120,8 +113,6 @@ async function check(history: Event[], loseRetryId = false) {
           `computer Stop mismatch for ${tendy} at ${event} in ${history.join(" ")}`,
         );
         if (latest.has(tendy)) assert.equal(wrote.at(tendy), latest.get(tendy));
-        // This store contains only local writing records. None can leave
-        // with either garden when it moves to a linked machine.
         for (const key of doc.keys())
           assert.equal(crossesHome(tendy, key, doc.part(key)), false);
       }

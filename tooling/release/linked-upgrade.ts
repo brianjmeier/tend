@@ -245,8 +245,6 @@ const laidFrom = async (
       return refused(
         `${path} has sha256 ${sha256}, where ${manifest} lists ${archive.sha256}`,
       );
-    // An app's Home packs the host peer again after signing, even if an
-    // earlier archive is embedded.
     if (candidate.from === "build folder")
       return { kind: "laid", layout: { ...candidate, build, archive } };
   } else if (candidate.from === "build folder") {

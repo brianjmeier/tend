@@ -5,7 +5,6 @@ import {
   type Describing,
 } from "../../../packages/tend/src/describe";
 
-// No toolkit publishes in a scene: a Fact in one names the sources it is given.
 export const TAKES_NOTHING: SourceTakes = () => null;
 
 const describedWith = (

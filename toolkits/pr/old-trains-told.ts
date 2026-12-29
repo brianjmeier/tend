@@ -15,7 +15,6 @@ import {
   decodeAgreement,
   everyChangeCovers,
 } from "./agreement";
-import { manualNow } from "./manual";
 import {
   CARRIED,
   carryTrains,
@@ -31,7 +30,6 @@ import { forLook, SETTLED, TELLING, type PrRef } from "./reads";
 import { named } from "./send";
 import { linkOf } from "./tender";
 
-// Tells the person once of what old-trains.ts carried over, and goes with it.
 export const OLD_TRAINS_MS = 5 * 60_000;
 
 const isHome = (tend: Tend): boolean => {
@@ -45,7 +43,8 @@ const untold = async (tend: Tend): Promise<readonly Note[]> =>
 const ASKED =
   "Tend lands none of these before your yes. It asks for it on a card of the change's own, once its proof, its review and what it waits for are in:";
 
-const MANUAL_ONES = "Only you mark these ready and merge them:";
+const NEED_TERMS =
+  "Tend needs a verification plan for these changes before it can ask for your yes:";
 
 const UNSEEN =
   "GitHub did not show these just now. None of them lands before you say so:";
@@ -56,7 +55,7 @@ const DROPPED =
 const UNREAD =
   "Tend could not read one of the trains. Every pull request it could find on it still waits for you, so look for any you miss here.";
 
-type Waiting = "asked" | "manual" | "answered";
+type Waiting = "asked" | "unagreed" | "answered";
 
 const waitingAs = async (
   tend: Tend,
@@ -67,8 +66,8 @@ const waitingAs = async (
   const read = decodeAgreement(key, await tend.store.get(key));
   if (read.kind === "refused") return "asked";
   const { agreement } = read;
-  if ((await manualNow(tend, pull, agreement)) !== null) return "manual";
-  const covers = everyChangeCovers(pull.number);
+  if (agreement.terms === null) return "unagreed";
+  const covers = everyChangeCovers(pull.number, facts.head);
   return agreement.yes.some((yes) => yes.covers === covers)
     ? "answered"
     : "asked";
@@ -79,7 +78,7 @@ const tellPerson = async (
   told: readonly Note[],
 ): Promise<Outcome> => {
   const asked: string[] = [];
-  const manual: string[] = [];
+  const unagreed: string[] = [];
   const unseen: string[] = [];
   for (const pull of distinct(told.flatMap((one) => one.pulls))) {
     const found = await forLook(tend, pull, TELLING);
@@ -93,13 +92,13 @@ const tellPerson = async (
     const waiting = await waitingAs(tend, pull, found.facts);
     const line = `- ${titled(found.facts.title, linkOf(pull))}`;
     if (waiting === "asked") asked.push(line);
-    if (waiting === "manual") manual.push(line);
+    if (waiting === "unagreed") unagreed.push(line);
   }
   const listed = (words: string, lines: readonly string[]) =>
     lines.length === 0 ? [] : [words, ...lines];
   const context = [
     ...listed(ASKED, asked),
-    ...listed(MANUAL_ONES, manual),
+    ...listed(NEED_TERMS, unagreed),
     ...listed(UNSEEN, unseen),
     ...(told.some((one) => one.dropped) ? [DROPPED] : []),
     ...(told.some((one) => one.unread) ? [UNREAD] : []),

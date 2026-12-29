@@ -111,11 +111,9 @@ const label = described(text, "what it is for, in a few words", (value) =>
     : `a label holds at most ${LABEL_MOST} characters on one line`,
 );
 
-// Someone a message can be addressed to: a phone number or an email address, and nothing an address could carry more in.
 const RECIPIENT =
   /^(?:\+?[0-9][0-9 ()-]{1,30}|[^\s@?&,;:/<>"%]+@[^\s@?&,;:/<>"%]+)$/;
 
-// A mail address's domain is a whole host name and nothing more, so it is shown and written as a browser spells it.
 const mailDomainHolds = (value: string): boolean => {
   const at = value.lastIndexOf("@");
   if (at === -1) return true;
@@ -131,7 +129,6 @@ const mailDomainHolds = (value: string): boolean => {
   );
 };
 
-// Characters that turn the direction of text, so what is shown would read as something else.
 const turning = (value: string): boolean =>
   /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(value);
 
@@ -187,12 +184,10 @@ export const errandAsked = struct<ErrandAsked>({ errand });
 
 export const ERRAND_WAIT_MS = 120_000;
 
-/** How long a phone whose read of the errands failed waits before it reads again. */
 export const ERRANDS_AGAIN_MS = 5_000;
 
 const READ_ARRIVES_MS = 3_000;
 
-/** How long a phone counts as still there once its read was answered: long enough for one more read that failed. */
 export const PHONE_GONE_MS = ERRANDS_AGAIN_MS + READ_ARRIVES_MS;
 
 export const DO_SAYS =
@@ -200,7 +195,6 @@ export const DO_SAYS =
 
 export type PhoneErrand = { readonly id: string; readonly errand: Errand };
 
-/** The errands the phone has, and whether Tend is in front on it, where the person can see a question. */
 export type ErrandsSeen = {
   readonly seen: readonly string[];
   readonly shown: boolean;

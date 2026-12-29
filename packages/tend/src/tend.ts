@@ -12,6 +12,8 @@ import {
   RegionId,
   RoleId,
   SettingId,
+  LISTENERS,
+  OLD_LISTENERS,
   type Answer,
   type Call,
   type CallId,
@@ -33,7 +35,7 @@ import {
   type ReportedGroup,
   type TendyId,
   type TendyHolds,
-  type Automations,
+  type ListenerSwitch,
   type TendyStart,
   type Thread,
   type ThreadId,
@@ -254,7 +256,7 @@ export type CodeHere = {
     readonly garden: TendyId;
     readonly role: RoleId;
     readonly safety: "yolo" | "reviewing";
-    readonly automations: Automations;
+    readonly listenerSwitch: ListenerSwitch;
     readonly toolkits: TendyHolds["toolkits"];
     readonly listeners: TendyHolds["listeners"];
   };
@@ -312,7 +314,6 @@ export type BoardRead =
       readonly kind: "board";
       readonly kept: readonly Region[];
       readonly shown: readonly Region[];
-      /** Names in the existing description; absent on older board readers. */
       readonly notes?: readonly string[];
     }
   | { readonly kind: "refused"; readonly why: string };
@@ -350,10 +351,6 @@ export type Assignment = {
   readonly quiet: boolean;
 };
 
-// Authenticated resource access is bound to the calling toolkit by the daemon.
-// Tool inputs cannot select the supervisor, pool or caller identity.
-// `saved` answers from Leasehold's record of its leases, with the launch each
-// was given, and runs nothing. Every other name can run a lease's program.
 export type ResourceClient = (
   name:
     "lease" | "held" | "saved" | "lease_wait" | "using" | "keep" | "release",
@@ -367,16 +364,13 @@ export type ResourceClient = (
   },
 ) => Promise<Json>;
 
-// The names of the environment a command does not inherit.
 export type RunAsked = { readonly unset: readonly string[] };
 
 export const RUN_AS_IS: RunAsked = { unset: [] };
 
 export type ComputerUse = {
   allowApp(app: AllowedApp): Promise<Answer>;
-  // Has the overlay's chat let the keyboard go for a Tendy that takes over, unless the person uses it there.
   freeKeyboard(): Promise<ChatKeyboard>;
-  // Has the overlay show or hide its own drawing of that Tendy, while computer use draws it out at work, and answers where it stands: the point under its feet on the screen. Null when the overlay does not show that Tendy, or did not do it within a second.
   overlayTendy(tendy: TendyId, drawn: Drawn): Promise<OnScreen | null>;
 };
 
@@ -384,7 +378,6 @@ export type Tend = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
   readonly machine: MachineId;
-  // The machine this call was sent from: another one when a toolkit runs its own tool here over a link.
   readonly sender: MachineId;
   readonly build: BuildId;
   readonly builtFrom: BuiltFrom;
@@ -393,6 +386,7 @@ export type Tend = {
   readonly store: Store;
   readonly resources?: ResourceClient;
   readonly signal: AbortSignal;
+  hasTool(call: string): boolean;
   call(call: string, input: Json): Promise<Answer>;
   onMachine(machine: string, call: string, input: Json): Promise<Answer>;
   proxied(tool: string, input: Json): Promise<Answer>;
@@ -403,7 +397,6 @@ export type Tend = {
     place: Place,
     name: string | null,
   ): Promise<Answer>;
-  /** A null name is a Tendy's own, as when the person starts one. */
   draft(
     role: string,
     name: string | null,
@@ -415,6 +408,13 @@ export type Tend = {
   end(tendy: TendyId, why: string): Promise<Answer>;
   rename(tendy: TendyId, name: string): Promise<Answer>;
   repositories(): Promise<Answer>;
+  projectWatches(
+    project: string,
+    watch: string,
+    permission: string,
+  ): Promise<
+    readonly { readonly garden: TendyId; readonly matches: boolean }[]
+  >;
   chooseRepository(
     garden: TendyId | "own",
     repository: string,
@@ -480,9 +480,7 @@ export type Tend = {
   sources(): readonly PublishedSource[];
   code(): Promise<CodeHere>;
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>;
-  // What only Tend's own computer use may ask of Tend. Null for every other toolkit.
   readonly computer: ComputerUse | null;
-  // When the person last wrote to a Tendy from this machine, or "". What another machine says they wrote does not count.
   lastWrote(tendy: TendyId): string;
   items(id: string): readonly ListItem[];
   listen(listener: ListenerText): Promise<Answer>;
@@ -727,6 +725,13 @@ export type Host = {
   run(tend: Tend, by: TendyId, line: string, asked: RunAsked): Promise<Answer>;
   keptCommand(tend: Tend, toolkit: ToolkitId, kept: KeptAsked): Promise<Answer>;
   fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>;
+  projectWatches(
+    tend: Tend,
+    toolkit: ToolkitId,
+    project: string,
+    watch: string,
+    permission: string,
+  ): ReturnType<Tend["projectWatches"]>;
   setting(tend: Tend, id: SettingId): SettingValue | null;
   readonly computer: ComputerUse;
   lastWrote(tendy: TendyId): string;
@@ -740,6 +745,7 @@ export type Host = {
   told(tendy: TendyId): Promise<Telling>;
   refused(tend: Tend): readonly RefusedCall[];
   supervises(toolkit: ToolkitId): boolean;
+  hasTool(call: CallName): boolean;
   pressable(call: CallName): boolean;
   calls(tend: Tend, tendy: TendyId): CallsRead;
   troubles(tend: Tend): readonly ReportedGroup[];
@@ -752,7 +758,6 @@ export type Opening = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
   readonly machine: MachineId;
-  // Left out where the call was made on this machine.
   readonly sender?: MachineId;
   readonly build: BuildId;
   readonly builtFrom: BuiltFrom;
@@ -804,8 +809,8 @@ export const notPinnedWords = (name: string): string =>
 export const noWorktreeWords = (kind: Caller["kind"]): string =>
   `a ${kind} has no worktree of its own; only a Tendy pushes, squashes or rebases, from its worktree`;
 
-export const AUTOMATIONS_OFF =
-  "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you";
+export const LISTENERS_OFF =
+  "not until listeners are on in this garden. Its head can propose turning them on with settings.change. Mail the head if that is not you";
 
 export const ROLE_TAKEN_BY_ITS_TENDY =
   "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none";
@@ -823,7 +828,6 @@ export const SENT_TO_ITSELF = "those cards are on your board already";
 
 export type DraftedBy = Extract<Hand, { readonly kind: "tendy" | "person" }>;
 
-/** Whose draft it is: one the person presses is of the Tendy that drew the press. */
 export const drafterOf = (asked: DraftedBy, madeBy: MadeBy): DraftedBy => {
   const drawer = madeBy.kind === "pressed" ? tendyDrawer(madeBy.pressed) : null;
   return drawer?.kind === "tendy" ? drawer : asked;
@@ -1216,6 +1220,10 @@ export const openTend = (opening: Opening): Opened => {
         return opening.resources!(name, args, context);
       }),
     signal: ending.signal,
+    hasTool: (call) => {
+      const parsed = CallName.parse(call);
+      return parsed.kind === "id" && host.hasTool(parsed.id);
+    },
     call: (call, input) =>
       spelled(CallName, call, (name) => host.call(tend, toolkit, name, input)),
     onMachine: (machine, call, input) =>
@@ -1480,8 +1488,12 @@ export const openTend = (opening: Opening): Opened => {
     board: (tendy) => host.board(tend, tendy),
     sources: () => host.sources(tend),
     code: () => host.code(tend),
+    projectWatches: async (project, watch, permission) =>
+      toolkit === null
+        ? []
+        : host.projectWatches(tend, toolkit, project, watch, permission),
     setting: (id, as) => {
-      const setting = SettingId.spelled(id);
+      const setting = id === OLD_LISTENERS ? LISTENERS : SettingId.spelled(id);
       const value = host.setting(tend, setting);
       if (value === null) throw new Error(`nothing declares the setting ${id}`);
       return settingRead(setting, value, as);

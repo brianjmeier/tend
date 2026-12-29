@@ -11,13 +11,11 @@ import { OVERLAY_ALLOWED_SETTING } from "../../protocol/src/overlay";
 import type { MachineId } from "../../world/src/index";
 import { getTendy, tendyAbove, type Roster, type RosterEntry } from "./ports";
 
-/** An app of the computer the person sits at, allowed for one garden by their own press. */
 export type AllowedApp = {
   readonly app: string;
   readonly developer: string;
   readonly in: string;
   readonly garden: TendyId;
-  /** The garden it grew in when the person answered, or "" for Home's own. */
   readonly under: string;
   readonly machine: string;
   readonly bundle: string;
@@ -37,11 +35,9 @@ export const allowedApp: Decoder<AllowedApp> = struct<AllowedApp>({
   team: text,
 });
 
-/** Whether a kept record reads. One that does not allows nothing, and the others hold without it. */
 export const readsAsAllowed = (kept: unknown): boolean =>
   decodeWith(allowedApp, kept as Json).kind === "decoded";
 
-/** The allowed apps, without the records that do not read. */
 export const allowedApps: Decoder<readonly AllowedApp[]> = {
   decode: (value, where, refuse) =>
     list(allowedApp).decode(
@@ -51,7 +47,6 @@ export const allowedApps: Decoder<readonly AllowedApp[]> = {
     ),
 };
 
-/** A garden as a yes names it: a garden that moved since is another one. */
 export const gardenStanding = (
   entry: RosterEntry,
 ): { readonly under: string; readonly machine: MachineId } => ({
@@ -59,7 +54,6 @@ export const gardenStanding = (
   machine: entry.machine,
 });
 
-/** Whether two are the same yes, however the app or the garden was called when it was given. */
 export const isSameYes = (one: AllowedApp, other: AllowedApp): boolean =>
   (["garden", "under", "machine", "bundle", "team"] as const).every(
     (key) => one[key] === other[key],
@@ -72,7 +66,6 @@ export const isStanding = (roster: Roster, one: AllowedApp): boolean => {
   return under === one.under && machine === one.machine;
 };
 
-/** The gardens whose answer about an app holds for a Tendy, its own first. Home's covers Home's own Tendy alone. */
 export const gardensOver = (
   roster: Roster,
   tendy: TendyId,
@@ -88,7 +81,6 @@ export const gardensOver = (
   return [];
 };
 
-/** The ones whose yes holds. A machine names the parents of its own Tendies, so no yes reaches past the machine a Tendy runs on. */
 const gardensAllowing = (
   roster: Roster,
   tendy: TendyId,
@@ -99,7 +91,6 @@ const gardensAllowing = (
   return edge === -1 ? over : over.slice(0, edge);
 };
 
-/** The garden a Tendy asks for: the one it stands in, or its own when only Home or another machine's garden is above it. */
 export const gardenAskedFor = (
   roster: Roster,
   tendy: TendyId,
@@ -109,7 +100,6 @@ export const gardenAskedFor = (
   return garden === undefined ? null : getTendy(roster, garden);
 };
 
-/** The apps the person allowed that this Tendy may see and use now. */
 export const appsFor = (
   roster: Roster,
   kept: readonly AllowedApp[],

@@ -1005,7 +1005,7 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
       items: [
         {
           kind: "prose",
-          markdown: "Change in Linden:\n\n- **Automations**: On (now Off)",
+          markdown: "Change in Linden:\n\n- **Listeners**: On (now Off)",
         },
         {
           kind: "press",
@@ -1039,8 +1039,7 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
     .getAllByRole("button")
     .map((one) => one.textContent);
   expect([
-    within(asks).getByText("Automations").closest("[data-drawing-card]") !==
-      null,
+    within(asks).getByText("Listeners").closest("[data-drawing-card]") !== null,
     presses.includes("Save"),
     presses.includes("Drop"),
     presses.filter((one) => one === "Show what these run").length,

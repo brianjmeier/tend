@@ -85,7 +85,6 @@ const namesIn = (value: unknown): readonly string[] => {
   return Array.isArray(value) ? under : [...Object.keys(value), ...under];
 };
 
-/** The names Tend gives to the parts of its gardens, as the wire's own sample has them. */
 const OWN_NAMES: ReadonlySet<string> = new Set([
   "kind",
   "sequence",
@@ -93,7 +92,6 @@ const OWN_NAMES: ReadonlySet<string> = new Set([
   ...namesIn(whole),
 ]);
 
-/** Most Tendies keep the board they started with. Sizes then tell that nobody has written on it, and never what anyone wrote. */
 const sharedBoards = (boards: readonly StartingBoard[]): Shared =>
   new Map([
     [

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { defineRole, type Json, type Tend, type TendyId } from "tend";
-import { garden } from "tend/testing";
+import { garden, memoryStore } from "tend/testing";
 
 import github from "../github/index";
 import { ends, kindOf, onGitHub, why } from "../github/fixtures";
 import {
+  owedAtHandIn,
   BY_ITS_TENDY,
   NAME_IT_FIRST,
   NO_PROOF,
@@ -13,13 +14,13 @@ import {
 } from "./agreeing";
 import { branchKey, decodeAgreement, type Agreement } from "./agreement";
 import { EXPLAIN_IT } from "./explained";
-import { doneOf, keeping } from "./fixtures";
+import { acceptedAt, doneOf, keeping, PROOF } from "./fixtures";
 
 const REMOTE = "https://github.com/o/r.git";
 
 const DEMO = { kind: "shown", what: "a demo" };
 
-const TESTS = { kind: "check", check: "test" };
+const TESTS = { kind: "check", check: "test" } as const;
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy");
@@ -207,9 +208,10 @@ describe("pr.agree keeps what the person reads before their yes", () => {
   const explaining = (
     head: string,
     over: { readonly [part: string]: Json } = {},
-  ): Json => ({
+  ) => ({
     explain: {
       head,
+      picture: { kind: "none", why: "One sentence says it all." },
       changes: "The shelf sings when you open it.",
       risk: "It could sing at night.",
       checked: {
@@ -227,6 +229,150 @@ describe("pr.agree keeps what the person reads before their yes", () => {
     const answered = doneOf(await all.builder.call("pr.agree", naming({})));
     return { ...all, answered };
   };
+
+  const arrows = [
+    ["Reader", "opens", "Shelf"],
+    ["Shelf", "plays", "Song"],
+  ];
+  const drawing = {
+    kind: "drawn",
+    arrows,
+    marks: [{ name: "Song", is: "new" }],
+    risks: [],
+  };
+  test.each([
+    [{ kind: "none", why: " " }, "why"],
+    [{ ...drawing, arrows: arrows.slice(1) }, "2 to 5"],
+    [{ ...drawing, arrows: Array(6).fill(arrows[0]) }, "2 to 5"],
+    [
+      { ...drawing, arrows: [...arrows, ["A", "has", "B"], ["C", "has", "D"]] },
+      "six names",
+    ],
+    [
+      {
+        ...drawing,
+        arrows: [["Reader", "can now also open the", "Shelf"], arrows[1]!],
+      },
+      "four words",
+    ],
+    [
+      { ...drawing, arrows: [["Reader", "opens"], arrows[1]!] },
+      "who, verb, what",
+    ],
+    [{ ...drawing, arrows: [["Reader", "", "Shelf"], arrows[1]!] }, "verb"],
+    [{ ...drawing, marks: [] }, "Mark"],
+    [{ ...drawing, marks: [{ name: "Window", is: "new" }] }, "Window"],
+    [
+      {
+        ...drawing,
+        risks: Array(3).fill({ at: "Shelf", could: "Might fall" }),
+      },
+      "risk",
+    ],
+    ...[
+      "https://site.test",
+      "Might\nfall",
+      "Might wake the whole house when it is midnight",
+    ].map(
+      (could) =>
+        [{ ...drawing, risks: [{ at: "Shelf", could }] }, "risk"] as const,
+    ),
+    [{ ...drawing, marks: [...drawing.marks, ...drawing.marks] }, "once"],
+    [{ ...drawing, risks: [{ at: "Book", could: "Fall" }] }, "Book"],
+    [{ ...drawing, risks: [{ at: "Song", could: "a".repeat(37) }] }, "risk"],
+    [
+      { ...drawing, arrows: [...arrows, ["Song", "wakes", "Reader"]] },
+      "one tree",
+    ],
+    [
+      { ...drawing, arrows: [...arrows, ["Reader", "hears", "Song"]] },
+      "one tree",
+    ],
+    [
+      { ...drawing, arrows: [...arrows, ["A", "has", "B"], ["B", "has", "A"]] },
+      "one tree",
+    ],
+    ...[
+      "src/app.ts",
+      "a b c d e f g h i",
+      "playSong",
+      "read_book",
+      "Song()",
+      "pull request",
+      "Your yes",
+      "A".repeat(29),
+      "reader",
+    ].map(
+      (name) =>
+        [
+          { ...drawing, arrows: [...arrows, ["Song", "wakes", name]] },
+          "name",
+        ] as const,
+    ),
+  ] as const)(
+    "refuses a picture the card cannot show: %j",
+    async (picture, reason) => {
+      const { builder, head } = await agreedOnce();
+      const answer = await builder.call(
+        "pr.agree",
+        explaining(head, { picture }),
+      );
+      expect(kindOf(answer)).toBe("invalid");
+      expect(why(answer)).toContain(reason);
+    },
+  );
+
+  test.each([0, 1])(
+    "an interrupted agreement keeps the terms and picture together after %i writes",
+    async (after) => {
+      const { g, builder, head } = await agreedOnce();
+      doneOf(
+        await builder.call("pr.agree", explaining(head, { picture: drawing })),
+      );
+      const key = branchKey("o", "r", idOf(builder));
+      const read = async (part: string) =>
+        doneOf(await builder.call("pr.peek", { key: `${part}:${key}` })).value;
+      const before = await agreementIn(builder);
+      const said = await read("explained");
+      const picture = await read("picture");
+      g.breakOnce({ keep: "pr" }, after);
+      const result = await builder.call(
+        "pr.agree",
+        naming({
+          proof: [TESTS],
+          ...explaining(head, { changes: "The shelf whistles." }),
+        }),
+      );
+      if (after === 0) {
+        expect(kindOf(result)).toBe("unreachable");
+        expect(await agreementIn(builder)).toEqual(before);
+        expect(await read("explained")).toEqual(said);
+        expect(await read("picture")).toEqual(picture);
+      } else {
+        doneOf(result);
+        expect((await agreementIn(builder)).terms?.proof).toEqual([TESTS]);
+        expect(await read("explained")).toMatchObject({
+          said: { changes: "The shelf whistles." },
+        });
+        expect(await read("picture")).toMatchObject({
+          picture: { kind: "none" },
+        });
+      }
+    },
+  );
+
+  test("a new explanation must choose a picture", async () => {
+    const { builder, head } = await agreedOnce();
+    const answer = await builder.call("pr.agree", {
+      explain: {
+        head,
+        changes: "A shelf",
+        risk: "It falls",
+        checked: { kind: "none", untried: "Weight", would: "A book" },
+      },
+    });
+    expect(why(answer)).toContain("picture");
+  });
 
   test("a change that needs a yes is asked for it, when agreed and when proved, until it is explained at that commit", async () => {
     const { builder, head, answered } = await agreedOnce();
@@ -340,7 +486,7 @@ describe("pr.agree keeps what the person reads before their yes", () => {
     g.choose("pr.nothingWithoutYou", "always");
     const { explain } = explaining(head, {
       checked: { kind: "shown", what: DEMO.what },
-    }) as { readonly explain: Json };
+    });
     const both = { ...(naming({}) as object), explain } as Json;
     const first = doneOf(await builder.call("pr.agree", both));
     expect(first.explain).toBe(
@@ -358,6 +504,34 @@ describe("pr.agree keeps what the person reads before their yes", () => {
     );
   });
 
+  test("a combined agreement that still owes proof does not keep showing a previous explanation", async () => {
+    const { builder, head } = await agreedOnce();
+    doneOf(
+      await builder.call("pr.agree", explaining(head, { picture: drawing })),
+    );
+    const answer = doneOf(
+      await builder.call(
+        "pr.agree",
+        naming({
+          proof: [DEMO],
+          ...explaining(head, { checked: { kind: "shown", what: DEMO.what } }),
+        }),
+      ),
+    );
+    expect(answer.explain).toContain(
+      "the proofs are agreed, but not the explanation yet",
+    );
+    const proved = doneOf(
+      await builder.call("pr.proved", {
+        what: DEMO.what,
+        head,
+        evidence: "A link",
+        result: "It sang.",
+      }),
+    );
+    expect(proved.explain).toBe(EXPLAIN_IT);
+  });
+
   test("before anything is agreed, or with only some of the terms, it is refused", async () => {
     const { builder, head } = building(REMOTE);
     expect(why(await builder.call("pr.agree", explaining(head)))).toBe(
@@ -369,4 +543,24 @@ describe("pr.agree keeps what the person reads before their yes", () => {
         "are given together",
       );
   });
+});
+
+test("reading an old agreement removes its copied garden without changing its exact approval or inventing consent", async () => {
+  const key = branchKey("o", "r", "shelf");
+  const accepted = acceptedAt("abc", "old", 0);
+  const store = memoryStore(
+    {
+      [key]: { ...accepted, review: { ...accepted.review!, garden: "old" } },
+    },
+    () => false,
+  );
+  expect(await owedAtHandIn({ store }, "o", "r", "shelf", "abc")).toEqual({
+    kind: "owes",
+    owes: [],
+  });
+  expect(await store.get(key)).toEqual(accepted);
+  expect(accepted.yes).toEqual([]);
+  expect(
+    await owedAtHandIn({ store }, "o", "r", "shelf", "later"),
+  ).toMatchObject({ kind: "owes", owes: [PROOF] });
 });

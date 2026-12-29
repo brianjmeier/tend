@@ -9,11 +9,8 @@ import { LISTS_UNREAD } from "./look";
 import { isSame, mayAll } from "./may";
 
 export type Sights = {
-  /** Reads the screen. The page gets what was read with a number, and sends that number back. */
   glance(signal: AbortSignal): Promise<Read<Glance>>;
-  /** What Home may be told of a reading now: all of it, only the app's name, or nothing. */
   told(n: number | null, signal: AbortSignal): Promise<Seen | null>;
-  /** Sends what Home may be told of a reading now, and has it dropped when the person took an app back while it went. While what went before is not dropped, only the app's name goes, and `undropped` says why. */
   sending<T>(
     n: number | null,
     signal: AbortSignal,

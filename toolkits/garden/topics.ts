@@ -8,7 +8,7 @@ export const TOPICS = [
   { word: "toolkit", asks: "What's a toolkit?" },
   { word: "toolkit", asks: "What toolkits come with Tend?" },
   { word: "toolkit", asks: "Can you explain what each does?" },
-  { word: "Automations", asks: "What are Automations?" },
+  { word: "Listeners", asks: "How do I turn listeners on or off?" },
   { word: "memory", asks: "What do gardens remember?" },
   { word: "machine", asks: "Can Tendies run on another machine?" },
   { word: "snooze", asks: "How do I snooze a garden?" },

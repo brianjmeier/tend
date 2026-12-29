@@ -86,8 +86,6 @@ export function Dropdown({
       onOpenChangeComplete={setSettled}
     >
       <Popover.Trigger ref={pressed} render={from.press} />
-      {/* A retained positioner measures the empty popup. On reopen WebKit
-          scrolls the page to the selected row before the popup can shift. */}
       {open ? (
         <Popover.Portal>
           <Popover.Positioner

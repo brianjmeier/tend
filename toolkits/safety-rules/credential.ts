@@ -131,9 +131,6 @@ export const touchesCredential = (gated: Gated, home: string): boolean => {
         ),
       )
     );
-  // The adapter describes a composite program call as "tool {…}". Its
-  // JSON and embedded source are not a single filename. Inspect the data
-  // itself so braces in one read cannot multiply paths from another.
   if (
     gated.kind === "program" &&
     (gated.callKind === "other" || gated.callKind === "mcp") &&

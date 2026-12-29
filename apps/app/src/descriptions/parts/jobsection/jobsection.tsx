@@ -53,8 +53,6 @@ const SIGN_INS = ["Sign-ins", "Accounts"];
 const LOOKS = [
   SETTINGS_TOPICS.look,
   "Appearance",
-  // A joined alias matches "dark mode" and "darkmode" without treating
-  // "model" as a typo for "mode".
   ...APPEARANCE_CHOICES.flatMap((choice) => [
     `${choice} theme`,
     `${choice}mode`,

@@ -10,8 +10,6 @@ import {
 import { minisignPublicKey, verifyMinisign } from "./minisign";
 import { Refusal, type Pairs, type Releaser } from "./run";
 
-/** The update a window downloads: one signed archive of the app, and the manifest that offers it. */
-
 export const MANIFEST_NAME = "latest.json";
 
 export const STAGE = ".cache/tend/publish";

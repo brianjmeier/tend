@@ -10,10 +10,6 @@ type Texts<Field extends string> = Partial<Record<Field, string>>;
 const characters = (limit: number): Rule => ({ limit, unit: "characters" });
 const bytes = (limit: number): Rule => ({ limit, unit: "bytes" });
 
-// The names on the left are the store's own. A limit is the one its store
-// publishes: Apple counts keywords and review notes in bytes.
-// https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information
-// https://support.google.com/googleplay/android-developer/answer/9859152
 const appStore = {
   version: {
     description: ["ios/en-US/description.txt", characters(4000)],
@@ -51,8 +47,6 @@ const checked = (path: string, text: string, rule: Rule) => {
   return text;
 };
 
-// A field whose file is missing is left out, so nothing is sent for it and the
-// text the store already holds stays.
 const read = <Field extends string>(root: string, files: Files<Field>) => {
   const texts: Texts<Field> = {};
   for (const field in files) {
@@ -64,7 +58,6 @@ const read = <Field extends string>(root: string, files: Files<Field>) => {
   return texts;
 };
 
-// A misspelled name would otherwise send nothing without a word.
 const refuseStrays = (root: string, known: readonly string[]) => {
   for (const folder of new Set(known.map((path) => dirname(path)))) {
     if (!existsSync(resolve(root, folder))) continue;
@@ -96,9 +89,6 @@ export const googlePlayListing = (root = shipped) => {
   return read(root, googlePlay);
 };
 
-// Both stores show the same notes, so they fit Google Play's limit, the shorter
-// one. The App Store takes 4000 characters.
-// https://support.google.com/googleplay/android-developer/answer/9859348
 const NOTES_LIMIT = 500;
 export const releaseNotes = (
   version: string,

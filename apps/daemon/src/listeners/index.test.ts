@@ -8,7 +8,7 @@ import {
   RoleId,
   TendyId,
   ToolkitId,
-  type Automations,
+  type ListenerSwitch,
   type Hand,
   type Json,
   type LockedListener,
@@ -291,7 +291,7 @@ type Setup = {
   readonly locked?: () => readonly LockedListener[];
   readonly safety: (garden: TendyId) => Safety;
   readonly root: () => TendyId | null;
-  readonly automations: (tendy: TendyId) => Automations;
+  readonly listenerSwitch: (tendy: TendyId) => ListenerSwitch;
   readonly carried: readonly KeptCarry[];
   readonly moving: (tendy: TendyId) => boolean;
 };
@@ -299,7 +299,7 @@ type Setup = {
 const YOLO: Setup = {
   safety: () => "yolo",
   root: () => HOME,
-  automations: () => "on",
+  listenerSwitch: () => "on",
   carried: [],
   moving: () => false,
 };
@@ -307,7 +307,7 @@ const YOLO: Setup = {
 const REVIEWING: Setup = {
   safety: () => "reviewing",
   root: () => HOME,
-  automations: () => "on",
+  listenerSwitch: () => "on",
   carried: [],
   moving: () => false,
 };
@@ -488,7 +488,7 @@ const startOn = async (
     listened: () => schedule.changed(),
     stored: (toolkit, change) => schedule.stored(toolkit, change),
     listening: (tendy) => schedule.written(tendy),
-    automations: setup.automations,
+    listenerSwitch: setup.listenerSwitch,
     root: setup.root,
     onMachine: async () =>
       refused("unreachable", "no tool runs on another machine in this test"),
@@ -539,7 +539,7 @@ const startOn = async (
     },
     held: (_name, work) => work(),
     isolate,
-    automations: setup.automations,
+    listenerSwitch: setup.listenerSwitch,
     shows: () => showing,
   });
   await settle();
@@ -2759,13 +2759,13 @@ describe("what a listener last did, kept beside its last look", () => {
     expect(d.reports).toEqual([]);
   });
 
-  test("while automations are off a listener looks at nothing, so it keeps no look, no act and no failure", async () => {
+  test("while listeners are off a listener looks at nothing, so it keeps no look, no act and no failure", async () => {
     const t = tallied();
     const d = await startOn(
       fakeWorld(FAKE_START),
       fakeRoster([entry(HOME, GARDENER, null), stocker]),
       tallyCode(t),
-      { ...YOLO, automations: () => "off" },
+      { ...YOLO, listenerSwitch: () => "off" },
     );
     await stepped(d, 3 * MINUTE);
     expect([t.looks, d.schedule.ran(STOCKER)]).toEqual([
@@ -3382,13 +3382,13 @@ const asWho = (tend: Tend): string =>
     ? tend.caller.who.tendy
     : tend.caller.who.kind;
 
-describe("a listener while automations are off", () => {
+describe("a listener while listeners are off", () => {
   test("a role's listener due three times never looks, records no look and arms its next due; turned on, it looks at its next due time with no restart", async () => {
     const w = watched();
-    let automations: Automations = "off";
+    let listenerSwitch: ListenerSwitch = "off";
     const d = await wearing(wornCode(w, [], []), [fern], {
       ...YOLO,
-      automations: () => automations,
+      listenerSwitch: () => listenerSwitch,
     });
     await stepped(d, 3 * MINUTE);
     expect([
@@ -3409,7 +3409,7 @@ describe("a listener while automations are off", () => {
         .doc()
         .part(partKey(["listeners", "roles", FERN, WATCHER, "note"])),
     ).toBe(FAKE_START);
-    automations = "on";
+    listenerSwitch = "on";
     await stepped(d, MINUTE / 2);
     expect(w.looks).toEqual([]);
     await stepped(d, MINUTE / 2);
@@ -3428,7 +3428,7 @@ describe("a listener while automations are off", () => {
     const w = watched();
     const d = await wearing(wornCode(w, [], []), [fern, moss, oak], {
       ...YOLO,
-      automations: (tendy) => (tendy === OAK ? "on" : "off"),
+      listenerSwitch: (tendy) => (tendy === OAK ? "on" : "off"),
     });
     await stepped(d, 2 * MINUTE);
     expect(lookedBy(w)).toEqual([OAK, OAK]);
@@ -3436,14 +3436,14 @@ describe("a listener while automations are off", () => {
   });
 
   test("a listener a Tendy wrote does not look while off, and looks once on", async () => {
-    let automations: Automations = "off";
+    let listenerSwitch: ListenerSwitch = "off";
     const d = await wearing(
       registryOf(
         [tally("v1", tallied(), "look")],
         [picking(GARDENER, []), picking(WATCHER, [])],
       ),
       [fern],
-      { ...YOLO, automations: () => automations },
+      { ...YOLO, listenerSwitch: () => listenerSwitch },
     );
     const looks: number[] = [];
     d.isolate.teach("async (tend) => true", async (tend) => {
@@ -3464,12 +3464,12 @@ describe("a listener while automations are off", () => {
       doneAll({
         kept: "ci",
         looks:
-          "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you",
+          "not until listeners are on in this garden. Its head can propose turning them on with settings.change. Mail the head if that is not you",
       }),
     );
     await stepped(d, 3 * MINUTE);
     expect(looks).toEqual([]);
-    automations = "on";
+    listenerSwitch = "on";
     await stepped(d, MINUTE);
     expect(looks).toEqual([FAKE_START + 4 * MINUTE]);
     expect(
@@ -3483,14 +3483,14 @@ describe("a listener while automations are off", () => {
     await d.stop();
   });
 
-  test("listen answers from the same read the listeners look by: kept for a Tendy whose automations are off, listening for one whose are on", async () => {
+  test("listen answers from the same read the listeners look by: kept for a Tendy whose listeners are off, listening for one whose are on", async () => {
     const d = await wearing(
       registryOf(
         [tally("v1", tallied(), "look")],
         [picking(GARDENER, []), picking(WATCHER, [])],
       ),
       [fern, oak],
-      { ...YOLO, automations: (tendy) => (tendy === OAK ? "on" : "off") },
+      { ...YOLO, listenerSwitch: (tendy) => (tendy === OAK ? "on" : "off") },
     );
     const as = (wearer: RosterEntry) =>
       openTend(
@@ -3509,7 +3509,7 @@ describe("a listener while automations are off", () => {
       doneAll({
         kept: "ci",
         looks:
-          "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you",
+          "not until listeners are on in this garden. Its head can propose turning them on with settings.change. Mail the head if that is not you",
       }),
       doneAll({ listening: "ci", firstLook: expect.any(String) }),
     ]);
@@ -4317,7 +4317,7 @@ describe("follow skipping and remote settings version invalidation", () => {
       stored: (toolkit, change) => schedule.stored(toolkit, change),
       farVersion: () => farVer,
       listening: (tendy) => schedule.written(tendy),
-      automations: () => "on",
+      listenerSwitch: () => "on",
       root: () => HOME,
       onMachine: async () => refused("unreachable", "no far"),
       proxied: async () => refused("unreachable", "no mcp"),
@@ -4351,7 +4351,7 @@ describe("follow skipping and remote settings version invalidation", () => {
       touched: () => {},
       held: (_name, work) => work(),
       isolate: fakeIsolate(),
-      automations: () => "on",
+      listenerSwitch: () => "on",
       farVersion: () => farVer,
       shows: () => {
         showsCalls += 1;
@@ -4362,7 +4362,6 @@ describe("follow skipping and remote settings version invalidation", () => {
     const initialHolds = holdsCalls;
     const initialShows = showsCalls;
 
-    // A live-only roster update (turns / name) skips re-evaluating holding and shows.
     roster.put({ ...fern, turns: 1, name: "Fern renamed" });
     await settle();
     expect([holdsCalls, showsCalls, looks.length]).toEqual([
@@ -4371,7 +4370,6 @@ describe("follow skipping and remote settings version invalidation", () => {
       0,
     ]);
 
-    // The layout of a board decides which sources it reads.
     await opened.writer.commit(
       () => new Map([[partKey(["board-layout", FERN]), { of: "a test" }]]),
     );
@@ -4380,7 +4378,6 @@ describe("follow skipping and remote settings version invalidation", () => {
     const withLayout = showsCalls;
     expect(withLayout).toBeGreaterThan(initialShows);
 
-    // So does the machine its garden stands on.
     const there = { ...fern, turns: 2, name: "Fern renamed" };
     roster.put({ ...there, machine: "devbox" as MachineId });
     await settle();
@@ -4389,7 +4386,6 @@ describe("follow skipping and remote settings version invalidation", () => {
     await settle();
     const withMachine = showsCalls;
 
-    // A remote settings update bumps farVersion without touching local settings/.
     carried = [
       {
         role: RoleId.spelled(WATCHER),

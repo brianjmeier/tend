@@ -12,7 +12,6 @@ import { refused } from "../../../../packages/tend/src/answers";
 import type { Listed } from "../registry/index";
 
 export type McpDoor = {
-  /** For a call, the list may stop once it includes the requested MCP name. */
   list(tendy: TendyId, requested?: string): Promise<readonly Listed[]>;
   call(
     tendy: TendyId,
@@ -20,7 +19,6 @@ export type McpDoor = {
     input: Json,
     signal: AbortSignal,
   ): Promise<Answer>;
-  /** The files the person shared that are still on their way, said once. */
   coming(tendy: TendyId): string | null;
 };
 
@@ -71,7 +69,6 @@ const withComing = (result: Json, coming: () => string | null): Json => {
           ...(result.content as readonly Json[]),
           { type: "text", text: words },
         ],
-        // Some programs read only this one of the two.
         ...(isRecord(result.structuredContent)
           ? {
               structuredContent: {

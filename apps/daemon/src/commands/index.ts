@@ -28,7 +28,6 @@ const NO_LINE: Turns = {
   keep: async () => {},
 };
 
-/** Holds back the heavy commands of the Tendies on this machine, once the person turned the queue on. */
 export const openCommands = ({
   world,
   socket,
@@ -48,7 +47,6 @@ export const openCommands = ({
   readonly socket: string;
   readonly client: ResourceClient | undefined;
   readonly running: Pick<Runtime, "toolkitHand">;
-  /** Each Tendy of this machine, with what toolkits promised it. */
   readonly promised: () => readonly {
     readonly tendy: TendyId;
     readonly promised: readonly Obligated[];

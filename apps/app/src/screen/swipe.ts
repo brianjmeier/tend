@@ -48,7 +48,6 @@ export const draggedTo = (dragged: Dragged): CSSProperties => {
     : { transform: `translateX(${dragged.by}px)`, transitionProperty: "none" };
 };
 
-/** Follow the screen's DOM, not the React tree: Find's results are portalled in, and a page's picker is portalled out. */
 export const useSwipe = (
   screen: RefObject<HTMLElement | null> | null,
   onBack: () => void,

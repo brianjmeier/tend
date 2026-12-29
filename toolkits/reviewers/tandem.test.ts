@@ -52,6 +52,7 @@ import {
   shownAtWith,
   shownWith,
   heldInput,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 import {
   allDroppedLetter,
@@ -110,7 +111,6 @@ const commentsSaid = (
         ).body,
     );
 
-// Telling the author reads the pull request first, then comments.
 const toldAuthor = (g: Awaited<ReturnType<typeof reviewerOn>>["g"]): void => {
   shownAt(g, 1, "OPEN");
   g.world.http.respond(
@@ -723,8 +723,6 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     expect(reviewsSent(g)).toHaveLength(1);
     expect(await drafts()).toEqual(pending);
 
-    // An empty read cannot tell whether the original request landed.
-    // Supply a success too, so an unintended retry would be observable.
     await checkedPosts(g);
     expect({
       posts: reviewsSent(g).length,
@@ -762,8 +760,6 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
         results.push(refusal(reply));
       };
       if (when === "confirmation during reader lookup") {
-        // A listener has read the original draft. The board action commits
-        // before the listener can observe the matching pull record.
         const check = reviewers.tools.finishCheck;
         const call = async (
           tend: Tend,
@@ -820,8 +816,6 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
       const intercept: Tend["call"] = async (tool, args) => {
         const sent = await tend.call(tool, args);
         if (tool === "pr.review" && sent.kind === "done") {
-          // The next assignment and claim commit while this success is
-          // still on its way to the listener.
           await tend.store.update(key, (raw) => {
             if (!isRecord(raw) || !isRecord(raw.review))
               throw Error("Missing assignment");
@@ -927,6 +921,7 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
       weakSpots: [],
+      explain: EXAMPLE_CHANGE,
     });
     await drafting(g, as, "approve", `abc1234\n${FINDING}\n${OTHER}`);
     await judgeAll(g, ["needs-answer", "nothing"]);
@@ -1079,9 +1074,9 @@ describe("a reader that fails holds the draft for the person, never posting it u
     await g.advance(CHECKED_MS);
     await g.acted();
     const reader = lastReader(g);
-    g.automate(idOf(head), "off");
+    g.setListeners(idOf(head), "off");
     await g.advance(CHECKED_WITHIN_MS);
-    g.automate(idOf(head), "on");
+    g.setListeners(idOf(head), "on");
     toldAuthor(g);
     await g.advance(CHECKED_MS);
     await g.acted();
@@ -1145,6 +1140,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
         await as.call("review-approval.hold", {
           reasons: ["critical code"],
           weakSpots: [],
+          explain: EXAMPLE_CHANGE,
         });
         shownAtWith(g, 1, again);
         shownAtWith(g, 1, again);
@@ -1152,7 +1148,6 @@ describe("a reader that fails holds the draft for the person, never posting it u
           "done",
         );
       }
-      // The listing and both posting reads can all omit the newer review.
       const original = opened(7, 1, KIM);
       await lookStarting([original], [original]);
       const row = await heldRow(g, reviewer);
@@ -1184,6 +1179,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
       await as.call("review-approval.hold", {
         reasons: ["critical code"],
         weakSpots: [],
+        explain: EXAMPLE_CHANGE,
       });
       for (let i = 0; i < 5; i++) shownAtWith(g, 1, again);
       expect((await leave(g, as, 1, "approve", "Fresh approval.")).kind).toBe(

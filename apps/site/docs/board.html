@@ -61,6 +61,49 @@
           <dd>Drops them.</dd>
         </dl>
 
+        <h3 id="linux-export">Export a board on Linux</h3>
+        <p>
+          Tend opens Chrome or Chromium with a private profile for this Home. If
+          export fails with Snap or a custom launcher, set
+          <code>BUN_CHROME_PATH</code> in the daemon’s environment to the full
+          path of a native browser binary, such as
+          <code>/opt/google/chrome/chrome</code>, then restart Tend. If you only
+          have the Snap, use a native installation instead. Tend won’t use your
+          personal browser profile or delete an existing profile to make an
+          export work.
+        </p>
+
+        <h3 id="child-links">Follow a child garden’s work</h3>
+        <p>
+          Moss’s garden sits directly inside your school fair garden. Ask your
+          Gardener, “Follow Moss’s note ‘Stall plan’ on this board.”
+        </p>
+        <p>
+          Keep the proposed link to read the plan here. Your board updates on
+          its own when Moss edits the note or replaces it under the same name.
+          If the note includes a question, a button or live garden data, open
+          Moss’s garden from the link to use it there.
+        </p>
+        <p>
+          To stop following the plan, ask the Gardener to remove the link. The
+          note stays on Moss’s board. If Moss removes the note instead, the link
+          stays, but the plan and the <b>Open</b> button disappear until a note
+          with that name returns.
+        </p>
+
+        <h3 id="tickets">Find and open tickets</h3>
+        <p>
+          On a Build and land ticket board, type part of a ticket’s title in
+          <b>Search</b>. It checks the cards on this board, even those folded
+          under <b>more</b>. Clear the search to see the other cards again.
+        </p>
+        <p>
+          On your computer, press <b>New ticket</b> to open a blank ticket in
+          its own garden. Write what you need, then press <b>Begin</b> when
+          you’re ready. On a paired phone, you can search the board, open a
+          ticket under <b>New</b>, write on it and press <b>Begin</b>.
+        </p>
+
         <h3 id="standing">Standing</h3>
         <p>
           Each Tendy keeps one line, 80 characters at most, that says where its
@@ -337,17 +380,22 @@
           proposal to give every Builder the new toolkit. Each decision is
           separate. Answering it here also clears it from the original board.
         </p>
-        <h2 id="automations">Automations</h2>
+        <h2 id="listeners">Listeners</h2>
         <p>
-          <span class="kw">Automations</span> start on in a new Home. Gardens
-          inherit the setting unless you change it. Updates preserve the
-          previous setting, including the old default of Off.
+          In <b>Settings</b>, open <b>Listeners and Backyard</b> and turn
+          <span class="kw">Listeners</span> on or off. New Homes start with
+          listeners on. Gardens inherit the setting unless you change it.
+          Updates keep your previous choice.
         </p>
         <p>
           Each Tendy uses the switch in the garden that contains it. For
           example, Home controls the listeners of a Builder directly under Home.
-          The Builder’s own switch controls its children. When Automations are
-          off, only you and incoming mail wake those Tendies.
+          The Builder’s own switch controls its children’s listeners.
+        </p>
+        <p>
+          Off pauses scheduled checks without removing any listeners. Tendies
+          can still request browsers, servers and databases. Interrupted work
+          resumes when Tend restarts.
         </p>
         <p>
           Expand <b>Held here</b> on the board to see each listener’s interval,

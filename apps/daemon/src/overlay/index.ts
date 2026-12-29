@@ -40,11 +40,9 @@ import { linesOf } from "../isolate/lines";
 import type { Read } from "../serve/index";
 import { waitedFor } from "./wait";
 
-/** An app by its signature, as the helper read it. */
 export type Signed = { readonly bundle: string; readonly team: string };
 const signed = struct<Signed>({ bundle: text, team: text });
 
-/** The apps the person allowed Home, by computer use's own list, and those they leave out. */
 export type HomeSees = {
   readonly allowed: readonly Signed[];
   readonly exclude: readonly string[];
@@ -76,7 +74,6 @@ const screenRead = union<ScreenRead>({
   hidden: {},
 });
 
-/** A picture of the allowed windows, or none, and the front app when it is one the person has not allowed. */
 export type Shot = {
   readonly jpeg: string | null;
   readonly of: readonly Signed[];
@@ -93,16 +90,13 @@ const shotRead = filledSince(
 );
 
 export type Overlay = {
-  /** Reads the screen, and nothing but the windows of the apps it is given. */
   glance(sees: HomeSees, signal: AbortSignal): Promise<Read<ScreenRead>>;
-  /** Whether what was read of that process may still be told. */
   still(
     sees: HomeSees,
     pid: number,
     signal: AbortSignal,
   ): Promise<Read<{ readonly still: boolean }>>;
   shot(sees: HomeSees, signal: AbortSignal): Promise<Read<Shot>>;
-  /** An app of this computer by its name, by its signature. */
   app(
     name: string,
     exclude: readonly string[],
@@ -124,7 +118,6 @@ const HEARD_LINE_CHARACTERS = 16 * 1024;
 export const NEEDS_MAC =
   "Glancing at the screen and listening need Tend for macOS with its tend-computer helper.";
 
-// What every JPEG starts with.
 const JPEG_START = "/9j/";
 
 export const STOPPED_LISTENING = "This computer stopped listening.";

@@ -145,7 +145,6 @@ export const isPhoneJob = (job: JobId): boolean =>
   PHONE_JOBS.some((one) => one === job);
 
 export const DATA_STREAM = "/v1/data/stream";
-/** Not in the wire's mark: a computer from before it answers 404, and the phone asks for the plain stream. So what it carries never changes; another shape takes another path. */
 export const PACKED_DATA_STREAM = "/v1/data/stream/packed";
 
 export const PHONE_STREAMS: readonly (readonly [LineMethod, string])[] = [

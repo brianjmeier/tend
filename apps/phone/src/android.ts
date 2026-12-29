@@ -109,7 +109,6 @@ const MICROPHONE = "android.permission.RECORD_AUDIO";
 
 const ALARMS = "com.android.alarm.permission.SET_ALARM";
 
-/** Keeps Tend awake while a message is on its way and the person is elsewhere. */
 const SENDING = [
   "android.permission.RUN_USER_INITIATED_JOBS",
   "android.permission.ACCESS_NETWORK_STATE",
@@ -275,7 +274,6 @@ const QUERIES_START = "<!-- tend:queries -->";
 
 const QUERIES_END = "<!-- /tend:queries -->";
 
-// Android hides other apps from this one unless it names what it looks for: speech recognition, and the apps a person can open.
 const QUERIES = `    ${QUERIES_START}
     <queries>
         <intent>

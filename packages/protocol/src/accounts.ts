@@ -6,6 +6,8 @@ import {
   kindFilledSince,
   json,
   list,
+  isRecord,
+  shaped,
   nullable,
   struct,
   text,
@@ -17,6 +19,23 @@ import {
   type Json,
 } from "./decode";
 import { ProgramName, SettingId } from "./ids";
+import { message, type MessageOf } from "./message";
+
+export const keyInfo = message({
+  program: ProgramName,
+  tag: text,
+  label: text,
+  endpoint: text,
+});
+export type KeyInfo = MessageOf<typeof keyInfo>;
+export const addKeyOn = message({
+  machine: text,
+  program: ProgramName,
+  name: text,
+  key: text,
+  endpoint: text,
+});
+export type AddKeyOn = MessageOf<typeof addKeyOn>;
 
 export type HomeState = "signedIn" | "signedOut" | "unknown";
 
@@ -49,6 +68,7 @@ export type AccountsTaken = "home" | "tag" | "none";
 export type SignsIn = "here" | "none" | "afterUpdate";
 
 export type ProgramAccounts = {
+  readonly keys?: readonly KeyInfo[];
   readonly program: ProgramName;
   readonly shown: string;
   readonly adapter: string;
@@ -136,10 +156,16 @@ export type SettingOn = {
   readonly value: Json;
 };
 
-const accountSpent = struct<AccountSpent>({
+const spentFields = {
   window: text,
   until: nullable(at),
   reason: nullable(text),
+};
+const accountSpent = struct<AccountSpent>(spentFields);
+export type QuotaSnapshot = AccountSpent & { readonly occurrence: number };
+const quotaSnapshot = struct<QuotaSnapshot>({
+  ...spentFields,
+  occurrence: whole,
 });
 
 export const dailyReset = struct<DailyReset>({ at: text, zone: text });
@@ -209,17 +235,28 @@ const BEFORE_SIGN_IN: Pick<ProgramAccounts, "signsIn" | "underWay"> = {
   underWay: [],
 };
 
+const programFields = {
+  program: ProgramName,
+  shown: text,
+  adapter: text,
+  takes: words<AccountsTaken>(["home", "tag", "none"]),
+  signsIn: words<SignsIn>(["here", "none", "afterUpdate"]),
+  underWay: list(signInUnderWay),
+  accounts: list(accountRow),
+};
+const previous = struct(programFields);
+const withKeys = struct({ ...programFields, keys: list(keyInfo) });
 export const programAccounts = filledSince(
   BEFORE_SIGN_IN,
-  struct<ProgramAccounts>({
-    program: ProgramName,
-    shown: text,
-    adapter: text,
-    takes: words<AccountsTaken>(["home", "tag", "none"]),
-    signsIn: words<SignsIn>(["here", "none", "afterUpdate"]),
-    underWay: list(signInUnderWay),
-    accounts: list(accountRow),
-  }),
+  shaped<ProgramAccounts>(
+    { either: [previous.shape, withKeys.shape] },
+    (value, where, refuse) =>
+      (isRecord(value) && "keys" in value ? withKeys : previous).decode(
+        value,
+        where,
+        refuse,
+      ),
+  ),
 );
 
 export const accountsOn = struct<AccountsOn>({ machine: text });
@@ -235,6 +272,20 @@ export const accountSchedule = struct<AccountSchedule>({
   program: ProgramName,
   name: text,
   reset: nullable(dailyReset),
+});
+
+export type RetryOffer = Omit<SignInOn, "machine"> & {
+  readonly spent: QuotaSnapshot;
+};
+const retryFields = {
+  program: ProgramName,
+  account: signInAccount,
+  spent: quotaSnapshot,
+};
+export const retryOffer = struct<RetryOffer>(retryFields);
+export const accountRetry = struct<AccountsOn & RetryOffer>({
+  machine: text,
+  ...retryFields,
 });
 
 export const signInOn = struct<SignInOn>({

@@ -1,30 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { userInfo } from "node:os";
 import { resolve } from "node:path";
 
 import {
   appBundleName,
   BUILD_FILE,
-  packApp,
   PLACE,
   SHIPS,
-  startWindowBuild,
-  type AppPacked,
 } from "../../apps/pack/src/app";
-import { built, hostTarget, planOf, PROGRAM } from "../../apps/pack/src/index";
+import { PROGRAM } from "../../apps/pack/src/index";
 import { lines } from "../../packages/programs/src/lines";
-import {
-  daemonPlace,
-  installForHome,
-  installUnder,
-  launchAgentOf,
-} from "../../packages/world/src/install";
-import { realWorld } from "../../packages/world/src/real";
+import { daemonPlace, installUnder } from "../../packages/world/src/install";
+import { HOST, IS_MAC, packWindow } from "./packed-window";
 import { DAEMON_ENV } from "./daemon";
-
-const HOST = hostTarget(process.platform, process.arch)!;
-const IS_MAC = HOST.folder === "macos-arm64";
 
 const REPO = resolve(import.meta.dir, "../..");
 const PROBE = `${REPO}/.cache/cargo/debug/examples/door`;
@@ -34,7 +22,6 @@ type Ran = { readonly code: number; readonly out: readonly string[] };
 
 let root = "";
 let app = "";
-let packed: AppPacked | null = null;
 const daemons: ReturnType<typeof Bun.spawn>[] = [];
 
 const processesIn = (folder: string): readonly string[] =>
@@ -125,81 +112,9 @@ const probed = async (under: string, args: readonly string[]): Promise<Ran> => {
   return { code, out: out.trim().split("\n") };
 };
 
-const spawned = async (
-  cmd: readonly string[],
-  env: Readonly<Record<string, string | undefined>>,
-): Promise<{ readonly exitCode: number; readonly stderr: string }> => {
-  const child = Bun.spawn([...cmd], {
-    cwd: REPO,
-    env,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stderr, exitCode] = await Promise.all([
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { exitCode, stderr };
-};
-
 beforeAll(async () => {
   root = await realpath(await mkdtemp("/tmp/tgw-"));
-  const world = realWorld();
-  const needed = IS_MAC ? ["macos-arm64", "linux-x64"] : [HOST.folder];
-  const cargo = Bun.which("cargo");
-  const [nativeBuilt, packedDaemon] = await Promise.all([
-    spawned([process.execPath, "run", "build:page"], {
-      ...DAEMON_ENV,
-      NODE_ENV: "production",
-    }).then(async (page) => {
-      if (page.exitCode !== 0)
-        throw new Error(`the page did not build: ${page.stderr}`);
-      const example = await spawned(
-        [
-          "cargo",
-          "build",
-          "--locked",
-          "--example",
-          "door",
-          "--manifest-path",
-          `${REPO}/native/shell/Cargo.toml`,
-          "--target-dir",
-          `${REPO}/.cache/cargo`,
-        ],
-        process.env,
-      );
-      if (example.exitCode !== 0)
-        throw new Error(`the bridge's probe did not build: ${example.stderr}`);
-      return startWindowBuild(world, REPO, cargo, { kind: "local" });
-    }),
-    (async () => {
-      const planned = await planOf(world, {
-        repo: REPO,
-        out: `${root}/out`,
-        bun: process.execPath,
-        dirty: true,
-        named: "by-source",
-      });
-      if (planned.kind === "refused") throw new Error(planned.why);
-      return built(world, {
-        ...planned.plan,
-        compiles: planned.plan.compiles.filter((one) =>
-          needed.includes(one.folder),
-        ),
-      });
-    })(),
-  ]);
-  if (packedDaemon.kind === "refused") throw new Error(packedDaemon.why);
-  packed = await packApp(world, packedDaemon, {
-    repo: REPO,
-    target: HOST.folder,
-    cargo,
-    codesign: "/usr/bin/codesign",
-    windowBuilt: nativeBuilt,
-  });
-  if (packed.kind === "refused") throw new Error(packed.why);
-  app = packed.app;
+  app = await packWindow(root);
 }, 600_000);
 
 afterAll(async () => {
@@ -283,46 +198,3 @@ describe("the packed app's daemon, reached by the shell's bridge with no window"
     expect(await settled(root)).toEqual([]);
   }, 120_000);
 });
-
-// A first open uses the person's own home folder and launch agent.
-const CLEAN_MAC =
-  IS_MAC && process.env["RUNNER_ENVIRONMENT"] === "github-hosted";
-
-test.if(CLEAN_MAC)(
-  "on a Mac that never ran Tend, opening the app starts the daemon packed in it",
-  async () => {
-    const { homedir, uid } = userInfo();
-    const placed = installForHome(homedir, "macos");
-    if (placed.kind === "refused") throw new Error(placed.why);
-    const { socket } = placed.install;
-    const agent = launchAgentOf(homedir);
-    expect(await Bun.file(agent.plist).exists()).toBe(false);
-    const window = Bun.spawn([`${app}/Contents/MacOS/tend-window`], {
-      env: { ...process.env, HOME: homedir },
-      stdin: "ignore",
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    try {
-      let build: unknown = null;
-      for (let reads = 0; reads < READS && build === null; reads += 1) {
-        build = await fetch("http://tend.local/v1/health", { unix: socket })
-          .then(async (answer) => (await answer.json()) as { build: string })
-          .then((health) => health.build)
-          .catch(() => null);
-        if (build === null) await Bun.sleep(100);
-      }
-      const plist = await readFile(`${app}/Contents/Info.plist`, "utf8");
-      expect(typeof build === "string" && plist.includes(build)).toBe(true);
-      expect(await readFile(agent.plist, "utf8")).toContain(
-        `<string>${app}/Contents/MacOS/${PROGRAM}</string>`,
-      );
-    } finally {
-      window.kill("SIGKILL");
-      await window.exited;
-      Bun.spawnSync(["launchctl", "bootout", `gui/${uid}/${agent.label}`]);
-      await rm(agent.plist, { force: true });
-    }
-  },
-  90_000,
-);

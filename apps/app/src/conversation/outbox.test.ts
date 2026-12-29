@@ -53,7 +53,6 @@ type Arrived = {
   readonly files: readonly string[];
 };
 
-/** A computer and a phone that outlive the pages opened over them. */
 const scene = () => {
   const machine = uploadsKeeper();
   const kept = new Map<string, string>();
@@ -64,12 +63,9 @@ const scene = () => {
     shares: new Set<string>([SHARE]),
     hidden: new Set<string>(),
     back: [] as { readonly words: string; readonly files: readonly number[] }[],
-    /** What the page told the phone of what is on its way, in order. */
     told: [] as unknown[],
-    /** iOS ignores reports after expiration until a foreground press or a return to the app. */
     listening: true,
     away: false,
-    /** The press on the phone's notification. */
     stop: () => {},
     pause: () => {},
     resume: () => {},
@@ -77,15 +73,12 @@ const scene = () => {
   const waking = new Set<() => void>();
   const line = {
     up: true,
-    /** The line is up again, and says so to whoever waits for it. */
     back: () => {
       line.up = true;
       for (const again of [...waking]) again();
     },
     waiting: () => waking.size,
-    /** What the machine answers to a message instead of taking it. */
     said: null as Answer | null,
-    /** Sees each call before it is made; answers whether it and its answer get through. */
     cut: (
       _name: string,
     ): "through" | "call" | "answer" | Promise<"answer" | "through"> =>
@@ -556,7 +549,6 @@ describe("a share from another app", () => {
 });
 
 describe("a file its machine has dropped since it arrived", () => {
-  /** Everything the machine kept goes just before the message that carries it. */
   const dropping = (at: ReturnType<typeof scene>, name: string): void => {
     let dropped = false;
     at.line.cut = (called) => {
@@ -784,7 +776,6 @@ describe("words their machine may have already", () => {
     first.close();
     at.line.up = true;
     const opening = at.opened();
-    // Another page removed the send between the first read and the lock.
     at.kept.delete(sendsKey(MOSS, "window"));
     await settle();
     expect(at.arrived).toEqual([]);
@@ -1014,7 +1005,6 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     percent,
     pressed,
   });
-  /** A page that opens says so, or the phone would keep what a page before it said. */
   const NOTHING = { failed: null };
 
   test("a file's name and how much has arrived, once for each percent, and that all of it is done once its message is taken", async () => {
@@ -1730,8 +1720,6 @@ describe("what comes back when a page closed", () => {
 });
 
 describe("Stop across two pages claiming a single personal upload", () => {
-  // A acquires first. B's claim is decided on opening, after A loads the
-  // draft, or after A closes. In the middle case A must stay open to deny B.
   function* schedules() {
     for (const ready of [false, true])
       for (const claim of ["denied", "late denial", "late grant"])
@@ -1742,20 +1730,14 @@ describe("Stop across two pages claiming a single personal upload", () => {
           }
   }
 
-  // The fixture assumes exclusive grants, release on close, and successful
-  // serialized storage updates. It cannot model a rejected Web Lock request,
-  // a lost storage write or concurrent read-modify-write across processes.
   for (const { ready, claim, immediate, stops } of schedules()) {
     const when = `A ${ready ? "loaded" : "loading"}, B ${claim}`;
     const close = immediate ? "immediate close" : "close after loading";
     test(`${when}, ${close}, Stop ${stops || "neither"}`, async () => {
       const at = scene();
-      // Count actual calls before the fixture deduplicates arrivals.
       const calls = () => at.asked.filter(({ name }) => name === "tendies.say");
       const ownerStopped =
         stops.includes("A") || (claim === "late grant" && stops.includes("B"));
-      // A saw B's Stop before B learned that its claim was denied. A cannot
-      // distinguish this from an earlier owner's Stop. Keep it for Retry.
       const unresolved = !ready && claim === "late denial" && stops === "B";
       const automatic = ownerStopped || unresolved ? 0 : 1;
 
@@ -1776,7 +1758,6 @@ describe("Stop across two pages claiming a single personal upload", () => {
         await settle();
       }
       at.line.cut = () => "through";
-      // For a handoff keep the upload pending until B can acquire it.
       if (!immediate && claim !== "late grant") {
         a.clock.advance(60_000);
         await settle();
@@ -1786,7 +1767,6 @@ describe("Stop across two pages claiming a single personal upload", () => {
       await settle();
       b.clock.advance(60_000);
       await settle();
-      // When A closed immediately and B lost, only a reload can send.
       const active = !immediate || claim === "late grant";
       expect(calls()).toHaveLength(active ? automatic : 0);
       b.close();

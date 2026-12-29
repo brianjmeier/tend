@@ -12,8 +12,8 @@ import {
   agreed,
   decodeAgreement,
   holdsOf,
+  progressOf,
   NO_AGREEMENT,
-  MANUAL,
   ourReview,
   owesProof,
   saidYes,
@@ -76,7 +76,6 @@ const review = (
   head,
   round: 1,
   by: "t-2",
-  garden: "t-head",
 });
 
 const asked = (agreement: Agreement, head: string): Agreement =>
@@ -99,12 +98,18 @@ const judging = (
   over: Partial<Judging> = {},
 ): Judging => ({
   agreement,
-  manual: agreement.terms === null ? { ...MANUAL, why: "unagreed" } : null,
+  intervention: agreement.terms === null ? "unagreed" : null,
   facts: handFacts(facts),
   rulings: DEFAULT_RULINGS,
   now: NOW,
   blocked: false,
   turn: [],
+  paused: false,
+  draftBy: "none",
+  turnSet: null,
+  tender: null,
+  verification: null,
+  waits: [],
   needs: [],
   cleared: [],
   older: [],
@@ -134,9 +139,9 @@ const first = (one: Judging): readonly [string, string] | null => {
 describe("who has a change, and what it waits for", () => {
   test.each([
     [
-      "in review with no proof named, only the person may land it",
+      "a change without terms needs verification work",
       judging(asked(NO_AGREEMENT, OLD_HEAD), GREEN),
-      ["person", "Manual: only you mark it ready and merge it"],
+      ["tender", "needs a verification plan"],
     ],
     [
       "a proof shown only at an older head is owed again",
@@ -286,6 +291,27 @@ describe("who has a change, and what it waits for", () => {
     ).toEqual(["reviewer", "changes asked by kim"]);
   });
 
+  test("a red check gives repair work while review is pending, unless the person set a date", () => {
+    const red = { ...GREEN, ci: "red" } as const;
+    const waiting = judging(asked(PROVED, HEAD), red, { turn: ["#41"] });
+    expect(progressOf(waiting).next).toMatchObject({
+      kind: "work",
+      who: "tender",
+      line: "CI failing",
+    });
+    expect(
+      progressOf({ ...waiting, paused: true, turn: ["Friday"] }).next,
+    ).toEqual({
+      kind: "waitFor",
+      who: "turn",
+      tendy: null,
+      line: "after Friday",
+    });
+    expect(
+      progressOf({ ...waiting, facts: handFacts({ state: "merged" }) }).next,
+    ).toBeNull();
+  });
+
   test("proved, accepted, green and approved, nothing holds it", () => {
     expect(holdsOf(judging(PROVED, APPROVED))).toEqual([]);
   });
@@ -348,7 +374,7 @@ describe("the person's yes", () => {
     ]).toEqual([true, ["person", "your yes: drops a table"]]);
   });
 
-  test("not yet gives the change back to its tender at that head, and asks again at the next", () => {
+  test("not yet waits at that head, and asks again at the next", () => {
     const said = { ...PROVED, notYet: { head: HEAD, at: NOW } };
     const next = accepted(shown(said, OLD_HEAD), OLD_HEAD);
     expect([
@@ -365,7 +391,7 @@ describe("the person's yes", () => {
         ),
       ),
     ]).toEqual([
-      ["tender", "you said not yet: adds a migration"],
+      ["turn", "waiting until tomorrow to ask again"],
       ["person", "your yes: adds a migration"],
     ]);
   });
@@ -413,7 +439,7 @@ describe("an acceptance is of terms at a head", () => {
     );
   });
 
-  test("review without terms leaves it manual at every head", () => {
+  test("review without terms cannot free any head", () => {
     const before = accepted(NO_AGREEMENT, HEAD);
     expect([
       leavesDraft(judging(before, GREEN)),

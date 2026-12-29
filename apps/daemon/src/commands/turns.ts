@@ -18,7 +18,6 @@ import { CALLED_FOR_MS, letters, type LetterPorts } from "./letters";
 import type { Running } from "./running";
 import { SETTLES_MS, workSeen, type Command } from "./work";
 
-/** How long a command is held before its Tendy is told to go on without it. */
 export const HELD_AT_MOST_MS = 40_000;
 const LOOKS_WITHIN_MS = 5_000;
 const LOOK_BUSY_MS = 5_000;
@@ -31,7 +30,6 @@ const NO_SLOT = "Leasehold could not make a slot";
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** What a Tendy's slot is used for: a command that runs, or one it was called for. */
 type Slot =
   | { readonly kind: "called"; readonly at: number; readonly words: string }
   | { readonly kind: "starting"; readonly line: string; readonly named: string }
@@ -40,20 +38,15 @@ type Slot =
 type Lease = {
   readonly state: string;
   readonly position: number | null;
-  /** That the machine is full, where that alone holds it back. */
   readonly full: string | null;
 };
 
 export type TurnsOptions = LetterPorts & {
   readonly clock: Clock;
   readonly client: ResourceClient;
-  /** Every process of this machine. */
   readonly running: (signal: AbortSignal) => Promise<readonly Running[]>;
-  /** The processes Tend runs a Tendy's program as, for each Tendy that has any. */
   readonly programs: () => ReadonlyMap<TendyId, readonly number[]>;
-  /** The Tendy with this id while it lives on this machine. */
   readonly living: (owner: string) => TendyId | null;
-  /** Whether the person lets commands be held on this machine at all. */
   readonly holds: () => boolean;
   readonly mostAtOnce: () => number;
   readonly report: Report;
@@ -61,11 +54,8 @@ export type TurnsOptions = LetterPorts & {
 
 export type Turns = {
   called(tendy: TendyId, words: string): boolean;
-  /** Allows a command, once it has a slot if it is a heavy one. */
   take(tendy: TendyId, line: string, signal: AbortSignal): Promise<GateAnswer>;
-  /** The person stopped it, so it waits for nothing. */
   stopped(tendy: TendyId): Promise<void>;
-  /** Gives slots back and hands them on, for as long as Tend runs. */
   keep(signal: AbortSignal): Promise<void>;
 };
 
@@ -107,11 +97,8 @@ export const commandTurns = ({
   const work = workSeen();
   const slots = new Map<TendyId, Slot>();
   const asking = new Map<TendyId, number>();
-  // Without a look at what runs no slot would come back, so nothing is held.
   let blind = false;
-  // How often in a row Leasehold did not say who holds a slot. Nobody waits for one that does not answer.
   let misses = 0;
-  // Whether Leasehold may keep a slot for someone here. It does after a restart, and from an ask until it lists none.
   let mayKeep = true;
   let asked = 0;
   const over = new AbortController();
@@ -128,7 +115,6 @@ export const commandTurns = ({
     faults.set(what, why);
   };
 
-  // One that fails stops nothing after it.
   const tried = async (
     what: string,
     work: () => Promise<unknown>,
@@ -144,7 +130,6 @@ export const commandTurns = ({
 
   const isBroken = (): boolean => misses >= FAILS_AT_MOST;
 
-  // Where nobody turned it on, Leasehold is asked for nothing.
   const isUsed = (): boolean => asked > 0 || (holds() && programs().size > 0);
 
   const isHeld = (): boolean => !blind && !isBroken() && holds();
@@ -152,7 +137,6 @@ export const commandTurns = ({
   const answered = <T>(work: Promise<T>, waitMs: number) =>
     leaseAnswer(clock, over.signal, work, waitMs);
 
-  // A command nobody knew to be heavy takes the room of one while it fills the machine.
   const room = (): number => Math.max(1, mostAtOnce() - work.fillers());
 
   const ask = async (
@@ -230,7 +214,6 @@ export const commandTurns = ({
     }
   };
 
-  // Whoever waits is written to by this alone: nothing it does depends on Leasehold.
   const freeThoseNotHeld = async (): Promise<void> => {
     for (const tendy of owed.all())
       await tried(LETTER, async () => {
@@ -279,7 +262,6 @@ export const commandTurns = ({
         if (!stands || now() - slot.at >= CALLED_FOR_MS)
           await tried(LINE, () => giveBack(tendy));
       } else if (slot.kind === "running" && !stands)
-        // Its slot was lost, as when Leasehold started again, and the command goes on.
         await tried(LINE, () => ask(tendy, slot.command.named, 0));
     }
     for (const tendy of owed.all()) {
@@ -290,7 +272,6 @@ export const commandTurns = ({
           ? { state }
           : await ask(tendy, owed.of(tendy)[0]!, 0);
         if (lease.state === "failed") {
-          // Leasehold can make no slot, so nobody waits for one.
           faulted(LINE, new Error(NO_SLOT));
           await owed.free(tendy);
         } else if (lease.state === "ready") {
@@ -351,7 +332,6 @@ export const commandTurns = ({
         worked: { since: now(), seconds: 0 },
       },
     });
-    // Looks right after the command started, to know it from what starts later.
     void sleep(clock, SETTLES_MS, over.signal)
       .then(look)
       .catch((error: unknown) => faulted(LOOK, error));
@@ -381,7 +361,6 @@ export const commandTurns = ({
       let reason: string;
       if (slot?.kind === "starting" || slot?.kind === "running") {
         const own = slot.kind === "running" ? slot.command : slot;
-        // A program may ask about one command twice before it starts it.
         if (
           own.line === line &&
           (slot.kind === "starting" ||
@@ -432,7 +411,6 @@ export const commandTurns = ({
       } catch (error) {
         if (signal.aborted)
           return { kind: "refuse", reason: "the call was stopped" };
-        // A queue that does not work holds nobody back.
         faulted(LINE, error);
         return letThrough(tendy, named);
       } finally {

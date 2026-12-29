@@ -323,6 +323,104 @@ describe("the second read of the linked machines is owed until it is kept", () =
     ]).toEqual([["done", CHECKING], 1, [], ["refused", LOOPS_BACK]]);
   });
 
+  test("a replacement refused on a linked machine or a closed store leaves only the previous wait", async () => {
+    const g = plantable();
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] });
+    const far = onDevbox(g);
+    const near = g.wear("fixer");
+    shows(g, 1, { isDraft: true });
+    comments(g, 1);
+    doneOf(await says(near, { ...A, on: "approvals: 9" }));
+    const previous = async () => {
+      shows(g, 1, { isDraft: true });
+      expect(doneOf(await near.call("pr.gates", A)).blocked).toMatchObject([
+        { by: "approvals: 9" },
+      ]);
+    };
+    stands(g, 2);
+    g.breakOnce("onMachine", 0);
+    const replacing = await near.call("pr.waitFor", {
+      ...A,
+      on: "#2",
+      insteadOf: "approvals: 9",
+    });
+    expect(why(replacing)).toContain("devbox did not answer");
+    await previous();
+    stands(g, 2);
+    g.breakOnce({ keep: "pr" }, 1);
+    const failed = await near.call("pr.waitFor", {
+      ...A,
+      on: ["#2", "check: lint"],
+    });
+    expect(why(failed)).toContain("nothing was kept");
+    await previous();
+    doneOf(await blocked(g, far, 2, 1));
+    stands(g, 3);
+    stands(g, 2);
+    const loop = await near.call("pr.waitFor", {
+      ...A,
+      on: ["#3", "check: lint", "#2"],
+    });
+    expect(why(loop)).toContain("would close a loop");
+    await previous();
+    doneOf(await blocked(g, far, 3, 1));
+  });
+
+  test("a list of several pull requests goes through when no linked edge comes back", async () => {
+    const g = plantable();
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] });
+    const near = g.wear("fixer");
+    const far = onDevbox(g);
+    doneOf(await blocked(g, far, 2, 4));
+    doneOf(await near.call("pr.take", A));
+    shows(g, 1, { isDraft: true });
+    comments(g, 1);
+    for (const n of [2, 3]) {
+      stands(g, n);
+      stands(g, n);
+    }
+    const result = await near.call("pr.waitFor", {
+      ...A,
+      on: ["#2", "#3", "#2"],
+    });
+    expect(doneOf(result).blocks).toMatchObject([{ by: "#2" }, { by: "#3" }]);
+    const closing = await blocked(g, far, 3, 1);
+    expect(why(closing)).toContain("would close a loop");
+  });
+
+  test("simultaneous lists on linked machines cannot commit both halves of a cycle", async () => {
+    const g = plantable();
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] });
+    const far = onDevbox(g);
+    const near = g.wear("fixer");
+    for (const [tend, ref] of [
+      [near, A],
+      [far, B],
+    ] as const) {
+      shows(g, ref.number, { isDraft: true });
+      comments(g, ref.number);
+      doneOf(await says(tend, { ...ref, on: "approvals: 9" }));
+      shows(g, ref.number, { isDraft: true });
+      comments(g, ref.number);
+      stands(g, ref.number);
+      stands(g, ref.number);
+    }
+    const both = await Promise.all([
+      near.call("pr.waitFor", { ...A, on: ["check: lint", "#2"] }),
+      far.call("pr.waitFor", { ...B, on: ["#1"] }),
+    ]);
+    expect(both.some((one) => one.kind === "refused")).toBe(true);
+    for (const [n, result] of both.entries()) {
+      if (result.kind !== "refused") continue;
+      expect(why(result)).toContain("would close a loop");
+      shows(g, n + 1, { isDraft: true });
+      expect(
+        doneOf(await (n === 0 ? near : far).call("pr.gates", n === 0 ? A : B))
+          .blocked,
+      ).toMatchObject([{ by: "approvals: 9" }]);
+    }
+  });
+
   test("a wait kept just before a restart, its second read never run, while the devbox kept the other half, is read again after the restart and taken back off; its setter is told once", async () => {
     const g = plantable();
     g.link(DEVBOX, { kind: "answers", held: [], lacks: [] });

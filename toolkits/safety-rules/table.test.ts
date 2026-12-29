@@ -90,7 +90,7 @@ const ROWS: readonly (readonly [string, Expected])[] = [
   ["pwd", "allow"],
   ["cat README.md", "allow"],
   ["head -n 20 src/index.ts", "allow"],
-  ["grep -rn TODO src", "allow"],
+  ["grep -rn NEEDLE src", "allow"],
   ["rg --files", "allow"],
   ["wc -l src/index.ts", "allow"],
   ["which bun", "allow"],

@@ -146,7 +146,6 @@ const unstyled = (span: Span): boolean =>
 
 export const markdownSpans = (text: string): readonly Span[] => {
   const spans: Span[] = [];
-  // Parse line by line and draw each run of unstyled text in one span.
   const append = (span: Span): void => {
     if (span.text === "") return;
     const previous = spans.at(-1);

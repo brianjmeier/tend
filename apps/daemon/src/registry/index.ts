@@ -111,7 +111,6 @@ const heldToolkits = (code: Registry, role: RoleId): readonly ToolkitId[] => {
 
 const isEmpty = (tools: object): boolean => Object.keys(tools).length === 0;
 
-/** Base toolkits that have no tool a role could pick. Every Tendy holds them all the same. */
 export const heldByAll = (
   code: Pick<Registry, "toolkits">,
 ): readonly ToolkitId[] =>
@@ -833,7 +832,6 @@ const withProvided = (
 
 type GonePick = { readonly code: string; readonly words: string };
 
-/** The roles of the person's folders without the tools a release took away, and what is said of each, so the rest of such a role still works. A shipped role that names one is a mistake of ours, and is refused. */
 const withoutGoneTools = (
   roles: ReadonlyMap<string, Found<Role>>,
 ): {

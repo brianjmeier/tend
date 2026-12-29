@@ -24,7 +24,6 @@ export const isAlive = (pid: number): boolean => {
   }
 };
 
-/** Hold a cache folder for one run at a time. A lock left by a run that died is taken over. */
 export const holdCache = (
   cache: string,
   pid: number,
@@ -48,7 +47,6 @@ const PASSED_ON = [
   "DEVELOPER_DIR",
 ] as const;
 
-/** What checks whose result is posted see of the person's environment: tools and caches, no tokens and no HOME. */
 export const checkEnv = (
   own: Readonly<Record<string, string | undefined>>,
   home: string,
@@ -72,10 +70,6 @@ export const checkEnv = (
 
 const LAST_LINES = 25;
 
-/**
- * The end of a failed step's log, led by any earlier line where a release
- * script named its cause, since those scripts print their evidence after it.
- */
 export const failureIn = (log: string): string => {
   const lines = log.trimEnd().split("\n");
   const last = lines.slice(-LAST_LINES);
@@ -97,42 +91,33 @@ export type StepOptions = {
 };
 
 export type LocalRun = {
-  /** Kept between runs. */
   readonly cache: string;
-  /** Removed when the run ends. */
   readonly scratch: string;
   readonly logs: string;
-  /** Run one command into its own log, and throw if it does not succeed. */
   readonly step: (
     lane: string,
     name: string,
     command: readonly string[],
     options: StepOptions,
   ) => Promise<void>;
-  /** Ask every step to stop. Asked again, kill them. */
   readonly stop: () => void;
   readonly isStopped: () => boolean;
   readonly close: () => void;
 };
 
-/** Signal a step and all it started, unless it has just ended. */
 export const signalled = (pid: number, signal: "SIGTERM" | "SIGKILL"): void => {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    // macOS says EPERM for a group that has ended and is not yet collected.
     if (!["ESRCH", "EPERM"].includes((error as { code?: string }).code ?? ""))
       throw error;
   }
 };
 
-/** A stopped or overdue step gets this long to clean up; the phone scripts delete their device. */
 const CLEAN_UP_MS = 240_000;
 
-/** Ctrl-C, being told to end, and the terminal closing. */
 export const STOPS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
-/** Start a run. Ctrl-C asks its steps to stop, and a second one kills them. */
 export const startRun = (cache: string, logs: string): LocalRun => {
   mkdirSync(cache, { recursive: true });
   const release = holdCache(cache, process.pid, isAlive);
@@ -207,7 +192,6 @@ export const startRun = (cache: string, logs: string): LocalRun => {
   };
 };
 
-/** Wait for every lane, so none loses files it still uses, then print what failed. */
 export const allPassed = async (
   lanes: readonly Promise<unknown>[],
 ): Promise<boolean> => {
@@ -219,7 +203,6 @@ export const allPassed = async (
   return failed.length === 0;
 };
 
-/** Run lanes that are only worth passing together: the first to fail stops the rest. */
 export const untilOneFails = async (
   run: LocalRun,
   lanes: readonly Promise<unknown>[],
@@ -242,11 +225,6 @@ export const untilOneFails = async (
 
 const CACHE_TAG = "Signature: 8a477f597d28d172789f06886806bc55\n";
 
-/**
- * Drop Tend's own builds from Cargo output that is kept between runs. Every run
- * clones Tend afresh, so Cargo builds it again and never uses them. What Tend
- * depends on stays.
- */
 export const dropOwnBuilds = async (
   cargo: string,
   checkout: string,
@@ -270,7 +248,6 @@ export const dropOwnBuilds = async (
           .nothrow();
 };
 
-/** A throwaway clone of a repository at a commit. */
 export const cloneAt = async (
   from: string,
   commit: string,

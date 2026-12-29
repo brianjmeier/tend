@@ -1158,7 +1158,6 @@ describe("GardenColumns", () => {
     expect(
       columnNamed(view.container, "New").querySelector("h4")?.textContent,
     ).toBe("New6");
-    // The older creator omits reference, which the reader fills with its ID.
     expect(view.container.querySelector('[data-card="new"]')).toBeNull();
     expect(
       view.container.querySelector('[data-card="new-explicit"]'),
@@ -1170,7 +1169,10 @@ describe("GardenColumns", () => {
         name: /^Open|^New ticket|^Old garden|^Show what/,
       }),
     ).toHaveLength(0);
-    expect(view.getByText(/on the computer/)).toBeTruthy();
+    expect(
+      view.getByText("Create cards and read full details on the computer."),
+    ).toBeTruthy();
+    expect(view.queryByText("This is done on the computer.")).toBeNull();
     fireEvent.click(view.getAllByRole("button", { name: /example.org/ })[1]!);
     expect(opened).toEqual(["https://example.org/tickets/2"]);
     fireEvent.click(view.getByRole("button", { name: "Willow" }));

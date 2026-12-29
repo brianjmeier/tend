@@ -89,7 +89,6 @@ export const builtFromOf = (itself: Itself): BuiltFrom =>
     ? { kind: "commit", commit: itself.from }
     : FROM_UNKNOWN;
 
-// Nix points a program at its own store's loader, which other machines lack.
 export const peerProgramOf = (itself: Itself): string | null =>
   itself.kind === "compiled" && !itself.file.startsWith("/nix/store/")
     ? itself.file

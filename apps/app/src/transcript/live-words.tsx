@@ -63,7 +63,6 @@ export const liveWordsOf = (find: FindWords, timers: Timers): LiveWords => {
       updated.set(said, turn);
       return true;
     };
-    // Even an unchanged answer must take precedence over older replies.
     for (const said of read.plain) {
       if (!current(said) || !heard.has(said)) continue;
       kept ??= new Map(heard);
@@ -302,7 +301,6 @@ const NOTHING_HEARD: Heard = new Map();
 
 const hearsNothing = (): (() => void) => () => {};
 
-/** Draws the caller again in the same pass as the words that turn into chips. */
 export const useRedrawnByWords = (): void => {
   const words = useContext(LiveWordsContext)?.words;
   useSyncExternalStore(

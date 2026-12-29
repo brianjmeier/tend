@@ -27,7 +27,6 @@ export const READ_WAIT_MS = 20_000;
 
 export const READER_GONE_MS = 20_000;
 
-/** An open stream that takes no output may be a window that is asleep, covered or behind on a slow link. A terminal on a linked machine is read by asking, so READER_GONE_MS holds there. */
 export const STREAM_STUCK_MS = 10 * 60_000;
 
 export const UNAVAILABLE = "The terminal is unavailable.";

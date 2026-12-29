@@ -210,7 +210,6 @@ const planned = async (
   };
 };
 
-// The first Leasehold that keeps a stopped database until its Tendy ends is also the first to pack this file.
 const KEEPS_STOPPED = "node_modules/leasehold/src/contracts/leases.ts";
 
 const stoppedIn = async (
@@ -604,7 +603,6 @@ export const rollback = async (
   return actOn(context, asked, plan, say);
 };
 
-// An earlier build starts its agents at whatever priority the daemon has, so it gets the one it was made for.
 const throttledAgain = async (
   files: Files,
   plist: string,

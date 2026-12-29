@@ -51,7 +51,6 @@ export type Made =
       readonly owner: TendyId;
     };
 
-/** This machine's own socket, or the machine at the other end of a link. */
 export type CameFrom = "here" | { readonly machine: MachineId };
 
 export type Caller =
@@ -102,7 +101,6 @@ export const handOf = (caller: Caller): Hand => {
     : caller.hand;
 };
 
-// "machine" is a link that gave no answer. "failed" is a machine that did answer, and says why it did not read it.
 export type ReadError = "unknown" | "gone" | "machine" | "failed" | "invalid";
 
 export type Read<T> =
@@ -124,7 +122,6 @@ export type Handler = {
   run(input: unknown, as: Caller, signal: AbortSignal): Promise<Read<unknown>>;
 };
 
-/** The runtime's door lets a Tendy's hand and Tend's in from any machine, so what changes something there says as what. */
 export type OpensOf<N extends ProcedureName> =
   (typeof PROCEDURES)[N]["personAt"] extends "theirMachine"
     ? Exclude<Opens, "runtime">

@@ -392,7 +392,6 @@ test.each(["whole", "lines"] as const)(
     client.sendAsk(reads(100));
     for (let at = 0; at < 2_000 && pieces() === 0; at += 1) await turn();
     client.sendAsk({ kind: "abort", id: 100 });
-    // The door sends in turn, so each of these asks lets a piece that is still to come go first.
     await client.request("GET", HEALTH_PATH, null);
     const stopped = pieces();
     for (let at = 0; at < 4; at += 1)
@@ -463,7 +462,6 @@ test.each(["before its status", "between its lines"])(
       devices: {},
       reach: NOTHING_REACHED,
     });
-    // The door sends in turn, so two of these let through whatever else it had to send.
     const heardMeanwhile = async (): Promise<number> => {
       const before = client.plainHeard().length;
       if (signals.length === 2) old.resolve();

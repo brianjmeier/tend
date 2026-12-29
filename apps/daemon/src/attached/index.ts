@@ -87,13 +87,9 @@ export type Attached = {
     kept: "sent" | "back",
   ): Promise<void>;
   prepare(tendy: TendyId, files: readonly KeptFile[]): Promise<Prepared>;
-  /** Says the person has sent this upload already, though its words come once it is whole, and how often they had pressed Stop by then. Said again, it is still sent when it was first. */
   sending(tendy: TendyId, upload: UploadId, stops: number): Promise<void>;
-  /** How often the person had pressed Stop when they sent the first of these, or null when Tend does not know, as for an upload begun before Tend last started. */
   stopsWhenSent(files: readonly FileId[]): number | null;
-  /** Says the words these files belong to are here. */
   arrived(files: readonly FileId[]): void;
-  /** What the person sent and is still coming, until nothing of it has come for a minute. */
   onTheirWay(tendy: TendyId): readonly FileFacts[];
   inlines(files: readonly KeptFile[]): readonly boolean[];
   sweep(): Promise<void>;
@@ -176,7 +172,6 @@ export const attached = (
   const { files, clock } = world;
   const coming = new Map<FileId, Coming>();
   const begunHere = new Set<FileId>();
-  /** By file, how often the person had pressed Stop when it was first sent, or null when that is not known. It outlives the pieces, which their sender can send again. */
   const sentWith = new Map<FileId, number | null>();
   const serial = serially();
 
@@ -263,7 +258,6 @@ export const attached = (
       };
       for (let start = 0; start < ids.length; start += READ_BATCH) {
         const batch = ids.slice(start, start + READ_BATCH);
-        // Finish all reads before the next upload, reporting errors in file order.
         const sizes = await Promise.allSettled(batch.map(measure));
         for (const size of sizes) {
           if (size.status === "rejected") throw size.reason;
@@ -276,7 +270,6 @@ export const attached = (
     return { taken, coming };
   };
 
-  /** Room for a file, once uploads nobody has gone on with for a while have made way: whoever sends one still has it. */
   const roomFor = async (sizeBytes: number): Promise<string | null> => {
     const wanting = async (): Promise<string | null> => {
       const { taken, coming } = await stored();
@@ -304,7 +297,6 @@ export const attached = (
     if (one !== undefined) one.touchedAt = clock.now();
   };
 
-  /** Drops an upload its sender may still go on with. */
   const setAside = async (tendy: TendyId, id: string): Promise<void> => {
     const file = FileId.spelled(id);
     if (!begunHere.has(file) && !sentWith.has(file)) sentWith.set(file, null);

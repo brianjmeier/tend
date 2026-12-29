@@ -75,7 +75,12 @@ const drawnAs = (id: string): string => {
   return `[data-setting="${id}"]`;
 };
 
-const drawnPage = (data: Data, call: Call, opensAt: OpensAt): Promise<void> =>
+const drawnPage = (
+  data: Data,
+  call: Call,
+  opensAt: OpensAt,
+  critical: "asks first" | "writes at once",
+): Promise<void> =>
   act(
     async () =>
       void drawnShippedCalling(SETTINGS, data, call, {
@@ -90,7 +95,7 @@ const drawnPage = (data: Data, call: Call, opensAt: OpensAt): Promise<void> =>
         asked: 0,
         onShown: () => {},
         garden: openedFor(opensAt),
-        critical: "writes at once",
+        critical,
         keepers: NO_KEEPERS,
       }),
   );
@@ -98,7 +103,6 @@ const drawnPage = (data: Data, call: Call, opensAt: OpensAt): Promise<void> =>
 const shown = (): HTMLElement =>
   document.querySelector<HTMLElement>("[data-topic-current]")!;
 
-/** The Settings page as the window opens it, on what a daemon of today lists. */
 const opened = async () => {
   const { client, daemons } = await connectedApp();
   const data = await daemons.daemon(0).data();
@@ -113,13 +117,12 @@ const opened = async () => {
     ...(await listed("settings.list")),
     ...(await listed("settings.listHere")),
   ];
-  await drawnPage(data, client.call, AT_THE_TOP);
+  await drawnPage(data, client.call, AT_THE_TOP, "writes at once");
   const presses = [
     ...document.querySelectorAll<HTMLElement>(
       'nav[aria-label="Settings sections"] button',
     ),
   ];
-  /** Opens a topic by the name it is given, once every setting named to be there is drawn. */
   const open = async (name: string): Promise<void> => {
     const press = presses.find((one) => one.textContent === name);
     if (press === undefined) throw new Error(`Settings shows no ${name}`);
@@ -165,7 +168,6 @@ const shippedToolkits = async (): Promise<readonly Toolkit[]> =>
     ),
   );
 
-/** What a daemon lists for a garden and the page leaves out on purpose, each with why. */
 const LEFT_OUT: Readonly<Record<string, string>> = {
   "first-run":
     "Tend asks the first questions once, for Home, never for a garden",
@@ -238,7 +240,6 @@ test("every setting a garden can hold for itself is offered once that garden is 
         .filter((one) => declared(one).some((id) => !before.includes(id)))
         .map(({ id }) => ({ role: "builder", toolkit: id })),
     );
-    // The page offers Auto Review to a garden once it watches pull requests.
     await write(garden, WATCH_HERE, true);
     const held = await listed();
     expect(held.filter((id) => machine.has(id))).toEqual([GATE_SAFETY]);
@@ -248,7 +249,12 @@ test("every setting a garden can hold for itself is offered once that garden is 
 
     const { data } = await firstData(daemon);
     const { name } = data.tendies.find((one) => one.id === garden)!;
-    await drawnPage(data, clientOf(daemon).call, inGarden(garden));
+    await drawnPage(
+      data,
+      clientOf(daemon).call,
+      inGarden(garden),
+      "writes at once",
+    );
     const topics = await within(shown()).findByRole("region", {
       name: `Settings for ${name}`,
     });
@@ -315,15 +321,19 @@ test("a Backyard with nothing to show is offered in Settings only while it keeps
     const { call } = clientOf(daemon);
     const rowsOn = async (drawn: Data): Promise<readonly string[]> => {
       cleanup();
-      await drawnPage(drawn, call, {
-        kind: "section",
-        section: tendJobId("gardens"),
-        topic: "gardens",
-      });
+      await drawnPage(
+        drawn,
+        call,
+        {
+          kind: "section",
+          section: tendJobId("gardens"),
+          topic: "gardens",
+        },
+        "writes at once",
+      );
       const list = await within(shown()).findByRole("region", {
         name: "Choose a garden",
       });
-      // Every read the page makes of a garden is answered before the rows are read.
       await act(
         async () => void (await call("tendies.settings", { tendy: yard })),
       );
@@ -347,7 +357,7 @@ test("a Backyard with nothing to show is offered in Settings only while it keeps
     ]).toEqual([null, true]);
 
     cleanup();
-    await drawnPage(left, call, inGarden(yard));
+    await drawnPage(left, call, inGarden(yard), "writes at once");
     await within(shown()).findByRole("region", {
       name: "Settings for Backyard",
     });
@@ -355,7 +365,7 @@ test("a Backyard with nothing to show is offered in Settings only while it keeps
 
     await done("settings.write", {
       tendy: yard,
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "off",
     });
@@ -382,11 +392,13 @@ const TEXTS = [
 
 const NOT_TEXTS = /node_modules|^apps\/site\/|\.test\.tsx?$|\/dist\//;
 
-const PLACE = '(\\$?\\{SETTINGS_TOPICS\\.\\w+\\}|[A-Z][^.;:`"]*)';
+const TOPIC = "\\$?\\{SETTINGS_TOPICS\\.\\w+\\}";
+const LABEL = '[A-Z][^.;:`"]*';
+const PLACE = `(${TOPIC}(?: [›→] ${LABEL})?|${LABEL})`;
 
 const NAMED = [
   new RegExp(
-    `(?:[Ii]n|[Ff]rom|[Uu]nder|[Oo]pen|check|[.:])(?: Tend's)? Settings(?: ›| →| under|, under|, then|,) ${PLACE}`,
+    `(?:[Ii]n|[Ff]rom|[Uu]nder|[Oo]pen|check|[.:])(?: Tend's)? Settings(?: ›| →| under|, under|, then|,(?= (?:${TOPIC}|${LABEL} [›→] ))) ${PLACE}`,
     "g",
   ),
   new RegExp(`[Tt]end's settings, under ${PLACE}`, "g"),
@@ -400,19 +412,87 @@ const topicWritten = (place: string): string =>
       (SETTINGS_TOPICS as Readonly<Record<string, string>>)[key] ?? "",
   );
 
-test("every place a text or a document of Tend's names in Settings is one the page shows", async () => {
+const placesIn = (text: string) =>
+  NAMED.flatMap((one) => [...text.matchAll(one)]).map((found) =>
+    topicWritten(found[1]!),
+  );
+
+const missingDestination = async (page: Awaited<ReturnType<typeof opened>>) => {
+  const places = new Set([...page.topics, "This phone"]);
+  const register = (topic: string, name: string) => {
+    places.add(name);
+    places.add(`${topic} › ${name}`);
+  };
+  for (const row of page.rows) register(topicNameOf(row), row.setting.label);
+  for (const topic of page.topics) {
+    await page.open(topic);
+    for (const heading of shown().querySelectorAll("h3"))
+      register(topic, heading.textContent);
+  }
+  return (place: string) => {
+    const path = place.replaceAll(" → ", " › ");
+    const [topic, label] = path.split(" › ");
+    if (label) {
+      let name = label;
+      while (!places.has(name) && name.includes(","))
+        name = name.slice(0, name.lastIndexOf(","));
+      if (places.has(name)) return !places.has(`${topic} › ${name}`);
+    }
+    return ![...places].some(
+      (shown) =>
+        path.startsWith(shown) &&
+        !/^ (?:and|or) [a-z]+$/.test(path.slice(shown.length)) &&
+        !/^\w/.test(path.slice(shown.length)),
+    );
+  };
+};
+
+test("ordinary prose after Settings is not a destination", () => {
+  expect(placesIn("In Settings, Tendies read the choices.")).toEqual([]);
+  expect(placesIn("In Settings, ${SETTINGS_TOPICS.machines}.")).toEqual([
+    "Machines",
+  ]);
+});
+
+test("directions to a named setting must give its own topic", async () => {
   const page = await opened();
   try {
-    const places = new Set<string>([
-      ...page.topics,
-      ...page.rows.map((row) => row.setting.label),
-      "This phone",
-    ]);
-    for (const topic of page.topics) {
-      await page.open(topic);
-      for (const heading of shown().querySelectorAll("h3"))
-        places.add(heading.textContent);
+    const missing = await missingDestination(page);
+    const wrong = (text: string) => placesIn(text).filter(missing);
+    expect(
+      wrong("Open Settings › ${SETTINGS_TOPICS.machines} › Banned models."),
+    ).toEqual(["Machines › Banned models"]);
+    expect(wrong("Open Settings, Machines and phone › Banned models.")).toEqual(
+      ["Machines and phone › Banned models"],
+    );
+    for (const row of page.rows.filter((one) =>
+      one.setting.label.includes(","),
+    )) {
+      const topic = page.topics.find((name) => name !== topicNameOf(row))!;
+      const path = `${topic} › ${row.setting.label}`;
+      expect(wrong(`Open Settings › ${path}.`)).toEqual([path]);
     }
+    expect(wrong("Open Settings › Machines › Banned models.")).toEqual([
+      "Machines › Banned models",
+    ]);
+    expect(
+      wrong("Open Settings › Programs and models › Banned models."),
+    ).toEqual([]);
+    expect(wrong("Open Settings › Machines and check connections.")).toEqual(
+      [],
+    );
+    expect(wrong("Open Settings › Machines and phone.")).toEqual([
+      "Machines and phone",
+    ]);
+  } finally {
+    await page.stop();
+  }
+});
+
+test("shipped Settings directions name a shown place and give listed settings their own topic", async () => {
+  const page = await opened();
+  try {
+    const missing = await missingDestination(page);
     const said = TEXTS.flatMap((glob) => [
       ...new Bun.Glob(glob).scanSync(ROOT),
     ]).filter((path) => !NOT_TEXTS.test(path));
@@ -421,25 +501,222 @@ test("every place a text or a document of Tend's names in Settings is one the pa
         const text = (await Bun.file(ROOT + path).text())
           .replaceAll("**", "")
           .replace(/\s+/g, " ");
-        return NAMED.flatMap((one) => [...text.matchAll(one)]).map(
-          (found) => [path, topicWritten(found[1]!)] as const,
-        );
+        return placesIn(text).map((place) => [path, place] as const);
       }),
     );
     const every = named.flat();
     expect(every.length).toBeGreaterThan(10);
-    expect(
-      every.filter(
-        ([, place]) =>
-          ![...places].some(
-            (shown) =>
-              place.startsWith(shown) &&
-              !/^ (?:and|or) [a-z]/.test(place.slice(shown.length)) &&
-              !/^\w/.test(place.slice(shown.length)),
-          ),
-      ),
-    ).toEqual([]);
+    expect(every.filter(([, place]) => missing(place))).toEqual([]);
   } finally {
     await page.stop();
+  }
+});
+
+const landing = async () => {
+  const { daemon } = await homeCallerOn(
+    await staticRealRolesCode(),
+    fakeSecretStore(),
+  );
+  const { data } = await firstData(daemon);
+  const { call } = clientOf(daemon);
+  const saved = async (id: string) =>
+    settingsIn((await rpc(daemon, "settings.list", daemon.app, {})).body).find(
+      (row) => row.setting.id === id,
+    )?.setting.value;
+  const stop = async () => {
+    cleanup();
+    await daemon.stop();
+    await cleanupScratch();
+  };
+  try {
+    await drawnPage(
+      data,
+      call,
+      {
+        kind: "section",
+        section: tendJobId("pullRequests"),
+        topic: "pullRequests",
+      },
+      "asks first",
+    );
+    await waitFor(() => expect(drawnRows()).toContain("pr.nothingWithoutYou"));
+    return { saved, stop, here: within(shown()) };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+};
+
+const answerPolicy = async (name: "Change" | "Cancel") => {
+  const dialog = await within(document.body).findByRole("alertdialog");
+  await press(within(dialog).getByRole("button", { name }));
+};
+
+test("a timed approval saves an explicit UTC instant, never an empty or past date", async () => {
+  const { here, saved, stop } = await landing();
+  try {
+    const label = "When landing needs my approval";
+    const menu = here.getByRole<HTMLSelectElement>("combobox", { name: label });
+    expect(menu.value).toBe("never");
+    expect(
+      within(menu)
+        .getAllByRole("option")
+        .map((item) => item.textContent),
+    ).toEqual(["Never", "Always", "Until"]);
+    fireEvent.change(menu, { target: { value: "until" } });
+    const picker = here.getByLabelText<HTMLInputElement>("End time (UTC)");
+    expect(picker.type).toBe("datetime-local");
+    const save = () =>
+      here.getByRole<HTMLButtonElement>("button", { name: "Set time" });
+    expect(save().disabled).toBeTrue();
+    fireEvent.change(picker, { target: { value: "2020-01-01T10:30" } });
+    expect(save().disabled).toBeTrue();
+    expect(here.getByRole("alert").textContent).toContain("future");
+    expect(await saved("pr.nothingWithoutYou")).toBe("never");
+    fireEvent.change(picker, { target: { value: "2030-05-15T09:45:31" } });
+    await press(save());
+    await answerPolicy("Cancel");
+    expect(await saved("pr.nothingWithoutYou")).toBe("never");
+    await press(save());
+    await answerPolicy("Change");
+    await waitFor(async () =>
+      expect(await saved("pr.nothingWithoutYou")).toBe(
+        "until 2030-05-15T09:45:31Z",
+      ),
+    );
+    expect(here.getByLabelText<HTMLInputElement>("End time (UTC)").value).toBe(
+      "2030-05-15T09:45:31",
+    );
+    for (const value of ["always", "never"]) {
+      await act(
+        async () =>
+          void fireEvent.change(here.getByRole("combobox", { name: label }), {
+            target: { value },
+          }),
+      );
+      await answerPolicy("Change");
+      await waitFor(async () =>
+        expect(await saved("pr.nothingWithoutYou")).toBe(value),
+      );
+      expect(here.queryByLabelText("End time (UTC)")).toBeNull();
+    }
+  } finally {
+    await stop();
+  }
+});
+
+test("approval check names and protected paths are edited separately without losing other rules", async () => {
+  const { here, saved, stop } = await landing();
+  try {
+    const checks = "Checks that wait for approvals";
+    const add = here.getByLabelText<HTMLInputElement>(checks);
+    fireEvent.change(add, { target: { value: "review, lint" } });
+    expect(
+      here.getByRole<HTMLButtonElement>("button", { name: "Add check" })
+        .disabled,
+    ).toBeTrue();
+    fireEvent.change(add, { target: { value: "Review gate" } });
+    await press(here.getByRole("button", { name: "Add check" }));
+    await answerPolicy("Change");
+    await waitFor(async () =>
+      expect(await saved("pr.approvalChecks")).toBe("Review gate"),
+    );
+    const before = String(await saved("pr.hazardPaths")).split(", ");
+    expect(before).toContain("**/migrations/**");
+    await press(here.getByText(/protected paths/i, { selector: "summary" }));
+    await press(here.getByRole("button", { name: "Edit **/migrations/**" }));
+    const pattern = here.getByLabelText("Edit path pattern");
+    fireEvent.change(pattern, { target: { value: "db/**" } });
+    await press(here.getByRole("button", { name: "Save path" }));
+    await answerPolicy("Change");
+    await waitFor(async () =>
+      expect(await saved("pr.hazardPaths")).toBe(
+        ["db/**", ...before.slice(1)].join(", "),
+      ),
+    );
+    expect(
+      here
+        .getByText(/protected paths/i, { selector: "summary" })
+        .closest("details")?.open,
+    ).toBeTrue();
+    await press(here.getByRole("button", { name: "Remove db/**" }));
+    await answerPolicy("Cancel");
+    expect(String(await saved("pr.hazardPaths")).split(", ")[0]).toBe("db/**");
+    await press(here.getByRole("button", { name: "Remove db/**" }));
+    await answerPolicy("Change");
+    await waitFor(async () =>
+      expect(await saved("pr.hazardPaths")).toBe(before.slice(1).join(", ")),
+    );
+    expect(await saved("pr.landNeedsApproval")).toBeTrue();
+    expect(await saved("pr.reviewerClearsAddOnly")).toBeTrue();
+    expect(await saved("pr.adrLabel")).toBe("adr");
+    expect(await saved("pr.nothingWithoutYou")).toBe("never");
+  } finally {
+    await stop();
+  }
+});
+
+test("existing approval times retain seconds and the picker can be cancelled without changing policy", async () => {
+  const { here, saved, stop } = await landing();
+  try {
+    const menu = () =>
+      here.getByRole<HTMLSelectElement>("combobox", {
+        name: "When landing needs my approval",
+      });
+    fireEvent.change(menu(), { target: { value: "until" } });
+    const picker = () =>
+      here.getByLabelText<HTMLInputElement>("End time (UTC)");
+    fireEvent.change(picker(), { target: { value: "2030-05-15T19:12:49" } });
+    await press(here.getByRole("button", { name: "Set time" }));
+    await answerPolicy("Change");
+    await waitFor(async () =>
+      expect(await saved("pr.nothingWithoutYou")).toBe(
+        "until 2030-05-15T19:12:49Z",
+      ),
+    );
+    fireEvent.change(picker(), { target: { value: "2030-05-15T21:00" } });
+    fireEvent.keyDown(picker(), { key: "Escape" });
+    expect(picker().value).toBe("2030-05-15T19:12:49");
+    expect(here.queryByRole("button", { name: "Set time" })).toBeNull();
+    expect(
+      within(here.getByRole("region", { name: "My approval" })).queryByText(
+        "What these settings do",
+      ),
+    ).toBeNull();
+  } finally {
+    await stop();
+  }
+});
+
+test("the decision label, latest commit and migration exception keep independent confirmation and defaults", async () => {
+  const { here, saved, stop } = await landing();
+  try {
+    const latest = () =>
+      here.getByRole("switch", {
+        name: "Require approval of the latest commit",
+      });
+    const exception = () =>
+      here.getByRole("switch", { name: /Reviewer.*migration/ });
+    expect(latest().getAttribute("aria-checked")).toBe("true");
+    await press(latest());
+    await answerPolicy("Cancel");
+    expect(await saved("pr.landNeedsApproval")).toBeTrue();
+    await press(exception());
+    await answerPolicy("Change");
+    await waitFor(async () =>
+      expect(await saved("pr.reviewerClearsAddOnly")).toBeFalse(),
+    );
+    const label = here.getByRole("textbox", { name: /Decision label/ });
+    fireEvent.change(label, { target: { value: "design-review" } });
+    fireEvent.keyDown(label, { key: "Enter" });
+    await answerPolicy("Change");
+    await waitFor(async () =>
+      expect(await saved("pr.adrLabel")).toBe("design-review"),
+    );
+    expect(await saved("pr.landNeedsApproval")).toBeTrue();
+    expect(await saved("pr.nothingWithoutYou")).toBe("never");
+    expect(await saved("pr.approvalChecks")).toBe("");
+  } finally {
+    await stop();
   }
 });

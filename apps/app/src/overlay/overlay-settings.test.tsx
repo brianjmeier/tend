@@ -10,8 +10,16 @@ import {
 } from "@testing-library/react";
 
 import { Timed } from "../../test-support/descriptions/seen";
+import { overlayHome } from "../../test-support/overlay";
+import { shownIn, WINDOW_SHOWN } from "../phone/start";
 import { KeyboardSection } from "../settings/keyboard-section";
-import { keptOverlay, type OverlayChoice } from "./switch";
+import {
+  keptOverlay,
+  overlayKept,
+  overlayShellOf,
+  OVERLAY_KEYS,
+  type OverlayChoice,
+} from "./switch";
 
 afterEach(cleanup);
 
@@ -61,7 +69,13 @@ describe("Settings, Keyboard holds Home's Tendy over your other windows on the M
       name: "Home's Tendy over your other windows",
     });
     expect(flip.getAttribute("aria-checked")).toBe("false");
+    expect(
+      part.getByText("Turn on Home's Tendy to use these keys."),
+    ).toBeTruthy();
     await act(async () => void fireEvent.click(flip));
+    expect(
+      part.queryByText("Turn on Home's Tendy to use these keys."),
+    ).toBeNull();
     expect([
       written,
       applied.at(-1),
@@ -71,6 +85,59 @@ describe("Settings, Keyboard holds Home's Tendy over your other windows on the M
       { on: true, keys: CONTROL_OPTION_SPACE },
       "true",
     ]);
+  });
+
+  test("when Tend returns to the front it takes the saved keys if the other app has let go", async () => {
+    const home = await overlayHome();
+    const stop = new AbortController();
+    try {
+      await home.write(OVERLAY_KEYS, "Command+Shift+KeyK");
+      const kept = overlayKept(home.client.call);
+      let busy = "Shift+Command+KeyK";
+      let active: unknown = null;
+      const overlay = await keptOverlay({
+        ...kept,
+        ...overlayShellOf({
+          invoke: async (_, { on, keys }) => {
+            if (keys === busy) throw new Error("Keys already in use");
+            active = on ? keys : null;
+          },
+          lines: () => ({ id: 0, channel: null }),
+        }),
+        onShown: (shown) =>
+          stop.signal.addEventListener(
+            "abort",
+            shownIn(window, WINDOW_SHOWN)(shown),
+          ),
+      });
+      const view = render(
+        <Timed>
+          <KeyboardSection overlay={overlay} />
+        </Timed>,
+      );
+      expect(view.getByRole("alert").textContent).toBe("Keys already in use");
+      busy = "Control+Option+Space";
+      await act(async () => void fireEvent.focus(window));
+      expect(active).toBe("Shift+Command+KeyK");
+      expect(view.queryByRole("alert")).toBeNull();
+      const saved = await kept.read();
+      fireEvent.click(view.getByRole("button", { name: "Change the keys" }));
+      await act(
+        async () =>
+          void fireEvent.keyDown(window, {
+            code: "Space",
+            ctrlKey: true,
+            altKey: true,
+          }),
+      );
+      expect(view.getByRole("alert").textContent).toBe("Keys already in use");
+      expect(active).toBe("Shift+Command+KeyK");
+      expect(await kept.read()).toEqual(saved);
+      expect(saved).toMatchObject(overlay.chosen());
+    } finally {
+      stop.abort();
+      await home.stop();
+    }
   });
 
   test("it shows the keys as the Mac marks them, and a press of Change takes the next combination pressed, with no names typed", async () => {
@@ -108,6 +175,21 @@ describe("Settings, Keyboard holds Home's Tendy over your other windows on the M
       [{ on: true, keys: { modifiers: ["Shift", "Command"], key: "KeyK" } }],
       ["⇧", "⌘", "K"],
     ]);
+  });
+
+  test("leaving Tend during key capture cannot turn the next shortcut into a replacement", async () => {
+    const { part, written } = await switched(
+      { on: true, keys: CONTROL_OPTION_SPACE },
+      null,
+    );
+    fireEvent.click(part.getByRole("button", { name: "Change the keys" }));
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    await act(
+      async () =>
+        void fireEvent.keyDown(window, { code: "KeyK", metaKey: true }),
+    );
+    expect([written, printedKeys(part)]).toEqual([[], ["⌃", "⌥", "Space"]]);
   });
 
   test("Escape, or Keep these, leaves the keys as they were", async () => {

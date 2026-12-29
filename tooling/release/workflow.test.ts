@@ -45,7 +45,6 @@ test("upgrade jobs run for a candidate or an explicit rehearsal, and a rehearsal
   expect(mobileWorkflow.text).not.toContain("TESTFLIGHT_API_PRIVATE_KEY");
 });
 
-/** A job that stopped running its check would still pass, so what each has to run is held here, in order. */
 const PACKAGED = [
   "desktop-release.ts package",
   "desktop-release.ts probe",

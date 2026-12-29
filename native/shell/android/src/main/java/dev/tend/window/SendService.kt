@@ -7,12 +7,10 @@ import android.content.Intent
 import android.os.IBinder
 import android.os.PowerManager
 
-/** Android before 14 has no transfer jobs. */
 class SendService : Service(), Awake {
   companion object {
     private const val LONGEST = 10 * 60 * 1000L
 
-    // Android 12 and later refuse a start once Tend is off the screen; the page then goes on when Tend is opened.
     fun start(context: Context) {
       runCatching { context.startForegroundService(Intent(context, SendService::class.java)) }
     }
@@ -27,9 +25,7 @@ class SendService : Service(), Awake {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (Sendings.hold(this)) return START_STICKY
-    // Android restarts a service whose process it ended without the intent it began with.
     if (intent == null) Sendings.say(this, Sendings.unfinished(this))
-    // Android ends an app that was asked for a foreground service and shows none, even one that has nothing left to do.
     else startForeground(Sendings.NOTE, Sendings.unfinished(this))
     end()
     return START_NOT_STICKY

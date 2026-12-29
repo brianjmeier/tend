@@ -1,4 +1,3 @@
-// The commands a lease runs, each kept in a setting, and whether Safety allows them before Leasehold runs one.
 import {
   isRecord,
   type Answer,
@@ -14,17 +13,13 @@ import type { GuestAction } from "./guests";
 export type Launch = { readonly [key: string]: Json };
 
 export type LaunchedCommand = Pick<KeptCommand, "setting" | "adds"> & {
-  // The field of the launch that carries it, and that field in the words the setting's verdict is on.
   readonly launched: string;
   readonly line: (value: Json) => string;
   readonly cwd: "workspace" | "/" | null;
-  // Leasehold runs it at each use of a running lease too, to read how the lease stands.
   readonly atEachUse?: true;
-  // Asking again once this changed makes a new lease, so the earlier one runs again only when it is used.
   readonly remakes?: true;
 };
 
-// A lease as Leasehold keeps it. It runs the launch it was given again, whatever the settings say by now.
 export type KeptLease = {
   readonly id: string;
   readonly variant: string;
@@ -52,12 +47,10 @@ const runsAgain = (
   use: LeaseUse,
   oldest: boolean,
 ): boolean => {
-  // One still being built can be ready by the time Leasehold answers.
   if (["queued", "starting", "ready"].includes(lease.state))
     return one.atEachUse === true;
   return (
     lease.state === "stopped" &&
-    // A call to use a lease names the oldest one, and starts no other.
     ((use === "using" && oldest) || (use === "lease" && one.remakes !== true))
   );
 };
@@ -74,16 +67,12 @@ export type Cleared =
 
 type Use = {
   readonly use: LeaseUse;
-  // Where the holder reads its settings. A lead that acts on a lease below it reads its own in another garden.
   readonly garden: TendyId;
-  // The launch a new lease would be given, as the settings stand when it is asked for.
   readonly launch: () => Launch;
   readonly asksFor?: string;
-  // Every lease the holder has, oldest first. Two calls made at once leave it with two, and Leasehold reads how each stands.
   readonly leases: () => Promise<readonly KeptLease[]>;
 };
 
-// What a refusal tells whoever used the lease to do: its holder, or a Tendy above it.
 export type LeaseAdvice = { readonly holder: string; readonly above: string };
 
 export const launchedCommands = (
@@ -106,7 +95,6 @@ export const launchedCommands = (
     cwd: one.cwd === "workspace" ? String(launch.workspace) : one.cwd,
   });
 
-  // Whether the holder's setting still holds a command can be read only in the holder's garden. From another one it counts as former, so it runs only where Safety allowed it.
   const againOf = (
     lease: KeptLease,
     { use, asksFor }: Use,
@@ -141,7 +129,6 @@ export const launchedCommands = (
     );
   };
 
-  // Every command a call would run is judged before any of them runs, and all are asked about together, so a call waits no longer for two than for one. The leases and the settings can change while a review is open, so both are read again until nothing that would run is left to ask about, and what is launched is the last reading. The launch is read and asked about with no wait between, since a setting gone back to what Tend ships is not judged.
   const cleared = async (tend: Tend, asked: Use): Promise<Cleared> => {
     const allowed = new Set<string>();
     const { garden } = asked;

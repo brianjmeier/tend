@@ -46,8 +46,6 @@ const asciiLowerOrDigit = (code: number): boolean =>
   (code >= 48 && code <= 57) || asciiLower(code);
 
 const indexed = (original: string): Indexed => {
-  // ASCII folding can remove punctuation but never expands a character.
-  // Equal lengths let us skip the per-character map back to the original.
   if (/^\p{ASCII}*$/u.test(original)) {
     const text = searchText(original);
     if (text.length === original.length) {
@@ -224,7 +222,6 @@ const termHit = (sources: readonly Source[], term: string): Found | null => {
 export const searchScorer = (query: string) => {
   const needle = searchText(query).trim();
   const terms = needle.split(/\s+/);
-  // Adjacent results often share a subtitle. Keep just one per query.
   let lastSubtitle:
     { readonly value: string; readonly field: Indexed } | undefined;
   return (

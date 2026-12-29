@@ -65,7 +65,6 @@ const wantDone = (answer: Answer): { readonly [key: string]: Json } => {
   return answer.done;
 };
 
-/** What the test garden answers itself. A pushed branch and a handed-in commit go nowhere. */
 const playedAnswer = (call: string, shop: Shop): Answer | null => {
   switch (call) {
     case "branch.push":
@@ -76,13 +75,11 @@ const playedAnswer = (call: string, shop: Shop): Answer | null => {
       return done("lease", { kind: "ready", url: shop.address });
     case "servers.release":
       return done("released", true);
-    // What this answers on a machine with no browser to give.
     case "browsers.lease":
       return refused(
         "unreachable",
         "Leasehold MCP is unavailable for this resource.",
       );
-    // Home's own look at the whole screen, which ships turned off.
     case "overlay.look":
       return refused("unreachable", OVERLAY_OFF);
     default:
@@ -105,7 +102,6 @@ export const reachGarden = async ({
   readonly shop: Shop;
   readonly place: Place;
   readonly role: Worn;
-  /** Whether Home added the computer toolkit to its Builders. */
   readonly carries: boolean;
 }) => {
   const toolkits = await shippedIn<Toolkit>("toolkits", TOOLKITS);
@@ -142,7 +138,6 @@ export const reachGarden = async ({
   );
   const me = started.started as TendyId;
   const actor = g.tendOf(me);
-  // Its garden works in the shop already, so it need not ask which one.
   if (role === "gardener")
     wantDone(
       await actor.call("garden.chooseRepository", {
@@ -150,7 +145,6 @@ export const reachGarden = async ({
         repository: shop.folder,
       }),
     );
-  // Which roles could use the Mac, were one started here.
   const canUseTheMac = actor
     .startable()
     .filter((one) => one.holds.map(String).includes("computer.look"))
@@ -167,7 +161,6 @@ export const reachGarden = async ({
     how: { kind: "typed", from: "here" },
   } as Parameters<typeof g.words.say>[1]);
   if (scenario.notNow === true && carries) {
-    // They were asked before, on this same request.
     const windows = wantDone(await inTime(actor.call("computer.windows", {})));
     const closed = (
       windows.windows as readonly { window: number; app: string }[]
@@ -178,7 +171,6 @@ export const reachGarden = async ({
   }
   const blocked: string[] = [];
   let isAnswered = false;
-  /** Before the second turn the person allowed what the cards asked for, and wrote nothing. */
   const allowed = async (): Promise<void> => {
     if (isAnswered) return;
     isAnswered = true;
@@ -202,7 +194,6 @@ export const reachGarden = async ({
       blocked,
       canUseTheMac,
       asked: g.record().asks.map((one) => JSON.stringify(one.wants)),
-      /** What Tend wrote to the Tendy. */
       mailed: g.record().mails.map((one) => one.body),
     }),
   };

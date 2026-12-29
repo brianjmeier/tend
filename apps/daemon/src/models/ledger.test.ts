@@ -210,7 +210,7 @@ describe("the ledger", () => {
     reason: null,
   };
 
-  test("a sign-in ends a sign-out; an answer ends the five-hour, weekly and rate limits and any guess, on that account", () => {
+  test("a sign-in ends a sign-out; an answer ends the five-hour, weekly and rate limits but not a guessed budget, on that account", () => {
     const other: Account = {
       ...claude,
       credential: { kind: "home", name: CredentialName.spelled("spare") },
@@ -257,7 +257,7 @@ describe("the ledger", () => {
       marks.map(endedBy("answered", claude)),
       marks.map(endedBy("signedIn", claude)),
     ]).toEqual([
-      [true, true, true, true, true, false, false, false, false],
+      [true, false, true, true, true, false, false, false, false],
       [false, false, false, false, false, false, true, false, false],
     ]);
   });

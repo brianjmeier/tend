@@ -208,14 +208,14 @@ Reviewers ships in Tend, in `toolkits/reviewers`, beside `toolkits/review-approv
 **How a garden turns it on.**
 
 1. In Home's settings, under "Each role's toolkits here", add "Reviewers" to the Gardener.
-2. Ask Home's Tendy to set up reviews for a repository. It reads the choices with `reviewers.setUpChoices` and calls `reviewers.setUp`, which starts a garden named for the repository, chooses its repository, and proposes its settings on one card: Reviewers, Pull requests and GitHub for its Gardener, Review approval for the Reviewer, the boards `reviewers.desk` and `reviewers.review`, Automations and Watch on, and Guardians as you chose. Nothing is written until you pick Save.
+2. Ask Home's Tendy to set up reviews for a repository. It reads the choices with `reviewers.setUpChoices` and calls `reviewers.setUp`, which starts a garden named for the repository, chooses its repository, and proposes its settings on one card: Reviewers, Pull requests and GitHub for its Gardener, Review approval for the Reviewer, the boards `reviewers.desk` and `reviewers.review`, Listeners and Watch on, and Guardians as you chose. Nothing is written until you pick Save.
 3. Leave Auto Review off until you have watched a review or two started from the board. Guardians start Off: turn them to Show first, and to Hand only once the rows have named the guardian you would have picked.
 4. For guardians, in each garden where Tendies change the repository, add "Reviewers" under "Each role's toolkits here" to the roles that may guard, the Builder say, and "Review approval" to the Reviewer, and choose the repository for that garden too: `pr.assignReview` assigns a Reviewer only for its garden's own repository, and a Reviewer briefed for tools it does not carry is refused, so the review is read here. Memory ships with Tend, and every role holds it.
 
 **Know before you rely on it.**
 
 - A review it posts goes on a pull request somebody else opened, recorded on GitHub under the login the token signs in as. An approval the Reviewer does not hold is posted with no press of yours.
-- With Automations off in the garden, the listener does not look and asks nothing of GitHub. With them off in a guardian's garden, its take stops; within seven minutes it is picked no more, and an ask it had not claimed is read here at the next look.
+- With Listeners off in the garden, the listener does not look and asks nothing of GitHub. With them off in a guardian's garden, its take stops; within seven minutes it is picked no more, and an ask it had not claimed is read here at the next look.
 - "Start its review" asks; the Reviewer starts at the next look, within five minutes, because only a look starts a Reviewer.
 - A pull request somebody else opened that a Tendy of yours took with `pr.take` still gets a Reviewer, because `pr.tended` answers only for the Tendy that calls it and no tool says which pull requests every Tendy tends; a read tool in `toolkits/pr` that lists them would lift this.
 - A Reviewer stays alive until its pull request merges or closes, or you end it, also after its review posts. One you end in the Lookout's garden is not started again until the head moves; one you end in a guardian's garden is followed by one in the Lookout's.

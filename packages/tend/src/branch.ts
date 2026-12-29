@@ -13,8 +13,6 @@ export type CheckBranch = (
   signal: AbortSignal | null,
 ) => Promise<string | null>;
 
-// The PR toolkit owns the live assignment. Never copy it into Git's ledger.
-// A standalone installation without this toolkit has only Git checkouts.
 export const checkBranch =
   (
     available: (name: CallName) => boolean,

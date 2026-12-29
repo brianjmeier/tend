@@ -150,7 +150,6 @@
         stroke-linejoin: round;
       }
 
-      /* one screen at a time */
       .screen {
         position: absolute;
         inset: 0;
@@ -423,7 +422,6 @@
         border-top: 1px solid var(--line);
       }
 
-      /* a board's cards */
       .card {
         background: var(--surface);
         border: 1px solid var(--line);
@@ -549,7 +547,6 @@
         stroke-width: 2;
       }
 
-      /* the conversation */
       .who {
         display: flex;
         align-items: center;
@@ -677,7 +674,6 @@
         border-bottom: 1px solid var(--line);
       }
 
-      /* what rises: a question, a look, who this is */
       .scrim {
         position: absolute;
         inset: 0;
@@ -921,7 +917,6 @@
         text-align: right;
       }
 
-      /* finding a garden */
       .find {
         flex: 1;
         min-width: 0;
@@ -953,7 +948,6 @@
         padding: 14px 4px;
       }
 
-      /* a drawing on its own */
       .viewer .ground {
         flex: 1;
         overflow: hidden;
@@ -994,7 +988,6 @@
         box-shadow: 0 1px 2px rgb(0 0 0 / 14%);
       }
 
-      /* the message bar, with Tendy in the bottom right corner */
       .foot {
         flex: none;
         background: var(--surface);
@@ -1166,7 +1159,6 @@
         margin-top: 0;
       }
 
-      /* conversations */
       .line-top {
         display: flex;
         gap: 8px;
@@ -1201,7 +1193,6 @@
         margin-top: 1px;
       }
 
-      /* catch up */
       .news {
         background: var(--surface);
         border: 1px solid var(--line);
@@ -1258,7 +1249,6 @@
         background: var(--accent);
       }
 
-      /* one page each */
       .faces {
         display: flex;
         flex: 1;
@@ -1351,7 +1341,6 @@
         color: var(--accent-text);
       }
 
-      /* pictures to pick */
       .pics {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -1367,7 +1356,6 @@
         opacity: 0.7;
       }
 
-      /* the page around it: four ways to start */
       body {
         flex-direction: row;
       }
@@ -1606,7 +1594,6 @@
         }
       }
 
-      /* the list folds into the faces: one thing in two sizes */
       .fly {
         position: absolute;
         z-index: 30;
@@ -1877,7 +1864,6 @@
         flex-wrap: wrap;
       }
 
-      /* with the keyboard up, the words get the room: slim names, no board line */
       @media (max-width: 820px) and (max-height: 560px) {
         .pages > .bar {
           min-height: calc(var(--top) + 46px);
@@ -2550,7 +2536,6 @@
       const glass = `<button class="glyph" data-do="find" aria-label="Find a garden">${icon("find")}</button>`;
       const goBack = `<button class="glyph" data-do="back" aria-label="Back" style="color:var(--accent-text)">${icon("back")}</button>`;
 
-      /* ---------- parts every concept shares ---------- */
       const askRow = (ask) =>
         `<li data-row="${ask.id}"><button class="row" data-do="ask:${ask.id}">${face(ask.from, 38)}<span class="text"><span class="t">${esc(ask.title)}</span><span class="s">${ask.kind === "trouble" ? '<span class="bad">Trouble</span> · ' : ""}${nameOf(ask.from)} · ${ask.ago}</span></span>${icon("next")}</button></li>`;
       const needs = (id) => {
@@ -2629,7 +2614,6 @@
       const whoPress = (id) =>
         `<button class="who" data-do="about:${id}">${face(id, 36)}<span><span class="n">${tendyOf(id)}</span><span class="st">${stateOf(id)}</span></span></button><button class="glyph" data-do="about:${id}" aria-label="More about ${tendyOf(id)}">${icon("dots")}</button>`;
 
-      /* the message field is made once and never drawn again, so the keyboard stays up */
       const composerFor = (id) => {
         const element = document.createElement("div");
         element.innerHTML = `<div class="attached"></div><div class="composer"><button class="glyph" data-do="pictures" aria-label="Add a picture">${icon("plus")}</button><div class="field"><span class="to"></span><textarea rows="1" data-field></textarea></div><button class="corner" data-do="corner"><span class="face-slot"></span><span class="up">${icon("up")}</span></button></div>`;
@@ -2660,7 +2644,6 @@
         );
       };
 
-      /* ---------- the screens ---------- */
       const pencil =
         '<svg class="i pencil" viewBox="0 0 24 24" role="img" aria-label="Unsent message"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.500z"/></svg>';
       const drafted = (id) =>
@@ -2808,7 +2791,6 @@
           (one) => (one.inert = one.dataset.page !== layer.id),
         );
       };
-      /* a page opens where you left it, else where the new words begin, or at its end when they fit */
       const pageOf = (id) =>
         $(`[data-page="${id}"]`, state.stack.at(-1).element);
       const atEnd = (scroll) =>
@@ -2844,7 +2826,6 @@
         }
       };
 
-      /* ---------- going in and back ---------- */
       const place = () =>
         state.stack.forEach((layer, at) => {
           const depth = state.stack.length - 1 - at;
@@ -2900,7 +2881,6 @@
       let kept = 0,
         ignored = 0;
       let taken = false;
-      /* one layer takes the place of another: the history keeps the one step both share */
       const inPlaceOf = (close, open) => {
         close();
         taken = true;
@@ -2985,7 +2965,6 @@
           $("textarea", layer.composer).focus({ preventScroll: true });
       };
 
-      /* the faces in the list are the faces in the row: they fly between their two places */
       const facesIn = (element, at) =>
         new Map(
           all(at, element).map((one) => {
@@ -3029,7 +3008,6 @@
           to.forEach(({ img }) => (img.style.visibility = ""));
         });
       };
-      /* the one you are on and the latest others: five in all, in the list's order */
       const fiveWith = (order, id, current) => {
         const five = order.slice(0, 5);
         if (five.includes(id)) return five;
@@ -3077,7 +3055,6 @@
           $("textarea", layer.composer).focus({ preventScroll: true });
       };
 
-      /* ---------- what rises ---------- */
       const OWN = "In my own words";
       const draftOf = (ask) =>
         (state.drafts[ask.id] ??= { picked: null, words: "" });
@@ -3259,7 +3236,6 @@
         });
       };
 
-      /* ---------- writing ---------- */
       const toEnd = (id) => {
         const layer = state.stack.at(-1);
         const words = $(`[data-page="${id}"] [data-words]`, layer.element);
@@ -3320,7 +3296,6 @@
         });
       };
 
-      /* ---------- presses ---------- */
       const DO = {
         back,
         find: () => push({ kind: "find" }),
@@ -3502,7 +3477,6 @@
           back();
       });
 
-      /* ---------- fingers: it follows, and settles once when they lift ---------- */
       let scale = 1,
         drag = null;
       app.addEventListener("pointerdown", (event) => {
@@ -3686,7 +3660,6 @@
         show();
       };
 
-      /* ---------- the page around it ---------- */
       const start = (concept) => {
         run += 1;
         const day = DAY(many);
@@ -3717,7 +3690,6 @@
           one.setAttribute("aria-pressed", String(one.dataset.way === concept)),
         );
       };
-      /* the list is the same in both, so choosing a way opens a conversation: the one you were in, or the first with a board */
       const shownIn = (concept, id) => {
         start(concept);
         if (small()) {

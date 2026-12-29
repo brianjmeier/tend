@@ -8,9 +8,6 @@ export const shownRow = (scroll: Scroll, row: HTMLElement): boolean =>
 export const keptAt = (scroll: Scroll, page: HTMLElement): Kept | null => {
   const at = scroll.position(page);
   if (at <= 0) return null;
-  // Anchor the setting the person is editing, even if its top is offscreen.
-  // Anchoring the next row instead moves the page by the height of every
-  // control that opens or closes inside the editor.
   for (const row of page.querySelectorAll<HTMLElement>(
     "[data-settings-section], [data-setting]",
   )) {

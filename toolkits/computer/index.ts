@@ -125,14 +125,12 @@ type Name = (typeof READS)[number] | (typeof ACTS)[number];
 type OnMac = Exclude<Name, "takeOver" | "giveBack">;
 type InWindow = Exclude<OnMac, "windows" | "look" | "open" | "menu">;
 
-/** The same, and Tend's own advice to take over, for a Tendy that has. */
 const ANY_FRONT = /foreground|delivery_mode|computer\.takeOver/i;
 const NOT_FROM_BEHIND =
   "This app does not take that from Tend, so nothing was sent. For a field, try computer.set with its element. Otherwise tell the person what is left to do.";
 const MAY_NOT_ARRIVE =
   "Keys may not have arrived. Look before you send them again, and never repeat them unseen. For a field that has a row, try computer.set with its element.";
 
-/** Why the driver refused, without its advice to go to the front, and with what Tend says in its place. */
 const withoutFront = (
   told: Told,
   front: RegExp,
@@ -151,7 +149,6 @@ const UNCONFIRMED =
   "Tend could not confirm what it did. Look, and judge by that, before you go on.";
 
 const CLICKS: { readonly [count: number]: string } = { 2: "Double click" };
-/** What was sent, by its name. */
 const sentAs = (
   name: Exclude<InWindow, "type" | "scroll"> | "menu",
   input: Fields,
@@ -174,16 +171,13 @@ const sentAs = (
 
 type Sent = Extract<Told, { readonly kind: "told" }>;
 type Refused = Extract<Told, { readonly kind: "refused" }>;
-/** An act that was sent, in Tend's words, with what the driver doubts or warns of. */
 const saysSent = (
   name: Exclude<InWindow, "type" | "scroll"> | "menu",
   input: Fields,
   told: Sent,
-  /** What Tend itself saw of it. */
   seen: readonly string[],
 ): Answer => {
   const { effect, verified } = told.facts;
-  // The person closed the app meanwhile, and nothing more is told of it.
   if (textOf(told) === SENT) return done("said", SENT);
   const mayNotArrive = mayBeDropped(textOf(told));
   const isConfirmed = effect === "confirmed" || verified === true;
@@ -204,7 +198,6 @@ const saysSent = (
 
 const ONLY_REAL_POINTER =
   "Some apps take only the real pointer. If a look shows that nothing changed, click the same place again: that click goes with it.";
-// A Tendy that reads a point off a new picture is a little off the last one.
 const SAME_PLACE = 5;
 const isSameClick = (one: Click | null, other: Click | null): boolean =>
   one !== null &&
@@ -221,13 +214,11 @@ const ONLY_IN_FRONT: { readonly [name in InWindow]?: string } = {
   click: `This app takes no click from behind, so nothing was done. ${BY_TAKING_OVER}`,
   scroll: `Nothing moved: that is the end in that direction, or this app takes no scroll from behind. What you look for may have a row without it: look with find, or read the whole window with text: 1. Otherwise: ${BY_TAKING_OVER}`,
 };
-/** Why the driver used no pointer in an app that is behind, in Tend's words. */
 const ofPointing = (name: InWindow, told: Told): Told => {
   const why = ONLY_IN_FRONT[name];
   const { code, reason } = told.facts;
   return told.kind === "refused" &&
     code === "background_unavailable" &&
-    // It names no reason for a scroll, and this one for a click. Any other says more.
     (typeof reason !== "string" || reason === "pointer_reading_toolkit") &&
     why !== undefined
     ? { ...told, why }
@@ -237,7 +228,6 @@ const ofPointing = (name: InWindow, told: Told): Told => {
 const NOT_KNOWN =
   "The text was sent, but it is not known whether the field took it. Look, and judge by the picture, before you type it again. For a field that has a row, try computer.set with its element.";
 
-/** What typing came to. The driver clicks, then types, also when it cannot tell that the field has the keyboard. */
 const ofTyping = (told: Told): Told =>
   told.kind === "refused" ||
   told.facts.verified === true ||
@@ -280,12 +270,9 @@ const windowsAnswer = (
   );
 };
 
-// The driver asks an app for its page again after this long, and asking sooner puts the page off.
 const PAGE_COMES_MS = 3_000;
-// What a page that came late is read in at least, or it is not waited for.
 const WORTH_MS = 2_000;
 
-/** Reads a window, and once more when the driver says that its page is late. */
 const readsPage = async (
   doing: Doing,
   read: () => Promise<Told>,
@@ -301,7 +288,6 @@ const readsPage = async (
   return read();
 };
 
-/** Reads what a look shows, and once more with more time when the driver ran out of it. */
 const readsLook = async (
   doing: Doing,
   target: Window,
@@ -318,14 +304,12 @@ const readsLook = async (
     });
   const told = await readsPage(doing, read({}));
   if (told.kind === "refused" || !isCutByTime(told.facts)) return told;
-  // What the first reading showed is not lost when the second one does not end in time.
   return read({ timeout_ms: LOOKS_WITHIN_MS })().catch((error: unknown) => {
     if (heldWhy(error) === NOT_IN_TIME) return told;
     throw error;
   });
 };
 
-// Chrome gives about 140 rows and cells in a second. Everyone else waits meanwhile, and Stop ends it.
 const WHOLE = {
   include_screenshot: false,
   tree_format: "both",
@@ -340,7 +324,6 @@ const proxied = (content: readonly Json[]): Answer =>
 const titled = (app: string, title: unknown): string =>
   typeof title === "string" ? `${app}: ${quoted(plain(title, 120))}` : app;
 
-/** One part of all the text in a window. The first is read anew, and the others are of that same reading. */
 const readText = async (
   doing: Doing,
   target: Window,
@@ -380,12 +363,10 @@ const readText = async (
   ]);
 };
 
-/** What a look shows, which the Tendy may act on from then. */
 const seesWindow = async (
   doing: Doing,
   target: Window,
   find: Json | undefined,
-  /** Leaves out the rows that do not show, as those above and below in a page that was scrolled. */
   isInView: boolean,
 ): Promise<
   Refused | { readonly kind: "seen"; readonly content: readonly Json[] }
@@ -434,7 +415,6 @@ const seesWindow = async (
                   : SOME_FOUND,
             ]
           : []),
-        // The rows are the app's own words. Only the driver's hint about menus is ours to change.
         rows.replaceAll("invoke_menu", "computer.menu"),
       ].join("\n"),
     },
@@ -456,10 +436,8 @@ const looked = async (
   return look.kind === "refused" ? refusedOf(look) : proxied(look.content);
 };
 
-// A window that is still moving shows neither where it was nor where it stops.
 const SCROLLS_MS = 300;
 
-/** What a scroll came to, with the look that shows it. The scroll was sent, so nothing that ends the look makes it undone. */
 const afterScroll = async (
   doing: Doing,
   target: Window,
@@ -506,7 +484,6 @@ const SEEN_DOING: { readonly [name in InWindow]: Acting["does"] } = {
 const NOWHERE =
   "Say where: give an element from computer.look, or both x and y.";
 
-// The driver types there without knowing whether the field has the keyboard, so the letters go wherever it is.
 const NO_FIELD =
   "Give the field's element, since text cannot be typed at a point. Look again with a word of the field in find to get its row. When the field has no row, tell the person what to type there.";
 
@@ -526,7 +503,6 @@ const PRESSED =
 
 type Chord = { readonly held: readonly string[]; readonly key: string };
 
-/** Reads keys as a chord: what is held, then one key. Null for anything else. */
 const chordOf = (keys: readonly string[]): Chord | null => {
   const spelled = keys.map((one) => one.trim().toLowerCase());
   const last = spelled.at(-1) ?? "";
@@ -569,7 +545,6 @@ const menuName = (title: string): string =>
     .replace(/[\p{Cf}\s]+/gu, "")
     .toLowerCase();
 
-/** Why nothing of that menu is chosen, or null when it may be. The Apple menu is the first in the bar, in every language. */
 const notChosen = async (
   doing: Doing,
   target: Window,
@@ -586,7 +561,6 @@ const notChosen = async (
     : null;
 };
 
-/** Chooses from the app's menus by their names, which takes nothing from a look. */
 const chosen = async (
   doing: Doing,
   target: Window,
@@ -642,7 +616,6 @@ const acted = async (
         )
       : null;
   if (key !== null) return refused("invalid", key);
-  // The driver presses an element once, however many clicks it is asked for.
   const isRowTwice =
     name === "click" && input.count === 2 && typeof aim === "string";
   const to = isRowTwice ? seen.inPicture(aim) : aim;
@@ -659,14 +632,11 @@ const acted = async (
         }
       : null;
   const last = mac.lastClick(tendy);
-  /** Whether the same click was made just before and did nothing that Tend saw. What changes by itself does not count. */
   const isSecond =
     isSameClick(last, click) &&
     last?.rows != null &&
     (last.rows.size === 0 ||
       (await changeByThemselves(doing, target, last.rows)));
-  // Decide how to send it once, before asking the driver. A refusal never
-  // becomes permission to bypass its check with the person's pointer.
   mac.clicked(tendy, null);
   const inFront: Front | null = !mac.isFront(tendy)
     ? null
@@ -708,7 +678,6 @@ const acted = async (
       if (over.length > 0)
         return refused("invalid", elsewhereIn(over.map((one) => one.window)));
     }
-    // What a scroll or a drag did is in the picture, not in the rows alone.
     if (name === "scroll" || name === "drag") {
       if (told.kind === "refused") return refusedOf(told);
       return name === "scroll"
@@ -754,12 +723,10 @@ const acted = async (
         ? [ONLY_REAL_POINTER]
         : []),
     ];
-    // What typing came to is told in Tend's words already.
     return name === "type"
       ? done("said", [textOf(said), ...seenOfIt].join("\n\n"))
       : saysSent(name, input, said, seenOfIt);
   };
-  // The driver would watch for new windows after each of these, longer than most of them take.
   const point = (tool: string, fields: Fields) =>
     send(tool, { ...at, ...fields, post_action_wait: "none" }, inFront);
   const write = (tool: string, fields: Fields) =>
@@ -836,7 +803,6 @@ const ofWindow = async (
   if (mac.listed(window) === null) await mac.windows(doing);
   const target = mac.listed(window);
   if (target === null) return refused("gone", NO_WINDOW);
-  // Nobody is shown at work in an app the person has not allowed.
   await mac.clears(doing, target);
   await mac.enter(
     who,
@@ -871,7 +837,6 @@ const here = async (
   });
 };
 
-// A Tendy wears its role's colours, and Home its own.
 const faceOf = (tend: Tend, tendy: TendyId): string => {
   const entry = getTendy(tend.roster(), tendy);
   return entry?.parent === null
@@ -880,7 +845,6 @@ const faceOf = (tend: Tend, tendy: TendyId): string => {
         "role-1");
 };
 
-/** A Tendy as this Mac knows it, whatever machine it runs on. */
 const whoIs = (tend: Tend, tendy: TendyId): Who => ({
   tendy,
   state: () => getTendy(tend.roster(), tendy)?.state ?? null,
@@ -889,14 +853,12 @@ const whoIs = (tend: Tend, tendy: TendyId): Who => ({
   heard: heardOf(tend, tendy),
 });
 
-// How a Mac on Tend 0.0.25 or older refuses what is asked now.
 const UNKNOWN_TO_OLDER_MAC = 'unknown key "tendy"';
 const OLDER_MAC =
   "The person's Mac runs an older Tend that does not read what this machine asks, so nothing was seen or done. Ask the person to update Tend on the Mac.";
 
 const CARD = "cardNeeded";
 
-// An older Mac refuses a field it does not know, and takes this one without reading it.
 const READS_CARD = { reads: CARD } as const;
 
 const needsCard = (answer: Answer): boolean =>
@@ -928,7 +890,6 @@ const onMac =
 
 const wired = {
   tendy: { type: "string", optional: true },
-  // The Tendy, from a machine on Tend 0.0.25 or older. From a newer one, what it reads of an answer.
   who: { type: "schema", schema: { type: "object" }, optional: true },
   input: { type: "schema", schema: { type: "object" } },
 } as const;

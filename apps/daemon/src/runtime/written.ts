@@ -108,13 +108,10 @@ const sourceOf = (id: string, kept: unknown): ListenerSource | null => {
   return { id: parsed.id, every, when, then };
 };
 
-// The SDK stalls arrived in: the version atRest is recorded at in packages/tend/src/sdk.signature.ts.
 export const STALLS_SINCE_SDK = 49;
 
-// The SDK a quiet turn began to read as working, with how long it has been quiet, where it had read stalled: the version WorkState is recorded at in packages/tend/src/sdk.signature.ts.
 export const QUIET_SINCE_SDK = 52;
 
-// A Tendy's state as a listener written for this SDK reads it.
 export const stateAsWrittenFor =
   (sdk: number) =>
   (state: unknown): unknown => {
@@ -124,7 +121,6 @@ export const stateAsWrittenFor =
       : beforeStalls(beforeQuiet(state));
   };
 
-// The SDK a listener was written for. One kept before Tend kept that was written before stalls had a word.
 export const writtenForIn = (
   doc: Doc,
   tendy: TendyId,
@@ -136,7 +132,6 @@ export const writtenForIn = (
     : STALLS_SINCE_SDK - 1;
 };
 
-// Read a Tendy's written listeners directly from the state engine's per-prefix index.
 export const writtenBy = (
   doc: Doc,
   tendy: TendyId,

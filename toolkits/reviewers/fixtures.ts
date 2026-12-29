@@ -11,7 +11,8 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import { garden, type Garden } from "tend/testing";
+import { gardenDescribedBy, type Garden } from "tend/testing";
+import { KIT_DESCRIBER } from "../../packages/kit/src/index";
 
 import { RegionId } from "../../packages/protocol/src/index";
 import github from "../github/index";
@@ -44,6 +45,13 @@ import reviewers, {
   REVIEWER_ROLE,
   WATCH,
 } from "./index";
+
+export const EXAMPLE_CHANGE = {
+  before: "The kettle stays on",
+  after: "The kettle switches off at boiling",
+  checked: "The switch opened at boiling in the bench test.",
+  request: "Please show what happens if the sensor disconnects.",
+};
 
 export const LOOKED = 60_000;
 
@@ -244,7 +252,6 @@ export const passing = async (g: Garden, ms: number): Promise<void> => {
   }
 };
 
-// GitHub's answers here are given in the order the Lookout reads them, so pr's own list of open pull requests reads none.
 export const pr = {
   ...wholePr,
   listens: wholePr.listens.filter((one) => String(one.id) !== OPEN_PULLS),
@@ -358,10 +365,13 @@ export const plantedWith = (
   board: string,
   settings: typeof localSettings,
 ) => {
-  const g: Garden = garden({
-    toolkits: [...REVIEWING, github, pr, review, memory, settings],
-    roles: [leadOn(board), ...ROLES],
-  });
+  const g: Garden = gardenDescribedBy(
+    {
+      toolkits: [...REVIEWING, github, pr, review, memory, settings],
+      roles: [leadOn(board), ...ROLES],
+    },
+    KIT_DESCRIBER,
+  );
   signedIn(g.world.processes, "t0ken");
   g.choose("repository", REPOSITORY);
   g.choose(AUTO_REVIEW, auto ? "o/r" : "off");
@@ -473,7 +483,7 @@ export const shownAt = (g: Garden, version: number, state: string): void =>
     ),
   );
 
-const reviewBodies = (g: Garden) =>
+export const reviewBodies = (g: Garden) =>
   g.world.http
     .sent()
     .filter((one) => one.method === "POST" && one.url === REVIEWS)
@@ -566,7 +576,6 @@ const findingOf = (
   return { path: cited[1]!, line: Number(cited[2]), body: cited[3]! };
 };
 
-// Words read as the posted review reads: the summary, then one path:line finding a line.
 export const leave = (
   g: Garden,
   as: Tend,
@@ -630,7 +639,6 @@ export const judgeAll = async (
   return outcomes;
 };
 
-// The Reviewer's own listener posts what was kept: the pull request is read twice and the review is posted.
 export const checkedPosts = async (g: Garden): Promise<void> => {
   shownAt(g, 1, "OPEN");
   shownAt(g, 1, "OPEN");

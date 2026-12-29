@@ -2,13 +2,9 @@ import { isRecord } from "tend";
 
 type Facts = { readonly [key: string]: unknown };
 
-/** What is known of the fields marked as password fields in one reading of a window. */
 type Known = {
-  /** The numbers of the fields, with all that belongs to them. */
   readonly numbers: ReadonlySet<number>;
-  /** Whether there is any. */
   readonly isAny: boolean;
-  /** Whether the numbers are those of that reading. The driver does not always tell how rows were numbered anew. */
   readonly isExact: boolean;
 };
 
@@ -27,7 +23,6 @@ const isFieldsRow = (row: string): boolean => row.includes("AXSecure");
 const listOf = (elements: unknown): readonly Facts[] =>
   Array.isArray(elements) ? elements.filter(isRecord) : [];
 
-/** The numbers of the fields, with all that belongs to them. */
 const numbersWith = (
   elements: unknown,
   known: ReadonlySet<number>,
@@ -39,7 +34,6 @@ const numbersWith = (
   return numbers;
 };
 
-/** The elements, without the text of a marked field. */
 const elementsWithout = (
   elements: unknown,
   numbers: ReadonlySet<number>,
@@ -78,10 +72,8 @@ const treeWithout = (tree: string, numbers: ReadonlySet<number>): string => {
 const CHANGE = /^([+~-]) (?:\[(\d+)\] )?(\S.*)$/;
 const MOVED = /^reindexed: \[(\d+)-(\d+)\] -> \[(\d+)-/;
 const MORE_MOVED = "reindexed: more";
-/** What no field can have in it. */
 const HOLDERS = /^AX(?:Window|Sheet)\b/;
 
-/** The numbers the fields of an earlier reading have in one that is told by its changes. */
 const movedIn = (
   changes: readonly string[],
   numbers: ReadonlySet<number>,
@@ -106,7 +98,6 @@ const movedIn = (
   );
 };
 
-/** The rows that changed, one line each, with a text only where it is known to be no marked field's. */
 const changesWithout = (
   changes: readonly string[],
   elements: unknown,
@@ -140,15 +131,9 @@ const changesWithout = (
 
 const NONE: Known = { numbers: new Set(), isAny: false, isExact: true };
 const UNKNOWN: Known = { numbers: new Set(), isAny: true, isExact: false };
-/** The driver keeps no more readings to tell changes by. */
 const MOST_READINGS = 64;
 
-/** Leaves a field's text out of the rows and text of the driver's answers when the app marks it as a password field, for as long as that driver runs. Nothing of an answer is used before. */
-export const passwordsOut = (): ((
-  facts: Facts,
-  /** The earlier reading that this one tells its changes by. */
-  since: unknown,
-) => Facts) => {
+export const passwordsOut = (): ((facts: Facts, since: unknown) => Facts) => {
   const readings = new Map<string, Known>();
   const keeps = (id: unknown, known: Known): void => {
     if (typeof id !== "string") return;

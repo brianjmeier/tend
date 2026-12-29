@@ -63,7 +63,6 @@ const repositoryIn = async (root: string): Promise<string> => {
   return `file://${seed}`;
 };
 
-/** Tend as launchd runs the installed one, with a Builder in its worktree and a terminal opened there. */
 const installed = async (root: string): Promise<Seen> => {
   const [under, log] = [`${root}/u`, `${root}/daemon.log`];
   const plist = `${root}/${label}.plist`;
@@ -90,7 +89,6 @@ const installed = async (root: string): Promise<Seen> => {
       { label, plist, logs: root, log },
       "dev.tend.test",
       [
-        // launchd starts it again for as long as it is loaded, also after this test was killed and its folder is gone.
         ...["/bin/sh", "-c"],
         `[ -e "${plist}" ] || exec /bin/launchctl bootout ${domain}/${label}; exec "$0" "$@"`,
         ...["/usr/bin/env", "-i"],
@@ -170,29 +168,24 @@ const installed = async (root: string): Promise<Seen> => {
 let folder: Scratch;
 let seen: Seen;
 
-const onAMac = process.platform === "darwin";
+if (process.platform !== "darwin") throw new Error("This probe needs launchd.");
 
 beforeAll(async () => {
-  if (!onAMac) return;
   folder = await scratch("/tmp/tend-installed-");
   seen = await installed(folder.root);
 }, 40_000);
 
 afterAll(async () => {
-  if (!onAMac) return;
   launchctl("bootout", `${domain}/${label}`);
   await folder.end();
 });
 
-test.if(onAMac)(
-  "launchd runs Tend above a Standard job, and its agents, their git and a terminal at one's priority",
-  () => {
-    expect(seen.agent).toHaveLength(2);
-    expect(seen.git.length).toBeGreaterThan(3);
-    expect(seen.terminal).toHaveLength(1);
-    expect(Math.min(...seen.daemon)).toBeGreaterThan(STANDARD);
-    expect(
-      Math.max(...seen.agent, ...seen.git, ...seen.terminal),
-    ).toBeLessThanOrEqual(STANDARD);
-  },
-);
+test("launchd runs Tend above a Standard job, and its agents, their git and a terminal at one's priority", () => {
+  expect(seen.agent).toHaveLength(2);
+  expect(seen.git.length).toBeGreaterThan(3);
+  expect(seen.terminal).toHaveLength(1);
+  expect(Math.min(...seen.daemon)).toBeGreaterThan(STANDARD);
+  expect(
+    Math.max(...seen.agent, ...seen.git, ...seen.terminal),
+  ).toBeLessThanOrEqual(STANDARD);
+});

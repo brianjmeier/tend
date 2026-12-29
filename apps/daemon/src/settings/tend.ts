@@ -9,8 +9,9 @@ import {
   lockList,
   sameJson,
   type LockedListener,
-  AUTOMATIONS_DEFAULT,
-  AUTOMATIONS_OPTIONS,
+  LISTENERS,
+  LISTENERS_DEFAULT,
+  LISTENERS_OPTIONS,
   ComponentId,
   decodeWith,
   GATE_SAFETY,
@@ -20,6 +21,10 @@ import {
   typesGateWords,
   isRecord,
   ModelId,
+  MODEL_DEFAULTS,
+  MODEL_MATCHES,
+  modelDefault,
+  readModelMatches,
   pickedModelBan,
   REPOSITORY,
   RoleId,
@@ -27,7 +32,7 @@ import {
   writeAt,
   type Answer,
   type Appearance,
-  type Automations,
+  type ListenerSwitch,
   type From,
   type GardenRepository,
   type ModelBan,
@@ -251,7 +256,6 @@ export const safetyMoved = (
         becomes: SAFETY_WORDS[becomes].toLowerCase(),
       };
 
-// Where a command kept in a setting comes from. A value that reads the same as the declared default counts as not chosen.
 export const chosenAt =
   (settings: Pick<Settings, "one" | "declared">, roster: () => Roster) =>
   (garden: TendyId, id: SettingId): ChosenIn | null => {
@@ -277,7 +281,6 @@ export const chosenAt =
     };
   };
 
-// What a garden chose for a setting itself, or null where it chose nothing. Nothing is known of a setting no toolkit declares now, or of a garden whose machine was not heard.
 export const choseIn =
   (settings: Pick<Settings, "one">) =>
   (garden: TendyId, id: SettingId): Json | undefined => {
@@ -332,18 +335,16 @@ export const FIRST_RUN_SETTING: SettingDecl = {
   },
 };
 
-export const AUTOMATIONS = SettingId.spelled("automations");
-
-export const AUTOMATIONS_SETTING: SettingDecl = {
+export const LISTENERS_SETTING: SettingDecl = {
   job: tendJobId("gardens"),
   shownOn: "page",
-  id: AUTOMATIONS,
-  label: "Automations",
-  default: AUTOMATIONS_DEFAULT,
-  control: { kind: "select", options: AUTOMATIONS_OPTIONS },
+  id: LISTENERS,
+  label: "Listeners",
+  default: LISTENERS_DEFAULT,
+  control: { kind: "select", options: LISTENERS_OPTIONS },
   refuses: refusesNothing,
   critical: {
-    why: "it starts work on a clock and hands pull requests on to be fixed",
+    why: "listeners can start work on a schedule",
     runs: "never",
     tightens: (value) => value === "off",
   },
@@ -368,6 +369,79 @@ export const MODELS_LADDERS_SETTING: SettingDecl = {
 };
 
 export const MODELS_BANNED = SettingId.spelled("models.banned");
+
+export const MODEL_DEFAULTS_SETTING: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("models"),
+  id: MODEL_DEFAULTS,
+  label: "Model presets",
+  default: [],
+  control: {
+    kind: "list",
+    titledBy: "role",
+    shows: [],
+    starts: { role: null, model: null, effort: null, lock: null },
+    fields: ["role", "model", "effort", "lock"].map((field) => ({
+      path: [field],
+      label: field,
+      control: { kind: "json" as const },
+      when: null,
+    })),
+  },
+  refuses: (value) => {
+    const read = decodeWith(list(modelDefault), value);
+    if (read.kind === "refused") return read.why;
+    const seen = new Set<RoleId | null>();
+    for (const preset of read.value) {
+      if (seen.has(preset.role))
+        return "Choose one default per role or garden.";
+      seen.add(preset.role);
+      if (!preset.model && (!preset.lock || preset.effort))
+        return "Choose a model or lock a provider.";
+      if (preset.lock && !preset.lock.machine.trim())
+        return "Choose a provider on a machine.";
+    }
+    return null;
+  },
+  critical: {
+    why: "it changes which model and provider a Tendy uses",
+    runs: "never",
+  },
+};
+export const MODEL_MATCHES_SETTING: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("models"),
+  id: MODEL_MATCHES,
+  label: "Model matches",
+  default: [],
+  control: {
+    kind: "list",
+    titledBy: "id",
+    shows: [],
+    starts: { provider: "", program: "", id: "", evidence: "", model: null },
+    fields: ["provider", "program", "id", "evidence", "model"].map((field) => ({
+      path: [field],
+      label: field,
+      control: { kind: "json" as const },
+      when: null,
+    })),
+  },
+  refuses: (value) => {
+    const read = readModelMatches(value);
+    if (read.kind === "refused") return read.why;
+    const seen = new Set<string>();
+    for (const rule of read.value) {
+      const id = JSON.stringify([rule.provider, rule.id]);
+      if (seen.has(id)) return "Decide each model match once.";
+      seen.add(id);
+    }
+    return null;
+  },
+  critical: {
+    why: "it changes which provider offers can run a model",
+    runs: "never",
+  },
+};
 
 const BANNED_WORDS =
   "each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a pool, program, or account)";
@@ -611,7 +685,6 @@ export const OVERLAY_OUT_OF_CAPTURES = SettingId.spelled(
   OVERLAY_OUT_OF_CAPTURES_SETTING,
 );
 
-/** Keeps Home's Tendy over other apps, and the bar of a Tendy using the computer, out of captures. Declared only where macOS keeps such a window out of captures. */
 export const OVERLAY_OUT_OF_CAPTURES_DECL: SettingDecl = {
   shownOn: "page",
   job: tendJobId("look"),
@@ -624,7 +697,6 @@ export const OVERLAY_OUT_OF_CAPTURES_DECL: SettingDecl = {
   critical: null,
 };
 
-/** Grow only by the person's own answer on a card. In Settings one is only taken out. */
 export const ANSWERED_BY_THE_PERSON: readonly SettingId[] = [
   OVERLAY_ALLOWED,
   PROJECTS_ANSWERED,
@@ -907,8 +979,6 @@ const keptInCache = new WeakMap<
   WeakMap<Registry, readonly KeptCarry[]>
 >();
 
-// Store one assignment for every role. Resolve it against the current
-// registry so newly loaded roles and newly started Tendies inherit it too.
 const EMPTY_KEPT_CARRY: readonly KeptCarry[] = [];
 const EMPTY_KEPT_STARTS: readonly KeptStart[] = [];
 const keptStartsCache = new WeakMap<
@@ -1108,7 +1178,6 @@ export type SafetyReads = {
   readonly safety: (garden: TendyId) => Taken | null;
   readonly ladders: (garden: TendyId) => From | null;
   readonly served: (garden: TendyId) => boolean;
-  /** Whether a garden no Fallbacks give a reviewer may go without one, or is reviewed all the same. */
   readonly unreviewed: (garden: TendyId) => boolean;
 };
 
@@ -1135,8 +1204,7 @@ export const gatingOf = (reads: SafetyReads): Gating => {
   };
 };
 
-// A linked machine must hear the parent garden's choice before starting work.
-export const automationsOf = (taken: Taken | null): Automations =>
+export const listenerSwitchOf = (taken: Taken | null): ListenerSwitch =>
   taken !== null && taken.from.kind !== "unheard" && taken.value === "on"
     ? "on"
     : "off";
@@ -1206,12 +1274,31 @@ export type GardenRefusal = (
 
 export const gardenRefusal =
   ({
+    root,
     settings,
     registry,
     programsIn,
     shown,
-  }: Omit<GardenWriteOptions, "root">): GardenRefusal =>
+  }: GardenWriteOptions): GardenRefusal =>
   (garden, id, whole) => {
+    if (id === MODEL_DEFAULTS && Array.isArray(whole)) {
+      for (const setting of whole) {
+        const read = decodeWith(modelDefault, setting);
+        if (read.kind === "refused") return refused("invalid", read.why);
+        const { role } = read.value;
+        if (!role) continue;
+        if (garden !== root())
+          return refused(
+            "denied",
+            "Change role defaults in Home. This garden can set its own default.",
+          );
+        const entry = registry()
+          .roles()
+          .find((one) => one.id === role);
+        if (!entry || !entry.pickable)
+          return refused("invalid", "Choose a role available for new Tendies.");
+      }
+    }
     if (id === ROLE_LISTENERS && whole !== null) {
       const kept = lockedIn(valueOf(settings.read(garden, id)));
       if (

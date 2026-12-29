@@ -37,7 +37,6 @@ const unitsOf = (text: string): string =>
     ...(text.match(/.{4}/g) ?? []).map((unit) => Number.parseInt(unit, 16)),
   );
 
-// UTF-8 turns an unpaired surrogate into U+FFFD, which would give two keys one part, so such a key is spelled by its UTF-16 units.
 const encoded = (text: string): string =>
   LONE_SURROGATE.test(text)
     ? `${UNITS}${Array.from({ length: text.length }, (_, at) => text.charCodeAt(at).toString(16).padStart(4, "0")).join("")}`
@@ -69,9 +68,7 @@ export const partKey = (path: readonly string[]): PartKey => {
 
 const WRITTEN: Written = { kind: "written" };
 
-// Direct keys under a prefix share the exact cached array from the state engine until that prefix changes.
 const decodedUnder = new WeakMap<readonly PartKey[], readonly string[]>();
-// Wrapped or mock documents without a prefix index still share per-scope lists per key listing.
 const scopesOf = new WeakMap<
   readonly PartKey[],
   Map<string, readonly string[]>

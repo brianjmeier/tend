@@ -143,7 +143,6 @@ import { worktrees } from "../worktrees/index";
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY } from "../tendies/home-move";
 
 export const BOARD_KIT = resolve(import.meta.dir, "../../../../toolkits/board");
-// The app carries this package beside the toolkits that import it.
 const carriesLeasehold = async (code: string): Promise<void> => {
   await mkdir(`${code}/node_modules`, { recursive: true });
   await symlink(
@@ -332,7 +331,6 @@ const NO_SW_VERS: Output = {
   stdout: new Uint8Array(),
   stderr: new Uint8Array(),
 };
-/** A home with nothing in it, so what a person set up on this machine never reaches a test. */
 const emptyHome = (): string => {
   const home = mkdtempSync(join(tmpdir(), "tend-home-"));
   folders.push(home);
@@ -477,6 +475,8 @@ export const programmedAs = (chosen: boolean) =>
     ["programs", STAND_IN_PROGRAMS, chosen],
     ["models.ladders", STAND_IN_LADDERS, chosen],
     ["models.banned", [], false],
+    ["models.defaults", [], false],
+    ["models.matches", [], false],
     ["models.spent", [], false],
     ["roles.carry", [], false],
     ["roles.board", [], false],
@@ -560,21 +560,21 @@ export const yolo = async <D extends Daemon>(
   await chosen(daemon, await homeOf(daemon), "yolo");
   return daemon;
 };
-export const setHomeAutomations = async <D extends Daemon>(
+export const setHomeListeners = async <D extends Daemon>(
   daemon: D,
   value: "on" | "off",
 ): Promise<D> => {
   const written = await rpcAnswer(daemon, "settings.write", daemon.app, {
     tendy: await homeOf(daemon),
-    id: "automations",
+    id: "listeners",
     path: [],
     value,
   });
   if (written.kind !== "done") throw new Error(JSON.stringify(written));
   return daemon;
 };
-export const automationsOn = <D extends Daemon>(daemon: D): Promise<D> =>
-  setHomeAutomations(daemon, "on");
+export const listenersOn = <D extends Daemon>(daemon: D): Promise<D> =>
+  setHomeListeners(daemon, "on");
 export const started = async (safety: Safety): Promise<Daemon> =>
   startedOn(
     helperStandIn(realWorld()),
@@ -694,7 +694,6 @@ const arrivalsTold = (world: World): World => ({
       }),
   },
 });
-// The bench clock counts no request on its way in, so a test that moves it while a call is unanswered waits for the call to arrive first.
 export const arrived = async (
   daemon: Pick<Daemon, "socket">,
   procedure: string,
@@ -1076,7 +1075,7 @@ export const rostersInOnePulse = async (tendies: number): Promise<number> => {
     const before = await settledCount(() => built.rosters);
     await rpc(daemon, "settings.write", daemon.app, {
       tendy: await homeOf(daemon),
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "off",
     });
@@ -1390,7 +1389,6 @@ export const kindOfBody = (body: Json): string => {
     ? `refused ${answer.refusal.kind.kind}`
     : answer.kind;
 };
-/** What every file holds. A running daemon may replace one between the listing and the reading, and then all are read again. */
 export const filesUnder = async (
   folder: string,
 ): Promise<readonly string[]> => {
@@ -1918,7 +1916,6 @@ export const shaping: {
   world: (world: World, machine: ThisMachine) => World;
   secrets: (machine: ThisMachine) => SecretStore;
 } = { world: (world) => world, secrets: () => fakeSecretStore() };
-/** Holds a linked machine's daemon in its start, with its link already served, until it is let go. */
 export const startHeld = async (
   work: (held: {
     readonly reached: Promise<void>;
@@ -2084,7 +2081,6 @@ export type Severable = Pair & {
   stall(): void;
   dropReplyTo(procedure: string): () => boolean;
   silence(): void;
-  /** Puts a call on the link as the far machine would, and gives what this one answers. */
   farCalls(by: Hand, procedure: string, input: Json): Promise<string>;
   older(on: boolean): void;
   readsOld(on: boolean): void;
@@ -2757,7 +2753,6 @@ export const farBuilder = async (
   await listedOn(pair.home, far);
   return { home, far, token: tendyToken(pair.far(), 0) };
 };
-/** A Tendy asks to put jam on the shelf, and Safety refuses it: what the Tendy hears, and the card about it once the daemon given last shows it. */
 export const jamRefused = async (
   daemon: Daemon,
   tendy: TendyId,
@@ -3300,21 +3295,21 @@ export const shedSet = (garden: TendyId): Json => ({
       value: [{ role: "gardener", component: "reviewers.desk" }],
       was: null,
     },
-    { id: "automations", value: "on", was: null },
+    { id: "listeners", value: "on", was: null },
     { id: "reviewers.autoReviewFor", value: "o/r", was: null },
   ],
 });
 export const SHED_IDS: readonly string[] = [
   "roles.carry",
   "roles.board",
-  "automations",
+  "listeners",
   "reviewers.autoReviewFor",
 ];
 export const SHED_CARD = [
   "Change 4 settings in Shed reviews",
   "Each role's toolkits here: Added Gardener · Toolkit: Reviewers; Added Gardener · Toolkit: GitHub",
   "The board each role starts from here: Added Gardener · Board starts from: Reviewers desk",
-  "Automations: Off → On",
+  "Listeners: Off → On",
   "Automatic reviews: `off` → `o/r`",
 ];
 export const SHED_ROWS = (garden: TendyId): Json => ({
@@ -3354,15 +3349,15 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
     },
     {
       kind: "setting",
-      id: "automations",
+      id: "listeners",
       value: "on",
       now: "Off",
       says: {
-        label: "Automations",
+        label: "Listeners",
         to: "On",
         effect: null,
         critical: {
-          why: "it starts work on a clock and hands pull requests on to be fixed",
+          why: "listeners can start work on a schedule",
           runs: "never",
         },
       },
@@ -3460,8 +3455,7 @@ export const ownNotes = async (): Promise<string> => {
 export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
   const code = await staticRealRolesCode();
   const { daemon, call } = await homeCallerOn(code, secrets);
-  // The Shed proposal turns on Automations in a garden that inherits Off.
-  await setHomeAutomations(daemon, "off");
+  await setHomeListeners(daemon, "off");
   const shed = startedBy(
     await call("garden.start", {
       role: "gardener",
@@ -4327,7 +4321,6 @@ export const THREAD: Json = {
   },
   latest: { nodes: [{ author: byAna }] },
 };
-// Where the default branch of a remote that fakeRepo serves stands at first.
 const PR_BASE = fakeRepo().serve(parseRemote(WORK) as Remote);
 export const shownPull = (
   ci: "SUCCESS" | "FAILURE",

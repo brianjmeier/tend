@@ -70,7 +70,6 @@ const lateOn = (tend: Tend, machine: string): string => {
   return why;
 };
 
-// A read of another machine is a read: it answers within FAR_READ_MS or says why it did not, and an answer after that is not used.
 export const askedOn = async <T>(
   tend: Tend,
   machine: string,

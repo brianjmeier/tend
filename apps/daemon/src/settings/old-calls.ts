@@ -13,7 +13,6 @@ export type RenamedToolkit = RenamedTool & {
   readonly now: string;
 };
 
-/** What a call is named now that a role, a Tendy or a kept value may still name as it was. */
 export const RENAMED_TOOLKITS: readonly RenamedToolkit[] = [
   {
     from: "review-loop",
@@ -27,7 +26,6 @@ export const RENAMED_TOOLS: readonly RenamedTool[] = [
   { from: "garden.startOnce", to: "garden.start" },
 ];
 
-/** Each limit of a machine by the id it had while a garden could hold it. */
 const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   ...SETTINGS.filter(
     ({ id }) => id !== QUEUE && !id.startsWith("resources.agents."),
@@ -90,7 +88,6 @@ const TAKE_IT =
 const WHO_LANDS =
   "pr.whoLands says who lands a manual pull request, for the person alone";
 
-// Tools a release took away, by the name a role or a call may still have.
 const GONE_TOOLS: Readonly<Record<string, string>> = {
   "computer.screen": LOOKS,
   "computer.move": LOOKS,
@@ -117,11 +114,9 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
   "pr.trainOff": NO_TRAINS,
 };
 
-/** What stands in the place of a tool a release took away, or null for any other name. */
 export const goneToolWords = (name: string): string | null =>
   Object.hasOwn(GONE_TOOLS, name) ? GONE_TOOLS[name]! : null;
 
-// Tools whose input a release changed: a field only the old input had, and what to do now.
 const CHANGED_TOOLS: Readonly<
   Record<string, { readonly field: string; readonly instead: string }>
 > = {
@@ -137,7 +132,6 @@ const CHANGED_TOOLS: Readonly<
   },
 };
 
-/** What to say to a call that still sends a tool its old input, or null. */
 export const oldInputWords = (name: string, input: Json): string | null => {
   const changed = Object.hasOwn(CHANGED_TOOLS, name)
     ? CHANGED_TOOLS[name]!
@@ -149,11 +143,9 @@ export const oldInputWords = (name: string, input: Json): string | null => {
 
 type GoneMethod = {
   readonly instead: string;
-  /** Whether other things have a method of this name too, so only a call on `tend` itself is noted. */
   readonly common: boolean;
 };
 
-// What a release took off `tend`, which a toolkit in the person's folder may still call.
 const GONE_METHODS: Readonly<Record<string, GoneMethod>> = {
   proposeDeletion: { instead: TEND_ASKS, common: false },
   offer: {
@@ -177,7 +169,6 @@ const callsGone = (method: string, common: boolean, code: string): boolean =>
     `${common ? "(?<![\\w$])tend\\d*" : "[\\w$)\\]]"}\\s*\\.\\s*${method}\\s*\\(`,
   ).test(code);
 
-/** What to say of each call in this code to something `tend` no longer has. */
 const goneMethodNotes = (name: string, code: string): readonly string[] =>
   Object.entries(GONE_METHODS)
     .filter(([method, { common }]) => callsGone(method, common, code))
@@ -192,7 +183,6 @@ const renamedToolNotes = (name: string, code: string): readonly string[] =>
       `${name} names ${one.from}, which is now ${one.to}: where it calls that or tells an agent to, write ${one.to} and leave the input as it is`,
   );
 
-// A setting is named in quotes. Without them it can be a field of something else.
 const renamedSettingNotes = (name: string, code: string): readonly string[] =>
   [...RENAMED_SETTINGS]
     .filter(([id]) => new RegExp(`(["'\`])${escaped(id)}\\1`).test(code))

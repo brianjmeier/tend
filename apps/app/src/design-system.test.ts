@@ -103,7 +103,6 @@ const closedAt = (source: string, open: number): number => {
   return source.length;
 };
 
-/** The classes of each element's className as one look, wherever in it they are written, and of each string kept outside one. */
 const looksIn = (source: string): readonly ReadonlySet<string>[] => {
   const spans = [...source.matchAll(/className=\{/g)].map((match) => {
     const open = match.index + match[0].length - 1;

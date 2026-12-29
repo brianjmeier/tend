@@ -1,4 +1,3 @@
-// Same fixture as the Blood journal prefix sweep. No real files or processes.
 import { expect, test } from "bun:test";
 import { lastEdge, transcript, type TurnRow, WHOLES_BYTES } from "./transcript";
 import { SayId } from "../../../../packages/protocol/src/index";
@@ -25,7 +24,6 @@ const finish: TurnRow[] = [
 ];
 const stop: TurnRow = { kind: "turn", edge: "stopped" };
 
-// The oracle knows the fixture, timestamp and NDJSON layout, not rowLine.
 const encode = (rows: TurnRow[]) =>
   new TextEncoder().encode(
     rows
@@ -35,8 +33,6 @@ const encode = (rows: TurnRow[]) =>
       .join(""),
   );
 
-// Work out the prefix from the input rows and byte budget. A final
-// object can be complete even when its newline has not been written.
 function retained(fixture: TurnRow[], available: number) {
   const complete: TurnRow[] = [];
   for (const row of fixture) {
@@ -96,7 +92,6 @@ test("every interrupted append preserves the next acknowledged row after a reope
         edge?.edge ?? (want.length ? "unmarked" : "none"),
       );
 
-      // A retry and a restart begin from the same bytes on independent branches.
       if (!Bun.deepEquals(await current.rows(), rows)) counts.staleView++;
       if (cut === 0) {
         await current.append(batch);

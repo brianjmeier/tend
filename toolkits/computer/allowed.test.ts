@@ -38,7 +38,6 @@ const WINDOWS = [
   shown(MAIL, "Mail", "Offer from Harbour Cafe", 2),
 ];
 
-/** Notes, and Mail in front of it. */
 const twoApps: Answers = (asked) => {
   if (asked.tool === "list_windows")
     return text("windows", {
@@ -76,7 +75,6 @@ const ready = (front: number | null) => {
   return { g, mac, tend: g.wear("driver") };
 };
 
-/** The Tendy needs the window's app, and the person answers the card that raises. */
 const allowed = async (
   { g, tend }: Pick<ReturnType<typeof ready>, "g" | "tend">,
   { window }: typeof NOTES,
@@ -102,7 +100,6 @@ const TOOLS: readonly (readonly [string, { readonly [key: string]: Json }])[] =
   ];
 const POINTERS = ["computer.click", "computer.scroll", "computer.drag"];
 
-/** What reached an app: every call but the lists of what is open. */
 const reached = (
   asked: readonly Asked[],
   { pid }: typeof NOTES,
@@ -137,7 +134,6 @@ describe("with Notes allowed, and Mail open in front of it", () => {
         if (isFront) await takeOver(tend);
         const before = mac.asked.length;
         const asked = mac.questions.length;
-        // The first question shows who acts there. The next is the last one before it is sent.
         mac.atQuestion(2, () => g.choose("overlay.allowed", []));
         const answer = await tend.call(tool, {
           ...input,
@@ -152,7 +148,6 @@ describe("with Notes allowed, and Mail open in front of it", () => {
           tool,
           [],
         ]);
-        // A drag from behind is refused before that.
         if (tool !== "computer.drag" || isFront)
           expect(mac.questions.length).toBeGreaterThan(asked + 1);
       }
@@ -226,8 +221,6 @@ describe("with Notes allowed, and Mail open in front of it", () => {
       mac.atQuestion(2, () => {
         last = true;
       });
-      // Change the setting while the final permission check is awaiting
-      // its answer, before the request is sent to the driver.
       const call = (actual: Tend, input: Parameters<typeof act.call>[1]) => {
         const setting: Tend["setting"] = (key, shape) => {
           const read = actual.setting(key, shape);

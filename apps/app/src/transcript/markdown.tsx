@@ -197,7 +197,6 @@ const QUOTE = "my-2 border-l-2 border-line pl-[10px] text-muted";
 
 const QUOTED = "> ";
 
-/** Words with no live link and no markup, where the lines somebody else wrote stand apart as a quote. */
 function Plain({ text }: { readonly text: string }) {
   const lines = text.split("\n");
   const from = lines.findIndex((line) => line.startsWith(QUOTED));
@@ -259,7 +258,6 @@ const TABLE_ROOM: Readonly<Record<DrawnIn, string>> = {
   card: "[contain:inline-size]",
 };
 
-/** A table on a phone's board: each row its first words, and the rest under them with the headings they had. */
 function TableRows({
   head,
   rows,
@@ -371,8 +369,6 @@ const LINE_JOIN: Readonly<Record<DrawnIn, string>> = {
   card: " ",
 };
 
-// Parsing a growing reply creates fresh blocks, even for the finished lines.
-// Compare their contents so only changed blocks and list items need fresh links.
 const sameParts = <T,>(
   one: readonly T[],
   other: readonly T[],
@@ -594,8 +590,6 @@ const ShownBlock = memo(
     sameBlock(one.block, other.block),
 );
 
-// A parsed line can be a slice of the entire reply. Detach the parsed data
-// before memoizing so finished blocks don't each keep a different draft alive.
 const detached = <T extends MarkdownBlock | readonly MarkdownBlock[]>(
   blocks: T,
 ): T => structuredClone(blocks);

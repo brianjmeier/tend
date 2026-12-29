@@ -155,7 +155,6 @@ const keptOf = (
   return waiting ? null : (held ?? null);
 };
 
-// A machine that is only waking brings no list up, and is named in one that already shows.
 const waitedOf = (read: MachineRead): MachineShown["waited"] => {
   if (read.refused !== null || read.late === "unanswered") return "no";
   if (read.late === "slow") return "slowly";

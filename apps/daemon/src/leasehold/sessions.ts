@@ -70,8 +70,6 @@ export function guestSessions(
     if (!session) return;
     session.until = 0;
     sessions.delete(token);
-    // No driver loop lives in Tend. Finish in-flight admissions first so a
-    // client closing mid-request cannot strand a lease.
     for (const name of session.used) {
       own("closing a Leasehold " + name + " session", async (signal) => {
         await session.calls
@@ -105,8 +103,6 @@ export function guestSessions(
     }
   }
 
-  // Serialize requests for a single holder and pool. Two concurrent variant
-  // changes must never both pass the "no current lease" check.
   async function call(session: Session, name: Pool, action: GuestAction) {
     const previous = session.calls.get(name) ?? Promise.resolve();
     const task = previous

@@ -55,6 +55,5 @@ export default defineToolkit({
   skills: [],
   components: {},
   results: [],
-  // The queue itself sees that a Tendy ended, and gives its slot back.
   ended: async () => {},
 });

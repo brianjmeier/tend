@@ -116,7 +116,6 @@ const listingWith = (revision: number, line: string): FarListing => ({
   listed: { instance: "i-devbox", revision },
 });
 
-// Each lane brings back this many bytes a second, in the order they were sent.
 const heldTo = (
   pipe: Pipe,
   clock: ManualClock,
@@ -405,7 +404,6 @@ describe("the first listing of a linked machine", () => {
       (HAND_FLOOR_MS + 2 * READ_AGAIN_MS) / 1_000 + LANDS_WITHIN,
     );
     expect(b.lines()).toEqual([LARGE]);
-    // The listing fills the control lane, so a ping there goes unanswered.
     expect(reported.splice(0)).toEqual([
       expect.stringContaining("answered no ping"),
     ]);

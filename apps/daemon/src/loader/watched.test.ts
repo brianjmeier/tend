@@ -136,7 +136,6 @@ const running = async (
   };
 };
 
-// What a compiled daemon answers for its shipped folder: no file was read.
 const compiled =
   (build: Build): Build =>
   async (folder, entries, signal) => {

@@ -524,7 +524,6 @@ const sorted = (
 
 export const findings = sorted;
 
-// How long a wait excuses its tender: past it the work is owed again, and the tender says again what it waits for if it still does.
 const WAIT_LASTS_DAYS = 3;
 
 export const WAIT_LASTS_MS = WAIT_LASTS_DAYS * 24 * 60 * 60_000;
@@ -533,7 +532,6 @@ export const WAIT_LASTS_WORDS = `${WAIT_LASTS_DAYS} days`;
 
 type Excusing = { readonly block: Excuse; readonly ends: number };
 
-// Set by hand, not a block kept from before reasons were. A time ends when it comes; work that lands first excuses for a while after a hand last named it.
 const excusesIn = (record: PrRecord): readonly Excusing[] => {
   const book = record.blocked;
   if (book === null) return [];
@@ -553,7 +551,6 @@ const excusesIn = (record: PrRecord): readonly Excusing[] => {
   });
 };
 
-/** What excuses its tender now, and until when: the last of them to end, as one alone excuses it. */
 export const excusedNow = (
   record: PrRecord,
   now: number,
@@ -567,7 +564,6 @@ export const excusedNow = (
       };
 };
 
-/** Work that has not landed for longer than a wait lasts. A time that came is no wait any more. */
 export const expiredOf = (record: PrRecord, now: number): readonly Upstream[] =>
   excusesIn(record).flatMap(({ block, ends }) =>
     now >= ends && isUpstream(block) ? [block] : [],
@@ -583,7 +579,6 @@ const isTime = (
 ): block is Extract<Excuse, { readonly kind: "until" }> =>
   block.kind === "until";
 
-/** What must come first, as what a pull request waits for reads: a time, then work that lands. */
 export const firstWords = (by: readonly Excuse[]): string => {
   const lands = by.filter(isUpstream);
   return [
@@ -619,7 +614,6 @@ const waitingOn = (found: Sorted, by: readonly Excuse[]): Sorted => {
   };
 };
 
-// What its tender owes now, as every reader of the record judges it: nothing while it waits for work that lands first or for a time.
 export const owedFindings = (
   facts: PrFacts,
   rulings: Rulings,

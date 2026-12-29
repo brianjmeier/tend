@@ -74,7 +74,6 @@ export type SnoozesOptions = {
   readonly joined: () => Roster;
   readonly named: (tendy: TendyId) => string;
   readonly hasEnded: (tendy: TendyId) => boolean;
-  /** How Safety changes for a garden that woke in another one than it grew in, where that was not told before. */
   readonly safetyMoves: (from: TendyId, to: TendyId) => MovedSetting | null;
   readonly asks: () => readonly Call[];
   readonly show: (tendy: TendyId, look: Showing) => Promise<Answer>;

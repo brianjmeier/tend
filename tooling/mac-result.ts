@@ -2,11 +2,9 @@ import { appendFileSync } from "node:fs";
 
 import { repositoryReader } from "./release/protection";
 
-/** The commit status by which the owner's Mac says it ran the macOS checks on a tree. */
 export const CONTEXT = "local-mac";
 export const describes = (tree: string): string => `tree ${tree}`;
 
-/** The same for the iPhone and iPad upgrades, which start from the version everyone has. */
 export const UPGRADES = "local-mac-upgrades";
 export const describesUpgrades = (tree: string, from: string): string =>
   `${describes(tree)} from ${from}`;
@@ -41,7 +39,6 @@ const treeOf = async (github: GitHub, commit: string): Promise<string> =>
     }
   ).tree.sha;
 
-/** What the owner last said on a commit under one name. GitHub lists the newest first. */
 const saidBy = async (
   github: GitHub,
   owner: string,
@@ -54,7 +51,6 @@ const saidBy = async (
     )) as readonly Status[]
   ).find((one) => one.context === context && one.creator?.login === owner);
 
-/** Whether the owner's Mac passed exactly this tree, waiting for it while it is running. */
 export const passedOnMac = async (
   github: GitHub,
   sleep: (ms: number) => Promise<void>,
@@ -80,10 +76,8 @@ type Clock = {
 };
 
 const UPGRADES_WAIT_MS = 5 * 60_000;
-/** A Mac that has said it is running for longer than this has gone away. */
 const UPGRADES_LAST_MS = 60 * 60_000;
 
-/** Whether the owner's Mac ran the upgrades of exactly this tree before it landed. */
 export const upgradedOnMac = async (
   github: GitHub,
   clock: Clock,
@@ -116,10 +110,6 @@ export const upgradedOnMac = async (
   }
 };
 
-/**
- * Whether a pull request's run already tested this tree on this base. Its macOS jobs
- * passed, or were skipped because the owner's Mac passed the same tree.
- */
 export const testedInPull = async (
   github: GitHub,
   at: {
@@ -164,11 +154,6 @@ type Landed = {
 
 const APPEARS_MS = 60_000;
 
-/**
- * Whether main's own check of this commit passed, which reused its pull request's
- * run or ran CI itself. Waits for one that is running, since a landing starts it
- * together with the cut.
- */
 export const provenOnMain = async (
   github: GitHub,
   sleep: (ms: number) => Promise<void>,

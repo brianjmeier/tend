@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { decodeWith, type Json } from "./decode";
 import { ONE_WORD } from "./ids";
 import {
-  AUTOMATIONS_CHOICES,
-  AUTOMATIONS_OPTIONS,
-  automations,
+  LISTENERS_CHOICES,
+  LISTENERS_OPTIONS,
+  listenerSwitch,
   canWrite,
   control,
   emptyWords,
@@ -916,14 +916,14 @@ describe("a setting", () => {
   ];
 });
 
-test("automations offer each choice its decoder reads, in words, and no other", () => {
-  expect(AUTOMATIONS_OPTIONS).toEqual([
+test("listeners offer each choice its decoder reads, in words, and no other", () => {
+  expect(LISTENERS_OPTIONS).toEqual([
     { value: "off", words: "Off" },
     { value: "on", words: "On" },
   ]);
   expect(
-    AUTOMATIONS_OPTIONS.map((one) => decodeWith(automations, one.value).kind),
-  ).toEqual(AUTOMATIONS_CHOICES.map(() => "decoded"));
+    LISTENERS_OPTIONS.map((one) => decodeWith(listenerSwitch, one.value).kind),
+  ).toEqual(LISTENERS_CHOICES.map(() => "decoded"));
 });
 
 describe("a listed setting", () => {

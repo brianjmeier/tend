@@ -4,8 +4,6 @@ import { $ as shell } from "bun";
 
 import { $, Failed, neededIn, Refused, runCheck, type Env } from "./gate";
 
-/** Check out the release being upgraded from, and make the checkout here the one upgraded to. */
-
 const COMMIT = /^[a-f0-9]{40}$/;
 
 export type Place = { readonly env: Env; readonly cwd: string };
@@ -13,7 +11,6 @@ export type Place = { readonly env: Env; readonly cwd: string };
 const inPlace = (place: Place, command: ReturnType<typeof $>) =>
   command.cwd(place.cwd).env({ ...place.env });
 
-/** A step that fails says which it was, as a failed command's error holds only its exit code. */
 const step = async <Done>(what: string, work: Promise<Done>): Promise<Done> => {
   try {
     return await work;
@@ -59,7 +56,6 @@ const checkOutOld = (place: Place): Promise<void> =>
     join(neededIn(place.env, "RUNNER_TEMP"), "current"),
   );
 
-/** Hold both commits to the plan, before anything of theirs runs. */
 const checkPlan = async (place: Place): Promise<void> => {
   const { env } = place;
   const baseline = baselineFor(env);

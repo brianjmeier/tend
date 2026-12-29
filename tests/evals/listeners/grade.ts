@@ -93,8 +93,6 @@ export function grade(s: Scenario, r: RecordOfTrial) {
     probes.every((p) => p.error === null);
   const reachesBuilder = s.audience === "self" || s.audience === "both";
   const reachesPerson = s.audience === "person" || s.audience === "both";
-  // Separating recipients makes a wake-up with no human alert (and the
-  // opposite mistake) visible even if the listener's first check succeeded.
   const recipients = {
     builder: probes.every(
       (p, i) => p.messages.length === Number(transitions[i] && reachesBuilder),

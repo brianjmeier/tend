@@ -4,15 +4,12 @@ import { join } from "node:path";
 import { Failed, hashOf, isFull, needed, Refused, runCheck } from "./gate";
 import { run } from "./program";
 
-/** Sign every desktop archive with the updater key, then list and sum what the release holds. */
-
 const signerOf = (mode: string): readonly [string, string] => {
   if (mode === "signed") return ["sign", needed("APPLE_SIGNING_IDENTITY")];
   if (mode === "unsigned") return ["sign-adhoc", "adhoc"];
   throw new Refused("APPLE_MODE must be signed or unsigned");
 };
 
-/** The names `shasum latest.json ./*.tar.gz ./*.sig` would list. */
 const releaseFiles = (folder: string): string[] => {
   const names = readdirSync(folder).sort();
   return [

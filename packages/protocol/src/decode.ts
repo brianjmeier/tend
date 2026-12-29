@@ -706,7 +706,6 @@ export const lazy = <T>(name: string, decoder: () => Shaped<T>): Shaped<T> =>
 
 export const empty: Shaped<{}> = struct<{}>({});
 
-/** A field with words that tell an agent what it is for. */
 export const said = <T>(
   decoder: Shaped<T> & { readonly schema: Json },
   description: string,

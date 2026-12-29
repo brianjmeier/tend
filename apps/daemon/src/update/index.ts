@@ -24,7 +24,6 @@ export type AtWork = {
   placing(): string | null;
 };
 
-/** The machine an update waits for. It puts its own build in place of one that is still on its way, so it does not wait for that. */
 export const startingOn = (
   links: readonly Pick<MachineLink, "machine" | "start">[],
 ): string | null =>

@@ -1,10 +1,6 @@
-import { beforeAll, expect } from "bun:test";
+import { beforeAll, expect, test as browserTest } from "bun:test";
 
 import { Board } from "../../../../../../packages/kit/src/parts/board/board";
-import {
-  browserTest,
-  hasBrowser,
-} from "../../../../../../packages/renderer/src/boards/test-support/browser";
 import {
   builtPage,
   onPage,
@@ -14,7 +10,7 @@ import {
 
 let page: AppPage;
 beforeAll(async () => {
-  if (hasBrowser) page = await builtPage("./board-page.tsx");
+  page = await builtPage("./board-page.tsx");
 });
 
 const LONG = "The path along the cliff is closed at high tide. "

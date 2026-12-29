@@ -147,6 +147,9 @@ import {
 } from "./mcp-proxy";
 import {
   accountOn,
+  accountRetry,
+  retryOffer,
+  addKeyOn,
   accountSchedule,
   accountsOn,
   programAccounts,
@@ -172,6 +175,8 @@ import { archivedLine, roleInfo, tendyLine } from "./tendies";
 import {
   ASK_MODELS_AGAIN_SAYS,
   modelsAskedAgain,
+  providerChoice,
+  type ProviderChoice,
   picked,
   pickable,
   pickedCredential,
@@ -287,7 +292,6 @@ export const noInput: Shaped<NoInput> = empty;
 export type TendyOf = { readonly tendy: TendyId };
 export const tendyOf = struct<TendyOf>({ tendy: TendyId });
 
-// The person's two ways out of a stall: one more reminder, or rest until the work changes.
 export type Unstall = "remind" | "rest";
 export type Unstalling = { readonly tendy: TendyId; readonly how: Unstall };
 export const unstalling = struct<Unstalling>({
@@ -511,6 +515,7 @@ export const tendyReach: Schemed<TendyReach> = {
   ...words(REACHES),
   schema: { type: "string", enum: [...REACHES] },
 };
+export type PersonStart = TendyStart & { readonly choice?: ProviderChoice };
 export type StartAsk = Omit<TendyStart, "reads" | "tells" | "reach">;
 const asked = {
   role: RoleId,
@@ -523,12 +528,25 @@ const asked = {
   once: nullable(text),
 };
 export const startAsk = struct<StartAsk>(asked);
-export const tendyStart = struct<TendyStart>({
+const startFields = {
   ...asked,
   reads: readingAt,
   tells,
   reach: tendyReach,
-});
+};
+const startWithRoute = struct(startFields);
+const startWithChoice = struct({ ...startFields, choice: providerChoice });
+export const tendyStart: Schemed<PersonStart> = {
+  ...shaped<PersonStart>(
+    eitherShape([startWithRoute, startWithChoice]),
+    (value, where, refuse) =>
+      (isRecord(value) && "choice" in value
+        ? startWithChoice
+        : startWithRoute
+      ).decode(value, where, refuse),
+  ),
+  schema: startWithRoute.schema,
+};
 const startAddress = (input: TendyStart): Address =>
   input.machine === null ? caller() : itsMachine({ machine: input.machine });
 const START_SAYS =
@@ -751,11 +769,9 @@ const draftText = refined(text, (draft) =>
   isLongMessage(draft) ? DRAFT_TOO_LARGE : null,
 );
 
-/** A draft and which writing of it this is: every write makes a new version, also one of the same words. */
 export type DraftHeld = { readonly version: string; readonly draft: string };
 export const draftHeld = struct<DraftHeld>({ version: text, draft: text });
 
-/** Taken only while the computer still holds that version. The answer is what it then holds. */
 export type DraftReplacing = {
   readonly tendy: TendyId;
   readonly version: string;
@@ -884,35 +900,19 @@ export const about = union<Address>({
 
 export type Silent = "refused" | "kept";
 
-// What a call changes on the machine that answers it, judged by what the next call reads of that machine here: where a Tendy runs, its name, its garden, its role, its settings, whether it has ended, whether an ask is still open. A call that changes one of those is answered once this machine has listed the change.
 export type Changes =
   "nothing" | "nothingTheNextCallReads" | "whatTheNextCallReads" | "asItsTool";
 
-/** What a call that changes something does, where the person's hand counts for it from any machine. */
 export type AnyMachineAs =
-  // The machine it lands on looks at where it came from.
   | "judgedWhereItLands"
-  // Hands a Tendy words or files, kept with where they came from.
   | "talks"
-  // Ends, stops or resumes work and gives none.
   | "stopsOrResumes"
-  // Names, orders or shows what is there.
   | "arranges"
-  // Takes something off a board, or closes or deletes a comment.
   | "removes"
-  // Chooses among what the settings of the Tendy's own machine offer.
   | "picksWhatIsOffered";
 
-/** What a call that changes something does in a Tendy's hand or Tend's, from any machine, where the person's own counts only from the machine they sit at. */
 export type OtherHandsAs =
-  // Hands a Tendy a letter, kept with who wrote it.
-  | "mailsATendy"
-  // Runs a tool that only toolkits call.
-  | "runsAToolkitsTool"
-  // Starts a Tendy that goes by the settings of the machine it lands on.
-  | "startsATendyHere"
-  // Writes on the board of a garden that has not begun.
-  | "writesOnADraft";
+  "mailsATendy" | "runsAToolkitsTool" | "startsATendyHere" | "writesOnADraft";
 
 export const OTHER_HANDS_AS: readonly OtherHandsAs[] = [
   "mailsATendy",
@@ -921,7 +921,6 @@ export const OTHER_HANDS_AS: readonly OtherHandsAs[] = [
   "writesOnADraft",
 ];
 
-// Where a call in the person's hand counts from: only the machine they sit at, or any machine. One that changes something says as what.
 export type PersonAt =
   "theirMachine" | "anyMachine" | AnyMachineAs | OtherHandsAs;
 
@@ -936,7 +935,6 @@ export type ToolOf = {
   readonly call: string;
   readonly says: string;
   readonly onlyReads: boolean;
-  /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
   readonly reachesTendies?: boolean;
   readonly calledUnasked?: true;
 };
@@ -947,7 +945,6 @@ export type Procedure<I, A, S extends Silent, P extends PersonAt = PersonAt> = {
   readonly addresses: (input: I) => Addressing;
   readonly silent: S;
   readonly changes: Changes;
-  /** Whether it is a read answered only once something happens. Each ask is then its asker's own, and may end the one before it. */
   readonly listens: boolean;
   readonly personAt: P;
   readonly tool: ToolOf | null;
@@ -1334,9 +1331,29 @@ export const PROCEDURES = {
     itsMachine,
     unkept,
   ),
+  "accounts.addKey": procedure(
+    "theirMachine",
+    addKeyOn,
+    answer,
+    itsMachine,
+    unkept,
+  ),
   "accounts.remove": procedure(
     "theirMachine",
     accountOn,
+    answer,
+    itsMachine,
+    unkept,
+  ),
+  "accounts.retryable": reading(
+    "anyMachine",
+    accountsOn,
+    list(retryOffer),
+    itsMachine,
+  ),
+  "accounts.retry": procedure(
+    "theirMachine",
+    accountRetry,
     answer,
     itsMachine,
     unkept,

@@ -37,7 +37,6 @@ afterEach(async () => {
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** A clock whose long waits end only when the test lets a day go by. */
 const daysOn = (clock: Clock) => {
   let ahead = 0;
   const long = new Map<object, { readonly due: number; run(): void }>();
@@ -64,7 +63,6 @@ const daysOn = (clock: Clock) => {
   };
 };
 
-/** The Mac with Home and a linked machine. Two Tendies of one garden, and one on the other machine, wait for the same app. */
 const waiting = async () => {
   const code = await codeWithComputer();
   const { inApp } = playedMacApp();
@@ -161,7 +159,6 @@ describe("everyone who waits for an app hears what became of its card", () => {
           async () => w.heard(daemon),
           (words) => words.includes(told),
         );
-      // The one whose card it was hears the answer with the card alone.
       expect(w.heard(w.home).split(told)).toHaveLength(2);
     } finally {
       await w.pair.stop();

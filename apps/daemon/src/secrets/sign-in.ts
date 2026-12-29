@@ -72,7 +72,6 @@ const BY_A_TENDY = {
     "a press asks the person to sign in only as the Tendy that drew it, and no Tendy drew this one",
 };
 
-/** What the person does next in a sign-in: open its page and bring back what it gives, or say yes or no to its program. */
 export type Step =
   | { readonly kind: "page"; readonly url: string; readonly question: string }
   | {
@@ -99,7 +98,6 @@ export type Handed =
   | { readonly kind: "handed" }
   | { readonly kind: "refused"; readonly why: string };
 
-/** One way of signing in: what it can sign in, and the exchange with it. */
 export type Signer = {
   readonly called: string;
   refusal(named: string, why: string): string;
@@ -119,7 +117,6 @@ export type Ended = {
 export type Exchanged =
   { readonly kind: "refused"; readonly why: string } | Ended;
 
-/** The person said yes to its program, and every card of it shows what comes next. */
 export type GoesOn = { readonly kind: "goesOn" };
 
 export type SignInOpened =
@@ -131,17 +128,13 @@ export type SignInOpened =
 
 export type AskedSignIns = {
   ask(tendy: TendyId, asked: SignInAsked): Promise<Answer>;
-  /** Begins the sign-in the person pressed for in Settings, or joins the one already open for it unless they asked afresh. */
   open(
     kind: SignInKind,
     name: string,
     start: McpProxySignInStart,
   ): Promise<SignInOpened>;
-  /** Hands what the person typed or picked on this card to the step of the sign-in it showed, and to no other. */
   given(at: SignInAt, words: string, from: CallId): Promise<Exchanged | GoesOn>;
-  /** Hands what the person pasted in Settings to the sign-in under this key. */
   typed(key: string, code: string): Promise<Exchanged>;
-  /** Stops the sign-in under this key once a card of it ended, unless another card, Settings or a paste still uses it. */
   ended(key: string, otherCards: boolean): Promise<void>;
 };
 
@@ -149,7 +142,6 @@ export type AskedSignInsOptions = {
   readonly signers: Readonly<Record<SignInKind, Signer>>;
   readonly asks: () => Pick<Asks, "raiseSignIn" | "signInGoesOn" | "endSignIn">;
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
-  /** How long past the card's time a code the person typed may still finish its exchange. */
   readonly exchangeGraceMs: number;
   readonly scope: DaemonScope;
   readonly report: Report;
@@ -168,7 +160,6 @@ type Waiting = {
   readonly due: Promise<"due">;
   readonly timer: unknown;
   current: Current;
-  /** The answer under way, by the card it came from, or none for one from Settings. */
   answering: { readonly card: CallId | null } | null;
   over: Promise<Ended> | null;
   heldBySettings: boolean;
@@ -305,7 +296,6 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
   let steps = 0;
   const currentOf = (step: Step): Current => ({ id: `step-${++steps}`, step });
 
-  /** The one place a sign-in ends: it closes every card but the one being answered, whose own answer says so. */
   const end = (
     one: Waiting,
     words: string,

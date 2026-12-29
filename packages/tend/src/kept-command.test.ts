@@ -102,7 +102,6 @@ const planted = (before: readonly KeptVerdict[] = []) => {
   return { says, seen, verdicts, judged };
 };
 
-// As a Tend from before rules spoke at every run kept them.
 const older = (verdict: "allowed" | "refused", by: string): Json => ({
   ...KEPT,
   line: LINE,

@@ -19,7 +19,6 @@ const pinned = (version: string) => ({
   "native/shell/Cargo.lock": `name = "tend-window"\nversion = "${version}"\n`,
 });
 
-/** Main at 0.0.26, with 0.0.25 released from its first commit. */
 const mainAt = async () => {
   const folder = mkdtempSync(join(tmpdir(), "tend-cut-"));
   folders.push(folder);

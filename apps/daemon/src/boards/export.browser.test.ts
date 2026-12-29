@@ -1,6 +1,5 @@
-import { expect } from "bun:test";
+import { expect, test as browserTest } from "bun:test";
 import { TendyId } from "../../../../packages/protocol/src/index";
-import { browserTest } from "../../../../packages/renderer/src/boards/test-support/browser";
 import { fixture, FIXTURE_NOW } from "../../../../packages/view/src/fake";
 import { fakeWorld } from "../../../../packages/world/src/fake";
 import { realWorld } from "../../../../packages/world/src/real";

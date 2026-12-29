@@ -12,12 +12,10 @@ import {
 } from "./fixtures";
 import computer from "./index";
 
-// What a letter took in the real Chrome.
 const LETTER_MS = 19;
 const LONG = "a line of words ".repeat(124).slice(0, 1_980);
 const field = { window: 7, element: "s00000001:1" };
 
-/** A driver that is as deaf as the real one: one call at a time, and no way to take one back. */
 const ready = async (answers: Answers = calmMac) => {
   const g = garden({
     toolkits: [computer, personsSettings("", "not listed")],
@@ -52,7 +50,6 @@ const pass = async (g: Garden, ms: number) => {
   }
   await turns();
 };
-/** The answer, and how long it took by the garden's clock. */
 const timed = async (g: Garden, calling: Promise<Answer>, atMost: number) => {
   const began = g.clock.now();
   let answer: Answer | null = null;
@@ -201,7 +198,6 @@ describe("a text the driver types by keys, as in a browser", () => {
       const { field, cursor } = one as { readonly [key: string]: Json };
       return field === undefined ? [] : [cursor === true];
     });
-  /** The page moves its cursor once this many letters went in. Its field shows those it got, or cannot be read. */
   const moving = async (
     after: number,
     to: Json,
@@ -302,7 +298,6 @@ describe("a text the driver types by keys, as in a browser", () => {
     expect(said).toContain("the field took the first 1 of 6 characters");
     expect(said).toContain('Still missing is "83920"');
     expect(said).toContain('The cursor is now in "Digit 2" (AXTextField)');
-    // The person or another Tendy can have moved it as well.
     expect(said).not.toContain("page moved");
     expect(said).toContain("type it there by its row");
   });
@@ -397,7 +392,6 @@ describe("a text the driver types by keys, as in a browser", () => {
     expect(said).toContain("The cursor is now in a password field");
   });
 
-  /** Types into a page that shows each letter so much later. A letter that comes in while the driver writes the next one passes for that one, as with the real driver. */
   const late = async (
     words: string,
     laterBy: (nth: number) => number,
@@ -474,7 +468,6 @@ describe("a piece that a field took in part which cannot be read", () => {
   const WORDS = "a line of words ".repeat(10);
   const ADVICE =
     "Part of the text may be missing or stand in another field. Do not type it again yet: while another window covers this one, a look can be late too. Take over with computer.takeOver and look, or ask the person, before you type the rest.";
-  /** The driver takes the pieces before this one whole, and says this many letters of it arrived. */
   const typed = async (
     nth: number,
     delivered_chars: Json,
@@ -539,7 +532,6 @@ describe("a piece that a field took in part which cannot be read", () => {
 describe("what ends a text before it is all typed", () => {
   type Mac = ReturnType<typeof playMac>;
   const hangsNext = (mac: Mac) => mac.ends("driver");
-  /** Everything between two pieces that can hold the next one back. */
   const ENDS: readonly (readonly [
     string,
     (mac: Mac, g: Garden) => void,
@@ -628,7 +620,6 @@ describe("what ends a text before it is all typed", () => {
 });
 
 describe("a window that another Tendy's listing says is another program's", () => {
-  /** A Tendy types into window 7, where no letter ever shows, so each waits for the one before it. */
   const passing = async () => {
     let pid = 70;
     let onLetter = () => {};
@@ -657,7 +648,6 @@ describe("a window that another Tendy's listing says is another program's", () =
       atLetter: (then: () => void) => void (onLetter = then),
     };
   };
-  /** The other Tendy's listing began before the number passed on, and lands with the returned call, after a newer one and a look. */
   const late = async () => {
     const all = await passing();
     const { mac, tend, wear } = all;
@@ -713,7 +703,6 @@ describe("a window that another Tendy's listing says is another program's", () =
       const { g, mac, tend, wear, lands, sent } = await late();
       const other = wear();
       let goesOn = () => {};
-      // The other's look is asked about once this one was judged, and has the driver's turn until that is answered.
       mac.atQuestion(2, () => (goesOn = mac.holdAnswers()));
       const acting = tend.call(`computer.${name}`, { ...field, ...more });
       const looking = other.call("computer.look", { window: 7 });
@@ -729,7 +718,6 @@ describe("a window that another Tendy's listing says is another program's", () =
   );
 });
 
-/** The calm Mac, whose one element is of that role. */
 const roled =
   (kind: string): Answers =>
   (asked) => {
@@ -764,7 +752,6 @@ describe("a key inside a text", () => {
     };
   };
 
-  // Chrome calls a chat box a text area or a group, and Return sends there.
   test.each([
     "AXTextField",
     "AXSearchField",
@@ -905,7 +892,6 @@ describe("a call that the driver does not end", () => {
 });
 
 describe("a reading after an action that nobody waits for any more", () => {
-  /** Reads window 7 after an action only when told to. */
   const heavy = async () => {
     const all = await ready((asked) =>
       asked.input.since !== undefined && asked.input.window_id === 7
@@ -941,7 +927,6 @@ describe("a reading after an action that nobody waits for any more", () => {
     expect(mac.running()).toContain("driver");
     await answers();
     await turns();
-    // The other one's click goes by the look it had before.
     expect((await timed(g, next, 3_000)).answer?.kind).toBe("done");
   });
 
@@ -959,7 +944,6 @@ describe("a reading after an action that nobody waits for any more", () => {
       await pass(g, endsAt - (stopAfter ?? 0) - 400);
       expect(told).toBeNull();
       await pass(g, 400);
-      // It was to go by a look at the driver that has ended.
       expect((told as Answer | null)?.kind).toBe("refused");
     }
   });
@@ -1036,7 +1020,6 @@ describe("a reading after an action that nobody waits for any more", () => {
     const clicking = tend.call("computer.click", field);
     await pass(g, 100);
     expect(last().tool).toBe("click");
-    // It stands behind the click before the reading of what that did.
     void other.call("computer.windows", {});
     await pass(g, 100);
     await says("Sent.");
@@ -1100,7 +1083,6 @@ describe("a reading after an action that nobody waits for any more", () => {
       void tend.call("computer.click", field).then((one) => (told = one));
       await turns();
       if (how === "given up") {
-        // Another one's look comes first and takes 0.8 s, so this reading is given up after 1.2.
         void wear().call("computer.look", { window: 9 });
         await pass(g, 900);
         await answers(mac.asked.at(-1)!);

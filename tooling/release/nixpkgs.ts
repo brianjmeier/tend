@@ -11,8 +11,6 @@ import { join, resolve } from "node:path";
 import { CommandFailed, needed, Refused, runCheck } from "./gate";
 import { run, runInto, textOf } from "./program";
 
-/** Prepare a release as a change to nixpkgs, then submit it from the fork once a person approved it. */
-
 const USAGE =
   "usage: bun tooling/release/nixpkgs.ts prepare|submit (env OUT, FORK; submit also GH_TOKEN, RUN_URL)";
 const NIX = resolve(import.meta.dir, "../../nix");
@@ -27,7 +25,6 @@ type Place = { readonly out: string; readonly fork: string };
 const remoteOf = (fork: string) => `https://github.com/${fork}`;
 const ownerOf = (fork: string) => fork.split("/")[0]!;
 
-/** The commit a branch of the fork is at, or nothing. */
 const forkHead = async (fork: string, branch: string): Promise<string> =>
   (
     await textOf([
@@ -35,7 +32,6 @@ const forkHead = async (fork: string, branch: string): Promise<string> =>
     ])
   ).split("\t")[0]!;
 
-/** Work from here on inside a fresh clone of nixpkgs. */
 const enterClone = async (): Promise<void> => {
   const work = mkdtempSync(
     join(process.env["RUNNER_TEMP"] || "/tmp", "nixpkgs."),
@@ -93,7 +89,6 @@ const prepare = async ({ out, fork }: Place): Promise<void> => {
   const packaged = join(PACKAGE, "release.json");
   if (existsSync(packaged)) {
     const was = versionIn(packaged);
-    // nixpkgs may hold a version that is not semver, such as 0.0.1-unstable-2026-01-01.
     const sorted = await textOf(["sort", "-V"], {
       input: `${was}\n${version}\n`,
     });
@@ -156,7 +151,6 @@ const submit = async ({ out, fork }: Place): Promise<void> => {
   await run(["gh", "repo", "sync", fork, "--branch", "master"]);
   if (kind === "init") {
     await run(["git", "push", "--quiet", remote, `HEAD:refs/heads/${branch}`]);
-    // nixpkgs asks for a new package's description in its author's own words.
     console.log(
       `Describe and open the first pull request: https://github.com/NixOS/nixpkgs/compare/master...${head}?expand=1`,
     );

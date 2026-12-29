@@ -908,8 +908,6 @@ const RELAY = defineToolkit({
   ended: async () => {},
 });
 
-// The same test call from review and from an unrelated toolkit exercises
-// the reviewer and toolkit checks independently.
 const ASSIGNMENT_TOOLKITS = [
   gardenToolkit,
   github,
@@ -1048,7 +1046,6 @@ for (const route of ["person", "reviewer", "receiver"] as const)
         route === "receiver" ? await assignedGarden() : await onPull();
       const { processes, http } = g.world;
       const start = http.sent().length;
-      // The next credential lookup after a successful read would switch accounts.
       if (refresh) {
         processes.scriptOnce("gh", ["auth", "token"], ends(0, "expired"));
         answer(http, status(401, [], "{}"));
@@ -1518,7 +1515,6 @@ describe("a Reviewer waits for the next head while the change it reviewed is ope
 
   type State = "OPEN" | "CLOSED" | "MERGED";
 
-  /** Looks once at the pull request in each state, one after the other. */
   const looksAt = (g: Garden, commit: string) => {
     const { change } = livingGitHub(g.world, "t0ken", [
       { ...pull(1, 1), headRefOid: commit },
@@ -1530,7 +1526,6 @@ describe("a Reviewer waits for the next head while the change it reviewed is ope
     };
   };
 
-  /** A pull request a Tendy tends, and its Reviewer before it posts. */
   const tended = async (supervising: readonly Toolkit[] = []) => {
     const { g, lead, as, id, commit } = await assignedGarden(
       at,
@@ -1585,7 +1580,6 @@ describe("a Reviewer waits for the next head while the change it reviewed is ope
     expect([closed.kind, waits(g, id)]).toEqual(["done", []]);
   });
 
-  /** Safety that is asked about every call, and what it was asked. */
   const askedAbout = (hears: (call: string) => Promise<void>) =>
     allowing("hears-all", null, async ({ gated }) => {
       await hears(gated.kind === "tool" ? String(gated.call) : gated.kind);

@@ -7,7 +7,6 @@ import android.text.InputType
 import android.view.View
 import androidx.annotation.RequiresApi
 
-// Reads the text of the screen the person was on when they called the assistant. Android leaves out windows an app marks as secure.
 @RequiresApi(Build.VERSION_CODES.O)
 object Sights {
   private const val MOST_TEXT = 4096

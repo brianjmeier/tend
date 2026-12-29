@@ -2,11 +2,9 @@ import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
 
 const GUARDS = "--guards";
-/** As `mkdtemp` names one of these tests' folders. */
 const SCRATCH = /\/tend-[a-z-]+-[A-Za-z0-9]{6}$/;
 const LOOK_MS = 50;
 const GONE_WITHIN_MS = 5_000;
-/** For the hook that ends it: longer than the guard tries, so its words are seen. */
 export const ENDS_WITHIN_MS = 10_000;
 
 export type Seen = {
@@ -38,7 +36,6 @@ export const processes = (): readonly Seen[] =>
           ];
     });
 
-/** What still runs from a scratch folder, its guard aside. */
 export const runningFrom = (root: string): readonly Seen[] =>
   processes().filter(
     (one) => one.command.includes(root) && !one.command.includes(GUARDS),
@@ -48,14 +45,11 @@ const cleared = async (root: string): Promise<boolean> => {
   const until = Date.now() + GONE_WITHIN_MS;
   let left = runningFrom(root);
   while (left.length > 0 && Date.now() < until) {
-    // A daemon may share the group of whoever ran the test, so a group goes only with a leader from here.
     const led = new Set(left.map((one) => one.pid));
     for (const { pid, pgid } of left)
       try {
         process.kill(led.has(pgid) ? -pgid : pid, "SIGKILL");
-      } catch {
-        // It ended by itself since the look.
-      }
+      } catch {}
     await Bun.sleep(LOOK_MS);
     left = runningFrom(root);
   }
@@ -65,18 +59,12 @@ const cleared = async (root: string): Promise<boolean> => {
 
 export type Scratch = {
   readonly root: string;
-  /** Kills what still runs from the folder and removes it. */
   end(): Promise<void>;
 };
 
-/**
- * A folder whose daemons run apart from the test, as they would on another machine. A guard holds
- * the test's pipe and clears the folder when that closes, so a test that is cut off leaves nothing.
- */
 export const scratch = async (prefix: string): Promise<Scratch> => {
   if (guardedIn([GUARDS, `${prefix}aaaaaa`]) === null)
     throw new Error(`no guard would clear a folder named ${prefix}`);
-  // At once with its guard, or a run cut off between the two would leave the folder.
   const root = mkdtempSync(prefix);
   const guard = Bun.spawn([process.execPath, import.meta.path, GUARDS, root], {
     detached: true,
@@ -100,7 +88,6 @@ export const scratch = async (prefix: string): Promise<Scratch> => {
   };
 };
 
-/** The folder a guard was asked to clear, or null for anything that is not a scratch folder. */
 export const guardedIn = (args: readonly string[]): string | null => {
   const [asked, root, ...more] = args;
   return asked === GUARDS &&

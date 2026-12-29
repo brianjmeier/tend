@@ -623,8 +623,6 @@ test("a screen keeping a private note cannot claim to have adopted a different s
   expect(JSON.stringify(sent)).not.toContain("for this plan");
 });
 
-// Simulate a line that can lose a notification or a receipt independently.
-// Use the same comparison as a write within the daemon's writer batch.
 const paired = (count = 2, several = false) => {
   const facts = fakeStored();
   let lost = false;

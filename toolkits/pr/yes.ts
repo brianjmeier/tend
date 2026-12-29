@@ -1,13 +1,13 @@
 import {
   actsFor,
+  getTendy,
+  tellOnce,
   callerOf,
   done,
-  getTendy,
   list,
   refused,
   shownKey,
   stampOf,
-  standsIn,
   text,
   titled,
   union,
@@ -23,6 +23,7 @@ import { byClock } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import {
   cardKey,
+  askedNumbers,
   isSame,
   isSameButRunning,
   openCards,
@@ -32,13 +33,20 @@ import { checksCover, unsaid } from "./checks";
 import { actingOf, namesOf } from "./acting";
 import { changeAgreement } from "./agreeing";
 import { decisionOf } from "./decision";
-import { openAt, type Names } from "./blocks";
+import {
+  openAt,
+  pausedUntil,
+  prerequisiteKey,
+  blockedShort,
+  type Names,
+} from "./blocks";
 import {
   agreementHolds,
   agreementKey,
   changeOf,
   checkCovers,
   decodeAgreement,
+  describesNeed,
   everyChangeCovers,
   isAboutCheck,
   isExplainedFirst,
@@ -47,14 +55,19 @@ import {
   mayMerge,
   mergeWaits,
   openNeeds,
-  reachesFurther,
   saidNotYet,
   saidToWait,
   saidYes,
   shownProof,
+  termsId,
   type Asking,
   type Judging,
-  type ManualWhy,
+  type Progress,
+  DAY_MS,
+  deferred,
+  progressOf,
+  type Intervention,
+  type Need,
 } from "./agreement";
 import {
   forLook,
@@ -70,16 +83,19 @@ import {
   endWait,
   explainedKey,
   explainedMark,
+  pictureKey,
   explainingOf,
   openingLines,
   openingOf,
 } from "./explained";
-import { giveToTend, isListed, manualNow, manualOf } from "./manual";
+
 import { mergeWords } from "./merge-method";
-import { CARRIED, isCarried, isListUnread, wasOnTrain } from "./old-trains";
+import { pictureLines } from "./picture";
+import { CARRIED, isListUnread, wasOnTrain } from "./old-trains";
 import { olderOf } from "./older";
 import {
   keyOf,
+  decodeRecord,
   readRecord,
   type Block,
   type PrRecord,
@@ -90,13 +106,20 @@ import { asksOf, spot, spottedKey } from "./hazards";
 import { together } from "./reviewers";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, inOneLine, named, short, wrote, type Wrote } from "./send";
-import { linkOf, tenderOf } from "./tender";
+import { linkOf, tenderOf, gardenOf } from "./tender";
 import { clockWords } from "./until";
-import { draftKey, takerNow, keepTaker, manualKey, seenKey } from "./drafts";
-
-const DAY_MS = 24 * 60 * 60_000;
-
-export const MONTH_MS = 30 * DAY_MS;
+import {
+  draftBy,
+  historyOf,
+  verifiedKey,
+  draftKey,
+  outKey,
+  takerNow,
+  handedBackMark,
+  keepTaker,
+  manualKey,
+  seenKey,
+} from "./drafts";
 
 export const YES = "Yes, let it land";
 
@@ -108,7 +131,7 @@ export const ANSWERED_ELSEWHERE =
 export const ASKED_IN_ITS_GARDEN =
   "this change is asked about once, in the garden it is worked on in";
 
-export const YOU_TOOK_IT = "you took this change over";
+export const YOU_TOOK_IT = "you changed the draft or requested a merge";
 
 const ASKED_ANEW = "a new card asks about this change as it is now";
 
@@ -118,25 +141,16 @@ const ONE_CARD =
 const YOU_SAID_YES = "you said yes to this change";
 
 const YOU_SAID_NOT_YET =
-  "you said not yet to this commit, so you are asked again at the next one";
+  "you said not yet, so Tend asks again tomorrow or when the change moves on";
 
 const YOU_KEEP_WAITING = "you keep waiting for the checks this asked about";
-
-const YOU_LET_TEND =
-  "you let Tend land this change, once it is agreed how to verify it";
 
 export const MERGED = "this change is merged";
 
 const CHECKS_FIRST =
   "its checks come first now, and you are asked again if they leave you something to decide";
 
-const LIST_ASKS = "the card with your manual changes asks who lands this one";
-
-const LIST_ASKS_OF_DRAFTS =
-  "it is a draft, and the card with your manual changes asks who lands it";
-
-const ASKED_ONCE_READY =
-  "only you mark this change ready and merge it, and you are asked once it can merge";
+const ASKED_ONCE_READY = "Tend will ask again once this change is ready";
 
 const EXPLAINED_FIRST =
   "the Tendy working on it first says what the newest version changes and what could go wrong, and you are asked again then, or soon if it does not";
@@ -150,13 +164,8 @@ export const MOVED_ON =
 export const ONLY_THE_PERSON =
   "only the person says yes or not yet to a change, on their card or on the pull request itself; nobody's word that they agreed counts";
 
-/** What notMergedKey holds once the person lets Tend land a change with nothing agreed yet: the Tendy asked for its proof, without whom the change is the person's again. */
-export const askedOf = (tendy: TendyId): string => `asked:${tendy}`;
-
-/** The commit at which the person said not yet to merging a manual change, apart from a not yet to what an agreed one asks. */
 export const notMergedKey = (ref: PrRef): string => `not-merged:${keyOf(ref)}`;
 
-// What an ADR decides is all of it, so a yes is to the head the person read.
 const adrAt = (head: string): Asking => ({
   covers: `adr:${head}`,
   what: "it is an ADR, a decision that is yours",
@@ -177,13 +186,16 @@ const NOT_WITHOUT_YOU = "you asked that nothing lands without you";
 const LIST_UNREAD =
   "the list of changes from your merge trains can't be read, so Tend lands no change before your yes to it";
 
-const everyChange = ({ number }: PrRef, what: string): Asking => ({
-  covers: everyChangeCovers(number),
+const everyChange = (
+  { number }: PrRef,
+  head: string,
+  what: string,
+): Asking => ({
+  covers: everyChangeCovers(number, head),
   what,
   look: "the pull request",
 });
 
-// What must land first. While a review is waited for, too, the change stays open for it.
 const turnOf = (open: readonly Block[]): readonly string[] =>
   open.some((block) => block.kind === "review")
     ? []
@@ -193,7 +205,6 @@ const turnOf = (open: readonly Block[]): readonly string[] =>
         return block.kind === "ticket" ? [block.ticket] : [];
       });
 
-/** Everything a change is judged on, from what is kept now: the one way any caller gets a Judging. */
 export const judgingOf = (
   tend: Pick<Tend, "roster" | "world">,
   kept: (key: string) => Json | null,
@@ -207,7 +218,63 @@ export const judgingOf = (
   const read = decodeAgreement(key, kept(key));
   if (read.kind === "refused") return read;
   const { agreement } = read;
-  const manual = manualOf(agreement, takerNow(kept, ref, facts, record));
+  const history = historyOf(kept, ref, facts);
+  const taker = takerNow(kept, ref, facts, record);
+  const owner = record.tending;
+  const tender = tenderOf(tend, owner);
+  const explaining = explainingOf(
+    kept(explainedKey(key)),
+    kept(pictureKey(key)),
+    agreement,
+    facts.head,
+    tender,
+    now,
+  );
+  const decision = shownKey(
+    JSON.stringify([
+      facts.head,
+      facts.baseRef,
+      termsId(agreement.terms),
+      agreement.terms?.proof.map((one) =>
+        one.kind === "shown"
+          ? shownProof(agreement, facts.head, one.what)
+          : one,
+      ),
+      explainedMark(explaining),
+      owner?.tendy,
+      owner?.tendy
+        ? getTendy(tend.roster(), owner.tendy as TendyId)?.parent
+        : owner?.garden,
+    ]),
+  );
+  const previous = agreement.yes.find((one) =>
+    one.covers.startsWith(`draft:${ref.number}:`),
+  );
+  const intervention: Intervention | null =
+    agreement.terms === null
+      ? "unagreed"
+      : agreement.pressed !== null ||
+          taker === "person" ||
+          kept(notMergedKey(ref)) === facts.head
+        ? "taken"
+        : (taker ??
+          (previous && !previous.covers.endsWith(`:${decision}`)
+            ? "taken"
+            : null));
+  const draft =
+    intervention === "taken" || intervention === "unknown"
+      ? [
+          {
+            covers: `draft:${ref.number}:${intervention}:${shownKey(JSON.stringify([facts.draft, facts.drafts.log.at(-1)?.id, agreement.pressed]))}:${decision}`,
+            what:
+              intervention === "unknown"
+                ? "Tend cannot tell who made this a draft"
+                : "someone changed the draft or requested a merge by hand",
+            look: "whether this version may proceed",
+          },
+        ]
+      : [];
+  const unagreed = agreement.terms === null;
   const files = asksOf(
     kept(spottedKey(changeOf(ref, facts))),
     facts,
@@ -215,45 +282,87 @@ export const judgingOf = (
     agreement,
   );
   const older = olderOf(tend, record.carried, agreement, facts.head);
-  const open = openAt(record.blocked, facts.head).map((set) => set.block);
+  const sets = openAt(record.blocked, facts.head);
+  const open = sets.map((set) => set.block);
+  const until = pausedUntil(sets, now);
+  const waits = sets.flatMap((set): Judging["waits"] => {
+    const { block } = set;
+    if (block.kind === "pr") {
+      const why = kept(prerequisiteKey(ref, block.pr));
+      if (typeof why === "string")
+        return [
+          {
+            set,
+            hold: {
+              who: "tender",
+              line: `#${block.pr} ${why}`,
+              holds: "merge",
+            },
+          },
+        ];
+    }
+    if (
+      block.kind === "review" ||
+      block.kind === "approvals" ||
+      block.kind === "check"
+    )
+      return [
+        {
+          set,
+          hold: {
+            who: block.kind === "check" ? "ci" : "reviewer",
+            line: blockedShort(block),
+            holds: "merge",
+          },
+        },
+      ];
+    return [];
+  });
   return {
-    manual,
+    intervention,
+    draftBy: draftBy(facts, history.made, history.seen, history.wasReady),
+    tender,
     agreement,
     facts,
     rulings,
     now,
     blocked: open.length > 0,
-    turn: turnOf(open),
+    turn: until ? [clockWords(until)] : turnOf(open),
+    paused: until !== 0,
+    turnSet:
+      sets.find(({ block }) =>
+        until !== 0
+          ? block.kind === "until" && block.at === until
+          : block.kind === "pr" || block.kind === "ticket",
+      ) ?? null,
+    waits,
+    verification: null,
     needs: [
       ...older.flatMap(({ waits }) =>
         waits.kind === "yes" ? [waits.ask] : [],
       ),
-      ...(!manual && files.kind === "asks" ? files.asks : []),
-      ...(!manual && isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
-      ...(!manual &&
+      ...draft,
+      ...(!unagreed && files.kind === "asks" ? files.asks : []),
+      ...(!unagreed && isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
+      ...(!unagreed &&
       (everyChangeAsks(rulings, now) || wasOnTrain(kept(CARRIED), ref))
         ? [
             everyChange(
               ref,
+              facts.head,
               !everyChangeAsks(rulings, now) && isListUnread(kept(CARRIED))
                 ? LIST_UNREAD
                 : NOT_WITHOUT_YOU,
             ),
           ]
         : []),
-      ...(manual
+      ...(unagreed
         ? []
         : facts.askedChecks.map((name) => checkAt(facts.head, name))),
     ],
     cleared: files.kind === "asks" ? files.cleared : [],
     older,
-    explaining: explainingOf(
-      kept(explainedKey(key)),
-      agreement,
-      facts.head,
-      tenderOf(tend, record.tending),
-      now,
-    ),
+    explaining,
     unread: files.kind === "unread" ? files.why : null,
   };
 };
@@ -273,18 +382,25 @@ export const judgingNow = async (
   const keys = [
     agreed,
     explainedKey(agreed),
+    pictureKey(agreed),
     spottedKey(changeOf(ref, facts)),
     draftKey(ref),
+    outKey(ref),
     seenKey(ref),
+    verifiedKey(ref),
     manualKey(ref),
+    notMergedKey(ref),
     CARRIED,
+    ...openAt(record.blocked, facts.head).flatMap(({ block }) =>
+      block.kind === "pr" ? [prerequisiteKey(ref, block.pr)] : [],
+    ),
   ];
+  await keepTaker(tend, ref, record, facts);
   const kept = new Map(
     await Promise.all(
       keys.map(async (key) => [key, await tend.store.get(key)] as const),
     ),
   );
-  await keepTaker(tend, ref, record, facts);
   const judging = judgingOf(
     tend,
     (key) => kept.get(key) ?? null,
@@ -293,12 +409,27 @@ export const judgingNow = async (
     facts,
     rulings,
   );
-  return "kind" in judging || unread === null
-    ? judging
-    : { ...judging, unread: unreadWords(unread) };
+  if ("kind" in judging) return judging;
+  const { tending } = record;
+  let verification: Judging["verification"] = null;
+  if (tending && judging.agreement.terms === null && facts.state === "open") {
+    const holder =
+      tending.branch === facts.headRef ? tenderOf(tend, tending) : null;
+    verification =
+      holder && tend.toolsOf(holder).some((tool) => tool === "pr.agree")
+        ? { who: "tender", to: holder }
+        : {
+            who: "tend",
+            to: (await gardenOf(tend, tending)) ?? tend.caller.garden,
+          };
+  }
+  return {
+    ...judging,
+    verification,
+    unread: unread === null ? judging.unread : unreadWords(unread),
+  };
 };
 
-/** Whether a card asks the person about this change now. */
 export const asksNow = (tend: Tend, ref: PrRef): boolean =>
   openCards(tend, ref).length > 0;
 
@@ -313,18 +444,12 @@ export const closeCards = async (
       : tend.close(one.ask, why, null));
 };
 
-// Where its tender stands now, or, with nobody on it, where it is kept.
-const gardenOf = (tend: Tend, tending: Tending | null): TendyId | null => {
-  const tender = tenderOf(tend, tending);
-  const entry = tender === null ? null : getTendy(tend.roster(), tender);
-  return entry === null
-    ? ((tending?.garden as TendyId | undefined) ?? null)
-    : standsIn(entry);
-};
-
-/** The garden a change is asked about in: its own, or, while the caller cannot ask there and it has no card, wherever one is open, or the caller's. */
-const askedIn = (tend: Tend, ref: PrRef, tending: Tending | null): TendyId => {
-  const own = gardenOf(tend, tending);
+const askedIn = async (
+  tend: Tend,
+  ref: PrRef,
+  tending: Tending | null,
+): Promise<TendyId> => {
+  const own = await gardenOf(tend, tending, true);
   const open = openCards(tend, ref);
   if (
     own !== null &&
@@ -336,7 +461,6 @@ const askedIn = (tend: Tend, ref: PrRef, tending: Tending | null): TendyId => {
   return open[0]?.from ?? actsFor(tend.caller);
 };
 
-/** Closes every card but one that asks this in the garden given, and says whether any is still open: one being answered stays. */
 const oneCardIn = async (
   tend: Tend,
   ref: PrRef,
@@ -410,26 +534,29 @@ const checkWords = (
   };
 };
 
-// Their own rule is told in one sentence where it is all that asks.
-const needsLines = (asks: readonly Asking[]): readonly string[] => {
+const needsLines = (asks: readonly (Asking | Need)[]): readonly string[] => {
+  if (asks.length === 0) return [];
   const [only, ...more] = asks;
-  if (only !== undefined && more.length === 0 && isToEveryChange(only))
+  if (
+    only !== undefined &&
+    more.length === 0 &&
+    "covers" in only &&
+    isToEveryChange(only)
+  )
     return [inOneLine(`${capitalised(only.what)}.`)];
   return [
     "",
     "It needs you for:",
-    ...asks.map((one) =>
-      inOneLine(
-        isToEveryChange(one)
-          ? `- ${one.what}.`
-          : `- ${one.what}. Look at ${one.look}.`,
-      ),
-    ),
+    ...asks.map((one) => {
+      if ("covers" in one && isToEveryChange(one))
+        return inOneLine(`- ${one.what}.`);
+      const what = "covers" in one ? one.what : describesNeed(one);
+      return inOneLine(`- ${what}. Look at ${one.look}.`);
+    }),
   ];
 };
 
-/** What the person reads before a press that lets a change land, on its card and on its own detail. */
-export const beforeYes = (
+const beforeYes = (
   { explaining, agreement, facts }: Judging,
   asks: readonly Asking[],
   nameOf: Names,
@@ -438,6 +565,25 @@ export const beforeYes = (
   ...needsLines(asks),
 ];
 
+export const confirmationFacts = (
+  judging: Judging,
+  asks: readonly Asking[],
+  names: Names,
+): readonly string[] => {
+  const { explaining, intervention, agreement } = judging;
+  const picture = explaining.kind === "said" ? explaining.picture : null;
+  const lines = picture?.kind === "drawn" ? pictureLines(picture) : [];
+  const explainedDraft =
+    intervention !== null &&
+    (explaining.kind === "said" || !!agreement.terms?.needsYou.length);
+  if (!isExplainedFirst(judging) && !explainedDraft && lines.length === 0)
+    return [];
+  return [
+    ...beforeYes(judging, asks, names),
+    ...(lines.length === 0 ? [] : ["", ...lines]),
+  ];
+};
+
 const contextOf = (
   ref: PrRef,
   judging: Judging,
@@ -445,11 +591,10 @@ const contextOf = (
   nameOf: Names,
 ): Pick<Words, "context" | "visual"> => {
   const title = titled(judging.facts.title, linkOf(ref));
-  if (judging.manual !== null)
+  if (judging.agreement.terms === null)
     return { context: [title, ...needsLines(asks)].join("\n") };
   const { visual, evidence } = decisionOf(judging, asks, title, nameOf);
   return {
-    // All of it in words, too, for wherever the drawing is not shown.
     context: [
       title,
       "",
@@ -460,10 +605,8 @@ const contextOf = (
   };
 };
 
-const holdsUpOf = ({ manual, facts }: Judging): string =>
-  manual === null && facts.draft
-    ? "opening it for review on GitHub"
-    : "merging it";
+const holdsUpOf = ({ facts }: Judging): string =>
+  facts.draft ? "opening it for review on GitHub" : "merging it";
 
 const yesWords = (
   ref: At,
@@ -473,28 +616,23 @@ const yesWords = (
   nameOf: Names,
 ): Words => {
   const title = titled(judging.facts.title, named(ref));
-  const manual = judging.manual !== null;
-  const further = reachesFurther(asks);
+  const clearing = judging.agreement.terms === null;
   return {
     holdsUp: holdsUpOf(judging),
     ...contextOf(ref, judging, asks, nameOf),
-    question: manual
+    question: clearing
       ? `Clear the older hold on ${title}?`
       : `May ${title} land?`,
     yes: {
       label: YES,
-      consequence: manual
-        ? "You clear this hold. The pull request stays manual."
-        : `Tend ${judging.facts.draft ? "opens it for review on GitHub, and merges" : "merges"} once review, checks and approvals are in. ${
-            further === null
-              ? "You are asked again if a later push needs a new decision."
-              : `${further} You are asked again if one needs a new decision.`
-          }`,
+      consequence: clearing
+        ? "You clear this hold. Verification is still needed before Tend can land the change."
+        : `Tend ${judging.facts.draft ? "opens it for review on GitHub, and merges" : "merges"} once review, checks and approvals are in. You are asked again if a later push needs a new decision.`,
     },
     notYet: {
       label: NOT_YET,
       consequence:
-        "It stays open and does not merge. Whoever works on it is told, and you are asked again when it changes.",
+        "It stays open and does not merge. Tend asks again tomorrow or when it changes.",
       call: {
         tool: "pr.sayNotYet",
         input: {
@@ -507,13 +645,17 @@ const yesWords = (
   };
 };
 
-// A version before agreements asked about each hold on a card of its own, whose Done lifts nothing any more.
 const closeOldCards = async (tend: Tend, ref: PrRef): Promise<void> => {
   const read = tend.asksOpen();
   const prefix = `hold:${ref.owner}/${ref.repo}#${ref.number}:`;
   for (const one of read.kind === "asks" ? read.asks : [])
     if (one.key.startsWith(prefix)) await tend.close(one.ask, ONE_CARD, null);
 };
+
+const ambiguous = (card: Card | null) =>
+  card?.covers.some(
+    (cover) => cover.startsWith("draft:") && cover.includes(":unknown:"),
+  );
 
 const raiseOne = async (
   tend: Tend,
@@ -522,56 +664,28 @@ const raiseOne = async (
   card: Card,
   describe: () => Omit<Trouble, "key">,
 ): Promise<Answer> => {
-  const garden = askedIn(tend, ref, tending);
+  const garden = await askedIn(tend, ref, tending);
   if (await oneCardIn(tend, ref, card, garden)) return done("asked", "already");
+  if (
+    ambiguous(card) &&
+    askedNumbers(tend, ref).some(
+      (number) =>
+        number !== ref.number &&
+        openCards(tend, { ...ref, number }).some((one) => ambiguous(one.card)),
+    )
+  )
+    return done("asked", "later");
   const trouble = { ...describe(), key: cardKey(ref, card) };
-  // The head of a garden stands in the one above, so in its own it asks as itself.
   const raised = await (garden === tend.caller.garden
     ? tend.gardenTrouble(trouble)
     : tend.trouble(trouble));
-  // Another look may have raised one meanwhile, here or in another garden, and both must keep the same one.
-  await oneCardIn(tend, ref, card, askedIn(tend, ref, tending));
+  await oneCardIn(tend, ref, card, await askedIn(tend, ref, tending));
   return raised;
 };
 
 const whyEnded = ({ state }: PrFacts): string | null => {
   if (state === "open") return null;
   return state === "merged" ? MERGED : "this change is closed on GitHub";
-};
-
-const MANUAL_WORDS: Readonly<Record<Exclude<ManualWhy, "unknown">, string>> = {
-  taken: "You took it over, so Tend does not merge it.",
-  unagreed: "Nobody agreed how it is verified, so Tend does not merge it.",
-};
-
-const wayBack = (
-  ref: PrRef,
-  why: ManualWhy,
-  isTended: boolean,
-): Trouble["questions"][number]["options"] => {
-  const plain = { lean: false, whole: null };
-  if (why !== "unagreed")
-    return [
-      {
-        ...plain,
-        label: "Hand back to Tend",
-        consequence:
-          "Tend merges it once its agreed proof and review are in, and your yes where it needs one.",
-        call: giveToTend(ref),
-      },
-    ];
-  // With no Tendy on it there is nobody to agree a proof.
-  return isTended
-    ? [
-        {
-          ...plain,
-          label: "Let Tend land it",
-          consequence:
-            "Its Tendy is first asked how to verify it. Tend merges it once that proof and its review are in, and your yes where it needs one.",
-          call: giveToTend(ref),
-        },
-      ]
-    : [];
 };
 
 const isSettling = (facts: PrFacts, waits: readonly Gate[]): boolean =>
@@ -581,28 +695,6 @@ const isSettling = (facts: PrFacts, waits: readonly Gate[]): boolean =>
       (gate === "noConflict" && facts.mergeable === "UNKNOWN"),
   );
 
-const whyNoCard = (facts: PrFacts, isOnList: boolean): string | null => {
-  const ended = whyEnded(facts);
-  if (ended !== null) return ended;
-  if (facts.autoMerge || facts.queuePosition !== null)
-    return "this change merges by itself on GitHub now";
-  return isOnList ? LIST_ASKS : null;
-};
-
-/** Why no card asks the person to merge a manual change, as the card that did closes with it, or null where one does. */
-const whyNoMerge = (judging: Judging, isOnList: boolean): string | null => {
-  const { facts, rulings, now } = judging;
-  const no = whyNoCard(facts, isOnList);
-  if (no !== null) return no;
-  if (isHeldByReviewer(facts, rulings, now))
-    return "a reviewer holds this commit for a look of their own, and you are asked once that ends";
-  const waits = mergeWaits(judging);
-  return waits === "held" || !isSettling(facts, waits)
-    ? ASKED_ONCE_READY
-    : null;
-};
-
-/** While checks run again, or GitHub looks for conflicts again, no card is raised, and one that is open stays while it asks the same. */
 const keepOpen = async (
   tend: Tend,
   ref: PrRef,
@@ -615,102 +707,54 @@ const keepOpen = async (
   return done("asked", "later");
 };
 
-/** The one card for a change out of draft that nobody can tell the taker of: it asks at once, and not only once it can merge, as Tend leaves it alone until then. */
-const askWhoLands = async (
-  tend: Tend,
-  ref: PrRef,
-  tending: Tending | null,
-  { facts, rulings, now }: Judging,
-): Promise<Answer> => {
-  const no =
-    whyNoCard(facts, await isListed(tend, ref)) ??
-    (facts.draft ? LIST_ASKS_OF_DRAFTS : null);
-  if (no !== null) {
-    await closeCards(tend, ref, no);
-    return done("asked", "nothing");
-  }
-  const title = titled(facts.title, named(ref));
-  const asksFirst =
-    everyChangeAsks(rulings, now) || (await isCarried(tend, ref));
-  // As on the list of them, Tend is no yes to one that was on a merge train.
-  const lands = (who: "tend" | "person") => ({
-    lean: false,
-    whole: null,
-    call: {
-      tool: "pr.whoLands",
-      input: {
-        owner: ref.owner,
-        repo: ref.repo,
-        numbers: [ref.number],
-        who,
-        takenToo: false,
-      },
-    },
-  });
-  return raiseOne(
-    tend,
-    ref,
-    tending,
-    { asks: "lands", head: null, covers: [], shows: null },
-    () => ({
-      holdsUp: `${title} waits until you say who lands it`,
-      context: [
-        titled(facts.title, linkOf(ref)),
-        "Tend has no note of who made it a draft before, so it leaves it alone.",
-      ].join("\n"),
-      questions: [
-        {
-          question: `Who lands ${title}?`,
-          options: [
-            {
-              label: "Tend",
-              consequence: asksFirst
-                ? "It asks for your yes first, and lands once its agreed proof, review and checks are in."
-                : "It lands once its agreed proof, review and checks are in, and your yes where it needs one.",
-              ...lands("tend"),
-            },
-            {
-              label: "I do",
-              consequence:
-                "It stays manual. Closing this card says the same. You can hand it back at any time from its pull request.",
-              ...lands("person"),
-              whenLeft: true,
-            },
-          ],
-          several: false,
-        },
-      ],
-      wait: { kind: "blocks" },
-      answerBy: stampOf(tend.world.clock.now() + MONTH_MS),
-    }),
-  );
-};
+export const mergeCard = (judging: Judging, names: Names): Card => ({
+  asks: "merge",
+  head: judging.facts.head,
+  covers: [
+    ...openNeeds(judging)
+      .filter((one) => !isAboutCheck(one))
+      .map((one) => one.covers),
+    ...checksCover(judging.facts.head, judging.facts.optionalRed),
+    shownKey(
+      JSON.stringify([
+        judging.facts.baseRef,
+        judging.facts.mergeQueue,
+        judging.facts.mergeMethods,
+        judging.agreement.review,
+        deferred(judging),
+      ]),
+    ),
+  ],
+  shows:
+    confirmationFacts(judging, openNeeds(judging), names).length > 0
+      ? shownOnCard(judging, openNeeds(judging))
+      : null,
+});
 
-/** The one card for a manual change that waits for the person alone: it offers the merge at this head, or the way back to Tend. */
 const askMerge = async (
   tend: Tend,
   ref: PrRef,
   tending: Tending | null,
   judging: Judging,
-  why: Exclude<ManualWhy, "unknown">,
 ): Promise<Answer> => {
-  const { facts } = judging;
-  const card: Card = {
-    asks: "merge",
-    head: facts.head,
-    covers: checksCover(facts.head, facts.optionalRed),
-    shows: null,
-  };
-  const held = await tend.store.get(notMergedKey(ref));
-  const tender = tenderOf(tend, tending);
-  const isGiven =
-    why === "unagreed" && tender !== null && held === askedOf(tender);
-  const no =
-    (held === facts.head ? YOU_SAID_NOT_YET : null) ??
-    (isGiven ? YOU_LET_TEND : null) ??
-    whyNoMerge(judging, await isListed(tend, ref));
-  if (no !== null) {
-    await closeCards(tend, ref, no);
+  const { facts, rulings, now } = judging;
+  const confirm = confirmationFacts(judging, openNeeds(judging), namesOf(tend));
+  const card = mergeCard(judging, namesOf(tend));
+  const waits = mergeWaits(judging);
+  if (
+    waits === "held" ||
+    !isSettling(facts, waits) ||
+    facts.autoMerge ||
+    isHeldByReviewer(facts, rulings, now) ||
+    deferred(judging)
+  ) {
+    await closeCards(
+      tend,
+      ref,
+      isHeldByReviewer(facts, rulings, now)
+        ? "a reviewer holds this version"
+        : ASKED_ONCE_READY,
+    );
     return done("asked", "nothing");
   }
   if (!mayMerge(judging)) return keepOpen(tend, ref, card, ASKED_ONCE_READY);
@@ -718,14 +762,15 @@ const askMerge = async (
   const at = { ...pull, head: facts.head };
   const title = titled(facts.title, named(ref));
   return raiseOne(tend, ref, tending, card, () => ({
-    holdsUp: `${title} is ready, and only you merge it`,
+    holdsUp: `${title} waits for your answer`,
     context: [
       `${titled(facts.title, linkOf(ref))} has the approvals it needs, and ${
         facts.optionalRed.length === 0
           ? "its checks pass"
           : `the checks GitHub requires pass. ${together(facts.optionalRed)} failed`
       }.`,
-      MANUAL_WORDS[why],
+
+      ...confirm,
     ].join("\n"),
     questions: [
       {
@@ -736,13 +781,16 @@ const askMerge = async (
             consequence: `${mergeWords(facts).does} ${facts.baseRef} at ${short(facts.head)}.`,
             lean: false,
             whole: null,
-            call: { tool: "pr.merge", input: { ...at, how: null } },
+            call: {
+              tool: "pr.merge",
+              input: { ...at, how: null, revision: cardKey(ref, card) },
+            },
           },
-          ...wayBack(ref, why, tender !== null),
+
           {
             label: NOT_YET,
             consequence:
-              "Nothing merges. You are asked again at its next commit.",
+              "Nothing merges. Tend asks again tomorrow or when the change moves on.",
             lean: false,
             whole: null,
             call: {
@@ -759,19 +807,20 @@ const askMerge = async (
   }));
 };
 
-/** Whether a yes is asked for now: one may be, only a card that is open may stay while checks run again, or none is, as the card that did closes with why. */
 type YesNow =
   | { readonly kind: "asked" }
   | { readonly kind: "running" }
   | { readonly kind: "none"; readonly why: string };
 
 const yesNow = (judging: Judging, asks: readonly Asking[]): YesNow => {
-  const { facts, agreement, manual, turn } = judging;
+  const { facts, agreement, turn } = judging;
   const none = (why: string): YesNow => ({ kind: "none", why });
   const ended = whyEnded(facts);
   if (ended !== null) return none(ended);
-  if (agreement.notYet?.head === facts.head) return none(YOU_SAID_NOT_YET);
-  if (manual !== null) return { kind: "asked" };
+  if (deferred(judging)) return none(YOU_SAID_NOT_YET);
+  if (judging.paused) return none(NOT_YOUR_TURN);
+  if (agreement.terms === null)
+    return asks.length ? { kind: "asked" } : none(NOT_YOUR_TURN);
   const isRunning = facts.ci === "running";
   if (!isRunning && !isCiIn(facts)) return none(CHECKS_FIRST);
   if (!isRunning && asks.length === 0) return none(ANSWERED_ELSEWHERE);
@@ -786,9 +835,8 @@ const yesNow = (judging: Judging, asks: readonly Asking[]): YesNow => {
   return { kind: isRunning ? "running" : "asked" };
 };
 
-// The proofs as they were shown and what to look at.
 const evidenceMark = (
-  { agreement, facts }: Judging,
+  { agreement, facts, intervention }: Judging,
   asks: readonly Asking[],
 ): string =>
   shownKey(
@@ -799,14 +847,29 @@ const evidenceMark = (
         return [one.what, shown?.result, shown?.evidence];
       }),
       asks.filter((one) => !isAboutCheck(one)).map((one) => one.look),
+      ...(intervention === null
+        ? []
+        : [
+            intervention,
+            agreement.terms?.needsYou,
+            facts.drafts.log.at(-1)?.id,
+          ]),
     ]),
   );
 
-// On a manual change the person clears a hold, which no commit and no check changes.
-const yesCard = (judging: Judging, asks: readonly Asking[]): Card => {
-  const { manual, agreement, facts, explaining } = judging;
+const shownOnCard = (
+  judging: Judging,
+  asks: readonly Asking[],
+): Card["shows"] => ({
+  explained: explainedMark(judging.explaining),
+  evidence: evidenceMark(judging, asks),
+  checks: checksShown(judging.explaining, judging.agreement, judging.facts),
+});
+
+export const yesCard = (judging: Judging, asks: readonly Asking[]): Card => {
+  const { agreement, facts } = judging;
   const covers = asks.map((one) => one.covers);
-  return manual !== null
+  return agreement.terms === null
     ? { asks: "yes", head: null, covers, shows: null }
     : {
         asks: "yes",
@@ -817,32 +880,55 @@ const yesCard = (judging: Judging, asks: readonly Asking[]): Card => {
             ...checksCover(facts.head, unsaid(agreement, facts)),
           ]),
         ],
-        shows: isExplainedFirst(judging)
-          ? {
-              explained: explainedMark(explaining),
-              evidence: evidenceMark(judging, asks),
-              checks: checksShown(explaining, agreement, facts),
-            }
-          : null,
+        shows: isExplainedFirst(judging) ? shownOnCard(judging, asks) : null,
       };
 };
 
-/** Raises the one card that asks the person about a change, for their yes or, on a manual one, for the merge, and closes it once it is no longer theirs to answer. */
 export const askYes = async (
   tend: Tend,
   ref: PrRef,
   tending: Tending | null,
-  judging: Judging,
+  { judging, asks, next, own, verification }: Progress,
 ): Promise<Answer> => {
   const { facts } = judging;
   await closeOldCards(tend, ref);
-  const asks = openNeeds(judging);
-  if (judging.manual !== null && asks.length === 0) {
-    const { why } = judging.manual;
-    return why === "unknown"
-      ? askWhoLands(tend, ref, tending, judging)
-      : askMerge(tend, ref, tending, judging, why);
+  if (next === null || !tending) {
+    await closeCards(
+      tend,
+      ref,
+      whyEnded(facts) ?? "Tend is not working on this change.",
+    );
+    return done("asked", "nothing");
   }
+  if (judging.agreement.terms === null && asks.length === 0) {
+    await closeCards(tend, ref, "This change first needs a verification plan.");
+    if (!verification) return done("asked", "later");
+    const { to } = verification;
+    const sent = await tellOnce(
+      tend,
+      `proof-needed:${keyOf(ref)}`,
+      to,
+      `${to}:${facts.headRef}`,
+      verification.who === "tend"
+        ? `${linkOf(ref)} needs verification. No active Tendy can verify its branch. Arrange verification in this garden before landing it.`
+        : `${linkOf(ref)} needs a verification plan. Name the proof with pr.agree and record the result at this version with pr.proved.`,
+    );
+    return sent.kind === "unsaid" || sent.kind === "unkept"
+      ? refused(
+          "unreachable",
+          sent.kind === "unsaid"
+            ? sent.why
+            : "Tend could not save the verification request.",
+        )
+      : done("asked", "proof");
+  }
+  if (
+    judging.intervention !== null &&
+    judging.agreement.terms !== null &&
+    !facts.draft &&
+    own.every((one) => one.who === "person" || one.who === "ci")
+  )
+    return askMerge(tend, ref, tending, judging);
   const now = yesNow(judging, asks);
   if (now.kind === "none") {
     await closeCards(tend, ref, now.why);
@@ -888,7 +974,11 @@ export const askYes = async (
               whole: null,
               call: {
                 tool: "pr.sayYes",
-                input: { ...at, covers: asks.map((one) => one.covers) },
+                input: {
+                  ...at,
+                  covers: asks.map((one) => one.covers),
+                  revision: cardKey(ref, card),
+                },
               },
             },
             {
@@ -911,7 +1001,6 @@ export const askYesOn = async (tend: Tend, ref: PrRef): Promise<Answer> => {
   const ruled = rulingsOf(tend);
   if (ruled.kind === "refused")
     return { kind: "refused", refusal: ruled.refusal };
-  // One read for whoever looks by the clock, so two of them never judge a card from different facts.
   const [record, found] = await Promise.all([
     readRecord(tend, ref),
     byClock(tend) ? forLook(tend, ref, TELLING) : fresh(tend, ref, "all"),
@@ -928,15 +1017,15 @@ export const askYesOn = async (tend: Tend, ref: PrRef): Promise<Answer> => {
   );
   return "kind" in judging
     ? refused(judging.refusing, judging.why)
-    : askYes(tend, ref, record.record.tending, judging);
+    : askYes(tend, ref, record.record.tending, progressOf(judging));
 };
 
 export type Said = PrRef & {
   readonly head: string;
   readonly covers: readonly string[];
+  readonly revision?: string;
 };
 
-/** What a not yet is about: what the person was asked of the change, red checks alone, or the merge of a manual one. */
 export type NotYetAbout =
   | { readonly kind: "change"; readonly asked: readonly string[] }
   | { readonly kind: "checks"; readonly checks: readonly string[] }
@@ -960,7 +1049,6 @@ export const notYetAbout = union<NotYetAbout>({
 });
 
 export type SaidNotYet = PrRef & {
-  /** The commit the card was about, or null for the one GitHub shows now. */
   readonly head: string | null;
   readonly about: NotYetAbout;
 };
@@ -972,20 +1060,115 @@ const factsFor = async (tend: Tend, ref: PrRef) => {
 
 export const sayYes = async (tend: Tend, said: Said): Promise<Wrote> => {
   const ref = { owner: said.owner, repo: said.repo, number: said.number };
-  const found = await factsFor(tend, ref);
+  const guarded =
+    said.revision !== undefined ||
+    tend.madeBy.kind === "pressed" ||
+    (tend.madeBy.kind === "offered" && String(tend.madeBy.toolkit) === "pr");
+  if (actingOf(tend).kind !== "person") return denied(ONLY_THE_PERSON);
+  const found = await fresh(tend, ref, guarded ? "all" : "review");
   if (found.kind !== "found") return found;
   const key = agreementKey(changeOf(ref, found.facts));
+  if (guarded) {
+    const record = await readRecord(tend, ref);
+    if (record.kind === "refused") return record;
+    const ruled = rulingsOf(tend);
+    if (ruled.kind === "refused") return invalid(ruled.refusal.why);
+    const prepared = await judgingNow(
+      tend,
+      ref,
+      record.record,
+      found.facts,
+      ruled.rulings,
+    );
+    if ("kind" in prepared) return prepared;
+    if (prepared.unread !== null) return invalid(prepared.unread);
+  }
   if (said.head !== found.facts.head) {
     const read = decodeAgreement(key, await tend.store.get(key));
     if (read.kind === "refused") return read;
-    // An older hold on a manual change is asked about once, whatever is pushed since.
-    if ((await manualNow(tend, ref, read.agreement)) === null)
+    if (
+      read.agreement.terms !== null ||
+      !said.covers.every((one) => one.startsWith("held:"))
+    ) {
+      if (guarded) await askYesOn(tend, ref);
       return invalid(MOVED_ON);
+    }
   }
-  const changed = await changeAgreement(tend, key, (kept) =>
-    saidYes(kept, said.covers, tend.world.clock.now()),
-  );
-  if (changed.kind === "refused") return changed;
+  const changed = await changeAgreement(tend, key, (kept, stored, writes) => {
+    if (
+      said.covers.some(
+        (covers) =>
+          isToEveryChange({ covers }) &&
+          (covers !== everyChangeCovers(ref.number, found.facts.head) ||
+            covers !== everyChangeCovers(ref.number, said.head)),
+      )
+    )
+      return invalid(MOVED_ON);
+    if (guarded) {
+      const record = decodeRecord(keyOf(ref), stored.get(keyOf(ref)));
+      if (record.kind === "refused") return record;
+      const ruled = rulingsOf(tend);
+      if (ruled.kind === "refused") return invalid(ruled.refusal.why);
+      const judging = judgingOf(
+        tend,
+        (key) => stored.get(key),
+        ref,
+        record.record,
+        found.facts,
+        ruled.rulings,
+      );
+      if ("kind" in judging) return judging;
+      const { asks } = progressOf(judging);
+      const card = yesCard(judging, asks);
+      const now = yesNow(judging, asks);
+      const runningCard =
+        now.kind === "running" &&
+        openCards(tend, ref).some(
+          ({ card: open }) =>
+            open !== null &&
+            said.revision === cardKey(ref, open) &&
+            open.shows?.explained === card.shows?.explained &&
+            open.shows?.evidence === card.shows?.evidence &&
+            isSameButRunning(open, card),
+        );
+      if (
+        (said.revision !== cardKey(ref, card) && !runningCard) ||
+        JSON.stringify(said.covers) !==
+          JSON.stringify(asks.map((one) => one.covers)) ||
+        (now.kind !== "asked" && !runningCard)
+      )
+        return invalid(MOVED_ON);
+      if (judging.intervention !== null && kept.terms !== null) {
+        if (
+          (!found.facts.drafts.whole && found.facts.drafts.log.length === 0) ||
+          Array.isArray(stored.get(manualKey(ref))) ||
+          !record.record.tending
+        )
+          return invalid(MOVED_ON);
+        writes.set(manualKey(ref), null);
+        writes.set(draftKey(ref), handedBackMark(found.facts));
+        writes.set(outKey(ref), null);
+        writes.set(notMergedKey(ref), null);
+        return saidYes(
+          {
+            ...kept,
+            pressed: null,
+            yes: kept.yes.filter(
+              (one) => !one.covers.startsWith(`draft:${ref.number}:`),
+            ),
+          },
+          said.covers,
+          tend.world.clock.now(),
+        );
+      }
+    } else if (said.covers.some((one) => one.startsWith("draft:")))
+      return invalid(MOVED_ON);
+    return saidYes(kept, said.covers, tend.world.clock.now());
+  });
+  if (changed.kind === "refused") {
+    if (guarded) await askYesOn(tend, ref);
+    return changed;
+  }
   await endWait(tend, key);
   await closeCards(tend, ref, YOU_SAID_YES);
   return wrote({ yes: said.covers });
@@ -999,7 +1182,7 @@ const unreached = (why: string): Refused => ({
 });
 
 export const notYetWords = (link: string, asked: readonly string[]): string =>
-  `The person looked at ${link} and said not yet to: ${asked.join("; ")}. It does not merge at this head. Ask them what to change if they have not said, and hand in again; they are asked again at the new head.`;
+  `The person looked at ${link} and said not yet to: ${asked.join("; ")}. Tend will ask again tomorrow or when the change moves on.`;
 
 const told = async (
   tend: Tend,
@@ -1009,8 +1192,10 @@ const told = async (
 ): Promise<Wrote> => {
   const record = await readRecord(tend, ref);
   const tending = record.kind === "kept" ? record.record.tending : null;
-  // With nobody on the change any more, the head of its garden gives it to someone.
-  const to = tenderOf(tend, tending) ?? tending?.garden ?? tend.caller.garden;
+  const to =
+    tenderOf(tend, tending) ??
+    (await gardenOf(tend, tending)) ??
+    tend.caller.garden;
   const mailed = await tend.mail(to as TendyId, words);
   return mailed.kind === "refused"
     ? unreached(mailed.refusal.why)
@@ -1032,12 +1217,7 @@ export const sayNotYet = async (
   if (found.kind !== "found") return found;
   const head = said.head ?? found.facts.head;
   const { about } = said;
-  // Each is kept where an older version reads it. The key of a merge also says that Tend may land the change, which is said on a list that knows its number and not its branch.
-  if (about.kind === "merge") {
-    await tend.store.put(notMergedKey(ref), head);
-    await closeCards(tend, ref, YOU_SAID_NOT_YET);
-    return wrote({ notYet: head, told: null });
-  }
+  if (head !== found.facts.head) return invalid(MOVED_ON);
   const at = tend.world.clock.now();
   const changed = await changeAgreement(
     tend,
@@ -1049,6 +1229,10 @@ export const sayNotYet = async (
   );
   if (changed.kind === "refused") return changed;
   await endWait(tend, agreementKey(changeOf(ref, found.facts)));
+  if (about.kind === "merge") {
+    await closeCards(tend, ref, YOU_SAID_NOT_YET);
+    return wrote({ notYet: head, told: null });
+  }
   const link = linkOf(ref);
   const [why, words] =
     about.kind === "checks"

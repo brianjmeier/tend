@@ -54,8 +54,6 @@ type Line = {
   readonly live: boolean;
 };
 
-// The buttons and SVG have the same positioned ancestor. Layout coordinates
-// stay in the board's units even when the canvas is zoomed.
 const connection = (from: HTMLElement, to: HTMLElement): string => {
   const across =
     from.parentElement !== null &&
@@ -143,8 +141,6 @@ function Connections({
   );
 }
 
-// Use the full tree for breakpoints so a pick or a mode change never
-// flips the direction of the graph. Deep maps use a single indented column.
 type Layout = "small" | "wide" | "deep";
 const layoutOf = (roots: readonly QuestionBranch[]): Layout => {
   let depth = 0;
@@ -309,7 +305,6 @@ function Branch({
 function Paths({ roots, answering, edit }: Diagram) {
   const [inspected, inspect] = useState<string | null>(null);
   const layout = layoutOf(roots);
-  // Resolve by key on each update. A peer may revise a question while it is open.
   const path: QuestionBranch[] = [];
   if (inspected !== null) {
     const find = (one: QuestionBranch): boolean => {
@@ -389,8 +384,6 @@ function MapQuestions({
     else if (scroll) scroll.reveal(row, "nearest");
     else row.scrollIntoView?.({ block: "nearest" });
   };
-  // Move only on an explicit press. Resizing, editing a note and switching
-  // modes must not pull the person away from the branch they are reading.
   useLayoutEffect(() => {
     if (move.current !== null && move.current !== current.key) focusEditor();
     move.current = null;

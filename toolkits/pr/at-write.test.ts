@@ -1,5 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { defineRole, type Answer, type Json, type Tend } from "tend";
+import {
+  defineRole,
+  decodeWith,
+  list,
+  struct,
+  nullable,
+  text,
+  words,
+  type Answer,
+  type Json,
+  type Tend,
+} from "tend";
 import { garden, memoryStore, type Garden } from "tend/testing";
 
 import github from "../github/index";
@@ -194,6 +205,41 @@ const reached = async (
     }),
   ]);
 };
+
+test("a delayed list cannot overwrite a wait set while it checked a dependency", async () => {
+  const gate = newGate();
+  const g = garden({
+    toolkits: [
+      github,
+      gatedTool(
+        "waitFor",
+        gate,
+        (url) => url === `${REST}/pulls/2`,
+        "afterAnswer",
+      ),
+    ],
+    roles: [role("fixer")],
+  });
+  onGitHub(g.world, "t0ken");
+  const fixer = g.wear("fixer");
+  doneOf(await fixer.call("pr.take", ONE));
+  g.world.http.respond(
+    "GET",
+    `${REST}/pulls/2`,
+    ok({ number: 2, merged: false, state: "open" }),
+  );
+  const delayed = fixer.call("pr.waitFor", { ...ONE, on: ["#2"] });
+  await reached(gate, delayed);
+  shows(g, DRAFT);
+  comments(g, 1);
+  doneOf(await fixer.call("pr.waitFor", { ...ONE, on: ["approvals: 4"] }));
+  gate.resume.resolve();
+  expect((await delayed).kind).toBe("refused");
+  shows(g, DRAFT);
+  expect(doneOf(await fixer.call("pr.gates", ONE)).blocked).toMatchObject([
+    { by: "approvals: 4" },
+  ]);
+});
 
 describe("the hold keeper's writes are judged again at the write", () => {
   test("the person takes over with Draft while the keep reads GitHub: neither ready nor auto-merge goes out", async () => {
@@ -517,15 +563,20 @@ describe("a wait set while Tend's own auto-merge on is on its way", () => {
     expect(
       (await person.call("pr.unblock", { ...ONE, by: "approvals: 9" })).kind,
     ).toBe("done");
-    expect(writes(g)).toEqual([
-      "autoMergeOff",
-      "draft",
-      "ready",
-      "autoMergeOn",
-      "autoMergeOff",
-      "draft",
-      "ready",
-      "autoMergeOn",
+    const lifted = writes(g).length;
+    expect((await fixer.call("pr.keepBlocks", ONE)).kind).toBe("done");
+    expect([lifted, writes(g)]).toEqual([
+      6,
+      [
+        "autoMergeOff",
+        "draft",
+        "ready",
+        "autoMergeOn",
+        "autoMergeOff",
+        "draft",
+        "ready",
+        "autoMergeOn",
+      ],
     ]);
   });
 });
@@ -568,8 +619,10 @@ describe("the person's press takes over before GitHub answers", () => {
       g.restart();
       expect(await manual(g)).toBe(true);
       shows(g);
-      doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
-      expect(await manual(g)).toBe(false);
+      expect((await g.press(g.home).call("pr.whoLands", GIVEN_BACK)).kind).toBe(
+        "refused",
+      );
+      expect(await manual(g)).toBe(true);
     },
   );
 
@@ -617,7 +670,9 @@ describe("the person's press takes over before GitHub answers", () => {
       const during = await manual(g);
       if (later === "given back") {
         shows(g);
-        doneOf(await hand.call("pr.whoLands", GIVEN_BACK));
+        expect((await hand.call("pr.whoLands", GIVEN_BACK)).kind).toBe(
+          "refused",
+        );
       } else if (later === "second refusal") {
         shows(g);
         answer(g.world.http, refusal);
@@ -631,7 +686,7 @@ describe("the person's press takes over before GitHub answers", () => {
       gate.resume.resolve();
       expect((await press).kind).toBe("refused");
       expect(during).toBe(true);
-      expect(await manual(g)).toBe(later === "Draft");
+      expect(await manual(g)).toBe(later === "Draft" || later === "given back");
     });
   }
 });
@@ -665,8 +720,12 @@ describe("draft attribution at dispatch", () => {
     g.choose("pr.nothingWithoutYou", "always");
     const fixer = g.wear("fixer");
     if (result === "refused") {
-      shows(g, converted);
-      doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
+      doneOf(
+        await g.press(g.home).call("pr.plant", {
+          key: `tends-draft:${keyOf(ONE)}`,
+          value: JSON.stringify({ after: "E1", by: "tend" }),
+        }),
+      );
       shows(g, readyAgain);
     } else shows(g);
     if (result === "sent") mutates(g, 1);
@@ -690,6 +749,28 @@ describe("draft attribution at dispatch", () => {
       },
     };
   };
+
+  test("the previous version can read both the in-flight intent and the saved mark", async () => {
+    const { g, finish } = await drafting("keepBlocks", "sent");
+    const read = async () =>
+      doneOf(
+        await g
+          .press(g.home)
+          .call("pr.peek", { key: `tends-draft:${keyOf(ONE)}` }),
+      ).value;
+    const mark = struct({
+      after: nullable(text),
+      by: words(["tend", "tendy", "person"]),
+    });
+    const pending = struct({
+      previous: nullable(mark),
+      attempts: list(struct({ token: text, intent: mark })),
+    });
+    const during = await read();
+    doneOf(await finish());
+    expect(decodeWith(pending, during).kind).toBe("decoded");
+    expect(decodeWith(mark, await read()).kind).toBe("decoded");
+  });
 
   for (const tool of ["keepBlocks", "draft"] as const) {
     const attribution = {
@@ -739,14 +820,12 @@ describe("draft attribution at dispatch", () => {
       doneOf(await person.call("pr.draft", ONE));
       if (isGivenBack) {
         shows(g, converted);
-        doneOf(await person.call("pr.whoLands", GIVEN_BACK));
+        expect((await person.call("pr.whoLands", GIVEN_BACK)).kind).toBe(
+          "refused",
+        );
       }
       doneOf(await finish());
-      expect(await gates(g)).toMatchObject(
-        isGivenBack
-          ? { manual: false, draftBy: "tend" }
-          : { manual: true, draftBy: "hand" },
-      );
+      expect(await gates(g)).toMatchObject({ manual: true, draftBy: "hand" });
     });
   }
 

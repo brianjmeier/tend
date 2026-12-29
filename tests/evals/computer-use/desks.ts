@@ -135,7 +135,6 @@ const addressBook = (): Desk => {
             button("cancel", "Cancel", 240, 540),
           ],
     press: (id) => {
-      // A new card starts with the city of the last one.
       if (id === "new") card = { name: "", city: "Lisbon", group: "None" };
       if (id === "cancel") card = null;
       if (id === "save" && card !== null) {
@@ -256,7 +255,6 @@ const poster = (): Desk => {
       if (id === "publish" && front) status = "Published";
     },
   };
-  // Behind what the person has open, since it takes a press only in front.
   return { apps: [app, ...AROUND], state: () => ({ status }) };
 };
 

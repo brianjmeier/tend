@@ -136,6 +136,11 @@ test("every press the port hands out that reaches past a garden asks first in wo
   const answers = [
     await accounts.add(PI, "team"),
     await accounts.remove(PI, "team"),
+    await accounts.retry(
+      PI,
+      { kind: "own" },
+      { window: "seven_day", until: null, reason: null, occurrence: 1 },
+    ),
     await accounts.schedule(PI, "team", null),
     await accounts.schedule(PI, "team", { at: "06:00", zone: "UTC" }),
     await accounts.signIn(PI, { kind: "own" }),
@@ -159,6 +164,7 @@ test("every press the port hands out that reaches past a garden asks first in wo
   expect(gate.said.map((one) => one.title)).toEqual([
     "Add team to Pi on this machine?",
     "Remove team from Pi on this machine?",
+    "Retry the machine's sign-in for Pi on this machine?",
     "Stop resetting team of Pi on this machine daily?",
     "Reset team of Pi on this machine daily at 06:00 UTC?",
     "Sign in to Pi on this machine?",

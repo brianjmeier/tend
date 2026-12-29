@@ -3,7 +3,6 @@ const TICKET = String.raw`[A-Z]{2,10}-[1-9]\d{0,9}`;
 const TICKET_LINK = String.raw`https?://linear\.app/[\w-]+/issue/${TICKET}(?:/[^\s()<>\]]*[\w/])?`;
 const SAID_PULL = String.raw`(?<![\p{L}\p{N}])(?:PR|[Pp]ull request)(?: (?:no\. ?|number )?#?\d+|s (?:#\d+|\d{2,}))(?![\p{L}\p{N}])`;
 const REPO_PULL = String.raw`(?<![\p{L}\p{N}_./-])[\w.-]+/[\w.-]+#\d+(?![\p{L}\p{N}_])`;
-// "#1 priority", "option #12" and "the colour #333" count or colour. A pull request that low is caught when it is called one.
 const COUNTS_OR_COLOURS =
   "[Oo]ption|[Ss]tep|[Ii]tem|[Qq]uestion|[Cc]hoice|[Pp]art|[Pp]hase|[Rr]ound|[Aa]ttempt|[Nn]umber|[Cc]olou?r|[Hh]ex";
 const BARE_PULL = String.raw`(?<![\p{L}\p{N}_/#&])(?<!\b(?:${COUNTS_OR_COLOURS}) )#[1-9]\d{1,4}(?![\p{L}\p{N}_])`;
@@ -25,14 +24,12 @@ const LINKED_TITLE = /\[([^\]\n]+)\]\(([^()\s]+)\)/gu;
 const saysMore = (title: string): boolean =>
   /\p{L}/u.test(title.replace(REFERENCE, ""));
 
-// "#41", "acme/shelf#41" and its link are one pull request, and a ticket's link is its key.
 const workOf = (reference: string): string =>
   new RegExp(`${TICKET}(?=/|$)`, "u").exec(reference)?.[0] ??
   /(?:\/pull\/|\/issues\/|#| )(\d+)/u.exec(reference)![1]!;
 
 const BARE = new RegExp(`${BARE_PULL}|${BARE_TICKET}`, "gu");
 
-// Code marks quote a line that may hold an error code or a step. Marks around a reference alone still give work by its number.
 const outsideCode = (text: string): string =>
   text.replace(/`[^`\n]*`/gu, (code) => {
     const quoted = code.replace(BARE, "");
@@ -56,7 +53,6 @@ const namedIn = (text: string): readonly Named[] =>
     })),
   ].filter((one) => saysMore(one.title));
 
-// The first pull request or ticket that stands by its number alone. One titled in the same text or an earlier one is known from there on.
 export const unnamedReference = (texts: readonly string[]): string | null => {
   const titles = new Set<string>();
   const works = new Set<string>();

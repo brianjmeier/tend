@@ -33,9 +33,8 @@ import type { PrRecord, SetBlock } from "./record";
 import { sameReviewer } from "./reviewers";
 import type { Rulings } from "./rulings";
 import { tenderOf } from "./tender";
-import { agreementHolds, isManualHold, type Hold } from "./agreement";
-import { draftByNow, type DraftBy } from "./drafts";
-import { judgingNow } from "./yes";
+import type { Hold, Progress } from "./agreement";
+import type { DraftBy } from "./drafts";
 import type { WaitTone, Who } from "./wait-tones";
 
 export type Wait = {
@@ -283,7 +282,7 @@ export const CHECKING: ReadonlySet<GateName> = new Set([
 export const TENDS_DRAFT =
   "Tend marks it ready once the agreed verification and any required yes are in.";
 
-export const DRAFT_BY_HAND = "Only you can mark it ready.";
+export const DRAFT_BY_HAND = "Tend asks before it marks this draft ready.";
 
 const draftWaits = (
   facts: PrFacts,
@@ -311,7 +310,7 @@ const draftWaits = (
 
 export const READY: Wait = wait(
   "you",
-  "waits",
+  "ok",
   "ready to merge",
   "Nothing it waits on is left.",
   "Tend can land the verified change.",
@@ -348,14 +347,6 @@ const OWN_THEN: { readonly [W in Hold["who"]]: string | null } = {
 };
 
 const ownWait = (hold: Hold): Wait => {
-  if (isManualHold(hold))
-    return wait(
-      "person",
-      "waits",
-      "Manual",
-      hold.line,
-      "To let Tend land it, agree how to verify it and hand it back if you took it over.",
-    );
   const { who, line } = hold;
   return wait(
     OWN_WHO[who],
@@ -381,15 +372,7 @@ export const waitsOf = (
     ...looks.own.map(ownWait),
   ];
   if (facts.draft)
-    return [
-      ...blocked,
-      ...draftWaits(
-        facts,
-        rulings,
-        now,
-        looks.own.some(isManualHold) ? "hand" : looks.draftBy,
-      ),
-    ];
+    return [...blocked, ...draftWaits(facts, rulings, now, looks.draftBy)];
   if (facts.queuePosition !== null)
     return [
       ...blocked,
@@ -420,27 +403,6 @@ export const waitsOf = (
   return waits.length === 0 ? [READY] : waits;
 };
 
-const looksOf = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-  record: PrRecord,
-  rulings: Rulings,
-): Promise<Looks> => {
-  const [bot, asked, judging] = await Promise.all([
-    botLookOf(tend, ref, facts, record),
-    askedFor(tend, ref),
-    judgingNow(tend, ref, record, facts, rulings),
-  ]);
-  return {
-    bot,
-    asked,
-    own: "kind" in judging ? [] : agreementHolds(judging),
-    // Judging it keeps the mark this reads.
-    draftBy: await draftByNow(tend, ref, facts),
-  };
-};
-
 export const waitsShownTo = (
   tend: Tend,
   record: PrRecord,
@@ -455,16 +417,57 @@ export const waitsShownTo = (
 export const waitsNow = async (
   tend: Tend,
   ref: PrRef,
-  facts: PrFacts,
   record: PrRecord,
-  rulings: Rulings,
-): Promise<readonly Wait[]> =>
-  waitsOf(
+  { judging, own, next, source }: Progress,
+): Promise<readonly Wait[]> => {
+  const { facts, rulings, now, draftBy } = judging;
+  const [bot, asked] = await Promise.all([
+    botLookOf(tend, ref, facts, record),
+    askedFor(tend, ref),
+  ]);
+  const waits = waitsOf(
     facts,
     record,
     rulings,
-    await looksOf(tend, ref, facts, record, rulings),
-    tend.world.clock.now(),
+    { bot, asked, own, draftBy },
+    now,
     afterMsOf(tend),
     namesOf(tend),
   );
+  if (!next) return [];
+  const who = OWN_WHO[next.who];
+  const short = next.line;
+  const lead = (row: Wait) => [
+    { ...row, who, short },
+    ...waits.filter((one) => one !== row),
+  ];
+  switch (source.kind) {
+    case "land":
+      return waits;
+    case "ready":
+      return [{ ...waits[0]!, who, short }, ...waits.slice(1)];
+    case "dependency":
+    case "requirement": {
+      const sets = openAt(record.blocked, facts.head);
+      const index =
+        source.kind === "dependency"
+          ? sets.indexOf(source.set)
+          : sets.length + own.indexOf(source.hold);
+      return lead(waits[index]!);
+    }
+    case "repair": {
+      const failure = waits.find(
+        (one) => one.tone === "warn" && one.who !== "reviewer",
+      );
+      return failure
+        ? lead(failure)
+        : [wait(who, "warn", short, short, null), ...waits];
+    }
+    case "gate": {
+      const detail = waits.find((row) => row.who === who);
+      return detail
+        ? lead(detail)
+        : [wait(who, "plain", short, short, null), ...waits];
+    }
+  }
+};

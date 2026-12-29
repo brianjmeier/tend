@@ -38,11 +38,9 @@ export const canonicalModel = (id: string): string =>
 const CLAUDE_FAMILY = /^claude-([a-z]+)(?:-|$)/;
 const CLAUDE_FAMILY_ANYHOW = /(?:^|[.:])claude-(?:\d+-)*([a-z]+)(?![a-z0-9])/;
 
-/** The family in a Claude model's name, which is also its short name: `opus` in `claude-opus-5-5`. */
 const familyOf = (canonical: string): string | null =>
   CLAUDE_FAMILY.exec(canonical)?.[1] ?? null;
 
-/** The family of a Claude model however it is named, as `claude-3-opus` or `us.anthropic.claude-opus-4`. A ban reaches all of these, and a start picks none of the older ones for a short name. */
 const familyBanned = (canonical: string): string | null =>
   CLAUDE_FAMILY_ANYHOW.exec(canonical)?.[1] ?? null;
 

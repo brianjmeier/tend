@@ -10,7 +10,11 @@ import {
   type ProgramEvent,
 } from "../index";
 import { interruptFrame, promptFrame } from "./frames";
-import { following, stopAnswer, translate } from "./translate";
+import { FAKE_START, manualClock } from "../../../world/src/fake";
+import { following as followClaude, stopAnswer, translate } from "./translate";
+
+const following = (signs: () => readonly SpentSign[]) =>
+  followClaude(signs, manualClock(FAKE_START));
 
 const CONVERSATION = "9157e6bf-384f-4d96-b46a-a9cb3f156f41";
 
@@ -1240,7 +1244,134 @@ describe("Claude Code's facts under the box", () => {
 });
 
 describe("Claude Code's usage limits", () => {
-  test("the recorded allowed_warning is a limit not yet reached, with its window and its share used; an allowed limit or one naming no share says nothing", () => {
+  const weekly = (status: string, resetsAt: number) =>
+    line({
+      type: "rate_limit_event",
+      rate_limit_info: { status, rateLimitType: "seven_day", resetsAt },
+    });
+  const rejected = weekly("rejected", 1790132400);
+  const words = "You've hit your weekly limit";
+  const blocked = [rejected, apiError("rate_limit", words)];
+
+  test("a current allowance, warning or completed reply supersedes an earlier refusal and its words", () => {
+    for (const answer of [weekly("allowed", 1790132400), WARNING, THINKING])
+      expect(refusalsIn([...blocked, answer, ended({})])).toEqual([
+        { kind: "turn-ended" },
+      ]);
+    expect(
+      refusalsIn([...blocked, WARNING, REJECTED, ended({})])[0],
+    ).toMatchObject({
+      refusal: { window: "five_hour", reason: null },
+      said: null,
+    });
+  });
+
+  test("undated or older reports, a different allowance or a replay cannot undo a current rejection", () => {
+    for (const other of [
+      line({
+        type: "rate_limit_event",
+        rate_limit_info: { status: "rejected", rateLimitType: "seven_day" },
+      }),
+      line({
+        type: "rate_limit_event",
+        rate_limit_info: { status: "allowed", rateLimitType: "seven_day" },
+      }),
+      weekly("allowed", 1789575600),
+      line({
+        type: "rate_limit_event",
+        rate_limit_info: { status: "allowed", rateLimitType: "five_hour" },
+      }),
+      line({ type: "assistant", isReplay: true, message: { model: "prior" } }),
+      line({
+        type: "assistant",
+        parent_tool_use_id: "child",
+        message: { model: "child" },
+      }),
+    ])
+      expect(refusalsIn([...blocked, other, ended({})])[0]).toMatchObject({
+        refusal: {
+          window: "seven_day",
+          reason: words,
+          resets: "2026-09-23T03:00:00.000Z",
+        },
+      });
+  });
+
+  test("expired, replayed and child reports cannot refuse the parent's turn", () => {
+    for (const report of [
+      weekly("rejected", 1),
+      line({
+        type: "rate_limit_event",
+        isReplay: true,
+        rate_limit_info: { status: "rejected", rateLimitType: "seven_day" },
+      }),
+      line({
+        type: "assistant",
+        parent_tool_use_id: "child",
+        error: "rate_limit",
+        message: { content: [{ type: "text", text: words }] },
+      }),
+    ])
+      expect(refusalsIn([report, ended({})])).toEqual([{ kind: "turn-ended" }]);
+  });
+
+  test("a rejection that expired while waiting for the result cannot start another hold", () => {
+    const clock = manualClock(FAKE_START);
+    const follow = followClaude(NO_SIGNS, clock);
+    follow(weekly("rejected", clock.now() / 1000 + 1));
+    clock.advance(1000);
+    expect(
+      follow(ended({})).some((event) => event.kind === "model-refused"),
+    ).toBe(false);
+  });
+
+  test("a generic 429 is a short rate limit unless the provider also rejected a quota window", () => {
+    for (const error of [
+      apiError("rate_limit", "429 Too Many Requests"),
+      apiError("unknown", "API Error: 429 slow down"),
+      apiError("rate_limit", "API Error: Request rejected (429)"),
+      apiError("rate_limit", "Rate limit exceeded"),
+    ]) {
+      expect(refusalsIn([error, ended({})])[0]).toMatchObject({
+        refusal: { kind: "rate-limited", resets: null },
+      });
+      for (const reports of [
+        [rejected, error],
+        [error, rejected],
+      ])
+        expect(refusalsIn([...reports, ended({})])[0]).toMatchObject({
+          refusal: {
+            kind: "spent",
+            window: "seven_day",
+            resets: "2026-09-23T03:00:00.000Z",
+          },
+        });
+    }
+  });
+
+  test("a failed result can report throttling, but quoting the same text in a successful answer cannot", () => {
+    const text = "API Error: 429 Too Many Requests";
+    expect(
+      refusalsIn([
+        ended({
+          subtype: "error_during_execution",
+          is_error: true,
+          errors: [text],
+        }),
+        ended({ result: text }),
+      ]),
+    ).toEqual([
+      {
+        kind: "model-refused",
+        refusal: { kind: "rate-limited", resets: null },
+        said: text,
+      },
+      { kind: "turn-ended" },
+      { kind: "turn-ended" },
+    ]);
+  });
+
+  test("an allowed window reports availability, with a warning only when it names the share used", () => {
     expect(following(NO_SIGNS)(WARNING)).toEqual([
       {
         kind: "limit-warning",
@@ -1260,7 +1391,13 @@ describe("Claude Code's usage limits", () => {
           },
         }),
       ),
-    ).toEqual([]);
+    ).toEqual([
+      {
+        kind: "limit-allowed",
+        window: WindowName.spelled("seven_day"),
+        resets: "2026-09-23T03:00:00.000Z",
+      },
+    ]);
     expect(
       following(NO_SIGNS)(
         line({ type: "rate_limit_event", rate_limit_info: {} }),
@@ -1276,7 +1413,13 @@ describe("Claude Code's usage limits", () => {
           },
         }),
       ),
-    ).toEqual([]);
+    ).toEqual([
+      {
+        kind: "limit-allowed",
+        window: WindowName.spelled("seven_day"),
+        resets: null,
+      },
+    ]);
   });
 
   test("rejected (UNVERIFIED: never recorded) refuses the turn as a spent window with its reset, once, before the turn ends", () => {
@@ -1313,22 +1456,188 @@ describe("Claude Code's usage limits", () => {
     });
   });
 
+  const fiveAllowed = line({
+    type: "rate_limit_event",
+    rate_limit_info: {
+      status: "allowed",
+      rateLimitType: "five_hour",
+      resetsAt: 1789575600,
+    },
+  });
+  const compactionError = (compact_error: string) =>
+    line({
+      type: "system",
+      subtype: "status",
+      status: null,
+      compact_result: "failed",
+      compact_error,
+    });
+  const terminalError = (result: string) =>
+    ended({ subtype: "error_during_execution", is_error: true, result });
+  const spending = "You've hit your individual spend limit";
+  const compactSpend = `Error during compaction: ${spending}`;
+
+  test.each([false, true])(
+    "compaction spending survives a rejected five-hour window, matching allowance: %s",
+    (allows) => {
+      const compact = compactionError(compactSpend);
+      for (const frames of [
+        [REJECTED, compact],
+        [compact, REJECTED],
+      ])
+        expect(
+          refusalsIn([...frames, ...(allows ? [fiveAllowed] : []), ended({})]),
+        ).toEqual([
+          {
+            kind: "model-refused",
+            refusal: { kind: "spend-limit" },
+            said: compactSpend,
+          },
+          { kind: "turn-ended" },
+        ]);
+    },
+  );
+
+  test("a failed terminal login overrides the window and its earlier explanation", () => {
+    for (const frames of [[REJECTED], blocked])
+      expect(refusalsIn([...frames, terminalError("Login expired")])).toEqual([
+        { kind: "model-refused", refusal: { kind: "signed-out" }, said: null },
+        { kind: "turn-ended" },
+      ]);
+  });
+
+  test("a terminal result and each reported error contribute their strongest evidence", () => {
+    const login = {
+      kind: "model-refused",
+      refusal: { kind: "signed-out" },
+      said: null,
+    } as const;
+    for (const terminal of [
+      { errors: ["429 Too many requests"], result: "Login expired" },
+      { errors: ["request failed", spending], result: "Login expired" },
+    ])
+      expect(
+        refusalsIn([
+          REJECTED,
+          ended({
+            subtype: "error_during_execution",
+            is_error: true,
+            ...terminal,
+          }),
+        ]),
+      ).toEqual([login, { kind: "turn-ended" }]);
+    expect(
+      refusalsIn([
+        REJECTED,
+        ended({
+          subtype: "error_during_execution",
+          is_error: true,
+          errors: ["request failed", spending],
+        }),
+      ]),
+    ).toEqual([
+      {
+        kind: "model-refused",
+        refusal: { kind: "spend-limit" },
+        said: spending,
+      },
+      { kind: "turn-ended" },
+    ]);
+  });
+
+  test.each([
+    ["unknown", "API Error: 529 overloaded_error", "overloaded"],
+    ["authentication_failed", "Please run /login", "signed-out"],
+  ] as const)(
+    "an initial %s refusal emits no assistant output",
+    (error, text, kind) => {
+      const follow = following(NO_SIGNS);
+      expect(follow(apiError(error, text))).toEqual([]);
+      expect(follow(ended({}))).toContainEqual({
+        kind: "model-refused",
+        refusal: { kind },
+        said: null,
+      });
+    },
+  );
+
+  test("a refusal does not hide a tool call in the same assistant message", () => {
+    const follow = following(NO_SIGNS);
+    const events = follow(
+      line({
+        type: "assistant",
+        error: "server_error",
+        uuid: "failure",
+        message: {
+          content: [
+            { type: "tool_use", id: "put", name: "shelf_put", input: {} },
+            { type: "text", text: "API Error: 529 overloaded_error" },
+          ],
+        },
+      }),
+    );
+    expect(events.map((event) => event.kind)).toEqual([
+      "item-opened",
+      "tool-input",
+    ]);
+  });
+
+  test("authentication outranks throttling and spending in every failure source", () => {
+    const login = apiError("authentication_failed", "Please run /login");
+    const throttle = apiError("rate_limit", "429 Too many requests");
+    for (const frames of [
+      [login, throttle, ended({})],
+      [login, compactionError(compactSpend), ended({})],
+      [
+        REJECTED,
+        compactionError("Error during compaction: Login expired"),
+        fiveAllowed,
+        ended({}),
+      ],
+      [apiError("rate_limit", spending), terminalError("Login expired")],
+      [
+        throttle,
+        ended({
+          subtype: "error_during_execution",
+          is_error: true,
+          errors: ["Login expired"],
+        }),
+      ],
+    ])
+      expect(refusalsIn(frames)).toEqual([
+        { kind: "model-refused", refusal: { kind: "signed-out" }, said: null },
+        { kind: "turn-ended" },
+      ]);
+  });
+
+  test("a spending error keeps its words across weaker assistant and terminal errors", () => {
+    const throttle = apiError("rate_limit", "429 Too many requests");
+    for (const [frames, said] of [
+      [
+        [REJECTED, compactionError(compactSpend), throttle, ended({})],
+        compactSpend,
+      ],
+      [[REJECTED, terminalError(spending)], spending],
+      [
+        [REJECTED, apiError("unknown", spending), fiveAllowed, ended({})],
+        spending,
+      ],
+    ] as const)
+      expect(refusalsIn(frames)).toEqual([
+        { kind: "model-refused", refusal: { kind: "spend-limit" }, said },
+        { kind: "turn-ended" },
+      ]);
+  });
+
   test("an individual spend limit in the compaction failure alone refuses the turn, but ordinary compaction errors do not", () => {
     const words =
       "Error during compaction: You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your 5-hour limit resets 9pm";
-    const failed = (compact_error: string) =>
-      line({
-        type: "system",
-        subtype: "status",
-        status: null,
-        compact_result: "failed",
-        compact_error,
-      });
+
     expect(
       refusalsIn([
-        failed(words),
+        compactionError(words),
         ended({}),
-        failed("too_few_groups"),
+        compactionError("too_few_groups"),
         ended({}),
       ]),
     ).toEqual([
@@ -1358,6 +1667,25 @@ describe("Claude Code's usage limits", () => {
       },
       said: words,
     };
+    for (const status of ["allowed", "allowed_warning"]) {
+      const allowance = line({
+        type: "rate_limit_event",
+        rate_limit_info: {
+          status,
+          rateLimitType: "five_hour",
+          resetsAt: 1789575600,
+          utilization: 0.8,
+        },
+      });
+      expect(
+        refusalsIn([
+          REJECTED,
+          apiError("rate_limit", words),
+          allowance,
+          ended({}),
+        ]),
+      ).toEqual([spent, { kind: "turn-ended" }]);
+    }
     expect(
       refusalsIn([REJECTED, apiError("rate_limit", words), ended({})]),
     ).toEqual([spent, { kind: "turn-ended" }]);
@@ -1400,6 +1728,20 @@ describe("Claude Code's usage limits", () => {
       { kind: "model-refused", refusal: { kind: "signed-out" }, said: null },
       { kind: "turn-ended" },
     ];
+    const login = apiError("authentication_failed", "Please run /login");
+    const allowed = line({
+      type: "rate_limit_event",
+      rate_limit_info: {
+        status: "allowed",
+        rateLimitType: "five_hour",
+        resetsAt: 1789575600,
+      },
+    });
+    for (const frames of [
+      [REJECTED, login],
+      [login, REJECTED],
+    ])
+      expect(refusalsIn([...frames, allowed, ended({})])).toEqual(signedOut);
     for (const text of EXPIRED_SIGN_IN_TEXTS)
       expect(refusalsIn([apiError("unknown", text), ended({})])).toEqual(
         signedOut,
@@ -1437,12 +1779,16 @@ describe("Claude Code's usage limits", () => {
     const litellm =
       'API Error: 422 {"message":"Budget has been exceeded! Key=example-local-key (sk-...DEMO) Current cost: 10.0, Max budget: 10.0","type":"budget_exceeded","param":null,"code":"422"}';
     let signs: readonly SpentSign[] = [];
-    const refused = (): readonly ProgramEvent[] =>
-      [apiError("unknown", litellm), ended({})]
+    const refused = (...more: readonly string[]): readonly ProgramEvent[] =>
+      [apiError("unknown", litellm), ...more, ended({})]
         .flatMap(following(() => signs))
         .filter((event) => event.kind === "model-refused");
     expect(refused()).toEqual([]);
     signs = [{ status: 422, says: "budget_exceeded" }];
+    expect(refused(REJECTED)).toEqual(refused());
+    expect(
+      refused(apiError("rate_limit", "You've hit your weekly limit")),
+    ).toEqual(refused());
     expect(refused()).toEqual([
       {
         kind: "model-refused",

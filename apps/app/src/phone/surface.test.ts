@@ -75,7 +75,6 @@ const ASKS: {
   update: { kind: "update", page: "candidate-ab12cd34" },
 };
 
-// The phone's shell reads the same list in native/shell/tests/phone.rs.
 test("everything the page asks of the phone is on the list its shell can read", async () => {
   const host = answering(() => ({}));
   await host.surface.read();

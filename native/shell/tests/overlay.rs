@@ -119,7 +119,6 @@ fn carried_while_away_the_page_is_told_again_only_when_tendy_crosses_the_middle_
 const CHAT: &str = "the chat";
 const TEND: &str = "Tend";
 
-/// Moves the keyboard as macOS does: the chat takes it from the window in front, which stays in front and gets it back once the chat lets go.
 struct Mac {
     front: Cell<(&'static str, &'static str)>,
     tends_last: Cell<Option<&'static str>>,

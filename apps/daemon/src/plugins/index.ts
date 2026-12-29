@@ -1302,8 +1302,6 @@ const removePress = (
     return done("removed", { name: line.name, files: [...line.files] });
   });
 
-// Personal drafts share plugin placement and rollback, without changing
-// ownership of files recorded in the plugin lock.
 export const placeDraft = async (
   ports: Pick<PluginPorts, "files" | "served" | "ids">,
   folder: string,

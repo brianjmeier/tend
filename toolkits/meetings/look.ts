@@ -212,7 +212,6 @@ const waitingIn = (
       ),
   );
 
-// A look that is refused checks no owner, so the Reader keeps only the meetings known to be the owner's.
 const takenFromReader = async (tend: Tend, garden: string): Promise<void> => {
   const kept = await meetingsIn(tend, garden);
   if (kept.every((one) => one.owned || one.stage.kind !== "reading")) return;

@@ -40,7 +40,6 @@ export const notifications = (
   let pending = new Set<string>();
   let previous: Devices | null = null;
 
-  // What each push that still waits will tell of: a question joining its card goes with it.
   const waiting = new WeakMap<PushAddress, Map<string, Alert[]>>();
 
   const send = async (
@@ -76,7 +75,6 @@ export const notifications = (
       await sleep(world.clock, delay, signal);
       const ticket = await sealed();
       if (ticket === null) return;
-      // The ticket can carry no more: what joins from here on gets a push of its own.
       cards.delete(card);
       const result = await providers.send(
         push.kind,
@@ -133,7 +131,6 @@ export const notifications = (
       calling.filter(({ key }) => !known.has(key)),
       ({ card }) => card,
     );
-    // Waking a garden neither creates a new question nor revives an alert cancelled by snoozing.
     pending = new Set(
       calling
         .map(({ key }) => key)

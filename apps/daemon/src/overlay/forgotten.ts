@@ -16,7 +16,6 @@ import type { Writer } from "../state/index";
 import type { HomeSees, Signed } from "./index";
 import { isAsMuch } from "./may";
 
-/** What Home might see when something of the screen last went to it. It stays as it was until what waits for Home is dropped, so that Tend can end at any moment. Null when that is still to be done whatever Home may see. */
 export const HOME_SAW = partKey(["overlay", "home-saw"]);
 
 const homeSaw = struct<HomeSees>({
@@ -26,22 +25,16 @@ const homeSaw = struct<HomeSees>({
 
 const SEES_NOTHING: HomeSees = { allowed: [], exclude: [] };
 
-/** Each says why what waits of the screen for Home is not dropped yet, or null when nothing is left to drop. */
 export type HomeSaw = {
-  /** Drops it when Home may see less now than when something last went to it. */
   followed(): Promise<string | null>;
-  /** The same for the person, who waits for it two seconds at most. It goes on without them. */
   soon(): Promise<string | null>;
-  /** The same for what just went by these lists, which may have become less on its way. */
   went(before: HomeSees | null): Promise<string | null>;
-  /** Tries again what was refused, at once when a machine connects and else less often after each refusal, until the signal ends it. */
   follow(
     connected: (heard: () => void, signal: AbortSignal) => void,
     signal: AbortSignal,
   ): Promise<void>;
 };
 
-/** How long the person waits for what Tend does beside what they asked. */
 export const SOON_MS = 2_000;
 
 export const LATE = "it did not answer in time";
@@ -64,16 +57,13 @@ export const homeSawOn = ({
 }: {
   readonly writer: Writer;
   readonly clock: Clock;
-  /** Whether a Home is known. One that was not heard of yet is asked later. */
   readonly isHome: () => boolean;
   readonly sees: () => HomeSees | null;
-  /** Has what waits of the screen for Home dropped. Why it was not, or null. */
   readonly forget: () => Promise<string | null>;
   readonly report: (what: string, error: unknown) => void;
 }): HomeSaw => {
   let failed: string | null = null;
   let last: Promise<string | null> = Promise.resolve(null);
-  // One at a time, or an earlier list could be kept over a later one.
   const inTurn = (work: () => Promise<string | null>) => {
     last = last.then(async () => {
       try {

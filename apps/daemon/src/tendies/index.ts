@@ -107,6 +107,7 @@ import {
   type StartWorks,
   type Tells,
   type TendyStart,
+  type PersonStart,
   type Revival,
   type WorkState,
   type AwayTo,
@@ -128,6 +129,8 @@ import {
 import type { KnownByOf } from "./known-by";
 import {
   CredentialName,
+  sameProvider,
+  routePick,
   Effort,
   resumeToken,
   type Credential,
@@ -370,7 +373,7 @@ import {
   type Placing,
   type Reader,
 } from "./place";
-import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
+import { KEPT_LISTENERS } from "../settings/kept-listeners";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { withoutKeptBoards } from "../boards/lease-lists";
 import { gardenHeldIn } from "../stored/held-leases";
@@ -438,6 +441,8 @@ export type TendiesOptions = {
   readonly models: Pick<
     Models,
     | "resolveSpawn"
+    | "providerStart"
+    | "initialChoice"
     | "startSpawn"
     | "pin"
     | "forTurn"
@@ -453,8 +458,8 @@ export type TendiesOptions = {
     | "signedOut"
   >;
   readonly repinned: (tendy: TendyId, restoreModel?: boolean) => void;
+  readonly watchProviders: (tendy: TendyId) => void;
   readonly hasProgramIssue?: (tendy: TendyId) => boolean;
-  /** Whose start waits for the person's answer about a project's own settings. */
   readonly projects: Pick<ProjectAnswers, "waitsFor" | "answered" | "wentOn">;
   readonly runs: Pick<
     Runs,
@@ -556,7 +561,6 @@ export type TendiesOptions = {
   readonly names: (garden: TendyId) => RouteNames;
   readonly zone: () => string;
   readonly fenced: () => string | null;
-  /** Why this hand may not prepare the draft, or give it this brief, or null when it may. */
   readonly prepareRefusal: (
     by: Hand,
     draft: RosterEntry,
@@ -578,7 +582,6 @@ type NameProposed = {
   readonly proposed: string;
 };
 
-/** An ended Tendy the person has not yet deleted or kept, and the garden whose board asks them. */
 export type DeletionWaiting = {
   readonly tendy: TendyId;
   readonly name: string;
@@ -623,13 +626,10 @@ export type Tendies = {
     fork: Forking,
   ): Promise<Answer>;
   startForked(start: TendyStart, starter: TendyId): Promise<Answer>;
-  /** A garden on the roster that runs nothing and holds no folder until it begins. */
   startDraft(start: DraftStart, by: Hand, opening: Opening): Promise<Answer>;
   begin(tendy: TendyId, brief: string, asked: BriefFrom): Promise<Answer>;
-  /** Why this hand may not write a card on the draft, or null when it may. */
   cardRefusal(tendy: TendyId, by: Hand, pressed: Pressed | null): Answer | null;
   isDraft(tendy: TendyId): boolean;
-  /** Whether it is a draft or is only now beginning, so mail waits until it has heard its brief, or the words that began it. */
   waitsToBegin(tendy: TendyId): boolean;
   moveReading(
     tendy: TendyId,
@@ -637,7 +637,6 @@ export type Tendies = {
     signal: AbortSignal | null,
   ): Promise<Answer>;
   readingOf(tendy: TendyId): ReadingAt;
-  /** Limits the reach of a live Tendy for good. Nothing gives it back. */
   limitReach(tendy: TendyId): Promise<void>;
   reloaded(): Promise<void>;
   finishing(tendy: TendyId): Finishing | "none";
@@ -656,18 +655,15 @@ export type Tendies = {
     pressed: Pressed,
   ): Promise<Answer>;
   wake(tendy: TendyId): Promise<Woken>;
-  /** Goes on with one that waited for the person's answer about a project. */
   goesOn(tendy: TendyId): Promise<void>;
   ended(ref: string): boolean;
   known(tendy: TendyId): boolean;
-  /** Whether it helps another, also while it is being started. */
   helps(tendy: TendyId): boolean;
   nameTaken(name: string): boolean;
   restore(tendy: TendyId, by: Hand): Promise<Answer>;
   forget(tendy: TendyId, by: Hand): Promise<Answer>;
   sweep(): Promise<void>;
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>;
-  /** As end, for a caller that cannot wait long: a slow end answers that it goes on. once hears how it ended, whenever that is. */
   endWithin(
     tendy: TendyId,
     by: Hand,
@@ -702,7 +698,6 @@ export type Tendies = {
   stop(tendy: TendyId, by: Hand): Promise<Stopping>;
   endRun(tendy: TendyId, waiting: readonly Delivery[]): void;
   withdraw(saying: SayOf, from: SaidFrom): Promise<TakenBack>;
-  /** Nothing of the person's screen still waits to be read by this Tendy. */
   forgetScreen(tendy: TendyId): Promise<Answer>;
   steer(saying: SayOf): Promise<Answer>;
   compact(tendy: TendyId, by: Hand): Promise<Answer>;
@@ -744,7 +739,6 @@ export type Tendies = {
   sleepers(): readonly Pick<Live, "id" | "helping">[];
   snoozes(): Snoozes;
   grewIn(tendy: TendyId): TendyId | null;
-  /** The snoozed gardens that go back into this one, each with the garden it would go into instead once this one has ended. */
   leavesTo(ending: TendyId): readonly LeavesTo[];
   snoozeInto(snoozing: SnoozingInto): Promise<SnoozedInto>;
   wakeOut(
@@ -784,7 +778,6 @@ export type SnoozedInto =
 export type WokeOut =
   | { readonly kind: "woken"; readonly woken: Awoke }
   | { readonly kind: "awake" }
-  /** The garden it grew in is not listed. Only the person at this computer puts it into the next one up. */
   | { readonly kind: "unheard"; readonly into: TendyId }
   | Refused;
 
@@ -824,7 +817,6 @@ export type Hosted =
 
 export type Woken =
   | { readonly kind: "awake" }
-  /** It starts once the person has said what agents may use of this project, and what it is told is kept until then. */
   | {
       readonly kind: "waits";
       readonly project: string;
@@ -944,7 +936,6 @@ type Ended = {
   readonly proposedName: string | null;
   readonly standing: Standing;
   readonly deletion: Deletion | null;
-  /** Whether Tend could not look for work of it that was never pushed. */
   readonly unchecked: boolean;
   readonly generation: number;
 };
@@ -1004,12 +995,22 @@ const credential = union<Credential>({
   own: {},
 });
 
-const route = struct<Route>({
+const routeFields = {
   program: ProgramName,
   credential,
   model: nullable(ModelId),
   effort: nullable(Effort),
-});
+};
+const originalRoute = struct(routeFields);
+const namedRoute = struct({ ...routeFields, instance: text });
+const route = shaped<Route>(
+  { either: [originalRoute.shape, namedRoute.shape] },
+  (value, where, refuse) =>
+    (isRecord(value) && "instance" in value
+      ? namedRoute
+      : originalRoute
+    ).decode(value, where, refuse),
+);
 
 const routes = struct<Routes>({ home: route, on: route });
 
@@ -1677,7 +1678,6 @@ const roster = (
       ? (preparing.get(id)?.remote ?? preparingIn(writer.doc(), id))
       : null;
   const beginning = singleFlight<TendyId, Answer | null>();
-  // An older Tend may have woken one: a conversation means it has begun.
   const isDraft = (id: TendyId): boolean =>
     conversations.edge(id) === null && draftIn(writer.doc(), id);
   const asksAbout = (id: TendyId): string | null =>
@@ -2574,7 +2574,7 @@ const roster = (
   };
 
   const started = async (
-    start: TendyStart,
+    start: PersonStart,
     by: Hand,
     asked: Asked,
   ): Promise<Answer> => {
@@ -2586,8 +2586,16 @@ const roster = (
         ? placeIn(role, start.parent, readerOf(by, start.parent))
         : await placeGiven(role, start.works);
     if (place.kind === "refused") return place;
-    const picked: PinnedOn | null =
-      start.route === null ? null : { kind: "route", route: start.route };
+    if (start.choice && (by.kind !== "person" || start.route !== null))
+      return refused(
+        "denied",
+        "A model choice belongs to the person starting this Tendy.",
+      );
+    const picked: PinnedOn | null = start.choice
+      ? { kind: "choice", ...start.choice }
+      : start.route === null
+        ? null
+        : { kind: "route", route: start.route };
     const spawn = models.startSpawn(
       start.parent,
       start.role,
@@ -2637,7 +2645,6 @@ const roster = (
       start.reads,
       stop.signal,
     );
-    // A supervisor speaks to its helper as soon as the start answers, so a helper's start waits for its folder.
     const checkout =
       remote === null || asked.helping !== null
         ? await checkingOut
@@ -2692,6 +2699,9 @@ const roster = (
           new Map<PartKey, Json | null>([
             [INDEX, { ids: [...order, entry.id] }],
             [keyOf(entry.id), written],
+            ...(picked?.kind === "choice"
+              ? models.initialChoice(entry.id, picked, by, spawn.route)
+              : []),
             readsPart(entry.id, start.reads),
             folderPart(entry.id, place.kind === "given" ? place.at : null),
             ...(start.works.kind === "repository"
@@ -2738,7 +2748,9 @@ const roster = (
       );
     }
     const { written, latest } = listed;
-    if (picked !== null) await pinnedAtStart(latest, picked, by);
+    if (picked !== null && picked.kind !== "choice")
+      await pinnedAtStart(latest, picked, by);
+    if (launched?.kind === "launched") options.watchProviders(entry.id);
     if (latest !== written)
       await write(latest).catch((error: unknown) =>
         report(`keeping the record of ${entry.name}`, error),
@@ -2852,13 +2864,11 @@ const roster = (
   const notBegun = (tendy: TendyId): boolean =>
     beginning.pending.has(tendy) || isDraft(tendy);
 
-  // Drafts whose first words are the person's, until those words are heard.
   const firstWords = new Map<TendyId, number>();
 
   const waitsToBegin = (tendy: TendyId): boolean =>
     notBegun(tendy) || firstWords.has(tendy);
 
-  // A null brief asks only who may write on it.
   const prepareRefusal = (
     entry: Live,
     asked: Pick<BriefFrom, "by" | "pressed">,
@@ -2911,7 +2921,6 @@ const roster = (
     return hand.kind === "person" ? "The person" : "Tend";
   };
 
-  /** Tells one that is awake, or keeps it for one that waits for an answer. */
   const toldOrKept = async (
     entry: Live,
     delivery: Delivery,
@@ -2924,7 +2933,6 @@ const roster = (
         refusedWith("gone", unheard)
       );
     const kept = await conversations.keepWords(entry.id, delivery);
-    // The answer may have come before there was anything to go on with.
     if (asksAbout(entry.id) === null)
       options.background(`going on with ${entry.name}`, () => goesOn(entry.id));
     return kept;
@@ -2964,7 +2972,6 @@ const roster = (
       );
   };
 
-  // A null brief is followed by the person's own words.
   const leavesDraft = async (
     entry: Live,
     brief: string | null,
@@ -3044,7 +3051,6 @@ const roster = (
       const woken = await relaunch(now, "new");
       const after = live(id);
       if (!isLive(after)) return after;
-      // A daemon that is stopping leaves it a draft for the next.
       if (!runs.accepting())
         return refusedWith(
           "unreachable",
@@ -3091,7 +3097,6 @@ const roster = (
     if (brief.trim() === "" && options.cards(tendy).length === 0)
       return refused("invalid", nothingToGoOnWords(entry.name));
     const held = await leavesDraft(entry, brief, asked);
-    // Lets in the mail that waited for it to begin.
     touched();
     return held ?? done("begun", tendy);
   };
@@ -3155,7 +3160,6 @@ const roster = (
         await releasing({ ...asked, worktree: checkout.at });
       return "over";
     };
-    // A daemon that is stopping leaves it to the next, which finds its part.
     if (!runs.accepting()) return "over";
     if (!isLive(live(id))) return giveBack();
     if (preparingIn(writer.doc(), id) === null) return "over";
@@ -3179,7 +3183,6 @@ const roster = (
       waits = woken.kind === "waits";
       if (woken.kind === "asleep") return couldNotBegin(entry, woken.why);
     }
-    // Cleared first, so its brief is sent once at most, and mail that came meanwhile never stands in for it.
     await preparedNow(id);
     await briefed(entry, { by: entry.startedBy, pressed, from: "here" }, waits);
     return "over";
@@ -3260,8 +3263,6 @@ const roster = (
     waits: boolean,
   ): Promise<void> => {
     if (entry.helping !== null) return;
-    // Delivering a brief already waits for the initial read. An empty start
-    // must not report success earlier while its first tool would be refused.
     if (entry.brief.trim() === "") {
       await conversations.of(entry.id)?.initialRead;
       return;
@@ -3378,7 +3379,10 @@ const roster = (
         kind: "fresh",
         why: movedWords(starter.conversation.program, role, on.program),
       };
-    if (!runs.forks(of, on))
+    if (
+      (starter.routes && !sameProvider(starter.routes.on, on)) ||
+      !runs.forks(of, on)
+    )
       return {
         kind: "fresh",
         why: cannotCarryWords(starter.conversation.program),
@@ -3457,6 +3461,7 @@ const roster = (
         : { kind: "asleep", why };
     }
     await keepHeld(entry.id);
+    options.watchProviders(entry.id);
     const becoming = {
       name: entry.name,
       role: entry.role,
@@ -3664,7 +3669,7 @@ const roster = (
           [INDEX, { ids: [...order, home.id] }],
           [keyOf(home.id), home],
         ]);
-        parts.set(KEPT_AUTOMATIONS, true);
+        parts.set(KEPT_LISTENERS, true);
         parts.set(KEPT_TOOLKITS, true);
         if (initial !== null) {
           if (doc.part(HOME_PART) !== null)
@@ -4410,13 +4415,22 @@ const roster = (
   const routed = async (
     entry: Live,
   ): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
-    if (entry.routes !== null) return { kind: "routed", routes: entry.routes };
-    const spawn = spawnOf(entry);
+    const fresh = models.providerStart(entry.id, entry.role);
+    if (fresh === null && entry.routes !== null)
+      return { kind: "routed", routes: entry.routes };
+    const spawn = fresh ?? spawnOf(entry);
     if (spawn.kind === "refused")
       return { kind: "asleep", why: spawn.refusal.why };
     const routes: Routes = { home: spawn.route, on: spawn.route };
     try {
-      await keep(entry.id, (was) => ({ ...was, routes }));
+      await keep(entry.id, (was) => ({
+        ...was,
+        routes,
+        conversation:
+          was.routes && !sameProvider(was.routes.on, routes.on)
+            ? null
+            : was.conversation,
+      }));
     } catch (error) {
       return {
         kind: "asleep",
@@ -4538,7 +4552,9 @@ const roster = (
         route: route.routes.on,
         home: route.routes.home,
         resume:
-          entry.conversation === null
+          entry.conversation === null ||
+          (entry.routes !== null &&
+            !sameProvider(entry.routes.on, route.routes.on))
             ? null
             : {
                 token: resumeToken(entry.conversation.token),
@@ -4566,6 +4582,7 @@ const roster = (
         () => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]),
       );
     await keepHeld(entry.id);
+    options.watchProviders(entry.id);
     if (owed.delete(entry.id)) await continued(entry);
     return { kind: "awake" };
   };
@@ -4665,7 +4682,6 @@ const roster = (
     return relaunch(entry, "kept");
   };
 
-  /** Whether it still has all it was told, since it never began. */
   const neverBegan = async (tendy: TendyId): Promise<boolean> =>
     conversations.edge(tendy) === null &&
     !isDraft(tendy) &&
@@ -4675,7 +4691,6 @@ const roster = (
   const goesOn = async (tendy: TendyId): Promise<void> => {
     const starter = forkIn(writer.doc(), tendy);
     if (starter !== null) {
-      // One whose starter is at work is taken when that turn ends.
       if (turnRuns(starter)) return;
       await takenForks(starter);
     } else {
@@ -4690,9 +4705,6 @@ const roster = (
     if (runs.accepting()) await options.projects.wentOn(tendy);
   };
 
-  // Stop must also reach requests still waiting for a program or an ask.
-  // Drop the group on Stop. Later requests get a new group even if the
-  // previous launch is still resolving. Delivery itself belongs to the owner.
   const submitting = new Map<TendyId, { count: number }>();
   const beforeDelivery = async (
     tendy: TendyId | null,
@@ -4819,8 +4831,6 @@ const roster = (
       return said(
         refused("gone", `${entry.name}'s run ended before it heard you`),
       );
-    // A retry can arrive after the program has asked a question about
-    // these very words. Let delivery reconcile it without answering for the person.
     if (speaksNow && from === "here" && conversation !== null) {
       const known = await conversation
         .knowsSay(saying.id)
@@ -4977,7 +4987,6 @@ const roster = (
     { readonly entry: Live; readonly answer: Promise<Answer> }
   >();
 
-  // Ends that failed while their record could not be written either.
   const unmarked = new Map<TendyId, Ending>();
 
   const endingOf = (tendy: TendyId): Ending | null =>
@@ -5113,7 +5122,6 @@ const roster = (
         };
         await (asleep === undefined ? kept(ended) : endedAsleep(ended, asleep));
       });
-      // Last, so that one whose end was not kept is still begun or ended again.
       if (preparingIn(writer.doc(), tendy) !== null) await preparedNow(tendy);
     } catch (error) {
       return notEnded(
@@ -5498,8 +5506,9 @@ const roster = (
         return made.id;
       }
       taken.add(found.id);
-      if (found.parent !== parent || found.name !== name)
-        placed.push({ ...found, parent, name });
+      const nextName = holding(name, found.id) === null ? name : found.name;
+      if (found.parent !== parent || found.name !== nextName)
+        placed.push({ ...found, parent, name: nextName });
       return found.id;
     };
     const settings = standing(
@@ -5518,6 +5527,21 @@ const roster = (
       })),
       ...gone,
     ];
+    if (
+      keptUnread !== null &&
+      [...records.values()].some(
+        (one) =>
+          one.role === SETTINGS_ROLE &&
+          (one.kind === "live" || one.life.kind === "kept") &&
+          !taken.has(one.id),
+      )
+    )
+      return options.log({
+        kind: "error",
+        reason: "not planted",
+        subject: SETTINGS_NAME,
+        words: `Tend could not read which gardens it keeps for Settings (${keptUnread}), and could not identify every existing keeper by name, so it left the saved gardens unchanged.`,
+      });
     const kept: SettingsGardens = { settings, jobs };
     if (
       planted.length === 0 &&
@@ -5894,7 +5918,6 @@ const roster = (
     const found = restorable(tendy, by);
     if (found.kind === "refused") return found;
     const { record, life } = found;
-    // The begin its end cut off has to see that it ended.
     if (beginning.pending.has(tendy))
       return refused(
         "invalid",
@@ -5969,8 +5992,6 @@ const roster = (
           : goneSince
             ? await newestSave(record.id)
             : null;
-    // Changes go back only on the commit they were made on, so once they are
-    // back the commits under them are too.
     const laid =
       changes === null
         ? commits
@@ -6000,7 +6021,6 @@ const roster = (
   const restore = (tendy: TendyId, by: Hand): Promise<Answer> =>
     oneAtATime(tendy, async () => {
       const answer = await restoreNow(tendy, by);
-      // One that never began still has its brief, and goes on to its start or to the wait for it.
       if (answer.kind === "done" && (await neverBegan(tendy)))
         options.background(`going on with ${tendy}, which was restored`, () =>
           goesOn(tendy),
@@ -6292,8 +6312,6 @@ const roster = (
     try {
       await conversations.of(entry.id)?.rest(by);
     } catch (error) {
-      // A final write can fail after the conversation has retired. Its
-      // orphaned run would block the next launch even after storage recovers.
       if (
         before !== null &&
         runs.live(entry.id)?.id === before.id &&
@@ -6722,19 +6740,23 @@ const roster = (
   const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
     on.kind === "ladder"
       ? models.pinnable(gardenOf(entry), role).includes(on.ladder)
-      : on.kind === "model" || on.kind === "order"
-        ? models.resolveSpawn(gardenOf(entry), role, { on, by: TEND }).kind ===
-          "route"
-        : models.pickRefusal(gardenOf(entry), role, on.route, TEND) === null;
+      : on.kind === "choice"
+        ? on.lock !== null || models.steps(entry.id, role, null).length > 0
+        : on.kind === "model" || on.kind === "order"
+          ? models.resolveSpawn(gardenOf(entry), role, { on, by: TEND })
+              .kind === "route"
+          : models.pickRefusal(gardenOf(entry), role, on.route, TEND) === null;
 
   const pinWords = (on: PinnedOn): string =>
     on.kind === "ladder"
       ? `the fallback pool ${on.ladder}`
-      : on.kind === "order"
-        ? "its model and account order"
-        : on.kind === "model"
-          ? `${on.model}${on.pool === null ? "" : ` on ${on.pool}`}`
-          : on.route.program;
+      : on.kind === "choice"
+        ? (on.model ?? "the selected provider")
+        : on.kind === "order"
+          ? "its model and account order"
+          : on.kind === "model"
+            ? `${on.model}${on.pool === null ? "" : ` on ${on.pool}`}`
+            : on.route.program;
 
   const seatOf = (id: TendyId): Seat | null => {
     const record = find(id);
@@ -6892,14 +6914,20 @@ const roster = (
     const routes =
       spawn.kind === "route" ? { home: spawn.route, on: spawn.route } : null;
     try {
-      await keep(entry.id, (was) => ({ ...was, routes }));
+      await keep(entry.id, (was) => ({
+        ...was,
+        routes,
+        conversation:
+          was.routes && routes && !sameProvider(was.routes.on, routes.on)
+            ? null
+            : was.conversation,
+      }));
     } catch (error) {
       return refused(
         "unreachable",
         `${entry.name}'s pin is kept, but its next route could not be (${thrownWords(error)})`,
       );
     }
-    // A failed launch can leave a reminder without a live run to move.
     if (options.hasProgramIssue?.(entry.id)) repinned(entry.id, restoreModel);
     return answer;
   };
@@ -6968,11 +6996,11 @@ const roster = (
         alive: runs.live(entry.id) !== null,
         role: entry.role,
         pinned:
-          pin?.kind !== "order"
+          pin?.kind !== "order" && pin?.kind !== "choice"
             ? pin
             : on === null
               ? null
-              : { kind: "route", route: on },
+              : { kind: "route", route: routePick(on) },
         ladders: models.pinnable(gardenOf(entry), entry.role),
         steps: stepsOf(entry, on, programs, names),
         worktree: entry.worktree !== null,
@@ -7027,7 +7055,6 @@ const roster = (
     const owner = conversations.of(tendy);
     if (by.kind === "person") {
       submitting.delete(tendy);
-      // A launch already in flight must not inject its automatic Continue.
       owed.delete(tendy);
       unrevived.delete(tendy);
     }
@@ -7215,25 +7242,40 @@ const roster = (
         if (run !== null)
           inOrder(async () => {
             if (startedOverFrom.get(tendy) !== run.id)
-              await keep(tendy, (was) => ({
-                ...was,
-                conversation: {
-                  token: event.token,
-                  program: run.plan.route.program,
-                  server: run.plan.server,
-                },
-              }));
+              await keep(tendy, (was) => {
+                if (was.routes && !sameProvider(was.routes.on, run.plan.route))
+                  return was;
+                return {
+                  ...was,
+                  conversation: {
+                    token: event.token,
+                    program: run.plan.route.program,
+                    server: run.plan.server,
+                  },
+                };
+              });
           });
       }
       if (event.kind === "switched") {
         inOrder(() =>
-          keep(tendy, (was) => ({
-            ...was,
-            routes:
-              was.routes === null ? null : { ...was.routes, on: event.route },
-          })),
+          keep(tendy, (was) => {
+            const run = runs.live(tendy);
+            const here = run && sameProvider(run.plan.route, event.route);
+            const keepPrior =
+              was.routes && sameProvider(was.routes.on, event.route);
+            return {
+              ...was,
+              routes:
+                was.routes === null ? null : { ...was.routes, on: event.route },
+              conversation:
+                here && run.plan.resume === null
+                  ? heldBy(run)
+                  : keepPrior
+                    ? was.conversation
+                    : null,
+            };
+          }),
         );
-        inOrder(() => keepHeld(tendy));
       }
       if (event.kind === "ended" && event.of === "work")
         inOrder(() => keep(tendy, (was) => ({ ...was, turns: was.turns + 1 })));
@@ -7882,8 +7924,6 @@ const roster = (
       : done("result", record.result);
   };
 
-  // The same component starts many boards. Select it afresh for inherited
-  // settings, and discard all templates when the loaded code changes.
   let starterCode: Registry | null = null;
   const starterBoards = new Map<ComponentId | null, GardenBoard>();
   const starterTemplates = new Map<ComponentId | null, string | null>();
@@ -8424,7 +8464,7 @@ const roster = (
         threads: [],
         waiting: [],
         machines: [],
-        automations: [],
+        listenerSwitches: [],
         repositories: [],
         descriptions: [],
         views: [],

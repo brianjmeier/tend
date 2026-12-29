@@ -276,13 +276,11 @@ export type AsksOptions = {
     id: SettingId,
     words: string,
   ) => string;
-  /** Hands what the person typed or picked on a sign-in card to the step of the sign-in it shows. */
   readonly signIn: (
     at: SignInAt,
     given: string,
     ask: CallId,
   ) => Promise<SignInTold>;
-  /** Tells the sign-in under this key that one of its cards ended however it ended, and whether other cards of it are still open. */
   readonly signInEnded: (key: string, otherCards: boolean) => Promise<void>;
   readonly picked: (
     tendy: TendyId,
@@ -309,11 +307,8 @@ export type AsksOptions = {
     call: OfferedCall,
     words: string,
   ) => Promise<Answer>;
-  /** The machine these cards are kept on. */
   readonly machine: MachineId;
-  /** Whether a Tendy that is not on the roster has left for good, and is not only out of sight on the machine it ran on. */
   readonly hasLeft: (tendy: TendyId, machine: string) => boolean;
-  /** Runs a call in the hand of the toolkit itself. */
   readonly gone: (toolkit: ToolkitId, call: OfferedCall) => Promise<Answer>;
   readonly inName: Readonly<Record<RaisedInName, InName>>;
   readonly overdue: (ask: Call) => void;
@@ -337,10 +332,8 @@ export type Waiting = {
   readonly program: boolean;
 };
 
-/** Which sign-in a card is for, and the step of it the card shows. */
 export type SignInAt = { readonly key: string; readonly step: string };
 
-/** What a sign-in's card asks for: a pick its program waits for, or what its page gives the person. */
 export type SignInShows =
   | {
       readonly kind: "asks";
@@ -362,7 +355,6 @@ export type SignInTold =
 
 export type SignInAsking = {
   readonly context: string;
-  /** Read at the moment the card is written, and null once the sign-in ended. */
   readonly shows: () => SignInShows | null;
   readonly key: string;
   readonly answerBy: At;
@@ -399,9 +391,7 @@ export type Asks = {
   ): Promise<Answer>;
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>;
   raiseSignIn(tendy: TendyId, asking: SignInAsking): Promise<Answer>;
-  /** Shows this step on every open card of the sign-in under this key. */
   signInGoesOn(key: string, shows: SignInShows): Promise<void>;
-  /** Closes every open card of the sign-in under this key but the one being answered, and tells each Tendy these words. */
   endSignIn(
     key: string,
     words: string,
@@ -409,7 +399,6 @@ export type Asks = {
   ): Promise<void>;
   show(by: Hand, look: Showing): Promise<Answer>;
   showAs(tendy: TendyId, look: Showing, by: RaisedAs): Promise<Answer>;
-  /** `stated` is read at the moment the card is written, after any answer to it under way. */
   stateAs(
     tendy: TendyId,
     key: string,
@@ -432,7 +421,6 @@ export type Asks = {
   ): Promise<AnswerRead>;
   answeredFrom(ask: CallId, garden: TendyId): Promise<Answer>;
   dismiss(ask: CallId, from: SaidFrom): Promise<Answer>;
-  /** Whether an answer to it only gives the words back to the Tendy that asked, or closing it only takes a notice away. Where it does not, something is done because of it. */
   onlyTells(ask: CallId): boolean;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
   leaving(tendy: TendyId, why: string): void;
@@ -521,7 +509,6 @@ type Settled = Exclude<State, { readonly kind: "open" }>;
 
 type RaisedBy = "itself" | "code";
 
-/** Who picked an option: the person, from here or not, or the time a card had, once it ran out. */
 type PickedBy = SaidFrom | "time";
 type NoteWritten = (tendy: TendyId, at: At) => Promise<void>;
 
@@ -539,7 +526,6 @@ type PicksRun = {
   readonly calls: readonly (OfferedCall | null)[];
 };
 
-/** Whom a card is for, with the machine each ran on when it was raised. */
 type Gone = {
   readonly tendies: readonly {
     readonly tendy: TendyId;
@@ -562,9 +548,7 @@ type Part = {
   readonly secrets: SecretsFor | null;
   readonly signIn: SignInAt | null;
   readonly runs: PicksRun | null;
-  /** Whether it is this machine's own, and stays here wherever Home runs. Its toolkit tells whoever it was raised for, on whatever machine. */
   readonly stays: boolean;
-  /** Whether one that stays was raised here for a garden on another machine, which hears the answer as it would there. */
   readonly afar: boolean;
   readonly whenGone: Gone | null;
   readonly state: State;
@@ -616,7 +600,6 @@ const picksRun = struct<PicksRun>({
   calls: list(nullable(struct<OfferedCall>({ tool: text, input: json }))),
 });
 
-// A sign-in stops with Tend, so only which one it was is kept, as an older Tend keeps it.
 const signInRead: Decoder<SignInAt> = {
   decode: (value, where, refuse) => ({
     key: text.decode(value, where, refuse),
@@ -709,7 +692,6 @@ const onPage = (part: Part): boolean => arguedPage(part.ask) !== null;
 const orderOf = (part: Part): number =>
   part.state.kind === "open" ? 0 : part.state.order;
 
-// Written only where it is so, so that an older Tend still reads every other card.
 const asJson = ({ stays, afar, whenGone, signIn, ...part }: Part): Json =>
   ({
     ...part,
@@ -731,7 +713,6 @@ type PartsRead = {
   readonly converted: readonly Part[];
 };
 
-// Through 0.0.13 these fields lived on the call, including on looks that never wait.
 const storedPart = (raw: Json | null): Json | null => {
   if (!isRecord(raw) || !isRecord(raw.ask) || !isRecord(raw.ask.wants))
     return raw;
@@ -783,8 +764,6 @@ const partsOf = (doc: Doc): PartsRead => {
   };
 };
 
-// A second operation in the same writer batch must see a revision or
-// withdrawal even before the live ask list has been updated.
 export const openQuestionsIn = (doc: Doc): readonly Call[] =>
   directKeysUnder(doc, PREFIX).flatMap((key) => {
     const part = doc.part(key);
@@ -847,8 +826,6 @@ const answeredAs = (reply: KeptReply): string => {
   return reply.labels.join(", ");
 };
 
-// A written answer is the decision. Words attached to a pick or a skip
-// belong to the asker alone and never enter another Tendy's context.
 const priorDecision = (
   author: string,
   question: Question,
@@ -1013,7 +990,6 @@ const untaken = (ask: Call, assumed: boolean): string => {
   return assumed ? ", so what you assumed is not agreed either" : "";
 };
 
-// One message for the whole of it: what a Tendy did under an assumption is as unanswered as its options are.
 const clearedTold = (ask: Call): string => {
   const waited = waitOf(ask);
   if (waited.kind !== "assumption")
@@ -1066,7 +1042,6 @@ const CLEARED_FOR_PERSON: Readonly<Record<Cleared, (asker: string) => string>> =
     left: () => "this question closed, since no answer came in time",
   };
 
-/** What the person reads when they answer a question that is closed. A Tendy reads `settledWords`, which names the ask it can look up. */
 const settledForPerson = ({ asker }: Part, settled: Settled): string => {
   if (settled.kind === "answered" || settled.kind === "handed")
     return "this question was already answered";
@@ -1321,7 +1296,6 @@ const statedAs =
   (by: AskedBy) =>
   (one: StatedQuestion): Question => ({
     ...statedQuestion(one),
-    // Nobody is told how a reminder is answered, so no words are asked for under it.
     ...(by === "reminder" ? { ownWords: "none" } : {}),
   });
 
@@ -1449,8 +1423,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     },
   });
 
-  // Settle dangling branches in the same write that removed or replaced
-  // their parent. An unrelated contribution on the same map stays open.
   const lostBranches = (updates: readonly Part[]): readonly Part[] => {
     const changed = new Map(updates.map((part) => [part.ask.id, part]));
     const lost: Part[] = [];
@@ -1498,7 +1470,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const settled = all
       .filter((part) => part.state.kind !== "open")
       .sort((a, b) => orderOf(b) - orderOf(a));
-    // History is bounded, but undelivered mail must survive a restart.
     const dropped = settled
       .slice(ASKS_KEPT)
       .filter((part) => letterOf(part)?.handed !== false);
@@ -1705,7 +1676,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const leftOption = (part: Part): string | null =>
     leftOptionOf(part.ask)?.label ?? null;
 
-  /** Words of their own, or none, are no answer such a card runs, so they count as leaving it. */
   const orAsLeft = (given: Answering): Answering => {
     const part = openOf(given.ask);
     const left = part === null ? null : leftOption(part);
@@ -1721,7 +1691,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         };
   };
 
-  /** Answers a card with the option that leaving it picks. Null when it has none, or is no longer open. */
   const leave = (id: CallId, by: PickedBy): Promise<AnswerRead> | null => {
     const part = openOf(id);
     const label = part === null ? null : leftOption(part);
@@ -1767,7 +1736,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
   };
 
-  // What leaving a card runs is up only once the daemon resumes.
   let isUp = false;
   const asleep = new Set<CallId>();
   const isAsleep = (part: Part): boolean =>
@@ -1779,7 +1747,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     deadlines.delete(id);
   };
 
-  /** Nobody sees the card of a snoozed garden, so its time stands still, and it has a day from the wake. */
   const followsSleep = (): void => {
     for (const part of openParts) {
       const { id } = part.ask;
@@ -1820,11 +1787,9 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         ? options.hasLeft(tendy, machine)
         : now.machine !== machine;
     }) ||
-      // The one it was raised for counts too, as it does on every other card.
       (whenGone.tendies.every(({ tendy }) => tendy !== ask.from) &&
         lookup.get(ask.from) === null));
 
-  /** Closes the cards of those who are gone. One that is being answered is looked at again after that. */
   const followsGone = (): void => {
     if (!isUp) return;
     for (const { ask } of openParts.filter(isGone))
@@ -1956,7 +1921,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     readonly questions: readonly Question[];
   };
 
-  // A handoff may update the roster before it transfers the ask records.
   const localAuthor = (id: TendyId) => {
     const author = lookup.get(id);
     return author?.machine === options.machine ? author : null;
@@ -2661,8 +2625,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const refusedRead = (why: Refusal): Begun =>
     read({ kind: "refused", refusal: why });
 
-  // A map is one answer by the person and one durable commit, with one
-  // private letter and conversation entry per ask. No option runs a tool.
   const answerMap = async (
     map: SharedMap,
     given: Answering,
@@ -3126,7 +3088,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
 
   const isOpenPart = (seen: Part | Answer): seen is Part => "ask" in seen;
 
-  /** Whether only the person clears it: Tend asks in a name, or leaving the card is their answer. */
   const isTheirsToClear = (part: Part): boolean =>
     raisedInName(part.ask.askedBy) !== null || leftOption(part) !== null;
 
@@ -3297,9 +3258,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     reasons.delete(tendy);
   };
 
-  // The roster and the ask records can move in separate commits. Recheck
-  // the durable set at startup and at handoff, including peers imported in
-  // the same transfer whose in-memory records have not been loaded yet.
   const outOfScope = (part: Part): boolean => {
     const { map, from } = part.ask;
     const who = lookup.get(from);

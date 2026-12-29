@@ -120,7 +120,6 @@ const unkeptWords = (place: Place): string =>
 const NOTHING_TO_SAY =
   "Not sent: nothing is left to say beside the opening and the emoji Tend took out";
 
-// What Slack's chat.postMessage takes as markdown_text.
 const SLACK_TAKES = 12_000;
 
 const tooLong = (words: string): Answer | null =>

@@ -5,17 +5,13 @@ import { drawnSize, Sprite } from "./sprite";
 import { PEEK } from "../spawn/spawn";
 import { degrees, type Pose } from "./rappel";
 
-// The quiet cell is 240 × 256. Split it through the short stem so the
-// original leaves can travel independently of the seated body.
 export const ROOT = { x: 138 / 240, y: 85 / 256 };
 export const SPRITE = drawnSize("garden");
 const CROWN = "0 31%, 54% 31%, 61% 33%, 69% 36%, 100% 36%";
 const SHOOTS_PX = 24;
-// The stem runs on into the leaves above it and the head below it.
 const STEM_ABOVE = 3;
 const STEM_BELOW = 0.5;
 
-// Crop the lit right leaf from the peek and place its base at the stem.
 function StemLeaf({ transform }: { readonly transform: string }) {
   return (
     <g transform={transform}>
@@ -77,8 +73,6 @@ export function Rider({
           className="absolute w-[2.5px] origin-bottom -translate-x-1/2 rounded-full bg-linear-to-r from-vine via-leaf to-vine"
           style={{ top: -STEM_ABOVE, bottom: -STEM_BELOW }}
         />
-        {/* Scale both branches with the exposed stem, keeping their
-            joins 7 and 13 pixels up the shaft at full extension. */}
         <svg
           data-shoots=""
           viewBox="-13 -24 26 24"
@@ -122,10 +116,6 @@ export type Roped = {
   readonly rope: number;
 };
 
-/**
- * Lays the rider where it ends, so it rests on the pixels a layout gives it,
- * and draws the vine once at its longest. Every move is then a transform.
- */
 export const roped = (
   rider: HTMLElement,
   rope: number,

@@ -86,7 +86,6 @@ const screenOn = (
     "",
     clock,
   );
-  // In steps, as an answer comes back between two timers and not after them all.
   const after = async (ms: number): Promise<void> => {
     for (let left = ms; left > 0; left -= STEP_MS) {
       clock.advance(Math.min(left, STEP_MS));

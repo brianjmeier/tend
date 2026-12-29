@@ -12,7 +12,6 @@ import {
 import { done, refused } from "../../../packages/tend/src/answers";
 import { start, type Reply, type Trace } from "./trace";
 
-// A proxied server's answer reaches the client as that server gave it.
 export const outcomeOf = (
   result:
     | { structuredContent?: Answer; content?: Json; isError?: boolean }
@@ -27,13 +26,11 @@ export const outcomeOf = (
   return refused("unreachable", words.join("\n"));
 };
 
-/** Which of the person's prompts the program is at. */
 export const turnNow = (): number => {
   const file = `${process.env.EVAL_LOG_PATH}.turn`;
   return existsSync(file) ? Number(readFileSync(file, "utf8")) : 1;
 };
 
-// Log the wire request before lookup so unknown and denied calls survive too.
 export async function serve(
   door: McpDoor,
   actor: TendyId,

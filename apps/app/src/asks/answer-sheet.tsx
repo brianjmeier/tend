@@ -71,7 +71,6 @@ import { useTimers } from "../kit/timers";
 import { RefusedCall } from "../outcome";
 import { useOnTablet } from "../screen/on-screen";
 
-// It opens on the question itself, never on what answers it.
 export const ANSWER_FOCUS = "[data-answering]";
 
 const WORDS = {
@@ -390,7 +389,6 @@ const isLetter = (event: KeyboardEvent<HTMLElement>, letter: string): boolean =>
   event.target.closest('[role="menu"], [role="alertdialog"]') === null &&
   !isEditable(event.target);
 
-// Long enough for a second tap meant for the question before.
 const SETTLES_MS = 500;
 
 type Lost = {
@@ -398,7 +396,6 @@ type Lost = {
   readonly words: string;
 };
 
-/** Why an answer cannot be sent yet: one is on its way already, or the question came up by itself under a finger just now. */
 type NotYet = "on its way" | "just up" | null;
 
 type AnswerProps = {
@@ -523,7 +520,6 @@ function Answer({
                 drawn={view.wordsDrawn === "commands" ? "commands" : "plain"}
                 className={cx(
                   "whitespace-pre-wrap text-ui text-muted wrap-anywhere",
-                  // Its lines give way to the answers here.
                   view.wordsDrawn === "commands" && "contents",
                 )}
               />
@@ -642,7 +638,6 @@ function Sheet({
   );
 }
 
-/** The words of a message that stand in an answer. Until they are changed there they are still the message's, not an answer begun. */
 export type Carried = {
   readonly ask: CallId;
   readonly tendy: TendyId;
@@ -746,7 +741,6 @@ type Sheeted = {
   readonly wide: boolean;
   readonly drafted: (view: AskView) => boolean;
   readonly answer: ReactNode;
-  /** Draws the open question itself, so no sheet rises over it. */
   readonly drawsIt: () => () => void;
 };
 
@@ -773,7 +767,6 @@ export function AnswerSheetHost({
   readonly data: Data;
   readonly now: number;
   readonly nextWaits: boolean;
-  /** Every question the sheet could show, in the order they wait. */
   readonly questions: readonly AskView[];
   readonly onAnswered: (carried: Carried) => void;
   readonly act: Live["act"];
@@ -854,7 +847,6 @@ export function AnswerSheetHost({
         (failed: unknown) => {
           arrived();
           if (along !== null) carried.current ??= along;
-          // With no sheet up, the notice every refusal gets is in view.
           if (latest.current.opened !== null && view !== null)
             setLost(lostOf(view, failed));
           throw failed;

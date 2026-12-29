@@ -1,5 +1,3 @@
-// Run via scale.ts 10 stop. Count committed board writes independently
-// of provider logs, replies, turn IDs and the current rendered description.
 import assert from "node:assert/strict";
 import { Database } from "bun:sqlite";
 import { readFile } from "node:fs/promises";

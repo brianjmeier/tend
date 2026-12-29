@@ -28,7 +28,6 @@ const SPOKEN: Delivery = {
   seen: { app: "Terminal", title: "Build failed", text: "error" },
 };
 
-/** What waits for Home after a start, when what it might see before Tend stopped was this. */
 const waitsAfterStart = async (
   saw: (kept: Json | null) => Json | null,
 ): Promise<readonly (readonly [string, boolean])[]> => {

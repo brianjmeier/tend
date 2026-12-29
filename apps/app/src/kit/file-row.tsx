@@ -6,14 +6,11 @@ export type FileStanding =
   | { readonly kind: "here" }
   | {
       readonly kind: "failed";
-      /** Whether the file says so itself, or leaves it to the message it is in. */
       readonly aloud: boolean;
     }
   | {
       readonly kind: "going" | "waits" | "paused";
-      /** How much of the file has arrived, of a hundred. */
       readonly part: number;
-      /** What the progress is of, as a screen reader says it. */
       readonly doing: string;
     };
 
@@ -30,7 +27,6 @@ const turned = (share: number) => ({
   transform: `rotate(${share * 3.6}deg)`,
 });
 
-/** Each half of the ring is a half circle turned into view, so it moves by transform alone. */
 function Ring({ part, arc }: { readonly part: number; readonly arc: string }) {
   return (
     <svg
@@ -114,7 +110,6 @@ function Mark({
   );
 }
 
-/** How it stands, as a screen reader is told: never each step of the progress. */
 const sayingOf = (
   name: string,
   facts: string,
@@ -127,15 +122,12 @@ const sayingOf = (
 
 type Said = {
   readonly saying: string | null;
-  /** What was said since the file set off. */
   readonly before: readonly string[];
-  /** What to say now, or null when it was said already. */
   readonly words: string | null;
 };
 
 const NOTHING_SAID: Said = { saying: null, before: [], words: null };
 
-/** A poor line can stall and go on many times, so each thing is said once until the file arrives, pauses or fails. */
 const saidNext = (
   said: Said,
   saying: string | null,
@@ -159,10 +151,8 @@ export function FileRow({
   on,
 }: {
   readonly name: string;
-  /** What the file is, in its giver's words. */
   readonly label: string | null;
   readonly picture: boolean;
-  /** Its size, how far it has come, or what holds it up. */
   readonly facts: string;
   readonly why: string | null;
   readonly standing: FileStanding;

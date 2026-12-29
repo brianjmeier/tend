@@ -23,7 +23,6 @@ export const programAdmission = (read: () => ProgramState): Permit => {
     !state.draining &&
     state.stops === state.stoppedThrough &&
     state.stops === generation;
-  // An already refused call cannot become eligible when a later turn starts.
   return canStart(initial) ? () => canStart(read()) : () => false;
 };
 
@@ -33,7 +32,6 @@ export const ownerAdmission = (
   current: () => Program | null | undefined,
 ): Permit => {
   const owner = current();
-  // Some callers (including remote Tendies) have no local program.
   if (!owner) return () => true;
   const permitted = owner.programAdmission();
   return () => current() === owner && permitted();

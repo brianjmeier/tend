@@ -25,7 +25,7 @@ import {
   type OwnWords,
   type Asides,
   type CallId,
-  type GardenAutomations,
+  type GardenListenerSwitch,
   type GardenBackyard,
   type GardenSnooze,
   type SnoozeUntil,
@@ -136,7 +136,7 @@ export type Data = {
   readonly threads: readonly Thread[];
   readonly waiting: readonly WaitingCall[];
   readonly machines: readonly MachineEntry[];
-  readonly automations: readonly GardenAutomations[];
+  readonly listenerSwitches: readonly GardenListenerSwitch[];
   readonly repositories: readonly GardenRepository[];
   readonly descriptions: readonly GardenDescription[];
   readonly views: readonly ViewAsked[];
@@ -449,7 +449,6 @@ export type AskView<W extends CallWants = CallWants> = {
   readonly wentAheadOn: string | null;
 };
 
-/** One press that answers every question on the card with the same option, and sends it. */
 export type PickForAll = {
   readonly label: string;
   readonly word: string;
@@ -618,7 +617,6 @@ export type ListItem = {
   readonly progress: RowProgress | null;
 };
 
-/** A row that names only its own action, rather than a garden to open. */
 export const actionsOnly = (item: ListItem): boolean =>
   item.opens === null &&
   item.press?.label === item.title &&
@@ -773,7 +771,6 @@ export type SourceView =
         readonly garden: TendyId;
         readonly name: string;
         readonly shown: BoardRegion;
-        /** A validated read-only projection, never a parent board statement. */
         readonly note?:
           | { readonly kind: "drawn"; readonly text: string }
           | { readonly kind: "open"; readonly why: string };

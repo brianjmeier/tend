@@ -12,7 +12,6 @@ export class FirstLineLate extends Error {
   }
 }
 
-/** Gives up a data stream that opened and never said a whole first line, so the page asks again. Each try in a row waits twice as long, so a slow machine still opens. After that line, silence only means that nothing changed. */
 export const firstLineWithin = (
   client: Client,
   clock: Timers,
@@ -25,7 +24,6 @@ export const firstLineWithin = (
       new Promise((resolve, reject) => {
         const late = new AbortController();
         const waitingMs = limitMs;
-        // A line that lost a message never tells its own end, so this does not wait for one.
         const timer = clock.setTimeout(() => {
           late.abort();
           reject(new FirstLineLate(waitingMs));

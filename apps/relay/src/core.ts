@@ -233,7 +233,6 @@ type Challenged = {
   readonly host: string;
 };
 
-// Ended is final: no session leaves it, so a socket the relay let go is never sent to or remembered as anything but retired again.
 type EndpointTurn =
   | Challenged
   | { readonly phase: "verifying" }

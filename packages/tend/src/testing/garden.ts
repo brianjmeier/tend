@@ -18,14 +18,15 @@ import {
 } from "../drawn-asks";
 import {
   atRest,
-  AUTOMATIONS_DEFAULT,
-  AUTOMATIONS_OPTIONS,
+  LISTENERS,
+  LISTENERS_DEFAULT,
+  LISTENERS_OPTIONS,
   sameJson,
   type TendyReach,
   type TendyStart,
   type Tells,
   pageToldRefusal,
-  type Automations,
+  type ListenerSwitch,
   BOARD_COMPONENTS,
   BuildId,
   askerOf,
@@ -242,6 +243,7 @@ import {
   repositoriesAnswer,
   REPOSITORY_SETTING,
   repositoryOf,
+  projectWatches,
   type Works,
 } from "../repository";
 import {
@@ -336,7 +338,7 @@ import {
   tendyDrawer,
   ASK_RAISED_BY_ITS_TENDY,
   ASK_REVISED_BY_ITS_TENDY,
-  AUTOMATIONS_OFF,
+  LISTENERS_OFF,
   LOOK_SHOWN_BY_ITS_TENDY,
   awayCallsWords,
   hear,
@@ -603,7 +605,6 @@ export type Garden = RoleBook &
     moveMain(remote: string): CommitId;
     mainOf(remote: string): CommitId | null;
     offer(remote: string): { readonly commit: CommitId; readonly ref: RefName };
-    /** The remote has this commit, as the base of a pull request is one. */
     has(remote: string, commit: CommitId): void;
     standsAt(tendy: TendyId): CommitId | null;
     tendOf(tendy: TendyId): Tend;
@@ -618,7 +619,6 @@ export type Garden = RoleBook &
     erase(tendy: TendyId, card: Erased): Promise<Answer>;
     place(tendy: TendyId, place: CardPlace): Promise<Answer>;
     folder(yours: YourFolder): void;
-    /** What the overlay's chat does when a Tendy that takes over needs the keyboard. It does not have it before this is called. */
     chat(asked: () => ChatKeyboard | Promise<ChatKeyboard>): void;
     lock(tendy: TendyId): Answer;
     drop(tendy: TendyId, proposal: string): Answer;
@@ -628,9 +628,7 @@ export type Garden = RoleBook &
     settle(): Promise<void>;
     acted(): Promise<readonly Acted[]>;
     answer(ask: CallId, label: string): Promise<Answer>;
-    /** The person closes a card, which picks the option that stands for that. */
     dismiss(ask: CallId): Promise<void>;
-    /** A card closes with no word of the person's, as when its Tendy ends. */
     dropped(ask: CallId): void;
     comment(letter: Letter, key: string): Promise<Answer>;
     published(name: string): Json | null;
@@ -650,10 +648,11 @@ export type Garden = RoleBook &
     ): Promise<AgainAnswer>;
     sources(): SourceCatalogue;
     choose(id: string, value: Json): void;
+    chooseIn(garden: TendyId, id: string, value: Json): void;
     settingNow(id: string): Json | null;
     clone(remote: string): void;
     link(machine: string, linked: Linked): void;
-    automate(garden: TendyId, automations: Automations): void;
+    setListeners(garden: TendyId, value: ListenerSwitch): void;
     write(field: Setting, value: Json): void;
     leave(tendy: TendyId, by: Hand): Promise<void>;
     endTurn(tendy: TendyId): void;
@@ -674,13 +673,10 @@ export type Garden = RoleBook &
     keys(toolkit: string): Promise<readonly string[]>;
     trouble(group: ReportedGroup): void;
     proxying(real: Proxied): void;
-    /** The overlay shows that Tendy, standing there, or shows none. */
     overlayShows(
       shows: { readonly tendy: TendyId; readonly stands: OnScreen } | null,
     ): void;
-    /** Keeps what the overlay answers back until the returned call gives it. */
     overlayWaits(): () => void;
-    /** How the overlay was told to draw its Tendy, in order. */
     overlayTold(): readonly {
       readonly tendy: TendyId;
       readonly drawn: OverlayDrawn;
@@ -856,8 +852,6 @@ const settledSoon = async (work: Promise<void>): Promise<void> => {
     await Promise.resolve();
 };
 
-const AUTOMATIONS = SettingId.spelled("automations");
-
 export const KEEPS_NO_DESCRIPTION =
   "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description";
 
@@ -942,11 +936,11 @@ export const gardenDescribedBy = (
   > =>
     new Map([
       [
-        AUTOMATIONS,
+        LISTENERS,
         {
-          label: "Automations",
-          default: AUTOMATIONS_DEFAULT,
-          control: { kind: "select", options: AUTOMATIONS_OPTIONS },
+          label: "Listeners",
+          default: LISTENERS_DEFAULT,
+          control: { kind: "select", options: LISTENERS_OPTIONS },
           refuses: refusesNothing,
           older: null,
           why: null,
@@ -1029,6 +1023,9 @@ export const gardenDescribedBy = (
     return left === 0;
   };
   const chosen = new Map<SettingId, Json>();
+  const chosenIn = new Map<TendyId, Map<SettingId, Json>>();
+  const choiceAt = (id: TendyId, field: SettingId) =>
+    chosenIn.get(id)?.get(field) ?? chosen.get(field) ?? null;
   let overlay: { readonly tendy: TendyId; readonly stands: OnScreen } | null =
     null;
   let overlayHeld: (() => void)[] | null = null;
@@ -1036,9 +1033,9 @@ export const gardenDescribedBy = (
     readonly tendy: TendyId;
     readonly drawn: OverlayDrawn;
   }[] = [];
-  const automated = new Map<TendyId, Automations>();
-  const automationsIn = (garden: TendyId): Json | null =>
-    automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? AUTOMATIONS_DEFAULT;
+  const switches = new Map<TendyId, ListenerSwitch>();
+  const listenerSwitchIn = (garden: TendyId): Json | null =>
+    switches.get(garden) ?? choiceAt(garden, LISTENERS) ?? LISTENERS_DEFAULT;
   const openAsks = new Map<CallId, Hand>();
   const askEnds = new Map<CallId, AskStanding>();
   const authored = new Map<TendyId, AuthoredWords>();
@@ -1328,7 +1325,6 @@ export const gardenDescribedBy = (
     readonly calls: ReadonlyMap<string, OfferedCall | null>;
   };
   const picksRun = new Map<CallId, PicksRun>();
-  /** Whom a card is for, with the machine each ran on when it was raised. */
   const whomFor = new Map<
     CallId,
     {
@@ -2178,9 +2174,10 @@ export const gardenDescribedBy = (
     tool: Tool,
     input: Json,
     machine: MachineId,
+    check: CheckId = `check-${mint()}` as CheckId,
   ): Promise<Answer | null> => {
     const gated: GatedCall = {
-      check: `check-${mint()}` as CheckId,
+      check,
       caller,
       gated: { kind: "tool", call, input, onlyReads: tool.onlyReads },
       at: at(),
@@ -2193,6 +2190,7 @@ export const gardenDescribedBy = (
   };
 
   const supervised = async (
+    check: CheckId,
     caller: Caller,
     madeBy: MadeBy,
     call: CallName,
@@ -2204,10 +2202,19 @@ export const gardenDescribedBy = (
     const refusal =
       over.length === 0
         ? null
-        : await refusedOver(over, caller, madeBy, call, tool, input, machine);
+        : await refusedOver(
+            over,
+            caller,
+            madeBy,
+            call,
+            tool,
+            input,
+            machine,
+            check,
+          );
     if (refusal !== null) return { kind: "answered", answer: refusal };
     return release({
-      check: `check-${mint()}` as CheckId,
+      check,
       call,
       tool,
       toolkit: toolkitOf(call),
@@ -2692,6 +2699,8 @@ export const gardenDescribedBy = (
   };
 
   const recordedCall = (
+    id: CheckId,
+    startedAt: string,
     caller: Caller,
     call: CallName,
     settled: Settled,
@@ -2700,9 +2709,10 @@ export const gardenDescribedBy = (
       const prior = recentCalls.get(caller.who.tendy) ?? [];
       recentCalls.set(
         caller.who.tendy,
-        [...prior, { call, at: at(), outcome: callOutcomeFrom(settled) }].slice(
-          -CALLS_PER_TENDY,
-        ),
+        [
+          ...prior,
+          { id, call, at: startedAt, outcome: callOutcomeFrom(settled) },
+        ].slice(-CALLS_PER_TENDY),
       );
     }
     return settledAnswer(settled);
@@ -2753,13 +2763,15 @@ export const gardenDescribedBy = (
   };
   const host: Host = {
     call: async (tend, within, call, input) => {
+      const check = `check-${mint()}` as CheckId;
+      const startedAt = at();
       const admission = admit(
         { caller: tend.caller, within, call, input },
         roster.roster(),
         held,
       );
       if (admission.kind === "refused")
-        return recordedCall(tend.caller, call, {
+        return recordedCall(check, startedAt, tend.caller, call, {
           kind: "answered",
           answer: { kind: "refused", refusal: admission.refusal },
         });
@@ -2768,7 +2780,7 @@ export const gardenDescribedBy = (
       if (found === null) {
         const picks =
           caller.role === null ? [] : (code.role(caller.role)?.tools ?? []);
-        return recordedCall(caller, call, {
+        return recordedCall(check, startedAt, caller, call, {
           kind: "answered",
           answer: refused(
             { kind: "unknown", closest: closest(call, picks) },
@@ -2777,6 +2789,7 @@ export const gardenDescribedBy = (
         });
       }
       const outcome = await supervised(
+        check,
         caller,
         tend.madeBy,
         call,
@@ -2784,7 +2797,7 @@ export const gardenDescribedBy = (
         input,
         tend.machine,
       );
-      return recordedCall(caller, call, outcome);
+      return recordedCall(check, startedAt, caller, call, outcome);
     },
     proxied: (_tend, toolkit, tool, input) => proxied(toolkit, tool, input),
     onMachine: async (tend, within, machine, call, input) => {
@@ -3386,12 +3399,12 @@ export const gardenDescribedBy = (
       since.set(`source:${key}`, ticks());
       lastLook.delete(`source:${key}`);
       looksOf.delete(`source:${key}`);
-      return automationsIn(tend.caller.garden) === "on"
+      return listenerSwitchIn(tend.caller.garden) === "on"
         ? doneAll({
             listening: listener.id,
             firstLook: stampOf(now() + listener.every),
           })
-        : doneAll({ kept: listener.id, looks: AUTOMATIONS_OFF });
+        : doneAll({ kept: listener.id, looks: LISTENERS_OFF });
     },
     unlisten: async (tend, listener) => {
       const own = ownSources(tend.caller.who);
@@ -3416,7 +3429,7 @@ export const gardenDescribedBy = (
     },
     listeners: (tend) =>
       ownSources(tend.caller.who).map((source) =>
-        heldOfSource(source, automationsIn(tend.caller.garden) === "on"),
+        heldOfSource(source, listenerSwitchIn(tend.caller.garden) === "on"),
       ),
     push: async (tend, by, push) => {
       const own = worktrees.get(by);
@@ -3669,6 +3682,24 @@ export const gardenDescribedBy = (
           : new Promise((answer) => held.push(() => answer(stands)));
       },
     },
+    projectWatches: (tend, toolkit, project, watch, permission) =>
+      projectWatches(
+        tend,
+        toolkits.get(toolkit) ?? null,
+        project,
+        watch,
+        permission,
+        (id, field) =>
+          field === REPOSITORY ? repositoryAt(id) : choiceAt(id, field),
+        (id) => {
+          const entry = getTendy(roster.roster(), id);
+          return (
+            entry !== null &&
+            listenerSwitchIn(standsIn(entry)) === "on" &&
+            held.holds(entry).toolkits.includes(toolkit)
+          );
+        },
+      ),
     setting: (tend, setting) => {
       const declared = settings.get(setting);
       if (declared === undefined) return null;
@@ -3677,7 +3708,10 @@ export const gardenDescribedBy = (
           chosen: repositoryAt(tend.caller.garden),
           default: declared.default,
         };
-      const own = chosen.get(setting) ?? null;
+      const own =
+        setting === LISTENERS
+          ? listenerSwitchIn(tend.caller.garden)
+          : choiceAt(tend.caller.garden, setting);
       if (
         own === null ||
         listOf(declared.control) === null ||
@@ -3733,6 +3767,7 @@ export const gardenDescribedBy = (
     },
     supervises: (toolkit) =>
       (toolkits.get(toolkit)?.supervises ?? null) !== null,
+    hasTool: (call) => toolAt(call) !== null,
     pressable: (call) => toolAt(call)?.calledBy === "anyone",
     calls: readCalls,
     troubles: () => [...troubles],
@@ -4249,7 +4284,7 @@ export const gardenDescribedBy = (
     const by = unit.opening.caller.who;
     if (
       running.has(unit.key) ||
-      automationsIn(unit.opening.caller.garden) !== "on"
+      listenerSwitchIn(unit.opening.caller.garden) !== "on"
     )
       return { listener: unit.listener, for: by, seen: "skipped" };
     const look = await runWhen(unit.opening, unit.when);
@@ -4321,7 +4356,6 @@ export const gardenDescribedBy = (
       await Promise.all([...running.values()].map(settledSoon));
       fake.clock.advance(next - ticks());
       for (const unit of due.filter((one) => dueAt(one) === next)) {
-        // What came due while the clock was moved by hand is one look, as it is for the daemon after a sleep.
         const from =
           soon.get(unit.key) === next
             ? (lastLook.get(unit.key) ?? unit.since)
@@ -4428,12 +4462,16 @@ export const gardenDescribedBy = (
 
   const clones = new Set<string>();
   const links = new Map<string, Linked>();
-  const choose = (setting: string, value: Json): void => {
+  const keepChoice = (
+    choices: Map<SettingId, Json>,
+    setting: string,
+    value: Json,
+  ): void => {
     const declared = settings.get(setting as SettingId);
     if (declared === undefined)
       throw new Error(`nothing declares the setting ${setting}`);
     if (value === null) {
-      chosen.delete(setting as SettingId);
+      choices.delete(setting as SettingId);
       return;
     }
     const unwritable =
@@ -4444,8 +4482,10 @@ export const gardenDescribedBy = (
       throw new Error(
         `the setting ${setting} is edited with a ${declared.control.kind} field, which cannot write ${JSON.stringify(value)}: ${unwritable}`,
       );
-    chosen.set(setting as SettingId, value);
+    choices.set(setting as SettingId, value);
   };
+  const choose = (setting: string, value: Json) =>
+    keepChoice(chosen, setting, value);
 
   const presses: WordSources["presses"] = new Set();
   const wordSources = (garden: TendyId): WordSources => ({
@@ -4617,11 +4657,16 @@ export const gardenDescribedBy = (
     again: againFor,
     sources: toolSources,
     choose,
+    chooseIn: (garden, id, value) => {
+      const choices = chosenIn.get(garden) ?? new Map<SettingId, Json>();
+      keepChoice(choices, id, value);
+      chosenIn.set(garden, choices);
+    },
     settingNow: (id) => chosen.get(id as SettingId) ?? null,
     clone: (remote) => void clones.add(remote),
     link: (machine, linked) => void links.set(machine, linked),
-    automate: (garden, automations) => {
-      automated.set(garden, automations);
+    setListeners: (garden, value) => {
+      switches.set(garden, value);
     },
     write: (field, value) => {
       const declared = settings.get(field.id);

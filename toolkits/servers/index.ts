@@ -9,7 +9,7 @@ const pool = resourcePools.clientPool({
   id: "servers",
   name: "Servers",
   needs:
-    "Carried by a role that runs a local dev server in its worktree; configure servers.command and check that Automations are on in the garden.",
+    "Carried by a role that runs a local dev server in its worktree. Configure servers.command.",
   settings: [
     {
       shownOn: "agent",
@@ -39,7 +39,7 @@ const pool = resourcePools.clientPool({
   input: {
     name: { type: "string" },
   },
-  says: "Asks Tend for a managed dev server running in your worktree on an isolated port. It answers at once with the lease as it stands, starts the server in the background, and mails you its URL when ready. Never start long-running dev servers on fixed ports directly in bash: lease one here and give it back with servers.release when done.",
+  says: "Asks Tend for a managed dev server running in your worktree on an isolated port. It answers at once. With listeners on, Tend mails you when the build finishes. Call servers.held for the status and URL. Never start long-running dev servers on fixed ports directly in bash: lease one here and give it back with servers.release when done.",
 
   variant: () => "dev",
   label: (input) => input.name || "dev",

@@ -9,7 +9,6 @@ import { unservedWords } from "./forwarded";
 
 const devbox = "devbox" as MachineId;
 
-/** What a machine says to the question, or nothing at all. */
 const says = (answer: ReturnType<Link["request"]>) => {
   const { world, clock } = fakeWorld(FAKE_START);
   const link = {

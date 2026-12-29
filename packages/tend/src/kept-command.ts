@@ -29,10 +29,8 @@ import {
 } from "./ports";
 import type { Tend } from "./tend";
 
-// Whose work a run of a kept command is. `unasked` says that nobody asked for it in a call of their own, so it runs only what Safety already allowed: it wakes no reviewer and asks no one.
 type RunFor = { readonly by: Hand; readonly unasked?: true };
 
-// A listener, an ended hook and a board source repeat by themselves, so whoever they work for is not behind the call.
 const runFor = ({
   caller,
   madeBy,
@@ -46,15 +44,12 @@ const runFor = ({
     : { by, unasked: true };
 };
 
-// A command a setting names, in the exact words Tend is about to run. Ask with no wait after reading the setting: one that went back to what Tend ships in between is not judged. `line` holds only what the setting says, since the verdict is on that; `adds` says what the toolkit puts after it on a run. `cwd` is null where each run gets a new folder of its own.
 export type KeptCommand = {
   readonly setting: string;
   readonly line: string;
   readonly adds?: string;
   readonly cwd: string | null;
-  // The garden the setting is read in, where that is not the caller's own: a lead can act on what a Tendy below it started.
   readonly garden?: TendyId;
-  // Something was started with this line, and the setting may hold another by now. Safety is asked only about values a setting holds, so nobody is asked about this one, and starting that thing again needs it allowed before.
   readonly former?: true;
 };
 
@@ -67,11 +62,9 @@ type KeptMade = Extract<MadeBy, { readonly kind: "kept" }>;
 export type KeptCall = GatedCall & {
   readonly gated: Extract<Gated, { readonly kind: "command" }>;
   readonly madeBy: KeptMade;
-  // Whose rules and decisions a run goes by, also where nobody asked for it.
   readonly ruledAs: GatedCall["caller"];
 };
 
-// `safety` is its rules, which speak at every run, and `reviewer` the one verdict its reviewer gave.
 export type KeptRefusal = {
   readonly by: "safety" | "reviewer" | "person";
   readonly reason: string;
@@ -88,7 +81,6 @@ export type KeptJudged =
 
 export type KeptAt = Omit<KeptIn, "adds" | "folder">;
 
-// Where a garden reads a setting from: the garden whose value counts, or null for the declared default, and every garden the value could have been set in, nearest first.
 export type ChosenIn = {
   readonly at: KeptAt | null;
   readonly way: readonly KeptAt[];
@@ -106,7 +98,6 @@ export type KeptActs = {
 const PLAIN_WORD =
   /^(?:-[A-Za-z0-9_./:@%+,=-]*|[A-Za-z0-9_./:@%+,][A-Za-z0-9_./:@%+,-]*)$/;
 
-// The words of a command as one line of shell, quoted only where a word needs it, so a rule reads it as a person would write it.
 export const shellLine = (words: readonly string[]): string =>
   words
     .map((word) => (PLAIN_WORD.test(word) ? word : shellWord(word)))
@@ -218,7 +209,6 @@ export const keptCommand = async (
     for (const at of chosen.way) answers.push(await judged(keptIn(at)));
     if (answers.some((one) => one.kind === "cancelled"))
       return refused("gone", ENDED_UNJUDGED);
-    // What the person refused in one garden no other garden's rules or reviewer starts again.
     const refusedByThem = answers.some(
       (one) => "by" in one && one.by === "person",
     );
@@ -270,21 +260,18 @@ export type KeptVerdictsOptions = {
   readonly review: (
     call: GatedCall,
   ) => Promise<Checked | { readonly kind: "failed"; readonly reason: string }>;
-  // Asks the person about a value that does not run, as the Tendy whose call needed it. False when nobody is asked.
   readonly ask: (
     call: KeptCall,
     tendy: TendyId,
     id: string,
     reason: string,
   ) => boolean;
-  // These values may run: for everyone after a verdict, else only for the Tendy whose own rules let it.
   readonly allowed: (ids: readonly string[], tendy: TendyId | null) => void;
 };
 
 export type KeptVerdicts = {
   judge(call: KeptCall): Promise<KeptJudged>;
   answer(id: string, allows: boolean): boolean;
-  // The setting holds another value by now, so a refusal of the person's ends.
   moved(id: string): void;
 };
 
@@ -296,7 +283,6 @@ const rulesCall = ({ ruledAs, ...call }: KeptCall): GatedCall => ({
 
 const reviewedCall = ({ ruledAs: _, ...call }: KeptCall): GatedCall => call;
 
-// The rules speak at every run. What they leave open has one verdict per value: a reviewer gives it when a Tendy's own call first needs it, and it holds until the value changes or the person answers the ask.
 export const keptVerdicts = ({
   before,
   keep,
@@ -313,7 +299,6 @@ export const keptVerdicts = ({
   const found = (id: string): KeptVerdict | undefined =>
     verdicts.find((one) => idOf(one) === id);
 
-  // The person's answer goes before the verdict they were asked about, which is there again once their refusal ends.
   const put = (id: string, verdict: KeptVerdict): void => {
     const replaced = (one: KeptVerdict): boolean =>
       idOf(one) === id && (one.by === "person") === (verdict.by === "person");
@@ -334,7 +319,6 @@ export const keptVerdicts = ({
     keep(verdicts);
   };
 
-  // The person refused it, and the setting held another value since. A Tendy's own call means the setting holds it again, so that is judged anew. Until then nothing it once started runs it.
   const standing = (call: KeptCall, id: string): KeptVerdict | undefined => {
     const kept = found(id);
     if (
@@ -379,7 +363,6 @@ export const keptVerdicts = ({
       at: at(),
     };
     const judged = settled(refusal, call, id);
-    // The answer to the ask finds the value by this, and it is no verdict.
     if (judged.kind === "refused" && judged.asked && found(id) === undefined)
       put(id, { ...refusal, verdict: "unjudged" });
     return judged;
@@ -387,7 +370,6 @@ export const keptVerdicts = ({
 
   const reviewed = async (call: KeptCall, id: string): Promise<KeptJudged> => {
     const made = await review(reviewedCall(call));
-    // The person can answer an earlier ask while a review is under way, and their word stands.
     const answered = found(id);
     if (answered?.by === "person") return settled(answered, call, id);
     const { setting, garden } = call.madeBy;
@@ -417,7 +399,6 @@ export const keptVerdicts = ({
       verdict: judged ? "refused" : "unjudged",
       by: "reviewer",
       reason: made.reason,
-      // A rule no decision of the person changes is not asked about.
       allowable: made.kind === "failed" || made.remember !== false,
     };
     put(id, verdict);
@@ -434,7 +415,6 @@ export const keptVerdicts = ({
         reason: NOBODY_RULED,
         asked: false,
       };
-    // No one's refusal: no supervisor looked, so not even the rules did.
     if (
       ruled.kind === "failed" ||
       (ruled.kind === "refused" && ruled.unjudged === true && ruled.by === null)
@@ -455,7 +435,6 @@ export const keptVerdicts = ({
       return settled(kept, call, id);
     if (refusal !== null) return refusedByRules(call, id, refusal);
     if (!open) return runs(call, id);
-    // An earlier Tend kept what a rule refused as Safety's own verdict.
     if (
       kept?.verdict === "allowed" ||
       (kept?.verdict === "refused" && kept.by === "reviewer")
@@ -467,7 +446,6 @@ export const keptVerdicts = ({
       reviewed(call, id).finally(() => reviewing.delete(id));
     reviewing.set(id, under);
     const judged = await under;
-    // The rules may have changed during the review.
     return judged.kind === "allowed" ? judge(call) : judged;
   };
 

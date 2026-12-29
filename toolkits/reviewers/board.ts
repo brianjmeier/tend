@@ -90,7 +90,6 @@ const guardianOf = (guard: Guard | null): string | null =>
     ? guard.tendy
     : null;
 
-// Until a Reviewer reads it, the row opens the guardian the review was handed to.
 const openerOf = (it: Standing): string | null =>
   it.reading !== null ? it.reading : guardianOf(it.guard);
 

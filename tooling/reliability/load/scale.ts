@@ -1,5 +1,3 @@
-// macOS. Run outside the sandbox for ps. Every benchmark launch, write,
-// signal and cleanup occurs inside a fresh tooling/reliability/confined room.
 import assert from "node:assert/strict";
 import { loadavg } from "node:os";
 import { readFile } from "node:fs/promises";

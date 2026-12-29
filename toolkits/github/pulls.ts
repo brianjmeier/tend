@@ -349,7 +349,6 @@ type PullHead = Pick<
   | "queuePosition"
 >;
 
-/** The same facts from a whole read, for whoever asks only where the head stands. */
 export const headOf = (facts: PrFacts): PullHead => ({
   title: facts.title,
   state: facts.state,
@@ -484,8 +483,6 @@ export const pull = async (
     (comments.pageInfo?.hasPreviousPage ||
       comments.nodes.length >= COMMENT_WINDOW)
   ) {
-    // A previously seen comment bounds every possible receipt, even on a
-    // PR whose full history exceeds the paging budget.
     const reached = (item: { readonly id: string }) =>
       history.since.has(item.id);
     const earlier = await pageBack(

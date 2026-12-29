@@ -9,8 +9,6 @@ import { fakeWorld, FAKE_START } from "../../../../../packages/world/src/fake";
 import { attached } from "../../attached/index";
 import { conversations, routeNamesOf } from "../../turns/index";
 
-// Hold the provider's receipt separately from the end of the turn. The next
-// generator pull acknowledges that the real owner processed the prior event.
 export async function approvalTurn(tendy: TendyId) {
   const fake = fakeWorld(FAKE_START);
   const life = new AbortController();

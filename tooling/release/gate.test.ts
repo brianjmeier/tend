@@ -15,7 +15,6 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-/** Start a check whose body is `source`. It can `note` what it does in a file. */
 const check = (source: string) => {
   const file = join(dir, "check.ts");
   writeFileSync(

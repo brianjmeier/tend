@@ -1,3 +1,5 @@
+import { succeeded, type World } from "./index";
+
 export type Origins = {
   readonly web: string;
   readonly ssh: string;
@@ -75,8 +77,6 @@ export const githubRepositoryOf = (
   return null;
 };
 
-// A remote already configured in a worktree may use a different transport
-// or user. Only identify its project. Never return an address for a Git call.
 const PROJECT = new RegExp(
   `^(?:(?:https?|ssh|git)://(?:[^/@\\s]+@)?(?:www\\.)?${literal(GITHUB.ssh)}/|(?:${USER})?${literal(GITHUB.ssh)}:)${NAMED}`,
   "i",
@@ -87,4 +87,46 @@ export const githubProjectOf = (
 ): Pick<GithubRepository, "owner" | "name"> | null => {
   const found = PROJECT.exec(address.trim());
   return found ? { owner: found[1]!, name: found[2]! } : null;
+};
+
+export const githubProjectAt = async (
+  world: World,
+  address: string,
+  signal: AbortSignal,
+): Promise<ReturnType<typeof githubProjectOf> | "delayed"> => {
+  if (!address.startsWith("/")) return githubProjectOf(address);
+  const folder = address.replace(/\/+$/, "") || "/";
+  const env = ["PATH", "HOME"].flatMap((name) => {
+    const value = world.env.var(name);
+    return value === null ? [] : [[name, value] as const];
+  });
+  const limit = new AbortController();
+  const timer = world.clock.setTimeout(() => limit.abort(), 10_000);
+  try {
+    const output = await world.processes.run(
+      {
+        program: "git",
+        args: ["-C", folder, "remote", "get-url", "origin"],
+        cwd: folder,
+        env: [
+          ...env,
+          [
+            "GIT_CEILING_DIRECTORIES",
+            folder.slice(0, folder.lastIndexOf("/")) || "/",
+          ],
+        ],
+        stdin: new Uint8Array(),
+      },
+      AbortSignal.any([signal, limit.signal]),
+    );
+    if (limit.signal.aborted) return "delayed";
+    return succeeded(output)
+      ? githubProjectOf(new TextDecoder().decode(output.stdout))
+      : null;
+  } catch (error) {
+    if (limit.signal.aborted) return "delayed";
+    throw error;
+  } finally {
+    world.clock.clearTimeout(timer);
+  }
 };

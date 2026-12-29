@@ -14,8 +14,6 @@ import {
   untilOn,
 } from "./gate";
 
-/** What checking an upgrade in place shares between Android and iOS. */
-
 export const PACKAGE = "dev.tend.window";
 export const OLD_BOARD = "Amber Grove";
 export const NEW_BOARD = "Blue Orchard";
@@ -45,7 +43,6 @@ export const askedFor = (): Asked => {
   return asked;
 };
 
-/** The old release's own source, whose Home the old app pairs with. */
 export const oldSourceFor = ({ old }: Asked): string => {
   const source = needed("BASE_DIR");
   if (
@@ -58,7 +55,6 @@ export const oldSourceFor = ({ old }: Asked): string => {
   return source;
 };
 
-/** A page has to stay, not only flash past. */
 export const stays = async (
   clock: Clock,
   limitMs: number,
@@ -70,7 +66,6 @@ export const stays = async (
   if (!(await shown())) throw new Failed(words.lost);
 };
 
-/** The old app starts where it can be paired. */
 export const pairingStays = (
   clock: Clock,
   limitMs: number,
@@ -86,7 +81,6 @@ export const pairingStays = (
     shown,
   );
 
-/** The upgraded app shows what only the new Home has. */
 export const boardStays = (
   clock: Clock,
   shown: () => Promise<boolean>,
@@ -101,7 +95,6 @@ export const boardStays = (
     shown,
   );
 
-/** Log lines with a link in them could hold the one-time pairing code. */
 export const safeLines = (log: string, wanted: RegExp, most: number) =>
   log
     .split("\n")
@@ -109,18 +102,14 @@ export const safeLines = (log: string, wanted: RegExp, most: number) =>
     .slice(-most)
     .map((line) => line.slice(0, 300));
 
-/** The old app pairs with the old release's Home, and the upgraded one finds the current one. */
 export const homes = (
   {
     sources,
     folder,
     tls,
   }: {
-    /** The two releases' source folders, each with its own Home for a phone to pair with. */
     readonly sources: Readonly<Record<"old" | "new", string>>;
-    /** Made by the old Home, and kept for the new one. */
     readonly folder: string;
-    /** Where the certificate the phone trusts is, if it takes no cleartext. */
     readonly tls: string | null;
   },
   until: Until,

@@ -39,11 +39,9 @@ type Diagnostic = {
   readonly message: string;
 };
 
-// The two ways the compiler says that the SDK has no such export.
 const NO_EXPORT =
   /^(?:Module )?'"tend(?:\/testing)?"' has no exported member (?:named )?'([^']+)'\./;
 
-/** One error in the words a person reads, where the compiler's are cut by `short`. */
 export const errorWords = (
   { at, code, message }: Diagnostic,
   short: (message: string) => string,
@@ -447,7 +445,6 @@ const snapshot = async (
   if (!needsPackages || code === null) return reached;
   const modules = `${folder.root}/node_modules`;
   if ((await folder.files.kind(modules)).kind !== "folder") return reached;
-  // Keep package resolution outside the copy destination so a source path can never write through this link.
   await folder.files.symlink(modules, `${dirname(code)}/node_modules`);
   return reached;
 };

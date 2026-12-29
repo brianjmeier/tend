@@ -411,7 +411,6 @@ export const isNewer = (
     : newerVersion(snapshot.version, snapshot.currentVersion);
 };
 
-/** The 8 characters a person releases a candidate by. */
 export const candidateId = (snapshot: UpdateSnapshot): string | null =>
   snapshot.running === "candidate"
     ? (candidateIdOf(snapshot.build)?.commit ?? null)

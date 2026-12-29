@@ -571,7 +571,6 @@ function OfferSheet({
   );
 }
 
-/** What is still to be said once Tend has tried again to remove what is left. */
 const triedAgain = <T extends PairingProgress>(
   now: T | null,
   said: Asked,
@@ -637,11 +636,9 @@ export function PhoneApp({
   const [card, setCard] = useState<Card>(FIND);
   const [beat, setBeat] = useState<string | null>(null);
   const [arrived, setArrived] = useState<ArrivedLink | null>(null);
-  /** What of the pairing before is not settled yet, said over the new one. */
   const [notice, setNotice] = useState<Uncleared | Unconfirmed | null>(null);
   const [client, setClient] = useState<RelayClient | null>(null);
   const [fresh, setFresh] = useState(false);
-  /** The old garden is put away while its computer is asked to forget the phone. */
   const [moving, setMoving] = useState(false);
   const paired = pairing !== null;
   const { surface, camera } = links;
@@ -808,7 +805,6 @@ export function PhoneApp({
           ended: { kind: "unkept", why: written.why, left },
         };
       }
-      // From here the phone is on the new pairing, whatever else fails or is pressed.
       hideNative();
       const cleaned = cleans();
       setMoving(replacing.kind === "instead");
@@ -1129,7 +1125,6 @@ export function PhoneApp({
     pairWith(link, shownIfShowing, { kind: "instead", old: client });
   };
 
-  // A link that arrives while the phone moves to another pairing waits until it has.
   const isWaiting = moving && arrived?.offer.kind === "offered";
   const offer = arrived === null || isWaiting ? notice : arrived.offer;
   const offerSheet =

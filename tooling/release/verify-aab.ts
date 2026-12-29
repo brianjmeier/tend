@@ -3,8 +3,6 @@ import { join } from "node:path";
 
 import { $, Failed, hashOf, isFull, needed, Refused, runCheck } from "./gate";
 
-/** Hold the Play bundle to this release before any key comes near it. */
-
 const BUNDLE = ".cache/tend/phone/android/unsigned.aab";
 const TOOL = {
   url: "https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar",
@@ -27,7 +25,6 @@ const attributesOf = (
       );
 };
 
-/** Why a bundle is not the unsigned bundle of this release, or null. */
 export const refusedBundle = (
   manifest: string,
   files: readonly string[],

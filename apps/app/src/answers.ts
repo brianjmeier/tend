@@ -181,7 +181,6 @@ const reportAnswerOf = (called: Called<"daemon.report">): ReportAnswer => {
     : { kind: "refused", why: outcome.why };
 };
 
-// What a daemon calls a read whose link gave no answer, apart from one the machine refused.
 const NO_ANSWER_OVER_THE_LINK = "machine";
 
 const resourcesAnswerOf = (
@@ -370,8 +369,6 @@ const answering = (call: Call, writing: Writing): Answering => ({
     return again();
   },
   beginTendy: async ({ tendy }) => {
-    // It begins on what its card says, so what was written last has to be there first.
-    // More may be written each time it waits.
     for (;;) {
       const last = writing.get(tendy);
       const kept = await last?.answer;

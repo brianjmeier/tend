@@ -49,7 +49,6 @@ export type WorkState =
   | { readonly kind: "moving"; readonly to: string }
   | { readonly kind: "chooses"; readonly to: string };
 
-/** What a draft waits for: a garden that runs nothing until it is begun. Machines on other versions tell a draft by these words, so they stay as they are. */
 export const TO_BEGIN = "someone to begin it";
 
 export const isDraftState = (state: WorkState): boolean =>
@@ -71,7 +70,6 @@ const workStateNow = kindFilledSince(
   }),
 );
 
-// Before a quiet turn read as working it read stalled: a linked machine, a kept line or an older listener may still say so.
 const quietNow = (state: unknown): unknown =>
   isRecord(state) && state.kind === "stalled"
     ? { kind: "working", verb: "working", silentFor: state.silentFor }
@@ -83,7 +81,6 @@ export const workState: Shaped<WorkState> = keptSince(
   (value, where, refuse) => workStateNow.decode(quietNow(value), where, refuse),
 );
 
-// Code that reads states from before a quiet turn read as working, an older phone, machine or listener, reads it stalled, as it did then.
 export const beforeQuiet = (state: unknown): unknown => {
   if (!isRecord(state) || state.kind !== "working") return state;
   return typeof state.silentFor === "number"
@@ -94,7 +91,6 @@ export const beforeQuiet = (state: unknown): unknown => {
 export const atRest = (state: WorkState): boolean =>
   state.kind === "idle" || state.kind === "missed";
 
-// Code that reads states from before stalls had a word, an older phone or a listener kept then, read a Tendy stalled owing its result as idle.
 export const beforeStalls = (state: unknown): unknown =>
   isRecord(state) && state.kind === "missed" ? { kind: "idle" } : state;
 

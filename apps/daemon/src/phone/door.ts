@@ -167,7 +167,6 @@ export type DoorOptions = {
   readonly app: string;
   readonly devices: DoorDevices;
   readonly reach: PhoneReach;
-  /** Shared by every door of this computer. */
   readonly inFront: PhonesInFront;
   readonly carrier: PipeCarrier;
   readonly report: Report;
@@ -267,7 +266,6 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const inbound = serially();
   const outbound = serially();
   const flights = new Map<number, AbortController>();
-  // A stopped answer gives its place back at once, and still counts here until it has wound down.
   let answering = 0;
   const filling = new Map<number, Filling>();
   const dropping = new Map<number, number>();
@@ -432,7 +430,6 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     return why === null ? null : refusalServed(403, "denied", why);
   };
 
-  // Home cannot tell this computer's phones apart, so each read tells it whether any of them has Tend in front.
   const errandsRead = (phone: string, body: Uint8Array): Uint8Array => {
     let input: unknown;
     try {
@@ -824,7 +821,6 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     else if (asked.kind === "confirm") await confirm(asked);
     else {
       flights.get(asked.id)?.abort();
-      // The phone counts the place as free from here on, so the door does too.
       flights.delete(asked.id);
       held -= filling.get(asked.id)?.have ?? 0;
       filling.delete(asked.id);

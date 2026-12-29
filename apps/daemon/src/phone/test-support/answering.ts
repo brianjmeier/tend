@@ -48,7 +48,7 @@ export const NO_DATA: Data = {
   threads: [],
   waiting: [],
   machines: [],
-  automations: [],
+  listenerSwitches: [],
   repositories: [],
   descriptions: [],
   views: [],

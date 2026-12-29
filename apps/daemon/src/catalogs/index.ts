@@ -1,5 +1,6 @@
 import {
   decodedOr,
+  sameCredential,
   isRecord,
   keptModels,
   type At,
@@ -10,7 +11,10 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { ProgramEntry } from "../../../../packages/programs/src/entries";
-import type { ModelsAnswer } from "../../../../packages/programs/src/index";
+import type {
+  Credential,
+  ModelsAnswer,
+} from "../../../../packages/programs/src/index";
 import {
   nowAt,
   thrownWords,
@@ -28,17 +32,23 @@ export const FAILED_AGAIN_MS = 60_000;
 
 export type { KeptModels };
 
+export type CatalogEntry = ProgramEntry & {
+  readonly credential?: Credential;
+  readonly instance?: string;
+};
+
 export type CatalogsOptions = {
   readonly writer: Writer;
   readonly clock: Clock;
   readonly machine: MachineId;
   readonly gardens: () => readonly TendyId[];
-  readonly entries: (garden: TendyId) => readonly ProgramEntry[];
+  readonly entries: (garden: TendyId) => readonly CatalogEntry[];
   readonly ask: (
-    entry: ProgramEntry,
+    entry: CatalogEntry,
     signal: AbortSignal,
   ) => Promise<ModelsAnswer>;
   readonly report: Report;
+  readonly updated?: () => void;
 };
 
 export type Listing = {
@@ -51,7 +61,11 @@ export type AskedAgain =
   | { readonly kind: "unasked"; readonly why: string };
 
 export type Catalogs = {
-  kept(garden: TendyId, program: ProgramName): KeptModels | null;
+  kept(
+    garden: TendyId,
+    program: ProgramName,
+    credential?: Credential,
+  ): KeptModels | null;
   listings(garden: TendyId): readonly Listing[];
   again(garden: TendyId, program: ProgramName): Promise<AskedAgain>;
   heard(): void;
@@ -61,9 +75,18 @@ export type Catalogs = {
 
 const SCOPE = "catalogs";
 
-const keyOf = (entry: ProgramEntry): string =>
+const keyOf = (entry: CatalogEntry): string =>
   new Bun.CryptoHasher("sha256")
-    .update(JSON.stringify([entry.kind, entry.machine, entry.executable]))
+    .update(
+      JSON.stringify([
+        entry.kind,
+        entry.machine,
+        entry.executable,
+        ...(entry.credential
+          ? [entry.name, entry.credential, entry.instance ?? null]
+          : []),
+      ]),
+    )
     .digest("hex");
 
 const partOf = (key: string): PartKey => partKey([SCOPE, key]);
@@ -84,7 +107,6 @@ const keptAfter = (
 const jsonOf = (kept: KeptModels): Json =>
   JSON.parse(JSON.stringify(kept)) as Json;
 
-// Only the decoded copy is shared. Freeze it down to each offer's efforts and price.
 const freezeAnswer = (value: Json): void => {
   if (value === null || typeof value !== "object") return;
   for (const field of Object.values(value)) freezeAnswer(field);
@@ -96,9 +118,9 @@ type Watch = { timer: unknown };
 const unasked = (why: string): AskedAgain => ({ kind: "unasked", why });
 
 const byKey = (
-  entries: readonly ProgramEntry[],
-): ReadonlyMap<string, ProgramEntry> => {
-  const keyed = new Map<string, ProgramEntry>();
+  entries: readonly CatalogEntry[],
+): ReadonlyMap<string, CatalogEntry> => {
+  const keyed = new Map<string, CatalogEntry>();
   for (const entry of entries) {
     const key = keyOf(entry);
     if (!keyed.has(key)) keyed.set(key, entry);
@@ -112,10 +134,9 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
   const watches = new Map<string, Watch>();
   const flying = singleFlight<Watch, ModelsAnswer>();
   let started = false;
-  let listed: ReadonlyMap<string, ProgramEntry> = new Map();
-  let active: ReadonlyMap<string, ProgramEntry> = new Map();
+  let listed: ReadonlyMap<string, CatalogEntry> = new Map();
+  let active: ReadonlyMap<string, CatalogEntry> = new Map();
 
-  // The writer replaces a changed part and preserves all untouched parts.
   const decoded = new WeakMap<object, KeptModels | null>();
   const read = (key: string): KeptModels | null => {
     const part = writer.doc().part(partOf(key));
@@ -158,15 +179,17 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
 
   const handled = async (
     key: string,
-    entry: ProgramEntry,
+    entry: CatalogEntry,
     watch: Watch,
   ): Promise<ModelsAnswer> => {
     const answer = await options.ask(entry, life.signal);
     if (life.signal.aborted) return answer;
-    if (listed.has(key))
+    if (listed.has(key)) {
       await kept(key, answer).catch((error: unknown) =>
         report(`keeping the models of ${entry.name}`, error),
       );
+      if (!life.signal.aborted) options.updated?.();
+    }
     if (life.signal.aborted) return answer;
     if (active.has(key) && watches.get(key) === watch)
       later(
@@ -180,7 +203,7 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
 
   const asked = (
     key: string,
-    entry: ProgramEntry,
+    entry: CatalogEntry,
     watch: Watch,
   ): Promise<ModelsAnswer> =>
     flying.run(watch, () => {
@@ -232,15 +255,24 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
   };
 
   return {
-    kept: (garden, program) => {
+    kept: (garden, program, credential = { kind: "own" }) => {
       const entry =
-        options.entries(garden).find((one) => one.name === program) ?? null;
+        options
+          .entries(garden)
+          .find(
+            (one) =>
+              one.name === program &&
+              sameCredential(one.credential ?? { kind: "own" }, credential),
+          ) ?? null;
       return entry === null ? null : read(keyOf(entry));
     },
     listings: (garden) =>
       options
         .entries(garden)
-        .filter((entry) => entry.machine === options.machine && entry.on)
+        .filter(
+          (entry) =>
+            !entry.credential && entry.machine === options.machine && entry.on,
+        )
         .flatMap((entry) => {
           const last = read(keyOf(entry));
           return last === null || last.failed !== null || last.listed === null
@@ -268,7 +300,14 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
       const watch = watches.get(key) ?? null;
       if (watch === null)
         return unasked(`no garden lists ${program} on this machine`);
-      return { kind: "answered", answer: await asked(key, entry, watch) };
+      const connected = [...active.entries()].filter(
+        ([, other]) => other.credential && other.name === program,
+      );
+      const [answer] = await Promise.all([
+        asked(key, entry, watch),
+        ...connected.map(([id, other]) => asked(id, other, watches.get(id)!)),
+      ]);
+      return { kind: "answered", answer };
     },
     heard: () => {
       if (started && !life.signal.aborted) refresh();

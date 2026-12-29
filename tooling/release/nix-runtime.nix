@@ -9,8 +9,6 @@ let
     libayatana-appindicator librsvg cairo gdk-pixbuf pango harfbuzz
     libnotify fontconfig zlib dbus
   ];
-  # The updater checks personal code with a clean environment. Mirror the
-  # fallback path NixOS provides when the child has no NIX_LD variables.
   loader = pkgs.buildEnv {
     name = "tend-ld-library-path";
     paths = map lib.getLib libraries;

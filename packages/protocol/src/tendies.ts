@@ -203,7 +203,6 @@ export const STANDING_AT_MOST = 80;
 
 const LETTERS = new Intl.Segmenter("en", { granularity: "grapheme" });
 
-/** As much of the words as a Tendy's line in a list holds. */
 export const cutStanding = (words: string): string => {
   if ([...words].length <= STANDING_AT_MOST) return words;
   let kept = "";
@@ -248,7 +247,6 @@ export const leaves = variants({
 
 export const THIS_MACHINE = "this machine";
 
-/** Versions before this one pushed the commits an ended Tendy left to refs of this name. */
 const ON_THE_REMOTE = "refs/tend/archive/";
 
 export const isOnTheRemote = (ref: string): boolean =>
@@ -286,7 +284,6 @@ export type HeldToolkit = {
   readonly from: readonly HeldFrom[];
 };
 
-/** What a listener did that waits for a rest to end: no failure, though it stands where one would, in words every reader knows. */
 export const PAUSED = "paused";
 
 export type ListenerFailed = {

@@ -159,6 +159,5 @@ const dug = (value: unknown, depth: number): GiveReceipt | null => {
   );
 };
 
-// Tend may add a line for the Tendy after the answer itself, which is one line.
 export const receiptIn = (output: string): GiveReceipt | null =>
   dug(output, 0) ?? dug(output.split("\n", 1)[0]!, 0);

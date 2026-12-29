@@ -8,15 +8,10 @@ import { HOME } from "../launch";
 import { placeOf, type Place } from "./place";
 import { realOf, under } from "./reading";
 
-/** What is the person's own where an agent works, and never the project's. */
 export type Persons = {
-  /** The folders whose settings are the person's, though an agent may work in or below them. */
   readonly folders: ReadonlySet<string>;
-  /** Their settings for everything. */
   readonly settings: Fields;
-  /** The tool servers they set up for this place, which Claude Code no longer finds by itself. */
   readonly servers: Fields;
-  /** The tool servers they turned off by name. */
   readonly off: readonly unknown[];
 };
 
@@ -62,10 +57,8 @@ export const personsAt = async (
   };
 };
 
-/** How long all of the person's projects together may take to be found. One that takes longer is asked about when it is used. */
 export const LOOKS_WITHIN_MS = 2_000;
 
-/** The projects the person trusts in Claude Code, or approved tool servers of, as it says now. */
 export const claudeKnownProjects: ReadsKnownProjects = async (world) => {
   const person = personalHome(HOME, world.env);
   if (person === null) return [];

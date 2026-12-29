@@ -57,7 +57,6 @@ pub enum SurfaceRequest {
 }
 
 impl SurfaceRequest {
-    /// The request, unless it is for a link that never leaves Tend.
     pub fn allowed(self) -> Result<Self, String> {
         match &self {
             SurfaceRequest::Open { href } if !openable(href) => Err(link_refusal(href)),
@@ -105,7 +104,6 @@ async fn phone_surface(request: SurfaceRequest) -> Result<serde_json::Value, Str
 
     let input = CString::new(serde_json::to_vec(&request.allowed()?).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        // Swift borrows the input for this call and returns a strdup-owned string.
         let surface = SWIFT_SURFACE.get().ok_or("The phone surface has not started.")?;
         let output = unsafe { surface(input.as_ptr()) };
         if output.is_null() {

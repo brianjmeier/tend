@@ -26,7 +26,6 @@ import { faultRefusal, listFiles, type File, type PrRef } from "./reads";
 import type { Rulings } from "./rulings";
 import { clipped } from "./send";
 
-/** The files of a change a yes may be about, by the id of their content, as GitHub listed them at one head. */
 export type Spotted = {
   readonly head: string;
   readonly globs: readonly string[];
@@ -38,7 +37,6 @@ export type SpottedFile = {
   readonly path: string;
   readonly was: string | null;
   readonly id: string;
-  /** What it does past adding, or null for a migration that only adds. */
   readonly beyond: string | null;
 };
 
@@ -75,13 +73,11 @@ export const matches = (glob: string, path: string): boolean =>
 const isIn = (globs: readonly string[], path: string): boolean =>
   globs.some((glob) => matches(glob, path));
 
-// A file moved out of a watched path changes what is deployed as much as one moved in.
 const touches = (
   globs: readonly string[],
   { path, was }: Pick<SpottedFile, "path" | "was">,
 ): boolean => isIn(globs, path) || (was !== null && isIn(globs, was));
 
-// Where a file stands is part of what was seen of it, beside what it holds.
 const seenAs = ({ path, was, id }: SpottedFile): string =>
   `${was === null ? path : `${was} > ${path}`} ${id}`;
 
@@ -101,7 +97,6 @@ export const NOT_NEW = "it is not a new SQL file Tend can read whole";
 
 const NEW_FILE = /^@@ -0,0 \+1(?:,\d+)? @@.*$/;
 
-// GitHub sends a new file's patch as one hunk of added lines; anything short of all of them is not the whole file.
 const wholeOf = (one: File): string | null => {
   if (one.status !== "added" || one.patch === null || one.deletions !== 0)
     return null;
@@ -162,7 +157,6 @@ const hazardAsk = (one: SpottedFile): Asking => ({
   look: lookAt(one),
 });
 
-// A yes to a choice is to the files the choice is in as they were seen. Where none of those is in the change, or not all are listed, it is to that head alone.
 const needAsk = (
   need: Need,
   seen: Pick<Spotted, "head" | "files" | "whole">,
@@ -204,7 +198,6 @@ const seenAt = (
     : null;
 };
 
-/** What a change asks the person because of its files: what its terms name, and each hazard our Reviewer may not clear. */
 export const asksOf = (
   kept: Json | null,
   facts: PrFacts,
@@ -215,7 +208,6 @@ export const asksOf = (
   const seen = seenAt(kept, facts, globsOf(rulings, terms));
   if (seen === null) return UNREAD;
   const hazards = seen.files.filter((one) => touches(rulings.hazardPaths, one));
-  // With no Reviewer of ours on the change, nobody has judged the reason.
   const cleared =
     rulings.reviewerClearsAddOnly && review !== null
       ? (terms?.safe ?? []).filter((one) =>
@@ -237,7 +229,6 @@ export const asksOf = (
   };
 };
 
-/** Reads the content of the files a yes may be about once for each head, only where one of its paths may be one. */
 export const spot = async (
   tend: Tend,
   ref: PrRef,

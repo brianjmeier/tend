@@ -222,13 +222,11 @@ ${linux(SYS_PATH)}`,
   await stub("cut-off", {
     curl: `${into}; head -c 31 "${at}/linux-x64.tar.gz" > "$2"; echo 'Operation too slow' >&2; exit 28`,
   });
-  // The rest of the archive follows only once its first 31 bytes were counted.
   await stub("quick", {
     sleep: `[ ! -e "${root}/counted" ] && exec /bin/sleep 0.02`,
     wc: `n=$(${Bun.which("wc", { PATH: SYS_PATH })} "$@"); echo "$n"; if [ "$n" -eq 31 ]; then : > "${root}/counted"; fi`,
   });
   await stub("full", { curl: "echo 'Failure writing output' >&2; exit 23" });
-  // Your folder lands in the build's place just before the build is moved there.
   const lands = (when: string) => ({
     mv: `for to; do :; done
 case "$to" in */lands-once | */lands-always) if ${when}; then mkdir -p "$to/own"; : > "${root}/landed"; fi ;; esac

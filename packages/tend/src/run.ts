@@ -12,7 +12,6 @@ import { openTend, TOOL_DEADLINE_MS, type Opening } from "./tend";
 import type { Tool } from "./tool";
 import { readToolInput } from "./tool-schema";
 
-// The two kinds keep the microtask timing each side always had, and tests read it: unwatched runs the tool up to its first await before the deadline is set, as the SDK did; watched starts it one microtask later, after the deadline, as the daemon did.
 export type RunWatch =
   | { readonly kind: "unwatched" }
   | {
@@ -126,7 +125,6 @@ const watchedRace = (
     .then(() => span(call, run))
     .then(answered)
     .catch((error: unknown): Settled => {
-      // A tool that throws because its own call was ended has not crashed.
       if (!ended.aborted) report(`${call} crashed`, error);
       return unreached(failedWords(call, error));
     });
@@ -153,8 +151,6 @@ export const settleTool = async (
     return cancelled(watch.signal, watch.stopping);
   const opened = openTend(on);
   const run = (): Promise<Answer> => {
-    // A watched call starts in a later microtask. Permission can change
-    // between approval and entry, so check inside the span, next to call.
     if (watch.kind === "watched") {
       if (watch.signal.aborted)
         return Promise.resolve(

@@ -12,37 +12,30 @@ private final class Edge: NSView {
     }
 }
 
-/// Shows who uses this Mac, over every app and space, until its input closes.
 @MainActor
 final class Bar: NSObject {
     private var rows: [Row] = []
     private var uses = WindowUses()
     private var pill: NSPanel?
     private var edges: [NSPanel] = []
-    /// The one Tendy, drawn once for each screen, since macOS shows a window on one screen only.
     private var actors: [Actor] = []
     private var face: String?
-    /// Where the overlay shows the Tendy, which came out from there and goes back there before it leaves.
     private var home: CGPoint?
-    /// When the Tendy stands where it was last sent.
     private var arrives: CFTimeInterval = 0
     private var goesHome = false
     private var monitors: [Any] = []
     private var presses = Presses()
     private var buttonMonitors: [Any] = []
-    /// Whether the daemon said to keep the bar's windows out of screen recordings and shares. Until it says so, they show there.
     private var isKeptOut = false
 
     func run() {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         NotificationCenter.default.addObserver(self, selector: #selector(redraw), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        // Lines arrive through the run loop, one after another. The main queue turns as well while this runs.
         Thread.detachNewThread {
             while let line = readLine(strippingNewline: true) {
                 if let question = try? JSONDecoder().decode(Question.self, from: Data(line.utf8)) {
                     if question.action == .release {
-                        // The driver has just ended, and what was pressed until then may still be on its way here.
                         DispatchQueue.main.asyncAfter(deadline: .now() + STILL_COMING) { MainActor.assumeIsolated { self.release(question.ask) } }
                         continue
                     }
@@ -50,7 +43,6 @@ final class Bar: NSObject {
                         Bar.onMain { self.arrived(question.ask) }
                         continue
                     }
-                    // Through the main thread, so an answer means the rows sent before it are drawn. Then off it, so an app that hangs never holds Stop.
                     Bar.onMain {
                         let use = self.uses[question.tendy]
                         DispatchQueue.global(qos: .userInitiated).async { say(Mac.answer(question, use: use)) }
@@ -126,7 +118,6 @@ final class Bar: NSObject {
         ])
     }
 
-    /// Where the Tendy comes out from: where the overlay shows it, or else under the bar.
     private func appear(under pill: NSRect) {
         guard let row = rows.first(where: \.front) else { return }
         goesHome = false
@@ -152,7 +143,6 @@ final class Bar: NSObject {
         }
     }
 
-    /// One that came out of the overlay goes back there and waits to leave, so the overlay shows its own first.
     private func goBack() {
         guard let home else { return vanish() }
         guard !goesHome else { return }
@@ -167,14 +157,12 @@ final class Bar: NSObject {
         goesHome = false
     }
 
-    /// Answers once the Tendy stands where it was last sent.
     private func arrived(_ ask: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, arrives - CACurrentMediaTime())) {
             say((try? answerLine(ask, [String: Int]())) ?? noAnswerLine(ask))
         }
     }
 
-    /// A point from the top left of the main screen, as AppKit has it.
     private func onScreen(_ spot: Act.Spot) -> CGPoint? {
         NSScreen.screens.first.map { CGPoint(x: spot.x, y: $0.frame.maxY - spot.y) }
     }
@@ -192,7 +180,6 @@ final class Bar: NSObject {
         }
     }
 
-    /// Lets go of the buttons that no hand holds, where the pointer is. A press of the person's that is heard until now keeps its button. One that comes later is behind the release, so it stays down.
     private func release(_ ask: Int) {
         let ups: [CGMouseButton: CGEventType] = [.left: .leftMouseUp, .right: .rightMouseUp]
         let down = Set(ups.keys.filter { CGEventSource.buttonState(.combinedSessionState, button: $0) })
@@ -202,7 +189,6 @@ final class Bar: NSObject {
         say((try? answerLine(ask, ["released": held.count])) ?? noAnswerLine(ask))
     }
 
-    /// Hears who presses the mouse buttons, from the first time a Tendy takes over until the bar closes, since a release is asked only after Stop. Only a local monitor hears a press on the bar itself.
     private func hearButtons() {
         guard buttonMonitors.isEmpty else { return }
         let buttons: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp]
@@ -212,7 +198,6 @@ final class Bar: NSObject {
         ].compactMap { $0 }
     }
 
-    // While a Tendy has the pointer, its own clicks pass through the pill and only the person's hand can press it.
     private func watch(_ front: Bool) {
         guard front == monitors.isEmpty else { return }
         monitors.forEach(NSEvent.removeMonitor)
@@ -239,7 +224,6 @@ final class Bar: NSObject {
     }
 
     @objc private func pressed(_ sender: NSButton) {
-        // The button takes the release of a click on it for itself, so no monitor hears that one.
         presses.up(.left, byHand: true)
         guard let press = sender as? BarPress else { return }
         stop(press.tendy)

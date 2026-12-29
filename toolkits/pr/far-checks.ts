@@ -48,7 +48,13 @@ const checkedOnce = async (
   const settled =
     checked.moved === null
       ? null
-      : await settleMoved(tend, checked.moved, BY_TEND, tend.world.clock.now());
+      : await settleMoved(
+          tend,
+          checked.moved,
+          BY_TEND,
+          tend.world.clock.now(),
+          "atNextLook",
+        );
   const told = await toldSetter(tend, owed, checked.why);
   return [
     ...(settled !== null && settled.kind === "refused"
@@ -77,7 +83,6 @@ const owedNow = async (tend: Tend): Promise<readonly OwedAt[] | null> => {
   return owed.length === 0 ? null : owed;
 };
 
-// A wait kept here whose second read of the linked machines never finished is read again until it is, also after a restart.
 export const farChecks: ListenerDeclaration<readonly OwedAt[]> = {
   id: "far-checks",
   every: FAR_CHECK_MS,

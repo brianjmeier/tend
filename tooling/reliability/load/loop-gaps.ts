@@ -1,5 +1,3 @@
-// Preloaded only by profile.ts. The load measurements and the shipped daemon
-// do not run this timer.
 const intervalMs = 20;
 const origin = performance.now();
 let previous = origin;

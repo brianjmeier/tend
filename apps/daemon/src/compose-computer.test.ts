@@ -107,7 +107,6 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
         },
       });
       const click = { element: "s00000001:1" };
-      // Home's next listing is held back, and a click changes nothing in one, so it is answered all the same.
       if (daemon !== pair.home) pair.holdListings();
       expect(
         await mcpCalled(daemon, token, "computer_click", {
@@ -130,7 +129,6 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
           })
         ).kind,
       ).toBe("refused");
-      // The overlay's chat has the keyboard, and its page says what the person does there.
       const page = (changes: number, letGo: LetGo) =>
         rpcAnswer(pair.home, "overlay.here", pair.home.app, {
           changes,
@@ -231,7 +229,6 @@ test("Home, which the overlay shows, takes over from where the overlay shows it,
     await launched(daemon, 1);
     const token = tendyToken(daemon, 0);
     const told: string[] = [];
-    // The page does each thing it is told, standing where it rests, and says so on its next call.
     const carriesOut = async (did: TendyStands): Promise<void> => {
       const { tendy } = await page(changes, did);
       if (tendy === null || tendy === undefined)

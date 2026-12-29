@@ -22,8 +22,6 @@ type Connection = {
   transport: StdioClientTransport;
 };
 
-// Only the supervisor can issue driver operations. No client-supplied
-// environment, token, executable or tool name crosses this boundary.
 export function superviseLeases(
   world: World & { readonly processes: AgentStarts },
   scope: DaemonScope,
@@ -96,8 +94,6 @@ export function superviseLeases(
       await client
         .close()
         .catch((e) => report("closing the Leasehold worker", e));
-      // An old Node can exit before the MCP handshake. Diagnose only failed
-      // starts so healthy workers need no second process.
       if (!stopped) {
         const version = await world.processes
           .run(
@@ -138,8 +134,6 @@ export function superviseLeases(
     return connecting;
   }
 
-  // Leasehold's tools never say what a lease was launched with, and most of
-  // them run its program, so what it keeps is read from its own record.
   async function saved(pool: string, owner: string): Promise<Json> {
     const file = home + "/state.json";
     if ((await world.files.kind(file)).kind === "missing") return [];
@@ -186,9 +180,7 @@ export function superviseLeases(
         idle()
       ) {
         const state = await world.files.kind(home + "/state.json");
-        // A lease request can start the worker during the filesystem read.
         if (state.kind === "missing" && idle()) {
-          // An enabled queue must say why it cannot hold work, even before its first lease.
           if (
             name === "held" &&
             toolkit === "resources" &&
@@ -221,8 +213,6 @@ export function superviseLeases(
       return reply.result as Json;
     };
   }
-  // A guest can lease before Home exists. In that case no listener or
-  // board will request inventory and wake the worker after a restart.
   function recover() {
     if (!scope.accepting) return;
     ownTask(

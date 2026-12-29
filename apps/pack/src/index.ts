@@ -506,7 +506,6 @@ export type Code =
     }
   | { readonly kind: "refused"; readonly why: string };
 
-// The app carries the Node MCP executable and its drivers separately from the toolkit SDK.
 export const LEASE_WORKER = [
   "THIRD_PARTY.md",
   "bin/run.mjs",

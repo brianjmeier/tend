@@ -58,7 +58,6 @@ describe("a look at a long page", () => {
   test("is read once more with more time when the time ran out, and says what else can be done", async () => {
     const { mac, tend } = ready(tableMac(450).answers);
     const said = wordsOf(await look(tend));
-    // The time of the driver is out within the 16th row.
     expect(said).toContain('AXStaticText = "Item 25"');
     expect(said).toContain("Some rows are missing");
     expect(said).toContain("find");
@@ -175,7 +174,6 @@ describe("the text of a window", () => {
     expect(mac.asked.map((one) => one.tool)).not.toContain("scroll");
   });
 
-  /** A window of an app that is no browser, with these rows. */
   const windowOf =
     (
       tree: string,
@@ -244,7 +242,6 @@ describe("the text of a window", () => {
     expect(said).not.toContain(TABLES_SECRET);
   });
 
-  /** Three parts, each about as long as one can be. */
   const LONG = ["a", "b", "c"]
     .flatMap((letter) => Array.from({ length: 8 }, () => letter.repeat(3_500)))
     .map((words) => `- AXStaticText = "${words}"`)
@@ -519,9 +516,7 @@ describe("the text of a window", () => {
 });
 
 describe("the time of a look, with all its waiting and reading", () => {
-  /** A machine that asks from afar has given up by then. */
   const FAR_MS = 45_000;
-  /** The driver takes the time it says, and its page is late for so long. */
   const slowly = (rows: number, lateFor = 0) => {
     const page = tableMac(rows);
     const all: ReturnType<typeof ready> = ready((asked) => {
@@ -597,7 +592,6 @@ describe("the time of a look, with all its waiting and reading", () => {
     expect(readings(mac).at(-1)!.input.timeout_ms).toBe(9_000);
   });
 
-  /** Another Tendy's look comes first and takes the driver so long. */
   const behind = async (ms: number, answers: Answers = calmMac) => {
     let isFirst = true;
     const all: ReturnType<typeof ready> = ready((asked) => {

@@ -31,7 +31,6 @@ const NO_FACES: readonly TendyId[] = [];
 const same = (a: readonly TendyId[], b: readonly TendyId[]): boolean =>
   a.length === b.length && a.every((one, at) => one === b[at]);
 
-/** Where a phone stands: on its list, or on one Tendy's page. Home's own Tendy has a page too, though Home is the list. */
 export const useTalks = ({
   visibility,
   data,

@@ -52,7 +52,6 @@ export const REST = "https://api.github.com/repos/o/r";
 
 export const ONE = { owner: "o", repo: "r", number: 1 };
 
-/** What a press on the pull request itself gives back to Tend with. */
 export const GIVEN_BACK = {
   owner: ONE.owner,
   repo: ONE.repo,
@@ -94,7 +93,6 @@ export const keeping = {
   },
 } as typeof pr;
 
-/** A merge train as 0.0.25 kept one, under the garden of whoever had it. */
 export const oldTrain = (
   garden: string,
   members: readonly number[],
@@ -140,7 +138,6 @@ type Pressed = {
   readonly input: Json;
 };
 
-/** A toolkit beside pr whose rows show one press, in the region "rows" of the board its Lead starts from. */
 const publishing = (id: string, press: Pressed): Toolkit =>
   defineToolkit({
     id,
@@ -211,7 +208,6 @@ const leadOf = (id: string) =>
     offeredFirst: false,
   });
 
-/** Presses it where that toolkit shows it, answering GitHub's reads and writes as scripted. */
 export const pressedFrom = async (
   id: string,
   press: Pressed,
@@ -234,7 +230,6 @@ export const pressedFrom = async (
   return { g, pressed };
 };
 
-/** Safety that rules on one call, or on every call where on is null. */
 export const allowing = (
   id: string,
   on: string | null,
@@ -336,7 +331,7 @@ export const doneOf = (
 
 export const PROOF = "the tests pass at the head";
 
-export const acceptedAt = (head: string, garden: string, at: number) => {
+export const acceptedAt = (head: string, _garden: string, at: number) => {
   const by = "tendy:t-builder";
   const terms = agreed(NO_AGREEMENT, {
     proof: [{ kind: "shown", what: PROOF }],
@@ -358,7 +353,6 @@ export const acceptedAt = (head: string, garden: string, at: number) => {
       kind: "accepted",
       head,
       round: 1,
-      garden,
       by: "t-reviewer",
     },
     termsId(terms.terms),
@@ -379,7 +373,6 @@ export const plantAccepted = async (
   );
 };
 
-/** Names one proof for the change on a Tendy's branch and records it at a head, as a Builder does before it hands in. */
 export const proves = async (
   tend: Pick<Tend, "call">,
   head: string,
@@ -396,7 +389,6 @@ export const proves = async (
   );
 };
 
-/** Has a pull request wait, by the hand of whoever tends it: a Tendy takes it first. */
 export const waits = async (
   tend: Tend,
   input: PrRef & { readonly on: string },

@@ -16,11 +16,9 @@ type Env = Readonly<Record<string, string | undefined>>;
 export type Asked = {
   readonly env: Env;
   readonly home: string;
-  /** The home the account has, whatever this run was told its home is. */
   readonly accountHome: string;
   readonly checkout: string;
   readonly system: System;
-  /** Where a path leads, with its links followed and its letters as the disk has them. */
   readonly leadsTo: (path: string) => string;
 };
 
@@ -59,7 +57,6 @@ export const devOf = ({
     const paths = told.map(leadsTo);
     for (const one of [home, accountHome]) {
       const installed = installForHome(one, system);
-      // No Tend can be installed in a home its socket does not fit in.
       if (installed.kind === "refused") continue;
       const { dataDir } = installed.install;
       if (paths.some((path) => path.startsWith(`${leadsTo(dataDir)}/`)))
@@ -102,7 +99,6 @@ const answers = (socket: string): Promise<boolean> =>
     () => false,
   );
 
-/** Null once it answers, or the code to exit with when it ended first, by itself or by a signal. */
 export const endedBeforeAnswering = async (
   exited: Promise<number>,
   answered: () => Promise<boolean>,
@@ -119,7 +115,6 @@ export const endedBeforeAnswering = async (
   return ended;
 };
 
-/** Code the daemon holds from its start. It loads roles/ and the other toolkits again by itself. */
 const HELD = [
   "apps/daemon/src",
   "apps/helper/src",
@@ -141,7 +136,6 @@ export const restartsDaemon = (path: string): boolean =>
 export type Child = {
   readonly exited: Promise<number>;
   stop(): void;
-  /** For one that does not react to `stop`. */
   kill(): void;
 };
 
@@ -150,11 +144,9 @@ export type Kept = {
   stop(): Promise<void>;
 };
 
-/** One child at a time: the next starts only once the last has ended. */
 export const keptRunning = (
   start: () => Child,
   say: (words: string) => void,
-  /** Ends once a child has had long enough to stop. */
   patience: () => Promise<void>,
 ): Kept => {
   let stopped = false;
@@ -203,12 +195,10 @@ export const keptRunning = (
   };
 };
 
-/** Longer than the 5 s a daemon gives its own work to end. */
 const STOPS_WITHIN_MS = 7_000;
 
 const SETTLED_MS = 150;
 
-/** Editors write a file in more than one step, so an edit counts once it is quiet. */
 const onEdits = (checkout: string, act: () => void): void => {
   let waiting: ReturnType<typeof setTimeout> | undefined;
   for (const folder of HELD)
@@ -219,7 +209,6 @@ const onEdits = (checkout: string, act: () => void): void => {
     });
 };
 
-/** Whoever starts it with this holds its input open, so it stops when they are gone, however they ended. */
 export const WHILE_HELD = "--while-held";
 
 if (import.meta.main) {
@@ -237,7 +226,6 @@ if (import.meta.main) {
     console.error(dev.why);
     process.exit(2);
   }
-  // Apart from the terminal, so what ends dev there does not end its guard too.
   const guard = Bun.spawn(
     [process.execPath, `${import.meta.dir}/dev-guard.ts`],
     { detached: true, stdio: ["pipe", "ignore", "inherit"] },

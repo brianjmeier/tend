@@ -171,7 +171,6 @@ const groupsOf = (
   ]);
   const first = [...terminal, ...rename, ...layout, ...downloads];
   return {
-    // Moves and snoozing are only offered alongside Start over.
     available: first.length > 0 || ends.length > 0,
     groups: () => [
       first,

@@ -36,7 +36,7 @@ import {
   tendedByCaller,
   tendedOf,
   sameRef,
-  tendersOf,
+  liveTender,
   type Tended,
 } from "./tender";
 import { READ_WITHIN_MS, readKey } from "./owes";
@@ -388,7 +388,7 @@ const handed = async (
   if (
     was !== null &&
     was.holder !== me &&
-    (await tendersOf(tend, tended)).has(was.holder as TendyId)
+    (await liveTender(tend, tended)) === was.holder
   )
     return doneAll({ waiting: asked.unread.length });
   const given = await givenFor(tend, tended, was, asked);

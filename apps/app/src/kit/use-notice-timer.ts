@@ -1,8 +1,6 @@
 import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 import { useTimers } from "./timers";
 
-// The visual countdown and the dismissal deadline use the same active time.
-// Moving from one button to another, or hovering while focused, keeps it paused.
 export function useNoticeTimer(
   identity: unknown,
   ms: number | null,

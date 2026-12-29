@@ -47,6 +47,26 @@ test("Machines as a list give each machine a row: in reach or not, when it was l
   ).toBeTruthy();
 });
 
+test("a machine still connecting is not reported lost on Home or in the list", () => {
+  const data = linkDownFixture();
+  const { view } = drawnLive(
+    'root = Stack("stack", [Machines("line"), Machines("list")])',
+    {
+      ...data,
+      machines: data.machines.map((entry) =>
+        entry.kind === "notConnected"
+          ? { ...entry, reach: { kind: "trying" } }
+          : entry,
+      ),
+    },
+  );
+  expect(
+    view.getByRole("button", { name: "devbox connecting. Open Health" }),
+  ).toBeTruthy();
+  expect(view.getByText("Connecting")).toBeTruthy();
+  expect(view.container.textContent).not.toMatch(/out of reach/i);
+});
+
 test("a machine with only a Backyard that has nothing to show counts no Tendies", () => {
   const { view } = drawnLive(
     'root = Stack("stack", [Machines("list")])',

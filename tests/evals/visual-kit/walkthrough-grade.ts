@@ -19,8 +19,6 @@ export const notesOf = ({ finalBoardText, attempts }: TrialRecord) => {
   );
 };
 
-// Preserve the content and relationships of the note, dropping statement names,
-// styling and actions. Never pass the garden, tool history or chat to the reader.
 const contentOf = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(contentOf);
   const part = placedIn(value);
@@ -54,8 +52,6 @@ export const readerQuestion = (
   ].join("\n");
 };
 
-// Compare what a reader can see. Changing a layout, identifier or tone
-// alone must not turn a repeated answer into a new outcome.
 const wordsOf = (value: unknown): string[] => {
   if (typeof value === "string") return value.trim() ? [value.trim()] : [];
   if (typeof value === "number") return [String(value)];

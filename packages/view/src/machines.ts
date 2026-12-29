@@ -3,7 +3,10 @@ import {
   placeWordsOf,
   SAT_AT_WORDS,
   buildCalled,
+  machineStartWords,
+  placingBuild,
   versionOfBuild,
+  type MachineLink,
   type At,
   type BuildId,
   type MachineEntry,
@@ -23,7 +26,6 @@ export const DIALED_WORDS = "the computer";
 export const hereMachineOf = (data: Pick<Data, "machines">): string | null =>
   data.machines.find((one) => one.kind === "here")?.machine ?? null;
 
-/** Whether a Tendy's machine is worth naming in a garden: not when both are here. */
 export const machineToName = (
   data: Pick<Data, "machines" | "tendies">,
   garden: string,
@@ -32,7 +34,6 @@ export const machineToName = (
   machine !== hereMachineOf(data) ||
   data.tendies.find((one) => one.id === garden)?.machine !== machine;
 
-/** What the computer the person sits at is called in this window. */
 export const satAtWordsIn = (data: Pick<Data, "machines">): string =>
   hereMachineOf(data) === DIALING_MACHINE ? "this computer" : SAT_AT_WORDS;
 
@@ -71,6 +72,37 @@ export const buildWords = (runs: BuildId, here: BuildId | null): string => {
 };
 
 type NotConnected = Extract<MachineEntry, { readonly kind: "notConnected" }>;
+
+export const lostReach = (entry: MachineEntry | null) =>
+  entry?.kind === "notConnected" && entry.reach.kind !== "trying"
+    ? entry.reach
+    : null;
+
+export const machineProgress = (
+  machine: string,
+  entry: MachineEntry | null,
+  link: MachineLink | null,
+): {
+  readonly kind: "updating" | "interrupted" | "connecting" | "failed";
+  readonly words: string;
+} | null => {
+  if (link === null) return null;
+  const { start } = link;
+  const lost = lostReach(entry);
+  const words = machineStartWords(machine, start);
+  if (words === null)
+    return lost === null && link.link.kind === "updating"
+      ? { kind: "updating", words: `Tend is being updated on ${machine}` }
+      : null;
+  if (start.kind === "placing") {
+    if (!placingBuild(start) && (lost === null || lost.kind === "down"))
+      return { kind: "interrupted", words };
+    return lost === null ? { kind: "updating", words } : null;
+  }
+  if (start.kind === "failed" || start.kind === "nothingToPlace")
+    return { kind: "failed", words };
+  return { kind: "connecting", words };
+};
 
 const lastHeardOf = (data: Data, machine: string): NotConnected | null =>
   data.machines.find(

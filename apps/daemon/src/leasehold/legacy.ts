@@ -5,8 +5,6 @@ import {
 import { partKey } from "../runtime/stores";
 import { noticed, type Noticing } from "../upgrades/notice";
 
-// Earlier toolkit leases belong to the machine where they were created.
-// Never send their credentials, paths or commands, or adopt their processes.
 const NOTIFIED = partKey(["upgrades", "legacy-lease-notice"]);
 const mayRemain = (lease: unknown) => {
   if (!isRecord(lease) || !isRecord(lease.state)) return false;

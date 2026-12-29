@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { follow, type Daemon } from "./daemon";
-// Keep a client connected while turns are in flight, as when the app is open.
-// This measures stream delivery and client decoding, without rendering a page.
 export async function observed<T>(
   daemon: Daemon,
   run: (onWaves: () => void) => Promise<T>,

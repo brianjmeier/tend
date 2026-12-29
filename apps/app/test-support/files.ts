@@ -4,7 +4,6 @@ import type { SendStore } from "../src/composer/send-keep";
 export const readFile = async (file: Blob): Promise<Uint8Array> =>
   new Uint8Array(await file.arrayBuffer());
 
-/** What a browser keeps between its windows: the files on their way, and whose each message is. */
 export const memorySends = () => {
   const files = new Map<string, Blob>();
   const taken = new Set<string>();

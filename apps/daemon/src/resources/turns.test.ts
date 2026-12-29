@@ -190,7 +190,6 @@ test("a turn paused by the Backyard gives back its grant until the Backyard wake
   try {
     await b.fern.deliver(mail());
     await b.pass();
-    // Bound the failing case: a second retry without a wake would loop forever.
     let stops = 0;
     b.gate(() => ++stops < 3);
     b.line.hasRoomFor(1);

@@ -8,7 +8,6 @@ import type { Transcript } from "./transcript";
 export type LookedThrough = {
   readonly tendy: TendyId;
   readonly pages: Pick<Transcript, "saying" | "near">;
-  /** Where the conversation stood when it was forked from, or null for one's own. */
   readonly point: number | null;
 };
 
@@ -18,7 +17,6 @@ export const orUnread = <A>(reading: Promise<A>): Promise<A | null> =>
     throw error;
   });
 
-/** What is said past a conversation that cannot be read is not drawn either. */
 const readEach = async <A>(
   through: readonly LookedThrough[],
   read: (one: LookedThrough) => Promise<A>,
@@ -33,7 +31,6 @@ const readEach = async <A>(
   return found;
 };
 
-/** The messages that say exactly the words. Only when there are none, those that say each word or one near it. */
 export const lookedUp = async (
   words: string,
   through: readonly LookedThrough[],

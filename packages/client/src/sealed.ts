@@ -412,7 +412,6 @@ export const openLine = async (
     const plain = theirsOf(await healthOf(HEALTH_PATH));
     if (plain === null || plain.wire === ours.wire) return plain;
     const asked = await healthOf(wireHealthPath(ours.wire));
-    // Before proof, an older door answers 401 for everything except the plain health path.
     if (
       asked.kind === "whole" &&
       (asked.status === 401 || asked.status === 404)

@@ -69,7 +69,6 @@ export type GivenUp =
   | Archived
   | { readonly kind: "kept"; readonly at: string; readonly why: string };
 
-/** Asked last, once what the worktree held is kept, with what giving it up will answer. */
 export type Wanted = (going: Removed | Archived) => boolean | Promise<boolean>;
 
 export type GaveUp =
@@ -633,12 +632,8 @@ export const worktrees = (
     return read;
   };
 
-  // What is done to one folder is done in the order it was asked for: a read that
-  // fails makes its folder again, and an ending that came after it must not be first.
   const folders = serially<string>();
 
-  // Only a read of this folder can give it a checkout, and none is under way here,
-  // so a turn that finds nothing recorded need not wait for other git work.
   const clearing = async (
     at: string,
     signal: AbortSignal | null,

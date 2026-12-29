@@ -19,7 +19,6 @@ export type Held = {
   readonly window: Shown;
   readonly history: HistoryView;
   readonly above: AboveShown;
-  /** How many reads this message has already had. */
   readonly reads: number;
 };
 
@@ -45,7 +44,6 @@ const bringOwn = (row: number, held: Held): Bring => {
     : { kind: "reveal", reveal };
 };
 
-// What a fork was forked from is drawn above its own first message, once that is loaded.
 const bringAbove = (hit: Hit, held: Held): Bring => {
   const { rows, window, history, above } = held;
   if (window.start > 0)
@@ -64,6 +62,5 @@ const bringAbove = (hit: Hit, held: Held): Bring => {
   return above.older === null ? { kind: "lost" } : { kind: "readAbove" };
 };
 
-/** The next thing to do until the message is drawn. */
 export const nextToBring = (hit: Hit, held: Held): Bring =>
   hit.tendy === held.own ? bringOwn(hit.row, held) : bringAbove(hit, held);

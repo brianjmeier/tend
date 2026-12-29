@@ -187,7 +187,6 @@ const bench = async (first: readonly DeletionWaiting[]) => {
     reached,
     stuck,
     roster,
-    /** States the cards afresh, as after an answer. */
     again: () => inName.ended({ ...made.open()[0]!, key: "ended-tendies" }),
     joins: (one: DeletionWaiting) => {
       waiting.push(one);

@@ -41,9 +41,6 @@ const refusal = (status: number, message: string, reason?: string) =>
     { status },
   );
 
-// A stand-in for Google's token endpoint and the androidpublisher v3 API: an
-// edit is a copy of the tracks, and only a commit makes it theirs. A commit
-// cancels the review under way unless it asks for an error instead.
 const fakePlay = () => {
   let tracks: Track[] = [
     { track: "production" },
@@ -392,7 +389,6 @@ test("the wait for Play's APKs is bounded, and says when Play answered without a
   for (const nothing of [
     () => refusal(404, "Not found"),
     () => Response.json({ generatedApks: [] }),
-    // A signing key with no APK under it is not proof of a signed APK.
     () =>
       Response.json({
         generatedApks: [{ certificateSha256Hash: certificate }],
@@ -501,7 +497,6 @@ test("a check runs the whole edit and commits none of it", async () => {
   await expect(wrong.run("check")).rejects.toThrow("Google Play signs 2019");
   expect([wrong.commits(), wrong.edits.size]).toEqual([[], 0]);
 
-  // Nothing was committed, so a check can stop at an outage and be run again.
   const down = fakePlay();
   down.answers.generated = () => refusal(503, "Unavailable");
   await expect(down.run("check")).rejects.toThrow("HTTP 503");

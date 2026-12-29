@@ -126,15 +126,12 @@ export type Answering = ReturnType<typeof answerPlanOf> & {
   readonly setMode: (mode: MapMode) => void;
   readonly localOnly: boolean;
   readonly chosen: readonly Chosen[];
-  /** What is chosen now was chosen on this copy of the card, not on another one or before it was drawn. */
   readonly chosenHere: boolean;
-  /** Which questions another copy has answered since this one was drawn. This copy shows the choice and opens nothing for it. */
   readonly elsewhere: readonly boolean[];
   readonly acts: Acted;
   readonly pressed: string | null;
   readonly held: boolean;
   readonly sent: readonly CallReply[] | null;
-  /** An answer is on its way or has arrived, and nothing has set it aside since. */
   readonly given: boolean;
   readonly editing: number;
   readonly edit: (at: number, advance?: boolean) => void;
@@ -153,14 +150,12 @@ export type Answering = ReturnType<typeof answerPlanOf> & {
   readonly asking: ReactNode;
 };
 
-/** Tells of each act on any copy of the card before it is drawn, and whether it was on this one. */
 export type Acted = (told: (here: boolean) => void) => () => void;
 
 type OneAct = { readonly copy: symbol; readonly chosen: readonly Chosen[] };
 
 export type Draft = {
   readonly localOnly?: boolean;
-  /** The last act on any copy of the card, and the last on each question by its key. */
   readonly last?: OneAct;
   readonly taken?: Readonly<Record<string, OneAct>>;
   readonly seen: AskView;
@@ -171,7 +166,6 @@ export type Draft = {
 const localOnlyFor = (draft: Draft | null, view: AskView): boolean =>
   draft?.localOnly === true && revisionOf(draft.seen) === revisionOf(view);
 
-// The one owner of what is picked and written on each question. Every copy of a card shows it, and only a person's own act writes it.
 export type Drafts = {
   readonly follow: (view: AskView) => (() => void) | undefined;
   readonly get: (key: string) => Draft | null;
@@ -229,7 +223,6 @@ export const draftKey = (view: AskView): string =>
     ? `${view.who.id}\u0000${view.key}`
     : `map\u0000${view.shared.key}`;
 
-// A window's drafts, so leaving a card waiting and coming back finds it as it was. A secret stays with its own card.
 export const KeptDrafts = createContext<Drafts | null>(null);
 
 const isHidden = (ask: AskView): boolean =>
@@ -239,8 +232,6 @@ const chosenIn = (draft: Draft | null, ask: AskView): readonly Chosen[] => {
   if (draft === null) return ask.questions.map(() => NOTHING_CHOSEN);
   const { seen, chosen } = draft;
   if (ask.shared !== undefined) {
-    // A new contributor can shift the question numbers. Keep notes only
-    // with their original author's question at its original version.
     const previous = new Map(
       seen.questions.map((one, index) => [one.key, chosen[index]]),
     );
@@ -368,8 +359,6 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const held = ask.waitsFor !== null;
   const plan = answerPlanOf(ask, chosen);
   const { replies } = plan;
-  // Keep a typed note in place even as the diagram changes. A pick can
-  // move on, and pressing a node always reopens that exact question.
   const [selected, setSelected] = useState<{
     key: string;
     advance: boolean;

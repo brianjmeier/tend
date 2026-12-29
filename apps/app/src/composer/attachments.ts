@@ -28,24 +28,19 @@ export const discardFailed = (name: string): string =>
 
 export type Reading = (file: Blob) => Promise<Uint8Array>;
 
-/** What a message on its way needs to outlive its window. */
 export type SendKeep = {
   readonly keep: (key: UploadId, blob: Blob) => Promise<void>;
-  /** The bytes from an offset, or null when they are not all kept. */
   readonly read: (
     key: UploadId,
     offset: number,
     length: number,
   ) => Promise<Uint8Array | null>;
   readonly drop: (key: UploadId) => Promise<void>;
-  /** Drops every file that belongs to none of these. */
   readonly dropAllBut: (keys: ReadonlySet<string>) => Promise<void>;
-  /** Makes a message this window's to send, unless another open window has it. */
   readonly claim: (id: string) => Promise<boolean>;
   readonly release: (id: string) => void;
 };
 
-/** For a page that keeps nothing once it closes. */
 export const KEEPS_NO_SENDS: SendKeep = {
   keep: async () => {},
   read: async () => null,
@@ -77,13 +72,10 @@ export type Picked = {
   readonly name: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
-  /** The bytes from an offset, as base64. */
   readonly piece: (offset: number, length: number) => Promise<string>;
-  /** What to keep while it is on its way, or null when something else keeps it. */
   readonly blob: Blob | null;
 };
 
-/** Why something waits, and how the person is told so. */
 export type Holdup = { readonly why: string; readonly words: string };
 
 export type Attaching = {
@@ -99,7 +91,6 @@ export type Slot =
       readonly kind: "attached";
       readonly key: string;
       readonly file: KeptFile;
-      /** Its bytes, to send it again should its machine have dropped it, or null when only the machine has them. */
       readonly picked: Picked | null;
     }
   | Attaching
@@ -220,7 +211,6 @@ export const keptSlots = (files: readonly KeptFile[]): readonly Slot[] =>
     picked: null,
   }));
 
-/** The slot from its first step again: its machine says how much of it is still there. */
 export const slotAgain = (slot: Slot): Slot =>
   slot.kind === "attaching" || slot.picked === null
     ? slot

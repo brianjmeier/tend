@@ -13,15 +13,12 @@ const BELOW = [
 const LIST_AT_MOST = 4 * 1024 * 1024;
 
 export type Held = {
-  /** The words and skills in the folders below, or null where git cannot say. */
   readonly below: readonly string[] | null;
-  /** The files among the project's own hooks, as far as git can say. */
   readonly hooks: readonly string[];
 };
 
 const NOTHING: Held = { below: null, hooks: [] };
 
-/** How long git may take. Whoever needs it goes on without what it holds. */
 export const GIT_WITHIN_MS = 5_000;
 
 const listed = async (
@@ -59,7 +56,6 @@ const listed = async (
   };
 };
 
-/** What git holds, by its own list, without a look into the folders. It never fails, and never takes longer than it may. */
 export const heldByGit = (
   world: Pick<World, "clock" | "env" | "files" | "processes">,
   place: Place,

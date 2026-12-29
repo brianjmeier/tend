@@ -1,4 +1,3 @@
-// Batch fragments so even byte-sized reads don't keep a string per byte alive.
 const FRAGMENTS_PER_BATCH = 1024;
 
 export const lineSplitter = () => {

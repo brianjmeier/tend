@@ -6,7 +6,6 @@ private struct SharedFile {
   let type: UTType
 }
 
-// Keeps what was shared, text exactly as given and files as private copies, until Tend's page sends or drops it. Nothing is sent from here.
 final class ShareViewController: UIViewController {
   private let label = UILabel()
   private var copying = false
@@ -72,7 +71,6 @@ final class ShareViewController: UIViewController {
     }
   }
 
-  // The system's copy is readable only inside the callback, so the bytes are copied there.
   private func copy(_ file: SharedFile, into staging: TendStaging) async throws {
     let suggested = file.provider.suggestedName
     try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
@@ -83,7 +81,6 @@ final class ShareViewController: UIViewController {
     }
   }
 
-  // Plain text first, so a share whose text already carries its link stays exactly as written; a link alone is kept as its address.
   private func sharedText(_ providers: [NSItemProvider]) async -> String? {
     if let text = await first(providers, UTType.plainText.identifier, { $0 as? String }) { return text }
     return await first(providers, UTType.url.identifier) { item in

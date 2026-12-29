@@ -50,14 +50,14 @@ describe("a pull request's number says where it stands, wherever it is written",
     await looked(g, pull(1, 1));
     const { found } = await g.liveWords(g.home, ["Moss says #1 is close."]);
     expect(found.map((one) => [one.said, one.chip])).toEqual([
-      ["#1", { words: "ready to merge", tone: "waits" }],
+      ["#1", { words: "ready to merge", tone: "ok" }],
     ]);
     expect(found[0]?.card).toContain(
       `o/r#1 · ${pull(1, 1).headRefName} at ${head(1, 1).slice(0, 7)} · read just now`,
     );
     expect(problemsIn(found[0]?.card ?? "")).toEqual([]);
     expect(found[0]?.card).toContain(
-      'stages = Stack("row", [Badge("out of draft", "good"), Badge("checks pass", "good"), Badge("reviewed", "good"), Badge("queue: ready to merge", "waits")])',
+      'stages = Stack("row", [Badge("out of draft", "good"), Badge("checks pass", "good"), Badge("reviewed", "good"), Badge("queue: ready to merge", "good")])',
     );
   });
 
@@ -142,7 +142,10 @@ describe("a pull request keeps its status in words after leaving the active pipe
   test("the watch sees a draft, a merge and a closure without the chips making any requests", async () => {
     const g = await holding();
     await looked(g, { ...pull(1, 1), isDraft: true });
-    expect(await chipOf(g, "#1")).toEqual({ words: "draft", tone: "plain" });
+    expect(await chipOf(g, "#1")).toEqual({
+      words: "mark ready for review",
+      tone: "plain",
+    });
     await looked(g, { ...pull(1, 1), state: "MERGED" });
     const sent = allSent(g);
     expect(await chipOf(g, "#1")).toEqual({ words: "merged", tone: "ok" });
@@ -475,7 +478,7 @@ describe("the pull request card offers person actions for the current head", () 
     const detail = await g.wordDetail(g.home, "#1");
     if (!detail) throw new Error("expected the draft");
     expect(detail.subtitle).toContain("\n@robin · CI red · 1 open thread");
-    expect(detail.status.words).toBe("Manual");
+    expect(detail.status.words).toBe("needs a verification plan");
     expect(detail.card).toContain('Text("It is a draft.")');
     expect(detail.card.match(/Section\("draft"/g)).toHaveLength(1);
     expect(detail.card).toContain('Badge("CI red", "warn")');
@@ -488,7 +491,6 @@ describe("the pull request card offers person actions for the current head", () 
     answer(g.world.http, detailOf(draft, { login: TEND }));
     const first = await g.wordDetail(g.home, "#1");
     expect(first?.actions.map((action) => action.call.tool)).toEqual([
-      "pr.ready",
       "pr.review",
     ]);
     expect(problemsIn(first!.card)).toEqual([]);

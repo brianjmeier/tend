@@ -36,6 +36,16 @@ export type CredentialName = Id<"CredentialName">;
 export type Effort = Id<"Effort">;
 export type WindowName = Id<"WindowName">;
 
+export type LimitAllowed = {
+  readonly kind: "limit-allowed";
+  readonly window: WindowName;
+  readonly resets: At | null;
+};
+
+export const olderReset = (reported: At | null, held: At | null): boolean =>
+  held !== null &&
+  (reported === null || Date.parse(reported) < Date.parse(held));
+
 export const CredentialName = idKind<CredentialName>(
   "CredentialName",
   GRAMMAR,
@@ -54,9 +64,7 @@ export type Capabilities = {
   readonly toolsListChanged: boolean;
   readonly compact: boolean;
   readonly holdsNone: boolean;
-  /** Its hook is told which server a tool comes from, so conversations may share the server's name. */
   readonly tellsServer: boolean;
-  /** It tells a start that ended by itself from one that Tend gave up, so only the first loses the conversation it was to carry on. */
   readonly tellsLost: boolean;
 };
 
@@ -94,6 +102,7 @@ export type Credential =
   | { readonly kind: "own" };
 
 export type Route = {
+  readonly instance?: string;
   readonly program: ProgramName;
   readonly credential: Credential;
   readonly model: ModelId | null;
@@ -103,10 +112,19 @@ export type Route = {
 const credentialName = (credential: Credential): CredentialName | null =>
   credential.kind === "own" ? null : credential.name;
 
+export const routePick = ({ program, credential, model, effort }: Route) => ({
+  program,
+  credential,
+  model,
+  effort,
+});
+
 export const sameRoute = (a: Route, b: Route): boolean =>
+  sameProvider(a, b) && a.model === b.model && a.effort === b.effort;
+
+export const sameProvider = (a: Route, b: Route): boolean =>
   a.program === b.program &&
-  a.model === b.model &&
-  a.effort === b.effort &&
+  a.instance === b.instance &&
   a.credential.kind === b.credential.kind &&
   credentialName(a.credential) === credentialName(b.credential);
 
@@ -144,7 +162,6 @@ export type LaunchPlan = {
   readonly withoutMcp: readonly NativeMcp[];
   readonly cwd: string;
   readonly folder: string;
-  /** The private file that holds the values the run's helpers start with, for as long as the run. */
   readonly valuesAt: string;
   readonly guidance: Guidance;
   readonly skills: readonly Skill[];
@@ -154,7 +171,6 @@ export type LaunchPlan = {
   readonly resume: Resume | null;
   readonly server: string;
   readonly programTools: ProgramTools;
-  /** Null where no one looked at the project before, and then what needs the person's word stays out. */
   readonly project: ProjectTaken | null;
 };
 
@@ -164,7 +180,6 @@ export type LaunchRefusal =
 
 export type Launch =
   | { readonly kind: "running"; readonly running: Running }
-  /** The conversation it was to carry on is not there, or it ended by itself before it was up with it. */
   | { readonly kind: "lost"; readonly why: string }
   | LaunchRefusal;
 
@@ -201,8 +216,6 @@ export type DeliveryFault =
   | { readonly kind: "busy" }
   | { readonly kind: "unsupported"; readonly mode: Mode }
   | { readonly kind: "refused"; readonly why: string }
-  // Only a program known to have ended before any write can safely
-  // hand the same message to its replacement without a receipt.
   | { readonly kind: "gone"; readonly beforeSend?: true };
 
 export type Delivered = { readonly kind: "taken" } | DeliveryFault;
@@ -341,10 +354,8 @@ export type ProgramEvent =
   | { readonly kind: "launched"; readonly launched: Launched }
   | { readonly kind: "resumable"; readonly token: ResumeToken }
   | { readonly kind: "turn-started" }
-  /** It answers something no one handed over, and may do so before it reads the prompt that was. */
   | { readonly kind: "own-turn-started" }
   | { readonly kind: "steered-in" }
-  /** What it read so far has its result, and what still waits comes next in the same run. */
   | { readonly kind: "goes-on" }
   | {
       readonly kind: "item-opened";
@@ -389,6 +400,7 @@ export type ProgramEvent =
     }
   | { readonly kind: "facts"; readonly facts: readonly Fact[] }
   | { readonly kind: "cache-kept"; readonly forMs: number | null }
+  | LimitAllowed
   | {
       readonly kind: "limit-warning";
       readonly window: WindowName;
@@ -452,7 +464,6 @@ export type Running = {
   stop(): Promise<Interrupt>;
   answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>;
   compact(keep: string | null): Promise<Delivered>;
-  // Looks for the background work it last said runs, and says "none" when it finds no sign of it.
   recheckBackground(): Promise<void>;
 };
 
@@ -581,8 +592,6 @@ const OPENS = "{[(";
 
 const CLOSES = "}])";
 
-// CODE_CALL ends in a quote or "(". After that, only a closing delimiter
-// can complete an argument object in objectAfter.
 export const mayCompleteCall = (added: string): boolean => {
   for (const char of added)
     if (char === "(" || QUOTES.includes(char) || CLOSES.includes(char))
@@ -775,7 +784,6 @@ export type HookCall =
   | { readonly kind: "unread"; readonly why: string };
 
 export type HookDoor = {
-  /** `server` is Tend's own for this launch, when the call is of a tool that carries its name. */
   readonly call: (stdin: string, server: string | null) => HookCall;
   readonly answer: (answer: GateAnswer) => HookSaid;
   readonly blocked: (why: string) => HookSaid;
@@ -814,7 +822,7 @@ export type Program = {
   launch(plan: LaunchPlan, signal: AbortSignal): Promise<Launch>;
   translate(message: string): readonly ProgramEvent[];
   ownCall(tool: string, input: Json): OwnCall | null;
-  models(signal: AbortSignal): Promise<ModelsAnswer>;
+  models(signal: AbortSignal, credential?: Credential): Promise<ModelsAnswer>;
 };
 
 const REASON_AT_MOST = 120;
@@ -849,6 +857,7 @@ export type After = "nothing" | "queued" | "background";
 export type BackgroundWork = "none" | "running";
 
 export type TurnEvent =
+  | (LimitAllowed & { readonly on: Route })
   | { readonly kind: "started"; readonly of: TurnOf; readonly begun: Begun }
   | {
       readonly kind: "ended";
@@ -858,9 +867,7 @@ export type TurnEvent =
       readonly on: Route;
       readonly begun: Begun;
       readonly after: After;
-      // Who sent each piece of mail it held.
       readonly mail: readonly LetterFrom[];
-      // Its work goes on in a later turn, which holds the same mail.
       readonly goesOn: boolean;
     }
   | { readonly kind: "background"; readonly work: BackgroundWork }
@@ -878,6 +885,7 @@ export type TurnEvent =
       readonly refusal: ModelRefusal;
       readonly said: string | null;
       readonly on: Route;
+      readonly workStarted?: boolean;
     }
   | { readonly kind: "asked"; readonly asked: Asked }
   | {
@@ -892,6 +900,7 @@ export type TendyTurnEvent = {
 };
 
 export type Handover =
+  | { readonly kind: "provider" }
   | { readonly kind: "conversation" }
   | { readonly kind: "written"; readonly words: string };
 

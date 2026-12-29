@@ -268,7 +268,6 @@ type Wrapper = {
   readonly runs: "words" | "line";
 };
 
-// watch and parallel hand their words to a shell as one line, so a separator quoted on the outer line still separates there.
 const WRAPPERS: Readonly<Record<string, Wrapper>> = {
   exec: {
     flags: ["-c", "-l"],
@@ -551,8 +550,6 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
   },
 };
 
-// find closes a clause at ";", or at "+" only right after "{}"; fd reads bundled short flags and "--exec=", so "-Hx" opens a clause too,
-// while in "-tx" the x is the value of fd's -t, as it is after any of fd's short options that take one.
 type Finder = {
   readonly opens: readonly string[];
   readonly batches: boolean;
@@ -632,7 +629,6 @@ export const commandAt = (words: readonly string[]): number | null => {
   return at;
 };
 
-// A wrapper that runs its words runs the next wrapper's words too, so wrappers stacked on one line are peeled together and only the outer one and what they run are judged.
 const wrappedOf = (
   words: readonly string[],
   plain: readonly string[],
@@ -701,8 +697,6 @@ export const homed = (text: string, home: string): string =>
 const REDIRECT = /^[0-9]*[<>]+&?/;
 
 const pathsIn = (word: string, home: string): readonly string[] => {
-  // Quoted repetition counts in search patterns are literal, not shell
-  // brace expansions. Keep checking every file argument independently.
   const literal = word.includes("/")
     ? word
     : word.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (quoted) =>

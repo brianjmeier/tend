@@ -30,7 +30,6 @@ export type AppearanceEdge = AppearanceKept & {
   readonly turn: (change: () => void) => void;
 };
 
-/** Keeps the look on this device for the next start. Storage that is full or refused costs only that, never the start itself. */
 export const lookKeptIn = (
   place: Place,
   said: (error: unknown) => void,

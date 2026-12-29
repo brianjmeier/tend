@@ -21,8 +21,6 @@ import { actingOf, byWatch } from "./acting";
 import { keyOf } from "./record";
 import type { PrRef } from "./reads";
 
-// A review ID identifies one immutable GitHub review, even after later pushes.
-// A new objection from the same reviewer has its own ID.
 const PREFIX = "human-dismissal:";
 
 export type Decider = "person" | "watch";
@@ -36,9 +34,6 @@ export const decisionKey = (
 ) =>
   `${PREFIX}${JSON.stringify([keyOf(ref), review, was, loginKey(login), ...(by === "watch" ? [by] : [])])}`;
 
-// Under a person's key, true is an explicit human decision and false a watch
-// attempt, including on machines whose GitHub login differs from this one.
-// Under a watch key, true is a dismissal GitHub confirmed to pr's watch.
 type Receipt = { readonly key: string; readonly person: boolean };
 
 const decisionsHere = async (tend: Tend, keys: readonly string[]) => {
@@ -110,8 +105,6 @@ const decisionsFor = async (
     for (const { key, person } of answer.there.decisions) {
       if (!missing.has(key) || decisions.get(key) === true) continue;
       decisions.set(key, person);
-      // Human decisions are immutable. Keep the exact verified receipt so
-      // a restart or a sleeping peer cannot revoke a decision already seen.
       if (person) await tend.store.put(key, true);
     }
   }
@@ -171,7 +164,6 @@ export const rememberDismissal = async (
   (await tend.store.put(decisionKey(ref, review, was, login, by), true))
     .kind === "written";
 
-// A PR card and a request from its tender must offer the very same operation.
 export const dismissalAction = (
   ref: PrRef,
   { head, title }: Pick<PrFacts, "head" | "title">,

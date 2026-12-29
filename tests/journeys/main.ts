@@ -29,7 +29,6 @@ const ran = async (journey: Journey): Promise<Result> => {
       `${folder}/result.json`,
       `${JSON.stringify(result, null, 2)}\n`,
     );
-    // A failure's pictures are of use until the journey passes again.
     if (result.kind === "passed")
       for (const other of await readdir(runs))
         if (other !== run)
@@ -92,5 +91,4 @@ for (const journey of JOURNEYS.filter(
   if (result.kind === "failed") failed = true;
   console.log(JSON.stringify(result));
 }
-// An open browser would keep this process alive.
 process.exit(failed ? 1 : 0);

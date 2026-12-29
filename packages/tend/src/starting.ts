@@ -131,7 +131,6 @@ export type DraftOf = {
   readonly above: { readonly id: TendyId; readonly name: string } | null;
 };
 
-/** Who writes on a draft and begins it: the person, the Tendy that drafted it and the one whose garden it stands in. */
 export const preparerRefusal = (
   { name, startedBy, above }: DraftOf,
   by: Hand,

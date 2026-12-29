@@ -17,7 +17,7 @@ import {
 import { PERSON } from "./acting";
 import {
   decodeAgreement,
-  everyChangeCovers,
+  everyChangeFor,
   isAgreedIn,
   withoutYes,
 } from "./agreement";
@@ -33,10 +33,8 @@ import {
   storedRecord,
 } from "./record";
 
-// Versions before 0.1.0 kept merge trains, on which each pull request waited for the person to merge it. Removed on 27 December 2026. Once nobody updates from such a version, this file and old-trains-told.ts go, with carriedWrite in depends.ts, agreeing.ts and agreed-for.ts, which is a plain write of the store then, what yes.ts, landing.ts, manual-list.ts and ended.ts ask of it, how record.ts reads an arrow, the listener in index.ts, and apps/daemon/src/boards/old-trains.ts with it.
 export const TRAIN = "train:";
 
-// Everything that was on a train, in the form of a train: a person who goes back to 0.0.25 finds it held there, too.
 export const CARRIED = `${TRAIN}carried`;
 
 export const PLACED = "train-placed:";
@@ -87,7 +85,6 @@ const train = struct<Train>({
   ),
 });
 
-/** What is still to be said of one train. The note of one that did not read stays, as the train does, so it is carried over and told once. */
 export type Note = {
   readonly train: string;
   readonly pulls: readonly PrRef[];
@@ -138,7 +135,6 @@ const pullsNamedIn = (value: Json): readonly PrRef[] =>
     }),
   );
 
-/** The members of the carried list, or null where it does not read. */
 const carriedIn = (value: Json | null): readonly Member[] | null => {
   if (value === null) return [];
   const read = decodeWith(train, value);
@@ -152,11 +148,9 @@ const trainOf = (members: Iterable<Member>): Json | null => {
     : ({ members: left, edges: [] } as unknown as Json);
 };
 
-/** Whether the carried list is kept but does not read. */
 export const isListUnread = (value: Json | null): boolean =>
   carriedIn(value) === null;
 
-/** Whether a pull request was on a train: nothing lands it without the person, whatever is agreed for it now or later. A list that does not read holds every one, as nobody can tell which it names. */
 export const wasOnTrain = (value: Json | null, ref: PrRef): boolean => {
   const members = carriedIn(value);
   return members === null || members.some((one) => same(one.pull, ref));
@@ -166,7 +160,6 @@ type Kept = (key: string) => Json | null;
 
 type Writes = Map<string, Json | null>;
 
-// They were put on a train after that yes, so it does not answer for it.
 const dropOldYeses = (
   keys: readonly string[],
   kept: Kept,
@@ -174,20 +167,21 @@ const dropOldYeses = (
   pulls: readonly PrRef[],
 ): void => {
   for (const key of keys) {
-    const covers = pulls
-      .filter((pull) => isAgreedIn(key, pull))
-      .map(({ number }) => everyChangeCovers(number));
-    if (covers.length === 0) continue;
+    const matching = pulls.filter((pull) => isAgreedIn(key, pull));
+    if (matching.length === 0) continue;
     const read = decodeAgreement(key, kept(key));
-    if (
-      read.kind === "kept" &&
-      read.agreement.yes.some((yes) => covers.includes(yes.covers))
-    )
-      writes.set(key, withoutYes(read.agreement, covers) as unknown as Json);
+    if (read.kind === "kept") {
+      const covers = read.agreement.yes
+        .filter((yes) =>
+          matching.some((pull) => everyChangeFor(yes.covers, pull.number)),
+        )
+        .map((yes) => yes.covers);
+      if (covers.length > 0)
+        writes.set(key, withoutYes(read.agreement, covers) as unknown as Json);
+    }
   }
 };
 
-// The first versions kept an arrow on the train alone. Where the person drew one, only they lift the wait it stands for.
 const keepPersonsArrow = (kept: Kept, writes: Writes, edge: Edge): void => {
   if (edge.kind !== "after" || edge.by !== PERSON) return;
   const key = keyOf(edge.to);
@@ -257,7 +251,6 @@ const carriedOver = (
         members.set(keyOf(one.pull), one);
         arrived.push(one.pull);
       }
-      // One that came back under the same name before the person was told of the first.
       const before = known.find((one) => one.train === key);
       return {
         train: key,
@@ -280,7 +273,6 @@ const carriedOver = (
   return writes;
 };
 
-/** The one write everything goes through that a merge train may have a say in: whoever makes it finds the trains carried over already, and what it changes is kept together with that. */
 export const carriedWrite = (
   tend: Pick<Tend, "store">,
   change: (now: Stored) => ReadonlyMap<string, Json | null>,
@@ -298,7 +290,6 @@ export const carriedWrite = (
 export const carryTrains = (tend: Pick<Tend, "store">): Promise<Written> =>
   carriedWrite(tend, () => new Map());
 
-/** Whether a pull request was on a train, or where that cannot be told. */
 export const isCarried = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
@@ -311,7 +302,6 @@ export const isCarried = async (
   return written.kind !== "written" || seen.on;
 };
 
-/** A pull request that merged needs nobody's word any more. */
 export const endOnTrain = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,

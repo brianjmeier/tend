@@ -343,7 +343,6 @@ const fixerOnClaudeCode = async () => {
       );
     await settle();
   };
-  /** Claude Code begins the turn of what it was sent last. */
   const starts = (): Promise<void> =>
     says(
       session("running"),

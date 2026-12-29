@@ -54,7 +54,6 @@ const firstCopies = (held: Repo, clock: Clock, log: Log): Repo["ensure"] => {
       );
   };
 
-  // The ensure takes its place in the repository's queue at once, so whether a copy is held is asked beside it, not before it.
   return async (remote, need, signal) => {
     const holds = copying.has(remote) || held.holdsCopy(remote);
     const copied = held.ensure(remote, need, signal);

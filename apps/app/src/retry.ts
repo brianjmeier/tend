@@ -3,7 +3,6 @@ import { sleep, type Timers } from "../../../packages/world/src/index";
 
 const RETRY_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000];
 
-/** How long to wait before asking again a line that has not answered so many times. */
 export const retryIn = (tries: number): number =>
   RETRY_LADDER_MS[Math.min(tries, RETRY_LADDER_MS.length - 1)]!;
 
@@ -11,7 +10,6 @@ export const ANSWER_PATIENCE_MS = 30_000;
 
 export const NO_ANSWER = "Tend did not answer.";
 
-/** A call that is not answered in time counts as one the line did not carry. It may still be done later. */
 export const patient = async <T>(
   timers: Timers,
   calling: Promise<T>,

@@ -134,7 +134,6 @@ const writeWords = (own: number, rows: number): string =>
     ? `Import these ${counted(rows, "rule", "rules")}`
     : `Replace Home's ${counted(own, "rule", "rules")} with these ${rows}`;
 
-/** Said of a file with a rule that refuses unless a more exact one allows. */
 const NOT_LIFTED =
   "An allow kept there does not lift one that refuses, and only Allow once gets past it.";
 
@@ -199,7 +198,6 @@ export function ImportRules({
   onImport,
 }: {
   readonly own: number;
-  /** Null where no machine is linked, so Home runs on the computer the person sits at. */
   readonly readHomeRules: ReadHomeRules | null;
   readonly onImport: (value: Json) => Promise<Notice | null>;
 }) {

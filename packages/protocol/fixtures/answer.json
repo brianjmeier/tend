@@ -17,9 +17,9 @@
   {
     "kind": "queued",
     "condition": {
-      "waitsFor": "Automations are off",
+      "waitsFor": "Listeners are off",
       "on": {
-        "kind": "automations"
+        "kind": "listeners"
       }
     }
   },

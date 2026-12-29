@@ -212,7 +212,6 @@ describe("model bans", () => {
       false,
     );
 
-    // Opus is allowed on Claude Code in Default pool
     expect(
       isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, {
         pool: DEFAULT,
@@ -220,7 +219,6 @@ describe("model bans", () => {
         credential: { kind: "own" },
       }),
     ).toBeNull();
-    // Opus is banned on API pool even on Claude Code
     expect(
       isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, {
         pool: API,
@@ -228,7 +226,6 @@ describe("model bans", () => {
         credential: { kind: "own" },
       }),
     ).not.toBeNull();
-    // Opus is banned on Pi api-key even in Default pool
     expect(
       isModelBanned(
         bans,
@@ -241,7 +238,6 @@ describe("model bans", () => {
         },
       ),
     ).not.toBeNull();
-    // Sonnet is still allowed on Pi api-key in API pool
     expect(
       isModelBanned(
         bans,
@@ -324,4 +320,121 @@ describe("a bare family name", () => {
       routed("gpt", FAMILY_OFFERS),
     ]).toEqual([false, false, false, false, false, true, null, null]);
   });
+});
+
+import {
+  groupModels,
+  exactOffer,
+  modelIdentity,
+  matchEvidence,
+} from "./provider-models";
+
+describe("one model across providers", () => {
+  const claude = ProgramName.spelled("claude-code");
+  const pi = ProgramName.spelled("pi");
+  const source = (program: ProgramName, models: readonly ModelOffer[]) => ({
+    program,
+    models,
+  });
+  test("verified releases share a row and retain exact provider ids and effort levels", () => {
+    const rows = groupModels([
+      source(claude, CLAUDE_CODE_OFFERS),
+      source(pi, PI_OFFERS),
+    ]);
+    const opus = rows.find((row) => row.id === "claude-opus-4-6")!;
+    expect(
+      rows.filter((row) => row.name.startsWith("Claude Opus")),
+    ).toHaveLength(1);
+    expect(opus.efforts).toContain(Effort.spelled("off"));
+    expect(
+      exactOffer(claude, CLAUDE_CODE_OFFERS, opus.id, Effort.spelled("high"))
+        ?.id,
+    ).toBe(ModelId.spelled("opus"));
+    expect(
+      exactOffer(claude, CLAUDE_CODE_OFFERS, opus.id, Effort.spelled("off")),
+    ).toBeNull();
+    expect(exactOffer(pi, PI_OFFERS, opus.id, Effort.spelled("off"))?.id).toBe(
+      ModelId.spelled("anthropic/claude-opus-4-6"),
+    );
+  });
+  test("different revisions, moving names, context variants and makers never collapse by spelling", () => {
+    const ids = [
+      "claude-opus-4-6",
+      "claude-opus-4-6-20260311",
+      "claude-opus-4-6[1m]",
+      "other/claude-opus-4-6",
+      "claude-opus-4-6:latest",
+      "opus",
+    ];
+    const entries = ids.map((id) => offer(id, id));
+    expect(new Set(entries.map((m) => modelIdentity(pi, m))).size).toBe(
+      ids.length,
+    );
+    expect(exactOffer(pi, entries.slice(1), entries[0]!.id, null)).toBeNull();
+  });
+  test("a reviewed alias belongs to one program and one revision, and can be kept separate", () => {
+    const alias = offer("eu/sonnet-prod", "Sonnet deployment", ["high"]);
+    const id = ModelId.spelled("claude-sonnet-4-6");
+    const match = {
+      program: pi,
+      provider: pi,
+      id: alias.id,
+      evidence: matchEvidence(alias),
+      model: id,
+    };
+    expect(modelIdentity(pi, alias, [match])).toBe(id);
+    expect(modelIdentity(claude, alias, [match])).toStartWith("review.");
+    expect(
+      modelIdentity(pi, { ...alias, context: 12345 }, [match]),
+    ).toStartWith("review.");
+    expect(modelIdentity(pi, alias, [{ ...match, model: null }])).not.toBe(
+      alias.id,
+    );
+  });
+});
+
+test("review decisions cannot merge incompatible releases or affect another credential", () => {
+  const program = ProgramName.spelled("claude-code");
+  const known = CLAUDE_CODE_OFFERS[0]!;
+  const id = ModelId.spelled("claude-opus-4-6");
+  const rule = {
+    program,
+    provider: "a",
+    id: known.id,
+    evidence: matchEvidence(known),
+    model: ModelId.spelled("gpt-5.4"),
+  };
+  expect(modelIdentity(program, known, [rule], "a")).toBe(id);
+  const single = { ...rule, model: null };
+  expect(modelIdentity(program, known, [single], "a")).not.toBe(id);
+  expect(modelIdentity(program, known, [single], "b")).toBe(id);
+});
+
+test("ambiguous model aliases are scoped to the provider while awaiting review", () => {
+  const program = ProgramName.spelled("claude-code");
+  const unknown = offer("sonnet-prod", "Regional Sonnet");
+  const a = modelIdentity(program, unknown, [], "a");
+  expect(a).not.toEqual(modelIdentity(program, unknown, [], "b"));
+  expect(exactOffer(program, [unknown], a, null, [], "a")).toBeNull();
+  const match = {
+    program,
+    provider: "a",
+    id: unknown.id,
+    evidence: matchEvidence(unknown),
+    model: null,
+  };
+  const separate = modelIdentity(program, unknown, [match], "a");
+  expect(exactOffer(program, [unknown], separate, null, [match], "a")?.id).toBe(
+    unknown.id,
+  );
+});
+
+test("local deployment names cannot stand in for a release on another provider", () => {
+  const program = ProgramName.spelled("claude-code");
+  for (const id of ["auto", "default", "east/blue", "internal"]) {
+    const model = offer(id, "Provider model");
+    const a = modelIdentity(program, model, [], "a");
+    expect(a).not.toBe(modelIdentity(program, model, [], "b"));
+    expect(exactOffer(program, [model], a, null, [], "b")).toBeNull();
+  }
 });

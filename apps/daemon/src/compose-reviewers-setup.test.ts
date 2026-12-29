@@ -14,6 +14,7 @@ import {
   firstData,
   GITHUB_SHED,
   githubStandIn,
+  git,
   kindOfBody,
   listedOf,
   pressCard,
@@ -38,7 +39,7 @@ const GARDEN = "shelf reviews";
 const SET_UP = [
   "roles.carry",
   "roles.board",
-  "automations",
+  "listeners",
   "reviewers.watch",
   "reviewers.guardians",
   "reviewers.autoReviewFor",
@@ -184,7 +185,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     expect(set.kind).toBe("done");
     expect(card.words[0]).toBe(`Change 4 settings in ${GARDEN}`);
     expect(after).toEqual([
-      ["automations", "on", false],
+      ["listeners", "on", false],
       ["repository", SHELF, true],
       [
         "roles.carry",
@@ -251,7 +252,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
       };
       await write(garden, "repository", GITHUB_SHED);
       await write(daemon.home, "reviewers.watch", false);
-      await write(daemon.home, "automations", "on");
+      await write(daemon.home, "listeners", "on");
       const child = await startUnder(daemon, "gardener", garden);
       const watchers = async () => {
         const { data } = await firstData(daemon);
@@ -302,6 +303,102 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
       expect(github.opened).toEqual([]);
     } finally {
       await daemon.stop();
+    }
+  });
+
+  test("a real origin identifies a watched alias, never a saved grant or folder name", async () => {
+    const folder = await scratch();
+    await git(["init", "-q"], folder);
+    await git(["remote", "add", "origin", "git@github.com:o/shed.git"], folder);
+    const home = await homeCarryingReviewers();
+    const { daemon } = home;
+    try {
+      const garden = await startUnder(daemon, "gardener", daemon.home);
+      for (const [id, value] of [
+        ["repository", folder],
+        ["reviewers.watch", true],
+        ["reviewers.autoReviewFor", "o/shed"],
+      ] as const) {
+        expect(
+          (
+            await rpcAnswer(daemon, "settings.write", daemon.app, {
+              tendy: garden,
+              id,
+              path: [],
+              value,
+            })
+          ).kind,
+        ).toBe("done");
+      }
+      const project = async () => {
+        const rows = await rpcAnswer(daemon, "settings.compare", daemon.app, {
+          ids: [SettingId.spelled("repository.github")],
+        });
+        return rows.find((row) => row.garden === garden)?.values[0]?.value;
+      };
+      expect(await project()).toEqual({ address: folder, project: "o/shed" });
+      const before = await gardensOf(home);
+      const choices = await home.call("reviewers.setUpChoices", {});
+      expect(
+        choices.kind === "done" && choices.done.repositories,
+      ).toContainEqual({
+        machine: "local",
+        machineName: "the machine you sit at",
+        repository: folder,
+        garden: before[0]!,
+      });
+      const again = await home.call("reviewers.setUp", {
+        ...ANSWERS,
+        repository: GITHUB_SHED,
+      });
+      expect(again).toMatchObject({
+        kind: "done",
+        done: { proposed: before[0] },
+      });
+      const repair = await settingsCard(daemon, daemon.home);
+      expect(repair.presses.length).toBeGreaterThan(0);
+      await pressCard(daemon, daemon.home, repair.presses[0]!);
+      const kept = await settingsOf(home, garden);
+      expect(kept).toContainEqual(["repository", folder, true]);
+      expect(kept).toContainEqual(["reviewers.autoReviewFor", "o/shed", true]);
+      expect(kept).toContainEqual(["reviewers.guardians", "off", false]);
+      expect(kept.find(([id]) => id === "roles.carry")?.[1]).toContainEqual({
+        role: "reviewer",
+        toolkit: "review-approval",
+      });
+      expect(await gardensOf(home)).toEqual(before);
+      expect(
+        await home.call("reviewers.setUp", {
+          ...ANSWERS,
+          repository: GITHUB_SHED,
+        }),
+      ).toMatchObject({ kind: "done", done: { setUp: before[0] } });
+      expect((await settingsCard(daemon, daemon.home)).presses).toEqual([]);
+      await git(
+        ["remote", "set-url", "origin", "https://github.com/other/shed"],
+        folder,
+      );
+      expect(await project()).toEqual({
+        address: folder,
+        project: "other/shed",
+      });
+      await git(["remote", "remove", "origin"], folder);
+      expect(await project()).toEqual({ address: folder, project: null });
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("taking down another owner's same-named repository leaves the review garden alone", async () => {
+    const home = await homeCarryingReviewers();
+    try {
+      await home.call("reviewers.setUp", ANSWERS);
+      await home.call("reviewers.tearDown", {
+        repository: "https://github.com/other/shelf.git",
+      });
+      expect(await gardensOf(home)).toEqual([GARDEN]);
+    } finally {
+      await home.daemon.stop();
     }
   });
 

@@ -110,7 +110,6 @@ const stateWriter = async (): Promise<Writer> => {
   return opened.writer;
 };
 
-// Counts every key read out of the document's key lists.
 const countingKeys = (writer: Writer) => {
   const counted = new WeakMap<readonly PartKey[], readonly PartKey[]>();
   let reads = 0;

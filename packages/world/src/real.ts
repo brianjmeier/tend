@@ -75,6 +75,7 @@ import {
   type World,
 } from "./index";
 import { listing } from "./listing";
+import { boardHome, openOwnView } from "./real-browser";
 import {
   asTend,
   type AgentLaunch,
@@ -133,7 +134,6 @@ const readsLevelOf = (): ReadsLevel => {
 
 const MEMORY_LEVEL = new TextEncoder().encode("kern.memorystatus_level\0");
 
-// macOS counts memory it can take back at once as used, so its own level says what is free.
 const macFreeMemory = (): number => {
   const level = new Int32Array(1);
   const size = new BigUint64Array([BigInt(level.byteLength)]);
@@ -142,7 +142,6 @@ const macFreeMemory = (): number => {
   return Math.round((totalmem() * level[0]!) / 100);
 };
 
-// Linux can reclaim filesystem caches before stopping a program.
 const linuxAvailable = (): number => {
   const kb = /^MemAvailable:\s+(\d+) kB$/m.exec(
     readFileSync("/proc/meminfo", "utf8"),
@@ -947,7 +946,6 @@ const realFiles = (): Files => {
         const found = await kind(path);
         if (found.kind === "folder")
           await rm(path, { recursive: true, force: true });
-        // Something else can have removed it since.
         else if (found.kind !== "missing") await rm(path, { force: true });
       }),
     kind,
@@ -1059,7 +1057,6 @@ const fetched = async (
   hops: number,
 ): Promise<Response> => {
   const here = isLoopback(request.url);
-  // Bun keeps the first request's proxy choice for every redirect it follows.
   const byHand =
     here && request.socket === null && request.redirects === "follow";
   const response = await fetch(request.url, {
@@ -1072,7 +1069,6 @@ const fetched = async (
     ...(request.body.length > 0 ? { body: new Uint8Array(request.body) } : {}),
     ...(signal === null ? {} : { signal }),
     ...(request.socket === null ? {} : { unix: request.socket }),
-    // A proxy would answer for this computer, or look for the address on its own.
     ...(here ? { proxy: false } : {}),
   });
   if (
@@ -1128,17 +1124,13 @@ const realHttp: Http = {
   },
 };
 
-/** Without this, Bun joins the browser a person has open. */
-export const OWN_BROWSER =
-  process.platform === "darwin"
-    ? "webkit"
-    : ({ type: "chrome", url: false } as const);
+export { openOwnView };
 
-type Browser = new (options: {
-  width: number;
-  height: number;
-  backend: typeof OWN_BROWSER;
-}) => import("./index").WebView;
+export const webViewsIn = (under: string, env: Env): World["openWebView"] => {
+  const home = boardHome(under, env);
+  return (width, height) =>
+    openOwnView(process.platform, Bun.WebView, { width, height }, home);
+};
 
 export const processesForAgents = (launch: AgentLaunch): AgentStarts => ({
   ...realProcesses(bootOf(), bunWhich, launch),
@@ -1147,11 +1139,7 @@ export const processesForAgents = (launch: AgentLaunch): AgentStarts => ({
 
 export const realWorld = (): World => ({
   openWebView: (width, height) =>
-    new (Bun as typeof Bun & { WebView: Browser }).WebView({
-      width,
-      height,
-      backend: OWN_BROWSER,
-    }),
+    openOwnView(process.platform, Bun.WebView, { width, height }),
   program: process.execPath,
   clock: realClock,
   gauges: realGauges(process),

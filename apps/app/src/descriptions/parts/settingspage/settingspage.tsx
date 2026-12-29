@@ -377,12 +377,10 @@ const folded = (): KeptBubble => CLOSED;
 
 const ROWS_LEAST_PX = 720;
 
-/** The compact topic still needs room for its row insets and controls. */
 const TOPIC_LEAST_PX = 328;
 
 const ROWS_LEAST_TALL_PX = 160;
 
-/** What the foot of a topic's rows leaves to the Tendy: its own strip, and its bubble too where that lies over them and enough of them stays above it. */
 const stripFor = (kept: KeptBubble, pane: Size, bubble: Size): number => {
   if (!kept.open || coversPane(kept, pane)) return STRIP_PX;
   const under = STRIP_PX + bubble.height + 2 * GAP_PX;
@@ -786,15 +784,12 @@ function SectionedPage({
     held.current = { kind: "section", section: key };
     setCurrent(key);
     seat(key, "now");
-    // The destination may be hidden. Let the layout effect reveal it after clearing the filter.
     if (searching) setFinding("");
     else reveal("glide");
     report(shownOf(key, opened.current, home));
   };
   const scrolled = (): void => {
     const page = pageRef.current;
-    // A rail press already reported its destination. Scrolling past a
-    // section on the way there must not reopen it or refresh its catalog.
     if (page === null || held.current !== null) return;
     kept.current = keptAt(scroll, page);
     const key = inView(scroll, page, keys);

@@ -38,7 +38,6 @@ type Fault =
   | "missed exit"
   | "no restart";
 
-/** A systemd that runs the unit, sees it exit, and restarts it, with one thing wrong. */
 const rehearsed = async (fault: Fault, root = ROOT) => {
   let phase: "before" | "exited" | "after" = "before";
   const calls: (readonly string[])[] = [];
@@ -108,7 +107,6 @@ const rehearsed = async (fault: Fault, root = ROOT) => {
   } catch (error) {
     why = (error as Error).message;
   }
-  // As a check does, which only says what could not be undone.
   for (const close of closers)
     try {
       await close();

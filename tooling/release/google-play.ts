@@ -5,7 +5,6 @@ import { needed } from "./app-store-connect";
 import { releaseNotes } from "./listing";
 import { verifyDeployment } from "./protection";
 
-// https://developers.google.com/android-publisher/api-ref/rest/v3
 const HOST = "https://androidpublisher.googleapis.com/";
 const APP = "androidpublisher/v3/applications/dev.tend.window/";
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
@@ -36,7 +35,6 @@ class Refused extends Error {
     super(message);
   }
 }
-// No answer at all counts too, such as a request that timed out.
 const isOutage = (error: unknown) =>
   !(error instanceof Refused) || error.status === 429 || error.status >= 500;
 
@@ -52,9 +50,7 @@ const read = (secret: string) => {
         id: private_key_id,
         key: createPrivateKey(private_key),
       };
-  } catch {
-    // A parse error can quote the secret, so it goes no further than here.
-  }
+  } catch {}
   throw new Error("PLAY_SERVICE_ACCOUNT_JSON is not a service account key");
 };
 
@@ -65,7 +61,6 @@ export const googlePlay = (secret: string, work: Work) => {
   const answer = async (response: Response, asked: string) => {
     const body = await response.json().catch(() => null);
     if (response.ok) return body;
-    // OAuth answers with a word and a description, the API with an object.
     const error = body?.error;
     const said = [
       ...(error?.details ?? []).map((one: { reason?: string }) => one.reason),
@@ -78,8 +73,6 @@ export const googlePlay = (secret: string, work: Work) => {
     );
   };
 
-  // One token lasts an hour, longer than a delivery may run.
-  // https://developers.google.com/identity/protocols/oauth2/service-account#httprest
   const token = async () => {
     const now = Math.floor(work.now() / 1000);
     const encode = (value: object) =>
@@ -137,7 +130,6 @@ export const googlePlay = (secret: string, work: Work) => {
     return answer(response, `${method} ${path.split("?")[0]}`);
   };
 
-  // The certificates of the APKs Play made from one bundle: none until it has.
   const certificates = async (number: number): Promise<string[]> => {
     const body = await request("GET", `generatedApks/${number}`).catch(
       (error: unknown) => {
@@ -160,8 +152,6 @@ export const googlePlay = (secret: string, work: Work) => {
 };
 type Api = ReturnType<typeof googlePlay>;
 
-// Changes made in an edit reach no one until it is committed. One that stops
-// on the way is thrown away, so the next delivery starts from Play's own state.
 const inEdit = async <T>(api: Api, change: (path: string) => Promise<T>) => {
   const { id } = await api.request("POST", "edits", {});
   if (!id) throw new Error("Google Play opened no edit");
@@ -169,20 +159,13 @@ const inEdit = async <T>(api: Api, change: (path: string) => Promise<T>) => {
   try {
     return await change(path);
   } catch (error) {
-    await api.request("DELETE", path).catch(() => {
-      // Play drops an abandoned edit by itself. The first failure matters more.
-    });
+    await api.request("DELETE", path).catch(() => {});
     throw error;
   }
 };
 
-// Where this release goes, unless Play already holds a higher version code. A run
-// that stopped may have left this very one on some of the tracks.
 const planFor = (tracks: Track[], number: number, name: string) => {
   const names = tracks.map((one) => one.track);
-  // Google's guide calls the internal testing track "qa", and its API has long
-  // listed it as "internal", so the name comes from the app's own tracks.
-  // https://developers.google.com/android-publisher/tracks
   const [internal, ...others] = names.filter((one) =>
     ["qa", "internal"].includes(one),
   );
@@ -196,7 +179,6 @@ const planFor = (tracks: Track[], number: number, name: string) => {
       versionCodes.map((code) => ({
         code: Number(code),
         track,
-        // A draft, or a track this never delivers to, is a person's own work.
         isOurs:
           status !== "draft" &&
           [internal, "alpha", "production"].includes(track),
@@ -267,11 +249,6 @@ export async function deliver(
       ],
     });
 
-  // A change already in review keeps its place, whoever sent it. By default a
-  // commit would cancel that review and send everything again. CD's own internal
-  // release is not in the way: Google reviews an internal test only when it is
-  // the app's first release or follows a rejection.
-  // https://support.google.com/googleplay/android-developer/answer/9859654
   const commit = (edit: string, track: string) =>
     api
       .request(
@@ -286,8 +263,6 @@ export async function deliver(
         );
       });
 
-  // By now the release is on the internal track and a rerun would be refused,
-  // so an outage is waited out like APKs that are not there yet.
   const generated = async () => {
     const end = now() + GENERATION_LIMIT;
     while (true) {

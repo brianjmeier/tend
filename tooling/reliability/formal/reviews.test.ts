@@ -31,9 +31,6 @@ import {
 } from "../../../toolkits/reviewers/fixtures";
 import reviewers, { LOOK_MS } from "../../../toolkits/reviewers/index";
 
-// One pull, one signed-in account. GitHub reports no reviews by this
-// account and no new requests, so each head remains at review round 0.
-// A local reassignment number is independent of that remote round.
 const view = {
   reviewDecision: "REVIEW_REQUIRED",
   reviewRequests: { nodes: [] },
@@ -60,8 +57,6 @@ async function subject() {
   const claims: Claim[] = [];
   const reviewed = reviewers.tools.reviewed;
   let delayed: (() => Promise<void>) | undefined;
-  // Observe the durable claim just before the nested call. The only
-  // intervention here is scheduling the already returned reply.
   g.swap({
     kind: "toolkit",
     toolkit: {
@@ -104,8 +99,6 @@ async function subject() {
     const now = shownWith(opened(7, version, KIM), facts);
     await lookStarting([now], [now]);
   };
-  // A settled return may need no assignment read. Serve the same view
-  // to every reader until the next observation, regardless of read count.
   const seeA = async (facts: Record<string, Json>) => {
     const now = {
       ...pullAt(g, 7, 1),
@@ -184,7 +177,6 @@ async function subject() {
     return [];
   };
   const delay = async (run: () => Promise<void>) => {
-    // Align the next poll just inside A's call deadline.
     await g.advance(LOOK_MS - 1);
     await g.acted();
     delayed = async () => {
@@ -212,9 +204,6 @@ async function subject() {
   };
 }
 
-// State is the history of dispatches for each head and round. A definitive
-// refusal or an explicit retry reopens exactly that attempt. Merely seeing
-// another head or resolving a different attempt grants no permission.
 function violation(history: readonly (Claim & { outcome: Outcome })[]) {
   const used = new Set<string>();
   const blocked = new Map<string, string>();
@@ -263,7 +252,6 @@ for (const a of outcomes)
       if (expected) expect(reply.kind).toBe("done");
       else if (a === "unknown") expect(refusal(reply)).toContain("unconfirmed");
       else {
-        // A was settled, so the stale observation never reassigned B.
         const newest = headOf(f.g, 7, 2);
         expect(f.head.readingOf(f.reviewer)).toMatchObject({
           kind: "commit",
@@ -416,7 +404,6 @@ for (const human of [1, 2] as const)
         });
       };
       const next = askedAgain(f.g, 1);
-      // A is visible again with no new request. The last assignment was B.
       await f.seeA({ ...view, reviews: next.reviews! });
       await attribution(human === 1);
       await f.seeA(view);

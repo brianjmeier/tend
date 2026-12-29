@@ -22,7 +22,6 @@ const appStore = (files: Record<string, string>) =>
 const play = (files: Record<string, string>) =>
   within(files, googlePlayListing);
 
-// Each store's own published limit, where the store has one.
 const limits = [
   [appStore, "ios/en-US/name.txt", 30, "characters"],
   [appStore, "ios/en-US/subtitle.txt", 30, "characters"],

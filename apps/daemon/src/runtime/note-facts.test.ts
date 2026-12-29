@@ -804,8 +804,8 @@ describe("B2 on the daemon, what makes cited words stale", () => {
   });
 });
 
-describe("B4 on the daemon, a source that fails, a garden whose automations are off and a restart", () => {
-  test("a failed read never shows as current, the display reads on with automations off, a restart mid-read shows nothing old as current, and no observation writes the board", async () => {
+describe("B4 on the daemon, a source that fails, a garden whose listeners are off and a restart", () => {
+  test("a failed read never shows as current, the display reads on with listeners off, a restart mid-read shows nothing old as current, and no observation writes the board", async () => {
     const { shop, b, tend, me } = await planted();
     const ask = await askOf(tend);
     await tend.call("board.note", {
@@ -825,7 +825,7 @@ describe("B4 on the daemon, a source that fails, a garden whose automations are 
     shop.states.delete("41");
     await b.advance(MINUTE);
     const failing = observedNow();
-    b.automations(me, "off");
+    b.setListeners(me, "off");
     shop.states.set("41", "open");
     await b.advance(10 * MINUTE);
     const recovered = [

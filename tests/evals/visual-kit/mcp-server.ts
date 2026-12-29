@@ -63,8 +63,6 @@ const snapshot = () => {
   return { ...state, actor: tendyId, asks: g.record().asks };
 };
 
-// Advertise the actual Agent inventory. Only calls backed by this disposable
-// garden can execute. In particular, never contact a live service or spawn work.
 const { tools } = await loadAgent();
 const offered =
   mode === "baseline" ? tools.filter((t) => t.call === "board.note") : tools;

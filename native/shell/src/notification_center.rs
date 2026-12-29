@@ -37,7 +37,6 @@ pub enum Stand {
     Blocked,
 }
 
-// macOS already says denied while its question is still open.
 fn stand_of(status: UNAuthorizationStatus, asking: bool) -> Stand {
     match status {
         UNAuthorizationStatus::Authorized | UNAuthorizationStatus::Provisional => Stand::Allowed,
@@ -47,7 +46,6 @@ fn stand_of(status: UNAuthorizationStatus, asking: bool) -> Stand {
 }
 
 define_class!(
-    // SAFETY: NSObject has no subclassing requirements, and Presenter does not implement Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = AnyThread]
     struct Presenter;
@@ -64,12 +62,10 @@ define_class!(
 
 impl Presenter {
     fn new() -> Retained<Self> {
-        // SAFETY: NSObject's init takes nothing and answers with the object.
         unsafe { msg_send![Self::alloc(), init] }
     }
 }
 
-// macOS ends a program that asks for its notification center from outside an app.
 fn center() -> Result<Retained<UNUserNotificationCenter>, String> {
     let executable = std::env::current_exe().map_err(|error| format!("Tend could not find where it runs from: {error}"))?;
     if !Shape::MacBundle.is_top(&Shape::MacBundle.application_of(&executable)?) {
@@ -79,14 +75,11 @@ fn center() -> Result<Retained<UNUserNotificationCenter>, String> {
 }
 
 fn refusal(error: *mut NSError) -> Option<String> {
-    // SAFETY: macOS hands a completion handler either null or an error that lives through the call.
     unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string())
 }
 
-/// macOS shows its question once, and answers from what the person chose after that.
 pub fn ask<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let center = center()?;
-    // The center holds its delegate weakly, so this one is kept for as long as Tend runs.
     let presenter: &'static Presenter = Box::leak(Box::new(Presenter::new()));
     center.setDelegate(Some(ProtocolObject::from_ref(presenter)));
     let app = app.clone();
@@ -105,7 +98,6 @@ pub fn ask<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     Ok(())
 }
 
-/// A completion handler macOS calls once, and what it was told.
 fn once<T: 'static>() -> (impl Fn(T), oneshot::Receiver<T>) {
     let (tell, told) = oneshot::channel();
     let tell = Mutex::new(Some(tell));
@@ -120,14 +112,12 @@ fn once<T: 'static>() -> (impl Fn(T), oneshot::Receiver<T>) {
 fn read_status() -> Result<oneshot::Receiver<UNAuthorizationStatus>, String> {
     let center = center()?;
     let (tell, told) = once();
-    // SAFETY: macOS hands the handler settings that live through the call.
     let read = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| tell(unsafe { settings.as_ref() }.authorizationStatus()));
     center.getNotificationSettingsWithCompletionHandler(&read);
     Ok(told)
 }
 
 async fn stand() -> Result<Stand, String> {
-    // Read first: an answer that lands in between then says asking for a moment, never a false blocked.
     let asking = ASKING.load(Ordering::Relaxed);
     let status = autoreleasepool(|_| read_status())?.await.map_err(|_| "macOS did not say whether Tend may send notifications".to_owned())?;
     Ok(stand_of(status, asking))
@@ -145,7 +135,6 @@ fn add(note: &Note) -> Result<oneshot::Receiver<Option<String>>, String> {
     Ok(told)
 }
 
-// macOS takes a note it will not show without a word, so whether it may be shown is read first.
 pub async fn post(note: &Note) -> Result<(), String> {
     match stand().await? {
         Stand::Allowed => {}

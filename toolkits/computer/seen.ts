@@ -1,13 +1,10 @@
 import { isRecord } from "tend";
 import { plain } from "./words";
 
-/** A point on the person's screens, from the top left of the main one. */
 export type Spot = { readonly x: number; readonly y: number };
 
-/** What an action is meant for: an element of the latest look, or a point of its picture. */
 export type Aim = string | Spot;
 
-/** A field as a look showed it, with its middle from the corner of the window. */
 export type Looked = Spot & { readonly role: string; readonly name: string };
 
 type Frame = {
@@ -17,7 +14,6 @@ type Frame = {
   readonly h: number;
 };
 
-/** What a page sets without the keyboard. */
 const WITHOUT_KEYBOARD = [
   "AXSlider",
   "AXPopUpButton",
@@ -28,7 +24,6 @@ const WITHOUT_KEYBOARD = [
 const PAGE = /^\s*- (?:\[\d+\] )?AXWebArea\b/;
 const depthOf = (row: string): number => row.search(/\S|$/);
 
-/** Whether a browser's window was read without rows of its page. Chrome gives none for some windows, and the driver need not say so. */
 export const isPageMissing = (facts: {
   readonly [key: string]: unknown;
 }): boolean => {
@@ -36,7 +31,6 @@ export const isPageMissing = (facts: {
   if (isPageLate(facts)) return true;
   const rows = String(facts.tree_markdown ?? "").split("\n");
   const at = rows.findIndex((row) => PAGE.test(row));
-  // A list that was cut may have ended before the page.
   return (
     isBrowser(facts) &&
     facts.truncated !== true &&
@@ -44,71 +38,50 @@ export const isPageMissing = (facts: {
   );
 };
 
-/** Whether that is a browser's window, of which alone the driver says this. */
 export const isBrowser = (facts: {
   readonly [key: string]: unknown;
 }): boolean =>
   isRecord(facts.capture_coverage) &&
   facts.capture_coverage.browser_chrome !== undefined;
 
-/** Whether the driver stopped reading because its time ran out. The next reading may stop at another row. */
 export const isCutByTime = (facts: {
   readonly [key: string]: unknown;
 }): boolean =>
   facts.truncated === true && facts.truncation_reason === "timeout";
 
-/** Whether the driver says that the page has no rows yet. */
 export const isPageLate = (facts: {
   readonly [key: string]: unknown;
 }): boolean => facts.web_content_pending !== undefined;
 
-/** What AppKit calls its Open and Save panels, in every language. The driver writes it at the end of a window's or a sheet's row. */
 export const PANEL_MARKS = "open-panel|save-panel";
 const PANEL_ROW =
   /^\s*(?:[+~-]\s+)?(?:-\s+)?(?:\[\d+\]\s*)?AX(?:Sheet|Window)\b.*\[(?:.*\s)?id=(?:open|save)-panel[\s\]]/m;
 
-/** Whether a reading holds the rows of such a panel. */
 export const hasPanel = (facts: { readonly [key: string]: unknown }): boolean =>
   [facts.tree_markdown, facts.tree_diff].some(
     (rows) => typeof rows === "string" && PANEL_ROW.test(rows),
   );
 
-/** Whether the window is where its app may stop drawing it. */
 export const mayBeOld = (facts: { readonly [key: string]: unknown }): boolean =>
   facts.off_space_staleness !== undefined;
 
-/** Where things were in the window a Tendy last looked at. */
 export type Seen = {
   readonly window: number;
   readonly size: { readonly width: number; readonly height: number };
-  /** The driver's reading of the window that later ones are held against, or null when it was not of the whole window. */
   readonly reading: string | null;
-  /** Whether the look was without the rows of its page, or without any. */
   readonly isMissingRows: boolean;
   readonly elements: ReadonlyMap<string, Spot>;
-  /** Whether the look showed that element, or that point is inside its picture. */
   shows(aim: Aim): boolean;
-  /** Whether that is an element the look lists without a place, as it does one that is scrolled away. */
   isOutOfSight(aim: Aim): boolean;
-  /** Whether that element, or what is at that point of the picture, is a password field. */
   isPassword(aim: Aim): boolean;
-  /** Whether that element is a text area, where the driver writes a value and confirms nothing. */
   isTextArea(aim: Aim): boolean;
-  /** Whether that is an element in the app's menu bar, where the Apple menu is. */
   inMenuBar(aim: Aim): boolean;
-  /** Where that was on the person's screens. */
   at(aim: Aim): Spot | null;
-  /** That element as its app named it, to hold it against what is there later. */
   fieldOf(aim: Aim): Looked | null;
-  /** The smallest thing the look showed at that point, or null for an element and for a bare place. */
   thingAt(aim: Aim): Looked | null;
-  /** Whether that is a dropdown of a web page. */
   isWebDropdown(aim: Aim): boolean;
-  /** Whether that is a field of a web page that needs the keyboard of its page to be set. */
   needsKeyboard(aim: Aim): boolean;
-  /** Where in the window a pointer sent to that element or point goes, since the window may have moved. Empty for a row outside the window, such as one of a menu that hangs over its edge. */
   pointsAt(aim: Aim): readonly Spot[];
-  /** Where in the picture that is, or null when the picture does not show it. */
   inPicture(aim: Aim): Spot | null;
 };
 
@@ -120,7 +93,6 @@ const numbersIn = <Key extends string>(
     ? (value as { readonly [key in Key]: number })
     : null;
 
-/** The numbers of the rows that are of a kind, and of what is inside them. A row is listed after what holds it. */
 const rowsWithin = (
   elements: unknown,
   isIt: (one: { readonly [key: string]: unknown }) => boolean,
@@ -136,13 +108,11 @@ const rowsWithin = (
   return within;
 };
 
-/** What an app calls something. The helper takes the same ones in the same order. */
 const nameOf = (one: { readonly [key: string]: unknown }): string =>
   [one.title, one.description, one.placeholder].find(
     (name): name is string => typeof name === "string" && name.trim() !== "",
   ) ?? "";
 
-/** What only holds other things, and is there wherever nothing else is. */
 const BARE = ["AXWindow", "AXWebArea", "AXScrollArea", "AXGroup"];
 
 const holds = ({ x, y, w, h }: Frame, spot: Spot): boolean =>
@@ -151,11 +121,9 @@ const holds = ({ x, y, w, h }: Frame, spot: Spot): boolean =>
 const numberOf = (element: unknown): number =>
   Number(/:(\d+)$/.exec(String(element))?.[1] ?? -1);
 
-/** What a look tells about where things are on the person's screens. */
 export const seenIn = (
   window: number,
   facts: { readonly [key: string]: unknown },
-  /** Whether the look asked for some rows only. */
   isFound: boolean,
   isMissingRows: boolean,
 ): Seen | null => {
@@ -184,7 +152,6 @@ export const seenIn = (
       }
       const [x, y] = [frame.x + frame.w / 2, frame.y + frame.h / 2];
       elements.set(one.element_token, { x, y });
-      // Chrome has a row that is scrolled out of the window as a line at its edge.
       if (frame.w <= 1 || frame.h <= 1) lines.add(one.element_token);
       const is = {
         role: String(one.role),
@@ -304,7 +271,6 @@ export const windowsIn = (facts: {
       )
     : [];
 
-/** Of windows the driver lists, those the same app has over a window at that place, the front one first. */
 export const windowsOver = (
   listed: readonly { readonly [key: string]: unknown }[],
   { window, pid }: Window,
@@ -312,7 +278,6 @@ export const windowsOver = (
 ): readonly Window[] => {
   const frontOf = (one?: { readonly [key: string]: unknown }): number =>
     Number(one?.z_index);
-  // Not a number when that window is not listed, and none is over it then.
   const under = frontOf(listed.find((one) => one.window_id === window));
   const over = listed
     .filter((one) => {
@@ -335,7 +300,6 @@ export type Window = {
   readonly title: string;
 };
 
-/** The rows without those of what is out of view, and what stands in them, or null when that cannot be told of any. A row without a place can be in view. */
 export const rowsInView = (
   rows: string,
   facts: { readonly [key: string]: unknown },
@@ -347,7 +311,6 @@ export const rowsInView = (
     const frame = isRecord(one)
       ? numbersIn(one.frame, ["x", "y", "w", "h"])
       : null;
-    // Chrome gives what is scrolled out of view as a line at the edge.
     if (
       frame !== null &&
       (frame.w <= 1 ||
@@ -359,7 +322,6 @@ export const rowsInView = (
     )
       out.add(numberOf(one.element_token));
   }
-  /** How far the row is indented that does not show and that the line belongs to. */
   let hidden: number | null = null;
   return rows
     .split("\n")
@@ -374,12 +336,10 @@ export const rowsInView = (
     .join("\n");
 };
 
-/** Where a row begins, how far it is indented, its number and how far its role goes. */
 const ROLE = /^((\s*)-\s+(?:\[(\d+)\]\s*)?AX\w+)/;
 
 const ROW = /^([+~-])\s+(?:-\s+)?(?:\[(\d+)\]\s*)?(\S.*)$/;
 
-/** Which rows a reading says are new, changed or gone: a changed one by its number, the others by their kind, since they are numbered anew. */
 export const rowsTouched = ({
   tree_diff,
 }: {
@@ -397,7 +357,6 @@ export const rowsTouched = ({
       }),
   );
 
-/** The rows a reading says are new, changed or gone. They carry no number: a Tendy acts only on what a look showed. */
 export const changedRows = ({
   tree_diff,
 }: {

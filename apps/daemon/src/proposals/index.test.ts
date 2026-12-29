@@ -272,7 +272,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
       rows: [
         {
           kind: "setting",
-          id: SettingId.spelled("automations"),
+          id: SettingId.spelled("listeners"),
           value: "on",
           now: "Off",
           says: null,
@@ -283,7 +283,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     await b.proposals.changed(FERN.id);
     const [ask] = shown(b);
     const edits: readonly SettingEdit[] = [
-      { id: SettingId.spelled("automations"), value: "off" },
+      { id: SettingId.spelled("listeners"), value: "off" },
     ];
     const answered = await b.asks.answer(
       {
@@ -310,7 +310,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
       ],
     ]);
     expect(b.mailed).toEqual([
-      `[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Keep\n2. Change Fern's garden? → Change\n   automations: they set "off"\n   In their words: not at night`,
+      `[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Keep\n2. Change Fern's garden? → Change\n   listeners: they set "off"\n   In their words: not at night`,
     ]);
   });
 

@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { byReviewPriority } from "../../../../../../toolkits/reviewers/ownership";
 import { githubProjectOf } from "../../../../../../packages/world/src/github";
 import {
   SettingId,
+  isRecord,
   type ComparedSettings,
   type Json,
   type ListedSetting,
@@ -44,7 +46,8 @@ const atGarden = (garden: TendyId, state: Held, id: string) => {
   return { listed, here: isHere(current.from, here), ...current };
 };
 
-const fields = [WATCH_HERE, AUTO_FOR, PROGRESS, GUARDIANS].map((id) =>
+const ORIGIN = "repository.github";
+const fields = [WATCH_HERE, AUTO_FOR, PROGRESS, GUARDIANS, ORIGIN].map((id) =>
   SettingId.spelled(id),
 );
 export function repositoryName(address: string): string | null {
@@ -64,7 +67,15 @@ function facts(
   const here = { kind: "chosen" as const, at: garden };
   const repository = values.find((v) => v.id === "repository")?.value;
   const address = typeof repository === "string" ? repository : repo;
-  const slug = repositoryName(address);
+  const origin = values.find((v) => v.id === ORIGIN)?.value;
+  const slug =
+    repositoryName(address) ??
+    (address.startsWith("/") &&
+    isRecord(origin) &&
+    origin.address === address &&
+    typeof origin.project === "string"
+      ? origin.project
+      : null);
   const allowed =
     choice &&
     isHere(choice.from, here) &&
@@ -94,6 +105,9 @@ type Watched = {
   readonly id: TendyId;
   readonly name: string;
   readonly status: Status;
+  readonly paused: boolean;
+  readonly automatic: boolean;
+  readonly machine: string;
 };
 const source = (at: GardenRowAt, one: ListedSetting) =>
   one.above.kind === "chosen" ? at.nameOf(one.above.at) : "Home";
@@ -123,6 +137,8 @@ function ChoiceRow({
 }
 
 function AutoReview({
+  unavailable,
+  owner,
   at,
   state,
   status,
@@ -130,9 +146,12 @@ function AutoReview({
   readonly at: GardenRowAt;
   readonly state: DeclaredState;
   readonly status: Status;
+  readonly owner: Watched | null;
+  readonly unavailable: string | null;
 }) {
   const [asked, ask] = useState<{
     address: string;
+    slug: string | null;
     revoke: boolean;
     allowed: string | null;
     write: DeclaredState["write"];
@@ -144,27 +163,42 @@ function AutoReview({
   const target = slug ?? name.trim();
   const label = "Automatic reviews";
   const revoke = asked?.revoke === true;
-  const grant = watching && !!address && (!allowed || (!!slug && !automatic));
+  const grant =
+    !owner &&
+    !unavailable &&
+    watching &&
+    !!address &&
+    (!allowed || (!!slug && !automatic));
   const confirm = (revoke: boolean) => {
     type("");
-    ask({ address, allowed, write: state.write, revoke });
+    ask({ address, slug, allowed, write: state.write, revoke });
   };
   const changed =
-    asked && (asked.address !== address || asked.allowed !== allowed);
-  const message = !watching
-    ? "Watching is off. You can still revoke the permission for " +
-      allowed +
-      "."
-    : automatic
-      ? "Only for " + slug + ". Tend can post reviews in your name."
-      : allowed
-        ? "Permission is limited to " +
+    asked &&
+    (asked.address !== address ||
+      asked.slug !== slug ||
+      asked.allowed !== allowed);
+  const message =
+    owner || unavailable
+      ? allowed
+        ? `${at.name} keeps permission for ${allowed}.`
+        : `${at.name} can’t start reviews automatically.`
+      : !watching
+        ? "Watching is off. You can still revoke the permission for " +
           allowed +
-          ". " +
-          (slug
-            ? "Automatic reviews are off for " + slug + "."
-            : "Tend checks the GitHub origin before each review.")
-        : "Manual only. Turn on to let Tend post reviews in your name.";
+          "."
+        : automatic
+          ? "Only for " +
+            slug +
+            ". Tend can start and post reviews in your name."
+          : allowed
+            ? "Permission is limited to " +
+              allowed +
+              ". " +
+              (slug
+                ? "Automatic reviews are off for " + slug + "."
+                : "Tend checks the GitHub origin before each review.")
+            : "Manual only. Start each review on the garden’s board. The Reviewer can then post in your name.";
   return (
     <ChoiceRow
       one={choice.listed}
@@ -328,17 +362,20 @@ function ReviewPreference({
       state={state}
       label={label}
       description={
-        home
+        (progress ? "Public checklist during a review. " : "") +
+        (home
           ? pending
             ? "Some gardens have not answered."
             : following.length +
-              (following.length === 1 ? " follows Home" : " follow Home") +
+              (following.length === 1
+                ? " garden follows Home"
+                : " gardens follow Home") +
               " · " +
               own.length +
               (own.length === 1 ? " override" : " overrides")
           : here
             ? "Set for " + at.name
-            : "From " + parent
+            : "From " + parent)
       }
     >
       {home && progress ? (
@@ -494,8 +531,14 @@ export function ReviewSettings({
           ...shown(one, state.edits.get(one.setting.id), rowAt.here),
         }))
       : [];
-  const status = facts(garden, local, repositories.get(garden) ?? "");
-  const read = isHome && !!status.watch;
+  const byGarden = new Map(answers?.map((one) => [one.garden, one.values]));
+  const origins = byGarden.get(garden)?.filter((v) => v.id === ORIGIN) ?? [];
+  const status = facts(
+    garden,
+    [...local, ...origins],
+    repositories.get(garden) ?? "",
+  );
+  const read = !!status.watch;
   useEffect(() => {
     if (!read) return;
     let active = true;
@@ -510,41 +553,75 @@ export function ReviewSettings({
     return () => {
       active = false;
     };
-  }, [read, compare, state.listing]);
+  }, [read, compare, state.listing, garden]);
   if (!status.watch && !status.choice && !status.progress && !status.guardians)
     return null;
-  const gardens = isHome && status.watch ? at.facts.known : [];
+  const unavailable = new Map<TendyId, string>();
+  for (const { id, holds } of data.tendies) {
+    if (!holds) unavailable.set(id, "Review status unknown");
+    else if (!holds.toolkits.some((one) => one.toolkit === "reviewers"))
+      unavailable.set(id, "Reviewers not set up");
+    else if (holds.looking.kind === "stopped")
+      unavailable.set(id, "Listeners off");
+  }
+  const machines = new Map(data.tendies.map((t) => [t.id, t.machine]));
   const watched: Watched[] = [];
   let pending = 0;
-  const byGarden = new Map(answers?.map((one) => [one.garden, one.values]));
-  for (const g of gardens) {
+  for (const g of [{ id: home, name: "Home" }, ...at.facts.known]) {
     const values = byGarden.get(g.id);
     if (
-      !values ||
-      values.some((v) => v.id !== AUTO_FOR && v.from.kind === "unheard")
+      garden !== g.id &&
+      (!values ||
+        values.some((v) => v.id !== AUTO_FOR && v.from.kind === "unheard"))
     ) {
       pending++;
       continue;
     }
-    const details = facts(g.id, values, repositories.get(g.id) ?? "");
+    const details =
+      garden === g.id
+        ? status
+        : facts(g.id, values ?? [], repositories.get(g.id) ?? "");
     if (details.watching)
-      watched.push({ id: g.id, name: g.name, status: details });
+      watched.push({
+        id: g.id,
+        name: g.name,
+        status: details,
+        automatic: details.automatic,
+        paused: unavailable.has(g.id),
+        machine: machines.get(g.id) ?? g.id,
+      });
   }
   const watch = atGarden(garden, state, WATCH_HERE);
   const legacy = status.unknown
     ? atGarden(garden, state, "reviewers.autoReview")
     : null;
-  const unknown = watched.filter((row) => row.status.unknown).length;
-  if (isHome && status.watching)
-    watched.unshift({ id: home, name: "Home", status });
-  const paused = new Set(
-    data.automations
-      .filter((a) => a.automations === "off")
-      .map((a) => a.garden),
+  const groups = new Map<string, Watched[]>();
+  for (const row of watched) {
+    const key = row.status.slug
+      ? `${row.machine}:${row.status.slug.toLowerCase()}`
+      : row.id;
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  const projects = [...groups.values()].map((rows) =>
+    rows.sort(byReviewPriority),
   );
-  const active = watched.filter(
-    (row) => row.status.automatic && !paused.has(row.id),
-  ).length;
+  const owners = projects.map((rows) => rows[0]!);
+  const owner = projects.find((rows) =>
+    rows.some((row) => row.id === garden),
+  )?.[0];
+  const other = owner && !owner.paused && owner.id !== garden ? owner : null;
+  const unknown = owners.filter((row) => row.status.unknown).length;
+  const unverified = owners.filter((row) => !row.status.slug).length;
+  const active = owners.filter((row) => row.automatic && !row.paused).length;
+  const count = owners.filter((row) => !!row.status.slug && !row.paused).length;
+  const slugs = owners.flatMap((row) =>
+    row.status.slug ? [row.status.slug.toLowerCase()] : [],
+  );
+  const separate = new Set(slugs).size !== slugs.length;
+  const visit = (id: TendyId) =>
+    id === home && isHome ? selectHome((v) => !v) : open(id, "pullRequests");
   return (
     <>
       {status.unknown && status.watch && (
@@ -598,63 +675,86 @@ export function ReviewSettings({
                     ? "Checking gardens…"
                     : pending + " unavailable"
                   : unknown
-                    ? watched.length + " watched · " + unknown + " unknown"
-                    : active + " automatic · " + watched.length + " watched"
+                    ? count + " watched · " + unknown + " unknown"
+                    : active +
+                      " automatic · " +
+                      count +
+                      " watched" +
+                      (unverified ? ` · ${unverified} unverified` : "") +
+                      (separate ? " · Each machine reviews independently" : "")
               }
             >
-              {watched.map(({ id, name, status: s }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={
-                    ROW +
-                    " w-full text-left hover:bg-hover [&>[data-row-label]]:min-w-0 @max-[500px]/settings:gap-x-2"
-                  }
-                  onClick={() =>
-                    id === home
-                      ? selectHome((v) => !v)
-                      : open(id, "pullRequests")
-                  }
-                >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-selected text-accent-text @max-[360px]/settings:hidden">
-                    <Icon name="sprout" size={17} />
-                  </span>
-                  <RowLabel
-                    label={
-                      s.slug || (s.address && s.allowed) || s.address || name
-                    }
-                    sub={
-                      (s.address ? name + " · " : "") +
-                      "Progress " +
-                      onOff(s.progress?.value === true).toLowerCase() +
-                      (paused.has(id) ? " · Automations off" : "")
-                    }
-                  />
-                  <span
+              {projects.flatMap((rows) =>
+                rows.map(({ id, name, status: s, machine }, index) => (
+                  <button
+                    key={id}
+                    type="button"
                     className={
-                      s.automatic && !paused.has(id)
-                        ? "flex shrink-0 items-center gap-1.5 text-meta font-medium text-accent-text"
-                        : "shrink-0 text-meta text-muted"
+                      ROW +
+                      " w-full text-left hover:bg-hover [&>[data-row-label]]:min-w-0 @max-[500px]/settings:gap-x-2"
                     }
+                    aria-expanded={id === home ? showHome : undefined}
+                    onClick={() => visit(id)}
                   >
-                    {s.automatic && !paused.has(id) && (
-                      <span className="size-1.5 rounded-full bg-accent" />
+                    {index ? (
+                      <span className="w-8 shrink-0 @max-[360px]/settings:hidden" />
+                    ) : (
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-selected text-accent-text @max-[360px]/settings:hidden">
+                        <Icon name="sprout" size={17} />
+                      </span>
                     )}
-                    {s.unknown
-                      ? "Unknown"
-                      : s.automatic
-                        ? paused.has(id)
-                          ? "Paused"
-                          : "Automatic"
-                        : !s.address
-                          ? "No repository"
-                          : s.allowed && !s.slug
-                            ? "Check origin"
-                            : "Manual only"}
-                  </span>
-                  <Icon name="chevron_r" size={15} />
-                </button>
-              ))}
+                    <RowLabel
+                      label={
+                        index
+                          ? (unavailable.has(id)
+                              ? "Settings in "
+                              : "Also watched in ") + name
+                          : s.slug || s.address || name
+                      }
+                      sub={[
+                        index
+                          ? rows[0]!.paused
+                            ? "Paused"
+                            : `Handled by ${rows[0]!.name}`
+                          : name,
+                        s.address.startsWith("/") && s.slug ? s.address : null,
+                        at.facts.machines.find((m) => m.value === machine)
+                          ?.label ?? machine,
+                        (index ? name + " progress " : "GitHub progress ") +
+                          onOff(s.progress?.value === true).toLowerCase(),
+                        unavailable.get(id) ?? null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    />
+                    {!index && (
+                      <span
+                        className={
+                          s.automatic && !unavailable.has(id)
+                            ? "flex shrink-0 items-center gap-1.5 text-meta font-medium text-accent-text"
+                            : "shrink-0 text-meta text-muted"
+                        }
+                      >
+                        {s.automatic && !unavailable.has(id) && (
+                          <span className="size-1.5 rounded-full bg-accent" />
+                        )}
+                        {s.unknown
+                          ? "Unknown"
+                          : unavailable.has(id)
+                            ? "Paused"
+                            : s.automatic
+                              ? "Automatic"
+                              : !s.address
+                                ? "No repository"
+                                : !s.slug
+                                  ? "Check origin"
+                                  : "Manual only"}
+                      </span>
+                    )}
+                    <Icon name="chevron_r" size={15} />
+                  </button>
+                )),
+              )}
               {!watched.length && (
                 <div className={ROW}>
                   {pending
@@ -666,7 +766,10 @@ export function ReviewSettings({
               )}
               <div className={ROW + " flex-wrap"}>
                 <Icon name="plus" size={15} />
-                <RowLabel label="Set up reviews" sub={null} />
+                <RowLabel
+                  label="Set up or change reviews"
+                  sub="Open a garden to choose its repository and review permissions."
+                />
                 <select
                   className={FIELD + " max-w-full"}
                   aria-label="Set up reviews for a garden"
@@ -681,7 +784,7 @@ export function ReviewSettings({
                   }}
                 >
                   <option value="" disabled>
-                    Choose a garden
+                    Open garden settings
                   </option>
                   <option value={home}>Home</option>
                   {at.facts.gardens.map((g) => (
@@ -698,21 +801,34 @@ export function ReviewSettings({
       {watch && (!isHome || showHome) && (
         <Group
           level="h3"
-          name={isHome ? "This garden · Home" : rowAt.name}
-          note={status.slug || status.address || "No repository selected"}
+          name={"Pull requests · " + (isHome ? "Home" : rowAt.name)}
+          note={
+            [
+              status.slug,
+              status.address.startsWith("/") ? status.address : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") ||
+            status.address ||
+            "No repository selected"
+          }
         >
           <ChoiceRow
             one={watch.listed}
             state={state}
             label="Watch pull requests"
             description={
-              !status.watching && status.unknown
-                ? "Update the linked machine before resuming reviews."
-                : !status.watching && status.allowed
-                  ? "Watching again restores automatic reviews for " +
-                    status.allowed +
-                    "."
-                  : "Watch for new pull requests in this garden."
+              unavailable.has(garden) && status.watching
+                ? `${unavailable.get(garden)}. This garden is not checking for pull requests.`
+                : other
+                  ? `Requests go to ${other.name}. This watch is on standby.`
+                  : !status.watching && status.unknown
+                    ? "Update the linked machine before resuming reviews."
+                    : !status.watching && status.allowed
+                      ? "Watching again restores automatic reviews for " +
+                        status.allowed +
+                        "."
+                      : "Watch for new pull requests in this garden."
             }
           >
             {(status.watching || !status.unknown) && (
@@ -728,10 +844,31 @@ export function ReviewSettings({
               />
             )}
           </ChoiceRow>
-          <AutoReview state={state} at={rowAt} status={status} />
+          {other && (
+            <button
+              type="button"
+              className={
+                ROW + " w-full text-left text-accent-text hover:bg-hover"
+              }
+              onClick={() => visit(other.id)}
+            >
+              Open {other.name} settings
+              <Icon name="chevron_r" size={14} />
+            </button>
+          )}
+          <AutoReview
+            key={garden}
+            state={state}
+            at={rowAt}
+            status={status}
+            owner={other}
+            unavailable={unavailable.get(garden) ?? null}
+          />
           <button
             type="button"
-            className={ROW + " w-full text-accent-text hover:bg-hover"}
+            className={
+              ROW + " w-full text-left text-accent-text hover:bg-hover"
+            }
             onClick={() => open(garden, "repositories")}
           >
             <RowLabel
@@ -746,7 +883,11 @@ export function ReviewSettings({
         <Group
           level="h3"
           name={isHome ? "Home defaults" : "Review preferences"}
-          note={isHome ? "Applies to gardens that follow Home." : null}
+          note={
+            isHome
+              ? "For Home and gardens that follow it. Does not enable automatic reviews."
+              : null
+          }
         >
           {(["progress", "guardians"] as const).map((field) => (
             <ReviewPreference

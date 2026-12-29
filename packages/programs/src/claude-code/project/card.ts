@@ -3,13 +3,11 @@ import type { Part } from "./part";
 import type { Place } from "./place";
 import { byRank, written, type Row } from "./rows";
 
-/** Only against what a card cannot carry. */
 const LETTERS_AT_MOST = 200_000;
 
 const shownIn = (rows: readonly Row[]) =>
   [...rows].sort(byRank).map(({ says, code }) => ({ says, code }));
 
-/** What acts by itself, and then what an agent may make use of: all of it, in full. */
 export const shownOf = (parts: readonly Part[]): ProjectShown => {
   const asks = parts.filter((one) => one.kind === "asks");
   const [rows, used] = (["itself", "used"] as const).map((acts) =>
@@ -34,7 +32,6 @@ export const shownOf = (parts: readonly Part[]): ProjectShown => {
   };
 };
 
-/** Its origin, with the host unless that is GitHub, or else its folder. */
 export const calledOf = (home: string | null, { project }: Place): string =>
   written(
     home !== null && project.startsWith(`${home}/`)

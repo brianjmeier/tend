@@ -31,7 +31,6 @@ export type Project = {
   readonly place: Place;
   readonly persons: Persons;
   readonly parts: readonly Part[];
-  /** Why what the project brings could not be told whole, and null where it was. */
   readonly unread: string | null;
   readonly limit: Limit;
 };
@@ -68,7 +67,6 @@ const partsOf = async (
   for (const kind of KINDS) keep(await kind(finding));
 };
 
-/** Reads all of a project once. What it was still reading when the time was up is left out, and what it had by then stays. */
 const readOnce = async (
   given: ProjectWorld,
   cwd: string,
@@ -146,7 +144,6 @@ const bringsOf = async (
   };
 };
 
-// Only this module can tell what else is in a reading.
 const READ = new WeakMap<ProjectRead, Project>();
 
 export const readsClaudeProject: ReadsProject = async (
@@ -176,7 +173,6 @@ const isTaken = (one: Part, use: ProjectUse): one is Asks =>
   use.kind === "agreed" &&
   !(one.hand.gives === "server" && use.off.includes(one.hand.name));
 
-/** What needs no word, and what does where the person gave it. */
 export const taken = ({ parts, unread }: Project, use: ProjectUse): Given =>
   givenBy(
     parts.flatMap((one) =>
@@ -186,7 +182,6 @@ export const taken = ({ parts, unread }: Project, use: ProjectUse): Given =>
     ),
   );
 
-/** The tool servers and plugins an agent has here, but for those the person has everywhere. */
 export const serversHere = (
   read: ProjectRead,
   use: ProjectUse,

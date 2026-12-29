@@ -1,8 +1,7 @@
-import { expect } from "bun:test";
+import { expect, test as browserTest } from "bun:test";
 import { fileURLToPath } from "node:url";
 
 import { fixture } from "../../../../packages/view/src/fake";
-import { browserTest } from "../../../../packages/renderer/src/boards/test-support/browser";
 import { realWorld } from "../../../../packages/world/src/real";
 
 const LAST = fileURLToPath(new URL("./last-seen.ts", import.meta.url));

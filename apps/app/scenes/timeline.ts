@@ -40,7 +40,6 @@ const pressedFirst = (names: readonly string[]): Step => ({
   play: (stage) => stage.press(names),
 });
 
-/** A phone opens on the talk, so there the board is one press further. */
 export const openedFirst = (name: string): Step =>
   pressedFirst([name, BOARD_BEHIND]);
 

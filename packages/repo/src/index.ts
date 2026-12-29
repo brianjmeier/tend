@@ -326,7 +326,6 @@ export type Repo = {
     | { readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] }
     | RepoFault
   >;
-  // Verify the assigned branch is actually checked out without reading the remote.
   attached(at: string): Promise<Attachment | RepoFault>;
   checkout(
     at: string,
@@ -355,7 +354,6 @@ export type Repo = {
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
   >;
-  /** Deletes the folders of removed worktrees that a stop or a fault left, as the clones' own records name them. */
   clearGoing(
     root: string,
     entries: number,
@@ -449,7 +447,6 @@ export type Repo = {
     | { readonly kind: "readings"; readonly readings: readonly string[] }
     | RepoFault
   >;
-  // Answers without waiting for other git work; false too when a record cannot say.
   readsNothing(at: string): Promise<boolean>;
   unread(
     at: string,
@@ -467,8 +464,6 @@ export type Repo = {
       }
     | RepoFault
   >;
-  // What git --version said, once Git older than 2.41 first ran isolated
-  // through a clone's info/attributes; null when the signal ends first.
   olderGit(signal: AbortSignal): Promise<string | null>;
 };
 

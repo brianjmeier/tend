@@ -148,7 +148,6 @@ const bench = (chosen: Watching) => {
     looks: () => looks,
     ports,
     pass,
-    // The daemon hears of each start only once this ends.
     startsAfter: (held: Promise<void>) => {
       starts = held;
     },

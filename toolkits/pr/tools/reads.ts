@@ -20,17 +20,15 @@ import type { Told } from "../../github/looks";
 import { headOf, pullHead } from "../../github/pulls";
 import type { PrFacts } from "../../github/facts";
 import {
-  agreementHolds,
-  holdsOf,
-  isForYes,
+  progressOf,
   type Hold,
   type Judging,
+  type Progress,
 } from "../agreement";
 import { namesOf } from "../acting";
 import { olderView } from "../older";
 import { withSettledChecks } from "../checks";
 import { judgingNow } from "../yes";
-import { draftByNow } from "../drafts";
 import { gates, landingOf, type Landing } from "../gates";
 import { opinions } from "../hands";
 import { blockedNow } from "../landing";
@@ -72,8 +70,7 @@ const judged = async (
     rulings: Rulings,
     record: PrRecord,
     waits: readonly Wait[],
-    own: readonly Hold[],
-    judging: Judging,
+    progress: Progress,
   ) => Answer | Promise<Answer>,
   ended: Told = "all",
 ): Promise<Answer> => {
@@ -87,7 +84,6 @@ const judged = async (
       : fresh(tend, ref, "all"),
   ]);
   if (kept.kind === "refused") return refusing(kept);
-  // Only pr.owes says to a listener that there is nothing to tell yet. Whoever asks for the facts themselves is refused.
   const quiet = ended === "open" && tend.madeBy.kind === "listener";
   if (found.kind === "delayed")
     return quiet
@@ -104,10 +100,10 @@ const judged = async (
     found.facts,
     read.rulings,
   );
-  // A view says what it saw; only a look or Tend's own merge ends what is kept.
   if (found.facts.state !== "open")
     await finishWord(tend, ref, kept.record.tending, found.facts.state);
   if ("kind" in judging) return refusing(judging);
+  const progress = progressOf(judging);
   return judge(
     found,
     read.rulings,
@@ -115,10 +111,9 @@ const judged = async (
     waitsShownTo(
       tend,
       kept.record,
-      await waitsNow(tend, ref, found.facts, kept.record, read.rulings),
+      await waitsNow(tend, ref, kept.record, progress),
     ),
-    agreementHolds(judging),
-    judging,
+    progress,
   );
 };
 
@@ -127,17 +122,6 @@ const blockedBy = (tend: Tend, record: PrRecord, judging: Judging) => [
   ...olderView(judging.older, namesOf(tend)),
 ];
 
-const standing = (judging: Judging): Json => {
-  const [first, ...later] = holdsOf(judging);
-  if (first === undefined) return null;
-  const { who, line } = first;
-  return {
-    who,
-    line: who !== "person" && later.some(isForYes) ? `${line}, then you` : line,
-  };
-};
-
-// pr.diff names the files; a view repeats none of them.
 const withoutPaths = ({ changed: _changed, ...facts }: PrFacts) => facts;
 
 const READINGS = ["whole", "review", "head", "headNow"] as const;
@@ -325,7 +309,7 @@ export const readTools = {
       return judged(
         tend,
         input,
-        (found, _rulings, record, waits, _own, judging) =>
+        (found, _rulings, record, waits, { judging }) =>
           doneAll({
             facts: withoutPaths(found.facts),
             blocked: blockedBy(tend, record, judging),
@@ -411,7 +395,7 @@ export const readTools = {
       judged(
         tend,
         input,
-        (found, rulings, record, waits, own) => {
+        (found, rulings, record, waits, { own }) => {
           const sorted = owedFindings(
             found.facts,
             rulings,
@@ -443,7 +427,7 @@ export const readTools = {
       ),
   }),
   gates: defineTool({
-    says: "Whether a pull request may land at its head: manual means only the person may ready or merge it; each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); holds, what its agreement still holds (pr.agree): its proof, the garden's own Reviewer, or the person's yes, each with who has it, a line, and holds: draft when it may not be marked ready yet, merge when only the merge waits; stand, who has it now and what it waits for, or null once it may merge; reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, and keepsDraft, false when it stays open while it waits. draftBy says whose a draft is: tend, a tendy's, by hand (the person's), opened as one, unread when GitHub's log does not tell yet, or none. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
+    says: "Whether a pull request may land at its head: next says who has work now or what it waits for; each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); holds, what its agreement still holds (pr.agree): its proof, the garden's own Reviewer, or the person's yes, each with who has it, a line, and holds: draft when it may not be marked ready yet, merge when only the merge waits; stand, who has it now and what it waits for, or null once it may merge; reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, and keepsDraft, false when it stays open while it waits. draftBy says whose a draft is: tend, a tendy's, by hand (the person's), opened as one, unread when GitHub's log does not tell yet, or none. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
     input: PR,
     onlyReads: true,
     calledBy: "anyone",
@@ -451,7 +435,13 @@ export const readTools = {
       judged(
         tend,
         input,
-        async (found, rulings, record, _waits, own, judging) => {
+        (
+          found,
+          rulings,
+          record,
+          _waits,
+          { own, judging, next, holds, preserve },
+        ) => {
           const closed = notOpen(
             refOf(input),
             found.facts.state,
@@ -462,14 +452,18 @@ export const readTools = {
           return doneAll({
             number: found.facts.number,
             head: found.facts.head,
-            manual: judging.manual !== null,
-            lands: report.lands && own.length === 0,
+            manual: preserve,
+            next,
+            lands: report.lands && !judging.blocked && own.length === 0,
             holds: own,
-            stand: standing(judging),
+            stand:
+              (holds.length || found.facts.draft) && next
+                ? { who: next.who, line: next.line }
+                : null,
             gates: report.gates,
             reviewers: report.reviewers,
             blocked: blockedBy(tend, record, judging),
-            draftBy: await draftByNow(tend, refOf(input), found.facts),
+            draftBy: judging.draftBy,
             mergesByItself: mergesByItself({
               autoMerge: found.facts.autoMerge,
               queued: found.facts.queuePosition !== null,

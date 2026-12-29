@@ -53,7 +53,7 @@ const scenarioOf = (run: Scenario["run"]): Scenario => ({
   needs: [],
   waitsFor: [],
   daemons: "one",
-  automations: "off",
+  listenerSwitch: "off",
   run,
 });
 

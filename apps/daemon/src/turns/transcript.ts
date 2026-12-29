@@ -143,8 +143,6 @@ const startsCharacter = (bytes: Uint8Array, at: number): boolean =>
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-// Look one byte past the segment to tell EOF from a character crossing
-// the boundary. A short read alone need not mean EOF.
 const segmentBytes = async (
   files: Files,
   path: string,
@@ -175,7 +173,6 @@ const segmentBytes = async (
 const segmentOf = (bytes: Uint8Array, from: number): WholeSegment | null => {
   if (bytes.length <= SEGMENT_BYTES)
     return { text: decoder.decode(bytes), next: null };
-  // UTF-8 has at most three continuation bytes. Never back up to the same offset.
   for (let back = 0; back <= 3; back += 1) {
     const end = SEGMENT_BYTES - back;
     if (startsCharacter(bytes, end))
@@ -312,8 +309,6 @@ export const transcript = (
       })
       .then(
         (bytes) => {
-          // Replace the view together after a failed append. Until this read
-          // succeeds, no new row number or search entry is published.
           length = bytes.length;
           separate = length > 0 && bytes[length - 1] !== NEWLINE;
           show(linesOf(bytes));
@@ -371,8 +366,6 @@ export const transcript = (
   ): number[] => {
     const numbers: number[] = [];
     let end = Math.min(lines.length, Math.floor(point), Math.ceil(before));
-    // Cuts are in marker order. Walk backwards so each cut can skip straight
-    // to its start, even if a later cut already hid the marker itself.
     let i = cuts.length - 1;
     while (end > 0 && numbers.length < limit) {
       const cut = cuts[i];
@@ -446,8 +439,6 @@ export const transcript = (
       at: stamp,
       row,
     }));
-    // Preserve a torn line byte for byte. Write its delimiter in the same
-    // append as the first new row.
     const bytes = encoder.encode((separate ? "\n" : "") + added.join(""));
     const all = kept.some((one) => one.wholes.length > 0)
       ? await heldNow()
@@ -466,8 +457,6 @@ export const transcript = (
       appending = true;
       await files.appendPrivate(path, bytes);
     } catch (error) {
-      // The owner serializes every write to this transcript. Only a
-      // definitely unchanged length permits retry and removal of drafts.
       if (appending) {
         const size = await files.size(path).catch(() => undefined);
         uncertain = size === undefined || (size ?? 0) !== length;
@@ -493,8 +482,6 @@ export const transcript = (
     made.forEach(cutBy);
     if (all) {
       all.push(...staged);
-      // Cleanup cannot turn a durable append into a refused one. Rebuild
-      // from the files and retry the size limit at the next whole text.
       await lettingGo(all, first).catch((error: unknown) => {
         held = null;
         report?.("letting go of old whole texts", error);
@@ -503,7 +490,6 @@ export const transcript = (
     return made;
   };
 
-  // Include numbering, whole texts and publication in the same writer turn.
   const keepAt = (stamp: At, kept: readonly Kept[]) =>
     write(() => persist(stamp, kept));
 
@@ -529,9 +515,6 @@ export const transcript = (
 
   const answersAndMarks = async (): Promise<readonly Row[]> => {
     await load();
-    // Even rows hidden by going back count for replay. Scan new lines only.
-    // Both "answer" and the older "answered" begin alike. JSON can spell
-    // any letter with a Unicode escape, so always decode those lines too.
     for (; checked < lines.length; checked += 1) {
       const line = lines[checked]!;
       if (

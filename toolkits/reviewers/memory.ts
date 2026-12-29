@@ -13,8 +13,6 @@ import {
   type TendyId,
 } from "tend";
 
-// One ordered stream per reviewer, independent of the changing pull, commit,
-// assignment and review round. Each request is frozen at the local decision.
 export type Memory = {
   readonly about: string;
   readonly words: string;
@@ -57,8 +55,6 @@ function read(raw: Json): Queue {
   return found.value;
 }
 
-// Compose this change with the decision inside the same store transaction.
-// An explicit human confirmation uses the same sequence as a direct reply.
 export function queuedMemory(
   tend: Tend,
   stored: Stored,
@@ -84,24 +80,23 @@ export function queuedMemory(
   ];
 }
 
-// The decision and the exact pending input go through the same writer commit.
 export async function recordWithMemory(
   tend: Tend,
   reviewer: TendyId,
   key: string,
-  decide: (raw: Json | null) => Json | null,
+  decide: (raw: Json | null, changes: Map<string, Json>) => Json | null,
   memory: Memory,
   answer: Answer,
 ): Promise<Answer> {
   let accepted = false;
   const written = await tend.store.transact((stored) => {
-    const decision = decide(stored.get(key));
+    const changes = new Map<string, Json>();
+    const decision = decide(stored.get(key), changes);
     if (decision === null) return new Map();
     accepted = true;
-    return new Map<string, Json>([
-      [key, decision],
-      queuedMemory(tend, stored, reviewer, memory),
-    ]);
+    return changes
+      .set(key, decision)
+      .set(...queuedMemory(tend, stored, reviewer, memory));
   });
   if (written.kind !== "written")
     return refused(
@@ -113,8 +108,6 @@ export async function recordWithMemory(
     : refused("gone", "This review is no longer awaiting that decision.");
 }
 
-// The review decision is already committed. Never turn a memory outage
-// into a failed review or retry a review to get its memory delivered.
 export async function sendMemories(
   tend: Tend,
   reviewer: TendyId,
@@ -129,8 +122,6 @@ export async function sendMemories(
   }
 }
 
-// Drain a finite snapshot. Concurrent attempts may send the same head,
-// but only a matching acknowledgement can remove it. Never retry the post.
 async function deliver(tend: Tend, reviewer: TendyId): Promise<Answer | null> {
   const key = keyOf(reviewer);
   const raw = await tend.store.get(key);

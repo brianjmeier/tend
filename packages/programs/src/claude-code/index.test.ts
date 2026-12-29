@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { unnamedWords } from "../../../protocol/src/references";
+import { GROWING_TOOLS } from "../../test-support/growing-tools";
 import { sayingItsGateHolds } from "../../test-support/gate-word";
 import { NO_SIGNS } from "../spent";
 import { MODELS_WITHIN_MS } from "../models";
@@ -19,7 +20,9 @@ import { programContract } from "../contract";
 import {
   askedId,
   CredentialName,
+  itemRef,
   prompt,
+  resumeToken,
   type Asked,
   type Delivery,
   type LaunchPlan,
@@ -28,6 +31,7 @@ import {
   type Running,
 } from "../index";
 import { DISMISSED } from "./asks";
+import { hookAnswer } from "./hook";
 import { CLAUDE_CODE, claudeCode } from "./index";
 import { fieldsOf, listOf, textOf, type Fields } from "../fields";
 import { lineBytes, lines } from "../lines";
@@ -84,7 +88,6 @@ const plan = (): LaunchPlan => ({
   project: null,
 });
 
-/** A checkout with nothing of its own in the folders below. */
 const holdingNothing = async (w: FakeWorld): Promise<void> => {
   await w.files.createDirAll("/work/tendy/.git");
   w.processes.script("git", {
@@ -113,14 +116,15 @@ type Bench = {
   readonly events: AsyncIterator<ProgramEvent>;
   readonly program: PipedProgram;
   readonly written: AsyncIterator<string>;
-  /** The id each message was sent with, by its words. */
   readonly sent: Map<string, string>;
 };
 
 const launched = async (
   signal = new AbortController().signal,
+  resume: LaunchPlan["resume"] = null,
 ): Promise<
   Bench & {
+    readonly args: readonly string[];
     readonly clock: FakeWorld["clock"];
     readonly env: Readonly<Record<string, string>>;
     readonly end: (code: number) => void;
@@ -144,7 +148,7 @@ const launched = async (
       executable: EXECUTABLE,
       homes: "/homes",
       spent: NO_SIGNS,
-    }).launch(plan(), signal),
+    }).launch({ ...plan(), resume }, signal),
   );
   if (launch.kind !== "running")
     throw new Error(`refused: ${JSON.stringify(launch)}`);
@@ -168,6 +172,7 @@ const launched = async (
     program,
     written,
     sent: new Map(),
+    args: ran.args,
     env: Object.fromEntries(ran.env),
     end: (code) => {
       w.processes.end(program.group, { kind: "code", code });
@@ -199,7 +204,6 @@ const lives = async (
     });
 };
 
-/** Messages Tend sent are said to start, and then replayed each with its id, as Claude Code does. */
 const said = async (bench: Bench, frame: object): Promise<void> => {
   const texts =
     "isReplay" in frame && frame.isReplay === true
@@ -211,7 +215,9 @@ const said = async (bench: Bench, frame: object): Promise<void> => {
     await says(bench, { ...frame, uuid: bench.sent.get(text) });
 };
 
-const nextEvent = async (bench: Bench): Promise<ProgramEvent> => {
+const nextEvent = async (
+  bench: Pick<Bench, "events">,
+): Promise<ProgramEvent> => {
   const got = await bench.events.next();
   if (got.done === true) throw new Error("the events ended");
   return got.value;
@@ -1029,30 +1035,210 @@ const SKIPPED: readonly ProgramEvent["kind"][] = [
   "commands",
 ];
 
-const kindsUntil = async (
-  bench: Bench,
+const eventsUntil = async (
+  bench: Pick<Bench, "events">,
   kind: ProgramEvent["kind"],
-): Promise<readonly string[]> => {
-  const kinds: string[] = [];
-  let got = await nextEvent(bench);
-  while (got.kind !== kind) {
-    if (!SKIPPED.includes(got.kind)) kinds.push(got.kind);
-    got = await nextEvent(bench);
+) => {
+  const seen: ProgramEvent[] = [];
+  for (;;) {
+    const event = await nextEvent(bench);
+    if (!SKIPPED.includes(event.kind) || event.kind === kind) seen.push(event);
+    if (event.kind === kind) return seen;
   }
-  return [...kinds, kind];
 };
 
-const steering = async (): Promise<
-  Bench & { readonly end: (code: number) => void }
-> => {
+const kindsUntil = async (bench: Bench, kind: ProgramEvent["kind"]) =>
+  (await eventsUntil(bench, kind)).map((event) => event.kind);
+
+const begunWith = async (
+  words: string,
+): Promise<Bench & { readonly end: (code: number) => void }> => {
   const bench = await launched();
   expect((await nextEvent(bench)).kind).toBe("launched");
-  await bench.running.deliver(prompt("run `sleep 6` three times"));
+  expect(await bench.running.deliver(prompt(words))).toEqual({ kind: "taken" });
   await nextWritten(bench);
-  await said(bench, replayed("run `sleep 6` three times"));
+  await said(bench, replayed(words));
   expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"]);
   return bench;
 };
+
+const reply = (text: string) => ({
+  type: "assistant",
+  uuid: "answer",
+  message: { role: "assistant", content: [{ type: "text", text }] },
+});
+
+const steering = () => begunWith("run `sleep 6` three times");
+
+const useTool = async (
+  bench: Bench,
+  id: string,
+  name: string,
+  input: object,
+  output: string,
+  decision: "allow" | "reject",
+) => {
+  await said(bench, {
+    type: "assistant",
+    message: {
+      role: "assistant",
+      content: [{ type: "tool_use", id, name, input }],
+    },
+  });
+  await said(bench, {
+    type: "user",
+    tool_result_meta: [{ id, permission_decision: { decision } }],
+    message: {
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: id,
+          content: output,
+          is_error: decision === "reject",
+        },
+      ],
+    },
+  });
+};
+
+describe("Claude Code runs over controlled process streams", () => {
+  for (const [scenario, gate, outcome] of [
+    ["approval-allow", { kind: "allow" }, { kind: "done" }],
+    [
+      "approval-deny",
+      { kind: "refuse", reason: "only reads" },
+      { kind: "blocked", why: "Tend's gate refused this call: only reads" },
+    ],
+  ] as const) {
+    test(`${scenario}: the command closes as ${outcome.kind} with the gate's answer`, async () => {
+      const bench = await begunWith("Run true");
+      const { code, stdout } = hookAnswer(gate);
+      expect(code).toBe(0);
+      const answer =
+        stdout === "" ? null : JSON.parse(stdout).hookSpecificOutput;
+      const decision =
+        answer?.permissionDecision === "deny" ? "reject" : "allow";
+      await useTool(
+        bench,
+        "shell",
+        "Bash",
+        { command: "true" },
+        answer?.permissionDecisionReason ?? "",
+        decision,
+      );
+      await said(bench, RESULT);
+      expect(await eventsUntil(bench, "turn-ended")).toMatchObject([
+        {
+          kind: "item-opened",
+          item: "shell",
+          what: { kind: "call", does: "shell" },
+        },
+        { kind: "tool-input", item: "shell", input: { command: "true" } },
+        {
+          kind: "tool-output",
+          item: "shell",
+          output: {
+            kind: "whole",
+            text: outcome.kind === "done" ? "" : outcome.why,
+          },
+        },
+        { kind: "item-closed", item: "shell", outcome },
+        { kind: "turn-ended" },
+      ]);
+    });
+  }
+
+  const conversation = async (
+    bench: Awaited<ReturnType<typeof launched>>,
+    id: string,
+    history: ReadonlyMap<string, string>,
+  ) => {
+    const at = bench.args.indexOf("--resume");
+    const prior = at < 0 ? null : bench.args[at + 1];
+    const session =
+      prior && !bench.args.includes("--fork-session") ? prior : id;
+    await said(bench, { type: "system", subtype: "init", session_id: session });
+    return { session, remembered: prior ? history.get(prior) : null };
+  };
+
+  for (const [scenario, kind, expected] of [
+    ["resume", "continue", "original"],
+    ["fork", "fork", "branch"],
+  ] as const) {
+    test(`${scenario}: the remembered word survives and the next resume token names ${expected}`, async () => {
+      const first = await launched();
+      await first.running.deliver(prompt("Remember otter"));
+      await nextWritten(first);
+      const history = new Map<string, string>();
+      const started = await conversation(first, "original", history);
+      history.set(started.session, "otter");
+      await said(first, {
+        ...replayed("Remember otter"),
+        session_id: started.session,
+      });
+      await said(first, RESULT);
+      const named = await untilKind(first, "resumable");
+      if (named.kind !== "resumable") throw new Error("No session to continue");
+      await eventsUntil(first, "turn-ended");
+      first.end(0);
+      const again = await launched(new AbortController().signal, {
+        kind,
+        token: named.token,
+      });
+      expect(await again.running.deliver(prompt("Which word?"))).toEqual({
+        kind: "taken",
+      });
+      await nextWritten(again);
+      const { session, remembered } = await conversation(
+        again,
+        "branch",
+        history,
+      );
+      await said(again, { ...replayed("Which word?"), session_id: session });
+      await said(again, reply(remembered ?? "unknown"));
+      await said(again, RESULT);
+      expect(await untilKind(again, "resumable")).toEqual({
+        kind: "resumable",
+        token: resumeToken(expected),
+      });
+      expect(await eventsUntil(again, "turn-ended")).toContainEqual({
+        kind: "text-delta",
+        item: itemRef("answer"),
+        text: "otter",
+      });
+      again.end(0);
+    });
+  }
+
+  test("subagent: the delegated task returns pong to its parent, which answers once", async () => {
+    const bench = await begunWith("Delegate a ping");
+    await useTool(
+      bench,
+      "child",
+      "Agent",
+      { description: "Check ping", prompt: "Reply pong" },
+      "pong",
+      "allow",
+    );
+    await said(bench, reply("It said pong"));
+    await said(bench, RESULT);
+    expect(await eventsUntil(bench, "turn-ended")).toMatchObject([
+      {
+        kind: "item-opened",
+        item: "child",
+        what: { kind: "agent", name: "Check ping" },
+      },
+      { kind: "tool-input", item: "child" },
+      { kind: "tool-output", item: "child", output: { text: "pong" } },
+      { kind: "item-closed", item: "child", outcome: { kind: "done" } },
+      { kind: "item-opened", what: { kind: "message" } },
+      { kind: "text-delta", text: "It said pong" },
+      { kind: "item-closed", outcome: { kind: "done" } },
+      { kind: "turn-ended" },
+    ]);
+  });
+});
 
 const BACKGROUND_FINISHED = {
   type: "system",
@@ -1271,17 +1457,21 @@ describe("a turn Claude Code starts on its own once a background command it left
 });
 
 describe("a message steered into Claude Code's running turn", () => {
-  test("is read at its next step inside the turn, said read there, and the turn ends once at its result", async () => {
+  test("steer: the new answer arrives inside the running turn, which ends once", async () => {
     const bench = await steering();
     expect(await bench.running.deliver(steer("stop after this one"))).toEqual({
       kind: "taken",
     });
     await nextWritten(bench);
     await said(bench, replayed("stop after this one"));
+    await said(bench, reply("steered"));
     await said(bench, RESULT);
-    expect(await kindsUntil(bench, "turn-ended")).toEqual([
-      "steered-in",
-      "turn-ended",
+    expect(await eventsUntil(bench, "turn-ended")).toMatchObject([
+      { kind: "steered-in" },
+      { kind: "item-opened", what: { kind: "message" } },
+      { kind: "text-delta", text: "steered" },
+      { kind: "item-closed", outcome: { kind: "done" } },
+      { kind: "turn-ended" },
     ]);
     expect(await bench.running.deliver(prompt("next"))).toEqual({
       kind: "taken",
@@ -1358,7 +1548,7 @@ describe("a message steered into Claude Code's running turn", () => {
     });
   });
 
-  test("a stop mid-turn ends the run at the stopped turn's result, though a steer was never read", async () => {
+  test("stop-mid-turn: a stop ends the run at the interrupted result without reading a cancelled steer", async () => {
     const bench = await steering();
     await bench.running.deliver(steer("never read"));
     await nextWritten(bench);
@@ -1381,6 +1571,10 @@ describe("a message steered into Claude Code's running turn", () => {
       usage: { input_tokens: 0, output_tokens: 0 },
     });
     expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"]);
+    expect(await bench.running.stop()).toEqual({ kind: "nothing-running" });
+    expect(await bench.running.deliver(prompt("next"))).toEqual({
+      kind: "taken",
+    });
   });
 
   test("a stop asked as Claude Code begins the turn of a steer stops that turn: its words are said read, and nothing runs after it", async () => {
@@ -2001,7 +2195,7 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
     });
   });
 
-  test("a compaction asked of it is the user message /compact, and its status, boundary and result read as compacting, the reset and the end, with no words written as a reply", async () => {
+  test("compaction: /compact resets the context without writing a reply and frees the next turn", async () => {
     const bench = await launched();
     expect(await bench.running.compact(null)).toEqual({ kind: "taken" });
     expect(await nextWritten(bench)).toEqual({
@@ -2019,6 +2213,11 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
       seen.push(got);
       got = await nextEvent(bench);
     }
+    expect(seen).toContainEqual({
+      kind: "context-reset",
+      summary:
+        "This session is being continued from a previous conversation that ran out of context.",
+    });
     expect(seen.map((event) => event.kind)).toEqual([
       "launched",
       "compacting",
@@ -2591,7 +2790,11 @@ afterEach(async () => {
 
 const ALLOWING_HOOK = "await Bun.stdin.text()\nprocess.exit(0)\n";
 
-const onStandIn = async (): Promise<{
+const noServer = { command: "/nonexistent/tend-asks-mcp", args: [] };
+
+const onStandIn = async (
+  server: Pick<LaunchPlan["mcp"], "command" | "args">,
+): Promise<{
   readonly running: Running;
   readonly events: AsyncIterator<ProgramEvent>;
   readonly end: AbortController;
@@ -2608,8 +2811,7 @@ const onStandIn = async (): Promise<{
     folder: run,
     valuesAt: `${root}/secrets/run-1.env`,
     mcp: {
-      command: "/nonexistent/tend-asks-mcp",
-      args: [],
+      ...server,
       env: { TEND_TENDY_TOKEN: SECRET },
     },
     hook: {
@@ -2631,6 +2833,59 @@ const onStandIn = async (): Promise<{
     end,
   };
 };
+
+test("tools-changed: a newly offered tool runs in the same turn under its own Tend name", async () => {
+  const bench = await onStandIn({
+    command: process.execPath,
+    args: ["-e", GROWING_TOOLS],
+  });
+  try {
+    const words = ["second", "first", "second"]
+      .map((name) => `call the Tend tool ${name} with {}`)
+      .join("\n");
+    expect(await bench.running.deliver(prompt(words))).toEqual({
+      kind: "taken",
+    });
+    const seen = await eventsUntil(bench, "turn-ended");
+    const opened = seen.filter((event) => event.kind === "item-opened");
+    const tools = opened.filter((event) => event.what.kind === "tool");
+    expect(tools.map((event) => event.what)).toEqual([
+      { kind: "tool", tool: "first" },
+      { kind: "tool", tool: "second" },
+    ]);
+    for (const [i, text] of [
+      "Done. A tool named second is now ready.",
+      "second answered",
+    ].entries()) {
+      const item = tools[i]!.item;
+      expect(
+        seen.filter((event) => "item" in event && event.item === item),
+      ).toMatchObject([
+        { kind: "item-opened" },
+        { kind: "tool-input", input: {} },
+        { kind: "tool-output", output: { text } },
+        { kind: "item-closed", outcome: { kind: "done" } },
+      ]);
+    }
+    const message = opened.find((event) => event.what.kind === "message");
+    const reply = seen
+      .flatMap((event) =>
+        event.kind === "text-delta" && event.item === message?.item
+          ? [event.text]
+          : [],
+      )
+      .join("");
+    expect(reply).toBe(
+      [
+        "I have no second tool, so I called nothing.",
+        "Tend answered: Done. A tool named second is now ready.",
+        "Tend answered: second answered",
+      ].join("\n"),
+    );
+  } finally {
+    bench.end.abort();
+  }
+});
 
 const kindsUntilEnd = async (
   events: AsyncIterator<ProgramEvent>,
@@ -2664,7 +2919,7 @@ describe("Claude Code's question beside the gate's hook, on the stand-in", () =>
     ["can_use_tool alone", 'ask the person "Ship it?" without the hook'],
   ] as const) {
     test(`with ${order}, one question is raised and answered, and the turn finishes with the person's answer`, async () => {
-      const bench = await onStandIn();
+      const bench = await onStandIn(noServer);
       await bench.running.deliver(
         prompt(
           words.replace(
@@ -2681,7 +2936,7 @@ describe("Claude Code's question beside the gate's hook, on the stand-in", () =>
   }
 
   test("with the hook alone, no question is raised and the turn finishes", async () => {
-    const bench = await onStandIn();
+    const bench = await onStandIn(noServer);
     await bench.running.deliver(prompt("ask the person, hook only"));
     const kinds = await kindsUntilEnd(bench.events, async () => {
       throw new Error("no question should be raised");
@@ -2707,3 +2962,46 @@ programContract("Claude Code on the stand-in", () => ({
   world,
   base: (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, ""),
 }));
+
+test("a key connection launches Claude Code against only that endpoint without putting its secret in arguments or helper files", async () => {
+  const w = fakeWorld(FAKE_START);
+  w.env.set("HOME", "/Users/person");
+  w.env.set("ANTHROPIC_API_KEY", "wrong-key");
+  w.env.set("CLAUDE_CODE_OAUTH_TOKEN", "ambient");
+  w.env.set("ANTHROPIC_BASE_URL", "https://wrong.example.com");
+  w.processes.script(EXECUTABLE, { kind: "runs" });
+  printing(w, "2.1.300");
+  const asked = plan();
+  const name = CredentialName.spelled("api.123");
+  const program = claudeCode(w.world, {
+    name: CLAUDE_CODE,
+    executable: EXECUTABLE,
+    homes: "/homes",
+    spent: NO_SIGNS,
+    api: async (tag) =>
+      tag === name
+        ? { endpoint: "https://eu.example.com", key: "example-only" }
+        : null,
+  });
+  const { launch, program: started } = await sayingItsGateHolds(
+    w,
+    program.launch(
+      {
+        ...asked,
+        route: { ...asked.route, credential: { kind: "tag", name } },
+      },
+      new AbortController().signal,
+    ),
+  );
+  expect(launch.kind).toBe("running");
+  const command = w.processes.ran().find((r) => r.args[0] === "-p")!;
+  const env = Object.fromEntries(command.env);
+  expect(env.ANTHROPIC_BASE_URL).toBe("https://eu.example.com");
+  expect(env.ANTHROPIC_API_KEY).toBe("example-only");
+  expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+  expect(command.args.join(" ")).not.toContain("example-only");
+  expect(
+    new TextDecoder().decode(await w.files.read(asked.valuesAt)),
+  ).not.toContain("example-only");
+  if (started) w.processes.end(started.group, { kind: "code", code: 0 });
+});

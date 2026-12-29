@@ -25,7 +25,7 @@ export const OWES_NOT_READ = "what it owes is read at the next look";
 export const OWES_NOTHING = "it owes nothing";
 
 export const LEAVE_SAYS =
-  "Leave a pull request alone, with why: no Fixer is started for it until it is taken again. You may leave one you tend, one a Tendy one level down in your garden tends (it is told), or one nobody tends in your garden. Leaving one whose branch its tender's worktree stands on puts that worktree back on the tender's own branch; the others it tends stay tended. Ending the Tendy that tends one hands it on to be fixed while the garden's Automations are on: leave it first only when it should not be fixed.";
+  "Leave a pull request alone, with why: no Fixer is started for it until it is taken again. You may leave one you tend, one a Tendy one level down in your garden tends (it is told), or one nobody tends in your garden. Leaving one whose branch its tender's worktree stands on puts that worktree back on the tender's own branch; the others it tends stay tended. Ending the Tendy that tends one hands it on to be fixed while the garden's Listeners are on: leave it first only when it should not be fixed.";
 
 export const byPersonWords = (tender: string): string =>
   `you ended ${tender}, which tended it`;

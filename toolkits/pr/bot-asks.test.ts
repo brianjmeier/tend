@@ -990,7 +990,6 @@ describe("the review bot is asked up to three times a head by Tend's own record,
       ],
     });
     posting(g, 2);
-    // The commit may have taken a second before the POST timer even began.
     g.clock.advance(WRITE_STALL_MS);
     await byHand(g, call, RIPE);
     expect(postsSeen(g)).toEqual([]);

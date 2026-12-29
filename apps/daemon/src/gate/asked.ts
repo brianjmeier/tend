@@ -88,7 +88,6 @@ export const toolWordsIn = (
       };
 };
 
-/** Where Always allow keeps its decision: in Home's settings, or on the computer the person sits at while Home runs on another machine. */
 export type KeptOn = "home" | "thisComputer";
 
 const KEPT_WORDS: Readonly<Record<KeptOn, string>> = {
@@ -106,7 +105,6 @@ export type RefusalAsksOptions = {
   readonly dismiss: (check: CheckId, by: Hand) => Answer;
   readonly answerKept: (value: string, allows: boolean, by: Hand) => Answer;
   readonly clear: (ask: CallId, how: ClearedByCode) => Promise<void>;
-  /** The decision Always allow keeps of a call, or why it keeps none. */
   readonly decided: (call: GatedCall) => Promise<Answer>;
   readonly keep: (decision: Json) => Promise<Answer>;
   readonly keptOn: () => KeptOn;
@@ -119,7 +117,6 @@ export type RefusalAsks = {
   heard(heard: Heard): void;
   answering(ask: Call, values: readonly string[]): Promise<Refusal | null>;
   cleared(ask: Call): void;
-  // Closes each ask about a kept command whose setting holds another value by now. One still needed is asked about again.
   moved(): void;
 };
 
@@ -267,7 +264,6 @@ const madeOf = (gated: Gated, folder: string | null = null): string => {
     : lines.map((line) => `${MARK}${line}`).join("\n");
 };
 
-/** The call a decision lets through, in its own words, or null where it is not one plain call. */
 export const callKeptBy = (decision: Json): string | null => {
   if (!isRecord(decision) || !isRecord(decision.grants)) return null;
   const { kind, pattern } = decision.grants;
@@ -281,11 +277,9 @@ export const callKeptBy = (decision: Json): string | null => {
 
 const KEEPS = "\n\nThe call Always allow lets through from now on:\n";
 
-/** Tend 0.0.25 ends its cards without that call. */
 export const showsCallKept = (context: string): boolean =>
   context.includes(KEEPS);
 
-/** How a card ends that can let one call through from now on: with that call, in the words the decision keeps. */
 export const keepsWords = (call: string): string =>
   `${KEEPS}${call
     .split("\n")
@@ -299,7 +293,6 @@ const keyOf = (gated: Gated): string =>
 
 const KEPT_KEY = "kept-";
 
-// The key of an ask about a kept command says what the ask is about: the command, by its hash, and the setting, the garden and the value it was read from. An ask an earlier build raised names only the command, so it is never found to have moved.
 type KeptAbout = {
   readonly value: string;
   readonly setting: SettingId;
@@ -328,7 +321,6 @@ const keptValueOf = (ask: Call): string | null => keptAbout(ask)?.value ?? null;
 const choseOf = (value: Json): string =>
   new Bun.CryptoHasher("sha256").update(JSON.stringify(value)).digest("hex");
 
-// A setting's command that Safety did not let Tend run. Tend keeps no record of who chose a value, so the ask cannot name them.
 export const keptTrouble = (
   name: string,
   kept: KeptIn,
@@ -468,7 +460,6 @@ export const refusalAsks = ({
 }: RefusalAsksOptions): RefusalAsks => {
   const raised = new Map<CallId, Raised>();
   const raising = new Set<string>();
-  // What each setting held when a call last needed its value: the ask and the person's refusal are about that. Null while the setting could not be read.
   const needed = new Map<string, Needed>();
 
   const need = (value: string, setting: SettingId, garden: TendyId): void => {

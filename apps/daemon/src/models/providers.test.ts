@@ -1,0 +1,195 @@
+import { test, expect } from "bun:test";
+import {
+  ProgramName,
+  RoleId,
+  ModelId,
+  Effort,
+  type ModelDefault,
+} from "../../../../packages/protocol/src/index";
+import { CredentialName } from "../../../../packages/programs/src/index";
+import { UNSAID } from "../../../../packages/programs/src/models";
+import {
+  resolveProviders,
+  providerDecision,
+  type ProviderInputs,
+} from "./providers";
+import { ANYTHING } from "./routing";
+
+const program = ProgramName.spelled("claude-code");
+const role = RoleId.spelled("builder");
+const opus = ModelId.spelled("claude-opus-5-6");
+const sonnet = ModelId.spelled("claude-sonnet-4-6");
+const high = Effort.spelled("high");
+const own = { program, credential: { kind: "own" as const } };
+const work = {
+  program,
+  credential: { kind: "home" as const, name: CredentialName.spelled("work") },
+};
+const key = {
+  program,
+  credential: { kind: "tag" as const, name: CredentialName.spelled("api.eu") },
+};
+const model = (id: ModelId, name: string) => ({
+  ...UNSAID,
+  id,
+  name,
+  efforts: [high],
+  preferred: false,
+  defaultEffort: high,
+});
+const entries = [
+  {
+    name: program,
+    kind: "claude-code",
+    models: [
+      model(ModelId.spelled("opus"), "Claude Opus 5.6"),
+      model(sonnet, "Claude Sonnet 4.6"),
+    ],
+  },
+];
+const shared: ModelDefault = {
+  role: null,
+  model: sonnet,
+  effort: high,
+  lock: null,
+};
+const builder: ModelDefault = { ...shared, role, model: opus };
+const lock = { machine: "mac", account: key, instance: null };
+const input: ProviderInputs = {
+  machine: "mac",
+  role,
+  defaults: [shared, builder],
+  matches: [],
+  entries,
+  setups: [
+    {
+      account: key,
+      resets: [],
+      api: {
+        label: "EU",
+        endpoint: "https://eu.example.com",
+        executable: "/claude",
+      },
+    },
+    { account: work, resets: [] },
+  ],
+  personal: null,
+  restriction: () => null,
+  ban: () => null,
+  fence: ANYTHING,
+};
+const ledger = { at: "2026-05-01T00:00:00.000Z" as const, marks: [] };
+test("Tendy, role, then garden. Model changes never drop a provider lock", () => {
+  const build = resolveProviders(input);
+  expect(build.pick.model).toBe(opus);
+  expect(build.routes.map((r) => r.credential)).toEqual([
+    own.credential,
+    work.credential,
+    key.credential,
+  ]);
+  expect(build.routes[0]?.model).toBe(ModelId.spelled("opus"));
+  expect(
+    resolveProviders({ ...input, defaults: [builder, shared] }).pick.model,
+  ).toBe(opus);
+  expect(resolveProviders({ ...input, defaults: [shared] }).pick.model).toBe(
+    sonnet,
+  );
+  const locked = { ...input, defaults: [{ ...shared, lock }, builder] };
+  expect(resolveProviders(locked).routes.map((r) => r.credential)).toEqual([
+    key.credential,
+  ]);
+  expect(
+    resolveProviders({
+      ...locked,
+      personal: { model: sonnet, effort: high, lock: null },
+    }).routes,
+  ).toEqual([{ ...key, model: sonnet, effort: high }]);
+  expect(resolveProviders({ ...locked, machine: "other" }).routes).toEqual([]);
+  expect(resolveProviders({ ...locked, setups: [] }).routes).toEqual([]);
+});
+test("every subscription before keys, then back on reset. A locked connection never fails over", () => {
+  const plan = resolveProviders(input);
+  const current = plan.routes[0]!;
+  const event = {
+    kind: "refused" as const,
+    refusal: { kind: "signed-out" as const },
+  };
+  expect(providerDecision(plan, current, event, ledger)).toMatchObject({
+    kind: "move",
+    to: plan.routes[1],
+  });
+  const only = resolveProviders({
+    ...input,
+    personal: { model: null, effort: null, lock },
+  });
+  expect(providerDecision(only, only.routes[0]!, event, ledger).kind).not.toBe(
+    "move",
+  );
+  expect(
+    providerDecision(plan, plan.routes[2]!, { kind: "wake" }, ledger),
+  ).toMatchObject({ kind: "move", to: current });
+  expect(
+    providerDecision(
+      plan,
+      current,
+      { kind: "refused", refusal: { kind: "content-refused" } },
+      ledger,
+    ).kind,
+  ).not.toBe("move");
+});
+test("unavailable effort, unlisted releases and bans on either id never substitute another model", () => {
+  for (const defaults of [
+    [{ ...builder, effort: Effort.spelled("max") }],
+    [{ ...builder, model: ModelId.spelled("claude-opus-4-5") }],
+  ])
+    expect(resolveProviders({ ...input, defaults }).routes).toEqual([]);
+  for (const id of [opus, "opus"])
+    expect(
+      resolveProviders({
+        ...input,
+        ban: (r) =>
+          r.model === id ? { model: id, on: { kind: "everywhere" } } : null,
+      }).routes,
+    ).toEqual([]);
+});
+
+test("a child changing model still follows its parent endpoint and a child locking a provider still follows the model", () => {
+  const modelOnly = { ...shared, model: opus };
+  const lockOnly = { ...shared, model: null, effort: null, lock };
+  for (const defaults of [
+    [lockOnly, modelOnly],
+    [modelOnly, lockOnly],
+  ]) {
+    const plan = resolveProviders({ ...input, defaults });
+    expect(plan.pick).toEqual({ model: opus, effort: high, lock });
+    expect(plan.routes.map((r) => r.credential)).toEqual([key.credential]);
+  }
+});
+
+test("an API provider's own catalog determines eligibility, independent of the subscription", () => {
+  const plan = resolveProviders({
+    ...input,
+    entries: entries.map((e) => ({
+      ...e,
+      offersFor: (a: import("./ledger").Account) =>
+        a.credential.kind === "tag" ? [model(sonnet, "Sonnet")] : e.models,
+    })),
+  });
+  expect(plan.routes.map((r) => r.credential)).toEqual([
+    own.credential,
+    work.credential,
+  ]);
+});
+
+test("a failed sign-in catalog never wins by advertising a program default", () => {
+  const plan = resolveProviders({
+    ...input,
+    defaults: [],
+    entries: entries.map((e) => ({
+      ...e,
+      offersFor: (account: (typeof input.setups)[number]["account"]) =>
+        account.credential.kind === "tag" ? e.models : null,
+    })),
+  });
+  expect(plan.routes.map((r) => r.credential)).toEqual([key.credential]);
+});

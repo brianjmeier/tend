@@ -1,5 +1,3 @@
-// Producers with an ordered stream need to know which optional context
-// Memory can store before they assign a sequence number.
 export const ABOUT_AT_MOST = 120;
 export const PATHS_AT_MOST = 50;
 export const PATH_AT_MOST = 200;

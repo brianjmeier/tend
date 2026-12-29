@@ -78,8 +78,6 @@ export const gardenDescription = message({
   kit: whole,
 });
 
-// A null choice only inspects the layout. A choice is good for exactly the
-// saved description and installed template the person was shown.
 export const layoutRequest = message({
   tendy: TendyId,
   choice: nullable(text),

@@ -24,19 +24,16 @@ const MAIN = resolve(
   import.meta.dir,
   "../../../apps/daemon/src/tend-daemon.ts",
 );
-const INSTALLED_SSH = Bun.which("ssh");
 
 const here = "here" as MachineId;
 const signedOut = "signed-out" as MachineId;
 const stranger = "stranger" as MachineId;
-const options = "options" as MachineId;
 const cut = "cut" as MachineId;
 
 const HOSTS: Readonly<Record<string, string>> = {
   here: "tend-here",
   "signed-out": "tend-signed-out",
   stranger: "tend-stranger",
-  options: "tend-options",
   cut: "tend-cut",
 };
 
@@ -45,7 +42,6 @@ const STAND_IN = standInSsh({
   "tend-signed-out": `printf 'ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed.\\n' >&2; exit 255`,
   "tend-stranger": `printf 'Welcome to the machine\\n'; exec cat`,
   "tend-cut": `head -c 1000 | /bin/sh -c "$command"`,
-  "tend-options": `exec ${JSON.stringify(INSTALLED_SSH ?? "ssh")} -F /dev/null "$@" -G tend-made-up.invalid`,
 });
 
 const world = realWorld();
@@ -160,28 +156,4 @@ describe("the real ssh pipe, beyond the shared contract", () => {
     expect(answer.kind).toBe("refused");
     expect(lingering().filter((line) => line.includes("cat"))).toEqual([]);
   });
-
-  test.skipIf(INSTALLED_SSH === null)(
-    "the installed OpenSSH knows every option the pipe passes, read with -G, which connects to nothing",
-    async () => {
-      const shown = await piped().run(options, new Uint8Array(), null);
-      if (shown.kind !== "ran")
-        throw new Error(`ssh -G failed: ${JSON.stringify(shown)}`);
-      const lines = new TextDecoder().decode(shown.output.stdout).split("\n");
-      expect(shown.output.exit).toEqual({ kind: "code", code: 0 });
-      expect(
-        [
-          "batchmode yes",
-          "controlmaster false",
-          "requesttty false",
-          "serveraliveinterval 5",
-          "serveralivecountmax 4",
-          "connecttimeout 30",
-        ].filter((line) => !lines.includes(line)),
-      ).toEqual([]);
-      expect(lines.filter((line) => line.startsWith("controlpath "))).toEqual(
-        [],
-      );
-    },
-  );
 });

@@ -23,7 +23,6 @@ export const wordsIn = (name: string): readonly string[] =>
 const isComment = (words: readonly string[]): boolean =>
   words.some((word) => /^comments?$/.test(word));
 
-/** Whether a tool of this name silences a page, whatever its server is called. */
 const toolSilences = (name: string): boolean => {
   const words = wordsIn(name);
   const has = (one: RegExp): boolean => words.some((word) => one.test(word));
@@ -67,7 +66,6 @@ const SENDER = /(?:^|\/)(?:curl|wget|https?|xh|httpie)$/;
 const wordsOfLink = (link: string): readonly string[] =>
   wordsOf(link).map(unquoted);
 
-/** Whether a command sends a change over the web, whatever it is sent to. */
 const isChange = (words: readonly string[]): boolean =>
   words.some(
     (word, at) =>
@@ -88,7 +86,6 @@ const ELSEWHERE = new RegExp(
   "i",
 );
 
-/** Whether a command sends a change to an address it holds in a variable. */
 const sendsChangeSomewhere = (link: string): boolean => {
   const words = wordsOfLink(link);
   return (
@@ -133,7 +130,6 @@ const decoded = (text: string): string =>
     String.fromCharCode(Number.parseInt(hex, 16)),
   );
 
-/** Whether text that is run, or that a file keeps to be run, silences a page. */
 const codeSilences = (text: string): boolean => {
   const whole = text.replaceAll("\\\n", "");
   const plain = decoded(unquoted(whole));
@@ -181,7 +177,6 @@ const runIn = (input: Json, everything: boolean): readonly string[] => {
 
 const STRING_OR_SPACE = /"(?:[^"\\]|\\.)*"|\s+/g;
 
-/** What a call's arguments hold when they come as text, or the text itself when it does not read, or says one field twice. */
 const parsed = (text: Json): Json => {
   if (typeof text !== "string") return text;
   try {
@@ -200,7 +195,6 @@ const fieldOf = (input: Json, field: string): Json =>
 
 export type NamedCall = { readonly name: string; readonly input: Json };
 
-/** The tool a call reaches, by its server's name for it, or null for a command, a file or a web address. */
 export const namedCall = (gated: Gated): NamedCall | null => {
   if (gated.kind === "command") return null;
   if (gated.kind === "tool")
@@ -221,7 +215,6 @@ export const namedCall = (gated: Gated): NamedCall | null => {
     : null;
 };
 
-/** The texts of a call that run, or that a file keeps to be run, as one for what is said in two places. */
 export const textsOf = (gated: Gated): readonly string[] => {
   if (gated.kind === "command")
     return onlyLooks(gated.line) ? [] : [gated.line];
@@ -255,7 +248,6 @@ export const NEVER_SILENCED =
 export const STAYS_INSIDE =
   "On-call keeps the Tendies in a garden it started from silencing a page, on its own machine alone, so a Tendy there starts others inside its own garden and here, and moves none out: name your own id as the parent, or the place inside, with machine null";
 
-/** Whether a call puts a Tendy where On-call no longer knows it came from it. */
 const leaves = (gated: Gated, by: string, here: string): boolean => {
   if (gated.kind !== "tool") return false;
   const said = (field: string): Json => fieldOf(gated.input, field);
@@ -269,7 +261,6 @@ const leaves = (gated: Gated, by: string, here: string): boolean => {
   return gated.call === "garden.move";
 };
 
-/** Why a call of a Tendy in a garden On-call started is refused, or null when it is not. */
 export const refusalFor = (
   gated: Gated,
   by: string,

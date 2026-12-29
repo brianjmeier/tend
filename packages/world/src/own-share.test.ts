@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { FAKE_START, fakeWorld } from "./fake";
 import { command, type Output } from "./index";
-import { apartFromAgents, JOINS, type ShareFiles } from "./own-share";
+import { processesForAgents, realWorld } from "./real";
+import { apartFromAgents, joining, type ShareFiles } from "./own-share";
 
 const SESSION = "/user.slice/user-1000.slice/session-7.scope";
 const SCOPE =
@@ -40,6 +41,7 @@ const machine = ({
   fake.processes.script("busctl", { kind: "ends", output: asked });
   const did: string[] = [];
   const files: ShareFiles = {
+    procSelf: "/proc/self",
     has: (path) => present.includes(path),
     read: (path) => {
       if (path !== DIVIDES)
@@ -71,6 +73,15 @@ const machine = ({
 const AGENT = command("claude", ["-p", "two words"], "/work");
 const UNCHANGED = ["claude", "-p", "two words"];
 
+const withGroup = async (check: (folder: string) => Promise<void>) => {
+  const folder = await mkdtemp(join(tmpdir(), "tend-share-"));
+  try {
+    await check(folder);
+  } finally {
+    await realWorld().files.remove(folder);
+  }
+};
+
 describe("Tend's own share of the processor", () => {
   test("Tend moves into a group that outweighs its agents', and each agent joins theirs before it becomes its program", async () => {
     const on = machine({});
@@ -91,6 +102,7 @@ describe("Tend's own share of the processor", () => {
     expect(words.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
     expect(words.slice(4)).toEqual([
       `${HELD}/agents/cgroup.procs`,
+      "/proc/self",
       ...UNCHANGED,
     ]);
     expect(on.reports).toEqual([]);
@@ -178,52 +190,45 @@ describe("Tend's own share of the processor", () => {
     ]);
   });
 
-  test("a real shell writes its process id to the group and becomes the program, and runs it all the same where it cannot write", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "tend-share-"));
-    try {
-      const run = (procs: string) => {
-        const ran = Bun.spawnSync(
-          [
+  test("an agent raises its memory pressure score above systemd's before its program starts", () =>
+    withGroup(async (folder) => {
+      const agents = processesForAgents(
+        joining(join(folder, "cgroup.procs"), folder),
+      );
+      const ran = await agents.run(
+        command(
+          "/bin/sh",
+          ["-c", 'read score < oom_score_adj && printf "%s" "$score"'],
+          folder,
+        ),
+        null,
+      );
+      expect(ran.exit).toEqual({ kind: "code", code: 0 });
+      expect(Number(new TextDecoder().decode(ran.stdout))).toBeGreaterThan(100);
+    }));
+
+  test("a real shell writes its process id to the group and becomes the program, and runs it all the same where it cannot write", () =>
+    withGroup(async (folder) => {
+      const run = async (procs: string) => {
+        const agents = processesForAgents(joining(procs, folder));
+        const ran = await agents.run(
+          command(
             "/bin/sh",
-            "-c",
-            JOINS,
-            "sh",
-            procs,
-            "/bin/sh",
-            "-c",
-            'echo "$$|$1"; exit 7',
-            "sh",
-            "two words",
-          ],
-          { cwd: folder },
+            ["-c", 'echo "$$|$1"; exit 7', "sh", "two words"],
+            folder,
+          ),
+          null,
         );
-        return [ran.exitCode, ran.stdout.toString(), ran.stderr.toString()];
+        expect(ran.exit).toEqual({ kind: "code", code: 7 });
+        expect(new TextDecoder().decode(ran.stderr)).toBe("");
+        return new TextDecoder().decode(ran.stdout);
       };
       const procs = join(folder, "cgroup.procs");
-      const [code, said, trouble] = run(procs);
-      const joined = (await readFile(procs, "utf8")).trim();
-      expect([code, said, trouble]).toEqual([7, `${joined}|two words\n`, ""]);
-      const [codeStill, , troubleStill] = run(join(folder, "none", "procs"));
-      expect([codeStill, troubleStill]).toEqual([7, ""]);
-    } finally {
-      await rm(folder, { recursive: true, force: true });
-    }
-  });
-
-  test.if(process.platform === "linux")(
-    "what an agent runs is ended before the person's systemd when memory runs short, and so is all it starts",
-    () => {
-      const ran = Bun.spawnSync([
-        "/bin/sh",
-        "-c",
-        JOINS,
-        "sh",
-        "/dev/null",
-        "/bin/sh",
-        "-c",
-        "cat /proc/self/oom_score_adj; :",
-      ]);
-      expect(Number(ran.stdout.toString())).toBeGreaterThan(100);
-    },
-  );
+      const said = await run(procs);
+      const joined = new TextDecoder()
+        .decode(await realWorld().files.read(procs))
+        .trim();
+      expect(said).toBe(joined + "|two words\n");
+      await run(join(folder, "none", "procs"));
+    }));
 });

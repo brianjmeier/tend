@@ -772,7 +772,6 @@ type TokenHold = {
 
 type NotesBench = Bench & {
   readonly remote: ReturnType<typeof fakeOAuthMcpServer>;
-  /** Holds the next code exchange at the server until released. */
   readonly holdToken: () => TokenHold;
 };
 

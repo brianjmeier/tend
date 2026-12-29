@@ -1255,7 +1255,6 @@ describe("your place in a long conversation", () => {
       );
     const shown = render(host("first words"));
     expect(shown.queryByText("row 0")).toBeNull();
-    // Both the earlier marker and the newest words fit without scrolling.
     act(() => reachEarlier(scroll));
     expect(shown.getByText("row 0")).toBeDefined();
     const before = scroll.bottoms.count;
@@ -1270,7 +1269,6 @@ describe("your place in a long conversation", () => {
     const chat = drawnLog(rowsOf(0, 10), QUIET, scroll);
     const log = chat.shown.getByRole("log");
     const before = scroll.bottoms.count;
-    // The browser delivers the scroll from bottom() before the resize observer.
     scroll.foot += 160;
     fireEvent.scroll(log);
     act(() =>

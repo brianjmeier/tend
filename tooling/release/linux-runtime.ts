@@ -12,8 +12,6 @@ import {
 import images from "./runtime-images.json" with { type: "json" };
 import { retrying } from "./transient";
 
-/** Upgrade the packaged Linux app inside one distro, as an ordinary user with no network. */
-
 const IMAGES = [
   ...["ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04"],
   ...["debian-12", "debian-13", "fedora-43", "arch"],
@@ -32,11 +30,9 @@ export type Asked = {
   readonly target: string;
   readonly old: string;
   readonly next: string;
-  /** Holds both builds, the updater's driver and the compiled check. */
   readonly fixture: string;
 };
 
-/** Runs a program, with what it reads on stdin, and answers what it said. It throws if the program fails. */
 export type Execute = (
   command: readonly string[],
   stdin?: string,
@@ -71,7 +67,6 @@ const missingFrom = (fixture: string): string | null => {
   return null;
 };
 
-/** Nix ends a bare path at a space, and in a quoted one reads `"`, `\` and `${`. */
 export const nixImport = (path: string): string =>
   `import "${path.replace(/["\\]|\$\{/g, "\\$&")}" {}`;
 
@@ -123,7 +118,6 @@ ENTRYPOINT ["/bin/run"]
     )
       throw new Refused(`no image is pinned for ${distro} on ${target}`);
     await pull(["docker", "pull", ...platform, pinned!]);
-    // Read from stdin alone, the build has no other files to send.
     await execute(
       ["docker", "build", "--network", "none", ...platform, "--tag", tag, "-"],
       `FROM ${pinned}\nRUN echo "tend:x:${uid}:${gid}:Tend:/tmp:/bin/sh" >> /etc/passwd\n`,

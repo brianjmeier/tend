@@ -44,7 +44,7 @@ const VIEW: HoldsView = {
           },
         ],
       },
-      stopped: "Automations are off in Fern, so Poppy's listeners do not look.",
+      stopped: "Poppy's listeners are off in Fern.",
       listeners: [
         {
           key: "toolkit:pr:watch",
@@ -110,7 +110,7 @@ describe("the region of what a garden's Tendies hold", () => {
     ]);
     expect(
       groupOf(getByRole, "Poppy").getByText(
-        "Automations are off in Fern, so Poppy's listeners do not look.",
+        "Poppy's listeners are off in Fern.",
       ),
     ).toBeTruthy();
   });

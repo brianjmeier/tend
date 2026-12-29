@@ -26,6 +26,7 @@ import {
 import {
   processesForAgents,
   realWorld,
+  webViewsIn,
 } from "../../../packages/world/src/real";
 import { launchForAgents } from "../../../packages/world/src/agent-launch";
 import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose";
@@ -302,7 +303,16 @@ export const runDaemon = async (
   ]);
   if (!asking.accepting) return;
   const launchWorld = { ...world, env: launching };
-  const agentsWorld = { ...launchWorld, processes: processesForAgents(launch) };
+  const boardViews = webViewsIn(resolve(flags.under), launching);
+  const agentsWorld = {
+    ...launchWorld,
+    processes: processesForAgents(launch),
+    openWebView(width: number, height: number) {
+      if (!asking.accepting)
+        throw new Error("Board export needs a running daemon.");
+      return boardViews(width, height);
+    },
+  };
 
   const thisMachine = async (here: Here): Promise<ThisMachine> => {
     if (here.kind === "linked") {
@@ -352,7 +362,6 @@ export const runDaemon = async (
       const host = hostTarget(process.platform, process.arch);
       const cache = `${resolve(flags.under)}/ships`;
       const peerProgram = peerProgramOf(itself);
-      // One verified local archive per platform, replaced atomically on upgrade.
       const local =
         peerProgram !== null && host !== null
           ? localArchive(

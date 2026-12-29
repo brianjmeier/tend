@@ -10,6 +10,5 @@ test("an already stopped read consumes a worker rejection that comes later", asy
     "already stopped",
   );
   worker.reject(new Error("the worker disconnected"));
-  // Let unhandled rejections reach the test runner.
   await new Promise<void>((resolve) => setImmediate(resolve));
 });

@@ -188,7 +188,6 @@ const passes = async ({ clock }: Mounted, ms: number) => {
   await settled();
 };
 
-/** The daemon takes the question away before its reply to the answer arrives. */
 const answeredThen = async (
   mounted: Mounted,
   name: string,

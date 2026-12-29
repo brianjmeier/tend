@@ -176,8 +176,6 @@ export type Shown = {
   readonly sources: readonly SourceBinding[];
 };
 
-// Only the immutable board and its catalogue determine the source bindings.
-// The actual readings stay live and belong to the individual garden.
 const sourcesOf = new WeakMap<
   GardenBoard,
   { catalogue: Catalogue; sources: readonly SourceBinding[] }
@@ -496,8 +494,6 @@ export const boards = ({
           kind: "refused",
           why: `${placed.name}'s board is kept in a shape this version cannot read`,
         };
-      // Starters may be shared by many gardens. Keep the copy exposed to
-      // a toolkit separate from the one used to track subscriptions.
       const board =
         held.kind === "kept" ? held.board : structuredClone(placed.starter);
       return {

@@ -90,8 +90,9 @@ const setUp = (
     refuses: (_, picked) => refuses(picked),
     models: () => models,
     laidOver: () => on,
-    layOver: async (_, picked) => {
-      laid.push(picked);
+    lockedModel: () => null,
+    layOver: async (_, selection) => {
+      if (selection.kind === "route") laid.push(selection.route);
       on = true;
       return done("pinned", "claude-code");
     },

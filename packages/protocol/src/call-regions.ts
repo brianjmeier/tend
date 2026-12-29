@@ -38,7 +38,6 @@ export const CALL_REGIONS: { readonly [K in WantsKind]: CallRegion } = {
 
 export const CALL_KINDS = Object.keys(CALL_REGIONS) as readonly WantsKind[];
 
-// Boards kept through Tend 0.0.25 also name signIn, a kind nothing raises.
 const KINDS_BEFORE: readonly string[] = ["signIn"];
 
 const isWantsKind = (word: string): word is WantsKind =>

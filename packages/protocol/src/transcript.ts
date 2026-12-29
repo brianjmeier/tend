@@ -307,7 +307,6 @@ export const pickPage = union<PickPage>({
   unkept: { region: RegionId },
 });
 
-/** Where the person's words came from, as the machine that kept them says: its own window or a phone paired with it, a machine linked to it, or not known for words kept before this was. */
 export type SaidFrom = "here" | "linked" | "unknown";
 
 const saidFrom = words<SaidFrom>(["here", "linked", "unknown"]);
@@ -424,7 +423,6 @@ export type Seen = {
 
 export const seenFields = { app: text, title: text, text };
 
-/** What Home reads of a screen. Of an app the person has not allowed it, that is only the name. */
 export const seenLines = (seen: Seen): string =>
   seen.title === "" && seen.text === ""
     ? `App: ${seen.app}\nNothing of its windows comes with this. If what they want needs one, call overlay.look with app "${seen.app}": when they have not allowed it, a card asks them.`

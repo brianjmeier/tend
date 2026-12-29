@@ -1,7 +1,5 @@
 import { $, onHostedRunner, Refused, runCheck } from "./gate";
 
-/** Select the Xcode every Apple build uses, and install what Tauri would otherwise try to by itself. */
-
 const XCODE = "/Applications/Xcode_27.2.app/Contents/Developer";
 const FORMULAS = {
   xcodegen: "xcodegen",

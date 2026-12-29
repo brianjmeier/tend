@@ -405,6 +405,7 @@ export {
   GITHUB,
   githubRepositoryOf,
   githubProjectOf,
+  githubProjectAt,
 } from "../../world/src/github";
 export { FETCH_CUT_MS, FETCHED_KEPT_MS } from "./fetched";
 export type { Fetched } from "./fetched";

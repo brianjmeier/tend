@@ -28,6 +28,7 @@ import {
   REVIEWS,
   reviewsSent,
   shownAt,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 
 const CANVAS = RegionId.spelled("canvas");
@@ -46,6 +47,7 @@ const heldOn = async () => {
   await on.as.call("review-approval.hold", {
     reasons: ["critical code"],
     weakSpots: ["1. The refund path rounds first."],
+    explain: EXAMPLE_CHANGE,
   });
   shownAt(on.g, 1, "OPEN");
   shownAt(on.g, 1, "OPEN");

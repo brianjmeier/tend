@@ -34,22 +34,17 @@ import {
   WHILE_IT_WAITS,
 } from "./words";
 
-/** What Tend gives to computer use and to no other toolkit. */
 export const onlyOurs = (tend: Tend): NonNullable<Tend["computer"]> => {
   if (tend.computer === null)
     throw new Error("Tend does not take this for its own computer use.");
   return tend.computer;
 };
 
-/** An app as the Mac reads it from the program that runs, or the bundle that would. */
 export type AppHere = {
   readonly bundle: string;
-  /** Who signed it, or "" when nobody did that macOS can check. */
   readonly team: string;
   readonly developer: string;
-  /** Whether Apple signed it for the App Store, which names the developer's team alone. */
   readonly store: boolean;
-  /** Whether its file changed or went away while it ran, so that nobody can tell any more who signed what runs. */
   readonly replaced: boolean;
   readonly name: string;
   readonly tend: boolean;
@@ -86,7 +81,6 @@ const notNowWords = (name: string): string =>
 const oneAtATimeWords = (name: string): string =>
   `The person has not allowed ${name} yet, so nothing of it was seen or done. A card already asks them about another app for your garden, and they are asked for one at a time. You get a message when they answer it. Then try ${name} again. ${WHILE_IT_WAITS}`;
 
-// So that a linked machine cannot bury the person in cards.
 const CARDS_PER_MACHINE = 3;
 const enoughCardsWords = (name: string, machine: string): string =>
   `The person has not allowed ${name} yet, so nothing of it was seen or done. They have three cards from ${machine} to answer already, so this one was not raised. Do what you can without it, tell them what waits, and try again later.`;
@@ -100,7 +94,6 @@ const keyOf = (
 const notNowAt = (key: string): string => `not-now ${key}`;
 const waitingAt = (key: string): string => `waiting ${key}`;
 
-/** A card not answered yet: the Tendy that hears the answer with it, and who else is told. */
 type Waiting = {
   readonly by: string;
   readonly others: readonly string[];
@@ -128,8 +121,6 @@ const waits = async (
   });
 };
 
-// The driver handles one launch at a time. A nearer garden can answer
-// Not now after we read its entry and before the driver gets the request.
 const refusedDuringLaunch = new WeakMap<Tend["world"], Set<string>>();
 
 export const duringLaunch = async <T>(
@@ -152,7 +143,6 @@ type Said =
     }
   | {
       readonly answer: "notNow" | "unasked";
-      /** The garden to ask for again, in place of the one it stands in: they wrote after its Not now, and a yes further out does not open the app there by itself. */
       readonly again: TendyId | null;
     };
 
@@ -166,7 +156,6 @@ const choicesFor = (tend: Tend, tendy: TendyId, app: AppHere) => {
   return { over: gardensOver(roster, tendy), yes };
 };
 
-/** What the person said about an app for this Tendy, read afresh: the answer for the nearest garden it stands in. Nothing is allowed while their list cannot be read. */
 export const saidOf = async (
   tend: Tend,
   tendy: TendyId,
@@ -180,8 +169,6 @@ export const saidOf = async (
   for (const [index, garden] of over.entries()) {
     if (yes.some((one) => one.garden === garden)) {
       if (lapsed !== null) return { answer: "unasked", again: lapsed };
-      // The permission and the path through the gardens we checked must
-      // still hold when the driver is called, after the last await.
       const still = () => {
         const now = choicesFor(tend, tendy, app);
         const refused = refusedDuringLaunch.get(tend.world);
@@ -201,7 +188,6 @@ export const saidOf = async (
     if (said >= wrote) return { answer: "notNow", again: null };
     lapsed ??= garden;
   }
-  // A yes for the garden around its own would leave its own to be asked for next.
   return { answer: "unasked", again: lapsed === tendy ? tendy : null };
 };
 
@@ -211,11 +197,9 @@ export const answerFor = async (
   app: AppHere,
 ): Promise<Said["answer"]> => (await saidOf(tend, tendy, app)).answer;
 
-/** What a call that may raise no card answers when one is needed. The Tendy's machine then asks with one that may. A machine from before 0.1.0 knows it by these exact words. */
 export const CARD_NEEDED =
   "The person has not allowed that app yet, and has not been asked. Nothing was seen or done.";
 
-/** The card that asks for an app, in names nobody can pass off as words of Tend's. */
 const cardOf = ({
   app,
   garden,
@@ -286,7 +270,6 @@ const cardOf = ({
   } as const;
 };
 
-/** Asks the person for an app, once for each garden, and says what the Tendy hears meanwhile. */
 export const askFor = async (
   tend: Tend,
   who: { readonly tendy: TendyId },
@@ -342,7 +325,6 @@ export const askFor = async (
   const isItsOwn = tend.caller.kind === "tendy";
   const hearsItself =
     isItsOwn || (tend.sender === tend.machine && garden.id === who.tendy);
-  // The Tendy whose card it is hears the answer with it.
   await tend.store.put(waitingAt(key), {
     by: hearsItself ? who.tendy : "",
     others: hearsItself ? [] : [who.tendy],
@@ -357,7 +339,6 @@ export const askFor = async (
   return refused("denied", waitingWords(name));
 };
 
-/** The card for an app Home wants to see through the overlay. It is the same one, and the same yes. */
 export const askApp = defineTool({
   says: "Asks the person for an app that Home wants to see over their other windows.",
   input: {
@@ -396,7 +377,6 @@ export const cardGone = defineTool({
   },
 });
 
-/** Tells each of them who has not ended. */
 const tellAll = async (
   tend: Tend,
   tendies: readonly string[],
@@ -448,7 +428,6 @@ const answers = (
 export const allow = answers(
   "The person's own Allow on the card that asks for an app. It is theirs alone.",
   async (tend, one, key) => {
-    // The garden may have moved within its machine since the card came up. The answer is given now.
     const garden = getTendy(tend.roster(), one.garden);
     const kept = await onlyOurs(tend).allowApp(
       garden !== null && garden.machine === one.machine

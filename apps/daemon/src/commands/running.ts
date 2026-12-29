@@ -8,9 +8,7 @@ import {
 export type Running = {
   readonly pid: number;
   readonly parent: number;
-  /** The seconds of a CPU it has used since it started. */
   readonly used: number;
-  /** Whether it is one of Tend's own helpers, or the shell around it. */
   readonly isTends: boolean;
 };
 
@@ -20,10 +18,8 @@ const secondsOf = (days: string | undefined, clock: string): number =>
   Number(days ?? 0) * 86_400 +
   clock.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
 
-/** Every process of this machine. */
 export const runningNow = async (
   world: Pick<World, "processes" | "env">,
-  // Every helper of Tend is started with the path of its socket.
   socket: string,
   signal: AbortSignal,
 ): Promise<readonly Running[]> => {
@@ -53,7 +49,6 @@ export const runningNow = async (
     });
 };
 
-/** Everything beneath these processes, without the processes themselves. */
 export const beneath = (
   these: readonly number[],
   all: readonly Running[],

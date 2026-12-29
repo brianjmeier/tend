@@ -233,8 +233,6 @@ export const worktreeActs = (
       if (from.kind === "refused") return from.answer;
       if (to.kind === "off") {
         if (from.branch !== to.branch) return done("on", from.branch);
-        // Already off the PR branch. Release the assignment without touching
-        // the person's private checkout. Unknown HEAD is not proof of release.
         const checked = await repo.attached(from.at);
         if (checked.kind === "elsewhere") return done("off", to.branch);
         if (checked.kind !== "attached") return faulted(checked);

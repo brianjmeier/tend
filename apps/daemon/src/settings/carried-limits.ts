@@ -23,7 +23,6 @@ export const wasGardens = (id: string): boolean => settingNow(id) !== null;
 
 export type Carried = { readonly kept: Json; readonly machine: Choices };
 
-/** What a start takes over of the limits Home holds by their old ids, which are null where no Home is known. The values taken are kept, so that only one changed since on an earlier build is taken again. */
 export const carriedLimits = (
   kept: Json | null,
   home: Choices | null,
@@ -50,7 +49,6 @@ const gardensWithLimits = (doc: Doc): readonly string[] =>
     .filter((key) => Object.keys(doc.part(key) ?? {}).some(wasGardens))
     .map((key) => key.slice(GARDENS.length));
 
-/** Gardens that have ended since have no name here, and are left out. */
 export const tellOwnLimits = (
   noticing: Noticing,
   machine: string,

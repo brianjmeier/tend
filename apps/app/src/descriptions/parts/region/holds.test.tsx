@@ -130,9 +130,7 @@ describe("Region of what a garden's Tendies hold", () => {
       ["5m ago it crashed: no pull request is held", "trouble"],
     ]);
     expect(
-      groupOf(shown, "Poppy").getByText(
-        "Automations are off in Fern, so Poppy's listeners do not look.",
-      ),
+      groupOf(shown, "Poppy").getByText("Poppy's listeners are off in Fern."),
     ).toBeTruthy();
   });
 

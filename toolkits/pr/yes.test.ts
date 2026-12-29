@@ -6,12 +6,15 @@ import {
   done,
   getTendy,
   isRecord,
+  ToolkitId,
   type Json,
   type Tend,
   type TendyId,
+  type Trouble,
 } from "tend";
 import { gardenDescribedBy, type Garden } from "tend/testing";
 
+import { RegionId } from "../../packages/protocol/src/index";
 import { KIT_DESCRIBER, staticNote } from "../../packages/kit/src/index";
 import branch from "../branch/index";
 import type { MergeMethod } from "../github/facts";
@@ -52,16 +55,18 @@ import {
 import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
+import { hasNow, type Stand } from "./stand";
 import {
   agreementKey,
   branchKey,
   changeOf,
   decodeAgreement,
   NO_AGREEMENT,
-  termsId,
+  reviewRevision,
 } from "./agreement";
 import {
   askToExplain,
+  explanationAt,
   explainedKey,
   explainingOf,
   LETTERS_AT_ONCE,
@@ -71,11 +76,13 @@ import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
 import { ORPHAN_LOOK_MS } from "./orphans";
 import { yesKey } from "./card";
 import { AFTERS_LOOK_MS } from "./until";
+import { carriedStaysWords } from "./landing";
 import { keepOurReview } from "./agreeing";
 import { LISTED_SHORT } from "./hazards";
 import { MOST_FILE_PAGES } from "./reads";
 import {
   askYesOn,
+  sayYes,
   MOVED_ON,
   NOT_YET,
   notYetWords,
@@ -88,7 +95,6 @@ const REMOTE = "https://github.com/o/r.git";
 
 const LINK = "https://github.com/o/r/pull/1";
 
-// pr with one more tool, which keeps a hold on the pull request as an earlier version wrote it.
 const EARLIER = {
   ...pr,
   tools: {
@@ -138,10 +144,11 @@ const EARLIER = {
     },
     askAsHead: {
       says: "Asks for the person's yes, as Build and land does at the head of a garden.",
-      input: {},
+      input: { number: { type: "number", optional: true } },
       onlyReads: false,
       calledBy: "anyone",
-      call: (tend: Tend) => askYesOn(tend, ONE),
+      call: (tend: Tend, input: { readonly number?: number }) =>
+        askYesOn(tend, { ...ONE, number: input.number ?? ONE.number }),
     },
     plantMergeCard: {
       says: "Raises the merge card as the build before one tool said who lands a change did.",
@@ -178,6 +185,51 @@ const EARLIER = {
           wait: { kind: "blocks" },
           answerBy: "2030-01-01T00:00:00.000Z",
         }),
+    },
+    plantUnrevisedMergeCard: {
+      says: "Restores a version-3 merge question with its saved answer, before the next look.",
+      input: {},
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend: Tend) => {
+        const saved: {
+          readonly raise: Tend["trouble"];
+          readonly card: Trouble;
+        }[] = [];
+        const restore =
+          (raise: Tend["trouble"]): Tend["trouble"] =>
+          async (card) => {
+            saved.push({
+              raise,
+              card: {
+                ...card,
+                key: card.key?.replace('"answers":4', '"answers":3') ?? null,
+                questions: card.questions.map((question) => ({
+                  ...question,
+                  options: question.options.map((option) => {
+                    const call = option.call;
+                    if (call?.tool !== "pr.merge" || !isRecord(call.input))
+                      return option;
+                    const { revision: _revision, ...input } = call.input;
+                    return { ...option, call: { ...call, input } };
+                  }),
+                })),
+              },
+            });
+            return done("saved", true);
+          };
+        await askYesOn(
+          {
+            ...tend,
+            trouble: restore(tend.trouble),
+            gardenTrouble: restore(tend.gardenTrouble),
+          },
+          ONE,
+        );
+        const old = saved[0];
+        if (old === undefined) throw new Error("no merge question to restore");
+        return old.raise(old.card);
+      },
     },
     plantCard: {
       says: "Raises the card in the garden its caller stands in, as an earlier version did, or in its own.",
@@ -229,7 +281,7 @@ const EARLIER = {
         const kept = await tend.store.get(key);
         return done(
           "explaining",
-          explainingOf(kept, NO_AGREEMENT, facts.head, me, now).kind,
+          explainingOf(kept, null, NO_AGREEMENT, facts.head, me, now).kind,
         );
       },
     },
@@ -310,7 +362,10 @@ const EARLIER = {
           { kind: input.kind, head: input.head, round: 1, by: "t-2" },
           input.kind === "accepted" && review?.head === input.head
             ? review.terms
-            : termsId(terms),
+            : reviewRevision(
+                terms,
+                await explanationAt(tend, key, kept.agreement, input.head),
+              ),
         );
         return done("kept", true);
       },
@@ -340,7 +395,6 @@ const role = roleWith(
   Object.keys(EARLIER.tools).map((name) => `pr.${name}`),
 );
 
-// Reads in the garden and holds no tool of pr.
 const reader = roleWith("reader", ["branch.status"]);
 const agent = roleWith("agent", ["pr.view", "pr.diff"]);
 
@@ -351,7 +405,16 @@ const LOOK = {
   files: ["docs/**"],
 } as const;
 
-/** What its Tendy tells the person of the change. */
+const songPicture = {
+  kind: "drawn",
+  arrows: [
+    ["Reader", "opens", "Shelf"],
+    ["Shelf", "plays", "Song"],
+  ],
+  marks: [{ name: "Song", is: "new" }],
+  risks: [{ at: "Song", could: "Might wake the house" }],
+};
+
 const SONG = {
   changes: "The shelf sings when you open it.",
   risk: "It could sing at night and wake the house.",
@@ -363,29 +426,22 @@ const SONG = {
 
 const LISTENED = { checked: { kind: "shown", what: PROOF } } as const;
 
-/** What happened in that proof, as pr.proved records it. */
 const SILENT = "It was left open for a night and stayed silent.";
 
 type Shows = {
-  /** Another pull request of the same branch, where it is not the first. */
   readonly number?: number;
-  /** The commit GitHub shows it at, where that is not the branch's last. */
   readonly at?: string;
-  /** When it merged on GitHub. */
   readonly merged?: number;
-  /** The merge methods its repository allows, where GitHub says them. */
   readonly allows?: readonly MergeMethod[];
   readonly draft?: boolean;
   readonly closed?: boolean;
   readonly approved?: boolean;
   readonly ci?: "SUCCESS" | "PENDING";
   readonly named?: boolean;
-  /** Each check that ran, by name, and those GitHub requires, or null where it does not say. */
   readonly ran?: {
     readonly [check: string]: "SUCCESS" | "FAILURE" | "PENDING" | "SKIPPED";
   };
   readonly required?: readonly string[] | null;
-  /** One that another app runs under a name in ran, and that passes. */
   readonly twin?: string;
   readonly autoMerge?: boolean;
   readonly requested?: readonly string[];
@@ -395,11 +451,8 @@ type Shows = {
   readonly queue?: "open" | "joined";
   readonly drafts?: readonly ("ConvertToDraft" | "ReadyForReview")[];
   readonly labels?: readonly string[];
-  /** A reviewer holds the head for a look of their own. */
   readonly held?: boolean;
-  /** GitHub's log of its drafts does not reach back to the start. */
   readonly unlogged?: boolean;
-  /** Nobody left a thread open on it. */
   readonly quiet?: boolean;
 };
 
@@ -426,15 +479,15 @@ const startedBy = async (g: Garden, head: Tend): Promise<Tend> =>
     ) as TendyId,
   );
 
-// needsYou null leaves the change with nothing agreed on it; under a head, it stands in that head's garden.
 const planted = async (
   needsYou: readonly Json[] | null,
   settings: { readonly [id: string]: string | boolean } = {},
   headed = false,
+  toolkit: typeof pr = EARLIER,
 ) => {
   const g = gardenDescribedBy(
     {
-      toolkits: [github, EARLIER, branch],
+      toolkits: [github, toolkit, branch],
       roles: [role, reader, agent],
     },
     KIT_DESCRIBER,
@@ -641,7 +694,14 @@ const planted = async (
       }),
     );
   const explains = (over: { readonly [part: string]: Json } = {}) =>
-    fixer.call("pr.agree", { explain: { ...SONG, head: at.head, ...over } });
+    fixer.call("pr.agree", {
+      explain: {
+        ...SONG,
+        head: at.head,
+        picture: { kind: "none", why: "The sentence says it all." },
+        ...over,
+      },
+    });
   const showsProof = async (
     what = PROOF,
     evidence = "12 pass",
@@ -671,7 +731,6 @@ const planted = async (
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
   };
-  // Those open now, whoever closed the others: Tend, or the person by a press elsewhere.
   const cards = () => {
     const open = g.tendOf(g.home).openAsks();
     const ids = open.kind === "asks" ? open.asks.map((one) => one.ask) : [];
@@ -689,7 +748,6 @@ const planted = async (
     const card = cards()[0]!;
     await g.answer(card.id, label);
   };
-  // GitHub lists a file by the id of its content, which a rebase keeps and an edit changes.
   const lists = (id: string, sql = "drop table shelf;"): void => {
     const lines = sql.split("\n");
     g.world.http.respond(
@@ -718,7 +776,7 @@ const planted = async (
   const merge = async (now: Shows = {}, manual = false) => {
     expect(await gates(now)).toMatchObject(
       manual
-        ? { manual: true, blocked: [], holds: [{ who: "person" }] }
+        ? { manual: true, blocked: [], holds: [{ who: "tender" }] }
         : { manual: false, lands: true, holds: [] },
     );
     g.world.http.respond(
@@ -772,13 +830,11 @@ const asksMerge = ({ wants }: Ask): boolean =>
   wants.kind === "answer" &&
   wants.questions[0]?.question.startsWith("Merge ") === true;
 
-// Of one change, on a card of its own.
 const asksWhoLands = ({ key, wants }: Ask): boolean =>
   key?.startsWith(yesKey(ONE)) === true &&
   wants.kind === "answer" &&
   wants.questions[0]?.question.startsWith("Who lands ") === true;
 
-/** What the person sees before they open anything. */
 const drawnOn = (p: { readonly cards: () => readonly Ask[] }): string => {
   const wants = p.cards()[0]?.wants;
   if (wants?.kind !== "answer" || wants.argument.kind !== "visual")
@@ -1040,7 +1096,7 @@ describe("agreed before the first review", () => {
   }
 });
 
-test("an agreement requested on the proof card waits visibly for review and lets the person take over in draft", async () => {
+test("a verification request waits visibly for review without asking for a takeover", async () => {
   const { g, me, agrees, showsProof, gates, shows } = await planted(null, {
     repository: REMOTE,
   });
@@ -1055,11 +1111,12 @@ test("an agreement requested on the proof card waits visibly for review and lets
   ]);
   await g.advance(OPEN_PULLS_LOOK_MS);
   await g.acted();
-  const card = g
-    .record()
-    .asks.find((one) => one.context.includes("Nobody agreed how"));
-  expect(card).toBeDefined();
-  doneOf(await g.answer(card!.id, "Let Tend land it"));
+  expect(g.record().asks).toEqual([]);
+  expect(
+    g
+      .record()
+      .mails.filter((one) => one.to === me && one.body.includes("pr.agree")),
+  ).toHaveLength(1);
   await agrees();
   await showsProof();
   takes(g);
@@ -1083,8 +1140,10 @@ test("an agreement requested on the proof card waits visibly for review and lets
   expect(mutations(g)).toEqual([DRAFT]);
   const detail = await g.wordDetail(g.home, LINK);
   expect(detail?.card).toContain("Build and land");
-  doneOf(await g.pressWord(g.home, LINK, "Take over in draft", null));
-  expect(doneOf(await reader.call("pr.gates", ONE)).manual).toBe(true);
+  expect(detail?.actions.map((one) => one.label)).not.toContain(
+    "Take over in draft",
+  );
+  expect(doneOf(await reader.call("pr.gates", ONE)).lands).toBe(false);
   expect(mutations(g)).toEqual([DRAFT]);
 });
 
@@ -1408,6 +1467,15 @@ describe("a change that needs the person's yes", () => {
     expect(g.record().asks).toHaveLength(1);
   });
 
+  test("a rerunning check does not let an old answer approve a new head", async () => {
+    const { g, look, cards, pushes } = await planted([LOOK]);
+    await look({ draft: true, named: true });
+    const card = cards()[0]!;
+    await look({ draft: true, named: true, ci: "PENDING" });
+    pushes();
+    expect((await g.answer(card.id, YES)).kind).toBe("refused");
+  });
+
   test("a check the agreement names as its proof may run again under the card too", async () => {
     const { fixer, explains, look, cards, reviewedAs } = await planted(null);
     doneOf(
@@ -1596,7 +1664,6 @@ describe("a change tended in a garden inside another", () => {
         ? read.asks.filter(({ key }) => key.startsWith(yesKey(ONE)))
         : [];
     };
-    // Every garden with a card open, once for each card.
     const from = () =>
       g.roster.roster().entries.flatMap(({ id }) => openIn(id).map(() => id));
     all.shows({ draft: true });
@@ -1643,7 +1710,6 @@ describe("a change tended in a garden inside another", () => {
     expect(from()).toEqual([garden]);
   });
 
-  // Two looks that start this many turns of the event queue apart, with no card open yet.
   const RACES = [0, 1, 2];
 
   const ORDERS = RACES.flatMap((apart) => [
@@ -1708,7 +1774,6 @@ describe("a change tended in a garden inside another", () => {
     g.roster.put({ ...getTendy(g.roster.roster(), me)!, parent: who.tendy });
     const [card] = openIn(garden);
     const answers: Promise<unknown>[] = [];
-    // The person answers once the look has begun to read GitHub.
     g.world.http.respondAlways(() => {
       if (answers.length === 0) answers.push(g.answer(card!.ask, YES));
       return null;
@@ -1857,7 +1922,7 @@ describe("who can ready or merge a change", () => {
     expect(mutations(g)).toContain(READY);
   });
 
-  test("ending the garden that asked for review does not substitute for acceptance", async () => {
+  test("ending a Tendy when Build and land is unavailable does not substitute for acceptance", async () => {
     const { g, gates, at, me, reviewedAs, merge, shows } = await planted([]);
     const other = g.wear("fixer");
     doneOf(
@@ -1882,25 +1947,352 @@ describe("who can ready or merge a change", () => {
     expect(await gates()).toMatchObject({
       lands: false,
       manual: false,
-      holds: [
-        { who: "ourReviewer", line: expect.stringContaining("Reviewer") },
-      ],
+      holds: [{ who: "ourReviewer" }],
     });
     await reviewedAs("accepted");
     await merge();
   });
 });
 
-describe("manual changes", () => {
-  test("without terms even an ADR with a migration neither asks nor undoes a bot's auto-merge", async () => {
-    const { g, look, cards, gates, lists } = await planted(null, {
+describe("work and waitFor", () => {
+  test("a hand-made draft asks for this version, and only the current answer lets Tend ready it", async () => {
+    const p = await planted([]);
+    const now = { draft: true, drafts: ["ConvertToDraft"] } as const;
+    await p.look(now);
+    expect(mutations(p.g)).toEqual([]);
+    expect(await p.gates()).toMatchObject({
+      lands: false,
+      next: { kind: "waitFor", who: "person" },
+    });
+    const first = p.cards()[0]!;
+    expect(first.context).toContain("draft");
+    expect(JSON.stringify(first)).not.toMatch(
+      /hand back|take over|manual pull/i,
+    );
+    const labels = (await p.g.wordDetail(p.g.home, LINK))!.actions.map(
+      (action) => action.label,
+    );
+    expect(labels).not.toContain("Hand back to Tend");
+    expect(labels).not.toContain("Ready for review");
+    doneOf(await p.explains({ risk: "The shelf might fall." }));
+    expect((await p.g.answer(first.id, YES)).kind).toBe("refused");
+    await p.look(now);
+    expect(mutations(p.g)).toEqual([]);
+    expect(p.cards()).toHaveLength(1);
+    expect(p.cards()[0]!.context).toContain("The shelf might fall.");
+    doneOf(await p.g.answer(p.cards()[0]!.id, YES));
+    takes(p.g);
+    await tick(p.g);
+    expect(mutations(p.g)).toEqual([READY]);
+  });
+
+  test("Not yet survives a restart and returns once tomorrow without granting consent", async () => {
+    const p = await planted([LOOK]);
+    const draft = { draft: true };
+    await p.look(draft);
+    await p.says(NOT_YET);
+    p.g.restart();
+    await p.look(draft);
+    expect(p.cards()).toHaveLength(0);
+    expect(await p.gates()).toMatchObject({
+      lands: false,
+      next: { kind: "waitFor", who: "turn" },
+    });
+    await p.g.advance(24 * 60 * 60_000);
+    expect((await p.g.acted()).some((one) => one.listener === "watch")).toBe(
+      true,
+    );
+    const asked = p.cards();
+    expect(asked).toHaveLength(1);
+    await p.look(draft);
+    expect(p.cards()).toEqual(asked);
+    expect(mutations(p.g)).toEqual([]);
+    expect((await p.gates()).lands).toBe(false);
+  });
+
+  test("when the original reason disappears, waiting a day still cannot give consent", async () => {
+    const p = await planted([], { "pr.nothingWithoutYou": "always" });
+    await p.look({ draft: true });
+    doneOf(await p.g.answer(p.cards()[0]!.id, NOT_YET));
+    p.g.choose("pr.nothingWithoutYou", "never");
+    p.g.clock.advance(24 * 60 * 60_000);
+    await p.look({ draft: true });
+    expect(p.cards()).toHaveLength(1);
+    expect((await p.gates()).next).toMatchObject({
+      kind: "waitFor",
+      who: "person",
+    });
+    expect(mutations(p.g)).toEqual([]);
+  });
+
+  test("a decline saved by an earlier release is never a merge authorization", async () => {
+    const p = await planted([]);
+    doneOf(
+      await p.g.press(p.g.home).call("pr.plant", {
+        key: `not-merged:${keyOf(ONE)}`,
+        value: JSON.stringify(p.at.head),
+      }),
+    );
+    p.g.restart();
+    await p.look();
+    expect(await p.gates()).toMatchObject({
+      lands: false,
+      next: { kind: "waitFor", who: "person" },
+    });
+    expect(mutations(p.g)).toEqual([]);
+  });
+
+  test.each([
+    ["personal", { autoMerge: true }, OFF],
+    ["legacy", { queue: "joined" }, "dequeuePullRequest"],
+    [
+      "legacy draft",
+      { autoMerge: true, draft: true, drafts: ["ConvertToDraft"] },
+      OFF,
+    ],
+  ] as const)(
+    "%s: disarm landing without moving the draft, including after a restart",
+    async (why, now, expected) => {
+      const p = await planted([]);
+      doneOf(
+        await p.g.press(p.g.home).call("pr.plant", {
+          key: `manual:${keyOf(ONE)}`,
+          value: JSON.stringify(why === "personal" ? "person" : true),
+        }),
+      );
+      p.g.restart();
+      p.shows(now);
+      p.g.setListeners(p.g.home, "off");
+      await tick(p.g);
+      expect(mutations(p.g)).toEqual([]);
+      p.g.setListeners(p.g.home, "on");
+      takes(p.g);
+      await tick(p.g);
+      expect(mutations(p.g)).toEqual([expected]);
+      p.shows({ draft: "draft" in now && now.draft });
+      await tick(p.g);
+      expect(mutations(p.g)).toEqual([expected]);
+      p.shows({ ...now, closed: true });
+      await tick(p.g);
+      expect(mutations(p.g)).toEqual([expected]);
+    },
+  );
+
+  test("a known change keeps its protection without a live holder, an outside marker cannot enroll another change", async () => {
+    const p = await planted([], { repository: REMOTE });
+    for (const number of [1, 2])
+      doneOf(
+        await p.g.press(p.g.home).call("pr.plant", {
+          key: `manual:${keyOf({ ...ONE, number })}`,
+          value: JSON.stringify("unknown"),
+        }),
+      );
+    await p.g.leave(p.me, { kind: "person" });
+    p.g.wear("fixer");
+    listsOpen(
+      p.g.world.http,
+      [1, 2].map((number) => ({
+        ...pull(number, 1),
+        headRefName: p.me,
+        headRefOid: p.at.head,
+        author: { login: TEND },
+        updatedAt: "2026-01-04T00:00:00Z",
+      })),
+    );
+    p.shows({ autoMerge: true });
+    takes(p.g);
+    await p.g.advance(OPEN_PULLS_LOOK_MS);
+    await p.g.acted();
+    p.shows({});
+    await tick(p.g);
+    expect(mutations(p.g)).toEqual([OFF]);
+    expect(
+      p.g
+        .record()
+        .asks.some((one) => one.key?.startsWith(yesKey({ ...ONE, number: 2 }))),
+    ).toBe(false);
+  });
+
+  test.each([
+    ["review: kim", "reviewer", "people on GitHub"],
+    ["approvals: 2", "reviewer", "people on GitHub"],
+    ["check: tests", "ci", "checks"],
+  ] as const)(
+    "%s is owned by the same actor on the detail, stand and gates",
+    async (on, who, actor) => {
+      const p = await planted([]);
+      p.shows({ draft: true, requested: ["kim"] });
+      for (const _ of [1, 2])
+        p.g.world.http.respond(
+          "POST",
+          `${REST}/issues/1/comments`,
+          ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
+        );
+      doneOf(await p.fixer.call("pr.waitFor", { ...ONE, on }));
+      const result = await p.gates();
+      expect(result).toMatchObject({
+        lands: false,
+        next: { kind: "waitFor", who },
+      });
+      const detail = await p.g.wordDetail(p.g.home, LINK);
+      expect(detail?.status.words).toBe((result.next as { line: string }).line);
+      const stand = (await keptOf(
+        p,
+        `stand:${keyOf(ONE)}`,
+      )) as unknown as Stand;
+      expect(hasNow(stand)).toBe(actor);
+      expect(stand.waits[0]!.who).toBe(who);
+    },
+  );
+
+  test.each([
+    [{ draft: true, ci: "PENDING" }, "ci", "checks"],
+    [{ approved: false }, "reviewer", "people on GitHub"],
+  ] as const)(
+    "a GitHub gate owns the status too: %p",
+    async (now, who, actor) => {
+      const p = await planted([]);
+      const result = await p.gates(now);
+      expect(result.next).toMatchObject({ kind: "waitFor", who });
+      const detail = await p.g.wordDetail(p.g.home, LINK);
+      expect(detail?.status.words).toBe((result.next as { line: string }).line);
+      expect(
+        hasNow((await keptOf(p, `stand:${keyOf(ONE)}`)) as unknown as Stand),
+      ).toBe(actor);
+    },
+  );
+
+  test("on a verified draft Tend owns the ready action on both surfaces", async () => {
+    const p = await planted([]);
+    const result = await p.gates({ draft: true });
+    expect(result.next).toMatchObject({ kind: "work", who: "tend" });
+    expect(result.stand).toMatchObject({
+      who: "tend",
+      line: "mark ready for review",
+    });
+    const detail = await p.g.wordDetail(p.g.home, LINK);
+    expect(detail?.status.words).toBe((result.next as { line: string }).line);
+    expect(
+      hasNow((await keptOf(p, `stand:${keyOf(ONE)}`)) as unknown as Stand),
+    ).toBe("Tend");
+    takes(p.g);
+    await tick(p.g);
+    expect(mutations(p.g)).toEqual([READY]);
+  });
+
+  test("an ended holder's garden gets the verification work shown on the card", async () => {
+    const p = await planted(null, { repository: REMOTE });
+    await p.g.leave(p.me, { kind: "person" });
+    const reader = p.g.wear("fixer");
+    listsOpen(p.g.world.http, [
+      {
+        ...pull(1, 1),
+        headRefName: p.me,
+        headRefOid: p.at.head,
+        author: { login: TEND },
+        updatedAt: "2026-01-04T00:00:00Z",
+      },
+    ]);
+    await p.g.advance(OPEN_PULLS_LOOK_MS);
+    await p.g.acted();
+    const sent = p.g
+      .record()
+      .mails.filter((one) => one.body.includes("needs verification"));
+    expect(sent).toHaveLength(1);
+    const gates = doneOf(await reader.call("pr.gates", ONE));
+    expect(gates.next).toMatchObject({
+      kind: "work",
+      who: "tend",
+      tendy: sent[0]!.to,
+    });
+    expect((await p.g.wordDetail(p.g.home, LINK))?.status.words).toBe(
+      (gates.next as { line: string }).line,
+    );
+    expect(mutations(p.g)).toEqual([]);
+  });
+
+  test("an entrusted change with no agreement cannot merge itself before verification", async () => {
+    const p = await planted(null);
+    p.shows({ autoMerge: true });
+    takes(p.g);
+    await tick(p.g);
+    expect(mutations(p.g)).toEqual([OFF]);
+  });
+
+  test("an earlier holding record still brings back a decision, not the outside request next to it", async () => {
+    const p = await planted([LOOK], { repository: REMOTE });
+    await p.g.leave(p.me, { kind: "person" });
+    const raw = await keptOf(p, keyOf(ONE));
+    if (!isRecord(raw) || !isRecord(raw.tending))
+      throw new Error("missing holder");
+    const { tending, ...record } = raw;
+    const person = p.g.press(p.g.home);
+    doneOf(
+      await person.call("pr.plant", {
+        key: keyOf(ONE),
+        value: JSON.stringify({ ...record, holding: tending }),
+      }),
+    );
+    doneOf(
+      await person.call("pr.plant", {
+        key: `manual:${keyOf({ ...ONE, number: 2 })}`,
+        value: JSON.stringify("person"),
+      }),
+    );
+    p.g.restart();
+    p.g.wear("fixer");
+    p.shows({ draft: true });
+    listsOpen(
+      p.g.world.http,
+      [1, 2].map((number) => ({
+        ...pull(number, 1),
+        headRefName: p.me,
+        headRefOid: p.at.head,
+        author: { login: TEND },
+        updatedAt: "2026-01-04T00:00:00Z",
+      })),
+    );
+    await p.g.advance(OPEN_PULLS_LOOK_MS);
+    await p.g.acted();
+    expect(p.cards()).toHaveLength(1);
+    expect(
+      p.g.record().asks.filter((one) => one.key?.startsWith("yes:")),
+    ).toHaveLength(1);
+    expect(mutations(p.g)).toEqual([]);
+  });
+
+  test("an unagreed change is verification work, not a request for a person to merge it", async () => {
+    const p = await planted(null);
+    await p.look();
+    await p.look();
+    expect(await p.gates()).toMatchObject({
+      lands: false,
+      next: { kind: "work", who: "tender", tendy: p.me },
+    });
+    expect(
+      p.g
+        .record()
+        .mails.filter(
+          (one) => one.to === p.me && one.body.includes("pr.agree"),
+        ),
+    ).toHaveLength(1);
+    expect(p.g.record().asks).toHaveLength(0);
+    expect(mutations(p.g)).toEqual([]);
+  });
+});
+
+describe("changes that require a current decision", () => {
+  test("without terms an ADR with a migration stops automatic landing before asking", async () => {
+    const { g, shows, cards, gates, lists } = await planted(null, {
       "pr.nothingWithoutYou": "always",
     });
     lists("a1");
-    await look({ labels: ["adr"], files: [MIGRATION], autoMerge: true });
+    shows({ labels: ["adr"], files: [MIGRATION], autoMerge: true });
+    takes(g);
+    await tick(g);
     expect(await gates()).toMatchObject({ manual: true, lands: false });
     expect(cards()).toHaveLength(0);
-    expect(mutations(g)).toEqual([]);
+    expect(mutations(g)).toEqual([OFF]);
   });
 
   test.each([
@@ -1908,7 +2300,7 @@ describe("manual changes", () => {
     ["pr.ready", { draft: true }, READY],
     ["pr.merge", { queue: "open" }, "enqueuePullRequest"],
   ] as const)(
-    "the person's %s (%s) takes over through pushes and bot changes",
+    "the person's %s (%s) cannot authorize a later push or a bot's automatic merge",
     async (tool, now, mutation) => {
       const { g, at, look, cards, shows, gates, pushes, proves } =
         await planted([LOOK]);
@@ -1929,14 +2321,24 @@ describe("manual changes", () => {
       expect(mutations(g)).toContain(mutation);
       expect((await gates()).manual).toBe(true);
       const before = mutations(g).length;
-      await look(tool === "pr.merge" ? { queue: "joined" } : { draft: true });
-      expect(cards()).toHaveLength(0);
+      if (tool === "pr.merge") {
+        shows({ queue: "joined" });
+        takes(g);
+        await tick(g);
+        await look({});
+      } else await look({ draft: true });
+      expect(cards()).toHaveLength(tool === "pr.merge" ? 0 : 1);
       pushes();
       await proves();
-      await look({ autoMerge: true });
+      shows({ autoMerge: true });
+      takes(g);
+      await tick(g);
       expect((await gates()).manual).toBe(true);
+      expect(mutations(g).slice(before)).toEqual(
+        tool === "pr.merge" ? ["dequeuePullRequest", OFF] : [OFF],
+      );
+      await look({});
       expect(cards()).toHaveLength(0);
-      expect(mutations(g).slice(before)).toEqual([]);
     },
   );
 
@@ -1956,15 +2358,16 @@ describe("manual changes", () => {
     expect(mutations(g)).toEqual([]);
     expect(kindOf(await fixer.call("pr.whoLands", GIVEN_BACK))).toBe("denied");
     expect((await gates()).manual).toBe(true);
-    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
+    expect((await g.press(g.home).call("pr.whoLands", GIVEN_BACK)).kind).toBe(
+      "refused",
+    );
     expect(await gates()).toMatchObject({
-      manual: false,
+      manual: true,
       lands: false,
-      holds: [{ who: "person" }],
+      holds: [{ who: "person" }, { who: "person" }],
     });
-    takes(g);
     await tick(g);
-    expect(mutations(g)).toContain(DRAFT);
+    expect(mutations(g)).toEqual([]);
   });
 
   test("a Tendy drafting a change the person took over on GitHub cannot hand it back", async () => {
@@ -1984,34 +2387,39 @@ describe("manual changes", () => {
     ).toBe(true);
   });
 
-  test("a hand-back while ready does not claim the person's next draft", async () => {
-    const { g, shows, gates } = await planted([]);
-    const ready = { drafts: ["ReadyForReview"] } as const;
-    shows(ready);
-    doneOf(await g.press(g.home).call("pr.ready", ONE));
-    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
-    expect((await gates(ready)).manual).toBe(false);
-    expect(
-      (
-        await gates({
-          draft: true,
-          drafts: ["ReadyForReview", "ConvertToDraft"],
-        })
-      ).manual,
-    ).toBe(true);
+  test("a current answer does not release a later personal draft", async () => {
+    const p = await planted([]);
+    const drafts = ["ReadyForReview", "ConvertToDraft"] as const;
+    await p.look({ draft: true, drafts });
+    doneOf(await p.g.answer(p.cards()[0]!.id, YES));
+    expect((await p.gates()).manual).toBe(false);
+    await p.look({
+      draft: true,
+      drafts: [...drafts, "ReadyForReview", "ConvertToDraft"],
+    });
+    expect((await p.gates()).manual).toBe(true);
+    expect(p.cards()).toHaveLength(1);
+    expect(mutations(p.g)).toEqual([]);
   });
 
-  test("handing back a taken-over change restores what it still needs, not a yes from the press", async () => {
-    const { g, look, cards, gates, shows } = await planted([LOOK]);
-    shows({ draft: true });
-    takes(g);
-    doneOf(await g.press(g.home).call("pr.ready", ONE));
-    await look({ autoMerge: true });
-    expect(cards()).toHaveLength(0);
-    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
-    await look({ draft: true });
-    expect((await gates()).manual).toBe(false);
-    expect(cards()).toHaveLength(1);
+  test("a ready press cannot answer an outstanding decision or release a later head", async () => {
+    const p = await planted([LOOK]);
+    p.shows({ draft: true });
+    takes(p.g);
+    doneOf(await p.g.press(p.g.home).call("pr.ready", ONE));
+    p.shows({ autoMerge: true });
+    takes(p.g);
+    await tick(p.g);
+    expect(p.cards()).toHaveLength(0);
+    const draft = { draft: true, drafts: ["ConvertToDraft"] } as const;
+    await p.look(draft);
+    expect(p.cards()[0]?.context).toContain(LOOK.what);
+    doneOf(await p.g.answer(p.cards()[0]!.id, YES));
+    p.pushes();
+    await p.proves();
+    await p.look(draft);
+    expect(p.cards()).toHaveLength(1);
+    expect(mutations(p.g)).toEqual([READY, OFF]);
   });
 
   test("a press GitHub refuses leaves the change agreed", async () => {
@@ -2045,15 +2453,16 @@ describe("manual changes", () => {
   );
 });
 
-describe("a manual change that only the person can land", () => {
+describe("a change waiting for a merge decision", () => {
   const MERGE = "Merge it";
   const HAND_BACK = "Hand back to Tend";
 
   const taken = async (
     needsYou: readonly Json[] | null = [],
     headed = false,
+    toolkit: typeof pr = EARLIER,
   ) => {
-    const all = await planted(needsYou, {}, headed);
+    const all = await planted(needsYou, {}, headed, toolkit);
     const { g, me } = all;
     const openIn = (tendy: TendyId) => {
       const read = g.tendOf(tendy).openAsks();
@@ -2070,7 +2479,6 @@ describe("a manual change that only the person can land", () => {
           ? wants.questions[0]!.options.map((one) => one.label)
           : [],
       );
-    // By the person's Ready press, as on the pull request's own card.
     const takesOver = async (): Promise<void> => {
       all.shows({ draft: true });
       takes(g);
@@ -2080,7 +2488,7 @@ describe("a manual change that only the person can land", () => {
     return { ...all, yours, options, takesOver, openIn, letters };
   };
 
-  test("the card for a yes closes with a true reason and one card offers the merge or a hand-back", async () => {
+  test("the card for a yes closes with a true reason and one card offers a merge or a later decision", async () => {
     const { g, look, cards, yours, options, takesOver } = await taken([LOOK]);
     await look({ draft: true });
     const asked = cards()[0]!.id;
@@ -2089,10 +2497,326 @@ describe("a manual change that only the person can land", () => {
     await look();
     expect(cards()).toEqual([]);
     expect(yours()).toHaveLength(1);
-    expect(options()).toEqual([MERGE, HAND_BACK, NOT_YET]);
+    expect(options()).toEqual([MERGE, NOT_YET]);
     const closed = g.record().closes.find((one) => one.ask === asked);
     expect(closed?.why ?? "").not.toContain("nothing is asked");
   });
+
+  const reviewedDrawing = async (p: Awaited<ReturnType<typeof taken>>) => {
+    await p.reviewedAs("asked");
+    await p.reviewedAs("accepted");
+  };
+
+  test("a manual merge and its card both show the current drawing before a decision", async () => {
+    const p = await taken();
+    await p.takesOver();
+    const merge = async () =>
+      (await p.g.wordDetail(p.g.home, LINK))?.actions.find(
+        (one) => one.call.tool === "pr.merge",
+      );
+    doneOf(await p.explains({ picture: songPicture }));
+    await reviewedDrawing(p);
+    await p.look();
+    const before = await merge();
+    const first = p.yours()[0]!;
+    expect(before?.confirm).toContain("Risk at Song: Might wake the house.");
+    expect(first.context).toContain("Risk at Song: Might wake the house.");
+    doneOf(await p.explains({ picture: { ...songPicture, risks: [] } }));
+    await reviewedDrawing(p);
+    await p.look();
+    const after = await merge();
+    expect(after?.confirm).toContain("Shelf plays Song.");
+    expect(after?.confirm).not.toContain("Might wake the house");
+    expect(p.yours()[0]?.id).not.toBe(first.id);
+    expect(p.yours()[0]?.context).not.toContain("Might wake the house");
+    expect((await p.g.answer(first.id, MERGE)).kind).toBe("refused");
+    expect(
+      allSent(p.g).filter((one) => one.url.endsWith("/pulls/1/merge")),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ["without a picture", { kind: "none", why: "Words suffice." }],
+    ["without pins", { ...songPicture, risks: [] }],
+    ["with pins", songPicture],
+  ] as const)(
+    "a manual merge %s shows the risk in words and withdraws both prior confirmations when only the prose changes",
+    async (_, picture) => {
+      const p = await taken([LOOK]);
+      await p.takesOver();
+      const detail = async () => {
+        const found = await p.g.wordDetail(p.g.home, LINK);
+        return {
+          revision: found?.revision,
+          confirm: found?.actions.find((one) => one.call.tool === "pr.merge")
+            ?.confirm,
+        };
+      };
+      const risk = "It could sing at night.";
+      const correction = "It could drown out the alarm.";
+      doneOf(await p.explains({ picture, risk }));
+      await reviewedDrawing(p);
+      await p.look();
+      const first = p.yours()[0]!;
+      const before = await detail();
+      for (const words of [first.context, before.confirm]) {
+        expect(words).toContain(risk);
+        expect(words).toContain(LOOK.what);
+        expect(words).toContain(LOOK.look);
+      }
+      doneOf(await p.explains({ picture, risk: correction }));
+      await reviewedDrawing(p);
+      await p.look();
+      const next = p.yours()[0]!;
+      const after = await detail();
+      expect(next.id).not.toBe(first.id);
+      expect(after.revision).not.toBe(before.revision);
+      for (const words of [next.context, after.confirm]) {
+        expect(words).toContain(correction);
+        expect(words).not.toContain(risk);
+        if (picture.kind === "drawn" && picture.risks.length > 0)
+          expect(words).toContain("Risk at Song: Might wake the house.");
+      }
+      expect((await p.g.answer(first.id, MERGE)).kind).toBe("refused");
+      expect(
+        allSent(p.g).filter((one) => one.url.endsWith("/pulls/1/merge")),
+      ).toEqual([]);
+    },
+  );
+
+  for (const queue of [false, true]) {
+    test.each(["direct call", "merge button", "current card"] as const)(
+      `an unchanged manual ${queue ? "queue" : "merge"} still succeeds through a %s`,
+      async (from) => {
+        const p = await taken();
+        await p.takesOver();
+        await p.look(queue ? { queue: "open" } : {});
+        if (queue)
+          answer(
+            p.g.world.http,
+            graphqlOk({
+              enqueuePullRequest: { mergeQueueEntry: { position: 1 } },
+            }),
+          );
+        else
+          p.g.world.http.respond(
+            "PUT",
+            `${REST}/pulls/1/merge`,
+            ok({ merged: true, sha: p.at.head }),
+          );
+        if (from === "direct call")
+          doneOf(
+            await p.g.press(p.g.home).call("pr.merge", {
+              ...ONE,
+              head: p.at.head,
+              how: null,
+            }),
+          );
+        else if (from === "merge button") {
+          const button = (await p.g.wordDetail(p.g.home, LINK))?.actions.find(
+            (one) => one.call.tool === "pr.merge",
+          );
+          if (button === undefined) throw new Error("no merge button");
+          expect(button.call.input).toHaveProperty(
+            "revision",
+            p.yours()[0]!.key,
+          );
+          doneOf(await p.g.pressWord(p.g.home, LINK, button.label, null));
+        } else doneOf(await p.g.answer(p.yours()[0]!.id, MERGE));
+        const sent = allSent(p.g).filter(
+          (one) =>
+            one.url.endsWith("/pulls/1/merge") ||
+            (one.url === GRAPHQL &&
+              JSON.stringify(one.body).includes("enqueuePullRequest")),
+        );
+        expect(sent).toHaveLength(1);
+        expect(sent[0]?.body).toMatchObject(
+          queue
+            ? { variables: { id: "PR1", head: p.at.head } }
+            : { sha: p.at.head, merge_method: "squash" },
+        );
+      },
+    );
+
+    test.each([false, true])(
+      `a restored version-3 manual ${queue ? "queue" : "merge"} answer needs a revision before the next look (explanation changed: %s)`,
+      async (changed) => {
+        const p = await taken();
+        await p.takesOver();
+        doneOf(await p.explains({ picture: songPicture }));
+        await reviewedDrawing(p);
+        const now: Shows = queue ? { queue: "open" } : {};
+        p.shows(now);
+        expect(
+          (await p.fixer.call("pr.plantUnrevisedMergeCard", {})).kind,
+        ).toBe("queued");
+        const first = p.yours()[0]!;
+        expect(first.key).toContain('"answers":3');
+        expect(first.context).toContain("Risk at Song: Might wake the house.");
+        if (changed)
+          doneOf(
+            await p.explains({
+              picture: { ...songPicture, risks: [] },
+              risk: "It could drown out the alarm.",
+            }),
+          );
+        if (queue)
+          answer(
+            p.g.world.http,
+            graphqlOk({
+              enqueuePullRequest: { mergeQueueEntry: { position: 1 } },
+            }),
+          );
+        else
+          p.g.world.http.respond(
+            "PUT",
+            `${REST}/pulls/1/merge`,
+            ok({ merged: true, sha: p.at.head }),
+          );
+        const sent = () =>
+          allSent(p.g).filter(
+            (one) =>
+              one.url.endsWith("/pulls/1/merge") ||
+              (one.url === GRAPHQL &&
+                JSON.stringify(one.body).includes("enqueuePullRequest")),
+          );
+        const old = await p.g.answer(first.id, MERGE);
+        expect([old.kind, sent()]).toEqual(["refused", []]);
+        expect(why(old)).toContain("Read the new question");
+
+        await reviewedDrawing(p);
+        await p.look(now);
+        const next = p.yours()[0]!;
+        expect(next.id).not.toBe(first.id);
+        expect(next.key).toContain('"answers":4');
+        if (changed) {
+          expect(next.context).toContain("It could drown out the alarm.");
+          expect(next.context).not.toContain("Might wake the house");
+        }
+        expect((await p.g.answer(first.id, MERGE)).kind).toBe("refused");
+        expect(sent()).toEqual([]);
+        doneOf(await p.g.answer(next.id, MERGE));
+        expect(sent()).toHaveLength(1);
+        expect(sent()[0]?.body).toMatchObject(
+          queue
+            ? { variables: { id: "PR1", head: p.at.head } }
+            : { sha: p.at.head, merge_method: "squash" },
+        );
+      },
+    );
+
+    test.each(["before answering", "during the last read"] as const)(
+      `an edit %s refuses the old manual ${queue ? "queue" : "merge"} card without a look, and a fresh question succeeds`,
+      async (when) => {
+        const arrived = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        let pause = false;
+        const guarded = {
+          ...EARLIER,
+          tools: {
+            ...EARLIER.tools,
+            merge: {
+              ...pr.tools.merge,
+              call: async (
+                tend: Tend,
+                input: Parameters<typeof pr.tools.merge.call>[1],
+              ) => {
+                const http: typeof tend.world.http = {
+                  ...tend.world.http,
+                  send: async (request, signal) => {
+                    const response = await tend.world.http.send(
+                      request,
+                      signal,
+                    );
+                    if (pause && request.url === GRAPHQL) {
+                      pause = false;
+                      arrived.resolve();
+                      await resume.promise;
+                    }
+                    return response;
+                  },
+                };
+                return pr.tools.merge.call(
+                  { ...tend, world: { ...tend.world, http } },
+                  input,
+                );
+              },
+            },
+          },
+        } as typeof pr;
+        const p = await taken([], false, guarded);
+        await p.takesOver();
+        doneOf(await p.explains({ picture: songPicture }));
+        await reviewedDrawing(p);
+        const now: Shows = queue ? { queue: "open" } : {};
+        await p.look(now);
+        const first = p.yours()[0]!;
+        expect(first.context).toContain("Risk at Song: Might wake the house.");
+        const risk = "It could drown out the alarm.";
+        const edit = async () => {
+          doneOf(
+            await p.explains({
+              picture: { ...songPicture, risks: [] },
+              risk,
+            }),
+          );
+        };
+        if (queue)
+          answer(
+            p.g.world.http,
+            graphqlOk({
+              enqueuePullRequest: { mergeQueueEntry: { position: 1 } },
+            }),
+          );
+        else
+          p.g.world.http.respond(
+            "PUT",
+            `${REST}/pulls/1/merge`,
+            ok({ merged: true, sha: p.at.head }),
+          );
+        const sent = () =>
+          allSent(p.g).filter(
+            (one) =>
+              one.url.endsWith("/pulls/1/merge") ||
+              (one.url === GRAPHQL &&
+                JSON.stringify(one.body).includes("enqueuePullRequest")),
+          );
+        if (when === "before answering") await edit();
+        pause = when === "during the last read";
+        const answering = p.g.answer(first.id, MERGE);
+        if (pause) {
+          await Promise.race([
+            arrived.promise,
+            answering.then(() => {
+              throw new Error("the merge never reached its last read");
+            }),
+          ]);
+          try {
+            await edit();
+          } finally {
+            resume.resolve();
+          }
+        }
+        const stale = await answering;
+        expect([stale.kind, sent()]).toEqual(["refused", []]);
+        expect(why(stale)).toContain("changed");
+
+        await reviewedDrawing(p);
+        await p.look(now);
+        const next = p.yours()[0]!;
+        expect(next.id).not.toBe(first.id);
+        expect(next.context).toContain(risk);
+        expect(next.context).not.toContain("Might wake the house");
+        doneOf(await p.g.answer(next.id, MERGE));
+        expect(sent()).toHaveLength(1);
+        expect(sent()[0]?.body).toMatchObject(
+          queue
+            ? { variables: { id: "PR1", head: p.at.head } }
+            : { sha: p.at.head, merge_method: "squash" },
+        );
+      },
+    );
+  }
 
   test("Merge it merges the commit the card shows", async () => {
     const { g, at, look, yours, takesOver } = await taken();
@@ -2161,14 +2885,19 @@ describe("a manual change that only the person can land", () => {
     expect(labels).not.toContain("Squash and merge");
   });
 
-  test("Hand back to Tend gives it back, and nothing more is asked", async () => {
-    const { g, look, yours, gates, takesOver } = await taken();
-    await takesOver();
-    await look();
-    doneOf(await g.answer(yours()[0]!.id, HAND_BACK));
-    expect(await gates()).toMatchObject({ manual: false, lands: true });
-    await look();
-    expect(yours()).toEqual([]);
+  test("a removed answer is not permission to merge", async () => {
+    const p = await taken();
+    await p.takesOver();
+    await p.look();
+    expect((await p.g.answer(p.yours()[0]!.id, HAND_BACK)).kind).toBe(
+      "refused",
+    );
+    expect(await p.gates()).toMatchObject({
+      lands: false,
+      next: { kind: "waitFor", who: "person" },
+    });
+    await p.look();
+    expect(p.yours()).toHaveLength(1);
   });
 
   test("a card from before that names a tool that is gone is asked anew at the next look, and its answers work", async () => {
@@ -2180,20 +2909,23 @@ describe("a manual change that only the person can land", () => {
     await look();
     expect(yours()).toHaveLength(1);
     expect(yours()[0]!.id).not.toBe(old!.id);
-    doneOf(await g.answer(yours()[0]!.id, HAND_BACK));
-    expect(await gates()).toMatchObject({ manual: false, lands: true });
+    doneOf(await g.answer(yours()[0]!.id, NOT_YET));
+    expect(await gates()).toMatchObject({
+      manual: true,
+      lands: false,
+      next: { who: "turn" },
+    });
   });
 
-  test("given back with nothing agreed, its Tendy is asked for the proof and nothing lands before it", async () => {
+  test("when nothing is agreed, its Tendy is asked for the proof and nothing lands before it", async () => {
     const { g, look, yours, gates, letters, takesOver } = await taken(null);
     await takesOver();
     await look();
-    const told = letters().length;
     const before = mutations(g).length;
-    doneOf(await g.answer(yours()[0]!.id, "Let Tend land it"));
+    expect(yours()).toEqual([]);
     expect(
       letters()
-        .slice(told)
+        .filter((one) => one.body.includes("pr.agree"))
         .map((one) => one.body),
     ).toEqual([expect.stringContaining("pr.agree")]);
     await look();
@@ -2201,26 +2933,30 @@ describe("a manual change that only the person can land", () => {
     expect(mutations(g)).toHaveLength(before);
   });
 
-  test("a hand-back is refused while GitHub's draft history cannot be read", async () => {
-    const { g, gates, shows, takesOver } = await taken();
-    await takesOver();
-    shows({ unlogged: true });
-    const back = await g.press(g.home).call("pr.whoLands", GIVEN_BACK);
-    expect(why(back)).toContain("draft history");
-    expect((await gates()).manual).toBe(true);
+  test("missing draft history cannot release a personal draft", async () => {
+    const p = await taken();
+    await p.takesOver();
+    await p.look({ draft: true, unlogged: true });
+    const prior = p.cards()[0];
+    if (prior) expect((await p.g.answer(prior.id, YES)).kind).toBe("refused");
+    expect((await p.gates()).manual).toBe(true);
+    expect(mutations(p.g)).toEqual([READY]);
   });
 
-  test("a hand-back from the pull request itself leaves no card behind", async () => {
-    const { g, look, yours, takesOver } = await taken();
-    await takesOver();
-    await look();
-    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
-    await look();
-    expect(yours()).toEqual([]);
+  test("a decision from the detail closes its own question", async () => {
+    const p = await taken();
+    await p.takesOver();
+    await p.look({ draft: true, drafts: ["ConvertToDraft"] });
+    expect(p.cards()).toHaveLength(1);
+    doneOf(await p.g.pressWord(p.g.home, LINK, "Let it land", null));
+    expect((await p.gates()).manual).toBe(false);
+    await p.look({ draft: true, drafts: ["ConvertToDraft"] });
+    expect(p.cards()).toEqual([]);
   });
 
   test("Not yet tells nobody and asks again at the next commit", async () => {
-    const { g, look, yours, takesOver, pushes, letters } = await taken();
+    const { g, look, yours, takesOver, pushes, letters, proves } =
+      await taken();
     await takesOver();
     await look();
     const told = letters().length;
@@ -2230,15 +2966,21 @@ describe("a manual change that only the person can land", () => {
     expect(letters()).toHaveLength(told);
     pushes();
     await look();
+    expect(yours()).toHaveLength(0);
+    await proves();
+    await look();
     expect(yours()).toHaveLength(1);
   });
 
   test("a push replaces the card, so it always offers the commit it shows", async () => {
-    const { at, look, yours, takesOver, pushes } = await taken();
+    const { at, look, yours, takesOver, pushes, proves } = await taken();
     await takesOver();
     await look();
     const [first] = yours();
     pushes();
+    await look();
+    expect(yours()).toHaveLength(0);
+    await proves();
     await look();
     expect(yours()).toHaveLength(1);
     expect(yours()[0]?.id).not.toBe(first!.id);
@@ -2277,63 +3019,55 @@ describe("a manual change that only the person can land", () => {
     await look({ draft: true });
     expect(yours()).toEqual([]);
     const why = g.record().closes.find((one) => one.ask === card)?.why ?? "";
-    expect(why).toContain("only you");
+    expect(why).toContain("new card");
     expect(why).not.toContain("nothing is asked");
   });
 
-  test("with nothing agreed, letting Tend land it asks its Tendy for the proof, and the person no more", async () => {
-    const { g, look, yours, options, letters } = await taken(null);
-    await look();
-    expect(options()).toEqual([MERGE, "Let Tend land it", NOT_YET]);
-    doneOf(await g.answer(yours()[0]!.id, "Let Tend land it"));
-    expect(letters().at(-1)?.body).toContain("pr.agree");
-    await look();
-    expect(yours()).toEqual([]);
+  test("a missing agreement routes verification once and never offers a merge", async () => {
+    const p = await taken(null);
+    await p.look();
+    await p.look();
+    expect(p.options()).toEqual([]);
+    expect(
+      p.letters().filter((one) => one.body.includes("pr.agree")),
+    ).toHaveLength(1);
   });
 
-  test("giving Tend a change that was on a merge train, on its own card, is no yes to it: the card that explains it asks for that", async () => {
-    const given = async (
-      needsYou: readonly Json[] | null,
-      label: string,
-    ): Promise<Json> => {
-      const { g, look, yours, takesOver, agrees, gates } =
-        await taken(needsYou);
+  test.each([[[]], [null]] as const)(
+    "a previous merge train still requires a current yes after verification (%p)",
+    async (needs) => {
+      const p = await taken(needs);
       const { key, value } = oldTrain("carried", [1], []);
-      doneOf(await g.press(g.home).call("pr.plant", { key, value }));
-      if (needsYou !== null) await takesOver();
-      await look();
-      doneOf(await g.answer(yours()[0]!.id, label));
-      if (needsYou === null) await agrees();
-      const { manual, holds } = await gates();
-      return [manual, JSON.stringify(holds).includes("without you")] as Json;
-    };
-    expect([
-      await given([], "Hand back to Tend"),
-      await given(null, "Let Tend land it"),
-    ]).toEqual([
-      [false, true],
-      [false, true],
-    ]);
-  });
+      doneOf(await p.g.press(p.g.home).call("pr.plant", { key, value }));
+      if (needs !== null) await p.takesOver();
+      await p.look();
+      if (needs === null) await p.agrees();
+      expect(JSON.stringify((await p.gates()).holds)).toContain("without you");
+      expect((await p.gates()).lands).toBe(false);
+    },
+  );
 
-  test("Not yet to the merge is no answer to the yes, nor the other way round, and a hand-back ends it", async () => {
-    const { g, look, cards, yours, takesOver } = await taken([LOOK]);
-    await look({ draft: true });
-    doneOf(await g.answer(cards()[0]!.id, NOT_YET));
-    await takesOver();
-    await look();
-    expect(yours()).toHaveLength(1);
-    doneOf(await g.answer(yours()[0]!.id, NOT_YET));
-    await look();
-    expect(yours()).toEqual([]);
-    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
-    await takesOver();
-    await look();
-    expect(yours()).toHaveLength(1);
+  test("Not yet survives a direct press and a restart before the next question", async () => {
+    const p = await taken([LOOK]);
+    await p.look({ draft: true });
+    doneOf(await p.g.answer(p.cards()[0]!.id, NOT_YET));
+    await p.takesOver();
+    await p.look();
+    expect(p.yours()).toEqual([]);
+    p.g.clock.advance(24 * 60 * 60_000);
+    await p.look();
+    doneOf(await p.g.answer(p.yours()[0]!.id, NOT_YET));
+    p.g.restart();
+    await p.look();
+    expect(p.yours()).toEqual([]);
+    p.g.clock.advance(24 * 60 * 60_000);
+    await p.look();
+    expect(p.yours()).toHaveLength(1);
+    expect((await p.gates()).lands).toBe(false);
   });
 
   test("after its Tendy ended, whoever reads the open pull requests asks, and closes the card once the change ended", async () => {
-    const { g, me, shows, yours, takesOver } = await taken();
+    const { g, me, at, shows, yours, takesOver } = await taken();
     g.choose("repository", REMOTE);
     await takesOver();
     await g.leave(me, { kind: "person" });
@@ -2342,6 +3076,7 @@ describe("a manual change that only the person can land", () => {
       {
         ...pull(1, 1),
         headRefName: me,
+        headRefOid: at.head,
         author: { login: TEND },
         updatedAt: "2026-01-04T00:00:00Z",
       },
@@ -2352,7 +3087,6 @@ describe("a manual change that only the person can land", () => {
       await g.acted();
     }
     expect(yours()).toHaveLength(1);
-    // Closed on GitHub, it is on no list of open ones any more.
     shows({ closed: true });
     listsOpen(g.world.http, []);
     await g.advance(OPEN_PULLS_LOOK_MS);
@@ -2370,15 +3104,22 @@ describe("a manual change that only the person can land", () => {
     expect(yours()).toHaveLength(1);
   });
 
-  test("a Tendy that ends before it agreed a proof leaves the change to the person again", async () => {
+  test("a Tendy ending before agreeing a proof passes verification to the garden", async () => {
     const { g, me, look, yours, options } = await taken(null);
     await look();
-    doneOf(await g.answer(yours()[0]!.id, "Let Tend land it"));
+    expect(yours()).toEqual([]);
     await look();
     expect(yours()).toEqual([]);
     await g.leave(me, { kind: "person" });
     await g.wear("fixer").call("pr.askAsHead", {});
-    expect(options()).toEqual([MERGE, NOT_YET]);
+    expect(options()).toEqual([]);
+    expect(
+      g
+        .record()
+        .mails.some(
+          (one) => one.to !== me && one.body.includes("needs verification"),
+        ),
+    ).toBe(true);
   });
 
   test("a change that ended closes its card though what tended it is forgotten", async () => {
@@ -2409,7 +3150,14 @@ describe("a manual change that only the person can land", () => {
     const { g, me, options } = await taken(null);
     await g.leave(me, { kind: "person" });
     await g.wear("fixer").call("pr.askAsHead", {});
-    expect(options()).toEqual([MERGE, NOT_YET]);
+    expect(options()).toEqual([]);
+    expect(
+      g
+        .record()
+        .mails.some(
+          (one) => one.to !== me && one.body.includes("needs verification"),
+        ),
+    ).toBe(true);
   });
 
   test("while a reviewer holds the commit no card offers the merge, and one open closes with why", async () => {
@@ -2446,7 +3194,7 @@ describe("a manual change that only the person can land", () => {
     expect(yours()).toHaveLength(1);
   });
 
-  test("a garden that writes the repository's name in another case finds the same card", async () => {
+  test("the same repository in another case replaces a decision when ownership changes", async () => {
     const { g, me, shows, yours, takesOver, look } = await taken();
     g.choose("repository", REMOTE.replace("o/r", "O/R"));
     await takesOver();
@@ -2466,7 +3214,9 @@ describe("a manual change that only the person can land", () => {
     ]);
     await g.advance(OPEN_PULLS_LOOK_MS);
     await g.acted();
-    expect(yours()).toEqual(first);
+    expect(yours()).toHaveLength(1);
+    expect(yours()[0]?.id).not.toBe(first[0]!.id);
+    expect((await g.answer(first[0]!.id, MERGE)).kind).toBe("refused");
   });
 
   test("two looks at once, and one after, leave the same one card", async () => {
@@ -2485,19 +3235,19 @@ describe("a manual change that only the person can land", () => {
     expect(yours()).toEqual(first);
   });
 
-  test("one whose taker is not known is not offered to merge before the person says who lands it", async () => {
-    const { g, look, yours, options, gates } = await taken();
-    await g.press(g.home).call("pr.plant", {
-      key: `manual:${keyOf(ONE)}`,
-      value: JSON.stringify("unknown"),
-    });
-    await look();
-    expect((await gates()).manual).toBe(true);
-    expect(yours()).toEqual([]);
-    const card = g.record().asks.find(asksWhoLands);
-    doneOf(await g.answer(card!.id, "I do"));
-    await look();
-    expect(options()).toEqual([MERGE, "Hand back to Tend", NOT_YET]);
+  test("unknown draft history is explained on the merge decision, never a hand-back", async () => {
+    const p = await taken();
+    doneOf(
+      await p.g.press(p.g.home).call("pr.plant", {
+        key: `manual:${keyOf(ONE)}`,
+        value: JSON.stringify("unknown"),
+      }),
+    );
+    await p.look();
+    expect(p.options()).toEqual([MERGE, NOT_YET]);
+    expect(p.yours()[0]?.context).toContain("cannot tell");
+    expect((await p.gates()).lands).toBe(false);
+    expect(mutations(p.g)).toEqual([]);
   });
 });
 
@@ -2734,7 +3484,7 @@ describe("a required check that stays red until enough people approved", () => {
     expect(mutations(all.g)).toEqual([READY, OFF, DRAFT]);
   });
 
-  test("auto-merge the person turned on for a change they took over is left as it is", async () => {
+  test("a personal draft cannot leave auto-merge armed over a required approvals check", async () => {
     const all = await planted([], NAMED);
     all.shows(DRAFTED);
     doneOf(await all.g.press(all.g.home).call("pr.draft", ONE));
@@ -2744,7 +3494,7 @@ describe("a required check that stays red until enough people approved", () => {
       autoMerge: true,
     });
     expect((await all.gates()).manual).toBe(true);
-    expect(mutations(all.g)).toEqual([]);
+    expect(mutations(all.g)).toEqual([OFF]);
   });
 
   test("every reading of the pull request says the check only waits for approvals", async () => {
@@ -3000,7 +3750,6 @@ describe("a red check GitHub does not require", () => {
     expect(all.g.owed(all.me)).toHaveLength(1);
   });
 
-  // As GitHub lists it: what all checks come to together, and how many of them are red.
   const listedRed = async (needsYou: readonly Json[] = []) => {
     const all = await planted(needsYou);
     const lists = (now: Shows): void => {
@@ -3284,13 +4033,15 @@ describe("a red check GitHub does not require", () => {
     expect(waits?.consequence).not.toContain("draft");
   });
 
-  test("on a change the person took over it is its Tendy's to look at, with no card about it", async () => {
+  test("a personal draft asks once about both the draft and the optional red check", async () => {
     const all = await planted([]);
     all.shows(RED);
     doneOf(await all.g.press(all.g.home).call("pr.draft", ONE));
     await all.look(RED);
-    expect(asked(all)).toEqual([]);
-    expect(all.g.owed(all.me)).toHaveLength(1);
+    expect(asked(all)).toMatchObject([{ options: [YES, NOT_YET] }]);
+    expect(all.cards()[0]?.context).toContain("browser");
+    expect(all.cards()[0]?.context).toContain("draft");
+    expect(mutations(all.g)).toEqual([]);
   });
 
   test.each(["browser", "docs"])(
@@ -3322,21 +4073,24 @@ describe("a red check GitHub does not require", () => {
   });
 });
 
-describe("taking a change over in Tend", () => {
+describe("a decision on the pull request", () => {
   const labels = async (g: Garden): Promise<readonly string[]> =>
     (await g.wordDetail(g.home, LINK))?.actions.map((one) => one.label) ?? [];
 
-  test("is offered on a draft whether or not a Reviewer is assigned, and then the person can ready and merge past a check GitHub does not require", async () => {
+  test("shows the check GitHub does not require without offering a takeover", async () => {
     const all = await planted([]);
     const red = {
       ran: { unit: "SUCCESS", browser: "FAILURE" },
       required: ["unit"],
     } as const;
     all.shows({ draft: true, ...red });
-    expect(await labels(all.g)).toContain("Take over in draft");
+    expect(await labels(all.g)).not.toContain("Take over in draft");
     expect(await labels(all.g)).not.toContain("Squash and merge");
-    doneOf(await all.g.pressWord(all.g.home, LINK, "Take over in draft", null));
-    expect((await all.gates()).manual).toBe(true);
+    expect(
+      (await all.g.pressWord(all.g.home, LINK, "Take over in draft", null))
+        .kind,
+    ).toBe("refused");
+    expect((await all.gates()).lands).toBe(false);
     expect(await labels(all.g)).toContain("Ready for review");
     takes(all.g);
     doneOf(await all.g.pressWord(all.g.home, LINK, "Ready for review", null));
@@ -3352,7 +4106,6 @@ describe("a draft from a version that did not note who made it", () => {
   const DRAFTED = { draft: true, drafts: ["ConvertToDraft"] } as const;
   const AGAIN = { drafts: ["ConvertToDraft", "ReadyForReview"] } as const;
 
-  // As the store of an earlier version is found: no word on who made a draft, and whether that version took it for the person's.
   const updated = async (guessed: boolean, needsYou: readonly Json[] = []) => {
     const all = await planted(needsYou, { repository: REMOTE });
     const { g, me } = all;
@@ -3377,6 +4130,7 @@ describe("a draft from a version that did not note who made it", () => {
           ...pull(n, 1),
           title: n === 1 ? TITLE : `Oil lid ${n}`,
           headRefName: n === 1 ? me : `robin/pr-${n}`,
+          headRefOid: n === 1 ? all.at.head : "a",
           isCrossRepository: n === 4,
           author: { login: author },
           updatedAt: "2026-01-04T00:00:00Z",
@@ -3389,14 +4143,13 @@ describe("a draft from a version that did not note who made it", () => {
       g
         .record()
         .asks.filter((one) => one.key?.startsWith("manual-list:") === true);
-    // Those still open, as every other one was answered or closed for one that says more.
     const stillOpen = (asks: readonly Ask[]) => {
       const open = g.tendOf(g.home).openAsks();
       const ids = open.kind === "asks" ? open.asks.map((one) => one.ask) : [];
       return asks.filter((one) => ids.includes(one.id));
     };
     const listed = () => stillOpen(raised());
-    const own = () => stillOpen(g.record().asks.filter(asksWhoLands));
+    const own = () => stillOpen(g.record().asks.filter(asksMerge));
     const manual = async () => (await all.gates()).manual;
     return { ...all, keeps, sweeps, raised, listed, own, manual };
   };
@@ -3405,27 +4158,28 @@ describe("a draft from a version that did not note who made it", () => {
     ["still a draft, and nothing was kept", false, DRAFTED],
     ["still a draft, and kept as the person's", true, DRAFTED],
   ] as const)(
-    "%s: it stays manual and the person is asked once, and Tend goes on when told to",
+    "%s: only the current change decision lets Tend go on",
     async (_name, guessed, now) => {
-      const { g, fixer, look, sweeps, raised, listed, manual } =
-        await updated(guessed);
-      const asks = async () => doneOf(await fixer.call("pr.tender", ONE)).asks;
-      await look(now);
-      expect(await manual()).toBe(true);
-      expect(mutations(g)).toEqual([]);
-      await sweeps();
-      await sweeps();
-      expect(raised()).toHaveLength(1);
-      expect(listed()[0]?.context).toContain(TITLE);
+      const p = await updated(guessed);
+      const asks = async () =>
+        doneOf(await p.fixer.call("pr.tender", ONE)).asks;
+      await p.look(now);
+      expect(await p.manual()).toBe(true);
+      expect(mutations(p.g)).toEqual([]);
+      await p.sweeps();
+      await p.sweeps();
+      expect(p.raised()).toEqual([]);
+      expect(p.cards()).toHaveLength(1);
+      expect(p.cards()[0]?.context).toContain(TITLE);
       expect(await asks()).toBe(true);
-      doneOf(await g.answer(listed()[0]!.id, "Tend"));
-      expect([await manual(), await asks()]).toEqual([false, false]);
-      await sweeps();
-      expect(raised()).toHaveLength(1);
+      doneOf(await p.g.answer(p.cards()[0]!.id, YES));
+      expect([await p.manual(), await asks()]).toEqual([false, false]);
+      await p.sweeps();
+      expect(p.cards()).toEqual([]);
     },
   );
 
-  test("while a manual change waits for its checks, its stand promises no yes to ask for", async () => {
+  test("while a personal draft waits for its checks, its stand promises no yes to ask for", async () => {
     const { look, gates } = await updated(true);
     await look(DRAFTED);
     expect(await gates({ ...DRAFTED, ci: "PENDING" })).toMatchObject({
@@ -3434,7 +4188,6 @@ describe("a draft from a version that did not note who made it", () => {
     });
   });
 
-  // A version before the marks kept only in its record that it had made the draft.
   const draftedBefore = async (needsYou: readonly Json[] = []) => {
     const all = await updated(false, needsYou);
     const person = all.g.press(all.g.home);
@@ -3506,13 +4259,13 @@ describe("a draft from a version that did not note who made it", () => {
     expect(await manual()).toBe(true);
   });
 
-  test("one the person took over by a press stays theirs, though Tend had made the draft", async () => {
+  test("a personal press still needs a current merge decision, though Tend made the draft", async () => {
     const { g, keeps, look, own, manual } = await draftedBefore();
     await keeps(`manual:${keyOf(ONE)}`, "person");
     await look(DRAFTED);
     await look(AGAIN);
     expect(await manual()).toBe(true);
-    expect(own()).toEqual([]);
+    expect(own()).toHaveLength(1);
     expect(mutations(g)).toEqual([]);
   });
 
@@ -3524,7 +4277,7 @@ describe("a draft from a version that did not note who made it", () => {
     ["GitHub's log is cut short", { ...DRAFTED, unlogged: true }],
     ["it was out of draft when Tend first looked", AGAIN],
   ] as const)(
-    "its record proves nothing where %s: it stays manual, and the person is asked who lands it",
+    "its record proves nothing where %s: it stays blocked and asks whether to merge this version",
     async (_name, now) => {
       const { g, look, own, manual } = await draftedBefore();
       await look(now);
@@ -3545,16 +4298,15 @@ describe("a draft from a version that did not note who made it", () => {
     expect(mutations(g)).toEqual([]);
   });
 
-  test("one the version before took for the person's stays theirs, and nobody is asked, though Tend had made the draft", async () => {
+  test("a legacy marker still requires a current decision even when Tend made the draft", async () => {
     const { keeps, look, own, manual } = await draftedBefore();
     await keeps(`manual:${keyOf(ONE)}`, true);
     await look(DRAFTED);
     await look(AGAIN);
     expect(await manual()).toBe(true);
-    expect(own()).toEqual([]);
+    expect(own()).toHaveLength(1);
   });
 
-  // As a version kept it that forgot whose the draft was once it had marked it ready.
   const forgotten = async () => {
     const all = await updated(false);
     await all.keeps(`draft-seen:${keyOf(ONE)}`, { last: "E1" });
@@ -3563,29 +4315,27 @@ describe("a draft from a version that did not note who made it", () => {
   };
 
   test.each(["Tend", "I do"] as const)(
-    "a ready one nobody can tell the taker of is asked about at the first look, on one card that names it: %s",
-    async (says) => {
-      const { g, look, own, sweeps, raised, manual } = await forgotten();
-      await look({ ...AGAIN, approved: false, ci: "PENDING" });
-      const [card] = own();
+    "an obsolete %s answer never releases an uncertain change",
+    async (label) => {
+      const p = await forgotten();
+      await p.look({ ...AGAIN, approved: false, ci: "PENDING" });
+      expect(p.own()).toEqual([]);
+      await p.sweeps();
+      await p.look(AGAIN);
+      const [card] = p.own();
       expect(card?.context).toContain(TITLE);
-      await sweeps();
-      await look(AGAIN);
-      expect(own()).toEqual([card!]);
-      expect(raised()).toEqual([]);
-      expect([await manual(), mutations(g)]).toEqual([true, []]);
-      doneOf(await g.answer(card!.id, says));
-      expect(await manual()).toBe(says === "I do");
-      await look(AGAIN);
-      expect(own()).toEqual([]);
+      expect(card?.context).toContain("cannot tell");
+      expect(p.raised()).toEqual([]);
+      expect((await p.g.answer(card!.id, label)).kind).toBe("refused");
+      expect([await p.manual(), mutations(p.g)]).toEqual([true, []]);
     },
   );
 
   test.each([
-    ["is a draft again", { draft: true, drafts: ["ConvertToDraft"] }],
+    ["is a draft again", DRAFTED],
     ["merges by itself", { ...AGAIN, autoMerge: true }],
     ["ended", { ...AGAIN, closed: true }],
-  ] as const)("its own card closes once it %s", async (_name, now) => {
+  ] as const)("its merge question closes once it %s", async (_name, now) => {
     const { look, own } = await forgotten();
     await look(AGAIN);
     expect(own()).toHaveLength(1);
@@ -3593,110 +4343,134 @@ describe("a draft from a version that did not note who made it", () => {
     expect(own()).toEqual([]);
   });
 
-  test("closing its own card says as much as I do, and it does not come back", async () => {
-    const { g, look, own, sweeps, raised, manual } = await forgotten();
-    await look(AGAIN);
-    const [card] = own();
-    await g.dismiss(card!.id);
-    for (const _ of [1, 2, 3]) await look({ ...AGAIN, approved: false });
-    await sweeps();
-    expect(own()).toEqual([]);
-    expect(raised()).toEqual([]);
-    expect(await manual()).toBe(true);
+  test("dismissing an uncertain decision is never consent", async () => {
+    const p = await forgotten();
+    await p.look(AGAIN);
+    await p.g.dismiss(p.own()[0]!.id);
+    for (const _ of [1, 2, 3]) await p.look({ ...AGAIN, approved: false });
+    await p.sweeps();
+    expect(p.own()).toEqual([]);
+    expect(p.raised()).toEqual([]);
+    expect(await p.manual()).toBe(true);
+    expect(mutations(p.g)).toEqual([]);
+    await p.look(AGAIN);
+    expect(p.own()).toHaveLength(1);
   });
 
-  test("Tend on its own card says that it asks for a yes first, where it will", async () => {
-    const said = async (
-      nothingWithoutYou: string,
-      onTrain: boolean,
-    ): Promise<boolean> => {
-      const { g, look, own } = await forgotten();
-      g.choose("pr.nothingWithoutYou", nothingWithoutYou);
+  test.each([
+    ["never", false, false],
+    ["always", false, true],
+    ["never", true, true],
+  ] as const)(
+    "the uncertain merge decision includes every required reason (%s, train: %s)",
+    async (setting, train, required) => {
+      const p = await forgotten();
+      p.g.choose("pr.nothingWithoutYou", setting);
       const { key, value } = oldTrain("carried", [1], []);
-      if (onTrain)
-        doneOf(await g.press(g.home).call("pr.plant", { key, value }));
-      await look(AGAIN);
-      return JSON.stringify(own()[0]!.wants).includes("your yes first");
-    };
-    expect([
-      await said("never", false),
-      await said("always", false),
-      await said("never", true),
-    ]).toEqual([false, true, true]);
-  });
+      if (train)
+        doneOf(await p.g.press(p.g.home).call("pr.plant", { key, value }));
+      await p.look(AGAIN);
+      expect(p.own()).toHaveLength(1);
+      expect(p.own()[0]!.context.includes("without you")).toBe(required);
+      expect((await p.gates()).lands).toBe(false);
+    },
+  );
 
-  test("Tend on its own card is no yes to one that was on a merge train", async () => {
-    const { g, look, own, gates } = await forgotten();
+  test("a decision from before the update never approves an earlier train", async () => {
+    const p = await forgotten();
     const { key, value } = oldTrain("carried", [1], []);
-    doneOf(await g.press(g.home).call("pr.plant", { key, value }));
-    await look(AGAIN);
-    doneOf(await g.answer(own()[0]!.id, "Tend"));
-    expect(await gates()).toMatchObject({
-      manual: false,
+    doneOf(await p.g.press(p.g.home).call("pr.plant", { key, value }));
+    await p.look(AGAIN);
+    expect((await p.g.answer(p.own()[0]!.id, "Tend")).kind).toBe("refused");
+    expect(await p.gates()).toMatchObject({
       lands: false,
-      holds: [{ who: "person" }],
+      holds: [{ who: "person" }, { who: "person" }],
     });
   });
 
-  test("one the list asks about has no card of its own", async () => {
-    const { look, sweeps, own, listed } = await forgotten();
-    await look(DRAFTED);
-    await sweeps();
-    expect(listed()).toHaveLength(1);
-    await look(AGAIN);
-    expect(own()).toEqual([]);
+  test("only one current decision replaces a draft question when it becomes ready", async () => {
+    const p = await forgotten();
+    await p.look(DRAFTED);
+    await p.sweeps();
+    const [old] = p.cards();
+    expect(p.listed()).toEqual([]);
+    await p.look(AGAIN);
+    expect(p.own()).toHaveLength(1);
+    expect(p.cards()).toEqual([]);
+    expect((await p.g.answer(old!.id, YES)).kind).toBe("refused");
   });
 
-  test("the list says that one from a merge train asks first, and Tend on it is no yes to that one", async () => {
-    const { g, look, sweeps, listed, gates } = await updated(true);
+  test("the draft decision names a prior train and declining it releases nothing", async () => {
+    const p = await updated(true);
     const { key, value } = oldTrain("carried", [1], []);
-    doneOf(await g.press(g.home).call("pr.plant", { key, value }));
-    await look(DRAFTED);
-    await sweeps();
-    const said = JSON.stringify(listed()[0]!.wants);
-    doneOf(await g.answer(listed()[0]!.id, "Tend"));
-    const { manual, holds } = await gates();
-    expect([
-      said.includes("One that was on a merge train asks for your yes first."),
-      manual,
-      JSON.stringify(holds).includes("without you"),
-    ]).toEqual([true, false, true]);
+    doneOf(await p.g.press(p.g.home).call("pr.plant", { key, value }));
+    await p.look(DRAFTED);
+    await p.sweeps();
+    expect(p.cards()[0]?.context).toContain("without you");
+    doneOf(await p.g.answer(p.cards()[0]!.id, NOT_YET));
+    expect(await p.gates()).toMatchObject({ manual: true, lands: false });
   });
 
-  test("one card asks about all of them, and a later one asks only about what is new", async () => {
-    const { g, look, keeps, sweeps, listed } = await updated(true);
-    const agreedOn = async (n: number) => {
-      await keeps(
+  test("listing outside agreements alongside a held change never asks about them", async () => {
+    const p = await updated(true);
+    await p.look(DRAFTED);
+    for (const n of [2, 3]) {
+      await p.keeps(
         branchKey("o", "r", `robin/pr-${n}`),
-        acceptedAt("a", g.home, 0) as unknown as Json,
+        acceptedAt("a", p.g.home, 0) as unknown as Json,
       );
-      await keeps(`manual:${keyOf({ ...ONE, number: n })}`, "unknown");
-    };
-    await look(DRAFTED);
-    await agreedOn(2);
-    await sweeps([2]);
-    expect(listed()).toHaveLength(1);
-    expect(listed()[0]?.context).toContain("Oil lid 2");
-    expect(listed()[0]?.context).toContain(TITLE);
-    doneOf(await g.answer(listed()[0]!.id, "I do"));
-    await agreedOn(3);
-    await sweeps([2, 3]);
-    expect(listed()).toHaveLength(1);
-    expect(listed()[0]?.context).toContain("Oil lid 3");
-    expect(listed()[0]?.context).not.toContain(TITLE);
+      await p.keeps(`manual:${keyOf({ ...ONE, number: n })}`, "unknown");
+      await p.sweeps(n === 2 ? [2] : [2, 3]);
+      expect(p.cards()).toHaveLength(1);
+      expect(p.cards()[0]?.context).toContain(TITLE);
+      expect(JSON.stringify(p.g.record().asks)).not.toContain("Oil lid");
+    }
   });
 
-  test("once the person says they land it, it stays theirs through a restart", async () => {
-    const { g, look, sweeps, raised, listed, manual } = await updated(true);
-    await look(DRAFTED);
-    await sweeps();
-    doneOf(await g.answer(listed()[0]!.id, "I do"));
-    g.restart();
-    await look(AGAIN);
-    await sweeps();
-    expect(await manual()).toBe(true);
-    expect(raised()).toHaveLength(1);
-    expect(mutations(g)).toEqual([]);
+  test("a repository brings back just one uncertain decision at a time and no answer covers its neighbor", async () => {
+    const p = await forgotten();
+    const two = { ...ONE, number: 2 };
+    const other = p.g.wear("fixer");
+    doneOf(await other.call("pr.take", two));
+    await p.keeps(`manual:${keyOf(two)}`, "unknown");
+    const ask = async (number: number) => {
+      p.shows({ ...DRAFTED, number });
+      expect((await p.fixer.call("pr.askAsHead", { number })).kind).not.toBe(
+        "refused",
+      );
+    };
+    const questions = () =>
+      p.g.record().asks.filter((one) => one.key?.startsWith("yes:"));
+    await ask(1);
+    await ask(2);
+    expect(questions()).toHaveLength(1);
+    p.g.restart();
+    await ask(2);
+    expect(questions()).toHaveLength(1);
+    p.shows(DRAFTED);
+    doneOf(await p.g.answer(questions()[0]!.id, YES));
+    await ask(2);
+    expect(questions()).toHaveLength(2);
+    expect(questions()[1]!.key).toStartWith(yesKey(two));
+    expect(doneOf(await other.call("pr.gates", two))).toMatchObject({
+      lands: false,
+      next: { who: "person", kind: "waitFor" },
+    });
+    expect(mutations(p.g)).toEqual([]);
+  });
+
+  test("an uncertain change stays blocked through a restart", async () => {
+    const p = await updated(true);
+    await p.look(DRAFTED);
+    await p.sweeps();
+    doneOf(await p.g.answer(p.cards()[0]!.id, NOT_YET));
+    p.g.restart();
+    await p.look(AGAIN);
+    await p.sweeps();
+    expect(await p.manual()).toBe(true);
+    expect(p.own()).toEqual([]);
+    expect(p.raised()).toEqual([]);
+    expect(mutations(p.g)).toEqual([]);
   });
 
   test("a draft made on GitHub after Tend looked is the person's, and nobody is asked whose it is", async () => {
@@ -3743,67 +4517,59 @@ describe("a draft from a version that did not note who made it", () => {
       ).toBe("denied");
   });
 
-  test("a card that is gone with no answer comes back, as the change still waits", async () => {
-    const { g, look, sweeps, listed } = await updated(true);
-    await look(DRAFTED);
-    await sweeps();
+  test("a decision closed without an answer comes back only once", async () => {
+    const p = await updated(true);
+    await p.look(DRAFTED);
+    await p.sweeps();
     doneOf(
-      await g.wear("fixer").close(listed()[0]!.id, "its garden ended", null),
+      await p.g.wear("fixer").close(p.cards()[0]!.id, "its garden ended", null),
     );
-    expect(listed()).toEqual([]);
-    await sweeps();
-    expect(listed()).toHaveLength(1);
+    expect(p.cards()).toEqual([]);
+    await p.sweeps();
+    await p.look(DRAFTED);
+    expect(p.cards()).toHaveLength(1);
   });
 
-  test("Tend leaves alone a change the person took over since the card was raised", async () => {
-    const { g, look, sweeps, listed, manual, shows } = await updated(true);
-    await look(DRAFTED);
-    await sweeps();
-    shows(DRAFTED);
-    doneOf(await g.press(g.home).call("pr.draft", ONE));
-    doneOf(await g.answer(listed()[0]!.id, "Tend"));
-    expect(await manual()).toBe(true);
-    expect(mutations(g)).toEqual([]);
+  test.each(["a press", "a new draft", "closure"] as const)(
+    "an older answer cannot change the draft after %s",
+    async (event) => {
+      const p = await updated(true);
+      await p.look(DRAFTED);
+      await p.sweeps();
+      const [card] = p.cards();
+      if (event === "a press")
+        doneOf(await p.g.press(p.g.home).call("pr.draft", ONE));
+      else if (event === "a new draft")
+        p.shows({
+          draft: true,
+          drafts: ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"],
+        });
+      else p.shows({ ...DRAFTED, closed: true });
+      expect((await p.g.answer(card!.id, YES)).kind).toBe("refused");
+      expect(mutations(p.g)).toEqual([]);
+      if (event !== "closure") expect(await p.manual()).toBe(true);
+    },
+  );
+
+  test("a change entrusted to Tend stays in scope whoever opened it", async () => {
+    const p = await updated(true);
+    await p.look(DRAFTED);
+    await p.sweeps([], "robin");
+    expect(p.cards()).toHaveLength(1);
+    expect(p.cards()[0]?.context).toContain(TITLE);
   });
 
-  test("Tend leaves alone one the person made a draft on GitHub just before the answer", async () => {
-    const { g, look, sweeps, listed, manual, shows } = await updated(true);
-    await look(DRAFTED);
-    await sweeps();
-    shows({
-      draft: true,
-      drafts: ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"],
-    });
-    doneOf(await g.answer(listed()[0]!.id, "Tend"));
-    expect(await manual()).toBe(true);
+  test("a decision elsewhere leaves no ownership question", async () => {
+    const p = await updated(true);
+    await p.look(DRAFTED);
+    await p.sweeps();
+    doneOf(await p.g.pressWord(p.g.home, LINK, "Let it land", null));
+    await p.sweeps();
+    expect(p.listed()).toEqual([]);
+    expect(await p.manual()).toBe(false);
   });
 
-  test("a card takes the answer though a change on it closed since", async () => {
-    const { g, look, sweeps, listed } = await updated(true);
-    await look(DRAFTED);
-    await sweeps();
-    await look({ ...DRAFTED, closed: true });
-    doneOf(await g.answer(listed()[0]!.id, "Tend"));
-  });
-
-  test("one somebody else opened, which a Tendy took up, is on the list too", async () => {
-    const { look, sweeps, listed } = await updated(true);
-    await look(DRAFTED);
-    await sweeps([], "robin");
-    expect(listed()[0]?.context).toContain(TITLE);
-  });
-
-  test("one handed back elsewhere leaves the list", async () => {
-    const { g, look, sweeps, listed, manual } = await updated(true);
-    await look(DRAFTED);
-    await sweeps();
-    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
-    await sweeps();
-    expect(listed()).toEqual([]);
-    expect(await manual()).toBe(false);
-  });
-
-  test("one that no Tendy ever had is told apart and listed too", async () => {
+  test("one that no Tendy ever had stays outside, even with a legacy marker", async () => {
     const { g, shows, keeps, sweeps, listed } = await updated(true);
     await keeps(
       branchKey("o", "r", "robin/pr-2"),
@@ -3812,16 +4578,18 @@ describe("a draft from a version that did not note who made it", () => {
     await keeps(`manual:${keyOf({ ...ONE, number: 2 })}`, true);
     shows(DRAFTED);
     await sweeps([2]);
-    expect(listed()[0]?.context).toContain("Oil lid 2");
+    expect(listed()).toEqual([]);
+    expect(JSON.stringify(g.record().asks)).not.toContain("Oil lid 2");
   });
 
   test("while GitHub's log lags behind the draft it shows, nothing is concluded from it", async () => {
-    const { look, sweeps, listed, manual } = await updated(false);
+    const { look, sweeps, listed, manual, cards } = await updated(false);
     await look({ draft: true });
     await look(DRAFTED);
     await sweeps();
     expect(await manual()).toBe(true);
-    expect(listed()).toHaveLength(1);
+    expect(listed()).toEqual([]);
+    expect(cards()).toHaveLength(1);
   });
 
   test.each([true, false])(
@@ -3839,22 +4607,31 @@ describe("a draft from a version that did not note who made it", () => {
     },
   );
 
-  test("a hand-back while GitHub's log is behind holds once the log tells of the draft", async () => {
-    const { g, look, manual, shows } = await updated(true);
-    await look();
-    shows({ draft: true });
-    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
-    await look(DRAFTED);
-    expect(await manual()).toBe(false);
+  test("a removed action cannot resolve a draft before its log arrives", async () => {
+    const p = await updated(true);
+    await p.look();
+    p.shows({ draft: true });
+    expect(
+      (await p.g.press(p.g.home).call("pr.whoLands", GIVEN_BACK)).kind,
+    ).toBe("refused");
+    await p.look(DRAFTED);
+    expect(await p.manual()).toBe(true);
+    expect(mutations(p.g)).toEqual([]);
   });
 
-  test("a look at a log older than the hand-back does not take the change over again", async () => {
-    const { g, look, manual, shows } = await updated(false);
-    shows({ drafts: ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"] });
-    await manual();
-    doneOf(await g.press(g.home).call("pr.whoLands", GIVEN_BACK));
-    await look(AGAIN);
-    expect(await manual()).toBe(false);
+  test("a log older than the approved draft cannot cause a ready write", async () => {
+    const p = await updated(false);
+    await p.look({
+      draft: true,
+      drafts: ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"],
+    });
+    doneOf(await p.g.answer(p.cards()[0]!.id, YES));
+    await p.look({ ...AGAIN, draft: true });
+    expect(await p.gates()).toMatchObject({
+      draftBy: "unread",
+      next: { kind: "waitFor", who: "tend", line: "checking draft history" },
+    });
+    expect(mutations(p.g)).toEqual([]);
   });
 
   test("GitHub listing them in another order raises no other card", async () => {
@@ -3870,37 +4647,29 @@ describe("a draft from a version that did not note who made it", () => {
     await sweeps([2, 3]);
     await sweeps([3, 2]);
     await sweeps([2, 3]);
-    expect(raised()).toHaveLength(1);
+    expect(raised()).toHaveLength(0);
+    expect(JSON.stringify(g.record().asks)).not.toContain("Oil lid");
   });
 
-  test("closing the card says as much as I do only where that is all it asks: never for a change with nothing agreed", async () => {
-    const { g, keeps, look, sweeps, listed } = await updated(true);
-    await look(DRAFTED);
-    await keeps(LIST_KEY, null);
-    await sweeps([2]);
-    const leaves = () =>
-      listed().flatMap(({ wants }) =>
-        wants.kind === "answer"
-          ? wants.questions[0]!.options.filter((one) => one.whenLeft)
-          : [],
-      );
-    expect(listed()[0]?.context).toContain("Oil lid 2");
-    expect(listed()[0]?.context).toContain(TITLE);
-    expect(leaves()).toEqual([]);
-    doneOf(
-      await g.wear("fixer").close(listed()[0]!.id, "closed on the page", null),
-    );
-    await sweeps([2]);
-    expect(listed()[0]?.context).not.toContain("Oil lid 2");
-    expect(leaves()).toMatchObject([
-      {
-        label: "I do",
-        consequence: expect.stringContaining("Closing this card says the same"),
-      },
-    ]);
+  test("neither closing nor dismissing a decision can answer it", async () => {
+    const p = await updated(true);
+    await p.look(DRAFTED);
+    await p.keeps(LIST_KEY, null);
+    await p.sweeps([2]);
+    const [card] = p.cards();
+    expect(card?.context).toContain(TITLE);
+    expect(card?.context).not.toContain("Oil lid 2");
+    expect(
+      card?.wants.kind === "answer" &&
+        card.wants.questions[0]!.options.filter((one) => one.whenLeft),
+    ).toEqual([]);
+    await p.g.dismiss(card!.id);
+    await p.sweeps([2]);
+    expect((await p.gates()).lands).toBe(false);
+    expect(mutations(p.g)).toEqual([]);
   });
 
-  test("a fork's change is known by its number", async () => {
+  test("a fork with a legacy agreement for its number is not adopted", async () => {
     const { g, look, keeps, sweeps, listed } = await updated(true);
     await keeps(
       agreementKey({ ...ONE, number: 4, fork: true, headRef: "" }),
@@ -3909,7 +4678,8 @@ describe("a draft from a version that did not note who made it", () => {
     await keeps(`manual:${keyOf({ ...ONE, number: 4 })}`, "unknown");
     await look();
     await sweeps([4]);
-    expect(listed()[0]?.context).toContain("Oil lid 4");
+    expect(listed()).toEqual([]);
+    expect(JSON.stringify(g.record().asks)).not.toContain("Oil lid 4");
   });
 });
 
@@ -4169,6 +4939,23 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     return { ...all, fern, lifts };
   };
 
+  test("no wait takes the place of an older hold: it is refused, and says how to do both without a gap", async () => {
+    const { g, fixer, gates } = await holding((one) => [
+      doneBy(`tendy:${one}`, PASSES_ON, "person"),
+    ]);
+    const by = `Fern: ${PASSES_ON}`;
+    const set = await fixer.call("pr.waitFor", {
+      ...ONE,
+      on: "approvals: 2",
+      insteadOf: by,
+    });
+    expect([
+      set.kind === "refused" ? set.refusal.why : null,
+      mutations(g),
+      (await gates()).blocked,
+    ]).toMatchObject([carriedStaysWords(by), [], [{ by }]]);
+  });
+
   test("Not yet on an older hold never releases an upgraded takeover, even after restart", async () => {
     const { g, me, at, look, says, gates } = await holding(() => [
       doneBy("person", "legal agrees", "person"),
@@ -4191,8 +4978,12 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     await says(NOT_YET);
     g.restart();
     expect((await gates()).manual).toBe(true);
-    doneOf(await person.call("pr.whoLands", GIVEN_BACK));
-    expect((await gates()).manual).toBe(false);
+    expect((await person.call("pr.whoLands", GIVEN_BACK)).kind).toBe("refused");
+    expect(await gates()).toMatchObject({
+      manual: true,
+      lands: false,
+      next: { who: "turn" },
+    });
   });
 
   for (const mode of ["agreed", "manual"] as const) {
@@ -4277,8 +5068,10 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
         ]),
       });
       expect(mutations(g)).not.toContain(READY);
-      if (!manual) takes(g);
       doneOf(await lifts(g.press(g.home), second));
+      expect(mutations(g)).not.toContain(READY);
+      if (!manual) takes(g);
+      await look({ draft: true });
       expect(mutations(g).includes(READY)).toBe(!manual);
       await merge({}, manual);
     });
@@ -4571,7 +5364,7 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     },
   );
 
-  test("a Fixer taking over a shared listing leaves manual auto-merge alone", async () => {
+  test("a shared listing disarms automatic landing on an entrusted change after its Fixer ends", async () => {
     const all = await planted(null, {
       repository: REMOTE,
       "pr.nothingWithoutYou": "always",
@@ -4582,7 +5375,9 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     listsOpen(g.world.http, [pull(1, 1)]);
     await tick(g);
     g.wear("fixer");
-    expect(await armedByABot(all, 7)).toEqual([]);
+    const writes = await armedByABot(all, 7);
+    expect(writes.length).toBeGreaterThan(0);
+    expect([...new Set(writes)]).toEqual([OFF]);
   });
 
   test("pr.agree names each that still stands on its pull request and what ends it, and pr.view lists it as pr.unblock takes it", async () => {
@@ -4729,7 +5524,6 @@ describe("the next pull request of the same branch", () => {
     expect(await kept()).toEqual(before);
   });
 
-  // Each merges on GitHub with nobody looking, and the look at it comes after the next was gone on with.
   const goneOn = async (
     how: (all: Awaited<ReturnType<typeof planted>>) => Promise<void>,
     proof: Json = { kind: "shown", what: PROOF },
@@ -4847,7 +5641,6 @@ describe("the next pull request of the same branch", () => {
     const all = await planted([]);
     const { g, fixer, look } = all;
     await look({ draft: true });
-    // GitHub's clock runs ahead, so what is agreed next seems older than the merge.
     const merged = { merged: g.clock.now() + 3_600_000 };
     await look(merged);
     const key = branchKey("o", "r", all.me);
@@ -4915,7 +5708,6 @@ test("an ADR asks for the yes at each head, whatever case its label is in, and a
 describe("a wait until a time", () => {
   const MINUTE_MS = 60_000;
 
-  // Pr looks three minutes after the time, and again five minutes later.
   test.each([
     ["the look after it", 0, 3],
     ["the look after one that fails", 1, 8],
@@ -4956,7 +5748,7 @@ describe("a wait until a time", () => {
 });
 
 describe("nothing without me", () => {
-  test("every change waits for a yes, once for each change", async () => {
+  test("every version waits for a yes", async () => {
     const { look, cards, says, pushes, proves } = await planted([], {
       "pr.nothingWithoutYou": "always",
     });
@@ -4966,7 +5758,7 @@ describe("nothing without me", () => {
     pushes();
     await proves();
     await look();
-    expect([first, cards().length]).toEqual([1, 0]);
+    expect([first, cards().length]).toEqual([1, 1]);
   });
 
   test("until a time, it ends by itself, and the card with it", async () => {
@@ -4997,9 +5789,8 @@ describe("what the person reads before their yes", () => {
   const OWES =
     "owes its explanation for your yes: what changes and what could go wrong";
 
-  // Proved and accepted at its head, and explained by nobody yet.
-  const unexplained = async (headed = false) => {
-    const p = await planted(null, ALWAYS, headed);
+  const unexplained = async (headed = false, toolkit: typeof pr = EARLIER) => {
+    const p = await planted(null, ALWAYS, headed, toolkit);
     const accepted = async (what = PROOF): Promise<void> => {
       await p.showsProof(what, "12 pass", SILENT);
       await p.reviewedAs("asked");
@@ -5052,9 +5843,9 @@ describe("what the person reads before their yes", () => {
     expect(answersOf(p)).toEqual({
       question: "May “Teach the shelf to sing” (o/r#1) land?",
       holdsUp: "opening it for review on GitHub",
-      yes: "Tend opens it for review on GitHub, and merges once review, checks and approvals are in. Your yes also covers later changes to this pull request. You are asked again if one needs a new decision.",
+      yes: "Tend opens it for review on GitHub, and merges once review, checks and approvals are in. You are asked again if a later push needs a new decision.",
       notYet:
-        "It stays open and does not merge. Whoever works on it is told, and you are asked again when it changes.",
+        "It stays open and does not merge. Tend asks again tomorrow or when it changes.",
     });
   });
 
@@ -5066,6 +5857,114 @@ describe("what the person reads before their yes", () => {
     by: 'Text("sprout 1, who works on it, wrote this.")',
     accepted: 'Stack("row", [Badge("Accepted", "good"), Text("Tend review")])',
   } as const;
+
+  test("the picture opens the card, its facts and comparison are in Full details and a correction replaces it", async () => {
+    const p = await planted(null, ALWAYS);
+    doneOf(
+      await p.fixer.call("pr.agree", {
+        proof: [{ kind: "shown", what: PROOF }],
+        needsYou: [{ ...LOOK, change: { before: "Silent", after: "Music" } }],
+        safe: [],
+      }),
+    );
+    await p.showsProof(PROOF, "12 pass", SILENT);
+    await p.reviewedAs("asked");
+    await p.reviewedAs("accepted");
+    doneOf(await p.explains({ picture: songPicture }));
+    await p.reviewedAs("asked");
+    await p.reviewedAs("accepted");
+    await p.look(DRAFTED);
+    const visual = drawnOn(p);
+    expect(visual).toContain('Diagram("What changes for people", "flow"');
+    expect(visual.indexOf("Diagram(")).toBeLessThan(
+      visual.indexOf(SONG.changes),
+    );
+    expect(visual).toContain('"Might wake the house", "warn"');
+    expect(visual).not.toContain("Before:");
+    expect(visual).toContain(LOOK.what);
+    const details = p.cards()[0]!.context;
+    for (const fact of [
+      "Reader opens Shelf.",
+      "Shelf plays Song.",
+      "New: Song.",
+      "Risk at Song: Might wake the house.",
+      "Before: Silent",
+      "After: Music",
+    ])
+      expect(details).toContain(fact);
+    expect(mutations(p.g)).not.toContain(READY);
+    expect((await p.gates()).lands).toBe(false);
+    doneOf(await p.explains({ picture: { ...songPicture, risks: [] } }));
+    await p.look(DRAFTED);
+    expect(p.cards()).toHaveLength(0);
+    expect((await p.gates()).holds).toEqual(
+      expect.arrayContaining([expect.objectContaining({ who: "ourReviewer" })]),
+    );
+    await p.reviewedAs("asked");
+    await p.reviewedAs("accepted");
+    await p.look(DRAFTED);
+    expect(drawnOn(p)).not.toContain("Might wake the house");
+    await p.look();
+    expect((await p.gates()).lands).toBe(false);
+  });
+
+  test("an accepted drawing still stands after a prose edit, but removing the drawing needs a new review", async () => {
+    const p = await unexplained();
+    expect(
+      doneOf(await p.explains({ picture: songPicture })).reviewedAgain,
+    ).toBe(true);
+    await p.accepted();
+    expect(
+      doneOf(
+        await p.explains({
+          picture: songPicture,
+          changes: "Opening the shelf plays a song.",
+        }),
+      ).reviewedAgain,
+    ).toBe(false);
+    await p.look(DRAFTED);
+    expect(p.said()).toContain("Opening the shelf plays a song.");
+    expect(p.said()).toContain("accepted this version");
+    expect(doneOf(await p.explains()).reviewedAgain).toBe(true);
+    await p.look(DRAFTED);
+    expect(p.cards()).toHaveLength(0);
+    expect((await p.gates()).holds).toContainEqual(
+      expect.objectContaining({ who: "ourReviewer" }),
+    );
+  });
+
+  test("a saved explanation from before pictures opens without a new request", async () => {
+    const p = await unexplained();
+    const said = { ...SONG, head: p.at.head, by: `tendy:${p.me}` };
+    const key = explainedKey(branchKey("o", "r", p.me));
+    doneOf(
+      await p.g.press(p.g.home).call("pr.plant", {
+        key,
+        value: JSON.stringify({ said, asked: null }),
+      }),
+    );
+    await p.look(DRAFTED);
+    expect(p.letters()).toEqual([]);
+    expect(drawnOn(p)).toContain(DRAWN.changes);
+    expect(drawnOn(p)).not.toContain("Diagram(");
+  });
+
+  test("an older version reads the same explanation and a rewrite there shows without a stale picture or a second request", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains({ picture: songPicture }));
+    const key = explainedKey(branchKey("o", "r", p.me));
+    const said = { ...SONG, head: p.at.head, by: `tendy:${p.me}` };
+    expect(await keptOf(p, key)).toEqual({ said, asked: null });
+    const value = JSON.stringify({
+      said: { ...said, changes: "The shelf hums." },
+      asked: null,
+    });
+    doneOf(await p.g.press(p.g.home).call("pr.plant", { key, value }));
+    await p.look(DRAFTED);
+    expect(p.letters()).toEqual([]);
+    expect(drawnOn(p)).toContain("The shelf hums.");
+    expect(drawnOn(p)).not.toContain("Diagram(");
+  });
 
   test("drawn, an explained change is its three parts, each proof once, and who wrote it", async () => {
     const p = await unexplained();
@@ -5097,7 +5996,7 @@ describe("what the person reads before their yes", () => {
     await p.reviewedAs("accepted");
     await p.look({ ...DRAFTED, named: true });
     expect(drawnOn(p)).toBe(
-      `root = Stack("stack", [${DRAWN.title}, Section("What changes for people", "stack", [Text("${SONG.changes}"), Stack("row", [Text("Before: A silent shelf"), Text("After: A song")])]), Section("What could go wrong", "stack", [Text("${SONG.risk}"), Text("Your choice: ${LOOK.what}"), Text("Cannot undo: ${SONG.risk.slice(0, -1)}")]), Section("What was checked", "stack", [Text("${SONG.checked.showed} The garden's own Reviewer accepted this version."), Text("${PROOF}: ${SILENT}"), Stack("row", [Badge("Passed", "good"), Text("unit")])]), ${DRAWN.by}])`,
+      `root = Stack("stack", [${DRAWN.title}, Section("What changes for people", "stack", [Text("${SONG.changes}"), Stack("row", [Text("Before: A silent shelf"), Text("After: A song")])]), Section("What could go wrong", "stack", [Text("${SONG.risk}"), Text("Your choice: ${LOOK.what}"), Stack("row", [Badge("Cannot undo", "warn"), Text("${SONG.risk.slice(0, -1)}")])]), Section("What was checked", "stack", [Text("${SONG.checked.showed} The garden's own Reviewer accepted this version."), Text("${PROOF}: ${SILENT}"), Stack("row", [Badge("Passed", "good"), Text("unit")])]), ${DRAWN.by}])`,
     );
   });
 
@@ -5106,13 +6005,13 @@ describe("what the person reads before their yes", () => {
       "cannot be undone, though what changes says it in the same words",
       { why: "undo", what: "Old songs are deleted" },
       { changes: "Old songs are deleted after a year." },
-      "Cannot undo: Old songs are deleted",
+      'Badge("Cannot undo", "warn"), Text("Old songs are deleted")',
     ],
     [
       "is a risk the explanation denies",
       { why: "hazard", what: "Shelves lose old songs" },
       { risk: "Nobody should fear that shelves lose old songs." },
-      "Deploy risk: Shelves lose old songs",
+      'Text("Deploy risk: Shelves lose old songs")',
     ],
     [
       "is a choice whose before and after is drawn",
@@ -5122,7 +6021,7 @@ describe("what the person reads before their yes", () => {
         change: { before: "A silent shelf", after: "A song" },
       },
       {},
-      "Your choice: A shelf no longer stays silent",
+      'Text("Your choice: A shelf no longer stays silent")',
     ],
   ] as const)(
     "drawn, what %s stands there with its label",
@@ -5140,7 +6039,7 @@ describe("what the person reads before their yes", () => {
       await p.reviewedAs("asked");
       await p.reviewedAs("accepted");
       await p.look(DRAFTED);
-      expect(drawnOn(p)).toContain(`Text("${words}")`);
+      expect(drawnOn(p)).toContain(words);
     },
   );
 
@@ -5252,6 +6151,155 @@ describe("what the person reads before their yes", () => {
     expect((await p.gates()).holds).toEqual([]);
   });
 
+  test("a current press approves the proof shown on its card", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains(LISTENED));
+    await p.showsProof(PROOF, "13 pass", "It sang once.");
+    await p.look(DRAFTED);
+    await p.says(YES);
+    const kept = await keptOf(p, branchKey("o", "r", p.me));
+    expect(kept).toMatchObject({
+      yes: [{ covers: `every-change:1:${p.at.head}` }],
+    });
+  });
+
+  test("an unversioned stored yes does not answer the current head", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains());
+    const key = branchKey("o", "r", p.me);
+    const kept = await keptOf(p, key);
+    doneOf(
+      await p.g.press(p.g.home).call("pr.plant", {
+        key,
+        value: JSON.stringify({
+          ...(kept as object),
+          yes: [{ covers: "every-change:1", at: 1 }],
+        }),
+      }),
+    );
+    await p.look(DRAFTED);
+    expect(p.cards()).toHaveLength(1);
+  });
+
+  test("a direct person cannot submit a yes for another head", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    const result = await p.g.press(p.g.home).call("pr.sayYes", {
+      ...ONE,
+      head: p.at.head,
+      covers: ["every-change:1:another-head"],
+    });
+    expect(why(result)).toContain(MOVED_ON);
+  });
+
+  test("an old detail press without a revision is stale and re-asks once", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains());
+    await p.look(DRAFTED);
+    const tend = p.g.press(p.g.home);
+    const detail = await p.g.wordDetail(p.g.home, LINK);
+    const action = detail?.actions.find((one) => one.label === "Let it land");
+    if (action === undefined) throw new Error("no such press");
+    const result = await sayYes(
+      {
+        ...tend,
+        madeBy: {
+          kind: "pressed",
+          pressed: {
+            label: action.label,
+            tool: action.call.tool,
+            input: action.call.input,
+            region: RegionId.spelled("detail"),
+            drawnBy: { kind: "toolkit", toolkit: ToolkitId.spelled("pr") },
+            at: new Date(p.g.world.clock.now()).toISOString(),
+          },
+        },
+      },
+      {
+        ...ONE,
+        head: p.at.head,
+        covers: [`every-change:1:${p.at.head}`],
+      },
+    );
+    expect(result).toMatchObject({ kind: "refused", why: MOVED_ON });
+    expect(p.cards()).toHaveLength(1);
+    expect(await keptOf(p, branchKey("o", "r", p.me))).toMatchObject({
+      yes: [],
+    });
+  });
+
+  test("a push between reading and recording leaves the yes on the shown head", async () => {
+    let push = () => {};
+    let intercepted = false;
+    let actionInput: Parameters<typeof sayYes>[1] | undefined;
+    const toolkit = {
+      ...EARLIER,
+      tools: {
+        ...EARLIER.tools,
+        sayYes: {
+          ...EARLIER.tools.sayYes,
+          call: (tend: Tend, input: Parameters<typeof sayYes>[1]) => {
+            actionInput = input;
+            return EARLIER.tools.sayYes.call(
+              {
+                ...tend,
+                store: {
+                  ...tend.store,
+                  transact: (change) => {
+                    intercepted = true;
+                    push();
+                    return tend.store.transact(change);
+                  },
+                },
+              },
+              input,
+            );
+          },
+        },
+      },
+    };
+    const p = await unexplained(false, toolkit);
+    doneOf(await p.explains());
+    await p.look(DRAFTED);
+    const head = p.at.head;
+    expect(p.cards()).toHaveLength(1);
+    push = p.pushes;
+    await p.says(YES);
+    expect(actionInput).toMatchObject({ head, revision: expect.any(String) });
+    expect(intercepted).toBe(true);
+    expect(p.at.head).not.toBe(head);
+    expect(await keptOf(p, branchKey("o", "r", p.me))).toMatchObject({
+      yes: [{ covers: `every-change:1:${head}` }],
+    });
+    await p.accepted();
+    await p.look(DRAFTED);
+    expect((await p.gates()).holds).not.toEqual([]);
+  });
+
+  test("an old press cannot approve changed evidence before the next look", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains(LISTENED));
+    await p.look(DRAFTED);
+    const card = p.cards()[0]!;
+    await p.showsProof(PROOF, "13 pass", "It sang once.");
+    await p.g.answer(card.id, YES);
+    const kept = await keptOf(p, branchKey("o", "r", p.me));
+    expect(kept).toMatchObject({ yes: [] });
+  });
+
+  test("a rerunning check does not let an old press approve changed evidence", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains(LISTENED));
+    await p.look(DRAFTED);
+    const card = p.cards()[0]!;
+    await p.showsProof(PROOF, "13 pass", "It sang once.");
+    await p.look({ ...DRAFTED, ci: "PENDING" });
+    expect((await p.g.answer(card.id, YES)).kind).toBe("refused");
+    expect(await keptOf(p, branchKey("o", "r", p.me))).toMatchObject({
+      yes: [],
+    });
+  });
+
   test("a yes is kept without what the card showed, so new evidence asks nothing again", async () => {
     const p = await unexplained();
     doneOf(await p.explains(LISTENED));
@@ -5261,7 +6309,9 @@ describe("what the person reads before their yes", () => {
     await p.look(DRAFTED);
     expect(p.cards()).toEqual([]);
     const kept = await keptOf(p, branchKey("o", "r", p.me));
-    expect(kept).toMatchObject({ yes: [{ covers: "every-change:1" }] });
+    expect(kept).toMatchObject({
+      yes: [{ covers: `every-change:1:${p.at.head}` }],
+    });
   });
 
   test("a change asked about for more than the person's own rule lists each reason, and each proof the opening did not tell", async () => {
@@ -5281,7 +6331,7 @@ describe("what the person reads before their yes", () => {
     ]);
     expect(answersOf(p)).toMatchObject({
       holdsUp: "merging it",
-      yes: "Tend merges once review, checks and approvals are in. Your yes also covers later changes to this pull request. You are asked again if one needs a new decision.",
+      yes: "Tend merges once review, checks and approvals are in. You are asked again if a later push needs a new decision.",
     });
   });
 
@@ -5408,22 +6458,22 @@ describe("what the person reads before their yes", () => {
     expect([p.cards().length, p.letters().length]).toEqual([0, 1]);
   });
 
-  test("a card of the released version stays while its Tendy is asked, and one that explains it takes its place", async () => {
+  test("a card of the released version closes while its Tendy is asked, and an explained card takes its place", async () => {
     const p = await unexplained();
     p.shows(DRAFTED);
     await p.fixer.call("pr.plantReleasedCard", { head: p.at.head });
     const [card] = p.cards();
     expect(card).toBeDefined();
     await p.look(DRAFTED);
-    expect([p.cards(), p.letters().length]).toEqual([[card!], 1]);
+    expect([p.cards(), p.letters().length]).toEqual([[], 1]);
     doneOf(await p.explains());
     await p.look(DRAFTED);
     expect(p.cards()).toHaveLength(1);
     expect(p.said()).toContain(SONG.changes);
-    expect(p.closedWhy(card!.id)).toContain("a new card asks");
+    expect(p.closedWhy(card!.id)).toContain("you are asked again");
   });
 
-  test("a yes given before stands, and nobody is asked to explain what needs none", async () => {
+  test("a yes given before does not answer the next version", async () => {
     const p = await unexplained();
     doneOf(await p.explains());
     await p.look(DRAFTED);
@@ -5437,8 +6487,8 @@ describe("what the person reads before their yes", () => {
     expect(doneOf(proved).explain).toBeNull();
     await p.accepted();
     await p.look(DRAFTED);
-    expect([p.cards().length, p.letters().length]).toEqual([0, 0]);
-    expect((await p.gates()).holds).toEqual([]);
+    expect([p.cards().length, p.letters().length]).toEqual([0, 1]);
+    expect((await p.gates()).holds).not.toEqual([]);
   });
 
   test("a push before it was explained asks its Tendy again, about the new commit", async () => {
@@ -5455,10 +6505,21 @@ describe("what the person reads before their yes", () => {
     const p = await unexplained();
     p.shows(DRAFTED);
     await p.fixer.call("pr.plantReleasedCard", { head: p.at.head });
-    await p.look(DRAFTED);
     await p.says(NOT_YET);
     expect((await p.gates()).holds).toMatchObject([
-      { who: "tender", line: expect.stringContaining("you said not yet") },
+      { who: "turn", line: expect.stringContaining("tomorrow") },
+    ]);
+  });
+
+  test("a restored version-3 yes card can still be answered before the next look", async () => {
+    const p = await unexplained();
+    p.shows(DRAFTED);
+    await p.fixer.call("pr.plantReleasedCard", { head: p.at.head });
+    const card = p.cards()[0]!;
+    expect(card.key).toContain('"answers":3,"asks":"yes"');
+    doneOf(await p.g.answer(card.id, NOT_YET));
+    expect((await p.gates()).holds).toMatchObject([
+      { who: "turn", line: expect.stringContaining("tomorrow") },
     ]);
   });
 
@@ -5586,8 +6647,7 @@ describe("what the person reads before their yes", () => {
       return press;
     };
 
-    const QUESTION =
-      "Your yes also covers later changes to this pull request. May “Teach the shelf to sing” (o/r#1) land?";
+    const QUESTION = "May “Teach the shelf to sing” (o/r#1) land?";
 
     test("an explained change says there what its card says, about the same commit", async () => {
       const p = await unexplained();
@@ -5598,6 +6658,24 @@ describe("what the person reads before their yes", () => {
       expect(confirm.split("\n")).toEqual([...opening, "", QUESTION]);
       expect(confirm).toContain(SONG.risk);
       expect(call.input).toMatchObject({ head: p.at.head });
+    });
+
+    test("the separate confirmation and its revision follow picture-only corrections", async () => {
+      const p = await unexplained();
+      doneOf(await p.explains({ picture: songPicture }));
+      await p.look(DRAFTED);
+      const first = await p.g.wordDetail(p.g.home, LINK);
+      const press = await pressOf(p);
+      expect(
+        first?.actions.find((one) => one.label === "Let it land")?.confirm,
+      ).toContain("Risk at Song: Might wake the house.");
+      doneOf(await p.explains({ picture: { ...songPicture, risks: [] } }));
+      const next = await p.g.wordDetail(p.g.home, LINK);
+      expect(next?.revision).not.toBe(first?.revision);
+      expect(await pressOf(p)).not.toEqual(press);
+      expect(
+        next?.actions.find((one) => one.label === "Let it land")?.confirm,
+      ).not.toContain("Risk at Song: Might wake the house.");
     });
 
     test("before its Tendy answered it says that nobody explained it yet and why, and after half an hour what the card says", async () => {
@@ -5655,7 +6733,6 @@ describe("what the person reads before their yes", () => {
       expect(confirm).not.toContain(SILENT);
     });
 
-    // Tend runs a press only while the change still offers it word for word.
     test.each([
       [
         "a push",
@@ -5665,6 +6742,12 @@ describe("what the person reads before their yes", () => {
         "other words",
         async (p: Awaited<ReturnType<typeof unexplained>>) => {
           doneOf(await p.explains({ risk: "It could sing off key." }));
+        },
+      ],
+      [
+        "a picture",
+        async (p: Awaited<ReturnType<typeof unexplained>>) => {
+          doneOf(await p.explains({ picture: songPicture }));
         },
       ],
     ])(
@@ -5831,7 +6914,6 @@ describe("what the person reads before their yes", () => {
     for (let minute = 0; minute <= 30; minute += 10) {
       p.g.breakOnce("mail", 0);
       await p.fixer.call("pr.askAsHead", {});
-      // The watch looks meanwhile, and its letter does not arrive either.
       p.g.breakOnce("mail", 0);
       if (minute < 30) await p.g.advance(10 * 60_000);
     }
@@ -5883,10 +6965,10 @@ describe("what the person reads before their yes", () => {
     expect(p.said()).toContain(SONG.changes);
   });
 
-  test("the card says that a yes covers later changes only where it does", async () => {
+  test("the card does not promise a yes for later changes", async () => {
     const WAITS =
       "Tend opens it for review on GitHub, and merges once review, checks and approvals are in.";
-    const COVERS = `${WAITS} Your yes also covers later changes to this pull request. You are asked again if one needs a new decision.`;
+    const COVERS = `${WAITS} You are asked again if a later push needs a new decision.`;
     const COVERS_NONE = `${WAITS} You are asked again if a later push needs a new decision.`;
     const every = await unexplained();
     doneOf(await every.explains());

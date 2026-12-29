@@ -119,7 +119,7 @@ const stoppedOf = (
 ): string | null => {
   const looking = holds.looking;
   if (holds.listeners.length === 0 || looking.kind === "looks") return null;
-  return `Automations are off in ${words.nameOf(looking.garden) ?? UNLISTED_GARDEN}, so ${name}'s listeners do not look.`;
+  return `${name}'s listeners are off in ${words.nameOf(looking.garden) ?? UNLISTED_GARDEN}.`;
 };
 
 const holdingOf = (

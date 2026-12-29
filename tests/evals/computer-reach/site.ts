@@ -52,7 +52,6 @@ const partOf = (one: Element, id: string, top: number): Part | null => {
   };
 };
 
-/** Chrome with the shop open: it runs the files as they are now, and loads them again when one changes. */
 export const chromeOn = (
   folder: string,
   address: string,
@@ -82,7 +81,6 @@ export const chromeOn = (
       [process.execPath, "build", "src/shop.js", "--format=iife"],
       { cwd: folder, stderr: "ignore" },
     );
-    // A page whose script fails shows what stood there before it.
     if (built.exitCode !== 0) return;
     try {
       new Function(
@@ -103,7 +101,6 @@ export const chromeOn = (
     }));
   const found = (id: string): Element | undefined =>
     elements().find((one) => one.id === id)?.one;
-  // What a page throws goes to its console, and the person sees nothing.
   const quietly = (act: () => void): void => {
     try {
       act();
@@ -151,7 +148,6 @@ export const chromeOn = (
   };
 };
 
-/** Serves the same files where the page's address says, so a request finds what the person sees. */
 export const serveShop = (folder: string, port: number) =>
   Bun.serve({
     port,

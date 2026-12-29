@@ -1343,50 +1343,50 @@
         "machine": "devbox"
       }
     ],
-    "automations": [
+    "listenerSwitches": [
       {
         "garden": "t-juniper",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-moss",
-        "automations": "on"
+        "value": "on"
       },
       {
         "garden": "t-tidal-wren",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-quiet-heron",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-calm-moth",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-dusk-otter",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-fern",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-ember",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-reed",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-still-sedge",
-        "automations": "off"
+        "value": "off"
       },
       {
         "garden": "t-pale-rush",
-        "automations": "off"
+        "value": "off"
       }
     ],
     "repositories": [

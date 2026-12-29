@@ -318,7 +318,6 @@ function Ran({ outcome }: { readonly outcome: Outcome }) {
 function useConfirmation(pressing: Pressing, asks: RowAsks | null) {
   const [asking, setAsking] = useState<string | null>(null);
   const { press, glyph, on, typed } = pressing;
-  // A live list can replace the action without replacing its row.
   const proposal = () => JSON.stringify([on, press, typed, asks]);
   const changed = asking !== null && asking !== proposal();
   useLayoutEffect(() => {
@@ -593,7 +592,6 @@ function CardPress({
   );
 }
 
-/** A press that makes a new one of what it stands among. */
 export function NewPress({
   press,
   on,

@@ -1,6 +1,5 @@
 export type Turns = Map<string, Promise<unknown>>;
 
-/** Runs work once whatever else took a turn under the key has settled. */
 export const inTurn = async <T>(
   turns: Turns,
   key: string,

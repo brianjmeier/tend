@@ -163,7 +163,6 @@ describe("streaming a terminal's output", () => {
     const followed = shells.stream("person", "lease-1", AbortSignal.abort());
     if (followed.kind !== "follows") throw new Error(followed.why);
     for await (const _line of followed.lines) {
-      // drained
     }
     await settle();
     expect(stopped).toBe(1);

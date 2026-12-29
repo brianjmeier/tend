@@ -36,6 +36,7 @@ describe("the local checks are the macOS jobs of ci.yml", () => {
     ])
       expect(commands.filter((run) => run === suite)).toHaveLength(1);
     expect(commands).not.toContain("bun run test driver");
+    expect(commands).not.toContain("bun run test first-open");
     expect(commands.filter((run) => run.includes("rustup default"))).toEqual(
       [],
     );
@@ -131,7 +132,6 @@ const mine = {
   creator: { login: "owner" },
 };
 
-/** What a pull request's run decides when GitHub lists each of `reads` in turn, newest status first. */
 const decided = async (reads: readonly (readonly unknown[])[]) => {
   let looks = 0;
   let slept = 0;

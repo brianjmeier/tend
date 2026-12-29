@@ -73,7 +73,6 @@ const MAC_ENV = [
   "RUSTUP_HOME",
 ] as const;
 
-/** Where this Mac keeps Tend and what it is installed with, or why there is no such place. */
 export const askedHere = (
   env: World["env"],
   repo: string,
@@ -353,7 +352,6 @@ export type Packed = { readonly app: string; readonly build: string };
 
 export const DATA_BUILD_WITHIN_MS = 30_000;
 
-/** Why this build must not replace the installed Tend, or null. A question that fails lets it install. */
 export const olderThanData = async (
   world: Pick<InstallWorld, "processes" | "clock">,
   env: Asked["env"],
@@ -426,7 +424,6 @@ export const place = async (
   await files.remove(dest);
   await files.rename(landing, dest);
   say(`Writing the launch agent ${agent.plist}.`);
-  // The daemon holds its agents back with taskpolicy, so without one it stays at their priority itself.
   const [taskpolicy, ...trial] = UTILITY_TRIAL;
   const holds = succeeded(await ran(context, taskpolicy, trial));
   await files.createDirAll(agent.logs);

@@ -119,7 +119,6 @@ export const isSameRepository = (
 
 const isWorking = (one: Seen): one is Working => one.work.kind === "worktree";
 
-// The Tendy on the pull request's own branch is its author: it never guards its own work. A fork's branch is in another repository, so no worktree here is on it.
 const isAuthor = (pull: Pull, one: Working): boolean =>
   pull.head.kind === "here" && one.work.branch === pull.head.branch;
 
@@ -153,7 +152,6 @@ const changingOf = (one: Working): Changing => ({
   folders: new Set(deepFolders(one.work.paths)),
 });
 
-// A path or folder most Tendies change, a lockfile or a package's source root, says nothing about who knows this change: more than half the candidates, and at least three, leave it out.
 const crowdedOf = (
   names: readonly string[],
   candidates: readonly Changing[],
@@ -294,7 +292,6 @@ const UNTAKEN_MINUTES = 15;
 
 const UNTAKEN_MS = UNTAKEN_MINUTES * 60_000;
 
-// A guardian that claimed the ask is starting its Reviewer: only its end or the timeout takes the review back, so a take that resumes after a pause never races the Lookout on a stale mark.
 export const waitedOn = (
   waiting: Waiting,
   guardian: Guardian,
@@ -338,7 +335,6 @@ const pickedOf = (was: PickedGuard): Picked => ({
   reason: was.reason,
 });
 
-// Each change below is made in one conditional store update on the guard: the guardian's claim and the Lookout's fallback cannot both win, so a Reviewer that lost is never started.
 export const claimOf = (
   was: Guard | null,
   tendy: string,

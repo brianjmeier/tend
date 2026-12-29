@@ -1026,7 +1026,6 @@ const stepsSeen = (width: number, tall: number, steps: number) => {
   const seen = () => {
     const bubble = bubbleOf(view)!;
     const transcript = bubble.querySelector("[data-transcript]")!;
-    // Size containment would collapse the composer-only step to its header.
     expect(
       transcript.parentElement!.classList.contains(
         "touch:[container-type:size]",

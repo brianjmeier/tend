@@ -291,7 +291,6 @@ const cutControls = (box: HTMLElement, where: string): readonly string[] => {
   });
 };
 
-/** How many lines a preview in the list of conversations may stop after: what was said last, and what is asked. */
 const PREVIEW_LINES = [2, 3] as const;
 
 const wholePreview = (element: HTMLElement, clamp: number): boolean => {
@@ -330,7 +329,6 @@ const drawnPast = (holder: HTMLElement, edge: DOMRect): boolean =>
     return [...drawn.getClientRects()].some((rect) => passesSides(rect, edge));
   });
 
-/** A board's column is as wide as its pane wherever the camera stands, so its pane is judged by what the column holds. */
 const cutAcross = (element: HTMLElement): boolean => {
   const column = element.querySelector<HTMLElement>(
     ":scope > [data-board-column]",

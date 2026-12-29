@@ -10,6 +10,7 @@ import {
 import { approvedByPerson } from "./hands";
 import { wasChangeRequest } from "./outvoted";
 import {
+  keyOf,
   setOf,
   type Block,
   type Blocked,
@@ -18,6 +19,7 @@ import {
   type SetBlock,
   type Write,
 } from "./record";
+import type { PrRef } from "./reads";
 import { reviewerOf, together } from "./reviewers";
 import { clockWords, untilOf, untilWords } from "./until";
 
@@ -166,7 +168,6 @@ export type Changed =
 export type Setting = {
   readonly by: string;
   readonly person: boolean;
-  /** Whether by tends the pull request now, or heads its garden, whoever set its waits. */
   readonly tender: boolean;
   readonly at: number;
   readonly names: Names;
@@ -217,7 +218,6 @@ export const withReason = (
   const same = kept.reasons.find((one) => sameReason(one, reason));
   if (same === undefined)
     return withSet(book, block, [...kept.reasons, reason]);
-  // A hand setting its wait on a ticket, pull request or review again renews it: one that aged out of excusing its tender, or whose review was left before, counts from now; other blocks keep when they were set.
   return reason.kind === "hand" &&
     (block.kind === "ticket" ||
       block.kind === "pr" ||
@@ -246,7 +246,6 @@ export const holdersOf = (
 
 const PERSON = "person";
 
-/** Whoever tends a pull request now lifts what it waits for, so no wait outlives the Tendy that set it. What the person set stays theirs. */
 export const lifted = (
   book: Blocked,
   block: Block,
@@ -289,7 +288,6 @@ const reviewsSince = (
       Date.parse(review.submittedAt ?? "") >= at - CLOCKS_APART_MS,
   );
 
-// GitHub keeps each comment a person adds while still reading as a review of its own.
 export const verdictSince = (
   facts: PrFacts,
   login: string,
@@ -437,6 +435,18 @@ export const unmetAt = (book: Blocked, head: string): readonly Block[] => {
   return withAdded(book.unmet, stale);
 };
 
+export const prerequisiteKey = (pull: PrRef, number: number) =>
+  `prerequisite:${keyOf({ ...pull, number })}`;
+
+export const pausedUntil = (sets: readonly SetBlock[], now: number) =>
+  sets.reduce(
+    (until, { block }) =>
+      block.kind === "until" && block.at > now && block.at > until
+        ? block.at
+        : until,
+    0,
+  );
+
 export const openAt = (
   book: Blocked | null,
   head: string,
@@ -450,7 +460,6 @@ export const openAt = (
 
 export type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
 
-/** What sets aside what a pull request owes while it stands: work that lands first, or a time. */
 export type Excuse = Extract<
   Block,
   { readonly kind: "pr" | "ticket" | "until" }

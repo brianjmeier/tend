@@ -130,7 +130,6 @@ export function NeedPress({
       <Icon name={on === "expand" ? "chevron_d" : "chevron_r"} size={16} />
     </>
   );
-  // Keep web links above the full-row press without nesting them in a button.
   if (drawn === "linked" && mayHoldLink(text))
     return (
       <div className={cx(look, "[&_a]:relative [&_a]:z-[1]")}>

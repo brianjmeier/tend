@@ -46,7 +46,6 @@ const sourceOf = (
       .map((name) => `export const ${name} = held[${JSON.stringify(name)}]`),
   ].join("\n");
 
-// What Bun says of an import that the SDK's module does not export.
 const NO_EXPORT = new RegExp(
   `^No matching export in "${NAMESPACE}:[^"]+" for import "([^"]+)"$`,
 );
@@ -82,7 +81,6 @@ const there = (path: string): Promise<boolean> =>
     () => false,
   );
 
-// A dangling link has no real file: the build refuses it by its own name.
 const physicalOf = (path: string): Promise<string> =>
   realpath(path).catch(() => path);
 
@@ -170,9 +168,6 @@ const needsOf = (
   };
 };
 
-// Bun reports real files in the metafile. Keep the spelling used by the
-// importer as well, so changing a link or repairing a failed resolution
-// wakes the loader. Limit the search to imports outside the watched tree.
 const importPaths = async (
   specifiers: Set<string> | null,
   output: Bun.BuildOutput,
@@ -196,7 +191,6 @@ const importPaths = async (
     ".cts",
     ".json",
   ];
-  // TypeScript sources commonly use the eventual JS extension in imports.
   const replacements: Readonly<Record<string, readonly string[]>> = {
     ".js": [".ts", ".tsx"],
     ".jsx": [".tsx"],
@@ -213,7 +207,6 @@ const importPaths = async (
       ...suffixes.map((ext) => path + ext),
       ...suffixes.map((ext) => path + "/index" + ext),
     ];
-    // An ordinary import is already covered by the physical inputs.
     if (paths.some((file) => dependencies.has(file))) continue;
     let found = false;
     for (const file of paths) {
@@ -228,8 +221,6 @@ const importPaths = async (
       found = true;
       break;
     }
-    // There is no metafile for a failed resolution. Keep the possible
-    // spellings until one appears, then replace them with the actual graph.
     if (!found && !output.success)
       for (const file of paths) dependencies.add(file);
   }
@@ -382,7 +373,6 @@ const hashFile = async (
   }
 };
 
-/** When the build starts, by the clock that stamps files, or null when that cannot be read. */
 const stampIn = async (folder: string): Promise<number | null> => {
   const stamp = join(folder, ".started");
   try {
@@ -395,19 +385,16 @@ const stampIn = async (folder: string): Promise<number | null> => {
   }
 };
 
-// A file system stamps a file up to one step of the system's clock too early.
 const CLOCK_STEP_MS = 10;
 
 const SECOND_MS = 1_000;
 
-// Some file systems stamp whole seconds, so what was saved within the second of the start may look older than it.
 const isBefore = (stamped: number, at: number): boolean =>
   stamped <
   (stamped % SECOND_MS === 0
     ? Math.floor(at / SECOND_MS) * SECOND_MS
     : at - CLOCK_STEP_MS);
 
-/** Whether nothing was written or put there since: the file, the link to it, and each folder from it up to this root. */
 const untouchedSince = async (
   path: string,
   root: string,
@@ -559,7 +546,6 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     const within = [root, realRoot];
     const cachePath = join(cacheDir, `${name}.json`);
 
-    // Only the shipped folder is kept: a start builds it before it knows of the person's own.
     const keeps = folder.kind === "shipped";
     const cached = keeps
       ? await readCache(cachePath, runtime, sdkHash, root, realRoot, entries)
@@ -604,8 +590,6 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       Bun.build({
         entrypoints: [...entrypoints],
         root,
-        // Let Bun resolve imports relative to the physical source. The metadata
-        // maps each emitted file back to the entry registered by the loader.
         metafile: true,
         outdir: into,
         naming: "[dir]/[name]-[hash].[ext]",
@@ -777,7 +761,6 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
           }),
         ),
       ]);
-      // What was saved since the build started may not be what it read, so the next start builds again.
       const untouched = await Promise.all(
         [...inputSet, ...extraInputs.map(([file]) => file)].map((file) =>
           untouchedSince(

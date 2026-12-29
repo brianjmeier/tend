@@ -17,10 +17,8 @@ type Held = {
 const refused = (kind: "gone" | "invalid", why: string) =>
   ({ kind: "refused", refusal: { kind: { kind }, why } }) as const;
 
-/** A machine that keeps uploads as Tend's does: by their id, each call safe to repeat. */
 export type UploadsKeeper = {
   readonly script: Script;
-  /** File names the machine refuses, for want of room. */
   readonly refuse: Set<string>;
   readonly held: () => readonly string[];
   readonly bytesOf: (upload: string) => Uint8Array;
@@ -30,7 +28,6 @@ export type UploadsKeeper = {
     readonly text: string;
   };
   readonly holds: (file: string) => boolean;
-  /** How many bytes were ever added, over every upload. */
   readonly taken: () => number;
   readonly forget: () => void;
   readonly discarded: string[];

@@ -13,13 +13,11 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
-/** Holds Tend awake off the screen: a transfer job where Android has them, a foreground service before that. */
 interface Awake {
   fun show(note: Notification)
   fun end()
 }
 
-/** The page sends. This keeps it awake while it does and the person is elsewhere, and says how far it is. */
 object Sendings {
   const val NOTE = 2
   private const val ENDED = 3
@@ -85,13 +83,11 @@ object Sendings {
 
   fun stop(context: Context) {
     BubbleActivity.garden.get()?.evaluateJavascript(STOP, null)
-    // The page says at once what Stop could not reach. Of the rest it only has the pieces to remove, and goes on with that when it is next opened.
     going = null
     awake?.show(progress(context, context.getString(R.string.tend_send_stopping), null).build())
     after(STOPPING) { rest(context.applicationContext) }
   }
 
-  /** Takes the job or service Android started; false when nothing is left for it to do. */
   fun <T> hold(holding: T): Boolean where T : Context, T : Awake {
     val now = going
     if (!away || now == null) return false
@@ -107,7 +103,6 @@ object Sendings {
     neverGiveUp()
   }
 
-  /** Whether the page that was sending went with its process, so that only opening Tend goes on with it. */
   fun lostItsPage(): Boolean = BubbleActivity.garden.get() == null
 
   fun unfinished(context: Context): Notification = ended(context, context.getString(R.string.tend_send_unfinished), context.getString(R.string.tend_send_open))

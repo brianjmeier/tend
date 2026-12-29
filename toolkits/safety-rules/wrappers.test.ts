@@ -170,7 +170,6 @@ const SEPARATED: readonly ((inner: string) => string)[] = [
   (x) => `A=1 ${x}`,
 ];
 
-// Today a plain deny under these goes to the reviewer instead of being refused, which is the owner's call: here a deny only has to stay short of allow.
 const RESERVED: readonly ((inner: string) => string)[] = [
   (x) => `(${x})`,
   (x) => `{ ${x}; }`,

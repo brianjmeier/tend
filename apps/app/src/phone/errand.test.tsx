@@ -91,7 +91,6 @@ const benched = async (
     />
   );
   const view = render(drawn(shown), { wrapper: OneSheet });
-  // Home asks again until the phone's read has reached the computer, as it would once the person opens Tend.
   const asked = async (errand: Errand): Promise<Answer> => {
     for (;;) {
       const answer = await callAs(local, home, "phone.do", { errand });

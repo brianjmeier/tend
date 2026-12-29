@@ -14,7 +14,6 @@ const fed = (bytes: Uint8Array): ReadableStream<Uint8Array<ArrayBuffer>> => {
   });
 };
 
-/** What unpacks here, or null where nothing does: iOS before 16.4. */
 export const realUnpack = (): Unpack | null => {
   try {
     new DecompressionStream(PACKING);

@@ -21,7 +21,6 @@ const expected = {
 const row = { ...expected, request: id, complete: true };
 test("LOCAL-7: only a whole reply from the intended Tendy completes the command, even after 100 queue answers", () => {
   const trace: Trace = [];
-  // Synthetic captured responses. No command is dispatched by this check.
   for (let i = 0; i < 100; i++)
     start(
       trace,
@@ -76,8 +75,6 @@ test("a terminal reply is distinct from the requested effect", () => {
   }
 });
 
-// Normalize only finished transcript turns. An agent message from the
-// preceding turn or a partial stream cannot stand in for a reply to this ID.
 type Row =
   | { kind: "person"; id: string; words: string }
   | { kind: "agent"; words: string; whole: boolean }
@@ -102,9 +99,7 @@ function transcript(actor: string, rows: Row[]) {
             const answer = JSON.parse(reply.words.slice(prefix.length));
             if (answer.kind === "done" && answer.done?.receipt)
               effect = digest(answer.done.receipt);
-          } catch {
-            /* malformed receipt */
-          }
+          } catch {}
         }
         observations.push({
           actor,

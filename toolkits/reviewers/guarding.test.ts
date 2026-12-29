@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { actsFor, defineRole, getTendy, type TendyId } from "tend";
-import { garden, type Garden } from "tend/testing";
+import { gardenDescribedBy, type Garden } from "tend/testing";
+import { KIT_DESCRIBER } from "../../packages/kit/src/index";
 
 import { RegionId, startedBy } from "../../packages/protocol/src/index";
 import github from "../github/index";
@@ -40,6 +41,7 @@ import {
   shownAt,
   shownAtWith,
   heldInput,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 import reviewers, {
   AUTO_REVIEW,
@@ -84,7 +86,6 @@ const builder = defineRole({
   offeredFirst: false,
 });
 
-// A Tendy wearing a role that holds none of its program's tools may start only such a role, so its start of a Reviewer is refused.
 const bystander = defineRole({
   id: "bystander",
   tools: [],
@@ -125,7 +126,6 @@ const ends = (stdout: string): Script => ({
   },
 });
 
-// A board's list is read again within five seconds of a change its toolkit keeps: a minute would run the next look, with nothing queued for it.
 const REFRESHED_MS = 5_000;
 
 const REASON = "1 file it changes: src/kettle.ts";
@@ -162,10 +162,13 @@ const plantedAs = async (
   carried: Carried,
   settings = localSettings,
 ) => {
-  const g: Garden = garden({
-    toolkits: [...REVIEWING, github, pr, review, memory, settings],
-    roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander],
-  });
+  const g: Garden = gardenDescribedBy(
+    {
+      toolkits: [...REVIEWING, github, pr, review, memory, settings],
+      roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander],
+    },
+    KIT_DESCRIBER,
+  );
   signedIn(g.world.processes, "t0ken");
   g.clone(REPOSITORY);
   g.choose(AUTO_REVIEW, "o/r");
@@ -192,6 +195,7 @@ const plantedAs = async (
   for (const toolkit of ["pr", "github"])
     expect(g.carry(lookout, "lead", toolkit).kind).toBe("done");
   const fern = idOf(g.wear(role));
+  g.chooseIn(fern, WATCH, false);
   g.roster.put({
     ...getTendy(g.roster.roster(), fern)!,
     name: "Fern",
@@ -252,8 +256,8 @@ const plantedAs = async (
       ? { word: null, opens: null, group: null }
       : { word: first.word, opens: first.opens, group: first.group };
   };
-  // The guardian stands in Home's garden and the Lookout in the keeper's, so Home's Automations stop the guardian's take alone.
-  const takes = (on: boolean): void => g.automate(g.home, on ? "on" : "off");
+  const takes = (on: boolean): void =>
+    g.setListeners(g.home, on ? "on" : "off");
   const asks = async (): Promise<readonly string[]> =>
     (await g.keys("reviewers")).filter((key) => key.startsWith("ask "));
   return {
@@ -363,7 +367,6 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     const planting = await plantedWith("hand");
     planting.files();
     const { g, look, detailed, starts, parentOf, fern, row, takes } = planting;
-    // The take marks its garden at most every five minutes: pausing it just after a mark keeps the guardian fresh through the next look.
     await g.advance(7 * TAKE_MS);
     takes(false);
     await look([opened(7, 1, KIM)]);
@@ -383,6 +386,20 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
       [[fern, `${LINK}#1`]],
       guardsWords("Fern", REASON),
     ] as never);
+  });
+
+  test("a guardian cannot post on the last look's permission after revocation", async () => {
+    const { g, as, lookout } = await handedOver();
+    g.chooseIn(lookout, AUTO_REVIEW, "off");
+    for (let read = 0; read < 3; read++) shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 91, LINK),
+    );
+    const posted = await leave(g, as, 1, "approve", "Ran the kettle tests.");
+    expect(reviewsSent(g)).toEqual([]);
+    expect(posted.kind).toBe("refused");
   });
 
   for (const setting of [WATCH, AUTO_REVIEW, "repository", "inherited watch"]) {
@@ -516,6 +533,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
       weakSpots: [],
+      explain: EXAMPLE_CHANGE,
     });
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
@@ -642,6 +660,19 @@ describe("the guardian's claim and the Lookout's fallback never both start a Rev
     return planting;
   };
 
+  test("a queued guardian starts no Reviewer after the watch is disabled", async () => {
+    const { g, lookout, detailed, takes, asks, starts } =
+      await askedWhileAway();
+    expect(await asks()).toHaveLength(1);
+    g.chooseIn(lookout, WATCH, false);
+    detailed(opened(7, 1, KIM));
+    takes(true);
+    await g.advance(TAKE_MS);
+    await g.acted();
+    expect(starts()).toHaveLength(0);
+    expect(await asks()).toEqual([]);
+  });
+
   test("a guardian that claims the ask before the Lookout looks again takes it, and the Lookout then starts none", async () => {
     const {
       g,
@@ -655,13 +686,13 @@ describe("the guardian's claim and the Lookout's fallback never both start a Rev
       asks,
       row,
     } = await askedWhileAway();
-    g.automate(keeper, "off");
-    await g.advance(20 * TAKE_MS);
+    g.setListeners(keeper, "off");
+    await g.advance(21 * TAKE_MS);
+    g.setListeners(keeper, "on");
     detailed(opened(7, 1, KIM));
     takes(true);
     await g.advance(TAKE_MS);
     await g.acted();
-    g.automate(keeper, "on");
     await look([opened(7, 1, KIM)]);
     expect([
       starts().map((one) => parentOf(one.tendy)),

@@ -66,7 +66,6 @@ const filled = (length: number, ...parts: readonly Uint8Array[]) => {
 const ID_BYTES = 32;
 const TAG_BYTES = 16;
 
-/** Keys, seals and signatures that hold only for their owner, and never leave the page's own turn. */
 const quickCrypto = (real: Cryptography): Cryptography => {
   let made = 0;
   const drawn = (): Uint8Array => hashOf(Uint8Array.of(made++, made >> 8));
@@ -179,7 +178,6 @@ const outcomeOf = (following: Promise<void>): Promise<string> =>
     (error: unknown) => (error instanceof Error ? error.message : "unknown"),
   );
 
-/** Reads the data the way the page does: again, some time after each end. */
 const reading = (client: RelayClient, side: Side) => {
   const seen: Data[] = [];
   const stop = new AbortController();

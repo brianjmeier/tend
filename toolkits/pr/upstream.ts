@@ -8,7 +8,6 @@ import { together } from "./reviewers";
 import { named } from "./send";
 import { AFTERS_LOOK_MS } from "./until";
 
-// A time that comes ends nothing by itself: the look after it does, and one look may be slow or fail. A promise that ran out before then would tell its tender the time will not come.
 export const LIFTED_WITHIN_MS = 2 * AFTERS_LOOK_MS;
 
 type Timed = Extract<Block, { readonly kind: "until" }>;

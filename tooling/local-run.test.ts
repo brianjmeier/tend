@@ -14,7 +14,6 @@ import { dropOwnBuilds, signalled, startRun, untilOneFails } from "./local-run";
 
 test("telling a step to stop does nothing if it has just ended, collected or not", async () => {
   const step = Bun.spawn(["true"], { detached: true });
-  // Nothing collects it while this thread is held.
   Bun.sleepSync(200);
   expect(() => signalled(step.pid, "SIGTERM")).not.toThrow();
   await step.exited;
@@ -30,7 +29,6 @@ test("telling a step to stop reaches everything it started", async () => {
   await reader.read();
   signalled(step.pid, "SIGTERM");
   await step.exited;
-  // What it started holds the same output, which closes only once both ended.
   expect((await reader.read()).done).toBeTrue();
 });
 
@@ -104,7 +102,6 @@ test("Tend's own builds are dropped from kept Cargo output for every profile and
       `${common} --profile release`,
       `${common} --profile dev --target aarch64-apple-ios-sim`,
     ]);
-    // Cargo cleans only a folder that carries its tag.
     expect(existsSync(join(cargo, "CACHEDIR.TAG"))).toBe(true);
     await dropOwnBuilds(join(dir, "none"), dir, {});
     expect(existsSync(join(dir, "none"))).toBe(false);

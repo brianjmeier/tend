@@ -1,5 +1,3 @@
-// Bun writer only. Hold the preceding end event until a second send has
-// returned queued, then pause delivery or the opening writes.
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
 import { basename, dirname, resolve } from "node:path";
@@ -50,8 +48,6 @@ mock.module(adapter, () => ({
   },
 }));
 
-// This cut allows the owner to receive "taken". Both writes have been
-// requested, but neither can have changed the last acknowledged snapshot.
 if (mode === "opening-writes" || mode === "before-fence") {
   const world = resolve(import.meta.dir, "../../../packages/world/src/real.ts");
   const source = (await import(

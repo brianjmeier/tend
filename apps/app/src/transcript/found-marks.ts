@@ -51,14 +51,12 @@ const nearIn = (
       }),
   );
 
-/** Words can run across elements, as in "the **bold** word", so they are looked for in the entry's text as one. */
 const exactIn = (entry: HTMLElement, words: string): readonly Range[] => {
   const pattern = wordsPattern(words);
   if (pattern === null) return [];
   const texts = textIn(entry);
   let index = 0;
   let from = 0;
-  // Matches come in order, so the walk through the text nodes never turns back.
   const place = (at: number, set: (text: Text, offset: number) => void) => {
     while (at > from + texts[index]!.data.length) {
       from += texts[index]!.data.length;
@@ -91,7 +89,6 @@ export const rangesIn = (
 
 type Undo = () => void;
 
-/** One highlight of a name serves the page, so panes that find at once share it. */
 const painted = (
   name: string,
   priority: number,
@@ -131,7 +128,6 @@ const entriesTouched = (
   return touched;
 };
 
-/** Rows open, close and load while words are found, so each entry is marked again when it changes. */
 const useMarks = (
   scroller: RefObject<HTMLElement | null>,
   mark: Mark | null,

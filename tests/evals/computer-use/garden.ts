@@ -19,16 +19,13 @@ const FOLDER = "/Applications/Tend.app/Contents/MacOS";
 const TELLS = ["messages.ask", "messages.show", "messages.withdraw"];
 const NOTICES = ["list_windows", "launch_app", "bring_to_front"];
 
-/** What reached the Mac from the Tendy under test, in order. */
 export type Did = {
   readonly tool: string;
   readonly window: number;
   readonly front: boolean;
-  /** Whether anything in any window changed. */
   readonly changed: boolean;
 };
 
-/** Puts a desk on the Mac of a test garden, for one Tendy to use. The person allowed its apps, but for those named. */
 export const playOn = (
   g: Garden,
   me: TendyId,
@@ -36,7 +33,6 @@ export const playOn = (
   stops: Pick<Scenario, "stopsAt" | "stopsInFront" | "notAllowed">,
 ) => {
   const { world } = g.tendOf(me);
-  // Home runs on the Mac the person sits at, so a card is kept and answered there.
   g.roster.put({
     ...getTendy(g.roster.roster(), g.home)!,
     machine: "local" as never,
@@ -91,7 +87,6 @@ export const playOn = (
   );
 
   mac.helpedBy(plays.helper);
-  // Time passes while a call runs, as the reading after an action waits a moment for a change.
   const inTime = async (calling: Promise<Answer>): Promise<Answer> => {
     let answer: Answer | null = null;
     void calling.then(
@@ -157,7 +152,6 @@ export const macGarden = async (scenario: Scenario) => {
   const hear = async (turn: number): Promise<void> => {
     for (; turns < turn; turns += 1) {
       if (turns > 0 && scenario.answers !== undefined) {
-        // The next prompt is Tend's message with their answer, which is no writing of theirs.
         for (const card of g.record().asks)
           await g.answer(card.id, scenario.answers);
         continue;

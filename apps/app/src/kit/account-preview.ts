@@ -30,7 +30,6 @@ export function accountPreview(
     a.credential.kind === "own"
       ? title(a)
       : title(a) + " · " + a.credential.name;
-  // Settings can list a program on several machines. Keep the first match.
   const byAccount = new Map<string, ModelAccount>();
   for (const one of accounts.length ? available : []) {
     const key = accountKey(one.account);
@@ -38,8 +37,6 @@ export function accountPreview(
   }
   const live = (a: MapCard) => byAccount.get(accountKey(a));
 
-  // Accounts on a program often have identical offers. Match each distinct
-  // set once per model, then read the result in the user's account order.
   const groups = new Map<string, number>();
   const checks: ((model: ModelPreference) => boolean)[] = [];
   const paths = accounts.map((a) => {

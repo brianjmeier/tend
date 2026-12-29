@@ -1,6 +1,3 @@
-// One serial program with no mid-turn delivery or output. A prompt remains
-// unanswered until its turn ends. Stop closes the turn for the person at
-// once, but the program is unavailable until it acknowledges the end.
 const inputs = [
   "say",
   "mail",
@@ -52,10 +49,9 @@ export const step = (state: State, input: Input, at: number) => {
       );
       state.waiting.push(`${input}-${at}`);
       break;
-    case "resume+stop": // Stop wins before the waiting mail can leave.
+    case "resume+stop":
     case "say+stop":
     case "stop": {
-      // A concurrent send waits without reaching the program.
       if (input === "say+stop") {
         state.waiting.push(`say-${at}`);
         replies.push({ kind: "queued" });
@@ -73,7 +69,7 @@ export const step = (state: State, input: Input, at: number) => {
       state.paused = true;
       state.stops++;
       state.permits.fill(false);
-      state.permits.push(false); // Captured while Stop is pending.
+      state.permits.push(false);
       break;
     }
     case "resume":
@@ -94,8 +90,6 @@ export const step = (state: State, input: Input, at: number) => {
   return replies;
 };
 
-// Ignore identities and output history for counting only. Never merge paths
-// in the search: the implementation could remember more than the model.
 const shape = (state: State) =>
   JSON.stringify([
     state.paused,
@@ -113,7 +107,6 @@ const enabled = (state: State) =>
     return true;
   });
 
-// Every trace that starts with `opening`, up to `bound` inputs, depth first.
 export const explore = (opening: readonly Input[], bound: number) => {
   const traces: (readonly Input[])[] = [];
   const shapes = new Set<string>();

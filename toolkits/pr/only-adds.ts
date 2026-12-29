@@ -1,4 +1,3 @@
-/** What a migration's text was judged to be: it only adds, or the first statement that may do more. */
 export type Adds =
   | { readonly kind: "adds" }
   | { readonly kind: "beyond"; readonly statement: string };
@@ -9,7 +8,6 @@ const beyond = (statement: string): Adds => ({ kind: "beyond", statement });
 
 export const UNREADABLE = "text Tend cannot read as plain SQL";
 
-// Where quoted text ends, or -1. A backslash in it ends the text in one database and not in another.
 const closes = (sql: string, from: number, quote: string): number => {
   const end = sql.indexOf(quote, from + 1);
   if (end === -1 || sql.slice(from, end).includes("\\")) return -1;
@@ -21,7 +19,6 @@ const commentEnd = (sql: string, from: number): number => {
     const end = sql.indexOf("\n", from);
     return end === -1 ? sql.length : end;
   }
-  // MySQL runs what stands in /*! */, and a comment inside a comment ends in different places in different databases.
   const end = sql.indexOf("*/", from + 2);
   const inside = sql.slice(from + 2, end);
   return end === -1 || inside.startsWith("!") || inside.includes("/*")
@@ -29,21 +26,15 @@ const commentEnd = (sql: string, from: number): number => {
     : end + 2;
 };
 
-// What may stand outside quotes and comments. A dollar opens a block of code, and other signs mean one thing in one database and another in the next.
 const PLAIN = /[\w \t\n"'(),.;:=<>+*/%!|&?@~{}-]/;
 
-// A list's type, as in int[] or int[3]. SQLite reads anything else in brackets as a name, quotes and all.
 const LIST = /^\[\d*\]/;
 
-// A name or text spelled in code points, which hides what it names.
 const SPELLED = /^u&["']/i;
 
-// Quoted text that is told apart, as it is a value a column of lists or JSON takes.
 const EMPTY_LISTS: ReadonlySet<string> = new Set(["'{}'", "'[]'"]);
 
-// Each statement with its comments gone and its quoted text emptied, or null where the text is not plain enough to be sure.
 const statementsOf = (sql: string): readonly string[] | null => {
-  // Postgres ends a comment at a carriage return, too.
   if (sql.includes("\r")) return null;
   const found: string[] = [];
   let so = "";
@@ -94,7 +85,6 @@ const NAME = String.raw`${WORD}(?: ?\. ?${WORD})?`;
 
 const whole = (pattern: string): RegExp => new RegExp(`^${pattern}$`, "i");
 
-// A name with no schema may be found in another than the one written out, so the two are never taken for one table.
 const tableOf = (name: string): string =>
   name
     .split(".")
@@ -130,7 +120,6 @@ const wrapped = (words: string): boolean => {
   return false;
 };
 
-// Types that hold any value of their kind. A serial counts, and a type of someone's own may check the rows that are there.
 const TYPE = `(?:${[
   "smallint|integer|int|int2|int4|int8|bigint|real|float4|float8|double precision",
   String.raw`(?:numeric|decimal)(?: ?\(\d+(?: ?, ?\d+)?\))?`,
@@ -139,7 +128,6 @@ const TYPE = `(?:${[
   "(?:time|timestamp)(?: with time zone| without time zone)?|timetz|timestamptz",
 ].join("|")})(?: ?\\[\\])?`;
 
-// Each value with the types it is sure to fit, as one that does not fit fails only when it is deployed.
 const FITS: readonly (readonly [type: string, value: string])[] = [
   ["text|varchar|character varying", "''(?: ?:: ?text)?"],
   ["boolean|bool", "true|false"],
@@ -163,7 +151,6 @@ const HOLDS = FITS.map(
     `(?:${type})(?:(?: null)? default (?:${value})(?: not null)?| not null default (?:${value}))`,
 ).join("|");
 
-// A column that is empty or holds one fixed value: neither reads nor rewrites the rows a table already has.
 const COLUMN = whole(
   `add column (?:if not exists )?${WORD} (?:${TYPE}(?: null)?(?: default null)?|${HOLDS})`,
 );
@@ -205,7 +192,6 @@ const POINTS_AT = new RegExp(
   "gi",
 );
 
-// What a new table may not hold: a copy of another, or a pointer at one that was there, whose rows it would lock.
 const standsAlone = (
   name: string,
   columns: string,
@@ -222,7 +208,6 @@ const standsAlone = (
   );
 };
 
-// Postgres finds its own tables first under these names, whatever the file makes.
 const ITS_OWN = /\bpg_/i;
 
 const addsAlone = (statement: string, made: ReadonlySet<string>): boolean => {
@@ -249,11 +234,9 @@ const addsAlone = (statement: string, made: ReadonlySet<string>): boolean => {
 
 const madeBy = (statement: string): readonly string[] => {
   const table = CREATE_TABLE.exec(statement);
-  // IF NOT EXISTS may find a table that is there already, with rows in it.
   return table === null || table[1] !== undefined ? [] : [tableOf(table[2]!)];
 };
 
-/** Whether a migration only adds: a new table, type or schema, an empty column, or an index that locks nothing. What it does not know, it does not call adding. */
 export const onlyAdds = (sql: string): Adds => {
   const statements = statementsOf(sql);
   if (statements === null || statements.length === 0) return beyond(UNREADABLE);

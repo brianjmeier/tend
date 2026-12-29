@@ -1,4 +1,3 @@
-// No prompts or agents. Keep a decoded app stream open on an empty Home.
 import assert from "node:assert/strict";
 import { setup, withDaemon, follow } from "../support/daemon";
 import { inGarden } from "../support/recovery";

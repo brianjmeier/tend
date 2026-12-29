@@ -2,8 +2,6 @@ import { join } from "node:path";
 
 import { $, isFull, needed, Refused, runCheck } from "./gate";
 
-/** Read what an APK says it is and who signed it, and hold a release to both. */
-
 export type Apk = {
   readonly badging: string;
   readonly certificates: readonly string[];
@@ -48,7 +46,6 @@ export const apkAt = async (
   };
 };
 
-/** Why an APK is not this release signed by the one trusted certificate, or null. */
 export const refusedReleaseApk = (
   { badging, certificates }: Apk,
   { version, number }: { readonly version: string; readonly number: string },

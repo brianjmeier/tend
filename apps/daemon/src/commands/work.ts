@@ -2,43 +2,33 @@ import type { TendyId } from "../../../../packages/protocol/src/index";
 import { worksElsewhere } from "../../../../toolkits/resources/heavy";
 import { beneath, type Running } from "./running";
 
-/** How long after it was allowed the first process of a command may come. */
 export const STARTS_WITHIN_MS = 5_000;
 export const SETTLES_MS = 3_000;
 
-// A watcher or a command that hangs keeps no slot. One that works again later is counted by what it uses.
 const QUIET_AFTER_MS = 2 * 60_000;
-// Docker and Gradle work outside the command, which then looks quiet for longer.
 const QUIET_ELSEWHERE_MS = 15 * 60_000;
-// Whatever a command is, it keeps others waiting no longer than this.
 const SLOT_AT_MOST_MS = 30 * 60_000;
 const QUIET_CORES = 0.5;
 const FILLS_AFTER_MS = 15_000;
 const FILLS_CORES = 1.5;
 
-/** The CPU seconds used since a moment. */
 type Worked = { readonly since: number; readonly seconds: number };
 
 export type Command = {
   readonly line: string;
   readonly named: string;
-  /** What ran before it was allowed. */
   readonly before: ReadonlySet<number>;
   readonly at: number;
-  /** The processes that came right after it was allowed, which are the command. */
   readonly roots: Set<number>;
-  /** Whether the command is known by now, so what starts later is something else. */
   known: boolean;
   worked: Worked;
 };
 
-/** Reads, from one look at the processes to the next, which commands go on and which Tendies fill the machine. */
 export const workSeen = () => {
   const busy = new Map<TendyId, Worked & { readonly fills: boolean }>();
   let usedBefore: ReadonlyMap<number, number> | null = null;
   let lookedAt = 0;
 
-  // What was used since the look before. A process that is new since then used all it has.
   const usedIn = (these: readonly Running[]): number => {
     const before = usedBefore;
     return before === null
@@ -53,7 +43,6 @@ export const workSeen = () => {
   const isNew = ({ pid }: Running): boolean =>
     usedBefore !== null && !usedBefore.has(pid);
 
-  // The command is what comes first after it was allowed, with all beneath it. A server or a tool started later is not, nor is what Tend itself runs there, such as the hook of the next command.
   const processesOf = (
     command: Command,
     under: readonly Running[],
@@ -91,7 +80,6 @@ export const workSeen = () => {
     if (!command.known) return false;
     if (processes.length === 0 || at - command.at >= SLOT_AT_MOST_MS)
       return true;
-    // What is over between two looks is not in what they used, so a look that finds a new program counts as one busy core.
     const used = Math.max(
       usedIn(processes),
       processes.some(isNew) ? (at - lookedAt) / 1_000 : 0,
@@ -107,7 +95,6 @@ export const workSeen = () => {
     return isRead && seconds < (QUIET_CORES * lasted) / 1_000;
   };
 
-  // It counts once it was busy for a while, and no longer than the first look that finds it quiet.
   const counts = (
     tendy: TendyId,
     others: readonly Running[],
@@ -132,10 +119,8 @@ export const workSeen = () => {
   };
 
   return {
-    /** How many Tendies fill the machine with something nobody knew to be heavy. */
     fillers: (): number => [...busy.values()].filter((one) => one.fills).length,
 
-    /** The Tendies whose command is over, by this look. */
     look: (
       at: number,
       all: readonly Running[],
@@ -164,7 +149,6 @@ export const workSeen = () => {
       return over;
     },
 
-    /** The processes could not be read, so nothing is known of what runs. */
     blind: (): void => {
       busy.clear();
       usedBefore = null;

@@ -5,7 +5,6 @@ const TERMINAL_CONTROL =
 const SPACES = /[\t\v\f\u0085\u2028\u2029]/g;
 const UNSEEN = /[\p{Cc}\p{Cf}]/gu;
 
-/** A line as a terminal leaves it: what a carriage return went back over is gone, and nothing unseen is left. */
 export const lineOf = (raw: string): string =>
   raw
     .replace(TERMINAL_CONTROL, "")
@@ -15,7 +14,6 @@ export const lineOf = (raw: string): string =>
     .replace(UNSEEN, "")
     .trim();
 
-/** What somebody outside Tend said, as one line of code in a sentence of Tend's: no link, markup or line of its own, wherever the sentence is read. */
 export const saidOutside = (words: string): string => {
   const line = words
     .split("\n")

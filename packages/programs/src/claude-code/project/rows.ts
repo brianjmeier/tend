@@ -5,7 +5,6 @@ import {
 } from "../../../../protocol/src/index";
 import { fieldsOf, listOf } from "../../fields";
 
-/** What matters most comes first. */
 const RANKS = [
   "conversations",
   "traffic",
@@ -41,7 +40,6 @@ const ACTIONS: Readonly<Record<string, string>> = {
   Write: "changes a file",
 };
 
-// The names of git's own settings are written in variables called keys.
 const NAMES_SECRET =
   /^(?!GIT_CONFIG_KEY_).*(?:key|token|secret|passw|credential|auth(?!or))/i;
 
@@ -56,7 +54,6 @@ const SENDS: readonly (readonly [RegExp, Rank, string])[] = [
   [/^(https?|all)_proxy$/i, "traffic", "Sends what goes out through"],
 ];
 
-// Where another host or a command could hide in it, a password stays shown.
 const PASSWORD =
   /^((?:[a-z][a-z0-9+.-]*:\/\/)?[^\s/?#\\:]*:)[^\s/?#\\,${}]+(?=@)/i;
 const PASSWORD_IN_TEXT =
@@ -85,7 +82,6 @@ const reaches = (rank: Rank, says: string, address: unknown): Row => ({
 export const commandOf = (command: unknown, args: unknown): string =>
   [command ?? "", ...listOf(args)].map(textOf).join(" ");
 
-/** Any value may be what something runs, so only one that is a key by its name stays hidden. */
 const sets = (rank: Rank, says: string, name: string, value: unknown): Row => {
   const text = textOf(value);
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return reaches(rank, says, text);

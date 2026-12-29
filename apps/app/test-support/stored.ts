@@ -40,7 +40,6 @@ type Computer = {
 
 const wire = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-/** A computer holding the person's stored facts as the daemon does, and lines to it that can be cut one by one. */
 export const computer = (): Computer => {
   const facts = new Map<string, Json>();
   const waiting = new Set<() => void>();

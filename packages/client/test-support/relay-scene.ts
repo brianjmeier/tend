@@ -60,12 +60,9 @@ export type SceneDaemon = {
   held(): number;
   cut(code: number, reason: string): void;
   bare(name: string): void;
-  /** Refuses the packed stream; a computer from before it answers 404. */
   refusePacked(status: number): void;
-  /** Says the packed first line's frame comes to this many bytes, whatever it does. */
   packedSays(length: number): void;
   readonly aborted: readonly number[];
-  /** Unpairs every phone it knows, as a press on the computer does. */
   unpairs(): void;
 };
 
@@ -84,7 +81,6 @@ const bodyOf = (
   return { status: 200, body: frame.body };
 };
 
-/** As the daemon does: where things stand, or only what is new since, which may be nothing. */
 const linesSince = (
   live: readonly LiveLine[],
   since: Since | null,

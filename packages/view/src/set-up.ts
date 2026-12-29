@@ -7,7 +7,6 @@ import {
   type NewHome,
   LadderName,
   linkRuns,
-  machineStartWords,
   OWN_SIGN_IN,
   poolOfChain,
   ProgramName,
@@ -21,7 +20,7 @@ import {
   type TendyId,
 } from "../../protocol/src/index";
 import { homeOf, type Data, type Tendy } from "./index";
-import { heardSince } from "./machines";
+import { heardSince, lostReach, machineProgress } from "./machines";
 import { ladderMaps } from "./safety-setup";
 
 export type HomeKnown =
@@ -259,6 +258,7 @@ export type ProgramsRead =
   | { readonly kind: "refused"; readonly why: string };
 
 export type SetUpReads = {
+  readonly hasProviders?: boolean;
   readonly hosts: HostsRead;
   readonly links: readonly MachineLink[];
   readonly chosen: string | null;
@@ -332,15 +332,16 @@ const stageOf = (
   link: MachineLink | null,
   now: number,
 ): LinkStage => {
-  const words = link === null ? null : machineStartWords(machine, link.start);
-  if (
-    link !== null &&
-    (link.start.kind === "failed" || link.start.kind === "nothingToPlace")
-  )
-    return { kind: "failed", words: words! };
-  if (words !== null) return { kind: "connecting", words };
+  const progress = machineProgress(machine, entry, link);
+  if (progress !== null)
+    return {
+      kind: progress.kind === "failed" ? "failed" : "connecting",
+      words: progress.words,
+    };
   const runs =
-    link === null ? entry?.kind === "connected" : linkRuns(link.link);
+    link === null
+      ? entry?.kind === "connected"
+      : lostReach(entry) === null && linkRuns(link.link);
   if (runs) return { kind: "connected" };
   return {
     kind: "notConnected",
@@ -786,10 +787,12 @@ const lineOf = (
   path: string,
 ): Pick<ProgramLine, "added" | "programs" | "ladders"> => {
   const kept = keptOf(reads.listed, adapter, machine, path);
-  const ladders = laddersFor(
-    reads.ladders,
-    kept?.name ?? nameFor(reads.listed, adapter, machine),
-  );
+  const ladders = reads.hasProviders
+    ? null
+    : laddersFor(
+        reads.ladders,
+        kept?.name ?? nameFor(reads.listed, adapter, machine),
+      );
   if (kept === null)
     return {
       added: false,

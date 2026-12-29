@@ -67,7 +67,6 @@ const wholeSaid = (value: Json, said: string | null): string | null => {
   return typeof value === "string" ? unseenEscaped(value) : null;
 };
 
-// All of a value a row would save, in its daemon's words where it gave any. With no words and no value it is what a garden above holds, which was not read here.
 export function WholeValue({
   value,
   said,
@@ -89,7 +88,6 @@ export function WholeValue({
   );
 }
 
-// Tend's words with each value they quote drawn as code, in its own direction so that it never turns the words around it. A value never holds a backquote of its own, so the quotes always pair.
 const withCode = (words: string): readonly ReactNode[] =>
   words.split("`").map((part, at) =>
     at % 2 === 0 ? (
@@ -122,7 +120,6 @@ export function SaidEffect({ effect }: { readonly effect: string }) {
   );
 }
 
-// A row drawn from what the daemon says of it, for a page that cannot list its setting, with nothing on it to change.
 export function SaidRow({
   row,
   at,
@@ -224,7 +221,6 @@ export function HeldRows({
   );
 }
 
-// A proposal where no settings are read to draw its rows live, as in a conversation: each value stands whole, to save or drop as proposed.
 export const SaidSettings: HeldDrawing = ({
   settings,
   chosen,

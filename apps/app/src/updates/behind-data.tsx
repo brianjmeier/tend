@@ -36,7 +36,6 @@ export function BehindData({
   const [updating, setUpdating] = useState(false);
   const looked = useRef(false);
   const taken = useRef(-1);
-  // The check made as the window opened may have run before it knew the data was newer.
   useEffect(() => {
     if (looked.current || snapshot === null || snapshot.phase === "checking")
       return;

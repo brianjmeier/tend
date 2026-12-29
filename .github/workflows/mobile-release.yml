@@ -67,10 +67,10 @@ jobs:
       release: ${{ steps.plan.outputs.release }}
     steps:
       - &whole_checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { fetch-depth: 0, persist-credentials: false }
       - &bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.5.0 }
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: mode
@@ -116,10 +116,10 @@ jobs:
       - *whole_checkout
       - *bun
       - &java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with: { distribution: temurin, java-version: "17" }
       - &android_sdk
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - name: Resolve Maven Central dependencies using the hosted runner's temporary Gradle home
         env:
           GRADLE_USER_HOME: ${{ runner.temp }}/android-gradle
@@ -128,7 +128,7 @@ jobs:
           cp tooling/release/maven-mirror.gradle "$GRADLE_USER_HOME/init.d/"
           echo "GRADLE_USER_HOME=$GRADLE_USER_HOME" >> "$GITHUB_ENV"
       - name: Cache Cargo registry and compiled dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/.cargo/registry/index
@@ -140,7 +140,7 @@ jobs:
             cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-
             cargo-android-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-
       - name: Cache Gradle wrapper and Maven dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ${{ runner.temp }}/android-gradle/caches/modules-2
@@ -163,7 +163,7 @@ jobs:
         if: matrix.revision == 'new'
         run: bun tooling/release/verify-aab.ts
       - id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-${{ matrix.revision }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-${{ matrix.revision }}.apk*
@@ -196,12 +196,12 @@ jobs:
           NEW_ID: ${{ needs.android-build.outputs.new }}
         run: |
           [[ "$OLD_ID" =~ ^[1-9][0-9]*$ && "$NEW_ID" =~ ^[1-9][0-9]*$ && "$OLD_ID" != "$NEW_ID" ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.android-build.outputs.old }}
           merge-multiple: true
           path: ${{ runner.temp }}/old
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.android-build.outputs.new }}
           merge-multiple: true
@@ -233,7 +233,6 @@ jobs:
     needs: [plan, android-ready]
     if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     uses: ./.github/workflows/phone-beta.yml
-    # Environment-only secrets still need a named binding across workflow_call.
     secrets:
       ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -265,7 +264,7 @@ jobs:
         run: |
           [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - *whole_checkout
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.mobile-android.outputs.apk }}
           merge-multiple: true
@@ -306,7 +305,7 @@ jobs:
       - *whole_checkout
       - *bun
       - name: Cache Cargo registry and compiled dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/.cargo/registry/index
@@ -329,7 +328,7 @@ jobs:
       - id: ui-runner-cache
         if: matrix.revision == 'new'
         name: Cache the compiled iOS UI runner and helper
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/tend/ios-ui-runner
           key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ steps.ui-tools.outputs.build }}-${{ hashFiles('tooling/release/apple-tools.ts', 'tooling/release/ios-upgrade.ts', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
@@ -353,7 +352,7 @@ jobs:
             mv "$RUNNER_TEMP/ios-ui-runner.tar.gz" "$RUNNER_TEMP/ios-ui-runner.tar.gz.sha256" "$RUNNER_TEMP/sim-out/"
           fi
       - id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: simulator-${{ matrix.revision }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sim-out/
@@ -370,7 +369,7 @@ jobs:
     outputs:
       verified: ${{ steps.mac.outputs.verified }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - *bun
       - id: mac
@@ -390,7 +389,7 @@ jobs:
       - *whole_checkout
       - *bun
       - name: Cache Cargo registry and compiled dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/.cargo/registry/index
@@ -416,7 +415,7 @@ jobs:
           done
       - name: Save the unsigned device archive for offline checks only
         if: github.event_name != 'pull_request' && github.event.repository.private
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ios-unsigned-${{ needs.plan.outputs.number }}
           path: .cache/tend/phone/ios-unsigned/Tend-${{ needs.plan.outputs.number }}-unsigned.ipa*
@@ -430,15 +429,14 @@ jobs:
       fail-fast: false
       matrix:
         family: [iPhone, iPad]
-    # Only what runs here moves: a skipped job could skip the signing that waits for it.
     runs-on: ${{ needs.ios-on-mac.outputs.verified == 'true' && 'ubuntu-24.04' || 'xcode-27' }}
     timeout-minutes: 120
     env: *ios_env
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: needs.ios-on-mac.outputs.verified != 'true'
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         if: needs.ios-on-mac.outputs.verified != 'true'
         with: { bun-version: 1.5.0 }
       - id: require-builds
@@ -449,13 +447,13 @@ jobs:
           NEW_ID: ${{ needs.ios-build.outputs.new }}
         run: |
           [[ "$OLD_ID" =~ ^[1-9][0-9]*$ && "$NEW_ID" =~ ^[1-9][0-9]*$ && "$OLD_ID" != "$NEW_ID" ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         if: needs.ios-on-mac.outputs.verified != 'true'
         with:
           artifact-ids: ${{ needs.ios-build.outputs.old }}
           merge-multiple: true
           path: ${{ runner.temp }}/old
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         if: needs.ios-on-mac.outputs.verified != 'true'
         with:
           artifact-ids: ${{ needs.ios-build.outputs.new }}
@@ -504,7 +502,6 @@ jobs:
     needs: [plan, ios-ready]
     if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.apple == 'signed'
     uses: ./.github/workflows/phone-beta.yml
-    # Environment-only secrets still need a named binding across workflow_call.
     secrets:
       ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

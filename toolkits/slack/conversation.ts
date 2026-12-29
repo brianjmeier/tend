@@ -33,7 +33,6 @@ export type Said =
     }
   | { readonly kind: "refused"; readonly answer: Answer };
 
-/** A message with something new in it. known is true when it was shown before and changed since. */
 export type Post = {
   readonly ts: string;
   readonly by: string | null;
@@ -51,7 +50,6 @@ export type Looked =
   | {
       readonly kind: "looked";
       readonly news: News;
-      /** Each message Slack returned of the channel, newest first: its ts, or null where Tend cannot read it. */
       readonly read: readonly (string | null)[];
     }
   | { readonly kind: "refused"; readonly answer: Answer };
@@ -136,7 +134,6 @@ export const blocksOf = (words: string): readonly string[] =>
     .map((block) => block.trim())
     .filter((block) => block !== "");
 
-// Slack heads a message one way in a channel and another in a thread.
 const HEADS = /^(?==== (?:Message from|THREAD) |--- Reply \d+ of \d+ ---)/m;
 
 const STAMP = /^Message TS: (\d{10}\.\d{6})/m;
@@ -230,7 +227,6 @@ export const look = async (
   const read = messages.filter((message) =>
     message.startsWith("=== Message from "),
   );
-  // The extra timestamp distinguishes a full window from one with a gap.
   const inChannel = freshIn(
     read.length > CHANNEL_WINDOW ? messages.slice(0, -1) : messages,
   );

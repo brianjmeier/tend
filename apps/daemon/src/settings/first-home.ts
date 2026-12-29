@@ -8,10 +8,7 @@ import {
   type ProgramFound,
 } from "../../../../packages/protocol/src/index";
 import { reviewerLadders } from "../../../../packages/view/src/safety-setup";
-import {
-  laddersFor,
-  programEntryOf,
-} from "../../../../packages/view/src/set-up";
+import { programEntryOf } from "../../../../packages/view/src/set-up";
 import { laddersRefusal } from "../models/ladders";
 import { FIRST_RUN, MODELS_LADDERS, PROGRAMS } from "./tend";
 
@@ -43,7 +40,7 @@ export const firstHome = (
     model: null,
     effort: null,
   };
-  const maps = reviewerLadders(laddersFor([], adapter), own);
+  const maps = reviewerLadders([], own);
   const why = laddersRefusal(maps);
   if (why !== null) return { kind: "refused", why };
   const settings = {

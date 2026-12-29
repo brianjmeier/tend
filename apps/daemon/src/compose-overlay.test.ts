@@ -81,7 +81,6 @@ type Asks = {
   readonly allowed?: readonly (typeof SIGNED)[];
 };
 
-/** A Mac with Terminal in front. Its helper shows only the windows of the apps it is given. */
 const onTheMac = (asked: Asks[] = [], on: World = realWorld()): World => {
   const world = helperStandIn(on);
   const answers: { readonly [action: string]: (sees: boolean) => object } = {
@@ -156,7 +155,6 @@ test("the page gets what Home may see of the Mac's screen, by the daemon's own l
   }
 });
 
-/** Home on a Mac whose Terminal it may ask for, with the overlay on. */
 const homeOnMac = async () => {
   const code = await homeHolds("overlay.look");
   const daemon = await startedOn(
@@ -200,7 +198,6 @@ const homeOnMac = async () => {
     glance,
     delivered,
     cards,
-    /** Home asks for Terminal, and the person presses Allow. */
     allowed: async (token: string) => {
       await until(
         () => looked(daemon, token, "Terminal"),
@@ -397,7 +394,6 @@ test("each app the person takes back is forgotten, not only the first", async ()
   }
 });
 
-/** Home on devbox, and the person at a Mac whose Terminal they allowed it. */
 const homeOnDevbox = async (over = (world: World): World => world) => {
   const code = await homeHolds("overlay.look");
   shaping.world = (world, machine) =>
@@ -578,7 +574,6 @@ test("a Tendy's proposal the person saves stops listening before it asks Home's 
       })) as never,
     )!;
     await launched(mac, 1);
-    // Home runs elsewhere, so whether a garden here goes unreviewed is chosen here.
     await m.call("settings.write", {
       tendy: shop,
       id: "gate.safety",
@@ -605,7 +600,6 @@ test("a Tendy's proposal the person saves stops listening before it asks Home's 
     const pressedAt = clock.now();
     const saving = pressCard(mac, shop, save!);
     expect((await heard.read()).done).toBe(true);
-    // Nothing leaps the clock meanwhile, so a wait for that machine would have taken its two seconds.
     expect(clock.now() - pressedAt).toBeLessThan(SOON_MS);
     expect(await leaping(clock, saving)).toMatchObject({ kind: "done" });
     const told = await m.leapt(
@@ -850,7 +844,6 @@ test("words said to the phone reach Home as the person's, alone or with the app 
       how: { kind: "typed", from: "here" },
     });
     const said = { kind: "done", done: { said: home } };
-    // Home may still be ending the turn before, so these words land or queue.
     expect(["done", "queued"]).toContain((alone.body as Answer).kind);
     expect([
       [sent.body, again.body],
@@ -1270,7 +1263,6 @@ test("Home's Tendy on another machine looks at the Mac's screen by the lists kep
   }
 });
 
-/** A daemon on a Mac whose sw_vers says that, or on one where it cannot be read. */
 const onMacOS = (version: string | null): World => {
   const real = helperStandIn(realWorld());
   return {

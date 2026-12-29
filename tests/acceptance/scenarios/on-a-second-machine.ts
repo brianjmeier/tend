@@ -204,7 +204,7 @@ export const onASecondMachine: Scenario = {
   ],
   waitsFor: [],
   daemons: "two",
-  automations: "off",
+  listenerSwitch: "off",
   run: async (daemons) => {
     const home = daemons.daemon(0);
     const builder = await aBuilderOnTheDevbox(daemons);

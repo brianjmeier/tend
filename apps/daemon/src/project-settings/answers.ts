@@ -9,7 +9,6 @@ import { serially } from "../scope/serial";
 import type { Settings } from "../settings/index";
 import { keptCodec, PROJECTS_ANSWERED, type Kept } from "../settings/projects";
 
-/** What the person answered about each project, which they see and take out in Settings. */
 export const keptAnswers = (
   settings: () => Pick<Settings, "here" | "add" | "writeAll">,
 ) => {
@@ -30,7 +29,6 @@ export const keptAnswers = (
 
   const inTurn = serially();
 
-  /** Keeps one answer for each project, over the one it had. */
   const answer = (
     project: string,
     given: Kept["answer"],

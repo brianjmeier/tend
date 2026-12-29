@@ -125,7 +125,6 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     return value
   }
 
-  // iOS opens a link only from the main thread, and this is never called on it.
   private func openOutside(_ href: String?) throws {
     guard let href, let url = URL(string: href) else { throw TendRefusal(description: "This device cannot read that link.") }
     let answered = DispatchSemaphore(value: 0)
@@ -147,7 +146,6 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     return whole
   }
 
-  // Hands the page one bounded piece of a held share's file; the file is read under the queue's lock, so an ack cannot remove it midway.
   private func piece(_ request: [String: Any]) throws -> String {
     guard let shares, let group else { throw TendRefusal(description: "this build holds no shares") }
     let id = try field(request, "id")
@@ -183,7 +181,6 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     return ["platform": "ios", "push": push, "pin": pin, "bubble": held.bubble, "open": opened, "share": share, "talk": NSNull(), "assistant": "unavailable", "update": false]
   }
 
-  // A text share keeps its first shape exactly; a file share adds what each file is, never where it lies.
   private static func described(_ item: TendShareItem) -> Any {
     guard !item.files.isEmpty else { return ["id": item.id, "text": item.text] }
     let files = item.files.map { ["name": $0.name, "mimeType": $0.mimeType, "sizeBytes": $0.sizeBytes] as [String: Any] }
@@ -228,7 +225,6 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     WidgetCenter.shared.reloadAllTimelines()
   }
 
-  // MARK: Push
 
   #if TEND_SURFACES
   private func pushState(wanted: Bool) -> [String: Any] {
@@ -288,7 +284,6 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     [.authorized, .provisional, .ephemeral].contains(status)
   }
 
-  // Asked off the main thread, so waiting for the settings never holds the window.
   private func authorization() -> UNAuthorizationStatus {
     let answered = DispatchSemaphore(value: 0)
     var status = UNAuthorizationStatus.notDetermined
@@ -312,7 +307,6 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     held { registration = .failed }
   }
 
-  // MARK: Launch, links and taps
 
   func boot(_ sendingPaused: @escaping (Bool) -> Void) {
     TendSendings.shared.boot(sendingPaused)
@@ -359,7 +353,6 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     completionHandler()
   }
 
-  // Tauri owns the application delegate, so the surface adds its callbacks to that class and hands every call on to what was there.
   private func patch(_ type: AnyClass?) {
     guard let type else { return }
     let first: Bool = held {
@@ -373,7 +366,6 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     chainOpen(type)
   }
 
-  // WebKit's file panel offers to take a photo or video whenever the camera is available, and Tend asks the camera only to scan a pairing code, so the picker is told there is none.
   private func hideCamera() {
     let first: Bool = held {
       let was = cameraHidden

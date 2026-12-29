@@ -73,14 +73,14 @@ const ALWAYS = (): boolean => true;
 const RUNS_HERE: DaemonStatus = { tone: "fine", words: "running" };
 
 const atWorkWords = (atWork: AtWork): string | null => {
-  const count = atWork.continues.length + atWork.waits.length;
+  const count = atWork.continues.length;
   if (count === 0) return null;
   return count === 1 ? "1 Tendy at work" : `${count} Tendies at work`;
 };
 
 const UNHEARD: DaemonFacts = {
   entry: null,
-  atWork: { continues: [], waits: [], judging: 0 },
+  atWork: { continues: [], judging: 0 },
   home: { kind: "unheard" },
 };
 
@@ -134,7 +134,6 @@ type Owned = {
   readonly away: string | null;
 };
 
-/** What this machine keeps of its own, as Settings draws it: Safety's in the Safety section, the rest under this machine. */
 export const useKeptHere = (sections: SectionCalls): DeclaredState => {
   const here = sections.settingsHere;
   const read = useCallback(async () => drawnHere(await here.read()), [here]);
@@ -298,7 +297,6 @@ export function useKeptOn(
     () => sections.settingsOn(machine.value),
     [sections, machine.value],
   );
-  // A link that goes or comes back makes it another reading, so what was said of a lost link does not stay.
   const read = useMemo(
     () => async () => withoutShownApart(await on.read()),
     [on, reached],
@@ -344,7 +342,6 @@ function LinkedMachine({
   });
   const listsNone =
     settings.listing.kind === "read" && !settings.listing.listed.length;
-  // Every Tend that knows these limits lists them, so one that lists none is older.
   const isOlder = owned.topic === "resources" && listsNone;
   if (
     owned.topic &&

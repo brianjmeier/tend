@@ -7,12 +7,10 @@ export const NOTES_ANSWERED_EVENT = "tend://notifications-answered";
 
 const STANDS = ["allowed", "asking", "blocked"] as const;
 
-/** Whether macOS shows Tend's notifications, or its question about them is still open. */
 export type NotesStand = (typeof STANDS)[number];
 
 export type SystemNotes = {
   readonly stand: () => NotesStand | null;
-  /** macOS blocked a note, and the person has not been told on this device. */
   readonly untold: () => boolean;
   readonly refused: () => string | null;
   readonly openSettings: () => Promise<void>;
@@ -20,7 +18,6 @@ export type SystemNotes = {
   readonly watch: (changed: () => void) => () => void;
 };
 
-/** What the window alone does with them: follows how macOS stands, and hears of a note it blocked. */
 export type FollowedNotes = SystemNotes & {
   readonly follow: (onShown: (shown: () => void) => () => void) => () => void;
   readonly over: (notifier: AskNotifier) => AskNotifier;
@@ -100,7 +97,6 @@ export const systemNotesOf = (
     follow: (onShown) => {
       const again = (): void => void look();
       const hearing = shell.listen(NOTES_ANSWERED_EVENT, again);
-      // Looked at once heard, so an answer in between is not missed.
       void hearing.then(again, (error: unknown) => {
         said("Could not hear when macOS is answered", error);
         again();

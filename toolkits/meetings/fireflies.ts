@@ -189,7 +189,6 @@ const hidesOneOwner = (error: unknown): boolean => {
 const notFound = (error: unknown): boolean =>
   textAt(error, "code") === "object_not_found";
 
-// Fireflies says the same of a user it does not find, which may be the key's own.
 const meetingNotFound = (error: unknown): boolean =>
   notFound(error) &&
   textAt(at(at(error, "extensions"), "metadata"), "objectType") !== "User";

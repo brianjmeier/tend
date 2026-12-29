@@ -954,7 +954,6 @@ describe("a look", () => {
       const read = await look(tend, QUERY, number, TELLING);
       return read.kind === "read" ? read.value : read.fault;
     };
-    /** The pull requests read in full since it was last asked. */
     const full = (): readonly number[] => github.meter.full.splice(0);
     return { g, tend, sees, full, ...github };
   };

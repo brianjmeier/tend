@@ -8,9 +8,10 @@ const NAMES: Readonly<Record<string, string>> = {
   "pr.stackedStayDrafts": "Keep stacked changes in draft",
   "pr.reviewBotOutvotes": "Count bot approval when resolving objections",
   "pr.protectedReviewers": "Reviewers whose objections must stay open",
-  "pr.reviewerClearsAddOnly": "Reviewer exception for additive migrations",
-  "pr.adrLabel": "Label for decisions that need my approval",
-  "pr.hazardPaths": "Paths that need my approval",
+  "pr.reviewerClearsAddOnly":
+    "Let a Reviewer clear an add-only migration with a reason",
+  "pr.adrLabel": "Decision label requiring my approval (ADR)",
+  "pr.hazardPaths": "Files that need my approval",
   "pr.nothingWithoutYou": "When landing needs my approval",
   "pr.mostFiles": "File limit per pull request",
   "pr.peopleAfterBot": "Ask people after the bot reviews",
@@ -24,7 +25,6 @@ const NAMES: Readonly<Record<string, string>> = {
   "snooze.atOnce": "Snoozed turns at once",
 };
 
-/** What still reads as a name, on two lines at most in a narrow window. */
 export const NAME_MOST = 80;
 
 const SENTENCE_END = /[.!?](?=\s+\p{Lu})/gu;
@@ -39,7 +39,6 @@ const firstSentence = (label: string): string => {
   return label;
 };
 
-/** A toolkit may write a whole paragraph as its label. Its first sentence is the name, or as many of its words as fit. */
 export const shortened = (label: string): string => {
   if (label.length <= NAME_MOST) return label;
   const sentence = firstSentence(label).replace(/\.$/, "");

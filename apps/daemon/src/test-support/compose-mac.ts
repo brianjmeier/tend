@@ -6,7 +6,6 @@ import { ACCEPTANCE, ROOT, scratch } from "./compose-harness";
 
 const FOLDER = "/Applications/Tend.app/Contents/MacOS";
 
-/** A folder of roles and toolkits that has computer use as it ships. */
 export const codeWithComputer = async (): Promise<string> => {
   const code = await scratch();
   await cp(ACCEPTANCE, code, { recursive: true });
@@ -17,7 +16,6 @@ export const codeWithComputer = async (): Promise<string> => {
   return code;
 };
 
-/** Clocks that never say the same time twice, over a restart too, since a person takes longer than that between two things. */
 const everLater = () => {
   let last = 0;
   return (clock: World["clock"]): World["clock"] => ({
@@ -29,7 +27,6 @@ const everLater = () => {
   });
 };
 
-/** A played Mac app: a daemon in that world starts its bar and its driver from it, and everything else for real. */
 export const playedMacApp = () => {
   const onMac = fakeProcesses();
   const later = everLater();

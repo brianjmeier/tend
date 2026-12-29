@@ -110,7 +110,6 @@ export type Cause = {
 
 export type Obligated = { readonly toolkit: ToolkitId; readonly key: string };
 
-/** What a promise excuses until it ends: everything its Tendy owes, as when it can do nothing without what was promised, or its result alone. */
 export type Excused = "everything" | "result";
 
 export type Promised = Obligated & {
@@ -204,7 +203,6 @@ export const personCaller = (garden: TendyId): Caller => ({
   garden,
 });
 
-/** In whose hand mail goes out. The tool a picked option runs is the toolkit's code, so what it mails is Tend's, not the person's words. */
 export const mailHandOf = (caller: Caller, madeBy: MadeBy): Hand =>
   caller.kind === "person" && madeBy.kind === "offered"
     ? { kind: "tend" }
@@ -353,7 +351,6 @@ export const gardenMembers = (
   const ids = new Set([garden]);
   for (const entry of treeBelow(roster, garden))
     if (heldDescendant(entry)) ids.add(entry.id);
-  // Keep roster order and every entry sharing a held id.
   return roster.entries.filter((entry) => ids.has(entry.id));
 };
 
@@ -523,18 +520,15 @@ export type MadeBy =
       readonly kind: "offered";
       readonly toolkit: ToolkitId;
       readonly by: TendyId;
-      /** What the person added to the option in their own words, or "". */
       readonly words: string;
     }
   | { readonly kind: "toolkit"; readonly toolkit: ToolkitId }
   | (KeptIn & {
       readonly kind: "kept";
       readonly toolkit: ToolkitId;
-      // A look by the rules alone, at every run. A supervisor that would hand the command to a reviewer answers that it is unjudged, with no reason, and wakes nobody.
       readonly rulesOnly?: true;
     });
 
-// Where a command Tend is about to run is kept: the setting, what it is for, what the toolkit puts after its words on a run, the folder it runs in, in words, and the garden its value was set in.
 export type KeptIn = {
   readonly setting: SettingId;
   readonly label: string;
@@ -593,6 +587,7 @@ export type CallOutcome =
 export const CALLS_PER_TENDY = 20;
 
 export type RecentCall = {
+  readonly id?: string | null;
   readonly call: string;
   readonly at: At;
   readonly outcome: CallOutcome;

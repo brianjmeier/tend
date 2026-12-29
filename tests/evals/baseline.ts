@@ -1,6 +1,3 @@
-// The cross-reviewed v0.0.20 archive. The visual index contains individual
-// JSON/JPEG checksums. Listener files predate checksums, so pin the manifest
-// followed by each trial in manifest order. Never commit the raw recordings.
 export const baseline = {
   build: "1deca7c0ac3e04d838965d8b17e43e364c27578e",
   visualIndexAndInventory:

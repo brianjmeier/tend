@@ -486,7 +486,6 @@ describe("the state writer", () => {
     const second = await writer.commit(() => replacement);
     await writer.close();
 
-    // A shared listing that reads the first map keeps every replaced value alive.
     using reads = spyOn(Map.prototype, "keys");
     const keys = second.keys();
     expect(first.keys()).toBe(keys);
@@ -1508,7 +1507,6 @@ describe("persistent snapshots, prefix indexing and section versions", () => {
       keysWithPrefix(doc3, "missing/"),
     ]).toEqual([[], [a, b, nested], [a, nested], [nested], []]);
 
-    // Inside a staged commit, directKeysUnder sees staged additions and deletions.
     let stagedNotes: readonly PartKey[] = [];
     await writer.commit((working) => {
       stagedNotes = directKeysUnder(working, "notes/");

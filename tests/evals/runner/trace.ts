@@ -24,7 +24,6 @@ export type Reply = {
 };
 export type Trace = (Attempt | Reply)[];
 export type Call = Attempt & { reply: Reply | undefined };
-/** Each call with its answer, in the order they were made. */
 export const callsIn = (trace: Trace): readonly Call[] =>
   trace.flatMap((event) =>
     "operation" in event

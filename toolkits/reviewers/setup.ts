@@ -1,5 +1,7 @@
 import {
   callerOf,
+  getTendy,
+  githubProjectAt,
   doneAll,
   isListed,
   isRecord,
@@ -13,6 +15,7 @@ import {
   type Json,
   type Tend,
   type TendyId,
+  type RosterEntry,
 } from "tend";
 
 import {
@@ -24,6 +27,8 @@ import {
   setUpWords,
   waitsOnCardWords,
 } from "./words";
+
+import { ownerOf } from "./ownership";
 
 export type Choice = { readonly value: string; readonly words: string };
 
@@ -80,6 +85,14 @@ const heldOf = (machine: Fields) =>
     ? machine.held.filter((held): held is string => typeof held === "string")
     : [];
 
+const existingOwner = async (tend: Tend, machine: Json, address: string) => {
+  if (machine !== tend.machine) return null;
+  const project = await githubProjectAt(tend.world, address, tend.signal);
+  if (!project || project === "delayed") return null;
+  const owner = await ownerOf(tend, `${project.owner}/${project.name}`);
+  return owner ? getTendy(tend.roster(), owner.id) : null;
+};
+
 export const choicesOf = async (
   tend: Tend,
   guardians: readonly Choice[],
@@ -89,13 +102,17 @@ export const choicesOf = async (
     "machines",
   );
   if (machines.kind === "refused") return machines.answer;
-  const repositories = machines.value.flatMap((machine) =>
-    heldOf(machine).map((repository) => ({
-      machine: machine.machine ?? null,
-      machineName: machine.name ?? null,
-      repository,
-      garden: gardenOf(repository),
-    })),
+  const repositories = await Promise.all(
+    machines.value.flatMap((machine) =>
+      heldOf(machine).map(async (repository) => ({
+        machine: machine.machine ?? null,
+        machineName: machine.name ?? null,
+        repository,
+        garden:
+          (await existingOwner(tend, machine.machine ?? null, repository))
+            ?.name ?? gardenOf(repository),
+      })),
+    ),
   );
   return doneAll({ repositories, guardians });
 };
@@ -114,7 +131,17 @@ const gardenFor = async (
 ): Promise<Read<string>> => {
   const name = gardenOf(asked.repository);
   const found = gardenIdOf(tend, me, name);
-  if (found !== null) return { kind: "read", value: found };
+  if (found !== null) {
+    if (getTendy(tend.roster(), found)?.machine !== asked.machine)
+      return {
+        kind: "refused",
+        answer: refused(
+          "invalid",
+          `${name} is on a different machine. Its settings were not changed.`,
+        ),
+      };
+    return { kind: "read", value: found };
+  }
   const started = valueOf(
     await tend.call("garden.start", {
       role: "gardener",
@@ -138,7 +165,7 @@ const READ = [
   "repository",
   "roles.carry",
   "roles.board",
-  "automations",
+  "listeners",
   "reviewers.watch",
   "reviewers.guardians",
 ];
@@ -202,6 +229,7 @@ const rowsOf = (held: Json): readonly Json[] =>
 const changesOf = (
   settings: readonly Setting[],
   guardians: string,
+  existing: RosterEntry | null,
 ): readonly Json[] => {
   const at = (id: string): Setting =>
     settings.find((one) => one.id === id) ?? { id, now: null, here: null };
@@ -210,9 +238,22 @@ const changesOf = (
     { id: "roles.board", wanted: BOARD },
   ].flatMap(({ id, wanted }) => {
     const setting = at(id);
-    const missing = wanted.filter(
-      (one) => !rowsOf(setting.now).some((kept) => same(kept, one)),
-    );
+    const missing = wanted.flatMap((one) => {
+      const row =
+        existing && one.role === "gardener"
+          ? { ...one, role: existing.role }
+          : one;
+      if (
+        existing &&
+        "component" in row &&
+        ((existing.parent === null && one.role === "gardener") ||
+          rowsOf(setting.now).some(
+            (kept) => isRecord(kept) && kept.role === row.role,
+          ))
+      )
+        return [];
+      return rowsOf(setting.now).some((kept) => same(kept, row)) ? [] : [row];
+    });
     return missing.length === 0
       ? []
       : [
@@ -223,8 +264,9 @@ const changesOf = (
           },
         ];
   });
+  if (existing) return lists;
   const values = [
-    { id: "automations", value: "on" },
+    { id: "listeners", value: "on" },
     { id: "reviewers.watch", value: true },
     { id: "reviewers.guardians", value: guardians },
   ].flatMap(({ id, value }) => {
@@ -259,19 +301,39 @@ const repositoryChosen = async (
 export const setUpOf = async (tend: Tend, asked: SetUp): Promise<Answer> => {
   const me = callerOf(tend);
   if (me === null) return refused("denied", NOT_FROM_A_TENDY);
-  const name = gardenOf(asked.repository);
-  const garden = await gardenFor(tend, me, asked);
+  if (asked.repository.startsWith("/") && asked.machine === tend.machine) {
+    const machines = recordsIn(
+      await tend.call("garden.machines", {}),
+      "machines",
+    );
+    if (machines.kind === "refused") return machines.answer;
+    if (
+      !machines.value.some(
+        (one) =>
+          one.machine === asked.machine &&
+          heldOf(one).includes(asked.repository),
+      )
+    )
+      return refused("invalid", "Choose a repository this machine holds.");
+  }
+  const existing = await existingOwner(tend, asked.machine, asked.repository);
+  const name = existing?.name ?? gardenOf(asked.repository);
+  const garden = existing
+    ? { kind: "read" as const, value: existing.id }
+    : await gardenFor(tend, me, asked);
   if (garden.kind === "refused") return garden.answer;
   const settings = await settingsIn(tend, garden.value);
   if (settings.kind === "refused") return settings.answer;
-  const chose = await repositoryChosen(
-    tend,
-    garden.value,
-    settings.value,
-    asked.repository,
-  );
-  if (chose !== null) return chose;
-  const changes = changesOf(settings.value, asked.guardians);
+  if (!existing) {
+    const chose = await repositoryChosen(
+      tend,
+      garden.value,
+      settings.value,
+      asked.repository,
+    );
+    if (chose !== null) return chose;
+  }
+  const changes = changesOf(settings.value, asked.guardians, existing);
   if (changes.length === 0)
     return doneAll({ setUp: name, says: setUpWords(name) });
   const proposed = await tend.call("settings.change", {
@@ -279,7 +341,12 @@ export const setUpOf = async (tend: Tend, asked: SetUp): Promise<Answer> => {
     changes: [...changes],
   });
   return proposed.kind === "done"
-    ? doneAll({ proposed: name, says: waitsOnCardWords(name) })
+    ? doneAll({
+        proposed: name,
+        says: existing
+          ? `Save the missing review tools and boards in ${name}. The repository and review permissions stay as they are.`
+          : waitsOnCardWords(name),
+      })
     : proposed;
 };
 
@@ -293,6 +360,13 @@ export const tearDownOf = async (
   const found = gardenIdOf(tend, me, name);
   if (found === null)
     return doneAll({ tornDown: name, says: nothingToTakeDownWords(name) });
+  const read = await settingIn(tend, found, "repository");
+  if (read.kind === "refused") return read.answer;
+  if (read.value[0]?.here !== repository)
+    return refused(
+      "invalid",
+      `${name} has a different repository. Nothing was ended.`,
+    );
   return tend.call("garden.end", {
     of: found,
     why: endedWhy(repository),

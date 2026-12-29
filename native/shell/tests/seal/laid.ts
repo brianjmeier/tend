@@ -1865,8 +1865,6 @@ const spotsFound = async (
     card.scrollIntoView({ block: "start" });
     await settledOn(holder);
   }
-  // The card stays put while the comment bar changes in a React effect.
-  // Quiet geometry alone cannot say which control is ready to take Escape.
   const shown = async (selector: string): Promise<HTMLElement | null> => {
     const find = () => holder.querySelector<HTMLElement>(selector);
     await until(() => find() !== null, performance.now() + WAIT_MS);
@@ -2565,8 +2563,6 @@ const walked = async (
     pressed += arrows.pressed;
     found.push(...arrows.found);
     stepPress(holder)?.click();
-    // A full-screen phone turn hides the strip and resizes the board. A
-    // quiet task queue alone can sample the old layout before WebKit paints.
     await rendered(holder);
     await settledOn(holder);
   }

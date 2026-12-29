@@ -1,4 +1,3 @@
-// Shared hosted IPs can exhaust Maven Central's rate limit during buildSrc configuration.
 def central = { repos ->
     repos.maven {
         url = 'https://maven-central.storage-download.googleapis.com/maven2/'
@@ -10,8 +9,6 @@ gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories.gradlePluginPortal()
 }
 
-// The root script adds repositories to every child before those children
-// start their own evaluation. Establish the order before the root script.
 gradle.projectsLoaded { build ->
     build.rootProject.allprojects { project ->
         central(project.buildscript.repositories)

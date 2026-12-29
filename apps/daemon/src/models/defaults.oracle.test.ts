@@ -30,7 +30,6 @@ type Applies =
   | { readonly kind: "everything" }
   | { readonly kind: "roles"; readonly roles: readonly string[] }
   | { readonly kind: "gardens"; readonly gardens: readonly string[] };
-/** One half of a list as a person reads it: the accounts, or the models, and whom they are for. */
 type Half = {
   readonly of: "accounts" | "models";
   readonly name: string;
@@ -139,7 +138,6 @@ const itemDrawn = (draw: Draw): Item => {
   };
 };
 
-/** What one garden keeps, drawn until Settings would take it. */
 const gardenDrawn = (draw: Draw): readonly Item[] => {
   for (;;) {
     const items = Array.from({ length: draw.below(4) }, () => itemDrawn(draw));
@@ -150,7 +148,6 @@ const gardenDrawn = (draw: Draw): readonly Item[] => {
 const sameName = (a: string, b: string): boolean =>
   a.replaceAll(" ", "") === b.replaceAll(" ", "");
 
-/** The settings read plainly: of the halves the gardens keep, nearest garden first, one stands in for those of its name farther off. Then the role's own wins, then its nearest garden's, then the one for everything. */
 const readPlainly = (
   halves: readonly Half[],
   of: Half["of"],
@@ -233,7 +230,6 @@ describe("what a role starts on, against the settings read plainly", () => {
               (ban.on.kind === "everywhere" ||
                 (ban.on.kind === "pool" && ban.on.pool === accounts?.name)),
           );
-        // With no models list, an older accounts list says itself what it runs. Beside a new one, the program's default runs.
         const model =
           run !== null
             ? run.steps.find(allowed)

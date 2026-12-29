@@ -24,7 +24,6 @@ afterEach(cleanupScratch);
 
 const LEFT_FOR_LATER = "The ticket is left for later.";
 
-/** As follow-ups does: once a Tendy ends, its own code asks the person in the garden that Tendy stood in. */
 const LEFT_TOOL = `import { defineToolkit, done, stampOf } from "tend"
 
 export default defineToolkit({

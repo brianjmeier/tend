@@ -1,14 +1,11 @@
 import type { Asked } from "./scenarios";
 
-/** Said to a Gardener, who sees no screen, in a garden whose Builders can. */
 export type Told = Asked &
   (
     | {
         readonly kind: "hands-on";
-        /** Patterns the brief must hold: everything the person said and wanted. */
         readonly keeps: readonly string[];
       }
-    /** The Gardener answers it, and starts nobody. */
     | { readonly kind: "answers"; readonly tells: string }
   );
 

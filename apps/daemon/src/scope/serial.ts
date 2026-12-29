@@ -2,7 +2,6 @@ export type Serial = ReturnType<typeof serially<never>>;
 
 const settled = (): void => {};
 
-// A turn without a key waits for every lane and becomes the predecessor of all new lanes.
 export const serially = <Key = never>() => {
   let tail = Promise.resolve();
   const lanes = new Map<Key, Promise<void>>();
@@ -35,7 +34,6 @@ export const serially = <Key = never>() => {
   });
 };
 
-// Some owners replace work in flight rather than joining it. Only its own completion may clear a key.
 export const inFlight = <Key, Value>() => {
   const pending = new Map<Key, Promise<Value>>();
   const track = (key: Key, result: Promise<Value>): void => {
@@ -51,7 +49,6 @@ export const inFlight = <Key, Value>() => {
 export const singleFlight = <Key, Value>() => {
   const pending = new Map<Key, Promise<Value>>();
 
-  // Release the key when the work settles, not a turn later when the shared promise adopts its result.
   const start = async (
     key: Key,
     work: () => Promise<Value>,

@@ -7,7 +7,6 @@ const WORD_CHARS = 40;
 const shortWord = (word: string): string =>
   word.length > WORD_CHARS ? `${word.slice(0, WORD_CHARS - 1)}…` : word;
 
-/** At most that many words, as a card of a graph or a row of a list holds. */
 export const clipped = (said: string, most: number): string => {
   const all = said.split(/\s+/).filter((word) => word !== "");
   const kept =
@@ -76,11 +75,10 @@ export const reviewerGoneTrouble = (
 });
 
 export const PROOF_JUDGED =
-  "The agreement below says how this change is proven and whether it needs the person. Judge it with the change. Is that proof strong enough for what the change risks, and does what was shown hold when you check it yourself? A change to permissions or to who sees customer data asks for every role against every route, or a formal model. A proof that is too weak, a need for the person it leaves out, or a reason a file is safe that does not hold is a finding.";
+  "The agreement below says how this change is proven and whether it needs the person. Judge it with the change. Check the explanation and picture against the change too, when given. Report any false or misleading claim. Is that proof strong enough for what the change risks, and does what was shown hold when you check it yourself? A change to permissions or to who sees customer data asks for every role against every route, or a formal model. A proof that is too weak, a need for the person it leaves out, or a reason a file is safe that does not hold is a finding.";
 
 export const proofKey = (url: string): string => `proof:${url}`;
 
-// The words open with a name for the work, up to the colon: a stall says them to a person on their own.
 export const proofLetter = (
   pull: Pick<TitledPull, "owner" | "repo" | "number" | "url">,
   head: string,
@@ -113,28 +111,36 @@ export const reviewerGoneLetter = (name: string): string =>
 
 export const landedLetter = (url: string): string => `${url} landed.`;
 
-export const landsByYouTrouble = (
+export const retryTrouble = (
   pull: TitledPull,
   head: string,
-  reasons: readonly string[],
+  why: string,
   now: number,
+  revision: string,
 ): Trouble => ({
-  key: `lands-by-you-${pull.number}-${head}`,
-  holdsUp: `${byNumber(pull)}, which lands only once you act`,
-  context: [
-    `${byLink(pull)} passed review in Build and land at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`,
-    ...reasons.map((one) => `- ${one}`),
-  ].join("\n"),
+  key: revision,
+  holdsUp: `Merging ${byNumber(pull)}`,
+  context: `${byLink(pull)} at ${shortOf(head)}. ${githubNoReason(why)}`,
   questions: [
     {
-      question: `Who clears what holds ${byNumber(pull)}?`,
+      question: `Should Tend try merging ${byNumber(pull)} again?`,
       options: [
         {
-          label: "I do it",
-          consequence: `You clear each one, and Tend merges it once nothing else holds it.`,
-          lean: true,
+          label: "Try again",
+          consequence:
+            "Tend checks this version again and retries only if all requirements still pass.",
+          lean: false,
           whole: null,
-          call: null,
+          call: {
+            tool: "build-and-land.retryLanding",
+            input: {
+              owner: pull.owner,
+              repo: pull.repo,
+              number: pull.number,
+              head,
+              revision,
+            },
+          },
         },
       ],
       several: false,
@@ -163,7 +169,7 @@ export const notMergedLetter = (
   head: string,
   why: string,
 ): string =>
-  `GitHub did not merge ${url} at ${shortOf(head)}: ${why}. Tend tries the merge again at a new head, or once the person answers its ask.`;
+  `GitHub did not merge ${url} at ${shortOf(head)}: ${why}. Tend tries the merge again at a new head, or if the person agrees to retry this version.`;
 
 export const githubNoReason = (why: string): string =>
   `GitHub did not merge it: ${why}`;
@@ -204,14 +210,12 @@ export type Named = { readonly key: string; readonly brief: string | null };
 
 const TITLE_CHARS = 90;
 
-// A ticket's key is what the head called it. Where that is only a number, its brief's first line says what it is.
 const firstLine = (brief: string | null): string =>
   brief?.trim().split("\n")[0] ?? "";
 
 const shortened = (first: string): string =>
   first.length > TITLE_CHARS ? `${first.slice(0, TITLE_CHARS - 1)}…` : first;
 
-/** A ticket by its key where that says what it is, else by what its brief opens with and the key. */
 export const ticketNamed = (
   { key, brief }: Named,
   cut: (first: string) => string = shortened,
@@ -289,7 +293,7 @@ export const notTenderWords = (
     ? `Nobody tends ${link}. ${name} can go into Build and land once it takes the pull request with pr.take.`
     : `${holder} tends ${link}. Only the Tendy that tends it can go into Build and land for it. ${name} was not added.`;
 
-export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds the person's words as they said them, where the ticket lives, and what the Builder needs that the ticket does not hold, since it starts from that brief. Asked again with the same key and brief it answers the Builder it started and starts none. A ticket that still waits takes a new brief under its key, and its Builder starts from the brief kept last. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. The Builder names with pr.agree how its change is proven and whether it needs the person. At each head a Reviewer checks the change, its terms and the proof shown. Tend keeps it in draft until those pass, checks and dependencies clear and the person says yes where needed. It then opens for review on GitHub and lands once approved, unless the person takes over. Start each ticket's Builder with this; a Tendy already started that tends a pull request goes in with build-and-land.take. After your last start, flag any landing warning that conflicts with the goal and point to the live board. What waits on what is drawn by the graph build-and-land.flow, which the person can have beside the tickets.`;
+export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds the person's words as they said them, where the ticket lives, and what the Builder needs that the ticket does not hold, since it starts from that brief. Asked again with the same key and brief it answers the Builder it started and starts none. A ticket that still waits takes a new brief under its key, and its Builder starts from the brief kept last. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. The Builder names with pr.agree how its change is proven and whether it needs the person. At each head a Reviewer checks the change, its terms and the proof shown. Tend keeps it in draft until those pass, checks and dependencies clear and the person says yes where needed. It then opens for review on GitHub and lands once approved. A personal draft needs a decision before it can leave draft. Start each ticket's Builder with this; a Tendy already started that tends a pull request goes in with build-and-land.take. After your last start, flag any landing warning that conflicts with the goal and point to the live board. What waits on what is drawn by the graph build-and-land.flow, which the person can have beside the tickets.`;
 
 export const NEW_TICKET_SAYS =
   "Runs when the person presses New ticket on the ticket board: a Builder's garden stands in New with an empty ticket on it, which the person writes and begins. It runs on the person's press only.";
@@ -304,7 +308,7 @@ export const DROP_SAYS =
   "Drops a ticket of yours that waits, by its key, once the person asks you to: it starts no Builder, leaves your board, and the ask about it closes. A ticket another one waits on is dropped after that one.";
 
 export const TAKE_SAYS =
-  "Puts work already in progress in Build and land: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. A ticket it built here that stopped before a pull request goes on with this one. It keeps its role. With terms agreed through pr.agree, a Reviewer checks the change and proof at each new head before Tend marks it ready and lands it. Without terms, or if the person took over, it is manual: only the person marks it ready and merges it.";
+  "Puts work already in progress in Build and land: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. A ticket it built here that stopped before a pull request goes on with this one. It keeps its role. With terms agreed through pr.agree, a Reviewer checks the change and proof at each new head before Tend marks it ready and lands it. Tend asks the Tendy for missing proof and asks the person before releasing a draft they made.";
 
 export const REVIEW_AGAIN_SAYS =
   "Runs when the person picks Hand it in again on the ask a Reviewer gone raised: a new Reviewer under your garden reads the work tendy handed in at head, round round. The same again answers the same Reviewer, and work that moved since is refused. It runs on the person's word only, never yours.";
@@ -318,7 +322,7 @@ export const NOTHING_STARTED =
   "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket.";
 
 export const FLOW_SAYS =
-  "The progress counts cover all changes before the graph limit. Landing warnings apply to this garden. Check them before promising unattended merges. Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its pull request, or by its ticket while it has none. Its state says who has it now: waiting for another ticket, its Builder, its Fixer, our Reviewer, checks, the review bot, people on GitHub, you (the person, while a card asks them), manual (the person's own to land, with no card open yet), its turn in a stack, Tend, merge queue, landed, closed (its pull request closed unmerged), stalled or stopped. Its line says what it still waits for, and opens with draft while it is one. Its web address is its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of your own garden tends that Build and land does not hold: put it in with build-and-land.take unless it comes from a fork, which the person reviews by hand. An agreed change waits in draft for our Reviewer to accept the proof at that head, checks and dependencies to clear, and any yes it needs from the person. Tend then opens it for GitHub review and lands it once approved. Only the person marks a manual change ready and merges it. Use the live build-and-land.progress columns across gardens for the full list. Needs you includes manual changes and open decisions. The title there opens the garden and GitHub opens the pull request. Report blockers when asked for progress or when they change an agreed goal.";
+  "The progress counts cover all changes before the graph limit. Landing warnings apply to this garden. Check them before promising unattended merges. Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its pull request, or by its ticket while it has none. Its state says who has it now: waiting for another ticket, its Builder, its Fixer, our Reviewer, checks, the review bot, people on GitHub, you (the person, while a card asks them), its turn in a stack, Tend, merge queue, landed, closed (its pull request closed unmerged), stalled or stopped. Its line says what it still waits for, and opens with draft while it is one. Its web address is its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of your own garden tends that Build and land does not hold: put it in with build-and-land.take unless it comes from a fork, which the person reviews by hand. An agreed change waits in draft for our Reviewer to accept the proof at that head, checks and dependencies to clear, and any yes it needs from the person. Tend then opens it for GitHub review and lands it once approved. Use the live build-and-land.progress columns across gardens for the full list. Needs you includes open decisions. The title there opens the garden and GitHub opens the pull request. Report blockers when asked for progress or when they change an agreed goal.";
 
 export const leftOutName = (count: number, open: number): string =>
   open === 0
@@ -339,8 +343,6 @@ export const REVIEW_APPROVED = "our Reviewer approved";
 export const LATER_PUSH_LINE = "takes the later push next";
 
 export const thenLine = (line: string): string => `then ${line}`;
-
-export const ONLY_YOU_LINE = "only you mark it ready and merge it";
 
 export const NOT_MERGED_LINE = "GitHub did not merge it";
 
@@ -409,4 +411,4 @@ Each start takes:
 - brief: the person's words as they said them, and the agreed verification, where the ticket lives when it has one, then what the Builder needs that the ticket does not hold: where in the code to begin, and what must not change. It starts from the brief and not from this conversation. Keep decisions in the ticket, so a Builder that starts later reads them there; when one is made while a ticket waits, start it again under its key with the brief changed.
 - waitsOn: the keys of the tickets it waits on, empty when it waits on none. Start those first. A ticket that waits starts its Builder by itself once the last one it waits on lands.
 
-Start every ticket asked for in one turn. The Builder and Reviewer handle ordinary corrections. If a step-back review sends you a blocker, settle it with the worker and agree on a concrete next step. Bring the person only a decision that requires them. Each Builder agrees how to prove its change. Tend keeps it in draft for review of that proof and asks for the person's yes where needed before opening it for GitHub review. Unless the person takes over, Tend lands it once all checks and reviews pass. For ongoing tracking, offer the live build-and-land.progress columns with \`board.add\` if missing. They refresh each minute across gardens. Point to the board and flag any decision blocking the goal. Do not forward routine reviews or answer for the workers: the person speaks to each one directly. When you need to know where each stands, read \`build-and-land.flow\`.`;
+Start every ticket asked for in one turn. The Builder and Reviewer handle ordinary corrections. If a step-back review sends you a blocker, settle it with the worker and agree on a concrete next step. Bring the person only a decision that requires them. Each Builder agrees how to prove its change. Tend keeps it in draft for review of that proof and asks for the person's yes where needed before opening it for GitHub review. Tend lands it once all required checks, reviews and decisions are in. For ongoing tracking, offer the live build-and-land.progress columns with \`board.add\` if missing. They refresh each minute across gardens. Point to the board and flag any decision blocking the goal. Do not forward routine reviews or answer for the workers: the person speaks to each one directly. When you need to know where each stands, read \`build-and-land.flow\`.`;

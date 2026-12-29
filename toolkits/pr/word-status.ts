@@ -9,6 +9,8 @@ import {
   type Tend,
 } from "tend";
 
+import { gardenOf } from "./tender";
+
 import { heldKey } from "./asked";
 import type { PrRef } from "./reads";
 import { keyOf, type Tending } from "./record";
@@ -37,7 +39,6 @@ export const terminal = (state: "merged" | "closed"): Chip => ({
   tone: state === "merged" ? "ok" : "plain",
 });
 
-// A stand belongs to the active pipeline. A reference can outlive both the stand and its tender.
 export const rememberWord = async (
   tend: Tend,
   ref: PrRef,
@@ -46,7 +47,7 @@ export const rememberWord = async (
 ): Promise<void> => {
   const gardens = new Set([
     tend.caller.garden,
-    tending?.garden,
+    await gardenOf(tend, tending),
     tending?.tendy,
   ]);
   const value: Status = {
@@ -82,7 +83,9 @@ export const finishWord = async (
 
 const read = async (tend: Tend, name: string): Promise<Status | null> => {
   const decoded = decodeWith(status, await tend.store.get(name));
-  return decoded.kind === "decoded" ? decoded.value : null;
+  return decoded.kind === "decoded" && decoded.value.chip?.words !== "Manual"
+    ? decoded.value
+    : null;
 };
 
 export const rememberedWord = (

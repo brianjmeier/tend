@@ -94,7 +94,6 @@ const ownsSend = (
   if (!isActive(button) || ownerOf(target) !== "page") return false;
   const board = button.closest("[data-comment-board]");
   if (target === document.body) {
-    // Closing a draft editor can leave focus on the body.
     return (
       board !== null &&
       [...document.querySelectorAll("[data-comment-board]")].filter(isActive)

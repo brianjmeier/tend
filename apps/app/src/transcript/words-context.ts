@@ -25,7 +25,6 @@ export type Outside = {
   readonly file: (target: MachineFile) => Promise<FileOpened>;
 };
 
-/** What opens links where Tend runs, and says why when it could not. */
 export type OutsideSaying = Omit<Outside, "open"> & {
   readonly open: (href: string, refused: (why: string) => void) => void;
 };

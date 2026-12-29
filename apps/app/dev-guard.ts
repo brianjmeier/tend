@@ -1,5 +1,3 @@
-/** Ends what `bun run dev` started once dev is gone, however it ended. */
-
 export type Seen = { readonly parent: number; readonly started: string };
 
 export type Processes = {
@@ -11,10 +9,6 @@ export type Processes = {
 const LOOKS = 70;
 export const PAUSE_MS = 100;
 
-/**
- * `told` gives the pids and ends with dev. A pid is taken only while it is a child of dev, as this
- * guard is, and signalled only while it is still the process that was taken.
- */
 export const guard = async (
   told: AsyncIterable<string>,
   self: number,
@@ -55,9 +49,7 @@ if (import.meta.main) {
     signal: (pid, signal) => {
       try {
         process.kill(pid, signal);
-      } catch {
-        // It ended by itself since the look.
-      }
+      } catch {}
     },
     pause: () => Bun.sleep(PAUSE_MS),
   });

@@ -62,7 +62,6 @@ const changed = (before: Server, after: Server): string[] => {
 const named = (servers: readonly Server[]) =>
   new Map(servers.map((one) => [one.name, one]));
 
-// The question remains readable as plain text on older clients. Only labels introduce tabs.
 export const mcpProposal = (
   before: Json,
   after: Json,

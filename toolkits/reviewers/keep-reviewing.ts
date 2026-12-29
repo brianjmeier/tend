@@ -11,22 +11,20 @@ import {
 import { settingIn } from "./setup";
 import { UNKEPT } from "./words";
 
-export const AUTO_REVIEW = "reviewers.autoReviewFor";
+import { AUTO_REVIEW } from "./ownership";
+export { AUTO_REVIEW };
 
 export const AUTO_REVIEW_LABEL = "Automatic reviews";
 
-/** What an older Tend kept. It allows no review here; retiring it also waits for the person's Save. */
 export const OLD_AUTO_REVIEW = "reviewers.autoReview";
 
 const PROPOSALS = "proposals";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Kept for a garden with nothing to ask. Any other keeps, for each repository asked about, when that was, or that it is answered. */
 const OVER = "over";
 const ANSWERED = "answered";
 const DECLINED = "declined";
 
-// A null id follows an older note: it can delay a reminder, but cannot establish a Drop.
 type Asked = { readonly at: number; readonly ask: string | null };
 type Closed = { readonly closed: number };
 type Remembered =
@@ -44,7 +42,6 @@ const keeps = async (tend: Tend, me: TendyId, value: Json): Promise<Answer> => {
   return kept.kind === "written" ? CHECKED : refused("unreachable", UNKEPT);
 };
 
-/** Notes once whether an older Tend was at work here, before anything writes over the snapshot it left. A garden set up since may stand under one where the old switch is on, and is asked nothing. */
 export const noteOlder = async (
   tend: Tend,
   me: TendyId,
@@ -57,7 +54,6 @@ export const noteOlder = async (
   return keeps(tend, me, old.value[0]?.here === true ? {} : OVER);
 };
 
-/** Whether a question the person answered held our own line for this repository, which ends in the value it proposed. Tend escapes a line break in any value, so no other setting's line reads as this one. */
 const holdsOurLine = (question: string, repository: string): boolean =>
   question
     .split("\n")
@@ -67,7 +63,6 @@ const holdsOurLine = (question: string, repository: string): boolean =>
         line.toLowerCase().endsWith(` → \`${repository.toLowerCase()}\``),
     );
 
-/** Older notes kept the spelling shown then. An answer wins; otherwise only a finite, past timestamp can set the daily limit. */
 const remembered = (
   kept: { readonly [key: string]: Json },
   repository: string,
@@ -105,7 +100,6 @@ const remembered = (
   return latest;
 };
 
-/** Asks the person, on the garden's own settings card, whether to go on reviewing by itself where an older Tend did. Only their answer to it, or a choice of theirs in Settings, ends it. Until then it is asked at most once a day. */
 export const askToKeepReviewing = async (
   tend: Tend,
   me: TendyId,
@@ -155,8 +149,6 @@ export const askToKeepReviewing = async (
   };
   const answer = answerFor(repository);
   if (last === DECLINED || answer !== undefined) {
-    // Retirement needs a Drop naming both the tracked card and this repository.
-    // An older answer note or a truncated question supplies no such evidence.
     if (last !== DECLINED) {
       if (
         answer?.kind !== "answered" ||
@@ -181,7 +173,6 @@ export const askToKeepReviewing = async (
     });
     return proposed.kind === "done" ? remember(ANSWERED) : proposed;
   }
-  // A value our own card saved for another repository is no choice for this one.
   if (here !== null && !(typeof here === "string" && isAnswered(here)))
     return keeps(tend, me, OVER);
   const open = tend.openAsks();
@@ -201,7 +192,6 @@ export const askToKeepReviewing = async (
       ? remember({ at: now, ask: null })
       : CHECKED;
   if (typeof last === "number" && now - last < DAY_MS) return CHECKED;
-  // Noted first, so that a stop in between never asks twice in a day.
   const noted = await remember(now);
   if (noted.kind === "refused") return noted;
   const proposed = await tend.call("settings.change", {

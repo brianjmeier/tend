@@ -26,7 +26,7 @@ import {
   rpcAnswer,
   sayOf,
   scratch,
-  setHomeAutomations,
+  setHomeListeners,
   SHELF,
   startAs,
   startUnder,
@@ -82,7 +82,7 @@ const leaseDaemon = async (toolkit: "databases" | "servers" = "databases") => {
     path: [],
     value: 20 * MINUTE_MS,
   });
-  await setHomeAutomations(daemon, "on");
+  await setHomeListeners(daemon, "on");
   const builder = await startUnder(daemon, "builder", home);
   const says = async (words: string, turn: readonly Step[]) => {
     daemon.program.play(turn);
@@ -99,7 +99,6 @@ const leaseDaemon = async (toolkit: "databases" | "servers" = "databases") => {
     (await linesOf(daemon)).find((one) => one.id === builder)!.state.kind;
   const becomes = (kind: string): Promise<string> =>
     until(state, (now) => now === kind);
-  // With no turn open it reads idle, or missed once Tend has asked again for its result.
   const rests = (): Promise<string> =>
     until(state, (now) => ["idle", "missed"].includes(now));
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
@@ -238,11 +237,11 @@ describe("a Tendy's database is in use while the Tendy is at work", () => {
       ]);
     });
 
-  for (const automations of ["on", "off"] as const)
-    test(`one that works for hours without touching its database keeps it, with automations ${automations}`, async () => {
+  for (const value of ["on", "off"] as const)
+    test(`one that works for hours without touching its database keeps it, with listeners ${value}`, async () => {
       const d = await leaseDaemon();
+      await setHomeListeners(d.daemon, value);
       await d.leased();
-      await setHomeAutomations(d.daemon, automations);
       await d.says("write the long report", [{ kind: "pause" }]);
       await d.becomes("working");
       await d.clock.passes(3 * HOUR_MS);

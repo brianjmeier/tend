@@ -1,4 +1,3 @@
-/** Signing needs no reviewer because its run already builds what landed on main. */
 export const requireCut = (event: string): void => {
   if (event !== "push" && event !== "workflow_dispatch")
     throw new Error("Only a landing or a person on main starts signing");
@@ -31,7 +30,6 @@ type Protection = {
   };
 };
 
-/** The environment is open to the main branch alone. */
 export const requireMainOnly = (
   policy: Protection["environment"]["deployment_branch_policy"],
   policies: Protection["policies"],

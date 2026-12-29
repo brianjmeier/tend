@@ -108,7 +108,6 @@ test("with Home on a linked machine its Tendies ask for an app, and use it, on t
       () => treeOn(sat),
       (tree) => tree.some((one) => one.startsWith(`${tendy} `)),
     );
-    // The machine there starts anew as well, and words written there wake the Tendy.
     const before = devbox;
     devbox = await until(
       async () => pair.far(),

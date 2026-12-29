@@ -310,7 +310,6 @@ const answerOf = (verdict: Answered): Answer => {
   });
 };
 
-// The person's own call keeps two fences: what their press runs, a setting's command included, never reads the window's credential and never prints a whole environment.
 const unpressed = ({ caller, madeBy }: GatedCall): boolean =>
   caller.kind === "person" &&
   madeBy.kind !== "pressed" &&

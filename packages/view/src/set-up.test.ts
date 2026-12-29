@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  BuildId,
   RoleId,
   TendyId,
   type Json,
@@ -473,6 +474,42 @@ describe("the screen of a window whose Home is not on its machine", () => {
       ],
       none: false,
       offered: false,
+    });
+  });
+
+  test("Home shows update progress until the machine is lost, then offers recovery even with the previous link reading", () => {
+    const updating = linkOf(
+      "the loft",
+      "loft-host",
+      { kind: "updating" },
+      {
+        kind: "placing",
+        build: BuildId.spelled("b1d2"),
+        step: { kind: "fetching" },
+      },
+      CLEAR,
+    );
+    const row = (reach: typeof LOFT_UNHEARD.reach) =>
+      homeOutOf(
+        toLoft(waitingOn("the loft")),
+        on([SHED, { ...LOFT_UNHEARD, reach }]),
+        { kind: "read", links: [updating] },
+        FIXTURE_NOW,
+      ).rows[0]!;
+    expect(row({ kind: "trying" })).toMatchObject({
+      words: "The loft is downloading Tend b1d2.",
+      retry: null,
+    });
+    const lost = { since: DOWN.since, cause: "no route", alerting: false };
+    expect(row({ kind: "down", ...lost })).toMatchObject({
+      stage: { kind: "notConnected" },
+      retry: "Try again",
+      signsIn: false,
+    });
+    expect(row({ kind: "signedOut", ...lost })).toMatchObject({
+      stage: { kind: "notConnected" },
+      retry: "Try again",
+      signsIn: true,
     });
   });
 

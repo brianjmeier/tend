@@ -237,7 +237,6 @@ const shownOf = async (
 const spendsAccounts = (place: string): string =>
   `every garden on ${place} may spend its accounts`;
 
-// Which gardens' reviewers run on an account is not known here, so removing one is asked about on every screen and says when Safety turns off.
 const REVIEWER_MAY_GO =
   "Where Safety's reviewer has no other account to run on, Safety turns off, and calls there run unchecked";
 
@@ -276,6 +275,15 @@ const askingAccounts = (
       });
       return go ? calls.remove(program, name) : refusal("cancelled", CANCELLED);
     },
+    retryable: calls.retryable,
+    retry: (program, account, spent) =>
+      asking(
+        async () => ({
+          title: `Retry ${account.kind === "own" ? "the machine's sign-in" : account.name} for ${await shownOf(calls, program)} on ${place()}?`,
+          why: "Tend will forget this saved limit. Waiting work may resume and spend on this account. The provider can refuse it again.",
+        }),
+        () => calls.retry(program, account, spent),
+      ),
     schedule: (program, name, reset) =>
       asked(
         program,
@@ -514,7 +522,6 @@ export type SettingsPort =
   | {
       readonly kind: "open";
       readonly sections: SectionCalls;
-      /** The Settings tab provides its own space for navigating by topic. */
       readonly layout?: "topics";
       readonly appearance: Appearances;
       readonly updates: UpdatesPort | null;

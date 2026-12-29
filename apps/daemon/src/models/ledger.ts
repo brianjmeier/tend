@@ -1,11 +1,17 @@
-import type {
-  At,
-  ProgramName,
-  Until,
+import {
+  accountQuota,
+  retryableQuota,
+  spendingLimit,
+  type AccountSpent,
+  type At,
+  type ProgramName,
+  type Until,
 } from "../../../../packages/protocol/src/index";
 import {
   WindowName,
+  olderReset,
   type Credential,
+  type LimitAllowed,
   type ModelRefusal,
   type Route,
 } from "../../../../packages/programs/src/index";
@@ -25,9 +31,16 @@ export type Account = {
   readonly credential: Credential;
 };
 
-export const accountOf = (route: Route): Account => ({
-  program: route.program,
-  credential: route.credential,
+export type RunAccount = Account & Pick<Route, "instance">;
+
+export const storedAccount = ({ program, credential }: Account): Account => ({
+  program,
+  credential,
+});
+
+export const accountOf = (route: Route): RunAccount => ({
+  ...storedAccount(route),
+  ...(route.instance !== undefined && { instance: route.instance }),
 });
 
 const nameOf = (credential: Credential): string | null =>
@@ -46,8 +59,14 @@ export type Reset = {
 };
 
 export type CredentialSetup = {
+  readonly instance?: string;
   readonly account: Account;
   readonly resets: readonly Reset[];
+  readonly api?: {
+    readonly label: string;
+    readonly endpoint: string;
+    readonly executable: string;
+  };
 };
 
 const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -204,24 +223,39 @@ export const SIGNED_OUT = WindowName.spelled("signed_out");
 const RATE_LIMITED = WindowName.spelled("rate_limited");
 const SPEND_LIMIT = WindowName.spelled("spend_limit");
 
-export type Evidence = "signedIn" | "answered";
-
-const ACCOUNT_WIDE: readonly WindowName[] = [
-  WindowName.spelled("five_hour"),
-  WindowName.spelled("seven_day"),
-  RATE_LIMITED,
-];
-
-const ENDS: Readonly<Record<Evidence, (mark: Mark) => boolean>> = {
-  signedIn: (mark) => mark.window === SIGNED_OUT,
-  answered: (mark) =>
-    mark.end === "guessed" || ACCOUNT_WIDE.includes(mark.window),
-};
+export type Evidence =
+  | "signedIn"
+  | "answered"
+  | LimitAllowed
+  | { readonly kind: "retry"; readonly spent: AccountSpent };
 
 export const endedBy =
   (evidence: Evidence, account: Account) =>
-  (mark: Mark): boolean =>
-    sameAccount(mark.account, account) && ENDS[evidence](mark);
+  (mark: Mark): boolean => {
+    if (!sameAccount(mark.account, account)) return false;
+    if (evidence === "signedIn") return mark.window === SIGNED_OUT;
+    if (mark.until === null || spendingLimit(mark.window, mark.reason))
+      return false;
+    if (evidence === "answered")
+      return (
+        (mark.end === "guessed" && mark.window === "usage") ||
+        accountQuota(mark.window) ||
+        mark.window === RATE_LIMITED
+      );
+    if (evidence.kind === "retry") {
+      const { spent } = evidence;
+      return (
+        retryableQuota(mark) &&
+        mark.window === spent.window &&
+        (mark.end === "guessed" ? null : mark.until) === spent.until &&
+        mark.reason === spent.reason
+      );
+    }
+    return (
+      evidence.window === mark.window &&
+      (mark.end === "guessed" || !olderReset(evidence.resets, mark.until))
+    );
+  };
 
 export const guessAfter = (
   previous: Mark | null,
@@ -252,7 +286,7 @@ export const markOf = (
     until: number | null,
     end: Ending,
   ): Mark => ({
-    account,
+    account: storedAccount(account),
     window,
     until: until === null ? null : ahead(until),
     end,

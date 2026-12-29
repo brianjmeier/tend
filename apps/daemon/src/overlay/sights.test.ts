@@ -62,7 +62,6 @@ const seeing = (reads: ScreenRead = NOTES_READ) => {
     undropped: (next: typeof undropped) => {
       undropped = next;
     },
-    /** What was sent, and why it holds nothing of the screen. */
     sending: (n: number | null, onItsWay = async (): Promise<void> => {}) =>
       sights.sending(n, new AbortController().signal, async (seen, why) => {
         did.push("sent");

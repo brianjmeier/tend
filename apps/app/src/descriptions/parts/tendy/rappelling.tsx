@@ -20,7 +20,6 @@ const PEEK_SMALLEST = 88;
 const PEEK_INSET = 0.01;
 const PEEK_CLEARANCE = 6;
 const PEEK_GRIP = 0.16;
-// Where the two leaves meet in the peeking pose.
 const FORK = { x: 540 / 1056, y: 254 / 704 };
 const TUCKED = 0.7;
 const grownFrom = (
@@ -50,8 +49,6 @@ const riseTogether = (
   );
   const scale = width / peek.width;
   const height = peek.height * scale;
-  // Leave headroom above the rim until Tendy ducks. Clip the same distance
-  // off the bottom so the chat stays anchored above its final button.
   const room = Math.max(
     0,
     ceiling + PEEK_CLEARANCE + height * (1 - PEEK_GRIP) - to.top,
@@ -71,8 +68,6 @@ const riseTogether = (
   ];
   const left = to.right - to.width * PEEK_INSET - width - box.left;
   const top = to.top - height * (1 - PEEK_GRIP) - box.top;
-  // Leave just the leaves over the top edge. In a full-height chat, fit
-  // them in the remaining headroom without moving the fork sideways.
   const held = Math.min(1, Math.max(0, to.top - ceiling) / (height * FORK.y));
   const at = (x: number, y: number, size: number): string =>
     `translate(${x}px, ${y}px) scale(${size})`;
@@ -179,7 +174,6 @@ export function TendyArrival({
   const rider = useRef<HTMLSpanElement | null>(null);
   const peek = useRef<HTMLImageElement | null>(null);
   useLayoutEffect(() => {
-    // This child's layout effect runs before the parent button's ref is attached.
     const at = anchor.current?.parentElement ?? null;
     const over = bubble.current;
     if (at === null || over === null) return onLanded();
@@ -212,8 +206,6 @@ export function TendyArrival({
       x: seen.left - box.left + root.x,
       y: seen.top - box.top + root.y,
     };
-    // The opaque bubble hides the middle of the stem. Animate the portion
-    // paid out below its lower edge in the same coordinates as the rider.
     const knot = { x: landed.x - seen.width * 0.36, y: shown.bottom - box.top };
     const poses = rappelPoses(
       { knot, landed, above: seen.height * TUCKED, way: 1 },

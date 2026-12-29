@@ -244,7 +244,6 @@ const useCompanion = (
   return useSyncExternalStore(companion.watch, companion.shown);
 };
 
-/** Where the Tendy's feet stand on the screen, from where it rests and where it is drawn inside its button. */
 export const feetOf = (seat: OnScreen, button: HTMLElement): OnScreen => {
   const rests = button.getBoundingClientRect();
   const drawn =
@@ -255,7 +254,6 @@ export const feetOf = (seat: OnScreen, button: HTMLElement): OnScreen => {
   };
 };
 
-/** Hides Home's Tendy while the Mac draws it out at work, and shows it again, then says where it stands. */
 const useDrawn = (
   tray: TrayPort,
   sprite: { readonly current: HTMLElement | null },
@@ -284,9 +282,7 @@ const useDrawn = (
 
 type HomesTalk = {
   readonly replies: Replies;
-  /** Whether the latest of them grows no more. */
   readonly isWhole: boolean;
-  /** The first of the person's latest words, if they all went out here. */
   readonly since: SayId | null;
 };
 
@@ -353,7 +349,6 @@ const useNote = (said: Said | null, open: boolean) => {
   };
 };
 
-/** Gives the keyboard back to the app beneath, where the person goes on typing, also each time the overlay goes away. A note stands beside Tendy while the window cannot let it go. */
 const useBackToTheirApp = (tray: TrayPort, shown: TrayShown["kind"]) => {
   const [stuck, setStuck] = useState<Said | null>(null);
   const sees = useRef(shown);
@@ -430,7 +425,6 @@ const turnsOf = (was: Turns, here: readonly string[]): Turns => {
   return now.size === was.size && here.every((one) => was.has(one)) ? was : now;
 };
 
-/** The turn in which each of these came to this page. The machines that stamp cards and replies can have clocks that differ. */
 const useCame = (here: readonly string[] | null) => {
   const [was, setTurns] = useState<Turns>(new Map());
   const turns = here === null ? was : turnsOf(was, here);
@@ -440,7 +434,6 @@ const useCame = (here: readonly string[] | null) => {
 
 type Announced = { readonly key: string; readonly words: string };
 
-/** What a screen reader is told: a card's line, and Home's reply once it is whole. While the person speaks or a reply grows it keeps what it said, so a line that comes back is not read out twice. */
 const useAnnounced = (
   spoken: Spoken | null,
   isWhole: boolean,
@@ -462,7 +455,6 @@ const turnOf = (spoken: Spoken): string => {
   return spoken.look === "card" ? wordsOf(spoken) : spoken.look;
 };
 
-/** What a press on the bubble opens. A reply stays the same one while it grows. */
 const pressedOf = (spoken: Spoken): string | null => {
   if (spoken.look === "card") return spoken.waiting.card.key;
   return spoken.look === "reply" ? spoken.look : null;
@@ -587,7 +579,6 @@ function Bubble({
   readonly leaving: boolean;
   readonly onOpen: () => void;
   readonly onDismiss: () => void;
-  /** A click came that was meant for the app beneath. */
   readonly onStray: () => void;
   readonly onLeft: (event: TransitionEvent<HTMLElement>) => void;
 }) {
@@ -599,7 +590,6 @@ function Bubble({
   const words = `${wordsOf(spoken)} ${spoken.note ?? ""}`;
   const pressed = pressedOf(spoken);
   const stood = useStoodAWhile(pressed ?? "", clock);
-  /** The window takes a click that was meant for the app beneath, so what has just come takes none. */
   const meant = (press: () => void) => () => {
     if (pressed === null || stood) press();
     else onStray();
@@ -1034,7 +1024,6 @@ export function OverlayApp({
       cards.told !== null ||
       senses.heard !== null ||
       note !== null);
-  /** The one that came last shows, and the other once that one is put away. */
   const isCardNewer =
     cards.newest !== null &&
     (bubble.told === null || came(cards.newest) > came(replyKey(bubble.told)));
@@ -1118,18 +1107,21 @@ export function OverlayApp({
       ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
       ?.focus();
   useEffect(() => {
-    if (open) toMessageBox();
-  }, [open]);
+    if (
+      open &&
+      !keyboard.isLost &&
+      (document.activeElement === document.body ||
+        document.activeElement === sprite.current)
+    )
+      toMessageBox();
+  }, [open, keyboard.isLost]);
 
   useEffect(() => {
     if (lineShown) sprite.current?.focus();
   }, [lineShown]);
 
-  /** Home's cards that wait their turn above. A question the message box answers is never out of sight. */
   const notInTheChat = ({ data, home }: NonNullable<typeof talking>) => {
     const boxed = boxAnswerOf(data, home.id)?.ask;
-    // Shared maps are shown only by the overlay card queue. Home's copy
-    // must not bypass its conversation boundary or duplicate the editor.
     return [
       ...data.asks.filter((one) => one.map !== undefined).map((one) => one.id),
       ...raised
@@ -1219,7 +1211,6 @@ export function OverlayApp({
           {...keyboard.follows}
           onKeyDown={putAway}
         >
-          {/* It stands here before anything comes, or a screen reader would miss the first of it. */}
           <p role="status" data-overlay-said="" className="sr-only">
             {announced === null ? null : (
               <span key={announced.key}>{announced.words}</span>

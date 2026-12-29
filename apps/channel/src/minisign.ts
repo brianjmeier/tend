@@ -20,7 +20,6 @@ export const minisignPublicKey = (encoded: string): PublicKey | null => {
   return { id: raw.subarray(2, 10), key: raw.subarray(10) };
 };
 
-/** The key every released window trusts, as the repository's variable gives it. */
 export const productionKey = (encoded: string): string => {
   if (minisignPublicKey(encoded) === null)
     throw new Refusal(

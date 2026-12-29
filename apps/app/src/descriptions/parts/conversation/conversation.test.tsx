@@ -952,7 +952,6 @@ test("the board tools wait for the first hover, share a 300 ms grace period, the
   expect((await view.findByRole("tooltip")).textContent).toBe(
     "Zoom in to 125 %",
   );
-  // Enter can fire before the previous tip receives its leave.
   enter(reset);
   leave(plus);
   expect((await view.findByRole("tooltip")).textContent).toBe("Back to 100 %");

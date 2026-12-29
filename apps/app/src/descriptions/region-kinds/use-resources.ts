@@ -23,12 +23,10 @@ const READ_EVERY_MS = 60_000;
 
 const SLOW_AFTER_MS = 10_000;
 
-// After a sleep a link can take longer than slow to come back.
 const UNANSWERED_AFTER_MS = 30_000;
 
 const ASK_AGAIN_MS = 2_000;
 
-// How long a read has had no answer: slow is said where a list already shows, and only unanswered brings one up.
 export type Late = "no" | "slow" | "unanswered";
 
 export type MachineRead = {
@@ -173,7 +171,6 @@ export const useResources = (
       const until = timers.now() + UNANSWERED_AFTER_MS;
       const asking = () =>
         latest.current.ask({ kind: "readResources", machine, garden });
-      // The link gives up on a read before the list may come up, so it is asked again until then.
       const goesOn = (): boolean =>
         underWay.current.get(machine) === turn &&
         latest.current.seen !== "hidden" &&

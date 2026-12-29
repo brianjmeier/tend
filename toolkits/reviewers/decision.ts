@@ -2,6 +2,7 @@ import {
   done,
   isRecord,
   refused,
+  shownKey,
   stampOf,
   titled,
   type Answer,
@@ -9,57 +10,113 @@ import {
   type Tend,
   type Trouble,
 } from "tend";
-import { reasonWords, type Held, type Shown } from "./hold";
+import {
+  holdingInput,
+  reasonWords,
+  type Explanation,
+  type Held,
+  type Shown,
+} from "./hold";
 import type { Facts, Labelled } from "./intake";
 import { adrWhy } from "./words";
+import { checkedWords } from "./compatibility";
 
 const PREFIX = "held-approval-";
 const DAY = 24 * 60 * 60 * 1000;
 const UNSAVED = "Could not save the question.";
+
+const paragraph = (line: string) => `Text(${JSON.stringify(line)})`;
+const section = (title: string, lines: readonly string[]) =>
+  `Section(${JSON.stringify(title)}, "stack", [${lines.map(paragraph).join(", ")}])`;
+
+const picture = (facts: Explanation) =>
+  `Diagram("What changes", "flow", [Node("before", ${JSON.stringify(facts.before)}, [], "Before", "same"), Node("after", ${JSON.stringify(facts.after)}, [], "After", "changed"), Edge("before", "after", "", "solid", "", "changed")])`;
 
 export const decisionFor = (
   pull: Pick<Shown, "link" | "title" | "number">,
   held: Held,
   round: number,
   now: number,
+  facts: Explanation | null,
+  checklist: readonly string[],
 ): Trouble => {
   const pr = titled(pull.title, `#${pull.number}`);
   const commit = held.head.slice(0, 7);
-  return {
-    key: `${PREFIX}${pull.number}-${held.head}-${round}-${held.id}`,
-    holdsUp: `Approval of ${pr} on GitHub`,
+  const reasons = held.reasons.map(reasonWords);
+  const spots = held.spots.filter((spot) => spot.trim() !== "");
+  const checked =
+    facts?.checked ?? "See Full details for the Reviewer’s evidence.";
+  const request =
+    facts?.request ??
+    "Please show how you verified this change, including failure cases, and address any gaps before merging.";
+  const input = holdingInput(pull.link, held, checklist);
+  const badges = reasons.map((why) => `Badge(${JSON.stringify(why)}, "warn")`);
+  const concerns = [
+    `Stack("row", [${badges.join(", ")}])`,
+    ...spots.map(paragraph),
+  ];
+  const parts = [
+    paragraph(pr),
+    facts
+      ? picture(facts)
+      : paragraph("No comparison was supplied for this review."),
+    section("What was checked", [checked]),
+    `Section("Why this needs you", "stack", [${concerns.join(", ")}])`,
+    section("If you request changes", [request]),
+  ];
+  const decision = {
+    holdsUp: `Review of ${pr} on GitHub`,
+    visual: `root = Stack("stack", [${parts.join(", ")}])`,
     context: [
-      pull.link,
-      held.reasons.map(reasonWords).join(" · "),
-      ...held.spots,
-      held.words,
+      `${pr} at ${commit} · ${pull.link}`,
+      ...(facts ? [`Before: ${facts.before}\nAfter: ${facts.after}`] : []),
+      `What was checked: ${checked}`,
+      reasons.join(" · "),
+      ...spots,
+      ...(checklist.length
+        ? [`Included with either verdict:\n${checkedWords(checklist)}`]
+        : []),
+      `If you request changes:\n${request}`,
+      `If you approve:\n${held.words}`,
     ].join("\n\n"),
     questions: [
       {
-        question: `Approve ${pr} on GitHub?`,
+        question: `What should Tend do with the review of ${pr}?`,
         options: [
           {
             label: "Keep on hold",
             consequence:
-              "Leave the approval on the Reviewer’s board without posting it.",
+              "Leave the review on the Reviewer’s board without posting it.",
             lean: false,
             whole: null,
             call: null,
           },
           {
             label: "Approve on GitHub",
-            consequence: `Post this approval under your name for #${pull.number} at ${commit}.`,
+            consequence: `Post the approval in Full details on GitHub under your name at ${commit}.`,
+            lean: false,
+            whole: null,
+            call: { tool: "reviewers.approve", input },
+          },
+          {
+            label: "Request changes",
+            consequence: `Post the request shown above on GitHub under your name at ${commit}.`,
             lean: false,
             whole: null,
             call: {
-              tool: "reviewers.approve",
-              input: { pullRequest: pull.link, head: held.head, hold: held.id },
+              tool: "reviewers.requestChanges",
+              input: { ...input, request },
             },
           },
         ],
         several: false,
       },
     ],
+  } as const;
+  const revision = shownKey(JSON.stringify(decision));
+  return {
+    ...decision,
+    key: `${PREFIX}${pull.number}-${held.head}-${round}-${held.id}-${revision}`,
     wait: { kind: "blocks" },
     answerBy: stampOf(now + DAY),
   };
@@ -85,7 +142,6 @@ export const closeDecision = async (
 
 const asking = new Set<string>();
 
-/** Asks once. Only a card that was raised is recorded, so a stop in between asks again instead of never. */
 const askOnce = async (
   tend: Tend,
   key: string,
@@ -152,7 +208,6 @@ const labelledOpen = (tend: Tend) => {
 export const hasLabelled = (tend: Tend): boolean =>
   labelledOpen(tend).length > 0;
 
-/** The record goes before its card, so a stop in between never silences a head nobody answered for. */
 export const closeLabelled = async (
   tend: Tend,
   over: (record: string, card: string) => boolean,
@@ -209,7 +264,6 @@ const labelledCard = (
   };
 };
 
-/** One card for each head its label leaves to the person. */
 export const syncLabelled = async (
   tend: Tend,
   record: string,

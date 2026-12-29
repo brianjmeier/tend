@@ -3,7 +3,6 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Json } from "../../../../packages/protocol/src/index";
 import type { Notice } from "../kit/refusal";
 
-// A number the daemon refused stays where it was typed, as refused text does, until Escape or a save.
 export function HeldNumber({
   value,
   pending,
@@ -31,7 +30,6 @@ export function HeldNumber({
       onKeyDownCapture={() => (before.current = last.current)}
       onKeyDown={(event) => {
         if (refused === null) return;
-        // An Enter that already sent what was typed is not sent twice.
         if (event.key === "Enter" && before.current === last.current)
           void choose(refused);
         if (event.key === "Escape") {

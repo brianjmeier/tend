@@ -48,7 +48,6 @@ function CommandLines({
   );
 }
 
-/** What a project's own settings do. It comes from the project's files, so nothing in it is a link, and the answers below it stay in sight. */
 function ProjectCommands({ text }: { readonly text: string }) {
   const card = projectCardIn(text);
   const { lines, folds } = card;
@@ -88,7 +87,6 @@ function ProjectCommands({ text }: { readonly text: string }) {
   );
 }
 
-/** Why something is asked, below its title. */
 export function AskWhy({
   why,
   drawn,

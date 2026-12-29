@@ -35,10 +35,8 @@ export const clipped = (words: string, limit: number): string => {
 
 export const BREAKS = /[\r\n\v\f\u0085\u2028\u2029]+/g;
 
-/** Words of others within a line of Tend's own, so that they open none themselves. */
 export const inOneLine = (words: string): string => words.replace(BREAKS, " ");
 
-/** Words of others that may take several lines, each after the first set in. */
 export const inTheirLines = (words: string): string =>
   words.replace(BREAKS, "\n    ");
 

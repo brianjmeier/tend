@@ -99,7 +99,6 @@ export type RouteOptions = {
   readonly report: Report;
   readonly keptFor: (what: Kept, id: string) => TendyId | null;
   readonly moving: (tendy: TendyId) => string | null;
-  /** What this machine can answer for another. An older copy speaks only while the link is cut. */
   readonly heldHere: (
     name: ProcedureName,
     input: unknown,
@@ -347,7 +346,6 @@ const tried = async (
     : answeredAs(handler.name, sent.refusal);
 };
 
-// The answer waits here and not in tried, so the time it waits is never counted as the machine not answering.
 const onceListed = async (
   name: ProcedureName,
   target: Target,
@@ -695,10 +693,8 @@ type Peers = {
 };
 
 export type PeerOptions = Peers & {
-  /** Whether that garden is still on the machine the person sits at. */
   readonly satAt: (garden: TendyId) => boolean;
   readonly keptFor: (what: Kept, id: string) => TendyId | null;
-  /** Whether a toolkit started this Tendy to help it, as Safety does its reviewer. */
   readonly helper: (tendy: TendyId) => boolean;
 };
 

@@ -1,7 +1,5 @@
 import { $, needed, Refused, runCheck } from "./gate";
 
-/** What landed between two commits, as lines a release page can show. */
-
 const MOST = 200;
 
 const shownAsWritten = (title: string): string =>

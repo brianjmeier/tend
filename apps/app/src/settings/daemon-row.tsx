@@ -13,7 +13,10 @@ import {
   isListed,
   type Data,
 } from "../../../../packages/view/src/index";
-import { buildWords } from "../../../../packages/view/src/machines";
+import {
+  buildWords,
+  machineProgress,
+} from "../../../../packages/view/src/machines";
 import { Confirm } from "../kit/confirm";
 import type { IconName } from "../kit/icons";
 import {
@@ -60,12 +63,13 @@ const STOPPED: DaemonStatus = { tone: "off", words: "stopped" };
 const MOVING: DaemonStatus = { tone: "off", words: "starting" };
 const HALTING: DaemonStatus = { tone: "off", words: "stopping" };
 const UNREACHED: DaemonStatus = { tone: "off", words: "out of reach" };
+const CONNECTING: DaemonStatus = { tone: "off", words: "connecting" };
+const UPDATING: DaemonStatus = { tone: "off", words: "updating" };
 const SIGNED_OUT: DaemonStatus = { tone: "waits", words: "signed out" };
 const STUCK: DaemonStatus = { tone: "warn", words: "not running" };
 
 export type AtWork = {
   readonly continues: readonly string[];
-  readonly waits: readonly string[];
   readonly judging: number;
 };
 
@@ -79,6 +83,7 @@ export const reachStatusOf = (
   entry: MachineEntry | null,
 ): DaemonStatus | null => {
   if (entry?.kind !== "notConnected") return null;
+  if (entry.reach.kind === "trying") return CONNECTING;
   if (entry.reach.kind === "stopped") return STOPPED;
   return entry.reach.kind === "signedOut" ? SIGNED_OUT : UNREACHED;
 };
@@ -102,10 +107,11 @@ const stateView = (
   const start = link?.start ?? null;
   if (start?.kind === "stopping")
     return { words: "Stopping", status: HALTING, presses: [] };
-  if (start?.kind === "placing")
+  const progress = machineProgress(machine, entry, link);
+  if (progress?.kind === "updating" || progress?.kind === "interrupted")
     return {
-      words: machineStartWords(machine, start) ?? "",
-      status: MOVING,
+      words: progress.words,
+      status: progress.kind === "updating" ? UPDATING : UNREACHED,
       presses: offered(["stop"]),
     };
   if (start?.kind === "asking" || start?.kind === "starting")
@@ -128,11 +134,11 @@ const stateView = (
       status: STOPPED,
       presses: offered(["start"]),
     };
-  if (start !== null && start.kind !== "steady")
+  if (progress?.kind === "failed")
     return {
-      words: machineStartWords(machine, start) ?? "",
+      words: progress.words,
       status: STUCK,
-      presses: offered(start.kind === "failed" ? RUNNING : []),
+      presses: offered(start?.kind === "failed" ? RUNNING : []),
     };
   if (entry?.kind === "notConnected" && entry.reach.kind === "down")
     return {
@@ -148,8 +154,8 @@ const stateView = (
     };
   if (entry?.kind === "notConnected")
     return {
-      words: "Connecting",
-      status: UNREACHED,
+      words: null,
+      status: CONNECTING,
       presses: offered(RUNNING),
     };
   const build = link?.build ?? null;
@@ -189,25 +195,13 @@ const judgingLines = (machine: string, judging: number): readonly string[] => {
 };
 
 const tendyLines = (machine: string, atWork: AtWork): readonly string[] => {
-  const all = [...atWork.continues, ...atWork.waits];
+  const all = atWork.continues;
   if (all.length === 0) return [`No Tendy is at work on ${machine}.`];
   const one = all.length === 1;
-  const lines = [
+  return [
     `${all.length} ${one ? "Tendy is" : "Tendies are"} at work on ${machine}: ${listed(all)}. Stopping ends ${one ? "its turn" : "their turns"} now.`,
+    `When ${machine} starts again, ${listed(all)} ${one ? "continues" : "continue"} the interrupted work.`,
   ];
-  if (atWork.continues.length > 0)
-    lines.push(
-      `When ${machine} starts again, ${listed(atWork.continues)} ${atWork.continues.length === 1 ? "continues" : "continue"} the interrupted work.`,
-    );
-  if (atWork.waits.length === 1)
-    lines.push(
-      `${listed(atWork.waits)} waits for you to tell it to continue: its garden's automations are off.`,
-    );
-  if (atWork.waits.length > 1)
-    lines.push(
-      `${listed(atWork.waits)} wait for you to tell them to continue: their gardens' automations are off.`,
-    );
-  return lines;
 };
 
 export const stopLines = (
@@ -223,17 +217,8 @@ export const atWorkOn = (data: Data, machine: string): AtWork => {
     (tendy) => tendy.machine === machine && tendy.state.kind === "working",
   );
   const working = busy.filter(isListed);
-  const continues = (garden: string): boolean =>
-    data.automations.some(
-      (one) => one.garden === garden && one.automations === "on",
-    );
   return {
-    continues: working
-      .filter((tendy) => continues(tendy.parent ?? tendy.id))
-      .map((tendy) => tendy.name),
-    waits: working
-      .filter((tendy) => !continues(tendy.parent ?? tendy.id))
-      .map((tendy) => tendy.name),
+    continues: working.map((tendy) => tendy.name),
     judging: busy.length - working.length,
   };
 };

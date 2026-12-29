@@ -14,7 +14,6 @@ import {
 } from "./fixtures";
 import computer from "./index";
 
-/** A field of a window, by what its app says of it. */
 type Field = {
   role: string;
   name: string;
@@ -30,7 +29,6 @@ const town = (): Field => ({
 const NEXT = "Street";
 const WORDS = "Porto by the sea, second floor";
 const WRITERS = ["set_value", "type_text", "press_key", "hotkey"];
-/** Each way to write into a field by its row, and what stands there after it. */
 const ACTS = {
   "computer.set": {
     call: "computer.set",
@@ -51,24 +49,17 @@ const ACTS = {
 } as const;
 type Act = keyof typeof ACTS;
 
-/**
- * A window with a field, whose driver writes into the very field a look read. What the window calls that field, and
- * which one stands in its place, can change in between, and the helper says so.
- */
 const page = async (
   first: Field,
   front = false,
-  /** Its names in a look, where it has more than one. */
   names: { readonly [name: string]: string } = {},
   isInPage = true,
 ) => {
-  /** The one a look read last, which the driver keeps. */
   let read = first;
   let there = first;
   let isMoved = false;
   let isUnread = false;
   const next: Field = { ...town(), name: NEXT };
-  /** After how many keys the window's cursor is in the next field. */
   let goesOnAfter = Number.POSITIVE_INFINITY;
   let onceWritten = (): void => {};
   let whilePanelIsRead = (): void => {};
@@ -133,7 +124,6 @@ const page = async (
   const asked: Json[] = [];
   mac.fieldIs((looked, isBegun) => {
     asked.push(looked);
-    // Once a text has begun, the field itself counts and not its place.
     if (isMoved && !isBegun) return "changed";
     if (there.isSecure) return "secure";
     if (isUnread) return "unread";
@@ -144,32 +134,25 @@ const page = async (
   allows(g, tend, ["Notes"]);
   await tend.call("computer.look", { window: 7 });
   const field = { window: 7, element: "s00000001:1" };
-  /** What the helper was asked that brings the window to the front. */
   const raises = () =>
     mac.questions.filter((one) => isRecord(one) && one.raise === true);
   return {
-    /** What the page does with the same field. */
     becomes: (now: Partial<Field>) => void Object.assign(there, now),
-    /** The field stands at another place now. */
     moves: () => {
       isMoved = true;
     },
-    /** The helper cannot read what stands there. */
     cannotBeRead: () => {
       isUnread = true;
     },
-    /** Another field stands where that one was. */
     replaced: (by: Field) => {
       there = by;
     },
     goesOn: (after: number) => {
       goesOnAfter = after;
     },
-    /** What the page does each time something was written. */
     onceWritten: (then: () => void) => {
       onceWritten = then;
     },
-    /** The Mac cannot tell whether a panel is up, so the driver reads the window for one, and the page does this meanwhile. */
     whilePanelIsRead: (then: () => void) => {
       mac.now({ panel: "unsure" });
       whilePanelIsRead = then;
@@ -179,40 +162,31 @@ const page = async (
       tend.call(ACTS[act].call, { ...field, ...ACTS[act].input } as Json),
     uses: (call: string, input: { readonly [name: string]: Json }) =>
       inTime(g, tend.call(call, input)),
-    /** What stands in any field of the window. */
     held: () => ({ [there.name]: there.value, [NEXT]: next.value }),
     writes: () => mac.asked.filter(({ tool }) => WRITERS.includes(tool)),
-    /** How often the driver was given one of its tools. */
     sent: (tool: string) => mac.asked.filter((one) => one.tool === tool).length,
-    /** What comes of giving the field the keyboard of its page, and what the page does meanwhile. */
     keyboard: (is: HelpersKeyboard, meanwhile = (): void => {}) =>
       mac.keyboardIs(() => {
         meanwhile();
         return is;
       }),
-    /** Its app gives a field the keyboard only once its window was brought to the front. */
     needsFront: (onceThere = (): void => {}) =>
       mac.keyboardIs(() => {
         if (raises().length === 0) return "front";
         onceThere();
         return "has";
       }),
-    /** The person types there, or a password is typed somewhere. */
     now: mac.now,
     chat: g.chat,
-    /** The person takes every app off the list of what a Tendy may use. */
     closes: () => g.choose("overlay.allowed", []),
     takesOver: () =>
       tend.call("computer.takeOver", { why: "filling in a form" }),
     raises,
-    /** The fields that were given the keyboard of their page. */
     givenKeyboard: () => mac.given,
-    /** What the helper was asked about a field before anything was written into it. */
     fieldQuestions: () =>
       mac.questions.filter(
         (one) => isRecord(one) && one.field !== undefined && one.reads !== true,
       ),
-    /** What the helper was asked about the field. */
     asked,
   };
 };
@@ -232,7 +206,6 @@ describe.each(Object.keys(ACTS) as Act[])("before %s", (act) => {
     const window = await page(town());
     expect((await window.act(act)).kind).toBe("done");
     expect(window.held()).toMatchObject({ Town: held });
-    // Its middle, from the corner of the window.
     expect(window.asked[0]).toEqual({
       role: "AXTextField",
       name: "Town",
@@ -306,7 +279,6 @@ describe.each(Object.keys(ACTS) as Act[])("before %s", (act) => {
       expect(words).toContain("secure keyboard entry on");
       expect(words).toContain("nothing goes into any field");
       expect(window.writes()).toEqual([]);
-      // Elsewhere a click could take the person out of the password they type.
       expect(words.includes("computer.click")).toBe(isOver);
     }
   });
@@ -326,7 +298,6 @@ describe.each(Object.keys(ACTS) as Act[])("before %s", (act) => {
     let readings = 0;
     window.whilePanelIsRead(() => {
       readings += 1;
-      // The first is before the Tendy may use the app at all.
       if (readings === 2) window.becomes({ name: "County" });
     });
     expect(why(await window.act(act))).toContain("went away since your look");
@@ -474,7 +445,6 @@ describe("a field of a web page", () => {
     let readings = 0;
     window.whilePanelIsRead(() => {
       readings += 1;
-      // The first is before the Tendy may use the app at all.
       if (readings === 2) window.closes();
     });
     expect((await window.act("computer.set")).kind).toBe("refused");
@@ -575,7 +545,6 @@ test("a field outside of a page and a slider or a box to tick are set without th
 
 const AT = { window: 7 };
 const POINT = { ...AT, x: 40, y: 40 };
-/** What a Tendy does in a window beside writing into a field of it. */
 const USES = [
   ["a key without a row", "computer.key", { ...AT, keys: ["a"] }, "press_key"],
   [
@@ -615,7 +584,6 @@ describe.each(USES)("%s", (_what, call, input, tool) => {
   });
 });
 
-/** What goes to an app from behind, also once the Tendy has taken over. */
 const FROM_BEHIND = [
   ...USES.filter(([, call]) => call !== "computer.click"),
   ["opening the app", "computer.open", { app: "Notes" }, "launch_app"] as const,
@@ -804,7 +772,6 @@ test.each(FROM_BEHIND.filter(([, call]) => call !== "computer.open"))(
     window.now({ persons: true, keys: "away" });
     const does = () =>
       window.uses(call, input as { readonly [name: string]: Json });
-    // Tend's own window can be in front as well, with the chat over it.
     window.chat(() => "writing");
     expect(why(await does())).toContain("writing in Tend's chat");
     window.chat(() => "elsewhere");
@@ -828,7 +795,6 @@ test("a click after taking over waits as well while something else has the keybo
   ] as const) {
     const window = await page(town(), true);
     await window.takesOver();
-    // Whichever app is beneath it.
     for (const persons of [true, false]) {
       window.now({ persons, keys: "over" });
       window.chat(() => keyboard);

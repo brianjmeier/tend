@@ -1,6 +1,5 @@
-import { afterEach, expect } from "bun:test";
+import { afterEach, expect, test as browserTest } from "bun:test";
 import { readFile } from "node:fs/promises";
-import { browserTest } from "../../../packages/renderer/src/boards/test-support/browser";
 import {
   cleanupScratch,
   homeCallerOn,

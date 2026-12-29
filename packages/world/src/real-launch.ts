@@ -15,13 +15,10 @@ import {
 import { UTILITY, UTILITY_TRIAL } from "./install";
 import { bunWhich, pathVarOf } from "./real-which";
 
-/** The words that start a command's program. */
 export type Launch = (cmd: Command) => readonly string[];
 
-/** Never starts an agent above the priority of a Standard job, where this machine can tell the two apart. */
 export type AgentLaunch = Launch & { readonly isForAgents: true };
 
-/** Starts programs for agents, and gives the words to a library that starts one itself. */
 export type AgentStarts = AgentProcesses & { readonly words: AgentLaunch };
 
 export const asTend: Launch = (cmd) => [cmd.program, ...cmd.args];
@@ -29,14 +26,12 @@ export const asTend: Launch = (cmd) => [cmd.program, ...cmd.args];
 export const forAgents = (launch: Launch): AgentLaunch =>
   Object.assign((cmd: Command) => launch(cmd), { isForAgents: true as const });
 
-/** For a daemon that runs at its agents' own priority. */
 export const besideTend: AgentLaunch = forAgents(asTend);
 
 const START_SUSPENDED = 0x0080;
 const CLOSES_FILES = 0x4000;
 const WITHOUT_WAITING = 1;
 
-// The words Bun gives the same refusals.
 const REFUSALS: Readonly<Record<number, readonly [string, string]>> = {
   2: ["ENOENT", "no such file or directory"],
   8: ["ENOEXEC", "unknown error"],
@@ -48,16 +43,13 @@ const REFUSALS: Readonly<Record<number, readonly [string, string]>> = {
 
 type Report = (what: string, error: unknown) => void;
 
-/** Why macOS would not start the program at that path from that folder, or 0. */
 type Refusing = (path: string, cwd: string) => number;
 
-/** Kills it again until it is gone. macOS loses about one in 50,000 of the kills sent to a program that was started suspended. */
 export const killUntilGone = (kill: () => void, gone: () => boolean): void => {
   do kill();
   while (!gone());
 };
 
-/** Asks macOS itself, with a copy that never runs. */
 export const askingMacOS = (): Refusing => {
   const { i32, i16, ptr: at } = FFIType;
   const { symbols: c } = dlopen("/usr/lib/libSystem.B.dylib", {
@@ -94,7 +86,6 @@ export const askingMacOS = (): Refusing => {
       );
       if (refused === 0) {
         const copy = pid[0]!;
-        // 0 names Tend's own group and 1 is launchd.
         if (copy <= 1) throw new Error(`the copy has the process id ${copy}`);
         killUntilGone(
           () => process.kill(copy, "SIGKILL"),
@@ -109,7 +100,6 @@ export const askingMacOS = (): Refusing => {
   };
 };
 
-/** What a program file is until it changes, or null for a script and for a file Tend may not read. */
 const versionOf = (path: string): string | null => {
   try {
     const { dev, ino, size, ctimeNs } = statSync(path, { bigint: true });
@@ -127,7 +117,6 @@ const versionOf = (path: string): string | null => {
   }
 };
 
-/** Asks once for each version of a program. A script is asked for at every start, as its interpreter may go while it stays the same. */
 const askingOnce = (ask: Refusing): Refusing => {
   const known = new Map<string, string>();
   return (path, cwd) => {
@@ -141,7 +130,6 @@ const askingOnce = (ask: Refusing): Refusing => {
 
 const SOUND = "/usr/bin/true";
 
-/** Only better words depend on asking, so a macOS that cannot be asked, now or later, stops no start. */
 const askingWhileItCan = (asks: () => Refusing, report: Report): Refusing => {
   let ask: Refusing | null = null;
   const givenUp = (error: unknown): number => {
@@ -170,13 +158,11 @@ const askingWhileItCan = (asks: () => Refusing, report: Report): Refusing => {
 
 const TRIED_WITHIN_MS = 5_000;
 
-/** Starts what it is given behind Tend itself, or says why this Mac cannot. Only macOS runs the two apart. */
 export const behindTend = async (
   { processes, clock }: Pick<World, "processes" | "clock">,
   asks: () => Refusing,
   report: Report,
 ): Promise<AgentLaunch> => {
-  if (process.platform !== "darwin") return besideTend;
   const [program, ...args] = UTILITY_TRIAL;
   const over = new AbortController();
   const tried = await within<Output | null>(
@@ -186,7 +172,6 @@ export const behindTend = async (
     () => null,
   );
   over.abort();
-  // No answer in time is a busy Mac, where holding agents back matters most.
   if (tried !== null && !succeeded(tried)) {
     report(
       "agents run at Tend's own priority on this Mac",
@@ -197,11 +182,9 @@ export const behindTend = async (
   const refusal = askingWhileItCan(asks, report);
   return forAgents((cmd) => {
     const path = pathVarOf(cmd) ?? null;
-    // Looked up afresh, as taskpolicy does it again: what macOS is asked about has to be what runs.
     const located = cmd.program.includes("/")
       ? cmd.program
       : (bunWhich(cmd.program, cmd.cwd, path) ?? cmd.program);
-    // taskpolicy has started by the time it finds out that the program cannot, so macOS is asked first, with a copy that never runs.
     const refused = refusal(resolve(cmd.cwd, located), cmd.cwd);
     if (refused !== 0) {
       const [code, why] = REFUSALS[refused] ?? [
@@ -214,7 +197,6 @@ export const behindTend = async (
         { code },
       );
     }
-    // macOS takes these out of the environment of its own programs, and taskpolicy is one.
     const loader = cmd.env.filter(([name]) => name.startsWith("DYLD_"));
     const program = path === null ? located : cmd.program;
     if (loader.length > 0 && program.includes("="))

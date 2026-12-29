@@ -17,17 +17,18 @@ import { blocksView, openAt, type Names } from "./blocks";
 import { namesOf } from "./acting";
 import { pickUpAction } from "./left";
 import {
+  deferred,
   isExplainedFirst,
   mayMerge,
-  openNeeds,
-  reachesFurther,
+  progressOf,
   type Asking,
   type Judging,
   type Safe,
 } from "./agreement";
-import { beforeYes, judgingNow } from "./yes";
+import { confirmationFacts, judgingNow, mergeCard, yesCard } from "./yes";
+import { cardKey } from "./card";
+import { explainedMark } from "./explained";
 import { dismissalChoices, draftBlocks } from "./gates";
-import { giveToTend } from "./manual";
 import { mergeWords } from "./merge-method";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
@@ -108,7 +109,6 @@ const resolving = new WeakMap<
   Map<string, Promise<string | null>>
 >();
 
-// One local origin read serves concurrent words in a checkout. The next press must see any change.
 const localOrigin = async (
   tend: Tend,
   path: string,
@@ -290,15 +290,14 @@ const branchActions = (
 const needsOf = (asks: readonly Asking[]): string =>
   asks.map((one) => one.what).join("; ");
 
-/** What a press that lets a change land says: what its card opens with where that asks for the yes, then the question. */
 const landConfirm = (
   judging: Judging,
   asks: readonly Asking[],
   names: Names,
   question: string,
 ): string => {
-  if (!isExplainedFirst(judging)) return question;
-  return [...beforeYes(judging, asks, names), "", question].join("\n");
+  const facts = confirmationFacts(judging, asks, names);
+  return facts.length === 0 ? question : [...facts, "", question].join("\n");
 };
 
 const offered = (
@@ -312,21 +311,19 @@ const offered = (
   judging: Judging,
   names: Names,
 ): Actions => {
-  const { manual, agreement, older } = judging;
+  const { intervention, older } = judging;
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
   const commit = facts.head;
   const at = `${nameOf(ref)} at ${short(commit)}`;
-  if (manual !== null && agreement.terms !== null)
-    actions.push({
-      label: "Hand back to Tend",
-      confirm: `Let Tend ready and merge ${at} once the agreed verification is met, and your yes where it needs one?`,
-      prompt: null,
-      then: [],
-      by: null,
-      call: giveToTend(ref),
-    });
-  if (asks.length > 0)
+  if (
+    asks.length > 0 &&
+    (intervention === null ||
+      facts.draft ||
+      judging.agreement.terms === null) &&
+    !judging.paused &&
+    !deferred(judging)
+  )
     actions.push({
       label: "Let it land",
       confirm: landConfirm(
@@ -334,12 +331,7 @@ const offered = (
         asks,
         names,
         isExplainedFirst(judging)
-          ? [
-              reachesFurther(asks),
-              `May ${titled(facts.title, nameOf(ref))} land?`,
-            ]
-              .filter((one) => one !== null)
-              .join(" ")
+          ? `May ${titled(facts.title, nameOf(ref))} land?`
           : `Say yes to ${at}: ${needsOf(asks)}?`,
       ),
       prompt: null,
@@ -351,30 +343,31 @@ const offered = (
           ...ref,
           head: commit,
           covers: asks.map((one) => one.covers),
+          revision: cardKey(ref, yesCard(judging, asks)),
         },
       },
     });
   if (
     facts.draft &&
+    intervention === null &&
+    !deferred(judging) &&
     older.length === 0 &&
     !blocks.some((block) => block.keepsDraft) &&
     draftBlocks(facts, rules, true).length === 0
   ) {
     actions.push({
       label: "Ready for review",
-      confirm: `Take over ${at} and mark it ready for review?`,
+      confirm: `Mark ${at} ready for review?`,
       prompt: null,
       then: [],
       by: null,
       call: { tool: "pr.ready", input: ref },
     });
   }
-  if ((!facts.draft || manual === null) && facts.queuePosition === null) {
+  if (!facts.draft && facts.queuePosition === null) {
     actions.push({
-      label: facts.draft ? "Take over in draft" : "Convert to draft",
-      confirm: facts.draft
-        ? `Keep ${at} in draft and take over? Only you can mark it ready and merge it until you hand it back.`
-        : `Take over ${at} and convert it to a draft?`,
+      label: "Convert to draft",
+      confirm: `Convert ${at} to a draft? Tend will ask before marking it ready.`,
       prompt: null,
       then: [],
       by: null,
@@ -418,7 +411,7 @@ const offered = (
       },
     });
   }
-  if (mayMerge(judging)) {
+  if (mayMerge(judging) && !deferred(judging)) {
     const { label } = mergeWords(facts);
     const question = facts.mergeQueue
       ? `Add ${at} to the merge queue for ${facts.baseRef}?`
@@ -435,6 +428,7 @@ const offered = (
           ...ref,
           head: commit,
           how: null,
+          revision: cardKey(ref, mergeCard(judging, names)),
         },
       },
     });
@@ -466,7 +460,6 @@ const offered = (
       });
   }
   const reason = "Dismissed at the person's request.";
-  // Keep confirmations prominent without displacing the regular PR actions.
   const choices = dismissalChoices(facts).slice(
     0,
     Math.max(0, 32 - actions.length - primary.length),
@@ -569,8 +562,9 @@ export const pullDetail = async (
     ruled.rulings,
   );
   if ("kind" in judging) throw new Error(judging.why);
-  const asks = openNeeds(judging);
-  const waits = await waitsNow(tend, ref, facts, kept.record, ruled.rulings);
+  const progress = progressOf(judging);
+  const { asks } = progress;
+  const waits = await waitsNow(tend, ref, kept.record, progress);
   const stand = standOf(
     tender ?? tend.caller.garden,
     tend.world.clock.now(),
@@ -615,9 +609,10 @@ export const pullDetail = async (
       facts.tend,
       dismissalChoices(facts).map((one) => [one.id, one.state]),
       blocks,
-      judging.manual,
+      judging.intervention,
       judging.agreement.terms,
       judging.agreement.review === null,
+      explainedMark(judging.explaining),
       judging.older.map((one) => one.by),
       asks,
     ]),

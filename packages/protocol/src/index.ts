@@ -75,3 +75,4 @@ export * from "./project-question";
 export * from "./card-ways";
 
 export * from "./model-choice";
+export * from "./provider-models";

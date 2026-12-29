@@ -15,7 +15,6 @@ export const NEEDS_YOU = "needs you";
 
 export const STALLED = "Stalled";
 
-/** What a Tendy owes that stopped before it left a result. */
 export const ITS_RESULT = "its result";
 
 const missedWords = (

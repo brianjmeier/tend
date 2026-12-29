@@ -97,7 +97,6 @@ export type McpProxy = {
     landing: string,
   ): Promise<Proxying<McpProxyServerRow>>;
   signInWaits(key: string): boolean;
-  /** Calls then with why, if the proxy lets go of the sign-in under this key before it finished: signed out, or begun again. */
   whenLetGo(key: string, then: (why: string) => void): void;
   endSignIn(key: string): void;
   signOut(server: string): Promise<Proxying<string>>;
@@ -819,8 +818,6 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     return split;
   };
 
-  // A listing can refresh a single-use token. Each search needs its own turn
-  // on that server, with the settings in effect when the turn starts.
   const searchOn = serially<string>().on;
 
   const search = async (query: string): Promise<McpProxySearch> => {
@@ -839,7 +836,6 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     });
     let at = 0;
     while (at < servers.length) {
-      // Older settings can name one host twice. Check again after each wait.
       const current = at === 0 ? initial : options.servers();
       const hosts = new Set<string | null>();
       const batch = [];

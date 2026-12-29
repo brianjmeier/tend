@@ -34,10 +34,7 @@ const WORD = /[\p{L}\p{N}_-]/u;
 const BEFORE = `(?<!${WORD.source})`;
 const MARK = new RegExp(`\\S${BEFORE}`, "u");
 
-// Keep a short suffix together, but let a longer one wrap after its
-// first character. Iterate by code point, even beside an unpaired surrogate.
 const tailOf = (text: string, start: number): string | null => {
-  // A malformed name must not end halfway through a surrogate pair.
   if (text.codePointAt(start - 1)! > 0xffff) return null;
   const tail: string[] = [];
   for (const char of text.slice(start)) {
@@ -49,9 +46,6 @@ const tailOf = (text: string, start: number): string | null => {
   return tail.join("");
 };
 
-// A single alternation of every name and id gets expensive in WebKit and
-// can outgrow the regexp limit. Index just the lengths for each initial,
-// then look up whole words longest first.
 const matcher = (
   byWord: ReadonlyMap<string, TendyRef>,
 ): TendyRefs["matches"] => {
@@ -68,7 +62,6 @@ const matcher = (
   const initials = [...lengths.keys()]
     .map((code) => `\\u{${code.toString(16)}}`)
     .join("");
-  // A hit can start on an initial at a word boundary or on a mark before it.
   const starts = new RegExp(`${BEFORE}([${initials}])|${MARK.source}`, "gu");
   const match = (text: string, start: number) => {
     const first = text.codePointAt(start);
@@ -91,7 +84,6 @@ const matcher = (
       const start = candidate.index;
       if (start < last) continue;
       const char = candidate[0];
-      // Try a mark as a prefix before treating it as part of a name.
       const wrapped = MARK.test(char) ? match(text, start + char.length) : null;
       const hit =
         wrapped ?? (candidate[1] !== undefined ? match(text, start) : null);

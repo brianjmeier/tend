@@ -24,6 +24,12 @@ import {
   isDraftState,
   accountNamed,
   orderChange,
+  modelIdentity,
+  roleNameIn,
+  providerId,
+  providerSelection,
+  sameModelAccount,
+  type ProviderChoice,
   type ModelOrder,
   type ModelOptions,
   COMPACTING,
@@ -116,6 +122,7 @@ import { isCommandLine, tendCommandsFor } from "../composer/commands";
 import { namingIn } from "../comments/naming";
 import { fallenOf, movedOf, type Shown } from "../composer/fallen";
 import { kindIn, shownIn } from "../kit/program-mark";
+import { providerWords } from "../kit/provider-picker";
 import {
   earPortsOf,
   HEARD_NOTHING,
@@ -268,7 +275,6 @@ import { WAITS } from "../kit/waits";
 
 export type Held = {
   readonly draft: string;
-  /** Keeps the draft on the computer. Null until the chat is first opened. */
   readonly keeper: BoxKeeper | null;
   readonly quotes: readonly string[];
   readonly files: readonly Slot[];
@@ -502,8 +508,6 @@ const runsNowOf = (
         held,
       };
 
-// Reuse just the display label for the same connection, Tendy, role and
-// machine until its new hosting read lands. Commands still use live data.
 const recentRoutes = new WeakMap<ModelPicks, Route>();
 const routeShownOf = (
   hosting: Hosting,
@@ -523,6 +527,23 @@ const routeShownOf = (
   }
   if (hosting.kind === "unread") return { kind: "unread", why: hosting.why };
   if (route === null) return { kind: "none" };
+  const on = runsOnOf(hosting);
+  if (options?.providers && on) {
+    const view = options.providers;
+    const lock = view.personal?.lock ?? view.defaults.lock;
+    const live = providerWords(options, {
+      program: on.program,
+      credential: on.credential ?? OWN_SIGN_IN,
+    });
+    const fixed = lock ? providerWords(options, lock.account) : null;
+    route = {
+      ...route,
+      provider: live.name + (live.metered ? " · Metered" : ""),
+      locked: fixed
+        ? fixed.name + (fixed.endpoint ? " · " + fixed.endpoint : "")
+        : null,
+    };
+  }
   return hosting.kind === "stale"
     ? { kind: "stale", route, why: hosting.why }
     : { kind: "chosen", route };
@@ -532,10 +553,25 @@ const offerIn = (
   entries: readonly PickEntry[],
   on: RunsOn,
   model: string,
-): ModelOffer | null =>
-  entries
-    .find((entry) => entry.name === on.program)
-    ?.models?.listed?.models.find((offer) => offer.id === model) ?? null;
+  options?: ModelOptions,
+): ModelOffer | null => {
+  if (options?.providers) {
+    const account = {
+      program: on.program,
+      credential: on.credential ?? OWN_SIGN_IN,
+    };
+    return (
+      options.providers.connections
+        .find((c) => sameModelAccount(account, c.account))
+        ?.offers.find((m) => m.id === model) ?? null
+    );
+  }
+  return (
+    entries
+      .find((entry) => entry.name === on.program)
+      ?.models?.listed?.models.find((offer) => offer.id === model) ?? null
+  );
+};
 
 export const effortStep = (
   levels: readonly Effort[],
@@ -558,7 +594,8 @@ const lastSaid = (rows: readonly Row[]): number =>
   rows.filter((one) => one.row.kind === "person").at(-1)?.n ?? -1;
 
 const choiceOf = (on: PinnedOn | null): RouteChoice => {
-  if (on === null || on.kind === "order") return { kind: "garden" };
+  if (on === null || on.kind === "order" || on.kind === "choice")
+    return { kind: "garden" };
   if (on.kind === "ladder") return { kind: "ladder", ladder: on.ladder };
   if (on.kind === "model")
     return { kind: "model", pool: on.pool, model: on.model, effort: on.effort };
@@ -669,10 +706,7 @@ export const ANSWER_TAKES_WORDS =
   "This answer accepts text only. Remove the attachments before answering.";
 
 export type Asked =
-  | "shown"
-  | "left to the garden"
-  /** Those named stand somewhere else in the same window. */
-  | { readonly shownBut: readonly CallId[] };
+  "shown" | "left to the garden" | { readonly shownBut: readonly CallId[] };
 
 export type Transcript = "shown" | "hidden";
 
@@ -701,7 +735,6 @@ export type TalkProps = {
   readonly platform: Platform;
   readonly pointing: Pointing;
   readonly sighting: Sighting | null;
-  /** Whether the chat looks open while what the person types goes to another app. */
   readonly lostKeyboard: boolean;
 };
 
@@ -847,7 +880,6 @@ export function Talk({
   const asks = tendyAsks(data, tendy.id, now);
   const onPhone = useOnPhone();
   const touched = useTouched();
-  // On a phone every ask is a line over the field. An iPad draws what no sheet can answer as its card.
   const lined = asks.filter(
     (ask) =>
       (onPhone && asked === "left to the garden") ||
@@ -997,7 +1029,6 @@ export function Talk({
   );
   const listening = useSyncExternalStore(talking.watch, talking.listening);
   const visibility = useVisibility();
-  // A notice runs out on the clock, also while nobody can see it.
   useWhenShownAgain(listening, () =>
     notice({ words: STOPPED_HIDDEN, tone: "info" }),
   );
@@ -1048,7 +1079,6 @@ export function Talk({
       files.read,
     );
     if (read.kind === "refused") return refused(MESSAGE_NOT_ATTACHED);
-    // The generated file is part of this send. Other files belong to the draft.
     const preparing = outbox.untilStop(tendy.id);
     const file = attaching(UploadId.spelled(ids.mint()), read.picked);
     const cancel = () => outbox.unattach(tendy.id, file);
@@ -1099,7 +1129,6 @@ export function Talk({
     const taken = outbox.takeBack(tendy.id, send.id);
     if (taken === null) return;
     onHeld((was) => intoBox(was, taken));
-    // Stop paused these uploads. Take back makes them draft files again.
     if (send.travel.kind === "failed")
       for (const slot of taken.slots)
         if (slot.kind === "attaching") void attachSlot(slot);
@@ -1408,6 +1437,18 @@ export function Talk({
     hostAgain();
   };
 
+  const applyProvider = async (value: ProviderChoice | null) => {
+    const result = await pickModel(client.call, {
+      tendy: tendy.id,
+      change: value ? { kind: "choice", ...value } : { kind: "inherit" },
+    });
+    const told = toldOf(result, "Changing the model for " + tendy.name);
+    if (!told) {
+      hostAgain();
+      void list.refresh();
+    }
+    return told;
+  };
   const applyOrder = async (
     order: ModelOrder | null,
     options: ModelOptions,
@@ -1437,7 +1478,12 @@ export function Talk({
     if (runsOn === null || route === null || route.model === null) return;
     const picks = await list.read();
     if (picks.kind !== "read") return;
-    const offer = offerIn(picks.pickable.entries, runsOn, route.model);
+    const offer = offerIn(
+      picks.pickable.entries,
+      runsOn,
+      route.model,
+      picks.options,
+    );
     if (offer === null) return;
     const next = effortStep(
       offer.efforts,
@@ -1448,6 +1494,44 @@ export function Talk({
     if (next === null) return;
     setStepped({ on: runsOn, effort: next });
     setRouteRefusal(null);
+    const providers = picks.options?.providers;
+    if (providers && !(providers.legacy && picks.options?.custom)) {
+      const connection = providers.connections.find((c) =>
+        sameModelAccount(c.account, {
+          program: runsOn.program,
+          credential: runsOn.credential ?? OWN_SIGN_IN,
+        }),
+      );
+      if (!connection) return;
+      const { model } = providerSelection(
+        providers.personal,
+        providers.defaults,
+      );
+      if (
+        model !==
+        modelIdentity(
+          runsOn.program,
+          offer,
+          providers.matches,
+          providerId(picks.options!.machine, connection),
+        )
+      ) {
+        setStepped(null);
+        return setRouteRefusal(
+          "The running model changed. Reopen the picker to adjust its effort.",
+        );
+      }
+      const result = await applyProvider({
+        model,
+        effort: next,
+        lock: providers.personal?.lock ?? null,
+      });
+      if (result) {
+        setStepped(null);
+        return setRouteRefusal(result.words);
+      }
+      return;
+    }
     const nextOrder =
       picks.options &&
       withEffort(
@@ -1492,7 +1576,7 @@ export function Talk({
     const picks = await list.read();
     const offer =
       picks.kind === "read"
-        ? offerIn(picks.pickable.entries, runsOn, route.model)
+        ? offerIn(picks.pickable.entries, runsOn, route.model, picks.options)
         : null;
     if (offer === null || offer.efforts.length === 0) return refused(NO_EFFORT);
     setRouteRefusal(null);
@@ -1536,7 +1620,6 @@ export function Talk({
     "/fork": fork,
   };
 
-  // It is never the Tendy's to read, so what else the box holds stays there for the next message.
   const foundFromBox = (): boolean => {
     const finds = FIND_LINE.exec(replyOf(held).trim());
     if (finds === null) return false;
@@ -2187,6 +2270,8 @@ export function Talk({
                           host={list.host}
                           onModel={null}
                           onOrder={applyOrder}
+                          onProvider={applyProvider}
+                          roleName={roleNameIn(data.roles, tendy.role)}
                           onChoose={choose}
                           onSettings={
                             offers.readSettings

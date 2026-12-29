@@ -197,7 +197,7 @@ export const awayWords = (name: string, machine: string): string =>
   `${name} changes these paths on ${machine}, and a guardian on another machine is not picked yet`;
 
 export const notTakingWords = (name: string): string =>
-  `${name} changes these paths, but nothing takes reviews for it: its role carries no Reviewers, or its garden's Automations are off`;
+  `${name} changes these paths, but nothing takes reviews for it: its role carries no Reviewers, or its garden's Listeners are off`;
 
 export const unseenWords = (why: string): string =>
   `who works on what could not be read: ${why}`;
@@ -247,7 +247,7 @@ export const uncarriedHereWords = (missing: readonly Uncarried[]): string =>
   `no Reviewer can start here: this garden's ${uncarriedList(missing)}; ${addWords(missing, "this")}`;
 
 export const staleWords = (name: string): string =>
-  `${name} no longer takes reviews: its role carries no Reviewers here, or its garden's Automations are off`;
+  `${name} no longer takes reviews: its role carries no Reviewers here, or its garden's Listeners are off`;
 
 export const refusedStartWords = (name: string, why: string): string =>
   `${name} could not start a Reviewer: ${why}`;

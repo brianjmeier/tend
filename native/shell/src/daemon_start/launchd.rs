@@ -57,7 +57,6 @@ fn document(label: &str, application: &Path, data: &Path, log: &Path) -> String 
 fn written(plist: &Path, text: &str) -> Result<(), String> {
     make_folder_of(plist)?;
     let next = plist.with_extension("plist.next");
-    // On the disk before it takes the old one's place, or a power loss could leave an empty agent.
     let placed = std::fs::File::create(&next).and_then(|mut file| {
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
@@ -76,7 +75,6 @@ const HOLDS: [&str; 2] = ["-c", "utility"];
 const STANDARD: &str = "<string>Standard</string>";
 const INTERACTIVE: &str = "<string>Interactive</string>";
 
-// The daemon holds its agents at a Standard job's priority with taskpolicy, so without one it stays there itself. No answer is a busy Mac.
 fn holds_agents(run: &Run) -> Option<bool> {
     match asked(run, TASKPOLICY, &[HOLDS[0], HOLDS[1], "/usr/bin/true"]) {
         Ok(ran) => Some(ran.success),
@@ -91,7 +89,6 @@ fn changed(agent: &str, from: &str, to: &str) -> Option<String> {
     Some([before, PRIORITY, gap, to, value.strip_prefix(from)?].concat())
 }
 
-// Login Items shows an agent that names no app under the name on its signing certificate.
 fn name_the_app(run: &Run, plist: &Path) {
     if !std::fs::read_to_string(plist).is_ok_and(|agent| !agent.contains(BELONGS_TO)) {
         return;
@@ -104,7 +101,6 @@ fn name_the_app(run: &Run, plist: &Path) {
     eprintln!("[tend] {} could not name its app: {}", plist.display(), why.trim());
 }
 
-// launchd reads the file at the next login, or whenever the agent is loaded again. Only this copy's daemon is known to hold its agents back.
 fn fit(run: &Run, plist: &Path, application: &Path) {
     let Ok(agent) = std::fs::read_to_string(plist) else { return };
     let daemon = format!("<string>{}</string>", escaped(&Shape::MacBundle.daemon(application).display().to_string()));
@@ -124,7 +120,6 @@ fn names_another_copy(agent: &str, application: &Path) -> bool {
     agent.split("<string>").filter_map(|value| value.split("</string>").next()).any(|value| value.ends_with(&ending) && value != own)
 }
 
-// What a power loss left of an agent: launchd cannot read it either, so it is written again.
 fn is_damaged(run: &Run, plist: &Path, application: &Path) -> Result<bool, String> {
     if asked(run, "/usr/bin/plutil", &["-lint", &plist.display().to_string()])?.success {
         return Ok(false);
@@ -439,7 +434,6 @@ mod tests {
         let program = Shape::MacBundle.daemon(&application);
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
         std::fs::write(&program, "").unwrap();
-        // A folder where the new text would be written stops the write, as a read-only disk does.
         std::fs::create_dir_all(plist(&bench).with_extension("plist.next")).unwrap();
         let installed = document(AGENT, &application, Path::new("/data"), Path::new("/log")).replace(INTERACTIVE, STANDARD);
         std::fs::write(plist(&bench), &installed).unwrap();

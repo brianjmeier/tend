@@ -49,7 +49,6 @@ const styled = async () => {
 
 export type AppPage = { readonly code: Blob; readonly css: string };
 
-/** The app's own code and styles, built once, with the browser already started. */
 export const builtPage = async (entry: string): Promise<AppPage> => {
   const starting = new Bun.WebView({ width: 1, height: 1, backend: CHROME });
   try {
@@ -80,6 +79,8 @@ const served = ({ code, css }: AppPage, board: string) => {
     fetch: (request) => {
       const path = new URL(request.url).pathname;
       if (path === "/page.js") return new Response(code);
+      if (/^\/assets\/tendy-[a-z]+-dense\.webp$/.test(path))
+        return new Response(Bun.file(`${SOURCE}face${path}`));
       if (path === FONT)
         return new Response(
           Bun.file(new URL(`../public${FONT}`, import.meta.url)),

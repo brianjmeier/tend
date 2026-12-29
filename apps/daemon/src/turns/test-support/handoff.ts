@@ -1,6 +1,3 @@
-// The original send is either a person's prompt or mail released by Resume.
-// A busy adapter did not take the message. A taken prompt can have effects
-// even when the owner has not finished replying to the caller.
 const cuts = [
   ["submitted", "none"],
   ["preparing", "none"],
@@ -14,8 +11,6 @@ const cuts = [
   ["reply", "processed"],
 ] as const;
 
-// All bursts of up to three requests beginning with a Stop and including
-// the person at least once. No await separates requests within a burst.
 const requests = ["person", "daemon", "resume"] as const;
 type Request = (typeof requests)[number];
 function* bursts(prefix: Request[] = []): Generator<Request[]> {
@@ -46,9 +41,6 @@ export const handoffExpected = ({ at, start, sender, burst }: Handoff) => {
   const paused = burst.lastIndexOf("person") > burst.lastIndexOf("resume");
   const retry = !personal && !accepted;
   const retried = retry && !paused;
-  // Preserve the two established withdrawal outcomes. Pre-handoff and busy
-  // prompts are queued drafts. An accepted prompt still awaiting the owner's
-  // reply does not return a draft. After the reply, the first Stop owns it.
   const draft =
     personal && (!accepted || (at === "reply" && burst[0] === "person"));
   const stopped = ["opened", "stopped"] as const;

@@ -16,7 +16,6 @@ export type GoesByOthers = {
   readonly changes: readonly MovedSetting[];
 };
 
-/** Tells each garden that goes by other settings since one ended. The end is done by then, so what cannot be shown there is said with it. */
 export const toldSince = async (
   answer: Answer,
   ended: { readonly tendy: TendyId; readonly name: string },

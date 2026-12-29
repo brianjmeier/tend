@@ -167,7 +167,6 @@ const heldOver = (base: NoteBase, earlier: Keeps): Keeps => {
   };
 };
 
-/** The same database, with nothing of what it held when it was opened. */
 export const emptyNotes = (opened: OpenedNotes): OpenedNotes =>
   opened.kind === "opened"
     ? { ...opened, base: { ...opened.base, held: new Map() } }

@@ -1,8 +1,7 @@
-import { expect } from "bun:test";
+import { expect, test as browserTest } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 
-import { browserTest } from "../../../../packages/renderer/src/boards/test-support/browser";
 import { read } from "../../test-support/motion-bed";
 
 const PAGE = fileURLToPath(
@@ -18,7 +17,6 @@ const opens = () =>
   });
 
 if (process.platform === "darwin") {
-  // The Mac's own view takes no touches. Start Chrome before the test is timed.
   const first = opens();
   await first.navigate("data:text/html,<title>Touch</title>");
   first.close();

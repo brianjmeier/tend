@@ -38,7 +38,6 @@ import { readKept, writeKept } from "../composer/stash";
 import type { Place } from "../shell/tabs";
 
 export type Travel =
-  /** Waits here for its own files, or for what was sent before it. */
   | { readonly kind: "held" }
   | { readonly kind: "paused" }
   | { readonly kind: "sending" }
@@ -53,7 +52,6 @@ export type Travel =
       readonly earlier: boolean;
     };
 
-/** Said to a Tendy in its conversation, or shared with Home from another app. */
 export type Way = "talk" | "share";
 
 export type Send = {
@@ -64,9 +62,7 @@ export type Send = {
   readonly pointed: readonly Pointed[];
   readonly sight: number | null;
   readonly slots: readonly Slot[];
-  /** Whether the person let it go before what was sent earlier. */
   readonly first: boolean;
-  /** Whether its machine may have it already. */
   readonly handed: boolean;
   readonly travel: Travel;
 };
@@ -122,14 +118,12 @@ const holdsUp = ({ travel, slots }: Send): boolean => {
   );
 };
 
-/** What was sent earlier and has to arrive before this one, if anything. */
 export const aheadOf = (sends: Sends, id: SayId): Send | null => {
   const at = sends.findIndex((send) => send.id === id);
   if (at < 0 || sends[at]!.first) return null;
   return sends.slice(0, at).find(holdsUp) ?? null;
 };
 
-/** Whether taking it back is sure not to leave it with its machine as well. A share goes under its own id, so its machine takes it once. */
 export const canTakeBack = ({ handed, way, travel }: Send): boolean =>
   !handed || (way === "share" && travel.kind === "failed");
 
@@ -149,17 +143,13 @@ export const readyIn = (sends: Sends): Send | null =>
       aheadOf(sends, send.id) === null,
   ) ?? null;
 
-// A daemon can lose a program's handoff receipt, and a linked machine can
-// fail after accepting the request. Neither lets us promise safe withdrawal.
 export const surelyNotDone = ({ kind }: Refusal): boolean =>
   kind.kind !== "machine" && kind.kind !== "unreachable";
 
 export const STOPPED_HERE = "You stopped it on this phone.";
 
-/** What is on its way, as the phone's notification says it. */
 export type Going = {
   readonly what: string;
-  /** How much of its files has arrived, of a hundred, or null for words alone. */
   readonly percent: number | null;
 };
 
@@ -172,7 +162,6 @@ export const isGoing = (sends: Sends, { id, travel, slots }: Send): boolean => {
       return slots.some((slot) => slot.kind === "attaching");
     return slots.length > 0 || ahead !== null;
   }
-  // Words that are being handed over are gone before the phone could say so.
   return travel.kind === "sending" && slots.length > 0;
 };
 
@@ -207,14 +196,12 @@ export const goingIn = (
   };
 };
 
-/** Why a message will not go by itself, or null while it may. */
 export const failureOf = ({ travel, slots }: Send): string | null => {
   if (travel.kind === "failed") return travel.why;
   const words = failureWords(slots);
   return words === "" ? null : words;
 };
 
-/** Whether Stop reaches it: its files are still coming, and its machine has none of its words. */
 export const canStop = ({ handed, travel, slots }: Send): boolean =>
   (travel.kind === "held" || travel.kind === "paused") &&
   !handed &&
@@ -263,7 +250,6 @@ export const CLOSED_BEFORE_ANSWER = "The page closed before Tend answered.";
 type KeptSlot = FileFacts & {
   readonly key: UploadId;
   readonly file: KeptFile | null;
-  /** Whether its bytes are kept here too, so it can go again. */
   readonly ours: boolean;
 };
 
@@ -277,11 +263,9 @@ type KeptSend = {
   readonly first: boolean;
   readonly handed: boolean;
   readonly slots: readonly KeptSlot[];
-  /** Why it waits for the person to send it again, or null when it goes on by itself. */
   readonly why: string | null;
 };
 
-/** What a Tend before this one kept of a message that did not go. */
 type KeptBefore = {
   readonly id: SayId;
   readonly words: string;
@@ -376,8 +360,6 @@ const CLAIM_STOP = "You pressed Stop while Tend was reopening this message.";
 export const STOPPED_BEFORE_SEND =
   "You pressed Stop before this message was sent.";
 
-/** A page can close before its file claims finish. Keep Stop synchronous, and
- * undo only our provisional reason when another window owns the message. */
 export const stopClaiming = (place: Place, ids: ReadonlySet<SayId>) => {
   const marked = new Set<SayId>();
   const next = keptIn(place).map((one) => {
@@ -390,7 +372,6 @@ export const stopClaiming = (place: Place, ids: ReadonlySet<SayId>) => {
     )
       return one;
     marked.add(one.id);
-    // A second Stop must survive the first window losing its claim.
     return {
       ...one,
       why: one.why === CLAIM_STOP ? STOPPED_BEFORE_SEND : CLAIM_STOP,
@@ -410,7 +391,6 @@ export const stopClaiming = (place: Place, ids: ReadonlySet<SayId>) => {
   };
 };
 
-/** How many messages every window together keeps for one Tendy. */
 export const keptCount = (place: Place): number => keptIn(place).length;
 
 export const keptKeysIn = (place: Place): readonly string[] =>
@@ -455,8 +435,6 @@ export const keptSendsIn = (place: Place, picked: PickedAgain): Sends =>
         travel: { kind: "failed", why: one.why },
       };
     const { way, pointed, first, handed } = one;
-    // A previous owner may have closed after Stop but before our claim.
-    // Once we take the message, any unresolved Stop needs an explicit Retry.
     const why = one.why === CLAIM_STOP ? STOPPED_BEFORE_SEND : one.why;
     return {
       id,

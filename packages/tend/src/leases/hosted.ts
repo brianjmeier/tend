@@ -1,14 +1,13 @@
-// The built-in toolkits translate Tend identities, settings and presentation
-// to the same lease tools available to other MCP clients. No local driver.
 import { getTendy, standsIn, tendyAbove, treeBelow } from "../ports";
 import { asItsTendy, type Tend } from "../tend";
 import { done, doneAll, refused, type Outcome } from "../answers";
 import {
   flag,
   isRecord,
+  LISTENERS,
+  listenerSwitch,
   sameJson,
   whole,
-  words,
   type Json,
   type Decoder,
   type Answer,
@@ -74,7 +73,6 @@ type Options<I extends ToolInputSchema> = {
   requiresWorkspace?: boolean;
   settingsFor: (tend: Tend) => Record<string, Json>;
   commands?: readonly LaunchedCommand[];
-  // The field of the launch that a lease is made from once and keeps, whatever the settings say later.
   madeFrom?: string;
   ready: (one: View) => Record<string, Json>;
   run?: {
@@ -149,7 +147,6 @@ function visible(tend: Tend, owner: string) {
     treeBelow(tend.roster(), id).some((one) => one.id === owner)
   );
 }
-/** Who holds a lease of this pool, or waits for one, as far as the garden that reads it sees. */
 export const holdersOf = async (tend: Tend) => {
   const rows =
     (await tend.resources?.("held", {}, { owner: "board", summary: true })) ??
@@ -203,7 +200,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
   const toolkitId = ToolkitId.spelled(id);
   const promised = async (tend: Tend, owner: string): Promise<void> => {
     await tend.store.put(PROMISED + owner, true);
-    await tend.store.remove(NOTICE + owner);
     const made = await tend.promise(
       owner as TendyId,
       LEASE,
@@ -233,8 +229,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
     return rows.length ? view(rows[0]) : null;
   };
-  // Every answer about a lease says it, so that nobody works on an old schema unaware.
-  // A guest's bridge has a tool of its own for it.
   const releaseCall = (temporary: boolean): string =>
     temporary ? "release" : `${id}.release`;
   const changedOf = (one: View, temporary: boolean): Record<string, Json> =>
@@ -244,9 +238,37 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           note: `The project changed since this ${singular} was made, and it is as it was, without the newer migrations, seeds and settings. Apply them to it, or give it back with ${releaseCall(temporary)}, which deletes its data, and ask again for a fresh one.`,
         }
       : {};
-  function project(one: View | null, temporary: boolean): Json {
-    if (!one || one.state === "released") return { kind: "none" };
-    return { ...standing(one), ...changedOf(one, temporary) };
+  async function leaseAnswer(
+    tend: Tend,
+    owner: string,
+    one: View | null,
+    temporary: boolean,
+    action: "lease" | "held",
+  ): Promise<Answer> {
+    const lease: Record<string, Json> =
+      !one || one.state === "released"
+        ? { kind: "none" }
+        : { ...standing(one), ...changedOf(one, temporary) };
+    if (action === "lease" && one) {
+      const told = await tend.store.get(NOTICE + owner);
+      if (
+        told !== null &&
+        (lease.kind === "building" || told !== one.id + ".ready")
+      )
+        await tend.store.remove(NOTICE + owner);
+    }
+    if (temporary) return done("lease", lease);
+    if (settingOf(tend, LISTENERS, listenerSwitch) === "off") {
+      if ((await tend.store.get(PROMISED + owner)) !== null)
+        await unpromised(tend, owner, null);
+      if (lease.kind === "building")
+        lease.next = `Listeners are off. Call ${id}.held to check progress instead of waiting for mail.`;
+      if (one && (lease.kind === "ready" || lease.kind === "failed"))
+        await tend.store.put(NOTICE + owner, one.id + "." + lease.kind);
+    } else if (action === "lease" && lease.kind === "building") {
+      await promised(tend, owner);
+    }
+    return done("lease", lease);
   }
   function standing(one: View): Record<string, Json> {
     const needs = one.variant;
@@ -269,7 +291,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       waits: one.position === null ? null : waitsFor(one, one.position),
     };
   }
-  // A full machine holds back every kind in one line, so how many of this kind are ahead is not the reason.
   function waitsFor(one: View, position: number): Record<string, Json> {
     const full = machineFull(one.lacks);
     return full === null
@@ -303,7 +324,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       launch: () => options.settingsFor(tend),
       leases: () => kept(tend, owner),
     });
-  // Leasehold compares a lease with the launch it was made with, so a setting changed since is seen only here.
   const against = (
     tend: Tend,
     owner: string,
@@ -330,7 +350,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       const temporary = guestWorkspace !== undefined;
       if (!tend.resources)
         return action.kind === "held"
-          ? done("lease", project(null, temporary))
+          ? done("lease", { kind: "none" })
           : refused(
               "unreachable",
               "Leasehold MCP is unavailable for this resource.",
@@ -354,8 +374,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         const worktree = guestWorkspace ?? entry(tend, owner)?.worktree;
         if (options.requiresWorkspace && !worktree)
           return refused("invalid", "This resource needs a worktree.");
-        // Independent clients use Leasehold's own executable and command.
-        // Share the machine limit without handing over a garden's recipe.
         const launchNow = (): Launch => ({
           ...(temporary ? { checkout: null } : options.settingsFor(tend)),
           ...mostForEach(tend),
@@ -394,16 +412,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             },
           ),
         );
-        const told = await tend.store.get(NOTICE + owner);
-        if (told !== null && told !== given.id + ".ready")
-          await tend.store.remove(NOTICE + owner);
-        const next = project(
+        return await leaseAnswer(
+          tend,
+          owner,
           against(tend, owner, given, may.leases),
           temporary,
+          action.kind,
         );
-        if (!temporary && isRecord(next) && next.kind === "building")
-          await promised(tend, owner);
-        return done("lease", next);
       }
       const may: Cleared = temporary
         ? { kind: "cleared", leases: [], launch: {} }
@@ -411,9 +426,12 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       if (may.kind === "held") return may.answer;
       if (action.kind === "held") {
         const one = await held(tend, owner);
-        return done(
-          "lease",
-          project(one && against(tend, owner, one, may.leases), temporary),
+        return await leaseAnswer(
+          tend,
+          owner,
+          one && against(tend, owner, one, may.leases),
+          temporary,
+          action.kind,
         );
       }
       const prior = temporary ? await held(tend, owner) : may.leases[0];
@@ -556,7 +574,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       ? `Your ${singular} was stopped and its data is kept. Do not use the saved address. Once you need it again, ${id}.lease brings it back.`
       : `Your ${singular} ${state}. Do not use the saved address. Ask again with ${id}.lease.`;
   };
-  // How the lease it holds stands, or null when it holds none. It runs and checks nothing.
   const noted = async (tend: Tend, owner: string): Promise<View | null> => {
     const rows =
       (await tend.resources?.("held", {}, { owner, summary: true })) ?? [];
@@ -603,7 +620,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     }
     if (notice.kind === "ended") {
       const { owner, told } = notice;
-      // The holder may have given it back or asked for a new one since the look.
       return oneAtATime(owner, async () => {
         if ((await tend.store.get(NOTICE + owner)) !== told) return settled;
         const said = await tend.fyi(
@@ -627,7 +643,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         return { kind: "failed", refusal: said.refusal };
     }
     await tend.store.put(key, version);
-    // A holder that gave it back meanwhile cleared this before it was kept. Without an answer it stands: the notice has gone.
     const now = await noted(tend, owner).catch(() => undefined);
     if (now === null) await tend.store.remove(key);
     return settled;
@@ -746,8 +761,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
               "denied",
               "A " + singular + " is leased for a Tendy.",
             );
-          if (settingOf(tend, "automations", words(["off", "on"])) === "off")
-            return refused("invalid", "Automations are off in this garden.");
           return laned(
             tend,
             who,
@@ -760,12 +773,12 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       held: {
         says: "Your " + singular + " and its connection details when ready.",
         input: {},
-        onlyReads: true,
+        onlyReads: false,
         calledBy: "anyone",
         call: async (tend) => {
           const who = caller(tend);
           return who
-            ? execute(tend, who, { kind: "held" })
+            ? oneAtATime(who, () => execute(tend, who, { kind: "held" }))
             : done("lease", { kind: "none" });
         },
       },

@@ -47,7 +47,6 @@ const lengthWords = (seconds: number): string => {
 const named = (label: string): string | null =>
   label.trim() === "" ? null : label;
 
-// A web or mail address as a browser would spell it, so a look-alike name shows as what it is.
 const hostOf = (domain: string): string =>
   new URL(`https://${domain}`).hostname;
 
@@ -56,7 +55,6 @@ const recipientOf = (to: string): string => {
   return at === -1 ? to : `${to.slice(0, at)}@${hostOf(to.slice(at + 1))}`;
 };
 
-/** The errand as the sheet shows it and the phone does it. */
 export const plainErrand = (errand: Errand): Errand => {
   if (errand.kind === "link")
     return { kind: "link", url: new URL(errand.url).href };
@@ -144,7 +142,6 @@ const useErrands = (
   return errands;
 };
 
-// What the person pressed reaches Home even across a line that drops, until Home's own wait for it is over.
 const REPORT_TRIES = Math.ceil(ERRAND_WAIT_MS / ERRANDS_AGAIN_MS);
 
 const reported = async (
@@ -184,7 +181,6 @@ export function Errands({
   const [ended, setEnded] = useState<ReadonlySet<string>>(new Set<string>());
   const [armed, setArmed] = useState<string | null>(null);
   const pressing = useRef(false);
-  // A second tap before the next sheet is drawn finds this one answered.
   const answered = useRef(new Set<string>());
   const drawn = useRef(true);
   useEffect(() => {
@@ -196,7 +192,6 @@ export function Errands({
   const next = errands.find((one) => !ended.has(one.id));
   const nextId = next?.id ?? null;
   const asks = useSheet("errand", next !== undefined && inFront);
-  // A press meant for the page beneath does nothing to a sheet that has just come up, or come back in front.
   useLayoutEffect(() => {
     setArmed(null);
     if (nextId === null || !asks) return;

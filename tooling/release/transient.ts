@@ -1,6 +1,5 @@
 import { leave, start } from "./gate";
 
-/** Shared runners meet throttled registries and mirrors caught mid-sync. Retry only those. */
 const TRANSIENT: readonly (readonly [string, RegExp])[] = [
   [
     "Maven Central throttled a download",
@@ -26,7 +25,6 @@ export const transientCause = (said: string): string | null =>
 
 export type Attempt = { readonly code: number; readonly said: string };
 
-/** The exit code of the last attempt, once one worked, failed for good or ran out. */
 export const attempted = async (
   attempt: () => Promise<Attempt>,
   sleep: (ms: number) => Promise<unknown>,
@@ -42,7 +40,6 @@ export const attempted = async (
   return (await attempt()).code;
 };
 
-/** Run a command as if it ran by itself, keeping what it says to tell why it failed. */
 const running = async (command: readonly string[]): Promise<Attempt> => {
   const child = start(() =>
     Bun.spawn([...command], {

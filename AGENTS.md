@@ -107,6 +107,19 @@ Put each fact on the first rung that fits.
 
 Keep behavior out of the launch prompt. The brief holds the assignment.
 
+## Source and test policy
+
+- Write code without comments. Keep only directives the compiler, linter or
+  interpreter consumes. Leave generated files alone. Put explanations for
+  callers in the docs and deferred work in an indexed `backlog/` ticket.
+- `bun run check lint` checks tracked and new non-ignored files, including
+  the docs and workflows. It rejects work markers and disabled tests.
+- Prove what the caller sees. Pass external dependencies through required
+  interfaces and give tests controlled implementations through the same path.
+- Run behavioral tests everywhere. Keep checks requiring a device, program
+  or operating system in explicit integration runs that fail when a
+  prerequisite is missing.
+
 ## Checks
 
 - `bun run verify` runs all of these, and only what your change needs

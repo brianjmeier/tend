@@ -107,7 +107,6 @@ export const rowText = (row: TurnRow): string | null => {
     return row.summary.kind === "said"
       ? `Note: The program compacted its context: ${row.summary.words}`
       : null;
-  // The person may have taken that app back since, and Home can look again at one they did not.
   if (row.kind === "screen") return SCREEN_NOT_TOLD;
   return `Note: ${row.words}`;
 };
@@ -122,9 +121,6 @@ export const HANDOFF_ASKED =
 
 export const NO_HANDOFF_WRITTEN =
   "The agent wrote no handoff, so the whole conversation is handed over.";
-
-export const CUT_OFF_AFTER_WORK =
-  "You had begun to act on the words below when your turn was cut off. Check first what is already done, and do only what is left.";
 
 export const ofItselfCutOff = (program: string): string =>
   `${program} had started a turn by itself, and that turn was cut off. Tend does not ask for it again.`;

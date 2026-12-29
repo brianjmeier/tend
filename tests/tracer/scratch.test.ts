@@ -15,7 +15,6 @@ const gone = async (root: string): Promise<boolean> => {
   return false;
 };
 
-/** A test that starts a daemon apart from itself, says where, and never ends. */
 const CUT_OFF = `
 import { scratch } from ${JSON.stringify(`${import.meta.dir}/scratch.ts`)};
 const { root } = await scratch(${JSON.stringify(PREFIX)});
@@ -48,7 +47,6 @@ test("a test killed halfway leaves neither its daemons nor its folder", async ()
   expect(await gone(root)).toBe(true);
 });
 
-/** A test cut off beside something of the person's, with a daemon in the group they all share. */
 const SHARES_ITS_GROUP = `
 import { scratch } from ${JSON.stringify(`${import.meta.dir}/scratch.ts`)};
 const { root } = await scratch(${JSON.stringify(PREFIX)});
@@ -79,7 +77,6 @@ test("what only shares a group with a daemon from the folder lives on", async ()
   }
 });
 
-// Never by starting a guard: one that took any of these would clear the whole computer.
 test("a guard takes nothing but a scratch folder", async () => {
   const root = "/tmp/tend-scratch-a1B2c3";
   expect(guardedIn(["--guards", root])).toBe(root);

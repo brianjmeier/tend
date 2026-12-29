@@ -5,6 +5,7 @@ import {
   NONE,
   renderGuidance,
   type Capabilities,
+  type CredentialName,
   type Launch,
   type LaunchPlan,
   type LaunchRefusal,
@@ -12,7 +13,7 @@ import {
 } from "../index";
 import { FOUR_IMAGES } from "../attachments";
 import { ownCall } from "./hook";
-import { prepareHome, type Home } from "../home";
+import { accountHome, prepareHome, type Home } from "../home";
 import { missing } from "../launch-refusals";
 import { WITHOUT } from "../project-settings";
 import {
@@ -21,6 +22,8 @@ import {
   HOME,
   launchArgs,
   launchEnv,
+  apiEnvironment,
+  type ApiConnection,
   modelsEnv,
   pluginFiles,
   refusal,
@@ -51,6 +54,7 @@ const CAN: Capabilities = {
 };
 
 export type ClaudeCodeOptions = {
+  readonly api?: (name: CredentialName) => Promise<ApiConnection | null>;
   readonly name: ProgramName;
   readonly executable: string;
   readonly homes: string;
@@ -128,7 +132,15 @@ export const claudeCode = (
     can: () => CAN,
     limits: () => FOUR_IMAGES,
     launch: async (plan, signal): Promise<Launch> => {
-      const refusing = refusal(CAN, plan);
+      const credential = plan.route.credential;
+      const api =
+        credential.kind === "tag" ? await options.api?.(credential.name) : null;
+      if (credential.kind === "tag" && options.api && !api)
+        return {
+          kind: "missing",
+          why: "The selected API provider is unavailable on this machine. Check Providers in Settings.",
+        };
+      const refusing = refusal(CAN, plan, !!api);
       if (refusing !== null) return refusing;
       const prepared = await prepareHome(
         HOME,
@@ -174,16 +186,17 @@ export const claudeCode = (
               word,
               plan.withoutMcp,
             );
+            const env = [
+              ...launchEnv(plan, world.env.vars(), home),
+              ...handed.env,
+            ];
             return {
               settings,
               command: {
                 program: options.executable,
                 args: launchArgs(plan, server, settings, handed.args),
                 cwd: plan.cwd,
-                env: [
-                  ...launchEnv(plan, world.env.vars(), home),
-                  ...handed.env,
-                ],
+                env: api ? apiEnvironment(env, api) : env,
                 stdin: new Uint8Array(),
               },
             };
@@ -260,8 +273,29 @@ export const claudeCode = (
     },
     translate,
     ownCall,
-    models: (signal) =>
-      exchanged(
+    models: async (signal, credential) => {
+      const api =
+        credential?.kind === "tag"
+          ? await options.api?.(credential.name)
+          : null;
+      if (credential?.kind === "tag" && !api)
+        return {
+          kind: "unavailable",
+          why: "This API provider is no longer available.",
+        };
+      const env = modelsEnv(world.env.vars());
+      const base = api ? apiEnvironment(env, api) : env;
+      const scoped =
+        credential?.kind === "home"
+          ? [
+              ...base.filter(([name]) => name !== HOME.variable),
+              [
+                HOME.variable,
+                accountHome(options.homes, options.name, credential.name),
+              ] as const,
+            ]
+          : base;
+      return exchanged(
         world,
         {
           who: "Claude Code",
@@ -269,13 +303,14 @@ export const claudeCode = (
             program: options.executable,
             args: MODELS_ARGS,
             cwd: MODELS_CWD,
-            env: modelsEnv(world.env.vars()),
+            env: scoped,
             stdin: new Uint8Array(),
           },
           asked: [modelsAsked()],
           hear: heardModels,
         },
         signal,
-      ),
+      );
+    },
   };
 };

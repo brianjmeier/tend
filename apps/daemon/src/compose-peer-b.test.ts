@@ -746,7 +746,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const writes = [
       await rpc(pair.home, "settings.write", pair.home.app, {
         tendy: root,
-        id: "automations",
+        id: "listeners",
         path: [],
         value: "on",
       }),
@@ -1265,7 +1265,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       (
         await rpc(pair.home, "settings.write", pair.home.app, {
           tendy: root,
-          id: "automations",
+          id: "listeners",
           path: [],
           value: "on",
         })
@@ -1275,7 +1275,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       (
         await rpc(pair.far(), "settings.write", pair.far().app, {
           tendy: root,
-          id: "automations",
+          id: "listeners",
           path: [],
           value: "off",
         })
@@ -1292,8 +1292,8 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       await holdsHome(pair.home, root),
       await holdsHome(pair.far(), root),
     ];
-    const automations = (await homeSettingsOf(pair.home)).find(
-      ([id]) => id === "automations",
+    const listeners = (await homeSettingsOf(pair.home)).find(
+      ([id]) => id === "listeners",
     )?.[1];
     await pair.stop();
     expect([kept, written, onDevbox]).toEqual([
@@ -1301,7 +1301,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       "done",
       "refused invalid",
     ]);
-    expect([roots, held, automations]).toEqual([
+    expect([roots, held, listeners]).toEqual([
       [[[root, "local"]], [[root, "local"]]],
       [
         [true, false],
@@ -1321,7 +1321,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       (
         await rpc(pair.home, "settings.write", pair.home.app, {
           tendy: root,
-          id: "automations",
+          id: "listeners",
           path: [],
           value: "on",
         })
@@ -1339,8 +1339,8 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       await holdsHome(pair.home, root),
       await holdsHome(pair.far(), root),
     ];
-    const automations = (await homeSettingsOf(pair.far())).find(
-      ([id]) => id === "automations",
+    const listeners = (await homeSettingsOf(pair.far())).find(
+      ([id]) => id === "listeners",
     )?.[1];
     await pair.stop();
     expect([kept, written, moved]).toEqual([
@@ -1348,7 +1348,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       "done",
       { kind: "done", done: { moved: "devbox" } },
     ]);
-    expect([roots, held, automations]).toEqual([
+    expect([roots, held, listeners]).toEqual([
       [[[root, "devbox"]], [[root, "devbox"]]],
       [
         [false, false],
@@ -1663,7 +1663,6 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
   });
 });
 
-/** What was said against a call, at the door or in its answer, or the whole answer when nothing was. */
 const against = (body: Json): string => {
   const said = body as {
     readonly error?: { readonly why: string };

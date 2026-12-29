@@ -19,7 +19,6 @@ export const controlWords = (control: Control): readonly string[] => {
   const plain = plainOf(control);
   if (plain.kind !== "list") return [];
   const words = plain.fields.map((field) => field.label);
-  // Model defaults has a picker whose actions are absent from the list fields.
   if (control.kind === "fallbacks")
     words.push(
       "Fallback pools",

@@ -416,7 +416,6 @@ test("when an earlier submission is locked, only a verified signed delivery can 
   );
   expect(pictures).toEqual([["stage"]]);
 
-  // A release that never reached TestFlight has no successor to prepare.
   expect(
     await update(false, true, async () => {
       throw new NotOnTestFlight("v0.0.19");

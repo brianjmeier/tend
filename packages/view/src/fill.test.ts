@@ -3031,6 +3031,32 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
     ]);
   });
 
+  test("a previous connected link cannot start Home once the machine is down, signed out or stopped", () => {
+    const lost = { since: DOWN.since, cause: "link closed", alerting: false };
+    const links = [linkOf("studio", { kind: "connected" }, { kind: "steady" })];
+    for (const reach of [
+      { kind: "down", ...lost },
+      { kind: "signedOut", ...lost },
+      { kind: "stopped", at: DOWN.since },
+    ] as const) {
+      const data = rootless([
+        LOCAL,
+        {
+          kind: "notConnected",
+          machine: "studio",
+          lastConnected: DOWN.since,
+          reach,
+          redials: reach.kind !== "stopped",
+        },
+      ]);
+      const shown = placeIn(
+        setUpOf(data, FIXTURE_NOW, { ...READING, chosen: "studio", links }),
+      );
+      expect(shown.rows[1]).toMatchObject({ stage: { kind: "notConnected" } });
+      expect(shown.press.kind).toBe("wait");
+    }
+  });
+
   test("the press starts Home only when the daemon says a new Home may start, on this machine and on a connected one alike", () => {
     const loft: MachineEntry = { kind: "connected", machine: "the loft" };
     const links = [
@@ -3604,17 +3630,9 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       stopped({ kind: "looks" }),
       stopped({ kind: "stopped", garden: TendyId.spelled("t-far") }),
     ]).toEqual([
-      [
-        null,
-        null,
-        "Automations are off in Fern, so Poppy's listeners do not look.",
-      ],
+      [null, null, "Poppy's listeners are off in Fern."],
       [null, null, null],
-      [
-        null,
-        null,
-        "Automations are off in a garden not listed here, so Poppy's listeners do not look.",
-      ],
+      [null, null, "Poppy's listeners are off in a garden not listed here."],
     ]);
     expect(
       viewOf(
@@ -5223,7 +5241,6 @@ describe("live child region references", () => {
           null,
         ).kind,
       ).toBe("unkept");
-      // Read both views from the same snapshot: neither may poison the other's cache.
       const own = filled(pending, opened(MOSS));
       const linked = read(pending).view;
       expect(linked?.shape).toBe("reference");

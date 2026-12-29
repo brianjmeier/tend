@@ -134,7 +134,6 @@ const judgedDue = (draft: Draft): Due => {
   };
 };
 
-// Whatever fails, the draft is held for the person: it is never posted unchecked, and a failed check never becomes an approval.
 export const dueOf = (draft: Draft, reader: ReadingState, now: number): Due => {
   if (draft.checking.kind === "held" || draft.checking.kind === "closing")
     return { kind: "wait" };
@@ -154,7 +153,6 @@ export const dueOf = (draft: Draft, reader: ReadingState, now: number): Due => {
     : { kind: "wait" };
 };
 
-// A held draft posts what its check did not drop: what was kept, and what was never judged, for the person to read first.
 export const heldPosting = (draft: Draft): Posting => ({
   summary: draft.summary,
   comments: commentsOf(

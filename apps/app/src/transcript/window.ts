@@ -19,14 +19,11 @@ export type Shown = {
 const isBoundary = (row: Row): boolean =>
   row.row.kind === "compacted" || row.row.kind === "startedOver";
 
-// Keep a row number while reading, independent of new messages at the end.
-// At the top, include any older page as soon as it arrives.
 export const revealAt = (
   rows: readonly Row[],
   boundary: number | null,
   start: number,
 ): Reveal => ({
-  // A boundary uncovered by paging backward predates this reading position.
   boundary: boundary ?? rows[0]?.n ?? null,
   first: start <= 0 ? 0 : (rows[start]?.n ?? null),
 });

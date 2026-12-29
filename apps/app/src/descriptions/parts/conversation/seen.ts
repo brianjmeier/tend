@@ -368,7 +368,6 @@ export const slidClear = (
     );
 };
 
-/** The camera that keeps what is read at its height as cards come and go above it. */
 export const keptStill = (
   before: readonly Card[],
   after: readonly Card[],
@@ -465,8 +464,6 @@ export const readDownTo = (
   };
 };
 
-// A wide reply may still fit above Answer. Prefer the focused control on each
-// axis where the pair doesn't fit.
 const together = (target: Box, focus: Box, open: Box): Box => {
   const x = Math.min(target.x, focus.x);
   const y = Math.min(target.y, focus.y);
@@ -530,7 +527,6 @@ export const unseenOf = (
   );
 };
 
-// A garden with nothing kept starts with every drawing it shows as seen.
 const seenAfter = (
   value: Json | null,
   shown: Kept,
@@ -539,7 +535,6 @@ const seenAfter = (
   heard: Kept,
 ): Kept => {
   const before = keptOf(value) ?? shown;
-  // Only a mark another window has moved on since this one heard it is left as it is.
   const fresh = Object.entries(looked).filter(
     ([region, mark]) =>
       before[region] === heard[region] || !isLater(before[region] ?? "", mark),

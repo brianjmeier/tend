@@ -25,7 +25,6 @@ type Line = {
 const opened = (takesMs = Infinity) => {
   const clock = manualClock(0);
   const lines: Line[] = [];
-  // A window's line that lost a message hands on nothing after it, not even its end.
   const bridge: Bridge = {
     call: async () => ({ kind: "unreachable" }),
     stream: (_route, signal, seen) =>

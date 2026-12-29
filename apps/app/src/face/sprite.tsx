@@ -54,7 +54,6 @@ export const SHEETS: Readonly<
   },
 };
 
-/** How big a Tendy of that size is drawn, in points. */
 export const drawnSize = (
   size: SpriteSize,
 ): { readonly width: number; readonly height: number } => ({

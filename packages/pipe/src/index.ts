@@ -70,7 +70,6 @@ export type Pipe = {
   ): Promise<Handed>;
 };
 
-/** A hand-over ends when the far end has written nothing more for this long. */
 export const HAND_SILENT_MS = 60_000;
 
 export const HAND_FLOOR_MS = 60_000;

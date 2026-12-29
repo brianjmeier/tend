@@ -22,6 +22,7 @@ import {
   reviewsSent,
   shownAt,
   heldInput,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 
 const region = RegionId.spelled("held");
@@ -144,6 +145,7 @@ async function fixture(person = false, legacy = false) {
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
       weakSpots: [],
+      explain: EXAMPLE_CHANGE,
     });
     for (let i = 0; i < 3; i++) shownAt(g, 1, "OPEN");
     g.world.http.respond(

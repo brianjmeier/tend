@@ -48,13 +48,11 @@ export type Restored =
   | {
       readonly kind: "wentBack";
       readonly words: string;
-      /** The draft that stood where the words stand now. */
       readonly replaced: string;
     }
   | {
       readonly kind: "refused";
       readonly why: string;
-      /** Whether it may have been done all the same, as only its answer was lost. */
       readonly mayBeDone: boolean;
     };
 

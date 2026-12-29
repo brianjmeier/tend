@@ -64,7 +64,6 @@ const flies = (id: string, { face, box }: Stood, from: Box): void => {
     .finished.then(landed, landed);
 };
 
-/** The faces on the list are the faces over a page: going from one to the other, each flies between its two places. A page dragged off by hand has moved already, and a page that slides in, opened to write in, rises with a keyboard that hides where the faces would land. */
 export class Flights extends Component<Props> {
   private readonly within = createRef<HTMLDivElement>();
 

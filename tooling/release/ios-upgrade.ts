@@ -42,11 +42,6 @@ import {
   safeLines,
 } from "./phone-upgrade";
 
-/**
- * Build the old and new simulator apps and the UI tests that pair them, and
- * install the new app over the paired old one on a simulator made for this check.
- */
-
 const APP = "native/shell/gen/apple/build/arm64-sim";
 const RUNNER = "dev.tend.gate.PairingTests.xctrunner";
 const UI_LIMIT_MS = 180_000;
@@ -59,7 +54,6 @@ const secondsSince = (start: number) =>
 type Ran = {
   readonly code: number;
   readonly said: string;
-  /** It was still running at its limit, and was stopped. */
   readonly expired: boolean;
 };
 
@@ -134,7 +128,6 @@ const refusedApp = (side: string, app: App, release: Release) => {
   return null;
 };
 
-/** Why these apps are not the asked upgrade of one app on both kinds of device, or null. */
 export const refusedApps = (old: App, next: App, asked: Asked) => {
   for (const [side, app, release] of [
     ["old", old, asked.old],
@@ -151,7 +144,6 @@ export const refusedApps = (old: App, next: App, asked: Asked) => {
   return null;
 };
 
-/** The old app's first page, as read off a picture of the screen. */
 export const readsPairing = (words: string): boolean =>
   /Pair this [a-z]+ with Tend/i.test(words) ||
   (/\bScan\b/i.test(words) && /Type a code/i.test(words));
@@ -179,7 +171,6 @@ export const processesIn = (listing: string): readonly Process[] =>
         ];
   });
 
-/** What one simulator is using, in percent of a core, or null if it is not running. */
 export const cpuOf = (
   processes: readonly Process[],
   udid: string,
@@ -211,11 +202,6 @@ const busiest = (processes: readonly Process[]): string =>
     )
     .join(", ");
 
-/**
- * A new simulator reports that it booted, then keeps several cores busy with its
- * first-boot work. UI tests started in the middle of that time out. A hosted Mac
- * never goes idle, so a steady level well below the peak counts as settled too.
- */
 export const hasSettled = (readings: readonly number[]): boolean => {
   const last = readings.slice(-3);
   if (last.length < 3) return false;
@@ -250,7 +236,6 @@ export const settle = async (
   }
 };
 
-/** Services a new simulator starts that pairing and upgrading Tend never use. */
 const UNUSED_SERVICES = `
   ModelCatalogAgent ScreenTimeAgent amsengagementd appstored assetsd assistantd
   biomed callintelligenced chronod finhealthd fitnesscoachingd fitnessintelligenced
@@ -263,7 +248,6 @@ const UNUSED_SERVICES = `
   .trim()
   .split(/\s+/);
 
-/** launchctl answers 0 once a service stopped and 3 when none by that name is loaded. */
 export const stopServices = async (
   services: readonly string[],
   launchctl: (verb: "disable" | "bootout", service: string) => Promise<number>,
@@ -287,10 +271,8 @@ export const stopServices = async (
   return `${count(0)} of ${services.length} unused services stopped, ${count(3)} not loaded, ${failed.length} failed${failed.map(([name, code], at) => `${at === 0 ? ": " : ", "}${name} (${code})`).join("")}`;
 };
 
-/** What a UI test run got to. Its log also holds the pairing link, so only stage names leave it. */
 export type UiRun = {
   readonly passed: boolean;
-  /** The runner never got as far as a test, because the simulator was too slow. */
   readonly stalled: boolean;
   readonly stages: readonly string[];
   readonly report: readonly string[];
@@ -331,7 +313,6 @@ export const uiRun = (
   };
 };
 
-/** What a run that passed should still show on its GitHub page, or null. */
 export const warningOf = (
   family: Family,
   { stages }: Pick<UiRun, "stages">,
@@ -342,7 +323,6 @@ export const warningOf = (
 
 export type RunUi = () => Promise<UiRun>;
 
-/** Prove the runner starts before anything depends on it. */
 export const warmUp = async (
   family: Family,
   run: RunUi,
@@ -360,7 +340,6 @@ export const warmUp = async (
     throw new Failed(`the ${family} UI runner never said it was ready`);
 };
 
-/** Every step of the one pairing, in the order the UI test takes them. */
 const PAIRED = [
   "link-verified",
   "relay-ready",
@@ -375,7 +354,6 @@ const PAIRED = [
   "original-board",
 ];
 
-/** Accept the one pairing offer. A run that may have used it is never repeated. */
 export const pair = async (
   family: Family,
   run: RunUi,
@@ -416,7 +394,6 @@ export type Simulators = {
   readonly drop: (udid: string) => Promise<void>;
 };
 
-/** A simulator that will not boot is replaced once. */
 export const bootedSimulator = async (
   family: Family,
   { make, boot, drop }: Simulators,
@@ -450,7 +427,6 @@ export const simulatorsFor = async (
       throw new Failed(`the ${family} simulator ${udid} was not deleted`);
     made.delete(udid);
   };
-  // Named before it is made, so one whose making was cut short is found too.
   const names = new Set<string>();
   closers.push(async () => {
     if (names.size === 0) return;
@@ -495,7 +471,6 @@ const appsMatch = (one: string, other: string): boolean => {
   );
 };
 
-/** One test at a time, and none of the traces and diagnostics that outlast a slow simulator. */
 export const uiTestCommand = (
   udid: string,
   config: string,
@@ -702,7 +677,6 @@ const specIn = (products: string): string | null => {
   return found.length === 1 ? join(products, found[0]!) : null;
 };
 
-/** Whether a folder holds everything `buildRunner` leaves there. */
 const isRunner = (folder: string): boolean => {
   const tests = join(
     folder,
@@ -718,7 +692,6 @@ const isRunner = (folder: string): boolean => {
   );
 };
 
-/** The UI tests and the helper beside them, built into `folder` unless a cache already left them there. */
 const buildRunner = async (folder: string, closers: Closers) => {
   if (isRunner(folder)) say("reused the built UI test runner");
   else {
@@ -764,10 +737,6 @@ const packed = async (
   await writeChecksum(temp, `${name}.tar.gz`);
 };
 
-/**
- * Tauri can insist on an exact matching runtime even when Xcode supports a
- * generic simulator build for an installed earlier one, so this builds without it.
- */
 export const buildForAnyRuntime = async (
   source: string,
   { version, number }: Release,
@@ -838,10 +807,6 @@ export const buildForAnyRuntime = async (
     .env(env);
 };
 
-/**
- * One side's simulator app. The simulator CLI otherwise calls both apps 1.0.0,
- * so the version goes into the config before Xcode generates the project.
- */
 const buildApp = async (
   side: "old" | "new",
   asked: Asked,

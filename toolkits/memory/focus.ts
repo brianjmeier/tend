@@ -1,6 +1,5 @@
 import { tendyAbove, type Roster, type RosterEntry, type TendyId } from "tend";
 
-// Where one id is listed twice, the first entry counts, as everywhere else.
 export const rosterById = (
   roster: Roster,
 ): ReadonlyMap<TendyId, RosterEntry> => {

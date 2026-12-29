@@ -305,7 +305,6 @@ describe("a question that joins a map while the provider is being asked about it
     const asking = (...asks: Call[]) => s.shown({ ...data, asks });
     const sends = s.sending.send;
     const pushes: ((result: "sent" | "retry") => void)[] = [];
-    // Each attempt stays open until the test answers it, and is delivered only when it was sent.
     s.sending.send = (...sent) =>
       new Promise((resolve) =>
         pushes.push((result) =>
@@ -341,7 +340,6 @@ describe("a question that joins a map while the provider is being asked about it
       void s.start().then(ends, ends);
       await settles();
     };
-    // Nothing more can ring once every push that began has ended.
     const over = async () => {
       await until(() => running === 0);
       expect(running).toBe(0);

@@ -19,8 +19,6 @@ import { partKey } from "../runtime/stores";
 import type { Doc, PartKey } from "../state/index";
 import type { DescriptionsOptions } from "./index";
 
-// A separate choice keeps the original description intact until the next
-// edit. Older descriptions without provenance always stay as written.
 const layoutKeys = new Map<TendyId, PartKey>();
 const layoutKey = (tendy: TendyId): PartKey => {
   let key = layoutKeys.get(tendy);
@@ -31,7 +29,6 @@ const layoutKey = (tendy: TendyId): PartKey => {
   }
   return key;
 };
-// A null base means the saved layout is still available for undo.
 const following = struct({
   component: text,
   base: nullable(text),

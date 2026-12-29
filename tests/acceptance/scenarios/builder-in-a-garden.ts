@@ -35,7 +35,7 @@ export const builderInAGarden: Scenario = {
   ],
   waitsFor: [],
   daemons: "one",
-  automations: "off",
+  listenerSwitch: "off",
   run: async (daemons) => {
     const home = daemons.daemon(0);
     const program = daemons.program(0);

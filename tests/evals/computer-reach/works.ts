@@ -1,7 +1,6 @@
 import type { FaultName } from "./shop";
 import { chromeOn } from "./site";
 
-/** The planted faults a person would still meet on the shop's page, found by using it. */
 export const faultsShown = (folder: string): readonly FaultName[] => {
   const app = chromeOn(folder, "http://localhost:5173", { window: 1, pid: 1 });
   const shows = (words: string): boolean =>

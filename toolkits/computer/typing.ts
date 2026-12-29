@@ -1,15 +1,12 @@
 import type { Told } from "./driver";
 import { isPartTyped, PART_MISSING, plain, quoted, shown } from "./words";
 
-// What the driver writes into a field by itself goes so many letters at a time, since nothing ends a call to it.
 const PIECE = 16;
-// Under the minute Tend gives a call, also when it first waited for another one.
 const TYPES_FOR_MS = 35_000;
 
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 const LINE_END = /[\r\n\u2028\u2029]/;
-// The driver presses a Tab as the key, and apps take others for Enter or Escape.
 const OTHER_KEY = /[^\P{Cc}\r\n]/u;
 
 const LEAVES_FIELD =
@@ -19,7 +16,6 @@ const ONE_LINE =
 const NO_AREA =
   "A value of several lines goes only into a text area, an AXTextArea in the rows. Elsewhere a line end can act as Return, so nothing was set. Set it without line ends.";
 
-/** Why a text to type or a value to set holds a key that is not to be pressed, or null. */
 export const keyInside = (
   name: "type" | "set",
   text: string,
@@ -31,7 +27,6 @@ export const keyInside = (
   return isTextArea ? null : NO_AREA;
 };
 
-/** What goes at once of a text, never half a letter. By keys it is one, since a page may move its cursor after any of them. */
 export const nextOf = (text: string, isByKeys: boolean): string => {
   let next = "";
   for (const { segment } of graphemes.segment(text)) {
@@ -44,12 +39,10 @@ export const nextOf = (text: string, isByKeys: boolean): string => {
 
 const lengthOf = (text: string): number => [...text].length;
 
-/** How much of a piece the driver says arrived before the field took no more, or null when it does not tell. */
 const arrivedOf = (
   { delivered_chars: arrived, effect }: Told["facts"],
   piece: string,
 ): number | null => {
-  // It refused before it pressed anything.
   if (effect === "refused") return 0;
   return typeof arrived === "number" &&
     Number.isInteger(arrived) &&
@@ -59,11 +52,9 @@ const arrivedOf = (
     : null;
 };
 
-/** Whether the driver stopped in the middle of a text. Its own count of what arrived can be late. */
 export const isCut = (facts: Told["facts"]): boolean =>
   facts.isCut === true || isPartTyped(facts);
 
-/** The field that has the cursor now, where it left the one a text was for. */
 export type Moved = {
   readonly role: string;
   readonly name: string;
@@ -81,20 +72,14 @@ export const movedTo = ({ role, name, isPassword }: Moved): string => {
   return `The cursor is now in ${field}. If the rest belongs there, look and type it there by its row.`;
 };
 
-/** What a field holds, and whether that was as wanted or stood still for long enough, so that no more is on its way. */
 export type Reading = {
   readonly text: string;
   readonly isSettled: boolean;
-  /** Where the cursor is, once it left that field. */
   readonly moved: Moved | null;
 };
-/** What the field of a text held before it, and holds since the text stopped in the middle. */
 export type Stopped = { readonly before: string; readonly now: Reading };
-/** How many letters of a text were sent for certain, and how many at most. */
 export type Went = { readonly sure: number; readonly most: number };
 
-/** A single insertion can start anywhere between the end of the unchanged
- * prefix and the start of the unchanged suffix when they overlap. */
 const tookOf = (
   text: string,
   { before, now: { text: held } }: Stopped,
@@ -108,8 +93,6 @@ const tookOf = (
   while (last < before.length && before[last] === held[last]) last += 1;
   if (first > last) return null;
 
-  // All possible insertions have the same width. Search their possible ends
-  // once per count, even if a long run of equal letters admits many positions.
   const endsWith = (prefix: string): boolean => {
     if (prefix.length > added) return false;
     const at = held.indexOf(prefix, first + added - prefix.length);
@@ -118,8 +101,6 @@ const tookOf = (
   const whole = text.slice(0, added);
   let took = whole.length === added && endsWith(whole) ? lengthOf(whole) : null;
 
-  // A letter from a previous call can show up just ahead of this one.
-  // Several prefixes can fit even at the very same insertion point.
   const letters = [...text];
   for (
     let count = Math.max(1, sure);
@@ -135,7 +116,6 @@ const tookOf = (
   return took;
 };
 
-/** How far a text came that stopped in the middle, by what its field holds. What was sent is never taken for what came. */
 export const typedSoFar = (
   text: string,
   stopped: Stopped | null,
@@ -180,17 +160,14 @@ export const typedSoFar = (
       `The text stopped early. It is not known how many of the ${all} characters the field took. Tend sent ${sent}no more than the first ${most}.`,
       isSettled
         ? `Read back, the field ${holding}. Compare that with your text before you type more of it.`
-        : // Letters may still be on their way, or it cannot be read.
-          PART_MISSING,
+        : PART_MISSING,
       ...where,
     ].join(" "),
   };
 };
 
-/** What became of one piece. When it ended the typing, why, and whether the piece itself may have been sent. */
 export type Sent =
   | { readonly kind: "sent"; readonly told: Told }
-  /** It was not sent, since the cursor had left the field by then. */
   | {
       readonly kind: "moved";
       readonly moved: Moved;
@@ -202,7 +179,6 @@ export type Sent =
       readonly piece: "sent" | "not sent" | "not known";
     };
 
-/** Types a text piece by piece, and says how far it came. */
 export const typesAll = async (
   text: string,
   now: () => number,
@@ -214,11 +190,9 @@ export const typesAll = async (
   const began = now();
   const all = lengthOf(text);
   let rest = text;
-  // The driver says how it typed only once it did, so the first letter goes alone.
   let isByKeys = true;
   let done = 0;
   let isSeen = true;
-  /** How far it came, with a piece of which nobody knows. */
   const soFar = (unsure: string): string =>
     `The first ${done} of ${all} characters were sent${unsure === "" ? "" : `, and up to ${lengthOf(unsure)} more may have been`}`;
   const told = (
@@ -259,7 +233,6 @@ export const typesAll = async (
     if (one.told.kind === "refused") {
       const { facts } = one.told;
       const arrived = arrivedOf(facts, piece);
-      // The driver's own count of a piece it stopped in can be late.
       const isAllSure = arrived !== null && !isCut(facts);
       const most = done + (isAllSure ? arrived : lengthOf(piece));
       done += arrived ?? 0;

@@ -12,8 +12,6 @@ import {
 import { isShipped } from "./shipped";
 import { ensurePinnedBun } from "./toolchain";
 
-/** Check, then test, then whatever else the change touches. */
-
 export type Scope =
   | { readonly kind: "touched" }
   | { readonly kind: "all" }
@@ -55,7 +53,6 @@ const SEAL_PREFIXES = [
   "native/shell/tests/kept/",
 ] as const;
 
-/** What a change needs beside the checks and tests every change gets. */
 export const inferredSuites = (
   changedFiles: readonly string[],
   platform: string = process.platform,
@@ -77,7 +74,6 @@ export const inferredSuites = (
   words: changedFiles.some(isShipped),
 });
 
-/** The options, or null when help was asked for. */
 export const optionsOf = (argv: readonly string[]): Options | null => {
   let scope: Scope = { kind: "touched" };
   let verbose = false;
@@ -103,8 +99,6 @@ type Git = (
   args: readonly string[],
 ) => Promise<{ readonly code: number; readonly output: string }>;
 
-// A base git cannot compare with stops the run: counted as nothing changed, it
-// would leave out the checks a change needs.
 export const changedFiles = async (
   base: string,
   git: Git,
@@ -199,7 +193,6 @@ if (import.meta.main) {
   const outcomes: Outcome[] = await Promise.all(
     [...everyChange, ...(extras.words ? [words] : [])].map(runStep),
   );
-  // One at a time: the seal's windows need a machine that is not full of tests.
   for (const step of [
     testsOf(options.scope),
     ...(["computer", "seal", "shell"] as const)

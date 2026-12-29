@@ -68,7 +68,6 @@ export type Fault =
       readonly why: string;
     };
 
-/** Whether Tend acts by its own clock: a listener that ships with it, or one a Tendy wrote. */
 export const byClock = ({ madeBy }: Pick<Tend, "madeBy">): boolean =>
   madeBy.kind === "listener" || madeBy.kind === "written";
 
@@ -151,7 +150,6 @@ const restingOf = (fault: Fault): string | null => {
   return null;
 };
 
-/** What a fault is to whoever asked: a rest says until when, a missing sign-in is for a person, and anything else may pass. */
 export type FaultRefusing = "invalid" | "unreachable" | Resting;
 
 export type Resting = { readonly kind: "resting"; readonly until: string };
@@ -162,13 +160,11 @@ export const refusingOf = (fault: Fault): FaultRefusing => {
   return isSignInFault(fault) ? "invalid" : "unreachable";
 };
 
-/** A refusal that may be gone at the next try with nobody doing anything: GitHub was not reached, or rests. */
 export const mayPass = (answer: Answer): boolean =>
   answer.kind === "refused" &&
   (answer.refusal.kind.kind === "unreachable" ||
     answer.refusal.kind.kind === "resting");
 
-/** What a look that met several troubles is refused as: a rest while GitHub rests, since that is what holds it. */
 export const lookRefusing = (
   tend: Pick<Tend, "world">,
   asking: Asking,
@@ -177,7 +173,6 @@ export const lookRefusing = (
   return rest === null ? "unreachable" : { kind: "resting", until: rest.until };
 };
 
-// GitHub's documents say the first, and its answers the second.
 const SPENT_TYPES: readonly string[] = ["RATE_LIMITED", "RATE_LIMIT"];
 
 export const PASSING_ERROR_TYPES: readonly string[] = [
@@ -250,7 +245,6 @@ const seenIn = (answer: Response, of: Allowance): Seen => {
   };
 };
 
-// What GitHub asks to wait holds every call, whatever else it says.
 const spentRest = (
   allowances: Allowances,
   { of, window, retryAfter }: Seen,
@@ -326,8 +320,6 @@ const stringsIn = (body: Json | null): readonly string[] =>
 
 const isWrite = (method: Method, url: string, body: Json | null): boolean => {
   if (method === "GET") return false;
-  // Only recognized GraphQL queries can refresh or follow a redirect.
-  // A mutation can have leading comments or fragment definitions.
   if (url !== GRAPHQL || !isRecord(body) || typeof body.query !== "string")
     return true;
   return (
@@ -357,10 +349,7 @@ const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
 type Shared = {
   spent: number;
   signInRefused: boolean;
-  // A preflight may refresh before it learns anything about the viewer.
-  // The first successful page binds later pages, the write and readback.
   identity: "read" | "preflight" | "pinned";
-  /** Whom this client reads and writes as, from its first call to its last. */
   signIn: Promise<SignIn> | null;
   readonly asks: SignInAsk;
 };
@@ -465,8 +454,6 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     const seen = seenIn(answer, of);
     const refused = refusedBy(login, answer, seen, at);
     if (refused !== null) return rested(refused);
-    // Retrying as another login could apply the write to someone else's
-    // account. A readback between write attempts must keep its login too.
     if (
       answer.status === 401 &&
       (shared.identity === "pinned" || refusedToken !== null)
@@ -521,7 +508,6 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     if (read.kind === "refused")
       return faulted({ kind: "decode", why: read.why });
     const { data, errors } = read.value;
-    // With none left and nothing answered it is the allowance, whatever GitHub calls it.
     const spent =
       errors.some(({ type }) => SPENT_TYPES.includes(type ?? "")) ||
       (data === null && errors.length > 0 && seen.window?.remaining === 0);
@@ -594,7 +580,6 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
       expired.resolve(faulted({ kind: "timeout" }));
     }, ms);
     try {
-      // A write might already have landed. Only a read can abandon its reply.
       const request = work(cancelledBy(stall.signal));
       const result = await (kind === "read"
         ? Promise.race([request, expired.promise])
@@ -672,14 +657,11 @@ const clientFor = (
     asking,
   );
 
-/** GitHub for what a person or a Tendy asked for, and for every write, as whoever the machine is signed in as now. */
 export const client = (reach: Reach): Client =>
   clientFor(reach, "asked", "now");
 
-/** Use one credential for all successful checks and the write they authorize. */
 export const preflightClient = (reach: Reach): Client =>
   clientFor(reach, "asked", "now", "preflight");
 
-/** GitHub for what Tend reads by its own clock, with the sign-in kept for it. A look waits before the allowance runs out, so what is asked for still goes through; one that keeps a hold is as good as asked for. */
 export const looker = (reach: Reach, asking: Asking): Client =>
   clientFor(reach, asking, "kept");

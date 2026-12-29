@@ -25,10 +25,8 @@ const MINUTE_MS = 60_000;
 
 const FIXERS = 26;
 
-/** Fixers start when their work does, so their looks fall all over the two minutes between two of them. */
 const APART_MS = 4_700;
 
-/** The pull request the others may wait for. */
 const FIRST = 999;
 
 const REST = "https://api.github.com/repos/o/r";
@@ -52,7 +50,6 @@ const quietly = (number: number, changes: Pull = {}): Pull => ({
   ...changes,
 });
 
-/** Fixers with one pull request each, on one login, past their first looks. */
 const tending = async (standing: readonly Pull[], waitsForFirst = false) => {
   const g = garden({
     toolkits: [github, pr, reading, tendy, messages, buildToolkit],
@@ -92,7 +89,6 @@ const tending = async (standing: readonly Pull[], waitsForFirst = false) => {
 
 const drafts = Array.from({ length: FIXERS }, (_, at) => quietly(at + 1));
 
-/** Long enough for each clock that reads a pull request: the Fixer's own, the watch and the one that keeps a wait. */
 const LOOKED_FOR = 20;
 
 const lettersIn = (g: Garden): readonly string[] =>
@@ -102,7 +98,6 @@ test("26 Fixers whose drafts nothing changes cost their login one listing a minu
   const { g, passes, meter } = await tending(drafts);
   const programs = g.world.processes.ran().length;
   await passes(LOOKED_FOR * MINUTE_MS);
-  // The machine's sign-in, asked for all of them.
   expect(g.world.processes.ran().length - programs).toBeLessThanOrEqual(
     LOOKED_FOR,
   );

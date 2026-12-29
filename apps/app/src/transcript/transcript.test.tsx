@@ -2439,7 +2439,7 @@ describe("a program's own call", () => {
           kind: "program",
           does: "search",
           title: "Grep",
-          gist: "TODO",
+          gist: "NEEDLE",
           served: null,
         },
       ],
@@ -2492,7 +2492,7 @@ describe("a program's own call", () => {
       { glyph: "file", words: "Readsrc/a.tsdone", gist: "src/a.ts" },
       { glyph: "pencil", words: "Writesrc/b.tsdone", gist: "src/b.ts" },
       { glyph: "pencil", words: "Editsrc/c.tsdone", gist: "src/c.ts" },
-      { glyph: "search", words: "SearchTODOdone", gist: "TODO" },
+      { glyph: "search", words: "SearchNEEDLEdone", gist: "NEEDLE" },
       {
         glyph: "external",
         words: "Webhttps://example.comdone",
@@ -2857,16 +2857,16 @@ describe("what a program's own call opens to", () => {
           kind: "program",
           does: "search",
           title: "Grep",
-          gist: "TODO",
+          gist: "NEEDLE",
           served: null,
         },
-        { pattern: "TODO", path: "src" },
-        "src/a.ts:3: TODO jam",
+        { pattern: "NEEDLE", path: "src" },
+        "src/a.ts:3: NEEDLE jam",
       ),
     ).toEqual({
       labels: ["Pattern", "Matches"],
-      given: "TODO",
-      outputs: ["src/a.ts:3: TODO jam"],
+      given: "NEEDLE",
+      outputs: ["src/a.ts:3: NEEDLE jam"],
     });
   });
 

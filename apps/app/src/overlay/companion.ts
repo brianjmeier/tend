@@ -59,9 +59,7 @@ export type CompanionPorts = {
     change: { readonly watch: boolean } | { readonly listen: boolean },
   ) => Promise<string | null>;
   readonly glance: () => Promise<Glanced>;
-  /** Sends a reading by its number. What it holds stays with the daemon, which judges it once more. */
   readonly screen: (sight: Sight["n"]) => Promise<string | null>;
-  /** Whether nobody has said yet that Home may see no app, since watching was last turned on. It counts as said from now, also after a restart. */
   readonly firstBlind: () => Promise<boolean>;
   readonly blindAgain: () => Promise<void>;
   readonly say: (words: string) => Promise<Sent>;
@@ -109,7 +107,6 @@ export type Companion = {
 
 export const HEARD_AGAIN_MS = 5_000;
 
-// A timer set for more than 24.8 days fires at once.
 const LONGEST_WAIT_MS = 24 * 60 * 60_000;
 
 export const NO_APP_YET =
@@ -151,7 +148,6 @@ export const companionOf = (
   let after = 0;
   let heardSince = 0;
   let reads = 0;
-  /** Whether Tendy said that it sees no app. Null until that is known here, since it outlasts this page. */
   let isBlindTold: boolean | null = null;
   const watchers = new Set<() => void>();
   const levelWatchers = new Set<() => void>();
@@ -290,7 +286,6 @@ export const companionOf = (
     lookAway();
   };
 
-  /** Tendy may say again that it sees no app: watching was turned off, or it did see one meanwhile. */
   const mayBeBlindAgain = (): void => {
     blind(null);
     if (isBlindTold === false) return;
@@ -427,7 +422,6 @@ export const companionOf = (
   const earAgain = async (run: number): Promise<void> => {
     const refused = await ports.listen(true);
     if (run !== listenRun) {
-      // The stop can have reached the daemon before this start did.
       if (!listening) void ports.listen(false);
       return;
     }

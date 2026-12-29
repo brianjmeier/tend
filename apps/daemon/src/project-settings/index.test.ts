@@ -31,7 +31,6 @@ const NOT_USED = [{ says: "The setting later", code: null }];
 const NOTES = { print: "notes", server: "notes" };
 const print = (one: string): ProjectPrint => ({ print: one, server: null });
 
-/** What the checkout in this folder brings, while the one the person trusts holds what is given last. */
 const brings = (
   items: readonly ProjectPrint[],
   trusted: () => Promise<readonly ProjectPrint[]>,
@@ -68,7 +67,6 @@ const broughtBy = (
         },
       };
 
-/** A project whose settings are the last ones given, trusted in Claude Code or not. */
 const held = (
   first: Checkouts,
   isTrusted: boolean,
@@ -142,7 +140,6 @@ const held = (
     },
     touched: () => {},
   });
-  /** The person's answer on the card that stands. */
   const answer = async (label: string): Promise<void> => {
     answers.observed({
       entries: [TENDY, OTHER].map((id) => ({
@@ -417,7 +414,6 @@ test("a start without a card says what is left out there too, with the tool serv
   ]);
 });
 
-/** The checkout, where Tend cannot tell what it wants denied. */
 const unread: Checkouts = {
   here: {
     ...(broughtBy([print("unread")], {

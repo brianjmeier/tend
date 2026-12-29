@@ -24,7 +24,6 @@ class BubbleActivity : Activity() {
 
   override fun onResume() {
     super.onResume()
-    // Wry owns one webview per process. Lend the same paired page to the expanded bubble.
     val view = garden.get()
     val parent = view?.parent as? ViewGroup
     if (view == null || parent == null || (view.context as? Activity)?.isDestroyed == true) {

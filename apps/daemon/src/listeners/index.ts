@@ -7,7 +7,7 @@ import {
   sourceKey,
   type AgainAnswer,
   type Answer,
-  type Automations,
+  type ListenerSwitch,
   type Json,
   type ListenerFailed,
   type ListenerOf,
@@ -119,7 +119,7 @@ export type ListenersOptions = {
   readonly touched: () => void;
   readonly held: Diagnostics["held"];
   readonly isolate: Isolate;
-  readonly automations: (tendy: TendyId) => Automations;
+  readonly listenerSwitch: (tendy: TendyId) => ListenerSwitch;
   readonly shows: () => readonly Shown[];
 };
 
@@ -194,7 +194,6 @@ type Failure = "next look may repair it" | "somebody must act";
 
 type Stage = "look" | "act";
 
-/** Something a listener needs is back by itself at a time it knows. */
 type Resting = { readonly until: number; readonly why: string };
 
 type Failures = { readonly inARow: number; readonly told: Failure | null };
@@ -214,7 +213,6 @@ type Recent = {
 
 const QUIET_LOOKS_LAND_EVERY_MS = 10 * 60_000;
 
-/** The longest one rest holds a listener quietly, whatever it says of itself. */
 const LONGEST_REST_MS = 24 * 60 * 60_000;
 
 const RESTS_AGAIN = "is held by one rest after another";
@@ -255,7 +253,6 @@ const restOf = ({ kind, why }: Refusal): Resting | null => {
 const restIn = (failings: readonly Failing[]): Resting | null =>
   failings.find((one) => one.rest !== null)?.rest ?? null;
 
-// A rest thrown with the SDK's resting, kept beside the words an error is reduced to.
 const noting =
   <A extends readonly unknown[], T>(
     thrown: { rest: Resting | null },
@@ -308,8 +305,6 @@ const listening = (
   const current = units.get(key);
   if (current?.kind === "listener" && current.listener === listener) {
     if (current.looker.entry === entry) return current;
-    // Keep the validated storage paths, but let the next look see the
-    // current work state, name and other live fields.
     return { ...current, looker: { kind: "tendy", entry, from } };
   }
   return {
@@ -372,7 +367,6 @@ const peersAsWritten = (answer: Answer, sdk: number): Answer => {
   };
 };
 
-// A listener reads garden.peers as the SDK it was written for said it.
 const writtenAgainst = (tend: Tend, sdk: number): Tend =>
   sdk >= QUIET_SINCE_SDK
     ? tend
@@ -384,8 +378,6 @@ const writtenAgainst = (tend: Tend, sdk: number): Tend =>
             : tend.call(call, input),
       };
 
-// Prepare a shared listener once per roster pass. Its code and version
-// are identical for all Builders, but each has its own clock and store.
 const writing = (source: ListenerSource, sdk: number, isolate: Isolate) => {
   const key = writtenKey(source, sdk);
   const listener: Listener = {
@@ -414,8 +406,6 @@ const writing = (source: ListenerSource, sdk: number, isolate: Isolate) => {
   });
 };
 
-// The same key preserves the schedule and any in-flight action on promotion.
-// A different local edit with the same id still takes precedence.
 const writtenUnits = (
   doc: Doc,
   entries: readonly RosterEntry[],
@@ -629,14 +619,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
     touched,
     held,
     isolate,
-    automations,
+    listenerSwitch,
     shows,
   } = options;
   const clock = world.clock;
   const life = new AbortController();
   const units = new Map<string, Unit>();
-  // A roster snapshot asks for each Tendy's status. Group once on schedule
-  // changes so each read only walks the listeners belonging to that Tendy.
   const byTendy = new Map<TendyId, Listening[]>();
   const timers = new Map<string, () => void>();
   const deadlines = new Map<number, { keys: Set<string>; handle: unknown }>();
@@ -653,7 +641,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
     look: new Map(),
     act: new Map(),
   };
-  // When the rest each listener is held by ends. Its first look after that says whether the work still waits.
   const rests = new Map<string, number>();
   const everyone = new Map<string, Kept>();
   const kept = new Map<string, Kept>();
@@ -852,8 +839,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
     }
     const due = last + unit.every;
     const delay = Math.max(0, due - clock.now());
-    // Bun drains microtasks between timer callbacks. Fire a shared deadline
-    // together so the state writer can land these looks in one transaction.
     let group = deadlines.get(due);
     if (!group) {
       const keys = new Set<string>();
@@ -936,7 +921,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
           outcome.kind === "failed"
             ? restOf(outcome.refusal)
             : (thrown.rest ?? (acts === undefined ? restIn(failings) : null));
-        // What somebody must act on stays when the rest is over, so it is told beside one.
         if (rest !== null && lasting === undefined)
           return rested(unit, "act", rest);
         if (rest !== null && lasting !== undefined)
@@ -991,7 +975,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   ): Promise<void> => {
     const unit = units.get(key);
     if (stopped || unit === undefined || unit.kind !== "listener") return;
-    if (automations(unit.looker.entry.id) === "off") {
+    if (listenerSwitch(unit.looker.entry.id) === "off") {
       arm(key, last);
       return;
     }
@@ -1029,8 +1013,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ).then((look): Looked => ({ kind: "looked", look })),
       (): Looked => ({ kind: "late" }),
     );
-    // A different local edit or a locked replacement has a different key.
-    // A promotion of the same source keeps its in-flight check.
     if (stopped || !units.has(key)) return;
     looking.delete(key);
     if (looked.kind !== "looked" || looked.look.kind !== "seen")
@@ -1485,8 +1467,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const inUse = new Set(toolkitsPicked(code));
     const entries: RosterEntry[] = [];
     const next: Listening[] = [];
-    // All machines contribute publications. Only local members need timers.
-    // Resolve inherited settings once per member for both tasks.
     for (const entry of roster.entries) {
       const held = holding.holds(entry);
       for (const id of held.toolkits) inUse.add(id);
@@ -1559,8 +1539,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
     );
     firsts.forEach((unit) => since.set(unit.key, now));
     if (gone.length) {
-      // A shadow and its replacement share a storage path. Until the
-      // writer flushes, the old status still belongs to the removed code.
       const removed = new Set(gone.map((unit) => unit.ran));
       for (const unit of fresh)
         if (removed.has(unit.ran)) {
@@ -1660,7 +1638,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
           source,
           checking.get(unit.key) ?? ranOf(unit),
           dueOf(unit),
-          automations(tendy) === "on",
+          listenerSwitch(tendy) === "on",
         );
       }),
     reload,

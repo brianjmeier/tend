@@ -83,7 +83,6 @@ export default defineToolkit({
 
 const looking = globalThis as { shareLooked?: boolean };
 
-/** Home with a toolkit that holds every share until the test lets it pass. */
 const slowReceiver = async (): Promise<string> => {
   looking.shareLooked = false;
   const code = await scratch();
@@ -100,7 +99,6 @@ const slowReceiver = async (): Promise<string> => {
   return code;
 };
 
-/** Holds the first private write of a path the test names until it lets it go. */
 const heldWrite = (holds: (path: string) => boolean) => {
   const gate = Promise.withResolvers<void>();
   const reached = Promise.withResolvers<void>();
@@ -206,7 +204,6 @@ const homeAtWork = async (
       }),
     asks: async () =>
       (await rpcAnswer(daemon, "asks.list", daemon.app, {})).length,
-    /** What one of Home's own calls to a tool of Tend's answers, as its program reads it. */
     calls: async () => {
       const { content, structuredContent } = (
         (
@@ -728,17 +725,13 @@ test.each([
       expect(await m.startOver()).toMatchObject(blocked);
       const files: string[] = [];
       if (next === "Start Over") {
-        // A caller can reach the saved handoff before a replacement opens.
         expect(await m.stops()).toMatchObject(blocked);
         expect(await m.resume()).toMatchObject(blocked);
         expect(await m.startOver()).toMatchObject(blocked);
-        // Let the replacement fail both as it opens and when a retry
-        // asks the same owner whether the message has already arrived.
         for (const goes of ["now", "now", "after"] as const)
           expect(await m.types("blocked", goes)).toMatchObject(blocked);
         expect(await m.stops()).toMatchObject(blocked);
         expect(await m.resume()).toMatchObject(blocked);
-        // Text goes through keyed mail, media goes through the sender.
         files.push(await m.finish(await m.begin(PICTURE), PICTURE));
         const rejected = { kind: "refused", refusal: { why } };
         expect(await m.shareWords("share-1", "Go.")).toMatchObject(rejected);

@@ -4,11 +4,8 @@ import type { Clock } from "../../../../packages/world/src/index";
 
 const OVERDUE_MS = HEARD_WAIT_MS + PHONE_GONE_MS;
 
-/** Which phones paired with this computer have Tend in front, by what each said last. */
 export type PhonesInFront = {
-  /** Takes what a phone says as it reads, and answers whether Tend is in front on any phone. */
   readonly read: (phone: string, line: object, shown: boolean) => boolean;
-  /** A line that ended says nothing of a phone that has read on another one since. */
   readonly ended: (phone: string, line: object) => void;
 };
 

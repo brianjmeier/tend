@@ -42,7 +42,6 @@ export const gardensOf = (data: Data): readonly Garden[] => {
   return gardens;
 };
 
-// A garden, then each it grows in: what applies to any of them reaches it.
 export const aroundIn = (
   gardens: readonly Garden[],
   garden: TendyId,

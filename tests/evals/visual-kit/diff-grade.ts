@@ -78,8 +78,6 @@ function routesOf({ part, props }: Placed): Route[] {
   }));
 }
 
-// Rebuild only diagram primitives. No board title, prose, code, annotation,
-// action, pin or statement name crosses the image boundary.
 const looksLikeCode = (v: string) =>
   /(?:[`{};]|[!=]=|=>|&&|\|\||\w+\.\w+|\w+\(|--[a-z]|\breturn\s+\w+[;(])/i.test(
     v,
@@ -92,7 +90,6 @@ const draw = (
     const value = item.props[key];
     if (["id", "from", "to"].includes(key)) return JSON.stringify(value);
     if (item.part === "Graph" && key === "nodes" && Array.isArray(value)) {
-      // Graph work nodes have an optional URL, which does not appear in the image.
       return JSON.stringify(
         value.map((row) =>
           Array.isArray(row) && row.length === 6
@@ -168,7 +165,6 @@ export function visualPlan(record: TrialRecord, diff: VisualDiff) {
     }
     const panes = props.children;
     if (!Array.isArray(panes)) return [];
-    // A tab is selected by name in the app. A later duplicate is unreachable.
     const seen = new Set<unknown>();
     const children = panes.flatMap((child) => {
       if (part === "Tabs") {
@@ -195,8 +191,6 @@ export function visualPlan(record: TrialRecord, diff: VisualDiff) {
   const view = diagrams.length
     ? 'root = Stack("stack", [' + diagrams.join(",") + "])"
     : null;
-  // Omitted dynamic nodes can leave an edge dangling. Fail that trial
-  // without sending a renderer error message to the reader.
   const drawing = view && !problemsIn(view).length ? view : null;
   const paths = drawing
     ? partsIn(drawing)

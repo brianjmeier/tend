@@ -140,7 +140,7 @@ test("a Leasehold ticket opens only scoped MCP tools, expires on the monotonic c
   }
 });
 
-test("the Tendy credential stays under the role's tool grants and automation gate", async () => {
+test("the Tendy credential stays under the role's tool grants and lease requirements", async () => {
   const daemon = await buildersAtHome();
   try {
     const token = tendyToken(daemon, daemon.program.launches().length - 1);

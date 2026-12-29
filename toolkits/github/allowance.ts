@@ -4,20 +4,16 @@ const FIRST_REST_MS = 5 * 60_000;
 const LONGEST_BLIND_REST_MS = 30 * 60_000;
 const WINDOW_MS = 60 * 60_000;
 
-/** How many calls of a whole window Tend's own looks leave for what a person or a Tendy asks for: fewer as its reset comes near. */
 export const KEPT_FOR_ASKED = 1_000;
 
-// GitHub names one window's reset a second apart from one answer to the next.
 const ONE_RESET_MS = 60_000;
 
-/** GitHub's word for an allowance, or every call where GitHub asked Tend to slow down as a whole. */
 export type Allowance = string;
 
 export const GRAPHQL_ALLOWANCE: Allowance = "graphql";
 export const REST_ALLOWANCE: Allowance = "core";
 const EVERY_CALL: Allowance = "every call";
 
-/** What GitHub said is left, and when that is whole again. It keeps more than one of these for a login. */
 export type Window = { readonly remaining: number; readonly resetAt: number };
 
 export type Rest = { readonly until: string; readonly why: string };
@@ -25,7 +21,6 @@ export type Rest = { readonly until: string; readonly why: string };
 type Resting = {
   readonly until: number;
   readonly why: string;
-  /** The reset GitHub named for it, or null for a rest of Tend's own guess. */
   readonly resetAt: number | null;
 };
 
@@ -37,7 +32,6 @@ type Held = {
 
 const FRESH: Held = { rest: null, windows: [], blind: 0 };
 
-/** Who asks: a person or a Tendy, or Tend by its own clock. */
 export type Asking = "asked" | "look";
 
 export type Allowances = {
@@ -66,11 +60,9 @@ const unnamed = (of: Allowance): string =>
 const sameWindow = (one: number, other: number): boolean =>
   Math.abs(one - other) < ONE_RESET_MS;
 
-// A window that follows another ends a whole one after it, so one that ends sooner stands beside it.
 const follows = (next: number, last: number): boolean =>
   next - last >= WINDOW_MS - ONE_RESET_MS;
 
-/** Every window GitHub named, with those whose reset came lately: they are whole again, though no call has said so. */
 const withWindow = (
   windows: readonly Window[],
   window: Window | null,
@@ -105,7 +97,6 @@ const saving = (of: Allowance, held: Held, now: number): Resting | null => {
   const low = least(held.windows, now);
   if (low === null) return null;
   const kept = ((low.resetAt - now) / WINDOW_MS) * KEPT_FOR_ASKED;
-  // It may end sooner, but every call asked for moves that. The reset is the one time that holds.
   return low.remaining >= kept
     ? null
     : {
@@ -144,7 +135,6 @@ const allowances = (): Allowances => {
     now: number,
   ): Rest => {
     const rests = standing(of, now);
-    // A named rest stands until its own reset, however late a second window or an unnamed refusal would have it end.
     if (
       rests !== null &&
       (reset === null || (rests.resetAt !== null && rests.until <= reset))
@@ -204,10 +194,8 @@ const allowances = (): Allowances => {
   };
 };
 
-/** One login on one machine: its allowances are GitHub's for it, whichever toolkit, garden or Tendy calls. */
 export type Login = {
   readonly allowances: Allowances;
-  /** Told what each write named, a path or GitHub's ids, once it was sent: what was read before it is old. */
   readonly onWrite: ((named: readonly string[]) => void)[];
 };
 
@@ -215,7 +203,6 @@ type Logins = { readonly known: Map<string, Login>; last: Login | null };
 
 const logins = new WeakMap<World, Logins>();
 
-/** The one the machine is signed in as, and the one before it, whose last calls may still be out. */
 const LOGINS_KEPT = 2;
 
 export const loginOf = (world: World, token: string): Login => {
@@ -236,7 +223,6 @@ export const loginOf = (world: World, token: string): Login => {
 export const lastLogin = (world: World): Login | null =>
   logins.get(world)?.last ?? null;
 
-/** The rest whoever asks keeps now, in either allowance they read with, or null while GitHub answers. */
 export const restingNow = (world: World, asking: Asking): Rest | null => {
   const login = lastLogin(world);
   if (login === null) return null;

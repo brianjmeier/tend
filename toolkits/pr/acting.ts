@@ -48,7 +48,6 @@ export const actingOf = (tend: Tend): Acting => actingOn(tend, [PR_TOOLKIT]);
 
 const BUILD_AND_LAND = "build-and-land";
 
-/** Build and land's own look, by the head of the garden it runs in. */
 export const byBuildAndLand = (tend: Tend): boolean =>
   tend.caller.kind === "tendy" &&
   tend.madeBy.kind === "listener" &&
@@ -67,7 +66,6 @@ export const handOfActing = (acting: Acting): string | null => {
 export const thePerson = (tend: Tend): boolean =>
   actingOf(tend).kind === "person";
 
-/** The person gives a review on pr's own card, or on the one Reviewers holds it on. */
 export const thePersonReviews = (tend: Tend): boolean =>
   actingOn(tend, [PR_TOOLKIT, REVIEWERS]).kind === "person";
 

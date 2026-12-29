@@ -343,7 +343,6 @@ type Entry =
 
 const FIND = "Find a garden, a Tendy or a setting";
 
-/** A phone finds in the gardens' own screen: the field stands at its head, and what was found takes the gardens' place. */
 function Finding({
   slot,
   query,
@@ -411,7 +410,6 @@ export function JumpPalette({
   onCommand,
   onClose,
 }: {
-  /** On a phone, where the Find screen holds its field. */
   readonly find: HTMLElement | null;
   readonly draftingGarden: boolean;
   readonly platform: Platform;

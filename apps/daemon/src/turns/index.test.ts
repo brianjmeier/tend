@@ -2469,7 +2469,6 @@ describe("a switch moves the conversation to another route between turns", () =>
     await settle();
     b.freeCalls();
     await until(() => b.told.some((event) => event.kind === "ended"));
-    // The automatic wake for the move is distinct from a person's Continue.
     expect((await conversation.carryOn(CONTINUE_WORDS)).kind).toBe("refused");
     expect(await b.kept.events.stop(BUILDER, PERSON)).toBeNull();
     landing.resolve();
@@ -6284,7 +6283,6 @@ describe("what the person sent, for ↑", () => {
           how: { kind: "typed", from: "here" },
         }),
       );
-      // An unreadable row gets its timestamp when it is first decoded.
       await b.w.files.writePrivate(
         `${UNDER}/${BUILDER}/rows.ndjson`,
         new TextEncoder().encode(`not json\n${rows.join("")}`),
@@ -7987,8 +7985,6 @@ describe("bounded Stop and delivery traces", () => {
 
   const openings = explore([], 2).traces.filter(({ length }) => length === 2);
 
-  // A full-length trace passes through every shorter one it extends, so
-  // only those are replayed and each distinct step is compared once.
   test.each(openings.map((opening) => [opening.join(" → "), opening] as const))(
     "that open with %s match the serial turn model",
     async (_, opening) => {
@@ -8039,7 +8035,6 @@ test("bounded handoff schedules preserve Stop, drafts and mail around adapter re
         if (attempts.length === 1) {
           if (early) {
             fed.feed({ kind: "turn-started" });
-            // Let the listener enqueue the event behind this serial job.
             await settle();
           }
           if (at === "receipt") await block();

@@ -57,7 +57,6 @@ export const pictureOf = async (text: string | Call) => {
       script.text = ${JSON.stringify(js)};
       document.head.append(script);
     })()`);
-    // The kit first measures the boxes, then lays out and routes the arrows.
     const height = await view.evaluate(`(async () => {
       const frame = () => new Promise(requestAnimationFrame);
       for (let i = 0; !window.draw && i < 60; i++) await frame();

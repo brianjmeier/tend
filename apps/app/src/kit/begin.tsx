@@ -18,7 +18,6 @@ const keep = (event: SyntheticEvent) => event.stopPropagation();
 
 const NOTHING_WRITTEN = "Nothing is written on it yet";
 
-/** Begins a draft on what its cards say. */
 export function Begin({
   tendy,
   name,

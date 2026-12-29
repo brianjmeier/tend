@@ -1,4 +1,3 @@
-/** Where a ticket stands. A ticket is a garden, so nobody sets this: it follows from the garden and its change. */
 export const COLUMNS = [
   "New",
   "Ongoing",
@@ -15,7 +14,6 @@ export type TicketFacts = {
   readonly change: "none" | "in review" | "merged";
 };
 
-/** Done means merged, also when its garden was archived first. */
 export const columnOf = ({ garden, archived, change }: TicketFacts): Column => {
   if (change === "merged") return "Done";
   if (archived) return "Cancelled";

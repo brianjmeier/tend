@@ -5,8 +5,6 @@ import { newerVersion } from "../../packages/protocol/src/health";
 import { needed, Refused, runCheck } from "./gate";
 import { nextVersion } from "./upgrade";
 
-/** Give main the number after the one just released, unless it has moved on already. */
-
 export const numberAfter = (
   released: string,
   carried: string,

@@ -17,7 +17,6 @@ afterEach(cleanupScratch);
 test("the daemon answers every call the wire declares, on its socket or as a Tendy's tool: none is on the wire with nothing behind it", async () => {
   const daemon = await started("yolo");
   const onTheSocket = async (name: ProcedureName): Promise<boolean> => {
-    // No call reads a bare word, so each is refused before it does anything.
     const answered = await rpc(daemon, name, daemon.app, "unread");
     return errorOf(answered.body).kind !== "unwired";
   };

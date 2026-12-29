@@ -8,7 +8,6 @@ import type { PickedHow, TranscriptRow } from "./transcript";
 export type FindWords = MessageOf<typeof findWords>;
 export const findWords = message({ tendy: TendyId, words: text });
 
-/** The rows of one conversation that say the words, oldest first. */
 export type FoundIn = {
   readonly tendy: TendyId;
   readonly rows: readonly number[];
@@ -16,18 +15,15 @@ export type FoundIn = {
 
 const foundIn = struct<FoundIn>({ tendy: TendyId, rows: list(whole) });
 
-/** Oldest conversation first: the ones it was forked from, then its own. */
 export type FoundWords = MessageOf<typeof foundWords>;
 export const foundWords = filledSince(
   { near: [] },
   message({
     found: list(foundIn),
-    /** When no message says the words exactly, the words near them that the found ones say. */
     near: list(text),
   }),
 );
 
-/** One pattern for the daemon that finds a message and the page that marks the words in it. */
 export const wordsPattern = (words: string): RegExp | null => {
   const wanted = words.trim();
   return wanted === ""
@@ -57,7 +53,6 @@ const readWords = (row: TranscriptRow): readonly string[] => {
   }
 };
 
-/** A row that adds words to find, or takes some away. */
 export const changesWhatIsSaid = (row: TranscriptRow): boolean =>
   row.kind === "wentBack" || readWords(row).length > 0;
 

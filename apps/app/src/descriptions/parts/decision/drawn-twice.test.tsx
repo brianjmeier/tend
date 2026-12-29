@@ -12,7 +12,6 @@ import {
 import {
   CallId,
   questionsOf,
-  SettingId,
   withQuestions,
   type Question,
 } from "../../../../../../packages/protocol/src/index";
@@ -32,6 +31,7 @@ import {
   MOSS_GARDEN,
   recordedPresses,
 } from "../../../../test-support/descriptions/seen-live";
+import { proposedSound } from "../../../../test-support/proposed-sound";
 import { fakeScroll } from "../../../../test-support/scroll";
 
 afterEach(cleanup);
@@ -66,30 +66,7 @@ const TWO_QUESTIONS = asking((question) => [
   { ...question, question: "And for the free tier?" },
 ]);
 
-const PROPOSAL = asking((question) => [
-  {
-    ...question,
-    options: ["Save", "Drop"].map((label) => ({
-      label,
-      consequence: "It stands as you leave it.",
-      lean: false,
-      whole: null,
-    })),
-    settings: {
-      kind: "garden",
-      garden: MOSS_GARDEN,
-      rows: [
-        {
-          kind: "setting",
-          id: SettingId.spelled("agents.sound"),
-          value: true,
-          now: "Off",
-          says: null,
-        },
-      ],
-    },
-  },
-]);
+const PROPOSAL = asking((question) => [proposedSound(question, MOSS_GARDEN)]);
 
 const APART_PX = 3_000;
 const TALL_PX = 400;

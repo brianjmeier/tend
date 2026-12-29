@@ -581,3 +581,34 @@ test("Claude Code blocks the approved host for this launch, including plugin ser
   ]);
   expect(args).not.toContain("--strict-mcp-config");
 });
+
+import { apiEnvironment, externallyManaged } from "./launch";
+
+test("a key launch uses only its configured origin and authentication method", () => {
+  const env = apiEnvironment(
+    [
+      ["ANTHROPIC_AUTH_TOKEN", "other"],
+      ["CLAUDE_CODE_OAUTH_TOKEN", "session"],
+      ["CLAUDE_CODE_USE_VERTEX", "1"],
+      ["ANTHROPIC_BASE_URL", "https://other.example.com"],
+      ["LANG", "C"],
+    ],
+    { endpoint: "https://eu.example.com", key: "test-key" },
+  );
+  expect(Object.fromEntries(env)).toEqual({
+    LANG: "C",
+    ANTHROPIC_API_KEY: "test-key",
+    ANTHROPIC_BASE_URL: "https://eu.example.com",
+    CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+  });
+});
+
+test("the native sign-in retains an existing gateway and is marked externally managed", () => {
+  const env = {
+    ANTHROPIC_BASE_URL: "https://eu.example.com",
+    ANTHROPIC_API_KEY: "ambient",
+  };
+  expect(externallyManaged(env)).toBe(true);
+  expect(Object.fromEntries(launchEnv(plan({}), env, null))).toMatchObject(env);
+  expect(externallyManaged({ HOME: "/person" })).toBe(false);
+});

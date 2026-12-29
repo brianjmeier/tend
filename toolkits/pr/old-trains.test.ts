@@ -58,7 +58,7 @@ const planted = (): Garden => {
     roles: [role("gardener", "home"), role("fixer", "role-1")],
   });
   onGitHub(g.world, "t0ken");
-  g.automate(g.home, "on");
+  g.setListeners(g.home, "on");
   return g;
 };
 
@@ -66,7 +66,6 @@ const keep = async (tend: Tend, key: string, value: unknown): Promise<void> => {
   doneOf(await tend.call("pr.plant", { key, value: JSON.stringify(value) }));
 };
 
-/** How an update finds a train, before anything of this version has looked. */
 const trained = async (
   g: Garden,
   garden: string,
@@ -135,7 +134,6 @@ const carried = async (g: Garden): Promise<readonly Json[]> =>
   ((await peek(g, CARRIED)) as { readonly members: readonly Json[] } | null)
     ?.members ?? [];
 
-/** What pr.gates says holds a pull request, which the list and the board read, too. */
 const holds = async (g: Garden, n: number, more: Pull): Promise<Json> => {
   shows(g, n, more);
   const { lands, manual, holds } = doneOf(
@@ -159,18 +157,11 @@ const UNREAD = {
   line: "your yes: the list of changes from your merge trains can't be read, so Tend lands no change before your yes to it",
 };
 
-const manualAs = (why: "unagreed" | "taken") => ({
-  kind: "manual",
-  why,
-  who: "person",
-  line: "Manual: only you mark it ready and merge it",
-  holds: "draft",
-});
-
 const ASKED =
   "Tend lands none of these before your yes. It asks for it on a card of the change's own, once its proof, its review and what it waits for are in:";
 
-const ONLY_YOU = "Only you mark these ready and merge them:";
+const NEEDS_PLAN =
+  "Tend needs a verification plan for these changes before it can ask for your yes:";
 
 const saysYes = async (g: Garden, n: number): Promise<void> => {
   shows(g, n, {});
@@ -178,7 +169,7 @@ const saysYes = async (g: Garden, n: number): Promise<void> => {
     await g.press(g.home).call("pr.sayYes", {
       ...ref(n),
       head: head(n, 1),
-      covers: [`every-change:${n}`],
+      covers: [`every-change:${n}:${head(n, 1)}`],
     }),
   );
 };
@@ -201,8 +192,22 @@ describe("a pull request an older version kept on a merge train", () => {
       await trainKeys(g),
     ]).toEqual([
       [false, false, [YOURS]],
-      [false, true, [manualAs("unagreed")]],
-      [false, true, [manualAs("taken")]],
+      [
+        false,
+        true,
+        [{ who: "tender", line: "needs a verification plan", holds: "draft" }],
+      ],
+      [
+        false,
+        true,
+        [
+          {
+            ...YOURS,
+            line: "your yes: someone changed the draft or requested a merge by hand",
+          },
+          YOURS,
+        ],
+      ],
       [],
     ]);
   });
@@ -315,9 +320,10 @@ describe("a pull request an older version kept on a merge train", () => {
     const before = await holds(g, 1, {});
     shows(g, 1, {});
     doneOf(
-      await g
-        .press(g.home)
-        .call("pr.sayYes", { ...on(1), covers: ["every-change:1"] }),
+      await g.press(g.home).call("pr.sayYes", {
+        ...on(1),
+        covers: [`every-change:1:${head(1, 1)}`],
+      }),
     );
     await agreedAgain("tendy:t-fern");
     expect([before, await holds(g, 1, {})]).toEqual([
@@ -393,9 +399,10 @@ describe("a pull request an older version kept on a merge train", () => {
     await looked(g);
     shows(g, 1, {});
     doneOf(
-      await g
-        .press(g.home)
-        .call("pr.sayYes", { ...on(1), covers: ["every-change:1"] }),
+      await g.press(g.home).call("pr.sayYes", {
+        ...on(1),
+        covers: [`every-change:1:${head(1, 1)}`],
+      }),
     );
     const answered = [await holds(g, 1, {}), (await asks(g, 2, second)).yours];
     const fixer = g.wear("fixer");
@@ -603,7 +610,7 @@ describe("the person is told of their old merge trains", () => {
           g.home,
           "Tend no longer has merge trains",
           [
-            ONLY_YOU,
+            NEEDS_PLAN,
             "- “Tray 2” (https://github.com/o/r/pull/2)",
             "- “Tray 1” (https://github.com/o/r/pull/1)",
           ].join("\n"),
@@ -620,7 +627,6 @@ describe("the person is told of their old merge trains", () => {
     await trained(g, g.home, [1, 2, 3], []);
     await plantAccepted(g, head(1, 1), "robin/pr-1");
     await plantAccepted(g, head(3, 1), "robin/pr-3");
-    // Carried over by a decision before Home looks, and answered then.
     shows(g, 9, {});
     await g
       .press(g.home)
@@ -632,7 +638,7 @@ describe("the person is told of their old merge trains", () => {
       [
         ASKED,
         "- “Tray 1” (https://github.com/o/r/pull/1)",
-        ONLY_YOU,
+        NEEDS_PLAN,
         "- “Tray 2” (https://github.com/o/r/pull/2)",
       ].join("\n"),
     ]);

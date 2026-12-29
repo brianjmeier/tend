@@ -266,7 +266,6 @@ describe("the overlay's page asked to let the keyboard go", () => {
   });
 
   test("the page of an older build takes every answer, since none holds a field it does not know; a page that answers the question hears it", async () => {
-    // As 0.0.25 reads it.
     const older = struct<{ readonly changes: number }>({ changes: whole });
     const { clock, page } = made();
     const answers = async (changes: number, letGo: LetGo | null) => {

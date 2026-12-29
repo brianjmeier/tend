@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 const CHECKOUT = join(import.meta.dir, "..");
 const RUNNER_FILES = [
   "apps/install/src/minimum-bun.ts",
+  "tests/driver/where.ts",
   "tooling/bun-version.ts",
   "tooling/checks.ts",
   "tooling/lint-shell.ts",
@@ -35,11 +36,11 @@ const repo = async (
   files: Readonly<Record<string, string>>,
 ): Promise<string> => {
   const dir = join(root, name);
-  await mkdir(join(dir, "tooling"), { recursive: true });
-  await mkdir(join(dir, "apps/install/src"), { recursive: true });
-  await mkdir(join(dir, "bin"));
-  for (const runner of RUNNER_FILES)
+  await mkdir(join(dir, "bin"), { recursive: true });
+  for (const runner of RUNNER_FILES) {
+    await mkdir(dirname(join(dir, runner)), { recursive: true });
     await copyFile(join(CHECKOUT, runner), join(dir, runner));
+  }
   await writeFile(join(dir, "package.json"), JSON.stringify({ scripts }));
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(dir, path)), { recursive: true });

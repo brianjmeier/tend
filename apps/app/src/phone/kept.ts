@@ -34,7 +34,6 @@ const CLEANS_BY_MS = 10_000;
 
 type KeptHere = {
   readonly at: "localStorage" | "sessionStorage" | "IndexedDB";
-  /** The whole key or database name, or all of it before a dot and what tells one from another. A pairing keeps it under its own name. */
   readonly name: string;
   readonly holds: string;
   readonly goes: "with its pairing" | "stays";
@@ -54,7 +53,6 @@ const stays = (at: KeptHere["at"], name: string, holds: string): KeptHere => ({
   goes: "stays",
 });
 
-/** Everything the page keeps on a phone. Letting a pairing go removes all but what stays, listed here or not. */
 export const KEPT_HERE: readonly KeptHere[] = [
   stays("localStorage", "tend.phone.pairing", "the pairing itself"),
   stays("localStorage", "tend.look", "light or dark, as last drawn"),
@@ -83,7 +81,6 @@ export const KEPT_HERE: readonly KeptHere[] = [
 const staysHere = (name: string): boolean =>
   KEPT_HERE.some((one) => one.goes === "stays" && one.name === name);
 
-/** Where a pairing keeps its things. A pairing saved without a name keeps them under none. */
 export const placeUnder =
   (name: string) =>
   (key: string): string =>
@@ -94,7 +91,6 @@ const isUnder = (name: string, key: string): boolean =>
     ? !key.startsWith(`${UNDER}.`)
     : key.startsWith(placeUnder(name)(""));
 
-/** Whether the phone's own side may still hold things of the pairing before. */
 type Native = "done" | "owed";
 
 type Paired = {
@@ -104,7 +100,6 @@ type Paired = {
   readonly native: Native;
 };
 
-/** What the phone's record of its pairing says. It is one text, so a new pairing and the end of the old one are the same write. */
 export type Saved =
   | Paired
   | { readonly kind: "none" }
@@ -146,7 +141,6 @@ export const savedOn = (record: PairingRecord, local: PageStorage): Saved => {
   try {
     const text = record.read();
     if (text !== null) return savedIn(text);
-    // Forgetting leaves word until all is removed, so a record that is missing beside such a thing was not read.
     return namesIn(local).some((name) => name.startsWith(`${UNDER}.`))
       ? { kind: "unread", why: "its record is missing" }
       : { kind: "none" };
@@ -155,7 +149,6 @@ export const savedOn = (record: PairingRecord, local: PageStorage): Saved => {
   }
 };
 
-/** Where the pairing is saved. A read that fails throws. */
 export type PairingRecord = Keep;
 
 export type PageStorage = Pick<
@@ -163,7 +156,6 @@ export type PageStorage = Pick<
   "length" | "key" | "getItem" | "setItem" | "removeItem"
 >;
 
-/** What the garden of one pairing keeps on the phone. Once the pairing is let go it keeps nothing more. */
 export type PairingKeeps = {
   readonly stashes: Stashes;
   readonly sends: SendKeep;
@@ -177,34 +169,25 @@ export type KeptPorts = {
   readonly record: PairingRecord;
   readonly local: PageStorage;
   readonly session: PageStorage;
-  /** Removes from every database of the page what goes by its name, asked as it is removed. */
   readonly swept: (goes: Goes) => Promise<void>;
-  /** For a pairing that has seen nothing yet. */
   readonly last: (at: string) => LastSeen;
   readonly sends: () => SendStore;
-  /** A keeper of what designs were starting; a new one remembers nothing of the one before. */
   readonly notes: () => Keeps;
   readonly ids: Ids;
   readonly timers: Timers;
   readonly said: (why: string, error: unknown) => void;
 };
 
-/** Owns the pairing on this phone and all that is kept for it. Only what is certainly not of a pairing in use is ever removed. */
 export type KeptOnPhone = {
   readonly first: Saved;
   readonly pairing: () => Pairing | null;
-  /** Whether this phone certainly has no pairing, rather than one it could not read. */
   readonly hasNone: () => boolean;
   readonly of: (pairing: Pairing) => PairingKeeps;
-  /** Puts the phone on this pairing for good, or changes nothing. */
   readonly pairs: (pairing: Pairing) => Written;
-  /** Lets go of what is kept for a pairing its computer no longer knows. */
   readonly unpaired: (pairing: Pairing) => void;
   readonly forgets: () => void;
-  /** Removes what is left of pairings let go. */
   readonly cleans: (native: () => Promise<Asked>) => Promise<Asked>;
   readonly owes: () => boolean;
-  /** Whether what the phone's own side holds may still be of the pairing before. */
   readonly owesNative: () => boolean;
 };
 
@@ -231,7 +214,6 @@ const sweptOne = (
 ): Promise<void> =>
   new Promise((resolve, reject) => {
     const opening = factory.open(name);
-    // One that is not there must not be made here, without its store.
     opening.onupgradeneeded = () => opening.transaction?.abort();
     opening.onerror = () => reject(opening.error);
     opening.onsuccess = () => {
@@ -260,7 +242,6 @@ const sweptOne = (
       } catch (error) {
         reject(error);
       } finally {
-        // It closes once what was begun on it has ended.
         database.close();
       }
     };
@@ -377,7 +358,6 @@ export const keptOnPhone = (
         read: (key, offset, length) => store.read(file(key), offset, length),
         drop: (key) => store.drop(file(key)),
         dropAllBut: async (keys) => {
-          // A list that could not be read names no file, and none is dropped for it.
           if (isRead) await store.dropAllBut(new Set([...keys].map(placed)));
         },
         claim: store.claim,
@@ -419,7 +399,6 @@ export const keptOnPhone = (
     const answer = await clear();
     if (answer.kind === "refused") throw new Error(answer.why);
     if (mine !== changes) return;
-    // Until it is noted, the next start would clear it again, so nothing there is this pairing's yet.
     if (now.kind === "paired") {
       const noted = written(now.pairing, now.under, "done");
       if (noted.kind === "refused") throw new Error(noted.why);
@@ -486,7 +465,6 @@ export const keptOnPhone = (
   };
 };
 
-/** What the phone finds of its pairing as Tend starts. */
 export const openedOnPhone = async (
   ports: KeptPorts,
   seenAt: (at: string) => Promise<LastSeen>,

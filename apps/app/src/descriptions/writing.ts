@@ -21,7 +21,6 @@ export type Written = {
   ])[];
 };
 
-/** A card that holds a Writing and nothing else, so it can be written again whole. */
 export type WritingCard = {
   readonly name: string;
   readonly title: string;
@@ -80,7 +79,6 @@ const isBlank = ({ words: { title, texts } }: WritingCard): boolean =>
     (one) => one.trim() === "",
   );
 
-/** Its cards are all there to be written, and none is yet, so there is nothing to begin on. */
 export const nothingWritten = (
   data: Pick<Data, "descriptions">,
   tendy: TendyId,
@@ -95,7 +93,6 @@ export const nothingWritten = (
   );
 };
 
-/** What one window has typed, by the place of each text; the title is at -1. */
 export type Edits = ReadonlyMap<number, string>;
 
 export const TITLE_AT = -1;
@@ -110,7 +107,6 @@ export const withEdits = (words: Written, edits: Edits): Written => ({
   ]),
 });
 
-/** What the card does not say yet. */
 export const editsLeft = (words: Written, edits: Edits): Edits =>
   new Map(
     [...edits].filter(

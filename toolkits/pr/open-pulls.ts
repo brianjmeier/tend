@@ -25,7 +25,7 @@ import {
   type PrRef,
 } from "./reads";
 import { type PrRecord, sameRepository } from "./record";
-import { askUntended, manualCard } from "./manual-list";
+import { askUntended } from "./untended";
 import { gardenRepository } from "./reviewing";
 import { canKeep, known, lookerOf } from "./tender";
 
@@ -35,7 +35,6 @@ export const OPEN_PULLS_LOOK_MS = 15 * 60_000;
 
 const PREFIX = "open:";
 
-/** GitHub's word for whoever is signed in, which is the login Tend opens pull requests under. */
 const TENDS_LOGIN = "@me";
 
 export type OpenPull = {
@@ -48,7 +47,6 @@ export type OpenPull = {
 type Listing = {
   readonly owner: string;
   readonly repo: string;
-  /** The reader responsible for the listing, preferring one that can enforce holds. */
   readonly by: string;
   readonly at: number;
   readonly pulls: readonly OpenPull[];
@@ -95,13 +93,12 @@ export const openPulls = async (
   );
 };
 
-/** Who looks after what holds a pull request: once everyone it names has ended, whoever reads its repository's open ones. */
 export const watcherOf = async (
   tend: Tend,
   ref: PrRef,
   record: PrRecord,
 ): Promise<TendyId | null> => {
-  const looker = lookerOf(tend, record);
+  const looker = await lookerOf(tend, record);
   if (looker !== null) return looker;
   return keeper(tend, await listingAt(tend, keyFor(ref)));
 };
@@ -136,7 +133,6 @@ type Due = {
   readonly repo: string;
 };
 
-// A Tendy with a worktree has a change of its own; the one that works in the garden itself reads for all of them.
 const dueNow = async (tend: Tend): Promise<Due | null> => {
   const by = callerOf(tend);
   if (by === null || (await tend.worktree()).kind === "worktree") return null;
@@ -156,7 +152,6 @@ const dueNow = async (tend: Tend): Promise<Due | null> => {
   return null;
 };
 
-// A repository with more open pull requests than a look lists is searched for the login's own.
 const searched = async (tend: Tend, ref: Pick<Due, "owner" | "repo">) => {
   const found = await find(tend, ref, {
     author: TENDS_LOGIN,
@@ -201,19 +196,15 @@ const readOpen = async (
     })),
     more: listed.more + Math.max(pulls.length - FIND_LIMIT, 0),
   }));
-  // Whoever opened one a Tendy took up, the person is asked about it all the same.
   const tended = new Set(
     (await known(tend)).flatMap(({ tending: { pull } }) =>
       sameRepository(pull, { ...pull, owner, repo }) ? [pull.number] : [],
     ),
   );
-  const asks = [
-    ...pulls,
+  return askUntended(tend, { owner, repo }, [
+    ...pulls.filter((one) => tended.has(one.number)),
     ...open.value.pulls.filter((one) => !one.ours && tended.has(one.number)),
-  ];
-  const card = await manualCard(tend, { owner, repo }, asks, listed.more);
-  const asked = await askUntended(tend, { owner, repo }, asks);
-  return card.kind === "settled" ? asked : card;
+  ]);
 };
 
 export const readingOpen: ListenerDeclaration<Due> = {

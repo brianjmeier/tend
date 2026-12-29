@@ -864,7 +864,6 @@ type Step = "moveReading" | "unpromise" | "assign" | "start";
 
 type Around = "before" | "after";
 
-/** From here on review.assign stands still right before or right after one of its steps, until it is let go. */
 const standsStillAt = (g: Garden, step: Step, around: Around) => {
   const there = Promise.withResolvers<void>();
   const gate = Promise.withResolvers<void>();
@@ -909,7 +908,6 @@ const letters = (g: Garden, reviewer: TendyId): readonly string[] =>
     .mails.filter((one) => one.to === reviewer)
     .map((one) => one.body);
 
-/** A Reviewer that approved a first head and stands by for the next. */
 const standingBy = async (then: Receiver = KEEP) => {
   const g = planted();
   const lead = g.wear("lead");
@@ -919,7 +917,6 @@ const standingBy = async (then: Receiver = KEEP) => {
   return { g, lead, first, reviewer, next: g.offer(REMOTE) };
 };
 
-/** Tend cuts the call that gives the round at one of its steps, as on a machine too busy to answer. */
 const cutAt = async (
   g: Garden,
   step: Step,
@@ -1260,7 +1257,6 @@ describe("a round that is kept reaches its Reviewer once", () => {
   );
 });
 
-/** What the released version, Tend 0.0.25, reads and writes of an assignment. It refuses a record with one field more. */
 const released = struct({
   key: text,
   role: text,
@@ -1279,7 +1275,6 @@ const released = struct({
   rounds: legacyRounds,
 });
 
-/** Runs with review's own store, as review of any version would. */
 const inStore = async (
   g: Garden,
   work: (tend: Tend) => Promise<Json>,
@@ -1305,7 +1300,6 @@ const inStore = async (
 };
 
 describe("a round an earlier version kept and never delivered", () => {
-  /** The earlier version kept round 2 and was cut before its letter, and took back what its Reviewer stood by for. */
   const stuck = async (then: Receiver = KEEP) => {
     const at = await standingBy(then);
     await strand(at.g, at.next, 2);
@@ -1372,7 +1366,6 @@ describe("a round an earlier version kept and never delivered", () => {
     expect([letters(g, reviewer).length, reviewers(g).length]).toEqual([1, 1]);
   });
 
-  /** A Reviewer's first round, as an earlier version started it. */
   const startedEarlier = async (then: Receiver = KEEP) => {
     const g = planted();
     const lead = g.wear("lead");
@@ -1819,7 +1812,6 @@ describe("a Reviewer that posted stands by for the next head, through review's p
     const looks = lead.call("seam.follow", { open: true });
     await there.promise;
     const given = assigned(lead, next, 2, KEEP);
-    // Room for the whole call, were it not to wait its turn.
     for (let turn = 0; turn < 20; turn += 1) await g.settle();
     gate.resolve();
     await looks;

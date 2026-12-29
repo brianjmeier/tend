@@ -320,7 +320,6 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
     moving.current = STILL;
     setBoxed(null);
   };
-  // A short touch drag can still generate mousedown (focus) and click. Keyboard clicks have no click count.
   const suppressAfterPan = (event: MouseEvent<HTMLDivElement>): void => {
     if (!panned.current || event.detail === 0) return;
     if (event.type === "click") panned.current = false;
@@ -344,7 +343,6 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
     select(null);
   };
 
-  // Observe touches before controls can stop them. Mouse and pen still let a control claim the press.
   const handlers = {
     onPointerDownCapture(event) {
       if (pointers.current.size === 0) panned.current = false;

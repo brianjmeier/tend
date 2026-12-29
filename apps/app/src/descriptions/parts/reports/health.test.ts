@@ -241,6 +241,25 @@ describe("the health page's words", () => {
     ]);
   });
 
+  test("a connected daemon being replaced keeps its report beside the update status", () => {
+    const link = linkOf(
+      "devbox",
+      { kind: "connected" },
+      {
+        kind: "placing",
+        build: BuildId.spelled("b1d2"),
+        step: { kind: "fetching" },
+      },
+    );
+    const reads = new Map([["devbox", read(report([]))]]);
+    expect(
+      healthView([DEVBOX], [link], reads, named, NOW, BERLIN)[0],
+    ).toMatchObject({
+      standing: { words: "Updating", tone: "off" },
+      body: { kind: "report" },
+    });
+  });
+
   test("a report that could not be read says why, and the machines beside it stand", () => {
     const reads = new Map<string, Reading>([
       ["local", read(report([]))],
@@ -317,9 +336,28 @@ describe("the health page's words", () => {
       kind: "out",
       words: "Signed out of devbox: sign in to it again to read it.",
     });
-    expect(
-      out(down, [linkOf("devbox", { kind: "updating" }, { kind: "steady" })]),
-    ).toEqual({ kind: "out", words: "Tend is being updated on devbox." });
+    const updating = linkOf("devbox", { kind: "updating" }, { kind: "steady" });
+    expect(out(trying, [updating])).toEqual({
+      kind: "out",
+      words: "Tend is being updated on devbox.",
+    });
+    const placing = linkOf(
+      "devbox",
+      { kind: "updating" },
+      {
+        kind: "placing",
+        build: BuildId.spelled("b1d2"),
+        step: { kind: "fetching" },
+      },
+    );
+    expect(out(trying, [placing])).toEqual({
+      kind: "out",
+      words: "devbox is downloading Tend b1d2",
+    });
+    for (const link of [updating, placing]) {
+      expect(out(down, [link])).toEqual(out(down, []));
+      expect(out(signedOut, [link])).toEqual(out(signedOut, []));
+    }
     expect(
       out(down, [
         linkOf(
@@ -341,6 +379,8 @@ describe("the health page's words", () => {
       ...trying,
       reach: { kind: "stopped", at: "2026-11-19T20:40:00.000Z" },
     };
+    expect(out(stopped, [updating])).toEqual(out(stopped, []));
+    expect(out(stopped, [placing])).toEqual(out(stopped, []));
     expect(out(stopped, [linkDown])).toEqual({
       kind: "out",
       words: "Stopped by you at 21:40.",

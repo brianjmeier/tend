@@ -136,16 +136,12 @@ export function AskNotices({
     const cardsOf = (there: (tendy: TendyId) => boolean) =>
       new Set(rows.filter((row) => there(row.tendy)).map((row) => row.card));
     const seen = cardsOf((tendy) => now.inView.has(tendy));
-    // Reconcile existing actions even on reconnect, without announcing backlog.
     const fresh = primed.current
       ? unknown.filter((row) => !seen.has(row.card))
       : [];
     primed.current = true;
-    // An open Settings chat already draws its questions. Keep system
-    // notifications independent of the in-window notice.
     const covered = cardsOf((tendy) => now.inSettings.includes(tendy));
     const arrivals = fresh.filter((row) => !covered.has(row.card));
-    // An expired notice can still be visible while it fades out.
     const expired = exiting.current;
     setNotices((current) => {
       if (!current.length && !arrivals.length) return current;
@@ -166,7 +162,6 @@ export function AskNotices({
     );
   }, [asks, connected, viewing, settings, hushed]);
 
-  // Keep an individual action pointed at the same agent while it has focus.
   const held = notices.find((row) => row.card === focused);
   const visible = held
     ? notices.filter((row) => row.card === held.card)

@@ -157,8 +157,6 @@ export const capToolOutput = (
   for (let i = 0; i < blocks.length && left > 0; i++) {
     const block = blocks[last ? blocks.length - 1 - i : i]!;
     const { text } = block;
-    // Each whole row fits at most ROW_CHARS plus a newline. Including the
-    // final newline lets us detect even a trailing empty row beyond the fold.
     const limit = Number.isInteger(left) ? left * (ROW_CHARS + 1) : text.length;
     const preview = last ? text.slice(-limit) : text.slice(0, limit);
     const lines = preview.split("\n");

@@ -954,7 +954,6 @@ describe("what clearing a garden's own choice gives", () => {
         why: "it names the script that lights the lamp. Tend runs it later, and Safety reviews it before it first runs",
         runs: "never",
       },
-      // Its garden lets every call through, so nothing reviews the script there.
       { why: "it names the script that lights the lamp", runs: "later" },
       { why: "it unlocks the shelf", runs: "never" },
       null,
@@ -1933,6 +1932,42 @@ describe("a declaration says what it accepts", () => {
   };
   const why = (answer: Answer): string =>
     answer.kind === "refused" ? answer.refusal.why : "";
+
+  test("only committed edits announce their affected settings, including appends and clears", async () => {
+    const notes = id("hours.notes");
+    const touched: unknown[] = [];
+    const settings = await settingsWith(
+      await writerOn(fakeWorld(FAKE_START)),
+      fakeSecretStore(),
+      () => checking([]),
+      {
+        ...ALL_HERE,
+        onlyShrink: [notes],
+        touched: (ids) => {
+          touched.push(ids);
+        },
+      },
+    );
+    const item = { says: "first" };
+    expect((await settings.write(HOME_SCOPE, notes, [], [item])).kind).toBe(
+      "refused",
+    );
+    expect((await settings.add(HOME_SCOPE, notes, item)).kind).toBe("done");
+    expect(
+      (
+        await settings.writeAll(
+          HOME_SCOPE,
+          [{ id: notes, was: null, value: [] }],
+          String,
+        )
+      ).kind,
+    ).toBe("refused");
+    expect(settings.own(HOME, notes)).toEqual([item]);
+    expect((await settings.write(HOME_SCOPE, notes, [], null)).kind).toBe(
+      "done",
+    );
+    expect(touched).toEqual([[notes], [notes]]);
+  });
 
   test("a list that only shrinks takes a new item from settings.add alone, and lets any be taken out", async () => {
     const NOTES = id("hours.notes");
@@ -3938,7 +3973,6 @@ describe("Safety's rules listed by a Home on main's code", () => {
       report: () => {},
     });
 
-    // Warm the local cache, then write at Home and confirm immediate invalidation.
     expect(settings.read(CHILD_ID, ZONE)).toEqual({
       chosen: null,
       default: "UTC",
@@ -3957,7 +3991,6 @@ describe("Safety's rules listed by a Home on main's code", () => {
     ).toEqual(done("written", ZONE));
     expect(settings.read(CHILD_ID, ZONE)?.chosen).toBe("EST");
 
-    // Changing topology (above) invalidates the cache immediately.
     expect(
       await settings.write(
         { kind: "garden", garden: PARENT_B },
@@ -3970,7 +4003,6 @@ describe("Safety's rules listed by a Home on main's code", () => {
     currentAbove = [PARENT_B, HOME_ID];
     expect(settings.read(CHILD_ID, ZONE)?.chosen).toBe("PST");
 
-    // When Home is hosted on another machine, every read sees live far() updates.
     currentAbove = [HOME_ID];
     homeIsLocal = false;
     expect(settings.read(CHILD_ID, ZONE)?.chosen).toBe("Asia/Tokyo");

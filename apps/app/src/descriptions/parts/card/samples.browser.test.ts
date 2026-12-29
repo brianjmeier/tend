@@ -1,4 +1,4 @@
-import { beforeAll, expect } from "bun:test";
+import { beforeAll, expect, test as browserTest } from "bun:test";
 
 import {
   KIT,
@@ -6,17 +6,12 @@ import {
   type Part,
 } from "../../../../../../packages/kit/src/index";
 import {
-  browserTest,
-  hasBrowser,
-} from "../../../../../../packages/renderer/src/boards/test-support/browser";
-import {
   builtPage,
   onPage,
   WINDOW,
   type AppPage,
 } from "../../../../test-support/app-page";
 
-// The parts of the window itself, which stand on no card.
 const OF_THE_WINDOW: ReadonlySet<string> = new Set([
   ...TENDS_OWN.map((part) => part.name),
   "Bar",
@@ -62,7 +57,6 @@ const HELD = {
 
 const STRINGS = /("(?:[^"\\]|\\.)*")/;
 
-/** What a sample draws and the statements it names, under names no other sample has. */
 const sampleOf = ({ sample }: Part, at: number) => {
   const text = sample.text.replace(
     'Conversation("Talk", [Page("canvas")])',
@@ -114,7 +108,6 @@ const fitsOf = (held: (sample: string) => string) => {
 };
 
 beforeAll(async () => {
-  if (!hasBrowser) return;
   page = await builtPage("./board-page.tsx");
   alone = await fitsOf((sample) => sample);
 });

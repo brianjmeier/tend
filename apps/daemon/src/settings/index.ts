@@ -4,6 +4,8 @@ import {
   listOf,
   replacedWords,
   GATE_SAFETY,
+  LISTENERS,
+  OLD_LISTENERS,
   sameJson,
   SettingId,
   ROLE_LISTENERS,
@@ -56,6 +58,7 @@ import {
   type Carried,
 } from "./carried-limits";
 import { undeclaredWords } from "./old-calls";
+import { listenerSwitchOf } from "./tend";
 
 export type Owner =
   | { readonly kind: "toolkit"; readonly id: ToolkitId }
@@ -133,17 +136,14 @@ export type SettingsOptions = {
   readonly thisMachine: readonly SettingId[];
   readonly chosenElsewhere: ReadonlyMap<SettingId, string>;
   readonly gardenAlone: readonly SettingId[];
-  // Lists that grow only by settings.add, which no page, board or Tendy reaches for them. Every other write may only take items out.
   readonly onlyShrink: readonly SettingId[];
   readonly inUse: () => ReadonlySet<ToolkitId>;
   readonly hosts: (garden: TendyId) => boolean;
-  /** Whether a garden runs on the machine the person sits at. */
   readonly satAt: (garden: TendyId) => boolean;
-  /** Whether this is the machine the person sits at. */
   readonly sitsHere: boolean;
   readonly far: (garden: TendyId) => readonly GardenValue[] | null;
   readonly safety: (garden: TendyId) => Safety;
-  readonly touched: () => void;
+  readonly touched: (settings?: readonly SettingId[]) => void;
   readonly report: (what: string, error: unknown) => void;
 };
 
@@ -157,12 +157,9 @@ export type SourceOf = {
 export type Taken = { readonly value: Json; readonly from: From };
 
 export type Settings = {
-  /** What a Tendy hosted here takes from the garden it stands in. */
   read(garden: TendyId, id: SettingId): SettingValue | null;
   taken(garden: TendyId, id: SettingId): Taken | null;
-  /** What Settings shows a garden to hold, wherever it runs. */
   shownAt(garden: TendyId, id: SettingId): Taken | null;
-  /** Where each setting a Tendy hosted here takes from a garden comes from. */
   sources(garden: TendyId): readonly SourceOf[];
   one(garden: TendyId, id: SettingId): ListedSetting | null;
   items(garden: TendyId, id: SettingId): readonly ListItem[];
@@ -189,7 +186,6 @@ export type Settings = {
   refusal(at: Scope, chosen: readonly Chosen[], moved: Moved): Answer | null;
   writeAll(at: Scope, chosen: readonly Chosen[], moved: Moved): Promise<Answer>;
   add(at: Scope, id: SettingId, item: Json): Promise<Answer>;
-  /** Where the decision of an Always allow on a card here is kept, and so where it counts. */
   alwaysAllowKeptOn(): KeptOn;
   keepSecret(id: SettingId, value: string): Promise<Answer>;
   removeSecret(id: SettingId): Promise<Answer>;
@@ -338,10 +334,8 @@ type Seen = {
   readonly items: readonly ListItem[] | null;
 };
 
-/** Whether a garden's values are read as Settings shows that garden, or as a Tendy hosted here takes them, up to the first garden that does not decide or past it. */
 type Reading = "shown" | "taken" | "past";
 
-/** Whom a garden's values are read for: the Tendies hosted here, or another machine, which takes what Home allows as Home has it. */
 type ReadFor = "here" | "elsewhere";
 
 type Choices = { readonly [id: string]: Json };
@@ -353,8 +347,12 @@ export const gardenPart = (garden: TendyId): PartKey =>
 const MACHINE_PART = partKey(["settings", "machine"]);
 const GIVEN_PART = partKey(["settings", "secrets"]);
 
-const choicesIn = (value: Json | null): Choices =>
-  isRecord(value) ? value : {};
+export const choicesIn = (value: Json | null): Choices => {
+  if (!isRecord(value)) return {};
+  if (!Object.hasOwn(value, OLD_LISTENERS)) return value;
+  const { [OLD_LISTENERS]: old, ...choices } = value;
+  return { [LISTENERS]: old!, ...choices };
+};
 
 export const chosenHere = (
   doc: Pick<Doc, "part">,
@@ -382,7 +380,21 @@ const without = (choices: Choices, id: string): Choices =>
   Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id));
 
 export const travellingSettings = (settings: Json): Json =>
-  isRecord(settings) ? without(settings, GATE_SAFETY) : settings;
+  isRecord(settings) ? without(choicesIn(settings), GATE_SAFETY) : settings;
+
+const gardenChoices = (key: string) => key.startsWith("settings/gardens/");
+
+export const sentSettings = (key: string, value: Json): Json => {
+  if ((key !== HOME_PART && !gardenChoices(key)) || !isRecord(value))
+    return value;
+  const { [LISTENERS]: choice, ...rest } = value;
+  return choice === undefined ? value : { ...rest, [OLD_LISTENERS]: choice };
+};
+
+export const receivedSettings = (key: string, value: Json): Json => {
+  if (key === HOME_PART) return travellingSettings(value);
+  return gardenChoices(key) && isRecord(value) ? choicesIn(value) : value;
+};
 
 export const homeSettingsOn = (doc: Doc, settings: Choices): Change => {
   const parts = new Map<PartKey, Json>([
@@ -545,7 +557,6 @@ export const settingsOn = async (
 
   const given = (): readonly string[] => givenIn(writer.doc().part(GIVEN_PART));
 
-  /** The limits Home still holds by the ids they had before they were each machine's, or null when it was not heard. */
   const homesLimits = (
     doc: Pick<Doc, "part">,
     home: TendyId,
@@ -613,7 +624,6 @@ export const settingsOn = async (
     };
   };
 
-  // Nothing is above Home, so each item it lists beside its default is its own.
   const itemsOfHome = (
     home: TendyId,
     items: readonly ListItem[],
@@ -631,14 +641,15 @@ export const settingsOn = async (
     const far = options.far(garden);
     if (far === null)
       return { ...fallen(declared), from: { kind: "unheard", at: garden } };
-    const found = far.find((one) => one.id === id);
-    // Older peers can lack a garden-only declaration altogether. Its
-    // default is safe locally, but tells us nothing about what that peer runs.
+    const found =
+      far.find((one) => one.id === id) ??
+      (id === LISTENERS
+        ? far.find((one) => one.id === OLD_LISTENERS)
+        : undefined);
     if (found === undefined)
       return declared.gardenOnly
         ? { ...fallen(declared), from: { kind: "unheard", at: garden } }
         : fallen(declared);
-    // What was not heard there is the declared default here.
     if (found.from.kind === "unheard")
       return { ...fallen(declared), from: found.from };
     const items =
@@ -660,13 +671,11 @@ export const settingsOn = async (
     return { value: items.map((item) => item.value), from, items };
   };
 
-  /** Whether a list widens what may happen on the machine the person sits at only by what is kept there, as its declaration says. */
   const allowsHere = ({ critical, control }: Declared): boolean =>
     options.sitsHere &&
     critical?.widensOnlyHere === true &&
     listOf(control) !== null;
 
-  /** Whether a garden on another machine decides a setting for a Tendy hosted here. The machine the person sits at decides each, Home each but whether calls are reviewed and what is allowed on that machine, and any other garden only what is not critical. */
   const decides = (
     at: TendyId,
     id: SettingId,
@@ -682,7 +691,6 @@ export const settingsOn = async (
   const holdsBack = ({ critical }: Declared, value: Json): boolean =>
     critical?.tightens?.(value) === true;
 
-  /** The items of a list, one kept in an older form as those it means. */
   const readAs = (
     { older }: Declared,
     items: readonly ListItem[],
@@ -712,7 +720,6 @@ export const settingsOn = async (
         ? seenHere(part, id, declared)
         : fallen(declared);
     const from: From = { kind: "chosen", at };
-    // Past a garden that does not decide, its machine says what is above it. So only Home decides from there on, and any other garden only holds back.
     const further = (next: Reading): Seen =>
       walked(part, way, id, declared, next, readFor, atIndex + 1);
     const heldBack = (chosen: Seen): Seen => {
@@ -741,7 +748,6 @@ export const settingsOn = async (
       )
         return further("past");
       if (decides(at, id, declared, readFor)) return listed;
-      // It may narrow what is allowed above it, so until it is heard only what holds back comes past it.
       if (options.far(at) === null) {
         const items = holding(declared, further("past").items ?? []);
         return items.length === 0
@@ -1064,7 +1070,6 @@ export const settingsOn = async (
       "here",
     );
 
-  /** The garden above one hosted here that does not decide this setting for it. */
   const passedOver = (
     garden: TendyId,
     id: SettingId,
@@ -1114,7 +1119,6 @@ export const settingsOn = async (
       : null;
   };
 
-  // A garden that lets every call through runs a command Safety would review with no review.
   const criticalIn = (
     garden: TendyId,
     critical: Critical,
@@ -1188,9 +1192,6 @@ export const settingsOn = async (
   ): boolean => {
     const reach = reachOf(id, declared);
     if (reach === "thisMachine") return false;
-    // An older peer can answer without declaring a newer garden-only
-    // setting. Do not offer it in the form or block unrelated settings.read
-    // calls. A missing listing still means the link has not answered.
     if (
       declared.gardenOnly &&
       !options.hosts(garden) &&
@@ -1211,7 +1212,6 @@ export const settingsOn = async (
     return reach !== "homeAlone" || garden === root();
   };
 
-  /** Home, where it runs on another machine than the one the person sits at. What it allows does not count there. */
   const homeAway = (): TendyId | null => {
     const home = root();
     return options.sitsHere && home !== null && !options.hosts(home)
@@ -1222,7 +1222,6 @@ export const settingsOn = async (
   const homePassed = (id: SettingId, declared: Declared): TendyId | null =>
     id === GATE_SAFETY || allowsHere(declared) ? homeAway() : null;
 
-  /** Whether this machine keeps a setting of its own: what is only its own, and what it allows itself while Home runs on another machine. */
   const keepsHere = (id: SettingId, declared: Declared): boolean =>
     reachOf(id, declared) === "thisMachine" ||
     id === GATE_SAFETY ||
@@ -1265,10 +1264,16 @@ export const settingsOn = async (
   const committed = async (
     failing: string,
     change: (doc: Doc) => Change,
+    settings?: readonly SettingId[],
   ): Promise<Answer | null> => {
     try {
-      await writer.commit(change);
-      options.touched();
+      let changed = false;
+      await writer.commit((doc) => {
+        const parts = change(doc);
+        changed = parts.size > 0;
+        return parts;
+      });
+      if (changed) options.touched(settings);
       return null;
     } catch (error) {
       return refused("unreachable", `${failing}: ${thrownWords(error)}`);
@@ -1322,7 +1327,6 @@ export const settingsOn = async (
         "unreachable",
         `${id} is chosen for ${part.at} on the machine that hosts it, and this daemon does not`,
       );
-    // A list grows by what the gardens above hold, so what is written to it is its own alone.
     const alone = listOf(declared.control) !== null;
     return {
       key: keyFor(part.at, id),
@@ -1337,7 +1341,6 @@ export const settingsOn = async (
     | { readonly kind: "whole"; readonly whole: Json }
     | { readonly kind: "refused"; readonly answer: Answer };
 
-  // An item of a list that only shrinks was judged when it was added, so one that is refused since keeps no other from being added or taken out.
   const judgedOf = (id: SettingId, now: Json | null, whole: Json): Json =>
     onlyShrinkSet.has(id) && Array.isArray(now) && Array.isArray(whole)
       ? whole.filter((item) => !now.some((one) => sameJson(one, item)))
@@ -1406,7 +1409,11 @@ export const settingsOn = async (
   };
 
   type Planned =
-    | { readonly kind: "planned"; readonly parts: ReadonlyMap<PartKey, Json> }
+    | {
+        readonly kind: "planned";
+        readonly parts: Change;
+        readonly answer: Answer;
+      }
     | { readonly kind: "refused"; readonly answer: Answer };
 
   const ownIn = (
@@ -1420,46 +1427,6 @@ export const settingsOn = async (
     return listOf(declared.control) !== null
       ? [...keptAs(declared.older, choices[id]!).items]
       : choices[id]!;
-  };
-
-  const planned = (
-    doc: Doc,
-    at: Scope,
-    chosen: readonly Chosen[],
-    moved: Moved,
-  ): Planned => {
-    const parts = new Map<PartKey, Choices>();
-    for (const one of chosen) {
-      const placed = placedAt(at, one.id);
-      if (placed.kind === "refused") return placed;
-      if (
-        !sameJson(ownIn(doc, placed.part.key, one.id, placed.declared), one.was)
-      )
-        return {
-          kind: "refused",
-          answer: refused("invalid", moved(placed.declared.label)),
-        };
-      const choices =
-        parts.get(placed.part.key) ?? choicesIn(doc.part(placed.part.key));
-      const whole =
-        one.value === null
-          ? null
-          : wholeOf(one.id, placed.declared, one.value, placed.part.now(doc));
-      if (whole !== null && whole.kind === "refused") return whole;
-      const grown = growth(
-        one.id,
-        placed.part.now(doc),
-        whole === null ? null : whole.whole,
-      );
-      if (grown !== null) return { kind: "refused", answer: grown };
-      parts.set(
-        placed.part.key,
-        whole === null
-          ? without(choices, one.id)
-          : { ...choices, [one.id]: whole.whole },
-      );
-    }
-    return { kind: "planned", parts };
   };
 
   const ownOf = (doc: Doc, garden: TendyId, id: SettingId): Json | null => {
@@ -1486,82 +1453,141 @@ export const settingsOn = async (
       : refused("denied", onlyShrinksWords(id));
   };
 
-  type Choosing =
-    | { readonly kind: "clear" }
-    | {
-        readonly kind: "write" | "add";
-        readonly written: (now: Json) => Json | null;
-        readonly nowhere: string;
-      };
+  type Edited =
+    | { readonly choices: Choices; readonly answer: Answer }
+    | { readonly answer: Answer };
+  type Slot = {
+    readonly id: SettingId;
+    readonly now: Json;
+    readonly choices: Choices;
+    readonly placed: Extract<Placed, { kind: "placed" }>;
+    readonly doc: Doc;
+    readonly at: Scope;
+  };
+  type Edit = (slot: Slot) => Edited;
+  type Write = { readonly id: SettingId; readonly edit: Edit };
 
-  const chooseOne = async (
+  const clear: Edit = ({ id, choices }) => ({
+    answer: done("cleared", id),
+    choices: without(choices, id),
+  });
+  const noGrowthLimit: typeof growth = () => null;
+  const save = (slot: Slot, value: Json, check: typeof growth): Edited => {
+    const {
+      id,
+      now,
+      placed: { declared },
+      at,
+      doc,
+      choices,
+    } = slot;
+    const checked = wholeOf(id, declared, value, now);
+    if (checked.kind === "refused") return checked;
+    const { whole } = checked;
+    const denied = check(id, now, whole);
+    if (denied) return { answer: denied };
+    const replaced =
+      at.kind === "garden" &&
+      Object.hasOwn(choices, id) &&
+      Array.isArray(whole) &&
+      keptAs(declared.older, choices[id]!).kind === "replaces"
+        ? replacedAbove(doc, at.garden, id, declared)
+        : null;
+    return {
+      answer: replaced ?? done("written", id),
+      choices: { ...choices, [id]: whole },
+    };
+  };
+  const replace = (value: Json): Edit =>
+    value === null ? clear : (slot) => save(slot, value, growth);
+  const atPath =
+    (path: readonly string[], value: Json): Edit =>
+    (slot) => {
+      const written = writeAt(slot.now, path, value);
+      return written === null
+        ? {
+            answer: refused(
+              "invalid",
+              `${slot.id} holds no place at ${path.join(".")}`,
+            ),
+          }
+        : save(slot, written, growth);
+    };
+  const append =
+    (item: Json): Edit =>
+    (slot) =>
+      Array.isArray(slot.now)
+        ? save(slot, [...slot.now, item], noGrowthLimit)
+        : {
+            answer: refused(
+              "invalid",
+              `${slot.id} is not a list, so nothing is added to it`,
+            ),
+          };
+  const checkedWrite = (one: Chosen, moved: Moved): Write => ({
+    id: one.id,
+    edit: (slot) => {
+      const { declared, part } = slot.placed;
+      const own = ownIn(slot.doc, part.key, one.id, declared);
+      if (!sameJson(own, one.was))
+        return { answer: refused("invalid", moved(declared.label)) };
+      return replace(one.value)(slot);
+    },
+  });
+  const planned = (doc: Doc, at: Scope, writes: readonly Write[]): Planned => {
+    const parts = new Map<PartKey, Choices>();
+    let answer: Answer = done("changed", []);
+    for (const { id, edit } of writes) {
+      const placed = placedAt(at, id);
+      if (placed.kind === "refused") return placed;
+      const { part } = placed;
+      const choices = parts.get(part.key) ?? choicesIn(doc.part(part.key));
+      const result = edit({ id, now: part.now(doc), choices, placed, doc, at });
+      if (!("choices" in result))
+        return { kind: "refused", answer: result.answer };
+      parts.set(part.key, result.choices);
+      answer = result.answer;
+    }
+    return { kind: "planned", parts, answer };
+  };
+  const commitEdits = async (
     at: Scope,
-    id: SettingId,
-    choosing: Choosing,
+    writes: readonly Write[],
+    failure: string,
+    success: (answer: Answer) => Answer,
   ): Promise<Answer> => {
-    const placed = placedAt(at, id);
-    if (placed.kind === "refused") return placed.answer;
-    const { declared, part } = placed;
-    let answer: Answer = done("written", id);
-    const failed = await committed(`${id} was not written`, (doc) => {
-      const choices = choicesIn(doc.part(part.key));
-      if (choosing.kind === "clear") {
-        answer = done("cleared", id);
-        return new Map([[part.key, without(choices, id)]]);
-      }
-      const written = choosing.written(part.now(doc));
-      if (written === null) {
-        answer = refused("invalid", choosing.nowhere);
-        return new Map();
-      }
-      const checked = wholeOf(id, declared, written, part.now(doc));
-      if (checked.kind === "refused") {
-        answer = checked.answer;
-        return new Map();
-      }
-      const whole = checked.whole;
-      const grown =
-        choosing.kind === "add" ? null : growth(id, part.now(doc), whole);
-      if (grown !== null) {
-        answer = grown;
-        return new Map();
-      }
-      if (
-        at.kind === "garden" &&
-        Object.hasOwn(choices, id) &&
-        Array.isArray(whole) &&
-        keptAs(declared.older, choices[id]!).kind === "replaces"
-      )
-        answer = replacedAbove(doc, at.garden, id, declared) ?? answer;
-      return new Map([[part.key, { ...choices, [id]: whole }]]);
-    });
+    const ids = writes.map((one) => one.id);
+    let answer: Answer = done("changed", []);
+    const failed = await committed(
+      failure,
+      (doc) => {
+        const plan = planned(doc, at, writes);
+        if (plan.kind === "refused") {
+          answer = plan.answer;
+          return new Map();
+        }
+        answer = success(plan.answer);
+        return plan.parts;
+      },
+      ids,
+    );
     return failed ?? answer;
   };
-
+  const chooseOne = (at: Scope, id: SettingId, edit: Edit) =>
+    commitEdits(
+      at,
+      [{ id, edit }],
+      `${id} was not written`,
+      (answer) => answer,
+    );
   const writeOne = (
     at: Scope,
     id: SettingId,
     path: readonly string[],
-    value: Json | null,
-  ): Promise<Answer> =>
-    chooseOne(
-      at,
-      id,
-      path.length === 0 && value === null
-        ? { kind: "clear" }
-        : {
-            kind: "write",
-            written: (now) => writeAt(now, path, value),
-            nowhere: `${id} holds no place at ${path.join(".")}`,
-          },
-    );
-
-  const addOne = (at: Scope, id: SettingId, item: Json): Promise<Answer> =>
-    chooseOne(at, id, {
-      kind: "add",
-      written: (now) => (Array.isArray(now) ? [...now, item] : null),
-      nowhere: `${id} is not a list, so nothing is added to it`,
-    });
+    value: Json,
+  ) => chooseOne(at, id, path.length ? atPath(path, value) : replace(value));
+  const addOne = (at: Scope, id: SettingId, item: Json) =>
+    chooseOne(at, id, append(item));
 
   const settings: Settings = {
     shownAt: (garden, id) => {
@@ -1605,6 +1631,8 @@ export const settingsOn = async (
         return null;
       const doc = writer.doc();
       const read = seenDoc(doc, garden, id, declared, "taken");
+      if (id === LISTENERS && read.from.kind === "unheard")
+        return { chosen: null, default: listenerSwitchOf(read) };
       return {
         chosen:
           read.from.kind === "default" || read.from.kind === "unheard"
@@ -1648,22 +1676,26 @@ export const settingsOn = async (
           reachOf(id, declared) === "gardenAlone",
       );
       const home = root();
-      // An earlier build on a linked machine reads its limits here, and once updated finds them here to carry over.
       const limits = home === null ? [] : (homesLimits(doc, home) ?? []);
       return gardens.map((garden) => ({
         garden,
         values: [
-          ...values.map(([id, declared]) => ({
-            id,
-            ...walked(
+          ...values.flatMap(([id, declared]) => {
+            const seen = walked(
               (key) => doc.part(key),
               wayUp(garden, reachOf(id, declared)),
               id,
               declared,
               "taken",
               "elsewhere",
-            ),
-          })),
+            );
+            return id === LISTENERS
+              ? [
+                  { id, ...seen },
+                  { id: OLD_LISTENERS, ...seen },
+                ]
+              : [{ id, ...seen }];
+          }),
           ...limits,
         ],
       }));
@@ -1752,24 +1784,21 @@ export const settingsOn = async (
       return whole?.kind === "whole" ? whole.whole : value;
     },
     refusal: (at, chosen, moved) => {
-      const plan = planned(writer.doc(), at, chosen, moved);
+      const plan = planned(
+        writer.doc(),
+        at,
+        chosen.map((one) => checkedWrite(one, moved)),
+      );
       return plan.kind === "refused" ? plan.answer : null;
     },
-    writeAll: async (at, chosen, moved) => {
-      let answer: Answer = done(
-        "changed",
-        chosen.map((one) => String(one.id)),
+    writeAll: (at, chosen, moved) => {
+      const ids = chosen.map((one) => String(one.id));
+      return commitEdits(
+        at,
+        chosen.map((one) => checkedWrite(one, moved)),
+        `${ids.join(", ")} were not written`,
+        () => done("changed", ids),
       );
-      const failed = await committed(
-        `${chosen.map((one) => one.id).join(", ")} were not written`,
-        (doc) => {
-          const plan = planned(doc, at, chosen, moved);
-          if (plan.kind === "planned") return new Map(plan.parts);
-          answer = plan.answer;
-          return new Map();
-        },
-      );
-      return failed ?? answer;
     },
     add: addOne,
     alwaysAllowKeptOn: () => (homeAway() === null ? "home" : "thisComputer"),

@@ -74,7 +74,7 @@ const book = (
 });
 
 const OPEN: Stops = {
-  manual: false,
+  preserve: false,
   returned: false,
   rerunning: false,
   stacked: false,
@@ -402,7 +402,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     expect(
       owed(ended, allMet(ended), shown({ draft: true }), {
         ...OPEN,
-        manual: true,
+        preserve: true,
       }).writes,
     ).toEqual([]);
   });

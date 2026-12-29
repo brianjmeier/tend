@@ -137,9 +137,7 @@ export const PLACE_CALLS_NONE: PlaceCalls = {
 export type PlaceFacts = {
   readonly home: TendyId;
   readonly homeOn: string;
-  /** The gardens the lists here offer. */
   readonly gardens: readonly Garden[];
-  /** Every garden, so one no list offers can still be opened, named and set. */
   readonly known: readonly Garden[];
   readonly secrets: string;
   readonly satAt: string;

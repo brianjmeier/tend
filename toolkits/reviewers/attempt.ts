@@ -4,8 +4,6 @@ import { VERDICTS, type Verdict } from "./findings";
 import type { At } from "./guardians";
 import type { Memory } from "./memory";
 
-// Previous releases persisted only a head and round. A missing ID must
-// never match a fresh attempt or imply that the earlier request failed.
 export type Attempt = At & {
   readonly id: string | null;
   readonly started: number | null;
@@ -52,8 +50,6 @@ export const matchesAttempt = (
   one.head === expected.head &&
   one.round === expected.round;
 
-// Only blocks intervention in a live call. Absence here says nothing
-// about whether an earlier process reached the remote service.
 export const activeAttempts = new Set<string>();
 
 const decisions = ["accepted", "refused", "posted", "retry"] as const;
@@ -74,8 +70,6 @@ export const submission = struct<Submission>({
   at: whole,
 });
 
-// Keep only the latest outcome. Do not retain a second copy of the
-// review's text or file paths after resolving the attempt.
 export const submissionOf = (
   { id, head, round, verdict, by }: Attempt & AttemptKey,
   decision: Submission["decision"],

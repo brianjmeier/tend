@@ -68,9 +68,6 @@ export function sample(
       "Unexpected Tendy process owner",
     );
   }
-  // Service includes a Bun host if present. Tree includes the stand-ins and
-  // their MCP helpers too. RSS double counts shared pages. The CPU sum covers
-  // only the processes still running when the transcript checks complete.
   const workers = descendants(rows, agents);
   const service = tree.filter((row) => !workers.has(row.pid));
   return {

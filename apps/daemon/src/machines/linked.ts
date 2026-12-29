@@ -68,11 +68,9 @@ export const readLinked = (value: Json): ReadLinked => {
 
 export type Named = {
   readonly linked: Linked;
-  // A name whose host another one links already, and that other name.
   readonly twice: ReadonlyMap<MachineId, MachineId>;
 };
 
-// Only the same spelling is surely the same machine: another user there has a Tend of its own, and what an alias reaches is for ssh to say.
 export const namedOnce = (
   all: Linked,
   comesFirst: (name: MachineId) => boolean,
@@ -102,7 +100,6 @@ export const twiceWords = (
 ): string =>
   `${host} is linked as ${holder} already, and a machine is linked under one name: remove ${name}`;
 
-// What was kept with two names for one host may still be changed: only a name that is new to its host is refused.
 export const linkedTwiceRefusal = (whole: Json, kept: Json): string | null => {
   const read = readLinked(whole);
   if (read.kind === "refused") return null;

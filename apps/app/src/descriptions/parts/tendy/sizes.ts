@@ -23,7 +23,6 @@ export const TENDY_PX = 48;
 
 export const GAP_PX = 8;
 
-/** What a Tendy at rest takes of the foot of its pane. */
 export const STRIP_PX = INSET_PX + TENDY_PX + GAP_PX;
 
 const COMPOSER_PX = 400;
@@ -232,7 +231,6 @@ export const settledAt = (size: Kept, pane: Size): Kept => {
 
 const NOTICE_PX = 96;
 
-/** Whether a notice stands above the bubble: it holds no talk to stand over, or leaves enough room. */
 export const noticeAbove = (size: Kept, pane: Size): boolean =>
   size.open &&
   (!aboveSmallest(size) ||

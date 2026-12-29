@@ -592,16 +592,12 @@ const AGENT_TREES = [
   "packages/programs/src/",
 ];
 
-// It starts its worker with the launch it is given.
 const STARTS_BY_LAUNCH = "apps/daemon/src/leasehold/worker.ts";
 
-// The first line of the add-on that pi runs inside its own process.
 const ADD_ON_LINE = '`import { spawn } from "node:child_process"`,';
 
-// It is run in a program's place, and never by the daemon itself.
 const STAND_IN = /\/stand-in(?:-kit)?\.ts$/;
 
-// Each is started as a program of its own, and makes the world it hands on.
 const WORLD_MAKERS = new Set([
   "apps/daemon/src/main.ts",
   "apps/daemon/src/tend-daemon.ts",

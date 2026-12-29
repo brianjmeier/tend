@@ -210,8 +210,6 @@ export const notesIn = (text: string): readonly string[] =>
       : [],
   );
 
-// Keep the card and its namespaced helpers together. Never let a reference in
-// a saved note resolve to a different statement supplied by the new template.
 export const notesOn = (
   describer: Describer,
   saved: string,
@@ -222,8 +220,6 @@ export const notesOn = (
   if (names.length === 0)
     return { kind: "described", text: template, kit: describer.kit };
   const cards = names.reverse().join(", ");
-  // Let the normal merge keep just what the cards reach, including helpers
-  // with multiline values. A dependency outside their namespace is a conflict.
   const alone = describer.merged(saved, `root = Stack("stack", [${cards}])`);
   if (
     alone.kind === "refused" ||
@@ -274,7 +270,6 @@ export type Lifted =
 
 type Statement = { readonly name: string; readonly value: string };
 
-// A quoted text may hold a line that looks like a statement, so quotes are blanked before looking for one.
 const statementsOf = (text: string): readonly Statement[] => {
   const blanked = text.replace(QUOTED, (quoted) =>
     quoted.replace(/[^"']/g, " "),
@@ -288,7 +283,6 @@ const statementsOf = (text: string): readonly Statement[] => {
   }));
 };
 
-// OpenUI takes a few texts JSON does not: real line breaks and tabs, and a backslash before any letter.
 const titleOf = (quoted: string): string =>
   JSON.parse(
     quoted
@@ -298,7 +292,6 @@ const titleOf = (quoted: string): string =>
       ),
   ) as string;
 
-/** A note taken off a board as it was given, so it can be written on another. */
 export const cardFrom = (
   describer: Describer,
   text: string,
@@ -374,7 +367,6 @@ export const cardFrom = (
   };
 };
 
-/** A card on a board that another Tendy sent: its name there, who sent it and what they call it. */
 export type CardFrom = {
   readonly here: string;
   readonly by: string;
@@ -389,11 +381,9 @@ const slugOf = (from: string): string =>
 
 const SENT = "from";
 
-/** Whether another Tendy's words may be on it: no card that was sent lands under any other name. */
 export const isSentCard = (name: string): boolean =>
   name.startsWith(`${SENT}-`);
 
-/** A card sent again takes the place of the one sent before; any other gets a name no card on the board has. */
 export const landing = (
   sender: { readonly by: string; readonly from: string },
   cards: readonly NewCard[],
@@ -444,7 +434,6 @@ const cardsWrittenBy = (describing: Describing): readonly string[] => {
   );
 };
 
-/** What is left of it once the board's own Tendy has written: a card it wrote itself, or a part of it, is its own. */
 export const cardsFromAfter = (
   before: readonly CardFrom[],
   notes: readonly string[],

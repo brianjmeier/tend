@@ -31,7 +31,6 @@ export type Rest =
 
 export type Rests = {
   readonly on: readonly Rest[];
-  /** Its own turn, or background work it runs. Waiting is not work, whoever it waits for. */
   readonly atWork: boolean;
   readonly sleeps: boolean;
   readonly unkept: readonly Unkept[];
@@ -157,7 +156,6 @@ export const restState = (
   return stall ?? (first === undefined ? null : stateOf(first));
 };
 
-/** Whether it waits for the person to answer a question of its own. */
 export const asksThePerson = (rests: Rests): boolean =>
   rests.on.some(
     (one) => one.kind === "own" && one.state.kind === "waitingOnYou",

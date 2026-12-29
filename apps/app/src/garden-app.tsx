@@ -395,7 +395,7 @@ function LostLine({
       </span>
       <button
         type="button"
-        className={pressClass("quiet")}
+        className={cx(pressClass("quiet"), "flex-none")}
         onClick={lost.redial}
       >
         <Icon name="retry" size={14} />
@@ -511,7 +511,6 @@ const NO_QUESTIONS: readonly AskView[] = [];
 
 const NO_PAGES: Data["pages"] = [];
 
-/** A question to open once the gardens are current; null for whichever one its Tendy asks. */
 type AskWaiting = {
   readonly tendy: TendyId;
   readonly ask: AskOpen | null;
@@ -1419,7 +1418,6 @@ function Shell(props: ShellProps) {
     arrived !== null &&
     "tendy" in arrived &&
     data.tendies.some((one) => one.id === arrived.tendy);
-  // Only the computer can say that a Tendy is gone.
   const mayBeNew =
     !caughtUp && arrived !== null && "tendy" in arrived && !arrivedKnown;
   useEffect(() => {
@@ -1441,8 +1439,6 @@ function Shell(props: ShellProps) {
       : (parents.find((each) => each.id === starting.parent) ?? null);
   const draftingGarden = starting?.visible === true;
   const draftTitle = starting?.unstarted?.draft.name.trim() || NEW_TENDY;
-  // A section is selected even when its chat is folded. Count only mounted
-  // conversations, and keep separate registrations for split panes.
   const [shownKeepers, setShownKeepers] = useState<
     readonly { readonly id: TendyId }[]
   >([]);
@@ -1953,7 +1949,6 @@ function Shell(props: ShellProps) {
       const composing =
         target instanceof Element && target.matches("[data-composer] textarea");
       tabs.change((held) => focusedAt(held, order.index));
-      // Do not leave a live input in the previous pane while the destination mounts.
       focusPane(next.id);
       const [to] = shownTendy(next.active, home.id);
       if (composing && to !== undefined)
@@ -2074,7 +2069,6 @@ function Shell(props: ShellProps) {
   };
   const nothingElse = (): void =>
     setNotice({ words: NOTHING_ELSE, tone: "info" });
-  // Back on the question, never left on what answers it, where the next Enter would pick.
   const staysOn = (passed: HTMLElement | null): void => {
     if (passed !== null) enterCall(passed);
     nothingElse();
@@ -2096,7 +2090,6 @@ function Shell(props: ShellProps) {
       ? askerOpened(beyond.asker.id)
       : setNexting({ kind: "open", waiting: beyond, here: { kind: "last" } });
   };
-  // The phone's card stands over the board, so the next one is found in the data: the asker's own first, then T's round.
   const skipOpened = (opened: CallId): void => {
     const asker = data.asks.find((one) => one.id === opened)?.from;
     if (asker === undefined) return;
@@ -2108,7 +2101,6 @@ function Shell(props: ShellProps) {
     );
     const after = own[at + 1];
     if (after !== undefined) return openAsk(after.open);
-    // A map several Tendies share is passed as one, not again at each of them.
     const map = own[at]?.shared;
     const besideMap = (tendy: TendyId): AskView | undefined =>
       tendyAsks(data, tendy, now).find(
@@ -2158,7 +2150,6 @@ function Shell(props: ShellProps) {
     onPhone && subject.kind === "home" ? talksOver.leave() : tabs.open(subject);
   const openBubbleFold =
     foot === null ? null : (chatInView(foot)?.fold ?? null);
-  // Words go along only from the field they were typed in, while it is in view.
   typedTo.current = (tendy) => {
     const inView =
       talksAt.kind === "page"
@@ -2289,9 +2280,11 @@ function Shell(props: ShellProps) {
     works: StartWorks,
     entrance: Entrance,
     turned: Promise<void>,
+    modelChoice: Draft["modelChoice"],
   ): Promise<Notice | null> => {
     const outcome = outcomeOf(
       await client.call("tendies.start", {
+        ...(modelChoice ? { choice: modelChoice } : {}),
         role,
         parent: parent.id,
         name,
@@ -2371,7 +2364,6 @@ function Shell(props: ShellProps) {
     startInFlight.current = attempt;
     const entrance = entrances.next(by, leaves.still());
     const pending = () => {
-      // The view transition can run after a refusal has restored the draft.
       if (startInFlight.current === attempt)
         setStarting((now) =>
           now === null ? null : { ...now, pending: draft },
@@ -2391,6 +2383,7 @@ function Shell(props: ShellProps) {
           works,
           entrance,
           turned,
+          draft.modelChoice,
         ),
       (notice) => notice,
       (why): Notice => ({

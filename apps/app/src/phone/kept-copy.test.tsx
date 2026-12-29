@@ -89,7 +89,6 @@ const waits = () => document.querySelectorAll("[data-waits-here]").length;
 const box = () =>
   document.querySelector<HTMLTextAreaElement>("[data-composer] textarea");
 
-/** The gardens before Moss drew its plan anew, so its board reads as an older one. */
 const older = (now: Data): Data => ({
   ...now,
   drawn: now.drawn.map((one) =>
@@ -106,7 +105,6 @@ const opened = async ({
   readonly stored?: Record<string, Json>;
   readonly kept?: Record<string, string>;
   readonly copy?: Data;
-  /** What the computer answers a phone that asks for the gardens packed; null is a phone that never asks. */
   readonly packs?: 404 | null;
 } = {}) => {
   const fake = fakeWorld(FAKE_START);
@@ -493,7 +491,6 @@ test("the list says nothing is new, and marks nothing as looked at, from an olde
   expect(body().queryAllByRole("button", { name: /, new$/ })).toHaveLength(0);
 });
 
-/** The same gardens with one question asked by Home's own Tendy. */
 const homeAsks = (now: Data): Data => ({
   ...now,
   asks: now.asks.map((one, at) =>

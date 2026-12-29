@@ -12,13 +12,11 @@ import { slotName } from "../composer/attachments";
 import type { Outbox } from "../conversation/outbox";
 import type { Travel } from "../conversation/outgoing";
 
-/** What the person wrote that this device still holds. */
 export type Written = {
   readonly outbox: Pick<Outbox, "open" | "lane" | "watch" | "version">;
   readonly comments: readonly Draft[];
 };
 
-/** Whether the gardens drawn here are the computer's own, or a copy that was kept and what was written beside it. */
 export type Standing =
   { readonly kind: "current" } | ({ readonly kind: "kept" } & Written);
 
@@ -79,7 +77,6 @@ function WrittenHere({
   );
 }
 
-/** Starts a chat or a board only once the gardens are current: what reads or saves never starts from a kept copy. */
 export function WhenCurrent({
   tendy,
   opens,

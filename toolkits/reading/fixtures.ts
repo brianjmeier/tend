@@ -29,7 +29,6 @@ const everythingIn = async (g: Garden, store: Store): Promise<string> => {
   return JSON.stringify({ stored, garden: g.record() });
 };
 
-// The call ends once the receiving tool has answered, as when Tend stops, so reading saves nothing of it.
 const endingOnceReceived = (tend: Tend): Tend => {
   const ended = { now: false };
   return {
@@ -47,7 +46,6 @@ const endingOnceReceived = (tend: Tend): Tend => {
   };
 };
 
-// The Reader answers, the receiving tool keeps the answers and the call ends before reading saves that. The items still wait, so the Reader answers them the same way again, and the tool receives them a second time.
 export const answeredTwice = async (
   g: Garden,
   receiver: Toolkit,

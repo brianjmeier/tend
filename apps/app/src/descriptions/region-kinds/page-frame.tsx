@@ -150,7 +150,6 @@ const restShown = (held: Held, rest: Size): Held => {
   };
 };
 
-/** Where a page's frame leaves the size it had, so the next one drawn there for the same page starts at it. Null where each frame starts anew. */
 export const KeptSizeContext = createContext<RefObject<Held | null> | null>(
   null,
 );
@@ -443,7 +442,6 @@ const useStarted = (
   return { noted, loaded };
 };
 
-/** Holds a frame's room while the note that its page is starting is written, so the board stands still. */
 function OnceNoted({
   noted,
   look,
@@ -603,7 +601,6 @@ const outsideLinkAt = (
   event: MouseEvent,
 ): string | null => {
   const link = linkAt(frame, root, event);
-  // As written, and as read: on Android a link within the page reads as a web address of Tend's own.
   return link !== null &&
     [link.getAttribute("href")!.trim(), link.href].every((href) =>
       OUTSIDE.test(href),
@@ -627,7 +624,6 @@ function FrameLinks({
     if (!follows || holder === null) return;
     let hasOpened = false;
     const pressed = (event: MouseEvent): void => {
-      // The rest of a double tap opens nothing again; one whose first tap only picked the card still opens.
       if (event.detail > 1 && hasOpened) return;
       const href =
         event.target === holder ? outsideLinkAt(frame, root, event) : null;
@@ -697,7 +693,6 @@ function WordsFrame({
   const load = (frame: HTMLIFrameElement): void => {
     const document = frame.contentDocument;
     if (document !== null) atOwnWidth(document);
-    // Its folds are as written again, so it may stand shorter than it was kept.
     follow();
     setLoaded(
       document === null
@@ -779,8 +774,6 @@ const saidLine = (said: string): ReactNode => (
   <p className="m-0 text-meta text-amber">{said}</p>
 );
 
-/** Mounting the frame alone or back on its card starts a new document. Each
- * start must write its own note before the browser can run any script. */
 function FileRunning({
   start,
   unkept,

@@ -140,7 +140,6 @@ export const withBunOnPath = (
   return { ...env, PATH: nextPath };
 };
 
-/** Run a program in the person's terminal, with this Bun first on its path, and give its exit code. */
 export const run = (command: readonly string[]): Promise<number> =>
   Bun.spawn([...command], {
     cwd: REPO_ROOT,
