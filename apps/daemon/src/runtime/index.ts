@@ -247,7 +247,11 @@ import {
   type OwnActs,
   type OwnJudged,
 } from "../../../../packages/tend/src/own-acts";
-import type { NewCard } from "../../../../packages/tend/src/describe";
+import {
+  keptText,
+  notesIn,
+  type NewCard,
+} from "../../../../packages/tend/src/describe";
 import type { Trouble, TroubleIn } from "../../../../packages/tend/src/trouble";
 import {
   helperParentRefusal,
@@ -1851,10 +1855,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       replyRefusal(by) ?? comments.reply(by, thread, body),
     resolve: comments.resolve,
     threads: comments.threads,
-    board: (tend, tendy) =>
-      reaches(lookup.now(), tend.caller.who, tendy)
-        ? board(tendy)
-        : { kind: "refused", why: unseenBoardWords(tendy) },
+    board: (tend, tendy) => {
+      if (!reaches(lookup.now(), tend.caller.who, tendy))
+        return { kind: "refused", why: unseenBoardWords(tendy) };
+      const read = board(tendy);
+      return read.kind === "board"
+        ? { ...read, notes: notesIn(keptText(described(tendy))) }
+        : read;
+    },
     sources: () => sources(),
     code: (tend) => code(tend.caller),
     listen: (tend, source) => listen(tend.caller, source),

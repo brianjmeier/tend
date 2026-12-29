@@ -284,7 +284,7 @@ export const SHAPES: readonly (readonly [
   ["Assignment", 59, "40fc3deed241bbe0"],
   ["At", 23, "81d19a99046dd8cf"],
   ["BoardEdit", 23, "e822282bc2b4ccb4"],
-  ["BoardRead", 23, "e53cfa3eebfd1e7b"],
+  ["BoardRead", 101, "fca51ec418cee5e1"],
   ["Branch", 23, "938378713b9a422d"],
   ["BuiltFrom", 23, "426feb9f7bc5a6d5"],
   ["Call", 24, "3a4a6a82d6e0c2d1"],

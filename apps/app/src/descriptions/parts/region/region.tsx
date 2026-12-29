@@ -22,6 +22,8 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name";
 
 export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
   const view = shown.view;
+  if (view?.shape === "reference")
+    return `${view.view.name} · ${regionWords(view.view.shown.region)}`;
   if (view?.shape === "drawing")
     return named(shown.region.title, view.view.drawing);
   if (view?.shape === "canvas" && view.view.drawn !== null)
