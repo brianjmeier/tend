@@ -151,6 +151,24 @@ const homeReading = (value: Json): Data => {
   };
 };
 
+const homeColumns = (value: Json, part: "Columns" | "GardenColumns"): Data => {
+  const data = homeReading(value);
+  return {
+    ...data,
+    descriptions: data.descriptions.map((one) =>
+      one.tendy === JUNIPER
+        ? {
+            ...one,
+            text: one.text.replace(
+              'Listed("databases")',
+              `${part}("databases")`,
+            ),
+          }
+        : one,
+    ),
+  };
+};
+
 const drawn = (value: Json) => drawnLive(COLUMNS, homeReading(value)).view;
 
 const cardsIn = (column: HTMLElement): readonly string[] =>
@@ -430,23 +448,6 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
   });
 
   test("moving a row from one group to another while the page is open moves its card to the new column and updates the counts", async () => {
-    const homeColumns = (value: Json): Data => {
-      const data = homeReading(value);
-      return {
-        ...data,
-        descriptions: data.descriptions.map((one) =>
-          one.tendy === JUNIPER
-            ? {
-                ...one,
-                text: one.text.replace(
-                  'Listed("databases")',
-                  'Columns("databases")',
-                ),
-              }
-            : one,
-        ),
-      };
-    };
     const moved: Json = {
       from: "Orchard",
       groups: [
@@ -467,7 +468,7 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
         }),
       ],
     };
-    const { client, view } = pageOn(homeColumns(PROJECT), {});
+    const { client, view } = pageOn(homeColumns(PROJECT, "Columns"), {});
     await waitFor(() =>
       expect(columnNamed(view.container, "Not started")).toBeTruthy(),
     );
@@ -476,7 +477,7 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
       cardsIn(columnNamed(view.container, "In work")),
     ];
     await act(async () => {
-      client.show(homeColumns(moved));
+      client.show(homeColumns(moved, "Columns"));
     });
     await waitFor(() =>
       expect(cardsIn(columnNamed(view.container, "In work"))).toContain("OR-4"),
@@ -1015,6 +1016,116 @@ describe("GardenColumns", () => {
     ],
   };
 
+  test("search reaches past the fold, follows a moving card, and leaves creation available even with no matches", async () => {
+    const groups = ["New", "Ongoing", "In review", "Done", "Cancelled"].map(
+      (name) => ({ name, waits: false }),
+    );
+    const board = (group: string) =>
+      homeColumns(
+        {
+          from: "Tickets",
+          groups,
+          items: [
+            card("new", "New ticket", "New", { press: NEW_PRESS }),
+            ...Array.from({ length: 128 }, (_, n) =>
+              card(
+                `jar-${n}`,
+                `Fill jar ${n}`,
+                groups[n % groups.length]!.name,
+                {},
+              ),
+            ),
+            card("last", "Label shelves", group, {
+              reference: "OR-130",
+              word: "Waiting for ink",
+              end: "Warehouse",
+              press: opening("last"),
+            }),
+          ],
+        },
+        "GardenColumns",
+      );
+    const { client, view } = pageOn(board("New"), {});
+    await waitFor(() =>
+      expect(columnNamed(view.container, "New")).toBeTruthy(),
+    );
+    const search = view.getByRole("searchbox", { name: "Search Databases" });
+    const find = (value: string) =>
+      fireEvent.change(search, { target: { value } });
+    const headings = () =>
+      groups.map(
+        ({ name }) =>
+          within(columnNamed(view.container, name)).getByRole("heading")
+            .textContent,
+      );
+    const all = ["New27", "Ongoing26", "In review26", "Done25", "Cancelled25"];
+    expect(headings()).toEqual(all);
+    expect(view.queryByText("Label shelves")).toBeNull();
+    find("WAREHOUSE ink shelves OR-130");
+    expect(headings()).toEqual([
+      "New1",
+      "Ongoing0",
+      "In review0",
+      "Done0",
+      "Cancelled0",
+    ]);
+    expect(
+      within(columnNamed(view.container, "New")).getByRole("button", {
+        name: "Open last",
+      }),
+    ).toBeTruthy();
+    expect(columnNamed(view.container, "New").textContent).not.toContain(
+      "quill.open",
+    );
+    await act(async () => {
+      client.show(board("In review"));
+    });
+    await waitFor(() =>
+      expect(cardsIn(columnNamed(view.container, "In review"))).toEqual([
+        "last",
+      ]),
+    );
+    expect(cardsIn(columnNamed(view.container, "New"))).toEqual([]);
+    find("quill.open");
+    expect(view.getByText("No matches")).toBeTruthy();
+    expect(
+      view.getByRole("button", { name: "New ticket" }).closest("[data-group]"),
+    ).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Clear search" }));
+    expect(headings()).toEqual([
+      "New26",
+      "Ongoing26",
+      "In review27",
+      "Done25",
+      "Cancelled25",
+    ]);
+    expect(view.queryByText("No matches")).toBeNull();
+  });
+
+  test("search finds the current garden name and Escape brings the other cards back", () => {
+    const { view } = drawnLive(
+      GARDENS,
+      draftsIn(
+        homeReading({
+          from: "Gardens",
+          groups: [{ name: "New", waits: false }],
+          items: [
+            card(WILLOW, "Old label", "New", { opens: WILLOW }),
+            card("other", "Other garden", "New", {}),
+          ],
+        }),
+      ),
+    );
+    const search = view.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Willow" } });
+    expect(cardsIn(columnNamed(view.container, "New"))).toEqual([WILLOW]);
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(cardsIn(columnNamed(view.container, "New"))).toEqual([
+      WILLOW,
+      "other",
+    ]);
+  });
+
   test("draws each row as its garden: a draft with its Begin, one that waits and one that ended at rest, and a press that makes one above them, which is not counted", () => {
     const { view, seen } = drawnLive(GARDENS, draftsIn(homeReading(value)));
     const column = (name: string) => within(columnNamed(view.container, name));
@@ -1025,7 +1136,7 @@ describe("GardenColumns", () => {
     expect([
       cardsIn(columnNamed(view.container, "New")),
       columnNamed(view.container, "New").textContent?.startsWith("New2"),
-      news.queryAllByRole("button", { name: "New ticket" }).length,
+      view.queryAllByRole("button", { name: "New ticket" }).length,
       news.queryAllByRole("button", { name: "Begin Willow" }).length,
       news.queryAllByText("Waiting for Willow to land").length,
       news.queryAllByRole("button", { name: "Put the jars up" }).length,

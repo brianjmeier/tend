@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 
 import { TONES } from "../../../../../../packages/kit/src/parts/badge/badge";
 import { Columns } from "../../../../../../packages/kit/src/parts/columns/columns";
@@ -15,13 +15,23 @@ import type {
   Palette,
   PressedOn,
 } from "../../../../../../packages/view/src/index";
+import { searchScorer } from "../../../../../../packages/view/src/search-match";
+import { GlyphPress } from "../../../kit/glyph-press";
 import { cx } from "../../../kit/icons";
+import { SearchBox } from "../../../kit/search-box";
 import { FACT, Named, TONE, webOf, WebPress } from "../../../kit/list-row";
-import { CardPresses, NewPress } from "../../../kit/press-card";
+import { CardPresses, NewPress, PressRow } from "../../../kit/press-card";
 import { useOffered } from "../../../kit/offered";
 import { openGarden } from "../../../transcript/tendy-refs";
 import { Sprite } from "../../../face/sprite";
-import { regionIn, tendyIn, Unread, useLive, type Live } from "../../live";
+import {
+  regionIn,
+  tendyIn,
+  Unread,
+  useLive,
+  whoIn,
+  type Live,
+} from "../../live";
 import { PressButton } from "../../../kit/press-button";
 import { useCanvasSeat } from "../../selection";
 import { BadgeChip } from "../badge/badge";
@@ -93,12 +103,19 @@ function Said({
           title={item.reference ?? new URL(web).host}
         />
       )}
-      <CardPresses
-        press={item.press}
-        also={item.also}
-        on={on}
-        asks={item.asks}
-      />
+      {item.press !== null && item.asks === null ? (
+        <PressRow
+          presses={item.also === null ? [item.press] : [item.press, item.also]}
+          on={on}
+        />
+      ) : (
+        <CardPresses
+          press={item.press}
+          also={item.also}
+          on={on}
+          asks={item.asks}
+        />
+      )}
     </div>
   );
 }
@@ -282,6 +299,94 @@ function FoldPress({
 const makesOne = (item: ListItem): boolean =>
   item.opens === null && item.press?.label === item.title;
 
+function GardenTools({
+  title,
+  view,
+  query,
+  change,
+}: {
+  readonly title: string;
+  readonly view: ListView;
+  readonly query: string;
+  readonly change: (query: string) => void;
+}) {
+  const presses = useOffered().pressBoards;
+  const search = useRef<HTMLDivElement>(null);
+  return (
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 @max-[540px]/columns:order-last @max-[540px]/columns:basis-full">
+      <div
+        ref={search}
+        className="relative flex w-48 max-w-full items-center @max-[540px]/columns:flex-1 @max-[540px]/columns:basis-36"
+      >
+        <SearchBox
+          label={`Search ${title}`}
+          placeholder="Search"
+          width="min-w-0 w-full pr-8 touch:pr-12 touch:[&_input]:text-touch"
+          value={query}
+          onChange={change}
+          onKeyDown={(event) => {
+            if (
+              event.key !== "Escape" ||
+              event.nativeEvent.isComposing ||
+              !query
+            )
+              return;
+            event.preventDefault();
+            event.stopPropagation();
+            change("");
+          }}
+        />
+        {query !== "" ? (
+          <div className="absolute right-0 flex">
+            <GlyphPress
+              glyph="x"
+              words="Clear search"
+              keys="Esc"
+              look="square"
+              current={false}
+              disabled={false}
+              onPress={() => {
+                change("");
+                search.current?.querySelector("input")?.focus();
+              }}
+            />
+          </div>
+        ) : null}
+      </div>
+      {presses
+        ? view.items
+            .filter(makesOne)
+            .map(({ id, press }) =>
+              press === null ? null : (
+                <NewPress key={id} press={press} on={view.on} />
+              ),
+            )
+        : null}
+    </div>
+  );
+}
+
+const matchingGardens = (
+  items: readonly ListItem[],
+  query: string,
+  live: Live,
+) => {
+  const score = searchScorer(query);
+  return items.filter((item) => {
+    if (makesOne(item)) return false;
+    if (query === "") return true;
+    const name =
+      item.opens === null ? null : whoIn(live.data, item.opens)?.name;
+    return (
+      score(item.title, item.end, [
+        item.reference ?? "",
+        item.word ?? "",
+        name ?? "",
+      ]) !== null
+    );
+  });
+};
+
 function Group({
   group,
   items,
@@ -293,12 +398,9 @@ function Group({
   readonly items: readonly ListItem[];
 } & Opening) {
   const [opened, setOpened] = useState(false);
-  const makes = are === "gardens" ? items.filter(makesOne) : [];
-  const presses = useOffered().pressBoards;
-  const held = items.filter((item) => !makes.includes(item));
-  const count = held.length;
+  const count = items.length;
   if (group.waits && count === 0) return null;
-  const shown = opened ? held : held.slice(0, WIDE_FOLD);
+  const shown = opened ? items : items.slice(0, WIDE_FOLD);
   const cardAt = (item: ListItem, at: number) => {
     const card = (
       <Card
@@ -341,12 +443,7 @@ function Group({
         )
       }
     >
-      {makes.map(({ id, press }) =>
-        press === null || !presses ? null : (
-          <NewPress key={id} press={press} on={on} />
-        ),
-      )}
-      {count === 0 && makes.length === 0 ? <Nothing /> : shown.map(cardAt)}
+      {count === 0 ? <Nothing /> : shown.map(cardAt)}
     </Lane>
   );
 }
@@ -373,10 +470,14 @@ export function ColumnsOf({
   readonly are: RowsAre;
 }) {
   const onCanvas = useCanvasSeat() !== null;
+  const [query, setQuery] = useState("");
   if (!view.here) return null;
   const opening: Opening = { are, on: view.on, live };
-  const itemsOf = (name: string) =>
-    view.items.filter((item) => item.group === name);
+  const gardens = are === "gardens";
+  const items = gardens
+    ? matchingGardens(view.items, query.trim(), live)
+    : view.items;
+  const itemsOf = (name: string) => items.filter((item) => item.group === name);
   const groupOf = (group: RowGroup) => (
     <Group
       key={group.name}
@@ -399,15 +500,31 @@ export function ColumnsOf({
           ? ({ "--wants": columnsWidth(columns.length) } as CSSProperties)
           : undefined
       }
-      className={`@container/columns ${SPANS[onCanvas ? "canvas" : "page"]} flex flex-col gap-2.5 self-stretch`}
+      className={cx(
+        "@container/columns flex flex-col gap-2.5 self-stretch",
+        SPANS[onCanvas ? "canvas" : "page"],
+      )}
     >
-      <RowsHead title={title} view={view} count={null} />
+      <RowsHead title={title} view={view}>
+        {gardens ? (
+          <GardenTools
+            title={title}
+            view={view}
+            query={query}
+            change={setQuery}
+          />
+        ) : null}
+      </RowsHead>
       {view.items.length === 0 ? (
         <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p>
+      ) : gardens && query.trim() !== "" && items.length === 0 ? (
+        <p role="status" className="m-0 text-meta text-muted">
+          No matches
+        </p>
       ) : null}
-      {view.groups.length === 0 && view.items.length > 0 ? (
+      {view.groups.length === 0 && items.length > 0 ? (
         <div className={LAID_OUT.cards}>
-          {view.items.map((item) => (
+          {items.map((item) => (
             <Card key={item.id} item={item} {...opening} column={null} />
           ))}
         </div>
