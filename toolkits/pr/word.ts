@@ -229,38 +229,46 @@ const branchActions = (
   worker: Worker,
 ): Actions => {
   const where = `in ${worker.name}'s worktree`;
+  const switches = worker.tools.includes("pr.prepareRewrite");
+  const needs = switches
+    ? `This switches to ${facts.headRef} if needed.`
+    : `The worktree must already be on ${facts.headRef}.`;
   const viaWorker = (
     label: string,
     confirm: string,
     action: "squash" | "rebase",
-  ): Actions[number] => ({
-    label,
-    confirm: `${confirm} ${where} and push it? This switches to ${facts.headRef} if needed and waits for any earlier rewrite.`,
-    prompt: null,
-    call: {
+  ): Actions[number] => {
+    const rewrite = {
+      tool: action === "rebase" ? "branch.rebase" : "branch.squash",
+      input: {
+        base: facts.baseRef,
+        branch: facts.headRef,
+        head: facts.head,
+        ...(action === "squash" ? { message: facts.title } : {}),
+      },
+    };
+    const push = {
+      tool: "branch.push",
+      input: {
+        branch: facts.headRef,
+        lease: { kind: "rewrite", commit: facts.head },
+      },
+    };
+    const prepare = {
       tool: "pr.prepareRewrite",
       input: { ...ref, branch: facts.headRef },
-    },
-    then: [
-      {
-        tool: action === "rebase" ? "branch.rebase" : "branch.squash",
-        input: {
-          base: facts.baseRef,
-          branch: facts.headRef,
-          head: facts.head,
-          ...(action === "squash" ? { message: facts.title } : {}),
-        },
-      },
-      {
-        tool: "branch.push",
-        input: {
-          branch: facts.headRef,
-          lease: { kind: "rewrite", commit: facts.head },
-        },
-      },
-    ],
-    by: worker.tendy,
-  });
+    };
+    const other = action === "rebase" ? "Squash" : "Rebase";
+    return {
+      label,
+      confirm: `${confirm} ${where} and push it? ${needs} If ${other} is running on this PR, this waits and uses the commit ${other} pushes instead of ${short(facts.head)}.`,
+      prompt: null,
+      ...(switches
+        ? { call: prepare, then: [rewrite, push] }
+        : { call: rewrite, then: [push] }),
+      by: worker.tendy,
+    };
+  };
   const squash = viaWorker(
     "Squash commits",
     `Squash ${at} into one commit, “${facts.title}”,`,
@@ -573,23 +581,17 @@ export const pullDetail = async (
   if (tender !== null) await markStand(tend, ref, stand);
   const left = kept.record.tending?.left ?? null;
   const tending = kept.record.tending;
-  const holder = facts.fork ? null : rewriteBy(tend, tending, facts.headRef);
-  const entry = holder === null ? null : getTendy(tend.roster(), holder);
-  const worker: Worker | null =
-    entry === null
-      ? null
-      : {
-          tendy: entry.id,
-          name: entry.name,
-          tools:
-            tend.startable().find((one) => one.role === entry.role)?.holds ??
-            [],
-        };
   const status: Chip =
     facts.state === "open"
       ? { words: stand?.short ?? "open", tone: stand?.tone ?? "plain" }
       : terminal(facts.state);
   await rememberWord(tend, ref, kept.record.tending, status);
+  const holder = facts.fork ? null : rewriteBy(tend, tending, facts.headRef);
+  const entry = holder === null ? null : getTendy(tend.roster(), holder);
+  const worker: Worker | null =
+    entry === null
+      ? null
+      : { tendy: entry.id, name: entry.name, tools: tend.toolsOf(entry.id) };
   return {
     provider: "GitHub",
     reference: nameOf(ref),

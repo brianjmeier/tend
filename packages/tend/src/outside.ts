@@ -7,6 +7,7 @@ const INSIDE_HOST: ReadonlySet<PropertyKey> = new Set<keyof Host>([
   "calls",
   "covered",
   "described",
+  "holds",
   "items",
   "lastWrote",
   "linked",

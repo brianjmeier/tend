@@ -6,6 +6,7 @@ import {
   isRecord,
   parseBranch,
   refused,
+  type WordDetail,
   type WordsDeclaration,
 } from "tend";
 
@@ -14,15 +15,21 @@ import { readRecord } from "./record";
 import { isRepository, rewriteBy } from "./tender";
 import { PR, refusing, refOf } from "./tools/answers";
 
+type Action = WordDetail["actions"][number];
+
+const rewriteIn = ({ call, then }: Action): Action["call"] | null =>
+  [call, ...then].find((one) =>
+    ["branch.rebase", "branch.squash"].includes(one.tool),
+  ) ?? null;
+
 export const followsRewrite: NonNullable<WordsDeclaration["follows"]> = (
   before,
   after,
   result,
 ) => {
-  const was = before.then[0];
-  const now = after.then[0];
+  const was = rewriteIn(before);
+  const now = rewriteIn(after);
   if (
-    before.call.tool !== "pr.prepareRewrite" ||
     !was ||
     !now ||
     was.tool !== now.tool ||
