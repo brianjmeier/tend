@@ -21,8 +21,7 @@ type Catalog = {
   claude: (program: ProgramName) => boolean;
 };
 type Found =
-  | { kind: "found"; choice: ProviderChoice }
-  | { kind: "none"; why: string };
+  { kind: "found"; choice: ProviderChoice } | { kind: "none"; why: string };
 export type HomeOnHaiku = {
   seen(): HomeHaiku;
   put(on: boolean): Promise<Answer>;

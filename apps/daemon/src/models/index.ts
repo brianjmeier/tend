@@ -13,6 +13,7 @@ import {
   banScopeWords,
   CREDENTIAL_WORDS,
   decodeWith,
+  dict,
   hand,
   idRefusalWords,
   landing as landingCodec,
@@ -83,7 +84,6 @@ import {
   sameAccount,
   SIGNED_OUT,
   stampOf,
-  storedAccount,
   withMark,
   type Account,
   type CredentialSetup,
@@ -771,8 +771,6 @@ export const models = (options: ModelsOptions): Models => {
       next: next ? routePick(next) : null,
     };
   };
-  // An explicit SDK route is a request for a particular connection. Resolve
-  // the offer and bind its identity before creating or updating the Tendy.
   const choiceForRoute: Models["choiceForRoute"] = (
     garden,
     role,

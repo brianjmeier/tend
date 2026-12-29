@@ -38,7 +38,6 @@ export type CallOption = {
   readonly consequence: string;
   readonly lean: boolean;
   readonly whole: Whole | null;
-  /** Closing the card, or its time running out, picks this option. */
   readonly whenLeft?: true;
 };
 
@@ -58,7 +57,6 @@ const optionWhenLeft = struct<Required<CallOption>>({
   ) as Shaped<true>,
 });
 
-// An older Tend refuses a field it does not know, so only the options that have it carry it.
 const askOption = shaped<CallOption>(
   { option: plainOption.shape, orWith: optionWhenLeft.shape },
   (value, where, refuse) =>
@@ -77,7 +75,6 @@ export const ownWordsCodec = words<OwnWords>([
   "each option",
 ]);
 
-// What the daemon says of a proposed setting, for a page that cannot list it. `to` is the whole value in words, null where words would leave some of it out, and `effect` is what the change does where its value does not tell, as with provider locks, or tells it only beside all that stays, as with a list.
 export type ProposedSays = {
   readonly label: string;
   readonly to: string | null;
@@ -108,7 +105,6 @@ export type ProposedRow =
       readonly why: string | null;
     };
 
-// What the person presses to write a set of settings a Tendy proposed.
 export const SETTINGS_SAVE = "Save";
 
 export type ProposedHere = Omit<ProposedSays, "effect"> & {
@@ -165,7 +161,6 @@ export type SettingEdit = { readonly id: SettingId; readonly value: Json };
 
 const settingEdit = struct<SettingEdit>({ id: SettingId, value: json });
 
-/** The numbered question starts at 1, as in the person's card and the asker's letter. */
 export type QuestionWhen = {
   readonly question: number;
   readonly option: string;
@@ -269,7 +264,6 @@ export type Showing = {
 
 const OUTSIDE_LINK_BOUND = 8 * 1024;
 
-// What the window hands to the browser, as native/shell/src/outside.rs decides it.
 export const opensOutside = (address: string): boolean =>
   new TextEncoder().encode(address).length <= OUTSIDE_LINK_BOUND &&
   /^(?:https?:\/\/[^/?#]|mailto:.)/.test(address) &&
@@ -362,7 +356,6 @@ export type Wants =
   | { readonly kind: "look"; readonly what: string; readonly at: LookAt }
   | { readonly kind: "trouble"; readonly trouble: CallTrouble };
 
-/** The key of a sign-in's card while its program asks the person yes or no before its page. */
 export const SIGN_IN_ASKS = "signIn.asks";
 
 export const isSignIn = ({
@@ -394,7 +387,6 @@ const keptWants = union<KeptWants>({
   look: { what: text, at: lookAt },
 });
 
-/** The option that leaving a card picks, or null when leaving it answers nothing. */
 export const leftOptionOf = (call: Pick<Call, "wants">): CallOption | null =>
   questionsOf(call)[0]?.options.find(isWhenLeft) ?? null;
 
@@ -409,7 +401,6 @@ export const withQuestions = <W extends Wants>(
   questions: readonly Question[],
 ): W => (answersOf(wants) === null ? wants : { ...wants, questions });
 
-/** What a card asks, as it is called anywhere but on the card. What a program said stays on its sign-in card, which draws it plain. */
 export const askedIn = (call: Pick<Call, "key" | "wants">): readonly string[] =>
   questionsOf(call).map(({ question }) =>
     isSignIn(call) ? question.split("\n")[0]! : question,
@@ -573,7 +564,6 @@ const isWhenLeft = (option: CallOption): boolean => option.whenLeft === true;
 
 export const raisedQuestion = (one: RaisedQuestion): Question => ({
   ...statedQuestion({ ...one, settings: null }),
-  // Words of the person's own would be neither of the answers such a card runs.
   ...(one.options.some(isWhenLeft) ? { ownWords: "none" } : {}),
 });
 
@@ -602,7 +592,6 @@ export const questionsRefusal = (
   return lacksOptions(questions) ? NO_OPTIONS : linkRefusal(questions);
 };
 
-// In the order the card shows them, so what the question names is known in all that stands under it.
 const readOnCard = (raising: Raising): readonly string[] => {
   const options = raising.questions.flatMap((one) => one.options);
   return [
@@ -628,7 +617,6 @@ const unnamedIn = (texts: readonly string[]): string | null => {
   return reference === null ? null : unnamedWords(reference);
 };
 
-// For words a Tendy writes in its own call, where it can write them again. A listener or a toolkit is never held to it, as its refused card would reach nobody.
 export const askUnnamed = (raising: Raising): string | null =>
   unnamedIn(readOnCard(raising));
 
@@ -675,8 +663,6 @@ export type KeptReply = CallReply | { readonly kind: "withheld" };
 
 export type QuestionState = "open" | "waiting" | "excluded";
 
-// A child can only follow an actual pick on an open branch. A draft further
-// down a branch that no longer applies cannot open any of its descendants.
 export const questionStates = (
   questions: readonly Pick<Question, "when">[],
   replies: readonly (KeptReply | null)[],
@@ -728,7 +714,6 @@ export type Answered = {
   readonly replies: readonly KeptReply[];
 };
 
-// A linked machine on Tend 0.0.25 still says until when an answer could be undone.
 export const answered = droppedSince(
   ["undoUntil"],
   struct<Answered>({

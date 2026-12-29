@@ -37,9 +37,6 @@ type Send = "after switch" | "on switch" | "after a restart";
 const GONE = "No conversation found with session ID";
 const BROKEN = "A file of yours cannot be read";
 
-// Open the resumed process as Claude Code does, with the word of Tend's gate,
-// and hold it until the real pipe carries the prompt.
-// Exit without a turn-start receipt, even though the process read it.
 const READ_PROMPT = `
   IFS= read -r isUp || exit 2
   word=$(printf '%s' "$*" | sed -n 's/.*[^a-z]word[^a-z0-9]*\\([0-9a-f]\\{16,\\}\\).*/\\1/p' | head -n 1)

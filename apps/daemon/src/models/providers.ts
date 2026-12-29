@@ -90,8 +90,6 @@ export const publicKeys = (
       : [],
   );
 
-// Defaults arrive nearest garden first. Only a value set on the role
-// outranks that garden. Children never read their parent's personal pick.
 export function resolveProviders(input: ProviderInputs) {
   const {
     entries,
@@ -177,24 +175,17 @@ export function resolveProviders(input: ProviderInputs) {
 export type ProviderPlan = ReturnType<typeof resolveProviders>;
 const rank = { subscription: 0, managed: 1, key: 2 };
 
-// A return is about the providers ahead of the current one. Their order and
-// availability may change after any number of switches, or while offline.
-// A null time means a catalog update or sign-in can make this possible.
 export function providerRecovery(
   plan: ProviderPlan,
   on: Route,
   ledger: Ledger,
 ): { at: At | null } | null {
-  // The current connection can temporarily lose its catalog. Its position
-  // in the provider list must still keep higher priority resets armed.
   const current = plan.providers.findIndex(
     (c) => sameAccount(c.account, on) && c.instance === (on.instance ?? null),
   );
   if (current === 0) return null;
   const higher =
     current < 0 ? plan.providers : plan.providers.slice(0, current);
-  // A provider-only lock can be removed while this connection stays in use.
-  // Keep observing changes, but do not schedule any automatic return.
   if (plan.pick.lock) return { at: null };
   let at: At | null = null;
   for (const candidate of plan.routes) {

@@ -781,21 +781,20 @@ test.each([
   "a Gardener can pick by $by without naming a model",
   async ({ program, account, credential }) => {
     const setup = standard();
-    setup.ladders = [];
     setup.providers = {
       machine: "local",
-      entries: () => [
-        { kind: "claude-code", name: CLAUDE, models: [] },
-        { kind: "pi", name: PI, models: [] },
+      entries: (_, accounts) => [
+        ...programConnections(CLAUDE, "subscription", accounts, () => []),
+        ...programConnections(PI, "managed", accounts, () => []),
       ],
       defaults: () => [],
       matches: () => [],
     };
     const { models } = await bench(setup);
     const id = tendy("builder-1");
-    const catalog = { entries: [], maps: [], banned: [], ladders: [] };
+    const catalog = { entries: [], banned: [] };
     const options = {
-      ...models().options(GARDEN, id, BUILDER, catalog),
+      ...models().options(GARDEN, id, BUILDER),
       catalog,
       machine: "local",
       current: null,
@@ -822,7 +821,7 @@ test.each([
     expect((await models().forTurn(id, BUILDER, chosen!, PERSON)).kind).toBe(
       "done",
     );
-    expect(models().options(GARDEN, id, BUILDER, catalog).next).toEqual({
+    expect(models().options(GARDEN, id, BUILDER).next).toEqual({
       program: CLAUDE,
       credential,
       model: null,

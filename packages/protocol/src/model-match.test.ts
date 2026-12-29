@@ -208,14 +208,12 @@ describe("model bans", () => {
       false,
     );
 
-    // Opus is allowed on Claude Code
     expect(
       isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, {
         program: CLAUDE,
         credential: { kind: "own" },
       }),
     ).toBeNull();
-    // Opus is banned on Pi api-key even
     expect(
       isModelBanned(
         bans,
@@ -227,7 +225,6 @@ describe("model bans", () => {
         },
       ),
     ).not.toBeNull();
-    // Sonnet is still allowed on Pi api-key
     expect(
       isModelBanned(
         bans,

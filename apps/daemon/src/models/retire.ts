@@ -10,9 +10,6 @@ import {
 } from "../../../../packages/protocol/src/index";
 import type { Change, Doc, PartKey } from "../state/index";
 
-// An old account order cannot establish today's provider identity. Record
-// an unavailable lock, just as for a deleted connection. No own sign-in has
-// an instance. Only a person choosing a replacement can release this lock.
 const unavailable: ProviderChoice = {
   model: null,
   effort: null,
@@ -42,7 +39,6 @@ function retiredSettings(data: Record<string, Json>) {
   return rest;
 }
 
-// One atomic storage boundary. No order is decoded or consulted by routing.
 export function retireOrders(doc: Doc, at: At): Change {
   const changes = new Map<PartKey, Json | null>();
   for (const key of doc.keys()) {

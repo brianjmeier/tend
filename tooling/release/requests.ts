@@ -82,7 +82,6 @@ export const HOME_REQUESTS: HomeRequests = {
         on: true,
       })),
     ),
-  // This key names the same setup step across tagged release rehearsals.
   ladders: ({ tendy }) =>
     setting(tendy, "gate.reviewer", { model: null, effort: null, lock: null }),
   links: () => asked("machines.links", {}),

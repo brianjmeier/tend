@@ -14,8 +14,6 @@ export type ReadMachinePicks = ReadMachine<Picks> & {
   readonly preload?: (machine: string) => void;
 };
 
-// One reader belongs to one connection and garden. Keep the label and
-// catalog on return, and always check for changes in the background.
 export const retainPicks = (read: ReadMachinePicks) => {
   const last = new Map<string, Picks>();
   const latest = new Map<string, Promise<Picks>>();

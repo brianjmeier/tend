@@ -344,8 +344,6 @@ export const routing = (options: RoutingOptions): Routing => {
       .release(accountOf(to), async () => {
         if (waiting.get(tendy) !== move) return DROPPED;
         waiting.delete(tendy);
-        // The launch limit is shared across Tendies. Another turn can spend
-        // the account or change the lock before a waiting launch gets a slot.
         const role = roleOf(tendy);
         if (!role) return DROPPED;
         const event: RoutingEvent =

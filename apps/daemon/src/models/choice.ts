@@ -52,6 +52,7 @@ export function selection(change: Select, options: ModelOptions) {
   if (model && !requested) return null;
   if (!requested && !account && !program) return null;
   const level = effort ?? (requested === current.model ? current.effort : null);
+  if (!requested && level) return null;
   const match = eligible.find((c) =>
     connectionOffer(
       c,

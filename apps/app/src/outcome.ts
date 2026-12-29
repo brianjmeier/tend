@@ -52,7 +52,6 @@ export const outcomeOf = <A>(called: A | Refused | Waits): Outcome<A> => {
   return { kind: "answer", answer: called as A };
 };
 
-/** Nothing answered. The same call may be answered once the line is back. */
 export const isLineDown = (outcome: Outcome<unknown>): boolean =>
   outcome.kind === "refused" && outcome.cause === "unreachable";
 
@@ -62,12 +61,10 @@ const NO_REPLY: ReadonlySet<string> = new Set([
   "machine",
 ]);
 
-/** Whether the call may have been done although it was refused, as only its reply may be lost. */
 export const mayBeDone = (outcome: Outcome<unknown>): boolean =>
   outcome.kind === "waits" ||
   (outcome.kind === "refused" && NO_REPLY.has(outcome.cause));
 
-/** Tend's own no. Any other failure leaves open whether the call was done, since only its reply may be lost. */
 export class RefusedCall extends Error {}
 
 export const failureOf = ({
@@ -92,11 +89,9 @@ export const noticeOf = (called: Answer | Refused | Waits): string | null => {
   return waitsFor === null ? null : `It waits for ${waitsFor}.`;
 };
 
-// The answer may be all that was lost, so this cannot say that nothing was changed.
 export const NOT_SAVED =
   "Tend is not answering, so this may not have been saved.";
 
-// What a save says: the same as any call, but for a Tend that cannot be reached.
 export const savedNoticeOf = (
   called: Answer | Refused | Waits,
 ): string | null =>

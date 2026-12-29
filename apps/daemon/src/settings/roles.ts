@@ -8,8 +8,6 @@ import {
   type Answer,
 } from "../../../../packages/protocol/src/index";
 
-// Settings proposals use the same release IDs, account identities and catalog
-// evidence that the person sees in the picker. No secrets cross this port.
 export function offeredPrograms(machine: string, reply: Read<Answer>) {
   if (reply.kind !== "read")
     return {

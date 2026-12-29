@@ -774,16 +774,6 @@ async function withLocalSignIns() {
 }
 
 async function lockSignIn(daemon: Daemon, tendy: TendyId) {
-  expect(
-    (
-      await rpcAnswer(daemon, "settings.write", daemon.app, {
-        tendy: await homeOf(daemon),
-        id: "models.ladders",
-        path: [],
-        value: [],
-      })
-    ).kind,
-  ).toBe("done");
   const signIn = { machine: "local", program: "stand-in", name: "office" };
   const { files } = realWorld();
   const home = `${daemon.under}/homes/${signIn.program}/${signIn.name}`;
@@ -867,7 +857,7 @@ test("turning off Haiku restores Home's personal model without adding a provider
   const daemon = await withLocalSignIns();
   try {
     const tendy = daemon.home;
-    await offeredModels(daemon, tendy, ["claude-opus-4-6", "haiku"]);
+    await offeredModels(daemon, tendy, ["claude-opus-4-6", "claude-haiku-4-5"]);
     const choice = { model: "claude-opus-4-6", effort: null, lock: null };
     expect(
       await rpcAnswer(daemon, "tendy.pick", daemon.app, {
@@ -884,7 +874,7 @@ test("turning off Haiku restores Home's personal model without adding a provider
         of: { kind: "tendy", tendy },
       }),
     ).toMatchObject({
-      done: { options: { providers: { personal: choice, legacy: false } } },
+      done: { options: { providers: { personal: choice } } },
     });
   } finally {
     await daemon.stop();

@@ -4379,8 +4379,6 @@ const roster = (
       keptChoice(models.pinned(entry.id)?.on ?? null),
     );
 
-  // A token belongs to the provider that issued it. Losing either identity
-  // breaks continuity, even when the next route uses the same program.
   const withRoutes = (was: Live, routes: Routes | null): Live => ({
     ...was,
     routes,
@@ -4399,8 +4397,6 @@ const roster = (
     entry: Live,
   ): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     const spawn = models.providerStart(entry.id, entry.role);
-    // Reopen a signed-out conversation only to hold its queued messages.
-    // Delivery still waits for sign-in, and a replaced login cannot resume it.
     if (
       spawn.kind === "refused" &&
       entry.routes &&

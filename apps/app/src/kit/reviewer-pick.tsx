@@ -12,7 +12,6 @@ import {
   type Picks,
 } from "./route-picker";
 import { catalogRows, providerWords } from "./provider-picker";
-// Safety has its own selection. A garden model or lock must never leak into the reviewer preview.
 export function reviewerPicks(picks: Picks): Picks {
   if (picks.kind !== "read") return picks;
   const { options } = picks;

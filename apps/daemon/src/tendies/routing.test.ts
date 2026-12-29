@@ -684,7 +684,7 @@ describe("a refused turn is asked again", () => {
       notes.at(-1),
       b.held(),
     ]).toEqual([
-      3,
+      RETRIES_PER_TURN + 1,
       RETRIES_PER_TURN + 1,
       `Tend stopped moving this conversation: it was refused ${RETRIES_PER_TURN + 1} times this turn. Your next message is asked where it is now.`,
       null,
@@ -865,10 +865,7 @@ describe("only a turn that was cut off is asked again", () => {
   });
 
   test("only the steered message retries when the first answer finished before its refusal", async () => {
-    const b = await steering(
-      [ladder("main", [ONE, TWO], [BUILDER])],
-      setups(ONE, TWO),
-    );
+    const b = await steering([ONE, TWO], setups(ONE, TWO));
     b.program.play([
       { kind: "say", text: "the letter is sent" },
       { kind: "pause" },
@@ -889,7 +886,7 @@ describe("only a turn that was cut off is asked again", () => {
   });
 
   test("a refusal after acting leaves an earlier independent retry intact", async () => {
-    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    const b = await bench([OWN], []);
     const overloaded = refusedBy({ kind: "overloaded" });
     b.program.play([overloaded]);
     b.program.play([USED, overloaded]);
@@ -1660,7 +1657,7 @@ describe("a Tendy held with every rung spent", () => {
   test.each(["seven_day", "usage"])(
     "a saved %s weekly hold can be retried once without waiting for another turn",
     async (name) => {
-      const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+      const b = await bench([ONE], setups(ONE));
       try {
         const window = WindowName.spelled(name);
         const reason = "You've hit your weekly limit";
@@ -2843,10 +2840,7 @@ describe("a turn that answers disproves the account-wide limits on its account",
   test.each(["limit-warning", "limit-allowed"] as const)(
     "a current %s frees only the reported account and window before the turn ends",
     async (kind) => {
-      const b = await bench(
-        [ladder("main", [ONE, TWO], [BUILDER])],
-        setups(ONE, TWO),
-      );
+      const b = await bench([ONE, TWO], setups(ONE, TWO));
       try {
         const window = WindowName.spelled("seven_day");
         for (const route of [ONE, TWO])
@@ -2881,7 +2875,7 @@ describe("a turn that answers disproves the account-wide limits on its account",
   test.each(["answer", "limit-allowed", "limit-warning"] as const)(
     "a late %s leaves a new rejection in place even at the same reset",
     async (kind) => {
-      const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+      const b = await bench([ONE], setups(ONE));
       try {
         const window = WindowName.spelled("seven_day");
         const resets = stampOf(b.fake.clock.now() + 4 * HOUR_MS);
@@ -2916,7 +2910,7 @@ describe("a turn that answers disproves the account-wide limits on its account",
   );
 
   test("an older allowance cannot free a later quota or hide its warning, and a fresh allowance retires both", async () => {
-    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+    const b = await bench([ONE], setups(ONE));
     try {
       const window = WindowName.spelled("seven_day");
       const resets = stampOf(b.fake.clock.now() + 4 * HOUR_MS);

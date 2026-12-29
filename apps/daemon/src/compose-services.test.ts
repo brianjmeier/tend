@@ -1586,14 +1586,14 @@ describe("with three machines, a linked daemon learns where Home runs from the m
       three.clock,
       async () => ({
         tree: await treeOn(initial),
-        ladders: (
+        programs: (
           await rpcAnswer(initial, "settings.list", initial.app, {})
-        ).find((one) => one.setting.id === "models.ladders")?.from,
+        ).find((one) => one.setting.id === "programs")?.from,
       }),
-      ({ tree, ladders }) =>
+      ({ tree, programs }) =>
         tree.some((line) => line.startsWith(`${root} `)) &&
-        ladders?.kind === "chosen" &&
-        ladders.at === root,
+        programs?.kind === "chosen" &&
+        programs.at === root,
     );
     const started = await startedThere(initial, root, "devbox");
     const builder = startedBy(started);

@@ -131,7 +131,6 @@ const editors = new Map<SettingId, Editor>([
 ]);
 export const providerSetting = (listed: ListedSetting) =>
   editors.has(listed.setting.id);
-// When Safety has no reviewer the setup action belongs to the Safety row.
 export const visibleSetting = (listed: ListedSetting) =>
   listed.setting.id !== REVIEWER_CHOICE || listed.setting.value !== null;
 export function ProviderSetting(props: Props) {
