@@ -754,7 +754,15 @@ export type SourceView =
         readonly view: ShapeViews[S];
       };
     }[Shape]
-  | { readonly shape: "component"; readonly view: ComponentView };
+  | { readonly shape: "component"; readonly view: ComponentView }
+  | {
+      readonly shape: "reference";
+      readonly view: {
+        readonly garden: TendyId;
+        readonly name: string;
+        readonly shown: BoardRegion;
+      };
+    };
 
 export type ProposalView = {
   readonly id: string;

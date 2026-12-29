@@ -1177,12 +1177,46 @@ export const toolkitCardsOf = (
     });
 };
 
-export const fillBoard: FillBoard = (subject, board, data, now) => {
+const inlineRows = (view: SourceView | null): boolean =>
+  view === null ||
+  view.shape === "list" ||
+  view.shape === "graph" ||
+  (view.shape === "component" &&
+    view.view.regions.every((one) => inlineRows(one.view)));
+
+export const linkedContent = (source: SourceView | null) => {
+  const drawn =
+    source?.shape === "drawing"
+      ? source.view
+      : source?.shape === "canvas"
+        ? source.view.drawn
+        : null;
+  if (drawn?.drawing.kind === "view")
+    return { kind: "drawing", by: drawn.by, drawing: drawn.drawing } as const;
+  return inlineRows(source)
+    ? ({ kind: "inline" } as const)
+    : ({ kind: "open" } as const);
+};
+
+export const fillBoard: FillBoard = (subject, board, data, now) =>
+  fillBoardIn(subject, board, data, now, true);
+
+const fillBoardIn = (
+  subject: Subject,
+  original: GardenBoard,
+  data: Data,
+  now: number,
+  references: boolean,
+): Board => {
   const { boards } = viewsAt(dataIndexOf(data), now);
-  let byKey = boards.get(board);
-  const cacheKey = subjectKey(subject);
+  let byKey = boards.get(original);
+  const cacheKey = `${subjectKey(subject)}:${references}`;
   const cachedBoard = byKey?.get(cacheKey);
   if (cachedBoard !== undefined) return cachedBoard;
+  const board =
+    references || original.proposals.length === 0
+      ? original
+      : { ...original, proposals: [] };
   const owner = tendyOf(data, subject);
   const { homeId, byId, startedOf, helpersOf, insideOf, rowOf } = lookupsOf(
     data,
@@ -1555,7 +1589,10 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     ) =>
     (region: Region): BoardRegion => {
       const trouble =
-        insideTrouble(region, troubles, listing) ?? readTrouble(region, given);
+        region.component === "board.link"
+          ? "A link must be a board region, not nested inside a component."
+          : (insideTrouble(region, troubles, listing) ??
+            readTrouble(region, given));
       return {
         region,
         view:
@@ -1631,6 +1668,57 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return why;
   };
 
+  const referenced = (
+    region: Region,
+  ): { view: SourceView | null; trouble: string | null } => {
+    const unavailable = (trouble: string) => ({ view: null, trouble });
+    if (!references)
+      return unavailable(
+        "A linked region cannot contain another link. Open the child garden.",
+      );
+    const params = bindsSource(region) ? {} : givenIn(region);
+    const child = params.garden ? byId.get(params.garden) : undefined;
+    if (child === undefined)
+      return unavailable(
+        "The child garden is missing or archived. The link will return when it is available; unlink to remove it.",
+      );
+    if (child.id === owner.id || child.parent !== owner.id || !isListed(child))
+      return unavailable(
+        "This garden is no longer a direct child. Move it back or unlink this region.",
+      );
+    if (
+      !data.machines.some(
+        (one) => one.machine === child.machine && one.kind !== "notConnected",
+      )
+    )
+      return unavailable(
+        "The child garden is offline. Reconnect its machine to see current content.",
+      );
+    const kept = child.board.template.regions.find(
+      (one) => one.id === params.region,
+    );
+    if (kept === undefined)
+      return unavailable(
+        "The child no longer keeps this region. Restore it there or unlink this region.",
+      );
+    const shown = fillBoardIn(
+      { kind: "tendy", tendy: child.id },
+      child.board,
+      data,
+      now,
+      false,
+    ).regions.find((one) => one.region.id === kept.id);
+    if (shown === undefined)
+      return unavailable("The child's region is unavailable.");
+    return {
+      view: {
+        shape: "reference",
+        view: { garden: child.id, name: child.name, shown },
+      },
+      trouble: null,
+    };
+  };
+
   const shown = shownRegions(board);
 
   const regions: readonly BoardRegion[] = expandedBoard(
@@ -1638,10 +1726,19 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     shownComponents,
   ).regions.map(({ region, why }) => {
     const trouble = boardTrouble(region, why);
+    const content =
+      region.component === "board.link" && trouble === null
+        ? referenced(region)
+        : {
+            view:
+              trouble === null
+                ? viewIn(region, {}, pressedIn(region), [])
+                : null,
+            trouble,
+          };
     return {
       region,
-      view: trouble === null ? viewIn(region, {}, pressedIn(region), []) : null,
-      trouble,
+      ...content,
       proposals: board.proposals
         .filter((proposal) => regionOf(proposal.edit) === region.id)
         .map(proposalOf),
@@ -1657,7 +1754,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   };
   if (byKey === undefined) {
     byKey = new Map();
-    boards.set(board, byKey);
+    boards.set(original, byKey);
   }
   byKey.set(cacheKey, filled);
   return filled;

@@ -13,11 +13,16 @@ import type {
   ProposalView,
   SourceView,
 } from "../../../../../packages/view/src/index";
-import { onlyOnTheBoard } from "../../../../../packages/view/src/fill";
+import {
+  linkedContent,
+  onlyOnTheBoard,
+} from "../../../../../packages/view/src/fill";
 import { cx, Icon } from "../../kit/icons";
 import { Guard, IN_PLACE, Trouble } from "../could-not-draw";
 import { RegionHeading, RENDERS } from "./regions";
+import { DrawnPieces } from "./press";
 import { changeWords } from "../card";
+import { LiveData, useLive, GARDEN_IN_VIEW } from "../live";
 
 const InsideComponent = createContext(false);
 
@@ -25,7 +30,10 @@ const leftToTheBoard = (
   inside: boolean,
   view: SourceView | null,
 ): string | null =>
-  inside && view !== null && view.shape !== "component"
+  inside &&
+  view !== null &&
+  view.shape !== "component" &&
+  view.shape !== "reference"
     ? onlyOnTheBoard(view.shape)
     : null;
 
@@ -44,6 +52,8 @@ export function RegionBody({
     return <Trouble words={`${name} cannot be drawn: ${trouble}`} />;
   if (left !== null)
     return <Trouble words={`${name} cannot be drawn: ${left}`} />;
+  if (view?.shape === "reference")
+    return <ReferencedRegion reference={view.view} />;
   if (view?.shape === "component") {
     return (
       <>
@@ -196,5 +206,50 @@ function ComponentRegions({
         ))}
       </div>
     </InsideComponent.Provider>
+  );
+}
+
+function ReferencedRegion({
+  reference,
+}: {
+  readonly reference: Extract<SourceView, { shape: "reference" }>["view"];
+}) {
+  const live = useLive();
+  const { garden, name, shown } = reference;
+  const content = linkedContent(shown.view);
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-linked-garden={garden}>
+      <button
+        type="button"
+        className="max-w-full min-h-11 self-start rounded-control px-2 py-1 text-left text-meta wrap-anywhere text-accent hover:bg-accent-wash focus-visible:outline-2 focus-visible:outline-accent"
+        onClick={() =>
+          live.act({ kind: "open", subject: { kind: "tendy", tendy: garden } })
+        }
+      >
+        Open {name} · {shown.region.title ?? shown.region.id}
+      </button>
+      <LiveData live={{ ...live, here: garden, inView: GARDEN_IN_VIEW }}>
+        {content.kind === "drawing" ? (
+          <DrawnPieces
+            key={JSON.stringify(content.drawing.pieces)}
+            by={content.by}
+            pieces={content.drawing.pieces}
+            on={content.drawing.on}
+          />
+        ) : content.kind === "inline" ? (
+          <InsideComponent.Provider value={false}>
+            <RegionBody
+              region={shown.region}
+              view={shown.view}
+              trouble={shown.trouble}
+            />
+          </InsideComponent.Provider>
+        ) : (
+          <p className="m-0 text-meta text-muted">
+            Open the child garden to see this region and use its controls.
+          </p>
+        )}
+      </LiveData>
+    </div>
   );
 }

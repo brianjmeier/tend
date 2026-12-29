@@ -298,6 +298,22 @@ const viewOffered = (
   source: SourceView,
   offered: Offered,
 ): SourceView | null => {
+  if (source.shape === "reference") {
+    const shown = regionOffered(source.view.shown, offered)[0];
+    return shown === undefined
+      ? null
+      : { ...source, view: { ...source.view, shown } };
+  }
+  if (source.shape === "component")
+    return {
+      ...source,
+      view: {
+        ...source.view,
+        regions: source.view.regions.flatMap((one) =>
+          regionOffered(one, offered),
+        ),
+      },
+    };
   if (source.shape === "drawing") {
     const drawn = drawnOffered(source.view, offered);
     return drawn === null ? null : { shape: "drawing", view: drawn };

@@ -10,7 +10,7 @@ import {
   type View,
 } from "../../../protocol/src/index";
 import { hereMachineOf, machineWordsAt } from "../../../view/src/machines";
-import { fillBoard } from "../../../view/src/fill";
+import { fillBoard, linkedContent } from "../../../view/src/fill";
 import {
   faceOf,
   isTroubleView,
@@ -152,6 +152,23 @@ export const snapshot = (
   };
   const source = (shown: SourceView): readonly Block[] => {
     switch (shown.shape) {
+      case "reference": {
+        const { garden, name, shown: child } = shown.view;
+        const linked = linkedContent(child.view);
+        const label = text(`From ${name}`);
+        if (linked.kind === "drawing") {
+          const drawn = data.drawn.find(
+            (one) =>
+              one.by === garden &&
+              one.region === child.region.id &&
+              !isToolkitCard(one.region, one.made),
+          );
+          return drawn ? [label, ...drawing(drawn.view, now)] : [label];
+        }
+        return linked.kind === "inline" && child.view !== null
+          ? [label, ...source(child.view)]
+          : [label];
+      }
       case "component":
         return shown.view.regions.flatMap(regionBlocks);
       case "list":

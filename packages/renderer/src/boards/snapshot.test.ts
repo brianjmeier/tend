@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { TendyId } from "../../../protocol/src/index";
 import {
+  ComponentId,
   RESOURCES_REGION,
   lockedBoard,
   ToolkitId,
@@ -132,4 +133,63 @@ test("Resources holds what is leased on this machine by kind, a list that could 
     "Not listed here: what devbox holds.",
   ])
     expect(text).toContain(said);
+});
+
+test("a linked drawing exports under its parent name without the rest of the child board", () => {
+  const data = fixture();
+  const parent = TendyId.spelled("t-fern");
+  const child = TendyId.spelled("t-moss");
+  const component = ComponentId.spelled("board.link");
+  const board = lockedBoard({
+    id: "overview",
+    regions: [
+      {
+        id: "summary",
+        title: null,
+        component,
+        params: { garden: child, region: "plan" },
+      },
+    ],
+  });
+  const blocks = snapshot(
+    {
+      ...data,
+      tendies: data.tendies.map((one) =>
+        one.id === child
+          ? { ...one, parent }
+          : one.id === parent
+            ? {
+                ...one,
+                board,
+                components: [
+                  {
+                    id: component,
+                    params: ["garden", "region"],
+                    regions: [],
+                    troubles: [],
+                  },
+                ],
+              }
+            : one,
+      ),
+    },
+    parent,
+    () => {
+      throw new Error("unrelated page");
+    },
+    FIXTURE_NOW,
+    [],
+  );
+  const selected = selectBlocks(blocks, {
+    kind: "some",
+    elements: ["summary"],
+  });
+  if (selected.kind !== "selected") throw new Error(selected.why);
+  const content = flowchart(selected.blocks);
+  expect(content).toContain("From Moss");
+  expect(content).toContain("2 of 6 slices shipped.");
+  expect(content).not.toContain("Needs you");
+  expect(selectBlocks(blocks, { kind: "some", elements: ["plan"] }).kind).toBe(
+    "refused",
+  );
 });

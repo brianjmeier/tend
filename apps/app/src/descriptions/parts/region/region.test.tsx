@@ -4,6 +4,8 @@ import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 
 import {
+  ComponentId,
+  lockedBoard,
   RegionId,
   TendyId,
 } from "../../../../../../packages/protocol/src/index";
@@ -191,4 +193,234 @@ test("a board's conversation region draws no box, since the talk is drawn in the
   expect(view.getAllByRole("heading", { name: "Plan" }).length).toBeGreaterThan(
     0,
   );
+});
+
+test("a linked toolkit component renders the child's rows and attributes its press to the child region", async () => {
+  const data = fixture();
+  const parent = TendyId.spelled("t-juniper");
+  const child = TendyId.spelled("t-moss");
+  const source = data.tendies.find((one) => one.id === parent)!;
+  const component = ComponentId.spelled("reviews.progress");
+  const link = ComponentId.spelled("board.link");
+  const linked: Data = {
+    ...data,
+    tendies: data.tendies.map((one) =>
+      one.id === parent
+        ? {
+            ...one,
+            board: lockedBoard({
+              id: "parent",
+              regions: [
+                {
+                  id: "child",
+                  title: null,
+                  component: link,
+                  params: { garden: child, region: "reviews" },
+                },
+              ],
+            }),
+            components: [
+              {
+                id: link,
+                params: ["garden", "region"],
+                regions: [],
+                troubles: [],
+              },
+            ],
+          }
+        : one.id === child
+          ? {
+              ...one,
+              parent,
+              board: lockedBoard({
+                id: "child",
+                regions: [{ id: "reviews", title: "Reviews", component }],
+              }),
+              readings: source.readings!.map((reading) => ({
+                ...reading,
+                read: {
+                  kind: "read",
+                  at: null,
+                  value: {
+                    from: "Reviews",
+                    items: [
+                      {
+                        id: "review",
+                        title: "Review ready",
+                        end: "database only",
+                        word: null,
+                        tone: "plain",
+                        press: {
+                          label: "Open review",
+                          tool: "reviews.open",
+                          input: {},
+                          open: [],
+                          glyph: null,
+                        },
+                      },
+                    ],
+                  },
+                },
+              })),
+              components: [
+                {
+                  id: component,
+                  params: [],
+                  regions: [
+                    source.board.template.regions.find(
+                      (region) => region.id === "databases",
+                    )!,
+                  ],
+                  troubles: [],
+                },
+              ],
+            }
+          : one,
+    ),
+  };
+  const { view, seen, showing } = drawnLiveAt(
+    'root = Stack("stack", [Region("child")])',
+    linked,
+    parent,
+  );
+  expect(
+    view.getByRole("button", { name: "Open Moss · Reviews" }),
+  ).toBeTruthy();
+  expect(view.getAllByText("database only").length).toBeGreaterThan(0);
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "Open review" })),
+  );
+  expect(
+    seen.acts.filter((one) => one.kind === "pressBoard").map((one) => one.on),
+  ).toEqual([
+    {
+      board: { kind: "tendy", tendy: child },
+      region: RegionId.spelled("reviews"),
+    },
+  ]);
+  fireEvent.click(view.getByRole("button", { name: "Open Moss · Reviews" }));
+  expect(seen.acts.at(-1)).toEqual({
+    kind: "open",
+    subject: { kind: "tendy", tendy: child },
+  });
+  const description = 'root = Stack("stack", [Region("child")])';
+  const updated: Data = {
+    ...linked,
+    tendies: linked.tendies.map((one) =>
+      one.id === child
+        ? {
+            ...one,
+            readings: one.readings!.map((reading) => ({
+              ...reading,
+              read: {
+                kind: "read",
+                at: null,
+                value: {
+                  from: "Reviews",
+                  items: [
+                    {
+                      id: "review",
+                      title: "Review merged",
+                      end: "",
+                      word: null,
+                      tone: "plain",
+                      press: null,
+                    },
+                  ],
+                },
+              },
+            })),
+          }
+        : one,
+    ),
+  };
+  await act(async () => showing(description, updated));
+  expect(view.getByText("Review merged")).toBeTruthy();
+  expect(view.queryByText("Review ready")).toBeNull();
+  await act(async () =>
+    showing(description, {
+      ...updated,
+      tendies: updated.tendies.filter((one) => one.id !== child),
+    }),
+  );
+  expect(view.queryByText("Review merged")).toBeNull();
+  expect(view.getByText(/missing or archived/)).toBeTruthy();
+  await act(async () => showing(description, { ...updated }));
+  expect(view.getByText("Review merged")).toBeTruthy();
+  await act(async () =>
+    showing(description, {
+      ...updated,
+      tendies: updated.tendies.map((one) =>
+        one.id === parent
+          ? { ...one, board: lockedBoard({ id: "parent", regions: [] }) }
+          : one,
+      ),
+    }),
+  );
+  expect(view.queryByText("Review merged")).toBeNull();
+});
+
+test("the child plan stays live and Delete removes only its link", async () => {
+  const data = fixture();
+  const child = TendyId.spelled("t-moss");
+  const component = ComponentId.spelled("board.link");
+  const board = lockedBoard({
+    id: "overview",
+    regions: [
+      {
+        id: "progress",
+        title: null,
+        component,
+        params: { garden: child, region: "plan" },
+      },
+    ],
+  });
+  const linked: Data = {
+    ...data,
+    tendies: data.tendies.map((one) =>
+      one.id === child
+        ? { ...one, parent: FERN }
+        : one.id === FERN
+          ? {
+              ...one,
+              board,
+              components: [
+                ...one.components,
+                {
+                  id: component,
+                  params: ["garden", "region"],
+                  regions: [],
+                  troubles: [],
+                },
+              ],
+            }
+          : one,
+    ),
+  };
+  const text = 'root = Stack("stack", [Region("progress")])';
+  const { view, seen, showing } = drawnLiveAt(text, linked, FERN);
+  expect(view.getByText("2 of 6 slices shipped.")).toBeTruthy();
+  await act(async () =>
+    showing(text, {
+      ...linked,
+      drawn: linked.drawn.map((one) =>
+        one.by === child && one.region === "plan"
+          ? { ...one, view: { kind: "prose", markdown: "All six shipped." } }
+          : one,
+      ),
+    }),
+  );
+  expect(view.getByText("All six shipped.")).toBeTruthy();
+  expect(view.queryByText("2 of 6 slices shipped.")).toBeNull();
+  fireEvent.click(
+    view.container.querySelector<HTMLElement>('[data-card="progress"]')!,
+  );
+  fireEvent.click(view.getByRole("button", { name: /^Delete / }));
+  expect(seen.acts).toEqual([
+    {
+      kind: "erase",
+      tendy: FERN,
+      card: { kind: "region", region: RegionId.spelled("progress") },
+    },
+  ]);
 });

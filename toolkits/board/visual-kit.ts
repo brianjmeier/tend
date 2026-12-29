@@ -211,6 +211,12 @@ ${VISUAL_KIT_RECIPES.walkthrough.statements}
 
 For a decision, give \`messages.ask\` a visual argument: \`{ kind: "visual", statements }\`. Use read-only OpenUI. The person sees the initial view before opening any tab or detail. Keep the deciding evidence there and put only supporting detail in \`context\`. The options already belong to the question, so omit live data, actions and nested asks. The drawing travels with the question; change it with \`messages.revise\` using the same key.
 
+## Show a child’s work here
+
+“Keep the build plan here” or “Show both review queues side by side”: link the regions each direct child keeps. Use \`garden.peers\` for the child ID and \`board.component\` for its region IDs. For example, if the child is \`t-moss\` and its plan is \`plan\`, propose \`board.link({region: "build-plan", tendy: "t-moss", childRegion: "plan"})\`. Give each link its own name. Once kept, place it with \`board.move\` like any region. The child updates the original; no refresh messages. To remove just this link, use \`board.erase({kind: "region", name: "build-plan"})\`.
+
+For a one-time explanation, draw a note instead. For a child’s pending question, point to the original card; don’t ask it again.
+
 ## Pick the right composition (by what the person asks)
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`

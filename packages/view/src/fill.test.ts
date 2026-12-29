@@ -85,6 +85,8 @@ import {
   type TendyRowView,
 } from "./index";
 import { startingBoard } from "../../protocol/test-support/garden-boards";
+import { boardOffered, offeredBy } from "./offered";
+import { PHONE_CALLS } from "../../protocol/src/phone";
 import { BuildId } from "../../protocol/src/health";
 import { regionPresses } from "../../tend/src/press";
 
@@ -4994,5 +4996,210 @@ describe("a row reads the data it is drawn from", () => {
     const fresh = fernIn(structuredClone(settled)).state;
     fernIn(choosing);
     expect([fresh, fernIn(settled).state]).toEqual(["working", "working"]);
+  });
+});
+
+describe("live child region references", () => {
+  const link = {
+    id: "child-progress",
+    title: "Progress",
+    component: ComponentId.spelled("board.link"),
+    params: { garden: MOSS, region: "progress" },
+  };
+  const parentBoard = lockedBoard({ id: "parent", regions: [link] });
+  const childBoard = lockedBoard({
+    id: "child",
+    regions: [
+      {
+        id: "progress",
+        title: "Child progress",
+        component: "drawn",
+        source: { name: "garden.drawing", params: { drawing: "progress" } },
+      },
+    ],
+  });
+  const linkedData = (): Data => {
+    const data = fixture();
+    return {
+      ...data,
+      tendies: data.tendies.map((one) =>
+        one.id === MOSS
+          ? { ...one, parent: JUNIPER, board: childBoard }
+          : one.id === JUNIPER
+            ? {
+                ...one,
+                board: parentBoard,
+                components: [
+                  {
+                    id: link.component,
+                    params: ["garden", "region"],
+                    regions: [],
+                    troubles: [],
+                  },
+                ],
+              }
+            : one,
+      ),
+      drawn: [
+        {
+          by: MOSS,
+          region: RegionId.spelled("progress"),
+          view: { kind: "prose", markdown: "First" },
+          made: { kind: "tendy", tendy: MOSS },
+          at: null,
+        },
+      ],
+    };
+  };
+  const read = (data: Data) =>
+    fillBoard({ kind: "tendy", tendy: JUNIPER }, parentBoard, data, FIXTURE_NOW)
+      .regions[0]!;
+  test("resolves the kept child region live and clears missing, moved and offline content before returning", () => {
+    const data = linkedData();
+    expect(read(data).view?.shape).toBe("reference");
+    expect(JSON.stringify(read(data))).toContain("First");
+    const updated = {
+      ...data,
+      drawn: data.drawn.map((one) => ({
+        ...one,
+        view: { kind: "prose" as const, markdown: "Second" },
+      })),
+    };
+    expect(JSON.stringify(read(updated))).toContain("Second");
+    for (const absent of [
+      { ...data, tendies: data.tendies.filter((one) => one.id !== MOSS) },
+      {
+        ...data,
+        tendies: data.tendies.map((one) =>
+          one.id === MOSS ? { ...one, parent: FERN } : one,
+        ),
+      },
+      {
+        ...data,
+        tendies: data.tendies.map((one) =>
+          one.id === MOSS
+            ? { ...one, board: lockedBoard({ id: "child", regions: [] }) }
+            : one,
+        ),
+      },
+      {
+        ...data,
+        machines: [
+          {
+            machine: "local",
+            kind: "notConnected",
+            lastConnected: null,
+            reach: { kind: "trying" },
+            redials: true,
+          },
+        ],
+      } as Data,
+    ]) {
+      expect(read(absent).view).toBeNull();
+      expect(read(absent).trouble).not.toBeNull();
+      expect(JSON.stringify(read(absent))).not.toContain("First");
+    }
+    expect(JSON.stringify(read({ ...data }))).toContain("First");
+  });
+  test("a proposed child region is not content, and direct or nested links cannot recurse", () => {
+    const data = linkedData();
+    const changed = (
+      board: GardenBoard,
+      components = data.tendies.find((one) => one.id === MOSS)!.components,
+    ): Data => ({
+      ...data,
+      tendies: data.tendies.map((one) =>
+        one.id === MOSS ? { ...one, board, components } : one,
+      ),
+    });
+    const pending: GardenBoard = {
+      ...lockedBoard({ id: "child", regions: [] }),
+      proposals: [
+        {
+          id: "pending",
+          edit: { kind: "add", region: childBoard.template.regions[0]! },
+          by: { kind: "person" },
+          at: "2026-11-11T11:00:00Z",
+        },
+      ],
+    };
+    expect(read(changed(pending)).view).toBeNull();
+    const nested = {
+      ...link,
+      id: "progress",
+      params: { garden: JUNIPER, region: link.id },
+    };
+    const declaration = {
+      id: link.component,
+      params: ["garden", "region"],
+      regions: [],
+      troubles: [],
+    };
+    const cycle = read(
+      changed(lockedBoard({ id: "child", regions: [nested] }), [declaration]),
+    );
+    expect(JSON.stringify(cycle)).toContain("cannot contain another link");
+    expect(JSON.stringify(cycle)).not.toContain("First");
+    const component = ComponentId.spelled("reviews.nested");
+    const inside = read(
+      changed(
+        lockedBoard({
+          id: "child",
+          regions: [{ id: "progress", title: null, component }],
+        }),
+        [
+          declaration,
+          { id: component, params: [], regions: [nested], troubles: [] },
+        ],
+      ),
+    );
+    expect(JSON.stringify(inside)).toContain("not nested inside a component");
+    expect(JSON.stringify(inside)).not.toContain("First");
+  });
+
+  test("phone offers filter the actual child drawing, while desktop retains its child press origin", () => {
+    const initial = linkedData();
+    const data: Data = {
+      ...initial,
+      drawn: initial.drawn.map((one) => ({
+        ...one,
+        view: {
+          kind: "stack",
+          items: [
+            { kind: "prose", markdown: "Progress" },
+            {
+              kind: "press",
+              label: "Continue",
+              tool: "reviews.continue",
+              input: {},
+              open: [],
+              glyph: null,
+            },
+          ],
+        },
+      })),
+    };
+    const board = fillBoard(
+      { kind: "tendy", tendy: JUNIPER },
+      parentBoard,
+      data,
+      FIXTURE_NOW,
+    );
+    const desktop = JSON.stringify(
+      boardOffered(
+        board,
+        offeredBy(() => true),
+      ),
+    );
+    const phone = JSON.stringify(
+      boardOffered(
+        board,
+        offeredBy((name) => PHONE_CALLS.has(name)),
+      ),
+    );
+    expect(desktop).toContain("reviews.continue");
+    expect(desktop).toContain('"tendy":"t-moss"');
+    expect(phone).not.toContain("reviews.continue");
+    expect(phone).toContain("Progress");
   });
 });
