@@ -13,10 +13,12 @@ import {
   parseCommitId,
   parseRefName,
   succeeded,
+  spawnFaultWords,
   type Branch,
   type CommitId,
   type Command,
   type Push,
+  type Piped,
   type ReadingAt,
   type RefName,
   type BranchAt,
@@ -504,27 +506,24 @@ export const gitRepo = (
     }
   };
 
-  const gitOnce = async (
+  const gitCommand = async (
     where: Where,
     args: readonly string[],
-    signal: AbortSignal | null,
     extra: Pairs,
     stdin: Uint8Array,
-  ): Promise<Ran> => {
+  ): Promise<Command | Unknown> => {
     const probed = await isolation();
-    if (!("isolation" in probed))
-      return { ok: false, code: null, stdout: "", stderr: probed.why };
+    if (!("isolation" in probed)) return probed;
     const by = probed.isolation;
     if (by === "info-attributes" && where.kind !== "none") {
       const unisolated = await isolated(where.clone);
-      if (unisolated !== null)
-        return { ok: false, code: null, stdout: "", stderr: unisolated };
+      if (unisolated !== null) return { why: unisolated };
       older.resolve(probed.said);
     }
     if (by === "attr-source" && where.kind !== "none")
       await release(where.clone);
     const cwd = where.kind === "worktree" ? where.kept.at : under;
-    const cmd: Command = {
+    return {
       program: "git",
       args: [
         "--no-pager",
@@ -536,6 +535,18 @@ export const gitRepo = (
       env: envOf(where, extra),
       stdin,
     };
+  };
+
+  const gitOnce = async (
+    where: Where,
+    args: readonly string[],
+    signal: AbortSignal | null,
+    extra: Pairs,
+    stdin: Uint8Array,
+  ): Promise<Ran> => {
+    const cmd = await gitCommand(where, args, extra, stdin);
+    if ("why" in cmd)
+      return { ok: false, code: null, stdout: "", stderr: cmd.why };
     const output = await processes.run(cmd, signal);
     const code = output.exit.kind === "code" ? output.exit.code : null;
     const stderr =
@@ -1106,6 +1117,14 @@ export const gitRepo = (
     return head ?? { kind: "missing", path: found.kept.at };
   };
 
+  const STATUS = [
+    "status",
+    "--porcelain",
+    "--untracked-files=all",
+    "--ignore-submodules=dirty",
+    "-z",
+  ];
+
   const changed = async (
     found: Found,
     head: string,
@@ -1133,13 +1152,7 @@ export const gitRepo = (
     if (!edited.ok) return edited.code === 1 ? true : refusedBy(edited.stderr);
     // The files can match the recorded commit while the index still holds
     // someone's staged changes. Also check untracked files before removing.
-    const status = await done(where, [
-      "status",
-      "--porcelain",
-      "--untracked-files=all",
-      "--ignore-submodules=dirty",
-      "-z",
-    ]);
+    const status = await done(where, STATUS);
     return typeof status === "string" ? status !== "" : status;
   };
 
@@ -2227,6 +2240,257 @@ export const gitRepo = (
     ];
   };
 
+  const cleanAt = async (
+    found: Found,
+    expected: { readonly ref: string; readonly commit: CommitId },
+  ): Promise<RepoFault | null> => {
+    const underway = await underwayIn(found.kept.gitdir);
+    if (underway !== null)
+      return refusedBy(underwayWords(underway, found.kept.branch));
+    const on = await attachment(found.clone, found.kept);
+    if ("kind" in on) return on;
+    if (on.ref !== expected.ref || on.commit !== expected.commit)
+      return refusedBy(
+        "The checkout changed. Check the branch and commit before trying again.",
+      );
+    const dirty = await changed(found, expected.commit);
+    if (typeof dirty !== "boolean") return dirty;
+    return dirty ? { kind: "dirty", path: found.kept.at } : null;
+  };
+
+  const checkoutFiles = (
+    where: Where,
+    prefix: readonly string[],
+    args: readonly string[],
+  ) =>
+    done(where, [
+      ...prefix,
+      "checkout",
+      "--quiet",
+      "--no-overwrite-ignore",
+      ...args,
+    ]).catch((error: unknown) => refusedBy(thrownWords(error)));
+
+  type Position = { readonly ref: string; readonly commit: string };
+
+  // Only switch back over paths that still hold exactly what we put there.
+  // A normal checkout keeps unrelated edits, including their staging.
+  const switchBack = async (
+    found: Found,
+    installed: Position,
+    previous: Position,
+    replay: Reading | null,
+  ): Promise<RepoFault | null> => {
+    const where: Where = {
+      kind: "worktree",
+      clone: found.clone,
+      kept: found.kept,
+    };
+    const unknown = refusedBy(
+      "The checkout changed during the switch. Check its branch, index and files before continuing.",
+    );
+    const current = await attachment(found.clone, found.kept);
+    if ("kind" in current) return current;
+    // An unchanged HEAD cannot distinguish a partial checkout from a person's staging.
+    if (
+      current.ref === previous.ref &&
+      current.commit === previous.commit &&
+      (replay === null || (await headIn(replay.gitdir)) === previous.commit)
+    ) {
+      const dirty = await changed(found, previous.commit);
+      if (typeof dirty !== "boolean") return dirty;
+      return dirty
+        ? refusedBy(
+            "HEAD stayed put, but the index or files changed. Check git status, git diff --cached and git diff before continuing. Nothing was rolled back.",
+          )
+        : null;
+    }
+    const prefix = replay === null ? [] : [`--git-dir=${replay.gitdir}`];
+    const matches = async (expected: Position) => {
+      const on = await attachment(found.clone, found.kept);
+      const actual = replay === null ? expected : previous;
+      if ("kind" in on || on.ref !== actual.ref || on.commit !== actual.commit)
+        return false;
+      if (replay !== null && (await headIn(replay.gitdir)) !== expected.commit)
+        return false;
+      const status = await done(where, [...prefix, ...STATUS]);
+      if (typeof status !== "string") return false;
+      if (status === "") return true;
+      const changes = await done(where, [
+        "diff",
+        "--no-renames",
+        "--name-status",
+        "-z",
+        installed.commit,
+        previous.commit,
+        "--",
+      ]);
+      if (typeof changes !== "string" || changes.includes("\uFFFD"))
+        return false;
+      const paths = changes.split("\0").filter((_, i) => i % 2 === 1);
+      return (
+        paths.length === 0 ||
+        (await done(where, [
+          ...prefix,
+          "--literal-pathspecs",
+          ...STATUS,
+          "--",
+          ...paths,
+        ])) === ""
+      );
+    };
+    if (!(await matches(installed))) return unknown;
+    await checkoutFiles(
+      where,
+      prefix,
+      replay === null
+        ? [previous.ref.slice("refs/heads/".length)]
+        : ["--detach", previous.commit],
+    );
+    return (await matches(previous)) ? null : unknown;
+  };
+
+  const acknowledged = async (
+    output: ReadableStream<Uint8Array>,
+    expected: readonly string[],
+    signal: AbortSignal | null,
+  ): Promise<boolean> => {
+    const reader = output.getReader();
+    const stop = () => {
+      void reader.cancel().catch(() => undefined);
+    };
+    signal?.addEventListener("abort", stop, { once: true });
+    try {
+      signal?.throwIfAborted();
+      let reply = "";
+      while (!expected.includes(reply)) {
+        const chunk = await reader.read();
+        signal?.throwIfAborted();
+        if (chunk.done) return false;
+        reply += decoder.decode(chunk.value);
+        if (!expected.some((line) => line.startsWith(reply))) return false;
+      }
+      return true;
+    } finally {
+      signal?.removeEventListener("abort", stop);
+      reader.releaseLock();
+    }
+  };
+
+  const finishTransaction = async (
+    { input, output, group }: Piped,
+    committed: boolean,
+  ): Promise<boolean> => {
+    let ended = false;
+    const exited = group.wait().then(() => {
+      ended = true;
+    });
+    const sent =
+      committed ||
+      (await input.write(encoder.encode("abort\n")).then(
+        () => true,
+        () => false,
+      ));
+    const close = () =>
+      input.close().then(
+        () => true,
+        () => false,
+      );
+    if (!(await close()) && !(await close())) {
+      // Git keeps reading after releasing its locks. Only a terminal reply
+      // lets us end an idle process whose input we could not close.
+      if (
+        !sent ||
+        !(await acknowledged(output, ["commit: ok\n", "abort: ok\n"], null))
+      )
+        return false;
+      if (!ended) await group.kill();
+    }
+    await exited;
+    return true;
+  };
+
+  const installReplay = async (
+    found: Found,
+    asked: BranchAt,
+    replay: Reading,
+    commit: CommitId,
+    signal: AbortSignal | null,
+  ): Promise<RepoFault | null> => {
+    const where: Where = {
+      kind: "worktree",
+      clone: found.clone,
+      kept: found.kept,
+    };
+    const cmd = await gitCommand(where, ["update-ref", "--stdin"], [], NOTHING);
+    if ("why" in cmd) return refusedBy(cmd.why);
+    const started = await processes.pipe(cmd);
+    if (started.kind !== "started") return refusedBy(spawnFaultWords(started));
+    const { input, output, errors } = started.piped;
+    const ref = branchRef(asked.branch);
+    const temporary = [`--git-dir=${replay.gitdir}`];
+    let fault: RepoFault | null = null;
+    let sent = false;
+    let finished: boolean;
+    try {
+      // Prepare locks the branch and its HEAD.
+      await input.write(
+        encoder.encode(
+          `start\nupdate ${ref} ${commit} ${asked.head}\nprepare\n`,
+        ),
+      );
+      if (!(await acknowledged(output, ["start: ok\nprepare: ok\n"], signal)))
+        return refusedBy(
+          decoder.decode(errors()).trim() ||
+            "Git could not lock the branch at the requested commit.",
+        );
+      const blocked = await cleanAt(found, { ref, commit: asked.head });
+      if (blocked !== null) return blocked;
+      signal?.throwIfAborted();
+      // Switch the real files and index, but only ever detach the disposable HEAD.
+      const checked = await checkoutFiles(where, temporary, [
+        "--detach",
+        commit,
+      ]);
+      if (typeof checked !== "string") fault = checked;
+      else {
+        const state = await done(where, [...temporary, ...STATUS]);
+        if (typeof state !== "string") fault = state;
+        else if (state !== "") fault = { kind: "dirty", path: found.kept.at };
+        else {
+          signal?.throwIfAborted();
+          await input.write(encoder.encode("commit\n"));
+          sent = true;
+        }
+      }
+    } catch (error) {
+      fault = refusedBy(thrownWords(error));
+    } finally {
+      finished = await finishTransaction(started.piped, sent).catch(
+        () => false,
+      );
+    }
+    const now = await attachment(found.clone, found.kept);
+    if (!finished)
+      return refusedBy(
+        "Git did not confirm that the transaction ended. Check the branch and index before continuing.",
+      );
+    if ("kind" in now) return now;
+    if (now.ref === ref && now.commit === commit) return cleanAt(found, now);
+    if (now.ref === ref && now.commit === asked.head) {
+      const failed = await switchBack(found, { ref, commit }, now, replay);
+      if (failed !== null) return failed;
+    }
+    signal?.throwIfAborted();
+    return (
+      fault ??
+      refusedBy(
+        decoder.decode(errors()).trim() || "Git could not update the branch.",
+      )
+    );
+  };
+
+  let replays = 0;
   const rebase = (
     at: string,
     base: Branch,
@@ -2249,44 +2513,90 @@ export const gitRepo = (
       if (unfetched !== null) return unfetched;
       const theirs = await resolve(found.clone, `refs/remotes/origin/${base}`);
       if (theirs === null) return refusedBy(absentWords(base, found.origin));
-      const where: Where = {
-        kind: "worktree",
-        clone: found.clone,
-        kept: found.kept,
-      };
-      const identity = await identityOf(where, head);
-      if ("kind" in identity) return identity;
-      const ran = await git(
-        where,
-        ["rebase", "--quiet", "--no-autostash", theirs],
-        signal,
-        [...identity, ["GIT_EDITOR", "true"]],
-        NOTHING,
-      );
-      if (!ran.ok) {
-        const unmerged = await git(
+      const clone = found.clone;
+      signal?.throwIfAborted();
+      let scratch: string;
+      do {
+        scratch = `${clone}/tend-replay-${++replays}`;
+      } while ((await files.kind(scratch)).kind !== "missing");
+      const replay = await detachedAt(clone, scratch, asked.head);
+      if ("kind" in replay) return replay;
+      const where: Where = { kind: "worktree", clone, kept: replay };
+      let tip: CommitId | null = null;
+      try {
+        const identity = await identityOf(where, head);
+        if ("kind" in identity) return identity;
+        const ran = await git(
           where,
-          ["diff", "--name-only", "--diff-filter=U"],
-          null,
-          [],
+          [
+            "-c",
+            "rebase.updateRefs=false",
+            "rebase",
+            "--quiet",
+            "--no-autostash",
+            theirs,
+          ],
+          signal,
+          [...identity, ["GIT_EDITOR", "true"]],
           NOTHING,
         );
-        await git(where, ["rebase", "--abort"], null, [], NOTHING);
-        const files = unmerged.ok
-          ? unmerged.stdout.split("\n").filter((file) => file !== "")
-          : [];
-        return refusedBy(
-          files.length > 0
-            ? conflictedWords(found.kept.branch, base, files)
-            : ran.stderr,
-        );
+        signal?.throwIfAborted();
+        if (!ran.ok) {
+          const unmerged = await done(where, [
+            "diff",
+            "--name-only",
+            "--diff-filter=U",
+          ]);
+          return refusedBy(
+            typeof unmerged === "string" && unmerged !== ""
+              ? conflictedWords(found.kept.branch, base, unmerged.split("\n"))
+              : ran.stderr,
+          );
+        }
+        const now = await done(where, ["rev-parse", "--verify", "HEAD"]);
+        if (typeof now !== "string") return now;
+        const commit = parseCommitId(now);
+        if (typeof commit !== "string")
+          return refusedBy(`git left ${now}, which is not a commit id`);
+        if (commit === asked.head) {
+          const fault = await cleanAt(found, {
+            ref: branchRef(asked.branch),
+            commit,
+          });
+          signal?.throwIfAborted();
+          return fault ?? { kind: "rebased", commit };
+        }
+        tip = commit;
+        const reset = await done(where, [
+          "update-ref",
+          "--no-deref",
+          "HEAD",
+          asked.head,
+          commit,
+        ]);
+        if (typeof reset !== "string") return reset;
+        const fault = await installReplay(found, asked, replay, commit, signal);
+        return fault ?? { kind: "rebased", commit };
+      } finally {
+        if (await recordedAt(replay)) {
+          if ((await underwayIn(replay.gitdir)) === "rebase")
+            await done(where, ["rebase", "--abort"]);
+          if (tip !== null && (await headIn(replay.gitdir)) === asked.head)
+            await done(where, [
+              "update-ref",
+              "--no-deref",
+              "HEAD",
+              tip,
+              asked.head,
+            ]);
+          await done({ kind: "clone", clone }, [
+            "worktree",
+            "remove",
+            "--",
+            scratch,
+          ]);
+        }
       }
-      const now = await done(where, ["rev-parse", "--verify", "HEAD"]);
-      if (typeof now !== "string") return now;
-      const rebased = parseCommitId(now);
-      return typeof rebased === "string"
-        ? { kind: "rebased", commit: rebased }
-        : refusedBy(`git left ${now}, which is not a commit id`);
     });
 
   const squash = (
@@ -2460,14 +2770,11 @@ export const gitRepo = (
     return pin.commit;
   };
 
-  const placedAt = async (
+  const detachedAt = async (
     clone: string,
     at: string,
     tip: CommitId,
-  ): Promise<Extract<Read, { readonly kind: "placed" }> | RepoFault> => {
-    await emptied(at);
-    const unpruned = await prune(clone, at);
-    if (unpruned !== null) return unpruned;
+  ): Promise<Reading | RepoFault> => {
     const added = await done({ kind: "clone", clone }, [
       "worktree",
       "add",
@@ -2481,10 +2788,23 @@ export const gitRepo = (
     const gitdir = await madeAt(clone, at);
     if (gitdir === null)
       return refusedBy(`git made no checkout of ${clone} at ${at}`);
+    return { at, gitdir };
+  };
+
+  const placedAt = async (
+    clone: string,
+    at: string,
+    tip: CommitId,
+  ): Promise<Extract<Read, { readonly kind: "placed" }> | RepoFault> => {
+    await emptied(at);
+    const unpruned = await prune(clone, at);
+    if (unpruned !== null) return unpruned;
+    const reading = await detachedAt(clone, at, tip);
+    if ("kind" in reading) return reading;
     const now = await readRecord(clone);
     if (now === null || "kind" in now)
       return now ?? { kind: "missing", path: clone };
-    await save(clone, { ...now, readings: [...now.readings, { at, gitdir }] });
+    await save(clone, { ...now, readings: [...now.readings, reading] });
     return { kind: "placed", commit: tip };
   };
 
@@ -2606,35 +2926,61 @@ export const gitRepo = (
 
   const switched = async (
     found: Found,
+    from: { readonly ref: string; readonly commit: CommitId },
     to: Branch,
     mine: string | null,
     theirs: string | null,
-  ): Promise<string | RepoFault> => {
+  ): Promise<RepoFault | null> => {
     const where: Where = {
       kind: "worktree",
       clone: found.clone,
       kept: found.kept,
     };
-    if (mine === null && theirs === null)
-      return done(where, ["checkout", "--quiet", "--no-track", "-b", to]);
-    if (theirs === null) return done(where, ["checkout", "--quiet", to]);
-    if (mine === null)
-      return done(where, [
-        "checkout",
-        "--quiet",
-        "--no-track",
-        "-b",
-        to,
-        theirs,
-      ]);
-    const ahead = await stranded(found.clone, to, []);
-    if (typeof ahead !== "number") return ahead;
-    return done(
-      where,
-      ahead > 0
-        ? ["checkout", "--quiet", to]
-        : ["checkout", "--quiet", "--no-track", "-B", to, theirs],
+    const ref = branchRef(to);
+    const tip = theirs ?? mine ?? from.commit;
+    const refresh = async (old: string, next: string) => {
+      const listed = await listedWorktrees(found.clone);
+      if (
+        listed.length === 0 ||
+        listed.some((fields) => fields.includes(`branch ${ref}`))
+      )
+        return refusedBy(`Cannot refresh ${to} without knowing it is free.`);
+      return done(where, ["update-ref", "--", ref, next, old]);
+    };
+    if (mine !== null && mine !== tip) {
+      const updated = await refresh(mine, tip);
+      if (typeof updated !== "string") return updated;
+    }
+    const args = mine === null ? ["--no-track", "-b", to, tip] : [to];
+    const moved = await checkoutFiles(where, [], args);
+    const on = await attachment(found.clone, found.kept);
+    if ("kind" in on) return on;
+    const stayed = refusedBy(
+      "The branch changed during the switch. Check where it stands before trying again.",
     );
+    let fault: RepoFault = typeof moved === "string" ? stayed : moved;
+    if (on.ref === ref && on.commit === tip) {
+      const source = await resolve(found.clone, from.ref);
+      if (source === null) return stayed;
+      const blocked = await cleanAt(found, on);
+      if (source === from.commit && blocked === null) return null;
+      const failed = await switchBack(
+        found,
+        on,
+        { ref: from.ref, commit: source },
+        null,
+      );
+      if (failed !== null) return failed;
+      fault = blocked ?? stayed;
+    } else if (on.ref === from.ref && on.commit === from.commit) {
+      const failed = await switchBack(found, { ref, commit: tip }, from, null);
+      if (failed !== null) return failed;
+    } else return stayed;
+    if (mine !== null && mine !== tip) {
+      const restored = await refresh(tip, mine);
+      if (typeof restored !== "string") return restored;
+    }
+    return fault;
   };
 
   const move = (
@@ -2660,7 +3006,8 @@ export const gitRepo = (
       const unfetched = await fetch(found.clone, found.origin, signal);
       if (unfetched !== null) return unfetched;
       const standing = on.ref === branchRef(to);
-      if (from === to && standing) return { kind: "moved", from };
+      if (from === to && standing)
+        return (await cleanAt(found, on)) ?? { kind: "moved", from };
       const main = await defaultOf(
         found.clone,
         found.origin,
@@ -2690,8 +3037,24 @@ export const gitRepo = (
       if (nobody && absent === "refuse")
         return refusedBy(absentWords(to, found.origin));
       if (!standing) await vacate(found.record.worktrees, to);
-      const moved = standing ? "" : await switched(found, to, mine, theirs);
-      if (typeof moved !== "string") return moved;
+      const ahead =
+        !standing && mine !== null && theirs !== null && mine !== theirs
+          ? await stranded(found.clone, to, [])
+          : 0;
+      if (typeof ahead !== "number") return ahead;
+      const blocked = await cleanAt(found, on);
+      if (blocked !== null) return blocked;
+      signal?.throwIfAborted();
+      if (!standing) {
+        const moved = await switched(
+          found,
+          on,
+          to,
+          mine,
+          ahead > 0 ? null : theirs,
+        );
+        if (moved !== null) return moved;
+      }
       const now = await readRecord(found.clone);
       if (now === null || "kind" in now)
         return now ?? { kind: "missing", path: found.clone };
