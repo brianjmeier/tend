@@ -4617,24 +4617,6 @@ describe("which garden is Home, said once for every line that names a garden", (
 });
 
 describe("the gardens asleep in a Backyard", () => {
-  test("an empty Backyard stays on the shelf while its own question waits, even with every garden elsewhere", () => {
-    const data = wokenIn(snoozedFixture());
-    const away = {
-      ...data,
-      tendies: data.tendies.map((one) =>
-        one.id === BACKYARD ? one : { ...one, machine: "devbox" },
-      ),
-    };
-    const asking = {
-      ...away,
-      asks: [{ ...data.asks[0]!, from: BACKYARD }],
-    };
-    expect(
-      gardenTreeOf(asking, FIXTURE_NOW)!.backyards.map((row) => row.id),
-    ).toEqual([BACKYARD]);
-    expect(gardenTreeOf(away, FIXTURE_NOW)!.backyards).toEqual([]);
-  });
-
   test("the tree hands every machine's snoozed gardens as one list, soonest wake first, apart from the gardens under Home and beside each machine's Backyard", () => {
     const data = backyardsFixture();
     const wakes = (garden: TendyId) =>

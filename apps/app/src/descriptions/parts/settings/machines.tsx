@@ -474,6 +474,7 @@ export function MachinesSection({
         roles: [],
         mapRoles: [],
         gardens: [],
+        known: [],
         secrets: words,
         satAt,
         now,

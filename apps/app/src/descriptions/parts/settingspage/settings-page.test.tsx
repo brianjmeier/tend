@@ -1246,6 +1246,36 @@ describe("the one page", () => {
     ]).toEqual([["agents.sound"], "1 more as Home", [["set here", "accent"]]]);
   });
 
+  test("Garden settings keeps a Backyard no list offers: for what it sets, and when it is the garden opened", async () => {
+    const YARD = TendyId.spelled("t-yard");
+    const data: Data = {
+      ...settingsData(
+        HOME,
+        [
+          { id: YARD, name: "Backyard", parent: HOME, machine: "local" },
+          { id: BUILDER, name: "builder 1", parent: HOME, machine: "devbox" },
+        ],
+        "devbox",
+        ["local"],
+      ),
+      backyards: [{ machine: "local", garden: YARD }],
+    };
+    const drawnFor = async (
+      set: boolean,
+      first: OpensAt,
+    ): Promise<readonly TendyId[]> => {
+      cleanup();
+      const client = plantedIn(new Map([[YARD, set]]));
+      await drawnIn(data, client, first, null, () => {});
+      return shownGardens();
+    };
+    expect([
+      await drawnFor(true, AT_THE_TOP),
+      await drawnFor(false, AT_THE_TOP),
+      await drawnFor(false, gardenOpening(YARD, HOME)),
+    ]).toEqual([[YARD], [], [YARD]]);
+  });
+
   test("a garden listed for what it sets keeps its block and row once its last own value is cleared on the page", async () => {
     const shown = await connected([SOUND], 2);
     await shown.set(SOUND.id, false, shown.inner);

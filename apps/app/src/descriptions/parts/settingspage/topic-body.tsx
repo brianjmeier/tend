@@ -20,6 +20,7 @@ import {
   KEPT_UNDER_SECRETS,
   useGardenSettings,
 } from "../../../settings/readers";
+import type { Garden } from "../../../settings/gardens";
 import type { GardenRowAt } from "../../../settings/row-at";
 import type { DeclaredState } from "../../../settings/use-declared";
 import { OVERLAY_LISTEN } from "../../../overlay/watch";
@@ -29,7 +30,10 @@ import { MachineLinks } from "../machinessection/machinessection";
 import { Phones } from "../phonesection/phonesection";
 import { SafetyAround } from "../safetysection/safety";
 import { Secrets } from "../secretssection/secretssection";
-import { ReadAgainRefused } from "../gardensettings/gardensettings";
+import {
+  ReadAgainRefused,
+  setsAnything,
+} from "../gardensettings/gardensettings";
 import { ByKind, routesPicks, standsApart } from "../settingrow/by-kind";
 import { Refused, useRouted, type SettingsAt } from "../settingrow/settingrow";
 import { type Opened } from "../settings/opened";
@@ -190,6 +194,93 @@ function Personal({
   }
 }
 
+function GardenRows({
+  at,
+  gardens,
+  open,
+}: {
+  readonly at: SettingsAt;
+  readonly gardens: readonly Garden[];
+  readonly open: Visit;
+}) {
+  if (gardens.length === 0) return <div className={ROW}>No gardens yet.</div>;
+  return gardens.map((g) => (
+    <button
+      type="button"
+      className={ROW + " w-full text-left hover:bg-hover"}
+      key={g.id}
+      onClick={() => open(g.id, "gardens")}
+    >
+      <Icon name="sprout" size={16} />
+      <RowLabel
+        label={g.name}
+        sub={
+          g.machine === SAT_AT_WORDS || g.machine === at.facts.satAt
+            ? null
+            : g.machine
+        }
+      />
+      <Icon name="chevron_r" size={15} />
+    </button>
+  ));
+}
+
+/** The garden rows, and after them each garden no list offers that still holds settings of its own. */
+function RowsWithSet({
+  at,
+  gardens,
+  unlisted: [next, ...rest],
+  open,
+}: {
+  readonly at: SettingsAt;
+  readonly gardens: readonly Garden[];
+  readonly unlisted: readonly Garden[];
+  readonly open: Visit;
+}) {
+  return next === undefined ? (
+    <GardenRows at={at} gardens={gardens} open={open} />
+  ) : (
+    <RowsIfSet
+      key={next.id}
+      at={at}
+      gardens={gardens}
+      next={next}
+      rest={rest}
+      open={open}
+    />
+  );
+}
+
+function RowsIfSet({
+  at,
+  gardens,
+  next,
+  rest,
+  open,
+}: {
+  readonly at: SettingsAt;
+  readonly gardens: readonly Garden[];
+  readonly next: Garden;
+  readonly rest: readonly Garden[];
+  readonly open: Visit;
+}) {
+  const settings = useGardenSettings(
+    at.readers,
+    at.places.atOf(next.id),
+    at.moved,
+    KEPT_UNDER_SECRETS,
+  );
+  const set = setsAnything(settings, at.places.rowAtOf(next.id));
+  return (
+    <RowsWithSet
+      at={at}
+      gardens={set ? [...gardens, next] : gardens}
+      unlisted={rest}
+      open={open}
+    />
+  );
+}
+
 function GardenLinks({
   at,
   garden,
@@ -207,26 +298,12 @@ function GardenLinks({
   if (garden === home)
     return (
       <Group level="h3" name="Choose a garden" note={null}>
-        {!at.facts.gardens.length && <div className={ROW}>No gardens yet.</div>}
-        {at.facts.gardens.map((g) => (
-          <button
-            type="button"
-            className={ROW + " w-full text-left hover:bg-hover"}
-            key={g.id}
-            onClick={() => open(g.id, "gardens")}
-          >
-            <Icon name="sprout" size={16} />
-            <RowLabel
-              label={g.name}
-              sub={
-                g.machine === SAT_AT_WORDS || g.machine === at.facts.satAt
-                  ? null
-                  : g.machine
-              }
-            />
-            <Icon name="chevron_r" size={15} />
-          </button>
-        ))}
+        <RowsWithSet
+          at={at}
+          gardens={at.facts.gardens}
+          unlisted={at.facts.known.filter((g) => !at.facts.gardens.includes(g))}
+          open={open}
+        />
       </Group>
     );
   if (state.listing.kind !== "read") return null;

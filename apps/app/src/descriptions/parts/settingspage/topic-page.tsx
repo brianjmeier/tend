@@ -28,6 +28,7 @@ import { Icon, cx } from "../../../kit/icons";
 import { navRowClass } from "../../../kit/primitives";
 import { SearchBox } from "../../../kit/search-box";
 import { useTimers } from "../../../kit/timers";
+import { isHere } from "../../../settings/edits";
 import { FIELD, ROW } from "../../../settings/row";
 import { RowLabel } from "../../../settings/row-label";
 import { Group, GROUPS } from "../../../settings/group";
@@ -160,11 +161,17 @@ function resultsFor(
     ? reviews
     : storage;
   const repositoryByGarden = new Map(
-    repositories.map((row) => [row.garden, row.repository]),
+    repositories.map((row) => [row.garden, row]),
   );
-  for (const garden of at.facts.gardens) {
-    const address = repositoryByGarden.get(garden.id);
-    if (address) {
+  const offered = new Set(at.facts.gardens.map((g) => g.id));
+  for (const garden of at.facts.known) {
+    const visible = offered.has(garden.id);
+    const row = repositoryByGarden.get(garden.id);
+    if (
+      row?.repository &&
+      (visible || isHere(row.from, { kind: "chosen", at: garden.id }))
+    ) {
+      const address = row.repository;
       const name =
         repositoryName(address) ??
         (address.startsWith("/")
@@ -183,6 +190,7 @@ function resultsFor(
       }
     }
     if (
+      visible &&
       scored({
         id: garden.name,
         label: garden.name,
@@ -278,7 +286,7 @@ export function TopicPage({
     home;
   const garden =
     (topic.scoped || topic.key === "gardens") &&
-    at.facts.gardens.some((g) => g.id === owner)
+    at.facts.known.some((g) => g.id === owner)
       ? owner
       : home;
   const active: Place = {
@@ -288,7 +296,7 @@ export function TopicPage({
   };
   const [kept, keep] = useState<readonly Place[]>([]);
   const stored = kept.filter(
-    (p) => p.garden === home || at.facts.gardens.some((g) => g.id === p.garden),
+    (p) => p.garden === home || at.facts.known.some((g) => g.id === p.garden),
   );
   // Only visited editors get a place. Secret and sign-in fields never linger behind another topic.
   const hold = ![
@@ -434,8 +442,12 @@ export function TopicPage({
     </button>
   );
   const scope = topic.scoped || topic.key === "gardens";
+  // The garden open now stays named, though no list offers it.
+  const choices = at.facts.known.filter(
+    (g) => g.id === garden || at.facts.gardens.includes(g),
+  );
   const selector =
-    scope && at.facts.gardens.length > 0 ? (
+    scope && choices.length > 0 ? (
       <select
         aria-label="Garden"
         className={
@@ -444,7 +456,7 @@ export function TopicPage({
         value={garden}
         onChange={(e) =>
           visit(
-            at.facts.gardens.find((g) => g.id === e.target.value)?.id ?? home,
+            choices.find((g) => g.id === e.target.value)?.id ?? home,
             topic.key,
           )
         }
@@ -456,7 +468,7 @@ export function TopicPage({
               ? "All repositories"
               : "Home defaults"}
         </option>
-        {at.facts.gardens.map((g) => (
+        {choices.map((g) => (
           <option key={g.id} value={g.id}>
             {g.name}
             {g.machine === SAT_AT_WORDS || g.machine === at.facts.satAt

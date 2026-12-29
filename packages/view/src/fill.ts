@@ -116,6 +116,7 @@ import { piecesOf, presser, type PressedOn, type PressShown } from "./press";
 import { askLineOf, askViewOf, distinctMaps, mapKeyOf } from "./asks";
 import { holdsViewOf } from "./holds";
 import { heardWords, machineWords } from "./machines";
+import { isHiddenBackyard, isShown } from "./backyards";
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting";
 import { repositoryLineOf } from "./repository";
 import { graphedOf } from "./graphed";
@@ -563,17 +564,8 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const kept = index.backyardsCache.get(id);
     if (kept !== undefined) return kept;
     if (yards.size === 0) return EMPTY_TENDIES;
-    const occupied = new Set<string>();
-    for (const tendy of data.tendies)
-      if (isListed(tendy) && !yards.has(tendy.id)) occupied.add(tendy.machine);
     const result = childrenOf(id).filter(
-      (yard) =>
-        yards.has(yard.id) &&
-        (occupied.has(yard.machine) ||
-          children.has(yard.id) ||
-          yard.state.kind !== "idle" ||
-          waits.has(yard.id) ||
-          callsOf(data, yard).length > 0),
+      (yard) => yards.has(yard.id) && !isHiddenBackyard(data, yard.id),
     );
     index.backyardsCache.set(id, result);
     return result;
@@ -1091,7 +1083,7 @@ export const gardenFactsOf = (
       tone: "plain" as const,
     })),
   };
-  const inside = insideOf(owner.id).filter(isListed).length;
+  const inside = insideOf(owner.id).filter((one) => isShown(data, one)).length;
   const machine = machineOf(owner);
   const facts = isHome
     ? [tendiesWords(inside)]

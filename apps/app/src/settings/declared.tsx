@@ -632,6 +632,7 @@ export function FallbackSetting({
           machines: at.facts.machines,
           roles: at.facts.mapRoles,
           gardens: at.facts.gardens,
+          known: at.facts.known,
         }}
         picker={at.calls.picker}
         measure={useScroll()}
