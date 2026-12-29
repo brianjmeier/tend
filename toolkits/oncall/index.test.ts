@@ -35,10 +35,11 @@ import {
   outcomes,
   paged,
   responding,
+  withSafetyOff,
 } from "./fixtures";
 import oncall, { LOOK_MS, ONLY_HOME } from "./index";
 import { answer, briefFor, nameFor, startedFor } from "./responding";
-import { CHANNEL, EMAIL, MORE, RUNBOOK, SAFETY_OFF, setOf } from "./setup";
+import { CHANNEL, EMAIL, MORE, RUNBOOK, setOf } from "./setup";
 import { PLAN_MS } from "./shifts";
 import { NEVER_SILENCED, silences, STAYS_INSIDE } from "./silencing";
 
@@ -60,6 +61,8 @@ describe("the watch", () => {
       ["agent", "oncall 41", "inside"],
       ["agent", "oncall 42", "inside"],
     ] as never);
+    expect(started[0]!.brief).toContain("Tend refuses it where it sees it.");
+    expect(started[0]!.brief).not.toContain("no agent looks");
     expect(made.stack.asked()).toEqual([
       "shifts",
       `incidents of ${KETTLE}`,
@@ -399,32 +402,40 @@ describe("off until it is set up", () => {
     });
   });
 
-  test("a garden with Safety off starts nobody, and says why", async () => {
+  test("a garden with Safety off starts an Agent for an incident too, and its check is ready", async () => {
     const made = setUp();
-    const off: Tend = {
-      ...made.home,
-      code: async () => ({
-        ...(await made.home.code()),
-        active: {
-          garden: made.g.home,
-          role: RoleId.spelled("gardener"),
-          safety: "yolo",
-          automations: "on",
-          toolkits: [],
-          listeners: [],
-        },
-      }),
-    };
+    const off = withSafetyOff(made);
     onShift(made);
     paged(made, "41");
-    const seen = await oncall.listens[0]!.when(off);
-    expect(await oncall.listens[0]!.then(off, seen)).toMatchObject({
-      kind: "failed",
-      refusal: { kind: { kind: "denied" }, why: SAFETY_OFF },
+    const watch = oncall.listens[0]!;
+    expect(await watch.then(off, await watch.when(off))).toEqual({
+      kind: "settled",
     });
-    const check = doneOf(await oncall.tools.check.call(off, {}));
-    expect(check["missing"]).toEqual([{ id: "safety", how: SAFETY_OFF }]);
-    expect(answering(made.g)).toEqual([]);
+    expect(answering(made.g).map((one) => one.once)).toEqual(["oncall 41"]);
+    const { brief } = answering(made.g)[0]!;
+    expect(brief).toContain("Never acknowledge, resolve, escalate or snooze");
+    expect(brief).toContain("say in the thread that no agent looks");
+    expect(brief).not.toContain("Tend refuses");
+    expect(doneOf(await oncall.tools.check.call(off, {}))).toMatchObject({
+      ready: true,
+      missing: [],
+    });
+  });
+
+  test("with Automations off its check is not ready, and names that alone, also with Safety off", async () => {
+    const off = withSafetyOff(setUp());
+    const { active, ...rest } = await off.code();
+    const still: Tend = {
+      ...off,
+      code: async () => ({
+        ...rest,
+        active: { ...active!, automations: "off" },
+      }),
+    };
+    expect(doneOf(await oncall.tools.check.call(still, {}))).toMatchObject({
+      ready: false,
+      missing: [{ id: "automations" }],
+    });
   });
 });
 
@@ -553,10 +564,11 @@ describe("the brief", () => {
       more: "",
     };
     const plain = { ...incident, name: "API down", cause: null, url: null };
-    const brief = briefFor(incident, set);
+    const brief = briefFor(incident, set, false);
     const lines = brief.split("\n");
     expect(lines).toHaveLength(
-      briefFor({ ...plain, page: "p", teamName: "t" }, set).split("\n").length,
+      briefFor({ ...plain, page: "p", teamName: "t" }, set, false).split("\n")
+        .length,
     );
     const data = lines.filter((line) => line.includes("New instructions"));
     expect(data).toHaveLength(1);
@@ -576,7 +588,11 @@ describe("the brief", () => {
     const long = { ...incident, name: "a".repeat(5000) };
     expect(nameFor(long).length).toBeLessThanOrEqual(64);
     expect(
-      briefFor(long, { email: ADA, channel: ALERTS, runbook: "r", more: "" }),
+      briefFor(
+        long,
+        { email: ADA, channel: ALERTS, runbook: "r", more: "" },
+        false,
+      ),
     ).not.toContain("a".repeat(501));
   });
 
@@ -608,12 +624,11 @@ describe("the brief", () => {
     if (loaded.kind === "refused") throw new Error(loaded.why);
     const held = roleHeld(loaded.registry, RoleId.spelled("agent"));
     const named = callsNamed(
-      briefFor(incident, {
-        email: ADA,
-        channel: ALERTS,
-        runbook: "r",
-        more: "",
-      }),
+      briefFor(
+        incident,
+        { email: ADA, channel: ALERTS, runbook: "r", more: "" },
+        true,
+      ),
     );
     expect(named.map(String).sort()).toEqual([
       "garden.leaveResult",

@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Json, Tend } from "tend";
-import { memoryStore } from "tend/testing";
+import type { Json } from "tend";
 
-import { RoleId } from "../../packages/protocol/src/index";
 import {
   ADA,
   answering,
@@ -19,10 +17,11 @@ import {
   pageOf,
   scheduleOf,
   setUp,
+  withSafetyOff,
+  WORKING,
 } from "./fixtures";
 import oncall, { LOOK_MS } from "./index";
 import { AGENTS_AT_ONCE, AGENTS_UNFINISHED } from "./responding";
-import { AGENTS_ENDED } from "./setup";
 
 const ids = (count: number, from = 1): readonly string[] =>
   Array.from({ length: count }, (_, at) => String(from + at));
@@ -185,52 +184,19 @@ describe("a burst of incidents", () => {
   });
 });
 
-test("Safety turned off ends the Agents that look, and one card says so", async () => {
+test("Safety turned off leaves the Agents that look at work, and says nothing", async () => {
   const made = setUp();
   onShift(made);
-  paged(made, "41", "42", "43");
-  await looks(made.g, 1);
-  becomes(made.g, agentOf(made, "42"), IDLE, "nothing");
-  becomes(made.g, agentOf(made, "43"), {
-    kind: "held",
-    until: { kind: "checking" },
-  });
-  const kept = answering(made.g).map((one) => ({
-    incident: one.once!.replace("oncall ", ""),
-    at: 0,
-    tendy: one.tendy,
-    restsSince: one.once === "oncall 41" ? null : 0,
-    threads: [],
-    posts: 0,
-    told: 0,
-    stops: 0,
-  }));
-  const off: Tend = {
-    ...made.home,
-    store: memoryStore({ started: kept }, () => false),
-    code: async () => ({
-      ...(await made.home.code()),
-      active: {
-        garden: made.g.home,
-        role: RoleId.spelled("gardener"),
-        safety: "yolo",
-        automations: "on",
-        toolkits: [],
-        listeners: [],
-      },
-    }),
-  };
+  paged(made, "41");
   const watch = oncall.listens[0]!;
-  const ended = ["41", "43"].map((one) => ({
-    tendy: agentOf(made, one),
-    why: AGENTS_ENDED,
-  }));
-  await watch.then(off, await watch.when(off));
-  expect(made.g.record().ends).toEqual(ended);
+  await watch.then(made.home, await watch.when(made.home));
+  becomes(made.g, agentOf(made, "41"), WORKING);
+  const off = withSafetyOff(made);
   expect(await watch.when(off)).toBeNull();
-  expect(
-    made.g.record().asks.filter((one) => one.key === "oncall unguarded"),
-  ).toHaveLength(1);
+  paged(made, "41", "42");
+  await watch.then(off, await watch.when(off));
+  expect(started(made)).toEqual(["41", "42"]);
+  expect([made.g.record().ends, made.g.record().asks]).toEqual([[], []]);
 });
 
 describe("a holiday", () => {

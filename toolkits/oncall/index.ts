@@ -5,13 +5,11 @@ import {
   refusal,
   refused,
   refusesNothing,
-  type Answer,
   type GatedCall,
   type Got,
   type Outcome,
   type Refusal,
   type Tend,
-  type TendyId,
 } from "tend";
 
 import {
@@ -35,7 +33,6 @@ import {
   type Answered,
 } from "./responding";
 import {
-  AGENTS_ENDED,
   CHANNEL,
   channelRefusal,
   check,
@@ -44,8 +41,6 @@ import {
   missingOf,
   MORE,
   RUNBOOK,
-  SAFETY_OFF,
-  safetyOff,
   setOf,
   SETUP_SKILL,
   type SetUp,
@@ -79,7 +74,6 @@ type Watched = {
 };
 
 type Seen = Watched & {
-  readonly unguarded: readonly Answered[];
   readonly stopped: readonly Answered[];
 };
 
@@ -147,13 +141,6 @@ const watched = async (
   );
   const unread = (await isUnreadChanged(tend, unstarted)) ? unstarted : null;
   const fresh = unanswered(all, open.value.incidents);
-  if (fresh.length > 0 && (await safetyOff(tend)))
-    return {
-      ...idle,
-      waiting: null,
-      unread,
-      refusal: refusal("denied", SAFETY_OFF),
-    };
   return {
     set,
     starts: fresh.slice(0, free),
@@ -177,8 +164,6 @@ const look = async (tend: Tend): Promise<Seen | null> => {
   const stopped = all.filter(
     (one) => !looking.includes(one) && one.told < one.posts,
   );
-  const unguarded =
-    unfinished.length > 0 && (await safetyOff(tend)) ? unfinished : [];
   const free = Math.max(
     0,
     Math.min(
@@ -193,43 +178,17 @@ const look = async (tend: Tend): Promise<Seen | null> => {
   return waits ||
     seen.unread !== null ||
     seen.refusal !== null ||
-    seen.starts.length + stopped.length + unguarded.length > 0
+    seen.starts.length + stopped.length > 0
     ? {
         ...seen,
         waiting: waits ? seen.waiting : null,
         stopped,
-        unguarded,
       }
     : null;
 };
 
-/** Without Safety nothing holds an Agent to On-call's rules, so those with work left are ended. */
-const endedUnguarded = async (
-  tend: Tend,
-  looking: readonly Answered[],
-): Promise<readonly Refusal[]> => {
-  if (looking.length === 0) return [];
-  const answers: Answer[] = [];
-  for (const one of looking)
-    answers.push(await tend.end(one.tendy as TendyId, AGENTS_ENDED));
-  answers.push(
-    await tend.show({
-      key: "oncall unguarded",
-      what: "On-call ended its Agents, as Safety is off",
-      context: `${AGENTS_ENDED}. They looked at: ${looking.map((one) => one.incident).join(", ")}. No new one starts until Safety is on again. What they found is kept with them.`,
-      at: { kind: "none" },
-    }),
-  );
-  return answers.flatMap((one) =>
-    one.kind === "refused" ? [one.refusal] : [],
-  );
-};
-
 const act = async (tend: Tend, seen: Seen): Promise<Outcome> => {
-  const refusals = [
-    ...(await endedUnguarded(tend, seen.unguarded)),
-    ...(await answer(tend, seen.starts, seen.set)),
-  ];
+  const refusals = [...(await answer(tend, seen.starts, seen.set))];
   if (seen.waiting !== null)
     refusals.push(...only(await showWaiting(tend, seen.waiting)));
   if (seen.unread !== null)
@@ -271,7 +230,7 @@ export default defineToolkit({
   id: "oncall",
   name: "On-call",
   needs:
-    "Added by Home's Tendy to the role it wears, with settings.carry; its on-call-setup skill then says the rest. Needs Safety and Automations on, a Better Stack account, and the Slack MCP server signed in on the machine Home stands on.",
+    "Added by Home's Tendy to the role it wears, with settings.carry; its on-call-setup skill then says the rest. Needs Automations on, a Better Stack account, and the Slack MCP server signed in on the machine Home stands on. While Safety is off, its Agents are still told its rules, but Tend refuses them nothing those forbid and asks nothing before they post in Slack.",
   jobs: [],
   settings: [
     {

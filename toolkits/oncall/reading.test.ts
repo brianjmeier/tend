@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import type { Json, Tend } from "tend";
 
-import { RoleId } from "../../packages/protocol/src/index";
 import {
   ADA,
   answering,
@@ -21,7 +20,6 @@ import {
   setUp,
 } from "./fixtures";
 import oncall from "./index";
-import { SAFETY_OFF } from "./setup";
 
 const LACKS = ["missing", "null"] as const;
 
@@ -220,36 +218,6 @@ describe("the card of incidents that cannot be read", () => {
     ).toMatchObject({ kind: "failed", refusal: { why: "no" } });
     await looks(made.g, 1);
     expect(cards(made)).toEqual([UNREAD_41]);
-  });
-
-  test("is shown while Safety is off too, beside why no other gets an Agent", async () => {
-    const made = watching();
-    const at = made.g.clock.now();
-    lists(
-      made,
-      incidentOf("41", KETTLE, at, { started_at: null }),
-      incidentOf("42", KETTLE, at),
-    );
-    const off: Tend = {
-      ...made.home,
-      code: async () => ({
-        ...(await made.home.code()),
-        active: {
-          garden: made.g.home,
-          role: RoleId.spelled("gardener"),
-          safety: "yolo",
-          automations: "on",
-          toolkits: [],
-          listeners: [],
-        },
-      }),
-    };
-    const watch = oncall.listens[0]!;
-    expect(await watch.then(off, await watch.when(off))).toMatchObject({
-      kind: "failed",
-      refusal: { why: SAFETY_OFF },
-    });
-    expect([started(made), cards(made)]).toEqual([[], [UNREAD_41]]);
   });
 });
 

@@ -13,6 +13,7 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { RoleId } from "../../packages/protocol/src/index";
 import agent from "../../roles/agent/index";
 import gardener from "../../roles/gardener/index";
 import gardenToolkit from "../garden/index";
@@ -330,6 +331,22 @@ export const WORKING: RosterEntry["state"] = {
 };
 
 export type Made = ReturnType<typeof setUp>;
+
+/** Home's own hand while its garden lets every call through. */
+export const withSafetyOff = ({ g, home }: Made): Tend => ({
+  ...home,
+  code: async () => ({
+    ...(await home.code()),
+    active: {
+      garden: g.home,
+      role: RoleId.spelled("gardener"),
+      safety: "yolo",
+      automations: "on",
+      toolkits: [],
+      listeners: [],
+    },
+  }),
+});
 
 export const onShift = ({ g, stack }: Made): void => {
   const from = g.clock.now() - HOUR;
