@@ -1797,6 +1797,61 @@ describe("a Reviewer that posted stands by for the next head, through review's p
     expect(g.promised(reviewer)).toEqual([]);
   });
 
+  test.each([false, true])(
+    "a busy wait followed with open=%s settles with the right wait",
+    async (open) => {
+      const { g, lead, reviewer } = await standingBy();
+      const there = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      g.swap({
+        kind: "toolkit",
+        toolkit: WAITS_SLOWLY(async () => {
+          there.resolve();
+          await gate.promise;
+        }),
+      });
+      const waiting = lead.call("seam.follow", { open: true });
+      await there.promise;
+      expect((await lead.call("seam.follow", { open })).kind).toBe("done");
+      gate.resolve();
+      expect((await waiting).kind).toBe("done");
+      expect(g.promised(reviewer).map((one) => one.words)).toEqual(
+        open ? [STANDS_BY_APPROVED] : [],
+      );
+    },
+  );
+
+  test.each([false, true])(
+    "follow with open=%s during the next checkout returns without blocking it",
+    async (open) => {
+      const { g, lead, reviewer, next } = await standingBy();
+      const cleared: number[] = [];
+      g.swap({
+        kind: "toolkit",
+        toolkit: assigningWith((tend, input) =>
+          review.tools.assign.call(
+            {
+              ...tend,
+              moveReading: async (...args) => {
+                expect(
+                  (await tend.call("review.follow", { key: input.key, open }))
+                    .kind,
+                ).toBe("done");
+                cleared.push(g.promised(reviewer).length);
+                return tend.moveReading(...args);
+              },
+            },
+            input,
+          ),
+        ),
+      });
+      expect(reviewerOf(await assigned(lead, next, 2, KEEP))).toBe(reviewer);
+      expect(cleared).toEqual([open ? 1 : 0]);
+      expect(g.promised(reviewer)).toEqual([]);
+      expect(g.standsAt(reviewer)).toBe(next.commit);
+    },
+  );
+
   test("a look is answered at once while a letter hangs", async () => {
     const { g, lead, reviewer, next } = await standingBy();
     g.swap({ kind: "toolkit", toolkit: LETTERS_HANG });
