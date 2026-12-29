@@ -131,7 +131,6 @@ async fn listed(url: &str) -> Result<Vec<Listed>, String> {
     response.json().await.map_err(unread)
 }
 
-/// A candidate's title counts its commits on main. The date only decides between titles without a count.
 fn newest_candidates(list: Vec<Listed>, running: &str) -> Vec<String> {
     let named = |tag: &str| tag.strip_prefix("candidate-").is_some_and(|id| id.len() == 8 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
     let here = commits_in(running);
@@ -743,7 +742,6 @@ mod tests {
     const HERE: &str = "0.0.26+872.ab12cd34.0123456789ab";
     const LATER: &str = "0.0.26+880.bbbbbbbb.0123456789ab";
 
-    /// A GitHub that answers each path with one body, or 503 for a path it is not given.
     fn github(pages: Vec<(&'static str, String)>) -> Channel {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());

@@ -4,7 +4,6 @@ import { garden, memoryStore } from "tend/testing";
 import memory from "../memory";
 import { recordWithMemory, sendMemories } from "./memory";
 
-// Keep the producer's store separate from the actual memory toolkit's store.
 function fixture() {
   const g = garden({ toolkits: [memory], roles: [] });
   const actor = g.tendOf(g.home);
@@ -66,8 +65,6 @@ test("a late acknowledgement for one memory cannot discard the next pending memo
       pending: [{ words: "one" }, { words: "two" }],
     });
 
-    // A second drain retries one, then commits two before either delayed
-    // answer returns. Only the second memory should still need its receipt.
     let replay: Answer | undefined;
     const newer = f.drain(async (name, input) => {
       const answer = await f.call(name, input);

@@ -45,7 +45,7 @@ export const builderBecomesFixer: Scenario = {
   ],
   waitsFor: [],
   daemons: "one",
-  automations: "on",
+  listenerSwitch: "on",
   run: async (daemons) => {
     const home = daemons.daemon(0);
     const program = daemons.program(0);

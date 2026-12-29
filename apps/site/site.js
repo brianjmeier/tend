@@ -41,9 +41,7 @@
   const rememberTheme = (theme) => {
     try {
       localStorage.setItem(STORAGE_KEY, theme);
-    } catch {
-      // Keep the choice for this page even when storage is disabled.
-    }
+    } catch {}
   };
 
   applyTheme(currentTheme());
@@ -81,8 +79,6 @@
     nav.append(button);
   };
 
-  // A clip lasts about a second: it waits until the page has come to rest on it,
-  // and the browser's controls would cover the end of it.
   const mountClip = (clip) => {
     const film = clip.querySelector("video");
     const button = document.createElement("button");

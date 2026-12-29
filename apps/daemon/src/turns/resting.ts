@@ -13,7 +13,6 @@ export const resting = (
   clock: Pick<Clock, "monotonic" | "setTimeout" | "clearTimeout">,
   life: AbortSignal,
 ): Resting => {
-  // Least recently used first: a used one moves to the end.
   const usedAt = new Map<Releasable, number>();
   let timer: unknown = null;
 

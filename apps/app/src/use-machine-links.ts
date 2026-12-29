@@ -29,7 +29,6 @@ export const linksOf =
   () =>
     call("machines.links", {});
 
-/** Whether the daemon on a machine is starting, read only while there is a machine to ask about. */
 export const useStartingOn = (
   call: Call,
   every: Every,

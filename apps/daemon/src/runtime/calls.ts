@@ -1,7 +1,9 @@
 import {
   at,
   decodeWith,
+  filledSince,
   list,
+  nullable,
   struct,
   TendyId as TendyIdCodec,
   text,
@@ -41,11 +43,15 @@ const callOutcomeCodec = union<CallOutcome>({
   failed: { why: text },
 });
 
-const recentCallCodec = struct<RecentCall>({
-  call: text,
-  at,
-  outcome: callOutcomeCodec,
-});
+const recentCallCodec = filledSince(
+  { id: null },
+  struct<RecentCall>({
+    id: nullable(text),
+    call: text,
+    at,
+    outcome: callOutcomeCodec,
+  }),
+);
 
 const keptTendyCallsCodec = list(
   struct<KeptTendyCalls>({ tendy: TendyIdCodec, calls: list(recentCallCodec) }),
@@ -87,6 +93,7 @@ const boundedOutcome = (outcome: CallOutcome): CallOutcome => {
 };
 
 const boundedCall = (entry: RecentCall): RecentCall => ({
+  ...(entry.id == null ? {} : { id: entry.id }),
   call: keptWithin(entry.call, CALL_NAME_MAX_BYTES, tooLongName),
   at: entry.at,
   outcome: boundedOutcome(entry.outcome),

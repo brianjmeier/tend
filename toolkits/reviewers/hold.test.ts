@@ -1,13 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
-import { isRecord, type Answer, type Json, type Tend, type View } from "tend";
+import {
+  isRecord,
+  questionsOf,
+  type Answer,
+  type Json,
+  type Tend,
+  type View,
+} from "tend";
 import type { Garden } from "tend/testing";
 
+import { staticNote } from "../../packages/kit/src/index";
 import { RegionId } from "../../packages/protocol/src/index";
 
 import { submittedReview, head, ok, status } from "../github/fixtures";
 import { commented } from "../garden/voice";
 import { heldCard } from "./hold";
+import { STEPS } from "./progress";
 import reviewers, {
   CHECKED_MS,
   ALREADY_POSTED,
@@ -49,10 +58,12 @@ import {
   reviewerOn,
   REVIEWS,
   reviewsSent,
+  reviewBodies,
   shownAt,
   shownAtWith,
   shownWith,
   heldInput,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 
 const CANVAS = RegionId.spelled("canvas");
@@ -133,6 +144,7 @@ const held = async () => {
   const hold = await on.as.call("review-approval.hold", {
     reasons: ["critical code", "not shown safe"],
     weakSpots: SPOTS,
+    explain: EXAMPLE_CHANGE,
   });
   keeping(on.g);
   const approved = await leave(
@@ -190,6 +202,311 @@ const headingsOn = (
 const asTendy = (tend: Tend, tool: string, input: Json): Promise<Answer> =>
   tend.call(tool, input);
 
+const EXPLAIN = {
+  before: "Round each item first",
+  after: "Round the whole refund once",
+  checked: "Single-item refunds match the ledger.",
+  request:
+    "Please add a three-item refund test that compares the total with the ledger.",
+};
+
+const explainedHold = async () => {
+  const on = await reviewerOn();
+  const hold = await on.as.call("review-approval.hold", {
+    reasons: ["not shown safe"],
+    weakSpots: SPOTS,
+    explain: EXPLAIN,
+  });
+  expect(refusal(hold)).toBe("done");
+  keeping(on.g);
+  const summary =
+    "The single-item cases pass. The remaining evidence is in the report.";
+  expect(refusal(await leave(on.g, on.as, 1, "approve", summary))).toBe("done");
+  return { ...on, ask: on.g.record().asks.at(-1)!, summary };
+};
+
+describe("deciding on the held version", () => {
+  test("the picture shows the change, checks, risks and exact change request, with the approval in full details", async () => {
+    const { g, ask, summary } = await explainedHold();
+    const visual = ask.wants.kind === "answer" ? ask.wants.argument : null;
+    if (visual?.kind !== "visual") throw Error("Missing decision picture");
+    expect(staticNote(visual.statements).kind).toBe("drawn");
+    expect(visual.statements).toContain("Diagram(");
+    for (const fact of [...Object.values(EXPLAIN), ...SPOTS]) {
+      expect(visual.statements).toContain(fact);
+      expect(ask.context).toContain(fact);
+    }
+    expect(ask.context).toContain(summary);
+    expect(visual.statements).not.toContain(summary);
+    const options = questionsOf(ask)[0]!.options;
+    expect(options.map((option) => option.label)).toContain("Request changes");
+    expect(
+      options.find((option) => option.label === "Request changes")?.consequence,
+    ).toContain(headOf(g, 7, 1).slice(0, 7));
+    expect(reviewsSent(g)).toEqual([]);
+  });
+
+  test("only the offered answer posts the reviewed request once, even across a restart", async () => {
+    const { g, ask, reviewer, as } = await explainedHold();
+    await heldRows(g, reviewer);
+    const button = heldInput(g, reviewer);
+    if (!isRecord(button)) throw Error("Missing held approval");
+    const input = { ...button, request: EXPLAIN.request };
+    expect((await as.call("reviewers.requestChanges", input)).kind).toBe(
+      "refused",
+    );
+    expect(
+      (await g.press(reviewer).call("reviewers.requestChanges", input)).kind,
+    ).toBe("refused");
+    expect(reviewsSent(g)).toEqual([]);
+    g.restart();
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("CHANGES_REQUESTED", 40, LINK),
+    );
+    const answers = await Promise.all([
+      g.answer(ask.id, "Request changes"),
+      g.answer(ask.id, "Request changes"),
+    ]);
+    expect(answers.map((x) => x.kind).sort()).toEqual(["done", "refused"]);
+    expect(reviewsSent(g)).toEqual([
+      ["REQUEST_CHANGES", headOf(g, 7, 1), EXPLAIN.request],
+    ]);
+    expect((await heldRows(g, reviewer))[0]?.group).toBe("Changes asked");
+  });
+
+  test("a change of commit refuses the earlier request before sending anything", async () => {
+    const { g, ask } = await explainedHold();
+    shownAt(g, 2, "OPEN");
+    expect((await g.answer(ask.id, "Request changes")).kind).toBe("refused");
+    expect(reviewsSent(g)).toEqual([]);
+  });
+
+  test("an uncertain change request cannot be followed by a second verdict", async () => {
+    const { g, ask, reviewer } = await explainedHold();
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+    expect((await g.answer(ask.id, "Request changes")).kind).toBe("refused");
+    g.restart();
+    expect((await g.answer(ask.id, "Approve on GitHub")).kind).toBe("refused");
+    expect((await heldRows(g, reviewer))[0]?.group).toBe(
+      "Submission unconfirmed",
+    );
+    expect(reviewsSent(g).map(([event]) => event)).toEqual(["REQUEST_CHANGES"]);
+  });
+
+  test("a replacement at the same head never posts the older request or repeats its explanation", async () => {
+    const { g, as, ask } = await explainedHold();
+    expect(
+      (
+        await as.call("review-approval.hold", {
+          reasons: ["critical code"],
+          weakSpots: [],
+          explain: EXAMPLE_CHANGE,
+        })
+      ).kind,
+    ).toBe("done");
+    keeping(g);
+    expect((await leave(g, as, 1, "approve", "New evidence.")).kind).toBe(
+      "done",
+    );
+    const replacement = g.record().asks.at(-1)!;
+    expect(replacement.context).not.toContain(EXPLAIN.request);
+    expect((await g.answer(ask.id, "Request changes")).kind).toBe("refused");
+    expect((await g.answer(replacement.id, "Keep on hold")).kind).toBe("done");
+    expect(reviewsSent(g)).toEqual([]);
+  });
+
+  const missingChecklist = async (kind: "explained" | "automatic") => {
+    const { g, as, head } = await reviewerOn();
+    const reviewed = reviewers.tools.reviewed;
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        tools: {
+          ...reviewers.tools,
+          reviewed: {
+            ...reviewed,
+            call: async (
+              tend: Tend,
+              input: Parameters<typeof reviewed.call>[1],
+            ) => {
+              const answer = await reviewed.call(tend, input);
+              await tend.store.remove(`progress ${idOf(head)}/o/r#7`);
+              return answer;
+            },
+          },
+        },
+      },
+    });
+    for (const step of STEPS.slice(0, -1)) {
+      const result = await as.call("review-approval.progress", {
+        head: headOf(g, 7, 1),
+        step,
+        state: "done",
+        line: `Confirmed ${step.toLowerCase()} for refunds.`,
+      });
+      expect(refusal(result)).toBe("done");
+    }
+    const held =
+      kind === "automatic"
+        ? await head.call("reviewers.addAuthor", { author: KIM.login })
+        : await as.call("review-approval.hold", {
+            reasons: ["critical code"],
+            weakSpots: SPOTS,
+            explain: EXPLAIN,
+          });
+    expect(refusal(held)).toBe("done");
+    keeping(g);
+    expect(refusal(await leave(g, as, 1, "approve", "The approval."))).toBe(
+      "done",
+    );
+    const card = g.record().asks.at(-1)!;
+    expect(card.context).toContain(
+      "Confirmed exercise the changed behavior for refunds.",
+    );
+    return { g, as, card };
+  };
+
+  test.each(["explained", "automatic"] as const)(
+    "the next look replaces the %s hold’s lost checklist once and refuses a stale answer",
+    async (kind) => {
+      const { g, as, card } = await missingChecklist(kind);
+      const progress = await as.call("review-approval.progress", {
+        head: headOf(g, 7, 1),
+        step: STEPS[0],
+        state: "done",
+        line: "A later result.",
+      });
+      expect(refusal(progress)).toContain("The review was submitted");
+      const look = async () => {
+        await g.advance(CHECKED_MS);
+        await g.acted();
+      };
+      await look();
+      const next = g.record().asks.at(-1)!;
+      expect(next.id).not.toBe(card.id);
+      expect(next.context).not.toContain(
+        "Confirmed exercise the changed behavior for refunds.",
+      );
+      if (kind === "explained") expect(next.context).toContain(EXPLAIN.request);
+      else expect(next.context).not.toContain(EXPLAIN.request);
+      expect(next.key).not.toContain(EXPLAIN.request);
+      expect(next.key).not.toContain(SPOTS[0]!);
+      expect((await g.answer(card.id, "Approve on GitHub")).kind).toBe(
+        "refused",
+      );
+      expect((await g.answer(card.id, "Request changes")).kind).toBe("refused");
+      await look();
+      expect(g.record().asks.at(-1)?.id).toBe(next.id);
+      expect((await g.answer(next.id, "Keep on hold")).kind).toBe("done");
+      await look();
+      expect(g.record().asks.at(-1)?.id).toBe(next.id);
+      expect(reviewsSent(g)).toEqual([]);
+    },
+  );
+
+  test.each(["Approve on GitHub", "Request changes"])(
+    "%s uses the checklist the question showed even when the current checklist was lost before the next look",
+    async (choice) => {
+      const { g, card } = await missingChecklist("explained");
+      expect(card.context).toContain(EXPLAIN.request);
+      shownAt(g, 1, "OPEN");
+      shownAt(g, 1, "OPEN");
+      const approve = choice === "Approve on GitHub";
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview(approve ? "APPROVED" : "CHANGES_REQUESTED", 40, LINK),
+      );
+      expect((await g.answer(card.id, choice)).kind).toBe("done");
+      const posted = reviewBodies(g)[0]!;
+      expect(posted.body).toContain(
+        "Confirmed exercise the changed behavior for refunds.",
+      );
+      expect(posted.body).toContain(
+        approve ? "The approval." : EXPLAIN.request,
+      );
+    },
+  );
+
+  test("a new hold without a comparison, verification and request is refused", async () => {
+    const { as } = await reviewerOn();
+    const invalid = await as.call("review-approval.hold", {
+      reasons: ["critical code"],
+      weakSpots: SPOTS,
+    });
+    expect(refusal(invalid)).toContain("explain");
+  });
+
+  test("the person's explicit GitHub decision stays a GitHub request when a Tendy now tends the pull request", async () => {
+    const { g, head, ask, reviewer } = await explainedHold();
+    expect(g.carry(idOf(head), "lead", "pr").kind).toBe("done");
+    expect(
+      refusal(await head.call("pr.take", { owner: "o", repo: "r", number: 7 })),
+    ).toBe("done");
+    const option = questionsOf(ask)[0]!.options.find(
+      (one) => one.label === "Request changes",
+    );
+    expect(option?.consequence).toContain("on GitHub under your name");
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("CHANGES_REQUESTED", 40, LINK),
+    );
+    expect((await g.answer(ask.id, "Request changes")).kind).toBe("done");
+    expect(reviewsSent(g)).toEqual([
+      ["REQUEST_CHANGES", headOf(g, 7, 1), EXPLAIN.request],
+    ]);
+    expect((await heldRows(g, reviewer))[0]?.group).toBe("Changes asked");
+    expect(
+      lettersTo(g, idOf(head)).some((one) => one.includes(EXPLAIN.request)),
+    ).toBe(false);
+  });
+
+  test("a comparison the card cannot draw is refused before a hold replaces the current choice", async () => {
+    const { g, as, ask } = await explainedHold();
+    const bad = await as.call("review-approval.hold", {
+      reasons: ["critical code"],
+      weakSpots: SPOTS,
+      explain: { ...EXPLAIN, after: "a b c d e f g h i" },
+    });
+    expect(refusal(bad)).toContain("eight words");
+    posting(g);
+    expect((await g.answer(ask.id, "Approve on GitHub")).kind).toBe("done");
+    expect(reviewsSent(g).map(([event]) => event)).toEqual(["APPROVE"]);
+  });
+
+  test("an automatic hold does not invent an explanation or publish private concerns", async () => {
+    const { g, head, as } = await reviewerOn();
+    expect(
+      (await head.call("reviewers.addAuthor", { author: KIM.login })).kind,
+    ).toBe("done");
+    keeping(g);
+    expect(
+      (await leave(g, as, 1, "approve", "The comparison was not supplied."))
+        .kind,
+    ).toBe("done");
+    const ask = g.record().asks.at(-1)!;
+    const visual = ask.wants.kind === "answer" ? ask.wants.argument : null;
+    if (visual?.kind !== "visual") throw Error("Missing fallback");
+    expect(visual.statements).toContain("No comparison");
+    expect(visual.statements).not.toContain("Diagram(");
+    expect(visual.statements).toContain(
+      "You require confirmation for this author",
+    );
+    expect(ask.context).not.toContain(EXAMPLE_CHANGE.checked);
+    expect(reviewsSent(g)).toEqual([]);
+  });
+});
+
 describe("a Reviewer holds only an approval, and the person posts it", () => {
   test("a hold then approve keeps the approval: no review is posted, the author is told once, and the Reviewer's board shows the reasons and the weak spots with no press", async () => {
     const { g, reviewer, hold, approved } = await held();
@@ -239,6 +556,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     await as.call("review-approval.hold", {
       reasons: ["deploy step first"],
       weakSpots: ["1. The backfill order is not written down."],
+      explain: EXAMPLE_CHANGE,
     });
     const asked = await asksForChanges(
       g,
@@ -271,10 +589,12 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const none = await as.call("review-approval.hold", {
       reasons: [],
       weakSpots: SPOTS,
+      explain: EXAMPLE_CHANGE,
     });
     const other = await as.call("review-approval.hold", {
       reasons: ["large change"],
       weakSpots: SPOTS,
+      explain: EXAMPLE_CHANGE,
     });
     posting(g);
     const approved = await leave(g, as, 1, "approve", "Fine.");
@@ -437,8 +757,6 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect(refusal(await approveIt(g, reviewer))).toStartWith("unreachable:");
     expect(reviewsSent(g)).toHaveLength(1);
     const pending = await heldRows(g, reviewer);
-    // A review under the shared login advances the round, but does not
-    // establish whose approval it was. A re-review request follows it.
     const again = askedAgain(g, 1);
     const pull = shownWith(opened(7, 1, KIM), again);
     await lookStarting([pull], [pull]);
@@ -533,6 +851,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       as.call("review-approval.hold", {
         reasons: ["critical code"],
         weakSpots: [],
+        explain: EXAMPLE_CHANGE,
       }),
     ]);
     expect([refusal(pressed), reviewsSent(g)]).toEqual([
@@ -627,6 +946,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
       weakSpots: SPOTS,
+      explain: EXAMPLE_CHANGE,
     });
     g.choose(AUTO_REVIEW, "off");
     keeping(g);
@@ -739,6 +1059,7 @@ test("a replaced approval at the same commit cannot be posted from an older boar
   await as.call("review-approval.hold", {
     reasons: ["critical code"],
     weakSpots: ["New risk."],
+    explain: EXAMPLE_CHANGE,
   });
   keeping(g);
   expect((await leave(g, as, 1, "approve", "Replacement approval.")).kind).toBe(
@@ -746,7 +1067,6 @@ test("a replaced approval at the same commit cannot be posted from an older boar
   );
   posting(g);
   const click = () => g.pressOn(reviewer, { region: HELD, at: 0, ...old });
-  // The old button can still be drawn while the board refresh is pending.
   expect((await click()).kind).toBe("refused");
   const [current] = await heldRows(g, reviewer);
   expect(current!.asks).toMatchObject({
@@ -787,7 +1107,6 @@ test("an earlier build's question cannot authorize a hold, but a refreshed board
   const oldInput = { pullRequest: LINK, head: headOf(g, 7, 1) };
   const oldKey = "held-approval-7-" + oldInput.head + "-0";
   const reviewed = reviewers.tools.reviewed;
-  // Recreate both persisted sides of an older approval without the new ID.
   g.swap({
     kind: "toolkit",
     toolkit: {
@@ -835,6 +1154,7 @@ test("an earlier build's question cannot authorize a hold, but a refreshed board
   await as.call("review-approval.hold", {
     reasons: ["critical code"],
     weakSpots: [],
+    explain: EXAMPLE_CHANGE,
   });
   keeping(g);
   expect((await leave(g, as, 1, "approve", "Older approval.")).kind).toBe(
@@ -890,8 +1210,6 @@ for (const version of ["current", "upgraded", "closing"] as const)
   test(`dropping all findings cannot restore the superseded approval: ${version}`, async () => {
     const { g, as, reviewer, head: lead } = await held();
     if (version !== "current") {
-      // The earlier build saved the approval beside its replacement.
-      // Neither the hold nor the draft had an ID.
       const key = idOf(lead) + "/o/r#7";
       const reviewed = reviewers.tools.reviewed;
       g.swap({

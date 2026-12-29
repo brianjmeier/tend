@@ -6,7 +6,6 @@ import { useShowsMore } from "../../../kit/shows-more";
 import { COUNT_VOICE } from "../../../kit/count-voice";
 import { InColumn, LAID_OUT } from "../drawing";
 
-// Leave the next column in view on phones. A lone column still fills the row.
 const ROW =
   "grid min-w-0 max-w-full items-start gap-2.5 @min-[420px]/lanes:grid-flow-col @min-[420px]/lanes:auto-cols-[minmax(var(--container-column),1fr)] @min-[420px]/lanes:overflow-x-auto @min-[420px]/lanes:pb-1 shows-more-x phone:grid-flow-col phone:auto-cols-[minmax(calc(100%-2.75rem),1fr)] phone:overflow-x-auto phone:overscroll-x-contain phone:snap-x phone:snap-mandatory phone:[&>*]:snap-center phone:[&>*]:snap-always phone:[scrollbar-width:none] phone:pb-0";
 

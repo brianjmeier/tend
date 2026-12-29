@@ -45,7 +45,6 @@ type Cited = { readonly path: string; readonly line: number };
 
 const HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 
-// Six rows each side of the cited one show what it says and what changed around it, without the rest of a long hunk.
 const AROUND = 6;
 
 const markOf = (raw: string): Row["mark"] | null => {
@@ -133,7 +132,6 @@ const patchesOf = (
 export const linesOf = (words: string): readonly string[] =>
   words.split("\n").filter((line) => line.trim() !== "");
 
-// A finding cites a line of the change, so one off the diff is refused by code and never reaches a reader.
 export const splitReview = (
   typed: readonly Typed[],
   patches: readonly Patch[],

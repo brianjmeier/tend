@@ -1,23 +1,19 @@
 import AppKit
 
-/// The drawings native/computer/acting/draw.py makes, by their place in its list.
 enum Sheet {
     static let columns = 5
     static let rows = 2
     static let standing = 0, blinking = 1, reaching = 2, pointing = 3, pressing = 4, settling = 5
     static let typing = [6, 7, 8, 7, 6, 7, 8, 7, 9, 7, 8, 7]
 
-    /// One cell as a layer reads it, from the bottom left.
     static func cell(_ index: Int) -> CGRect {
         let (across, down) = (CGFloat(columns), CGFloat(rows))
         return CGRect(x: CGFloat(index % columns) / across, y: 1 - CGFloat(index / columns + 1) / down, width: 1 / across, height: 1 / down)
     }
 }
 
-/// How a Tendy stands by a spot: its raised hand just short of it, and on the other side near the right edge.
 struct Stance: Equatable {
     static let size = CGSize(width: 90, height: 96)
-    // The raised hand in a drawing, from its top left, as shares of its size.
     static let hand = CGPoint(x: 0.17, y: 0.33)
     static let short: CGFloat = 14
     let feet: CGPoint
@@ -33,7 +29,6 @@ struct Stance: Equatable {
                        y: min(max(y, screen.minY), screen.maxY - size.height))
     }
 
-    /// Standing on that point, as the overlay draws it.
     init(standing feet: CGPoint) {
         self.feet = feet
         mirrored = false
@@ -44,20 +39,16 @@ private let GLIDE = 0.12
 private let GOES_BACK = 0.35
 private let TYPES_FOR = 0.9
 
-/// A point of all screens, as a panel that covers one of them has it. Outside that panel nothing of it shows.
 func inside(_ stage: CGRect, _ spot: CGPoint) -> CGPoint { CGPoint(x: spot.x - stage.minX, y: spot.y - stage.minY) }
 
-// The dark theme's paper, ink, accent, accent-foreground and leaf in apps/app/src/design-system.css.
 let PAPER = NSColor(srgbRed: 16.0 / 255, green: 25.0 / 255, blue: 21.0 / 255, alpha: 0.96)
 let INK = NSColor(srgbRed: 237.0 / 255, green: 246.0 / 255, blue: 239.0 / 255, alpha: 1)
 let ACCENT: NSColor = NSColor(srgbRed: 135.0 / 255, green: 223.0 / 255, blue: 185.0 / 255, alpha: 1)
 let ON_ACCENT = NSColor(srgbRed: 12.0 / 255, green: 45.0 / 255, blue: 32.0 / 255, alpha: 1)
 let LEAF = NSColor(srgbRed: 191.0 / 255, green: 212.0 / 255, blue: 116.0 / 255, alpha: 1)
 
-/// How wide a line of the bar is, words and press together, whatever they say, so the bar and its press stand on one spot. Beside Take it back the words get about 460 points, beside Stop a little more, and longer words end in "…".
 private let BAR_LINE: CGFloat = 612
 
-/// Stop or Take it back on a line of the bar, for the Tendy of that line.
 final class BarPress: NSButton {
     let tendy: String
 
@@ -82,11 +73,9 @@ final class BarPress: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The bar's lines, one for each Tendy, each as wide as any other whatever it says, with its press at the trailing end and the words in the rest.
 @MainActor
 func barLines(_ rows: [Row], available: CGFloat, target: AnyObject, action: Selector) -> NSView {
     let insets = NSEdgeInsets(top: 7, left: 14, bottom: 7, right: 7)
-    // Reserve a ten-point margin on each side, even on a narrow display.
     let width = min(BAR_LINE, available - insets.left - insets.right - 20)
     let lines = rows.map { (row: Row) -> NSView in
         let dot = NSView()
@@ -124,12 +113,10 @@ func barLines(_ rows: [Row], available: CGFloat, target: AnyObject, action: Sele
     return stack
 }
 
-/// Where the bar stands: in the middle of the top of the screen, just under what macOS keeps there.
 func barFrame(_ size: NSSize, on area: NSRect) -> NSRect {
     NSRect(x: area.midX - size.width / 2, y: area.maxY - size.height - 10, width: size.width, height: size.height)
 }
 
-/// A window of the bar, over every app and space, kept out of screen recordings and shares while the person keeps Tend out of them.
 @MainActor
 func barPanel(_ frame: NSRect, _ view: NSView, keptOut: Bool) -> NSPanel {
     let made = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -144,14 +131,11 @@ func barPanel(_ frame: NSRect, _ view: NSView, keptOut: Bool) -> NSPanel {
     return made
 }
 
-/// Keeps these windows out of screen recordings and shares, or lets them show there.
 @MainActor
 func keepOut(_ windows: [NSWindow], _ out: Bool) {
     for window in windows { window.sharingType = out ? .none : .readOnly }
 }
 
-/// The Tendy that has this Mac, as one screen shows it: it flies to what it acts on, jabs at it or types, and breathes in between.
-/// Each screen has one and all are told the same, so it flies from one screen into the next.
 @MainActor
 final class Actor {
     let stage: NSPanel
@@ -161,7 +145,6 @@ final class Actor {
     private var isMirrored = false
     private var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// With no drawings of that face there is nothing to show, and the panel goes.
     init?(_ face: String, on stage: NSPanel, accent: NSColor) {
         let faces = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/faces")
         guard let sheet = NSImage(contentsOf: faces.appendingPathComponent("\(face).webp"))?.cgImage(forProposedRect: nil, context: nil, hints: nil),
@@ -172,7 +155,6 @@ final class Actor {
         self.stage = stage
         body.contents = sheet
         body.contentsRect = Sheet.cell(Sheet.standing)
-        // It stands on its feet, so a squash and a lean keep them planted.
         body.anchorPoint = CGPoint(x: 0.5, y: 0.09)
         body.bounds.size = Stance.size
         pulse.bounds.size = CGSize(width: 40, height: 40)
@@ -188,10 +170,8 @@ final class Actor {
 
     func appear(at spot: CGPoint) { stand(by: spot, over: 0) }
 
-    /// Stands where the overlay draws it, in its place.
     func appear(standing feet: CGPoint) { take(Stance(standing: feet), over: 0) }
 
-    /// Goes back to where the overlay draws it, and says how long that takes.
     func back(to feet: CGPoint) -> Double { take(Stance(standing: feet), over: GOES_BACK) }
 
     func follow(_ spot: CGPoint) { stand(by: spot, over: 0) }
@@ -248,7 +228,6 @@ final class Actor {
         stage.orderOut(nil)
     }
 
-    /// Goes to stand by the spot, and says how long that takes.
     @discardableResult
     private func stand(by spot: CGPoint, over seconds: Double) -> Double {
         let screen = NSScreen.screens.first { $0.frame.contains(spot) }?.frame ?? NSScreen.screens.first?.frame ?? stage.frame
@@ -273,7 +252,6 @@ final class Actor {
         glide.duration = seconds
         glide.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
         place.add(glide, forKey: "glide")
-        // It leans the way it flies, then swings upright.
         let lean = CAKeyframeAnimation(keyPath: "transform.rotation.z")
         let tilt = min(far / 500, 1) * 0.42 * (to.x > from.x ? -1 : 1) * (isMirrored ? -1 : 1)
         lean.values = [tilt, tilt * 0.7, -tilt * 0.25, 0]
@@ -299,7 +277,6 @@ final class Actor {
         body.add(cells, forKey: "act")
     }
 
-    /// Breathing, and a blink now and then, under whatever else it does.
     private func live() {
         guard !still else { return }
         let breath = CABasicAnimation(keyPath: "transform.scale.y")

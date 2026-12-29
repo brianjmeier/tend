@@ -41,7 +41,6 @@ const START: StartingBoard = {
   program: 'root = Stack("stack", [talk])\ntalk = Conversation("Talk", [])',
 };
 
-/** Every Tendy on the board it started with, but for what one of them has instead. */
 const onBoards = (
   data: Data,
   at: number,
@@ -331,7 +330,6 @@ describe("the data stream's lines", () => {
     const reading = stream();
     await bytes(reading);
 
-    // Mutate only index 3 while keeping every other Tendy reference and all other part arrays identical.
     const nextTendies = state.data.tendies.slice();
     nextTendies[3] = { ...nextTendies[3]!, line: "reused-neighbors" };
     state.data = { ...state.data, tendies: nextTendies };
@@ -348,7 +346,6 @@ describe("the data stream's lines", () => {
       ],
     });
 
-    // Shrink the list by 2 items while preserving the remaining item references.
     state.data = { ...state.data, tendies: nextTendies.slice(0, 18) };
     changes.touch();
     expect(parsed(await bytes(reading))).toEqual({

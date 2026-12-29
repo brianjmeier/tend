@@ -1,6 +1,5 @@
 import { cx } from "../../kit/icons";
 
-/** What a card's own padding and border add around its words. */
 export const FRAME_PX = 26;
 
 const CARD_FACE =
@@ -30,7 +29,6 @@ type Frame = {
 export const FRAMES: { readonly [W in Width]: Frame } = {
   reading: { look: CARD, marks: {} },
   "its columns": {
-    // Its columns have no width of their own to fit, and a phone's board gives no card a least one.
     look: cx(
       CARD_FACE,
       "w-fit min-w-[calc(100%-26px)] phone:w-[calc(100%-26px)]",

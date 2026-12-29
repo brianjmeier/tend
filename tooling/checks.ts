@@ -29,7 +29,6 @@ export const outputOf = async (
   return { code: ran.exitCode, output: `${ran.stdout}${ran.stderr}` };
 };
 
-/** Bun's own totals, added up over every `bun test` a step ran. */
 const testTotals = (lines: readonly string[]): string | null => {
   const sum = (kind: RegExp): number =>
     lines.reduce(
@@ -57,7 +56,6 @@ export const summaryOf = (output: string, code: number): string => {
     /^(mac|ios|open|overlay|layout|force quit[\w ]*): /.test(line),
   );
   if (sealed.length > 0) return sealed.join(" · ");
-  // Cargo gives a total for each test program, and the last one is often empty.
   const cargo = [
     ...output.matchAll(/^test result: .*?(\d+) passed; (\d+) failed/gm),
   ];
@@ -88,7 +86,6 @@ export const failureExcerpt = (output: string): string => {
   );
 };
 
-/** Run one step into its own log, and say in a line how it ended. */
 export const runStep = async ({ name, command }: Step): Promise<Outcome> => {
   const started = performance.now();
   const { code, output } = await outputOf(command);
@@ -105,11 +102,9 @@ export const runStep = async ({ name, command }: Step): Promise<Outcome> => {
 
 const BUN = process.execPath;
 
-/** What every change must pass. With no name, `bun run check` runs these together. */
 const EVERY_CHANGE: Readonly<Record<string, Command>> = {
   types: [BUN, "check", "--no-script"],
-  // Without --quiet the warnings push the errors out of what lint prints.
-  lint: [BUN, "lint", "--no-script", "--quiet"],
+  lint: [BUN, "tooling/lint.ts"],
   format: [BUN, "fmt", "--no-script", "--check"],
   deps: [BUN, "tooling/check-deps.ts"],
 };

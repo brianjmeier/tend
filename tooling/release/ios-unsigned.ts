@@ -202,7 +202,6 @@ const build = async (version: Request) => {
   return app;
 };
 
-/** Build where no signing key or token is in reach, and hold the archive to what it was made from. */
 const archive = async (request: Request): Promise<void> => {
   process.umask(0o077);
   const kept = [

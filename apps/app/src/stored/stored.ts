@@ -16,15 +16,12 @@ export type StoredRead =
   | { readonly kind: "read"; readonly value: Json | null }
   | { readonly kind: "refused"; readonly why: string };
 
-/** What a fact becomes, given the one that was read. One that stays may say why. */
 export type Next =
   | { readonly kind: "becomes"; readonly value: Json | null }
   | { readonly kind: "stays"; readonly why: string | null };
 
-/** While the line is down: give up after one try, or go on until the signal ends the waiting. A try under way is always finished. */
 export type Tries = "once" | AbortSignal;
 
-/** The person's facts on the computer. A fact is only changed from the value just read, so what a page has not read it cannot save over. */
 export type Stored = {
   readonly read: (key: string, tries: Tries) => Promise<StoredRead>;
   readonly change: (
@@ -96,7 +93,6 @@ export const storedOver = (
       : { kind: "answer", answer: noticeOf(written) };
   };
 
-  // Two changes of one fact go one after the other, so the second reads what the first wrote.
   const inTurn = <T>(key: string, run: () => Promise<T>): Promise<T> => {
     const mine = (turns.get(key) ?? Promise.resolve()).then(run, run);
     const over = (): void => {

@@ -16,7 +16,6 @@ import {
 import { ownOf } from "./edits";
 import type { WriteSetting } from "./use-declared";
 
-// A linked machine says it of a call it does not serve in an answer of its own, where this one refuses the call.
 const isUnknown = (changed: Answer | Refused | Waits): boolean => {
   if (isRefused(changed)) return changed.kind === "unknown";
   return (
@@ -26,7 +25,6 @@ const isUnknown = (changed: Answer | Refused | Waits): boolean => {
   );
 };
 
-// A machine on a Tend older than the change calls knows only a write that carries nothing of what was read, so it is read again first.
 const orOlder =
   (
     change: WriteSetting,

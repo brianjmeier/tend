@@ -24,10 +24,8 @@ import type { RouteOptions } from "./route";
 
 export const FAR_PAGES_BYTES = 64 * 1024 * 1024;
 
-// Nobody waits for a page read ahead, so it never crowds what the person asks for over the same link.
 const PIECES_TOGETHER = 1;
 
-/** Unreached is asked again once its machine lists again; refused is left to whoever opens the page. */
 export type FarAsked<A> =
   | { readonly kind: "answered"; readonly answer: A }
   | { readonly kind: "unreached" }
@@ -59,12 +57,10 @@ export type FarPagesOptions = {
 };
 
 export type FarPages = {
-  /** The pages other machines list may have changed. */
   heard(): void;
   read(name: ProcedureName, input: unknown): Promise<Read<unknown> | null>;
 };
 
-/** Asks as the person would by opening the page, over the link to the machine its Tendy runs on. */
 export const asksItsMachine = ({
   host,
   link,
@@ -114,10 +110,8 @@ const sizeOf = ({ body }: PageRead): number => {
   return body.kind === "markdown" ? body.markdown.length : body.html.length;
 };
 
-/** What a page last came to: its words, or null when its machine or the room left here refused it. */
 type Settled = { readonly revision: number; readonly read: PageRead | null };
 
-/** Reads each page another machine lists before anyone opens it, so opening one never waits for the link. */
 export const farPages = ({
   files,
   pages,
@@ -127,7 +121,6 @@ export const farPages = ({
 }: FarPagesOptions): FarPages => {
   const held = new Map<string, Settled>();
   const filed = new Set<string>();
-  // What an earlier run filed is let go by the first pass, even when no machine lists a page any more.
   let passed = false;
   let taking = false;
   let again = false;
@@ -194,7 +187,6 @@ export const farPages = ({
     return gone.length > 0;
   };
 
-  // A file kept before a restart is named by no page until its machine is read again, so until then only what this run filed is let go.
   const letGo = async (listed: readonly DrawnPage[]): Promise<void> => {
     const named = new Set(
       reads().flatMap(({ body }) => (body.kind === "file" ? [body.hash] : [])),

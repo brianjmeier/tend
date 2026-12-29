@@ -18,7 +18,7 @@ import {
   postedInWorld,
   rpc,
   scratch,
-  setHomeAutomations,
+  setHomeListeners,
   startUnder,
   staticRealRolesCode,
   tendyToken,
@@ -53,7 +53,6 @@ const started = async (asked: { readonly held: boolean | null }) => {
         clock,
         processes: {
           ...world.processes,
-          // Nothing runs on this machine, and it says so without a look at the real one.
           run: (cmd, signal) =>
             cmd.program === "ps"
               ? (reached.push("ps"), Promise.resolve(NOTHING_RUNS))
@@ -72,7 +71,7 @@ const started = async (asked: { readonly held: boolean | null }) => {
           : undefined,
   );
   const home = await homeOf(daemon);
-  await setHomeAutomations(daemon, "on");
+  await setHomeListeners(daemon, "on");
   if (asked.held !== null)
     await rpc(daemon, "settings.writeHere", daemon.app, {
       id: QUEUE,

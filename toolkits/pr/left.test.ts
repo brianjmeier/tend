@@ -508,6 +508,6 @@ describe(`the look starts at most ${FIXERS_IN_A_ROW} Fixers in a row for one pul
 
 test("leave says a pull request is left before its tender ends only when it should not be fixed", () => {
   expect(LEAVE_SAYS).toEndWith(
-    "Ending the Tendy that tends one hands it on to be fixed while the garden's Automations are on: leave it first only when it should not be fixed.",
+    "Ending the Tendy that tends one hands it on to be fixed while the garden's Listeners are on: leave it first only when it should not be fixed.",
   );
 });

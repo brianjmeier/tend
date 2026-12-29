@@ -82,7 +82,6 @@ const PLAIN_ENTER = (event: KeyboardEvent<HTMLElement>): boolean =>
   !event.altKey &&
   !event.shiftKey;
 
-// Enter on what holds the focus only moves into it. It never presses, and never goes into a field, where the next T would be typed.
 export const entersAt =
   (first: (from: HTMLElement) => HTMLElement | null | undefined) =>
   (event: KeyboardEvent<HTMLElement>): void => {
@@ -94,7 +93,6 @@ export const entersAt =
     if (!event.repeat) into.focus();
   };
 
-// W goes into the one field a question holds, asked for by its letter where Enter would not.
 export const writesAt = (event: KeyboardEvent<HTMLElement>): void => {
   const target = ownTarget(event);
   if (
@@ -186,7 +184,6 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     const question = ask.questions[at];
     if (question === undefined) return;
     const picked = (stay: HTMLElement) => {
-      // A pick can change which rows exist. Move once the new branch is drawn.
       if (answering.branches !== null) afterPick.current = { row, stay };
       else advance(currentTarget, row, stay, ask, answering);
     };

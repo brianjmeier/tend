@@ -1,5 +1,10 @@
 import { accountKey as pathKey } from "./account-preview";
 import { ModelOrderEditor } from "./model-order";
+import {
+  ProviderPicker,
+  providerWords,
+  type ApplyChoice,
+} from "./provider-picker";
 import type { Notice } from "./refusal";
 import { Drawer } from "@base-ui/react/drawer";
 import { Popover } from "@base-ui/react/popover";
@@ -36,6 +41,7 @@ import {
   type Pickable,
   type ModelOptions,
   type ModelOrder,
+  type ProviderChoice,
   type Picked,
   type PickedCredential,
   type PickEntry,
@@ -153,6 +159,9 @@ type ApplyOrder = (
   options: ModelOptions,
 ) => Promise<Notice | null>;
 export type RoutePickerProps = {
+  readonly onProvider?: ApplyChoice;
+  readonly roleName?: string;
+  readonly personal?: ProviderChoice | null;
   readonly onOrder?: ApplyOrder;
   readonly title: string;
   readonly titleRow: TitleRow;
@@ -1240,10 +1249,13 @@ export function PickerPress({
   );
 }
 
-function OrderedPicker({
+function ModelPicker({
   options,
   picks,
   apply,
+  onProvider,
+  roleName,
+  personal,
   sheet,
   onClose,
   host,
@@ -1253,7 +1265,10 @@ function OrderedPicker({
 }: {
   readonly options: ModelOptions;
   readonly picks: Extract<Picks, { kind: "read" }>;
-  readonly apply: ApplyOrder;
+  readonly apply?: ApplyOrder;
+  readonly onProvider?: ApplyChoice;
+  readonly roleName?: string;
+  readonly personal?: ProviderChoice | null;
   readonly sheet: boolean;
   readonly onClose: () => void;
   readonly host: PickerHost;
@@ -1314,9 +1329,18 @@ function OrderedPicker({
           <p className="m-0 break-words text-meta text-muted">
             {options.temporary ? "This turn" : "Running"} ·{" "}
             {[
-              shownIn(options.catalog.entries, options.current.program),
-              options.current.credential &&
-                accountNamed(options.current.credential),
+              ...(options.providers && options.current.credential
+                ? [
+                    providerWords(options, {
+                      program: options.current.program,
+                      credential: options.current.credential,
+                    }).name,
+                  ]
+                : [
+                    shownIn(options.catalog.entries, options.current.program),
+                    options.current.credential &&
+                      accountNamed(options.current.credential),
+                  ]),
               options.current.modelShown ?? options.current.model,
               options.current.effort,
             ]
@@ -1329,21 +1353,36 @@ function OrderedPicker({
             {options.issue}
           </p>
         )}
-        <ModelOrderEditor
-          entries={options.catalog.entries}
-          available={options.available}
-          order={options.order}
-          opening={opens.kind === "effort" ? "effort" : undefined}
-          effort={opens.kind === "effort" ? opens : null}
-          inherit={options.custom ? () => apply(null, options) : null}
-          save={(value) => apply(value, options)}
-          close={onClose}
-          refresh={async (entry) => {
-            const of = picks.readFor.get(entry.name);
-            if (!of) return "Reopen the picker to refresh this program.";
-            return (await host.askAgain(of, entry.name)).notice;
-          }}
-        />
+        {options.providers &&
+        onProvider &&
+        !(options.providers.legacy && options.custom && apply) ? (
+          <ProviderPicker
+            roleName={roleName}
+            options={options}
+            value={
+              personal === undefined ? options.providers.personal : personal
+            }
+            initialEffort={opens.kind === "effort"}
+            save={onProvider}
+            close={onClose}
+          />
+        ) : apply ? (
+          <ModelOrderEditor
+            entries={options.catalog.entries}
+            available={options.available}
+            order={options.order}
+            opening={opens.kind === "effort" ? "effort" : undefined}
+            effort={opens.kind === "effort" ? opens : null}
+            inherit={options.custom ? () => apply(null, options) : null}
+            save={(value) => apply(value, options)}
+            close={onClose}
+            refresh={async (entry) => {
+              const of = picks.readFor.get(entry.name);
+              if (!of) return "Reopen the picker to refresh this program.";
+              return (await host.askAgain(of, entry.name)).notice;
+            }}
+          />
+        ) : null}
         {onSettings && (
           <button
             type="button"
@@ -1367,13 +1406,19 @@ export function RoutePicker({
   return (
     <Dropdown from={from} open={open} onOpenChange={onOpenChange}>
       {(settled, sheet) =>
-        props.onOrder && props.picks.kind === "read" && props.picks.options ? (
-          <OrderedPicker
+        props.picks.kind === "read" &&
+        props.picks.options &&
+        (props.onOrder ||
+          (props.onProvider && props.picks.options.providers)) ? (
+          <ModelPicker
             options={props.picks.options}
             picks={props.picks}
             title={props.title}
             sheet={sheet}
             apply={props.onOrder}
+            onProvider={props.onProvider}
+            roleName={props.roleName}
+            personal={props.personal}
             host={props.host}
             opens={props.opens}
             onSettings={props.onSettings}

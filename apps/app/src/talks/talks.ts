@@ -14,7 +14,6 @@ import { isBackyard, snoozeOf } from "../../../../packages/view/src/snooze";
 
 const MOST_FACES = 5;
 
-/** The Tendies a person can talk to, the one that moved last first. */
 export const conversationsIn = (data: Data): readonly TendyId[] =>
   data.tendies
     .filter(
@@ -30,7 +29,6 @@ export const conversationsIn = (data: Data): readonly TendyId[] =>
     )
     .map((one) => one.id);
 
-/** The faces over a page: they keep their places while you go from one to another, and an older conversation takes the last place. */
 export const facesWith = (
   standing: readonly TendyId[],
   listed: readonly TendyId[],
@@ -61,7 +59,6 @@ export type Asker = {
   readonly asks: readonly [AskView, ...AskView[]];
 };
 
-/** Each Tendy that asks once, in the order its first question waits. */
 export const askersOf = (asks: readonly AskView[]): readonly Asker[] => {
   const by = new Map<string, [AskView, ...AskView[]]>();
   for (const ask of asks) {
@@ -84,7 +81,6 @@ export const othersAsk = (names: readonly string[]): string => {
 export const lastMoved = (tendy: Tendy, now: number): string =>
   ageOf(tendy.activeAt, now);
 
-/** The words each Tendy had last said when the person last looked. */
 export type Looked = Readonly<Record<string, string>>;
 
 export const saidNew = (looked: Looked, tendy: Tendy): boolean => {
@@ -97,7 +93,6 @@ export const lookedAt = (looked: Looked, tendy: Tendy): Looked => {
   return looked[tendy.id] === mark ? looked : { ...looked, [tendy.id]: mark };
 };
 
-/** Tendies met for the first time are nothing new: only what they say after that is. */
 export const metIn = (looked: Looked, data: Data): Looked => {
   let met: Record<string, string> | null = null;
   for (const one of data.tendies) {

@@ -18,7 +18,7 @@ const MISE = await Bun.file(`${ROOT}/mise.toml`).text();
 
 const MAC_ARM = "macos-26";
 const GATE = "check";
-const LINUX_SUITES = ["test suite", "test lane"] as const;
+const LINUX_SUITES = ["test suite", "test lane", "test linux"] as const;
 const MAC_SUITES = [
   "test mac",
   "test shell",
@@ -26,11 +26,14 @@ const MAC_SUITES = [
   "test seal",
 ] as const;
 
-/** What only GitHub's own Macs can tell, so no result from a person's Mac stands in for it. */
 const GITHUB_MAC_SUITES = ["test driver", "test computer types"] as const;
-const ALL_SUITES = [...LINUX_SUITES, ...MAC_SUITES, ...GITHUB_MAC_SUITES];
+const ALL_SUITES = [
+  ...LINUX_SUITES,
+  ...MAC_SUITES,
+  ...GITHUB_MAC_SUITES,
+  "test first-open",
+];
 
-/** Lets a suite run after another one failed, and after nothing else. */
 const AFTER_INSTALL =
   "${{ !cancelled() && steps.install.outcome == 'success' }}";
 
@@ -159,8 +162,24 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     ]);
   });
 
+  test("Linux probes and the first launch each run once on their own host", () => {
+    for (const [suite, host] of [
+      ["test linux", "ubuntu-24.04"],
+      ["test first-open", MAC_ARM],
+    ] as const) {
+      const [, job] = jobRunning(suite)!;
+      expect(job["runs-on"]).toBe(host);
+      expect(job.strategy).toBeUndefined();
+      expect(job.if).toBeUndefined();
+    }
+  });
+
   test("the suites that build the window or sign a bundle run on macOS arm64", () => {
-    for (const script of [...MAC_SUITES, ...GITHUB_MAC_SUITES])
+    for (const script of [
+      ...MAC_SUITES,
+      ...GITHUB_MAC_SUITES,
+      "test first-open",
+    ])
       expect(jobRunning(script)?.[1]["runs-on"]).toBe(MAC_ARM);
   });
 

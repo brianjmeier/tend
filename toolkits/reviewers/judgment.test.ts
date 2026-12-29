@@ -32,11 +32,14 @@ as usual.`;
 const spaced = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 describe("the Reviewer's judgment skill", () => {
-  test("is the text that passed the weak-model trial, word for word", () => {
-    expect([
-      spaced(POST_OR_HOLD),
-      POST_OR_HOLD.split(/\s+/).filter((word) => word !== "").length,
-    ]).toEqual([spaced(TRIALLED), 249] as never);
+  test("keeps the trialled judgment rules and requires a comparison, checks and public request when holding", () => {
+    const start = spaced(TRIALLED).split("To hold,")[0]!;
+    const end = spaced(TRIALLED).split("If a weak spot")[1]!;
+    const skill = spaced(POST_OR_HOLD);
+    expect(skill.startsWith(start)).toBe(true);
+    expect(skill.endsWith(`If a weak spot${end}`)).toBe(true);
+    for (const word of ["explain", "before", "after", "checked", "request"])
+      expect(skill).toContain(`\`${word}\``);
   });
 
   test("is carried by the Reviewer through review-approval, as post-or-hold", () => {

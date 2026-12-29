@@ -164,8 +164,6 @@ export const stripsUnlaid = (element: HTMLElement): Size | null =>
     ? null
     : { width: 0, height: 0 };
 
-// The observer can attach after the page appears. Only the first marker
-// reached by this scroll is visible. A prepended page moves the next one away.
 export const reachEarlier = (scroll: FakeScroll): void => {
   const was = scroll.isNearView;
   scroll.isNearView = (element) => {
@@ -176,7 +174,6 @@ export const reachEarlier = (scroll: FakeScroll): void => {
   scroll.moveView();
 };
 
-// WebKit can lower the position while it lays out new words, though the end stays put.
 export const loweringScroll = (by: number): FakeScroll => {
   const scroll = fakeScroll();
   let laid: string | null = null;

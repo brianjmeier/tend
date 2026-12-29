@@ -1,7 +1,7 @@
 import {
-  AUTOMATIONS_DEFAULT,
+  LISTENERS_DEFAULT,
   SettingId,
-  type Automations,
+  type ListenerSwitch,
 } from "../../packages/protocol/src/index";
 import { Daemons, type Harness } from "./harness";
 import { waitsOn, type ModuleId } from "./modules";
@@ -13,7 +13,7 @@ export type Scenario = {
   readonly needs: readonly ModuleId[];
   readonly waitsFor: readonly string[];
   readonly daemons: "one" | "two";
-  readonly automations: Automations;
+  readonly listenerSwitch: ListenerSwitch;
   run(daemons: Daemons): Promise<void>;
 };
 
@@ -47,14 +47,14 @@ export const arm = (
     run: async () => {
       const daemons = await Daemons[scenario.daemons](harness);
       try {
-        if (scenario.automations !== AUTOMATIONS_DEFAULT)
+        if (scenario.listenerSwitch !== LISTENERS_DEFAULT)
           await daemons.daemon(0).call(
             "settings.write",
             {
               tendy: await homeTendy(daemons.daemon(0)),
-              id: SettingId.spelled("automations"),
+              id: SettingId.spelled("listeners"),
               path: [],
-              value: scenario.automations,
+              value: scenario.listenerSwitch,
             },
             PERSON,
           );

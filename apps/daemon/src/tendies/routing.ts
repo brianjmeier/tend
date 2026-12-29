@@ -26,6 +26,7 @@ import {
   type Free,
   type HeldOn,
   type Models,
+  type TurnLimits,
   type Placed,
   type Pinned,
   type RoutingEvent,
@@ -52,13 +53,15 @@ export type RoutingOptions = {
     | "pinned"
     | "finishTurn"
     | "decide"
+    | "recovery"
     | "heldOn"
     | "mark"
     | "retry"
+    | "lastRetry"
     | "moved"
     | "freeAt"
     | "refusedOn"
-    | "answered"
+    | "turnLimits"
   >;
   readonly turns: TurnEvents;
   readonly runs: Pick<Runs, "live">;
@@ -66,7 +69,6 @@ export type RoutingOptions = {
   readonly initialIssues?: ReadonlyMap<TendyId, string>;
   readonly onIssue?: (tendy: TendyId, why: string | null) => void;
   readonly roleOf: (tendy: TendyId) => RoleId | null;
-  /** A refused turn left nothing to ask again, so no turn follows whose end others wait for. */
   readonly nothingFollows: (tendy: TendyId) => void;
   readonly touched: () => void;
   readonly report: Report;
@@ -74,6 +76,8 @@ export type RoutingOptions = {
 };
 
 export type Routing = {
+  watch(tendy: TendyId): void;
+  reconsider(tendy: TendyId): void;
   follow(signal: AbortSignal): Promise<void>;
   repinned(tendy: TendyId, restoreModel?: boolean): void;
   released(): void;
@@ -172,6 +176,8 @@ export const routing = (options: RoutingOptions): Routing => {
     options.onIssue?.(tendy, null);
     touched();
   };
+  const limits = new Map<TendyId, TurnLimits>();
+  const backups = new Set<TendyId>();
   const pending = new Set<TendyId>();
   const refusedTurn = new RevisedSet<TendyId>(touched);
   const handingOff = new RevisedSet<TendyId>(touched);
@@ -306,8 +312,8 @@ export const routing = (options: RoutingOptions): Routing => {
       said,
       caveats: [movedWords(from, to, why, names(tendy))],
     });
-    if (free !== null) ticking.at(tendy, "wake", free.at);
     if (pending.has(tendy) && !redecide.has(tendy)) await again(tendy);
+    await recover(tendy, free);
   };
 
   const unmoved = async (
@@ -316,8 +322,10 @@ export const routing = (options: RoutingOptions): Routing => {
     why: Why,
   ): Promise<void> => {
     await models.mark(accountOf(to), LAUNCH_REFUSED);
-    if (why.kind === "freed") await route(tendy, WAKE);
-    else
+    if (why.kind === "freed") {
+      await route(tendy, WAKE);
+      await recover(tendy);
+    } else
       await route(
         tendy,
         why.kind === "left" ? { kind: "refused", refusal: why.refusal } : IDLE,
@@ -358,8 +366,6 @@ export const routing = (options: RoutingOptions): Routing => {
             pending.has(tendy) &&
             runs.live(tendy) === null
           ) {
-            // The previous program exited while its replacement was starting.
-            // There is no run left to receive a retry.
             moving.delete(tendy);
             redecide.delete(tendy);
             await dropped(tendy);
@@ -437,7 +443,12 @@ export const routing = (options: RoutingOptions): Routing => {
     holding(tendy, null);
     if (decision.kind === "stay") return;
     if (decision.why.kind === "warned") return handOff(tendy, from, decision);
-    switchTo(tendy, from, decision, CONVERSATION_HANDED);
+    switchTo(
+      tendy,
+      from,
+      decision,
+      decision.freshSession ? { kind: "provider" } : CONVERSATION_HANDED,
+    );
   };
 
   const route = async (
@@ -447,17 +458,58 @@ export const routing = (options: RoutingOptions): Routing => {
     const run = runs.live(tendy);
     const role = roleOf(tendy);
     if (run === null || role === null) return null;
-    if (event.kind === "pinned" && moving.has(tendy)) {
-      redecide.add(tendy);
+    if (moving.has(tendy)) {
+      if (event.kind === "pinned") redecide.add(tendy);
       return null;
     }
     const decision = models.decide(tendy, role, standingOf(run), event);
     if (decision.kind === "stay" && pending.has(tendy)) {
-      await again(tendy);
+      const retry =
+        event.kind === "refused" && backups.has(tendy)
+          ? models.lastRetry(tendy)?.decision
+          : null;
+      if (retry?.kind === "at" && Date.parse(retry.at) > world.clock.now()) {
+        ticking.at(tendy, "retry", retry.at);
+        await recover(tendy);
+      } else await again(tendy);
       return decision;
     }
     act(tendy, run.plan.route, decision);
     return decision;
+  };
+
+  const recover = async (
+    tendy: TendyId,
+    previous: Free | null = null,
+  ): Promise<void> => {
+    if (moving.has(tendy) || waiting.has(tendy)) return;
+    ticking.clear(tendy, "return");
+    const run = runs.live(tendy);
+    const role = roleOf(tendy);
+    const recovery =
+      run && role ? models.recovery(tendy, role, run.plan.route) : null;
+    if (!recovery || recovery === "saved") {
+      backups.delete(tendy);
+      if (recovery === "saved" && previous)
+        ticking.at(tendy, "wake", previous.at);
+      return;
+    }
+    backups.add(tendy);
+    if (!recovery.at || holds.has(tendy)) return;
+    if (Date.parse(recovery.at) > world.clock.now()) {
+      ticking.at(tendy, "return", recovery.at);
+    } else if (conversations.of(tendy)?.state().kind === "idle") {
+      const refusal = lastRefusal.get(tendy)?.refusal;
+      if (!pending.has(tendy)) await route(tendy, IDLE);
+      else if (
+        refusal?.kind === "overloaded" ||
+        refusal?.kind === "server-error"
+      )
+        await route(tendy, { kind: "refused", refusal });
+    }
+  };
+  const checkBackups = async () => {
+    for (const tendy of [...backups]) await recover(tendy);
   };
 
   const refused = async (
@@ -477,6 +529,11 @@ export const routing = (options: RoutingOptions): Routing => {
     const from = run.plan.route;
     await models.mark(accountOf(on), refusal);
     refusedTurn.add(tendy);
+    if (moving.has(tendy) && refusal.kind === "content-refused") {
+      await dropped(tendy);
+      problem(tendy, "The model declined this turn. Tend did not repeat it.");
+      return;
+    }
     owe(tendy);
     if (moving.has(tendy))
       return ignored("a move to another account is underway");
@@ -514,10 +571,35 @@ export const routing = (options: RoutingOptions): Routing => {
   };
 
   const heard = async (tendy: TendyId, event: TurnEvent): Promise<void> => {
+    if (event.kind === "started") {
+      limits.set(tendy, models.turnLimits());
+      return;
+    }
+    if (event.kind === "limit-allowed") {
+      if (await limits.get(tendy)?.allowed(accountOf(event.on), event)) {
+        await wakeHeld();
+        await checkBackups();
+      }
+      return;
+    }
+    if (event.kind === "model-refused" && event.workStarted) {
+      refusedTurn.add(tendy);
+      await models.mark(accountOf(event.on), event.refusal);
+      if (!pending.has(tendy)) settle(tendy);
+      const why =
+        "The provider stopped after work began. Review the last turn before continuing. Tend did not repeat it.";
+      problem(tendy, why);
+      await conversations.of(tendy)?.note(why, null);
+      return;
+    }
     if (event.kind === "model-refused")
       return refused(tendy, event.refusal, event.said, event.on);
     if (event.kind === "words-held") return heldForSignIn(tendy);
     if (event.kind === "program-exited") {
+      if (!runs.live(tendy)) {
+        backups.delete(tendy);
+        ticking.clear(tendy, "return");
+      }
       if (!pending.has(tendy) || moving.has(tendy) || waiting.has(tendy))
         return;
       if (holds.has(tendy)) resolved(tendy);
@@ -533,6 +615,7 @@ export const routing = (options: RoutingOptions): Routing => {
       settle(tendy);
       resolved(tendy);
       if (await models.finishTurn(tendy)) await route(tendy, RESTORED);
+      else if (backups.has(tendy)) await recover(tendy);
       return;
     }
     if (event.kind === "person-said") {
@@ -544,10 +627,26 @@ export const routing = (options: RoutingOptions): Routing => {
       return conversations.of(tendy)?.note(STILL_WAITS, null);
     }
     if (event.kind !== "ended") return;
+    const turn = limits.get(tendy);
+    limits.delete(tendy);
     const refusedHere = refusedTurn.delete(tendy);
+    if (
+      refusedHere &&
+      !pending.has(tendy) &&
+      !moving.has(tendy) &&
+      !waiting.has(tendy) &&
+      !holds.has(tendy)
+    ) {
+      if (
+        event.of === "work" &&
+        !event.goesOn &&
+        (await models.finishTurn(tendy))
+      )
+        await route(tendy, RESTORED);
+      else if (backups.has(tendy)) await recover(tendy);
+      return;
+    }
     if (handingOff.has(tendy)) return;
-    // A fallback can survive the old program's exit. A scheduled retry
-    // on that same program cannot, so surface the failure and stop its timer.
     if (
       refusedHere &&
       (!event.programIssue ||
@@ -563,7 +662,6 @@ export const routing = (options: RoutingOptions): Routing => {
     const owed = pending.has(tendy);
     const declined = needsChoice(tendy);
     settle(tendy);
-    // A pick can arrive during work. Its switch waits for the old turn to end.
     const expired =
       event.of === "work" &&
       !event.goesOn &&
@@ -572,7 +670,7 @@ export const routing = (options: RoutingOptions): Routing => {
       (await models.finishTurn(tendy));
     if (event.of === "work" && event.how === "itself") {
       resolved(tendy);
-      await models.answered(accountOf(event.on));
+      if (await turn?.answered(accountOf(event.on))) await checkBackups();
       await wakeHeld();
       if (declined) await dropped(tendy);
       else if (owed) await again(tendy);
@@ -588,8 +686,6 @@ export const routing = (options: RoutingOptions): Routing => {
     if (warned === null || warned.kind === "stay") await route(tendy, IDLE);
   };
 
-  // Account resets cannot fix a request rejected by every selected model.
-  // Only a deliberate new pick can retry this pending turn.
   const needsChoice = (tendy: TendyId) =>
     holds.has(tendy) &&
     lastRefusal.get(tendy)?.refusal.kind === "content-refused";
@@ -603,15 +699,41 @@ export const routing = (options: RoutingOptions): Routing => {
 
   const rang = async (woken: Woken): Promise<void> => {
     if (needsChoice(woken.tendy)) return;
+    if (woken.wake === "return") {
+      await recover(woken.tendy);
+      return;
+    }
     if (woken.wake === "wake") {
       await route(woken.tendy, holds.has(woken.tendy) ? WAKE : IDLE);
       await conversations.of(woken.tendy)?.carry();
       return;
     }
-    if (pending.has(woken.tendy)) await again(woken.tendy);
+    if (
+      pending.has(woken.tendy) &&
+      !moving.has(woken.tendy) &&
+      !waiting.has(woken.tendy)
+    )
+      await again(woken.tendy);
   };
 
   return {
+    watch: (tendy) => inOrder(() => recover(tendy)),
+    reconsider: (tendy) =>
+      inOrder(async () => {
+        if (moving.has(tendy)) {
+          redecide.add(tendy);
+          return;
+        }
+        if (
+          waiting.has(tendy) ||
+          needsChoice(tendy) ||
+          conversations.of(tendy)?.state().kind === "working"
+        )
+          return;
+        const decision = await route(tendy, WAKE);
+        if (decision?.kind === "stay" && !pending.has(tendy))
+          await conversations.of(tendy)?.carry();
+      }),
     follow: async (signal) => {
       signal.addEventListener("abort", () => ticking.stop(), { once: true });
       for await (const { tendy, event } of turns.subscribe(signal))
@@ -622,14 +744,21 @@ export const routing = (options: RoutingOptions): Routing => {
       inOrder(async () => {
         resolved(tendy);
         lastRefusal.delete(tendy);
-        await route(tendy, restoreModel ? RESTORED : PINNED);
+        const decision = await route(tendy, restoreModel ? RESTORED : PINNED);
+        if (decision?.kind === "stay") await recover(tendy);
       }),
-    released: () => inOrder(wakeHeld),
+    released: () =>
+      inOrder(async () => {
+        await wakeHeld();
+        await checkBackups();
+      }),
     held: (tendy) => holds.get(tendy) ?? null,
     issue: (tendy) => issues.get(tendy) ?? null,
     owes: (tendy) =>
       pending.has(tendy) || handingOff.has(tendy) || refusedTurn.has(tendy),
     forget: (tendy) => {
+      limits.delete(tendy);
+      backups.delete(tendy);
       issues.delete(tendy);
       pending.delete(tendy);
       refusedTurn.delete(tendy);

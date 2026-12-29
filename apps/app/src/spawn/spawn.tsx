@@ -9,6 +9,7 @@ import {
 import {
   GARDEN_WORKS,
   type Picked,
+  type ProviderChoice,
   type RoleId,
   type StartWorks,
 } from "../../../../packages/protocol/src/index";
@@ -24,6 +25,7 @@ import {
   type SpawnRepository,
 } from "../../../../packages/view/src/repository";
 import { cx, Icon } from "../kit/icons";
+import { catalogRows } from "../kit/provider-picker";
 import { IntakeChoice, type Submits, IntakeLine } from "../kit/intake";
 import type { DraftPlace } from "../shell/garden-draft";
 import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal";
@@ -71,6 +73,7 @@ export type Given =
 export const NOTHING_GIVEN: Given = { kind: "none" };
 
 export type Draft = {
+  readonly modelChoice?: ProviderChoice;
   readonly role: RoleId | null;
   readonly machine: string;
   readonly name: string;
@@ -269,12 +272,16 @@ export function SpawnComposer({
     kept === null ? rolesOf(machine).first : kept.role,
   );
   const [on, setOn] = useState(kept?.machine ?? machine);
+  const [modelChoice, setModelChoice] = useState<ProviderChoice | undefined>(
+    kept?.modelChoice,
+  );
   const roles = rolesOf(on).roles;
   const role = roles.find((each) => each.value === chosen) ?? null;
   const roleWords = role === null ? "Choose a role" : role.label;
   const switchTo = (next: string) => {
     const offered = rolesOf(next);
     setOn(next);
+    setModelChoice(undefined);
     unchosen();
     if (!offered.roles.some((each) => each.value === chosen))
       setChosen(offered.first);
@@ -326,8 +333,16 @@ export function SpawnComposer({
     choose: setChoice,
   } = useRoutePicks(readPicks, asking, on, kept?.choice ?? null);
   useLayoutEffect(() => {
-    onDraft({ role: chosen, machine: on, name, brief, given, choice });
-  }, [chosen, on, name, brief, given, choice, onDraft]);
+    onDraft({
+      role: chosen,
+      machine: on,
+      name,
+      brief,
+      given,
+      choice,
+      ...(modelChoice ? { modelChoice } : {}),
+    });
+  }, [chosen, on, name, brief, given, choice, modelChoice, onDraft]);
   const repository: SpawnRepository =
     role === null
       ? { kind: "folder" }
@@ -354,11 +369,34 @@ export function SpawnComposer({
       on,
       routeOf(choice),
       worksOf(given, repository),
-      { role: role.value, machine: on, name, brief, given, choice },
+      {
+        role: role.value,
+        machine: on,
+        name,
+        brief,
+        given,
+        choice,
+        ...(modelChoice ? { modelChoice } : {}),
+      },
       by,
     );
   };
-  const words = choiceWords(choice, picks);
+  const providerOptions =
+    picks.kind === "read" && picks.options?.providers ? picks.options : null;
+  const effective = modelChoice?.model
+    ? modelChoice
+    : providerOptions?.providers?.defaults;
+  const words = providerOptions
+    ? effective?.model
+      ? [
+          catalogRows(providerOptions).find((m) => m.id === effective.model)
+            ?.name ?? effective.model,
+          effective.effort,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "Use default"
+    : choiceWords(choice, picks);
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
     if (
       event.nativeEvent.isComposing ||
@@ -468,6 +506,7 @@ export function SpawnComposer({
                     options={location.options}
                     onChoose={(parent) => {
                       if (parent === location.parent) return;
+                      setModelChoice(undefined);
                       unchosen();
                       setChoosing(false);
                       location.change(parent);
@@ -486,7 +525,10 @@ export function SpawnComposer({
                     value={roleWords}
                     icon="users"
                     options={roles}
-                    onChoose={setChosen}
+                    onChoose={(next) => {
+                      setChosen(next);
+                      setModelChoice(undefined);
+                    }}
                   />
                 )}
               </IntakeLine>
@@ -535,6 +577,13 @@ export function SpawnComposer({
                       host={host}
                       now={NOT_STARTED}
                       onModel={null}
+                      roleName={roleWords}
+                      personal={modelChoice ?? null}
+                      onProvider={async (value) => {
+                        setModelChoice(value ?? undefined);
+                        setChoice({ kind: "garden" });
+                        return null;
+                      }}
                       onChoose={(next) => {
                         setChoice(next);
                         setPicking(false);

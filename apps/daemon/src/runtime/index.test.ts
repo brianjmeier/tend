@@ -230,6 +230,8 @@ const composed = async (
     above: async () => ({ kind: "none" }),
     endedBy: () => null,
     fate: () => "live",
+    waitForResult: () =>
+      refused("unreachable", "no result waits on this bench"),
     resultOf: async () =>
       refused("unreachable", "no result is read on this bench"),
     setting: () => null,
@@ -290,7 +292,7 @@ const composed = async (
     listened: () => {},
     stored: () => {},
     listening: () => [],
-    automations: () => "on",
+    listenerSwitch: () => "on",
     root: () => HOME,
     onMachine: async () =>
       refused("unreachable", "no tool runs on another machine in this test"),

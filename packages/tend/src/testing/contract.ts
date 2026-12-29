@@ -55,7 +55,7 @@ import {
   RegionId,
   startedBy,
   ToolkitId,
-  type Automations,
+  type ListenerSwitch,
   type GardenBoard,
   type GateAnswer,
   type Letter,
@@ -157,7 +157,7 @@ export type Bench = {
   fyis(tendy: TendyId): Promise<readonly string[]>;
   noted(tendy: TendyId): readonly string[];
   restart(): Promise<void>;
-  automations(garden: TendyId, automations: Automations): void;
+  setListeners(garden: TendyId, value: ListenerSwitch): void;
 };
 
 export type ProposingBench = {
@@ -574,6 +574,20 @@ export const nestedCalls = (make: MakeBench): void => {
         },
         listens,
       );
+
+    test("a declared tool can be found without calling it, even when the role does not pick it", async () => {
+      const b = await make(
+        [counting(), relay([])],
+        [plain("builder", ["relay.pass"])],
+      );
+      const builder = await b.wear("builder");
+      expect([
+        builder.hasTool("count.add"),
+        builder.hasTool("count.missing"),
+        builder.hasTool("missing.add"),
+        builder.hasTool("not a call"),
+      ]).toEqual([true, false, false, false]);
+    });
 
     test("a tool the role picks calls a tool of another toolkit the role does not pick, as its Tendy, and the call is kept under that Tendy", async () => {
       const b = await make(
@@ -1010,7 +1024,7 @@ export const listeners = (make: MakeBench): void => {
       expect(await first.call("clock.now", {})).toEqual(done("ticks", 4));
     });
 
-    test("with automations off in one garden, a listener there does not act while one in another garden does, and once they are on again it acts", async () => {
+    test("with listeners off in one garden, a listener there does not act while one in another garden does, and once they are on again it acts", async () => {
       const heard: Hand[] = [];
       const ticking = toolkit("tick", {}, [
         {
@@ -1100,11 +1114,11 @@ export const listeners = (make: MakeBench): void => {
           ),
         )
       ).caller.who;
-      b.automations(off, "off");
+      b.setListeners(off, "off");
       await b.advance(MINUTE);
       await b.acted();
       const whileOff = [...heard];
-      b.automations(off, "on");
+      b.setListeners(off, "on");
       await b.advance(MINUTE);
       await b.acted();
       expect([whileOff, heard.slice(whileOff.length)]).toEqual([
@@ -1503,6 +1517,26 @@ export const taughtListeners = (make: MakeBench): void => {
       });
       await b.advance(MINUTE);
       expect(said).toEqual(["denied"]);
+    });
+
+    test("adding a listener while listeners are off keeps it until the next scheduled check after On", async () => {
+      const b = await make([], [plain("builder", [])]);
+      const builder = await b.wear("builder");
+      const source = "async () => null";
+      b.teach(source, async () => null);
+      b.setListeners(builder.caller.garden, "off");
+      const answer = await builder.listen({
+        id: "shelf",
+        every: MINUTE,
+        when: source,
+        then: source,
+      });
+      expect(answer).toMatchObject({ kind: "done", done: { kept: "shelf" } });
+      await b.advance(MINUTE);
+      expect(builder.listeners()[0]).toMatchObject({ looks: 0, next: null });
+      b.setListeners(builder.caller.garden, "on");
+      await b.advance(MINUTE);
+      expect(builder.listeners()[0]?.looks).toBe(1);
     });
 
     test("listen answers when the first look comes, one interval after it is written, and the listener looks then and not before", async () => {
@@ -10189,7 +10223,6 @@ export type HoldingGiven = {
   readonly roles: readonly Role[];
   readonly carried: string;
   readonly signIn: (processes: FakeProcesses) => void;
-  /** Whether a request reads a pull request itself, and not the listing its looks share. */
   readonly reads: (request: { readonly body: Uint8Array }) => boolean;
   readonly every: number;
   readonly opener: string;
@@ -12964,6 +12997,65 @@ export const recentCalls = (make: MakeBench): void => {
       }),
     };
 
+    test("call identities distinguish identical calls at one instant, survive reads and restart, and are not reused after eviction", async () => {
+      const checked: string[] = [];
+      const b = await make(
+        [
+          echo,
+          supervising(
+            "guard",
+            "owner",
+            [
+              {
+                ...judge,
+                when: async (_tend, call) => {
+                  checked.push(call.check);
+                  return false;
+                },
+              },
+            ],
+            [],
+          ),
+        ],
+        [plain("worker", ["echo.say"])],
+      );
+      let worker = await b.wear("worker");
+      const tendy = tendyOf(worker);
+      const read = () => {
+        const got = worker.calls(tendy);
+        if (got.kind !== "calls") throw new Error(got.why);
+        return got.calls;
+      };
+      await worker.call("echo.say", { words: "same" });
+      const first = read().at(-1)!;
+      expect(first.id).toBeString();
+      expect(first.id!.length).toBeGreaterThan(0);
+      expect(first.id).toBe(checked.at(-1));
+      expect(read().at(-1)).toEqual(first);
+      await worker.call("echo.say", { words: "same" });
+      const second = read().at(-1)!;
+      expect(second.at).toBe(first.at);
+      expect(second.id).toBeString();
+      expect(second.id).not.toBe(first.id);
+      expect(second.id).toBe(checked.at(-1));
+      await b.restart();
+      worker = await b.tendOf(tendy);
+      expect(read()).toEqual([first, second]);
+      for (let i = 0; i < 25; i += 1)
+        await worker.call("echo.say", { words: "same" });
+      expect(read()).not.toContainEqual(first);
+      expect(read()).not.toContainEqual(second);
+      const tail = read();
+      expect(new Set(tail.map((one) => one.id)).size).toBe(tail.length);
+      expect(
+        tail.every((one) => one.id !== first.id && one.id !== second.id),
+      ).toBe(true);
+      expect(tail.at(-1)!.at).toBe(first.at);
+      await b.restart();
+      worker = await b.tendOf(tendy);
+      expect(read()).toEqual(tail);
+    });
+
     test("three calls with one refused read back in order with their outcomes, survive a restart, and a Tendy in another garden is refused in words", async () => {
       const b = await make(
         [echo, audit, supervising("guard", "owner", [judge], [])],
@@ -13015,6 +13107,7 @@ export const recentCalls = (make: MakeBench): void => {
       const entriesOf = (answer: Answer) =>
         answer.kind === "done"
           ? (answer.done.calls as readonly {
+              readonly id?: string | null;
               readonly call: string;
               readonly at: string;
               readonly outcome: {
@@ -13024,7 +13117,8 @@ export const recentCalls = (make: MakeBench): void => {
             }[])
           : null;
       const stripAt = (entries: ReturnType<typeof entriesOf>) =>
-        entries?.map(({ at, outcome, ...rest }) => ({
+        entries?.map(({ id, at, outcome, ...rest }) => ({
+          hasId: typeof id === "string" && id.length > 0,
           hasAt: !Number.isNaN(Date.parse(at)),
           ...rest,
           outcome:
@@ -13033,13 +13127,20 @@ export const recentCalls = (make: MakeBench): void => {
               : { kind: outcome.kind, why: outcome.why.split("\n\n")[0] ?? "" },
         })) ?? null;
       type StrippedCall = {
+        readonly hasId: boolean;
         readonly hasAt: boolean;
         readonly call: string;
         readonly outcome: { readonly kind: string; readonly why?: string };
       };
       const three: readonly StrippedCall[] = [
-        { hasAt: true, call: "echo.say", outcome: { kind: "done" } },
         {
+          hasId: true,
+          hasAt: true,
+          call: "echo.say",
+          outcome: { kind: "done" },
+        },
+        {
+          hasId: true,
           hasAt: true,
           call: "echo.block",
           outcome: {
@@ -13047,11 +13148,21 @@ export const recentCalls = (make: MakeBench): void => {
             why: "guard refused echo.block: blocked by guard",
           },
         },
-        { hasAt: true, call: "echo.say", outcome: { kind: "done" } },
+        {
+          hasId: true,
+          hasAt: true,
+          call: "echo.say",
+          outcome: { kind: "done" },
+        },
       ];
       const four: readonly StrippedCall[] = [
         ...three,
-        { hasAt: true, call: "audit.read", outcome: { kind: "done" } },
+        {
+          hasId: true,
+          hasAt: true,
+          call: "audit.read",
+          outcome: { kind: "done" },
+        },
       ];
       expect(stripAt(entriesOf(readPeer))).toEqual([...three]);
       expect(stripAt(entriesOf(readSelf))).toEqual([...three]);

@@ -11,7 +11,6 @@ import type { Transcript } from "../conversation/transcript";
 import { useTimers } from "../kit/timers";
 import { outcomeOf } from "../outcome";
 
-/** A message that says the words: its row, in the conversation that holds it. */
 export type Hit = { readonly tendy: TendyId; readonly row: number };
 
 type Looked =
@@ -29,11 +28,8 @@ export type Finding = {
   readonly asked: number;
   readonly words: string;
   readonly say: (words: string) => void;
-  /** Newest first. Null until the words as they stand were looked up. */
   readonly hits: readonly Hit[] | null;
-  /** The words to mark in them when none says exactly what was looked for. */
   readonly near: readonly string[];
-  /** The message gone to, a new one each time it is gone to again. */
   readonly hit: Hit | null;
   readonly at: number;
   readonly why: string | null;
@@ -66,7 +62,6 @@ const lastSaid = (rows: readonly Row[]): number | null => {
 
 export type Finder = {
   readonly finding: Finding | null;
-  /** With the words to look for, or null to leave them as they were. */
   readonly open: (words: string | null) => void;
 };
 

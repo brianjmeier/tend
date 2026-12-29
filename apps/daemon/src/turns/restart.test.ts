@@ -113,7 +113,6 @@ const owner = async (
       saved.set(path, await fake.files.read(path));
     return saved;
   };
-  // Use the same startup calls as turnsRead for a local, non-legacy owner.
   for (const unmarked of await talks.readEdges([id]))
     await talks.marked(unmarked, "ended");
   if (beforeOpen) await beforeOpen(talks);
@@ -170,8 +169,6 @@ const isFence = (bytes: Uint8Array) => {
 
 type First = "held" | "log";
 
-// Only one writer advances at a time. These promises control visibility of
-// the actual bytes written by conversations(), including the second file.
 const opening = async (
   first: First,
   previous: "absent" | "ended" | Snapshot,
@@ -197,8 +194,6 @@ const opening = async (
       },
     }),
   );
-  // Include a conversation that has never had any edge. A held delivery
-  // can be acknowledged before the first line exists on disk.
   if (previous === "ended") await b.talks.marked(id, "ended");
   await b.queue();
   const before = await b.snapshot();
@@ -220,8 +215,6 @@ const opening = async (
   return { before, between, after };
 };
 
-// A process can leave an OPENED row plus a prefix of the following row.
-// These are synthetic prefixes of the actual append, not power-loss tests.
 const partial = (before: Snapshot, after: Snapshot) => {
   const path = under + "/" + id + "/rows.ndjson";
   const bytes = after.get(path)!;
@@ -240,11 +233,8 @@ async function verify(
 ) {
   const b = await owner(snapshot);
   try {
-    // The oracle comes from the cut, not from the owner's decision.
     expect(b.edge).toBe(edge);
     expect(b.queued).toBe(!recorded);
-    // An existing open edge follows ordinary revival. An ended or absent
-    // edge needs a separate recovery hint to dispatch the waiting words.
     if (edge === null || edge === "ended")
       expect(b.talks.recovered.get(id)).toBe(b.talks.edge(id));
     else expect(b.talks.recovered.has(id)).toBeFalse();
@@ -315,7 +305,6 @@ for (const mode of ["prompt", "steer"] as const) {
     await first.exit();
     const saved = await first.snapshot();
     await first.close();
-    // A replacement program can open in this daemon before startup repair.
     const disk = heldIn(saved.get(under + "/" + id + "/held.json")!);
     if (disk.kind !== "read") throw Error(disk.why);
     expect(disk.held.stopped).toBeTrue();
@@ -464,8 +453,6 @@ test("a delayed held write cannot undo an acknowledged Stop after the opening ap
   const pending = b.c.carry().catch((error) => error);
   await held.entered;
   const stop = b.c.stop(PERSON);
-  // All other operations in this fixture use resolved promises. Exhaust
-  // available jobs so a fail-fast join can actually let Stop overtake keep.
   await new Promise((resolve) => setImmediate(resolve));
   held.release();
   expect(await pending).toBe(failure);
@@ -473,7 +460,6 @@ test("a delayed held write cannot undo an acknowledged Stop after the opening ap
   await b.talks.drain();
   const copy = await b.snapshot();
   await b.close();
-  // Repair must not mask an earlier save overwriting the acknowledged pause.
   expect(heldIn(copy.get(under + "/" + id + "/held.json")!)).toMatchObject({
     kind: "read",
     held: { stopped: true, unseen: null },
@@ -499,16 +485,12 @@ test("a fresh queued submission after a previous Stop stays uncertain after adap
   await prior.close();
 
   const { before, between } = await opening("held", saved, false);
-  // The queue alone could also be stale after an interrupted Stop. The
-  // startup hint needs evidence that a later opening was being committed.
   const waiting = await owner(before);
   expect(waiting.edge).toBe("stopped");
   expect(waiting.queued).toBeTrue();
   expect(waiting.talks.recovered.has(id)).toBeFalse();
   await waiting.close();
 
-  // The adapter was entered, so neither the previous stopped edge nor a
-  // later metadata write can safely authorize a second submission.
   const next = await owner(between);
   const notice = "New information";
   const fyi = "A note from a peer";
@@ -618,8 +600,6 @@ test("a recorded opening older than 256 recent rows cannot cause an automatic du
   const b = await owner();
   await b.c.deliver(prompt);
   expect(await b.rows()).toEqual([prompt.id]);
-  // The program has not signalled turn-started, so the owner still remembers
-  // the prompt as unseen. These are ordinary notes on the same open turn.
   for (let count = 0; count < 256; count++) await b.c.note("waiting", null);
   const saved = await b.snapshot();
   await b.close();
@@ -648,8 +628,6 @@ test("an interrupted Stop cannot revive a recorded prompt outside the recent row
   }));
   await b.c.deliver(prompt);
   for (let count = 0; count < 256; count++) await b.c.note("waiting", null);
-  // The stopped edge has reached disk. The earlier held snapshot still
-  // lists this same prompt as unseen, and Stop has not answered yet.
   stopping = true;
   const stop = b.c.stop(PERSON);
   await held.entered;
@@ -1156,7 +1134,6 @@ for (const at of [
           ) {
             failed = true;
             if (at === "partial") {
-              // A whole person row and a torn following row in the same batch.
               const newline = bytes.indexOf(10);
               await files.appendPrivate(path, bytes.slice(0, newline + 4));
             }

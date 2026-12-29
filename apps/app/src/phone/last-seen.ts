@@ -21,7 +21,6 @@ import { within, type Clock } from "../../../../packages/world/src/index";
 import { databaseIn } from "../descriptions/starts-kept";
 import type { Visibility } from "../transcript/visibility";
 
-/** The gardens as one paired phone last had them from its computer. */
 export type Seen = {
   readonly device: string;
   readonly at: number;
@@ -41,7 +40,6 @@ export const LAST = "last";
 const OPENS_BY_MS = 500;
 const KEPT_FOR_MS = 7 * 24 * 60 * 60 * 1_000;
 
-// A copy from the future means the phone's clock was set back, so its age is not known.
 const isYoung = ({ at }: Seen, now: number): boolean =>
   at <= now && now - at <= KEPT_FOR_MS;
 
@@ -109,7 +107,6 @@ const writerIn = (factory: IDBFactory, said: Said) => {
     });
   };
   let writes: Promise<void> = Promise.resolve();
-  // A web view may close the database while the app is away.
   const write = (change: Change): void => {
     writes = writes
       .then(async () => written(await (opened ?? open()), change))
@@ -119,14 +116,12 @@ const writerIn = (factory: IDBFactory, said: Said) => {
   return { open, write };
 };
 
-/** For a pairing that has seen nothing yet. */
 export const newLastIn = (
   factory: IDBFactory,
   said: Said,
   at: string,
 ): LastSeen => lastOver(null, at, writerIn(factory, said).write);
 
-/** Opens what this phone last saw. What is too old or cannot be read is deleted, and the phone waits for its computer. */
 export const lastSeenIn = async (
   factory: IDBFactory,
   clock: Clock,
@@ -152,7 +147,6 @@ export const KEEPS_EVERY_MS = 30_000;
 const WRITTEN_BEFORE = "the person wrote it before the gardens were asked for";
 const PHONES_OWN = "it is about this phone, not about any garden";
 
-/** The calls that go before the gardens are here, each because it takes nothing from them. Every other call waits. */
 export const GOES_EARLY: Readonly<Partial<Record<ProcedureName, string>>> = {
   "tendies.say": WRITTEN_BEFORE,
   "shares.begin": WRITTEN_BEFORE,
@@ -174,7 +168,6 @@ export type Remembering = {
   readonly stop: () => void;
 };
 
-/** Keeps what the computer says as it changes, and at once when the phone is put away. A computer that no longer knows the phone lets the pairing go. Until it has said anything, only what takes nothing from the gardens goes to it. */
 export const remembering = (
   line: RelayClient,
   device: string,
@@ -199,7 +192,6 @@ export const remembering = (
     const goes = async () =>
       (await here) ? line.call(name, input) : refusal("unreachable", LINE_DOWN);
     if (PROCEDURES[name].changes !== "nothing") {
-      // What is read after a change is not what was read before it.
       reads.clear();
       return goes();
     }

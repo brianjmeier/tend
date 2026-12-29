@@ -31,13 +31,9 @@ export type Part = {
   readonly hint?: string;
   readonly off?: boolean;
   readonly secure?: boolean;
-  /** A field that has not the keyboard when it seems so, so letters typed into it are lost. */
   readonly misses?: boolean;
-  /** A web control whose page answers late, so the driver warns that nothing changed. */
   readonly late?: boolean;
-  /** In the picture only, as a drawing surface shows it. */
   readonly painted?: boolean;
-  /** In the rows only, as a list has what is scrolled away. */
   readonly unseen?: boolean;
 };
 
@@ -47,49 +43,38 @@ export type App = {
   readonly app: string;
   readonly size: readonly [number, number];
   title(): string;
-  /** The window is about to be looked at, for an app that changes with time. */
   looked?(): void;
   parts(): readonly Part[];
-  /** A press reached the app. `front` says whether its window was in front. */
   press?(id: string, front: boolean): void;
   put?(id: string, value: string): void;
   key?(key: string, focused: string | null): void;
-  /** Whether an Open panel of the app is up, drawn in its own window. */
   panel?(): boolean;
   drag?(from: readonly [number, number], to: readonly [number, number]): void;
   scroll?(direction: string, notches: number): void;
-  /** The part that has the keyboard when the window opens. */
   readonly focus?: string;
-  /** Menu items by their path, such as "File > Export > PDF…". */
   readonly menus?: { readonly [path: string]: () => void };
 };
 
 export type Desk = {
   readonly apps: readonly App[];
-  /** Apps that are not open until something opens them. */
   readonly closed?: readonly string[];
-  /** Tend's chat floats over the desktop here, from the top left of the screen. */
   readonly chat?: Box;
   state(): Json;
 };
 
 const SNAPSHOTS_KEPT = 8;
-// What the driver reads of a window when it is given nothing to find.
 const ROWS_READ = 250;
 const BESIDE: readonly [number, number] = [120, 80];
 const STALE = "element_token is stale; call get_window_state again to refresh";
 const isField = ({ role }: Part): boolean =>
   ["AXTextArea", "AXTextField"].includes(role);
 const CHROMIUM = ["Browser", "Google Chrome"];
-// Around the page, so it has a row from the start.
 const TOOLBAR = "address";
-// A page is late at first. The driver says so, in words that no Tendy may hear.
 const LATE =
   "This app has not exposed its page content to accessibility yet. Relaunch the app with --force-renderer-accessibility.";
 const PAGE_BUILT_MS = 2_000;
 
 const refusal = (words: string) => ({ ...text(words), isError: true });
-/** The driver opens no menu from behind that would bring its window above the person's. */
 const RAISES = {
   page: { code: "select_menu_would_raise_window" },
   app: {
@@ -108,10 +93,8 @@ type Popped = { readonly window: number; readonly id: string };
 type Snapshot = {
   readonly id: string;
   readonly pid: number;
-  /** What it numbered, from 0. */
   readonly parts: readonly Part[];
 };
-/** A row as the driver lists it. Only what can be acted on has a number. */
 type Row = { readonly part: Part; readonly at: number | null };
 
 const rowsOf = (parts: readonly Part[]): readonly Row[] => {
@@ -128,13 +111,10 @@ const unnumbered = (line: string): string => line.replace(/^\[\d+\] /, "");
 const plain = (app: string): string => app.toLowerCase().replace(/\.app$/, "");
 
 export type Played = {
-  /** The driver. Its words are cua-driver 0.84.1's. */
   readonly answers: Answers;
-  /** The bar beside the daemon, asked one thing. */
   helper(asked: { readonly [key: string]: Json }): object;
 };
 
-/** Plays the driver and the helper over windows that hold state. */
 export const playDesk = (
   desk: Desk,
   hangs: (session: string) => boolean,
@@ -154,11 +134,9 @@ export const playDesk = (
   );
   let allSelected = false;
   let unfolded: Popped | null = null;
-  // The last is in front.
   let stacked = desk.apps.flatMap((one) =>
     open.has(one.app) ? [one.window] : [],
   );
-  /** The person types in Tend, so into one of these apps only once it was brought to the front. */
   let typedIn: number | null = null;
   const raise = ({ window, pid }: App): void => {
     stacked = [...stacked.filter((one) => one !== window), window];
@@ -205,7 +183,6 @@ export const playDesk = (
 
   const isChromium = (app: App): boolean => CHROMIUM.includes(app.app);
   const pageAsked = new Map<number, number>();
-  /** What has a row now: of a page none, until some time after the first reading. */
   const partsRead = (app: App): readonly Part[] => {
     const parts = partsOf(app);
     if (!isChromium(app)) return parts;
@@ -356,10 +333,8 @@ export const playDesk = (
     };
   };
 
-  // What the rows said at each look and each reading after an action.
   const lines = new Map<string, readonly string[]>();
   const lineOf = (row: Row): string => rowOf(row).trim().slice(2);
-  // A row that only got another number has not changed.
   const isIn = (all: readonly string[], line: string): boolean =>
     all.some((one) => unnumbered(one) === unnumbered(line));
   const readSince = (app: App, since: string) => {
@@ -418,7 +393,6 @@ export const playDesk = (
     app.put?.(popUp, value);
   };
 
-  /** Why the driver sends nothing to a control that the app has turned off. */
   const disabled = (
     app: App,
     { part, at }: Row,
@@ -435,7 +409,6 @@ export const playDesk = (
         )
       : null;
 
-  /** Why the driver opens no menu from behind, where that would bring the window over the person's. */
   const wouldRaise = (app: App, { part, at }: Row) => {
     if (part.role !== "AXPopUpButton") return null;
     const target =
@@ -467,7 +440,6 @@ export const playDesk = (
       allSelected = false;
     } else if (part.role === "AXPopUpButton")
       unfolded = { window: app.window, id: part.id };
-    // What an app does with a press goes by whether it has the front, however the driver sent it.
     else app.press?.(part.id, inFront() === app);
   };
 
@@ -698,7 +670,6 @@ export const playDesk = (
         return refusal(
           `launch_app: no application named "${input.name}" was found`,
         );
-      // It opens behind what the person has in front.
       if (!open.has(named[0]!.app))
         stacked = [...named.map((one) => one.window), ...stacked];
       open.add(named[0]!.app);

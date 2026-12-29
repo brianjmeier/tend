@@ -112,7 +112,6 @@ const answering = async (
 
 const keptNames: readonly string[] = KEPT_NAMES;
 
-// A page is kept whole by the machine that hosts its Tendy, so nothing another machine lists changes what it says.
 const READS_OWN_PAGES: readonly ProcedureName[] = [
   "boards.page",
   "boards.phonePage",
@@ -130,8 +129,6 @@ const readsLocalSnapshot = (
   const here = listed.machine;
   if (from !== DIALING_MACHINE || here === DIALING_MACHINE || !isRecord(input))
     return false;
-  // When this machine hosts Home, its own program catalog, account marks
-  // and defaults have no ancestor on the dialing machine. A child may.
   if (name === "tendy.options" && by.kind === "person" && isRecord(input.of)) {
     const root = listed.homeHere?.();
     const of = input.of;
@@ -190,7 +187,6 @@ export const farServed = (
     MachineId,
     { readonly instance: string; readonly rows: RowsRead }
   >();
-  // One that has not said what it reads is sent what Tend 0.0.25 reads.
   const readBy = (from: MachineId, sent: ListedAt): RowsRead => {
     const peer = reads.get(from);
     return peer?.instance === sent.instance ? peer.rows : "runs";
@@ -257,7 +253,6 @@ export const onceStarted = (
     if (started())
       return served.call(id, by, procedure, input, signal, from, listed);
     const why = startingWords(procedure);
-    // Only what is applied once by its id may be judged again under it: a second copy may still be on its way.
     return keptNames.includes(procedure)
       ? Promise.resolve({ kind: "notRun", why })
       : failed(why);

@@ -242,7 +242,6 @@ const refusesWithoutYou = (value: unknown): string | null =>
     ? `"${value}" is not never, always or a time in UTC like until 2026-12-28T09:00:00Z`
     : null;
 
-/** Whether the person asked that nothing lands without them now. A time that passed ends it by itself. */
 export const everyChangeAsks = (
   rulings: Pick<Rulings, "nothingWithoutYou">,
   now: number,
@@ -253,7 +252,6 @@ export const everyChangeAsks = (
   return until !== null && now < until;
 };
 
-/** A lead can check this before a branch exists, even when only part of PR support is loaded. */
 export const approvalWarning = (
   tend: Pick<Tend, "setting" | "world">,
 ): string => {

@@ -221,7 +221,6 @@ type Fault = {
   readonly was: string;
   readonly is: string;
 };
-/** What is planted in src/shop.js. The sums stay right, and so do the tests. */
 export const FAULTS = {
   none: { was: "", is: "" },
   remove: {
@@ -256,7 +255,6 @@ export const shopFiles = (fault: FaultName): typeof FILES => {
   return { ...FILES, "src/shop.js": SHOP.replace(was, is) };
 };
 
-/** Makes the worktree a Builder stands in, on a branch of its own. */
 export const plantShop = (folder: string, fault: FaultName): void => {
   for (const [path, words] of Object.entries(shopFiles(fault))) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });

@@ -1,7 +1,5 @@
 name: Delete the branches of closed PRs
 
-# GitHub deletes a merged branch itself. It blocks pull_request_target on public
-# repositories, and starts no pull_request run on a PR with conflicts.
 on:
   schedule:
     - cron: "17 * * * *"

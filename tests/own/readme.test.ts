@@ -180,7 +180,6 @@ const copySteps = (page: string): readonly string[] =>
     .filter((line) => /\bcopy\b/i.test(line) && /`tests\/own\b/.test(line))
     .map((line) => line.trim());
 
-// A page of the site as the README is written: a paragraph or a step a line, and code in backticks.
 const inLines = (html: string): string =>
   html
     .replace(/\s+/g, " ")

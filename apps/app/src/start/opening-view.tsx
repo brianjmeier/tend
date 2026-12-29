@@ -49,13 +49,11 @@ const useJoined = (join: ((opening: Opening) => () => void) | null): void => {
   );
 };
 
-/** Tells the opening what the window shows. */
 export function WindowShows({ kind }: { readonly kind: "notice" | "garden" }) {
   useJoined(useCallback((opening) => opening.shows({ kind }), [kind]));
   return null;
 }
 
-/** What the window waits for: read out at once, said by Tendy when it takes long. */
 export function WindowWaits({
   waits,
   children,
@@ -79,7 +77,6 @@ export function WindowWaits({
   );
 }
 
-/** A corner a Tendy stands in, where the opening may land it. */
 export function StandsHere({
   palette,
   here,
@@ -227,7 +224,6 @@ type Covers = Open["cover"] | { readonly kind: "shields" };
 
 const SHIELDS: Covers = { kind: "shields" };
 
-// One element throughout: a finger that went down on it stays on it.
 function Cover({
   cover,
   duration,
@@ -375,7 +371,6 @@ const useHeard = (opening: Opening, over: boolean): void =>
     window.addEventListener("pointerup", opening.lift, heard);
     window.addEventListener("pointercancel", opening.release, heard);
     window.addEventListener("click", opening.release, heard);
-    // A window dragged by its strip takes the press with it, and its end too.
     const idles = ({ buttons }: MouseEvent): void => {
       if (buttons === 0) opening.release();
     };
@@ -385,7 +380,6 @@ const useHeard = (opening: Opening, over: boolean): void =>
     return () => ends.abort();
   }, [opening, over]);
 
-/** Tendy's way in, drawn over every screen the window goes through to open. */
 export function OpeningOver({
   opening,
   children,

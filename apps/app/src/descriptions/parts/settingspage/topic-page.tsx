@@ -300,7 +300,6 @@ export function TopicPage({
   const stored = kept.filter(
     (p) => p.garden === home || at.facts.known.some((g) => g.id === p.garden),
   );
-  // Only visited editors get a place. Secret and sign-in fields never linger behind another topic.
   const hold = ![
     "accounts",
     "mcp",
@@ -457,7 +456,6 @@ export function TopicPage({
     </button>
   );
   const scope = topic.scoped || topic.key === "gardens";
-  // The garden open now stays named, though no list offers it.
   const choices = at.facts.known.filter(
     (g) => g.id === garden || at.facts.gardens.includes(g),
   );
@@ -527,7 +525,6 @@ export function TopicPage({
         <aside
           className={shell + " gap-3 pb-3 pt-4 @min-[740px]/settings:py-6"}
         >
-          {/* A tab names the page already, so a narrow page repeats the name only where no tab strip stands. */}
           <header className="@max-[740px]/settings:in-[[data-pane]:has([data-pane-strip])]:hidden">
             <h1 className="m-0 px-2 text-page-heading font-semibold text-ink">
               Settings

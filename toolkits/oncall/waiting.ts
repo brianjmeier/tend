@@ -15,11 +15,10 @@ import {
 
 import type { Incident } from "./betterstack";
 import { named } from "./data";
-import { AGENTS_AT_ONCE, AGENTS_UNFINISHED, nameFor } from "./responding";
+import { nameFor, START_LIMITS } from "./responding";
 
 const HELD = "held";
 
-/** An open incident that waits until an Agent stops looking at another. */
 export type Held = {
   readonly incident: string;
   readonly name: string;
@@ -31,7 +30,6 @@ export type Waiting = {
   readonly leftOut: number;
 };
 
-/** What the person was last shown to wait, on which card. */
 type Shown = Waiting & { readonly card: string | null };
 
 const shownCodec = struct<Shown>({
@@ -61,7 +59,8 @@ export const isSameWaiting = (one: Waiting, other: Waiting): boolean =>
 
 const wordsOf = ({ held, leftOut }: Waiting): string =>
   [
-    `At most ${AGENTS_AT_ONCE} Agents look at once, and at most ${AGENTS_UNFINISHED} have work left, those a spent limit holds or that wait for you included. These wait, the oldest first, and each gets an Agent as another stops, if it is still open:`,
+    START_LIMITS,
+    "Those held by a limit or waiting for you still have work left. These incidents wait, the oldest first, and each gets an Agent when there is room, if it is still open:",
     ...named(held.map((one) => one.name)),
     ...(leftOut > 0
       ? [
@@ -77,7 +76,6 @@ const cardFor = async (
   const count = waiting.held.length + waiting.leftOut;
   if (count === 0) {
     const { card } = await shownWaiting(tend);
-    // Closed by the person already, it is gone, which is as good.
     if (card !== null) await tend.withdraw(card as AskId, "none waits now");
     return { kind: "value", value: null };
   }
@@ -93,7 +91,6 @@ const cardFor = async (
   );
 };
 
-/** Keeps what waits now, and shows it on one card, which goes once nothing waits. */
 export const showWaiting = async (
   tend: Tend,
   waiting: Waiting,

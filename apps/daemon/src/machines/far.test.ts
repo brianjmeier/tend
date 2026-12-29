@@ -13,6 +13,7 @@ import {
   list,
   nullable,
   PROCEDURES,
+  ProgramName,
   SayId,
   SettingId,
   struct,
@@ -1634,6 +1635,99 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
   } as const;
   const { passes: _passes, ...shown } = row;
   const { job: _job, ...prior } = shown;
+  test("a peer receives provider details only after that daemon instance advertises support", async () => {
+    const program = ProgramName.spelled("claude-code");
+    const account = {
+      program,
+      shown: "Claude Code",
+      adapter: "claude-code",
+      takes: "home",
+      signsIn: "here",
+      underWay: [],
+      accounts: [{ kind: "own", spent: null }],
+    } as const;
+    const keys = [
+      {
+        program,
+        tag: "api.1",
+        label: "Fern",
+        endpoint: "https://example.invalid",
+      },
+    ];
+    const options = {
+      machine: devbox,
+      order: { accounts: null, models: null },
+    };
+    const providers = { keys };
+    const peer = farServed(
+      { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
+      [
+        procedure("accounts.list", "app", async () => [{ ...account, keys }]),
+        procedure("tendy.options", "app", async () =>
+          done("options", { ...options, providers }),
+        ),
+      ],
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      CAUGHT_UP,
+    );
+    const signal = new AbortController().signal;
+    const ask = (at: ListedAt) =>
+      Promise.all([
+        peer.call(
+          "a",
+          { kind: "person" },
+          "accounts.list",
+          { machine: devbox },
+          signal,
+          home,
+          at,
+        ),
+        peer.call(
+          "m",
+          { kind: "person" },
+          "tendy.options",
+          { of: { kind: "tendy", tendy: ASH } },
+          signal,
+          home,
+          at,
+        ),
+      ]);
+    const old: [Answer, Answer] = [
+      { kind: "answered", value: { kind: "read", answer: [account] } },
+      {
+        kind: "answered",
+        value: { kind: "read", answer: done("options", options) },
+      },
+    ];
+    await peer.call(
+      "r",
+      TEND_HAND,
+      FAR_LISTED,
+      { ...READS, providers: false },
+      signal,
+      home,
+      LISTED,
+    );
+    expect(await ask(LISTED)).toEqual(old);
+    await peer.call("r", TEND_HAND, FAR_LISTED, READS, signal, home, LISTED);
+    expect(await ask(LISTED)).toEqual([
+      {
+        kind: "answered",
+        value: { kind: "read", answer: [{ ...account, keys }] },
+      },
+      {
+        kind: "answered",
+        value: {
+          kind: "read",
+          answer: done("options", { ...options, providers }),
+        },
+      },
+    ]);
+    expect(await ask({ ...LISTED, instance: "restarted" })).toEqual(old);
+  });
+
   test("only the requesting legacy daemon instance receives rows without jobs", async () => {
     const peer = farServed(
       { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
@@ -1893,7 +1987,6 @@ describe("what a peer on Tend 0.0.25 is sent", () => {
     runs: true,
     says: true,
   };
-  // As 0.0.25 read them: a field it does not name is refused.
   const pickedBefore = {
     ask: CallId,
     context: text,
@@ -2003,7 +2096,6 @@ describe("what a peer on Tend 0.0.25 is sent", () => {
     pointed: [],
     how: typed,
   } as const;
-  // What a tool was given is the tool's own, whatever its fields are called.
   const given = { how: typed, rows: [{ row: person }] };
   const rows = [
     { n: 0, at: AT, row: person },

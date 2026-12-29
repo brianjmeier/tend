@@ -8,18 +8,23 @@ export type Closing = { readonly kind: string; readonly of: string | null };
 
 export type Closed = { readonly ticket: string; readonly closing: Closing };
 
+type Title = { readonly ticket: string; readonly title: string };
+
 export type ClosedRead =
-  | { readonly kind: "read"; readonly closed: readonly Closed[] }
+  | {
+      readonly kind: "read";
+      readonly closed: readonly Closed[];
+      readonly titles: readonly Title[];
+    }
   | { readonly kind: "refused"; readonly why: string };
 
 const closedShape = shape<{
-  readonly closed: readonly {
-    readonly ticket: string;
-    readonly closing: Closing;
-  }[];
+  readonly closed: readonly Closed[];
+  readonly titles: readonly Title[];
 }>({
+  titles: absentOr(list(shape<Title>({ ticket: text, title: text })), []),
   closed: list(
-    shape<{ readonly ticket: string; readonly closing: Closing }>({
+    shape<Closed>({
       ticket: text,
       closing: shape<Closing>({ kind: text, of: absentOr(text, null) }),
     }),
@@ -52,6 +57,7 @@ export const closedOf = async (
     };
   return {
     kind: "read",
+    titles: read.value.titles,
     closed: read.value.closed.map((one) => ({
       ticket: one.ticket.toUpperCase(),
       closing: {

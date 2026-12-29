@@ -40,7 +40,6 @@ import type { Caller } from "../serve/index";
 import type { Settings } from "../settings/index";
 import type { Shown } from "./shown";
 
-/** The person's hand counts from the window of the machine they sit at, from a phone paired with it, which comes in at that window's door, and where that machine passes it on. From any other linked machine it does not. */
 export const isFromHere = (as: Caller): boolean =>
   as.kind === "tendy" ||
   as.from === "here" ||
@@ -49,7 +48,6 @@ export const isFromHere = (as: Caller): boolean =>
 export const saidFrom = (as: Caller): SaidFrom =>
   isFromHere(as) ? "here" : "linked";
 
-/** What a machine tells of a Tendy it hosts, as this machine takes it. What the machine the person sits at says they typed or pressed, they did. What another one says is its own word. */
 export const believed = (machine: MachineId, telling: Telling): Telling =>
   machine === DIALING_MACHINE || telling.kind === "refused"
     ? telling
@@ -68,7 +66,6 @@ export const believed = (machine: MachineId, telling: Telling): Telling =>
         },
       };
 
-/** Whether no garden on the way up to Home runs on a linked machine. One that stands under nothing known may stand under such a garden. */
 export const standsUnderNoneLinked = (
   garden: TendyId,
   gardens: {
@@ -107,15 +104,12 @@ export type Writing =
       readonly item: Json;
     };
 
-/** What an answer on its way finishes: whether it is this writing, or why it keeps none. */
 type Finishes = (writing: Writing) => boolean | Refusal;
 
 export type PersonHere = {
   answerRefusal(as: Caller, ask: CallId): Refusal | null;
   writeRefusal(as: Caller, writing: Writing): Answer | null;
-  /** Why a request puts no garden under another one, by moving it or by ending the one a snoozed garden goes back into. */
   moveRefusal(as: Caller, changes: readonly MovedSetting[]): Answer | null;
-  /** The machine that asked carries out the person's answer, and may have to write the outcome here: while the answer is on its way to it, it writes what they answered, once. */
   relaying(to: MachineId, link: Link | null): Link | null;
 };
 

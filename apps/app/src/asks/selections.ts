@@ -27,8 +27,6 @@ type Update = (before: Picks, localOnly: boolean) => Picks | null;
 export const revisionOf = (view: AskView): number | string =>
   choiceRevision(view.version, view.shared?.together);
 
-// A shared diagram can be opened from any contributor's board. Its first
-// member and ordered versions are the same from every entrance.
 const address = (view: AskView) => {
   if (!view.keepsPicks) return null;
   const group = view.shared?.together;
@@ -38,8 +36,6 @@ const address = (view: AskView) => {
   };
 };
 
-// Only option numbers travel. A note, a typed answer and the device's
-// choice of compact or expanded layout never leave the window.
 const marks = (view: AskView, chosen: Picks) => {
   const plan = answerPlanOf(view, chosen);
   return chosen.map((one, i) =>
@@ -75,8 +71,6 @@ const apply = (view: AskView, raw: Indexes, before: Picks): Picks => {
 };
 
 export const selectionsOver = (stored: Stored) => {
-  // Keep each question's starting value until this screen has confirmation.
-  // The next gesture may need to reconcile several earlier unsaved edits.
   type Progress = {
     revision: number | string;
     edits: Map<number, Set<string>>;
@@ -89,8 +83,6 @@ export const selectionsOver = (stored: Stored) => {
     cards.set(key, fresh);
     return fresh;
   };
-  // Keep local gestures immediate, but write them in order. An earlier
-  // echo must not undo a second pick while it is still on its way.
   const writes = new Map<
     string,
     { value: Json; done: Promise<string | null> }
@@ -111,11 +103,8 @@ export const selectionsOver = (stored: Stored) => {
           return;
         const { picks } = value;
         receive((before, localOnly) => {
-          // A late receipt can confirm our draft, never undo a failed edit.
           if (localOnly && !sameJson(marks(view, before), picks)) return null;
           const chosen = apply(view, picks, before);
-          // If a local note or pending review kept a different choice,
-          // an edit elsewhere cannot silently replace the remote one.
           if (sameJson(picks, marks(view, chosen))) card.edits.clear();
           return chosen;
         });
@@ -126,8 +115,6 @@ export const selectionsOver = (stored: Stored) => {
         const pending = writes.get(at.key);
         if (!pending) return accept(read);
         if (read.kind !== "read" || sameJson(read.value, pending.value)) return;
-        // A different screen may have written again before our own receipt
-        // arrived. Read back only when the two updates crossed.
         void pending.done.then(async (problem) => {
           if (problem !== null) return;
           if (latest !== n || writes.has(at.key)) return;
@@ -166,8 +153,6 @@ export const selectionsOver = (stored: Stored) => {
         if (sameJson(latest, picks)) return stays(null);
         const next = [...latest];
         for (const [i, tried] of card.edits) {
-          // The receipt may have been lost *after* another device changed
-          // this very question. A retry cannot decide between two people.
           if (
             !tried.has(JSON.stringify(latest[i])) &&
             !sameJson(picks[i]!, latest[i]!)
@@ -175,7 +160,6 @@ export const selectionsOver = (stored: Stored) => {
             return stays("A different choice was saved.");
           next[i] = picks[i]!;
         }
-        // Never replay an edit onto an inactive branch or erase a private note.
         if (!sameJson(marks(view, apply(view, next, chosen)), next))
           return stays("The branch changed.");
         merged = next;
@@ -184,8 +168,6 @@ export const selectionsOver = (stored: Stored) => {
       const write = async () => {
         initial.forEach((row, i) => {
           if (sameJson(row, picks[i]!)) return;
-          // Any of these edits could have reached the daemon without
-          // a receipt. Only remember option numbers until confirmation.
           const tried = card.edits.get(i) ?? new Set<string>();
           tried.add(JSON.stringify(row));
           card.edits.set(i, tried);
@@ -199,7 +181,6 @@ export const selectionsOver = (stored: Stored) => {
           },
           "once",
         );
-        // A second read tells a lost receipt or an edit on another screen from a save that failed.
         const failed =
           problem === null || tried === null
             ? problem

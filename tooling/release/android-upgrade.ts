@@ -41,17 +41,11 @@ import {
 } from "./phone-upgrade";
 import { type Apk, apkAt, apkTools, inBadging, verifyApk } from "./verify-apk";
 
-/**
- * Build the old and new Android apps, sign them alike, and install the new one
- * over the paired old one on an emulator made for this check.
- */
-
 const ACTIVITY = `${PACKAGE}.MainActivity`;
 const DATA = `/data/user/0/${PACKAGE}`;
 const until = untilOn(realClock);
 const say = (words: string) => console.log(`android-upgrade: ${words}`);
 
-/** Why this pair of APKs is not the asked upgrade of one app, or null. */
 export const refusedApks = (old: Apk, next: Apk, asked: Asked) => {
   for (const [side, apk, release] of [
     ["old", old, asked.old],
@@ -83,7 +77,6 @@ export const refusedApks = (old: Apk, next: Apk, asked: Asked) => {
 
 type Shown = Readonly<Record<string, string>>;
 
-/** What Tend itself has on screen, from a uiautomator dump. Nothing, if the dump was cut short. */
 const shownIn = (dump: string): readonly Shown[] =>
   dump.trimEnd().endsWith("</hierarchy>")
     ? [...dump.matchAll(/<node((?:\s+[\w-]+="[^"]*")*)/g)]
@@ -108,7 +101,6 @@ const middleOf = (node: Shown): readonly [number, number] | null => {
     : null;
 };
 
-/** The old app's first page: the search for a computer, or the form it once was. */
 export const showsPairing = (dump: string): boolean => {
   const nodes = shownIn(dump);
   const says = (words: RegExp) =>
@@ -133,7 +125,6 @@ export const showsBoard = (dump: string): boolean =>
       middleOf(node) !== null,
   );
 
-/** What the emulator holds of the installed app. */
 export type Installed = {
   readonly version: string;
   readonly number: string;
@@ -145,7 +136,6 @@ export type Installed = {
   readonly bytes: string;
 };
 
-/** What the update lost of the app that was there, or null. */
 export const lostIn = (was: Installed, now: Installed): string | null => {
   if (now.firstInstalled !== was.firstInstalled)
     return `the first install time moved from ${was.firstInstalled} to ${now.firstInstalled}: the app was reinstalled, not updated`;
@@ -168,7 +158,16 @@ const isPortFree = (port: number): Promise<boolean> =>
     () => true,
   );
 
-export const sdkTools = () => {
+const checkHostAcceleration = () => {
+  if (process.platform === "linux")
+    try {
+      accessSync("/dev/kvm", constants.R_OK | constants.W_OK);
+    } catch {
+      throw new Refused("the emulator needs read and write access to /dev/kvm");
+    }
+};
+
+const installedTools = (checkAcceleration: () => void) => {
   const sdk = process.env["ANDROID_HOME"];
   if (!sdk || !existsSync(sdk))
     throw new Refused("ANDROID_HOME must name the Android SDK");
@@ -190,14 +189,10 @@ export const sdkTools = () => {
   const image = `system-images/android-35/google_apis/${abi}/`;
   if (!existsSync(join(sdk, image, "system.img")))
     throw new Refused(`install system-images;android-35;google_apis;${abi}`);
-  if (process.platform === "linux")
-    try {
-      accessSync("/dev/kvm", constants.R_OK | constants.W_OK);
-    } catch {
-      throw new Refused("the emulator needs read and write access to /dev/kvm");
-    }
+  checkAcceleration();
   return { sdk, ...tools, abi, image };
 };
+export const sdkTools = () => installedTools(checkHostAcceleration);
 export type Sdk = ReturnType<typeof sdkTools>;
 
 export type EmulatedCamera = "none" | "emulated";
@@ -267,7 +262,6 @@ PlayStore.enabled=false
 `,
   );
 
-  /** Its errors never quote the whole command or its output: one of them carries the pairing link. */
   const adb = async (...words: readonly string[]): Promise<string> => {
     const child = start(() =>
       Bun.spawn([sdk.adb, "-s", serial, ...words], {
@@ -300,7 +294,6 @@ PlayStore.enabled=false
     log,
     env,
   );
-  // The launcher hands over to another process, which only the emulator's own name finds.
   closers.push(async () => {
     child.kill();
     await $`pkill -TERM -f -- ${`-avd ${avd}`}`.nothrow().quiet();
@@ -317,7 +310,6 @@ PlayStore.enabled=false
         `the emulator exited: ${readFileSync(log, "utf8").trimEnd().split("\n").slice(-5).join(" ")}`,
       );
   };
-  /** Never act on an emulator someone else started on this port. */
   const owned = async () => {
     alive();
     if ((await shell("getprop ro.boot.qemu.avd_name")) !== avd)
@@ -360,7 +352,6 @@ PlayStore.enabled=false
 };
 export type Emulator = Awaited<ReturnType<typeof startEmulator>>;
 
-/** A certificate only the test app will trust, since release APKs reject cleartext. */
 const trustedCertificate = async (
   { adb, shell, owned }: Emulator,
   scratch: string,
@@ -464,7 +455,6 @@ const upgrade = async (
       bytes: (await shell(`sha256sum ${apk}`)).split(" ")[0]!,
     };
   };
-  /** Open the app, let `shown` judge it, and require the same process in front throughout. */
   const launch = async (side: "old" | "new", shown: () => Promise<void>) => {
     await owned();
     const started = await shell(`am start -W -n ${PACKAGE}/${ACTIVITY}`);
@@ -513,7 +503,6 @@ const upgrade = async (
     });
     await shell(`input tap ${button![0]} ${button![1]}`);
     await oldHome.connected();
-    // Let the app write down its pairing before it is stopped.
     await Bun.sleep(2000);
 
     const was = await installed();
@@ -545,7 +534,6 @@ const upgrade = async (
   );
 };
 
-/** One side's unsigned APK, with its checksum, in RUNNER_TEMP. */
 const build = async (side: "old" | "new", asked: Asked): Promise<void> => {
   const here = process.cwd();
   const from = side === "old" ? needed("BASE_DIR") : here;
@@ -565,7 +553,6 @@ const build = async (side: "old" | "new", asked: Asked): Promise<void> => {
   await writeChecksum(temp, name);
 };
 
-/** Sign both with one key made for this check and thrown away with it. */
 const signedAlike = async (
   sdk: Sdk,
   scratch: string,
@@ -588,7 +575,6 @@ const signedAlike = async (
   return { old, next };
 };
 
-/** The published old APK beside the release candidate. */
 const releaseSigned = async (scratch: string, asked: Asked) => {
   const old = join(scratch, "old.apk");
   const name = `Tend-${asked.old.number}.apk`;
@@ -609,7 +595,11 @@ const releaseSigned = async (scratch: string, asked: Asked) => {
 const USAGE =
   "usage: bun tooling/release/android-upgrade.ts build old|new, rehearse-apks <old apk> <new apk>, or signed";
 
-const main = async (words: readonly string[], closers: Closers) => {
+const main = async (
+  words: readonly string[],
+  closers: Closers,
+  checkAcceleration: () => void,
+) => {
   const asked = askedFor();
   const [verb, first, second] = words;
   if (verb === "build" && words.length === 2)
@@ -621,7 +611,7 @@ const main = async (words: readonly string[], closers: Closers) => {
     for (const apk of [first!, second!])
       if (!isFull(apk)) throw new Refused(`${apk} is not an APK file`);
   const oldSource = oldSourceFor(asked);
-  const sdk = sdkTools();
+  const sdk = installedTools(checkAcceleration);
   const scratch = await mkdtemp(
     join(needed("RUNNER_TEMP"), "tend-android-upgrade-"),
   );
@@ -632,9 +622,15 @@ const main = async (words: readonly string[], closers: Closers) => {
   await upgrade(sdk, asked, oldSource, apks, scratch, closers);
 };
 
+export const runAndroidUpgrade = (
+  words: readonly string[],
+  checkAcceleration: () => void,
+) =>
+  runCheck("android-upgrade", (closers) =>
+    main(words, closers, checkAcceleration),
+  );
+
 if (import.meta.main) {
   process.umask(0o077);
-  await runCheck("android-upgrade", (closers) =>
-    main(process.argv.slice(2), closers),
-  );
+  await runAndroidUpgrade(process.argv.slice(2), checkHostAcceleration);
 }

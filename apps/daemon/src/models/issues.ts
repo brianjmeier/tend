@@ -31,8 +31,6 @@ export function modelIssues({
   helperOf,
   tell,
 }: IssuePorts) {
-  // The reminder already survives restart. Recover its context without
-  // showing it a second time or sending the same letter again.
   const initialIssues = new Map<TendyId, string>();
   for (const ask of asks.open()) {
     if (

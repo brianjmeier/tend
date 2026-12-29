@@ -15,13 +15,11 @@ import type { Descriptions } from "./index";
 
 export type SentOptions = {
   readonly get: (tendy: TendyId) => RosterEntry | null;
-  /** Why this Tendy may not write on that board now, or null when it may. */
   readonly refusing: (by: TendyId, to: TendyId) => Answer | null;
   readonly take: Descriptions["take"];
   readonly mail: (by: Hand, letter: Mailing) => Promise<Answer>;
 };
 
-/** Puts cards another Tendy sent on a board here, then mails their new owner why. */
 export const takesSentCards =
   ({ get, refusing, take, mail }: SentOptions) =>
   async (by: Hand, { to, words, cards }: CardsSent): Promise<Answer> => {

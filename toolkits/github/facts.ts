@@ -16,7 +16,6 @@ import {
 
 import { HERE } from "../garden/voice";
 
-// One point for each hundred pull requests: a second list inside a pull request would double it, and counts are no list.
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
   rateLimit { cost remaining resetAt }
@@ -31,11 +30,9 @@ query($owner: String!, $name: String!, $after: String) {
   }
 }`;
 
-// Whether GitHub requires a check is a question about one pull request, so a query about none leaves it out.
 const checksWith = (required: string): string =>
   `totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } } ${required} } ... on StatusContext { context state creator { login } ${required} } }`;
 
-/** The checks of the pull request a query names as $number. */
 export const CHECKS = checksWith("isRequired(pullRequestNumber: $number)");
 
 export const CHECKS_ANYWHERE = checksWith("");
@@ -202,7 +199,6 @@ export type Review = {
 };
 
 export type Dismissal = {
-  // Set by pr from its own record, never from the GitHub response.
   readonly confirmedByPerson?: boolean | null;
   readonly madeByTend?: boolean;
   readonly unread?: readonly string[];
@@ -299,16 +295,11 @@ export type PrFacts = {
   readonly drafts: Drafts;
   readonly mergeMethods: readonly MergeMethod[] | null;
   readonly ci: Ci | null;
-  /** Those that keep nothing waiting, one that was skipped or ended without a result among them. */
   readonly passedChecks: readonly string[];
-  /** Those of them that ran and ended in success. */
   readonly succeededChecks: readonly string[];
   readonly failedChecks: readonly string[];
-  /** The red checks, where GitHub requires others and none of these. */
   readonly optionalRed: readonly string[];
-  /** Those of them that only the person can go on without now. Whoever reads the agreement fills it. */
   readonly askedChecks: readonly string[];
-  /** The red checks, where all of them only wait for approvals. Whoever reads the rulings fills it. */
   readonly approvalChecks: readonly string[];
   readonly checks: readonly CheckSeen[] | null;
   readonly requestedReviewers: readonly string[];
@@ -318,7 +309,6 @@ export type PrFacts = {
   readonly whole: boolean;
   readonly comments: readonly Comment[];
   readonly threads: readonly Thread[];
-  /** null where the reading did not ask GitHub which files changed. */
   readonly changed: Changed | null;
 };
 
@@ -574,7 +564,6 @@ export const dismissal: Decoder<Dismissal | null> = {
           by: raw.actor,
           was: raw.previousReviewState,
           byPush: raw.pullRequestCommit !== null,
-          // This marker can require confirmation, never confer it.
           ...(raw.dismissalMessage?.startsWith(HERE) ? { viaTend: true } : {}),
         };
   },
@@ -597,7 +586,6 @@ export type Check =
       readonly by: string | null;
       readonly suite: number | null;
       readonly run: WorkflowRun | null;
-      /** Whether GitHub merges only once it passes, or null where it does not say. */
       readonly required: boolean | null;
     }
   | {
@@ -814,21 +802,17 @@ export type RawPull = {
   readonly files: Changed | null;
 };
 
-/** What GitHub logged, oldest first; whole is false when it is only the end of the log. */
 export type Logged<Entry extends { readonly id: string }> = {
   readonly log: readonly Entry[];
   readonly whole: boolean;
 };
 
-/** Kept for readers of older pr.view answers. New looks no longer request the arming history. */
 export type Arms = Logged<{ readonly id: string; readonly ends: boolean }>;
 
-/** Each time a pull request was made a draft, or marked ready. */
 export type Drafts = Logged<{ readonly id: string; readonly ready: boolean }>;
 
 const NO_LOG: Logged<never> = { log: [], whole: false };
 
-/** What was logged after an entry, or since the start where after is null; null where the log does not reach back to it. */
 export const loggedSince = <Entry extends { readonly id: string }>(
   { log, whole }: Logged<Entry>,
   after: string | null,
@@ -867,11 +851,9 @@ const draftsLog: Decoder<Drafts> = {
   },
 };
 
-/** The paths a pull request changes; whole is false when GitHub listed only the first of them. */
 export type Changed = {
   readonly paths: readonly string[];
   readonly whole: boolean;
-  /** One of them moved, from a path GitHub names only in the full list. */
   readonly moved: boolean;
 };
 
@@ -1440,7 +1422,6 @@ export const redChecksOf = (read: Rollup | null): readonly RedCheck[] =>
           at: one.kind === "run" ? one.completedAt : null,
         }));
 
-// Where GitHub requires none of them it does not say which matter, so every red one counts.
 const optionalRedIn = (latest: readonly Check[]): readonly string[] => {
   const failed = namesIn(latest, "red");
   const counts = latest.some(
@@ -1501,7 +1482,6 @@ export const ciOf = (
   };
 };
 
-/** Whether a check still runs, which a red one beside it hides in ci. */
 export const checksStillRun = ({ checks }: Pick<PrFacts, "checks">): boolean =>
   checks?.some((one) => one.ci === "running") === true;
 
@@ -1797,7 +1777,6 @@ const ADDED_SINCE_FIRST: Pick<
   mergeQueue: false,
 };
 
-// Only for the direct response from the trusted pr.view call.
 export const viewFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) =>
     keptWhole.decode(

@@ -117,7 +117,7 @@ const markedReady = (stand: Stand): boolean => {
   const [wait] = stand.waits;
   return (
     stand.stage === "queue" &&
-    stand.yours &&
+    !stand.yours &&
     stand.short === READY.short &&
     stand.tone === READY.tone &&
     stand.waits.length === 1 &&
@@ -172,7 +172,7 @@ export const landable = async (tend: Tend): Promise<Json> => {
   );
   return {
     from: PULL_REQUESTS,
-    groups: [{ name: READY_GROUP, waits: true }],
+    groups: [{ name: READY_GROUP, waits: false }],
     items: rows.flat(),
   };
 };

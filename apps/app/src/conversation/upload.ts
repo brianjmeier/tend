@@ -30,7 +30,6 @@ import { surelyNotDone } from "./outgoing";
 
 export const SEND_PIECE_BYTES = 256 * 1024;
 
-/** A piece answered within this lets the next be twice as large, far from the time a call is given up after. A slower answer makes it small again. */
 export const QUICK_PIECE_MS = 2_000;
 
 export const PASSING = "unreachable";
@@ -41,18 +40,15 @@ type Refusing = { readonly kind: "refused"; readonly refusal: Refusal };
 
 export type Heard<A> =
   | { readonly kind: "answer"; readonly answer: A }
-  /** Nothing was wrong with it: it goes again once its machine can be reached. */
   | {
       readonly kind: "passing";
       readonly holdup: Holdup;
-      /** Whether Tend keeps the call and makes it itself once the link is back. */
       readonly kept: { readonly call: string; readonly machine: string } | null;
     }
   | {
       readonly kind: "refused";
       readonly why: string;
       readonly gone: boolean;
-      /** Whether its machine surely did none of it. */
       readonly sure: boolean;
     };
 
@@ -62,7 +58,6 @@ const waitsFor = (machine: string): string =>
 export const waitsToStart = (machine: string): string =>
   `Waiting for ${placeWordsOf(machine)} to start`;
 
-/** What holds a call up when a linked machine cannot take it yet: its link is cut, or its daemon is starting. */
 const linkHoldup = ({ kind, why }: Refusal): Holdup | null => {
   if (kind.kind !== "machine") return null;
   const { id, procedure, reason } = kind.fault;
@@ -76,7 +71,6 @@ const linkHoldup = ({ kind, why }: Refusal): Holdup | null => {
 const isRefusing = (answer: { readonly kind: string }): answer is Refusing =>
   answer.kind === "refused";
 
-/** Waits for a call's answer, and tells one that failed for good from one that was only held up. */
 export const heardOf = async <A extends { readonly kind: string }>(
   timers: Timers,
   calling: Promise<A | Refused | Waits>,
@@ -116,7 +110,6 @@ export const heardOf = async <A extends { readonly kind: string }>(
 
 type Said<N extends Parameters<Call>[0]> = Promise<Called<N>>;
 
-/** How a file's bytes reach the machine: a Tendy's own files, or a share for Home. */
 export type Carrier = {
   readonly begin: (
     upload: UploadId,
@@ -151,7 +144,6 @@ export const toHome = (call: Call): Carrier => ({
 
 export type Sent = {
   readonly sent: number;
-  /** Why nothing is moving right now, or null while it is. */
   readonly stalled: Holdup | null;
 };
 
@@ -172,7 +164,6 @@ const unheard = (
   heard: Exclude<Heard<never>, { readonly kind: "answer" }>,
 ): Step => {
   if (heard.kind === "passing") return again(heard.holdup);
-  // Its machine dropped what had arrived, so it starts from what is there now.
   if (heard.gone) return again({ why: heard.why, words: WAITS_FOR_CONNECTION });
   return { kind: "failed", why: heard.why };
 };
@@ -194,7 +185,6 @@ const pieceOf = async (
 
 export type UploadClock = Timers & Pick<Clock, "monotonic">;
 
-/** Takes a file to its machine from wherever it last stopped, for as long as it takes. */
 export const carry = async (
   carrier: Carrier,
   clock: UploadClock,
@@ -256,7 +246,6 @@ export const carry = async (
   }
 };
 
-/** Tells the machine to drop what arrived of a file, again until it has heard. */
 export const stopped = async (
   carrier: Carrier,
   timers: Timers,

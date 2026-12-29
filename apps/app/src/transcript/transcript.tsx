@@ -445,7 +445,6 @@ function Windowed({
     else if (history.earlier) void paging.earlier();
     else void above.earlier();
   };
-  // Keep the rows memoized while a reply streams below the history in view.
   const latest = useRef({ moves, paging });
   useLayoutEffect(() => {
     latest.current = { moves, paging };
@@ -710,7 +709,6 @@ export const TranscriptView = memo(function TranscriptView({
     const content = column.current;
     if (log === null || content === null || !following) return;
     const followed = (): void => {
-      // A reader can move up before the browser delivers the scroll event.
       const was = placed.current;
       if (was && scroll.position(log) < was.top && !scroll.near(log, 1)) return;
       scroll.bottom(log);
@@ -741,7 +739,6 @@ export const TranscriptView = memo(function TranscriptView({
     const log = scroller.current;
     const was = placed.current;
     if (log === null || was === null || following) return;
-    // Counted from where the reader was: the browser may have cut the position short.
     scroll.move(log, was.top + by);
     broughtTo.current = scroll.position(log);
     settled(log, false);
@@ -755,10 +752,8 @@ export const TranscriptView = memo(function TranscriptView({
     done: boolean;
   } | null>(null);
   const [lost, setLost] = useState<Hit | null>(null);
-  // Loading and drawing a message far back takes several commits, one step each.
   useLayoutEffect(() => {
     const log = scroller.current;
-    // The place kept for the reader is gone, and the next commit goes to the end.
     const ends = endsNext.current;
     endsNext.current = false;
     if (ends) return;
@@ -804,8 +799,6 @@ export const TranscriptView = memo(function TranscriptView({
   });
   useFoundMarks(scroller, finding);
   const moves: Moves = {
-    // The earlier marker may already be visible in a short conversation.
-    // Prefetching by itself says nothing about the reader's position.
     reveal: setReveal,
     hold: () => {
       const log = scroller.current;
@@ -829,12 +822,9 @@ export const TranscriptView = memo(function TranscriptView({
           if (restoring.current !== null) return;
           const log = event.currentTarget;
           const top = scroll.position(log);
-          // A scroll from bottom() can arrive after the next chunk but
-          // before its resize. The reader is still where we left them.
           const was = placed.current;
           if (following && was && top === was.top && scroll.end(log) > was.end)
             return;
-          // Going to a found message near the end, or making room for a notice, is not a wish to follow the end.
           const brought = broughtTo.current === top;
           if (!brought) broughtTo.current = null;
           settled(log, brought ? following : judge(log, top));

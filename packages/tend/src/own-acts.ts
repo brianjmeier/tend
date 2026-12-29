@@ -138,8 +138,6 @@ const reached = async (
     TOOL_DEADLINE_MS,
   );
   try {
-    // A tool can still be running after Stop. Its command or fetch
-    // needs its own permission until the instant the operation starts.
     const revoked = acts.beforeRun?.();
     if (revoked) return revoked;
     return await act(cwd, AbortSignal.any([signal, over.signal]));
@@ -182,7 +180,6 @@ const fetchedAnswer = (url: string, answer: HttpAnswer): Answer => {
   });
 };
 
-// shortcut: realRun and realHttp buffer all output before it is cut; switch to processes.pipe and a streamed body when a listener's output is large enough to matter.
 export const ownCommand = (
   acts: OwnActs,
   tend: Tend,

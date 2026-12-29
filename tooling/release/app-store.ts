@@ -53,20 +53,17 @@ export const updatesAfter = (releases: Release[], live: string) =>
 
 const PASSED = "Passed over Tend ";
 
-/** One sentence for each newer release whose page keeps it from the App Store. */
 export const passedOver = (releases: Release[], live: string) =>
   publishedAfter(releases, live).flatMap(({ version, source }) =>
     "why" in source ? [`${PASSED}${version}: ${source.why}.`] : [],
   );
 
-/** The same summary as GitHub's log shows it, where a release passed over is a warning. */
 export const logOf = (summary: string) =>
   summary
     .split("\n\n")
     .map((said) => (said.startsWith(PASSED) ? `::warning::${said}` : said))
     .join("\n");
 
-// A release page can be edited, so the run that cut its candidate answers for it.
 export async function requireSignedDelivery(
   get: ReturnType<typeof repositoryReader>,
   tag: string,
@@ -144,8 +141,6 @@ const onlyEnglish = (localizations: Localization[]) => {
   return locale;
 };
 
-// Sets only what differs from the text Apple holds. A field without a file is
-// not in `wanted`, so the approved text for it stays.
 async function setTexts(
   api: Api,
   type: string,
@@ -211,7 +206,6 @@ async function setListing(
     );
   }
   if (Object.keys(texts.review).length > 0) {
-    // Asks for the notes alone. The contact beside them stays out of this.
     const query = new URLSearchParams({
       include: "appStoreReviewDetail",
       "fields[appStoreReviewDetails]": "notes",
@@ -223,8 +217,6 @@ async function setListing(
     const detail = included.find(
       (one: { type: string }) => one.type === "appStoreReviewDetails",
     );
-    // Apple requires a contact in these details, so CD never creates them.
-    // https://developer.apple.com/documentation/appstoreconnectapi/app-store-review-details
     if (!detail)
       throw new Error(
         "Apple has no App Review details for this version. Add the review contact to it in App Store Connect. The next scheduled run goes on from there.",

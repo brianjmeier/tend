@@ -25,7 +25,6 @@ export const buildFilters = (app: string, version: string, number: string) => {
   };
 };
 
-/** The number counts main's commits, so a build that has it was made from this commit. */
 export const isUploaded = async (
   number: string,
   find: Find,
@@ -45,7 +44,6 @@ export const isUploaded = async (
   return true;
 };
 
-/** Apple will never offer this build, so waiting longer or running again cannot help. */
 export class Hopeless extends Error {}
 
 const ATTEMPTS = 180;

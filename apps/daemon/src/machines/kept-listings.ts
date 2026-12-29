@@ -37,22 +37,18 @@ const sectionPart = union<Section>({
 
 const KEPT = ["machines", "kept"];
 
-// Before a listing was kept by its rows, it was one part, here.
 const WHOLE = ["machines", "listed"];
 
 const headOf = (machine: string): PartKey => partKey([...KEPT, machine]);
 
 const wholeOf = (machine: string): PartKey => partKey([...WHOLE, machine]);
 
-// Like the dotted row keys this is private to the stored copy. It cannot
-// add a section to a listing or change the revision the whole listing reached.
 const receiptOf = (machine: string): PartKey =>
   partKey([...KEPT, machine, "home.receipt"]);
 
 const sectionOf = (machine: string, section: string): PartKey =>
   partKey([...KEPT, machine, section]);
 
-// Forgetting a Tendy removes every part that has its id as a step of the key, so a row's step names its section too.
 const rowOf = (machine: string, section: string, row: string): PartKey =>
   partKey([...KEPT, machine, `${section}.${row}`]);
 
@@ -81,7 +77,6 @@ const callsOn = (doc: Doc, machine: string) => {
   );
 };
 
-// A map name is local to the machine that assembled its questions.
 export const listedQuestionsIn = (doc: Doc): readonly (readonly Call[])[] =>
   [...partsUnder(doc, KEPT), ...partsUnder(doc, WHOLE)].flatMap((key) => {
     if (key.split("/").length !== 3) return [];
@@ -176,7 +171,6 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
         .map((key) => [key, null]),
     );
 
-  // A listing told again with another count alone is the same listing.
   const changedIn = (
     doc: Doc,
     machine: MachineId,
@@ -242,7 +236,6 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
         listingAt(doc, head),
         kept.filter((key) => key === head || key.startsWith(`${head}/`)),
       );
-    // This release removes a listing kept whole once it saves its own, so one found here was written later and is the one to show.
     for (const key of partsUnder(doc, WHOLE)) take(key, doc.part(key), [key]);
     if (unread.length > 0)
       void writer
@@ -263,7 +256,6 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
       const now = listing as unknown as Sections;
       let changed = false;
       try {
-        // Compared as it is saved, so a listing that lands while another is being saved is compared with that one.
         await writer.commit((doc) => {
           const parts = changedIn(doc, machine, now, receipt);
           changed = parts.size > 0;

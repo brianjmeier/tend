@@ -15,6 +15,7 @@ import {
   type ListView,
   type PressedOn,
 } from "../../../../../../packages/view/src/index";
+import { DONE_ON_THE_COMPUTER } from "../../../../../../packages/view/src/offered";
 import { searchScorer } from "../../../../../../packages/view/src/search-match";
 import { GlyphPress } from "../../../kit/glyph-press";
 import { cx } from "../../../kit/icons";
@@ -55,7 +56,6 @@ const TAG_TONE: Readonly<Record<RowTone, (typeof TONES)[number]>> = {
   waits: "waits",
 };
 
-/** What a row is on this board: a thing of its own, or the garden it opens. */
 export type RowsAre = "rows" | "gardens";
 
 type Opening = {
@@ -140,7 +140,6 @@ function Said({
   );
 }
 
-/** A garden that is not on the roster: one that ended, or one that starts later. */
 function AtRest({
   item,
   tendy,
@@ -487,11 +486,11 @@ export function ColumnsOf({
   readonly are: RowsAre;
 }) {
   const onCanvas = useCanvasSeat() !== null;
-  const { pressBoards } = useOffered();
   const [query, setQuery] = useState("");
   if (!view.here) return null;
   const opening: Opening = { are, on: view.on, live };
   const gardens = are === "gardens";
+  const computerOnly = gardens && view.unpressed === DONE_ON_THE_COMPUTER;
   const items = gardens
     ? matchingGardens(view.items, query.trim(), live)
     : view.items;
@@ -523,7 +522,10 @@ export function ColumnsOf({
         SPANS[onCanvas ? "canvas" : "page"],
       )}
     >
-      <RowsHead title={title} view={view}>
+      <RowsHead
+        title={title}
+        view={computerOnly ? { ...view, unpressed: null } : view}
+      >
         {gardens ? (
           <GardenTools
             title={title}
@@ -533,9 +535,7 @@ export function ColumnsOf({
           />
         ) : null}
       </RowsHead>
-      {gardens &&
-      !pressBoards &&
-      view.items.some((item) => item.press !== null || item.also !== null) ? (
+      {computerOnly ? (
         <p className="m-0 text-meta text-muted">
           Create cards and read full details on the computer.
         </p>

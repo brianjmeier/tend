@@ -163,7 +163,6 @@ const onProgram = async (kind: "claude-code" | "pi", starting: Starting) => {
 
 type Bench = Awaited<ReturnType<typeof onProgram>>;
 
-/** The ids the recordings were made with, so that the adapter sends the same. */
 const sentAs = (nth: number): string =>
   `00000000-0000-4000-8000-${String(nth).padStart(12, "0")}`;
 
@@ -223,7 +222,6 @@ describe("what Claude Code was handed is asked again once where its own result i
     },
     { type: "result", subtype: "success", is_error: true, usage },
   ];
-  /** A command it answers itself is said read only after the answer. */
   const readLate = (
     nth: number,
     [answer, result]: readonly object[],
@@ -231,7 +229,6 @@ describe("what Claude Code was handed is asked again once where its own result i
     const [started, replay] = reads(nth);
     return [started!, answer!, replay!, result!, lives(nth, "completed")];
   };
-  /** It starts what it was handed, by the order of handing, then says that it read each. */
   const reads = (...nths: readonly number[]): readonly object[] => [
     ...nths.map((nth) => lives(nth, "started")),
     ...nths.map((nth) => ({
@@ -294,7 +291,6 @@ describe("what Claude Code was handed is asked again once where its own result i
       lives(nth, "completed"),
     ];
   };
-  /** Tend asks for a compaction, as it does for a conversation left idle. */
   const COMPACT = Symbol("compact");
 
   type Step = string | typeof COMPACT | object | readonly object[];
@@ -305,6 +301,28 @@ describe("what Claude Code was handed is asked again once where its own result i
     cutOff: number,
   ])[] = [
     ["one message, answered", ["A", reads(1), INIT, ANSWERED], [], 0],
+    [
+      "a successful end-turn result after a rejected weekly reading does not repeat the message",
+      [
+        "A",
+        reads(1),
+        INIT,
+        {
+          type: "rate_limit_event",
+          rate_limit_info: { status: "rejected", rateLimitType: "seven_day" },
+        },
+        {
+          type: "result",
+          subtype: "success",
+          stop_reason: "end_turn",
+          is_error: false,
+          result: "answered",
+          usage,
+        },
+      ],
+      [],
+      0,
+    ],
     ["one message, refused", ["A", reads(1), INIT, REFUSED], ["A"], 0],
     [
       "/context, answered before it is said read, and a message after it answered",

@@ -13,13 +13,10 @@ import {
 } from "./fixtures";
 import computer from "./index";
 
-/** The rule: this long after Stop, nothing more reaches an app. */
 const STOPS_WITHIN_MS = 1_000;
 const STEP_MS = 19;
-// More than any action takes that ends by itself.
 const TOUCHES = 2_000;
 
-/** What a Tendy may call that sends nothing to an app. Every other tool that changes something falls under the rule. */
 const SENDS_NOTHING = ["takeOver", "giveBack", "allow", "notNow", "cardGone"];
 
 type Field = {
@@ -44,7 +41,6 @@ const valueOf = (name: string, field: Field | string): Json => {
   if (type === "boolean") return true;
   return type === "array" ? ["a"] : "a";
 };
-/** An input made from what the tool says it takes, so that a new one needs no line here. */
 const inputOf = (fields: object): Json =>
   Object.fromEntries(
     Object.entries(fields as { readonly [name: string]: Field | string })
@@ -110,7 +106,6 @@ describe("a second after Stop nothing more reaches an app, and the next look doe
     async (name, input) => {
       let reachedOnce = false;
       for (const isFront of [false, true])
-        // Before it is sent, as it begins, in the middle, and in Tend's own waits between two pieces.
         for (const after of [0, STEP_MS, 330, 2_000]) {
           const { g, mac, tend, other } = await playsSlowly(isFront);
           let answer: Answer | null = null;
@@ -132,7 +127,6 @@ describe("a second after Stop nothing more reaches an app, and the next look doe
           await pass(g, 6_000);
           expect(mac.touched()).toBe(reached);
         }
-      // One that never got there shows nothing: say above what it takes, or that it sends nothing.
       expect(reachedOnce).toBe(true);
     },
   );
@@ -155,7 +149,6 @@ describe("a second after Stop nothing more reaches an app, and the next look doe
         ).length;
       for (const isFront of [false, true]) {
         let before = 0;
-        // The Mac is asked a few times for one action. The Stop lands right before each of its answers in turn.
         for (let nth = 1; before === 0; nth += 1) {
           const { g, mac, tend } = await plays(isFront);
           const { caller } = tend;
@@ -173,7 +166,6 @@ describe("a second after Stop nothing more reaches an app, and the next look doe
           if (before === 0) expect(JSON.stringify(answer)).toContain("Stop");
           expect(nth).toBeLessThan(20);
         }
-        // Once it was sent, there is nothing left to hold back.
         expect(before).toBeGreaterThan(0);
       }
     },
@@ -211,12 +203,10 @@ describe("a second after Stop nothing more reaches an app, and the next look doe
 });
 
 describe("no answer names a tool or an argument of the driver, which a Tendy does not have", () => {
-  /** A name in the driver's way of writing, outside what it quotes of an app. */
   const theirs = (answer: Answer) =>
     JSON.stringify(answer.kind === "refused" ? answer.refusal : answer)
       .replaceAll(/\\"[^"]*\\"/g, "")
       .match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [];
-  /** What it says beside the reason, as in its own refusals, and with a tool that it may get one day. */
   const SAYS = [
     "Background input refused (window_not_key): the window did not take the keyboard.",
     'Find the item with a get_window_state query and act on it by element_token, or make the window taller with set_window_frame. If the user allows it, retry with delivery_mode:"foreground" (same window_id, element_token or x,y).',

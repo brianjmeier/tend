@@ -1,6 +1,3 @@
-// The deterministic stand-in sends one thinking row and one completed reply
-// per turn. Read the persisted bytes after shutdown, independent of the host's
-// cache and the protocol transcript decoder. Never emit row contents or IDs.
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";

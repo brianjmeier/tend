@@ -150,7 +150,6 @@ const bumpSections = (versions: Map<string, number>, key: PartKey): void => {
   }
 };
 
-/** Returns a monotonic version for a 1- or 2-segment prefix (e.g. "settings/" or "listeners/written/") on the current head doc, or null for older/mock docs. */
 export const sectionVersion = (doc: Doc, section: string): number | null => {
   const lookup = sectionLookups.get(doc);
   return lookup === undefined ? null : lookup(section);
@@ -215,7 +214,6 @@ const IMPORTING = ".importing";
 const writtenAs = (writing: Writing): BuildId | null =>
   writing.kind === "build" ? writing.build : null;
 
-// Revisions with the same keys share a listing, so it must never keep a revision's values.
 type Listing = {
   known: readonly PartKey[] | null;
   merge?: () => readonly PartKey[];
@@ -273,7 +271,6 @@ const listingAfter = (
   if (added.length === 0 && gone.size === 0) return listing;
   const before = listing.known;
   if (before === null) {
-    // Drop any unresolved merge closure so superseded listings retain no prior key arrays.
     listing.merge = undefined;
     return { known: null };
   }
@@ -321,13 +318,10 @@ const writerOn = (
   first: State,
   build: BuildId | null,
 ): Writer => {
-  // Partition values into fixed copy-on-write shards so commits clone only
-  // touched shards (~1/128th of keys) and old Docs never retain later values.
   const initialShards: Map<PartKey, Json>[] = Array.from(
     { length: SHARD_COUNT },
     () => new Map<PartKey, Json>(),
   );
-  // Populated lazily per key on write, avoiding a full 20+ MB JSON.stringify pass at startup.
   const liveTexts = new Map<PartKey, string>();
   const byPrefix = new Map<string, Set<PartKey>>();
   const sortedByPrefix = new Map<string, readonly PartKey[]>();
@@ -1128,7 +1122,6 @@ const opening = async (
   writing: Writing,
   steps: readonly Step[],
 ): Promise<Opened> => {
-  // Recovery sets aside what this build cannot read, so a newer build's data is refused before it.
   const ahead = await newerBuildIn(place, dir, writing);
   if (ahead !== null) return { kind: "newer-build", build: ahead };
   const keeping = await keptBefore(place, dir, writing);
@@ -1208,7 +1201,6 @@ export const openBuildWriterThrough =
 
 export const openBuildWriter = openBuildWriterThrough(STEPS);
 
-// The machine you sit at chooses a linked daemon's build, so there an older one may follow a newer one.
 export const openLinkedWriter = (
   place: Place,
   dir: string,
@@ -1228,7 +1220,6 @@ export const readState = async (
   return found.live.state;
 };
 
-// Also reads a database in a later format, as long as it still names its build.
 export const dataBuild = async (
   place: Pick<World, "files" | "databases">,
   dir: string,

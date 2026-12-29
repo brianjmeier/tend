@@ -175,6 +175,19 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     );
   });
 
+  test("a peer result excuses only the result the waiter owes, like a child it started", () => {
+    const rests = restsIn(
+      {},
+      { ...OWES, peers: [{ peer: CHILD, name: "moss", after: null }] },
+    );
+    expect(restState(rests, null)).toEqual({
+      kind: "waits",
+      forStep: "moss’s result",
+    });
+    expect(excusesResult(rests)).toBe(true);
+    expect(excusesObligation(rests, LID_WORK)).toBe(false);
+  });
+
   test("each rest names its kind, an unanswered proposal before a promise, and a stall shows over a promise, an approval or the person's time but not over its own work or a Tendy it started", () => {
     const stall: WorkState = {
       kind: "missed",
@@ -200,7 +213,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
     ).toEqual([
       ["nothing", "missed"],
       ["own", "working"],
-      ["started", "waits"],
+      ["results", "waits"],
       ["promised", "missed"],
       ["approval", "missed"],
       ["snoozed", "missed"],

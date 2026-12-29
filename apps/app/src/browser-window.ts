@@ -175,7 +175,6 @@ export const roomOnScreen =
     };
     told();
     let left = false;
-    // What stands above takes its place right after the page is drawn.
     queueMicrotask(() => {
       if (!left) flushSync(told);
     });
@@ -192,7 +191,6 @@ export const browserScroll: Scroll = {
   viewport: (log) => {
     const box = log.getBoundingClientRect();
     const entries = log.querySelectorAll<HTMLElement>("[data-entry-key]");
-    // A new fork may have only inherited messages. Its join stays put across pages.
     if (entries.length === 0) {
       const join = entryHolding(log, "fork");
       return {
@@ -216,7 +214,6 @@ export const browserScroll: Scroll = {
       const entry = entries[i]!;
       const at = entry.getBoundingClientRect();
       const row = Number(entry.dataset.entryKey);
-      // Keep the first own row as a reference even while reading a fork above it.
       anchor ??= { row, offset: at.top - box.top };
       if (at.top >= box.bottom) break;
       seen.push(row);
@@ -332,7 +329,6 @@ export const browserVisibility: Visibility = {
 const STEADY_FRAME_MS = 34;
 const STEADY_BY_MS = 300;
 
-/** Runs once two frames in a row came on time, so what starts then is seen from its start. A busy or hidden window waits no longer than the limit. */
 export const onceSteady = (then: () => void): void => {
   let ran = false;
   const run = (): void => {

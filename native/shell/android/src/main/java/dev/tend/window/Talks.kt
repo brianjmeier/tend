@@ -9,7 +9,6 @@ import java.util.UUID
 
 data class Sight(val app: String, val text: String)
 
-// What the person said to the phone, kept until the page has sent it.
 object Talks {
   const val HOME = "home"
   const val PINNED = "pinned"
@@ -19,7 +18,6 @@ object Talks {
 
   private fun queue(prefs: SharedPreferences) = JSONArray(prefs.getString(KEY, "[]"))
 
-  // Keeps what the assistant offered beside whether the person pressed Include. The page decides what goes.
   fun add(context: Context, words: String, to: String, offered: Sight?, included: Boolean): Boolean = synchronized(Surface.lock) {
     val prefs = Surface.prefs(context)
     val talks = queue(prefs)
@@ -49,7 +47,6 @@ object Talks {
 }
 
 object Text {
-  // Never ends on half of a character that takes two.
   fun capped(text: String, most: Int): String {
     if (text.length <= most) return text
     return text.substring(0, if (Character.isHighSurrogate(text[most - 1])) most - 1 else most)

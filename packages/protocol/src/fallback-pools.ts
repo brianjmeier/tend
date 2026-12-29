@@ -254,7 +254,6 @@ const modelsFromMap = (map: ModelsMap): readonly ModelStep[] =>
       : [{ target: card.target, effort: card.effort }];
   });
 
-/** Model defaults in either form a garden may keep them in. */
 export type KeptDefaults<C> = FallbackPool<C> | FallbackItem<C>;
 
 const poolOfMap = <C>(map: FallbackItem<C>): FallbackPool<C> => ({
@@ -265,13 +264,11 @@ const poolOfMap = <C>(map: FallbackItem<C>): FallbackPool<C> => ({
   models: map.kind === "models" ? modelsFromMap(map) : [],
 });
 
-// Room for the word within the longest name a list may have.
 const modelsHalf = (name: LadderName): LadderName =>
   LadderName.spelled(`${name.slice(0, 120).trimEnd()} models`);
 
 const AS_IDS: AppliesNamer = { role: String, garden: String };
 
-/** Reads kept defaults as pools, in the order they are kept: the first that applies wins. An Accounts map and a Models map of one name make one pool where the first of them stands, unless that would change what either serves. */
 export const poolsOfKept = <C>(
   kept: readonly KeptDefaults<C>[],
 ): readonly FallbackPool<C>[] => {

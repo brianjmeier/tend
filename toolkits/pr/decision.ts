@@ -10,6 +10,7 @@ import {
 } from "./agreement";
 import type { Names } from "./blocks";
 import { checkState, LABELS, openingOf } from "./explained";
+import { diagram, pictureLines } from "./picture";
 import { inTheirLines, short } from "./send";
 
 const WHY: Record<NeedWhy, string> = {
@@ -32,7 +33,6 @@ const text = (words: string) => `Text(${JSON.stringify(words)})`;
 const row = (label: string, words: string, tone: "plain" | "good" | "warn") =>
   `Stack("row", [Badge(${JSON.stringify(label)}, "${tone}"), ${text(words)}])`;
 
-// Two short lines stand beside each other where they fit, and one above the other on a phone.
 const changeOf = (before: string, after: string) =>
   `Stack("row", [${text(`Before: ${before}`)}, ${text(`After: ${after}`)}])`;
 
@@ -53,15 +53,20 @@ const scopeOf = (asks: readonly Asking[]): readonly string[] => {
   ];
 };
 
-// What asks for the yes, but for the person's own rule, which is no risk.
 const concernOf = (ask: Asking): readonly string[] => {
   const { detail, what } = ask;
   if (detail?.kind === "file" || isToEveryChange(ask)) return [];
   if (detail?.kind === "need")
-    return [`${WHY[detail.need.why]}: ${detail.need.what}`];
-  if (detail?.kind === "unlisted") return [`${WHY.hazard}: ${what}`];
+    return [
+      detail.need.why === "undo"
+        ? row(WHY.undo, detail.need.what, "warn")
+        : text(`${WHY[detail.need.why]}: ${detail.need.what}`),
+    ];
+  if (detail?.kind === "unlisted") return [text(`${WHY.hazard}: ${what}`)];
   return [
-    isAboutCheck(ask) ? `Failed check: ${what}` : `${WHY.choice}: ${what}`,
+    text(
+      isAboutCheck(ask) ? `Failed check: ${what}` : `${WHY.choice}: ${what}`,
+    ),
   ];
 };
 
@@ -70,7 +75,9 @@ type Told = {
   readonly part: string;
 };
 
-const proofOf = ({ agreement, facts }: Judging, proof: Proof): Told => {
+type Evidence = Pick<Judging, "agreement" | "facts" | "explaining">;
+
+const proofOf = ({ agreement, facts }: Evidence, proof: Proof): Told => {
   if (proof.kind === "check") {
     const { badge, tone, words } = CHECKS[checkState(facts, proof.check)];
     return {
@@ -95,9 +102,8 @@ const proofOf = ({ agreement, facts }: Judging, proof: Proof): Told => {
   };
 };
 
-/** The card for a yes, drawn for the person to decide by, with the raw evidence its full details end with. */
-export const decisionOf = (
-  judging: Judging,
+export const decisionOf = <T extends Evidence>(
+  judging: T,
   asks: readonly Asking[],
   title: string,
   nameOf: Names,
@@ -123,9 +129,13 @@ export const decisionOf = (
       ? []
       : [`${shown.what}, in full: ${inTheirLines(shown.evidence)}`];
   });
+  const picture =
+    explaining.kind === "said" && explaining.picture?.kind === "drawn"
+      ? explaining.picture
+      : null;
   const compared = asks.flatMap(({ detail }) =>
     detail?.kind === "need" && detail.need.change !== undefined
-      ? [changeOf(detail.need.change.before, detail.need.change.after)]
+      ? [detail.need.change]
       : [],
   );
   const parts = [
@@ -133,13 +143,18 @@ export const decisionOf = (
     ...(opening.kind === "unsaid"
       ? [row("Not explained", opening.why, "warn")]
       : []),
-    ...section(LABELS.changes, [
-      ...(said === null ? [] : [text(said.changes)]),
-      ...new Set(compared),
-    ]),
+    ...(picture !== null && said !== null
+      ? [diagram(LABELS.changes, picture), text(said.changes)]
+      : section(LABELS.changes, [
+          ...(said === null ? [] : [text(said.changes)]),
+          ...new Set(
+            compared.map(({ before, after }) => changeOf(before, after)),
+          ),
+        ])),
     ...section(LABELS.risk, [
       ...(said === null ? [] : [text(said.risk)]),
-      ...[...asks.flatMap(concernOf), ...scopeOf(asks)].map(text),
+      ...asks.flatMap(concernOf),
+      ...scopeOf(asks).map(text),
     ]),
     ...section(LABELS.checked, [
       ...(said === null
@@ -150,7 +165,8 @@ export const decisionOf = (
               : row("Not answered", said.checked.words, "warn"),
           ]),
       ...rest.map((one) => one.part),
-      ...(acceptedNow(agreement, facts.head) && checked?.kind !== "reviewer"
+      ...(acceptedNow(agreement, facts.head, explaining) &&
+      checked?.kind !== "reviewer"
         ? [row("Accepted", "Tend review", "good")]
         : []),
     ]),
@@ -159,6 +175,15 @@ export const decisionOf = (
   return {
     visual: `root = Stack("stack", [${parts.join(", ")}])`,
     evidence: [
+      ...(picture === null
+        ? []
+        : [
+            ...pictureLines(picture),
+            ...compared.flatMap(({ before, after }) => [
+              `Before: ${before}`,
+              `After: ${after}`,
+            ]),
+          ]),
       ...inFull,
       ...(rest.length === 0
         ? []

@@ -6,6 +6,7 @@ import { memoryStore } from "tend/testing";
 import { BACKGROUND_WORK as DAEMONS_WORDS } from "../../apps/daemon/src/tendies/index";
 import safetyRules from "../safety-rules/index";
 import slack from "../slack/index";
+import { REPLY_LOOK_MS } from "../slack/waits";
 import {
   ALERTS,
   answering,
@@ -24,6 +25,7 @@ import {
   setUp,
   THREAD,
   toolOf,
+  withSafetyOff,
 } from "./fixtures";
 import oncall, { LOOK_MS } from "./index";
 import { BACKGROUND_WORK } from "./looking";
@@ -334,6 +336,10 @@ type State = RosterEntry["state"];
 const LOOKS: readonly (readonly [string, State])[] = [
   ["it works", { kind: "working", verb: "working", silentFor: null }],
   [
+    "its running turn has gone quiet",
+    { kind: "working", verb: "working", silentFor: 18 * 60_000 },
+  ],
+  [
     "its command runs in the background",
     { kind: "waits", forStep: BACKGROUND_WORK },
   ],
@@ -399,6 +405,243 @@ describe("whether somebody looks at an incident now", () => {
     message: expect.stringContaining(STOPPED_LOOKING),
   };
 
+  const withoutSafety = (made: Made) => {
+    const { code } = withSafetyOff(made);
+    const watch = oncall.listens[0]!;
+    return {
+      ...oncall,
+      supervises: null,
+      listens: [
+        {
+          ...watch,
+          when: (tend: Tend) => watch.when({ ...tend, code }),
+          then: (tend: Tend, seen: unknown) =>
+            watch.then({ ...tend, code }, seen),
+        },
+      ],
+    };
+  };
+
+  const reply = async (g: Made["g"], tendy: TendyId) => {
+    const agent = g.tendOf(tendy);
+    doneOf(
+      await agent.call("slack.read_thread", {
+        channel_id: ALERTS,
+        message_ts: THREAD,
+        limit: null,
+        oldest: null,
+        latest: null,
+        cursor: null,
+      }),
+    );
+    doneOf(await agent.call("slack.send_message", replyTo("Looking.")));
+  };
+
+  const switched = async (atStart: "on" | "off") => {
+    const made = setUp([slack]);
+    const { g } = made;
+    const off = withoutSafety(made);
+    const posts = pretendSlack(g, () => true);
+    onShift(made);
+    paged(made, "41");
+    if (atStart === "off") g.swap({ kind: "toolkit", toolkit: off });
+    await looks(g, 1);
+    const { tendy, brief } = answering(g)[0]!;
+    g.swap({ kind: "toolkit", toolkit: atStart === "on" ? off : oncall });
+    await reply(g, tendy);
+    expect(posts).toHaveLength(1);
+    becomes(g, tendy, { kind: "idle" }, "nothing");
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    return { brief, notices: posts.slice(1), shown: cards(made) };
+  };
+
+  test("Safety switched off before the first reply: On-call tells the person once without guessing a thread", async () => {
+    const { brief, notices, shown } = await switched("on");
+    expect(notices).toEqual([]);
+    expect(shown.map((one) => one.key)).toEqual([
+      expect.stringMatching(/^oncall stopped 41 /),
+    ]);
+    expect(brief).not.toContain("Tend refuses");
+  });
+
+  test("Safety switched on before the first reply: On-call alone announces the stop", async () => {
+    const { brief, notices, shown } = await switched("off");
+    expect(notices).toEqual([last] as never);
+    expect(shown).toEqual([]);
+    expect(brief).not.toContain("say in the thread that no agent looks");
+  });
+
+  test("a reply between two looks still gets a stop when Safety was off only for that reply", async () => {
+    const made = await posting();
+    const { g, tendy, posts } = made;
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(posts).toHaveLength(1);
+    becomes(g, tendy, LOOKS[0]![1]);
+    g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+    await reply(g, tendy);
+    g.swap({ kind: "toolkit", toolkit: oncall });
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, MINUTE_OF_LOOKS - 1);
+    expect(posts).toHaveLength(2);
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(posts.slice(2)).toEqual([last] as never);
+    g.restart();
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(posts).toHaveLength(3);
+  });
+
+  test("without a saved claim Slack gets nothing until the next look can save it", async () => {
+    const made = await posting();
+    const { g, tendy, posts } = made;
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, MINUTE_OF_LOOKS);
+    g.breakOnce({ keep: "oncall" }, 0);
+    await looks(g, 1);
+    expect(posts).toHaveLength(0);
+    expect((await outcomes(made)).at(-1)).toContain("stop notice");
+    await looks(g, MINUTE_OF_LOOKS);
+    expect(posts).toEqual([last] as never);
+    expect(cards(made)).toHaveLength(0);
+  });
+
+  test.each([false, true])(
+    "a later successful Slack tool send gets its own stop notice (clock rollback=%s)",
+    async (rollback) => {
+      const made = await posting();
+      const { g, tendy, posts } = made;
+      becomes(g, tendy, { kind: "idle" });
+      await looks(g, 2 * MINUTE_OF_LOOKS);
+      expect(posts).toHaveLength(1);
+      g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+      if (rollback) g.clock.stepWall(-10 * 60_000);
+      becomes(g, tendy, LOOKS[0]![1]);
+      await looks(g, 1);
+      await reply(g, tendy);
+      becomes(g, tendy, { kind: "idle" });
+      await looks(g, 3 * MINUTE_OF_LOOKS);
+      g.restart();
+      await looks(g, 12 * MINUTE_OF_LOOKS);
+      expect(cards(made)).toEqual([]);
+      expect(posts).toHaveLength(3);
+      expect(posts[2]).toEqual(last);
+    },
+  );
+
+  test.each([false, true])(
+    "successful sends are claimed once across restart and later rests without a post (clock rollback=%s)",
+    async (rollback) => {
+      const made = await responding([slack]);
+      const { g, tendy } = made;
+      const posts = pretendSlack(g, () => true);
+      await reply(g, tendy);
+      becomes(g, tendy, { kind: "idle" });
+      await looks(g, 3 * MINUTE_OF_LOOKS);
+      expect(posts).toHaveLength(2);
+      expect(posts[1]).toEqual(last);
+      g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+
+      for (let turn = 0; turn < 2; turn += 1) {
+        if (rollback) g.clock.stepWall(-10 * 60_000);
+        becomes(g, tendy, LOOKS[0]![1]);
+        await looks(g, 1);
+        if (turn === 0) await reply(g, tendy);
+        g.restart();
+        becomes(g, tendy, { kind: "idle" });
+        await looks(g, 3 * MINUTE_OF_LOOKS);
+        expect(posts).toHaveLength(4);
+        expect(posts[3]).toEqual(last);
+        g.restart();
+        await looks(g, 12 * MINUTE_OF_LOOKS);
+        expect(posts).toHaveLength(4);
+        expect(cards(made)).toEqual([]);
+      }
+
+      const agent = g.tendOf(tendy);
+      for (let read = 0; read < 25; read += 1)
+        doneOf(
+          await agent.call("slack.read_thread", {
+            channel_id: ALERTS,
+            message_ts: THREAD,
+            limit: null,
+            oldest: null,
+            latest: null,
+            cursor: null,
+          }),
+        );
+      g.restart();
+      await looks(g, 3 * MINUTE_OF_LOOKS);
+      expect(posts).toHaveLength(4);
+      expect(cards(made)).toEqual([]);
+    },
+  );
+
+  test("a later send at the same timestamp is observed once, even after a failed stop save and restart", async () => {
+    const made = await responding([slack]);
+    const { g, tendy } = made;
+    let breakSave = false;
+    const posts = pretendSlack(g, () => {
+      if (breakSave) {
+        breakSave = false;
+        g.breakOnce({ keep: "oncall" }, 0);
+      }
+      return true;
+    });
+    const at = g.clock.now();
+    await reply(g, tendy);
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(posts).toHaveLength(2);
+    g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+    becomes(g, tendy, LOOKS[0]![1]);
+    await looks(g, 1);
+    g.clock.stepWall(at - g.clock.now());
+    await reply(g, tendy);
+    breakSave = true;
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, MINUTE_OF_LOOKS + 2);
+    expect(posts).toHaveLength(4);
+    g.restart();
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(posts).toHaveLength(4);
+    expect(cards(made).map((one) => one.context)).toEqual([
+      expect.stringContaining("could not confirm"),
+    ]);
+  });
+
+  test("a stop sent just before a failed write is not posted again after restart", async () => {
+    const made = await posting();
+    const { g, tendy } = made;
+    const notices = pretendSlack(g, () => {
+      g.breakOnce({ keep: "oncall" }, 0);
+      return true;
+    });
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, MINUTE_OF_LOOKS + 1);
+    expect(notices).toHaveLength(1);
+    g.restart();
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(notices).toHaveLength(1);
+    expect(cards(made).map((one) => one.context)).toEqual([
+      expect.stringContaining("could not confirm"),
+    ]);
+  });
+
+  test("turning Listeners off mid-incident pauses the watch and stop notice until it resumes", async () => {
+    const made = await posting();
+    const { g, tendy, posts, stack } = made;
+    const before = stack.asked();
+    g.setListeners(g.home, "off");
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(stack.asked()).toEqual(before);
+    expect(posts).toHaveLength(0);
+    expect(cards(made)).toHaveLength(0);
+    g.setListeners(g.home, "on");
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(posts).toEqual([last] as never);
+  });
+
   test.each(LOOKS.map((one) => [...one] as const))(
     "somebody does while %s",
     async (_name, state) => {
@@ -458,6 +701,46 @@ describe("whether somebody looks at an incident now", () => {
     expect(made.posts).toEqual([]);
   });
 
+  test("an Agent's own follow-up with needs_reply false leaves its earlier wait for a reply", async () => {
+    const made = await responding([slack]);
+    const posts = pretendSlack(made.g, () => true);
+    const agent = made.g.tendOf(made.tendy);
+    doneOf(
+      await agent.call(
+        "slack.send_message",
+        replyTo("Can you check the deploy?", { needs_reply: true }),
+      ),
+    );
+    expect(made.g.promised(made.tendy)).toHaveLength(1);
+    const sent = doneOf(
+      await agent.call(
+        "slack.send_message",
+        replyTo("The logs point to the API."),
+      ),
+    );
+    expect(sent["since"]).toEqual([
+      expect.stringContaining("The logs point to the API."),
+    ]);
+    await looks(made.g, REPLY_LOOK_MS / LOOK_MS);
+    expect(made.g.promised(made.tendy)).toHaveLength(1);
+    expect(
+      made.g.record().mails.filter((one) => one.to === made.tendy),
+    ).toEqual([]);
+    posts.push({
+      channel: ALERTS,
+      thread: THREAD,
+      message: "The deploy is checked.",
+    });
+    await looks(made.g, REPLY_LOOK_MS / LOOK_MS);
+    expect(made.g.promised(made.tendy)).toHaveLength(0);
+    expect(
+      made.g
+        .record()
+        .mails.filter((one) => one.to === made.tendy)
+        .map((one) => one.body),
+    ).toEqual([expect.stringContaining("The deploy is checked.")]);
+  });
+
   test("an Agent woken later that posts again gets another last line, and one that posts nothing gets none", async () => {
     const made = await posting();
     const stops = async (): Promise<void> => {
@@ -503,12 +786,21 @@ describe("whether somebody looks at an incident now", () => {
       });
       becomes(made.g, made.tendy, { kind: "idle" });
       await looks(made.g, 2 * MINUTE_OF_LOOKS);
+      expect(cards(made)).toHaveLength(stop === 4 ? 1 : 0);
     }
     expect(made.posts).toHaveLength(5);
+    expect(cards(made).map((one) => one.context)).toEqual([
+      expect.stringContaining("five stops"),
+    ]);
     expect(await made.says("Looking again.")).toEqual({
       kind: "refuse",
       reason: `oncall refused it: ${ENOUGH_STOPS}`,
     });
+    doneOf(await made.home.withdraw(cards(made)[0]!.id, "seen"));
+    made.g.restart();
+    await looks(made.g, 2 * MINUTE_OF_LOOKS);
+    expect(cards(made)).toHaveLength(1);
+    expect(made.posts).toHaveLength(5);
   });
 
   test("nobody does as soon as it ended, and the line comes also without a token", async () => {
@@ -537,6 +829,84 @@ describe("whether somebody looks at an incident now", () => {
     ] as never);
   });
 
+  test("an unknown thread is reported once after restart without claiming a reply", async () => {
+    const made = setUp([slack]);
+    const { g } = made;
+    const posts = pretendSlack(g, () => true);
+    onShift(made);
+    paged(made, "41");
+    g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+    await looks(g, 2);
+    const { tendy } = answering(g)[0]!;
+    becomes(g, tendy, { kind: "idle" });
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(posts).toEqual([]);
+    expect(cards(made)).toHaveLength(1);
+    expect(cards(made)[0]!.context).toContain("does not know its Slack thread");
+    g.restart();
+    await looks(g, 3 * MINUTE_OF_LOOKS);
+    expect(cards(made)).toHaveLength(1);
+    expect(posts).toEqual([]);
+  });
+
+  test.each(["saved", "interrupted"])(
+    "a stop after an unreviewed start (%s record) is reported once even if Safety is back on before the first check",
+    async (record) => {
+      const made = setUp([slack]);
+      const { g } = made;
+      const posts = pretendSlack(g, () => true);
+      onShift(made);
+      paged(made, "41");
+      g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+      if (record === "interrupted") g.breakOnce({ keep: "oncall" }, 2);
+      await looks(g, 1);
+      const { tendy } = answering(g)[0]!;
+      becomes(g, tendy, { kind: "idle" }, "nothing");
+      g.swap({ kind: "toolkit", toolkit: oncall });
+      await looks(g, 3 * MINUTE_OF_LOOKS);
+      expect(answering(g)).toHaveLength(1);
+      expect(cards(made)).toHaveLength(1);
+      expect(posts).toEqual([]);
+    },
+  );
+
+  test.each(["before rest", "during grace"] as const)(
+    "turning Safety on %s still reports unreviewed work once in Tend",
+    async (when) => {
+      const made = await responding([slack]);
+      const { g, tendy } = made;
+      const posts = pretendSlack(g, () => true);
+      g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+      await looks(g, 1);
+      if (when === "before rest") g.swap({ kind: "toolkit", toolkit: oncall });
+      becomes(g, tendy, { kind: "idle" }, "nothing");
+      await looks(g, 1);
+      if (when === "during grace") g.swap({ kind: "toolkit", toolkit: oncall });
+      await looks(g, MINUTE_OF_LOOKS - 1);
+      expect(cards(made)).toHaveLength(0);
+      await looks(g, 1);
+      const shown = cards(made);
+      expect(shown).toHaveLength(1);
+      g.restart();
+      await looks(g, 2 * MINUTE_OF_LOOKS);
+      expect(cards(made)).toEqual(shown);
+      expect(posts).toEqual([]);
+    },
+  );
+
+  test("turning Safety off after a reviewed stop does not invent a notice", async () => {
+    const made = await responding([slack]);
+    const { g, tendy } = made;
+    const posts = pretendSlack(g, () => true);
+    await looks(g, 1);
+    becomes(g, tendy, { kind: "idle" }, "nothing");
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+    await looks(g, 2 * MINUTE_OF_LOOKS);
+    expect(cards(made)).toEqual([]);
+    expect(posts).toEqual([]);
+  });
+
   test("one that never posted leaves no thread to tell", async () => {
     const made = await responding([slack]);
     const posts = pretendSlack(made.g, () => true);
@@ -548,6 +918,108 @@ describe("whether somebody looks at an incident now", () => {
       ["settled"],
     ]);
   });
+
+  test.each([
+    ["a limit", { kind: "held", until: { kind: "at", at: AT } }],
+    ["a reply", { kind: "waits", forStep: "a reply in Slack" }],
+  ] as const)(
+    "one held by %s before its first post is visible once, also after restart",
+    async (_why, state) => {
+      const made = await responding([slack]);
+      const posts = pretendSlack(made.g, () => true);
+      becomes(made.g, made.tendy, state);
+      await looks(made.g, MINUTE_OF_LOOKS);
+      expect(cards(made)).toHaveLength(0);
+      await looks(made.g, 1);
+      expect(cards(made).map((one) => one.context)).toEqual([
+        expect.stringContaining("does not know its Slack thread"),
+      ]);
+      made.g.restart();
+      await looks(made.g, 2 * MINUTE_OF_LOOKS);
+      expect(cards(made)).toHaveLength(1);
+      expect(posts).toEqual([]);
+    },
+  );
+
+  const heldWithoutPosting = async (safety: "on" | "off") => {
+    const made = setUp([slack]);
+    const { g } = made;
+    if (safety === "off")
+      g.swap({ kind: "toolkit", toolkit: withoutSafety(made) });
+    const posts = pretendSlack(g, () => true);
+    onShift(made);
+    paged(made, "41");
+    await looks(g, 1);
+    const { tendy } = answering(g)[0]!;
+    return { ...made, posts, tendy };
+  };
+
+  test.each([
+    ["on", false],
+    ["on", true],
+    ["off", false],
+    ["off", true],
+  ] as const)(
+    "with Safety %s, each hold before a reply is visible once across restart (dismissed: %s)",
+    async (safety, dismiss) => {
+      const made = await heldWithoutPosting(safety);
+      const { g, home, tendy, posts } = made;
+      for (let hold = 1; hold <= 2; hold += 1) {
+        becomes(g, tendy, {
+          kind: "held",
+          until: { kind: "signIn", account: "work" },
+        });
+        await looks(g, MINUTE_OF_LOOKS);
+        expect(cards(made)).toHaveLength(hold - 1);
+        await looks(g, 1);
+        expect(cards(made)).toHaveLength(hold);
+        const shown = cards(made).map((one) => [one.id, one.version]);
+        if (dismiss)
+          doneOf(await home.withdraw(cards(made).at(-1)!.id, "seen"));
+        g.restart();
+        await looks(g, 3 * MINUTE_OF_LOOKS);
+        expect(cards(made).map((one) => [one.id, one.version])).toEqual(shown);
+        expect(posts).toEqual([]);
+        becomes(g, tendy, LOOKS[0]![1]);
+        await looks(g, 1);
+      }
+    },
+  );
+
+  test.each(["on", "off"] as const)(
+    "with Safety %s, reported holds before a reply leave all five Slack stops available",
+    async (safety) => {
+      const made = await heldWithoutPosting(safety);
+      const { g, tendy, posts } = made;
+      for (let hold = 0; hold < 6; hold += 1) {
+        becomes(g, tendy, {
+          kind: "held",
+          until: { kind: "at", at: AT },
+        });
+        await looks(g, 2 * MINUTE_OF_LOOKS);
+        becomes(g, tendy, LOOKS[0]![1]);
+        await looks(g, 1);
+      }
+      expect(posts).toEqual([]);
+      expect(
+        cards(made).every((one) => !one.context.includes("five stops")),
+      ).toBe(true);
+      g.restart();
+      g.swap({ kind: "toolkit", toolkit: oncall });
+      for (let stop = 0; stop < 5; stop += 1) {
+        becomes(g, tendy, LOOKS[0]![1]);
+        await reply(g, tendy);
+        becomes(g, tendy, { kind: "idle" });
+        await looks(g, 2 * MINUTE_OF_LOOKS);
+        expect(posts).toHaveLength((stop + 1) * 2);
+        expect(posts.at(-1)).toEqual(last);
+      }
+      expect(await g.own(tendy, sent(replyTo("Looking again.")))).toEqual({
+        kind: "refuse",
+        reason: `oncall refused it: ${ENOUGH_STOPS}`,
+      });
+    },
+  );
 
   test("the words Tend has for background work are those On-call knows", () => {
     expect(BACKGROUND_WORK).toBe(DAEMONS_WORDS);

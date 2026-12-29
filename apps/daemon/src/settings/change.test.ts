@@ -22,7 +22,8 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import type { Tend } from "../../../../packages/tend/src/tend";
-import { bansIn, GATE_SAFETY_SETTING } from "./tend";
+import { bansIn, GATE_SAFETY_SETTING, LISTENERS_SETTING } from "./tend";
+import { partKey } from "../runtime/stores";
 import safetyRules from "../../../../toolkits/safety-rules/index";
 import {
   changePort,
@@ -212,6 +213,12 @@ describe("a Tendy's set with a setting the question says as code or not in words
       true,
     ),
     shownOf(
+      "models.defaults",
+      "Model presets",
+      { kind: "list", starts: {}, fields: [], titledBy: "model", shows: [] },
+      "it changes the model",
+    ),
+    shownOf(
       "models.ladders",
       "Fallbacks",
       { kind: "fallbacks", list: LADDERS_LIST },
@@ -251,6 +258,12 @@ describe("a Tendy's set with a setting the question says as code or not in words
       } as const,
     },
     shownOf("agents.sound", "Sound", { kind: "toggle" }, null),
+    shownOf(
+      LISTENERS_SETTING.id,
+      LISTENERS_SETTING.label,
+      LISTENERS_SETTING.control,
+      LISTENERS_SETTING.critical!.why,
+    ),
     shownOf(
       "gate.safety",
       "Safety",
@@ -349,12 +362,12 @@ describe("a Tendy's set with a setting the question says as code or not in words
     { id: FERN, name: "Fern" },
   ];
   const changingOf = (kept: ReadonlyMap<string, Json>): Changing =>
-    withProposals(kept, async () => {});
+    withProposals(kept, new Map(), async () => {});
   const withProposals = (
     kept: ReadonlyMap<string, Json>,
+    parts: Map<PartKey, Json>,
     proposed: ChangeOptions["proposed"],
   ): Changing => {
-    const parts = new Map<PartKey, Json>();
     const doc = (): Doc => ({
       revision: parts.size,
       part: (key) => parts.get(key) ?? null,
@@ -431,7 +444,12 @@ describe("a Tendy's set with a setting the question says as code or not in words
               kept.has(id),
               { kind: "machine" },
             );
-          if (id !== "gate.safety" && id !== "models.ladders") return null;
+          if (
+            id !== "gate.safety" &&
+            id !== "models.ladders" &&
+            id !== "models.defaults"
+          )
+            return null;
           const above = id === "gate.safety" ? gateAbove : [];
           return {
             ...listedOf(
@@ -1271,6 +1289,40 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ]);
   });
 
+  test("a Tendy can change one preset beside an untouched banned preset but cannot introduce a banned choice", async () => {
+    const preset = (role: string, model: string) => ({
+      role,
+      model,
+      effort: null,
+      lock: null,
+    });
+    const was = [preset("builder", "lamp-large")];
+    const settings = changingOf(
+      new Map<string, Json>([
+        ["models.banned", [{ model: "lamp-large" }]],
+        ["models.defaults", was],
+      ]),
+    );
+    const change = (model: string) =>
+      settings.change(tendy, {
+        garden: HOME,
+        changes: [
+          {
+            id: SettingId.spelled("models.defaults"),
+            was,
+            value: [...was, preset("fixer", model)],
+          },
+        ],
+      });
+    expect(await change("lamp-large")).toMatchObject({
+      kind: "refused",
+      refusal: { kind: { kind: "denied" } },
+    });
+    expect(await change("lamp-small")).toEqual(
+      done("proposed", SETTINGS_PROPOSED),
+    );
+  });
+
   test("a Tendy's set that adds or changes a Fallbacks map naming a banned model is refused and nothing waits; a map beside one the person left naming it is still changed", async () => {
     const mapOf = (name: string, model: string): Json => ({
       kind: "models",
@@ -1394,6 +1446,46 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ],
   };
 
+  test("a pending Automations set can only be dropped and needs fresh approval with Listeners", async () => {
+    const legacy = {
+      garden: MOSS,
+      changes: [
+        ...sound.changes,
+        { id: "automations", value: "on", was: "off" },
+      ],
+    };
+    const changing = withProposals(
+      new Map([["listeners", "off"]]),
+      new Map([[partKey(["settings-proposed", HOME]), legacy]]),
+      async () => {},
+    );
+    const [old] = await changing.choices(HOME);
+    expect(old!.yes).toBeNull();
+    expect(old!.no.label).toBe("Drop");
+    expect(old!.no.consequence).toMatch(/Automations.*propose.*Listeners/);
+    expect(await old!.decide(true, [], "")).toMatchObject({
+      kind: "refused",
+      refusal: { why: old!.no.consequence },
+    });
+    expect((await old!.decide(false, [], "")).kind).toBe("decided");
+    expect(await changing.choices(HOME)).toEqual([]);
+    await changing.change(tendy, {
+      garden: MOSS,
+      changes: [
+        ...sound.changes,
+        { id: LISTENERS_SETTING.id, value: "on", was: "off" },
+      ],
+    });
+    const [fresh] = await changing.choices(HOME);
+    expect(fresh!.yes?.label).toBe("Save");
+    expect(wrote).toEqual([]);
+    expect((await fresh!.decide(true, [], "")).kind).toBe("decided");
+    expect(wrote).toEqual([
+      ["agents.sound", true],
+      ["listeners", "on"],
+    ]);
+  });
+
   test("a Tendy withdraws its own waiting set: nothing of it is written, its card holds no set, and another Tendy's waiting set stays", async () => {
     const changing = changingOf(new Map());
     await changing.change(tendy, folder("/own"));
@@ -1434,7 +1526,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const answering = Promise.withResolvers<void>();
     const refreshing = Promise.withResolvers<void>();
     let waiting = false;
-    const changing = withProposals(new Map(), async () => {
+    const changing = withProposals(new Map(), new Map(), async () => {
       if (waiting) {
         refreshing.resolve();
         await answering.promise;

@@ -12,7 +12,6 @@ import { WALKTHROUGH_SCENARIOS } from "./walkthroughs";
 
 afterEach(cleanup);
 
-// Renderer fixtures only. Neither the author nor the reader sees these examples.
 const variations = [
   ["No match yet", "Wait", "One page is missing."],
   ["Proven absent", "Retry", "The full history has no match."],

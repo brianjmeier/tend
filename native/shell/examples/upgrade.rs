@@ -1,4 +1,3 @@
-// Only the host for Tauri's updater is headless. The windows and daemons run in desktop-upgrade.ts.
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,8 +34,6 @@ fn fixture_run(run: Run, name: &str, proof: &str) -> Result<(Run, Arc<AtomicBool
     Ok((execute, checked))
 }
 
-// Compile the window's private backend unchanged alongside the driver,
-// without adding a hook to the shipped window.
 #[cfg(not(test))]
 use tend_window::{builds, door, platform, update_checks, update_choice, update_hold, update_port, update_stager, updater};
 

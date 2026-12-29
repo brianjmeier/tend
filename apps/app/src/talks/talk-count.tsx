@@ -2,7 +2,6 @@ import { COUNT_VOICE } from "../kit/count-voice";
 import { cx } from "../kit/icons";
 import { WAITS } from "../kit/waits";
 
-/** How many questions of a Tendy's own are open: a dot for one where the count adds nothing, a number from there on. */
 export function TalkCount({
   count,
   least,

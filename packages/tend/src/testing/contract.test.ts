@@ -53,7 +53,7 @@ const benchOf = (g: Garden): Bench => ({
       .record()
       .notes.filter((one) => one.tendy === tendy)
       .map((one) => one.words),
-  automations: g.automate,
+  setListeners: g.setListeners,
 });
 
 const fake: MakeBench = (toolkits, roles): Bench =>

@@ -39,7 +39,6 @@ export type Answered =
   | {
       readonly kind: "ruled";
       readonly ruling: Settle;
-      // No decision of the person changes it.
       readonly remember?: false;
     }
   | { readonly kind: "review"; readonly reason: string };
@@ -263,7 +262,6 @@ export const rulesRefusal = (value: Json): string | null => {
   return typeof rules === "string" ? rules : null;
 };
 
-/** Each rule but one that clearly allows. Safety refuses every call while one of them cannot be read. */
 export const holdsBack = (rule: Json): boolean =>
   !isFields(rule) || rule.tier !== "allow" || rulesRefusal([rule]) !== null;
 

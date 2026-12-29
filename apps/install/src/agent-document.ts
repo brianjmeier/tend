@@ -1,6 +1,5 @@
 import type { LaunchAgent } from "../../../packages/world/src/install";
 
-/** launchd's words for the priority of an app, and of any other job. */
 type Priority = "Interactive" | "Standard";
 
 const escaped = (text: string): string =>
@@ -50,6 +49,5 @@ ${values}
 
 const RAISED = /(<key>ProcessType<\/key>\s*<string>)Interactive(?=<\/string>)/;
 
-/** The launch agent as it is, and at a Standard job's priority where it had an app's. */
 export const lowered = (agent: string): string =>
   agent.replace(RAISED, "$1Standard");

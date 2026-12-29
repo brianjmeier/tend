@@ -41,6 +41,7 @@ import {
   daemonCallsOf,
   daemonFactsOf,
   daemonView,
+  reachStatusOf,
   DaemonRow,
   stopLines,
   type AtWork,
@@ -106,7 +107,7 @@ const onBuild = (build: string): MachineLink => ({
   build: BuildId.spelled(build),
 });
 
-const NOBODY: AtWork = { continues: [], waits: [], judging: 0 };
+const NOBODY: AtWork = { continues: [], judging: 0 };
 
 const time = (at: string): string =>
   new Intl.DateTimeFormat(TEST_VIEWER.locale, {
@@ -144,7 +145,7 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       ),
       daemonView(
         "devbox",
-        DOWN,
+        CONNECTED,
         linkOf({
           kind: "placing",
           build: "b1d2" as never,
@@ -209,7 +210,7 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       },
       {
         words: "sending Tend b1d2 to devbox: 49 of 163 MB",
-        status: { tone: "off", words: "starting" },
+        status: { tone: "off", words: "updating" },
         presses: ["stop"],
         ownHandOff: null,
       },
@@ -245,6 +246,53 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
         ownHandOff: HANDED_NOT,
       },
     ]);
+  });
+
+  test("Settings does not mark a machine lost while waiting for its first link reading", () => {
+    const entry: MachineEntry = { ...DOWN, reach: { kind: "trying" } };
+    expect(reachStatusOf(entry)?.words).toBe("connecting");
+    expect(
+      daemonView("devbox", entry, null, null, NOW, TEST_VIEWER).status.words,
+    ).toBe("connecting");
+  });
+
+  test("a stale update cannot hide the outage, sign-in or Start in Settings", () => {
+    const link: MachineLink = {
+      ...linkOf({
+        kind: "placing",
+        build: HERE_REPORT.build,
+        step: { kind: "fetching" },
+      }),
+      link: { kind: "updating" },
+    };
+    const view = (entry: MachineEntry) =>
+      daemonView("devbox", entry, link, null, NOW, TEST_VIEWER);
+    expect(view({ ...DOWN, reach: { kind: "trying" } })).toMatchObject({
+      status: { words: "updating" },
+      presses: ["stop"],
+    });
+    expect(view(DOWN)).toMatchObject({
+      status: { words: "out of reach" },
+      words: `since ${time(AT)} · no connection could be opened`,
+      presses: ["stop", "restart"],
+    });
+    expect(
+      view({
+        ...DOWN,
+        reach: {
+          kind: "signedOut",
+          since: AT,
+          cause: "expired",
+          alerting: true,
+        },
+      }),
+    ).toMatchObject({
+      status: { words: "signed out" },
+    });
+    expect(view(STOPPED)).toMatchObject({
+      status: { words: "stopped" },
+      presses: ["start"],
+    });
   });
 
   test("a connected machine whose daemon is still starting can be stopped and restarted, so one that never finishes is not left with no press; one not connected yet offers none", () => {
@@ -287,58 +335,43 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
     ]);
   });
 
-  test("the confirm names the Tendies at work there, which carry on when it starts again and which wait, and says so in one line when none are", () => {
+  test("the confirm names the Tendies at work there, who carry on when it starts again, and says so in one line when none are", () => {
     expect(stopLines("devbox", NOBODY)).toEqual([
       "No Tendy is at work on devbox.",
     ]);
-    expect(
-      stopLines("devbox", { continues: ["Ada"], waits: [], judging: 0 }),
-    ).toEqual([
+    expect(stopLines("devbox", { continues: ["Ada"], judging: 0 })).toEqual([
       "1 Tendy is at work on devbox: Ada. Stopping ends its turn now.",
       "When devbox starts again, Ada continues the interrupted work.",
     ]);
     expect(
       stopLines("devbox", {
-        continues: ["Ada", "Bo"],
-        waits: ["Cy"],
+        continues: ["Ada", "Bo", "Cy"],
         judging: 0,
       }),
     ).toEqual([
       "3 Tendies are at work on devbox: Ada, Bo and Cy. Stopping ends their turns now.",
-      "When devbox starts again, Ada and Bo continue the interrupted work.",
-      "Cy waits for you to tell it to continue: its garden's automations are off.",
+      "When devbox starts again, Ada, Bo and Cy continue the interrupted work.",
     ]);
-    expect(
-      stopLines("devbox", {
-        continues: [],
-        waits: ["Cy", "Di"],
-        judging: 0,
-      })[1],
-    ).toBe(
-      "Cy and Di wait for you to tell them to continue: their gardens' automations are off.",
-    );
   });
 
   test("a Safety reviewer judging on a machine is not named or counted as a Tendy at work there, and the confirm says in words that stopping ends its judgment", () => {
     const data = fixture();
     const sedge = data.tendies.find((one) => one.id === "t-still-sedge")!;
     const atWork = atWorkOn(data, sedge.machine);
-    expect([
-      [...atWork.continues, ...atWork.waits].includes(sedge.name),
-      atWork.judging,
-    ]).toEqual([false, 1]);
+    expect([atWork.continues.includes(sedge.name), atWork.judging]).toEqual([
+      false,
+      1,
+    ]);
     expect(stopLines("devbox", { ...NOBODY, judging: 1 })).toEqual([
       "No Tendy is at work on devbox.",
       "1 Safety reviewer is judging a call on devbox; stopping ends that judgment.",
     ]);
-    expect(
-      stopLines("devbox", { continues: ["Ada"], waits: [], judging: 2 })[2],
-    ).toBe(
+    expect(stopLines("devbox", { continues: ["Ada"], judging: 2 })[2]).toBe(
       "2 Safety reviewers are judging calls on devbox; stopping ends those judgments.",
     );
   });
 
-  test("the Tendies at work are the ones working on that machine, each told apart by its garden's automations", () => {
+  test("all Tendies working on that machine continue even with listeners off", () => {
     const base = fixture();
     const [first, second, third] = base.tendies;
     const working: WorkState = {
@@ -353,16 +386,9 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
         { ...second!, machine: "devbox", state: { kind: "idle" } },
         { ...third!, machine: "local", state: working },
       ],
-      automations: [{ garden: first!.parent ?? first!.id, automations: "on" }],
     };
     expect(atWorkOn(data, "devbox")).toEqual({
       continues: [first!.name],
-      waits: [],
-      judging: 0,
-    });
-    expect(atWorkOn({ ...data, automations: [] }, "devbox")).toEqual({
-      continues: [],
-      waits: [first!.name],
       judging: 0,
     });
   });
@@ -575,7 +601,7 @@ describe("the daemon row on a linked machine's page", () => {
         machine="devbox"
         name="devbox"
         entry={CONNECTED}
-        atWork={{ continues: ["Ada"], waits: [], judging: 0 }}
+        atWork={{ continues: ["Ada"], judging: 0 }}
         now={NOW}
         viewer={TEST_VIEWER}
         signIn={null}

@@ -2,7 +2,6 @@ import { macOf, SHOWS_WITHIN_MS, type Doing } from "./mac";
 import type { Window } from "./seen";
 import { shown } from "./words";
 
-/** What holds a text letter by letter. Anything else can write a number or the name of an option in its own way. */
 const TEXTS = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
 
 const HOLDS_IT = "Read back, the field holds it as you set it.";
@@ -21,7 +20,6 @@ const isHeld = (held: string, value: string, isText: boolean): boolean => {
   );
 };
 
-/** The field for a number in Chrome, which takes one by keys alone. */
 const BY_KEYS = "AXIncrementor";
 const differs = (
   held: string,
@@ -34,7 +32,6 @@ const differs = (
       : `holds ${lengthOf(held)} characters now where you gave ${lengthOf(value)}: ${shown(held)}`
   }. ${role === BY_KEYS ? "Type it there with computer.type instead." : "Set it again, unless the app writes it another way."}`;
 
-/** What a Tendy hears of a field it has just set, by what the field holds now. */
 export const readBack = async (
   doing: Doing,
   target: Window,

@@ -3,6 +3,7 @@ import {
   BuildId,
   closest,
   decodeWith,
+  placingBuild,
   type Answer,
   type Json,
   type MachineEntry,
@@ -139,6 +140,7 @@ type Kept = {
   mark(stopped: boolean): Promise<void>;
   starting: boolean;
   readonly heard: Heard;
+  updating(): boolean;
   readonly handOwn: () => void;
   readonly ownHandOff: () => OwnHandOff;
   build: BuildId | null;
@@ -210,7 +212,6 @@ const pressOn = (
 
 export const OWN_RETRY_MS = 30_000;
 
-// Signing in to the machine again wakes nothing here while the link is up, so this stays short.
 export const OWN_RETRY_MOST_MS = 5 * 60_000;
 
 const ownWaitOf = (failures: number): number =>
@@ -327,8 +328,11 @@ export const linking = (options: LinkingOptions): Linking => {
             AbortSignal.any([by, stop.signal]),
           )
           .catch((error: unknown) => {
-            if (stop.signal.aborted) return null;
-            throw error;
+            if (stop.signal.aborted || by.aborted) return null;
+            return {
+              kind: "refused" as const,
+              why: error instanceof Error ? error.message : String(error),
+            };
           });
         if (ready === null || stop.signal.aborted)
           return refused(
@@ -381,6 +385,14 @@ export const linking = (options: LinkingOptions): Linking => {
       },
       starting: false,
       heard: heardOver(machine, added, touched, signal, heard, report, true),
+      updating: () => {
+        if (connection !== 0 || !placingBuild(one.doing)) return false;
+        const entry = one.heard.entry();
+        return (
+          entry.kind === "notConnected" &&
+          (entry.reach.kind === "down" || entry.reach.kind === "trying")
+        );
+      },
       handOwn,
       ownHandOff: () => reached.ownHandOff(),
       build: null,
@@ -396,7 +408,9 @@ export const linking = (options: LinkingOptions): Linking => {
         ),
     };
     const doing = (start: MachineStart): void => {
+      const updating = one.updating();
       one.doing = start;
+      if (updating !== one.updating()) touched();
     };
     const replace = (other: BuildId): void => {
       if (reached.otherBuild !== "replaced" || one.starting || parked.parked())
@@ -509,7 +523,6 @@ export const linking = (options: LinkingOptions): Linking => {
   const followNow = async (value: Json): Promise<Answer> => {
     const read = readLinked(value);
     if (read.kind === "refused") return refused("invalid", read.why);
-    // The daemon there keeps its Tendies under the name it was started with, so that name stays.
     const lists = new Set(listings.tendies().map((one) => one.machine));
     const named = namedOnce(read.linked, (name) => lists.has(name));
     for (const [machine, was] of [...kept]) {
@@ -540,7 +553,9 @@ export const linking = (options: LinkingOptions): Linking => {
       ...[...kept].map(([machine, one]) => ({
         machine,
         host: one.alias,
-        link: wireLink(one.link.state()),
+        link: one.updating()
+          ? { kind: "updating" as const }
+          : wireLink(one.link.state()),
         seen: one.heard.seen(),
         build: one.build,
         start: one.doing,
@@ -556,7 +571,13 @@ export const linking = (options: LinkingOptions): Linking => {
         ownHandOff: { kind: "clear" },
       })),
     ],
-    entries: () => [...kept.values()].map((one) => one.heard.entry()),
+    entries: () =>
+      [...kept.values()].map((one): MachineEntry => {
+        const entry = one.heard.entry();
+        return entry.kind === "notConnected" && one.updating()
+          ? { ...entry, reach: { kind: "trying" } }
+          : entry;
+      }),
     press: async (pressed) => {
       const machine = pressed.machine as MachineId;
       const one = kept.get(machine);

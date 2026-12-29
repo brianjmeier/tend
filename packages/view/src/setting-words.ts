@@ -33,7 +33,6 @@ export const criticalWords = ({ why, runs }: DeclaredCritical): string => {
   return `${why}. ${runs === "reviewed" ? RUNS_REVIEWED : RUNS_LATER}`;
 };
 
-// A phone paired before Safety reviewed any of these reads only later and never, so a reviewed one crosses as never with the sentence in its why.
 export const criticalListed = (
   critical: DeclaredCritical | null,
 ): ListedCritical | null => {
@@ -72,7 +71,6 @@ const asWritten = (text: string): string => {
   return `\`${coded(chars.slice(0, SHOWN_CHARS).join(""))}…\`${inAll(chars.length)}`;
 };
 
-// A value inside a sentence of Tend's own, on one line and cut where it is long, so it never reads as more of the sentence.
 export const inlineWords = (text: string): string => {
   const chars = Array.from(text);
   return chars.length <= SHOWN_CHARS
@@ -189,7 +187,6 @@ export const valueWords = (
   names: Names,
 ): string | null => wordsOf(declared, value, names, asWritten);
 
-// A value as valueWords says it, still in its quotes and on one line, with nothing of it cut.
 export const uncutWords = (
   declared: Control,
   value: Json,
@@ -215,14 +212,12 @@ const saysAllOf = (control: ListControl, item: Json): boolean => {
   );
 };
 
-// Whether the fields of a list say every part of each of its items.
 export const fieldsSayAll = (control: ListControl, value: Json): boolean =>
   Array.isArray(value) && value.every((item) => saysAllOf(control, item));
 
 const onItsLines: Written = (text) =>
   text.split("\n").map(unseenEscaped).join("\n");
 
-// The whole of a value in words, with nothing of it cut or left out. Null where words would not say all of it, so only the value itself does.
 export const wholeWords = (
   declared: Control,
   value: Json,
@@ -258,7 +253,6 @@ const moved = (
     : fromTo(sayHeld(was), sayHeld(next));
 };
 
-// The items left over between the same two neighbours, as many before as after, are the same items with another title.
 const pairedByPlace = (
   pairs: readonly (number | null)[],
   count: number,
@@ -277,7 +271,6 @@ const pairedByPlace = (
   return placed;
 };
 
-// Where each item after a change stood before it, null for a new one: the same item, or else the one left under its title, or else the one left in its place. Two left under one title cannot be told apart, so neither is taken by its title.
 const pairedWith = (
   before: readonly Json[],
   after: readonly Json[],
@@ -331,7 +324,6 @@ const itemChanges = (
   const titles = [before, after].map((items) => items.map(titleOf));
   const isShared = (title: string): boolean =>
     titles.some((all) => all.filter((one) => one === title).length > 1);
-  // What stays the same is said where it tells the item from another: a choice, such as which calls a rule is for, and every field where two share a title.
   const changed = (was: Json, next: Json): string => {
     const [old, title] = [titleOf(was), titleOf(next)];
     const oneOfSeveral = isShared(old) || isShared(title);
@@ -397,7 +389,6 @@ const itemChanges = (
   return lines;
 };
 
-// A key with a dot of its own would read as a path, so its path is said as the list it is.
 const pathWords = (path: Path): string =>
   quoted(
     path.some((key) => key.includes("."))
@@ -408,7 +399,6 @@ const pathWords = (path: Path): string =>
 const partChanges = (before: Json, after: Json): readonly string[] => {
   const ends = [...endsOf(before, []), ...endsOf(after, [])];
   const paths = new Map(ends.map((path) => [JSON.stringify(path), path]));
-  // What holds parts is said by each of them, on lines of their own.
   const say = (value: Json | undefined): string =>
     value === undefined || (isRecord(value) && Object.keys(value).length > 0)
       ? "none"
@@ -422,7 +412,6 @@ const partChanges = (before: Json, after: Json): readonly string[] => {
   });
 };
 
-// What a change does to a list, item by item, or to JSON, part by part: every part that changes, whole, and nothing that stays. Null where that would leave some of the change out, so only the whole value says it.
 export const changeLines = (
   declared: Control,
   before: Json,

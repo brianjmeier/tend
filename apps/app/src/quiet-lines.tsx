@@ -11,7 +11,6 @@ import type { Data } from "../../../packages/view/src/index";
 
 type Heard = (line: number) => void;
 
-/** The lines of the data stream that changed nothing in the data, counted. */
 export type QuietLines = {
   readonly watch: (heard: Heard) => () => void;
 };
@@ -35,7 +34,6 @@ const NO_STREAM: QuietLines = { watch: () => () => {} };
 
 const Given = createContext<QuietLines>(NO_STREAM);
 
-/** Tells once a commit, however many lines came, and not when the data moved in it: an effect on the data runs then. */
 function Telling({
   lines,
   data,

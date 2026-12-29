@@ -22,7 +22,12 @@ import { shape, type PrFacts } from "../github/facts";
 import { stateOf, type How } from "../github/looks";
 import { entryOf, namesOf } from "./acting";
 import { watcherOf } from "./open-pulls";
-import { commentedSince, verdictSince } from "./blocks";
+import {
+  commentedSince,
+  pausedUntil,
+  prerequisiteKey,
+  verdictSince,
+} from "./blocks";
 import {
   endedBy,
   hasTickets,
@@ -51,7 +56,7 @@ import {
   type PrRecord,
   type SetBlock,
 } from "./record";
-import { agreementHolds } from "./agreement";
+import { progressOf } from "./agreement";
 import { draftHistory, rememberReady } from "./drafts";
 import { judgingNow } from "./yes";
 import { rulingsOf } from "./rulings";
@@ -60,7 +65,6 @@ import { AFTERS_LOOK_MS } from "./until";
 
 export const AFTERS_TOLD = "afters:told";
 
-// What it reads keeps what is held from landing, so it may use the calls the other looks leave.
 const KEEPING: How = { ...TELLING, asking: "asked" };
 
 type Looked = {
@@ -75,7 +79,6 @@ const aftersOf = (book: Blocked): readonly SetBlock[] =>
 const numberOf = (set: SetBlock): number =>
   set.block.kind === "pr" ? set.block.pr : 0;
 
-// GitHub's own auto-merge waits for nothing Tend holds, and a bot may turn it on again at any time.
 const watched = async (
   tend: Tend,
   pull: PrRef,
@@ -136,7 +139,6 @@ const mergedFact = (pull: PrRef, number: number): Fact => ({
   generation: "merged",
 });
 
-// One look at a waited-on pull request is one observation, shared by every wait on it this look.
 const seenOf = async (
   tend: Tend,
   github: Client,
@@ -195,22 +197,16 @@ const waitedOn = (looked: readonly Looked[]): ReadonlyMap<string, PrRef> =>
     ),
   );
 
-const removersOf = (set: SetBlock, number: number): string => {
-  const theirs = set.reasons.some((one) => one.by === "person");
-  return `${theirs ? "the person" : "the person, or whoever tends it,"} removes it with pr.unblock #${number}`;
-};
-
 const leftWords = (
   pull: PrRef,
   set: SetBlock,
   number: number,
   left: Left,
 ): string => {
-  const what =
-    left === "closed"
-      ? `#${number} ${LEFT.closed}, so ${named(pull)} still waits for it`
-      : `#${number} ${LEFT.missing}, so ${named(pull)} may wait for it for good`;
-  return `${what}, and Tend leaves it as it is: ${removersOf(set, number)}.`;
+  const instructions = set.reasons.some((one) => one.by === "person")
+    ? "Keep the person's wait in place and ask about a replacement if needed."
+    : "Check for a replacement and update your wait if the dependency moved.";
+  return `#${number} ${LEFT[left]}. Find out what ${named(pull)} still needs. ${instructions}`;
 };
 
 type Read = {
@@ -235,7 +231,10 @@ const readAfters = async (
     if (stands.kind === "met") merged.push(number);
     if (stands.kind === "unknown")
       troubles.push(`${named(one.pull)}: ${stands.why}`);
-    if (stands.kind === "impossible") {
+    if (
+      stands.kind === "impossible" &&
+      !pausedUntil(one.book.blocks, tend.world.clock.now())
+    ) {
       const left = leftOf(stands);
       const told = await tellOnceIn(
         tend,
@@ -301,7 +300,6 @@ const CLOSED_LOOK_MS = 60 * 60_000;
 
 const closedKey = (pull: PrRef): string => `closed:${keyOf(pull)}`;
 
-// The listing every look shares says when a closed one is open again, so it is read whole only now and then.
 const restsClosed = async (tend: Tend, pull: PrRef): Promise<boolean> => {
   const seen = decodeWith(whole, await tend.store.get(closedKey(pull)));
   if (
@@ -369,8 +367,8 @@ const owes = async (
       kind: "stops",
       troubles: [`${named(one.pull)}: ${judging.why}`],
     };
-  const own = agreementHolds(judging);
-  if (!found.facts.draft && own.length === 0)
+  const progress = progressOf(judging);
+  if (!found.facts.draft && progress.own.length === 0)
     await rememberReady(tend, one.pull, found.facts);
   const plan = planned(
     one.record,
@@ -378,7 +376,7 @@ const owes = async (
     merged,
     ruled.rulings,
     namesOf(tend),
-    own,
+    progress,
     await draftHistory(tend, one.pull, found.facts),
   );
   const owesSome =
@@ -509,6 +507,16 @@ const keepAll = async (
     (fact) => seenOf(tend, github, waited.get(fact.key)!, now),
   );
   const troubles: string[] = [];
+  for (const pull of waited.values()) {
+    const fact = seen.get(factKey(mergedFact(pull, pull.number)));
+    if (!fact || fact.kind === "unknown") continue;
+    const key = prerequisiteKey(pull, pull.number);
+    const why = fact.kind === "impossible" ? fact.why : null;
+    if ((await tend.store.get(key)) === why) continue;
+    const saved = await tend.store.update(key, () => why);
+    if (saved.kind === "closed")
+      troubles.push(`Could not keep the status of ${named(pull)}`);
+  }
   for (const one of looked)
     troubles.push(...(await lookAt(tend, me, seen, one)));
   return troubles.length === 0

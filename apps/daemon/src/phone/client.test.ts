@@ -77,7 +77,7 @@ const EMPTY: Data = {
   threads: [],
   waiting: [],
   machines: [],
-  automations: [],
+  listenerSwitches: [],
   repositories: [],
   descriptions: [],
   views: [],
@@ -148,7 +148,6 @@ type Side = {
   readonly owner: Phone;
   readonly calls: string[];
   readonly pulse: Pulse;
-  /** Asks the phones to open an app, as Home's Tendy does, and says how that stands once all has been heard. */
   errand(): Promise<"asked" | "away">;
   show(data: Data): void;
   release(): void;
@@ -157,12 +156,10 @@ type Side = {
   holdSigns(): Held;
 };
 
-/** Lets all that was sent arrive, without asking anything. */
 const heard = async (): Promise<void> => {
   for (let at = 0; at < 60; at += 1) await turn();
 };
 
-/** A computer from before the packed stream answers 404 where it is now. */
 const sideOf = async (packs = true): Promise<Side> => {
   const fake = fakeWorld(FAKE_START);
   relayInProcess(fake.lines, RELAY, {

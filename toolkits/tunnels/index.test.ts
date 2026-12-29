@@ -79,7 +79,6 @@ const breaks = (g: G, port: number): void =>
     why: "ECONNRESET",
   });
 
-// The calls to the address the person is given, not the look at what has the port before.
 const probes = (g: G) =>
   g.world.http.sent().filter((one) => one.url.startsWith("http://localhost:"));
 
@@ -178,7 +177,7 @@ describe("tunnels.tunnel", () => {
     const root = g.roster.roster().entries.find((one) => one.id === g.home)!;
     if (builder.caller.kind !== "tendy") throw new Error("no opener");
     g.roster.put({ ...root, role: builder.caller.role });
-    g.automate(g.home, "on");
+    g.setListeners(g.home, "on");
     g.world.http.respondNever("GET", "http://localhost:3000/");
     const asked = builder.call("tunnels.tunnel", { port: 3000 });
     while (probes(g).length === 0) await Bun.sleep(0);
@@ -431,7 +430,7 @@ describe("tunnels.list", () => {
     const root = g.roster.roster().entries.find((one) => one.id === g.home)!;
     if (builder.caller.kind !== "tendy") throw new Error("no opener");
     g.roster.put({ ...root, role: builder.caller.role });
-    g.automate(g.home, "on");
+    g.setListeners(g.home, "on");
     await opens(g, builder, 3000);
     const looks = async (): Promise<void> => {
       await g.advance(60_000);

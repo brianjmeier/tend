@@ -14,7 +14,6 @@ import type { Timers } from "../kit/timers";
 import { outcomeOf } from "../outcome";
 import type { Visibility } from "../transcript/visibility";
 
-/** What the page tells the daemon of itself: all it knows, or as much as a daemon of an older build takes. One that refuses a field it does not know is told less the next time. */
 type Says = "all" | "keyboard" | "bare";
 
 const LESS: Readonly<Record<Says, Says>> = {
@@ -27,7 +26,6 @@ export const stayHere = (
   call: Call,
   clock: Timers,
   visibility: Pick<Visibility, "watch">,
-  /** A setting of the overlay changed: the screen recording setting among them, as far as the daemon says, or only others. */
   changed: (of: "captures" | "others") => void,
   letsGo: () => Promise<ChatKeyboard>,
   draws: (drawn: Drawn) => Promise<OnScreen | null>,
@@ -40,7 +38,6 @@ export const stayHere = (
   let tendy = NOT_TOLD;
   let drawn: Drawn = "shown";
   let says: Says = "all";
-  /** What the page was asked, done in the time a Tendy waits for it, or else what counts as not done. */
   const inTime = <T>(work: () => Promise<T>, late: T): Promise<T> =>
     within<T>(
       clock,
@@ -65,7 +62,6 @@ export const stayHere = (
       captures = NONE_READ;
       letGo = NOT_ASKED;
       tendy = NOT_TOLD;
-      // A daemon that comes back knows nothing of what the page hid.
       if (drawn === "hidden") {
         drawn = "shown";
         void draws("shown").catch(() => null);

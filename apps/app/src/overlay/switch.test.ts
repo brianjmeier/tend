@@ -227,6 +227,27 @@ describe("the main window turns Home's Tendy over other windows on and off as th
     ]);
   });
 
+  test("a slow focus refresh cannot put the old shortcut back after an edit", async () => {
+    const before = { on: true, keys: CONTROL_OPTION_SPACE };
+    const after = { on: true, keys: COMMAND_K };
+    const edge = edgeOf(before, TAKES_ALL, false);
+    const refresh = Promise.withResolvers<OverlayRead>();
+    let reading = edge.read();
+    const overlay = await keptOverlay({ ...edge, read: () => reading });
+    reading = refresh.promise;
+    edge.shownAgain();
+    const saving = overlay.choose(after);
+    await settled();
+    refresh.resolve({ ...before, outOfCaptures: false });
+    await saving;
+    await settled();
+    expect([edge.stored(), overlay.chosen(), edge.applied().at(-1)]).toEqual([
+      after,
+      after,
+      after,
+    ]);
+  });
+
   test("a change made elsewhere is taken when the window is shown again", async () => {
     const edge = edgeOf(
       { on: false, keys: CONTROL_OPTION_SPACE },

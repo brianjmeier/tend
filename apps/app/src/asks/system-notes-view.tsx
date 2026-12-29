@@ -9,7 +9,6 @@ import { Note } from "../settings/note";
 import { ROW, WRAPPED_LABEL } from "../settings/row";
 import type { NotesStand, SystemNotes } from "./system-notes";
 
-/** Null wherever macOS does not decide: a browser, Linux, a phone, a board's own window. */
 export const SystemNotesGiven = createContext<SystemNotes | null>(null);
 
 const OPEN = { label: "Open System Settings", icon: "arrow_ur" } as const;

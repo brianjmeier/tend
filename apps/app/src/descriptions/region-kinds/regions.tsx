@@ -1001,8 +1001,6 @@ function BoundHeading({
   );
 }
 
-// A fresh reading can replace every object. Compare the full JSON, including
-// the press inputs and their target, without remounting a row's open fields.
 const BoundRow = memo(
   function BoundRow({
     item,
@@ -1204,7 +1202,6 @@ function PageShown({
   const title = maker === null ? name : `${name}, by ${maker}`;
   const opensAlone = useOnPhone();
   const place = useRef<HTMLDivElement>(null);
-  // The card keeps the room its page took, so the board stands as it did: a page runs in one place at a time.
   const [room, setRoom] = useState<Size | null>(null);
   useEffect(() => {
     if (drawing.format === "markdown") setRoom(null);

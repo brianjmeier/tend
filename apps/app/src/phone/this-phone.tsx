@@ -289,7 +289,6 @@ const isOneNumber = ({ here, computer }: Versions): boolean =>
   versionOfBuild(computer) === here &&
   candidateIdOf(computer) !== null;
 
-/** Two builds of one number tell the phone nothing until their line is refused. */
 export const downloadFor = (versions: Versions): string | null =>
   behindBy(versions) ??
   (versions.outdated && isOneNumber(versions) ? versions.computer : null);

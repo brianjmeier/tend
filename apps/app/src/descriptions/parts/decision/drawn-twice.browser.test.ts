@@ -1,9 +1,5 @@
-import { beforeAll, expect } from "bun:test";
+import { beforeAll, expect, test as browserTest } from "bun:test";
 
-import {
-  browserTest,
-  hasBrowser,
-} from "../../../../../../packages/renderer/src/boards/test-support/browser";
 import {
   builtPage,
   onPage,
@@ -14,7 +10,7 @@ import {
 
 let page: AppPage;
 beforeAll(async () => {
-  if (hasBrowser) page = await builtPage("./board-page.tsx");
+  page = await builtPage("./board-page.tsx");
 });
 
 const PHONE: Held = { width: 390, height: 844, mobile: true };
@@ -79,7 +75,6 @@ const answering = (view: Bun.WebView, { height, mobile }: Held) => {
       });
     await view.evaluate("board.frames(2)");
   };
-  // How far the part moved on the screen in any frame while the act was done.
   const moved = async (part: string, act: () => Promise<unknown>) => {
     const place = () =>
       view.evaluate(`[
@@ -94,13 +89,12 @@ const answering = (view: Bun.WebView, { height, mobile }: Held) => {
     expect(await place()).toEqual(before);
     return distance;
   };
-  const press = async (copy: Copy, question: number, choice: string) => {
-    const part = partOf(copy, question, choice);
+  const tapAt = async (part: string) => {
     await bring(part);
     const { x, y } = (await view.evaluate(
       `(({ left, top, width }) => ({ x: left + width / 2, y: top + 12 }))(${part}.getBoundingClientRect())`,
     )) as { x: number; y: number };
-    return moved(part, async () => {
+    return async () => {
       if (mobile) {
         await view.cdp("Input.dispatchTouchEvent", {
           type: "touchStart",
@@ -119,14 +113,33 @@ const answering = (view: Bun.WebView, { height, mobile }: Held) => {
             button: "left",
             clickCount: 1,
           });
-    });
+    };
   };
-  const type = (copy: Copy, question: number, lines: readonly string[]) =>
-    moved(partOf(copy, question, FIELD), async () => {
+  const press = async (copy: Copy, question: number, choice: string) => {
+    const part = partOf(copy, question, choice);
+    return moved(part, await tapAt(part));
+  };
+  const write = (part: string, lines: readonly string[]) =>
+    moved(part, async () => {
       for (const line of lines)
         await view.cdp("Input.insertText", { text: line });
     });
-  return { opens, leavesAndReturns, press, type };
+  const type = (copy: Copy, question: number, lines: readonly string[]) =>
+    write(partOf(copy, question, FIELD), lines);
+  const proposal = async () => {
+    if (mobile) await goes('[data-talk="t-moss"]', BOARD_LINE);
+    const button = '[data-note=lower] [aria-label="Add words"]';
+    await view.evaluate(`board.ready('${button}')`);
+    const pressAdd = await tapAt(`document.querySelector('${button}')`);
+    await pressAdd();
+    await view.evaluate(`board.ready('[data-note=lower] textarea')`);
+    const field = `document.querySelector('[data-note=lower] textarea')`;
+    expect(await view.evaluate(`${field} === document.activeElement`)).toBe(
+      true,
+    );
+    return write(field, LINES);
+  };
+  return { opens, leavesAndReturns, press, type, proposal };
 };
 
 const LINES = ["One\n", "two\n", "three\n", "four\n", "five"];
@@ -136,6 +149,23 @@ for (const [name, held] of [
   ["the window", WINDOW],
   ["a phone's board", PHONE],
 ] as const) {
+  browserTest(
+    `on ${name}, typing on a lower settings proposal leaves its editor in place and the shared words readable above`,
+    () =>
+      onPage(page, boardOf("ask-proposal"), held, async (view) => {
+        const moved = await answering(view, held).proposal();
+        const words = `document.querySelector('[data-note=upper] [data-shared-answer]')`;
+        expect(await view.evaluate(`${words}.innerText`)).toBe(LINES.join(""));
+        expect(
+          await view.evaluate(`(() => {
+          const note = ${words};
+          note.scrollTop = note.scrollHeight;
+          return note.clientWidth > 0 && note.clientHeight > 0 && note.scrollTop > 0 && note.scrollTop + note.clientHeight >= note.scrollHeight - 1;
+        })()`),
+        ).toBe(true);
+        expect(moved).toBeLessThanOrEqual(STILL_PX);
+      }),
+  );
   browserTest(
     `on ${name}, a passive shared answer can be read to its end without moving the pressed copy`,
     () =>

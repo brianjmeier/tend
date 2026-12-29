@@ -69,7 +69,6 @@ describe("a scroll of a page in Chrome, from behind", () => {
     const said = wordsOf(answer);
     expect(said).toStartWith("Scrolled down by about 0.8 of the window");
     expect(contentOf(answer).some((one) => one.type === "image")).toBe(true);
-    // Nothing the last picture showed is skipped.
     expect(page.shows().first).toBeGreaterThan(10);
     expect(page.shows().first).toBeLessThanOrEqual(18);
     const element = /element (s\d+):N/.exec(said)![1]!;
@@ -135,7 +134,6 @@ describe("a scroll of which the driver knows only that it was sent", () => {
     readonly rows?: readonly Row[];
     readonly facts?: { readonly [key: string]: Json };
   };
-  /** A window that is one way before the scroll and another after it. */
   const views = (before: View, after: View): Answers => {
     let view = before;
     let taken = 0;

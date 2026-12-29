@@ -134,7 +134,6 @@ export type SlotShown = FileFacts & {
     | { readonly kind: "failed" }
     | {
         readonly kind: "attaching";
-        /** How much of it has arrived, of a hundred. */
         readonly part: number;
         readonly stalled: Holdup | null;
       };

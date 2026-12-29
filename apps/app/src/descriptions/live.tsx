@@ -236,7 +236,6 @@ const underTendies = (
 
 export type Needed = {
   readonly key: string;
-  /** Every Tendy it waits for, first the one it opens at. */
   readonly askers: readonly [string, ...string[]];
   readonly line: string;
   readonly alone: string;
@@ -257,7 +256,6 @@ export const neededOfAsk = (ask: AskView): Needed => ({
   open: ask.open,
 });
 
-/** Words that may repeat what another machine or a program said, so no link in them is live. */
 const told = (
   line: string,
   alone: string,
@@ -285,7 +283,6 @@ const needsSeenFrom = (
 ): readonly Needed[] => {
   const { data } = live;
   const cache = liveCacheOf(data);
-  // Needs keep the ask's words and action, without its changing age.
   const key = `${id}\u0000${from}`;
   const cached = cache.needsCache.get(key);
   if (cached !== undefined) return cached;

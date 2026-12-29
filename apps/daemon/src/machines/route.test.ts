@@ -242,7 +242,11 @@ const bench = async (options: {
           kind: "failed",
           why: "the caller dropped the call before it ran, so nothing was done",
         };
-      if (name === OLDER_THERE)
+      if (
+        name === OLDER_THERE ||
+        name === "accounts.retry" ||
+        name === "accounts.retryable"
+      )
         return {
           kind: "failed",
           why: `${unservedWords(name)}: it serves tendies.start and its socket's own procedures`,
@@ -298,6 +302,8 @@ const bench = async (options: {
     "tendies.restore",
     "tendies.forget",
     "accounts.list",
+    "accounts.retry",
+    "accounts.retryable",
     "tendies.picks",
     "overlay.say",
     "overlay.forget",
@@ -884,6 +890,25 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     ]);
   });
 
+  test("an older machine refuses account retry without changing or queueing anything", async () => {
+    const b = await bench({ reachable: true });
+    const offers = await b.run("accounts.retryable", { machine: devbox });
+    const result = await b.run("accounts.retry", {
+      machine: devbox,
+      program: "claude-code",
+      account: { kind: "own" },
+      spent: { window: "seven_day", reason: null, until: null, occurrence: 3 },
+    });
+    b.life.abort();
+    const why = expect.stringContaining("devbox runs an older Tend");
+    expect(offers).toMatchObject({ kind: "refused", error: "unknown", why });
+    expect(result).toMatchObject({
+      kind: "read",
+      answer: { kind: "refused", refusal: { kind: { kind: "unknown" }, why } },
+    });
+    expect([b.here, b.away, b.kept]).toEqual([[], [], []]);
+  });
+
   test("an account listing from devbox one build apart, without the sign-in fields, reads as accounts devbox must be updated to sign in, and nothing fails", async () => {
     const b = await bench({ reachable: true });
     const listed = await b.run("accounts.list", { machine: devbox });
@@ -1208,6 +1233,8 @@ describe("what is never sent", () => {
         "tendies.restore",
         "tendies.forget",
         "accounts.list",
+        "accounts.retry",
+        "accounts.retryable",
         "tendies.picks",
         "overlay.say",
         "overlay.forget",

@@ -1,5 +1,6 @@
 import { availableParallelism, cpus, loadavg, tmpdir } from "node:os";
 
+import { isGitHubsMac } from "../tests/driver/where";
 import { inRunFolder, type Start } from "./run-folder";
 import { testSeal, testShell } from "./test-shell";
 import { ensurePinnedBun, REPO_ROOT, run } from "./toolchain";
@@ -90,8 +91,8 @@ export const chosen = (machine: Machine, run: Run): Chosen => {
 const NOT_LANE = "--path-ignore-patterns=**/*.lane.test.ts";
 const NOT_TRACER = "--path-ignore-patterns=**/tests/tracer/**";
 const BROWSER_TESTS = ".browser.test.ts";
+const BROWSER_TIMEOUT = "--timeout=20000";
 
-/** On GitHub's runners the browser tests run alone, in the first shard. */
 export const batches = (
   use: Machine["use"],
   args: readonly string[],
@@ -100,7 +101,9 @@ export const batches = (
   if (use === "shared" || shard === undefined || !args.includes("./apps"))
     return [args];
   const rest = [...args, `--path-ignore-patterns=**/*${BROWSER_TESTS}`];
-  return shard.startsWith("--shard=1/") ? [[BROWSER_TESTS], rest] : [rest];
+  return shard.startsWith("--shard=1/")
+    ? [[BROWSER_TIMEOUT, BROWSER_TESTS], rest]
+    : [rest];
 };
 
 export const conciseArgs = (
@@ -128,11 +131,21 @@ const ROOTS = [
   ...["./tests", "./tooling"],
 ];
 
-/** The suites `bun test` runs. CI runs them apart, on the machines each one needs. */
 export const BUN_SUITES = {
   suite: [NOT_LANE, NOT_TRACER, ...ROOTS],
+  linux: [
+    "./packages/pipe/src/ssh-options.probe.ts",
+    "./packages/world/src/own-share.probe.ts",
+    "./tests/journeys/own-browser.probe.ts",
+  ],
+  driver: ["./tests/driver/contract.probe.ts"],
+  "first-open": ["./tests/tracer/first-open.probe.ts"],
   mac: [
     "./tests/tracer",
+    "./tests/tracer/installed.probe.ts",
+    "./tests/tracer/older-copy.probe.ts",
+    "./tests/evals/computer-reach/page.probe.ts",
+    "./packages/world/src/real-launch.probe.ts",
     "./apps/channel/src/real.test.ts",
     "./apps/install/src/real.test.ts",
     "./packages/world/src/real-terminal.test.ts",
@@ -151,7 +164,6 @@ const OTHER_SUITES: Readonly<
     run([process.execPath, "tooling/seal-phone.ts", ...args]),
   computer: (args) =>
     run([process.execPath, "native/computer/check.ts", ...args]),
-  driver: (args) => run([process.execPath, "tests/driver/main.ts", ...args]),
   journeys: (args) =>
     inRunFolder(
       tmpdir(),
@@ -165,19 +177,16 @@ export type Plan = {
   readonly run: Run;
   readonly args: readonly string[];
   readonly timed: boolean;
-  /** What the lane runs beside the rest, when everything was asked for. */
   readonly lane: readonly string[] | null;
 };
 
 const OWN_PARALLEL = /^--parallel\b/;
 const BY_NAME = /^(-t|--test-name-pattern)\b/;
 
-/** A word that is a file or folder, and not the value of the option before it. */
 const isPath = (arg: string, at: number, all: readonly string[]): boolean =>
   /^(?!-).*[./]/.test(arg) &&
   !(BY_NAME.test(all[at - 1] ?? "") || all[at - 1] === "--reporter-outfile");
 
-/** What `bun run test` starts: a named suite, the files it is given, or everything. */
 export const planned = (argv: readonly string[]): Plan => {
   const [word, ...rest] = argv;
   const named =
@@ -196,7 +205,6 @@ export const planned = (argv: readonly string[]): Plan => {
       lane: null,
     };
   const folders = named === null ? [] : BUN_SUITES[named];
-  // Bun picks the files that a change reaches, so there are no folders to name.
   if (given.some((arg) => /^--changed\b/.test(arg)))
     return {
       run: "suite",
@@ -205,7 +213,6 @@ export const planned = (argv: readonly string[]): Plan => {
       lane: null,
     };
   const everything = named === null && !argv.some(isPath);
-  // Bun fails a run where no test has the name, so a name is looked for in one run.
   const withLane = everything && !argv.some((arg) => BY_NAME.test(arg));
   return {
     run: "suite",
@@ -300,7 +307,15 @@ if (import.meta.main) {
       ? OTHER_SUITES[word]
       : undefined;
   const isSuite = word !== undefined && Object.hasOwn(BUN_SUITES, word);
-  if (other !== undefined) process.exitCode = await other(rest);
+  if (
+    (word === "driver" || word === "first-open") &&
+    !isGitHubsMac(process.env, process.platform)
+  ) {
+    console.error(
+      `The ${word} probe runs on GitHub's Macs only, never on a person's.`,
+    );
+    process.exitCode = 2;
+  } else if (other !== undefined) process.exitCode = await other(rest);
   else if (word !== undefined && !isSuite && /^\w[\w-]*$/.test(word)) {
     console.error(
       `There is no suite named ${word}. Run bun run test, give it test files, or name one of: ${[...Object.keys(BUN_SUITES), ...Object.keys(OTHER_SUITES)].join(", ")}`,

@@ -8,8 +8,6 @@ import { packAppFor, startWindowBuild } from "../../pack/src/app";
 import { builtRelease, planOf, type PackWorld } from "../../pack/src/index";
 import type { Pairs } from "./run";
 
-/** The Mac app of a release: its page, its daemons and its window, built from the one commit. */
-
 export const BUILDS = ".cache/tend/build";
 
 export type Made =

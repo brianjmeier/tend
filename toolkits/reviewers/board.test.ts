@@ -17,6 +17,7 @@ import {
   REVIEWS,
   shownAt,
   shownWith,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 import { reasonWords } from "./hold";
 import { STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./index";
@@ -399,6 +400,7 @@ describe("the board of the Lookout's garden", () => {
     await as.call("review-approval.hold", {
       reasons: ["deploy step first"],
       weakSpots: ["1. The backfill order is not written down."],
+      explain: EXAMPLE_CHANGE,
     });
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");

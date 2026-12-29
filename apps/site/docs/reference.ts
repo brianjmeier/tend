@@ -97,7 +97,8 @@ export const reference = async (registry: Registry) => {
     ].join("\n"),
   );
 
-  const render = async (page: string, marker: string, html: string) => {
+  const render = async (page: string, slot: string, html: string) => {
+    const marker = `<template data-insert="${slot}"></template>`;
     const source = await Bun.file(join(site, page)).text();
     if (!source.includes(marker))
       throw new Error(`Missing ${marker} in ${page}`);
@@ -132,13 +133,13 @@ export const reference = async (registry: Registry) => {
   });
   await render(
     "index.html",
-    "<!-- phone -->",
+    "phone",
     scanOf(PHONE, "A code to scan with your phone to get the Tend phone app"),
   );
-  await render("docs/ai.html", "<!-- skills -->", cards.join("\n"));
+  await render("docs/ai.html", "skills", cards.join("\n"));
   await render(
     "docs/words.html",
-    "<!-- words -->",
+    "words",
     WORDS.map(
       ({ word, says }) =>
         `<dt id="${slug(word)}">${escape(word)}</dt><dd>${marked(says)}</dd>`,
@@ -146,12 +147,12 @@ export const reference = async (registry: Registry) => {
   );
   await render(
     "docs/toolkits.html",
-    "<!-- toolkits -->",
+    "toolkits",
     library.toolkits.map((id) => `<code>${escape(id)}</code>`).join(", "),
   );
   await render(
     "docs/roles.html",
-    "<!-- roles -->",
+    "roles",
     held
       .map((role) => {
         const links = role.skills.map(

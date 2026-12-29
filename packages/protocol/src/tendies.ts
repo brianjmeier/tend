@@ -21,6 +21,7 @@ import {
   TendyId,
   ToolkitId,
 } from "./ids";
+import { unnamedReference, unnamedWords } from "./references";
 import { workState } from "./state";
 
 export const GARDENER = RoleId.spelled("gardener");
@@ -203,7 +204,6 @@ export const STANDING_AT_MOST = 80;
 
 const LETTERS = new Intl.Segmenter("en", { granularity: "grapheme" });
 
-/** As much of the words as a Tendy's line in a list holds. */
 export const cutStanding = (words: string): string => {
   if ([...words].length <= STANDING_AT_MOST) return words;
   let kept = "";
@@ -224,7 +224,8 @@ export const standingRefusal = (line: string): string | null => {
   const length = [...line].length;
   if (length > STANDING_AT_MOST)
     return `A standing is at most ${STANDING_AT_MOST} characters, so it reads whole on a Tendy's line in a list, and this one has ${length}: say where your work stands in fewer words.`;
-  return null;
+  const bare = unnamedReference([line]);
+  return bare === null ? null : unnamedWords(bare);
 };
 
 export const standingShown = (line: string): string =>
@@ -248,7 +249,6 @@ export const leaves = variants({
 
 export const THIS_MACHINE = "this machine";
 
-/** Versions before this one pushed the commits an ended Tendy left to refs of this name. */
 const ON_THE_REMOTE = "refs/tend/archive/";
 
 export const isOnTheRemote = (ref: string): boolean =>
@@ -286,7 +286,6 @@ export type HeldToolkit = {
   readonly from: readonly HeldFrom[];
 };
 
-/** What a listener did that waits for a rest to end: no failure, though it stands where one would, in words every reader knows. */
 export const PAUSED = "paused";
 
 export type ListenerFailed = {

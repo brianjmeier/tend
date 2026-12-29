@@ -35,7 +35,6 @@ const idOf = (tend: Tend): TendyId => {
   return tend.caller.who.tendy;
 };
 
-// A Builder in the garden of a lead, which chose the Supabase program there, and the Builder's ready database, which was started with it.
 const planted = async () => {
   const judge = commandJudge();
   const asked: string[] = [];

@@ -267,7 +267,7 @@ function Strip({
           "touch:contents",
         )}
       >
-        <span className="contents touch:col-span-2 touch:flex touch:flex-wrap touch:items-center touch:gap-2 touch:empty:hidden phone:[&_[data-automations]]:ml-12">
+        <span className="contents touch:col-span-2 touch:flex touch:flex-wrap touch:items-center touch:gap-2 touch:empty:hidden phone:[&_[data-listener-switch]]:ml-12">
           <Approvals key={live.here} live={live} />
           {beside}
         </span>

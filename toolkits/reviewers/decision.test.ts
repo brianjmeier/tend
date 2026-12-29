@@ -7,7 +7,8 @@ import {
   refused,
   type Json,
 } from "tend";
-import { garden } from "tend/testing";
+import { gardenDescribedBy } from "tend/testing";
+import { KIT_DESCRIBER } from "../../packages/kit/src/index";
 import { decisionFor, syncDecision } from "./decision";
 
 const pr = {
@@ -52,9 +53,28 @@ const setup = () => {
             },
             "decision",
             input.waiting
-              ? decisionFor(pr, held, input.round, tend.world.clock.now())
+              ? decisionFor(
+                  pr,
+                  held,
+                  input.round,
+                  tend.world.clock.now(),
+                  null,
+                  [],
+                )
               : null,
           ),
+      },
+      requestChanges: {
+        says: "Post the change request.",
+        input: {
+          pullRequest: "string",
+          head: "string",
+          hold: "string",
+          request: "string",
+        },
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (_tend, input) => done("asked", input.request),
       },
       approve: {
         says: "Post the approval.",
@@ -94,7 +114,10 @@ const setup = () => {
     palette: "role-1",
     offeredFirst: false,
   });
-  const g = garden({ toolkits: [toolkit], roles: [role] });
+  const g = gardenDescribedBy(
+    { toolkits: [toolkit], roles: [role] },
+    KIT_DESCRIBER,
+  );
   const reviewer = g.wear("reviewer");
   const check = (round: number, waiting: boolean) =>
     reviewer.call("reviewers.check", { round, waiting });
@@ -113,7 +136,7 @@ test("one actionable Needs you question per held review, with no post until the 
     askedBy: "tendy",
   });
   expect(questionsOf(first)[0]!.question).toBe(
-    "Approve “Keep files private” (#72) on GitHub?",
+    "What should Tend do with the review of “Keep files private” (#72)?",
   );
   expect(first.context).toContain("Critical code");
   expect(first.context).toContain(held.spots[0]!);

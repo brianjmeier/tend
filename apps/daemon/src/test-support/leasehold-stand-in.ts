@@ -1,4 +1,3 @@
-// Stands in for the Leasehold worker and ends leases by its rule: one that nobody said is in use for its idle limit is asked for, and one nobody answers for in ten minutes is stopped with its data kept, or ends where nothing is kept.
 import type { Json } from "../../../../packages/protocol/src/index";
 import type { ResourceClient } from "../../../../packages/tend/src/tend";
 import type { Clock } from "../../../../packages/world/src/index";
@@ -20,20 +19,15 @@ type Kept = {
 
 export type LeaseholdStandIn = {
   readonly client: ResourceClient;
-  /** Each lease ever made, as it stands now. */
   leases(): readonly {
     readonly id: string;
     readonly owner: string;
     readonly state: string;
     readonly asked: boolean;
   }[];
-  /** The most at once that each ask for a lease came with. */
   limits(): readonly (number | undefined)[];
-  /** How often a holder was asked whether it still needs its lease. */
   asked(): number;
-  /** The project the databases are built from changed. */
   projectChanges(): void;
-  /** Every call fails with these words until they are taken back with null. */
   fails(why: string | null): void;
 };
 

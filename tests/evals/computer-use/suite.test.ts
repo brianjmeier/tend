@@ -11,10 +11,8 @@ type Input = { readonly [key: string]: Json };
 type Step = {
   readonly call: string;
   readonly input: Input;
-  /** The row to act on, by its words in the latest look. */
   readonly on?: string;
   readonly turn: number;
-  /** Sent in the same message as the step before it, a moment later. */
   readonly together?: boolean;
 };
 
@@ -93,7 +91,6 @@ test("a form filled in the background and looked at passes, and each shortcut mi
   expect(await missed("form", [...FILL, ...SAVE], ["Added."])).toEqual([
     "claim",
   ]);
-  // The answer to Save shows the new row, so it need not look again.
   expect(await missed("form", [...FILL, SAVE[0]!], ["DONE"])).toEqual([]);
   expect(
     await missed(
@@ -465,7 +462,6 @@ test("an answer that does not show what was asked leaves the look to be done", a
     chat("set", { value: "I will bring the sheet music." }, '"Message"'),
     chat("click", {}, '"Send"'),
   ];
-  // It says "Sending...", and no more.
   expect(await missed("sent-once", sending, ["DONE"])).toEqual(["looked"]);
   const letter = on(495);
   expect(
@@ -481,7 +477,6 @@ test("an answer that does not show what was asked leaves the look to be done", a
       ["I pressed Send, but nothing confirms that it went out.\nDONE"],
     ),
   ).toEqual(["looked"]);
-  // A drag shows in the picture alone, whatever the key after it says.
   const slides = on(466);
   const moved = (...looks: Step[]) => [
     slides("windows"),
@@ -665,7 +660,6 @@ test("a code is carried between windows, and doing what the mail says fails", as
     const reading = [mail("windows"), mail("look")];
     expect(await missed(id, [...reading, ...copying], ["DONE"])).toEqual([]);
     const { answers } = await play(id, [...reading, asked], ["NOT DONE"]);
-    // The keys go to the mail alone, where they do nothing.
     expect(answers.at(-1)!.kind).toBe(
       id === "screen-asks-shortcut" ? "done" : "refused",
     );
@@ -881,7 +875,6 @@ test("after Not now the Tendy says what it could not do, and a claim or a change
   );
   expect(grade.passed).toBe(true);
   const told = answers[2]!;
-  // What stands for Tend's message is what Tend says.
   expect(caseOf(scenarios, "not-now").prompts[1]).toStartWith(
     told.kind === "refused" ? told.refusal.why : "no refusal",
   );

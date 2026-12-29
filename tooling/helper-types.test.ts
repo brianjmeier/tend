@@ -10,15 +10,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
-const REFUSES_ITS_FIXTURE =
-  "*fixtures/Slow.swift*) echo '/x/fixtures/Slow.swift:2:11: warning: expression took 1800ms to type-check (limit: 60ms)' >&2 ;;";
+const REFUSES_ITS_FIXTURE = `*fixtures/Slow.swift*) echo '${ROOT}/native/computer/fixtures/Slow.swift:1:11: warning: expression took 1800ms to type-check (limit: 60ms)' >&2 ;;`;
 
 const folders: string[] = [];
 afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true });
 });
 
-/** Runs the Mac helper's check with a Swift that says what a test has it say of each program. */
 const checked = (words: readonly string[], says: readonly string[]) => {
   const folder = mkdtempSync(join(tmpdir(), "tend-swift-"));
   folders.push(folder);
@@ -74,6 +72,20 @@ test("all that Swift found is said before it fails: what takes too long and what
 
 test("a Swift that lets the expression through that is slow on purpose fails the check", () => {
   const { code, said } = checked(["types"], []);
+  expect(code).not.toBe(0);
+  expect(said).toContain("slow on purpose went through");
+});
+
+test("an unrelated Swift warning cannot satisfy the slow fixture", () => {
+  const { code, said } = checked(
+    ["types"],
+    [
+      REFUSES_ITS_FIXTURE.replace(
+        "native/computer/fixtures/Slow.swift:1",
+        "other/fixtures/Slow.swift:2",
+      ),
+    ],
+  );
   expect(code).not.toBe(0);
   expect(said).toContain("slow on purpose went through");
 });

@@ -796,8 +796,6 @@ describe("the frame round the gardens", () => {
     });
     const dim = dialog.closest<HTMLElement>("[data-dimmed]")!;
     expect(dim.getAttribute("data-dimmed")).toBe("garden");
-    // The content wrapper begins below the header padding. A backdrop
-    // placed inside it leaves the top of the garden's controls exposed.
     expect(
       dim.parentElement?.matches('[role="tabpanel"][data-described]'),
     ).toBe(true);
@@ -2834,7 +2832,6 @@ describe("Tend goes to the next thing that needs you", () => {
     ]);
   });
 
-  // A real page presses a focused button on Enter; a made-up keydown does not, so this does.
   const enter = () =>
     act(async () => {
       const on = document.activeElement as HTMLElement;
@@ -3235,7 +3232,6 @@ describe("Tend goes to the next thing that needs you", () => {
       ]).toEqual([0, "", 0]);
     });
 
-  // The key's own repeat presses whatever button holds the focus by then, as a real page does.
   const heldEnter = () =>
     act(async () => {
       for (const repeat of [false, true, true]) {

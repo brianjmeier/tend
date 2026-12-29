@@ -9,7 +9,6 @@ import type { Hook, HookCall, HookSaid, OwnCall } from "../index";
 
 export const GATE_SAYS = "Tend's gate";
 
-/** Tend's gate, asked inside the daemon as the run whose hook this is. Only an answer that allows a call lets it run. */
 export type Judge = (
   hook: Hook,
   call: ProgramCall,
@@ -31,7 +30,6 @@ const deeperThan = (value: Json, limit: number): boolean => {
   return true;
 };
 
-/** The gate's own door takes no call larger than this, and one nested much deeper cannot be read whole. */
 export const judgeable = (call: ProgramCall): boolean =>
   !deeperThan(call.input, DEEPEST_INPUT) &&
   Buffer.byteLength(JSON.stringify(call)) <= LARGEST_CALL_BYTES;

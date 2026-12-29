@@ -22,9 +22,7 @@ type AllowedAppsOptions = {
 };
 
 export type AllowedApps = {
-  /** Keeps the person's yes, for as long as the garden it is for stands where it stood. */
   allow(app: AllowedApp): Promise<Answer>;
-  /** Takes back what was allowed to gardens that have ended or moved. */
   giveBack(): Promise<void>;
 };
 
@@ -37,7 +35,6 @@ export const openAllowedApps = ({
 }: AllowedAppsOptions): AllowedApps => {
   const kept = (): Json => valueOf(settings.here(OVERLAY_ALLOWED));
 
-  // One this machine only cannot see now keeps it, unused.
   const isOver = (one: AllowedApp): boolean =>
     lookup.get(one.garden) === null
       ? lookup.ended(one.garden)
@@ -46,7 +43,6 @@ export const openAllowedApps = ({
   const giveBack = async (): Promise<void> => {
     const was = kept();
     if (!Array.isArray(was)) return;
-    // One that does not read stays for the person to remove.
     const value = was.filter((item) => {
       const read = decodeWith(allowedApp, item);
       return read.kind === "refused" || !isOver(read.value);
@@ -76,7 +72,6 @@ export const openAllowedApps = ({
       );
       if (added.kind === "refused" || isStanding(lookup.now(), app))
         return added;
-      // It ended while its yes was written, which no change of the roster would show again.
       await giveBack();
       return refused("gone", gardenGoneWords(app));
     },

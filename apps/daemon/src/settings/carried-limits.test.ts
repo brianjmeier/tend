@@ -52,7 +52,6 @@ const chooses = (
 
 type HomeAt = "here" | "nowhere" | (() => readonly GardenValue[] | null);
 
-/** This build starts on a machine's state, with Home here, on another machine, or not known. */
 const starts = async (writer: Writer, home: HomeAt) => {
   const declared = declarationsOf(ONLY_RESOURCES, []);
   if (declared.kind !== "declared") throw new Error(declared.why);
@@ -92,7 +91,6 @@ const starts = async (writer: Writer, home: HomeAt) => {
   };
 };
 
-/** Home's settings as the build before this one lists them to other machines. */
 const listedBefore =
   (home: Record<string, Json>) => (): readonly GardenValue[] =>
     Object.entries({

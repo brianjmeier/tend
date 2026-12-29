@@ -9,7 +9,6 @@ import type { Link } from "../link/index";
 import { forwarded } from "./forwarded";
 import type { RouteOptions } from "./route";
 
-/** Served by every Tend that asks the person about a project's own settings. */
 export const ASKS_FIRST = "projects.asksFirst";
 
 export const asksNotWords = (machine: MachineId): string =>
@@ -21,14 +20,12 @@ export const notReadyYetWords = (machine: MachineId): string =>
 export type AsksFirst =
   | { readonly kind: "asks" }
   | { readonly kind: "older" }
-  /** It did not say, so nothing was started, and the start may be tried again. */
   | {
       readonly kind: "unsaid";
       readonly refusal: Refusal;
       readonly starts: boolean;
     };
 
-/** Whether the Tend there asks the person before it starts an agent. It is asked for each start, since a machine is linked for a while before it runs the Tend of the one you sit at. Like a start itself, it waits for a slow machine. */
 export const asksFirst = async (
   link: Link,
   machine: MachineId,

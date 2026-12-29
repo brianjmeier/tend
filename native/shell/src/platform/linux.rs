@@ -44,7 +44,6 @@ pub fn clone_bundle(from: &Path, to: &Path) -> Result<(), String> {
     copy_tree(from, to)
 }
 
-// Fails closed where the file system cannot swap two folders in one step: two renames would leave a moment with no app.
 pub fn exchange(one: &Path, other: &Path) -> Result<(), String> {
     let refused = |detail: String| format!("{} and {} could not be swapped: {detail}", one.display(), other.display());
     let one_name = CString::new(one.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;

@@ -1,5 +1,6 @@
 import {
   decodeWith,
+  isRecord,
   list,
   struct,
   text,
@@ -33,11 +34,13 @@ export type Plan = {
   readonly readAt: number;
   readonly email: string;
   readonly windows: readonly Window[];
+  readonly unread: readonly string[];
 };
 
 const planCodec = struct<Plan>({
   readAt: whole,
   email: text,
+  unread: list(text),
   windows: list(
     struct<Window>({
       startsAt: whole,
@@ -48,7 +51,6 @@ const planCodec = struct<Plan>({
   ),
 });
 
-/** What remains of a shift. Better Stack's holiday mode begins when it is turned on, so a holiday covers a shift up to its end. */
 const startFor = (shift: Shift, user: OnShift): number | null => {
   if (!user.onHoliday) return shift.startsAt;
   return user.holidayEndsAt !== null && user.holidayEndsAt < shift.endsAt
@@ -73,10 +75,13 @@ export const windowsFor = (
     )
     .sort((left, right) => left.startsAt - right.startsAt);
 
-/** The person's shifts of the week ahead, read again once they are ten minutes old. */
 export const planOf = async (tend: Tend, email: string): Promise<Got<Plan>> => {
   const now = tend.world.clock.now();
-  const held = decodeWith(planCodec, await tend.store.get(PLAN));
+  const saved = await tend.store.get(PLAN);
+  const held = decodeWith(
+    planCodec,
+    isRecord(saved) ? { unread: [], ...saved } : saved,
+  );
   const kept =
     held.kind === "decoded" && held.value.email === email ? held.value : null;
   if (kept !== null && kept.readAt <= now && now - kept.readAt < PLAN_MS)
@@ -92,7 +97,8 @@ export const planOf = async (tend: Tend, email: string): Promise<Got<Plan>> => {
   const plan: Plan = {
     readAt: now,
     email,
-    windows: windowsFor(read.value, email),
+    windows: windowsFor(read.value.schedules, email),
+    unread: read.value.unread,
   };
   await tend.store.put(PLAN, plan as unknown as Json);
   return { kind: "value", value: plan };
@@ -122,7 +128,6 @@ export const nextShift = (
   now: number,
 ): Window | null => windows.find((one) => one.startsAt > now) ?? null;
 
-/** The holiday Better Stack has for a person who has a shift ahead, with its end when it gives one. */
 export const holidayOf = (
   all: readonly Schedule[],
   email: string,

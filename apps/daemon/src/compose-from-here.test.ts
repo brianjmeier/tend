@@ -115,7 +115,7 @@ describe("settings of a garden on this machine", () => {
   test("a critical one is changed only on this computer, and each other one from the linked machine too", async () => {
     const { pair, root } = await paired(ACCEPTANCE, "reviewing");
     const devbox = pair.far();
-    const before = await settingAt(pair.home, root, "automations");
+    const before = await settingAt(pair.home, root, "listeners");
     const change = (id: string, value: Json): Json => ({
       id,
       value,
@@ -130,7 +130,7 @@ describe("settings of a garden on this machine", () => {
       }),
       await rpc(devbox, "settings.change", devbox.app, {
         garden: root,
-        changes: [change("automations", "off")],
+        changes: [change("listeners", "off")],
       }),
       await rpc(devbox, "settings.change", devbox.app, {
         garden: root,
@@ -138,7 +138,7 @@ describe("settings of a garden on this machine", () => {
           change("roles.board", [
             { role: "builder", component: "board.garden" },
           ]),
-          change("automations", "off"),
+          change("listeners", "off"),
         ],
       }),
       await rpc(devbox, "settings.add", devbox.app, {
@@ -155,13 +155,13 @@ describe("settings of a garden on this machine", () => {
     });
     const now = [
       await settingAt(pair.home, root, "gate.safety"),
-      await settingAt(pair.home, root, "automations"),
+      await settingAt(pair.home, root, "listeners"),
       await settingAt(pair.home, root, "roles.board"),
     ];
     await pair.stop();
     for (const why of tried)
       expect(why).toContain("is changed in Tend on the computer you sit at");
-    expect(tried[1]).toStartWith("Automations is changed");
+    expect(tried[1]).toStartWith("Listeners is changed");
     expect(free.status).toBe(200);
     expect(now).toEqual([
       "reviewing",
@@ -301,7 +301,6 @@ test("what the person says and picks on the linked machine reaches a Tendy here,
     value: [{ kind: "tool", tier: "allow", pattern: "messages.*" }],
   });
   const near = await startOn(pair.home, root, "local", "reviewing");
-  // The roster and the later question can each wait through a listing rest.
   await pair.clock.until(
     LEAP_BUDGET * LEAP_MS,
     () => linesOf(pair.far()),
@@ -542,7 +541,7 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
         input: {
           garden: near,
           changes: [
-            { id: "automations", value: "off", was: null },
+            { id: "listeners", value: "off", was: null },
             {
               id: "roles.board",
               value: [{ role: "builder", component: "board.garden" }],
@@ -572,7 +571,7 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
       ],
     });
     const kept = [
-      await settingAt(pair.home, near, "automations"),
+      await settingAt(pair.home, near, "listeners"),
       await settingAt(pair.home, near, "roles.board"),
     ];
     await pair.stop();

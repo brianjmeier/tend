@@ -187,12 +187,14 @@ describe("a program's own calls", () => {
       title: "Bash",
       gist: "ls -la",
     });
-    expect(shownCall(TABLE, "Grep", { pattern: "TODO", path: "src" })).toEqual({
+    expect(
+      shownCall(TABLE, "Grep", { pattern: "NEEDLE", path: "src" }),
+    ).toEqual({
       kind: "call",
       does: "search",
       name: "Grep",
       title: "Grep",
-      gist: "TODO",
+      gist: "NEEDLE",
     });
     expect(shownCall(TABLE, "Bash", { cwd: "/w" })).toEqual({
       kind: "call",

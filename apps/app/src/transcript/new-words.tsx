@@ -6,17 +6,13 @@ import { FOCUS_RING } from "../kit/primitives";
 import { usePhoneVisibility, useVisibility } from "./visibility";
 
 export type NewWords = {
-  /** The first row said since the person last read to the end, where a line stands. */
   readonly from: number | null;
-  /** More was said below while the person reads further up. */
   readonly below: boolean;
-  /** The last row said that the person has read, to be kept with their place. */
   readonly read: number | null;
 };
 
 const NOTHING_NEW: NewWords = { from: null, below: false, read: null };
 
-/** What a Tendy said on a phone that the person has not read. A talk being read at its end has nothing new. */
 export const useNewWords = ({
   rows,
   following,

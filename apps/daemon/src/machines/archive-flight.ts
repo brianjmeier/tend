@@ -1,5 +1,3 @@
-// All aliases asking for the same artifact share one operation. Cancelling one
-// link must not interrupt the others or leave a new link on a dying worker.
 export const archiveFlight = <T>() => {
   type Flight = { stop: AbortController; users: number; result: Promise<T> };
   const pending = new Map<string, Flight>();

@@ -36,7 +36,6 @@ fn run() {
         .setup(|app| {
             #[cfg(target_os = "ios")]
             APP.get_or_init(|| app.handle().clone());
-            // iOS pauses a hidden page before the app itself, and the page is what sends.
             WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App(PAGE.into())).background_throttling(BackgroundThrottlingPolicy::Disabled).on_navigation(own_page).on_permission_request(camera_only).initialization_script_for_all_frames(FRAMES_SCRIPT).build()?;
             Ok(())
         })

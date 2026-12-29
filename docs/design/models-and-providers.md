@@ -1,0 +1,148 @@
+# Pick a model once
+
+A person chooses **Opus 5.6 · High** for Ash. If a subscription reaches
+its limit, Tend looks for the same model and effort on another connection.
+Ash keeps the choice. The picker shows where the next turn will run.
+Model names and endpoints in these examples are illustrative.
+
+## Choices
+
+```text
+Ash · Builder                          Settings → Programs and models
+
+✓ Opus 5.6          Anthropic          Providers
+  Sonnet 4.6        Anthropic            Claude Code    Subscription
+  GPT-5.4           OpenAI               EU West        API key
+Only this Tendy      Use default
+                                       Model presets
+Effort    Low  Medium  [High]            Home           Sonnet 4.6
+Provider  Subscriptions first ›          Builder        Opus 5.6
+
+Next turn via Claude Code              Model matches   Review a match
+```
+
+- Changing the model or effort in a conversation changes that Tendy alone.
+  Its children use their own defaults. **Use default** clears just the
+  personal model and effort and resumes following changes to the default.
+- A role preset applies across gardens, including future hires. Edit roles
+  at Home. **Use garden** clears a role preset. A garden without its own
+  preset follows its parent, up to Home.
+- A provider lock is independent of the model. A model edit at any level
+  preserves it. The provider menu shows the connection and, for a direct
+  key, the endpoint. To remove a personal lock, choose the default provider
+  setting there.
+
+```text
+Builder role · Opus 5.6 High              Willow garden · Sonnet 4.6 High
+    ├── Ash   Builder today                   └── Moss   Reviewer with no preset
+    └── Ivy   Builder hired tomorrow
+
+Ash chooses Sonnet → only Ash changes
+Ash chooses Use default → Ash follows Builder again
+Builder uses garden → Ash and Ivy both follow Willow
+```
+
+## Connections
+
+One provider is one sign-in or API key on a machine. Add sign-ins through
+the program’s own flow. Under Claude Code, **Add API key** accepts a label,
+a key and an optional HTTPS origin for an Anthropic-compatible endpoint.
+Saving the key makes it eligible immediately. There is no extra billing prompt.
+
+The key goes into that machine’s secret store. The daemon keeps a public
+reference and binds it to the endpoint and executable. A new key or named sign-in gets
+a new identity even if it reuses a removed provider’s name. A lock on a
+program’s own sign-in follows the current login on that machine.
+
+The Claude Code adapter resolves the
+key for model discovery and launch. The key stays out of argument lists,
+helper files and the picker. Other adapters continue to manage their own
+authentication. Tend offers locks only where the adapter controls routing.
+
+A regional lock constrains the connection Tend uses. A label such as
+“EU West · ZDR” cannot establish data retention or the processing region
+of a service. Those depend on the endpoint operator.
+
+## One row per model
+
+```text
+Claude Code     opus (Claude Opus 5.6)   ─┐
+                                         ├─ Opus 5.6 · High
+Anthropic API   claude-opus-5-6          ─┘
+EU West         sonnet-prod               → Review a match
+```
+
+The [catalog](../../apps/daemon/src/catalogs/index.ts) keeps separate
+answers for Claude Code connections. The [identity rules](../../packages/protocol/src/provider-models.ts)
+recognize versioned names and preserve snapshot dates, variants and context
+suffixes. The picker lists the combined effort options. Each actual call
+requires a provider that offers the exact effort.
+
+In **Model matches**, a person can match a deployment to a known model,
+keep it separate, undo a decision or ask the garden’s Tendy to check it.
+The Tendy receives catalog metadata and can propose a mapping through
+Tend’s existing settings review. Changes to the recorded metadata invalidate
+the match. An unresolved offer stays out of automatic selection.
+
+## Routing
+
+```text
+defaults = nearest garden values, falling back to Home
+choice   = apply(defaults, role, personal)
+           # model and effort move together, provider is independent
+
+candidates = connected providers on this machine
+if choice.lock:
+    candidates = only the locked machine and connection
+
+for provider in subscriptions, program-managed connections, then keys:
+    if provider outside candidates or unavailable: continue
+    offer = exact offer for the chosen model and effort
+    if offer missing or either the raw or grouped ID is banned: continue
+    if the role cannot use this provider and its tools: continue
+    return provider, offer.rawId, choice.effort
+return unavailable
+```
+
+[The daemon](../../apps/daemon/src/models/providers.ts) resolves the choice
+at startup, on changes and before delivery. A blocked lock never falls through
+to another credential. Disabling the last provider also blocks delivery to an open session.
+If the selected release is unavailable, Tend keeps the selection. Only a missing setting allows the next default to apply.
+
+A refusal before work begins can advance to another eligible provider.
+After a transient failure the retry time applies to that turn alone.
+If the next provider also fails, Tend can wake at the first retry time.
+A content refusal stops the attempt. If output or a tool action has begun,
+Tend reports the interruption and avoids automatically repeating the work.
+A provider change starts a fresh session with a conversation handoff.
+
+## Returning from an API key
+
+```text
+09:00  Claude A runs out until 10:00    → Claude B
+09:10  Claude B runs out until 14:00    → API key
+10:00  Claude A is eligible again       → check its catalog and limits
+       API key idle                     → switch back now
+       API key working                  → finish this turn, then check again
+       API key locked                   → stay on the key
+```
+
+Tend checks the earliest reset among all eligible providers ahead of the
+current one. A reset never sends a prompt. A sign-in or catalog change can
+also bring a provider back. If a limit changes or a launch fails, Tend
+checks again after the new wait. A restart rebuilds the schedule from
+current providers and saved usage limits. A return opens a fresh session
+and includes the history with the next message.
+
+## Existing installations
+
+Ordinary setup and the new picker need no account orders or fallback pools.
+The daemon still reads earlier saved settings, including account restrictions
+and bans. The existing Safety reviewer has its own configuration. Earlier
+account restrictions remain visible in Settings where present. Review these
+before removing them because that can make more providers eligible.
+
+The [provider tests](../../apps/daemon/src/models/providers.test.ts) cover
+priority, exact effort, locks and bans. The [daemon integration tests](../../apps/daemon/src/compose-model-choice.test.ts)
+cover starts, restarts and default changes. The [picker tests](../../apps/app/src/kit/provider-picker.test.tsx)
+cover individual and shared choices and match review.

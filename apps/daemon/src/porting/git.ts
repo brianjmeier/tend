@@ -25,14 +25,12 @@ export const MOST_SDK_CHANGE = 40_000;
 
 export const SDK_SOURCE = "packages/tend/src";
 
-// A commit goes on when Tend ends before it. What git and its hooks say goes to a file, because a hook that writes to a pipe nobody reads dies halfway.
 const COMMIT = `said=$(mktemp) && exec 3>"$said" 4<"$said" && rm "$said" || exit
 git commit "$@" >&3 2>&3 3>&- 4<&-
 ended=$?
 cat <&4 >&2
 exit "$ended"`;
 
-// A file named [id].ts is that file, not a pattern that finds i.ts. This is said for each file, because the person's hooks would inherit a setting for all of git.
 const exactly = (files: readonly string[]): readonly string[] =>
   files.map((file) => `:(literal)${file}`);
 
@@ -60,7 +58,6 @@ const abortOf = (signal: AbortSignal): Promise<never> =>
 
 export type GitFolder = {
   state(): Promise<FolderState>;
-  // Nothing stops a commit that has begun, because a hook may have set the person's other edits aside: after a minute, or once the signal aborts, only the wait for it ends.
   commit(
     subject: string,
     files: readonly string[],
@@ -74,7 +71,6 @@ export const gitFolder = (
   reach: () => Pairs,
 ): GitFolder => {
   const git = gitIn(world, reach);
-  // Where the folder stands in its repository, in git's own words: the folder's path may reach it through a link.
   const prefixOf = async (): Promise<string | null> => {
     const prefix = await git(["rev-parse", "--show-prefix"], folder);
     return succeeded(prefix) ? textOf(prefix.stdout).replace(/\n$/, "") : null;
@@ -86,7 +82,6 @@ export const gitFolder = (
       textOf(await world.files.read(path)) === POINTER_TEXT
     );
   };
-  // Tend may have stopped waiting for a commit that landed since.
   const landed = async (
     subject: string,
     files: readonly string[],

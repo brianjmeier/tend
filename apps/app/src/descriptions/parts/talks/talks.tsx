@@ -186,7 +186,6 @@ function TalkRow({
   );
 }
 
-/** The bar Tendy lands on when Tend opens, at the end where Send stands once you write. */
 function HomeBar({
   live,
   home,

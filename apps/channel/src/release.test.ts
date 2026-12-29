@@ -112,7 +112,6 @@ type Signed = {
   said: string;
   stapled: boolean;
   verified: boolean;
-  /** What the updater signer leaves beside the archive. */
   update: (archive: Uint8Array) => string;
 };
 

@@ -78,7 +78,6 @@ export type Keeping =
 export type Tried =
   | { readonly kind: "answered"; readonly read: Read<unknown> }
   | { readonly kind: "silent"; readonly refusal: Refusal }
-  /** Its machine is still starting, so none of it ran and it may be asked again as it is. */
   | { readonly kind: "starting"; readonly refusal: Refusal }
   | { readonly kind: "notTaken"; readonly refusal: Refusal };
 
@@ -108,7 +107,6 @@ export type WaitsOptions = {
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   readonly ids: Ids;
   readonly link: (machine: MachineId) => Link | null;
-  /** Whether the machine has answered over its link since it connected, so its daemon is no longer starting. */
   readonly started: (machine: MachineId) => boolean;
   readonly named: (tendy: TendyId) => string;
   readonly tell: Tell;
@@ -211,7 +209,6 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "mail.deliver": (about) => `Mail to ${about}`,
 };
 
-/** A machine on an older Tend repeats a "starting" refusal under its id for good. Whether the call ran before that is not known, so it goes under no other id. */
 type Heard = Tried | { readonly kind: "repeated"; readonly refusal: Refusal };
 
 type Asking = { readonly again: AskAgain; readonly signal: AbortSignal };
@@ -229,7 +226,6 @@ const storedOf = (
   return "unread";
 };
 
-/** What is sent later holds nothing of the person's screen: they may take an app back meanwhile. */
 export const withoutScreen = (procedure: KeptName, input: Json): Json => {
   if (!isRecord(input) || !isRecord(input.seen)) return input;
   const app = input.seen.app;

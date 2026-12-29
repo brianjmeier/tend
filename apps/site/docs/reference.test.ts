@@ -156,7 +156,7 @@ test("Agent skills lists every guide once and each map link opens a real page an
 
 test("the built front page carries a code that opens the phone page", () => {
   const front = files.get("index.html")!;
-  expect(front).not.toContain("<!-- phone -->");
+  expect(front).not.toContain("<template data-insert=");
   expect(front).toContain(`<path d="${qrPathOf(qrCodeOf(PHONE)!)}"`);
   expect(COPIED).toContain("phone");
 });
@@ -289,7 +289,6 @@ test("every script, stylesheet and picture a built page names is in the build", 
   const ask = async (from: string, target: string): Promise<void> => {
     if (/^(?:https?:|data:|#)/.test(target)) return;
     const path = new URL(target, "http://site/" + from).pathname.slice(1);
-    // The scenes are built just before the site is, and hold no hand-written name.
     if (path.startsWith("scenes/")) return;
     checked++;
     if (path.endsWith(".css")) styles.add(path);

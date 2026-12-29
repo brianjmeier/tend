@@ -16,17 +16,13 @@ import { TooMuch } from "./reading";
 export type Handed = {
   readonly args: readonly string[];
   readonly env: readonly (readonly [string, string])[];
-  /** Asked of Claude Code one by one, once Tend's gate is in force. */
   readonly settings: Fields;
   readonly agents: Fields;
-  /** The full name of each command that Claude Code itself calls by another. */
   readonly renames: ReadonlyMap<string, string>;
 };
 
 type Launch = {
-  /** The folder only this run reads. */
   readonly folder: string;
-  /** Names of skills that are Tend's own in this launch. */
   readonly names: readonly string[];
 };
 
@@ -48,7 +44,6 @@ const freeName = (
 
 const SKILL_FOLDER = /\$\{CLAUDE_SKILL_DIR\}|\$CLAUDE_SKILL_DIR\b/g;
 
-/** Only pages Tend wrote stand in the plugin. What a skill runs by itself stands beside it, so nothing of a project can take the place of a page. */
 const pluginWritten = async (
   { files }: Pick<World, "files">,
   { folder, names: tends }: Launch,
@@ -108,7 +103,6 @@ const pluginWritten = async (
   return { box, renames };
 };
 
-/** A server is started before the settings are asked for, so it is given the variables itself. */
 const withVariables = (servers: Fields, env: Fields): Fields => {
   const spelled = (value: unknown): unknown => {
     if (typeof value === "string")
@@ -168,7 +162,6 @@ const written = async (
   return { args: [...args, "--plugin-dir", box], renames };
 };
 
-/** Everything a start is given of a project, and beside it the little that a start without the project still takes: where it works and what holds it back. */
 export const handedOver = async (
   world: Pick<World, "files">,
   read: ProjectRead,

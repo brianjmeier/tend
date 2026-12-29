@@ -12,17 +12,10 @@ const PROJECT_FOLDER =
 const QUOTED = /"([^"]*)"|'([^']*)'/g;
 
 type Behind = {
-  /** Each file by its name in the project and what tells it from another. */
   readonly prints: readonly (readonly [string, string])[];
-  /** Those that stand elsewhere or are not looked through, for the card. */
   readonly rows: readonly Row[];
 };
 
-/**
- * The files a command names, since a command stays the same when its script
- * changes. With one among the hooks go the others there that git holds, which
- * it may call: what a hook writes beside itself is no reason to ask again.
- */
 export const behind = async (
   { world: { crypto }, place, reading, git }: Finding,
   command: string,

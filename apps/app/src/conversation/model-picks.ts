@@ -26,7 +26,6 @@ type Entry = Scope & ModelPicks;
 
 const connections = new WeakMap<Call, Map<TendyId, Entry>>();
 
-// A Tendy's programs, accounts and restrictions can change when it moves or changes roles.
 export const modelPicks = (
   call: Call,
   { id, parent, machine, role }: Scope,
@@ -52,7 +51,6 @@ export const modelPicks = (
   let last: Picks = READING;
   let pending: Promise<Picks> | null = null;
 
-  // A save or a manual refresh must read past any list requested before it.
   const fresh = (): Promise<Picks> => {
     const reading: Promise<Picks> = readModelOptions(call, of)
       .catch(() => refusal("unreachable", UNREACHABLE))

@@ -294,8 +294,6 @@ type LineProps = {
 const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
   const a = prev.line.row;
   const b = next.line.row;
-  // A fresh snapshot can change a row's menu or drag targets even if its
-  // label stays the same. Comparing the entire tree would compute them all.
   if (a !== b) return false;
   const prevWakes =
     a.snooze.kind === "snoozed"
@@ -761,7 +759,6 @@ function Tree({
         why: words,
       });
   };
-  // Keyboard activation and menu selections bypass the sidebar's click handler.
   const { side, restSide } = useFrame();
   const { narrow } = useShellRoom();
   const openGarden = (row: TendyRowHead) => {

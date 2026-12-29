@@ -59,10 +59,10 @@ jobs:
       elder_commit: ${{ steps.plan.outputs.elder_commit }}
     steps:
       - &whole_checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { fetch-depth: 0, persist-credentials: false }
       - &bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.5.0 }
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: mode
@@ -100,14 +100,13 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       REPIN: ${{ needs.plan.outputs.repin }}
       RELEASE: ${{ needs.plan.outputs.release }}
-    # One list for all three, so a target never misses a check the others have.
     steps: &package_steps
       - *whole_checkout
       - *bun
       - if: runner.os == 'Linux'
         run: bun tooling/release/hosted-linux.ts
       - name: Cache Cargo registry and compiled dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/.cargo/registry/index
@@ -132,7 +131,7 @@ jobs:
           ELDER_COMMIT: ${{ needs.plan.outputs.elder_commit }}
         run: bun tooling/release/desktop-release.ts elder
       - id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: desktop-${{ env.TARGET }}
           path: |
@@ -207,19 +206,19 @@ jobs:
       PACKAGE_ID: ${{ needs.package-linux-x64.outputs.linux-x64 }}
     steps: &distro_steps
       - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - *bun
       - id: require-package
         run: |
           [[ "$PACKAGE_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ env.PACKAGE_ID }}
           merge-multiple: true
           path: ${{ runner.temp }}
       - if: matrix.distro == 'nix'
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
       - if: matrix.distro != 'nix'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -299,7 +298,7 @@ jobs:
             [[ "$id" =~ ^[1-9][0-9]*$ ]] || exit 1
           done
           [[ "$MAC_ID" != "$X64_ID" && "$MAC_ID" != "$ARM_ID" && "$X64_ID" != "$ARM_ID" ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.package-mac.outputs.macos-arm64 }},${{ needs.package-linux-x64.outputs.linux-x64 }},${{ needs.package-linux-arm64.outputs.linux-arm64 }}
           merge-multiple: true
@@ -345,7 +344,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.PUBLIC_UPDATER_PASSWORD }}
         run: bun tooling/release/sign-desktop.ts
       - id: signed
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: signed-desktop
           path: .cache/tend/release/v${{ needs.plan.outputs.version }}/
@@ -387,12 +386,12 @@ jobs:
           PACKAGE_ID: ${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || (matrix.target == 'linux-x64' && needs.package-linux-x64.outputs.linux-x64 || needs.package-linux-arm64.outputs.linux-arm64) }}
         run: |
           [[ "$PACKAGE_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || (matrix.target == 'linux-x64' && needs.package-linux-x64.outputs.linux-x64 || needs.package-linux-arm64.outputs.linux-arm64) }}
           merge-multiple: true
           path: ${{ runner.temp }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
           merge-multiple: true

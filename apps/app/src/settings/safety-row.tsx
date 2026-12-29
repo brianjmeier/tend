@@ -29,17 +29,14 @@ import type { DeclaredState } from "./use-declared";
 
 export const SAFETY_RULES = SettingId.spelled("safety-rules.rules");
 
-/** Whether Home runs on another machine than this window's computer, by what that computer lists for itself. */
 export const HomeAwayShown = createContext(false);
 export const MachineDefaults = createContext<ReactNode>(null);
 
 const UNLESS_ALLOWED = "deny";
 
-/** Whether a rule refuses unless a more exact one allows. While Home runs on another machine, nothing kept on the computer the person sits at lifts such a rule of Home's. */
 export const refusesUnless = (rule: Json): boolean =>
   isRecord(rule) && rule.tier === UNLESS_ALLOWED;
 
-/** The fields of a rule, with other words for a rule that refuses unless a more exact one allows. */
 export const withRefusalWords = (
   fields: readonly ItemField[],
   wordsOf: (plain: string) => string,
@@ -172,7 +169,6 @@ const laddersOf = (state: DeclaredState): string =>
 export type ReviewerChosen = {
   readonly reviewing: boolean;
   readonly none: boolean;
-  /** Whether a garden above runs on a linked machine, so none goes without a reviewer. */
   readonly refuses: boolean;
   readonly after: string;
   readonly keep: (picked: Picked) => Promise<string | null>;

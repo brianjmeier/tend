@@ -42,6 +42,49 @@ const flushed = async (writer: Writer): Promise<void> => {
 };
 
 describe("recent call tail bounds and persistence", () => {
+  test("legacy calls without identities decode beside identified calls, whose identity survives flush and reopen", async () => {
+    const world = fakeWorld(FAKE_START).world;
+    const opened = await openWriter(world, "/state", "call identities");
+    if (opened.kind !== "opened") throw new Error(opened.kind);
+    const tendy = TendyId.spelled("t-worker");
+    const legacy: RecentCall = {
+      call: "echo.say",
+      at: nowAt(world.clock),
+      outcome: { kind: "done" },
+    };
+    await opened.writer.commit(
+      () =>
+        new Map([
+          [RECENT_CALLS, [{ tendy, calls: [legacy] }] as unknown as Json],
+        ]),
+    );
+    const reports: string[] = [];
+    const calls = openRecentCalls(
+      opened.writer,
+      world.clock,
+      everyone,
+      (what) => reports.push(what),
+    );
+    expect(calls.of(tendy)).toEqual([legacy]);
+    const identified: RecentCall = { ...legacy, id: "opaque-invocation" };
+    calls.record(tendy, identified);
+    expect(calls.of(tendy)).toEqual([legacy, identified]);
+    await calls.end();
+    await opened.writer.close();
+    const reopened = await openWriter(world, "/state", "call identities again");
+    if (reopened.kind !== "opened") throw new Error(reopened.kind);
+    const after = openRecentCalls(
+      reopened.writer,
+      world.clock,
+      everyone,
+      (what) => reports.push(what),
+    );
+    expect(after.of(tendy)).toEqual([legacy, identified]);
+    expect(after.of(tendy)).toEqual([legacy, identified]);
+    expect(reports).toEqual([]);
+    await reopened.writer.close();
+  });
+
   test("keeps at most CALLS_PER_TENDY calls in order per Tendy, writes them once its end comes, and a reopened writer reads them back", async () => {
     const world = fakeWorld(FAKE_START).world;
     const first = await openWriter(world, "/state", "calls test");

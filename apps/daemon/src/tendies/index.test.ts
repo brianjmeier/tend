@@ -362,10 +362,8 @@ type HeldLaunch = { readonly reached: () => void; readonly go: Promise<void> };
 
 type Setup = {
   readonly adapters: (program: Program) => ReturnType<typeof fakeAdapters>;
-  /** Whether the person has yet to say what agents may use of their project, or says it just as the first start asks. */
   hasToSay: boolean | "says at once";
   readonly wentOn: TendyId[];
-  /** Who a start looked at the project for. */
   readonly lookedFor: TendyId[];
   readonly machine: MachineId;
   readonly can: Capabilities;
@@ -907,6 +905,7 @@ const opening = async (
       await setup.forgetting();
       await choices.forget(tendy);
     },
+    watchProviders: () => {},
     repinned: (tendy) => {
       repinned.push(tendy);
     },
@@ -1893,6 +1892,7 @@ describe("the roster", () => {
           sending: [],
           obligations: [],
           settledRounds: [],
+          peers: [],
           promised: [],
         },
         "none",
@@ -1934,6 +1934,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const child = await startOne();
@@ -1946,6 +1947,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const afterResult = b.roster.finishing(await startOne());
@@ -2044,6 +2046,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const missed = b.roster.state(child);
@@ -2069,6 +2072,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const calls = b.roster.state(child);
@@ -2080,6 +2084,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const reopened = b.roster.state(child);
@@ -2154,6 +2159,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await b.roster.end(child, PERSON, "the shelf is built");
@@ -2172,6 +2178,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await b.roster.end(finished, PERSON, "the hinge is on");
@@ -2201,6 +2208,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [
         {
           toolkit: ToolkitId.spelled("shelf"),
@@ -2244,6 +2252,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [
         {
           toolkit: ToolkitId.spelled("shelf"),
@@ -2313,6 +2322,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     };
     const later = new Date(FAKE_START + 3_600_000).toISOString();
@@ -2429,6 +2439,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await b.roster.end(lead, PERSON, "done with it");
@@ -2473,6 +2484,7 @@ describe("the roster", () => {
           },
         ],
         settledRounds: [],
+        peers: [],
         promised: [],
       });
     await stalledTold(true);
@@ -2519,6 +2531,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await settle();
@@ -2575,6 +2588,7 @@ describe("the roster", () => {
           },
         ],
         settledRounds: [],
+        peers: [],
         promised: [],
       });
     await owing(
@@ -4228,6 +4242,7 @@ describe("what a Tendy holds is kept with it", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const missed = owing(b, builder);
@@ -14358,6 +14373,7 @@ describe("an accepted end is carried through by Tend", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await b.roster.keepFinishing(tendy, round("open"));
@@ -16424,8 +16440,6 @@ describe("a turn cut off by a restart", () => {
         ]);
         expect(again.talks.programAdmission(tendy)()).toBeFalse();
 
-        // A refusal leaves these words in the outbox. An explicit retry
-        // with the same ID must be allowed to reach the program.
         again.program.play([{ kind: "say", text: "received" }]);
         expect((await submit()).kind).toBe("done");
         await until(() => edgeOf(again, tendy) === "ended");
@@ -16448,7 +16462,6 @@ describe("a turn cut off by a restart", () => {
     const reached = Promise.withResolvers<void>();
     const go = Promise.withResolvers<void>();
     const ready = again.roster.ready;
-    // Let the owner receive the wake, but hold preparation before handoff.
     again.roster.ready = async (id) => {
       if (id === tendy) {
         reached.resolve();
@@ -21674,6 +21687,102 @@ describe("the gardens Tend keeps for Settings take back what strayed", () => {
     expect(after).toEqual(before);
   });
 
+  test.each(["Machines", "machines"])(
+    "a topic rename leaves a person's %s garden alone and keeps the keeper's old name and id",
+    async (name) => {
+      const fake = fakeWorld(FAKE_START);
+      const b = await bench(fake, KEEPING);
+      const machines = b.roster
+        .lines()
+        .find(
+          (one) =>
+            one.kept.kind === "job" && one.kept.job === tendJobId("machines"),
+        )!;
+      const key = recordKey(machines.id);
+      const record = b.writer.doc().part(key) as Record<string, Json>;
+      await b.writer.commit(
+        () => new Map([[key, { ...record, name: "Machines and phone" }]]),
+      );
+      await b.stop();
+      const old = await bench(fake, OPEN);
+      const mine = await builderUnder(old, old.roster.root()!);
+      await conversed(old, mine);
+      expect(
+        (await old.roster.rename({ tendy: mine, name }, PERSON)).kind,
+      ).toBe("done");
+      const before = old.writer.doc().part(recordKey(mine));
+      const ids = old.roster.lines().map((one) => one.id);
+      await old.stop();
+      const again = await bench(fake, KEEPING);
+      const shape = keptShape(again);
+      try {
+        expect(again.roster.lines().map((one) => one.id)).toEqual(ids);
+        expect(again.writer.doc().part(recordKey(mine))).toEqual(before);
+        expect(
+          again.roster.lines().find((one) => one.id === machines.id),
+        ).toMatchObject({
+          name: "Machines and phone",
+          kept: { kind: "job", job: tendJobId("machines") },
+        });
+        await again.roster.plantKept();
+        expect(keptShape(again)).toEqual(shape);
+      } finally {
+        await again.stop();
+      }
+      const restarted = await bench(fake, KEEPING);
+      try {
+        expect(keptShape(restarted)).toEqual(shape);
+        expect(restarted.writer.doc().part(recordKey(mine))).toEqual(before);
+      } finally {
+        await restarted.stop();
+      }
+    },
+  );
+
+  test("an unread mapping during a topic rename leaves all saved gardens intact until the mapping can be read", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const before = keptShape(b);
+    const mapping = b.writer.doc().part(SETTINGS_GARDENS);
+    const look = b.roster
+      .lines()
+      .find(
+        (one) => one.kept.kind === "job" && one.kept.job === tendJobId("look"),
+      )!;
+    const key = recordKey(look.id);
+    const record = b.writer.doc().part(key) as Record<string, Json>;
+    const unread = { settings: 7 };
+    await b.writer.commit(
+      () =>
+        new Map<PartKey, Json>([
+          [key, { ...record, name: "Look and keys" }],
+          [SETTINGS_GARDENS, unread],
+        ]),
+    );
+    const ids = b.roster.lines().map((one) => one.id);
+    const saved = ids.map(
+      (id) => [recordKey(id), b.writer.doc().part(recordKey(id))] as const,
+    );
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    try {
+      await again.roster.plantKept();
+      expect(again.roster.lines().map(({ id }) => id)).toEqual(ids);
+      for (const [part, value] of saved)
+        expect(again.writer.doc().part(part)).toEqual(value);
+      expect(again.writer.doc().part(SETTINGS_GARDENS)).toEqual(unread);
+      await again.writer.commit(() => new Map([[SETTINGS_GARDENS, mapping]]));
+    } finally {
+      await again.stop();
+    }
+    const restored = await bench(fake, KEEPING);
+    try {
+      expect(keptShape(restored)).toEqual(before);
+    } finally {
+      await restored.stop();
+    }
+  });
+
   test("an install whose part names only Safety's garden keeps Settings and Safety with their ids, and is given every other job's garden at start", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake, KEEPING);
@@ -22003,6 +22112,45 @@ describe("the garden of a job no loaded toolkit declares", () => {
       ends.push(kindOf(await b.roster.end(id, TEND_HAND, "tidying up")));
     await b.stop();
     expect(ends).toEqual(["denied", "denied", "denied", "denied"]);
+  });
+
+  test("an unread mapping does not replace an archived job when its toolkit returns", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const jobs = declaring();
+    const setup = { ...OPEN, registry: jobs.registry };
+    const before = await bench(fake, setup);
+    const pots = potsOf(before);
+    jobs.declared(false);
+    await before.roster.reloaded();
+    await settled();
+    const mapping = before.writer.doc().part(SETTINGS_GARDENS);
+    const unread = { settings: 7 };
+    await before.writer.commit(() => new Map([[SETTINGS_GARDENS, unread]]));
+    await before.stop();
+    jobs.declared(true);
+    const again = await bench(fake, setup);
+    try {
+      await again.roster.plantKept();
+      expect(
+        again.roster.lines().filter((one) => one.name === "Watering"),
+      ).toEqual([]);
+      expect(again.roster.archived().some((one) => one.id === pots)).toBeTrue();
+      expect(again.writer.doc().part(SETTINGS_GARDENS)).toEqual(unread);
+      await again.writer.commit(() => new Map([[SETTINGS_GARDENS, mapping]]));
+    } finally {
+      await again.stop();
+    }
+    const recovered = await bench(fake, setup);
+    try {
+      expect(
+        recovered.roster
+          .lines()
+          .filter(isPots)
+          .map((one) => one.id),
+      ).toEqual([pots]);
+    } finally {
+      await recovered.stop();
+    }
   });
 
   test("a job declared again while its archive waits on a write keeps its garden, under the same id", async () => {

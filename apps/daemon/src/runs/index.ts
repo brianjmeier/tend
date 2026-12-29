@@ -7,9 +7,11 @@ import type {
   Skill,
   TendyId,
 } from "../../../../packages/protocol/src/index";
+import { sameCredential } from "../../../../packages/protocol/src/index";
 import {
   programOf,
   type Adapters,
+  type Made,
 } from "../../../../packages/programs/src/adapters";
 import type { Judge } from "../../../../packages/programs/src/acp/hook";
 import type { SpentSign } from "../../../../packages/programs/src/spent";
@@ -69,12 +71,12 @@ export type Helper = {
 };
 
 export type RunsOptions = {
+  readonly api?: Made["api"];
   readonly withoutMcp: (
     tendy: TendyId,
     kind: Program["kind"],
     place: McpPlace,
   ) => Promise<LaunchPlan["withoutMcp"]>;
-  /** The project an agent starts with here. While the person has yet to say, that is the project without what needs their word. */
   readonly project: (
     tendy: TendyId,
     kind: Program["kind"],
@@ -136,12 +138,10 @@ export type RunRecord = Run & {
 
 export type Launched =
   | { readonly kind: "launched"; readonly run: RunId }
-  /** Nothing is started until the person has said what agents may use of this project. */
   | {
       readonly kind: "waits";
       readonly project: string;
       readonly why: string;
-      /** What the program it will start takes at once. */
       readonly limits: TurnLimits;
     }
   | { readonly kind: "refused"; readonly why: string };
@@ -154,7 +154,6 @@ export type Runs = {
   over(run: RunId): Promise<void>;
   end(tendy: TendyId, by: Hand): Promise<void>;
   holder(credential: string): TendyId | null;
-  /** The process each running program of a Tendy leads. */
   programs(): ReadonlyMap<TendyId, readonly number[]>;
   all(): readonly RunRecord[];
   forks(tendy: TendyId, route: Route): boolean;
@@ -182,7 +181,6 @@ const continuing = (
   return { kind: "fresh", why: { kind: "unnamed", on: to } };
 };
 
-/** What a launch does while the person has yet to say. One that carries on a conversation at work goes on without what they would be asked about. */
 type Unanswered = "waits" | "goesOn";
 
 type Started =
@@ -191,7 +189,6 @@ type Started =
   | {
       readonly kind: "not-started";
       readonly why: string;
-      /** Whether the conversation it was to carry on is taken for lost, so that a new one is opened. */
       readonly isLost: boolean;
     };
 
@@ -354,6 +351,7 @@ export const runs = (options: RunsOptions): Runs => {
           adapters,
           {
             world: notedFor(tendy),
+            api: options.api,
             homes: `${under}/homes`,
             spent: () => options.spent(tendy),
             judge: options.judge,
@@ -379,7 +377,6 @@ export const runs = (options: RunsOptions): Runs => {
     { readonly name: string; readonly until: number }
   >();
 
-  // Its tools' names carry the server's, and a model provider reuses a prompt only while they are the same.
   const newServer = (program: Program, tools: readonly string[]): string => {
     if (!program.can().tellsServer) return serverName(world.random);
     const now = world.clock.now();
@@ -554,7 +551,11 @@ export const runs = (options: RunsOptions): Runs => {
             },
           }
         : continuing(
-            was.token === null
+            was.token === null ||
+              handover.kind === "provider" ||
+              ((was.plan.route.credential.kind === "tag" ||
+                to.credential.kind === "tag") &&
+                !sameCredential(was.plan.route.credential, to.credential))
               ? null
               : {
                   token: was.token,

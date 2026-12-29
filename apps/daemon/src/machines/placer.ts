@@ -129,15 +129,11 @@ if [ -f "$1" ] && [ -f "$2" ]; then cat -- "$2"; fi
 const WHOLE = `whole() { [ -f "$f/${PROGRAM}" ] && [ -f "$f/${PLACED}" ] && [ "$(cat -- "$f/${PLACED}")" = "$s" ]; }
 `;
 
-// What is checked is what is unpacked, even if the file is replaced meanwhile
-// or another link that unpacked it first throws it away.
 const DIGEST = `exec 4<"$a" 5<"$a"
 if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum <&4); else h=$(shasum -a 256 <&4); fi
 h=\${h%% *}
 `;
 
-// Two links can unpack one build at the same time, so each unpacks in a
-// folder of its own, and the later one leaves a finished place alone.
 const UNPACK = `t=$(mktemp -d "$f.unpacking.XXXXXXXX")
 trap 'rm -rf -- "$t" "$t".old* "$a"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -149,8 +145,6 @@ e=$(tar -xzf - -C "$t" <&5 2>&1) || {
   exit 1
 }
 printf '%s\\n' "$s" > "$t/${PLACED}"
-# Your folder can land in the place between the two moves, and the build would
-# then be moved inside it: take the build out again and swap once more.
 for i in 1 2 3 4; do
   if whole; then exit 0; fi
   if [ -d "$f" ]; then mv -- "$f" "$t.old$i" 2>/dev/null || :; fi
@@ -163,7 +157,6 @@ if ! whole; then
 fi
 `;
 
-/** What the scripts exit with when what they hold is not to be unpacked. */
 const NOT_THE_ARCHIVE = 75;
 
 export const PLACE = `set -eu
@@ -181,8 +174,6 @@ ${UNPACK}`;
 
 const SLOW_S = 20;
 
-// Far below what a machine with a way out reaches. What a slower download has
-// brought by then is kept, and the upload goes on from there.
 const SLOW_BYTES_A_SECOND = 256 * 1024;
 
 export const FETCH = `set -eu
@@ -198,8 +189,6 @@ a=$(mktemp "$1.tend-handing.XXXXXXXX")
 trap 'rm -f -- "$a"' EXIT
 trap 'exit 1' HUP INT TERM
 shift 4
-# Not every curl ends a download that turns out longer than it should be, so
-# the file may not grow past that either.
 capped() { ulimit -c 0; ulimit -f "$((n / 512 + 1))"; exec "$@"; }
 for u; do
   c=0
@@ -268,7 +257,6 @@ for t in *.tar.gz *.tar.gz.tend-handing *.tar.gz.tend-handing.????????; do
     case "$stage" in *[!A-Za-z0-9.+-]*) continue ;; esac
     printf '%s\\n' "$stage" | LC_ALL=C grep -Eq '^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}[+]([1-9][0-9]*[.][0-9a-f]{8}[.])?[0-9a-f]{12}[.]tar[.]gz([.]tend-handing)?$' || continue
   fi
-  # Another Home may still be sending a different build.
   find "./$t" -maxdepth 0 -type f -mmin +30 -delete || [ ! -e "$t" ]
 done
 for d in */; do
@@ -365,7 +353,6 @@ export const packedHere = async (
   code: string,
   runtime?: string,
 ): Promise<{ readonly bytes: Uint8Array; readonly sha256: string }> => {
-  // A caller can name any source directory. Peers always run from ./code.
   const base = code.replace(/\/+$/, "");
   const codeFiles = (await filesUnder(files, code, () => true)).map((path) =>
     path.slice(base.length + 1),
@@ -417,7 +404,6 @@ export type ResolvedArchive =
 
 type Refusal = { readonly kind: "refused"; readonly why: string };
 
-/** How one try at putting Tend there ended. A stopped one goes on by itself. */
 type Tried =
   | { readonly kind: "placed" }
   | { readonly kind: "stopped"; readonly downloading: boolean }
@@ -425,14 +411,12 @@ type Tried =
 
 const GOES_ON_AFTER_MS = [5_000, 15_000, 30_000, 60_000, 60_000, 60_000];
 
-// The archive, and what it unpacks to beside it.
 const ROOM_FOR_ONE_BYTE = 3.5;
 
 const handedTo = (place: ProgramPlace): string => `${place.folder}${ARCHIVE}`;
 
 const ownPlace = (place: ProgramPlace): string => `${place.folder}/own`;
 
-/** This build's helper, or that of a build it has not taken the place of yet. */
 const anyHelper = ({ program, root }: ProgramPlace): readonly string[] => [
   "/bin/sh",
   "-c",
@@ -466,7 +450,6 @@ const refusal = (
   why,
 });
 
-/** A candidate that was released has the same files on its release's page. */
 const releasedCopyOf = (from: string, build: string): string | null => {
   const cut = candidateIdOf(build);
   const page = cut === null ? null : `/${candidateTag(cut.commit)}`;
@@ -508,7 +491,6 @@ export const placer = ({
 }: PlacerOptions) => {
   const downloads = archiveFlight<ResolvedArchive>();
 
-  // This build never sends what an earlier one downloaded. Its own builds for this platform stay under local.
   const olderDropped = async (): Promise<void> => {
     if (cache === null || (await files.kind(cache)).kind !== "folder") return;
     for (const folder of await files.list(cache))
@@ -629,7 +611,6 @@ export const placer = ({
       const tried = async (): Promise<Tried> => {
         const held = await heldThere(place, signal);
         if (held.kind === "refused") return unranOf(held);
-        // The local source can change without a new release manifest.
         const packed =
           local?.system === archive.system
             ? await local.prepare(archive.sha256, signal)
@@ -645,7 +626,6 @@ export const placer = ({
           );
         if (held.whole > 0) {
           const unpacked = await placeArchive();
-          // One that is not this build was thrown away there.
           return unpacked.kind === "missed" ? tried() : unpacked;
         }
         const all = Math.ceil(archive.bytes * ROOM_FOR_ONE_BYTE);
@@ -656,7 +636,6 @@ export const placer = ({
           );
         let { partial } = held;
         const pages = pagesOf(ships, archive);
-        // A download is written beside what an upload left, never over it.
         const fits = held.free === null || held.free >= all;
         if (
           fetches &&
@@ -722,7 +701,6 @@ export const placer = ({
           return refusal(faultWords(machine, handed));
         const unpacked = await placeArchive();
         if (unpacked.kind !== "missed") return unpacked;
-        // What was there already was wrong, and is gone now: send it whole.
         return resumeAt > 0
           ? tried()
           : refusal(`Tend could not be put on ${machine}: ${unpacked.why}`);

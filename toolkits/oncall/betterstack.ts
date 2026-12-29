@@ -47,11 +47,9 @@ export type Incident = {
   readonly page: string | null;
   readonly team: string | null;
   readonly teamName: string | null;
-  /** Whether another team escalated it here, or null where Better Stack does not say. */
   readonly shared: boolean | null;
 };
 
-/** An incident Better Stack lists in a form On-call does not know, with its id if that reads. */
 export type Unread = { readonly incident: string | null; readonly why: string };
 
 export type OnShift = {
@@ -73,6 +71,11 @@ export type Schedule = {
   readonly shifts: readonly Shift[];
 };
 
+export type Schedules = {
+  readonly schedules: readonly Schedule[];
+  readonly unread: readonly string[];
+};
+
 type Rest = { readonly until: number; readonly why: string };
 
 type Page = {
@@ -87,7 +90,6 @@ type Listed = {
 };
 
 export type Open = Listed & {
-  /** How many more Better Stack lists than were read. */
   readonly leftOut: number;
 };
 
@@ -98,7 +100,6 @@ const no = (kind: Refusing, why: string): Got<never> => ({
 
 type Decoders<T> = { readonly [K in keyof T]: Decoder<T[K]> };
 
-// Better Stack's answers hold more fields than On-call reads, and gain new ones: each one read must fit, and the others are passed over.
 const reading = <T>(fields: Decoders<T>): Decoder<T> => ({
   decode: (value, where, refuse) =>
     isRecord(value)
@@ -125,7 +126,6 @@ const time: Decoder<number> = {
   },
 };
 
-/** A field On-call can do without: in any other form, or missing, it is unknown and fails nothing. */
 const known = <T>(one: Decoder<T>): Decoder<T | null> => ({
   decode: (value) => decodedOr<T | null>(one, value, null),
 });
@@ -344,17 +344,20 @@ const answered = async (
 const unknownWords = (what: string, why: string): string =>
   `Better Stack answered ${what} in a form On-call does not know: ${why}`;
 
-const each = async <T>(
-  tend: Tend,
-  rows: readonly unknown[],
-  as: Decoder<T>,
-  what: string,
-): Promise<Got<readonly T[]>> => {
-  const read = decodeWith(list(as), rows);
-  if (read.kind === "decoded") return { kind: "value", value: read.value };
-  const why = unknownWords(what, read.why);
-  await rested(tend, tend.world.clock.now() + REFUSED_MS, why);
-  return no("invalid", why);
+const schedulesIn = (rows: readonly unknown[]): Schedules => {
+  const schedules: Schedule[] = [];
+  const unread: string[] = [];
+  for (const row of rows) {
+    const read = decodeWith(schedule, row);
+    if (read.kind === "decoded") schedules.push(read.value);
+    else {
+      const key = isRecord(row) ? decodedOr(known(id), row["id"], null) : null;
+      unread.push(
+        `${key === null ? "An on-call schedule without a readable id" : `Schedule ${key}`}: ${read.why.replace(/^value\.?/, "")}`,
+      );
+    }
+  }
+  return { schedules, unread };
 };
 
 const INCIDENT_PAGES = 4;
@@ -376,14 +379,12 @@ const listedIn = (rows: readonly unknown[]): Listed => {
   return { incidents, unread };
 };
 
-/** Better Stack answers for the team asked about, so one of another team is left out only where it says that nobody escalated it here. */
 const isFor = (team: string, one: Incident): boolean =>
   one.team === null || one.team === team || one.shared !== false;
 
 export const incidentsPath = (team: string, from: number, at: number): string =>
   `${INCIDENTS_PATH}?${new URLSearchParams({ resolved: "false", from: stampOf(from).slice(0, 10), per_page: "50", page: String(at), team_id: team })}`;
 
-/** The incidents open since then, newest first as Better Stack lists them. It reads "from" as a day, so a page ends once it holds an older one. */
 export const openIncidents = async (
   tend: Tend,
   team: string,
@@ -419,7 +420,6 @@ export const openIncidents = async (
   };
 };
 
-/** The latest incidents of every team the token reaches, those resolved included, as the watch would read them. */
 export const latestIncidents = async (tend: Tend): Promise<Got<Listed>> => {
   const read = await answered(
     tend,
@@ -434,16 +434,15 @@ export const latestIncidents = async (tend: Tend): Promise<Got<Listed>> => {
 export const schedulesPath = (from: number, at: number): string =>
   `/api/v7/on-call-schedules?${new URLSearchParams({ from: stampOf(from), to: stampOf(from + AHEAD_MS), per_page: "250", page: String(at) })}`;
 
-export const schedules = async (
-  tend: Tend,
-): Promise<Got<readonly Schedule[]>> => {
+export const schedules = async (tend: Tend): Promise<Got<Schedules>> => {
   const from = tend.world.clock.now();
   const rows: unknown[] = [];
   for (let at = 1; at <= PAGES_AT_MOST; at += 1) {
     const read = await answered(tend, schedulesPath(from, at), SCHEDULES);
     if (read.kind !== "value") return read;
     rows.push(...read.value.data);
-    if (read.value.next === null) return each(tend, rows, schedule, SCHEDULES);
+    if (read.value.next === null)
+      return { kind: "value", value: schedulesIn(rows) };
   }
   return no(
     "invalid",

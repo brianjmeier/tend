@@ -52,7 +52,6 @@ export type Resources = {
   press(asked: ResourcePress, signal: AbortSignal): Promise<Answer>;
 };
 
-/** A kind as its own list names it, or its toolkit where the list cannot be read. */
 type Named = Pick<ResourceKind, "name" | "leases">;
 
 const roomOf = (total: number | null, free: number | null): Room | null =>

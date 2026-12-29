@@ -8,7 +8,6 @@ type Slot = {
   ready: boolean;
 };
 
-// Stands in for Leasehold's pool of slots: as many as there is room for hold one, and the rest wait in the order they asked.
 export const lineOf = (atFirst: number) => {
   let most = atFirst;
   let limit = Infinity;
@@ -71,7 +70,6 @@ export const lineOf = (atFirst: number) => {
     hasRoomFor: (slots: number) => {
       most = slots;
     },
-    /** The machine is full, whatever its limits say, and Leasehold says of what it has too little. */
     machineLacks: (what: "memory" | "processor") => {
       lacks = what;
       most = 0;
@@ -82,11 +80,9 @@ export const lineOf = (atFirst: number) => {
     fails: (now: boolean) => {
       failing = now;
     },
-    /** It takes every call and answers none. */
     hangs: (now: boolean) => {
       hanging = now;
     },
-    /** It answers, and can start no slot. */
     makesNone: () => {
       makesNone = true;
     },

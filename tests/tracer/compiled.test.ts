@@ -310,7 +310,7 @@ const ran = async (root: string): Promise<Seen> => {
     });
     await rpc("settings.write", app, {
       tendy: gardener.id,
-      id: "automations",
+      id: "listeners",
       path: [],
       value: "on",
     });
@@ -376,8 +376,6 @@ const ran = async (root: string): Promise<Seen> => {
       return (result.body as { tools: string[] }).tools;
     });
     const built = await builtOf(`${under}/builds`);
-    // Symlinks are outside the packaged digest. A new one must still fall
-    // back to the disk loader, which preserves its public entry name.
     const target = `${work}/extra-role.ts`;
     const link = `${work}/code/roles/extra.ts`;
     const source = await readFile(

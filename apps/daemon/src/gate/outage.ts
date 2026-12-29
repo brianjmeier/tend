@@ -35,7 +35,6 @@ export const outages = (
       .flatMap(({ by, ruling }) =>
         reads.isSafety(by) && ruling.kind === "review" ? [ruling.answer] : [],
       )
-      // No reason means no reviewer was asked: the rules alone looked at it.
       .filter((answer) => answer.kind !== "unjudged" || answer.reason !== "");
   return {
     heard: (subject, ruled) => {

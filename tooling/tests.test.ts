@@ -45,13 +45,9 @@ describe("the tests run as many at a time as the machine has cores free", () => 
   });
 
   test("sampled CPU utilization ignores inflated macOS load averages while still throttling saturated CPUs", () => {
-    // 16-core Mac with loadavg 17.0 (Spotlight/I/O) but only 3 busy cores runs full local cap.
     expect(chosen(machine(16, 17.0, 3.0), "suite").parallel).toBe(MOST.suite);
-    // 16-core Mac with 10 busy cores runs 6 workers.
     expect(chosen(machine(16, 14.0, 10.0), "suite").parallel).toBe(6);
-    // 16-core Mac genuinely >90% saturated throttles down to 1 worker.
     expect(chosen(machine(16, 20.0, 15.5), "suite").parallel).toBe(1);
-    // Lane never exceeds MOST.lane even when the multi-core floor is higher.
     expect(chosen(machine(16, 8.0, 4.0), "lane").parallel).toBe(MOST.lane);
   });
 
@@ -110,11 +106,33 @@ test("a hosted Linux suite runs browser tests once in isolation across all three
   );
   expect(batches("shared", [...suite, "--shard=1/3"])).toHaveLength(1);
   const browsers = runs.filter((args) => args.includes(".browser.test.ts"));
-  expect(browsers).toEqual([[".browser.test.ts"]]);
+  expect(browsers).toEqual([["--timeout=20000", ".browser.test.ts"]]);
   const rest = runs.filter((args) => args.includes("./apps"));
   expect(rest).toHaveLength(3);
   for (const args of rest)
     expect(args).toContain("--path-ignore-patterns=**/*.browser.test.ts");
+});
+
+test("every native probe belongs to an explicit suite, never the ordinary run", () => {
+  const all = [
+    ...new Bun.Glob("{packages,tests,apps,tooling}/**/*.probe.ts").scanSync(
+      resolve(import.meta.dir, ".."),
+    ),
+  ]
+    .map((path) => `./${path}`)
+    .sort();
+  const probes = (suite: readonly string[]) =>
+    suite.filter((path) => path.endsWith(".probe.ts"));
+  const linux = probes(planned(["linux"]).args);
+  const mac = probes(planned(["mac"]).args);
+  const hosted = probes(planned(["first-open"]).args);
+  expect(linux).toContain("./packages/pipe/src/ssh-options.probe.ts");
+  expect(mac).toContain("./tests/tracer/installed.probe.ts");
+  expect(hosted).toEqual(["./tests/tracer/first-open.probe.ts"]);
+  expect(
+    [...linux, ...mac, ...hosted, ...probes(planned(["driver"]).args)].sort(),
+  ).toEqual(all);
+  expect(probes(planned([]).args)).toEqual([]);
 });
 
 describe("the real driver starts on GitHub's Macs only", () => {
@@ -136,18 +154,18 @@ describe("the real driver starts on GitHub's Macs only", () => {
       expect(isGitHubsMac(env, platform)).toBe(false);
   });
 
-  test("asked for anywhere else, it fails and starts nothing, whatever the environment names", () => {
-    const { GITHUB_ACTIONS: _, ...env } = process.env;
-    const ran = Bun.spawnSync(
-      [process.execPath, "tooling/tests.ts", "driver"],
-      {
+  test.each(["driver", "first-open"])(
+    "asked for anywhere else, %s fails and starts nothing, whatever the environment names",
+    (suite) => {
+      const { GITHUB_ACTIONS: _, ...env } = process.env;
+      const ran = Bun.spawnSync([process.execPath, "tooling/tests.ts", suite], {
         cwd: resolve(import.meta.dir, ".."),
         env: { ...env, TEND_CUA_DRIVER: "/usr/bin/false" },
-      },
-    );
-    expect(ran.exitCode).toBe(2);
-    expect(ran.stderr.toString()).toContain("GitHub's Macs only");
-  });
+      });
+      expect(ran.exitCode).toBe(2);
+      expect(ran.stderr.toString()).toContain("GitHub's Macs only");
+    },
+  );
 });
 
 describe("what bun run test starts", () => {

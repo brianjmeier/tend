@@ -5,6 +5,7 @@ import { endAgreedFor } from "./agreed-for";
 import { agreementKey, changeOf } from "./agreement";
 import {
   draftKey,
+  outKey,
   manualKey,
   returnedKey,
   seenKey,
@@ -43,12 +44,12 @@ const merged = async (
   for (const key of [
     spottedKey(on),
     draftKey(ref),
+    outKey(ref),
     seenKey(ref),
     manualKey(ref),
     notMergedKey(ref),
     verifiedKey(ref),
     returnedKey(ref),
-    // A press that is gone kept its own count of these.
     `auto-merge-pressed:${keyOf(ref)}`,
   ])
     await tend.store.remove(key);
@@ -64,7 +65,6 @@ const merged = async (
   return isKept ? null : kept;
 };
 
-/** Ends what Tend keeps about a change that a look saw ended or Tend merged, and says what stayed. One closed on GitHub may be opened again, so all but its word stays. */
 export const changeEnded = async (
   tend: Tend,
   ref: PrRef,
@@ -79,7 +79,6 @@ export const changeEnded = async (
   return null;
 };
 
-/** Ends what a change that pr.close closed waits for, and says what stayed. Opened again, it is held for whatever an earlier version held it for. */
 export const changeClosed = async (
   tend: Tend,
   ref: PrRef,

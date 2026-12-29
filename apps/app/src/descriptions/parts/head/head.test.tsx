@@ -853,22 +853,22 @@ test("a Backyard's name in the strip is its heading alone, with no press that re
   ]).toEqual(["Backyard", null]);
 });
 
-test("the cluster is the strip's last thing: Home's automations words come before it, never inside it, and the strip keeps no corner for a drawing's presses", () => {
+test("the cluster is the strip's last thing: Home's listeners words come before it, never inside it, and the strip keeps no corner for a drawing's presses", () => {
   const { view } = drawnLive(
     'root = Stack("stack", [Head([strips])])\nstrips = Strips()',
     fixture(),
   );
   const strip = stripIn(view.container);
   const cluster = clusterIn(view.container);
-  const automations = strip.querySelector("[data-automations]")!;
+  const listeners = strip.querySelector("[data-listener-switch]")!;
   const before = (one: Element) =>
     one.compareDocumentPosition(cluster) === Node.DOCUMENT_POSITION_FOLLOWING;
   const last = [...strip.querySelectorAll("*")]
     .filter((one) => !cluster.contains(one))
     .every((one) => one.contains(cluster) || before(one));
   expect([
-    before(automations),
-    cluster.contains(automations),
+    before(listeners),
+    cluster.contains(listeners),
     last,
     view.container.querySelector("[data-head-corner]"),
   ]).toEqual([true, false, true, null]);

@@ -1,6 +1,5 @@
 import { useTalksHeld } from "./held";
 
-/** What Tend says about a press, over the sheet that covers where it is said. */
 export function NoticeOver() {
   const { notice } = useTalksHeld();
   return (

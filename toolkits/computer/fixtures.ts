@@ -40,7 +40,6 @@ const PLACE = { element_token: "string", x: "number", y: "number" } as const;
 const MODE = { delivery_mode: ["background", "foreground"] } as const;
 const WAIT = { post_action_wait: ["default", "none"] } as const;
 
-/** What the driver Tend ships takes, of what Tend sends. tests/driver holds it to the real one. */
 export const TOOLS: { readonly [tool: string]: Tool } = {
   list_windows: { needs: [], takes: { pid: "integer" } },
   bring_to_front: { needs: ["pid"], takes: { ...WINDOW } },
@@ -78,7 +77,6 @@ export const TOOLS: { readonly [tool: string]: Tool } = {
       ...WINDOW,
       ...MODE,
       ...WAIT,
-      // It takes a point as well, and what is typed there never reached the field.
       element_token: "string",
       text: "string",
       literal: "boolean",
@@ -131,7 +129,6 @@ const fits = (value: Json, takes: Takes): boolean => {
   return takes === "array" ? Array.isArray(value) : typeof value === takes;
 };
 
-/** Why the driver would refuse a call before it does anything, or null. */
 export const misfit = ({ tool, input }: Omit<Asked, "id">): string | null => {
   const known = TOOLS[tool];
   if (known === undefined)
@@ -200,7 +197,6 @@ const WINDOWS = [
   shown(6, 81, "tend-computer"),
 ];
 
-/** A Mac whose Notes has two windows and whose driver says yes to every action. */
 export const calmMac: Answers = ({ tool, input }) => {
   if (tool === "list_windows")
     return text("windows", {
@@ -232,7 +228,6 @@ export const calmMac: Answers = ({ tool, input }) => {
   return text("Sent. If nothing changed use invoke_menu.");
 };
 
-/** The calm Mac, whose driver says this of whether a field took what was typed. Without a word of it, letters can have missed their field. */
 export const typingMac =
   (facts: Result): Answers =>
   (asked) =>
@@ -246,7 +241,6 @@ export const typingMac =
 export const PANEL_ROWS =
   '  - AXSheet "Open" [id=open-panel]\n    - [4] AXRow "secret-plan.txt"';
 
-/** The calm Mac with an Open panel up as Chrome has it: its rows are inside the app's own window. */
 export const panelMac: Answers = (asked) => {
   const seen = calmMac(asked);
   if (asked.tool !== "get_window_state" || seen === "never") return seen;
@@ -269,13 +263,11 @@ const TOOLBAR = '- AXWindow "Shopping"\n  - [0] AXTextField "Address"';
 const PAGE =
   '  - AXWebArea "Shopping"\n    - [1] AXButton "Add"\n    - AXStaticText = "2 items"';
 
-/** The driver's own note, which no Tendy may read. */
 export const DRIVERS_NOTE =
   "This app has not exposed its page content to accessibility yet. To get page content at once, relaunch the app with --force-renderer-accessibility.";
 export const OLD_NOTE =
   "This browser window is on another Space. Confirm their effect after the window is shown, not from this read.";
 
-/** The rows that hold one of the words, and what they are inside of. */
 const rowsWith = (tree: string, query: string): string => {
   const wanted = query.toLowerCase().split("|");
   const rows = tree.split("\n");
@@ -291,14 +283,12 @@ const rowsWith = (tree: string, query: string): string => {
     .join("\n");
 };
 
-/** The calm Mac, whose Notes draws its windows as Chrome does. Of two windows one never has the rows of its page, and nobody says so. A page can also be late, which the driver does say. */
 export const browserMac = (
   now: () => number,
   page: "there" | "missing" | { readonly lateUntil: number },
 ): Answers => {
   let taken = 0;
   return (call) => {
-    // It compares what is at a point with the look's rows, and finds only the window there.
     if (
       call.tool === "click" &&
       page === "missing" &&
@@ -315,7 +305,6 @@ export const browserMac = (
     if (call.tool !== "get_window_state") return calmMac(call);
     const { query, since } = call.input;
     const isLate = typeof page === "object" && now() < page.lateUntil;
-    // A page without rows may stand there as one empty row.
     const tree = isLate
       ? TOOLBAR
       : page === "missing"
@@ -354,7 +343,6 @@ const FIND_BAR = {
   z_index: 200,
 };
 
-/** The calm Mac, whose Notes shows the rows of a window of its own in the look of the one under it, as Chrome does with its Find bar. The driver takes them in their own window alone. */
 export const findBarMac =
   (
     bar: Partial<typeof FIND_BAR> = {},
@@ -390,15 +378,12 @@ export const findBarMac =
       isError: true,
     };
   };
-/** What the driver needs for one part of a window, as was seen in Chrome. */
 const PART_MS = 7;
 const DRIVERS_MS = 1_000;
 const DRIVERS_PARTS = 250;
-/** The window from its corner, what the browser has above its page, and one row of the table. */
 const TABLE = { x: 100, y: 50, width: 900, height: 800, top: 100, row: 40 };
 const SECRET = "hunter2";
 
-/** A browser with a table of so many rows in its page, and a password field below it. The driver reads a window from its top each time, whatever the picture shows, until its time or its number of parts runs out. */
 export const tableMac = (rows: number) => {
   let scrolled = 0;
   let ms = 0;
@@ -409,7 +394,6 @@ export const tableMac = (rows: number) => {
     readonly depth: number;
     readonly role: string;
     readonly words: string;
-    /** From the top of the page, or null for what stands above it. */
     readonly at: number | null;
     readonly isPassword?: boolean;
   };
@@ -438,7 +422,6 @@ export const tableMac = (rows: number) => {
       isPassword: true,
     },
   ];
-  /** Chrome gives what is scrolled out of its page as a line at the edge. */
   const frameOf = ({ at }: Part) => {
     const [left, w] = [TABLE.x + 10, 200];
     if (at === null) return { x: left, y: TABLE.y + 10, w, h: 30 };
@@ -471,7 +454,6 @@ export const tableMac = (rows: number) => {
       .map((part, at) => ({ part, at }))
       .filter(({ part, at }, _, all) => {
         if (words === null) return true;
-        // It keeps what a row it found is inside of.
         const end = all.findIndex(
           (one) => one.at > at && one.part.depth <= part.depth,
         );
@@ -566,9 +548,7 @@ export const tableMac = (rows: number) => {
   };
   return {
     answers,
-    /** What the driver spent on it all. */
     ms: () => ms,
-    /** The rows the picture shows now. */
     shows: () => ({
       first: Math.floor(scrolled / TABLE.row) + 1,
       last: Math.min(rows, Math.floor((scrolled + seesHigh) / TABLE.row)),
@@ -581,36 +561,24 @@ type Allowed =
   | {
       readonly screen: boolean;
       readonly accessibility: boolean;
-      /** What the helper says of a grant that is missing. */
       readonly says?: string;
     }
   | "cannot say";
 
-/** What the helper says of a window, right before something is done there. */
 type Now = {
-  /** Whether secure keyboard entry is on, or was only left on by the app of that window. */
   readonly secure: "off" | "left" | "on";
-  /** Whether what the person types may go to that app. */
   readonly persons: boolean;
-  /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
   readonly keys: "here" | "over" | "away" | "unknown";
-  /** Where the cursor is: in the field a text goes into, in another one, or that this cannot be read or told. */
   readonly cursor: Json;
-  /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
   readonly lands: boolean;
-  /** Whether Home's own window beside Tendy would catch it. */
   readonly home: boolean;
-  /** Whether the app said in time what lies at a place. */
   readonly isTold: boolean | null;
-  /** Whether what the look showed at a place can still be there. */
   readonly isThere: boolean | null;
-  /** Whether a row shows at its middle, and nothing over it. */
   readonly row: boolean;
 };
 
-/** An app as its signature has it, where a test says nothing else. */
 export const appNamed = (name: string): AppHere => ({
   bundle: `com.example.${name}`,
   team: "HARBOUR001",
@@ -623,74 +591,47 @@ export const appNamed = (name: string): AppHere => ({
   service: false,
 });
 
-/** How the helper says whether a field has the keyboard of its page, or why it was not given it. */
 export type HelpersKeyboard = "has" | "none" | "front";
 
-/** A test may observe a question and let the usual Mac answer it. */
 type Helper = (asked: { readonly [key: string]: Json }) => object | undefined;
 
 export type PlayedMac = {
   readonly asked: Asked[];
-  /** What it was asked after an action, to tell what changed. */
   readonly after: Asked[];
-  /** What the driver would not take, in its words. */
   readonly misfits: string[];
   readonly rows: Json[];
-  /** Whether each line of rows or of acting told the bar to keep its windows out of screen recordings. */
   readonly keptOut: Json[];
-  /** Where the bar was told the Tendy acts. */
   readonly acts: Json[];
-  /** What the bar was asked about the Mac. */
   readonly questions: Json[];
-  /** Runs that just before the answer to a later question of the bar is given, so many questions from now. */
   atQuestion(later: number, then: () => void): void;
-  /** Keeps the bar's answers back, each as it was when asked, until the returned call sends them. */
   holdAnswers(): () => void;
-  /** Keeps back only the bar's answer about the windows listed next, as it was when asked, until the returned call sends it. The bar answers later questions meanwhile. */
   holdsListing(): () => void;
   press(tendy: string): Promise<void>;
   allow(allowed: Allowed): void;
-  /** What the helper reads of the app of that name, or that it cannot tell. */
   app(name: string, reads: Partial<AppHere> | "cannot say"): void;
-  /** What the helper says of the window that is acted in. */
   now(is: Partial<Now>): void;
-  /** What the helper says of a field, given its row in the look and whether a text has begun in it. It is as it was unless a test says more. */
   fieldIs(
     says: (
       looked: { readonly [key: string]: Json },
       isBegun: boolean,
     ) => "same" | "renamed" | "secure" | "unread" | "changed",
   ): void;
-  /** What comes of giving a field the keyboard of its page. It has it then unless a test says more. */
   keyboardIs(says: () => HelpersKeyboard): void;
-  /** The fields that were given the keyboard. */
   readonly given: readonly Json[];
-  /** What the helper reads in a field now, or null when it cannot. It is what was set there last, with what was typed since, unless a test says more. */
   fieldHolds(reads: () => string | null): void;
-  /** That window is an Open or Save panel. */
   panelIs(window: number): void;
-  /** What the helper says an app's menus are called, from the left. */
   menus(titles: readonly string[] | "cannot say"): void;
-  /** Answers what the bar is asked by itself, over windows that hold state. */
   helpedBy(helper: Helper): void;
-  /** Typing takes this long for each letter, as in a browser, and every other action touches the app so many times, as far apart. Nothing but the end of the driver stops it. */
   actsSlowly(clock: Garden["clock"], msEach: number, touches: number): void;
-  /** What reached an app since actions are slow: each letter, and a dot for any other touch. */
   touched(): string;
-  /** The driver starts and never greets back. */
   mute(): void;
-  /** What the next bar does when it is opened. */
   nextBar(how: "shows" | "ends" | "shows and ends" | "hangs"): void;
-  /** Prints on the driver's output as it is, in the pieces given. */
   driverSays(...pieces: readonly (string | Uint8Array)[]): Promise<void>;
   ends(program: "bar" | "driver"): void;
-  /** A bar told to close stays for a while, until the returned call. */
   lingers(): () => void;
-  /** Which of the two run now. */
   running(): readonly ("bar" | "driver")[];
 };
 
-/** Plays the bar and the driver that computer use starts, each as often as it is started. */
 export const playMac = (
   processes: FakeProcesses,
   folder: string,
@@ -727,7 +668,6 @@ export const playMac = (
   };
   let helps: Helper | null = null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
-  /** What the helper reads of an app, told with each question which ones the person leaves out. */
   const appOf = (name: string, exclude: unknown): AppHere | null => {
     const told = apps.get(name) ?? {};
     if (told === "cannot say") return null;
@@ -782,7 +722,6 @@ export const playMac = (
     }
     const owner = ownerOf(told.window as Json, told.exclude);
     const looked = told.field as { readonly [key: string]: Json };
-    // It looks for the person right before it gives a field the keyboard, and at the field once more after that.
     const isAsked = told.gives === "asked" || told.gives === "raised";
     const mayGive =
       told.gives !== undefined &&
@@ -800,7 +739,6 @@ export const playMac = (
       : {
           ...owner,
           ...(told.gives === undefined ? {} : { keyboard }),
-          // Where the page's own password field had it, the other field takes the keyboard from that.
           secure:
             told.gives === "raised" && keyboard === "has" ? "off" : now.secure,
           persons: now.persons,
@@ -849,7 +787,6 @@ export const playMac = (
     grants = now;
     helperAnswers();
   };
-  // The helper is one program: its next start is the bar whenever none is up.
   let isBarNext = false;
   const barIsNext = (): void => {
     if (!isBarNext) processes.scriptOnce(helper, [], { kind: "runs" });
@@ -880,12 +817,10 @@ export const playMac = (
     readonly touches: number;
   } | null = null;
   let touched = "";
-  /** What each driver was sent while a call ran. It hears nothing meanwhile. */
   const unheard = new Map<PipedProgram, string[]>();
   const over = (name: "bar" | "driver", program: PipedProgram): void => {
     if (up.get(name) !== program) return;
     up.delete(name);
-    // One that goes at once is gone while the grants are asked, which is a start of the helper too.
     if (name === "bar" && next !== "shows and ends") barIsNext();
     processes.end(program.group, { kind: "code", code: 0 });
   };
@@ -1103,7 +1038,6 @@ export const playMac = (
   };
 };
 
-/** Lets time pass for as long as a call waits. */
 export const inTime = async (g: Garden, calling: Promise<Answer>) => {
   let isOver = false;
   void calling.finally(() => (isOver = true));
@@ -1131,7 +1065,6 @@ export const role = (id: string, carries: readonly string[]) =>
     offeredFirst: false,
   });
 
-/** Stands in for Tend's own settings of the apps the person leaves out and allows, and of keeping Tend out of screen recordings, which Tend lists only where macOS keeps such windows out. */
 export const personsSettings = (
   leavesOut: string,
   outOfCaptures: boolean | "not listed",
@@ -1210,7 +1143,6 @@ export const personsSettings = (
     ended: async () => {},
   });
 
-/** Puts apps on the person's list for the garden a Tendy asks for, as if they had allowed each. */
 export const allows = (
   g: Garden,
   tend: Tend,

@@ -46,8 +46,6 @@ async function until(done: () => boolean) {
   }
 }
 
-// Only the files in a release archive are present. This also checks the
-// TypeScript loader under node_modules and restart after a broken pipe.
 test("one private MCP worker for all four toolkits, with lazy startup and recovery", async () => {
   const under = mkdtempSync(join(tmpdir(), "lh-packed-"));
   const code = join(under, "code");
@@ -92,7 +90,6 @@ test("one private MCP worker for all four toolkits, with lazy startup and recove
     };
     expect(await chrome("held", {}, ctx)).toEqual([]);
     expect(await server("saved", {}, ctx)).toEqual([]);
-    // Ending a Tendy that never leased anything must not require Node.
     expect(await server("release", { all: true }, ctx)).toEqual([]);
     expect(worker.pid()).toBeNull();
     writeFileSync(
@@ -148,7 +145,6 @@ test("one private MCP worker for all four toolkits, with lazy startup and recove
       expect(existsSync(under + "/leasehold/leasehold.sock")).toBe(false);
       process.kill(first, "SIGKILL");
       await until(() => worker.pid() === null);
-      // What Leasehold wrote down says what each lease was launched with, and reading it starts nothing.
       expect(await server("saved", {}, ctx)).toEqual([
         {
           id: (active as { id: string }).id,

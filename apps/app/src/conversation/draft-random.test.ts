@@ -26,7 +26,6 @@ const turns = async (): Promise<void> => {
 const wordsIn = (text: string): readonly string[] =>
   text.split(/\s+/).filter((word) => word !== "");
 
-/** One computer and some screens whose lines are slow, drop and lose answers, while words are typed letter by letter, sent, and chats left and opened. */
 const lostIn = async (
   seed: number,
   screens: number,

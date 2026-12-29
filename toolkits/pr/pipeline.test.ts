@@ -37,7 +37,7 @@ import {
   pipelineOf,
 } from "./pipeline";
 import { hasNow, standOf } from "./stand";
-import { ONE, plantAccepted, planted, REST } from "./fixtures";
+import { doneOf, ONE, plantAccepted, planted, REST } from "./fixtures";
 import pr from "./index";
 import { EMPTY, NOT_BLOCKED, setOf, type Block, type PrRecord } from "./record";
 import { DEFAULT_RULINGS } from "./rulings";
@@ -87,7 +87,7 @@ const row = (
 
 const line = (version: number): Json =>
   pipelineOf(
-    [row(version, READY.short, READY.tone, "Waits on you", "you")],
+    [row(version, READY.short, READY.tone, PEOPLE_CAN_LOOK, "Tend")],
     [],
   );
 
@@ -147,7 +147,7 @@ describe("the held pull requests stand in a pipeline, by code", () => {
         [
           row(
             2,
-            "needs approval",
+            "approval on GitHub",
             "plain",
             PEOPLE_CAN_LOOK,
             "people on GitHub",
@@ -308,7 +308,7 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
     ]);
   });
 
-  test("one card lists manual changes together, and the next look does not repeat it", async () => {
+  test("listing an outside pull request twice never adopts it or asks for a decision", async () => {
     const g = inRepository();
     const who = g.wear("fixer");
     await who.call("pr.take", ONE);
@@ -318,15 +318,13 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
     ]);
     await looked(g);
     await looked(g);
-    const cards = g
-      .record()
-      .asks.filter((one) => one.context.includes("Close the lid"));
-    expect(cards).toHaveLength(1);
-    expect(cards[0]?.context).toContain("Open the drawer");
-    await g.answer(cards[0]!.id, "Tend");
-    expect(g.record().mails.some((one) => one.body.includes("pr.agree"))).toBe(
-      true,
-    );
+    expect(g.record().asks).toEqual([]);
+    expect(
+      g.record().mails.some((one) => one.body.includes("Open the drawer")),
+    ).toBe(false);
+    expect(doneOf(await who.call("pr.tended", {})).tended).toMatchObject([
+      { number: 1 },
+    ]);
   });
 
   test("a draft nobody tends is listed by its title among those between Tendies, and one that is ready among those people can look at", async () => {
@@ -528,7 +526,7 @@ describe("where a pull request stands", () => {
       ["checks", "conflicts with main", false],
       ["reviews", "needs approval", false],
       ["queue", "1st in queue", false],
-      ["queue", "ready to merge", true],
+      ["queue", "ready to merge", false],
       null,
     ]);
   });
@@ -634,7 +632,7 @@ describe("the saved ready-to-land column", () => {
   };
   const ready = (items: Json[]) => ({
     from: "Pull requests",
-    groups: [{ name, waits: true }],
+    groups: [{ name, waits: false }],
     items,
   });
 
@@ -646,7 +644,7 @@ describe("the saved ready-to-land column", () => {
     await column(g);
     await g.advance(60_000);
     expect(shown(g)).toEqual(
-      ready([row(1, READY.short, READY.tone, name, "you")]),
+      ready([row(1, READY.short, READY.tone, name, "Tend")]),
     );
     expect([
       g.world.http.sent().length,
@@ -657,7 +655,7 @@ describe("the saved ready-to-land column", () => {
     expect(shown(g)).toEqual(ready([]));
     await look(g, pushed(2, true));
     expect(shown(g)).toEqual(
-      ready([row(2, READY.short, READY.tone, name, "you")]),
+      ready([row(2, READY.short, READY.tone, name, "Tend")]),
     );
     await look(g, { ...pull(1, 2), state: "MERGED" });
     expect(shown(g)).toEqual(ready([]));
@@ -716,7 +714,7 @@ describe("the saved ready-to-land column", () => {
     await column(g);
     await look(g, pull(1, 1));
     expect(shown(g)).toEqual(
-      ready([row(1, READY.short, READY.tone, name, "you")]),
+      ready([row(1, READY.short, READY.tone, name, "Tend")]),
     );
     await g.leave(fixer.caller.who.tendy, { kind: "tendy", tendy: g.home });
     await g.advance(60_000);
@@ -732,7 +730,7 @@ describe("the saved ready-to-land column", () => {
     answer(g.world.http, detailOf(pull(1, 1), { login: TEND }));
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
-    const listed = ready([row(1, READY.short, READY.tone, name, "you")]);
+    const listed = ready([row(1, READY.short, READY.tone, name, "Tend")]);
     answer(g.world.http, status(502, [], ""));
     await g.advance(WATCH_LOOK_MS);
     await g.acted();

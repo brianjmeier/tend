@@ -74,8 +74,6 @@ const lines = (...rows: TurnRow[]) =>
   rows.map((row) => rowLine(at, row)).join("");
 type Disk = { held: string; rows: string };
 
-// Each ASCII line admits three nonempty prefix classes under the real
-// decoder. A recovery append can also start by delimiting a torn line.
 function* prefixes(text: string) {
   for (let start = 0; start < text.length;) {
     const end = text.indexOf("\n", start);
@@ -89,8 +87,6 @@ function* prefixes(text: string) {
   }
 }
 
-// The oracle tracks which IDs crossed the adapter boundary. Both images
-// of the opening replacement race every transcript prefix independently.
 function* starts(tail: Delivery[]) {
   const held = { ...NOTHING_HELD, words: tail };
   const accepted = {
@@ -112,9 +108,6 @@ function* starts(tail: Delivery[]) {
           rows: previous + rows,
         };
 
-  // An unseen opening plus one or two steers. A lost reply to the last
-  // steer can record that one before the other pending steer. A bare
-  // adapter exit includes the opening itself in the uncertainty batch.
   for (const steers of [
     [message("second")],
     [message("second"), message("third")],
@@ -134,8 +127,6 @@ function* starts(tail: Delivery[]) {
   }
 }
 
-// Follow both files as readEdges runs the actual recovery. Reopening a
-// captured image discards every in-memory decision made after that cut.
 async function reboot(disk: Disk, cuts?: Disk[], dropPause = false) {
   const fake = fakeWorld(FAKE_START);
   let { held, rows } = disk;

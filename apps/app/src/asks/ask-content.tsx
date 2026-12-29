@@ -20,8 +20,6 @@ export const hasContent = (view: AskView): boolean =>
     (view.raisedBy === "itself" && view.why !== null) ||
     view.questions.some((one) => one.when !== undefined));
 
-// The work leads. A question without a separate subject keeps its own
-// heading, in the same voice as the questions on a map.
 export function AskContent({
   view,
   why,

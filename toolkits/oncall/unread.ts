@@ -31,7 +31,6 @@ const countsOf = (lines: readonly string[]): ReadonlyMap<string, number> => {
   return counts;
 };
 
-/** Whether the open incidents that cannot be read are others now than those last kept as told. */
 export const isUnreadChanged = async (
   tend: Tend,
   unread: readonly Unread[],
@@ -39,7 +38,6 @@ export const isUnreadChanged = async (
   [...linesOf(unread)].sort().join("\n") !==
   [...(await toldOf(tend))].sort().join("\n");
 
-/** Tells the person of the open incidents On-call cannot read, once for each while it stays so. */
 export const tellUnread = async (
   tend: Tend,
   unread: readonly Unread[],

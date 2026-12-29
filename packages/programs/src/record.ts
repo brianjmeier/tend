@@ -409,8 +409,13 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
         : decodeFacts(value.facts);
     return facts === null ? null : { kind: "facts", facts };
   }
-  if (value.kind === "limit-warning") {
-    const fields = exactly(value, ["kind", "window", "utilization", "resets"]);
+  if (value.kind === "limit-warning" || value.kind === "limit-allowed") {
+    const fields = exactly(
+      value,
+      value.kind === "limit-warning"
+        ? ["kind", "window", "utilization", "resets"]
+        : ["kind", "window", "resets"],
+    );
     const window =
       fields === null || !isText(fields.window)
         ? null
@@ -419,9 +424,14 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
       fields === null ||
       window === null ||
       window.kind === "refused" ||
-      typeof fields.utilization !== "number" ||
-      !Number.isFinite(fields.utilization) ||
       !isTextOrNull(fields.resets)
+    )
+      return null;
+    if (value.kind === "limit-allowed")
+      return { kind: value.kind, window: window.id, resets: fields.resets };
+    if (
+      typeof fields.utilization !== "number" ||
+      !Number.isFinite(fields.utilization)
     )
       return null;
     return {

@@ -35,7 +35,6 @@ test("a local cache hit verifies the bytes and avoids recompression; corruption 
   expect(await prepare(first)).toEqual(first);
   expect(writes).toBe(2);
   await files.writeAtomic(code + "/roles/one.ts", bytes("other"));
-  // Simulate an offline edit and a new Home with no in-memory fingerprint.
   const changed = await prepareArchive(
     tracked,
     binary,
@@ -61,12 +60,10 @@ test("after a restart an input record cannot authorize an untrusted archive", as
   const cached = await files.read(path);
   await files.writeProgram(binary, bytes("other"));
   const changed = await prepareArchive(files, binary, code, path, first.sha256);
-  // Restore only the old archive, leaving the new inputs record in place.
   await files.writePrivate(path, cached);
   expect(await prepareArchive(files, binary, code, path, first.sha256)).toEqual(
     changed,
   );
-  // A matching record alone also cannot authorize tampered bytes.
   await files.writePrivate(path, bytes("tampered"));
   expect(
     await prepareArchive(files, binary, code, path, changed.sha256),

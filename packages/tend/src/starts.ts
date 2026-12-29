@@ -312,7 +312,6 @@ const keptKeyOf = (role: RoleId, kept: readonly KeptStart[]): string => {
   return key;
 };
 
-/** Cached immutable starter board for read-only daemon rendering (avoids repeated structuredClone). */
 export const startedBoardShared = (
   code: Code,
   role: RoleId,
@@ -346,7 +345,6 @@ export type StartingBoard = {
   readonly program: string | null;
 };
 
-/** The board each component of the loaded toolkits gives, as their code has it and before anyone wrote on it. */
 export const startingBoards = (
   toolkits: readonly Toolkit[],
 ): readonly StartingBoard[] => {

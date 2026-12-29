@@ -1,5 +1,3 @@
-/** The Dockerfile of each distro the Linux desktop is tested in. The images are pinned in runtime-images.json. */
-
 const OFFICIAL = "public.ecr.aws/docker/library";
 
 const apt = `apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends ca-certificates openssh-client git dbus python3 xvfb xauth libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-common glib-networking fonts-dejavu-core && rm -rf /var/lib/apt/lists/*`;
@@ -21,7 +19,6 @@ export const dockerfileFor = (distro: string): string | null => {
   return known && `FROM ${OFFICIAL}/${known[0]}\nRUN ${known[1]}\n`;
 };
 
-/** What the pinned images were built from. It moves with any Dockerfile here, and with nothing else. */
 export const builtFrom = (): string => {
   const hash = new Bun.CryptoHasher("sha256");
   for (const distro of Object.keys(DISTROS).sort())

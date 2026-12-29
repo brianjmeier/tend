@@ -91,7 +91,6 @@ const MINE = "I review it";
 
 const FINDING = "Fix it.\nsrc/kettle.ts:1 boils dry.";
 
-// Our change request stands at an older head than the labelled pull request shows.
 const heldIn = (g: Garden): Shown =>
   seven(2, ADR, UNASKED, ours(g, ["CHANGES_REQUESTED", 1]));
 
@@ -102,7 +101,6 @@ const holding = async () => {
   return { ...planting, held, lead: idOf(planting.head) };
 };
 
-// Tend stops once, right before or right after that act of a look.
 const stopping = (
   g: Garden,
   act: "trouble" | "withdraw",

@@ -20,10 +20,8 @@ import { USED } from "../settings/projects";
 import type { Writer } from "../state/index";
 import type { KeptAnswers } from "./answers";
 
-/** What the person had told the programs about their projects when Tend first looked. Only Tend's own answers count after that. */
 type Known = {
   readonly projects: readonly KnownProject[];
-  /** The projects of which what they held that first time is kept. */
   readonly looked: readonly string[];
 };
 
@@ -89,7 +87,6 @@ export const firstLook = ({ world, adapters, writer, answers }: Options) => {
 
   const keeping = singleFlight<string, void>();
 
-  /** What the person had told a program about this project, with the version it held at the first look kept as agreed. */
   const at = async (
     kind: AdapterKind,
     { project }: ProjectPlace,

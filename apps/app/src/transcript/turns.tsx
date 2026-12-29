@@ -49,7 +49,6 @@ export type Caption =
       readonly unconfirmed: boolean;
       readonly onRetry: () => void;
       readonly onTakeBack: (() => void) | null;
-      /** Offered instead when its machine may have it, so it cannot be taken back. */
       readonly onDelete: (() => void) | null;
     }
   | { readonly kind: "attaching"; readonly onTakeBack: (() => void) | null }
@@ -65,7 +64,6 @@ export type Caption =
       readonly onRetry: () => void;
       readonly onWithout: () => void;
       readonly onTakeBack: (() => void) | null;
-      /** Offered instead when its machine may have it, so it cannot be taken back. */
       readonly onDelete: (() => void) | null;
     }
   | {
@@ -353,7 +351,6 @@ export function UserTurn({
   children,
 }: {
   readonly caption: Caption;
-  /** Whether its files say how it stands, so the words below it need not. */
   readonly told: boolean;
   readonly edit: (() => void) | null;
   readonly children: ReactNode;

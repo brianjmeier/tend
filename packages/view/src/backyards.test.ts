@@ -51,7 +51,6 @@ const jumps = (data: Data, query: string) =>
     settings: [],
   }).sections.flatMap((section) => section.rows);
 
-/** Where a person meets the Backyard: the shelf, the palette and its terminals, and what the counts add up to. */
 const places = (data: Data) => {
   const others = data.tendies.filter(
     (one) => one.id !== JUNIPER && one.id !== BACKYARD && one.helping === null,

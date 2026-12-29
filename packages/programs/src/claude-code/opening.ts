@@ -11,16 +11,12 @@ import {
 import { fieldsOf, isFields, parsed, type Fields } from "../fields";
 import { lineBytes, lines } from "../lines";
 
-/** How long Claude Code may take to be up, on a machine that is very busy too. */
 export const OPENS_WITHIN_MS = 60_000;
 
-/** How long the word may take once it is up. It says nothing of settings it does not take. */
 export const SPEAKS_WITHIN_MS = 30_000;
 
-/** What forbids an agent something. It never starts before these are answered for. */
 export const HOLDS = ["permissions", "sandbox"] as const;
 
-/** How long it may take over what forbids, and then over the rest, which it goes on without. */
 export const TAKES_WITHIN_MS = 30_000;
 
 const NO_WORD: Opened = {
@@ -31,22 +27,15 @@ const NO_WORD: Opened = {
 type Opened =
   | {
       readonly kind: "open";
-      /** All it wrote but for what this took in. */
       readonly lines: AsyncIterable<string>;
-      /** The settings it did not take, by name. */
       readonly refused: readonly string[];
-      /** The settings it may not have, since it did not answer in time. */
       readonly unanswered: readonly string[];
     }
-  /** It says itself that the conversation it was to carry on is not there. */
   | { readonly kind: "lost"; readonly why: string }
-  /** Its gate is in force, but it never said whether it took what the project forbids. */
   | { readonly kind: "unsaid"; readonly why: string }
-  /** It ended by itself, for another reason. */
   | { readonly kind: "ended"; readonly why: string }
   | { readonly kind: "shut"; readonly why: string };
 
-/** Speaks at the start of a session from the same settings as the gate, so where it is heard the gate is in force. */
 export const wordHook = (word: string): Fields => ({
   matcher: "",
   hooks: [
@@ -84,7 +73,6 @@ const answerTo = (line: string, id: string): Fields | null => {
   return response.request_id === id ? response : null;
 };
 
-/** Whether all of Tend's own settings are still in effect, whatever was handed over after them. */
 const stands = (effective: Fields, tends: Fields): boolean =>
   Object.entries(tends).every(([key, value]) => holds(effective[key], value));
 
@@ -106,7 +94,6 @@ const LOST = /^No conversation found with session ID\b.*/m;
 
 type Piece = readonly [path: readonly string[], value: unknown];
 
-/** The single entries of a setting, each with where it stands. */
 const piecesOf = (value: unknown, at: readonly string[]): readonly Piece[] => {
   if (Array.isArray(value)) return value.map((one) => [[...at, "+"], one]);
   return isFields(value)
@@ -126,12 +113,6 @@ const calledPiece = (key: string, [path, value]: Piece): string => {
   return path.at(-1) === "+" ? `${at} ${JSON.stringify(value)}` : at;
 };
 
-/**
- * Waits for the gate's word before anything else is said to Claude Code, and
- * then hands over each setting on its own, what forbids first. One it refuses
- * costs neither the gate, which stands in settings of its own, nor the others.
- * One it never answers for is gone without, unless it forbids something.
- */
 const opened = async (
   piped: Piped,
   word: string,
@@ -167,7 +148,6 @@ const opened = async (
       : { kind: "lost", why: lost[0] };
   };
 
-  // One that has ended takes nothing more, and what it said is read below.
   const say = (line: Uint8Array): Promise<unknown> =>
     piped.input.write(line).catch(() => null);
 
@@ -195,7 +175,6 @@ const opened = async (
   const refused: string[] = [];
   const unanswered = new Set(others);
   let asks = 0;
-  /** Whether it took this, and null where it ended or the time was over. */
   const takes = async (one: Fields): Promise<boolean | null> => {
     asks += 1;
     const id = `tend-setting-${asks}`;
@@ -281,12 +260,10 @@ export type Began =
   | Exclude<Opened, { readonly kind: "open" }>
   | SpawnFault;
 
-/** Starts Claude Code and gives it over only once Tend's gate is in force there. Otherwise it is ended before it was told anything. */
 export const began = async (
   world: Pick<World, "clock" | "processes" | "random">,
   own: (word: string) => {
     readonly command: Command;
-    /** Tend's own settings, which hold the gate. */
     readonly settings: Fields;
   },
   settings: Fields,
@@ -304,7 +281,6 @@ export const began = async (
   signal.removeEventListener("abort", stop);
   if (open.kind === "open") return { ...open, piped };
   await piped.group.kill();
-  // One that Tend ended itself says nothing of its conversation.
   return open.kind === "ended" && signal.aborted
     ? { kind: "shut", why: open.why }
     : open;

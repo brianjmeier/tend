@@ -18,16 +18,13 @@ import { parsePartKey, type PartKey, type Writer } from "../state/index";
 
 type Asked = {
   readonly tendy: TendyId;
-  // What it asked in mail an ended turn held, while it is yet to be told what came of it.
   readonly said: string | null;
-  // What it asked in mail no ended turn has held, oldest first.
   readonly unread: readonly string[];
   readonly answered: boolean;
   readonly refused: string | null;
   readonly proposed: boolean;
 };
 
-// `named` when it may read which settings the set changes: it looks after their garden, or its own mail named one of them.
 type Told = {
   readonly tendy: TendyId;
   readonly said: string;
@@ -40,7 +37,6 @@ const UNMARKED: Pick<Asked, "answered" | "refused" | "proposed"> = {
   proposed: false,
 };
 
-// Who hears of a set beside the Tendy that proposed it: `asked` mailed that Tendy and is yet to be told what came of it, `set` is told what becomes of the one that waits.
 type Followed = {
   readonly asked: readonly Asked[];
   readonly set: {
@@ -79,7 +75,6 @@ const saidBy = ({ said, unread }: Asked): string =>
 const keyOf = (proposer: TendyId): PartKey =>
   parsePartKey(`settings-followed/${proposer}`) as PartKey;
 
-// The set in words, and what a mail that asked for it could call its settings: their ids and their labels.
 export type SettingsSet = {
   readonly words: string;
   readonly names: readonly string[];
@@ -94,7 +89,6 @@ const JOINED = "[\\p{L}\\p{N}_]";
 
 const namedAs = (name: string): RegExp => {
   const spelled = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // One word alone is a word of any sentence, so an id of one word counts only in quotes.
   return /[.\s]/.test(name)
     ? new RegExp(
         `(?<!${JOINED}|${JOINED}[.-])${spelled}(?!${JOINED}|[.-]${JOINED})`,
@@ -168,7 +162,6 @@ export type FollowersOptions = {
   readonly named: (tendy: TendyId) => string;
   readonly keeps: (tendy: TendyId) => boolean;
   readonly home: () => TendyId | null;
-  // Whether it asked the person something and waits for the answer.
   readonly waits: (tendy: TendyId) => boolean;
   readonly report: Report;
 };
@@ -240,7 +233,6 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
   ): void =>
     to.forEach((one) => tell(one.tendy, words(one.named ? set : null)));
 
-  // The person's answer stands whether or not anyone could be told of it.
   const kept = (proposer: TendyId, work: () => Promise<void>): Promise<void> =>
     inTurn(proposer, work).catch((error: unknown) =>
       report(`keeping who follows what ${proposer} proposes`, error),
@@ -310,7 +302,6 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       );
       if (told.length === 0) return;
       await keep(proposer, {
-        // One whose mail names none of it may have asked for something else, which a later turn can still answer.
         asked: now.asked
           .filter(
             ({ tendy }) => !told.find((one) => one.tendy === tendy)?.named,
@@ -360,16 +351,13 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
           said: saidBy({ ...one, unread: one.unread.slice(0, count) }),
           unread: one.unread.slice(count),
         };
-      // What was refused, proposed or answered in a turn without its mail is not about it.
       return one.said === null ? { ...one, ...UNMARKED } : one;
     });
 
   const tellUnproposed = (proposer: TendyId, ended: readonly Asked[]): void => {
     const name = named(proposer);
     const home = options.home();
-    // One that heard of a set when it was proposed knows that a card waits.
     const none = ended.filter((one) => !one.proposed);
-    // Why it was refused can hold a setting's value, which only Home may read.
     none
       .filter((one) => !one.answered && one.tendy !== home)
       .forEach((one) =>
@@ -383,7 +371,6 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
         ),
       );
     const why = none.find((one) => one.refused !== null)?.refused ?? null;
-    // A Tendy that only had its question answered is no failed proposal.
     if (
       home === null ||
       none.length === 0 ||

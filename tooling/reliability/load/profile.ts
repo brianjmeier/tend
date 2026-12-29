@@ -1,4 +1,3 @@
-// Take a CPU profile of the daemon, run from source, while its Tendies answer.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -270,9 +270,9 @@ export const dataOf = (fern: WorkState, asks: readonly Call[]): Data => {
         unreached: null,
       },
     ],
-    automations: planted.map((tendy) => ({
+    listenerSwitches: planted.map((tendy) => ({
       garden: tendy.id,
-      automations: "off",
+      value: "off",
     })),
     repositories: planted.map((tendy) => ({
       garden: tendy.id,

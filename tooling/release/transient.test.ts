@@ -3,7 +3,6 @@ import { join } from "node:path";
 
 import { attempted } from "./transient";
 
-/** What was tried and waited for, when a command says `cause` and fails until it works. */
 const attempt = async (said: string, succeedsOn: number) => {
   const did: (string | number)[] = [];
   let tried = 0;

@@ -304,7 +304,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([throughHome, onDevbox, atHome]).toEqual([
       [
         ["gate.safety", "yolo", true],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -312,7 +312,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
       ],
       [
         ["gate.safety", "yolo", true],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -1295,7 +1295,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
       "done",
       [
         ["gate.safety", "yolo", true],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -1345,7 +1345,6 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, and 
     return { pair, far, token, refused, ask: card.id };
   };
 
-  /** Home on devbox, and the Builder where the person sits. */
   const refusedHere = async () => {
     const pair = await pairWith("devbox");
     const near = await startOn(
@@ -1754,7 +1753,6 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, and 
     ]);
   });
 
-  /** Home and the Builder on devbox, and the person's answer from where they sit. */
   const refusedAtHome = async () => {
     const pair = await pairWith("devbox");
     const { far, token } = await farBuilder(pair, "reviewing");
@@ -2649,7 +2647,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
       "done",
       [
         ["gate.safety", "reviewing", false],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -5107,7 +5105,6 @@ test("a toolkit given through roles.carry at Home starts its listener and runs i
     });
     expect(kindOfBody(written.body)).toBe("done");
 
-    // Wait for Home's roles.carry listing to reach devbox, then advance its clock so chime.beat runs.
     await leapedUntil(
       pair.clock,
       async () => {
@@ -5117,7 +5114,6 @@ test("a toolkit given through roles.carry at Home starts its listener and runs i
       (looked) => looked === far,
     );
 
-    // End the Builder on devbox and confirm runtime's held cache also saw chime.
     const ended = await rpc(pair.home, "tendies.end", pair.home.app, {
       tendy: far,
       why: "done",

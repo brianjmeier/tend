@@ -1,11 +1,15 @@
 import {
   REPOSITORY,
+  isListed,
+  type SettingId,
   tendJobId,
   type Json,
   type TendyId,
 } from "../../protocol/src/index";
 import { refusesNothing, type SettingDecl } from "./declare";
-import type { SettingValue } from "./tend";
+import { githubProjectAt } from "../../world/src/github";
+import type { Toolkit } from "./toolkit";
+import type { SettingValue, Tend } from "./tend";
 import { tendyAbove, getTendy, type Roster } from "./ports";
 
 export const REPOSITORY_SETTING: SettingDecl = {
@@ -78,3 +82,69 @@ export const choiceRefusal = (
 
 export const REPOSITORY_BY_A_TENDY =
   "a garden's repository is read and chosen here by a Tendy; the person chooses it on the garden's board";
+
+export const projectWatches = async (
+  tend: Tend,
+  toolkit: Toolkit | null,
+  project: string,
+  watch: string,
+  permission: string,
+  read: (garden: TendyId, id: SettingId) => Json,
+  active: (garden: TendyId) => boolean,
+): ReturnType<Tend["projectWatches"]> => {
+  if (!toolkit) return [];
+  const field = (id: string) =>
+    toolkit.settings.find(
+      (s) => s.id === id && s.gardenOnly && s.shownOn === "page",
+    );
+  const toggle = field(watch);
+  const grant = field(permission);
+  if (
+    toggle?.control.kind !== "toggle" ||
+    grant?.control.kind !== "text" ||
+    toggle.job !== grant.job
+  )
+    return [];
+  const known = new Map<string, ReturnType<typeof githubProjectAt>>();
+  const rows = tend
+    .roster()
+    .entries.filter(
+      (entry) =>
+        entry.machine === tend.machine &&
+        isListed(entry) &&
+        read(entry.id, toggle.id) === true &&
+        active(entry.id),
+    );
+  const target = project.toLowerCase();
+  const matches = await Promise.all(
+    rows.map(async ({ id }) => {
+      const address = read(id, REPOSITORY);
+      if (typeof address !== "string" || !address) return null;
+      const result =
+        known.get(address) ?? githubProjectAt(tend.world, address, tend.signal);
+      known.set(address, result);
+      const found = await result;
+      return found &&
+        found !== "delayed" &&
+        `${found.owner}/${found.name}`.toLowerCase() === target
+        ? { id, address }
+        : null;
+    }),
+  );
+  return matches.flatMap((row) => {
+    if (
+      !row ||
+      read(row.id, REPOSITORY) !== row.address ||
+      read(row.id, toggle.id) !== true ||
+      !active(row.id)
+    )
+      return [];
+    const value = read(row.id, grant.id);
+    return [
+      {
+        garden: row.id,
+        matches: typeof value === "string" && value.toLowerCase() === target,
+      },
+    ];
+  });
+};

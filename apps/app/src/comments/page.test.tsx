@@ -852,8 +852,6 @@ test("a pinned thread that rewraps above its pin scrolls to its final position o
   scroll.extent = { width: 305, height: 1736 };
   scroll.placeOf = (node) =>
     node.hasAttribute("data-pin-seen") ? { width: 24, height: 24 } : null;
-  // When the thread fits above the pin, its scrollbar goes away and the
-  // replies wrap to fewer lines. A later reply must leave the reader alone.
   let height = 800;
   scroll.sizeOf = (node) => {
     if (node.hasAttribute("data-spot-box")) return { width: 289, height };

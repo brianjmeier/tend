@@ -434,7 +434,6 @@ const pickParts = (
 
 type Spoke = Exclude<SaidLine["how"], { readonly kind: "pressed" }>;
 
-/** Why words of the person back no call of this check, or null where an allow may cite them. */
 const uncited = (how: Spoke, needsWords: boolean): string | null => {
   if (how.from === "linked") return "through a linked machine";
   return how.from === "unknown" && needsWords
@@ -1003,7 +1002,6 @@ const reviewerWords = (tend: Tend, reviewer: TendyId): string => {
 const TYPED_AGAIN =
   "What the person typed before the update backs no call like this one. Typed again, it does.";
 
-/** The person's words are there and may not be cited, and nothing they said since may be. */
 const onlySaidBefore = (chain: Chain): boolean => {
   const origins = chain.flatMap(({ telling }) =>
     telling.kind === "refused"
@@ -1015,7 +1013,6 @@ const onlySaidBefore = (chain: Chain): boolean => {
   return origins.includes("unknown") && !origins.includes("here");
 };
 
-// The calls waiting here, by their check. A verdict no call hears lands at the next look.
 const waiting = new WeakMap<Tend["world"], Map<string, () => void>>();
 
 const untilVerdict = async (tend: Tend, check: string): Promise<void> => {

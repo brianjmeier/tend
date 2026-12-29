@@ -115,7 +115,6 @@ const library = () => {
   };
   return { api, work, saved, keep, pictures, sent: () => sent };
 };
-// How the images on the open 0.0.19 draft are named in Tend's library.
 const olderNames = () =>
   captures().flatMap(({ folder, pictures }) =>
     pictures.map(({ bytes }, i) => ({
@@ -163,8 +162,6 @@ const placement = (group: string, id: string, image: string): Placed => ({
   attributes: { placementGroup: group, state: "PARENT_PREPARE_FOR_SUBMISSION" },
   relationships: { image: { data: { id: image } } },
 });
-// `told` is what Apple answers about the draft's placements once it has been
-// asked `reads` times after the first replacement was made.
 type Told = (rows: Placed[], reads: number) => Placed[];
 const fixture = (told: Told = (rows) => rows) => {
   const live = groups.map(({ group }) =>
@@ -384,7 +381,6 @@ test("a draft that opens with the live version's own screenshots changes only wh
   await same.run();
   expect([same.writes, same.pauses]).toEqual([[], []]);
 
-  // The same images in the other order are a change, and so is one new image.
   for (const [at, image] of [
     [0, "phone2"],
     [1, "originalphone"],
@@ -432,7 +428,6 @@ test("the open 0.0.19 draft resumes with the images it already holds: only the i
   const live = displays.map((group) =>
     placement(group, "live" + group, "original" + group),
   );
-  // The run that stopped had placed every image and detached nothing.
   const draft = [
     ...live.map((p) => ({ ...p, id: "copy" + p.id })),
     ...older.map(({ name }, i) =>

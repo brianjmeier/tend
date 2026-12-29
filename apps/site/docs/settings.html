@@ -51,7 +51,7 @@
         <ul>
           <li>
             <b>How Tend works:</b> Programs and models, Safety and permissions,
-            Pull requests and reviews, Automations and Backyard.
+            Pull requests and reviews, Listeners and Backyard.
           </li>
           <li>
             <b>Gardens:</b> Garden settings, Roles and toolkits, Repositories
@@ -79,22 +79,70 @@
         <h3 id="garden">Settings for one garden</h3>
         <p>
           The topics under <b>How Tend works</b> and <b>Gardens</b>, and those
-          of your toolkits, have a menu of your gardens. It starts at the values
-          you set for Home, which gardens follow until they get their own.
-          Choose a garden to see and change what holds there. To see what a
-          garden changes, open <b>Garden settings</b> and choose the garden.
+          of your toolkits, have a menu of your gardens. Most start at
+          <b>Home defaults</b>. In
+          <a href="safety.html">Safety and permissions</a>, the menu starts at
+          <b>Machine defaults</b>. Choose a garden to see and change what holds
+          there. To see what a garden changes, open <b>Garden settings</b> and
+          choose the garden.
         </p>
-        <h3 id="reviews">Automatic reviews</h3>
+        <h3 id="reviews">Watch a repository or review its pull requests</h3>
         <p>
-          Tend reviews other people’s pull requests on its own only in a
-          repository you turn that on for. Under
-          <b>Pull requests and reviews</b>, choose a garden and, if it has none
-          yet, its repository. Turn on <b>Watch pull requests</b>, then choose
-          <b>Turn on</b> beside <b>Automatic reviews</b>. Tend then posts
-          reviews there in your name. Your yes covers that garden and that
-          repository, and no others. If automatic reviews were on in Tend 0.0.25
-          or earlier, a card asks in each garden that used them whether to keep
-          reviewing there.
+          In <b>Pull requests and reviews</b>, select <b>All repositories</b>.
+          Open a listed repository, or use <b>Open garden settings</b> beside
+          <b>Set up or change reviews</b> to choose a garden. Under that
+          garden’s name, choose its repository and turn on
+          <b>Watch pull requests</b>. Watching doesn’t give permission to post
+          automatically. You can still request a review from the garden’s board.
+          That Reviewer can post the requested review in your name.
+        </p>
+        <p>
+          If Home and Reviews watch the same GitHub project on one machine, Tend
+          counts it once and shows which garden handles requests. It checks a
+          local checkout’s origin rather than guessing from the folder name. The
+          other watch stays on standby. Choosing Home doesn’t move a repository
+          or turn on automatic reviews. Watches on different machines run
+          independently.
+        </p>
+        <p>
+          To let the handling garden start and post reviews on its own, choose
+          <b>Turn on</b> beside <b>Automatic reviews</b> and confirm the
+          repository. Your permission applies only to that garden and
+          repository. Posting progress to GitHub is a separate choice. If
+          automatic reviews were on in Tend 0.0.25 or earlier, a card asks
+          whether to keep reviewing there.
+        </p>
+        <h3 id="landing-approval">When a merge needs your approval</h3>
+        <p>
+          Under <b>My approval</b>, choose <b>Always</b> to have Tend ask before
+          every merge, or <b>Until</b> to require this temporarily. Pick the end
+          time in UTC and press <b>Set time</b>. <b>Never</b> turns off that
+          blanket rule. It doesn’t waive approval for decisions or protected
+          files.
+        </p>
+        <p>
+          Under <b>Protected changes</b>, choose the decision label and edit the
+          paths that need your approval. You can let a Reviewer clear a new
+          migration that only adds things when the change says why it is safe.
+          Under <b>Review requirements</b>, name checks that stay red while
+          waiting for approvals. Review can start while they wait, but every
+          required check must still pass before merging.
+        </p>
+        <h3 id="retry-account">When a limit looks out of date</h3>
+        <p>
+          In <b>Accounts and secrets</b>, find the account on the machine where
+          the limit appeared. Open its menu and choose <b>Retry account</b>
+          to let Tend try that account again. This clears the saved usage hold,
+          not a spending limit or a sign-in requirement. If the program reports
+          the limit again, Tend waits again.
+        </p>
+        <h3 id="resources">Resources on each machine</h3>
+        <p>
+          Under <b>Resources</b>, set limits such as <b>Databases at once</b>
+          for each machine. All gardens on that machine share its limits. With
+          the queue on, automatic turns, heavy commands such as builds, and new
+          databases, browsers and servers can wait when the machine is busy.
+          Messages you send skip this queue.
         </p>
         <h3 id="tendy">The Tendy in the corner</h3>
         <p>
@@ -130,7 +178,7 @@
           <b>Change</b> to write it or <b>Cancel</b> to leave it.
         </p>
         <p>
-          Letting every call through in a garden asks you to
+          Letting every call through asks you to
           <a href="safety.html#critical">type what you are doing</a>, wherever
           you change it. Removing an account asks first too, and so does a
           change of Fallbacks that leaves Safety’s reviewer no account. Both say
@@ -164,8 +212,11 @@
         <p>
           In Settings, under <b>Appearance and shortcuts</b>, turn on
           <b>Home’s Tendy over your other windows</b> to reach Home from another
-          app. You can turn on listening and watching separately on this Mac,
-          under <b>Voice and screen</b>. Both are off by default.
+          app. The default shortcut is <kbd>Control</kbd> + <kbd>Option</kbd> +
+          <kbd>Space</kbd>. If another app already uses it, choose
+          <b>Change the keys</b> and press a different combination. You can turn
+          on listening and watching separately on this Mac, under
+          <b>Voice and screen</b>. Both are off by default.
         </p>
         <ul>
           <li>

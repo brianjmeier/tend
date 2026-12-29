@@ -28,7 +28,6 @@ struct TendShareItem: Codable, Equatable {
     self.files = files
   }
 
-  // Shares kept before files could be shared carry no files key, and must survive an update.
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decode(String.self, forKey: .id)
@@ -102,7 +101,6 @@ enum TendShared {
     return item
   }
 
-  // The caption and every file arrive together or not at all: the staged folder moves into place under the same coordinated write that adds the share.
   static func enqueue(_ text: String, staged: TendStaging, into shares: TendCoordinatedFile<[TendShareItem]>, in folder: URL) throws -> TendShareItem {
     guard text.utf16.count <= longestShare else { throw TendRefusal(description: "Tend takes at most \(longestShare) characters beside files") }
     guard !staged.files.isEmpty else { throw TendRefusal(description: "There is no file to keep.") }
@@ -127,7 +125,6 @@ enum TendShared {
     guard queue.reduce(item.bytes, { $0 + $1.bytes }) <= largestQueueBytes else { throw TendRefusal(description: "Tend already holds too many files: open Tend to send them") }
   }
 
-  // Called inside the queue's coordinated write, so no share is admitted while its folder is judged.
   static func sweep(keeping queue: [TendShareItem], in folder: URL) throws {
     let root = stored(in: folder)
     let kept = Set(queue.map(\.id))
@@ -143,7 +140,6 @@ enum TendShared {
     }
   }
 
-  // Shared files stay on this phone: never in a backup, and locked until the first unlock.
   static func makePrivateFolder(_ folder: URL) throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
     var values = URLResourceValues()
@@ -152,7 +148,6 @@ enum TendShared {
     try marked.setResourceValues(values)
   }
 
-  // A photo can also offer its caption as plain text. Keep the media representation first.
   static func fileType(_ identifiers: [String]) -> UTType? {
     let types = identifiers.compactMap { UTType($0) }
     if let media = types.first(where: { $0.conforms(to: .image) || $0.conforms(to: .audiovisualContent) || $0.conforms(to: .pdf) }) { return media }
@@ -195,7 +190,6 @@ enum TendShared {
   }
 }
 
-// One share's files, copied while the system's copies are still readable, into a folder only Tend reads.
 final class TendStaging {
   let id: String
   let folder: URL
@@ -206,7 +200,6 @@ final class TendStaging {
     id = UUID().uuidString.lowercased()
     let incoming = TendShared.incoming(in: group)
     try TendShared.makePrivateFolder(incoming)
-    // The extension can be killed without running its cleanup. Leave recent copies to concurrent extensions.
     let previous = try FileManager.default.contentsOfDirectory(at: incoming, includingPropertiesForKeys: [.contentModificationDateKey])
     for path in previous where UUID(uuidString: path.lastPathComponent) != nil {
       if let changed = try? path.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed.timeIntervalSinceNow < -86400 {
@@ -246,7 +239,6 @@ final class TendStaging {
   }
 }
 
-// Shared by the app and its extensions, which run as separate processes: every read and write is coordinated.
 final class TendCoordinatedFile<Value: Codable> {
   private let url: URL
   private let empty: Value
@@ -265,7 +257,6 @@ final class TendCoordinatedFile<Value: Codable> {
     return value
   }
 
-  // Holds the read for the whole body, so no write lands while the body uses what it read.
   func holding<T>(_ body: (Value) throws -> T) throws -> T {
     var result: Result<T, Error>?
     var failure: NSError?

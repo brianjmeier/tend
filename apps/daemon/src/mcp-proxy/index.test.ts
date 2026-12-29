@@ -558,7 +558,6 @@ test("search starts four servers at most, separates shared hosts and checks sett
     shown: SHOWN,
   });
   const searching = proxying.search("");
-  // Older settings can contain two server names on one host.
   servers = servers
     .filter((one) => one.name !== "e")
     .map((one) =>

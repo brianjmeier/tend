@@ -3,7 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { RegionId } from "../../packages/protocol/src/index";
 import { drive, ends, startOf, submittedReview } from "../github/fixtures";
 import { STEPS } from "./progress";
-import reviewers, { TAKE_MS } from "./index";
+import reviewers, {
+  AUTO_REVIEW,
+  TAKE_MS,
+  WATCH,
+  STOPPED,
+  headMovedWords,
+} from "./index";
 import {
   headOf,
   idOf,
@@ -14,10 +20,13 @@ import {
   LINK,
   opened,
   plantedOn,
+  plantedWith,
+  settingsFor,
   refusal,
   REPOSITORY,
   REVIEWS,
   reviewsSent,
+  reviewsIn,
   roundLetter,
   shownAt,
   shownWith,
@@ -66,6 +75,133 @@ describe("the person asks for a review from the garden's form", () => {
     ] as never);
   });
 
+  const switched = async () => {
+    let automatic = "";
+    const planting = plantedWith(
+      false,
+      "reviewers.desk",
+      settingsFor((garden, id, value) => {
+        const here = id === AUTO_REVIEW && garden === automatic ? "o/r" : value;
+        return { here, now: here };
+      }),
+    );
+    const { g, starts } = planting;
+    expect((await requested(planting, 1)).kind).toBe("done");
+    const reviewer = starts()[0]!.tendy;
+    const other = g.wear("lead");
+    automatic = idOf(other);
+    reviewsIn(g, idOf(other), "lead");
+    for (const toolkit of ["pr", "github"])
+      expect(g.carry(idOf(other), "lead", toolkit).kind).toBe("done");
+    g.chooseIn(idOf(other), AUTO_REVIEW, "o/r");
+    return { planting, reviewer, other };
+  };
+
+  test.each([false, true])(
+    "a new automatic owner cannot duplicate an outstanding manual round (restart: %s)",
+    async (restart) => {
+      const { planting, reviewer, other } = await switched();
+      const { g, starts, lookStarting } = planting;
+      if (restart) g.restart();
+      const pull = opened(7, 1, KIM);
+      await lookStarting([pull], [pull]);
+      expect(starts().map((one) => one.tendy)).toEqual([reviewer]);
+      const again = await g.pressOn(idOf(other), {
+        region: RegionId.spelled("manual"),
+        at: 0,
+        label: "Review PR",
+        tool: "reviewers.request",
+        input: { pr: "#7" },
+      });
+      expect(refusal(again)).toContain("already");
+      const next = opened(7, 2, KIM);
+      await lookStarting([next], [next]);
+      expect(starts()).toHaveLength(2);
+      expect(
+        g.roster.roster().entries.find((row) => row.id === starts()[1]!.tendy)
+          ?.parent,
+      ).toBe(idOf(other));
+      posting(planting);
+      expect(
+        (await leave(g, g.tendOf(reviewer), 1, "approve", "Tests passed."))
+          .kind,
+      ).toBe("refused");
+      expect(reviewsSent(g)).toEqual([]);
+    },
+  );
+
+  test.each([false, true])(
+    "a returning owner cannot move its Reviewer onto a round held elsewhere (restart: %s)",
+    async (restart) => {
+      const { planting, reviewer, other } = await switched();
+      const { g, starts, lookStarting } = planting;
+      const next = opened(7, 2, KIM);
+      await lookStarting([next], [next]);
+      const second = starts()[1]!.tendy;
+      if (restart) g.restart();
+      g.chooseIn(idOf(other), WATCH, false);
+      const submit = () =>
+        leave(
+          g,
+          g.tendOf(reviewer),
+          1,
+          "approve",
+          "Checked the original commit.",
+        );
+      shownAt(g, 2, "OPEN");
+      shownAt(g, 2, "OPEN");
+      const blocked = await submit();
+      expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 1));
+      expect(g.standsAt(second)).toBe(headOf(g, 7, 2));
+      expect(refusal(blocked)).toContain("already");
+      expect(lettersTo(g, reviewer)).toEqual([]);
+      await g.leave(second, { kind: "tendy", tendy: idOf(other) });
+      shownAt(g, 2, "OPEN");
+      expect(refusal(await submit())).toBe(
+        `invalid: ${headMovedWords(headOf(g, 7, 2))}`,
+      );
+      expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 2));
+      expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 2)]);
+      shownAt(g, 2, "OPEN");
+      const denied = await leave(
+        g,
+        g.tendOf(reviewer),
+        2,
+        "approve",
+        "Checked the new commit.",
+      );
+      expect(refusal(denied)).toBe(`invalid: ${STOPPED}`);
+      expect(reviewsSent(g)).toEqual([]);
+      expect(starts()).toHaveLength(2);
+    },
+  );
+
+  test("a second garden cannot queue a duplicate manual request for the same checkout", async () => {
+    const planting = plantedOn(false, "reviewers.desk");
+    const { g } = planting;
+    const other = g.wear("lead");
+    reviewsIn(g, idOf(other), "lead");
+    const folder = "/work/r";
+    g.clone(folder);
+    expect((await other.chooseRepository("own", folder)).kind).toBe("done");
+    g.world.processes.scriptArgs(
+      "git",
+      ["-C", folder, "remote"],
+      ends(0, "git@github.com:O/R.git"),
+    );
+    await g.advance(LOOKED);
+    const duplicate = await g.pressOn(idOf(other), {
+      region: RegionId.spelled("manual"),
+      at: 0,
+      label: "Review PR",
+      tool: "reviewers.request",
+      input: { pr: "#7" },
+    });
+    expect(refusal(duplicate)).toContain("handles reviews for");
+    expect((await requested(planting, 1)).kind).toBe("done");
+    expect(planting.starts()).toHaveLength(1);
+  });
+
   test("asking again once the pull request moved hands the living Reviewer the new head as its next round, and starts no other", async () => {
     const planting = plantedOn(false, "reviewers.desk");
     await requested(planting, 1);
@@ -94,7 +230,7 @@ describe("the person asks for a review from the garden's form", () => {
     const { g, head, detailed, starts } = plantedOn(false, "reviewers.desk");
     const args = ["-C", "/source", "remote", "get-url", "origin"];
     g.choose("repository", "/source");
-    g.world.processes.scriptOnce("git", args, ends(0, REPOSITORY));
+    g.world.processes.scriptArgs("git", args, ends(0, REPOSITORY));
     detailed(opened(7, 1, KIM));
     await g.advance(LOOKED);
     const pressed = await g.pressOn(idOf(head), {

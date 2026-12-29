@@ -553,7 +553,7 @@ describe("as Tend starts again", () => {
     ]);
   });
 
-  test("a Tendy the restart cut is left to revival, which reads Automations, and its held words are not started here", async () => {
+  test("a Tendy the restart cut is left to revival, and its held words are not started here", async () => {
     const b = bench(3, 2, { ...PLAIN, cut: new Set([sleepersNamed(1)[0]!]) });
     for (const tendy of b.sleepers) b.program(tendy).play(WORKS);
     await Promise.all(b.sleepers.map((tendy) => heldMail(b, tendy)));

@@ -97,7 +97,6 @@ type How =
   | "hang"
   | "unread"
   | "starting"
-  /** A machine on an older Tend, whose link answers the id with this from then on. */
   | "startingForGood";
 
 type Heard = {

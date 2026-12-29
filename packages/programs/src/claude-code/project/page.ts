@@ -6,7 +6,6 @@ const FIELD = /^([\w-]+)\s*:/;
 const LIST_ITEM = /^\s*-\s/;
 
 export type PageField = {
-  /** Null where a line is no field Tend can tell. */
   readonly name: string | null;
   readonly text: string;
 };
@@ -18,7 +17,6 @@ export type Page = {
 
 const indentOf = (line: string): number => line.search(/\S|$/);
 
-/** A page and the fields of its head, line by line, since Claude Code mends a head that does not parse. */
 export const pageOf = (text: string): Page => {
   const front = FRONT.exec(text);
   if (front === null) return { fields: [], body: text };
@@ -48,7 +46,6 @@ export const headOf = (fields: readonly PageField[]): string =>
 export const pageText = (fields: readonly PageField[], body: string): string =>
   `---\n${headOf(fields)}\n---\n${body}`;
 
-/** What a page runs as it is read, found in one pass however it is written. */
 export const runsIn = (body: string): readonly string[] => {
   const found: string[] = [];
   for (const [opens, closes] of [
@@ -81,11 +78,9 @@ export const named = (
   ...fields.filter((one) => one.name !== "name"),
 ];
 
-/** The fields of a head by what they say, or null where it cannot be read. */
 export const headRead = (fields: readonly PageField[]): Fields | null => {
   const head = headOf(fields);
   try {
-    // It refuses one value used in so many places that it grows without end.
     const read: unknown = Bun.YAML.parse(head === "" ? "{}" : head);
     return isFields(read) ? read : null;
   } catch {

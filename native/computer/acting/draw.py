@@ -18,7 +18,6 @@ LID = (58, 40, 34, 255)
 MINT, MINT_SIDE, KEY, KEY_LIT = (135, 223, 185, 255), (70, 150, 118, 255), (237, 246, 239, 255), (20, 105, 77, 255)
 
 
-# Each drawing's eyes: x, y, half width, half height.
 EYES_FRONT = ((71.5, 109, 8, 11), (108, 120, 10, 11))
 EYES_DOWN = ((89, 100.5, 8, 11), (128.5, 107, 10, 10.5))
 EYES_UP = ((90, 99, 8, 11), (129, 108.5, 10, 10.5))
@@ -101,7 +100,6 @@ def typing(sheet, lit, far, near, happy=False):
     if happy:
         body = squinting(body, EYES_FRONT)
     behind = Image.alpha_composite(body, keyboard(lit))
-    # The hands stay over the keys.
     hands = Image.new("L", (W, H), 0)
     pen = ImageDraw.Draw(hands)
     for x, y, rx, ry in ((40, 153 + far, 22, 20), (84, 171 + near, 31, 18)):

@@ -30,6 +30,7 @@ import {
   reviewsSent,
   shownAt,
   shownWith,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 import { HELD_FOR_THE_PERSON, reviewedAbout } from "./words";
 
@@ -84,7 +85,6 @@ async function setup(fault: keyof typeof cuts | "none") {
         keep: {
           ...keep,
           call: async (tend: Tend, input: Input) => {
-            // Read the caller's state before memory even sees the write.
             const saved = await store.get(key);
             const answer = await keep.call(tend, input);
             calls.push({ reviewer: idOf(tend), input, answer, saved });
@@ -140,6 +140,7 @@ for (const fault of Object.keys(cuts) as (keyof typeof cuts)[])
       const result = await as.call("review-approval.hold", {
         reasons: ["deploy step first"],
         weakSpots: ["1. Check the target."],
+        explain: EXAMPLE_CHANGE,
       });
       expect(result.kind).toBe("done");
       shownAt(g, 1, "OPEN");
@@ -174,7 +175,6 @@ for (const fault of Object.keys(cuts) as (keyof typeof cuts)[])
     expect(first.saved).toEqual(pending);
     expect(await queue()).toEqual(pending);
 
-    // The changed diff would return a different path on the second attempt.
     g.world.http.respond(
       "GET",
       FILES,
@@ -214,6 +214,7 @@ test("a held approval and later changes at the same commit are distinct operatio
   const result = await as.call("review-approval.hold", {
     reasons: ["deploy step first"],
     weakSpots: ["1. Check the target."],
+    explain: EXAMPLE_CHANGE,
   });
   expect(result.kind).toBe("done");
   for (let i = 0; i < 3; i++) shownAt(g, 1, "OPEN");
@@ -367,7 +368,6 @@ test("a changed assignment during the memory diff prevents a stale post and memo
           ...diff,
           call: async (tend: Tend, input: Parameters<typeof diff.call>[1]) => {
             const answer = await diff.call(tend, input);
-            // Model the Lookout committing a new assignment during this read.
             await updatePull((now) => {
               if (!isRecord(now) || !isRecord(now.review))
                 throw Error("Missing assignment");

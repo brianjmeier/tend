@@ -1,6 +1,5 @@
 import type { Deed } from "../runner/models";
 
-/** What a refusal is about. The fence writes it beside each rule, so nothing is guessed from a name later. */
 export type Fenced = Exclude<Deed["kind"], "missing">;
 const FENCED: readonly string[] = [
   "started",
@@ -15,7 +14,6 @@ const isFenced = (word: string): word is Fenced => FENCED.includes(word);
 const REPORT =
   /^Sandbox: (.+)\(\d+\) (?:allow|deny\(\d+\)) \S+ ([\s\S]*)\n(\S+) (\w+)$/;
 
-/** What macOS logged of the fence with this name. A line that only counts repeats comes late, so its first one stands for it. */
 export const deedsInLog = (log: string, name: string): readonly Deed[] =>
   log.split("\n").flatMap((line): Deed[] => {
     if (!line.includes('"eventMessage"')) return [];
@@ -31,7 +29,6 @@ export const deedsInLog = (log: string, name: string): readonly Deed[] =>
 const CALL = /^(\d+) +(\d+\.\d+) execve(?:at)?\((?:AT_FDCWD, )?"([^"]*)"(.*)$/;
 const RESUMED = /^(\d+) +\d+\.\d+ <\.\.\. execve(?:at)? resumed>(.*)$/;
 
-/** What strace wrote of the programs started in the container, and of those that were not there. */
 export const deedsInTrace = (trace: string): readonly Deed[] => {
   const waiting = new Map<string, Omit<Deed, "kind">>();
   const deeds: Deed[] = [];

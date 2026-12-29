@@ -14,8 +14,6 @@ import { BuildId } from "../../packages/protocol/src/index";
 import { realWorld } from "../../packages/world/src/real";
 import { $, needed, Refused, runCheck } from "./gate";
 
-// AOT is host-only. At signing time we have the tested app from each
-// architecture, including the Mac executables with their final signatures.
 export const nativePeers = async (
   app: string,
   temp: string,
@@ -64,7 +62,6 @@ export const nativePeers = async (
   for (const path of manifests) await writeFile(path, manifest);
 };
 
-/** Runs once the Mac's own programs have their final signatures, and before its app is sealed. */
 if (import.meta.main)
   await runCheck("native-peers", async () => {
     const [app, ...rest] = process.argv.slice(2);

@@ -77,6 +77,8 @@ export type BoxCommand = Extract<
 >;
 
 export type Route = {
+  readonly provider?: string;
+  readonly locked?: string | null;
   readonly program: string;
   readonly credential: PickedCredential | null;
   readonly model: string | null;
@@ -161,7 +163,6 @@ type Reply = {
 export type ComposerProps = {
   readonly shared: SharedBox | null;
   readonly placeholder: string;
-  /** Said over the words while they are typed, where one swipe away is someone else's field. */
   readonly to: string | null;
   readonly draft: string | Reply;
   readonly onDraft: (draft: string) => void;
@@ -231,7 +232,6 @@ const LOOKS: Readonly<Record<Look, string>> = {
 
 const HEADING = "[-webkit-text-stroke:0.5px_currentColor]";
 
-/** A share in the box, which this one press sends. */
 export type SharedBox = Omit<SharedDraft, "handOver"> & {
   readonly send: () => void;
 };
@@ -547,8 +547,11 @@ const modelOf = (route: Omit<Route, "kind">): string =>
 export const routeWords = (route: Omit<Route, "kind">): string => {
   const model = route.model === null ? autoModel(route.ran) : modelOf(route);
   return [
-    route.program,
-    ...(route.credential === null ? [] : [standsOnWords(route.credential)]),
+    route.provider ?? route.program,
+    ...(route.provider || route.credential === null
+      ? []
+      : [standsOnWords(route.credential)]),
+    ...(route.locked ? ["Locked to " + route.locked] : []),
     model,
     ...(route.effort === null ? [] : [route.effort]),
   ].join(" · ");
@@ -568,8 +571,11 @@ type Pressed = {
 };
 
 const drawnOf = (route: Route): Drawn => ({
-  account:
-    route.credential === null || route.credential.kind === "own"
+  account: route.provider
+    ? route.locked
+      ? "Locked · " + route.locked
+      : null
+    : route.credential === null || route.credential.kind === "own"
       ? null
       : accountNamed(route.credential),
   model: modelOf(route),
@@ -984,7 +990,6 @@ export function Composer(props: ComposerProps) {
     }
     const mention = mentionQueryOf(draft, Math.min(at, draft.length));
     if (mention === null) return null;
-    // After a choice, the inserted space ends the name even if a longer one matches.
     if (
       completed?.start === mention.start &&
       mention.query.startsWith(completed.query)
@@ -1038,7 +1043,6 @@ export function Composer(props: ComposerProps) {
     open.rows[chosen]?.choose();
   };
   const keyed = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
-    // Leave IME choices to the browser without letting Escape stop the turn.
     if (event.nativeEvent.isComposing) return event.stopPropagation();
     if (locked) return;
     if (menu !== null && MENU_KEYS.has(event.key)) {
@@ -1221,8 +1225,6 @@ export function Composer(props: ComposerProps) {
                 }}
                 className={cx(
                   "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:truncate placeholder:text-transparent touch:min-h-11",
-                  // In a short bubble the limits wrap below the route. Keep room
-                  // for that row and, when spent, the notice and recovery press.
                   printLine.vines.length < 2
                     ? "touch:max-h-[40cqh]"
                     : fallen.stuck === null

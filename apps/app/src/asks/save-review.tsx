@@ -29,8 +29,6 @@ export const SavingCalls = createContext<{
 
 const linesOf = (value: string) => value.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
-// Trim the common edges first. Bound the LCS table for large rewrites,
-// showing the whole replaced range if the table would be too large.
 export const editLines = (edit: SaveEdit): DiffLine[] => {
   const a = linesOf(edit.before ?? ""),
     b = linesOf(edit.after);
@@ -172,8 +170,8 @@ function Explanation({
           </p>
           <p className="m-0">
             <code>{review.listener.id}</code> from {review.machine} will run on
-            current and future Builders with their own permissions and
-            Automations. Drop keeps the local trial running.
+            current and future Builders wherever listeners are on. Each Builder
+            uses its own permissions. Drop keeps the local trial running.
           </p>
         </div>
       ) : (
@@ -207,8 +205,6 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
   const [finished, setFinished] = useState(false);
   const diffId = useId();
 
-  // Fetch the immutable proposal as soon as its card opens. The diff is
-  // calculated only if the person wants the source behind the explanation.
   useEffect(() => {
     if (!call) return;
     let live = true;

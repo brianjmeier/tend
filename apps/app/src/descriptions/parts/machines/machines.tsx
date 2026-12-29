@@ -13,14 +13,21 @@ import { drawn } from "../drawing";
 
 const inReach = (entry: MachineEntry): boolean => entry.kind !== "notConnected";
 
-const named = (
-  placeOf: (machine: string) => string,
-  entries: readonly MachineEntry[],
-): string => entries.map((entry) => placeOf(entry.machine)).join(" and ");
+const statusOf = (entry: MachineEntry): string => {
+  if (entry.kind !== "notConnected") return "In reach";
+  return entry.reach.kind === "trying" ? "Connecting" : "Out of reach";
+};
 
 const lineOf = (live: Live, placeOf: (machine: string) => string): string => {
   const out = live.data.machines.filter((entry) => !inReach(entry));
-  return out.length > 0 ? `${named(placeOf, out)} out of reach` : "";
+  return [...new Set(out.map(statusOf))]
+    .map((status) => {
+      const names = out
+        .filter((entry) => statusOf(entry) === status)
+        .map((entry) => placeOf(entry.machine));
+      return `${names.join(" and ")} ${status.toLowerCase()}`;
+    })
+    .join(" · ");
 };
 
 const factsOf = (live: Live, entry: MachineEntry): string =>
@@ -91,11 +98,10 @@ function List({ live }: { readonly live: Live }) {
             >
               {placeOf(entry.machine)}
             </b>
-            {inReach(entry) ? (
-              <BadgeChip words="In reach" tone="good" />
-            ) : (
-              <BadgeChip words="Out of reach" tone="plain" />
-            )}
+            <BadgeChip
+              words={statusOf(entry)}
+              tone={inReach(entry) ? "good" : "plain"}
+            />
             <span className="min-w-0 basis-full text-meta text-muted @min-[420px]/machines:ml-auto @min-[420px]/machines:basis-auto @min-[420px]/machines:text-right">
               {factsOf(live, entry)}
             </span>

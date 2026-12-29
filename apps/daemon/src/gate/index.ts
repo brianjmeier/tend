@@ -107,7 +107,6 @@ const isAllow = (decided: Decided): decided is Allow =>
   decided.kind === "yolo" ||
   decided.kind === "once";
 
-// Only pending checks and refusals (even dismissed ones) need the original input again.
 const journalEntry = (check: FullCheck) => {
   const { call, decided } = check;
   if (!isAllow(decided) || call.gated.kind === "command") return check;
@@ -231,7 +230,6 @@ export type Heard =
       readonly values: readonly string[];
       readonly tendy: TendyId | null;
     }
-  // The value a setting holds now, by its verdict's id, where that verdict may have to end with it.
   | {
       readonly kind: "needed";
       readonly value: string;
@@ -239,7 +237,6 @@ export type Heard =
       readonly garden: TendyId;
     };
 
-// The values the person refused before this daemon started, so that each refusal still ends with its value.
 export const refusedValues = (kept: Json | null): readonly Heard[] => {
   const read = decodeWith(keptVerdictsCodec, kept ?? []);
   return read.kind !== "decoded"
@@ -261,10 +258,8 @@ export const refusedValues = (kept: Json | null): readonly Heard[] => {
 export type Gate = {
   judge(call: GatedCall, signal: AbortSignal | null): Promise<Judgment>;
   kept(call: KeptCall, signal: AbortSignal): Promise<KeptJudged>;
-  // The person's answer about a value. Tend's own hand only ends a refusal of theirs, once the setting holds another value.
   answerKept(value: string, allows: boolean, by: Hand): Answer;
   late(check: CheckId, signal: AbortSignal | null): Promise<Judgment | null>;
-  /** A call that was allowed did not run after all, so the pass it used is there for the next one. */
   notRun(tendy: TendyId, gated: Gated): void;
   allowOnce(check: CheckId, by: Hand): Answer;
   dismiss(check: CheckId, by: Hand): Answer;
@@ -472,7 +467,6 @@ export const gate = (
         if (!entries.some((entry) => entry.id === id)) held.delete(id);
       return;
     }
-    // Track only held Tendies and stop as soon as all are accounted for.
     const missing = new Set(held.keys());
     for (const entry of entries)
       if (missing.delete(entry.id) && missing.size === 0) return;
@@ -837,7 +831,6 @@ export const gate = (
     }
   };
 
-  // A review takes its Tendy's turn at the gate, since a reviewer is handed one check at a time, and gives the turn up as late as any other call does.
   const askedInTurn = (call: GatedCall, tendy: TendyId): Promise<Outcome> =>
     new Promise((resolve, reject) => {
       heldOf(tendy)

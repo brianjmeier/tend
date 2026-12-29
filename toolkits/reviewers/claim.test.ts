@@ -13,11 +13,9 @@ import {
   startOf,
   status,
   TEND,
-  listsOpen,
-  listed,
 } from "../github/fixtures";
 import { GROUPS } from "./board";
-import { adrWhy, LOOK_MS, waitsWords } from "./index";
+import { adrWhy, waitsWords } from "./index";
 import {
   leave,
   reviewsIn,
@@ -40,6 +38,7 @@ import {
   SIGNED_IN,
   shownWith,
   heldInput,
+  EXAMPLE_CHANGE,
 } from "./fixtures";
 
 const HELD = RegionId.spelled("held");
@@ -101,60 +100,44 @@ const rowsOf = async (g: Garden, lead: Parameters<typeof deskRows>[1]) =>
   (await deskRows(g, lead)).map((row) => [row.group, row.word]);
 
 describe("a post's claim and the hold it posts", () => {
-  test("with two gardens on one repository, Approve it on each Reviewer's board posts that Reviewer's own words, never the other's", async () => {
+  test("two watches on one repository produce one Reviewer and one held approval", async () => {
     const planting = planted(true);
     const { g } = planting;
     const other = g.wear("lead");
     reviewsIn(g, idOf(other), "lead");
     for (const toolkit of ["pr", "github"])
       expect(g.carry(idOf(other), "lead", toolkit).kind).toBe("done");
-    listsOpen(g.world.http, [
-      { ...(listed(7, 1) as object), headRefOid: headOf(g, 7, 1) },
-    ]);
-    for (const _ of [1, 2, 3]) planting.detailed(opened(7, 1, KIM));
-    await g.advance(LOOK_MS);
-    await g.acted();
-    const reviewers = planting.starts().map((one) => one.tendy);
-    const words = [
-      "Ann's words: the totals match.",
-      "Bo's words: the rounding is right.",
-    ];
-    for (const [at, reviewer] of reviewers.entries()) {
-      const as = g.tendOf(reviewer);
-      await as.call("review-approval.hold", {
-        reasons: ["critical code"],
-        weakSpots: [],
-      });
-      shownAt(g, 1, "OPEN");
-      shownAt(g, 1, "OPEN");
-      g.world.http.respond(
-        "POST",
-        COMMENTS,
-        ok({ id: 90 + at, html_url: `${LINK}#issuecomment-${90 + at}` }),
-      );
-      await leave(g, as, 1, "approve", words[at]!);
-    }
-    const pressed = [];
-    for (const reviewer of [...reviewers].reverse()) {
-      posting(g);
-      await g.advance(LOOKED);
-      pressed.push(
-        (
-          await g.pressOn(reviewer as never, {
-            region: HELD,
-            at: 0,
-            label: "Approve it",
-            tool: "reviewers.approve",
-            input: heldInput(g, reviewer),
-          })
-        ).kind,
-      );
-    }
-    expect([
-      reviewers.length,
-      pressed,
-      reviewsSent(g).map(([, , body]) => body),
-    ]).toEqual([2, ["done", "done"], [words[1], words[0]]] as never);
+    const pull = opened(7, 1, KIM);
+    await planting.lookStarting([pull], [pull]);
+    expect(planting.starts()).toHaveLength(1);
+    const reviewer = planting.starts()[0]!.tendy;
+    const as = g.tendOf(reviewer);
+    const words = "The totals match.";
+    await as.call("review-approval.hold", {
+      reasons: ["critical code"],
+      weakSpots: [],
+      explain: EXAMPLE_CHANGE,
+    });
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      COMMENTS,
+      ok({ id: 90, html_url: `${LINK}#issuecomment-90` }),
+    );
+    await leave(g, as, 1, "approve", words);
+    expect(reviewsSent(g)).toEqual([]);
+    posting(g);
+    await g.advance(LOOKED);
+    const pressed = await g.pressOn(reviewer, {
+      region: HELD,
+      at: 0,
+      label: "Approve it",
+      tool: "reviewers.approve",
+      input: heldInput(g, reviewer),
+    });
+    expect(pressed.kind).toBe("done");
+    expect(reviewsSent(g).map(([, , body]) => body)).toEqual([words]);
   });
 
   test("a linked machine that never answers keeps no review from being posted on a pull request with a dismissed review: it lands inside the tool's deadline", async () => {
@@ -195,9 +178,6 @@ describe("a post's claim and the hold it posts", () => {
       TOOL_DEADLINE_MS,
       async () => {
         await flush();
-        // Advance until dispatch. Once the scripted POST has answered,
-        // only local work remains, including a native digest that cannot
-        // run on the fake clock. Wait for it without inventing a delay.
         if (reviewsSent(g).length > 0) await work;
       },
     );
@@ -269,7 +249,6 @@ describe("a post's claim and the hold it posts", () => {
       const first = await leave(g, as, 1, "approve", "Fine.");
       expect(refusal(first)).toStartWith("unreachable:");
       expect(reviewsSent(g)).toHaveLength(1);
-      // Supply a successful response for an unintended second submission.
       posting(g);
       const retried = await leave(g, as, 1, "approve", "Fine.");
       expect([

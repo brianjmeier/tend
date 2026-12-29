@@ -57,7 +57,6 @@ export type PoolWalk = {
   readonly fence: Fence;
 };
 
-/** Judges a route by the bans that reach the set of model defaults it is taken from. */
 export const banIn =
   (
     bans: readonly ModelBan<Credential>[],
@@ -229,8 +228,6 @@ const resolveStepOn = (
     });
     if (allowedOffers.length === 0) return null;
     if (step.target.kind === "default") {
-      // A default launch sends no model id. Check the program's actual
-      // preference before the id is lost, even if another offer is allowed.
       const preferred = one.offers.find((offer) => offer.preferred);
       if (preferred && !allowedOffers.includes(preferred)) return null;
     }
@@ -255,7 +252,6 @@ const resolveStepOn = (
     : null;
 };
 
-/** Every route a list may come to run: each of its models, on each of its accounts that runs it. */
 export const routesOn = (walk: PoolWalk): readonly Route[] =>
   (walk.models.length === 0 ? [DEFAULT_STEP] : walk.models).flatMap((step) =>
     walk.accounts.flatMap((one) => resolveStepOn(walk, one, step) ?? []),
@@ -309,8 +305,6 @@ const triedSteps = (
   return [first, ...walk.models.filter((_, at) => at !== want.at)];
 };
 
-// A limit belongs to an account. Keep its best compatible model, then
-// exhaust every account for that model before considering the next one.
 const ordered = (walk: PoolWalk, want: Want | null): readonly Route[] => {
   const routes: Route[] = [];
   const placed = new Set<PoolAccountLive>();
@@ -338,8 +332,6 @@ const runningAt = (walk: PoolWalk, route: Route): number | null => {
     (step) => sameTarget(step.target, target) && step.effort === route.effort,
   );
   if (exact >= 0) return exact;
-  // An alias or a translated effort may differ from the running route.
-  // Resolve against this account before guessing from the requested step.
   const here = walk.accounts.find((one) =>
     sameAccount(one.account, accountOf(route)),
   );
@@ -417,8 +409,6 @@ export const decideOnPool = (
     return freed(current) ? STAY : hold;
   }
 
-  // A pick may have waited on a limit. When it frees, even the same
-  // account may need a different model or effort before work resumes.
   if (event.kind === "pinned" || event.kind === "wake") {
     const best = routes.find(freed);
     if (!best) return hold;

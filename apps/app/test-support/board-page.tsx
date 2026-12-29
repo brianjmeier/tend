@@ -24,6 +24,7 @@ import { UNLIT, windowScreenOf } from "../src/screen/window-screen";
 import { openingOf } from "../src/shell/tabs";
 import { RESTING_APPEARANCE } from "./appearance";
 import { pickingNothing } from "./files";
+import { proposedSound } from "./proposed-sound";
 import { memoryNotes } from "./starts";
 
 const moss = TendyId.spelled("t-moss");
@@ -39,6 +40,12 @@ const [cap] = kept;
 const one = questionsOf(cap!)[0]!;
 const asks = [
   ...kept,
+  {
+    ...cap!,
+    id: CallId.spelled("ask-proposal"),
+    key: "proposal",
+    wants: withQuestions(cap!.wants, [proposedSound(one, moss)]),
+  },
   {
     ...cap!,
     id: CallId.spelled("ask-two"),
@@ -132,7 +139,6 @@ const frames = async (count: number) => {
 const HOLDERS =
   "[data-note], [data-kit-card], [data-side], [data-split] > div > *";
 const SPOKEN_ONLY_PX = 2;
-/** For each card: how wide it is, how far anything in it stands out of what holds it, and how much of it is cut off or scrolls across. */
 const fits = () =>
   Object.fromEntries(
     [
@@ -165,7 +171,6 @@ const fits = () =>
       ];
     }),
   );
-/** The cards once their drawings are laid out: the same through a few frames. */
 const settled = async () => {
   await ready("[data-note]");
   let last = "";

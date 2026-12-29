@@ -8,8 +8,6 @@ export type Observation = {
   effect: string;
   complete: boolean;
 };
-// Count observations, never sends. A pending surface can be present before
-// completion. A completed call may have no corresponding observation.
 export function correlate(
   trace: Trace,
   id: string,

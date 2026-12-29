@@ -51,7 +51,8 @@ import {
   type McpProxyServer,
   done as doneOf,
   doneLeaving,
-  type Automations,
+  LISTENERS,
+  type ListenerSwitch,
   type Looking,
   type Answering,
   type CallId,
@@ -59,6 +60,11 @@ import {
   type ThreadId,
   type BuildId,
   SettingId,
+  MODEL_DEFAULTS,
+  list,
+  MODEL_MATCHES,
+  modelDefault,
+  readModelMatches,
   type Answer,
   type Done,
   type Refusal,
@@ -97,6 +103,7 @@ import { SEAL_VERSION } from "../../../packages/protocol/src/seal";
 import type { Judge } from "../../../packages/programs/src/acp/hook";
 import {
   programOf,
+  claudeExternallyManaged,
   programsFound,
   shownNamesOf,
   type Adapters,
@@ -115,6 +122,7 @@ import {
 import { onDaemon } from "../../../packages/programs/src/environment";
 import {
   programToolsRefusal,
+  sameRoute,
   servedOf,
   servedTitle,
 } from "../../../packages/programs/src/index";
@@ -170,6 +178,7 @@ import {
   phoneDir,
 } from "../../../packages/world/src/install";
 import type { Data } from "../../../packages/view/src/index";
+import { githubProjectAt } from "../../../packages/world/src/github";
 import {
   nowAt,
   thrownWords,
@@ -200,7 +209,7 @@ import {
   toolWordsIn,
 } from "./gate/asked";
 import { openPaletteRuns } from "./palette/index";
-import { reviveCut, reviveHeard } from "./boot/revive";
+import { reviveCut } from "./boot/revive";
 import { madeHere, refusedUnder } from "./boot/folder";
 import { catalogs, type Catalogs } from "./catalogs/index";
 import { exportBoard } from "./boards/export";
@@ -333,6 +342,7 @@ import {
   type Usable,
 } from "./models/index";
 import { accounts } from "./models/accounts";
+import { providerKeys } from "./models/provider-keys";
 import { signIns } from "./models/sign-in";
 import {
   askedSignIns,
@@ -464,9 +474,8 @@ import {
   snoozeRoleOf,
   APPEARANCE,
   appearanceOf,
-  AUTOMATIONS,
   ANSWERED_BY_THE_PERSON,
-  AUTOMATIONS_SETTING,
+  LISTENERS_SETTING,
   OVERLAY_ALLOWED,
   OVERLAY_EXCLUDED,
   OVERLAY_HERE,
@@ -475,7 +484,7 @@ import {
   OVERLAY_OUT_OF_CAPTURES_DECL,
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
-  automationsOf,
+  listenerSwitchOf,
   CODE_OWN,
   CODE_OWN_SETTING,
   FIRST_RUN_SETTING,
@@ -488,6 +497,8 @@ import {
   gardenWrite,
   MODELS_BANNED,
   MODELS_BANNED_SETTING,
+  MODEL_DEFAULTS_SETTING,
+  MODEL_MATCHES_SETTING,
   MODELS_SPENT,
   MODELS_SPENT_SETTING,
   moveChanges,
@@ -683,8 +694,6 @@ const DECISIONS_SETTING = SettingId.spelled(DECISIONS);
 
 const CREDENTIAL_BYTES = 32;
 
-// GitHub refuses a file over 100 MB, so no file a Tendy could push is larger;
-// a large monorepo with its packages installed stays well under a million entries.
 const WORKTREE_LIMITS: Limits = { bytes: 100_000_000, entries: 1_000_000 };
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers");
@@ -705,7 +714,7 @@ const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
 
 export const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
-  AUTOMATIONS_SETTING,
+  LISTENERS_SETTING,
   REPOSITORY_SETTING,
   ...REBUILDABLE_SETTINGS,
   {
@@ -723,6 +732,8 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
   },
   MODELS_LADDERS_SETTING,
   MODELS_BANNED_SETTING,
+  MODEL_DEFAULTS_SETTING,
+  MODEL_MATCHES_SETTING,
   MODELS_SPENT_SETTING,
   ROLES_CARRY_SETTING,
   ROLE_LISTENERS_SETTING,
@@ -1378,7 +1389,6 @@ const composeIn = async (
     tendy: TendyId,
     call: ProgramCall,
     signal: AbortSignal,
-    // A program that shows its model no reason would read a wait as the person's no.
     saysWhy: boolean,
   ): Promise<GateAnswer> => {
     const read = gatedOf(call);
@@ -1472,14 +1482,38 @@ const composeIn = async (
           judged(tendy, call, signal, false),
         );
   };
-  const made: Made = { world, homes: `${under}/homes`, spent: NO_SIGNS, judge };
-  const keptCatalogs = catalogs({
+  const made: Made = {
+    world,
+    homes: `${under}/homes`,
+    spent: NO_SIGNS,
+    judge,
+    api: (entry, name) => keysHere.read(entry, name),
+  };
+  const keptCatalogs: Catalogs = catalogs({
     writer,
     clock: world.clock,
     machine,
     gardens: () => showing.roster().entries.map((entry) => entry.id),
-    entries: programsIn,
-    ask: (entry, signal) => programOf(adapters, made, entry).models(signal),
+    entries: (garden) =>
+      programsIn(garden).flatMap((entry) => [
+        entry,
+        ...(entry.kind === "claude-code"
+          ? choices.accounts().flatMap(({ account, instance }) =>
+              account.program === entry.name
+                ? [
+                    {
+                      ...entry,
+                      credential: account.credential,
+                      ...(instance ? { instance } : {}),
+                    },
+                  ]
+                : [],
+            )
+          : []),
+      ]),
+    ask: (entry, signal) =>
+      programOf(adapters, made, entry).models(signal, entry.credential),
+    updated: () => routed?.released(),
     report,
   });
   catalogued = keptCatalogs;
@@ -1511,7 +1545,6 @@ const composeIn = async (
           choices.startsOn(accountsOf(garden), SAFETY_REVIEWER).kind,
         ),
     });
-  // A Tendy's calls are reviewed on the accounts of the garden it stands in. What a garden's settings hold runs for the Tendies in it, so that goes by its own.
   const gating = gatingFrom(standing, {
     safety: (garden) => settings.taken(garden, GATE_SAFETY),
     unreviewed: underNoneLinked,
@@ -1552,6 +1585,50 @@ const composeIn = async (
   const choices = models({
     world,
     writer,
+    providers: {
+      machine,
+      entries: (garden) =>
+        programsIn(garden)
+          .filter((e) => e.machine === machine && e.on)
+          .map((entry) => ({
+            name: entry.name,
+            kind: entry.kind,
+            managed:
+              entry.kind === "claude-code" &&
+              claudeExternallyManaged(world.env.vars()),
+            offersFor: ({ credential }) => {
+              const kept = keptCatalogs.kept(
+                garden,
+                entry.name,
+                entry.kind === "claude-code" ? credential : undefined,
+              );
+              if (
+                kept?.failed ||
+                (!kept?.listed &&
+                  (credential.kind !== "own" ||
+                    choices
+                      .accounts()
+                      .some(({ account }) => account.program === entry.name)))
+              )
+                return null;
+              return kept?.listed?.models ?? [];
+            },
+            models: keptCatalogs.kept(garden, entry.name)?.listed?.models ?? [],
+          })),
+      defaults: (garden) => {
+        const read = decodeWith(
+          list(modelDefault),
+          valueOf(settings.read(garden, MODEL_DEFAULTS)),
+        );
+        return read.kind === "decoded" ? read.value : [];
+      },
+      matches: (garden) => {
+        const read = readModelMatches(
+          valueOf(settings.read(garden, MODEL_MATCHES)),
+        );
+        return read.kind === "decoded" ? read.value : [];
+      },
+    },
     defaults: defaultsFor,
     bans: bansFor,
     gardensAround: (garden) => [garden, ...showing.grownAbove(garden)],
@@ -1583,6 +1660,9 @@ const composeIn = async (
       (entry, at) => all.findIndex((one) => one.name === entry.name) === at,
     );
   };
+  const keysHere = providerKeys(secrets, choices, listedHere, () =>
+    unguessable(world),
+  );
   const accountsHere = accounts({
     world,
     homes: made.homes,
@@ -1592,11 +1672,21 @@ const composeIn = async (
       ...choices,
       signedIn: async (account) => {
         await choices.signedIn(account);
+        keptCatalogs.heard();
+        const garden = showing
+          .roster()
+          .entries.find((one) =>
+            programsIn(one.id).some(
+              (e) => e.name === account.program && e.machine === machine,
+            ),
+          );
+        if (garden) await keptCatalogs.again(garden.id, account.program);
         following.released();
       },
       removeAccount: async (account) => {
         const removed = await choices.removeAccount(account);
-        following.released();
+        keptCatalogs.heard();
+        checkLiveProviders();
         return removed;
       },
     },
@@ -1606,8 +1696,10 @@ const composeIn = async (
   });
   const picked = recents(writer);
   const gardenNames = (garden: TendyId): RouteNames =>
-    routeNamesOf(shownNamesOf(adapters, programsIn(garden)), (program) =>
-      keptCatalogs.kept(garden, program),
+    routeNamesOf(
+      shownNamesOf(adapters, programsIn(garden)),
+      (program) => keptCatalogs.kept(garden, program),
+      keysHere.label,
     );
   const routeNames = (tendy: TendyId): RouteNames =>
     gardenNames(standing(tendy));
@@ -1632,7 +1724,6 @@ const composeIn = async (
     wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
   });
   const overlayPage = overlayPageOn(world.clock, overlay.unheard);
-  /** What Home may see, by the list and the function computer use goes by. Null while either list does not read. */
   const homeSees = (): HomeSees | null => {
     const left = valueOf(settings.here(OVERLAY_EXCLUDED));
     const kept = decodeWith(
@@ -1655,7 +1746,6 @@ const composeIn = async (
   const homeSaw = homeSawOn({
     writer,
     clock: world.clock,
-    // A linked machine shows Home nothing of a screen, so only where Home runs does it hold what waits.
     isHome: () =>
       roster.root() !== null &&
       (here.kind !== "linked" || roster.homeOn() === machine),
@@ -1705,6 +1795,25 @@ const composeIn = async (
     report,
   });
   await given.start();
+  const checkProvider = (
+    tendy: TendyId,
+    on: import("../../../packages/programs/src/index").Route,
+  ) => {
+    if (!routed) return false;
+    const role = lookup.get(tendy)?.role;
+    if (!role) return false;
+    const next = choices.providerStart(tendy, role);
+    if (!next || (next.kind === "route" && sameRoute(next.route, on)))
+      return false;
+    routed.reconsider(tendy);
+    return true;
+  };
+  const checkLiveProviders = () => {
+    if (!routed) return;
+    for (const run of ran.all())
+      if (!run.ended) checkProvider(run.tendy, run.plan.route);
+    routed.released();
+  };
   const talks = conversations(
     world,
     `${under}/conversations`,
@@ -1714,6 +1823,7 @@ const composeIn = async (
       reminded: (tendy, round) => finished.reminded(tendy, round),
       forking: (tendy) => roster.forking(tendy),
       signedOut: (on) => choices.signedOut(accountOf(on)),
+      providerChanged: checkProvider,
       paced: (tendy) => {
         if (pacer?.paced(tendy)) return true;
         const line = agents;
@@ -1769,6 +1879,7 @@ const composeIn = async (
     report,
   });
   const ran = runs({
+    api: made.api,
     withoutMcp: (tendy, program, place) =>
       nativeMcps.forLaunch(tendy, program, place),
     project: projects.forLaunch,
@@ -1855,6 +1966,7 @@ const composeIn = async (
       },
     },
     repinned: (tendy, restoreModel) => following.repinned(tendy, restoreModel),
+    watchProviders: (tendy) => routed?.watch(tendy),
     hasProgramIssue: (tendy) => following.issue(tendy) !== null,
     childEnded: (starter) => finishedLater?.childEnded(starter),
     forget: async (tendy) => {
@@ -2055,7 +2167,6 @@ const composeIn = async (
     shownOn: readingsOn,
   });
   await keptPages.sweep(drawing.files());
-  // Only the machine the person sits at shows another machine's pages.
   if (here.kind === "dialing") {
     pagesNearby = farPages({
       files: pageFiles(hashing, `${under}/far-pages`, report),
@@ -2078,7 +2189,7 @@ const composeIn = async (
   let dataSettingsVer = -1;
   let dataTopoRev = -1;
   let dataFarVer = -1;
-  let autoCache = new Map<TendyId, ReturnType<typeof automationsOf>>();
+  let listenerCache = new Map<TendyId, ReturnType<typeof listenerSwitchOf>>();
   let repoCache = new Map<TendyId, ReturnType<typeof repositoryOf>>();
   const joinedData = (): Data => {
     const own = roster.roster();
@@ -2099,7 +2210,7 @@ const composeIn = async (
       canCacheGardenSettings &&
       (sVer !== dataSettingsVer || tRev !== dataTopoRev || fVer !== dataFarVer)
     ) {
-      autoCache = new Map();
+      listenerCache = new Map();
       repoCache = new Map();
       dataSettingsVer = sVer;
       dataTopoRev = tRev;
@@ -2118,13 +2229,13 @@ const composeIn = async (
         machines: machines.entries(),
         appearances: lastAppearances,
         moves: movesBook.read().waiting,
-        automationsOf: (garden) => {
+        listenerSwitchOf: (garden) => {
           if (!canCacheGardenSettings)
-            return automationsOf(settings.shownAt(garden, AUTOMATIONS));
-          let cached = autoCache.get(garden);
+            return listenerSwitchOf(settings.shownAt(garden, LISTENERS));
+          let cached = listenerCache.get(garden);
           if (cached === undefined) {
-            cached = automationsOf(settings.shownAt(garden, AUTOMATIONS));
-            autoCache.set(garden, cached);
+            cached = listenerSwitchOf(settings.shownAt(garden, LISTENERS));
+            listenerCache.set(garden, cached);
           }
           return cached;
         },
@@ -2180,10 +2291,12 @@ const composeIn = async (
     sitsHere: here.kind === "dialing",
     far: (garden) => farListings.settings(garden),
     safety: (garden) => gatingIn.safety(garden),
-    touched: () => {
+    touched: (ids) => {
       mcpSettingsChanged = true;
       changes.touch();
       catalogued?.heard();
+      if (ids?.some((id) => id === PROGRAMS || id.startsWith("models.")))
+        checkLiveProviders();
     },
     report,
   });
@@ -2223,26 +2336,12 @@ const composeIn = async (
   const lookingFor = (tendy: TendyId): Looking => {
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return { kind: "stopped", garden: tendy };
-    return automationsOf(settings.taken(standing.garden, AUTOMATIONS)) === "on"
+    return listenerSwitchOf(settings.taken(standing.garden, LISTENERS)) === "on"
       ? { kind: "looks" }
       : { kind: "stopped", garden: standing.garden };
   };
-  const automationsFor = (tendy: TendyId): Automations =>
+  const listenerSwitchFor = (tendy: TendyId): ListenerSwitch =>
     lookingFor(tendy).kind === "looks" ? "on" : "off";
-  const automationsKeptOn = (tendy: TendyId): MachineId | null => {
-    const above =
-      here.kind === "linked" ? (DIALING_MACHINE as MachineId) : null;
-    const standing = showing.gardenOf(tendy);
-    if (standing.kind === "off") return above;
-    const from = settings.taken(standing.garden, AUTOMATIONS)?.from;
-    const at =
-      from?.kind === "chosen" || from?.kind === "unheard"
-        ? from.at
-        : roster.root();
-    if (at === null || roster.known(at)) return null;
-    const host = showing.host(at);
-    return above ?? (host.kind === "away" ? host.machine : null);
-  };
   const paced = pacing({
     sleepers: () => roster.sleepers(),
     cut: () => new Set(roster.cut().map((one) => one.tendy)),
@@ -2767,6 +2866,7 @@ const composeIn = async (
     report,
   });
   finishedLater = finished;
+  lookup.watch(finished.observed, life.signal);
   const agentIdle = SettingId.spelled(limitId("agents", "idleLimit"));
   const releaser = releasing({
     world,
@@ -2817,8 +2917,6 @@ const composeIn = async (
     admit: admission(showing.roster, () => held),
     turns: talks.events,
     betweenTurns: roster.betweenTurns,
-    // A local token can outlive the owner while the last held write
-    // finishes. Only callers without a local run may have no owner.
     programAdmission: (tendy) => {
       const ownerless = talks.of(tendy) === null;
       const eligible = () =>
@@ -2951,6 +3049,7 @@ const composeIn = async (
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
     fate: (tendy) => roster.fate(tendy),
+    waitForResult: finished.waitForResult,
     resultOf: async (tendy) => {
       const listed =
         showing.host(tendy).kind === "away"
@@ -3128,7 +3227,7 @@ const composeIn = async (
                 garden: caller.garden,
                 role: entry.role,
                 safety: gating.safety(caller.garden),
-                automations: automationsFor(entry.id),
+                listenerSwitch: listenerSwitchFor(entry.id),
                 toolkits: heldShown(
                   registry(),
                   held.holds(entry),
@@ -3164,7 +3263,7 @@ const composeIn = async (
       lockedListeners().some((l) => l.role === role && l.id === id),
     farVersion: farListings.version,
     listening: (tendy) => (schedule === null ? [] : schedule.written(tendy)),
-    automations: automationsFor,
+    listenerSwitch: listenerSwitchFor,
     root: roster.root,
     onMachine: async (on, within, call, input, signal) =>
       ranIn(
@@ -3253,7 +3352,7 @@ const composeIn = async (
     touched: changes.touch,
     held: diagnostics.held,
     isolate: isolate(world.processes, composition.isolate),
-    automations: automationsFor,
+    listenerSwitch: listenerSwitchFor,
     shows: () =>
       withNoteSources(
         boardsShown(
@@ -3311,8 +3410,6 @@ const composeIn = async (
     press: running.pressHeld,
     report,
   });
-  // The listener's roster watcher already follows every changes pulse,
-  // including edits that only affect a board or note.
   loaded.code.watch(() => looking.reload(), loading.signal);
   loaded.code.watch(() => machines.codeReloaded(), loading.signal);
   loaded.code.watch(
@@ -3699,7 +3796,6 @@ const composeIn = async (
     for (const server of moved) await proxying.signOut(server.name);
   };
 
-  /** What follows a setting that is saved already. What could not be done is said and never refused, or the person's next change would be refused with it. */
   const hereFollowed = async (
     written: Answer,
     ids: readonly SettingId[],
@@ -3763,7 +3859,6 @@ const composeIn = async (
       : written;
   };
 
-  // Written only over what the page read, so a change made elsewhere since is not undone.
   const changeHere = async (
     input: InputOf<"settings.changeHere">,
     as: Caller,
@@ -3943,9 +4038,6 @@ const composeIn = async (
       roster.root() !== input.garden
     )
       return result;
-    // Return exactly the Home settings normally sent to the dialing machine.
-    // This stays on the link. The originating daemon consumes it before
-    // returning the ordinary change answer to the page.
     return {
       kind: "done",
       done: doneWith(result.done, "savedHome", {
@@ -4019,7 +4111,6 @@ const composeIn = async (
     mail: mailedBy,
   });
 
-  // A snoozed garden takes the settings of the garden it goes back into, so it takes others from the moment that one ends.
   const endedBy = async (
     tendy: TendyId,
     as: Caller,
@@ -4502,6 +4593,12 @@ const composeIn = async (
       here: () => machineWords(machine),
       programs: (home) =>
         programsIn(standing(home)).filter((one) => one.machine === machine),
+      lockedModel: (home, model) => {
+        const role = homeEntry()?.role;
+        return role === undefined
+          ? { kind: "none", why: HOME_AWAY }
+          : choices.lockedModel(home, role, model);
+      },
       steps: (home) => {
         const hosted = roster.hosting(home);
         return hosted.kind === "hosting" ? hosted.hosting.steps : [];
@@ -4515,8 +4612,7 @@ const composeIn = async (
       },
       models: keptCatalogs.kept,
       laidOver: choices.laidOver,
-      layOver: (home, route) =>
-        roster.layOver({ tendy: home, on: { kind: "route", route } }, by),
+      layOver: (home, on) => roster.layOver({ tendy: home, on }, by),
       takeOff: (home) => roster.takeOff(home, by),
     });
   const HOME_AWAY =
@@ -4527,7 +4623,6 @@ const composeIn = async (
     kind: "refused",
     refusal: { kind: { kind: "unreachable" }, why: HOME_AWAY },
   } as const;
-  /** Hands Home a share, and goes on after a Stop only when the person sent it since. */
   const goingOn = async (
     home: TendyId,
     stops: number | null,
@@ -4633,8 +4728,6 @@ const composeIn = async (
         ],
       });
     }),
-    // Use the same local and last-heard values as Settings, without fetching
-    // an entire form (or calling a linked machine) for every garden.
     procedure("settings.compare", "app", async ({ ids }) => {
       const home = roster.root();
       if (home === null) return [];
@@ -4647,15 +4740,43 @@ const composeIn = async (
             ["toggle", "text", "select"].includes(setting.control.kind),
         )
         .map(({ setting }) => setting.id);
-      return showing.roster().entries.map(({ id: garden }) => ({
-        garden,
-        values: fields.flatMap((id) => {
-          const current = settings.shownAt(garden, id);
-          return current
-            ? [{ id, from: current.from, value: current.value }]
-            : [];
+      const github = SettingId.spelled("repository.github");
+      const projects = new Map<string, Promise<string | null>>();
+      const projectOf = async (address: string) => {
+        const found = await githubProjectAt(world, address, life.signal);
+        return found && found !== "delayed"
+          ? `${found.owner}/${found.name}`
+          : null;
+      };
+      return Promise.all(
+        showing.roster().entries.map(async ({ id: garden, machine: on }) => {
+          const values = fields.flatMap((id) => {
+            const current = settings.shownAt(garden, id);
+            return current
+              ? [{ id, from: current.from, value: current.value }]
+              : [];
+          });
+          if (asked.has(github) && on === machine) {
+            const repo = settings.shownAt(garden, REPOSITORY);
+            if (
+              repo &&
+              repo.from.kind !== "unheard" &&
+              typeof repo.value === "string" &&
+              repo.value.startsWith("/")
+            ) {
+              const address = repo.value;
+              const project = projects.get(address) ?? projectOf(address);
+              projects.set(address, project);
+              values.push({
+                id: github,
+                from: repo.from,
+                value: { address, project: await project },
+              });
+            }
+          }
+          return { garden, values };
         }),
-      }));
+      );
     }),
     procedure("settings.list", "app", async () => {
       const root = roster.root();
@@ -4688,7 +4809,6 @@ const composeIn = async (
         ? answered(doneOf("recorded", input.row))
         : { kind: "refused", error: "invalid", why: recorded.why };
     }),
-    // Said only here: an update waits for the starts this daemon makes, and not for a machine that starts by itself.
     procedure("machines.links", "app", async () =>
       machines
         .links()
@@ -4756,12 +4876,41 @@ const composeIn = async (
         ? listed
         : listed.map((one) => ({ ...one, underWay: [] }));
     }),
-    procedure("accounts.add", "app", (input) =>
-      accountsHere.add(input.program, input.name),
+    procedure("accounts.add", "app", async (input) => {
+      const answer = await accountsHere.add(input.program, input.name);
+      if (answer.kind === "done") keptCatalogs.heard();
+      return answer;
+    }),
+    procedure("accounts.addKey", "app", async (input, as) => {
+      if (as.kind !== "app" || as.from !== "here" || input.machine !== machine)
+        return refused("denied", "Add an API key on its own machine.");
+      const answer = await keysHere.add(input);
+      if (answer.kind === "done") {
+        keptCatalogs.heard();
+        following.released();
+      }
+      return answer;
+    }),
+    procedure("accounts.remove", "app", async (input) => {
+      if (!keysHere.has(input.program, input.name))
+        return accountsHere.remove(input.program, input.name);
+      const answer = await keysHere.remove(input.program, input.name);
+      keptCatalogs.heard();
+      checkLiveProviders();
+      return answer;
+    }),
+    procedure("accounts.retryable", "app", async () =>
+      accountsHere.retryable(),
     ),
-    procedure("accounts.remove", "app", (input) =>
-      accountsHere.remove(input.program, input.name),
-    ),
+    procedure("accounts.retry", "app", async (input) => {
+      const result = await accountsHere.retry(
+        input.program,
+        input.account,
+        input.spent,
+      );
+      if (result.kind === "done") following.released();
+      return result;
+    }),
     procedure("accounts.schedule", "app", (input) =>
       accountsHere.schedule(input.program, input.name, input.reset),
     ),
@@ -5478,7 +5627,6 @@ const composeIn = async (
               root: roster.root,
             })
           : null;
-      // Before it is sent, so that a Tendy that acts on the words is not held by an older Stop.
       if (to !== null) {
         const id =
           handler.name === "tendies.say" || handler.name === "overlay.say"
@@ -5536,7 +5684,6 @@ const composeIn = async (
   if (gated.kind === "refused") return gated;
 
   if (roster.homeOn() === machine) {
-    // Before Home runs again. A linked machine cannot know which apps were taken back while it was cut off, so nothing of the screen waits over its start.
     await (here.kind === "linked" ? homeSaw.went(null) : homeSaw.followed());
     if (roster.root() !== null) {
       const home = await upgradedAt(
@@ -6038,7 +6185,7 @@ const composeIn = async (
     "reviving the Tendies a restart cut off",
     report,
     (signal) =>
-      reviveHeard(
+      reviveCut(
         {
           cut: () => [
             ...roster.cut(),
@@ -6049,8 +6196,6 @@ const composeIn = async (
             })),
           ],
           revive: async (tendy) => {
-            // Respect the same automation settings and machine checks as a
-            // cut turn, but carry the actual queue without adding a wake prompt.
             if (recover.has(tendy)) {
               const mark = recover.get(tendy);
               recover.delete(tendy);
@@ -6071,10 +6216,8 @@ const composeIn = async (
             return revived;
           },
         },
-        automationsKeptOn,
-        farListings.readAfter,
-        (reviving) =>
-          reviveCut(reviving, automationsFor, world.clock, report, signal),
+        world.clock,
+        report,
         signal,
       ),
   );

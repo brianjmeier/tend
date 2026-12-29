@@ -79,7 +79,6 @@
 
 @utility press-primary {
   transform-origin: center bottom;
-  /* Compress less across the label. Both axes rest at 1 with reduced motion. */
   --press-scale-x: calc((2 + var(--press-scale)) / 3);
   &:enabled:not([aria-disabled="true"]) {
     @media (hover: hover) {
@@ -94,7 +93,6 @@
 }
 
 @utility press-label {
-  /* Move the contents toward the icon without changing the target's width. */
   &:not(.rounded-full):has(
       > :is([data-glyph], [data-loader], [data-press-icon]):first-child
     ) {
@@ -108,7 +106,6 @@
 @utility garden-rows {
   --row-gap: 1px;
   gap: var(--row-gap);
-  /* Only bridge adjacent garden rows, leaving move requests independent. */
   & > [data-garden] + [data-garden]::before {
     content: "";
     position: absolute;
@@ -389,7 +386,6 @@
   }
 }
 
-/* Drawings, pages, things side by side, columns and code have a width of their own. The rest is words. */
 @utility as-wide-as-its-drawings {
   width: max-content;
   min-width: min(100%, var(--container-reading));

@@ -37,7 +37,6 @@ const RINGED: FocusOptions & { readonly focusVisible: boolean } = {
 };
 
 const focusOn = (element: HTMLElement): void => {
-  // Ringed after a press with the pointer too: what the focus went to is all that says where it is.
   element.focus(RINGED);
   element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 };
@@ -123,7 +122,6 @@ const needAt = (target: EventTarget | null): HTMLElement | null => {
   return [...inside].at(-1) ?? null;
 };
 
-// An ask that holds the focus as a whole has shown none of its questions yet.
 const entered = (target: EventTarget | null): HTMLElement | null =>
   target instanceof Element && target.matches(ASK)
     ? target.querySelector<HTMLElement>(NEED)
@@ -147,7 +145,6 @@ const CALL = "[data-call], [data-call-line]";
 const keyOf = (call: HTMLElement): string | null =>
   call.dataset.call ?? call.dataset.callLine ?? null;
 
-// What a skip passes: the whole call that holds the focus, or the line that stands for one.
 export const callAt = (target: EventTarget | null): HTMLElement | null =>
   target instanceof Element
     ? (target.closest<HTMLElement>(CALL) ??
@@ -189,7 +186,6 @@ export const enterCall = (call: HTMLElement): void => {
   if (need !== undefined) focusOn(need);
 };
 
-// Round to the first of this board's others, once nothing waits anywhere else.
 export const roundFrom = (passed: HTMLElement | null): boolean => {
   const [first] = needsPast(passed);
   if (first === undefined) return false;

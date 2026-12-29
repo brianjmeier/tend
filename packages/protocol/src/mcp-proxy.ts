@@ -59,7 +59,6 @@ export type McpProxyServerOn = {
   readonly server: string;
 };
 
-/** Whether Settings' Sign in joins the sign-in already open for a server, or begins afresh, as Restart sign-in does. */
 export type McpProxySignInStart = "join" | "afresh";
 
 export type McpProxySignInBegin = McpProxyServerOn & {
@@ -116,7 +115,6 @@ export const MCP_SIGN_IN_QUESTION =
 
 const LOOPBACK: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
-/** Whether a sign-in address an MCP server gave is one Tend opens for the person. */
 export const opensAsSignIn = (address: string): boolean => {
   const url = URL.parse(address);
   if (url === null || url.username !== "" || url.password !== "") return false;

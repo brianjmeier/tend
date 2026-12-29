@@ -61,7 +61,6 @@ test("a value refused once is sent again when it is typed again later", async ()
   expect(sent).toEqual(["one", "two", "one"]);
 });
 
-// The field as its row draws it: a value on its way shows as the value until it is refused, and saves finish in order.
 function Row({ refuse }: { readonly refuse: Promise<boolean> }) {
   const [value, setValue] = useState("adr");
   const before = useRef(refuse);

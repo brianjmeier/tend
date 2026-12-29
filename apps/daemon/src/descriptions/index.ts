@@ -86,31 +86,26 @@ export type Descriptions = {
     describing: Describing,
     writtenBy: WrittenBy,
   ): Promise<Answer>;
-  /** What a draft that stands on no board yet keeps, so it is made together with its cards. */
   opening(
     cards: readonly NewCard[],
   ): (doc: Doc, tendy: TendyId) => OpeningBoard;
-  /** A card written on a draft by who prepares it, unless it is refused by the time the write lands. */
   card(
     tendy: TendyId,
     card: NewCard,
     refusing: () => Answer | null,
   ): Promise<Answer>;
-  /** The cards of these names, as they were written, to send to another board. */
   lift(
     tendy: TendyId,
     names: readonly string[],
   ):
     | { readonly kind: "lifted"; readonly cards: readonly NewCard[] }
     | { readonly kind: "refused"; readonly answer: Answer };
-  /** Writes every one of these cards or none, under the names the answer gives. */
   take(
     tendy: TendyId,
     sender: { readonly by: TendyId; readonly from: string },
     cards: readonly NewCard[],
     refusing: () => Answer | null,
   ): Promise<Taken>;
-  /** The names of the cards written on its own board, not those its role's template ships. */
   cards(tendy: TendyId): readonly string[];
   read(tendy: TendyId): Described;
   press(press: GardenPress): Promise<Answer>;
@@ -351,7 +346,6 @@ export const descriptions = (options: DescriptionsOptions): Descriptions => {
       return { kind: "refused", answer: refused("invalid", twice) };
     let described: Described = board.shown(doc, tendy);
     let parts: ReadonlyMap<PartKey, Json | null> = new Map();
-    // A new card goes above the others, so the last is written first.
     for (const card of [...cards].reverse()) {
       const refusing = draftCardRefusal(describer, card.statements);
       if (refusing !== null)

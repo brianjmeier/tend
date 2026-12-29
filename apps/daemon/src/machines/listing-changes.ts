@@ -57,7 +57,6 @@ const sent: Shaped<Sent> = union<Sent>({
 
 const KEYS = ["id", "garden", "tendy", "by", "region", "page"] as const;
 
-// Both ends name a row alike, so a daemon that names rows otherwise cannot read these changes.
 const keyOf = (row: Json): string | null => {
   if (!isRecord(row)) return null;
   const { ask } = row;
@@ -127,7 +126,6 @@ const changeBetween: Between<Json> = (was, now) => {
     const after = Object.keys(now);
     const gone = before.filter((key) => !Object.hasOwn(now, key));
     const kept = before.filter((key) => Object.hasOwn(now, key));
-    // Fields land in the order they were held, new ones last.
     if (kept.some((key, at) => after[at] !== key))
       return { kind: "set", value: now };
     const changed = changedIn(fieldsOf(was), fieldsOf(now), changeBetween);
@@ -222,7 +220,6 @@ const listingBetween = (was: Kept, now: Kept): Change => ({
   changed: changedIn(was.parts, now.parts, partBetween),
 });
 
-// A reader that asks again before an answer lands still names the listing it holds.
 const KEPT_AT_MOST = 3;
 
 export type ListingsSent = {
@@ -280,7 +277,6 @@ export const listingRead = (
   held: ListingHeld | null,
   answer: Json,
 ): Decoded<ListingHeld> => {
-  // A daemon from before changes were sent answers with the listing itself.
   if (!isRecord(answer) || !Object.hasOwn(answer, "kind"))
     return { kind: "decoded", value: { at: null, listing: answer } };
   const read = decodeWith(sent, answer);

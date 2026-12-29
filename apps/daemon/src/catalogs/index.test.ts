@@ -568,3 +568,51 @@ describe("a program asked for its models again on request", () => {
     expect(b.asks).toHaveLength(0);
   });
 });
+
+import { CredentialName } from "../../../../packages/programs/src/index";
+
+test("two credentials sharing a program retain distinct model catalogs", async () => {
+  const api = {
+    kind: "tag" as const,
+    name: CredentialName.spelled("api.regional"),
+  };
+  const own = claude("claude-code");
+  const regional = { ...own, credential: api };
+  const b = await bench([[HOME, [own, regional]]]);
+  try {
+    b.made().start();
+    await until(() => b.asks.length === 2);
+    await answered(b, 0, LISTED);
+    await answered(b, 1, RELISTED);
+    expect(b.made().kept(HOME, own.name)?.listed?.models).toEqual(LARGE);
+    expect(b.made().kept(HOME, own.name, api)?.listed?.models[0]?.name).toBe(
+      "Small",
+    );
+  } finally {
+    await b.made().stop();
+    await b.writer().close();
+  }
+});
+
+test("a replacement sign-in never reads the catalog of the old login with its name", async () => {
+  const credential = {
+    kind: "home" as const,
+    name: CredentialName.spelled("office"),
+  };
+  const entry = { ...claude("claude-code"), credential, instance: "first" };
+  const b = await bench([[HOME, [entry]]]);
+  try {
+    b.made().start();
+    await until(() => b.asks.length === 1);
+    await answered(b, 0, LISTED);
+    expect(b.made().kept(HOME, entry.name, credential)?.listed?.models).toEqual(
+      LARGE,
+    );
+    const replacement = { ...entry, instance: "second" };
+    b.lists.set(HOME, [replacement]);
+    expect(b.made().kept(HOME, entry.name, credential)).toBeNull();
+  } finally {
+    await b.made().stop();
+    await b.writer().close();
+  }
+});

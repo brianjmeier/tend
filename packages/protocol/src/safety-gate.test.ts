@@ -20,7 +20,7 @@ test("only a change that leaves the gate known to review each call is not one th
     letsThrough(GATE_SAFETY, "a value of another build", "reviewing"),
     letsThrough(GATE_SAFETY, "reviewing", "yolo"),
     letsThrough(GATE_SAFETY, null, "reviewing"),
-    letsThrough("automations", "yolo", null),
+    letsThrough("listeners", "yolo", null),
   ]).toEqual([true, true, true, true, false, false, false]);
 });
 

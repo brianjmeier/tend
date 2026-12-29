@@ -19,7 +19,6 @@ import android.speech.SpeechRecognizer
 import androidx.annotation.RequiresApi
 
 object Assistant {
-  // From Android 13 an app can say its recognition service is not one for other apps to use. Before that, choosing Tend could take dictation away from them.
   private const val LEAST_API = 33
 
   fun state(context: Context): String {
@@ -48,7 +47,6 @@ class TendAssistantSessions : VoiceInteractionSessionService() {
   override fun onNewSession(args: Bundle?): VoiceInteractionSession = TendAssistantSession(this)
 }
 
-// Takes the text of the screen the person was on, then hands over to the card that listens. Android offers Tend as the assistant only from 13.
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class TendAssistantSession(context: Context) : VoiceInteractionSession(context) {
   private val main = Handler(Looper.getMainLooper())
@@ -90,7 +88,6 @@ class TendAssistantSession(context: Context) : VoiceInteractionSession(context) 
   }
 }
 
-// Android takes no assistant without a recognition service beside it, and drops one whose service is missing at the next start. This one recognizes nothing: the card uses the phone's own.
 class NoRecognition : RecognitionService() {
   override fun onStartListening(intent: Intent?, listener: Callback?) {
     runCatching { listener?.error(SpeechRecognizer.ERROR_CLIENT) }

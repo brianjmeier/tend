@@ -20,7 +20,6 @@ const DATA_BOUND: Duration = Duration::from_secs(30);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stopped {
     Failed(String),
-    // The build that last wrote the data is newer than this copy, so its daemon stays off it.
     Behind(String),
 }
 

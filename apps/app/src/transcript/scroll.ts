@@ -11,7 +11,6 @@ export type Anchor = { readonly row: number; readonly offset: number };
 export type ScrollAnchor =
   Anchor | { readonly row: "fork"; readonly offset: number };
 
-// Both row ranges and bottom edges increase down the transcript.
 export const firstEntry = (
   entries: NodeListOf<HTMLElement>,
   before: (entry: HTMLElement) => boolean,

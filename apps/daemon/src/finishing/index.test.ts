@@ -308,6 +308,9 @@ const bench = (shape: Shape) => {
   };
   return {
     snapshots: () => snapshots,
+    waitFor: (who: Tendy, peer: Tendy) =>
+      owned.waitForResult(who, peer, null, false),
+    observed: () => owned.observed({ entries: [...entries.values()] }),
     unheld,
     advance: (ms: number): void => {
       clock.advance(ms);
@@ -1153,6 +1156,40 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     });
   });
 
+  test("the starter and a waiting peer each hear a Builder result once, even if delivery is interrupted", async () => {
+    const b = bench({
+      parts: new Map([
+        [CHILD, started(LEAD)],
+        [LONE, started(LEAD)],
+      ]),
+      entries: [
+        entry(LEAD, null, null, { kind: "idle" }),
+        entry(CHILD, LEAD, null, { kind: "idle" }),
+        entry(LONE, LEAD, null, { kind: "idle" }),
+      ],
+    });
+    b.owed.set(CHILD, [HAND_IN, STOP]);
+    expect(b.waitFor(LEAD, CHILD)).toEqual(done("waiting", "moss"));
+    expect(b.waitFor(LONE, CHILD)).toEqual(done("waiting", "moss"));
+    await b.turn(LONE, IDLE);
+    expect(b.sent).toEqual([]);
+    expect(b.parts.has(LEAD)).toBe(false);
+    b.failing.send = true;
+    await b.leave(CHILD, DONE);
+    b.observed();
+    await settle();
+    expect(b.parts.get(LONE)?.sending).toHaveLength(1);
+    b.failing.send = false;
+    await b.restart();
+    b.observed();
+    await b.restart();
+    await b.stop();
+    expect(b.sent.map((one) => one.to).sort()).toEqual([LEAD, LONE]);
+    const answer = finishedWords("moss", DONE.outcome, DONE.words);
+    expect(b.sent.map((one) => one.words)).toEqual([answer, answer]);
+    expect(b.parts.get(LONE)?.peers).toEqual([]);
+  });
+
   test("a grandchild's result mails its own starter only", async () => {
     const b = bench({
       parts: new Map([
@@ -1406,6 +1443,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
         sending: [],
         obligations: [],
         settledRounds: [],
+        peers: [],
         promised: [],
       },
     ]);
@@ -2698,7 +2736,7 @@ describe("a tended pull request, as pr's watch records it and the judge holds it
       roles: [fixer],
     });
     onGitHub(g.world, "t0ken");
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     const wearer = g.wear("fixer");
     await wearer.call("pr.take", ONE);
     const me =

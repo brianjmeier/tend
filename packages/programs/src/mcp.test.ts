@@ -31,7 +31,6 @@ const taken = async (
   use,
 });
 
-/** A program whose projects Tend does not read. */
 const UNREAD = {
   read: { brings: { kind: "none", at: null }, notUsed: [] },
   use: WITHOUT,

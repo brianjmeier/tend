@@ -870,6 +870,7 @@ describe("a machine Home puts its own build on", () => {
     readonly readied: string[];
     readonly swept: string[];
     readonly handed: string[];
+    interrupts: boolean;
     refuses: string | null;
     held: (() => void) | null;
     holds: boolean;
@@ -887,6 +888,7 @@ describe("a machine Home puts its own build on", () => {
       readied: [],
       swept: [],
       handed: [],
+      interrupts: false,
       refuses: null,
       held: null,
       holds: false,
@@ -920,6 +922,7 @@ describe("a machine Home puts its own build on", () => {
               once: true,
             });
           });
+        if (seen.interrupts) throw new Error("transfer interrupted");
         if (seen.refuses !== null)
           return { kind: "refused", why: seen.refuses };
         const next = seen.builds.shift();
@@ -970,6 +973,68 @@ describe("a machine Home puts its own build on", () => {
       1,
     ]);
     b.life.abort();
+  });
+
+  test("a failed transfer before first contact does not leave the machine updating", async () => {
+    const { b, seen } = placingOn();
+    b.host("tend-devbox").lanes = false;
+    seen.interrupts = true;
+    await b.machines.follow({ devbox: "tend-devbox" });
+    await settle();
+    const link = b.machines.links()[0];
+    b.life.abort();
+    expect(reported.splice(0)).toEqual([
+      expect.stringContaining("transfer interrupted"),
+    ]);
+    expect(link).toMatchObject({
+      link: { kind: "down" },
+      start: { kind: "failed" },
+    });
+  });
+
+  test("a reachable box receiving Tend before its first link is not lost; losing a live link during replacement is still a loss", async () => {
+    const { b, seen } = placingOn();
+    const host = b.host("tend-devbox");
+    host.lanes = false;
+    seen.builds.push("far-1", "home-1");
+    seen.holds = true;
+    await b.machines.follow({ devbox: "tend-devbox" });
+    await settle();
+    const status = () => [b.machines.entries()[0], b.machines.links()[0]];
+    const placing = status();
+    seen.held?.();
+    await pass(b.clock, 2_000);
+    const replacing = status();
+    host.pipe.refuse(devbox, { kind: "unreachable" });
+    host.pipe.cut(devbox);
+    await settle();
+    const lost = status();
+    host.pipe.admit(devbox);
+    seen.holds = false;
+    seen.held?.();
+    await pass(b.clock, 2_000);
+    const recovered = status();
+    b.life.abort();
+    expect(recovered).toMatchObject([
+      { kind: "connected" },
+      {
+        link: { kind: "connected" },
+        start: { kind: "steady" },
+        build: HOME_BUILD,
+      },
+    ]);
+    expect(placing).toMatchObject([
+      { kind: "notConnected", reach: { kind: "trying" } },
+      { link: { kind: "updating" }, start: { kind: "placing" } },
+    ]);
+    expect(replacing).toMatchObject([
+      { kind: "connected" },
+      { link: { kind: "connected" }, start: { kind: "placing" } },
+    ]);
+    expect(lost).toMatchObject([
+      { kind: "notConnected", reach: { kind: "down" }, redials: true },
+      { link: { kind: "down" } },
+    ]);
   });
 
   test("Stop while the build is on its way ends that, stops the daemon there, and is no failure; Start puts it there again", async () => {

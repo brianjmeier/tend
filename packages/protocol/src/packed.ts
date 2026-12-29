@@ -12,19 +12,10 @@ const NUMBER = /-?[\d.eE+-]+/y;
 const EMPTIED = /""|0|@/g;
 const WHICH = /^\d+$/;
 
-/** The most any part of a packed first line may come to, and all that its shared texts add. */
 export const PART_BOUND = 32 * 1024 * 1024;
 
-/** A line of JSON taken apart: its frame, with every text and number emptied, and what was in them, a line for each. */
 export type Apart = { readonly frame: string; readonly values: string };
 
-/**
- * What may cross once and then as which one it was: for a place in the
- * gardens, written as `.data.descriptions.text`, the JSON texts and objects that
- * Tend's code or the person's own toolkits put there. Whoever carries the
- * line can see that something was one of these, so nothing that was written
- * in a garden may be among them.
- */
 export type Shared = ReadonlyMap<string, readonly string[]>;
 
 const quoteAfter = (line: string, at: number): number => {
@@ -37,14 +28,6 @@ const quoteAfter = (line: string, at: number): number => {
   }
 };
 
-/**
- * Packing makes a line shorter when two things in it are alike, and whoever
- * carries the line sees how long it is. So only the frame may be packed. It
- * holds how things nest, true, false and null, and the names that are Tend's
- * own. Every text, every number and any other name is among the values, which
- * cross as they are. A shared text is a value like any other the first time,
- * and after that only which one it was.
- */
 export const takenApart = (
   line: string,
   isOwn: (name: string) => boolean,
@@ -127,14 +110,11 @@ export const putTogether = ({ frame, values }: Apart): string => {
 };
 
 export type Packed = {
-  /** The frame, deflated. */
   readonly bytes: Uint8Array;
-  /** How long the frame is once unpacked. */
   readonly length: number;
   readonly values: Uint8Array;
 };
 
-/** How a packed stream starts: how long the packed frame is, how long it is unpacked, how long the values are, then the frame and the values. */
 export const packedFirst = ({ bytes, length, values }: Packed): Uint8Array => {
   const head = new Uint8Array(HEAD_BYTES);
   const says = new DataView(head.buffer);
@@ -149,7 +129,6 @@ export type PackedFirst = {
   readonly rest: Uint8Array;
 };
 
-/** Takes a packed stream as it comes, and gives its first line and what follows it once that line is all here. A line that says it is longer than one may be is not waited for. */
 export const packedReader = (): ((
   bytes: Uint8Array,
 ) => PackedFirst | "unusable" | null) => {

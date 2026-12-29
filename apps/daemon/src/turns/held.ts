@@ -30,7 +30,6 @@ export type PutBack = {
   readonly notice: Notice;
 };
 
-// What a program was given and had shown no sign of yet.
 export type Unseen = {
   readonly words: readonly Delivery[];
   readonly fyis: readonly Delivery[];
@@ -125,7 +124,6 @@ export type ReadHeld =
   | { readonly kind: "read"; readonly held: Held }
   | { readonly kind: "unreadable"; readonly why: string };
 
-// Tend 0.0.25 refuses a file with a field it does not know, and would drop the words that wait in it.
 export const heldText = ({ reading, unseen, ...kept }: Held): string =>
   JSON.stringify({
     ...kept,

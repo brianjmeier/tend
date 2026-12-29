@@ -107,7 +107,6 @@ export const GUIDANCE_FILE = "guidance.md";
 export type FakeProgram = Program & {
   play(turn: readonly Step[]): void;
   refuseDelivery(why: string): void;
-  /** Refuses every delivery that holds these words, also in a turn and however many others come before it. */
   refuseWords(words: string, why: string): void;
   refuseStop(why: string): void;
   refuseAnswer(why: string): void;

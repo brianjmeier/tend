@@ -4,6 +4,7 @@ import {
   defineRole,
   defineToolkit,
   doneAll,
+  isRecord,
   refused,
   stampOf,
   type Answer,
@@ -33,6 +34,7 @@ import {
   type Pull,
 } from "../github/fixtures";
 import {
+  acceptedAt,
   allSent,
   doneOf,
   graphqlOk,
@@ -43,6 +45,7 @@ import {
   writesSent,
 } from "./fixtures";
 import pr from "./index";
+import { branchKey, saidNotYet } from "./agreement";
 import { WAIT_LASTS_MS, WAIT_LASTS_WORDS } from "./owes";
 import { DRAFT_BY_HAND, TENDS_DRAFT } from "./waits";
 import { WATCH_LOOK_MS } from "./watch";
@@ -371,10 +374,17 @@ const idOf = (tend: Tend): TendyId => {
 const keepAs = (tend: Tend): Promise<Answer> =>
   call(tend, "pr.keepBlocks", { ...ONE });
 
-// A Tendy says what a pull request waits for once it tends it.
-const blockAs = async (tend: Tend, on: string): Promise<Answer> => {
+const blockAs = async (
+  tend: Tend,
+  on: string,
+  schedule?: string,
+): Promise<Answer> => {
   if (tend.caller.kind === "tendy") await call(tend, "pr.take", ONE);
-  return call(tend, "pr.waitFor", { ...ONE, on });
+  return call(tend, "pr.waitFor", {
+    ...ONE,
+    on,
+    ...(schedule !== undefined ? { schedule } : {}),
+  });
 };
 
 const unblockAs = (tend: Tend, by: string): Promise<Answer> =>
@@ -573,7 +583,6 @@ describe("blocks: what a keep does", () => {
     ]);
   });
 
-  // Tend drafts it for a wait, which is lifted while CI runs, so the draft is still Tend's to end.
   const tendsDraftLeft = async () => {
     const { g } = planted();
     await plantAccepted(g, head(1, 1), "robin/pr-1");
@@ -654,7 +663,7 @@ describe("blocks: what a keep does", () => {
     const kept = await keepAs(fixer);
     expect([kindOf(kept), why(kept)]).toEqual([
       "unreachable",
-      "not kept whole: the comment saying why: GitHub answered HTTP 422; draft went through; a look tries again while automations are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears",
+      "not kept whole: the comment saying why: GitHub answered HTTP 422; draft went through; a look tries again while listeners are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears",
     ]);
     shows(g, DRAFT);
     await keepAs(fixer);
@@ -718,6 +727,256 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
   const waitAs = (tend: Tend, on: string): Promise<Answer> =>
     call(tend, "pr.waitFor", { ...ONE, on });
 
+  test("a list replaces the caller's waits together, including an empty list", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    doneOf(await waitAs(fixer, "approvals: 9"));
+    shows(g, DRAFT);
+    comments(g, 1);
+    const replaced = doneOf(
+      await call(fixer, "pr.waitFor", {
+        ...ONE,
+        on: ["check: lint", "approvals: 3"],
+      }),
+    );
+    expect(
+      (replaced.blocks as readonly { by: string }[]).map((one) => one.by),
+    ).toEqual(["check: lint", "approvals: 3"]);
+    shows(g, DRAFT);
+    comments(g, 1);
+    const cleared = doneOf(await call(fixer, "pr.waitFor", { ...ONE, on: [] }));
+    expect(cleared.blocks).toEqual([]);
+  });
+
+  test("an invalid list or ambiguous replacement leaves all waits alone", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await blockAs(fixer, "approvals: 9"));
+    const sent = did(g).length;
+    const invalidInputs: readonly { readonly [key: string]: Json }[] = [
+      { on: ["check: lint", "#1"] },
+      { on: ["check: lint", 42] },
+      { on: [], insteadOf: "approvals: 9" },
+    ];
+    for (const input of invalidInputs) {
+      expect(
+        kindOf(await call(fixer, "pr.waitFor", { ...ONE, ...input })),
+      ).toBe("invalid");
+    }
+    expect(did(g)).toHaveLength(sent);
+    shows(g, DRAFT);
+    expect(doneOf(await call(fixer, "pr.gates", ONE)).blocked).toMatchObject([
+      { by: "approvals: 9" },
+    ]);
+  });
+
+  test.each(["add", "replace"] as const)(
+    "a wait %s checks the branch again in its transaction and leaves earlier waits intact",
+    async (kind) => {
+      const { g } = planted();
+      const fixer = g.wear("fixer");
+      shows(g, DRAFT);
+      comments(g, 1);
+      doneOf(await blockAs(fixer, "approvals: 9"));
+      shows(g, DRAFT, { headRefName: "robin/shelf" });
+      let changed = false;
+      g.swap({
+        kind: "toolkit",
+        toolkit: {
+          ...keeping,
+          tools: {
+            ...keeping.tools,
+            waitFor: {
+              ...keeping.tools.waitFor,
+              call: (
+                tend: Tend,
+                input: Parameters<typeof keeping.tools.waitFor.call>[1],
+              ) =>
+                keeping.tools.waitFor.call(
+                  {
+                    ...tend,
+                    store: {
+                      ...tend.store,
+                      transact: async (edit) => {
+                        if (!changed) {
+                          changed = true;
+                          await tend.store.update("pr:o/r#1", (raw) =>
+                            isRecord(raw) && isRecord(raw.tending)
+                              ? {
+                                  ...raw,
+                                  tending: {
+                                    ...raw.tending,
+                                    branch: "robin/gar-12-shelf",
+                                  },
+                                }
+                              : raw,
+                          );
+                        }
+                        return tend.store.transact(edit);
+                      },
+                    },
+                  },
+                  input,
+                ),
+            },
+          },
+        },
+      });
+      const before = writesSent(g);
+      const result = await call(fixer, "pr.waitFor", {
+        ...ONE,
+        on: kind === "add" ? "GAR-12" : ["check: lint", "GAR-12"],
+      });
+      expect([kindOf(result), why(result)]).toEqual([
+        "invalid",
+        ownTicketWords(ONE, "GAR-12"),
+      ]);
+      expect(changed).toBe(true);
+      expect(writesSent(g)).toEqual(before);
+      shows(g, DRAFT);
+      expect(doneOf(await call(fixer, "pr.gates", ONE)).blocked).toMatchObject([
+        { by: "approvals: 9" },
+      ]);
+    },
+  );
+
+  test("a replacement checks the recorded tender in its transaction, after its earlier permission check", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const other = g.wear("fixer");
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await blockAs(fixer, "approvals: 9"));
+    let changed = false;
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...keeping,
+        tools: {
+          ...keeping.tools,
+          waitFor: {
+            ...keeping.tools.waitFor,
+            call: (
+              tend: Tend,
+              input: Parameters<typeof keeping.tools.waitFor.call>[1],
+            ) =>
+              keeping.tools.waitFor.call(
+                {
+                  ...tend,
+                  store: {
+                    ...tend.store,
+                    transact: async (edit) => {
+                      if (!changed) {
+                        changed = true;
+                        await tend.store.update("pr:o/r#1", (raw) =>
+                          isRecord(raw) && isRecord(raw.tending)
+                            ? {
+                                ...raw,
+                                tending: { ...raw.tending, tendy: idOf(other) },
+                              }
+                            : raw,
+                        );
+                      }
+                      return tend.store.transact(edit);
+                    },
+                  },
+                },
+                input,
+              ),
+          },
+        },
+      },
+    });
+    const before = writesSent(g);
+    const result = await call(fixer, "pr.waitFor", {
+      ...ONE,
+      on: ["check: lint"],
+    });
+    expect([kindOf(result), why(result)]).toEqual([
+      "denied",
+      notTendedWords(ONE),
+    ]);
+    expect(changed).toBe(true);
+    expect(writesSent(g)).toEqual(before);
+    shows(g, DRAFT);
+    expect(doneOf(await call(other, "pr.gates", ONE)).blocked).toMatchObject([
+      { by: "approvals: 9" },
+    ]);
+  });
+
+  test("an empty list clears only the caller's reasons, not the person's or another Tendy's", async () => {
+    const { g } = planted();
+    const lead = g.wear("fixer");
+    const started = await lead.start({
+      role: "fixer",
+      parent: actsFor(lead.caller),
+      name: "Fern",
+      brief: "Fix the lid.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    });
+    const fixer = g.tendOf(String(doneOf(started).started) as TendyId);
+    doneOf(await call(fixer, "pr.take", ONE));
+    for (const [who, on] of [
+      [fixer, "approvals: 9"],
+      [g.press(g.home), "approvals: 9"],
+      [lead, "check: test"],
+      [fixer, "check: lint"],
+    ] as const) {
+      shows(g, DRAFT);
+      comments(g, 1);
+      doneOf(await waitAs(who, on));
+    }
+    shows(g, DRAFT);
+    comments(g, 1);
+    const cleared = doneOf(await call(fixer, "pr.waitFor", { ...ONE, on: [] }));
+    expect(cleared.blocks).toMatchObject([
+      { by: "approvals: 9", setBy: "the person" },
+      { by: "check: test", setBy: nameOf(lead) },
+    ]);
+  });
+
+  test("pressing another Tendy's button cannot set or replace the tender's waits", async () => {
+    const { g } = planted();
+    await call(g.wear("fixer"), "pr.take", ONE);
+    const other = g.wear("fixer");
+    const region = RegionId.spelled("canvas");
+    for (const on of ["check: test", ["check: test"], []]) {
+      const press = {
+        label: "Wait",
+        tool: "pr.waitFor",
+        input: { ...ONE, on },
+      };
+      doneOf(
+        await other.draw(
+          region,
+          {
+            kind: "stack",
+            items: [{ kind: "press", ...press, open: [], glyph: null }],
+          },
+          "own",
+        ),
+      );
+      const result = await g.pressOn(idOf(other), { region, at: 0, ...press });
+      expect([kindOf(result), why(result)]).toEqual([
+        "denied",
+        notTendedWords(ONE),
+      ]);
+    }
+    expect(writesSent(g)).toEqual([]);
+  });
+
   test("only the Tendy that tends the pull request says what it waits for", async () => {
     const { g } = planted();
     const other = g.wear("fixer");
@@ -726,6 +985,33 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
       "denied",
       notTendedWords(ONE),
     ]);
+  });
+
+  test("an agent cannot substitute a guessed deadline for another change", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    const before = g.world.http.sent().length;
+    const answer = await waitAs(fixer, untilIn(g, HOUR_MS));
+    expect(kindOf(answer)).toBe("invalid");
+    expect(why(answer)).toContain("ticket");
+    expect(why(answer)).toContain("schedule");
+    expect(g.world.http.sent()).toHaveLength(before);
+    expect(g.promised(idOf(fixer))).toEqual([]);
+  });
+
+  test("a schedule cannot turn another ticket into a timer", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    const answer = await call(fixer, "pr.waitFor", {
+      ...ONE,
+      on: "GAR-12",
+      schedule: "person",
+    });
+    expect(kindOf(answer)).toBe("invalid");
+    expect(g.promised(idOf(fixer))).toEqual([]);
+    expect(writesSent(g)).toEqual([]);
   });
 
   test("its turn at a time keeps it a draft until then, whoever set it: the head of its garden sets or lifts it as well as its tender", async () => {
@@ -757,7 +1043,11 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g);
     mutates(g, 1);
     comments(g, 2);
-    const set = await waitAs(lead, at(HOUR));
+    const set = await call(lead, "pr.waitFor", {
+      ...ONE,
+      on: at(HOUR),
+      schedule: "window",
+    });
     await g.advance(HOUR);
     shows(g, DRAFT);
     mutates(g, 1);
@@ -835,8 +1125,12 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
+    linear.answer = doneAll({
+      closed: [],
+      titles: [{ ticket: "GAR-12", title: "Keep the lid shut" }],
+    });
     const before = g.promised(tender);
-    await waitAs(fixer, "GAR-12");
+    doneOf(await waitAs(fixer, "GAR-12"));
     const waiting = g
       .promised(tender)
       .map((one) => [one.words, Date.parse(one.until) - g.world.clock.now()]);
@@ -847,9 +1141,50 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     const lifted = g.promised(tender);
     expect([before, waiting, lifted]).toEqual([
       [],
-      [["GAR-12 to land before o/r#1", WAIT_LASTS_MS]],
+      [["“Keep the lid shut” to close", WAIT_LASTS_MS]],
       [],
     ] as never);
+  });
+
+  test("a merge dependency shows its short title and still unblocks by number", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    shows(g, DRAFT);
+    for (let n = 0; n < 2; n++)
+      g.world.http.respond(
+        "GET",
+        `${REST}/pulls/4`,
+        ok({ merged: false, title: "Save the export" }),
+      );
+    comments(g, 2);
+    doneOf(await blockAs(fixer, "#4"));
+    expect(g.promised(idOf(fixer)).map((one) => one.words)).toEqual([
+      "“Save the export” to merge",
+    ]);
+    shows(g, DRAFT);
+    const view = doneOf(
+      await call(fixer, "pr.view", { ...ONE, reading: "whole" }),
+    );
+    expect(view.waits).toContainEqual(
+      expect.objectContaining({ short: "waits for “Save the export”" }),
+    );
+    shows(g, DRAFT);
+    g.world.http.respond(
+      "GET",
+      `${REST}/pulls/4`,
+      ok({ merged: false, title: "Save the report" }),
+    );
+    doneOf(await keepAs(fixer));
+    shows(g, DRAFT);
+    const renamed = doneOf(
+      await call(fixer, "pr.view", { ...ONE, reading: "whole" }),
+    );
+    expect(renamed.waits).toContainEqual(
+      expect.objectContaining({ short: "waits for “Save the report”" }),
+    );
+    shows(g, DRAFT);
+    doneOf(await unblockAs(fixer, "#4"));
+    expect(g.promised(idOf(fixer))).toEqual([]);
   });
 
   test("a head that leaves the pull request its tender waits on ends the tender's promise too", async () => {
@@ -900,7 +1235,13 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     const tender = idOf(fixer);
     await call(fixer, "pr.take", ONE);
     const waits = async (on: string): Promise<Json> => {
-      doneOf(await waitAs(fixer, on));
+      doneOf(
+        await call(fixer, "pr.waitFor", {
+          ...ONE,
+          on,
+          ...(on.startsWith("until ") ? { schedule: "person" } : {}),
+        }),
+      );
       return g
         .promised(tender)
         .map((one) => [
@@ -916,7 +1257,7 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g, DRAFT);
     expect([alone, await waits("GAR-12")]).toEqual([
       [["2026-01-05 10:00 UTC before o/r#1", HOUR_MS + LIFTED_WITHIN_MS]],
-      [["2026-01-05 10:00 UTC and GAR-12 to land before o/r#1", WAIT_LASTS_MS]],
+      [["2026-01-05 10:00 UTC and GAR-12 to close", WAIT_LASTS_MS]],
     ]);
   });
 
@@ -928,7 +1269,13 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g, owing);
     mutates(g, 1);
     comments(g, 2);
-    await waitAs(fixer, untilIn(g, HOUR_MS));
+    doneOf(
+      await call(fixer, "pr.waitFor", {
+        ...ONE,
+        on: untilIn(g, HOUR_MS),
+        schedule: "window",
+      }),
+    );
     const stands = async (): Promise<Json> => {
       shows(g, owing, DRAFT);
       const { owed } = doneOf(await call(fixer, "pr.owes", ONE));
@@ -938,7 +1285,6 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
       ];
     };
     const before = await stands();
-    // The lander here keeps it once a minute, beside pr's own clock.
     for (let read = 0; read < 100; read += 1) shows(g, owing, DRAFT);
     await g.advance(HOUR_MS);
     await g.acted();
@@ -987,6 +1333,277 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
       why: "the person said to leave it",
     });
     expect([waiting, g.promised(tender)]).toEqual([1, []] as never);
+  });
+});
+
+describe("a hold replaced, or lifted by mistake", () => {
+  const HOUR = 60 * 60_000;
+  const untilIn = (g: Garden, ms: number): string =>
+    `until ${new Date(g.clock.now() + ms).toISOString().slice(0, 19)}Z`;
+
+  const heldUntil = async (ms: number, more: Pull = {}) => {
+    const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    const fixer = g.wear("fixer");
+    const until = untilIn(g, ms);
+    shows(g, more);
+    mutates(g, more === AUTO ? 2 : 1);
+    comments(g, 2);
+    doneOf(await blockAs(fixer, until, "window"));
+    const before = did(g).length;
+    const told = said(g).length;
+    return {
+      g,
+      fixer,
+      until,
+      since: () => did(g).slice(before),
+      words: () => said(g).slice(told),
+      drafted: (...more: readonly Pull[]) =>
+        shows(g, DRAFT, { drafts: draftsOf(["ConvertToDraft"]) }, ...more),
+    };
+  };
+
+  const replacedBy = (tend: Tend, on: string, insteadOf: string) =>
+    call(tend, "pr.waitFor", {
+      ...ONE,
+      on,
+      insteadOf,
+      ...(on.startsWith("until ") ? { schedule: "window" } : {}),
+    });
+
+  test("replacing every wait and clearing the list never frees the draft in that call", async () => {
+    const held = await heldUntil(HOUR, AUTO);
+    const { g, fixer } = held;
+    for (const on of [[untilIn(g, 2 * HOUR), "check: test"], []]) {
+      held.drafted(approvedAt(head(1, 1), "ana", "kim"));
+      comments(g, 1);
+      doneOf(
+        await call(fixer, "pr.waitFor", {
+          ...ONE,
+          on,
+          ...(on.some((one) => one.startsWith("until "))
+            ? { schedule: "window" }
+            : {}),
+        }),
+      );
+    }
+    expect(held.since()).toEqual(["comment", "comment"]);
+    held.drafted();
+    expect(doneOf(await call(fixer, "pr.gates", ONE)).blocked).toEqual([]);
+  });
+
+  test("clearing the last wait does not change Not yet into permission", async () => {
+    const held = await heldUntil(HOUR);
+    const { g, fixer } = held;
+    g.choose("pr.nothingWithoutYou", "always");
+    const at = g.clock.now();
+    const decision = saidNotYet(
+      acceptedAt(head(1, 1), g.home, at),
+      head(1, 1),
+      at,
+    );
+    doneOf(
+      await g.press(g.home).call("pr.plant", {
+        key: branchKey("o", "r", "robin/pr-1"),
+        value: JSON.stringify(decision),
+      }),
+    );
+    held.drafted();
+    comments(g, 1);
+    doneOf(await call(fixer, "pr.waitFor", { ...ONE, on: [] }));
+    held.drafted(approvedAt(head(1, 1), "ana", "kim"));
+    const kept = doneOf(await keepAs(fixer));
+    held.drafted();
+    expect(doneOf(await call(fixer, "pr.gates", ONE)).holds).toContainEqual(
+      expect.objectContaining({
+        who: "turn",
+        line: expect.stringContaining("tomorrow"),
+      }),
+    );
+    expect([kept.wrote, held.since()]).toEqual([[], ["comment"]] as const);
+  });
+
+  test("a wait takes the place of another in one step: it stays a draft, one comment says both, and the old time ends nothing", async () => {
+    const held = await heldUntil(HOUR);
+    const { g, fixer, until } = held;
+    const later = untilIn(g, 16 * HOUR);
+    held.drafted();
+    comments(g, 1);
+    const set = doneOf(await replacedBy(fixer, later, until));
+    await g.advance(HOUR);
+    held.drafted();
+    doneOf(await keepAs(fixer));
+    expect([
+      (set.blocks as readonly { readonly by: string }[]).map((one) => one.by),
+      held.since(),
+    ]).toEqual([[later], ["comment"]]);
+    expect(held.words()[0]).toContain(
+      `removed ${until} and added ${later}. It waits for ${later}.`,
+    );
+  });
+
+  test("a wait of another kind takes its place too, and without a word of what it replaces both stand", async () => {
+    const held = await heldUntil(HOUR);
+    const { g, fixer, until } = held;
+    held.drafted();
+    comments(g, 1);
+    const both = doneOf(await blockAs(fixer, "approvals: 9"));
+    held.drafted();
+    comments(g, 1);
+    const one = doneOf(await replacedBy(fixer, "check: lint", until));
+    const waits = (answered: { readonly [field: string]: Json }) =>
+      (answered.blocks as readonly { readonly by: string }[]).map(
+        ({ by }) => by,
+      );
+    expect([waits(both), waits(one)]).toEqual([
+      [until, "approvals: 9"],
+      ["approvals: 9", "check: lint"],
+    ]);
+  });
+
+  test("a wait told to take its own place stays", async () => {
+    const held = await heldUntil(HOUR);
+    held.drafted();
+    const set = doneOf(await replacedBy(held.fixer, held.until, held.until));
+    expect([
+      (set.blocks as readonly { readonly by: string }[]).map((one) => one.by),
+      held.since(),
+    ]).toEqual([[held.until], []]);
+  });
+
+  test("a wait that is not there, or that the person set, is not replaced: nothing changes and nothing is sent", async () => {
+    const held = await heldUntil(HOUR);
+    const { g, fixer, until } = held;
+    const later = untilIn(g, 16 * HOUR);
+    held.drafted();
+    comments(g, 1);
+    doneOf(await blockAs(g.press(g.home), "approvals: 9"));
+    const sent = did(g).length;
+    const absent = await replacedBy(fixer, later, "#4");
+    const theirs = await replacedBy(fixer, later, "approvals: 9");
+    held.drafted();
+    const { blocked } = doneOf(await call(fixer, "pr.gates", ONE));
+    expect([kindOf(absent), why(absent)]).toEqual([
+      "invalid",
+      `#1 does not wait for #4; it waits for ${until}, approvals: 9`,
+    ]);
+    expect(kindOf(theirs)).toBe("denied");
+    expect(
+      (blocked as readonly { readonly by: string }[]).map((one) => one.by),
+    ).toEqual([until, "approvals: 9"]);
+    expect(did(g)).toHaveLength(sent);
+  });
+
+  test("a lifted hold frees nothing in the same call: a wait set next still finds a draft, and with none the next look marks it ready and turns auto-merge on", async () => {
+    const held = await heldUntil(HOUR, AUTO);
+    const { g, fixer, until } = held;
+    const lift = async (by: string) => {
+      held.drafted(approvedAt(head(1, 1), "ana", "kim"));
+      comments(g, 1);
+      return doneOf(await unblockAs(fixer, by));
+    };
+    const lifted = await lift(until);
+    const later = untilIn(g, 16 * HOUR);
+    held.drafted();
+    comments(g, 1);
+    doneOf(await blockAs(fixer, later, "window"));
+    await lift(later);
+    const slipped = held.since();
+    held.drafted();
+    mutates(g, 2);
+    doneOf(await keepAs(fixer));
+    expect(lifted.waits).toEqual([
+      "ready, auto-merge on: left to Tend's next look, so a wait set before then still holds it; pr.keepBlocks does it now",
+    ]);
+    expect([slipped, held.since().slice(slipped.length)]).toEqual([
+      ["comment", "comment", "comment"],
+      ["ready", "autoMergeOn"],
+    ]);
+  });
+});
+
+describe("a hold lifted where nobody looks at the pull request again", () => {
+  test("it is marked ready in the same call, as no look would", async () => {
+    const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    const person = g.press(g.home);
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    doneOf(await blockAs(person, "approvals: 9"));
+    shows(g, DRAFT, { drafts: draftsOf(["ConvertToDraft"]) });
+    mutates(g, 1);
+    comments(g, 1);
+    expect(doneOf(await unblockAs(person, "approvals: 9")).wrote).toEqual([
+      "ready",
+    ]);
+  });
+});
+
+describe("whose a draft is when Tend marks it ready and drafts it again within seconds", () => {
+  type Log = Parameters<typeof draftsOf>[0];
+
+  const heldAgain = async (opened: Pull, first: Log, shown: Log) => {
+    const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    const fixer = g.wear("fixer");
+    shows(g, opened);
+    if (opened.isDraft !== true) mutates(g, 1);
+    comments(g, 2);
+    doneOf(await blockAs(fixer, "approvals: 9"));
+    shows(g, DRAFT, { drafts: draftsOf(first) });
+    comments(g, 1);
+    doneOf(await unblockAs(fixer, "approvals: 9"));
+    shows(g, DRAFT, { drafts: draftsOf(first) });
+    mutates(g, 1);
+    doneOf(await keepAs(fixer));
+    shows(g, { drafts: draftsOf(shown) });
+    mutates(g, 1);
+    comments(g, 2);
+    doneOf(await blockAs(fixer, "approvals: 8"));
+    expect(did(g).filter((one) => one !== "comment")).toEqual(
+      opened.isDraft === true
+        ? ["ready", "draft"]
+        : ["draft", "ready", "draft"],
+    );
+    return async (log: Log) => {
+      shows(g, DRAFT, { drafts: draftsOf(log) });
+      const { manual, draftBy } = doneOf(await call(fixer, "pr.gates", ONE));
+      return [manual, draftBy];
+    };
+  };
+
+  const CASES: readonly (readonly [string, Pull, Log, Log])[] = [
+    [
+      "one Tend had drafted",
+      {},
+      ["ConvertToDraft"],
+      ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"],
+    ],
+    ["one opened as a draft", DRAFT, [], ["ReadyForReview", "ConvertToDraft"]],
+  ];
+
+  test.each(CASES)(
+    "%s stays Tend's though GitHub's log did not tell of the ready yet, and a draft the person makes after is theirs at once",
+    async (_name, opened, first, whole) => {
+      const judged = await heldAgain(opened, first, first);
+      expect([
+        await judged(whole),
+        await judged([...whole, "ReadyForReview", "ConvertToDraft"]),
+      ]).toEqual([
+        [false, "tend"],
+        [true, "hand"],
+      ]);
+    },
+  );
+
+  test("a look that read GitHub before all of it names nobody", async () => {
+    const judged = await heldAgain(
+      {},
+      ["ConvertToDraft"],
+      ["ConvertToDraft", "ReadyForReview"],
+    );
+    expect(await judged(["ConvertToDraft"])).toEqual([false, "unread"]);
   });
 });
 

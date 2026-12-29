@@ -14,11 +14,9 @@ export const PROJECTS_ANSWERED = SettingId.spelled("projects.ownSettings");
 export const USED = "Used";
 export const LEFT_OUT = "Left out";
 
-/** What the person answered about a project's own settings. */
 export type Kept = {
   readonly project: string;
   readonly answer: typeof USED | typeof LEFT_OUT;
-  /** One for each thing the person agreed to. Leaving them out goes for all. */
   readonly prints: readonly string[];
 };
 

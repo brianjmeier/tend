@@ -53,7 +53,6 @@ const staysAsNow = (listed: ListedSetting | null, value: Json): boolean =>
 const isList = (listed: ListedSetting | null): boolean =>
   listed !== null && listOf(listed.setting.control) !== null;
 
-// What Save changes, in its daemon's words until the person edits the row. Null where only the whole value says it.
 const changesOf = (
   listed: ListedSetting | null,
   row: SettingRow,
@@ -133,7 +132,6 @@ function Under({
   );
 }
 
-// All of the value Save writes, under a row whose own part leaves some of it out: a critical one, or a list whose changes could not be said, is never saved without being seen whole.
 function Whole({
   listed,
   row,

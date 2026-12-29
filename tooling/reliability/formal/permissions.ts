@@ -29,8 +29,6 @@ export type Event =
   | "aborted"
   | "rested";
 
-// Drive the two real admission closures with snapshots like those in turns.
-// Leave old owners healthy on replacement to isolate the identity check.
 export function local() {
   let current = owner();
   const send = (event: Event) => {
@@ -66,9 +64,6 @@ export function local() {
   return { send, capture: () => ownerAdmission(() => current) };
 }
 
-// The specification is a set of outstanding obligations, independent of the
-// implementation's generation numbers. Every captured permit is permanently
-// spent the first time eligibility is lost, even if a fresh one later works.
 type Due = "apply" | "resume" | "end" | "load" | "replace";
 
 function choices(due: Due[]): Event[] {
@@ -114,7 +109,6 @@ export function lifetimes(bound: number) {
     if (due.length === 0) fresh++;
     for (const [i, permit] of permits.entries()) {
       checks++;
-      // An approval alone neither revokes nor renews the original permit.
       const expected =
         due.length === 0 &&
         events.slice(i).every((event) => event === "approval");

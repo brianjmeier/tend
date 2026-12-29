@@ -44,7 +44,6 @@ export function MoreSheet({
       </Hides.Provider>
     </OnBoard.Provider>
   );
-  // The canvas can be panned and scaled. A sheet stays in the window.
   return seat === null
     ? sheet
     : createPortal(

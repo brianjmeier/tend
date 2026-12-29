@@ -16,9 +16,6 @@ export type Settlements = {
   readonly confirmedAttempt: string | null;
 };
 
-// A pull can return to a previously reviewed commit while GitHub still
-// omits our review. Keep the last settled round per head until closure.
-// The latest post stays in its original slot for older records and briefs.
 export const receiptAt = (
   was: Settlements,
   head: string,

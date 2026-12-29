@@ -12,7 +12,6 @@ afterEach(cleanup);
 
 type Click = { readonly after: number; readonly y: number };
 
-// Two rows' presses, the second pressed `after` ms later and `y` px further down. Each reports a first click, as WebKit does of a tap.
 const pressed = (glyph: IconName, { after, y }: Click): readonly string[] => {
   const clock = manualClock(0);
   const presses: string[] = [];

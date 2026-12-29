@@ -19,7 +19,6 @@ const CARRY = "roles.carry";
 const ONLY_HOME =
   "Only Home can propose an assignment in every garden. Ask Home to add this toolkit.";
 
-/** Home's settings as far as a Gardener needs them to add a toolkit. Finding uses Tend's own scorer, and a proposal waits for the person. */
 export const playedSettings = (
   toolkits: readonly Toolkit[],
   roles: readonly string[],

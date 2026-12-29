@@ -29,6 +29,7 @@ import type {
   RosterEntry,
   Stall,
 } from "../../../../packages/tend/src/ports";
+import type { ResultWait } from "../../../../packages/tend/src/result-waits";
 import { partKey } from "../runtime/stores";
 import {
   directKeysUnderIfIndexed,
@@ -76,9 +77,9 @@ export type Finishing = {
   readonly obligations: readonly Obligation[];
   readonly settledRounds: readonly SettledRound[];
   readonly promised: readonly Promised[];
+  readonly peers: readonly ResultWait[];
 };
 
-// The last round of each obligation its toolkit settled: assigned again, it counts on from there, so no reminder or stall reuses a mail key.
 export type SettledRound = Obligated & { readonly n: number };
 
 const causeCodec = struct<Cause>({
@@ -192,6 +193,7 @@ const finishingCodec = filledSince(
     obligations: [],
     settledRounds: [],
     promised: [],
+    peers: [],
   },
   struct<Finishing>({
     starter: nullable(TendyIdCodec),
@@ -202,6 +204,13 @@ const finishingCodec = filledSince(
     obligations: list(obligationCodec),
     settledRounds: list(settledRoundCodec),
     promised: list(promisedCodec),
+    peers: list(
+      struct<ResultWait>({
+        peer: TendyIdCodec,
+        name: text,
+        after: nullable(text),
+      }),
+    ),
   }),
 );
 
@@ -256,6 +265,7 @@ export const firstRound = (
   obligations: [],
   settledRounds: [],
   promised: [],
+  peers: [],
 });
 
 const NO_RESULT: Round = { n: 0, state: "closed", cause: null, miss: null };
@@ -272,6 +282,7 @@ export const obligationsOnly = (): Finishing => ({
   obligations: [],
   settledRounds: [],
   promised: [],
+  peers: [],
 });
 
 export const sameObligation = (one: Obligated, other: Obligated): boolean =>
@@ -279,12 +290,12 @@ export const sameObligation = (one: Obligated, other: Obligated): boolean =>
 
 export const finishingPart = (
   tendy: TendyId,
-  finishing: Finishing,
+  { peers = [], ...finishing }: Finishing,
 ): readonly [PartKey, Json] => [
   finishingKey(tendy),
   {
     ...finishing,
-    // Written only where it says something, so that an older Tend still reads every other record.
+    ...(peers.length > 0 ? { peers } : {}),
     promised: finishing.promised.map(({ excuses, ...one }) =>
       excuses === "everything" ? one : { ...one, excuses },
     ),
@@ -348,7 +359,6 @@ const missedIn = (finishing: Finishing | "none"): Missed | null => {
 const stallOf = (finishing: Finishing | "none"): Stall | null =>
   missedIn(finishing)?.stall ?? null;
 
-// Whether the stall that shows was told to the Tendy that started its holder: one never told stays the person's.
 export const stallTold = (finishing: Finishing | "none"): boolean =>
   missedIn(finishing)?.told ?? false;
 
@@ -373,7 +383,6 @@ export const LEAVE_RESULT = "garden.leaveResult";
 
 const OWED_AT_MOST = 60;
 
-// A toolkit's obligation is named by the words it gave assign, up to their first colon: its key is the toolkit's own and never shown.
 export const obligationLead = (words: string): string => {
   const lead = (words.split("\n")[0] ?? "").split(":")[0]!.trim();
   return lead.length <= OWED_AT_MOST

@@ -31,7 +31,6 @@ export function nextQueued<T>(
   person: (item: T) => boolean,
 ) {
   const queue = waiting.filter(due);
-  // Publish the filtered queue before pacing can look back at the conversation.
   const at = (paced: (item: T) => boolean): number => {
     if (queue.length === 0) return -1;
     if (person(queue[0]!)) return 0;

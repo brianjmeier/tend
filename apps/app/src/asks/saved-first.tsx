@@ -116,7 +116,6 @@ const changeOf = async (
   return savedChangeOf((await Promise.all(sets)).flat());
 };
 
-// The typed words go under each saved set's answer, after any words of the person's own, where its daemon looks for them.
 const typedUnder = (
   replies: readonly CallReply[],
   saved: readonly SavedSet[],

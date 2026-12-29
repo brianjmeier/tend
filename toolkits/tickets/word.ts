@@ -10,6 +10,7 @@ import {
   refused,
   struct,
   text,
+  titled,
   type LiveWord,
   type Tend,
   type WordDetail,
@@ -239,9 +240,10 @@ const actionsOf = (
   targets: ReturnType<typeof targetsOf>,
 ): readonly Action[] => {
   if (issue.archivedAt !== null) return [];
+  const name = titled(issue.title, issue.identifier);
   const comment: Action = {
     label: "Comment",
-    confirm: `Post this comment to ${issue.identifier} in Linear?`,
+    confirm: `Post this comment to ${name} in Linear?`,
     prompt: "Write a comment",
     then: [],
     by: null,
@@ -249,7 +251,7 @@ const actionsOf = (
   };
   const moves = targets.map((one): Action => ({
     label: `Move to ${one.name}`,
-    confirm: `Move ${issue.identifier} from ${issue.state.name} to ${one.name} in Linear?`,
+    confirm: `Move ${name} from ${issue.state.name} to ${one.name} in Linear?`,
     prompt: null,
     then: [],
     by: null,

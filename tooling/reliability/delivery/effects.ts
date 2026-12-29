@@ -1,5 +1,3 @@
-// Run via tooling/reliability/confined with Bun. The same action increments the
-// tally on every invocation, independently of the daemon's transcript.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -97,8 +95,6 @@ async function exercise(home: string, mode: Mode) {
     { expectedExit: 137, timeoutMs: 24000 },
   );
   const id = snap.tendy;
-  // The stock stand-in logs every input in its own working directory.
-  // Count the same prompt again after restart, independently of transcript rows.
   const observed = async () => {
     const messages = await readFile(
       home + "/u/work/" + id + "/prompts-seen",
@@ -189,8 +185,6 @@ async function exercise(home: string, mode: Mode) {
         assert.match(retried.refusal.why, /Delivery unconfirmed/);
       } else assert.equal(retried.kind, "done");
       assert((await readFile(file(home, id))).equals(stable));
-      // With a never-entered adapter, the person can explicitly authorize a
-      // fresh send. A same-ID retry above must not make that choice for them.
       if (mode === "before-send") {
         assert.equal(
           (await rpc("tendies.say", say(id, "say-reviewed", target))).kind,

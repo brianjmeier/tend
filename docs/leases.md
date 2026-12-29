@@ -149,8 +149,7 @@ Every minute [Tend tells Leasehold](../apps/daemon/src/leasehold/at-work.ts)
 which ready leases are in use: those whose Tendy is at work. It goes by
 [the record of what a Tendy rests on](../apps/daemon/src/tendies/rests.ts). A Tendy
 is at work in its own turn and while background work it started, such as a test
-run, goes on. A garden's automations and Safety have no say in this, since of a ready lease
-the word runs nothing.
+run, goes on. Recording use of a ready lease runs nothing and needs no review.
 
 A Tendy that waits is not at work, whether it waits on an answer, an approval,
 its limit or another Tendy. Leasehold asks for its lease after the idle limit and
@@ -159,7 +158,7 @@ its data kept and comes back when the Tendy asks again.
 
 The address of a browser or server that ended can be given to another Tendy. Its
 holder reads that it ended at the start of its next turn, unless it gave the lease back
-itself. This is a note and wakes nobody. With automations off nothing is sent.
+itself. This is a note and wakes nobody. The listener that sends this note pauses when listeners are off.
 
 One wait counts as use of a browser or server: a question to the person that is still
 open. They may be looking at that page, and once it ends nothing brings it back. It
@@ -276,7 +275,7 @@ No Leasehold daemon runs in this mode.
   If the bridge crashes, its session expires after 45 seconds without a heartbeat.
   After a daemon restart, reconnect the client. Tend reclaims abandoned guest leases.
 - A client launched with its Tendy's credential uses the existing toolkit calls,
-  permissions, automation setting and worktree. It can reuse that Tendy's browser
+  permissions and worktree. It can reuse that Tendy's browser
   and database. Closing the client leaves the Tendy's leases in place. A release
   affects the owner too. Never put a Tendy credential in project configuration.
 

@@ -100,7 +100,6 @@ export type Conversation = {
   end(): void;
 };
 
-// What a program sends of its own accord, with no prompt read.
 const UNPROMPTED: ReadonlySet<string> = new Set([
   "available_commands_update",
   "config_option_update",
@@ -301,7 +300,6 @@ export const conversation = <S>(
     );
   };
 
-  // No message says that a prompt was read, so its turn starts at the first thing the program sends for it.
   const showsRead = (frame: Fields, method: string | null): boolean => {
     if (method === null) return frame.id === prompting;
     const update = updateOf(frame);

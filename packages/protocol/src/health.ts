@@ -37,7 +37,6 @@ const VERSION = new RegExp(
   `^(${NUMBER})\\.(${NUMBER})\\.(${NUMBER})(?:-(${IDENTIFIER}(?:\\.${IDENTIFIER})*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`,
 );
 
-// Rust's semver crate holds each core number in a u64 and refuses larger ones; both ends must agree on what a version is.
 const LARGEST_CORE = 2n ** 64n - 1n;
 
 const versionOf = (text: string): Version | null => {

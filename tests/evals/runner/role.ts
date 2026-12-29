@@ -15,7 +15,6 @@ import { TendyId } from "../../../packages/protocol/src/index";
 
 const GARDEN = TendyId.spelled("t-home");
 
-// What a garden adds to a role under "Each role's toolkits here".
 export const loadRole = async (role: Role, carries: readonly string[] = []) => {
   const loaded = await loadRegistry(
     realWorld().files,

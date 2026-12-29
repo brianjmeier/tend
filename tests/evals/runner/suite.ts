@@ -43,7 +43,6 @@ type Definition<S extends Scenario, R> = {
   grade: (s: S, record: R, rubric: Rubric) => Grade;
   blocked: (record: R) => string[];
 };
-// Erase only at the registry boundary. A suite owns both sides of its payload.
 export function defineSuite<S extends Scenario, R>(d: Definition<S, R>) {
   return {
     name: d.name,

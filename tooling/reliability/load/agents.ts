@@ -27,8 +27,6 @@ export const runAgents = async (
   onWaves?: () => void,
   keepRunning?: () => boolean,
   observations?: {
-    // A confined client cannot signal its grandchildren. Let an external
-    // process observer validate both snapshots instead.
     readonly checkProcesses: (
       phase: "begin" | "end",
       pids: readonly number[],
@@ -49,8 +47,6 @@ export const runAgents = async (
       throw new Error(`${name}: ${JSON.stringify(result.body)}`);
     return result.body;
   };
-  // Time one independent, cheap request at a time. A long main-thread
-  // pause otherwise disappears into averages over hundreds of replies.
   let phase: "setup" | "boards" | "waves" = "setup";
   let boardHealthMaxMs = 0;
   let measuring = true;
@@ -220,8 +216,6 @@ export const runAgents = async (
             throw new Error(
               `Missing reply or turn end for ${wave}-${i} from ${tendy}`,
             );
-          // The roster poll gates the next wave. Measure each completion
-          // from its own daemon timestamp, not the shared polling time.
           const elapsed = Date.parse(end.at) - starts[wave]!;
           if (!Number.isFinite(elapsed) || elapsed < 0)
             throw new Error("Invalid turn timestamp");
@@ -229,7 +223,6 @@ export const runAgents = async (
         }
       }),
     );
-    // Validate the board contents outside the timed loop.
     const stop = new AbortController();
     try {
       const response = await fetch(ORIGIN + "/v1/data/stream", {

@@ -54,9 +54,9 @@
           To run a listener on every Builder, ask Home to add its toolkit to the
           Builder role. Stay on the Builder’s board and open <b>Approvals</b>
           to check Home’s proposed change. One approval covers existing and
-          future Builders. Listeners run in gardens with
-          <a href="board.html#automations">Automations</a> on, the default for
-          new Homes. Safety still checks the commands a listener runs.
+          future Builders. The checks run in gardens with
+          <a href="board.html#listeners">listeners</a> on, the default for new
+          Homes. Safety still checks the commands a listener runs.
         </p>
 
         <p>
@@ -150,7 +150,6 @@
     { id: "plants.watering", name: "Watering",
       skill: { name: "watering", description: "...", body: "..." } },
   ],
-  // ...
 })</code></pre>
         <p>
           Tend plants a garden and a Tendy under Settings for each declared job.
@@ -341,7 +340,7 @@ export default defineToolkit({
     every: MINUTE,
     params: ["kind"],
     read: async (tend, params) =&gt;
-      ({ /* rows for this garden and kind */ }),
+      rowsFor(tend, params.kind),
   },
 },
 components: {

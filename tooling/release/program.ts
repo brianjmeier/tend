@@ -3,14 +3,8 @@ import { basename } from "node:path";
 
 import { CommandFailed, start } from "./gate";
 
-/**
- * Run programs for a step that holds secrets. Each ends as soon as the step is
- * told to stop, so its keys are removed before the runner is taken away.
- */
-
 type Fed = { readonly input?: string };
 
-/** An argument may hold a secret, so a failure names the program and nothing else. */
 const ended = async (
   command: readonly string[],
   child: Bun.Subprocess,
@@ -29,7 +23,6 @@ const begun = <Out extends "inherit" | "pipe" | number>(
 ) =>
   start(() =>
     Bun.spawn([...command], {
-      // Left out, a child gets the environment this process started with, secrets and all.
       env: process.env,
       stdin: input === undefined ? "ignore" : Buffer.from(input),
       stdout,
@@ -40,7 +33,6 @@ const begun = <Out extends "inherit" | "pipe" | number>(
 export const run = (command: readonly string[], fed: Fed = {}) =>
   ended(command, begun(command, fed, "inherit"));
 
-/** What a program says, without the line end it closes with. */
 export const textOf = async (
   command: readonly string[],
   fed: Fed = {},
@@ -53,7 +45,6 @@ export const textOf = async (
   return text.replace(/\n+$/, "");
 };
 
-/** Write what a program says to a file only this user can read. */
 export const runInto = async (
   path: string,
   command: readonly string[],

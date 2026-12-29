@@ -1,8 +1,17 @@
-import { expect, test } from "bun:test";
+import { expect, test, test as browserTest } from "bun:test";
 import { realWorld } from "../../../world/src/real";
 import { group, selectBlocks, text } from "./content";
-import { browserTest } from "./test-support/browser";
 import { render } from "./render";
+
+test("the board preview can open and read a page", async () => {
+  const view = realWorld().openWebView(160, 100);
+  try {
+    await view.navigate("data:text/html,<title>Board</title>");
+    expect(await view.evaluate("document.title")).toBe("Board");
+  } finally {
+    view.close();
+  }
+});
 
 browserTest(
   "HTML keeps the readable parts of pages, code and tables offline and inert",

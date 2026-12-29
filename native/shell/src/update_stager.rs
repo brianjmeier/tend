@@ -109,7 +109,6 @@ pub type Behind = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct StageIo {
-    // The data's build, while this copy is older and so runs no daemon to ask or to stop.
     pub behind: Behind,
     pub free_bytes: FreeBytes,
     pub clone_bundle: CloneBundle,
@@ -302,7 +301,6 @@ impl Stager {
 
     fn keep_running_app(&self) -> Result<(), String> {
         if self.is_behind() {
-            // This older copy wrote none of the kept state, so it never replaces the app an earlier update kept.
             return Ok(());
         }
         let previous = self.layout.previous();
@@ -396,10 +394,8 @@ impl Stager {
         is_newer_build(&build, current).then_some(build)
     }
 
-    // The updater plugin replaces a Mac bundle; on Linux it knows only AppImage, deb and rpm, so Tend swaps its own folder.
     pub fn install(&self, build: &Build, download: &Download, replace_mac_bundle: impl FnOnce(&[u8]) -> Result<(), String>) -> Result<(), InstallFailure> {
         let bytes = Self::read_staged(download).map_err(InstallFailure::Untouched)?;
-        // Both the person's folder and the unpacked daemon can change between staging and Refresh.
         let bundle = self.unpack(build, &bytes).map_err(InstallFailure::Untouched)?;
         self.prepare(&bundle).map_err(InstallFailure::Untouched)?;
         match self.layout.shape {

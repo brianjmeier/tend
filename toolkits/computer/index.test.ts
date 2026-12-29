@@ -67,7 +67,6 @@ const own = ({ caller }: Tend) => {
 };
 const shown = (g: Garden, tend: Tend) =>
   getTendy(g.roster.roster(), own(tend))!.name;
-/** What the roster says of a Tendy's turn from now on. */
 const turnIs = (g: Garden, tend: Tend, state: WorkState) =>
   g.roster.put({ ...getTendy(g.roster.roster(), own(tend))!, state });
 const WORKING: WorkState = {
@@ -158,7 +157,6 @@ describe.each([
 describe("a page whose rows come late", () => {
   const saidInTime = async (g: Garden, calling: Promise<Answer>) =>
     JSON.stringify(await inTime(g, calling));
-  /** A browser that Tend was never told is one. */
   const browsing = (page: Parameters<typeof browserMac>[1]) => {
     let now = () => 0;
     const readAt: number[] = [];
@@ -174,7 +172,6 @@ describe("a page whose rows come late", () => {
       tend,
       mac,
       reads: () => readAt.length,
-      /** Looks, and says how long after the first reading each other one came. */
       looks: async (more: { readonly [key: string]: Json } = {}) => {
         const before = readAt.length;
         const told = await saidInTime(
@@ -346,7 +343,6 @@ describe("a page whose rows come late", () => {
     ).toHaveLength(1);
   });
 
-  /** The calm Mac, whose driver could read no rows of the window, and why in its own words. */
   const rowless =
     (reason: string, more: { readonly [key: string]: Json } = {}): Answers =>
     (asked) => {
@@ -678,7 +674,6 @@ describe("the person's Mac", () => {
       g.clock.advance(ms);
       await g.settle();
     };
-    /** One that took over in its turn, and whether another may now. */
     const taken = async (state: WorkState) => {
       const at = ready();
       const other = at.g.wear("driver");
@@ -1169,7 +1164,6 @@ describe("the person's Mac", () => {
     });
     g.clock.advance(1_000);
     say(g, tend, "go on");
-    // The driver never ends that click, so it is started anew.
     const again = looking();
     await g.settle();
     g.clock.advance(800);
@@ -1444,7 +1438,6 @@ describe("the person's Mac", () => {
     expect((await tend.call("computer.windows", {})).kind).toBe("done");
   });
 
-  // The switches are a contract with the driver: nothing it answers shows whether it sent telemetry.
   test("the driver starts embedded with telemetry and its update check off, and with nothing else of Tend's environment", async () => {
     const { g, tend } = ready();
     g.world.env.set("HOME", "/Users/pat");
@@ -1504,7 +1497,6 @@ describe("the person's Mac", () => {
     expect(said).toContain("only once you have taken over");
   });
 
-  // What the driver is sent is the contract with it: no action here can show its effect.
   test("each action reaches the driver as the Tendy meant it", async () => {
     const { g, tend, mac } = ready();
     const element_token = "s00000001:1";
@@ -1562,7 +1554,6 @@ describe("the person's Mac", () => {
             window_id: 7,
             pid: 70,
             ...sent,
-            // The driver would watch for new windows for longer than the action takes.
             ...(["look", "menu"].includes(name)
               ? {}
               : { post_action_wait: "none" }),
@@ -1610,7 +1601,6 @@ describe("the person's Mac", () => {
         const { tend, mac } = ready();
         await look(tend);
         if (isFront) await tend.call("computer.takeOver", { why: "sorting" });
-        // Without its word a row is not known to show either.
         mac.now({ isTold: false, row: false });
         const words = why(await tend.call("computer.click", input));
         expect(words).toContain("did not say in time what lies at that place");
@@ -1619,7 +1609,6 @@ describe("the person's Mac", () => {
         expect(words).toContain("Look again");
         expect(words).toContain("leave it to the person");
         expect(mac.asked.map(({ tool }) => tool)).not.toContain("click");
-        // The driver presses a row by itself, wherever it lies.
         expect((await tend.call("computer.click", click)).kind).toBe("done");
         mac.now({ isTold: true, row: true });
         expect((await tend.call("computer.click", input)).kind).toBe("done");
@@ -1675,7 +1664,6 @@ describe("the person's Mac", () => {
         isRecord(one) && one.asks === true ? [one.was ?? null] : [],
       );
     await look(tend);
-    // The picture has two points for each of the window's.
     const clicks = (x: number, y: number) =>
       tend.call("computer.click", { window: 7, x, y });
     await clicks(240, 120);
@@ -1685,7 +1673,6 @@ describe("the person's Mac", () => {
     expect(asked()).toEqual([
       { role: "AXButton", name: "Book", x: 120, y: 60 },
       { role: "AXRow", name: "Lisbon", x: 220, y: 60 },
-      // The bare page stays there.
       null,
     ]);
     mac.now({ isThere: false });
@@ -1713,7 +1700,6 @@ describe("the person's Mac", () => {
       (await tend.call("computer.drag", { ...place, toX: 300, toY: 130 })).kind,
     ).toBe("done");
     expect(asks()).toBe(0);
-    // The second one at the same place goes with the pointer.
     for (const _ of [1, 2])
       expect((await tend.call("computer.click", click)).kind).toBe("done");
     expect(mac.asked.at(-1)!.input.delivery_mode ?? null).toBe("foreground");
@@ -1721,9 +1707,7 @@ describe("the person's Mac", () => {
   });
 
   describe("a double click on a row", () => {
-    // The driver presses a row once, however many clicks it is asked for.
     const twice = { ...click, count: 2 };
-    /** A window whose one row or whose picture is another way than usual. */
     const showing = (facts: { readonly [key: string]: Json }) =>
       ready((asked) => {
         const seen = calmMac(asked);
@@ -1747,7 +1731,6 @@ describe("the person's Mac", () => {
       if (isFront) await tend.call("computer.takeOver", { why: "sorting" });
       expect((await tend.call("computer.click", twice)).kind).toBe("done");
       const { input } = mac.asked.at(-1)!;
-      // The row's middle is at 120, 60 in a window whose picture has twice its size.
       expect(input).toMatchObject({ x: 240, y: 120, count: 2 });
       expect(input).not.toHaveProperty("element_token");
       expect(input).not.toHaveProperty("delivery_mode");
@@ -1766,7 +1749,6 @@ describe("the person's Mac", () => {
         const words = why(await tend.call("computer.click", twice));
         expect(words).toContain("Something else lies over the middle");
         expect(words).toContain("nothing was done");
-        // A header that stays, or another window of the app, which taking over brings this one before.
         expect(words).toContain("computer.scroll");
         expect(words).toContain("computer.takeOver");
         expect(mac.asked.map(({ tool }) => tool)).not.toContain("click");
@@ -2057,7 +2039,6 @@ describe("the person's Mac", () => {
       const clicked = async (element: string) =>
         why(await tend.call("computer.click", { window: 7, element }));
       expect(await clicked("s00000001:3")).toContain("out of sight");
-      // A row inside something folded never comes into view by scrolling.
       expect(await clicked("s00000001:3")).toContain("or open what it is in");
       expect(await clicked("s00000001:3")).not.toContain("latest look");
       expect(await clicked("s00000001:4")).toContain("computer.menu");
@@ -2428,14 +2409,12 @@ describe("the person's Mac", () => {
     const opened = async (answers: Answers = calmMac) => {
       const all = ready(answers);
       await all.tend.call("computer.windows", {});
-      /** Its app has the time to open a window after it. */
       const choose = (input: Json = newWindow, by = all.tend) =>
         inTime(all.g, by.call("computer.menu", input));
       const isSent = () =>
         all.mac.asked.some((one) => one.tool === "invoke_menu");
       return { ...all, choose, isSent };
     };
-    /** Notes has more windows once it was asked for them so many times after the menu. */
     const opens = (later: number, titles: readonly string[]): Answers => {
       let asks = 0;
       return (asked) => {
@@ -2563,7 +2542,6 @@ describe("the person's Mac", () => {
         expect(isSent()).toBe(false);
       };
       await refused();
-      // The number is known to Tend from here on.
       await refused();
       await other.call("computer.look", { window: 7 });
       expect((await choose(newWindow, other)).kind).toBe("done");
@@ -2850,7 +2828,6 @@ describe("the person's Mac", () => {
     const TWO_PARTS = ["a", "b"]
       .map((letter) => `- AXStaticText = "${letter.repeat(20_000)}"`)
       .join("\n");
-    /** One Tendy looked at window 7. Its number is another program's by now, as a second Tendy was told. */
     const passedOn = async () => {
       let pid = 70;
       const all = ready((asked) =>
@@ -2921,7 +2898,6 @@ describe("the person's Mac", () => {
       };
       return text("windows", { windows: [...windows, added] });
     });
-    // macOS knows whose each of them is.
     mac.helpedBy(({ action, windows }) =>
       action === "owners"
         ? {
@@ -3270,7 +3246,6 @@ describe("the person's Mac", () => {
   });
 
   describe("a click while taking over", () => {
-    /** What the driver says when it sent nothing, and why. */
     const notSent = (code: string, reason: string): object => ({
       ...text("Nothing was sent.", { code, reason, effect: "refused" }),
       isError: true,
@@ -3283,7 +3258,6 @@ describe("the person's Mac", () => {
       mac.asked
         .filter(({ tool }) => tool === "click")
         .map(({ input }) => input.delivery_mode ?? "background");
-    /** Notes, whose driver answers a click so unless it is sent to the front. */
     const takingOver = async (
       fromBehind: object | null,
       readsAfter: Answers,
@@ -3326,7 +3300,6 @@ describe("the person's Mac", () => {
 
     test.each([
       ["the app takes nothing else", POINTER_READER],
-      // The driver opens a dropdown of a page in Chrome only so, also when Chrome is in front.
       [
         "it opens a dropdown of a web page",
         {
@@ -3526,7 +3499,6 @@ describe("the person's Mac", () => {
     const place = { window: 7, x: 10, y: 20 };
     const AGAIN = "click the same place again";
     type Window = "with rows" | "without rows";
-    /** Notes, where a click changes that in its rows, or whose window has none. */
     const open = async (changes: keyof typeof ROWS, window: Window) => {
       let isClicked = false;
       const all = ready((asked) => {
@@ -3579,12 +3551,10 @@ describe("the person's Mac", () => {
         const all = await open("nothing", window);
         expect(await act(all, "click", place)).toContain(AGAIN);
         await look(all.tend);
-        // Read off the new picture, a little beside the first.
         const second = await act(all, "click", { ...place, x: 13 });
         expect(clicks(all.mac)).toEqual(["background", "foreground"]);
         expect(second).not.toContain(AGAIN);
         expect(second).not.toContain("tell the person");
-        // That one was not seen to change anything either.
         await act(all, "click", place);
         expect(clicks(all.mac).slice(2)).toEqual(["foreground"]);
       },
@@ -3597,7 +3567,6 @@ describe("the person's Mac", () => {
       expect(clicks(all.mac)).toEqual(["background", "background"]);
     });
 
-    /** A window whose clock ticks before each reading, and that shows a new row after so many of its readings. */
     const ticking = async (added: (reading: number) => boolean) => {
       let readings = 0;
       const all = ready((asked) => {
@@ -3631,7 +3600,6 @@ describe("the person's Mac", () => {
     });
 
     test("goes to the app again when the first changed something beside such a clock", async () => {
-      // The first reading is the one after the first click.
       const all = await ticking((reading) => reading === 1);
       await act(all, "click", place);
       await act(all, "click", place);
@@ -3649,7 +3617,6 @@ describe("the person's Mac", () => {
         await act(all, "click", { ...place, ...first });
         await act(all, "click", { ...place, ...second });
         expect(clicks(all.mac)).toEqual(["background", "background"]);
-        // What is not named is a single click with the left button.
         await act(all, "click", {
           ...place,
           button: "left",
@@ -3663,7 +3630,6 @@ describe("the person's Mac", () => {
     test("counts by its place, however it is named, and goes to the app anywhere else", async () => {
       const row = await open("nothing", "with rows");
       await act(row, "click", click);
-      // The middle of that row, by the picture.
       await act(row, "click", { window: 7, x: 240, y: 120 });
       expect(clicks(row.mac)).toEqual(["background", "foreground"]);
 
@@ -3929,7 +3895,6 @@ describe("the person's Mac", () => {
     expect(await choose("Pomme", "Verrouiller l'écran")).toContain(
       "Apple menu",
     );
-    // An app may name a menu of its own so. Which one the driver takes cannot be told.
     mac.menus(["Apple", "Notes", "Apple"]);
     expect(await choose("Apple", "Juice")).toContain("Apple menu");
     expect(await choose("Edit", "Paste")).toContain("no menu of that name");
@@ -3940,7 +3905,6 @@ describe("the person's Mac", () => {
     mac.menus(["", "Notes", "File"]);
     expect(await choose("file", "Save...")).toBeNull();
 
-    // The second row is inside the Apple menu of the bar, the third in a menu the page or a right click opened.
     for (const element of ["s00000001:1", "s00000001:2"])
       for (const [call, input] of [
         ["computer.click", { window: 7, element }],
@@ -4186,7 +4150,6 @@ describe("the overlay's own Tendy", () => {
   });
 
   test("a Stop that lands at any moment of coming out leaves neither the overlay's Tendy hidden nor the bar's standing, nor the computer taken", async () => {
-    // Each turn lets the Stop land a step later: before the bar shows it, while it draws it, while the overlay hides its own, and after.
     for (let ticks = 0; ticks <= 40; ticks += 1) {
       const { g, tend, mac } = ready();
       shows(g, tend);
@@ -4203,7 +4166,6 @@ describe("the overlay's own Tendy", () => {
         (rows as unknown as readonly Drawn[]).some((row) => row.front),
       );
       await until(() => !cameOut || leaves(mac).length === 1);
-      // It took over only once the overlay hid its own; a Stop before that has the last word.
       const said =
         answer.kind === "done"
           ? told(g).includes("hidden")

@@ -1,7 +1,5 @@
 import { handedOn, type World } from "../../../packages/world/src/index";
 
-/** The checkout and the machine a release is made on, and the tools it is made with. */
-
 export type Pairs = readonly (readonly [string, string])[];
 
 export type Releaser = {

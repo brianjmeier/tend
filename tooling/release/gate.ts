@@ -11,13 +11,8 @@ import { join } from "node:path";
 
 import { $ as shell } from "bun";
 
-/** What every release check needs: how it refuses, fails, waits and cleans up. */
-
-/** The request cannot be carried out, and nothing was started. */
 export class Refused extends Error {}
-/** The check ran and the app did not hold. */
 export class Failed extends Error {}
-/** One command did not succeed. While waiting, that only means "not yet". */
 export class CommandFailed extends Error {}
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -38,7 +33,6 @@ export const isFull = (path: string): boolean => {
 export const hashOf = (path: string): string =>
   new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex");
 
-/** The checksum file `shasum -c` reads. */
 export const writeChecksum = (folder: string, name: string) =>
   Bun.write(
     join(folder, `${name}.sha256`),
@@ -48,7 +42,6 @@ export const writeChecksum = (folder: string, name: string) =>
 const VERSION =
   /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
 
-/** Why one version is no update of the other, or null. */
 export const refusedVersions = (old: string, next: string): string | null => {
   for (const version of [old, next])
     if (!VERSION.test(version))
@@ -58,7 +51,6 @@ export const refusedVersions = (old: string, next: string): string | null => {
     : `${next} is not newer than ${old}`;
 };
 
-/** Release checks change the machine they run on, so only one that is thrown away will do. */
 export const onHostedRunner = () => {
   if (
     process.env["GITHUB_ACTIONS"] !== "true" ||
@@ -67,7 +59,6 @@ export const onHostedRunner = () => {
     throw new Refused("a disposable GitHub-hosted runner is required");
 };
 
-/** Let another checkout compile into this one's Cargo output, unless it already has its own. */
 export const shareCargo = (from: string) => {
   const shared = join(process.cwd(), ".cache/cargo");
   const cargo = join(from, ".cache/cargo");
@@ -104,31 +95,25 @@ export const untilOn =
     }
   };
 
-/** Things to undo when the check ends, latest first. */
 export type Closers = (() => unknown)[];
 
 type Child = ReturnType<typeof Bun.spawn>;
 const live = new Set<Child>();
 const stopped = new AbortController();
-/** Set only while undoing, which still runs commands after the check itself was stopped. */
 const undoing = new AsyncLocalStorage<true>();
 
-/** Fires once this check was told to stop. */
 export const stopSignal = stopped.signal;
 
-/** Throws once this check was told to stop, so that nothing more of it runs. */
 export const unlessStopped = (): void => {
   if (stopSignal.aborted && undoing.getStore() === undefined)
     throw stopSignal.reason;
 };
 
-/** Bun's shell, for as long as this check was not told to stop. */
 export const $ = (...command: Parameters<typeof shell>) => {
   unlessStopped();
   return shell(...command);
 };
 
-/** Start a command that ends with the check, if it has not ended by then. */
 export const start = <Started extends Child>(spawn: () => Started): Started => {
   unlessStopped();
   const child = spawn();
@@ -137,7 +122,6 @@ export const start = <Started extends Child>(spawn: () => Started): Started => {
   return child;
 };
 
-/** A child check may take a while to settle and undo its own work. */
 const END_MS = 45_000;
 
 const endAll = async (): Promise<void> => {
@@ -150,7 +134,6 @@ const endAll = async (): Promise<void> => {
   clearTimeout(force);
 };
 
-/** Start a command whose whole output goes to one file, in the order it was said. */
 export const logged = (
   command: readonly string[],
   log: string,
@@ -166,13 +149,11 @@ export const logged = (
   }
 };
 
-/** A failed shell command's own words, since its error holds only an exit code. */
 const wordsIn = (error: unknown): string =>
   error instanceof shell.ShellError
     ? `${error.message}: ${error.stderr.toString().trim().split("\n").slice(-5).join(" ")}`
     : (error as Error).message;
 
-/** Leave only once everything said has been written, since leaving drops the rest. */
 export const leave = async (code: number): Promise<never> => {
   for (const stream of [process.stdout, process.stderr])
     await new Promise<void>((written) => stream.end(() => written()));
@@ -182,7 +163,6 @@ export const leave = async (code: number): Promise<never> => {
 const SETTLE_MS = 30_000;
 const UNDO_MS = 120_000;
 
-/** Run one check, undo what it made however it ends, and exit 2 if it was refused or 1 if it failed. */
 export const runCheck = async (
   name: string,
   check: (closers: Closers) => Promise<void>,
@@ -208,7 +188,6 @@ export const runCheck = async (
       `${name} ${code === 2 ? "refused" : "failed"}: ${wordsIn(error)}`,
     );
   }
-  // From here on, being told to stop changes nothing: it is stopping.
   if (!stopSignal.aborted) stopped.abort(new Failed("the check is over"));
   await endAll();
   for (const close of closers.reverse()) {

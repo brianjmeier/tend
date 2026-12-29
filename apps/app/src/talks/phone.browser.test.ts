@@ -1,13 +1,9 @@
-import { beforeAll, expect } from "bun:test";
-import {
-  browserTest,
-  hasBrowser,
-} from "../../../../packages/renderer/src/boards/test-support/browser";
+import { beforeAll, expect, test as browserTest } from "bun:test";
 import { builtPage, onPage, type AppPage } from "../../test-support/app-page";
 
 let page: AppPage;
 beforeAll(async () => {
-  if (hasBrowser) page = await builtPage("./phone-page.tsx");
+  page = await builtPage("./phone-page.tsx");
 });
 const phone = (
   run: (view: Bun.WebView) => Promise<void>,
@@ -601,6 +597,69 @@ browserTest(
       });
     }),
 );
+
+for (const width of [320, 360, 375]) {
+  browserTest(
+    `a ${width}px phone shows the whole connection status and retry button beside other conversations`,
+    () =>
+      phone(
+        async (view) => {
+          await view.evaluate(
+            `(() => { phone.renamed("t-moss", "Moss who keeps the northern harbour tide tables"); phone.offline(); })()`,
+          );
+          await view.evaluate("phone.talk()");
+          expect(
+            await view.evaluate(`(async () => {
+              await document.fonts.ready;
+              const bar = document.querySelector("[data-faces]");
+              const word = bar.querySelector("[aria-current=page] [data-line-word] .truncate");
+              const nav = bar.querySelector("nav");
+              nav.scrollLeft = nav.scrollWidth;
+              const edge = nav.getBoundingClientRect();
+              const last = nav.lastElementChild.getBoundingClientRect();
+              const retry = document.querySelector("[data-board-lost] button");
+              const button = retry.getBoundingClientRect();
+              const range = document.createRange();
+              range.selectNodeContents(retry);
+              const label = range.getBoundingClientRect();
+              const hit = x => retry.contains(document.elementFromPoint(x, button.top + button.height / 2));
+              return {
+                retry: retry.innerText.trim(),
+                labelFits: label.left >= button.left && label.right <= button.right && label.top >= button.top && label.bottom <= button.bottom,
+                visible: button.left >= 0 && button.right <= innerWidth && button.top >= 0 && button.bottom <= innerHeight,
+                tappable: button.width >= 44 && button.height >= 44 && hit(button.left + 1) && hit(button.right - 1),
+                word: word.textContent,
+                whole: word.clientWidth > 0 && word.scrollWidth <= word.clientWidth,
+                faces: nav.querySelectorAll("button[data-face]").length,
+                reachable: last.width > 0 && last.left >= edge.left && last.right <= edge.right,
+                fits: bar.scrollWidth <= bar.clientWidth,
+              };
+            })()`),
+          ).toEqual({
+            retry: "Try now",
+            labelFits: true,
+            visible: true,
+            tappable: true,
+            word: "Not connected",
+            whole: true,
+            faces: 4,
+            reachable: true,
+            fits: true,
+          });
+          const last = "[data-faces] nav button:last-child";
+          const id = await view.evaluate(
+            `document.querySelector("${last}").dataset.face`,
+          );
+          await finger(view).tap(last);
+          await view.evaluate(
+            `phone.ready('[aria-current=page][data-face="${id}"]')`,
+          );
+        },
+        width,
+        620,
+      ),
+  );
+}
 
 const STATUSES = {
   "five words": "the harbour lights to land",

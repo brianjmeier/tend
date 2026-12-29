@@ -222,7 +222,6 @@ async fn followed(sender: &mut SendRequest<Full<Bytes>>, request: Request<Full<B
         let Ok(data) = frame.into_data() else {
             return Ended::Closed;
         };
-        // Search only the new frame. The unfinished line in held has already been scanned.
         for piece in data.split_inclusive(|byte| *byte == b'\n') {
             let terminated = piece.strip_suffix(b"\n");
             let bytes = terminated.unwrap_or(piece);

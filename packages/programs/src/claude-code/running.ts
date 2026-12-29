@@ -40,7 +40,7 @@ export const runningOver = (
   launched: Launched,
   spent: SpentSigns,
   commandsNow: () => Promise<Commands>,
-  clock: Pick<Clock, "setTimeout" | "clearTimeout">,
+  clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">,
   ids: Ids,
   signal: AbortSignal,
 ): Running => {
@@ -49,9 +49,7 @@ export const runningOver = (
   const asks = book<Spelling>();
   let gone = false;
   let busy = false;
-  /** Whether one of its turns runs. A run is busy from its first turn until none waits. */
   let open = false;
-  /** What it was handed and has not said that it read, by the id each was sent with. */
   const handed = new Map<string, Delivery["mode"]>();
   const awaitingStart = new Set<string>();
   let stopping = false;
@@ -59,10 +57,6 @@ export const runningOver = (
   let requests = 0;
   let reading: unknown = null;
 
-  // system.init can precede the initialize reply with the descriptions.
-  // Hold only that list. A program that ignores initialize can still name
-  // its commands on the first turn or at the same deadline as model discovery
-  // (which asks Claude Code for the same initialize response).
   let commands: "waiting" | "fallback" | "known" = "waiting";
   type List = Extract<ProgramEvent, { kind: "commands" }>;
   let pending: { names: List; timer: unknown } | null = null;
@@ -105,7 +99,7 @@ export const runningOver = (
 
   const send = lineWriter(piped.input);
 
-  const follow = following(spent);
+  const follow = following(spent, clock);
 
   const takenBack = (because: TakenBack): void => {
     for (const event of asks.backAll(because)) push(event);

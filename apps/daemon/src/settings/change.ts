@@ -3,6 +3,9 @@ import {
   appliesTo,
   closest,
   GATE_SAFETY,
+  MODEL_DEFAULTS,
+  modelDefault,
+  list,
   GATE_WORDS,
   heardAbove,
   letsThrough,
@@ -18,8 +21,10 @@ import {
   listOf,
   plainOf,
   modelOfTarget,
+  isGloballyBanned,
   modelPatternMatches,
   movedSinceRead,
+  OLD_LISTENERS,
   REPOSITORY,
   sameJson,
   holdsPicks,
@@ -170,7 +175,6 @@ type NamedModels = {
   readonly kept: Json;
 };
 
-/** Each set of model defaults kept, and the models it names, in either form. */
 const setsIn = (value: Json): readonly NamedModels[] => [
   ...laddersIn(value).map((map) => ({
     name: map.name,
@@ -183,6 +187,51 @@ const setsIn = (value: Json): readonly NamedModels[] => [
     kept: pool as unknown as Json,
   })),
 ];
+
+type BanCheck = (change: Chosen, bans: readonly ModelBan[]) => string | null;
+const presetsIn = (value: Json) => {
+  const read = decodeWith(list(modelDefault), value ?? []);
+  return read.kind === "decoded" ? read.value : [];
+};
+const bannedPreset: BanCheck = (change, bans) => {
+  const before = presetsIn(change.was);
+  const edited = presetsIn(change.value).filter(
+    (row) => !before.some((old) => sameJson(old, row)),
+  );
+  const blocked = edited.find(
+    (row) => row.model && isGloballyBanned(bans, row.model, null),
+  );
+  return blocked
+    ? `Only the person can choose ${blocked.model} for ${blocked.role ?? "this garden"}. It is listed under ${MODELS_BANNED_SETTING.label}.`
+    : null;
+};
+const bannedSet: BanCheck = (change, bans) => {
+  const before = setsIn(change.was);
+  const changed = setsIn(change.value).filter(
+    (set) => !before.some((was) => sameJson(was.kept, set.kept)),
+  );
+  for (const set of changed) {
+    const shared = bans.filter(
+      (b) => b.on.kind === "pool" && b.on.pool === set.name,
+    );
+    const kept = before
+      .filter((was) => was.name === set.name)
+      .flatMap((was) => was.models);
+    const model = set.models.find(
+      (id) =>
+        isGloballyBanned(bans, id, null) ||
+        (!kept.includes(id) &&
+          shared.some((b) => modelPatternMatches(b.model, id, null))),
+    );
+    if (model)
+      return `${MODELS_LADDERS_SETTING.label} cannot take that change from a Tendy: the map ${set.name} names ${model}, which is listed under ${MODELS_BANNED_SETTING.label}, so only the person changes that map. Nothing was changed.`;
+  }
+  return null;
+};
+const banChecks = new Map<SettingId, BanCheck>([
+  [MODEL_DEFAULTS, bannedPreset],
+  [MODELS_LADDERS, bannedSet],
+]);
 
 const namesOf = (offered: Offered): Names => ({
   role: namedIn(offered.roles),
@@ -736,7 +785,23 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     garden: TendyId,
     change: SettingChange,
   ): Answer | null => {
-    if (reach.kind !== "job" || change.id !== MODELS_LADDERS) return null;
+    if (reach.kind !== "job") return null;
+    if (change.id === MODEL_DEFAULTS) {
+      for (const value of [
+        settings.own(garden, MODEL_DEFAULTS),
+        change.value,
+      ]) {
+        const rows = decodeWith(list(modelDefault), value ?? []);
+        if (rows.kind === "refused") return refused("invalid", rows.why);
+        if (rows.value.some((r) => r.role && !picksHeld(reach.job, r.role)))
+          return refused(
+            "denied",
+            "This role’s model is managed by another settings garden.",
+          );
+      }
+      return null;
+    }
+    if (change.id !== MODELS_LADDERS) return null;
     const touched = rolesTouched(
       poolsIn(settings.own(garden, MODELS_LADDERS)),
       poolsIn(change.value),
@@ -857,33 +922,14 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const bannedChanged = (
     garden: TendyId,
     chosen: readonly Chosen[],
-  ): { readonly map: string; readonly model: ModelId } | null => {
-    const maps = chosen.find((one) => one.id === MODELS_LADDERS);
+  ): Answer | null => {
     const bans = options.bans(garden);
-    if (maps === undefined || bans.length === 0) return null;
-    const before = setsIn(maps.was);
-    // A ban on a set refuses a model put in there. One the person left there stays theirs, and so does the ban on it.
-    const barred = (set: LadderName, model: ModelId): boolean =>
-      bans.some(
-        ({ model: pattern, on }) =>
-          modelPatternMatches(pattern, model, null) &&
-          (on.kind === "everywhere" ||
-            (on.kind === "pool" &&
-              on.pool === set &&
-              !before.some(
-                (was) => was.name === set && was.models.includes(model),
-              ))),
-      );
-    return (
-      setsIn(maps.value)
-        .filter((set) => !before.some((was) => sameJson(was.kept, set.kept)))
-        .flatMap(({ name, models }) =>
-          models
-            .filter((model) => barred(name, model))
-            .map((model) => ({ map: name, model })),
-        )
-        .at(0) ?? null
-    );
+    if (!bans.length) return null;
+    for (const change of chosen) {
+      const problem = banChecks.get(change.id)?.(change, bans);
+      if (problem) return refused("denied", problem);
+    }
+    return null;
   };
 
   const takenFrom = (garden: TendyId, id: SettingId): Json => {
@@ -1067,13 +1113,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       return refusing(refused("invalid", `${unfit}, so nothing was changed`));
     const banned =
       changer.kind === "tendy" ? bannedChanged(input.garden, chosen) : null;
-    if (banned !== null)
-      return refusing(
-        refused(
-          "denied",
-          `${MODELS_LADDERS_SETTING.label} cannot take that change from a Tendy: the map ${banned.map} names ${banned.model}, which is listed under ${MODELS_BANNED_SETTING.label}, so only the person changes that map. Nothing was changed.`,
-        ),
-      );
+    if (banned) return refusing(banned);
     return {
       kind: "checked",
       chosen,
@@ -1321,7 +1361,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
-  // A garden's own items are all a change of its list writes: those of the gardens above stay beside them. This machine's list is written whole.
   const changesOf = (
     garden: TendyId,
     shown: SettingShown,
@@ -1722,7 +1761,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
-  // Why a change here asks first: the gate asks for nothing where it goes on reviewing, and Fallbacks say when they end the review. Where the set changes the gate, or Fallbacks under a gate that reviews, whether Safety reviews a command it sets is known only once it is saved, so that row says nothing of a review.
   const criticalOf = (
     garden: TendyId,
     shown: SettingShown,
@@ -1791,7 +1829,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
-  // A list of this machine's, such as its MCP servers, is said by the question's own lines and never here.
   const hereRowsOf = (input: SettingsChange): readonly ProposedHere[] => {
     const names = namesOf(options.offered(input.garden));
     return valuesOf(input.changes).map((change) => {
@@ -1898,7 +1935,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     }),
   });
 
-  // The words of the person's answer go on the change they let through, which their own machine asks for again where the garden is hosted elsewhere.
   const typedSet = (input: SettingsChange, words: string): SettingsChange => {
     const opened = gateOpened(input);
     return opened === null || !typesGateWords(words)
@@ -2049,7 +2085,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       : `Change ${many} in ${nameOf(input.garden)}`;
   };
 
-  // Names alone: a Tendy that asked may not read the garden's settings.
   const setNamed = (input: SettingsChange): SettingsSet => {
     const labels = input.changes.map((change) => {
       const run = runChangeOf(
@@ -2079,6 +2114,25 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const input = heldOf(tendy);
     if (input === null) return [];
     const proposal = proposals.get(tendy);
+    const decide: Choice["decide"] = (yes, edits, words) =>
+      inTurn(() => decided(tendy, input, proposal, yes, edits, words));
+    if (input.changes.some(({ id }) => id === OLD_LISTENERS)) {
+      const why =
+        "This set uses the retired Automations setting. Nothing was written. Pick Drop and ask the Tendy to propose the changes again using Listeners.";
+      return [
+        {
+          question: setNamed(input).words,
+          yes: null,
+          no: { label: "Drop", consequence: why },
+          generation: proposal ?? null,
+          settings: null,
+          decide: async (yes, edits, words) =>
+            yes
+              ? { kind: "refused", refusal: refusal("invalid", why) }
+              : decide(yes, edits, words),
+        },
+      ];
+    }
     const checked = await check(
       { kind: "proposed", by: tendy },
       { ...input, changes: valuesOf(input.changes) },
@@ -2108,8 +2162,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         },
         generation: proposal ?? null,
         settings: await heldSettings(input, shown),
-        decide: (yes, edits, words) =>
-          inTurn(() => decided(tendy, input, proposal, yes, edits, words)),
+        decide,
       },
     ];
   };

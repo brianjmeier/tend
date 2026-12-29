@@ -110,7 +110,6 @@ const committed = async (
   return commit;
 };
 
-/** A bare repository holding one commit, the clone Tend keeps of it, and Fern's checkout of its default branch. */
 const reading = async (name: string) => {
   const bare = join(ROOT, `${name}.git`);
   await git(

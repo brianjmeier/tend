@@ -29,6 +29,8 @@ import {
   REPOSITORY,
   SettingId,
   TendyId,
+  HOLDS_NOTHING,
+  ToolkitId,
   RoleId,
   type Call,
   type Control,
@@ -239,7 +241,7 @@ const TOPICS = [
   "Programs and models",
   "Safety and permissions",
   "Pull requests and reviews",
-  "Automations and Backyard",
+  "Listeners and Backyard",
   "Garden settings",
   "Roles and toolkits",
   "Repositories and storage",
@@ -769,7 +771,9 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     const { client } = pageOn(fixture(), SETTINGS);
     await settingsFromTheGear("Willow");
     await waitFor(() => expect(gardenShown(WILLOW)).not.toBeNull());
-    await act(async () => void client.show({ ...fixture(), automations: [] }));
+    await act(
+      async () => void client.show({ ...fixture(), listenerSwitches: [] }),
+    );
     expect(gardenShown(WILLOW)).not.toBeNull();
     await rail("Accounts and secrets");
     const program = await waitFor(() =>
@@ -780,7 +784,9 @@ describe("what Settings keeps while it is open and when it opens again", () => {
       within(program).getByRole("textbox", { name: "New Pi key tag name" }),
       { target: { value: "night-shift" } },
     );
-    await act(async () => void client.show({ ...fixture(), automations: [] }));
+    await act(
+      async () => void client.show({ ...fixture(), listenerSwitches: [] }),
+    );
     expect(
       (
         within(program).getByRole("textbox", {
@@ -3096,7 +3102,7 @@ describe("Settings by topic", () => {
 
   test("a setting whose label is a paragraph shows a short name, with all its words behind What these settings do, whoever wrote it", async () => {
     const WAITS =
-      "Checks that stay red until enough people approved. Write each job's own name. Empty names none";
+      "Reviewers whose objections must stay open. Write one login per reviewer, separated by commas.";
     const DRY =
       "Beds the watering leaves out while they are wet. Write each bed's own name, exactly as the plan shows it. A comma ends a name";
     const KEY =
@@ -3106,7 +3112,7 @@ describe("Settings by topic", () => {
       "settings.list": () =>
         answered([
           declared(
-            "pr.approvalChecks",
+            "pr.protectedReviewers",
             "Pull requests",
             "pullRequests",
             WAITS,
@@ -3161,11 +3167,11 @@ describe("Settings by topic", () => {
       return [label, more.open, more.querySelector("dd")!.textContent];
     };
     expect([
-      await seen("Pull requests and reviews", "Checks that wait"),
+      await seen("Pull requests and reviews", "Reviewers whose objections"),
       await seen("Pots and beds", "Beds the watering"),
       await seen("Accounts and secrets", "The key of"),
     ]).toEqual([
-      ["Checks that wait for approvals", false, WAITS],
+      ["Reviewers whose objections must stay open", false, WAITS],
       ["Beds the watering leaves out while they are wet", false, DRY],
       ["The key of the weather service", false, KEY],
     ]);
@@ -3338,6 +3344,22 @@ describe("Resources", () => {
 });
 
 describe("Review settings in the frame", () => {
+  const withReviewers = (data: ReturnType<typeof fixture>) => ({
+    ...data,
+    tendies: data.tendies.map((one) => ({
+      ...one,
+      holds: {
+        ...HOLDS_NOTHING,
+        toolkits: [
+          {
+            toolkit: ToolkitId.spelled("reviewers"),
+            name: "Reviewers",
+            from: [],
+          },
+        ],
+      },
+    })),
+  });
   const auto = declared(
     "reviewers.autoReviewFor",
     "Reviewers",
@@ -3397,7 +3419,9 @@ describe("Review settings in the frame", () => {
   const watched = (garden: TendyId, approved: string | null) => {
     const defaults = own(auto, JUNIPER, "fern/studio");
     return [
-      repo,
+      garden === WILLOW
+        ? own(repo, WILLOW, "git@github.com:willow/studio.git")
+        : repo,
       garden === WILLOW ? own(guardians, WILLOW, "off") : guardians,
       own(watching, garden, true),
       garden === MOSS ? own(live, MOSS, true) : live,
@@ -3406,8 +3430,124 @@ describe("Review settings in the frame", () => {
         : own(auto, garden, approved),
     ];
   };
+  const pair = async (
+    project: string | null,
+    machine: string,
+    carrying = true,
+  ) => {
+    const data = withReviewers(fixture());
+    const address = "/work/studio";
+    const home = [
+      own(repo, JUNIPER, address),
+      own(watching, JUNIPER, true),
+      auto,
+      live,
+      guardians,
+    ];
+    const reviews = watched(MOSS, "fern/studio");
+    const retained = data.tendies.filter(
+      (one) => one.id === JUNIPER || one.id === MOSS,
+    );
+    const { callsTo } = pageOn(
+      {
+        ...data,
+        tendies: retained.map((one) =>
+          one.id === MOSS
+            ? {
+                ...one,
+                machine,
+                name: "Reviews",
+                holds: carrying ? one.holds : HOLDS_NOTHING,
+              }
+            : one,
+        ),
+      },
+      {
+        ...SETTINGS,
+        "settings.list": () => answered([...home, ...HOME_RUNS]),
+        "settings.compare": () =>
+          answered(
+            retained.map(({ id }) => ({
+              garden: id,
+              values: [
+                ...(id === MOSS ? reviews : home).map(({ setting, from }) => ({
+                  id: setting.id,
+                  value: setting.value,
+                  from,
+                })),
+                ...(id === JUNIPER
+                  ? [
+                      {
+                        id: SettingId.spelled("repository.github"),
+                        value: { address, project },
+                        from: home[0]!.from,
+                      },
+                    ]
+                  : []),
+              ],
+            })),
+          ),
+        "tendies.settings": () => answered(reviews),
+      },
+    );
+    await settingsFromTheFoot();
+    await rail("Pull requests and reviews");
+    const page = within(panel());
+    await page.findByRole("button", { name: /Reviews.*progress on/i });
+    return { page, writes: () => callsTo("settings.change") };
+  };
+  test("an approval in a garden without Reviewers cannot displace a working manual watch", async () => {
+    const { page, writes } = await pair("fern/studio", "local", false);
+    const list = page.getByRole("region", { name: "Repositories" });
+    expect(list.textContent).toContain("0 automatic · 1 watched");
+    expect(
+      page.getByRole("button", { name: /fern\/studio Home.*Manual only/i }),
+    ).toBeTruthy();
+    expect(
+      page.getByRole("button", { name: /Reviews.*Reviewers not set up/i }),
+    ).toBeTruthy();
+    expect(writes()).toEqual([]);
+  });
+  test("Home and Reviews share a confirmed origin without sharing automatic reviews or progress", async () => {
+    const { page, writes } = await pair("FERN/studio", "local");
+    const list = page.getByRole("region", { name: "Repositories" });
+    expect(list.textContent).toContain("1 automatic · 1 watched");
+    const owner = page.getByRole("button", {
+      name: /fern\/studio Reviews.*progress on.*Automatic/i,
+    });
+    await press(page.getByRole("button", { name: /Home.*\/work\/studio/i }));
+    const home = page.getByRole("region", { name: "Pull requests · Home" });
+    expect(home.textContent).toContain("Requests go to Reviews");
+    expect(within(home).queryByRole("button", { name: "Turn on" })).toBeNull();
+    expect(
+      page.getByRole("region", { name: "Home defaults" }).textContent,
+    ).toContain("Home");
+    await press(owner);
+    expect(await page.findByRole("button", { name: "Turn off" })).toBeTruthy();
+    expect(writes()).toEqual([]);
+  });
+  test.each([
+    ["other/studio", "local"],
+    ["fern/studio", "devbox"],
+    [null, "local"],
+  ] as const)(
+    "Home stays separate for origin %s and Reviews on %s",
+    async (project, machine) => {
+      const { page, writes } = await pair(project, machine);
+      const list = page.getByRole("region", { name: "Repositories" });
+      expect(list.textContent).toContain(
+        project ? "1 automatic · 2 watched" : "1 unverified",
+      );
+      expect(list.textContent).toContain(project ?? "Check origin");
+      if (machine === "devbox")
+        expect(list.textContent).toContain(
+          "Each machine reviews independently",
+        );
+      expect(writes()).toEqual([]);
+    },
+  );
   const open = async (approved: string | null) => {
-    const { callsTo } = pageOn(fixture(), {
+    const { callsTo } = pageOn(withReviewers(fixture()), {
       ...SETTINGS,
       "settings.list": () =>
         answered([auto, watching, live, guardians, repo, ...HOME_RUNS]),
@@ -3475,7 +3615,7 @@ describe("Review settings in the frame", () => {
       yard: readonly ListedSetting[],
       repository: From,
     ) => {
-      const data = leftBehindFixture();
+      const data = withReviewers(leftBehindFixture());
       pageOn(
         {
           ...data,
@@ -3579,7 +3719,7 @@ describe("Review settings in the frame", () => {
         from: { kind: "unheard", at: MOSS },
       };
       const localWatch = own(watching, MOSS, true);
-      const { callsTo } = pageOn(fixture(), {
+      const { callsTo } = pageOn(withReviewers(fixture()), {
         ...SETTINGS,
         "settings.list": () =>
           answered([auto, watching, live, repo, ...HOME_RUNS]),
@@ -3660,7 +3800,7 @@ describe("Review settings in the frame", () => {
   });
 
   test("a repository name finds the review settings of the garden that watches it", async () => {
-    const data = fixture();
+    const data = withReviewers(fixture());
     const { callsTo } = pageOn(
       {
         ...data,
@@ -3690,7 +3830,7 @@ describe("Review settings in the frame", () => {
   });
   test("a local folder needs a named GitHub repository and a refused save leaves it manual", async () => {
     const folder = own(repo, MOSS, "/work/studio");
-    const { callsTo } = pageOn(fixture(), {
+    const { callsTo } = pageOn(withReviewers(fixture()), {
       ...SETTINGS,
       "settings.list": () =>
         answered([auto, watching, live, repo, ...HOME_RUNS]),

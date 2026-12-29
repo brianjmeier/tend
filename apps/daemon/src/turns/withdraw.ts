@@ -5,8 +5,6 @@ export const CONTINUE_WORDS = "Continue the interrupted work.";
 export const CARRY_ON_AFTER_MOVE =
   "Tend paused your turn after your last tool call because the person changed your program, model or effort. Carry on where you left off.";
 
-// The held format predates a separate marker. A replay of a question
-// also uses a wake, but has a letter. Never classify by message text alone.
 export function restoredContinuation<
   T extends Pick<Delivery, "by" | "kind" | "letter" | "words">,
 >(queue: readonly T[]): T | null {

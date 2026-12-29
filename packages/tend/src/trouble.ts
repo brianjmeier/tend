@@ -10,7 +10,6 @@ export type CodeRaising = Omit<Raising, "argument">;
 
 export type TroubleOption = CallOption & { readonly call: OfferedCall | null };
 
-/** Whom a card is for. Once one of them or the Tendy it is raised for has ended, or runs on another machine, the card closes and its toolkit runs the call, so that it can tell those who wait. */
 export type WhenGone = {
   readonly tendies: readonly TendyId[];
   readonly call: OfferedCall;
@@ -20,13 +19,11 @@ export type TroubleQuestion = Omit<RaisedQuestion, "options"> & {
   readonly options: readonly TroubleOption[];
 };
 
-/** Whose the card is. A machine's own is raised there for a Tendy of another one, in Home's name, and stays when Home moves. */
 export type TroubleIn = "tendy" | "garden" | "machine";
 
 export type Trouble = Omit<CodeRaising, "questions"> & {
   readonly questions: readonly TroubleQuestion[];
   readonly whenGone?: WhenGone;
-  /** A read-only OpenUI summary. The full context stays available beside it. */
   readonly visual?: string;
 };
 

@@ -82,13 +82,10 @@ pub struct Shown {
     pub toward: Toward,
 }
 
-/// Who has the keyboard of this Mac. The chat takes it while the app beneath stays the one in front.
 pub trait Keyboard {
     fn is_with_the_chat(&self) -> bool;
     fn tend_is_in_front(&self) -> bool;
-    /// Gives it to the window of Tend's own that the person used last. False when none can be seen.
     fn to_tends_window(&self) -> bool;
-    /// Has the chat's window let go of it. macOS then gives it to the app in front, in the window the person used last.
     fn let_go(&self);
 }
 
@@ -194,7 +191,6 @@ pub enum KeyboardLet {
     Kept,
 }
 
-/// Lets the keyboard go for a Tendy that takes over. Only the page knows whether the person uses it there, once it knows that they opened the chat.
 pub fn let_go_unless(in_use: bool, sees: Tray, shown: Tray, keyboard: &impl Keyboard) -> Result<KeyboardLet, String> {
     if !keyboard.is_with_the_chat() {
         return Ok(KeyboardLet::Elsewhere);
@@ -222,7 +218,6 @@ pub fn on_keys(shown: Tray, has_keyboard: bool) -> Does {
     if shown == Tray::Open && has_keyboard { Does::PutAway } else { Does::Open { takes_keyboard: true } }
 }
 
-/// What the page has to hold can change at any moment, as when the daemon comes back, so this takes no keyboard.
 pub fn on_holds(shown: Tray) -> Option<Does> {
     (shown == Tray::Open).then_some(Does::Open { takes_keyboard: false })
 }
@@ -335,7 +330,6 @@ impl Keyboard for OnThisMac<'_> {
         })
     }
 
-    // A window lets the keyboard go when it leaves the screen, and this one is back at once. To activate the app in front would do nothing, since it is active already.
     fn let_go(&self) {
         self.panel.orderOut(None);
         self.panel.orderFrontRegardless();
@@ -515,7 +509,6 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
             if first {
                 let told_now = told(&overlay, now);
                 settle_later(app, now);
-                // Before the page has left, since what the person types next is for their app, and a reply that comes up now keeps the window from settling.
                 return given_back(panel.as_panel()).and(told_now);
             }
             told(&overlay, now).and(settle(app, now))
@@ -537,7 +530,6 @@ fn settle(app: &AppHandle, shown: Shown) -> Result<(), String> {
     let Some(seat) = settling else {
         return Ok(());
     };
-    // A press on the page as it left may have taken the keyboard again.
     placed(panel.as_panel(), rest_of(seat)).and(given_back(panel.as_panel()))
 }
 

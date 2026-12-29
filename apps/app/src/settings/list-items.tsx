@@ -47,7 +47,6 @@ const titledIn = (item: Json, field: string): string | null => {
   return typeof titled === "string" && titled.trim() !== "" ? titled : null;
 };
 
-/** What an item that does not read is called: by its title when that much of it reads. */
 const unreadTitleOf = (item: Json, field: string): string =>
   titledIn(item, field) ?? "Unnamed";
 
@@ -97,7 +96,6 @@ const sayable = ({ control }: ItemField): boolean =>
   control.kind === "text" ||
   control.kind === "select";
 
-// Whether the rows of a list, each its item's title and the fields under it, say every part of what it holds.
 export const rowsSayAll = (control: ListControl, value: Json): boolean =>
   fieldsSayAll(control, value) &&
   control.fields.every((field) => {
@@ -113,7 +111,6 @@ function Shown({ words }: { readonly words: readonly string[] }) {
   return <span className="text-meta text-muted">{words.join(" · ")}</span>;
 }
 
-// An open item is known by what it held when it was opened, since a change made elsewhere can move it.
 type Opened = OpenedEntry<Json>;
 
 const isItem = (at: unknown): at is Json => isRecord(at);
@@ -129,9 +126,7 @@ const MOVED_WHILE_OPEN: Notice = {
 };
 
 export type ListItems = {
-  /** Whether the person adds and edits items here, or only takes them out. */
   readonly grows: boolean;
-  /** What to say of an item that does not read, or null for one that does. */
   readonly unread: (item: Json) => string | null;
   readonly actions: ReactNode;
   readonly label: string;
@@ -139,7 +134,6 @@ export type ListItems = {
   readonly shows: readonly (readonly string[])[];
   readonly starts: Json;
   readonly fields: readonly ItemField[];
-  /** The fields as the row of an item says them, by where the item comes from. */
   readonly fieldsOf: (from: From) => readonly ItemField[];
   readonly offers: ItemOffers;
   readonly items: readonly ListItem[];
@@ -182,7 +176,6 @@ export function ListRows({
     .filter((item) => isOwn(item.from))
     .map((item) => item.value);
   const editing = opened.kind === "editing" ? opened.at : null;
-  // While it saves, the open item's row already holds what was sent.
   const [sent, setSent] = useState<Json | null>(null);
   const [refused, setRefused] = useState<Notice | null>(null);
   const openedNow = useRef(opened);
@@ -447,7 +440,6 @@ export function AddableRows({
                       at: isHere(item.from, at.here) ? index : null,
                       own,
                       save,
-                      // Said under the list: a removed row is gone while it saves.
                       remove: (own) =>
                         void state.write(setting, {
                           kind: "value",

@@ -23,11 +23,8 @@ export type OverlayPage = {
     signal: AbortSignal,
   ) => Promise<OverlayChanges>;
   readonly shown: () => boolean;
-  /** A setting of the overlay changed: the screen recording setting among them, or only others. */
   readonly changed: (of: "captures" | "others") => void;
-  /** Has the page let the keyboard go for a Tendy that takes over, unless the person uses it there. */
   readonly letGo: () => Promise<ChatKeyboard>;
-  /** Has the page draw Home's Tendy so, and answers where it then stands, or null when no page shows it or it did not do it in time. */
   readonly draws: (drawn: Drawn) => Promise<OnScreen | null>;
 };
 

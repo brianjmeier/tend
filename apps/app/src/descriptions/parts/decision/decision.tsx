@@ -121,7 +121,6 @@ const askedOf = (live: Live, id: string): Asked | null => {
       };
 };
 
-// Where T lands: the question as a whole, said by its name, never on what answers it.
 const questionStop = (
   view: AskView,
   taken: boolean,
@@ -349,6 +348,7 @@ function Proposal({
   const written = chosen[0]?.words ?? "";
   const words =
     (writing || written !== "") && !answering.elsewhere[0] ? written : null;
+  const shared = words === null && written !== "";
   const answer = (label: string) => answering.answerWith(0, label, written);
   const clears: readonly MenuItem[] =
     view.clearAll === null
@@ -403,14 +403,6 @@ function Proposal({
             />
           )}
         </div>
-        {words === null && written !== "" ? (
-          <p
-            tabIndex={0}
-            className="my-2.5 max-h-24 overflow-y-auto whitespace-pre-wrap wrap-anywhere text-ui text-ink"
-          >
-            {written}
-          </p>
-        ) : null}
         {words === null ? null : (
           <textarea
             rows={1}
@@ -434,9 +426,22 @@ function Proposal({
           <WaitsForLink view={view} />
         </div>
         <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
-          <p className="m-0 min-w-0 text-meta text-muted">
-            {change === undefined ? drop?.consequence : PROPOSAL.unwritten}
-          </p>
+          <div className="relative min-h-5 min-w-0 grow text-meta text-muted">
+            <p className={cx("m-0", shared && "invisible")}>
+              {change === undefined ? drop?.consequence : PROPOSAL.unwritten}
+            </p>
+            {shared ? (
+              <span
+                tabIndex={0}
+                data-shared-answer=""
+                title={written}
+                className="absolute inset-0 overflow-y-auto whitespace-pre-wrap wrap-anywhere text-ink"
+              >
+                {change === undefined ? `${drop?.consequence ?? ""}\n` : ""}
+                {written}
+              </span>
+            ) : null}
+          </div>
           {argument === null ? null : (
             <ShowPress
               shown={argument}
@@ -724,7 +729,6 @@ function Deciding({
       active.closest("[data-question]")
         ? active
         : undefined;
-    // A text reply can keep growing after the first keystroke enables Answer.
     if (focus?.matches("textarea")) {
       if (ready) seat.bring(row, focus);
       else seat.bring(focus);

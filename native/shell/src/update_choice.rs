@@ -10,7 +10,6 @@ const REFRESHED_FILE: &str = "refreshed-from";
 const REFRESH_MARK: Duration = Duration::from_secs(10 * 60);
 const REMEMBERED: usize = 8;
 
-/// Which versions this computer is offered. Anything but a clear choice of candidates means released versions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Offers {
@@ -28,7 +27,6 @@ pub enum Standing {
     Unknown,
 }
 
-/// What the window keeps beside the daemon's data about updates, so it can read it while no daemon runs.
 #[derive(Clone, Debug)]
 pub struct Choice {
     folder: PathBuf,
@@ -63,7 +61,6 @@ impl Choice {
         std::fs::read_to_string(self.folder.join(RELEASED_FILE)).unwrap_or_default().lines().map(str::to_owned).collect()
     }
 
-    /// The released build is the same file as the candidate it was, so only the released feed can say which one this is.
     pub fn heard_released(&self, build: &str, running: &str) {
         self.remember_released(build);
         if let Err(message) = written(&self.folder.join(CHECKED_FILE), running) {
@@ -111,7 +108,6 @@ impl Choice {
         if known.iter().any(|one| version(one) == version(build)) {
             return Standing::Candidate;
         }
-        // A release made after the last check may be this very build, so only a check by this build tells.
         let checked = std::fs::read_to_string(self.folder.join(CHECKED_FILE)).is_ok_and(|by| by == build);
         let ahead = known.iter().all(|one| build_order(build, one).is_some_and(std::cmp::Ordering::is_gt));
         if checked && ahead { Standing::Candidate } else { Standing::Unknown }

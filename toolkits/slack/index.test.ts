@@ -1617,7 +1617,6 @@ describe("a Tendy whose message needs a reply", () => {
 
   const REST = 7 * WAIT_FOR_MS;
 
-  // Slack, with two tools that change what is kept under it.
   const tampered = async () => {
     const tampering = defineToolkit({
       id: "slack",

@@ -89,7 +89,6 @@ export type Link = {
     procedure: string,
     input: Json,
     signal: AbortSignal | null,
-    // Given when the answer may be large, so it comes over a lane of its own. Told each time more of it lands.
     arriving?: Arriving,
   ): Promise<Forwarded>;
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>;
@@ -102,7 +101,6 @@ export type Answer =
 export type Reply =
   | Answer
   | { readonly kind: "snapshot"; readonly value: Json }
-  /** Refused before any of it ran, so asked again under its id it is judged again. */
   | { readonly kind: "notRun"; readonly why: string };
 
 export type ListedAt = { readonly instance: string; readonly revision: number };
@@ -153,7 +151,6 @@ export const PROOF_LINE_MAX = 256;
 const KEPT = 4096;
 const UPLOAD_IDLE_MS = 2_000;
 
-// What reads a file a piece at a time. Once a piece has landed its bytes are not kept to be sent again.
 const PIECES: ReadonlyMap<string, Decoder<unknown>> = new Map<
   string,
   Decoder<unknown>
@@ -453,7 +450,6 @@ const repliesFor = (calls: Map<string, Kept>) => {
       return answerLine(id, reply);
     }
     if (reply.kind === "snapshot") {
-      // A new snapshot supersedes the whole previous one. Keep the ID so a replay cannot run a different call.
       if (latest !== null) {
         const line = answerLine(latest, {
           kind: "failed",
@@ -584,7 +580,6 @@ export const linkServing = (
   let dialing = false;
   let heardAt = clock.now();
   let pongAt = clock.now();
-  // Pongs come back in the order the pings went out.
   let unanswered: readonly SentPing[] = [];
   let retryAt: number | null = null;
   let tick: unknown = null;
@@ -677,7 +672,6 @@ export const linkServing = (
   const askedUntil = (on: Wire): number => {
     const asked = unanswered.find((one) => one.asked);
     if (asked === undefined) return Infinity;
-    // A long answer still arriving holds the pong up behind it.
     const from = on.said.waiting() > 0 ? Math.max(asked.at, heardAt) : asked.at;
     return from + PING_WAIT_MS;
   };
@@ -814,7 +808,6 @@ export const linkServing = (
     for (const id of unsentCancels.splice(0))
       sendOn(on, encoded({ kind: "cancel", id }));
     for (const call of pending.values()) sendOn(on, call.line);
-    // Told last: a call one of its watchers makes is sent as it is made, and would go twice.
     become({ kind: "connected", since: stampOf(clock.now()) });
   };
 
@@ -850,7 +843,6 @@ export const linkServing = (
       };
       if (signal.aborted) return dropLane();
       signal.addEventListener("abort", dropLane, { once: true });
-      // Cancelling the SSH reader kills its process. A completed write alone can still be buffered locally.
       for (const bytes of [proof, line, PING]) {
         if (
           signal.aborted ||
@@ -995,7 +987,6 @@ export const linkServing = (
     if (!on.spoke) connected(on);
     for (const line of on.said.push(bytes)) {
       const message = parsed(fromFar, line);
-      // The far end can go on talking after it stops hearing, so only its answer to a ping shows both ways work.
       if (message?.kind === "pong") {
         pongAt = clock.now();
         unanswered = unanswered.slice(1);
@@ -1087,8 +1078,6 @@ export const linkServing = (
     sendOn(fresh, PING);
   };
 
-  // Keep at most one proved lane between upload pieces. Taking it is synchronous:
-  // a concurrent upload opens its own lane and never waits behind this one.
   let idle: { readonly bulk: BulkLane; readonly timer: unknown } | null = null;
 
   const takeIdle = (): BulkLane | null => {
@@ -1135,8 +1124,6 @@ export const linkServing = (
     };
     const fresh = bulk === null;
     if (bulk === null) {
-      // SSH listens for abort for the life of the process. A reusable lane
-      // has its own signal so only its current caller can interrupt a write.
       const stop = upload === null ? null : new AbortController();
       const stopOpening = (): void => stop?.abort();
       if (stop !== null)
@@ -1263,8 +1250,6 @@ export const linkServing = (
       const borrowed = upload === null ? null : takeIdle();
       return tryLane(borrowed)
         .then((answer) => {
-          // An idle lane can die just as the next piece starts. Only replace a
-          // borrowed lane, once, keeping the id and exact bytes for deduplication.
           if (
             answer.kind === "lost" &&
             borrowed !== null &&
@@ -1277,7 +1262,6 @@ export const linkServing = (
         })
         .then((answer) => {
           if (answer.kind !== "lost") return answer;
-          // The far end keeps its answer under this id, so asking again over the control lane runs nothing twice.
           return arriving === undefined
             ? fault(procedure, answer.why, null)
             : request(id, by, procedure, input, signal);
@@ -1608,7 +1592,6 @@ const answering = (
     for (const id of unsentCancels.splice(0))
       sendUp(encoded({ kind: "cancel", id }));
     for (const [id, call] of upward) announce(id, call);
-    // Told last: a call one of its watchers makes is sent as it is made, and would go twice.
     told();
   };
 
@@ -1701,7 +1684,6 @@ const answering = (
     piece?: number,
   ): void => {
     const failed = owned(report, `an answer to ${from} could not be sent`);
-    // Older peers ignore the extra line and keep replaying the ordinary answer.
     if (piece !== undefined && near === control)
       void near
         .send(encoded({ kind: "piece", id, number: piece }))
@@ -1714,7 +1696,6 @@ const answering = (
     if (stop.signal.aborted || kept === undefined || kept.kind !== "running")
       return;
     const line = remember(id, answered);
-    // A receipt must identify this answer even if its id is reused after FIFO eviction.
     let piece: number | undefined;
     if (
       kept.reading !== null &&
@@ -1818,7 +1799,6 @@ const answering = (
       if (message.kind === "pieceReceived" && channel.outgoing === control) {
         const kept = calls.get(message.id);
         if (kept?.kind === "done" && kept.piece === message.number) {
-          // Keep the id in its original FIFO position. A duplicate must never run a different call.
           const line = answerLine(message.id, {
             kind: "failed",
             why: "This file piece was received. Request a fresh one.",

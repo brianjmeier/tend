@@ -11,6 +11,7 @@ import {
 import {
   installedTendFolders,
   installForHome,
+  installUnder,
   launchAgentOf,
   UTILITY,
 } from "../../../packages/world/src/install";
@@ -112,29 +113,48 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   await write(`${PACKED}/Contents/Info.plist`, infoPlist(CONF, "abc1234"));
   await bench.files.writeProgram(
     `${PACKED}/Contents/MacOS/tend-daemon`,
-    encoded("the daemon"),
+    encoded("abc1234"),
   );
   await write(
     `${PACKED}/Contents/Resources/code/roles/builder.ts`,
     "export default 1\n",
   );
-  await bench.sockets.listen(SOCKET, async (arrived) =>
-    arrived.method === "GET" && arrived.path === "/v1/health"
-      ? {
-          kind: "whole",
-          status: 200,
-          headers: [],
-          body: encoded(
-            JSON.stringify({
-              status: "ok",
-              instance: "i-1",
-              build: "abc1234",
-              startedAt: 0,
-            }),
-          ),
-        }
-      : { kind: "whole", status: 404, headers: [], body: encoded("{}") },
-  );
+  const bootstrap = async (plist: string) => {
+    const agent = text(await bench.files.read(plist));
+    const argumentsList =
+      /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(
+        agent,
+      )?.[1] ?? "";
+    const args = [...argumentsList.matchAll(/<string>(.*?)<\/string>/g)].map(
+      (entry) => entry[1]!,
+    );
+    const [program] = args;
+    const under = args.indexOf("--under");
+    if (!program || !(await bench.files.isProgram(program)) || under < 0)
+      return ended(1, "", "No daemon or data folder");
+    const build = text(await bench.files.read(program));
+    const socket = installUnder(args[under + 1]!).socket;
+    await bench.sockets.listen(socket, async (arrived) =>
+      arrived.method === "GET" && arrived.path === "/v1/health"
+        ? {
+            kind: "whole",
+            status: 200,
+            headers: [],
+            body: encoded(
+              JSON.stringify({
+                status: "ok",
+                instance: "i-1",
+                build,
+                startedAt: 0,
+              }),
+            ),
+          }
+        : { kind: "whole", status: 404, headers: [], body: encoded("{}") },
+    );
+    state.loaded = true;
+    state.booted += 1;
+    return ended(0);
+  };
   const ran: Command[] = [];
   const state: Launchd = {
     loaded: false,
@@ -160,7 +180,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
     said: [],
     launchd: state,
   };
-  const launchctl = (args: readonly string[]): Output => {
+  const launchctl = async (args: readonly string[]): Promise<Output> => {
     const domain = `gui/${UID}`;
     if (
       args[0] === "bootstrap"
@@ -190,11 +210,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
       state.killed += 1;
       return ended(0);
     }
-    if (args[0] === "bootstrap") {
-      state.loaded = true;
-      state.booted += 1;
-      return ended(0);
-    }
+    if (args[0] === "bootstrap") return bootstrap(args[2]!);
     return ended(64, "", "unknown");
   };
   const processes: Processes = {
@@ -286,7 +302,7 @@ describe("bun run install:local", () => {
     ]);
     expect(
       text(await held.bench.files.read(`${DEST}/Contents/MacOS/tend-daemon`)),
-    ).toBe("the daemon");
+    ).toBe("abc1234");
     expect(
       await held.bench.files.isProgram(`${DEST}/Contents/MacOS/tend-daemon`),
     ).toBe(true);
@@ -295,6 +311,22 @@ describe("bun run install:local", () => {
     );
     expect(await held.bench.files.kind(AGENT.logs)).toEqual({ kind: "folder" });
     expect(held.bench.sockets.listening()).toEqual([SOCKET]);
+  });
+
+  test("on a clean Mac the first launch starts the packed daemon, never a different build beside it", async () => {
+    const held = await benched();
+    const { files, sockets } = held.bench;
+    expect(sockets.listening()).toEqual([]);
+    expect(await files.kind(AGENT.plist)).toEqual({ kind: "missing" });
+    await files.writeProgram(
+      `${APPS}/Other.app/Contents/MacOS/tend-daemon`,
+      encoded("older"),
+    );
+    expect(await installed(held)).toEqual({ kind: "done" });
+    expect(sockets.listening()).toEqual([SOCKET]);
+    expect(text(await files.read(AGENT.plist))).toContain(
+      `<string>${DEST}/Contents/MacOS/tend-daemon</string>`,
+    );
   });
 
   test("the agent file runs the app's tend-daemon on the person's data folder with the app's code and the archive it ships, kept alive and logging to Logs/dev.tend", async () => {
@@ -380,22 +412,11 @@ describe("bun run install:local", () => {
     const bench = held.bench;
     const lines = Array.from({ length: 30 }, (_, at) => `line ${at + 1}`);
     await bench.files.writeAtomic(AGENT.log, encoded(`${lines.join("\n")}\n`));
-    const http = {
-      send: async () => ({
-        kind: "response" as const,
-        status: 200,
-        headers: [],
-        body: encoded(JSON.stringify({ build: "fffffff" })),
-      }),
-    };
-    const answer = await driven(
-      bench.clock,
-      place({ ...held.world, http }, ASKED, (line) => held.said.push(line), {
-        app: PACKED,
-        build: "abc1234",
-      }),
-      50,
+    await bench.files.writeProgram(
+      `${PACKED}/Contents/MacOS/tend-daemon`,
+      encoded("fffffff"),
     );
+    const answer = await installed(held);
     expect(answer).toEqual({
       kind: "failed",
       why: `The daemon at ${SOCKET} answers as build fffffff, not abc1234.\nThe end of its log, ${AGENT.log}:\n${lines.slice(10).join("\n")}`,

@@ -253,8 +253,6 @@ function SettingGroups({
   readonly frame: Frame;
   readonly unlisted: Unlisted;
 }) {
-  // The model defaults group owns unfinished choices. Filtering only hides
-  // it, while changes to the actual listing still remove the editor.
   const { listing } = settings;
   const apart =
     listing.kind === "read" ? listing.listed.filter(standsApart) : [];

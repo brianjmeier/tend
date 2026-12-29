@@ -1,7 +1,5 @@
 import type { EvalScenario } from "./scenarios";
 
-// Focused, verbatim hunks from Tend. The author receives just the context,
-// question and patch. The image reader gets only the questions and choices.
 export type VisualDiff = {
   readonly patch: string;
   readonly choices: readonly string[];

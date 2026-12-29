@@ -1,7 +1,6 @@
-import { expect } from "bun:test";
+import { expect, test as browserTest } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-import { browserTest } from "../../../../packages/renderer/src/boards/test-support/browser";
 import { realWorld } from "../../../../packages/world/src/real";
 
 const KEEP = fileURLToPath(new URL("./send-keep.ts", import.meta.url));

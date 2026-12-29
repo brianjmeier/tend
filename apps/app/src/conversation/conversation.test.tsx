@@ -454,7 +454,6 @@ const connected = async () => {
 const withReplies =
   (script: Script): Through =>
   (call) => {
-    // A supplied legacy catalog represents a machine without tendy.options.
     const fixed = fakeClient({ reachable: true, script, live: [], stream: [] });
     return (name, input) =>
       script[name] || (name === "tendy.options" && script["tendies.picks"])
@@ -1971,7 +1970,6 @@ describe("the conversation region", () => {
           expect(body().queryByText("Waiting for the connection")).toBeNull(),
         );
       if (observed !== "person") {
-        // The person can withdraw this message before the retry wakes.
         act(() =>
           client.tell({
             kind: "change",
@@ -4614,6 +4612,76 @@ describe("Tend's commands typed in the box", () => {
     expect(document.activeElement).toBe(
       dlg.getByRole("button", { name: "Model" }),
     );
+  });
+
+  const openLockedConversation = async () => {
+    const { program, daemon, tendy, open } = await connected();
+    const account = {
+      program: ProgramName.spelled("claude-code"),
+      credential: { kind: "own" } as const,
+    };
+    const lock = { machine: "local", account, instance: null };
+    const opus = ModelId.spelled("claude-opus-4-6");
+    const sonnet = ModelId.spelled("claude-sonnet-4-6");
+    program.offer({
+      kind: "listed",
+      models: [
+        { ...OPUS, id: ModelId.spelled("opus"), name: "Claude Opus 4.6" },
+        { ...OPUS, id: sonnet, name: "Claude Sonnet 4.6", preferred: false },
+      ],
+    });
+    await daemon.call(
+      "models.askAgain",
+      { of: { kind: "tendy", tendy }, program: account.program },
+      PERSON,
+    );
+    const choose = async (model: ModelId) => {
+      const change = {
+        kind: "choice" as const,
+        model,
+        effort: Effort.spelled("high"),
+        lock,
+      };
+      expect(
+        await daemon.call("tendy.pick", { tendy, change }, PERSON),
+      ).toMatchObject({ kind: "done" });
+    };
+    await choose(opus);
+    await open();
+    await body().findByRole("button", {
+      name: /Choose the program and model.*opus.*high/i,
+    });
+    const step = async () => {
+      await act(async () => {
+        fireEvent.keyDown(await box(), { key: "ArrowDown", altKey: true });
+      });
+      return daemon.call(
+        "tendy.options",
+        { of: { kind: "tendy", tendy } },
+        PERSON,
+      );
+    };
+    return { choose, step, opus, sonnet, lock };
+  };
+
+  test("the effort shortcut leaves another client's newer model and provider lock in place", async () => {
+    const { choose, step, sonnet, lock } = await openLockedConversation();
+    await choose(sonnet);
+    const personal = { model: sonnet, effort: "high", lock };
+    expect(await step()).toMatchObject({
+      done: { options: { providers: { personal } } },
+    });
+    expect(body().getByRole("alert").textContent).toContain(
+      "The running model changed",
+    );
+  });
+
+  test("the effort shortcut recognizes a provider alias and keeps the lock when changing effort", async () => {
+    const { step, opus, lock } = await openLockedConversation();
+    const personal = { model: opus, effort: "low", lock };
+    expect(await step()).toMatchObject({
+      done: { options: { providers: { personal } } },
+    });
   });
 
   for (const trigger of ["/effort", "the effort shortcut"] as const) {

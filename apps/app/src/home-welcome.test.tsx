@@ -159,7 +159,7 @@ test("the only decision is which detected program to use, by name, and a press p
 test("no program offers a fresh search or manual setup without choosing either", async () => {
   const page = await met({ kind: "missing" });
   expect(page.getByRole("status").textContent).toBe(
-    "No supported program found on this computer.",
+    "Tend couldn’t find Claude Code, Pi or OpenCode on this computer. Install one, then choose Try again.",
   );
   expect(page.actions).toEqual([]);
   fireEvent.click(page.getByRole("button", { name: "Try again" }));

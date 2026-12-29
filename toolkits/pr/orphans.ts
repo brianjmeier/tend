@@ -16,6 +16,7 @@ import { lookRefusing } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import {
   tenderOf,
+  gardenOf,
   tendIfNobody,
   known,
   letGoIfNobody,
@@ -195,7 +196,6 @@ const lookAt = async (
       },
     };
   if (owes === null) return NONE;
-  // A Fixer is started on what it owes now, not on what an earlier look kept.
   return since === 0
     ? lookAt(tend, one, rulings, began)
     : {
@@ -213,9 +213,15 @@ const lookAt = async (
 const orphansIn = async (tend: Tend): Promise<Orphans | null> => {
   const me = callerOf(tend);
   if (me === null) return null;
-  const untended = (await known(tend)).filter(
-    (one) => one.tending.garden === me && tenderOf(tend, one.tending) === null,
-  );
+  const untended = (
+    await Promise.all(
+      (await known(tend))
+        .filter((one) => tenderOf(tend, one.tending) === null)
+        .map(async (one) =>
+          (await gardenOf(tend, one.tending)) === me ? one : null,
+        ),
+    )
+  ).filter((one) => one !== null);
   if (untended.length === 0) return null;
   const ruled = rulingsOf(tend);
   if (ruled.kind === "refused")

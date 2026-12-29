@@ -115,8 +115,6 @@ const SIGNS_OUT: readonly SignOut[] = [
 
 const GCLOUD_ERROR = "ERROR: (gcloud.";
 
-// Says every two seconds how much is written, so that a slow hand-over is told
-// from a dead one. It ends by itself once nobody listens or the file is gone.
 const BEAT = `b=
 beat() { while sleep 2 >/dev/null 2>&1; do wc -c < "$t" 2>/dev/null || break; done; }
 quiet() { if [ -n "$b" ]; then kill "$b" 2>/dev/null || :; fi; }
@@ -140,8 +138,6 @@ export const HAND = handScript(true);
 const RAW_HAND = handScript(false);
 const HAND_LEVEL = 1;
 
-// Preserve interrupted peer uploads for the next try. A fresh private file
-// keeps any earlier writer on its old inode. PLACE still checks the full digest.
 const PEER_ARCHIVE = `set -eu
 umask 077
 p=$1
@@ -417,8 +413,6 @@ export const sshPipe = (
 
   const hand: Pipe["hand"] = (machine, bytes, path, signal) =>
     handed(machine, path, signal, (alias) => {
-      // Personal-code archives are already gzip streams. Do not compress them
-      // a second time on the daemon's main thread.
       const raw = bytes[0] === 0x1f && bytes[1] === 0x8b;
       return handOver(
         machine,
@@ -460,8 +454,6 @@ export const sshPipe = (
         [path, String(resumeAt), String(bytes)],
         new Uint8Array(),
       );
-      // Feed a cached file directly into SSH. Pass the file and command as
-      // separate arguments so the local shell never interprets either.
       return handOver(
         machine,
         path,

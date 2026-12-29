@@ -213,7 +213,6 @@ export const awaitingResults = (
   endedOf: (tendy: TendyId) => AgentEnded | null,
 ): AwaitingResults => {
   const waiting = new Set<() => void>();
-  // Whose time ran out: they are not waited for again.
   const late = new Set<TendyId>();
   const LATE: AgentEnded = {
     kind: "failed",
@@ -378,7 +377,6 @@ export const porting = (options: PortingOptions): Porting => {
       : options.end(tendy, home, why);
   };
 
-  // An ended Tendy keeps its name, so each round's agent needs one of its own.
   const freeName = (): string => {
     let name = PORT_NAME;
     for (let next = 2; options.nameTaken(name); next += 1)
@@ -426,7 +424,6 @@ export const porting = (options: PortingOptions): Porting => {
   const contentsNow = async (folder: string): Promise<string> =>
     contentsIn(folder, changedIn(await gitAt(folder).state()));
 
-  // Once, before the agent a restart cut off is at work again: what changed while Tend was off may be the person's.
   const comparedAfterOff = (): Promise<void> => {
     compared ??= (async () => {
       if (cutOff === null || cutOff.agent === null || cutOff.ended) return;
@@ -491,7 +488,6 @@ export const porting = (options: PortingOptions): Porting => {
         await rounds.keep(null);
         return null;
       }
-      // Still the ended agent's: a restart or a third build compares them again.
       const next = { ...kept, agent, build };
       await rounds.keep(next);
       return finished(next, signal);
@@ -714,7 +710,6 @@ export const porting = (options: PortingOptions): Porting => {
       unfinished,
     );
     if (outcome.kind === "held") return portedAnswer(outcome);
-    // A call over a folder with no type errors is about edits left uncommitted. Nothing else names them, so it stays while there are any.
     const about = rounds.last()?.asked?.about;
     const named =
       outcome.kind === "fits" &&
@@ -730,7 +725,6 @@ export const porting = (options: PortingOptions): Porting => {
     return portedAnswer(outcome);
   };
 
-  // One port at a time: a port to another build is stopped, and is over before the new one looks at the folder.
   const port = (build: BuildId): Promise<Answer> => {
     const before = running;
     if (before?.build === build && !before.stop.signal.aborted)
@@ -753,7 +747,6 @@ export const porting = (options: PortingOptions): Porting => {
     return work;
   };
 
-  // The shell removes a staged build once it is installed or another one is staged: the update a call held up has gone on then. Only the call names the edits an agent left uncommitted, so it stays while there are any.
   const takenUp = async (kept: Round): Promise<void> => {
     if (kept.agent !== null) return void (await port(kept.build));
     const staged = await world.files.kind(stagedAt(options.under, kept.build));

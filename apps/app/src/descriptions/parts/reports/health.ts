@@ -1,5 +1,4 @@
 import {
-  machineStartWords,
   type BuildId,
   type DaemonReport,
   type MachineEntry,
@@ -8,7 +7,10 @@ import {
   type ShownHolds,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
-import { buildWords } from "../../../../../../packages/view/src/machines";
+import {
+  buildWords,
+  machineProgress,
+} from "../../../../../../packages/view/src/machines";
 import type { StatusTone } from "../../../kit/status";
 import { stoppedWords } from "../../../reach/away";
 import type { ReportAnswer } from "../../acts";
@@ -75,11 +77,11 @@ export const outWords = (
 ): string => {
   const at = (instant: string): string =>
     instantWords(Date.parse(instant), now, viewer);
-  const starting =
-    link === null ? null : machineStartWords(entry.machine, link.start);
-  if (starting !== null) return starting;
-  if (link?.link.kind === "updating")
-    return `Tend is being updated on ${entry.machine}.`;
+  const progress = machineProgress(entry.machine, entry, link);
+  if (progress !== null)
+    return link?.start.kind === "steady"
+      ? `${progress.words}.`
+      : progress.words;
   if (entry.reach.kind === "down")
     return `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}.`;
   if (entry.reach.kind === "signedOut")
@@ -176,7 +178,13 @@ const bodyOf = (
 const problemsWords = (count: number): string =>
   count === 1 ? "1 problem" : `${count} problems`;
 
-const standingOf = (body: HealthBody): Standing => {
+const standingOf = (body: HealthBody, updating: boolean): Standing => {
+  if (
+    updating &&
+    (body.kind === "out" ||
+      (body.kind === "report" && body.trouble.length === 0))
+  )
+    return { tone: "off", words: "Updating" };
   if (body.kind === "reading")
     return { tone: "off", words: "Reading its report" };
   if (body.kind === "out") return { tone: "warn", words: "Not connected" };
@@ -213,9 +221,10 @@ export const healthView = (
 ): readonly MachineHealth[] => {
   const here = buildHere(entries, reads);
   return inOrder(entries).map((entry) => {
+    const link = links.find((one) => one.machine === entry.machine) ?? null;
     const body = bodyOf(
       entry,
-      links.find((link) => link.machine === entry.machine) ?? null,
+      link,
       reads.get(entry.machine) ?? READING,
       here,
       now,
@@ -224,7 +233,10 @@ export const healthView = (
     return {
       machine: entry.machine,
       name: nameOf(entry.machine),
-      standing: standingOf(body),
+      standing: standingOf(
+        body,
+        machineProgress(entry.machine, entry, link)?.kind === "updating",
+      ),
       body,
     };
   });

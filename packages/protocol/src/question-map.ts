@@ -52,7 +52,6 @@ export type MappedAsk = {
   readonly call: Call;
   readonly offset: number;
   readonly count: number;
-  /** Indexes in the combined map, from the first decision to the immediate parent. */
   readonly dependencies: readonly number[];
 };
 
@@ -62,8 +61,6 @@ export type SharedQuestions = {
   readonly questions: readonly Question[];
 };
 
-// Each Tendy numbers its own questions. On the card the questions follow
-// their parents, in the same order for every viewer and the daemon.
 export const sharedQuestions = (
   map: SharedMap,
   open: readonly Call[],
@@ -93,8 +90,6 @@ export const sharedQuestions = (
     const parent =
       after === null ? null : offsets.get(after.ask)! + after.question - 1;
     const dependencies: number[] = [];
-    // Follow the actual question edges, including conditions within a peer's
-    // ask. Other questions in that same ask need not affect this branch.
     let previous = offset;
     let step = parent;
     while (step !== null) {

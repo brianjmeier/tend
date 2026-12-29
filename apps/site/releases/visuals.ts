@@ -126,8 +126,6 @@ const sequence = (version: string, { title, shots }: Screens) =>
       .join("")}
   </ol>`;
 
-// The film lies over its still, because not every browser loads a poster late.
-// An empty poster keeps Chrome from drawing grey over that still.
 const CLEAR =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
 

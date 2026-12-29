@@ -46,11 +46,9 @@ const cardsNamed = (cards: readonly string[]): string =>
 const them = (cards: readonly string[]): string =>
   cards.length === 1 ? "it" : "them";
 
-/** Told beside a brief, or the words that began it. */
 export const cardsHeldWords = (cards: readonly string[]): string =>
   `${cardsNamed(cards)} What ${cards.length === 1 ? "it says is" : "they say is"} part of what you are asked. Read ${them(cards)} first, with board.description.`;
 
-/** Told in place of a brief, when its cards say all there is to do. */
 export const cardsAreTheBriefWords = (
   begunBy: string,
   cards: readonly string[],

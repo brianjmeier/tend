@@ -49,7 +49,6 @@ final class PairingTests: XCTestCase {
     let link = try XCTUnwrap(ProcessInfo.processInfo.environment["TEND_TEST_LINK"])
     let offer = try XCTUnwrap(PairingInput(link))
     stage("link-verified")
-    // Host readiness alone does not exercise the simulator's network path.
     let config = URLSessionConfiguration.ephemeral
     config.waitsForConnectivity = true
     config.timeoutIntervalForResource = 20
@@ -106,8 +105,6 @@ final class PairingTests: XCTestCase {
     stage("link-foreground")
     assertNoAlerts()
 
-    // The original client drains queued URLs on focus. Its first focus can
-    // precede the native open event, so exercise one resume after delivery.
     XCUIDevice.shared.press(.home)
     XCTAssertTrue(XCTWaiter.wait(for: [inBackground()], timeout: remaining) == .completed)
     assertNoSystemAlert(system)
@@ -120,8 +117,6 @@ final class PairingTests: XCTestCase {
     XCTAssertTrue(remaining > 0 && pair.waitForExistence(timeout: remaining))
     XCTAssertTrue(ProcessInfo.processInfo.systemUptime <= deadline)
     stage("offer-visible")
-    // iOS drops a tap while the offer still slides in, and leaves the offer as it
-    // was. One that was taken removes the button at once, so it is never repeated.
     var isTaken = false
     for attempt in 1...3 where !isTaken {
       guard app.state == .runningForeground,
@@ -145,7 +140,6 @@ final class PairingTests: XCTestCase {
     let originalGarden = page.descendants(matching: .any).matching(title).firstMatch
     let retry = app.buttons["Pair"].firstMatch
     switch waitForBoard(visibleWithin: { originalGarden.waitForExistence(timeout: $0) }, refused: {
-      // The manual form stays disabled while pairing and disappears on success.
       retry.exists && retry.isEnabled
     }) {
     case .visible:

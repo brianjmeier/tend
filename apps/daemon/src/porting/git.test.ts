@@ -207,7 +207,6 @@ describe("the person's folder, through git", () => {
     expect(git(["show", "--name-only", "--format=", "HEAD"], root)).toBe(
       "setup/gardens/toolkits/[id].ts",
     );
-    // The person's own hook still finds files by pattern.
     expect(await Bun.file(join(root, "checked")).text()).toBe(
       "setup/gardens/toolkits/[id].ts\n",
     );

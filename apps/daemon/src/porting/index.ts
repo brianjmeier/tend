@@ -14,7 +14,6 @@ export type AgentEnded =
   | { readonly kind: "ended" }
   | { readonly kind: "failed"; readonly why: string };
 
-// The agent may still write and cannot be ended, so its files are left alone.
 export type Held = { readonly kind: "held"; readonly why: string };
 
 export type AgentRun =
@@ -41,14 +40,12 @@ export type Left =
       readonly still: Still | null;
     };
 
-// What a call was raised over. No errors means the check could not tell; worked means an agent had tried.
 export type Problem = {
   readonly state: FolderState;
   readonly errors: readonly Broken[] | null;
   readonly worked: boolean;
 };
 
-// The last call over a folder nobody changed since: its errors are the same, known for the first time, or others.
 export type Stood = {
   readonly said: string;
   readonly worked: boolean;
@@ -69,11 +66,8 @@ export type PortParts = {
   check(): Promise<CodeChecked>;
   sdkChange(): Promise<string>;
   state(): Promise<FolderState>;
-  // A digest of what these files hold now.
   contents(files: readonly string[]): Promise<string>;
-  // The same digest from when the agent had ended, or null once nobody can tell its edits from the person's.
   left(): string | null;
-  // The files whose type errors the agent was given.
   given(): readonly string[];
   port(brief: string, given: readonly string[]): Promise<AgentRun>;
   commit(subject: string, files: readonly string[]): Promise<Committed>;
@@ -160,7 +154,6 @@ const afterAgent = async (
   const changed = changedIn(state);
   const before = await parts.contents(changed);
   const once = await parts.check();
-  // Later nobody can tell the agent's edits from the person's, so a check that cannot tell runs again now.
   const checked = errorsOf(once) === null ? await parts.check() : once;
   const still = stillOf(checked);
   const problem = { state, errors: errorsOf(checked), worked: true };
@@ -222,7 +215,6 @@ const afterAgent = async (
 
 export const portFolder = async (
   parts: PortParts,
-  // How the agent of an earlier port ended, whose files were not looked at yet.
   unfinished: AgentEnded | null,
 ): Promise<Ported> => {
   if (unfinished !== null) return afterAgent(parts, unfinished);

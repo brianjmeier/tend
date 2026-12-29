@@ -10,7 +10,6 @@ export const besideOf = (
   to: -1 | 1,
 ): TendyId | null => faces[faces.indexOf(here) + to] ?? null;
 
-/** The pages side by side, in the order of their faces. Only the one in view is drawn, and the one it is turned to or from while it turns. */
 export function Pages({
   faces,
   here,

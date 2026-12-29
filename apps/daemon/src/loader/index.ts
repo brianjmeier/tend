@@ -89,7 +89,6 @@ type Built =
       readonly kind: "built";
       readonly entries: ReadonlyMap<string, BuiltEntry>;
       readonly dependencies?: readonly string[];
-      // Every path in the folder the build read, when it knows them all.
       readonly reads?: readonly string[];
       readonly notes: readonly string[];
     }
@@ -197,7 +196,6 @@ const fingerprintOf = async (
   const read = async (path: string): Promise<void> => {
     const modified = await files.stamp(path);
     if (modified === null) return;
-    // Retargeting a link can change relative imports even for identical bytes.
     const target = links.has(path) ? await files.canonicalize(path) : null;
     const stamp =
       target === null ? modified : JSON.stringify([modified, target]);
@@ -534,7 +532,6 @@ const ENTRY_FOLDERS = ["toolkits", "roles", "tools"];
 
 const NON_ASCII = /[^\x00-\x7f]/;
 
-// A disk may answer to another spelling of a name than the one it lists.
 const spelled = (path: string): string =>
   NON_ASCII.test(path)
     ? path.normalize("NFC").toLowerCase()
@@ -795,8 +792,6 @@ export const loadCode = async (
       return;
     }
     if (next.kind === "refused") {
-      // A failed build may have discovered a previously missing import.
-      // Watch it while the last successful registry keeps serving.
       dependencies = next.dependencies ?? dependencies;
       watched = null;
       folders = shippedRefused(folders, paths, next.why);
@@ -863,7 +858,6 @@ export const loadCode = async (
     if (!signal.aborted && changed) await rebuild(paths, now);
   };
 
-  // A look begun before a save must not end after the save's own look and bring the old files back.
   const fresh = (): Promise<void> => looking(() => look(true));
 
   const beats = async (): Promise<void> => {

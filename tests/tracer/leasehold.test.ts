@@ -5,8 +5,6 @@ import { join, resolve } from "node:path";
 import { lines } from "../../packages/programs/src/lines";
 import { MAIN } from "./daemon";
 
-// A guest can lease before Home exists. After restart there may be no board
-// or Tendy to ask for the inventory and wake the worker to reclaim its leases.
 test("saved Leasehold state reopens on restart without a Home or any client", async () => {
   const under = await mkdtemp(join(tmpdir(), "lh-restart-"));
   const home = join(under, "leasehold");

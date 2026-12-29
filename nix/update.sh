@@ -4,7 +4,6 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# nixpkgs runs the store's copy of this script, from the root of its own checkout.
 if [[ "$here" == /nix/store* ]]; then here=$PWD/pkgs/by-name/te/tend; fi
 releases=https://github.com/brianjmeier/tend/releases
 

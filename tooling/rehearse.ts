@@ -27,8 +27,6 @@ import { phoneNumberOf, plan, setTestPins } from "./release/upgrade";
 import type { Env } from "./release/gate";
 import { ensurePinnedBun, withBunOnPath, REPO_ROOT } from "./toolchain";
 
-/** Rehearse the iPhone and iPad upgrades from the published release to this commit, as GitHub does before a tag. */
-
 const REPOSITORY = "brianjmeier/tend";
 const MINUTE = 60_000;
 const LOW_BYTES = 12 * 1024 ** 3;
@@ -36,10 +34,8 @@ const LOW_BYTES = 12 * 1024 ** 3;
 export type Planned = {
   readonly head: string;
   readonly baseline: string;
-  /** The version everyone has, which the upgrades start from. */
   readonly current: string;
   readonly version: string;
-  /** The build numbers of the phone apps at those two versions. */
   readonly previous: string;
   readonly number: string;
 };
@@ -47,14 +43,11 @@ export type Planned = {
 type Rehearsal = Planned & {
   readonly repo: string;
   readonly run: LocalRun;
-  /** The person's tools, with a throwaway HOME and none of their tokens. */
   readonly sealed: Env;
-  /** This commit as it is, whose release scripts run the checks. */
   readonly tools: string;
   readonly made: string;
 };
 
-/** A clone to build from, at a version other than its own if one is given. */
 export const checkout = async (
   {
     repo,
@@ -84,7 +77,6 @@ export const checkout = async (
   return dir;
 };
 
-/** The commit to test at the version being rehearsed. */
 const candidate = (
   one: Rehearsal,
   name: string,
@@ -99,14 +91,12 @@ const candidate = (
 
 const cargoOf = (run: LocalRun): string => join(run.cache, "cargo-ios");
 
-/** Let both checkouts share one Cargo folder, kept between runs. They build one at a time. */
 const shareCargo = (run: LocalRun, dir: string): void => {
   mkdirSync(cargoOf(run), { recursive: true });
   mkdirSync(join(dir, ".cache"), { recursive: true });
   symlinkSync(cargoOf(run), join(dir, ".cache", "cargo"));
 };
 
-/** What `make` left in its folder, or what an earlier run did for the same key. Older keys are dropped. */
 export const kept = async (
   cache: string,
   scratch: string,
@@ -129,7 +119,6 @@ export const kept = async (
   return at;
 };
 
-/** What the phone release scripts read. */
 export const phoneEnv = (
   {
     current,
@@ -216,10 +205,8 @@ const ios = async (one: Rehearsal): Promise<void> => {
   for (const each of ended) if (each.status === "rejected") throw each.reason;
 };
 
-/** What builds the kept apps besides their own source. */
 const BUILDERS = ["tooling/rehearse.ts", "tooling/release/ios-upgrade.ts"];
 
-/** What upgrades to what, once main counts this many commits. */
 export const plannedFor = async (
   head: string,
   commits: number,

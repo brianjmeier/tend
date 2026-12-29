@@ -1,11 +1,12 @@
 import { spentBy, type SpentSigns } from "../spent";
 import {
+  spendingLimit,
   tendTool,
   type At,
   type Fact,
   type Json,
 } from "../../../protocol/src/index";
-import { stampOf } from "../../../world/src/index";
+import { stampOf, type Clock } from "../../../world/src/index";
 import { listedCommands } from "../commands";
 import { pairOf, pairsIn, unnumbered, type Pair } from "../edits";
 import { contextFact, costFact, modelFact } from "../facts";
@@ -27,6 +28,7 @@ import {
   WindowName,
   callsInCode,
   codeCalls,
+  olderReset,
   itemOf,
   itemRef,
   mayCompleteCall,
@@ -83,7 +85,6 @@ const system = (frame: Fields): readonly ProgramEvent[] => {
   ];
 };
 
-/** The id of the message Claude Code says it has read. */
 export const messageReplayed = (line: string): string | null => {
   const frame = parsed(line);
   return frame !== null && frame.type === "user" && frame.isReplay === true
@@ -135,8 +136,6 @@ export const commandsAsked = (agents: Fields): string =>
     },
   });
 
-// null is unrelated traffic. An empty result answers the request without
-// supplying a list, so the adapter can fall back to system.init.
 export const commandsAnswer = (
   line: string,
 ): readonly ProgramEvent[] | null => {
@@ -399,6 +398,9 @@ const OVERLOADED = /overloaded_error/;
 
 const UPSTREAM_DOWN = /API Error: 5\d\d\b/;
 
+const THROTTLED =
+  /^(?:(?:API Error:\s*)?(?:429\b|Request rejected \(429\))|Too many requests\b|Rate limit exceeded\b)/i;
+
 const LOCAL_ECHO =
   /^\s*<(command-name|local-command-stdout|local-command-stderr|local-command-caveat)>/;
 
@@ -445,18 +447,35 @@ const troubleOf = (error: unknown, text: string): ModelRefusal | null => {
   return null;
 };
 
+const PRIORITY = {
+  "content-refused": 0,
+  "server-error": 1,
+  overloaded: 1,
+  "rate-limited": 2,
+  spent: 3,
+  "spend-limit": 4,
+  "signed-out": 5,
+} as const satisfies Record<ModelRefusal["kind"], number>;
+
+const priorityOf = (refusal: ModelRefusal): number =>
+  refusal.kind === "spent" && spendingLimit(refusal.window, refusal.reason)
+    ? PRIORITY["spend-limit"]
+    : PRIORITY[refusal.kind];
+
 const errorText = (frame: Fields): string =>
   said(fieldsOf(frame.message).content) || (textOf(frame.error) ?? "");
 
-const failedResultText = (frame: Fields): string | null => {
+const failedResultTexts = (frame: Fields): readonly string[] => {
   if (
     frame.is_error !== true ||
     frame.subtype === "success" ||
     (textOf(frame.terminal_reason) ?? "").startsWith("aborted")
   )
-    return null;
-  const errors = listOf(frame.errors).flatMap((error) => textOf(error) ?? []);
-  return errors.length > 0 ? errors.join("\n") : (textOf(frame.result) ?? "");
+    return [];
+  const messages = [...listOf(frame.errors), frame.result].flatMap(
+    (error) => filledTextOf(error) ?? [],
+  );
+  return messages.length > 0 ? messages : [""];
 };
 
 const isSummary = (frame: Fields): boolean => {
@@ -490,8 +509,6 @@ type Writing = {
   calls: string;
 };
 
-// Keep the prefix until the code field starts, then only an unfinished escape.
-// A closing quote or a malformed escape ends this preview.
 const nextCode = (written: Writing, piece: string): string | null => {
   if (written.pending === null) return null;
   written.pending += piece;
@@ -516,7 +533,10 @@ export type Follow = {
   readonly background: BackgroundWatch;
 };
 
-export const following = (spent: SpentSigns): Follow => {
+export const following = (
+  spent: SpentSigns,
+  clock: Pick<Clock, "now">,
+): Follow => {
   const background = watchBackground();
   let message: string | null = null;
   const streamed = new Set<string>();
@@ -525,8 +545,7 @@ export const following = (spent: SpentSigns): Follow => {
   const windows = new Map<string, number>();
   let tokens: number | null = null;
   let model: string | null = null;
-  let refusal: ModelRefusal | null = null;
-  let refusedWith: string | null = null;
+  let pending: Extract<ProgramEvent, { kind: "model-refused" }> | null = null;
   let boundary = false;
 
   const counted = (usage: Fields): void => {
@@ -552,49 +571,81 @@ export const following = (spent: SpentSigns): Follow => {
       : [modelFact(model), ...counts];
   };
 
+  const refuse = (refusal: ModelRefusal, said: string | null): void => {
+    if (pending !== null && priorityOf(pending.refusal) > priorityOf(refusal))
+      return;
+    pending = { kind: "model-refused", refusal, said };
+  };
+
   const limited = (frame: Fields): readonly ProgramEvent[] => {
     const info = fieldsOf(frame.rate_limit_info);
-    const utilization = numberOf(info.utilization);
-    if (info.status === "allowed_warning")
-      return utilization === null
-        ? []
-        : [
-            {
-              kind: "limit-warning",
-              window: windowOf(info.rateLimitType),
-              utilization,
-              resets: resetOf(numberOf(info.resetsAt)),
-            },
-          ];
-    if (info.status !== "rejected") return [];
-    refusal = {
-      kind: "spent",
-      window: windowOf(info.rateLimitType),
-      resets: resetOf(numberOf(info.resetsAt)),
-      reason: refusal?.kind === "spent" ? refusal.reason : null,
-    };
-    return [];
-  };
-
-  const limitOf = (frame: Fields, text: string): ModelRefusal | null => {
-    const signed = spentBy(spent(), text);
-    if (signed !== null) return signed;
-    if (frame.error !== "rate_limit") return null;
-    const reason = providerReason(text);
-    return refusal?.kind === "spent"
-      ? { ...refusal, reason }
-      : { kind: "spent", window: UNNAMED, resets: null, reason };
-  };
-
-  const erred = (frame: Fields): boolean => {
-    const text = errorText(frame);
-    const limit = limitOf(frame, text);
-    if (limit === null) {
-      refusal ??= troubleOf(frame.error, text);
-      return false;
+    const window = windowOf(info.rateLimitType);
+    const resets = resetOf(numberOf(info.resetsAt));
+    if (resets !== null && Date.parse(resets) <= clock.now()) return [];
+    const usage = { window, resets };
+    const prior = pending?.refusal;
+    const quota = prior?.kind === "spent" ? prior : null;
+    if (quota?.window === window && olderReset(resets, quota.resets)) return [];
+    if (info.status === "rejected") {
+      const same =
+        quota !== null && (quota.window === UNNAMED || quota.window === window);
+      refuse(
+        { kind: "spent", ...usage, reason: same ? quota.reason : null },
+        same ? (pending?.said ?? null) : null,
+      );
+      return [];
     }
-    refusal = limit;
-    refusedWith = text.trim() === "" ? null : text.trim();
+    if (prior !== undefined && priorityOf(prior) > PRIORITY.spent) return [];
+    if (info.status !== "allowed" && info.status !== "allowed_warning")
+      return [];
+    const utilization = numberOf(info.utilization);
+    if (
+      info.isUsingOverage === true ||
+      (utilization !== null && (utilization < 0 || utilization >= 1))
+    )
+      return [];
+    if (window === UNNAMED) return [];
+    if (quota?.window === window) pending = null;
+    return info.status === "allowed_warning" && utilization !== null
+      ? [{ kind: "limit-warning", ...usage, utilization }]
+      : [{ kind: "limit-allowed", ...usage }];
+  };
+
+  const erred = (frame: Fields, text: string): boolean => {
+    const trouble = troubleOf(frame.error, text);
+    if (trouble?.kind === "signed-out") {
+      refuse(trouble, null);
+      return true;
+    }
+    const signed = spentBy(spent(), text);
+    const said = text.trim() || null;
+    if (signed !== null) refuse(signed, said);
+    else if (THROTTLED.test(text.trim()))
+      refuse({ kind: "rate-limited", resets: null }, said);
+    else if (frame.error === "rate_limit") {
+      const prior = pending?.refusal;
+      const quota =
+        prior?.kind === "spent" && priorityOf(prior) === PRIORITY.spent
+          ? prior
+          : null;
+      refuse(
+        {
+          kind: "spent",
+          window: quota?.window ?? UNNAMED,
+          resets: quota?.resets ?? null,
+          reason: providerReason(text),
+        },
+        said,
+      );
+    } else if (
+      /^(?:Error during compaction: )?You've hit your individual spend limit\b/.test(
+        text.trim(),
+      )
+    ) {
+      refuse({ kind: "spend-limit" }, said);
+    } else if (trouble !== null && frame.type === "assistant") {
+      refuse(trouble, null);
+    } else return false;
     return true;
   };
 
@@ -602,22 +653,28 @@ export const following = (spent: SpentSigns): Follow => {
     frame: Fields,
     read: readonly ProgramEvent[],
   ): readonly ProgramEvent[] => {
-    const failed = failedResultText(frame);
-    if (failed !== null && refusal === null && EXPIRED_SIGN_IN.test(failed))
-      refusal = { kind: "signed-out" };
-    if (refusal === null && frame.stop_reason === "refusal")
-      refusal = { kind: "content-refused" };
+    const refusal = pending?.refusal;
+    if (refusal?.kind === "spent") {
+      const expired =
+        refusal.resets !== null && Date.parse(refusal.resets) <= clock.now();
+      const answered =
+        pending?.said === null &&
+        frame.subtype === "success" &&
+        frame.is_error === false &&
+        frame.stop_reason === "end_turn" &&
+        filledTextOf(frame.result) !== null;
+      if (expired || answered) pending = null;
+    }
+    for (const failed of failedResultTexts(frame)) erred(frame, failed);
+    if (frame.stop_reason === "refusal")
+      refuse({ kind: "content-refused" }, null);
     for (const [named, usage] of Object.entries(fieldsOf(frame.modelUsage))) {
       const window = countOf(fieldsOf(usage).contextWindow);
       if (window !== null) windows.set(named, window);
     }
     const facts = factsOf(numberOf(frame.total_cost_usd));
-    const refused: readonly ProgramEvent[] =
-      refusal === null
-        ? []
-        : [{ kind: "model-refused", refusal, said: refusedWith }];
-    refusal = null;
-    refusedWith = null;
+    const refused = pending === null ? [] : [pending];
+    pending = null;
     return [
       ...read.filter((event) => event.kind !== "turn-ended"),
       ...(facts.length === 0 ? [] : [{ kind: "facts", facts } as const]),
@@ -706,10 +763,8 @@ export const following = (spent: SpentSigns): Follow => {
     const index = countOf(event.index);
     if (event.type === "message_delta") counted(fieldsOf(event.usage));
     if (event.type === "message_start") {
-      // The model answers, so a limit met on the way to it did not stop this turn.
-      refusal = null;
-      refusedWith = null;
       const started = fieldsOf(event.message);
+      if (started.model !== "<synthetic>") pending = null;
       const usage = fieldsOf(started.usage);
       counted(usage);
       message = textOf(started.id);
@@ -728,41 +783,48 @@ export const following = (spent: SpentSigns): Follow => {
   };
 
   const heard = (frame: Fields, line: string): readonly ProgramEvent[] => {
+    const current =
+      typeof frame.parent_tool_use_id !== "string" && frame.isReplay !== true;
     if (frame.type === "stream_event")
-      return typeof frame.parent_tool_use_id === "string"
-        ? []
-        : stream(fieldsOf(frame.event));
+      return current ? stream(fieldsOf(frame.event)) : [];
+    if (
+      !current &&
+      (frame.type === "rate_limit_event" || frame.type === "result")
+    )
+      return [];
     if (frame.type === "rate_limit_event") return limited(frame);
-    if (frame.type === "system" && frame.compact_result === "failed") {
+    if (
+      current &&
+      frame.type === "system" &&
+      frame.compact_result === "failed"
+    ) {
       const error = textOf(frame.compact_error);
-      if (
-        error?.startsWith(
-          "Error during compaction: You've hit your individual spend limit",
-        )
-      ) {
-        refusal ??= { kind: "spend-limit" };
-        refusedWith = error;
-      }
+      if (error !== null) erred(frame, error);
     }
     const failed =
       frame.type === "assistant" &&
       (frame.is_api_error_message === true || typeof frame.error === "string");
-    const refusing = failed && erred(frame);
-    const read = refusing
-      ? translate(line).filter((event) => itemOf(event) === null)
-      : translate(line);
+    const refusing = current && failed && erred(frame, errorText(frame));
+    const read = translate(line);
     if (frame.type === "result") return ending(frame, read);
     if (frame.type !== "assistant") return read;
     const assistant = fieldsOf(frame.message);
     const id = textOf(assistant.id);
     const replay = id !== null && streamed.has(id);
+    const name = filledTextOf(assistant.model);
+    if (
+      current &&
+      !failed &&
+      !replay &&
+      name !== null &&
+      name !== "<synthetic>"
+    )
+      pending = null;
     const report =
-      failed ||
-      typeof frame.parent_tool_use_id === "string" ||
-      (replay && id !== message)
+      failed || !current || (replay && id !== message)
         ? []
         : reported(assistant);
-    if (!replay) return [...report, ...read];
+    if (!replay && !refusing) return [...report, ...read];
     const said = new Set(
       read.filter(isWords).flatMap((event) => itemOf(event) ?? []),
     );

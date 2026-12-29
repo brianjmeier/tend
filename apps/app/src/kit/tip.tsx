@@ -110,7 +110,6 @@ export function TipAt({
   const { arm, disarm, onMouseMove } = useHoverDelay(() =>
     setOpenedBy("hover"),
   );
-  // A neighboring trigger can receive the pointer before this popup closes.
   useLayoutEffect(() => {
     if (group === null || openedBy !== "hover") return;
     group.open += 1;

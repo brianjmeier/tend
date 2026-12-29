@@ -575,7 +575,7 @@ const redefiningOf = (
 };
 
 const NEEDS_WORDS =
-  'must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Automations on", or needs: "Needs nothing beside it."';
+  'must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Listeners on", or needs: "Needs nothing beside it."';
 
 const needsOf = (declared: unknown, fault: Fault): string =>
   typeof declared === "string" && declared.trim() !== ""

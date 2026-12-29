@@ -137,17 +137,13 @@ const fakeTray = () => {
     tray,
     asked,
     told: (shown: TrayShown) => act(() => heard.forEach((each) => each(shown))),
-    /** The window gains or loses the keyboard, for a reason the page does not see. */
     has: (keys: boolean) => act(() => keyboard.forEach((each) => each(keys))),
-    /** From now the window cannot let the keyboard go, or can again. */
     sticks: (now: boolean) => {
       isStuck = now;
     },
-    /** From now the shell cannot keep the window out of captures, or can again. */
     unprotected: (now: boolean) => {
       isUnprotected = now;
     },
-    /** The shell takes its time to keep the window out of captures, until the returned call. */
     capturesSlowly: () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       captured = promise;
@@ -156,7 +152,6 @@ const fakeTray = () => {
   };
 };
 
-/** What the page asked of the shell beside keeping the window out of screen recordings, which it asks after every first reading. */
 const besideCaptures = (asked: readonly string[]): readonly string[] =>
   asked.filter((one) => !one.startsWith("out of captures"));
 
@@ -262,7 +257,6 @@ const renderOverlay = (
   };
 };
 
-/** Holds the call by which the daemon asks the page for the keyboard, and hears what the page says. */
 const askedForIt = (client: Client) => {
   const heard: LetGo[] = [];
   let answers = (_n: number): void => {};
@@ -303,7 +297,6 @@ const GLANCED: Glance = {
   fingerprint: btoa("x".repeat(256)),
 };
 
-/** What came up has been there long enough to be pressed. */
 const stood = (clock: Pick<ReturnType<typeof manualClock>, "advance">) =>
   act(async () => clock.advance(PRESSED_AFTER_MS));
 
@@ -1325,6 +1318,8 @@ describe("Home's Tendy over your other windows", () => {
       const find = await body().findByRole("searchbox", {
         name: "Find in messages",
       });
+      m.has(false);
+      m.has(true);
       expect([
         document.activeElement,
         (find as HTMLInputElement).value,
@@ -1936,7 +1931,6 @@ describe("Home's Tendy while the Mac draws it out at work", () => {
     expect(feetOf(SEAT, button)).toEqual({ x: 1356, y: 940 });
   });
 
-  /** The overlay with its screen watched, whose page hears a telling only when the test lets the daemon answer it. */
   const outAtWork = async () => {
     let tendy: DrawsTendy = { n: 0, drawn: "shown" };
     const client = clientOf(calm(fixture()), {
@@ -1977,7 +1971,6 @@ describe("Home's Tendy while the Mac draws it out at work", () => {
     await waitFor(() =>
       expect(button.querySelector("[data-watch-mark]")).not.toBeNull(),
     );
-    /** Whether the drawing and the eye mark can be seen. */
     const seen = () => {
       const drawing = button.querySelector('[data-sprite="home"]');
       const eye = button.querySelector("[data-watch-mark]");
@@ -1986,7 +1979,6 @@ describe("Home's Tendy while the Mac draws it out at work", () => {
         eye: eye !== null && eye.closest(".invisible") === null,
       };
     };
-    /** Lets the waiting call of the page through, and holds its next one. */
     const answers = (): void => {
       const now = let_;
       let_ = Promise.withResolvers<void>();
@@ -2036,7 +2028,6 @@ describe("Home's Tendy in screen recordings and shares", () => {
       { kind: "toggle" },
       true,
     );
-  /** The overlay over a daemon that lists the setting so, or not at all as on older macOS, and answers the page's wait only once a setting changes, saying whether the screen recording setting did. */
   const over = (
     listed: boolean | "not listed",
     data: Data,
@@ -2084,16 +2075,13 @@ describe("Home's Tendy in screen recordings and shares", () => {
       client,
       captures: () =>
         shown.asked.filter((one) => one.startsWith("out of captures")),
-      /** Whether the page waits for its next change. */
       waits: () => heres >= 2,
       turns: async (now: boolean) => {
         value = now;
         changes(true);
         await act(async () => clock.advance(HERE_AGAIN_MS));
       },
-      /** The person allows an app, which is a setting of the overlay too. */
       allows: () => act(async () => changes(false)),
-      /** From now the daemon answers no reading of its settings, or answers again. */
       lists: (now: boolean) => {
         lists = now;
       },
@@ -2190,16 +2178,50 @@ describe("Home's Tendy in screen recordings and shares", () => {
     ]).toEqual([null, expect.anything()]);
   });
 
-  test("a chat opened before the window is out of captures takes the keyboard the moment it is drawn", async () => {
+  test("a chat opened before the window is out of captures takes the keyboard when drawn, resumes typing when called back and keeps the draft when put away", async () => {
+    const scene = over(true, calm(fixture()));
+    const open = () => scene.told({ kind: "open", left: true, up: true });
+    const release = scene.capturesSlowly();
+    open();
+    await waitFor(() =>
+      expect(scene.captures()).toEqual(["out of captures: true"]),
+    );
+    await release();
+    const box = await body().findByRole("textbox", { name: "Message" });
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: "Pick up" } });
+    act(() => box.blur());
+    scene.has(false);
+    scene.has(true);
+    open();
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(document.activeElement!, {
+      target: { value: "Pick up here" },
+    });
+    scene.told({ kind: "away", left: true, up: true });
+    scene.has(false);
+    await act(async () => scene.clock.advance(SETTLE_AFTER_MS));
+    expect(body().queryByRole("textbox", { name: "Message" })).toBeNull();
+    scene.has(true);
+    open();
+    expect(document.activeElement).toBe(
+      await body().findByDisplayValue("Pick up here"),
+    );
+  });
+
+  test("putting the chat away before capture protection is ready leaves it closed", async () => {
     const scene = over(true, calm(fixture()));
     const release = scene.capturesSlowly();
     scene.told({ kind: "open", left: true, up: true });
     await waitFor(() =>
       expect(scene.captures()).toEqual(["out of captures: true"]),
     );
+    scene.told({ kind: "away", left: true, up: true });
+    scene.has(false);
     await release();
-    const box = await body().findByRole("textbox", { name: "Message" });
-    await waitFor(() => expect(document.activeElement).toBe(box));
+    await act(async () => scene.clock.advance(SETTLE_AFTER_MS));
+    expect(body().queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 
   test("a change seen while the window shows in recordings holds Home's words until the setting is read again, and a reading that does not answer in time says so", async () => {
@@ -2528,7 +2550,6 @@ describe("a card that a Tendy in Home raises after words over your other windows
       how: { kind: "typed" as const, from: "here" as const },
     },
   });
-  /** What the page keeps, so that the next page mounted with it is this one after a reload. Its words went out once these cards were here. */
   const askedAfter = (...before: readonly Call[]): Stashes => {
     const asked = [{ id: "here", before: before.map(({ id }) => id) }];
     const places = new Map([[ASKED_KEY, JSON.stringify(asked)]]);
@@ -2566,7 +2587,6 @@ describe("a card that a Tendy in Home raises after words over your other windows
     let changes = 0;
     return {
       ...mount,
-      /** A row that comes into Home's chat. */
       says: (row: Row) =>
         act(async () => {
           changes += 1;
@@ -2675,7 +2695,6 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect(m.cards()).toEqual([]);
   });
 
-  /** The Mac draws Home out at work, and the daemon says no more until the test loses it. */
   const outAtWork = async () => {
     const lost = Promise.withResolvers<void>();
     let isTold = false;
@@ -3090,7 +3109,6 @@ describe("a card that a Tendy in Home raises after words over your other windows
     }
   });
 
-  /** Home's cards and words over a daemon that lists the screen recording setting so, and tells the page of a change only when the test says. */
   const guarded = async (asks: readonly Call[], out: boolean) => {
     let value = out;
     let lists = true;
@@ -3120,13 +3138,11 @@ describe("a card that a Tendy in Home raises after words over your other windows
     return {
       ...m,
       later,
-      /** The setting turns so, and the page hears of it. */
       turns: async (now: boolean) => {
         value = now;
         changes += 1;
         await later();
       },
-      /** From now the daemon answers no reading of its settings, or answers again, and the page hears of a change. */
       lists: async (now: boolean) => {
         lists = now;
         changes += 1;

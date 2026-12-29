@@ -1,7 +1,5 @@
 import type { EvalScenario } from "./scenarios";
 
-// Only context, prompts and any supplied source go to the author. The reader
-// gets a fresh problem with plausible alternatives, without the answer key.
 export type Probe = {
   readonly question: string;
   readonly choices: readonly string[];

@@ -6,7 +6,6 @@ import { lines } from "../../packages/programs/src/lines";
 import { runningFrom } from "../tracer/scratch";
 import { development, freePort } from "./real";
 
-/** A run whose Tend has just been started, and which never ends. */
 const CUT_OFF = `
 import { readdirSync } from "node:fs";
 import { development, freePort } from ${JSON.stringify(`${import.meta.dir}/real.ts`)};
@@ -40,7 +39,6 @@ test("a journey killed halfway leaves neither its Tend nor its home", async () =
   expect(await gone(home)).toBe(true);
 });
 
-/** A run that exits as soon as its folder is there, as Ctrl+C can make it. */
 const CUT_AT_ONCE = `
 import { readdirSync } from "node:fs";
 import { scratch } from ${JSON.stringify(`${import.meta.dir}/../tracer/scratch.ts`)};
@@ -51,7 +49,6 @@ process.exit(0);
 `;
 
 test("a run that exits the moment its folder is made leaves no folder", async () => {
-  // A guard takes letters alone, and another run may do this now.
   const mark = String(process.pid).replace(/\d/g, (one) => "abcdefghij"[+one]!);
   const prefix = `/tmp/tend-${mark}-`;
   const left = (): readonly string[] =>

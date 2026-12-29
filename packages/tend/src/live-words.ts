@@ -356,7 +356,6 @@ export const pressChoice = async (
   const queues = body === null && !!source.match?.word.follows;
   const earlier = queues ? [...active] : [];
   const choose = async (): Promise<Choice | null> => {
-    // A button ID proves which offer the person saw. A label alone does not.
     if ("id" in asked) {
       for (const prior of earlier) {
         if (

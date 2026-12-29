@@ -13,8 +13,6 @@ import {
 import type { Doc } from "../state/index";
 import { partOf } from "./parts";
 
-// Draft picks travel through the app-only store, separate from anything the
-// asker can read. Never attach a late write to a revised or closed question.
 const matches = (key: string, value: Json, open: readonly Call[]): boolean => {
   const call = open.find((one) => choiceKey(one.id) === key);
   if (!call || !isRecord(value) || Object.keys(value).length !== 2)
@@ -29,8 +27,6 @@ const matches = (key: string, value: Json, open: readonly Call[]): boolean => {
   );
 };
 
-// A map's first ask owns the picks, but changing any member invalidates
-// them. Drop them in the same commit that changes the open questions.
 export const expiredChoices = (
   doc: Doc,
   before: readonly Call[],
@@ -44,8 +40,6 @@ export const expiredChoices = (
       : [[partOf(key), null] as const];
   });
 
-// Compare with the choices this screen saw inside the same writer batch.
-// Keep only the new picks. The comparison never becomes part of a saved fact.
 export const choicesToStore = (
   key: string,
   request: Json,

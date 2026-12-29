@@ -204,8 +204,6 @@ const prepareNote = (
   );
 };
 
-// A visual embedded in a decision is part of what the person approves.
-// Use the note language, but keep actions and live data outside that snapshot.
 export const staticNote: Describer["staticNote"] = (statements) => {
   if (statements.length > DESCRIPTION_CHARS)
     return {

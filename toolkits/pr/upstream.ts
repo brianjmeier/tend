@@ -1,6 +1,6 @@
 import type { Answer, Tend, TendyId } from "tend";
 
-import { sameBlock } from "./blocks";
+import { sameBlock, waitName } from "./blocks";
 import { excusedNow, firstWords, WAIT_LASTS_MS } from "./owes";
 import { keyOf, type Block, type PrRecord } from "./record";
 import type { PrRef } from "./reads";
@@ -8,7 +8,6 @@ import { together } from "./reviewers";
 import { named } from "./send";
 import { AFTERS_LOOK_MS } from "./until";
 
-// A time that comes ends nothing by itself: the look after it does, and one look may be slow or fail. A promise that ran out before then would tell its tender the time will not come.
 export const LIFTED_WITHIN_MS = 2 * AFTERS_LOOK_MS;
 
 type Timed = Extract<Block, { readonly kind: "until" }>;
@@ -37,10 +36,20 @@ export const upstreamPromised = (
     ...times,
     ...(excused?.by ?? []).filter((block) => block.kind !== "until"),
   ];
+  const needs = by.map((block) => {
+    const set = record.blocked?.blocks.find((one) =>
+      sameBlock(one.block, block),
+    );
+    if (block.kind === "until" || !set) return firstWords([block]);
+    return `${waitName(set)} to ${block.kind === "ticket" ? "close" : "merge"}`;
+  });
   return by.length === 0
     ? null
     : {
-        words: `${firstWords(by)} before ${named(ref)}`,
+        words:
+          times.length === by.length
+            ? `${firstWords(by)} before ${named(ref)}`
+            : together(needs),
         within:
           Math.max(
             excused?.until ?? 0,

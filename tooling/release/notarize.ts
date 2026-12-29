@@ -7,8 +7,6 @@ import { Failed, needed, onHostedRunner, Refused, runCheck } from "./gate";
 import { identityInto } from "./keychain";
 import { run, runInto, textOf } from "./program";
 
-/** Sign the tested Mac app with the Developer ID, have Apple notarize it, and staple the ticket. */
-
 const BUILT = ".cache/tend/release/built.json";
 
 const testedBuild = (): string => {
@@ -100,10 +98,8 @@ if (import.meta.main)
       await sign(
         ...["--entitlements", `tooling/release/${entitlements}`, program(name)],
       );
-    // It is another maker's program, signed again so the app holds one team's code. It needs no entitlement.
     await sign(program("cua-driver"));
     await run(["bun", "tooling/release/native-peers.ts", app]);
-    // macOS files the daemon's privacy grants under Tend.app and checks the daemon against the app's requirement.
     await sign(
       "--requirements",
       `=designated => (identifier "dev.tend.window" or identifier "tend-daemon") and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "${team}"`,

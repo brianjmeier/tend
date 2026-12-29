@@ -11,7 +11,6 @@ import { guests as servers } from "../../../../toolkits/servers/index";
 import { guests as databases } from "../../../../toolkits/databases/index";
 import type { Runtime } from "../runtime/index";
 
-// This is the complete allowlist. Only the host maps pool names to tools.
 const POOLS = {
   chrome: { id: "browsers", pool: browsers },
   supabase: { id: "databases", pool: databases },
@@ -23,8 +22,6 @@ export const PAGES = [POOLS.chrome.id, POOLS.server.id] as const;
 export const DATABASES = POOLS.supabase.id;
 const local = TendyId.spelled("leasehold");
 
-// Every operation runs inside one toolkit hand. Session code has no access
-// to native tools or the underlying store.
 export type BoundPool = {
   call(guest: Guest, action: GuestAction): ReturnType<GuestPool["call"]>;
 };

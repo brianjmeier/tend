@@ -18,8 +18,6 @@ import {
   sourceCommits,
 } from "./release-text";
 
-/** Check that one candidate may go to everyone, and say what goes out, before anything changes. */
-
 type Asset = { readonly name: string; readonly digest: string | null };
 export type Release = {
   readonly tag_name: string;
@@ -55,7 +53,6 @@ export type Going = {
   readonly version: string;
   readonly commit: string;
   readonly run: number;
-  /** The number of its iPhone build, or null when it has none. */
   readonly iphone: number | null;
   readonly done: boolean;
   readonly tested: string;
@@ -76,7 +73,6 @@ const requireTested = (candidate: Release, tested: string): void => {
     );
 };
 
-/** The released copy names its own files, so nothing it needs depends on the candidate's page. */
 export const feedFor = (feed: string, id: string, version: string): string => {
   const from = `/releases/download/${candidateTag(id)}/`;
   if (!feed.includes(from))

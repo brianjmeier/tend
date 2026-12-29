@@ -10,7 +10,6 @@ import {
 const VERSION = "0.84.1";
 const FOLDER = `cua-driver-rs-${VERSION}-darwin-arm64-cli`;
 
-/** The one cua-driver release Tend ships. Change the version and the digest together. */
 export const DRIVER = {
   url: `https://github.com/trycua/cua/releases/download/cua-driver-rs-v${VERSION}/${FOLDER}.tar.gz`,
   sha256: "2f5b54610ee9d72e81e377697edba34b207c2c7d22b84fbf6c9efbe4cbec4748",
@@ -20,7 +19,6 @@ export const DRIVER = {
 
 type Env = Command["env"];
 
-/** Puts the pinned cua-driver and its licences in the app, or says why it could not. */
 export const macDriver = async (
   {
     files,
@@ -56,7 +54,6 @@ export const macDriver = async (
       "--silent",
       "--show-error",
       "--location",
-      // GitHub answers a busy runner with 403 or 429 for a while, and sometimes slowly.
       "--retry",
       "6",
       "--retry-all-errors",

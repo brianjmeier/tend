@@ -25,13 +25,10 @@ const OPENED_KEY = "tend.open";
 
 type Claim = () => boolean;
 
-/** Says whether this window is the first to make the claim. */
 export type Claims = (claim: Claim) => Promise<boolean>;
 
 const locksHere = (): LockManager | undefined => globalThis.navigator?.locks;
 
-// Only the check and write need to be exclusive. Never wait on another
-// window's network request or animation to show a confirmed board.
 const claimFirst: Claims = async (claim) => {
   try {
     const locks = locksHere();
@@ -41,13 +38,10 @@ const claimFirst: Claims = async (claim) => {
         { ifAvailable: true },
         (lock) => lock !== null && claim(),
       );
-  } catch {
-    // Some webviews allow local storage but deny locks.
-  }
+  } catch {}
   return claim();
 };
 
-/** The first window keeps the claim for as long as it is open. */
 export const claimWhileOpen: Claims = (claim) =>
   new Promise((resolve) => {
     const locks = locksHere();

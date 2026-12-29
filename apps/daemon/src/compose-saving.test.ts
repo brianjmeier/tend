@@ -96,7 +96,7 @@ const open = async () => {
           active: {
             role: "builder",
             safety: "yolo",
-            automations: "on",
+            listenerSwitch: "on",
             toolkits: expect.any(Array),
             listeners: expect.any(Array),
           },

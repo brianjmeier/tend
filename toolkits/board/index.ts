@@ -483,7 +483,6 @@ const pressesWritten = (written: string): Presses => {
       };
 };
 
-// shortcut: the board toolkit binds safety-rules.refused itself, so it loads only beside the safety-rules toolkit and a board locked before this keeps no Safety region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
 export const SAFETY_ON: Region = {
   id: "safety",
   title: "Safety",

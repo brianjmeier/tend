@@ -1,6 +1,5 @@
 import type { Call } from "./ask";
 
-/** One thing a project's own settings do, in words, and the command or address they do it with. */
 export type ProjectLine = {
   readonly says: string;
   readonly code: string | null;
@@ -8,20 +7,17 @@ export type ProjectLine = {
 
 const ASKED_AS = "project-settings/";
 
-// Neither part of a line holds a tab or a line end: both are spelled out where the project's files are read.
 const BESIDE = "\t";
 
 export const projectQuestionKey = (project: string, version: string): string =>
   `${ASKED_AS}${version}/${project}`;
 
-/** Whether this asks about a project's own settings, so that nothing in its words acts. */
 export const isProjectQuestion = ({
   askedBy,
   key,
 }: Pick<Call, "askedBy" | "key">): boolean =>
   askedBy === "reminder" && key?.startsWith(ASKED_AS) === true;
 
-/** What a card about a project shows: its own lines, and folded away what does not act by itself or is not used. */
 export type ProjectCard = {
   readonly lines: readonly ProjectLine[];
   readonly folds: readonly ProjectFold[];
@@ -32,7 +28,6 @@ export type ProjectFold = {
   readonly lines: readonly ProjectLine[];
 };
 
-/** Whether anything on the card acts by itself. The folder it is about always stands there too. */
 export const hasActing = ({ lines }: ProjectCard): boolean => lines.length > 1;
 
 const FOLDED = "\n\n";

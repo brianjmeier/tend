@@ -12,7 +12,6 @@ import {
   type Json,
 } from "./decode";
 
-/** The app's unfinished choices belong to the open question, never its answer history. */
 export const CHOICE_PREFIX = "board-picks.";
 export const choiceKey = (ask: CallId): string => CHOICE_PREFIX + ask;
 export const choiceRevision = (
@@ -26,8 +25,6 @@ export const choiceRevision = (
 type Prompt = Pick<Question, "several" | "ownWords" | "settings"> & {
   readonly options: readonly unknown[];
 };
-// A toolkit action looks like a one-click question on the wire. Only
-// decisions with a separate Answer step on every screen can share picks.
 export const canKeepChoices = (
   call: Call,
   map?: readonly Question[],
@@ -116,8 +113,6 @@ export const storedChange = variants({
   replaced: {},
 });
 
-// Another screen can confirm the very same picks, or a receipt can be lost.
-// Only a change needs to prove that it started from the current draft.
 export const basedOnChoices = (
   current: Json | null,
   value: Json,

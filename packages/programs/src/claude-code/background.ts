@@ -17,7 +17,6 @@ const isFromAnAgent = (frame: Fields): boolean =>
   typeof frame.parent_tool_use_id === "string" ||
   (frame.type === "system" && frame.subtype === "task_progress");
 
-// Claude Code reads a background task's end in a turn it starts itself, so the work is over only once its session is idle. A version that says no session state is taken at its task events.
 export const watchBackground = (): BackgroundWatch => {
   const active = new Set<string>();
   let starts = 0;

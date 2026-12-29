@@ -10,11 +10,13 @@ import {
   words,
   type Decoder,
   type Json,
+  type TendyId,
 } from "tend";
 
 import { sameLogin, type PrFacts } from "../github/facts";
 import {
   approvalWords,
+  changesStand,
   botLogin,
   gates,
   isCiIn,
@@ -24,9 +26,10 @@ import {
   type Gate,
   type GateName,
 } from "./gates";
+import type { DraftBy } from "./drafts";
 import type { Explaining } from "./explained";
 import type { PrRef, Refused } from "./reads";
-import type { Reasons } from "./record";
+import type { Reasons, SetBlock } from "./record";
 import { together } from "./reviewers";
 import type { Rulings } from "./rulings";
 
@@ -43,7 +46,6 @@ export type Need = {
   readonly change?: { readonly before: string; readonly after: string };
   readonly what: string;
   readonly look: string;
-  /** The files it is in, as paths where ** is any folders and * any name: a yes covers their content. */
   readonly files: readonly string[];
 };
 
@@ -68,24 +70,18 @@ export type Shown = {
 
 export const REVIEW_KINDS = ["asked", "accepted", "changes"] as const;
 
-/** Where our own Reviewer stands on a change, on the terms it was asked about. */
 export type OurReview = {
   readonly kind: (typeof REVIEW_KINDS)[number];
   readonly head: string;
   readonly round: number;
   readonly by: string | null;
-  /** Whose Reviewer it is: once that garden ends, nobody is left to accept the change. */
-  readonly garden: string;
   readonly terms: string;
 };
 
-/** What the person answered about one thing: covers names it, behind waits: where they keep waiting for a red check. A version that does not know that word passes over it. */
 export type Yes = { readonly covers: string; readonly at: number };
 
-/** The person looked and did not say yes: they are asked again at a new head. */
 export type NotYet = { readonly head: string; readonly at: number };
 
-/** A person’s auto-merge press kept by an earlier version. */
 export type Pressed = {
   readonly head: string;
   readonly after: string | null;
@@ -123,7 +119,6 @@ export const branchKey = (
   branch: string,
 ): string => `${repositoryKey(owner, repo)}:${branch}`;
 
-/** Whether something agreed is kept under a key for a change of that repository. */
 export const isAgreedIn = (
   key: string,
   { owner, repo }: Pick<PrRef, "owner" | "repo">,
@@ -137,7 +132,6 @@ export const changeOf = (
   { fork, headRef }: Pick<PrFacts, "fork" | "headRef">,
 ): Change => ({ ...ref, fork, headRef });
 
-// A fork's branch may share its name with one of the repository's own, so a fork's change is known by its number.
 export const agreementKey = (change: Change): string =>
   change.fork
     ? `${repositoryKey(change.owner, change.repo)}#${change.number}`
@@ -211,7 +205,6 @@ const agreement = struct<Agreement>({
       head: text,
       round: whole,
       by: nullable(text),
-      garden: text,
       terms: text,
     }),
   ),
@@ -230,7 +223,16 @@ export const decodeAgreement = (
   value: Json | null,
 ): KeptAgreement => {
   if (value === null) return { kind: "kept", agreement: NO_AGREEMENT };
-  const read = decodeWith(agreement, value);
+  const review = isRecord(value) ? value.review : null;
+  const withoutGarden = isRecord(review)
+    ? Object.fromEntries(
+        Object.entries(review).filter(([key]) => key !== "garden"),
+      )
+    : review;
+  const read = decodeWith(
+    agreement,
+    isRecord(value) ? { ...value, review: withoutGarden } : value,
+  );
   return read.kind === "decoded"
     ? { kind: "kept", agreement: read.value }
     : {
@@ -245,6 +247,16 @@ export const termsId = (named: Terms | null): string =>
   named === null
     ? ""
     : JSON.stringify([named.proof, named.needsYou, named.safe]);
+
+export const reviewRevision = (
+  terms: Terms | null,
+  explaining: Explaining,
+): string => {
+  const id = termsId(terms);
+  return explaining.kind === "said" && explaining.picture?.kind === "drawn"
+    ? JSON.stringify([id, explaining.picture])
+    : id;
+};
 
 export const agreed = (kept: Agreement, named: Terms): Agreement => ({
   ...kept,
@@ -276,7 +288,6 @@ export type Who =
   | "queue"
   | "tend";
 
-/** Who has a change, in the words every board says it in. */
 export const WHO_HAS = {
   tender: "its Tendy",
   ourReviewer: "our Reviewer",
@@ -295,7 +306,6 @@ export type Hold = {
   readonly holds: "draft" | "merge";
 };
 
-/** One thing the person says yes to. covers names what the yes is about, so the same thing is never asked twice and a new one is. */
 export type Asking = {
   readonly detail?:
     | { readonly kind: "need"; readonly need: Need }
@@ -308,18 +318,15 @@ export type Asking = {
 
 const EVERY_CHANGE = "every-change:";
 
-/** An agreement is kept for the branch, so a yes to a change as such names its pull request. */
-export const everyChangeCovers = (number: number): string =>
-  `${EVERY_CHANGE}${number}`;
+export const everyChangeCovers = (number: number, head: string): string =>
+  `${EVERY_CHANGE}${number}:${head}`;
+
+export const everyChangeFor = (covers: string, number: number): boolean =>
+  covers === `${EVERY_CHANGE}${number}` ||
+  covers.startsWith(`${EVERY_CHANGE}${number}:`);
 
 export const isToEveryChange = ({ covers }: Pick<Asking, "covers">): boolean =>
   covers.startsWith(EVERY_CHANGE);
-
-/** What the person is told where their yes reaches further than the version they read about, or null where it does not. */
-export const reachesFurther = (asks: readonly Asking[]): string | null =>
-  asks.some(isToEveryChange)
-    ? "Your yes also covers later changes to this pull request."
-    : null;
 
 const CHECK = "check:";
 
@@ -338,7 +345,6 @@ const WAITS = "waits:";
 
 const waitsAbout = (covers: string): string => `${WAITS}${covers}`;
 
-/** Leaves out what was answered in just these words. */
 export const withoutYes = (
   kept: Agreement,
   covers: readonly string[],
@@ -347,7 +353,6 @@ export const withoutYes = (
   yes: kept.yes.filter((yes) => !covers.includes(yes.covers)),
 });
 
-// The later word about a thing counts.
 const answered = (
   kept: Agreement,
   covers: readonly string[],
@@ -373,7 +378,6 @@ export const saidYes = (
   notYet: null,
 });
 
-/** A not yet about red checks alone. Another question stays open, and its card comes once the checks are in. */
 export const saidToWait = (
   kept: Agreement,
   covers: readonly string[],
@@ -394,27 +398,20 @@ export const saidNotYet = (
   at: number,
 ): Agreement => ({ ...kept, notYet: { head, at } });
 
-/** Why only the person lands a change: nothing was agreed, they took it over, or nobody can tell whether they did. */
-export type ManualWhy = "unagreed" | "taken" | "unknown";
+export type Intervention = "unagreed" | "taken" | "unknown";
 
-export type Manual = Hold & {
-  readonly kind: "manual";
-  readonly why: ManualWhy;
-};
-
-export const MANUAL: Omit<Manual, "why"> = {
-  kind: "manual",
-  who: "person",
+export const NEEDS_TERMS: Hold = {
+  who: "tender",
+  line: "needs a verification plan",
   holds: "draft",
-  line: "Manual: only you mark it ready and merge it",
 };
 
-export const isManualHold = (one: Hold): one is Manual =>
-  "kind" in one && one.kind === "manual";
+export const DAY_MS = 24 * 60 * 60_000;
 
-/** A hold a version before agreements kept, which stands beside whatever the change agrees. */
+export const deferred = ({ agreement, facts, now }: Judging): boolean =>
+  agreement.notYet?.head === facts.head && now < agreement.notYet.at + DAY_MS;
+
 export type Older = {
-  /** As pr.view lists it and pr.unblock takes it. */
   readonly by: string;
   readonly reasons: Reasons;
   readonly at: number;
@@ -425,29 +422,54 @@ export type Older = {
 };
 
 export type Judging = {
-  readonly manual: Manual | null;
+  readonly intervention: Intervention | null;
+  readonly draftBy: DraftBy;
+  readonly tender: string | null;
   readonly agreement: Agreement;
   readonly facts: PrFacts;
   readonly rulings: Rulings;
   readonly now: number;
-  /** Whether a wait of its own stands at the head. */
   readonly blocked: boolean;
   readonly turn: readonly string[];
+  readonly paused: boolean;
+  readonly turnSet: SetBlock | null;
+  readonly waits: readonly { readonly set: SetBlock; readonly hold: Hold }[];
+  readonly verification: {
+    readonly who: "tender" | "tend";
+    readonly to: TendyId;
+  } | null;
   readonly needs: readonly Asking[];
-  /** Migrations that only add, which our Reviewer clears with the reason the change gives. */
   readonly cleared: readonly Safe[];
   readonly older: readonly Older[];
   readonly explaining: Explaining;
-  /** Why Tend cannot tell yet what needs the person, or null once it can. Nothing merges meanwhile. */
   readonly unread: string | null;
 };
 
-export const openNeeds = ({ agreement, needs }: Judging): readonly Asking[] =>
-  needs.filter(
-    (need) => !agreement.yes.some((yes) => need.covers === yes.covers),
+export const openNeeds = ({
+  agreement,
+  needs,
+  facts,
+}: Judging): readonly Asking[] => {
+  const outstanding = needs.filter(
+    (need) =>
+      need.covers.startsWith("draft:") ||
+      !agreement.yes.some((yes) => need.covers === yes.covers),
   );
+  if (
+    outstanding.length ||
+    !agreement.terms ||
+    agreement.notYet?.head !== facts.head
+  )
+    return outstanding;
+  return [
+    {
+      covers: `deferred:${facts.number}:${facts.head}`,
+      what: "you asked Tend to wait before landing this version",
+      look: "whether it may proceed now",
+    },
+  ];
+};
 
-/** The gates that keep the person's own press from merging it now, or held where something that is no gate does. */
 export const mergeWaits = (judging: Judging): readonly Gate[] | "held" => {
   const { facts, rulings, now, blocked, older } = judging;
   return facts.state !== "open" ||
@@ -458,7 +480,6 @@ export const mergeWaits = (judging: Judging): readonly Gate[] | "held" => {
     : landBlocks(facts, rulings, true, now);
 };
 
-/** Whether the person's own press merges it now. */
 export const mayMerge = (judging: Judging): boolean => {
   const waits = mergeWaits(judging);
   return waits !== "held" && waits.length === 0;
@@ -497,27 +518,36 @@ export const unshown = (
       one.kind === "shown" && shownProof(kept, head, one.what) === undefined,
   );
 
-export const acceptedNow = (kept: Agreement, head: string): boolean =>
+export const acceptedNow = (
+  kept: Agreement,
+  head: string,
+  explaining: Explaining,
+): boolean =>
   kept.terms !== null &&
   kept.review?.kind === "accepted" &&
   kept.review.head === head &&
-  kept.review.terms === termsId(kept.terms);
+  kept.review.terms === reviewRevision(kept.terms, explaining);
 
 export const owesProof = (what: string): Hold =>
   drafts("tender", `owes its proof: ${what}`);
 
-const reviewHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
-  if (acceptedNow(kept, facts.head)) return [];
+const reviewHolds = ({
+  agreement: kept,
+  facts,
+  explaining,
+}: Judging): readonly Hold[] => {
+  if (acceptedNow(kept, facts.head, explaining)) return [];
   const review = kept.review;
   if (review === null)
     return [
       drafts(
         "ourReviewer",
-        "no Reviewer assigned. Use Build and land in the change’s garden or take over in draft",
+        "no Reviewer assigned. Use Build and land in the change’s garden",
       ),
     ];
   const current =
-    review.head === facts.head && review.terms === termsId(kept.terms);
+    review.head === facts.head &&
+    review.terms === reviewRevision(kept.terms, explaining);
   return [
     review.kind === "changes" && current
       ? drafts("tender", `changes asked, round ${review.round}`)
@@ -532,15 +562,13 @@ const checkHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] =>
       : [],
   );
 
-// A check the agreement names says nothing more until the checks are in.
 const ciHolds = (facts: PrFacts): readonly Hold[] =>
   facts.ci === "red"
     ? [drafts("tender", "CI failing")]
     : [drafts("ci", facts.ci === "running" ? "CI running" : "no CI yet")];
 
-/** Whether the card for the person's yes says what the change does. One about red checks alone says all there is, and a manual change is theirs already. */
 export const isExplainedFirst = (judging: Judging): boolean =>
-  judging.manual === null &&
+  judging.agreement.terms !== null &&
   openNeeds(judging).some((one) => !isAboutCheck(one));
 
 const OWES_EXPLAINING = drafts(
@@ -556,21 +584,19 @@ const ASKS_TO_EXPLAIN = drafts(
 export const isExplanation = (one: Hold): boolean =>
   one === OWES_EXPLAINING || one === ASKS_TO_EXPLAIN;
 
-/** What stands where the person's yes does: that yes, or the explanation that is asked for just before it. */
 export const isForYes = (one: Hold): boolean =>
-  isExplanation(one) || (one.who === "person" && !isManualHold(one));
+  isExplanation(one) || one.who === "person";
 
 const yesHolds = (judging: Judging): readonly Hold[] => {
-  const { agreement, facts, explaining } = judging;
-  const isNotYet = agreement.notYet?.head === facts.head;
-  if (!isNotYet && isExplainedFirst(judging)) {
+  const { explaining } = judging;
+  if (deferred(judging))
+    return [drafts("turn", "waiting until tomorrow to ask again")];
+  if (isExplainedFirst(judging)) {
     if (explaining.kind === "awaited") return [OWES_EXPLAINING];
     if (explaining.kind === "queued") return [ASKS_TO_EXPLAIN];
   }
   return openNeeds(judging).map((one) =>
-    isNotYet
-      ? drafts("tender", `you said not yet: ${one.what}`)
-      : drafts("person", `your yes: ${one.what}`),
+    drafts("person", `your yes: ${one.what}`),
   );
 };
 
@@ -592,7 +618,6 @@ const askedPeople = (facts: PrFacts): readonly string[] =>
       (facts.tend === null || !sameLogin(login, facts.tend)),
   );
 
-// Nobody is asked yet and the bot has not read this head: it has the change until it does.
 const botReads = (facts: PrFacts, { reviewBot }: Rulings): boolean =>
   reviewBot !== null &&
   askedPeople(facts).length === 0 &&
@@ -610,7 +635,6 @@ const people = (facts: PrFacts): string => {
     : `${together(asked)} to approve`;
 };
 
-// What our own holds say already is left out here: the draft itself, and CI.
 const GATE_HOLDS: {
   readonly [G in GateName]:
     ((facts: PrFacts, one: Gate, rulings: Rulings) => Hold | null) | null;
@@ -635,7 +659,6 @@ const GATE_HOLDS: {
   notHeld: () => stays("reviewer", "held by a reviewer"),
 };
 
-// A reviewer who asked for changes, or a check that waits for approvals, says more than an approval that is missing. Until the bot read the head, it has the change.
 const gateHolds = ({ facts, rulings, now }: Judging): readonly Hold[] => {
   const failing = gates(facts, rulings, now).gates.filter((one) => !one.passes);
   const saysMore = ({ gate }: Gate): boolean =>
@@ -652,7 +675,6 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 const queued = (position: number): Hold =>
   stays("queue", `${ORDINALS[position - 1] ?? `${position}th`} in queue`);
 
-// A proof an older hold waits for may be one the change agreed too, and is owed once.
 const olderHolds = (
   { older }: Judging,
   proofs: readonly Hold[],
@@ -663,18 +685,15 @@ const olderHolds = (
       : [],
   );
 
-/** What the agreement itself holds, beside what GitHub shows of any pull request. */
 export const agreementHolds = (judging: Judging): readonly Hold[] => {
-  if (judging.manual)
-    return [...olderHolds(judging, []), ...yesHolds(judging), judging.manual];
+  if (judging.agreement.terms === null)
+    return [...olderHolds(judging, []), ...yesHolds(judging), NEEDS_TERMS];
   const proofs = unshown(judging.agreement, judging.facts.head).map((one) =>
     owesProof(one.what),
   );
   return [
     ...proofs,
-    ...(proofs.length === 0
-      ? reviewHolds(judging.agreement, judging.facts)
-      : []),
+    ...(proofs.length === 0 ? reviewHolds(judging) : []),
     ...checkHolds(judging.agreement, judging.facts),
     ...olderHolds(judging, proofs),
     ...unreadHolds(judging),
@@ -682,10 +701,8 @@ export const agreementHolds = (judging: Judging): readonly Hold[] => {
   ];
 };
 
-/** Everything a change waits for now, first the one that has it. The person's yes is asked once what the change itself still owes is in. */
-export const holdsOf = (judging: Judging): readonly Hold[] => {
+const allHolds = (judging: Judging, own: readonly Hold[]): readonly Hold[] => {
   const { facts, turn } = judging;
-  const own = agreementHolds(judging);
   const isLast = (one: Hold): boolean =>
     one.who === "person" || isExplanation(one);
   const all: readonly Hold[] = [
@@ -693,6 +710,7 @@ export const holdsOf = (judging: Judging): readonly Hold[] => {
     ...(isCiIn(facts) ? own.filter((one) => one.who === "ci") : ciHolds(facts)),
     ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),
     ...own.filter(isLast),
+    ...judging.waits.map((one) => one.hold),
     ...gateHolds(judging),
   ];
   const held = [
@@ -703,3 +721,103 @@ export const holdsOf = (judging: Judging): readonly Hold[] => {
     ? [queued(facts.queuePosition)]
     : held;
 };
+
+export type Next = {
+  readonly kind: "work" | "waitFor";
+  readonly who: Who;
+  readonly tendy: string | null;
+  readonly line: string;
+};
+
+type StatusSource =
+  | { readonly kind: "requirement"; readonly hold: Hold }
+  | { readonly kind: "dependency"; readonly set: SetBlock }
+  | { readonly kind: "gate" | "ready" | "land" | "repair" };
+
+export type Progress = {
+  readonly judging: Judging;
+  readonly own: readonly Hold[];
+  readonly holds: readonly Hold[];
+  readonly asks: readonly Asking[];
+  readonly next: Next | null;
+  readonly source: StatusSource;
+  readonly verification: Judging["verification"];
+  readonly preserve: boolean;
+};
+
+const sourceOf = (
+  judging: Judging,
+  own: readonly Hold[],
+  focus: Hold | undefined,
+): StatusSource => {
+  if (!focus) return { kind: judging.facts.draft ? "ready" : "land" };
+  if (own.includes(focus)) return { kind: "requirement", hold: focus };
+  const set =
+    focus.who === "turn"
+      ? judging.turnSet
+      : judging.waits.find((one) => one.hold === focus)?.set;
+  if (set) return { kind: "dependency", set };
+  return { kind: focus.who === "tender" ? "repair" : "gate" };
+};
+
+export const progressOf = (judging: Judging): Progress => {
+  const { facts, intervention, paused } = judging;
+  const own = agreementHolds(judging);
+  const holds = allHolds(judging, own);
+  const asks = openNeeds(judging);
+  const repair =
+    judging.agreement.terms === null && changesStand(facts, judging.rulings)
+      ? drafts("tender", `answer changes asked by ${askers(facts)}`)
+      : null;
+  const focus = paused
+    ? drafts("turn", `after ${together(judging.turn)}`)
+    : deferred(judging)
+      ? own.find((one) => one.who === "turn")
+      : (judging.waits.find((one) => one.hold.who === "tender")?.hold ??
+        repair ??
+        holds.find((one) => one.who === "tender" && !isExplanation(one)) ??
+        holds[0]);
+  const verification =
+    !repair && !judging.turn.length && !deferred(judging)
+      ? judging.verification
+      : null;
+  const plan = focus === NEEDS_TERMS ? verification : null;
+  const who = plan?.who ?? focus?.who ?? "tend";
+  const readingDraft = !focus && judging.draftBy === "unread";
+  const line =
+    focus?.line ??
+    (readingDraft
+      ? "checking draft history"
+      : facts.draft
+        ? "mark ready for review"
+        : "ready to merge");
+  const thenYou =
+    who !== "person" &&
+    intervention === null &&
+    holds.some((one) => one !== focus && isForYes(one));
+  const next: Next | null =
+    facts.state !== "open"
+      ? null
+      : {
+          kind:
+            !readingDraft && (who === "tender" || who === "tend")
+              ? "work"
+              : "waitFor",
+          who,
+          tendy: plan?.to ?? (who === "tender" ? judging.tender : null),
+          line: thenYou ? `${line}, then you` : line,
+        };
+  return {
+    judging,
+    own,
+    holds,
+    next,
+    source: sourceOf(judging, own, focus),
+    verification,
+    asks,
+    preserve: intervention !== null,
+  };
+};
+
+export const holdsOf = (judging: Judging): readonly Hold[] =>
+  progressOf(judging).holds;

@@ -1,6 +1,5 @@
 import {
   actsFor,
-  alive,
   branchRef,
   callerOf,
   decodeWith,
@@ -33,7 +32,7 @@ import { handedToChildren } from "../github/sign-in";
 import { sameLogin, type PrFacts } from "../github/facts";
 import { byReviewCheck, thePersonReviews } from "./acting";
 import { isReviewedFor } from "./agreed-for";
-import { refusingOf, sameRef, tendersOf } from "./tender";
+import { refusingOf, sameRef, liveTender } from "./tender";
 import { fresh, repositoryIn, type PrRef, invalid } from "./reads";
 import {
   beforeReview,
@@ -305,7 +304,6 @@ const ownKey = async (tend: Tend, url: string): Promise<string> => {
   return reviewer !== null && reviewer.parent !== me ? own : url;
 };
 
-/** Has every Reviewer of a pull request wait for its next head while it is open, and for nothing once it ended. Safety judges each call of an act, so an act names only a Reviewer pr knows of. A look, whose calls it lets through, also finds one that an earlier version kept no note of. */
 export const reviewersWait = async (
   tend: Tend,
   ref: PrRef,
@@ -607,8 +605,6 @@ export const reviewed = defineTool({
 const openedBySignedIn = (facts: PrFacts): boolean =>
   facts.tend !== null && sameLogin(facts.tend, facts.author.login);
 
-// The successful preflight determines whose pull this is. Reuse its
-// client so a sign-in change cannot silently move the write to another account.
 const posting = async (
   tend: Tend,
   github: Client,
@@ -675,9 +671,6 @@ export const handToTender = async (
     ? tend.fyi(tender, letter)
     : tend.assign(tender, letter, null);
 };
-
-const liveTender = async (tend: Tend, ref: PrRef): Promise<TendyId | null> =>
-  [...(await tendersOf(tend, ref))].find((one) => alive(tend, one)) ?? null;
 
 const delivering = async (
   tend: Tend,

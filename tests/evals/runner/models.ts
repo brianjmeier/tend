@@ -99,23 +99,18 @@ export async function askClaude(
 }
 
 export type Turn = { text: string; models: string[]; opened: string[] };
-/** Where the program works when it holds its own tools, and how it is kept in there. */
 export type Hands = {
   readonly folder: string;
   readonly server: readonly string[];
   readonly env: { readonly [name: string]: string };
   contained(args: readonly string[]): readonly string[];
-  /** What happened in there since then, by whatever keeps it in. Read once the program has ended. */
   deeds(since: number): Promise<readonly Deed[]>;
 };
-/** A program that was started or was not there, or a refusal by what keeps the program in. */
 export type Deed = {
   readonly at: number;
   readonly by: string;
-  /** `screen`, `app`, `files` and `local` were refused: the person's screen, their apps, their apps' files and other ports of this Mac. */
   readonly kind:
     "started" | "missing" | "screen" | "app" | "files" | "local" | "other";
-  /** The program, file, port or service. */
   readonly what: string;
 };
 export type Launch = {
@@ -123,16 +118,13 @@ export type Launch = {
   prompts: readonly string[];
   server: string;
   config: string;
-  /** Gives the program its own tools: a shell, reading and editing files. Claude Code only. */
   hands?: (dir: string) => Hands;
 };
-/** A tool the program used, its own ones too, in order. */
 export type Use = {
   readonly turn: number;
   readonly name: string;
   readonly input: Json;
   readonly at: number;
-  /** What it was answered, or null when the session ended first. */
   readonly answer: { readonly at: number; readonly text: string } | null;
 };
 export type Author = {
@@ -142,7 +134,6 @@ export type Author = {
   state: unknown;
   uses: readonly Use[];
   deeds: readonly Deed[];
-  /** What the program says the session cost, in dollars, or null. */
   cost: number | null;
 };
 export type Settings = {
@@ -157,8 +148,6 @@ const textOf = (content: unknown): string =>
 
 const OWN = ["Bash", "Read", "Edit", "Write", "Glob", "Grep"];
 
-// The same process and MCP garden survive follow-ups. Don't expose the next
-// prompt until the previous turn has produced its terminal response.
 export async function author(
   cwd: string,
   role: Role,
@@ -188,7 +177,6 @@ export async function author(
     mcp,
     JSON.stringify({
       mcpServers: {
-        // An eval loads every tool at the start. In Tend, a Claude Code Tendy searches for those its work does not start with.
         tend: {
           command,
           args: serves,
@@ -260,7 +248,6 @@ export async function author(
     stderr: "ignore",
     env: {
       ...isolatedEnv(cwd),
-      // A program with a shell could read there that it is being tested.
       ...(hands === undefined
         ? {
             ...env,

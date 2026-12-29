@@ -52,8 +52,6 @@ export const refusedIn = (text: string): readonly string[] => {
     : pagedTwiceInRoot(text, root);
 };
 
-// Keep each occurrence separate until after the comparison. Two equal bad nodes can
-// have one diagnostic, and changing a referenced array can change a Graph in place.
 const identityOf = (one: Found): string =>
   JSON.stringify([one.problem, one.props]);
 

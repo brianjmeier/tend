@@ -7,14 +7,12 @@ import { commandOf, serverRows, written } from "./rows";
 
 const TENDS = new RegExp(`^${TENDS_SERVER}(?:_|$)`, "i");
 
-/** Such a name is kept for Tend's own servers: the gate knows them by how the names of their tools begin. */
 export const isNamedAsTends = (server: string): boolean =>
   TENDS.test(server.replaceAll(/[^\w-]/g, "_"));
 
 const isServer = ({ command, url }: Fields): boolean =>
   typeof command === "string" || typeof url === "string";
 
-/** Tool servers, of which the nearest counts where two have one name. */
 export const servers: Kind = async (finding) => {
   const { place, reading } = finding;
   const nearest = new Map<string, Fields>();

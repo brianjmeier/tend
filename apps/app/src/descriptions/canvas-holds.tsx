@@ -17,7 +17,6 @@ export function BoardHolds({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** Whether cards here stand on a board, whichever way it is laid out. */
 export const OnBoard = createContext(false);
 
 export const useOnBoard = (): boolean => useContext(OnBoard);

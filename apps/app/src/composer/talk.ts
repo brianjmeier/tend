@@ -195,7 +195,6 @@ export const sightingOf = (call: Call, allow: Allowing | null): Sighting => {
   };
 };
 
-/** Says the words beside a reading of the screen, by its number. */
 export const sayBeside = (call: Call, saying: Saying, sight: number | null) =>
   sight === null
     ? call("tendies.say", saying)

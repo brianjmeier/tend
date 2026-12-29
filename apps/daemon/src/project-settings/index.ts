@@ -40,11 +40,9 @@ import { keptAnswers } from "./answers";
 import { approves, firstLook } from "./first-look";
 
 const ASKED = partKey(["projects", "asked"]);
-/** What Tend does not use of a project, as the person last read it there. */
 const TOLD = partKey(["projects", "told"]);
 
 export type ProjectWaits = {
-  /** The project without what needs the person's word, for one that cannot wait for it. */
   readonly goesOn: () => ProjectTaken;
   readonly project: string;
 };
@@ -56,13 +54,9 @@ type Options = {
   readonly writer: Writer;
   readonly settings: () => Pick<Settings, "here" | "add" | "writeAll">;
   readonly hasEnded: (tendy: TendyId) => boolean;
-  /** Whether it helps another, such as one that judges its calls. That one waits for it, so it never waits for the person. */
   readonly helps: (tendy: TendyId) => boolean;
-  /** Goes on with what waited for the answer. */
   readonly goesOn: (tendy: TendyId) => Promise<void>;
-  /** Leaves a line in a Tendy's conversation. */
   readonly note: (tendy: TendyId, words: string) => Promise<void>;
-  /** Told when another card, or none, should stand. */
   readonly touched: () => void;
   readonly report: Report;
 };
@@ -107,7 +101,6 @@ export const projectAnswers = (options: Options) => {
 
   const isUnread = (one: Asked): boolean => one.shown.kind === "unread";
 
-  /** The lines that are new to the person. They read each once for a project, on its card or in a conversation there. */
   const newOf = async (
     project: string,
     lines: readonly string[],
@@ -122,14 +115,12 @@ export const projectAnswers = (options: Options) => {
     return fresh;
   };
 
-  /** What an agent starts with, or null where something of the project is not agreed to. */
   const agreed = (
     own: Own,
     here: readonly KnownProject[],
   ): ProjectUse | null => {
     const kept = answers.keptFor(own.at.project);
     if (kept?.answer === LEFT_OUT) return WITHOUT;
-    // A tool server the person never approved asks for nothing in a project they trust: it stays off.
     const staysOff = (server: string | null): boolean =>
       server !== null &&
       here.some((one) => one.isTrusted) &&
@@ -145,7 +136,6 @@ export const projectAnswers = (options: Options) => {
       : null;
   };
 
-  /** The project an agent here starts with, or null while the person has yet to say. */
   const forLaunch = async (
     tendy: TendyId,
     kind: AdapterKind,
@@ -185,13 +175,11 @@ export const projectAnswers = (options: Options) => {
       if (fresh.length > 0) await options.note(tendy, fresh.join(" "));
       return takes(use);
     };
-    /** Those who wait only because the project could not be read try again. */
     const readAgain = (taken: ProjectTaken): ProjectTaken => {
       again((one) => one.project === own.at?.project && isUnread(one));
       return taken;
     };
     if (own.kind === "none") {
-      // That it holds nothing now is what trust covers later. This start needs no word, so it does not wait for that.
       if (own.at !== null)
         void look
           .at(kind, own.at)
@@ -200,7 +188,6 @@ export const projectAnswers = (options: Options) => {
           );
       return readAgain(await goesOn(WITHOUT));
     }
-    /** Never silently, where Tend cannot tell what the project forbids. */
     const goesOnNow = (): ProjectTaken => {
       if (own.shown.kind === "unread")
         void options
@@ -218,7 +205,6 @@ export const projectAnswers = (options: Options) => {
     if (use !== null) return readAgain(await goesOn(use));
     const asking = askedAs(own, read.notUsed);
     const isSame = (one: Asked): boolean => keyOf(one) === keyOf(asking);
-    // Left out for this version alone, which nothing keeps but the one who waited.
     if (
       asked.some(
         (one) => one.isAnswered && isSame(one) && one.tendies.includes(tendy),
@@ -250,7 +236,6 @@ export const projectAnswers = (options: Options) => {
   const waitsFor = (tendy: TendyId): string | null =>
     open().find((one) => one.tendies.includes(tendy))?.called ?? null;
 
-  /** Those the person has answered for and whose start has not been taken over yet, as after a restart in between. */
   const answered = (): readonly TendyId[] =>
     asked.flatMap((one) => (one.isAnswered ? one.tendies : []));
 
@@ -284,7 +269,6 @@ export const projectAnswers = (options: Options) => {
     );
   };
 
-  /** Whose card it is: Home's where Home is here, and else that of one who waits and is awake, since a snoozed garden's cards are not seen. */
   const holderOf = ({ tendies }: Asked): TendyId | null => {
     const root = entries.find((entry) => entry.parent === null);
     const waiting = tendies.filter((id) =>

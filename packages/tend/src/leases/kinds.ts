@@ -53,7 +53,6 @@ const memoryEach = (label: string, byDefault: number): Limited => ({
   refuses: refusesNothing,
 });
 
-/** Everything Tend runs that a machine limits. A kind has the limits something can keep it to. */
 const KINDS = {
   databases: {
     maxRunning: mostAtOnce("Databases at once", 8, 100),
@@ -122,7 +121,6 @@ export const limitId = (kind: Kind, limit: Limit): string =>
 export const isLimited = (kind: Kind, limit: Limit): boolean =>
   Object.hasOwn(KINDS[kind], limit);
 
-/** What the person chooses for a machine: whether what Tendies start waits in line, and each limit. */
 export const SETTINGS: readonly SettingDeclaration[] = [
   {
     id: QUEUE,

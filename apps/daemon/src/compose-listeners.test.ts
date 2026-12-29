@@ -137,8 +137,8 @@ import {
   THREAD,
   UNTOLD,
   askingOn,
-  automationsOn,
-  setHomeAutomations,
+  listenersOn,
+  setHomeListeners,
   boardBeside,
   buildersAtHome,
   buildersIn,
@@ -381,7 +381,7 @@ export default defineRole({
     code: string,
     under: string,
     clock: RestingManual,
-  ): Promise<Daemon> => automationsOn(await untouchedOn(code, under, clock));
+  ): Promise<Daemon> => listenersOn(await untouchedOn(code, under, clock));
 
   const marksOn = async (daemon: Daemon): Promise<readonly Mark[]> => {
     const published = await rpcAnswer(
@@ -405,7 +405,7 @@ export default defineRole({
   const onItsMinute = (at: number, first: number): boolean =>
     at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS;
 
-  const automationsAt = async (
+  const listenersAt = async (
     daemon: Daemon,
     tendy: TendyId,
     value: string,
@@ -414,7 +414,7 @@ export default defineRole({
       (
         await rpc(daemon, "settings.write", daemon.app, {
           tendy,
-          id: "automations",
+          id: "listeners",
           path: [],
           value,
         })
@@ -427,7 +427,7 @@ export default defineRole({
     const home = await homeOf(daemon);
     const first = clock.now();
     const watcher = await startUnder(daemon, "watcher", home);
-    const shown = (await firstData(daemon)).data.automations;
+    const shown = (await firstData(daemon)).data.listenerSwitches;
     const marks = await stepped(
       daemon,
       clock,
@@ -435,7 +435,7 @@ export default defineRole({
       120_000,
     );
     await daemon.stop();
-    expect(shown.find((one) => one.garden === home)?.automations).toBe("on");
+    expect(shown.find((one) => one.garden === home)?.value).toBe("on");
     expect(
       marks.map((one) => [
         one.who,
@@ -451,7 +451,7 @@ export default defineRole({
     const clock = restingManual(FAKE_START);
     const original = await untouchedOn(code, under, clock);
     const home = await homeOf(original);
-    expect(await automationsAt(original, home, "off")).toBe("done");
+    expect(await listenersAt(original, home, "off")).toBe("done");
     await original.stop();
     const daemon = await untouchedOn(code, under, clock);
     const first = clock.now();
@@ -459,8 +459,8 @@ export default defineRole({
     const whileOff = await restingThrough(clock, 200_000, () =>
       marksOn(daemon),
     );
-    const shown = (await firstData(daemon)).data.automations;
-    const turned = await automationsAt(daemon, home, "on");
+    const shown = (await firstData(daemon)).data.listenerSwitches;
+    const turned = await listenersAt(daemon, home, "on");
     const marks = await stepped(
       daemon,
       clock,
@@ -470,7 +470,7 @@ export default defineRole({
     await daemon.stop();
     expect([
       whileOff,
-      shown.find((one) => one.garden === home)?.automations,
+      shown.find((one) => one.garden === home)?.value,
       turned,
     ]).toEqual([[], "off", "done"]);
     expect(
@@ -488,10 +488,10 @@ export default defineRole({
     const clock = restingManual(FAKE_START);
     const daemon = await untouchedOn(code, under, clock);
     const home = await homeOf(daemon);
-    expect(await automationsAt(daemon, home, "off")).toBe("done");
+    expect(await listenersAt(daemon, home, "off")).toBe("done");
     const lit = await startUnder(daemon, "watcher", home);
     const dark = await startUnder(daemon, "quiet", home);
-    expect(await automationsAt(daemon, lit, "on")).toBe("done");
+    expect(await listenersAt(daemon, lit, "on")).toBe("done");
     const inLit = await startUnder(daemon, "watcher", lit);
     await startUnder(daemon, "watcher", dark);
     const marks = await stepped(
@@ -500,12 +500,12 @@ export default defineRole({
       (seen) => seen.length >= 2,
       200_000,
     );
-    const shown = (await firstData(daemon)).data.automations;
+    const shown = (await firstData(daemon)).data.listenerSwitches;
     await daemon.stop();
     expect(marks.map((one) => one.who)).toEqual([inLit, inLit]);
     expect(
       [lit, dark, home].map(
-        (garden) => shown.find((one) => one.garden === garden)?.automations,
+        (garden) => shown.find((one) => one.garden === garden)?.value,
       ),
     ).toEqual(["on", "off", "off"]);
   });
@@ -527,8 +527,8 @@ export default defineRole({
       const home = await homeOf(daemon);
       const garden = await startUnder(daemon, "watcher", home);
       const inside = await startUnder(daemon, "watcher", garden);
-      await automationsAt(daemon, home, homeSays);
-      await automationsAt(daemon, garden, gardenSays);
+      await listenersAt(daemon, home, homeSays);
+      await listenersAt(daemon, garden, gardenSays);
       const tendies = (await firstData(daemon)).data.tendies;
       await daemon.stop();
       return {
@@ -801,7 +801,7 @@ export default defineRole({
     const app = new TextDecoder().decode(
       await world.files.read(composed.credential),
     );
-    return automationsOn(
+    return listenersOn(
       await yolo({
         under,
         socket: composed.socket,
@@ -1076,9 +1076,7 @@ export default defineRole({
       kind: "dialing",
       far: { kind: "told", far: FAR_COMMAND, reach: () => pipe },
     };
-    const home = await automationsOn(
-      await yolo(await clocked(told, homeUnder)),
-    );
+    const home = await listenersOn(await yolo(await clocked(told, homeUnder)));
     await rpc(home, "settings.writeHere", home.app, {
       id: "machines.linked",
       path: [],
@@ -1528,7 +1526,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     code: string,
     under: string,
     clock: RestingManual,
-  ): Promise<Daemon> => automationsOn(await untouchedOn(code, under, clock));
+  ): Promise<Daemon> => listenersOn(await untouchedOn(code, under, clock));
 
   const tool = async (
     daemon: Daemon,
@@ -1549,6 +1547,62 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
 
   const lastToken = (daemon: Daemon): string =>
     tendyToken(daemon, daemon.program.launches().length - 1);
+
+  test("a peer result wakes its waiter through ordinary result delivery, even across a restart with Listeners off", async () => {
+    const clock = restingManual(FAKE_START);
+    const code = await listeningCode();
+    const under = await scratch();
+    const first = await openedOn(code, under, clock);
+    const home = await homeOf(first);
+    const worker = await startUnder(first, "builder", home);
+    const token = tendyToken(first, 0);
+    const peer = await startUnder(first, "builder", home);
+    await setHomeListeners(first, "off");
+    const pending = await tool(first, token, "garden.waitFor", { of: peer });
+    const waiting = await linesOf(first);
+    await first.stop();
+    const second = await untouchedOn(code, under, clock);
+    try {
+      const quiet = await lettersTo(second, worker, "Export ready.");
+      const lines = await linesOf(second);
+      const words = "Finish the export.";
+      await rpc(second, "tendies.say", second.app, {
+        tendy: peer,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      await until(
+        () => Promise.resolve(second.program.launches()),
+        (launches) => launches.length > 0,
+      );
+      const done = await tool(second, lastToken(second), "garden.leaveResult", {
+        outcome: "done",
+        words: "Export ready.",
+      });
+      const mail = await until(
+        () => lettersTo(second, worker, "Export ready."),
+        (seen) => seen.length === 1,
+      );
+      expect(pending).toMatchObject({
+        kind: "done",
+        done: { waiting: expect.any(String) },
+      });
+      expect(waiting.find((one) => one.id === worker)?.state.kind).toBe(
+        "waits",
+      );
+      expect(lines.find((one) => one.id === worker)?.state).toEqual(
+        waiting.find((one) => one.id === worker)?.state,
+      );
+      expect(quiet).toEqual([]);
+      expect(done.kind).toBe("done");
+      expect(mail).toHaveLength(1);
+    } finally {
+      await second.stop();
+    }
+  });
 
   test("its when reads the Builder's store and its then mails the Builder, so a later look wakes it with a letter in its transcript; after a restart it is there and looks on; tendy.unlisten stops it", async () => {
     const clock = restingManual(FAKE_START);
@@ -1601,24 +1655,24 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     ]);
   });
 
-  test("while its garden's automations are off, tendy.listen keeps the listener and says it will not look until the person turns them on; once on it answers listening", async () => {
+  test("while its garden's listeners are off, tendy.listen keeps the listener and says it will not look until the person turns them on; once on it answers listening", async () => {
     const clock = restingManual(FAKE_START);
     const code = await listeningCode();
     const daemon = await untouchedOn(code, await scratch(), clock);
     const home = await homeOf(daemon);
-    await setHomeAutomations(daemon, "off");
+    await setHomeListeners(daemon, "off");
     await startUnder(daemon, "builder", home);
     const token = tendyToken(daemon, 0);
     const whileOff = await tool(daemon, token, "tendy.listen", LISTENER);
     const listed = await tool(daemon, token, "tendy.listeners", {});
-    await setHomeAutomations(daemon, "on");
+    await setHomeListeners(daemon, "on");
     const whileOn = await tool(daemon, token, "tendy.listen", LISTENER);
     await daemon.stop();
     expect([whileOff, listed, whileOn]).toEqual([
       doneAll({
         kept: "ci-green",
         looks:
-          "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you",
+          "not until listeners are on in this garden. Its head can propose turning them on with settings.change. Mail the head if that is not you",
       }),
       done("listeners", [{ ...LISTENER, looks: 0, last: null, next: null }]),
       doneAll({ listening: "ci-green", firstLook: expect.any(String) }),
@@ -1807,7 +1861,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const app = new TextDecoder().decode(
       await world.files.read(composed.credential),
     );
-    return automationsOn(
+    return listenersOn(
       await yolo({
         under,
         socket: composed.socket,
@@ -2438,7 +2492,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const app = new TextDecoder().decode(
       await world.files.read(composed.credential),
     );
-    return automationsOn(
+    return listenersOn(
       await yolo({
         under,
         socket: composed.socket,
@@ -2468,7 +2522,6 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
 
   const RESTS = `peer.state.kind !== "idle" && peer.state.kind !== "missed"`;
 
-  // How a listener written before stalls had a word asked whether its peer rests.
   const RESTS_BEFORE_STALLS = `peer.state.kind !== "idle"`;
 
   const watching = (peer: TendyId, every: number, rests = RESTS) => ({
@@ -3945,7 +3998,7 @@ export default defineToolkit({
       pair.holdListings();
       await rpc(pair.home, "settings.write", pair.home.app, {
         garden: { kind: "home" },
-        id: "automations",
+        id: "listeners",
         path: [],
         value: "on",
       });
@@ -4005,7 +4058,6 @@ export default defineToolkit({
       const home = await pair.restartHome();
       const seen = await leapedUntil(
         pair.clock,
-        // Read from the conversations: a result can land right before the restart, which starts new programs.
         async () => [
           await mailedTo(
             home,
@@ -4212,7 +4264,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const app = new TextDecoder().decode(
       await world.files.read(composed.credential),
     );
-    return automationsOn(
+    return listenersOn(
       await yolo({
         under,
         socket: composed.socket,
@@ -5214,7 +5266,6 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       branch: fixer,
       lease: { kind: "fastForward" },
     });
-    // A detached checkout leaves Git free, while the Fixer still owns the PR.
     repo.detach(`${under}/worktrees/${fixer}`);
     await startUnder(daemon, "builder", home);
     await launchedAs(daemon, AS_BUILDER);
@@ -6169,7 +6220,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     scriptedAt(under, home, [], Promise.resolve());
 
   const daemonAt = async (under: string, home: string): Promise<Restarted> =>
-    automationsOn(await untouchedAt(under, home));
+    listenersOn(await untouchedAt(under, home));
 
   const stateOf = async (daemon: Daemon, tendy: TendyId): Promise<string> =>
     (
@@ -6288,46 +6339,21 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     expect(later).toEqual([[], 1, "idle", []]);
   });
 
-  test("with Automations off the cut Tendy is not launched again: it stays stopped by the restart, and when the person writes to it, it is launched and hears the person, with no word to continue", async () => {
+  test("with listeners off a restart resumes interrupted work once and leaves idle Tendies alone", async () => {
     const under = await scratch();
     const home = await scratch();
-    const first = await setHomeAutomations(
-      await untouchedAt(under, home),
-      "off",
-    );
-    const { cut } = await midTurn(first);
+    const first = await setHomeListeners(await untouchedAt(under, home), "off");
+    const { cut, resting } = await midTurn(first);
     await first.stop();
-    const second = await untouchedAt(under, home);
-    const before = await stateOf(second, cut);
-    const left = [launchedIn(second), before];
-    second.program.play([{ kind: "say", text: "picking it up" }]);
-    const said = kindOfBody(
-      (
-        await rpc(second, "tendies.say", second.app, {
-          tendy: cut,
-          words: "pick up the shelf",
-          id: sayOf("pick up the shelf"),
-          goes: "now",
-          files: [],
-          pointed: [],
-        })
-      ).body,
-    );
-    const rows = await until(
-      () => rowsOf(second, cut),
-      (seen) =>
-        seen.some(
-          (row) => row.kind === "agent" && row.words === "picking it up",
-        ),
-    );
-    await second.stop();
-    expect([
-      left,
-      said,
-      launchedIn(second),
-      continues(rows),
-      second.reports,
-    ]).toEqual([[[], "stoppedByDaemon"], "done", [cut], [], []]);
+    const second = await scriptedAt(under, home, CARRYING, Promise.resolve());
+    try {
+      expect(await carriedOn(second, cut)).toEqual([1, "idle"]);
+      expect(launchedIn(second)).toEqual([cut]);
+      expect(await stateOf(second, resting)).toBe("idle");
+      expect(second.reports).toEqual([]);
+    } finally {
+      await second.stop();
+    }
   });
 
   test("the crash shape: the state document as it stood mid-turn, put back after the first daemon is gone, is revived the same way", async () => {
@@ -6353,12 +6379,10 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     ]);
   });
 
-  const putBackFromBefore = async (
-    under: string,
-    home: string,
-    opened: (daemon: Restarted) => Promise<Restarted>,
-  ): Promise<{ readonly cut: TendyId; readonly resting: TendyId }> => {
-    const first = await opened(await untouchedAt(under, home));
+  test("with listeners off the next start recovers a turn from the conversation even when the state predates it", async () => {
+    const under = await scratch();
+    const home = await scratch();
+    const first = await setHomeListeners(await untouchedAt(under, home), "off");
     const cut = await startBuilder(first);
     const resting = await startBuilder(first);
     const older = await copiedWith(under, cut);
@@ -6367,18 +6391,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     await first.stop();
     await rm(`${under}/state`, { recursive: true, force: true });
     await cp(older, `${under}/state`, { recursive: true });
-    return { cut, resting };
-  };
-
-  test("the state document put back from before the turn started: the next start finds the turn in the conversation and tells it once to continue; the resting one is left alone", async () => {
-    const under = await scratch();
-    const home = await scratch();
-    const { cut, resting } = await putBackFromBefore(
-      under,
-      home,
-      automationsOn,
-    );
-    const second = await daemonAt(under, home);
+    const second = await untouchedAt(under, home);
     const rows = await until(
       () => rowsOf(second, cut),
       (seen) => continues(seen).length > 0,
@@ -6392,43 +6405,6 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
       restingState,
       second.reports,
     ]).toEqual([[cut], 1, "idle", []]);
-  });
-
-  test("the state document put back from before the turn started, with Automations off: the Tendy is not launched, shows it was stopped by the restart, and the Continue press tells it once to continue", async () => {
-    const under = await scratch();
-    const home = await scratch();
-    const { cut } = await putBackFromBefore(under, home, (daemon) =>
-      setHomeAutomations(daemon, "off"),
-    );
-    const second = await untouchedAt(under, home);
-    await until(
-      () => stateOf(second, cut),
-      (state) => state === "stoppedByDaemon",
-    );
-    const left = [launchedIn(second), await stateOf(second, cut)];
-    second.program.play([{ kind: "say", text: "carrying on" }]);
-    const carried = (
-      await rpc(second, "tendies.continue", second.app, { tendy: cut })
-    ).body;
-    const rows = await until(
-      () => rowsOf(second, cut),
-      (seen) =>
-        seen.some((row) => row.kind === "agent" && row.words === "carrying on"),
-    );
-    await second.stop();
-    expect([
-      left,
-      carried,
-      launchedIn(second),
-      continues(rows).length,
-      second.reports,
-    ]).toEqual([
-      [[], "stoppedByDaemon"],
-      { kind: "done", done: { continued: cut } },
-      [cut],
-      1,
-      [],
-    ]);
   });
 
   const CARRYING: readonly (readonly Step[])[] = [
@@ -6499,7 +6475,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
   test("a turn whose program ended first, as when the machine goes down and every process is told to stop, is carried on at the next start, told once to continue, and works", async () => {
     const under = await scratch();
     const home = await scratch();
-    const first = await daemonAt(under, home);
+    const first = await setHomeListeners(await untouchedAt(under, home), "off");
     const cut = await endsFirst(first);
     await first.asked("SIGTERM");
     const second = await scriptedAt(under, home, CARRYING, Promise.resolve());
@@ -6512,54 +6488,10 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     ]);
   });
 
-  test("with Automations off, a turn whose program ended first says at the next start that Tend stopped it, and is not launched", async () => {
-    const under = await scratch();
-    const home = await scratch();
-    const first = await setHomeAutomations(
-      await untouchedAt(under, home),
-      "off",
-    );
-    const cut = await endsFirst(first);
-    await first.asked("SIGTERM");
-    const second = await untouchedAt(under, home);
-    const state = await until(
-      () => stateOf(second, cut),
-      (seen) => seen === "stoppedByDaemon",
-    );
-    await second.asked("asked");
-    expect([state, launchedIn(second), second.reports]).toEqual([
-      "stoppedByDaemon",
-      [],
-      [],
-    ]);
-  });
-
-  test("with Automations off, a turn cut by the asked stop says at the next start that Tend stopped it, and is not launched", async () => {
-    const under = await scratch();
-    const home = await scratch();
-    const first = await setHomeAutomations(
-      await untouchedAt(under, home),
-      "off",
-    );
-    const { cut } = await midTurn(first);
-    await first.asked("asked");
-    const second = await untouchedAt(under, home);
-    const state = await until(
-      () => stateOf(second, cut),
-      (seen) => seen === "stoppedByDaemon",
-    );
-    await second.asked("asked");
-    expect([state, launchedIn(second), second.reports]).toEqual([
-      "stoppedByDaemon",
-      [],
-      [],
-    ]);
-  });
-
   test("a turn the person stopped before the daemon stopped is not carried on at the next start, while one cut after it is", async () => {
     const under = await scratch();
     const home = await scratch();
-    const first = await daemonAt(under, home);
+    const first = await setHomeListeners(await untouchedAt(under, home), "off");
     const { cut: stopped } = await midTurn(first);
     await rpc(first, "tendies.stop", first.app, { tendy: stopped });
     await until(
@@ -6993,7 +6925,7 @@ describe("the daemon's start, measured, through its socket", () => {
       stop: () => runtime.dispose(),
     };
     await programmed(opened);
-    const daemon = await automationsOn(opened);
+    const daemon = await listenersOn(opened);
     const home = await homeOf(daemon);
     await startUnder(daemon, "looker", home);
     const beating = new AbortController();
@@ -7210,7 +7142,7 @@ export default defineToolkit({
       stop: () => runtime.dispose(),
     };
     await programmed(opened);
-    const daemon = await automationsOn(opened);
+    const daemon = await listenersOn(opened);
     await startUnder(daemon, "leaser", await homeOf(daemon));
     await clock.passes(60_000 + LOOK_LATE_MS);
     await looking.promise;
@@ -7754,7 +7686,6 @@ describe("a Tendy drafts a garden with cards, through the daemon's socket, with 
       cards: ["cause", "nothing"],
       words: "Look at these.",
     });
-    // It owes a result, so it is reminded once and then rests for good.
     await until(
       () => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy: other }),
       (state) => state.kind === "missed",

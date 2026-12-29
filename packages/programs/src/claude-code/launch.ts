@@ -112,7 +112,6 @@ export const MODES = { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" };
 const saysOurs = (server: string): string =>
   `"mcp_server":${JSON.stringify({ name: server, source: OUR_SOURCE })}}`;
 
-/** Nothing of a project ever stands in here: where Claude Code refuses one value it drops all of it, and the gate with it. */
 export const gateSettings = (
   server: string,
   hook: Hook,
@@ -255,9 +254,25 @@ export const launchEnv = (
     Object.entries(plan.hook?.env ?? {}),
   );
 
+export type ApiConnection = { readonly endpoint: string; readonly key: string };
+const providerVariable = (name: string) =>
+  name.startsWith("ANTHROPIC_") ||
+  name.startsWith("CLAUDE_CODE_USE_") ||
+  name.startsWith("CLAUDE_CODE_OAUTH_") ||
+  name === "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
+export const externallyManaged = (env: Daemon) =>
+  Object.keys(env).some((name) => !!env[name] && providerVariable(name));
+export const apiEnvironment = (base: Vars, connection: ApiConnection): Vars => [
+  ...base.filter(([name]) => !providerVariable(name)),
+  ["ANTHROPIC_BASE_URL", connection.endpoint],
+  ["ANTHROPIC_API_KEY", connection.key],
+  ["CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1"],
+];
+
 export const refusal = (
   can: Capabilities,
   plan: LaunchPlan,
+  managed = false,
 ): LaunchRefusal | null => {
   if (plan.hook === null || !gated(can))
     return invalid(
@@ -265,7 +280,7 @@ export const refusal = (
     );
   if (plan.resume?.kind === "fork" && !can.fork)
     return invalid("Claude Code here does not fork");
-  if (plan.route.credential.kind === "tag")
+  if (plan.route.credential.kind === "tag" && !managed)
     return invalid(
       `Claude Code runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`,
     );

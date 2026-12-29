@@ -95,7 +95,6 @@ describe("which version is newer, judged by the cases Rust's updater reads too",
     ).toBe(row.newer);
   });
 
-  // A build's name is its version, a plus and a digest in the BuildId grammar, which admits '_' and a second '+' that semver's build metadata refuses; the state document orders builds by the version alone.
   test("a build is ordered by its version, whatever digest the build's grammar lets follow it", () => {
     expect([
       newerBuild(BuildId.spelled("0.1.51+a_b"), BuildId.spelled("0.1.50+c")),

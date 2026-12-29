@@ -49,8 +49,6 @@ const readDraft = async (tend: Tend, id: TendyId) => {
   return result.value;
 };
 
-// Keep a private copy outside the watched folder. Only the files named in
-// saving.propose travel back, with their original fingerprints.
 export const draftFor = async (tend: Tend, code: CodeHere): Promise<string> => {
   if (
     tend.caller.kind !== "tendy" ||
@@ -121,7 +119,6 @@ export const draftFor = async (tend: Tend, code: CodeHere): Promise<string> => {
     await files.remove(folder);
     throw error;
   }
-  // Only retire a private copy after the replacement has been recorded.
   if (
     previous &&
     previous.folder.startsWith(root) &&
@@ -216,7 +213,7 @@ export const lock = async (
   )
     return refused(
       "invalid",
-      "Wait for a successful scheduled check of this version in tendy.listeners. Check Automations if paused.",
+      "Wait for a successful scheduled check of this version in tendy.listeners. Check Listeners if paused.",
     );
   const explained = decodeWith(saveExplanation, explanation);
   if (explained.kind === "refused") return refused("invalid", explained.why);

@@ -12,10 +12,8 @@ import { ROOM_DOWN, ROOM_START } from "../window-room";
 import { AloneContext } from "./alone";
 import { BackHead } from "./back-head";
 
-/** Nothing behind can be reached while it covers the window: WebKit's Tab passes over a button, and a page drawn again takes the focus with it, so a trap on the keys alone lets it out. */
 const useAloneInWindow = (cover: RefObject<HTMLElement | null>): void => {
   useLayoutEffect(() => {
-    // On touch it is a sheet, which is not here yet and keeps the focus itself.
     if (cover.current === null) return;
     const behind = [...document.body.children].filter(
       (one) => !one.contains(cover.current) && !one.hasAttribute("inert"),
@@ -25,7 +23,6 @@ const useAloneInWindow = (cover: RefObject<HTMLElement | null>): void => {
   }, [cover]);
 };
 
-/** A page over the whole window, with the way back always in sight: a page's own document keeps the keys pressed in it. */
 export function FullScreen({
   name,
   onClose,

@@ -346,7 +346,6 @@ describe("the composed daemon, over its socket", () => {
       processes: {
         ...real.processes,
         run: async (cmd, signal) => {
-          // Only the reading of macOS at start goes through; the Tendy's own commands wait.
           if (cmd.program !== SW_VERS) await free.promise;
           return real.processes.run(cmd, signal);
         },
@@ -495,7 +494,6 @@ describe("the composed daemon, over its socket", () => {
       processes: {
         ...real.processes,
         run: async (cmd, signal) => {
-          // Only the reading of macOS at start goes through; the Tendy's own commands wait.
           if (cmd.program !== SW_VERS) await free.promise;
           return real.processes.run(cmd, signal);
         },
@@ -2724,7 +2722,6 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     );
     const holding =
       (await linesOf(daemon)).find((one) => one.id === tendy)?.state ?? null;
-    // The held state can be visible before its explanatory row is saved.
     const notes = await until(
       async () =>
         (await rowsOf(daemon, tendy)).flatMap((row) =>
@@ -4764,7 +4761,7 @@ describe("the composed daemon reads and serves settings", () => {
     ]);
     expect(listedOf(listed.body)).toEqual([
       ["gate.safety", "yolo", true],
-      ["automations", "on", false],
+      ["listeners", "on", false],
       ["repository", "", false],
       ["rebuildable.folders", [], false],
       ["rebuildable.freeUnder", 0, false],
@@ -4813,7 +4810,7 @@ describe("the composed daemon reads and serves settings", () => {
     expect([listedOf(there.body), listedOf(atHome.body)]).toEqual([
       [
         ["gate.safety", "yolo", false],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -4822,7 +4819,7 @@ describe("the composed daemon reads and serves settings", () => {
       ],
       [
         ["gate.safety", "yolo", true],
-        ["automations", "on", false],
+        ["listeners", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
         ["rebuildable.freeUnder", 0, false],
@@ -4910,13 +4907,15 @@ describe("the composed daemon reads and serves settings", () => {
     expect([ids(there.body), ids(atHome.body)]).toEqual([
       [
         "gate.safety",
-        "automations",
+        "listeners",
         "repository",
         "rebuildable.folders",
         "rebuildable.freeUnder",
         "programs",
         "models.ladders",
         "models.banned",
+        "models.defaults",
+        "models.matches",
         "models.spent",
         "roles.carry",
         "roles.board",
@@ -4927,13 +4926,15 @@ describe("the composed daemon reads and serves settings", () => {
       ],
       [
         "gate.safety",
-        "automations",
+        "listeners",
         "repository",
         "rebuildable.folders",
         "rebuildable.freeUnder",
         "programs",
         "models.ladders",
         "models.banned",
+        "models.defaults",
+        "models.matches",
         "models.spent",
         "roles.carry",
         "roles.board",
@@ -5140,13 +5141,15 @@ describe("the composed daemon reads and serves settings", () => {
       ],
       [
         "gate.safety",
-        "automations",
+        "listeners",
         "repository",
         "rebuildable.folders",
         "rebuildable.freeUnder",
         "programs",
         "models.ladders",
         "models.banned",
+        "models.defaults",
+        "models.matches",
         "models.spent",
         "roles.carry",
         "roles.board",

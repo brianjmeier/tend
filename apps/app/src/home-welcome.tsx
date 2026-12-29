@@ -89,7 +89,8 @@ function NextStep({ state, asks, onPick, onRetry, onManual }: Asked) {
     <div className="flex flex-col gap-4">
       {state.kind === "missing" ? (
         <p role="status" className="m-0 text-body text-muted">
-          No supported program found on this computer.
+          Tend couldn’t find Claude Code, Pi or OpenCode on this computer.
+          Install one, then choose Try again.
         </p>
       ) : (
         <p role="alert" className="m-0 whitespace-pre-wrap text-body text-red">

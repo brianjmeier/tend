@@ -54,7 +54,6 @@ export const outcomeOf = <A>(called: A | Refused | Waits): Outcome<A> => {
   return { kind: "answer", answer: called as A };
 };
 
-/** Nothing answered. The same call may be answered once the line is back. */
 export const isLineDown = (outcome: Outcome<unknown>): boolean =>
   outcome.kind === "refused" && outcome.cause === "unreachable";
 
@@ -64,12 +63,10 @@ const NO_REPLY: ReadonlySet<string> = new Set([
   "machine",
 ]);
 
-/** Whether the call may have been done although it was refused, as only its reply may be lost. */
 export const mayBeDone = (outcome: Outcome<unknown>): boolean =>
   outcome.kind === "waits" ||
   (outcome.kind === "refused" && NO_REPLY.has(outcome.cause));
 
-/** Tend's own no. Any other failure leaves open whether the call was done, since only its reply may be lost. */
 export class RefusedCall extends Error {}
 
 export const failureOf = ({
@@ -94,11 +91,9 @@ export const noticeOf = (called: Answer | Refused | Waits): string | null => {
   return waitsFor === null ? null : `It waits for ${waitsFor}.`;
 };
 
-// The answer may be all that was lost, so this cannot say that nothing was changed.
 export const NOT_SAVED =
   "Tend is not answering, so this may not have been saved.";
 
-// What a save says: the same as any call, but for a Tend that cannot be reached.
 export const savedNoticeOf = (
   called: Answer | Refused | Waits,
 ): string | null =>
@@ -118,7 +113,6 @@ export const toldOf = (
 
 type Choices = Pickable & { readonly options?: ModelOptions };
 
-// Older machines serve the previous catalog call.
 const optionsNotServed = (result: Answer | Refused | Waits): boolean => {
   const name = "tendy.options";
   if (isRefused(result))
@@ -129,7 +123,6 @@ const optionsNotServed = (result: Answer | Refused | Waits): boolean => {
       (result.kind === "unwired" &&
         result.why === `${name} is not served by the daemon yet`)
     );
-  // A newer daemon wraps a linked peer's refusal in a successful RPC.
   if (isWaits(result) || result.kind !== "refused") return false;
   const { kind, why } = result.refusal;
   if (kind.kind !== "unknown" || kind.closest.length !== 0) return false;

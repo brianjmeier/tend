@@ -7,7 +7,6 @@ const SENDING_DATABASE = "tend.page.sending";
 const FILES = "files";
 
 export type SendStore = SendKeep & {
-  /** Keeps nothing more, not even what is left of a file being kept. */
   readonly stop: () => void;
 };
 
@@ -44,7 +43,6 @@ const PIECE_BYTES = 256 * 1024;
 
 const allOf = (key: string): IDBKeyRange => IDBKeyRange.bound([key], [key, []]);
 
-/** Keeps each file in pieces, so no file is ever held in memory whole. */
 export const sendKeepIn = (
   factory: IDBFactory,
   locks: LockManager,
@@ -86,7 +84,6 @@ export const sendKeepIn = (
   ): Promise<void> => {
     for (let at = 0; at * PIECE_BYTES < blob.size; at += 1) {
       const from = at * PIECE_BYTES;
-      // WebKit refuses to keep a Blob in a window with private storage, but keeps its bytes.
       const piece = await blob
         .slice(from, from + PIECE_BYTES)
         .arrayBuffer()

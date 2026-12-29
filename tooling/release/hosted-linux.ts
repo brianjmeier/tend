@@ -3,8 +3,6 @@ import { existsSync } from "node:fs";
 import { $, Failed, onHostedRunner, Refused, runCheck } from "./gate";
 import { retrying } from "./transient";
 
-/** Give a hosted Linux runner what a desktop has: its libraries, and a session under the user manager. */
-
 const PACKAGES = [
   ...["libwebkit2gtk-4.1-dev", "libayatana-appindicator3-dev", "librsvg2-dev"],
   ...["libssl-dev", "openssh-server", "dbus-x11", "dbus-user-session"],

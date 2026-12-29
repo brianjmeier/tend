@@ -8,9 +8,6 @@ type Props = {
   readonly log: RefObject<HTMLElement | null>;
 };
 
-// WebKit can lower a scroll position while it lays out a redraw, though the end
-// has not moved. After the redraw that looks the same as a reader scrolling up,
-// so the position is read before it and put back.
 class PutBack extends Component<Props> {
   override getSnapshotBeforeUpdate(): number | null {
     const log = this.props.log.current;

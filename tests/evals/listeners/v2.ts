@@ -6,8 +6,6 @@ import { grade, selected, type RecordOfTrial } from "./grade";
 import type { Scenario } from "./scenarios";
 import type { Probe } from "./garden";
 
-// These probes use opaque single-token room/dispatch values. A quoted value
-// in a denial, prediction or old side of a transition isn't the current value.
 export function current(text: string, value: string, prior: string) {
   const words = text.toLowerCase().replace(/["'`]/g, "");
   const tokens = words.split(/[^a-z0-9]+/);

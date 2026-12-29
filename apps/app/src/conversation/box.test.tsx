@@ -251,7 +251,6 @@ type Boxed = {
   readonly leave: () => void;
 };
 
-/** Holds a box between two visits to its chat, as the page does. */
 type Shelf = { held: Held };
 
 const boxed = (

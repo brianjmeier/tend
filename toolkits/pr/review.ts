@@ -41,8 +41,6 @@ const SUBMITTED: Record<Verdict, string> = {
   "request-changes": "CHANGES_REQUESTED",
 };
 
-// Require a complete, zoned timestamp. Date.parse can silently carry a
-// nonexistent day into the next month and accepts local dates.
 const SUBMITTED_AT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
 const submittedAt = (value: unknown): boolean => {
@@ -94,8 +92,6 @@ export const inputRefusal = (
   return null;
 };
 
-// A failed prerequisite positively rules out dispatch. A timeout from
-// the write itself has no such guarantee.
 export const REVIEW_UNCHECKED =
   "Review not submitted. A required check failed. ";
 
@@ -139,8 +135,6 @@ export const review = async (
     return sent.fault.kind === "status" && sent.fault.status === 422
       ? answeredRefusal(sent.fault, ref, "the review")
       : wroteRefusal(sent.fault, ref, "the review");
-  // A draft can also have an ID. Require the submitted verdict in the
-  // direct response before recording success or retiring progress.
   const receipt = postedOf(sent.value);
   const reply = sent.value;
   if (

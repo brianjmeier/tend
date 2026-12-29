@@ -65,8 +65,6 @@ export const staleOf = (facts: PrFacts): readonly string[] => {
     if (review.by === null || review.by.bot) continue;
     const key = loginKey(review.by.login);
     if (review.head === facts.head) current.add(key);
-    // Dismissing an objection retires the older requests. A dismissed
-    // approval still needs a fresh review when the head moves.
     if (
       review.state === "DISMISSED" &&
       wasChangeRequest(facts, review) &&

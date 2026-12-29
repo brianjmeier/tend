@@ -179,7 +179,6 @@ export type Listed = {
   snoozes(): readonly GardenSnooze[];
 };
 
-/** Whether a linked machine's daemon has finished starting, as it last said over the link it is connected by. */
 export type StartOn = "unsaid" | "starting" | "started";
 
 export type Listings = Listed & {
@@ -188,7 +187,6 @@ export type Listings = Listed & {
   startOn(machine: MachineId): StartOn;
   follow(machine: MachineId, link: Link, signal: AbortSignal): void;
   homeAnswered(machine: MachineId): boolean;
-  /** Whether a listing over the link the machine is connected by leaves a Tendy out. */
   lacks(machine: MachineId, tendy: TendyId): boolean;
   keepOnly(machines: readonly MachineId[]): Promise<void>;
   caughtUp(
@@ -214,7 +212,6 @@ export type ListingsOptions = {
   readonly drawing: () => number;
   readonly stopping: AbortSignal;
   readonly holdsRoot: (listed: TendyId) => boolean;
-  /** Whether the person answers here for this garden, so a card another machine keeps for it is listed here as well. */
   readonly answersFor: (garden: TendyId) => boolean;
 };
 
@@ -329,7 +326,6 @@ const drawnPage = struct<DrawnPage>({
   revision: whole,
 });
 
-// A change that is applied keeps the rows it did not touch as the same objects, so each row is decoded once.
 const rows = <T>(row: Decoder<T>): Decoder<readonly T[]> => {
   const read = new WeakMap<object, T>();
   return list({
@@ -373,7 +369,6 @@ export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({
   reach: entry.reach,
 });
 
-// What a daemon from before a quiet turn read as working asked with, so a machine knows it reads a Tendy stalled on its result. A daemon from before stalls asks with nothing.
 export const READS_STALLS: Json = { reads: "stalls" };
 
 export const READS = {
@@ -388,6 +383,7 @@ export const READS = {
   reach: true,
   maps: true,
   machineSafety: true,
+  providers: true,
 } as const;
 
 const linesThen = (
@@ -410,7 +406,6 @@ const linesThen = (
 
 const withoutKept = ({ kept: _kept, ...line }: FarTendy) => line;
 
-// A daemon from before a Tendy's reach was kept refuses it on a line.
 const beforeReach = (listing: FarListing): FarListing => {
   const lineThen = ({ reach: _reach, ...line }: FarTendy): FarTendy =>
     line as FarTendy;
@@ -473,7 +468,6 @@ const beforeJobRecords = (listing: FarListing): FarListing =>
     () => false,
   );
 
-// A daemon from before a row said what its setting is refuses the words beside it, and any set of a machine's own settings.
 const settingsBefore = (settings: ProposedSettings | null): unknown =>
   settings === null || settings.kind === "machine"
     ? null
@@ -506,7 +500,6 @@ const asksThen = (
   answered: listing.answered.map((one) => ({ ...one, ask: then(one.ask) })),
 });
 
-// A daemon from before leaving a card could be an answer refuses the option that says so, and that a card was left.
 const askWithoutLeaving = (ask: Call): Call =>
   leftOptionOf(ask) === null
     ? ask
@@ -533,8 +526,6 @@ const beforeLeaving = (listing: FarListing): FarListing => {
   };
 };
 
-// Never offer a flattened set of conditional choices to an older Home.
-// It cannot tell which picks apply or who will receive an answer.
 const beforeMaps = (listing: FarListing): FarListing => {
   const plain = (one: Call) =>
     !one.map && !questionsOf(one).some((question) => question.when);
@@ -598,11 +589,11 @@ export const listingFor = (asked: Json, current: FarListing) => {
     case "records":
     case "runs":
     case "origins":
+    case "providers":
       return shaped;
   }
 };
 
-/** Keeps what a listing says of the Tendies it lists, and the cards it keeps for a garden the machine reading it answers for. */
 export const listingOf = (
   listing: FarListing,
   readerAnswersFor: (garden: TendyId) => boolean,
@@ -766,7 +757,6 @@ export const listings = (options: ListingsOptions): Listings => {
 
   const all = (): readonly FarListing[] => [...held.values()];
 
-  // Only the listed lines are shared. Each roster still gets its own entries.
   const live = (): LiveListing => {
     if (snapshot === null) {
       const tendies = all().flatMap(linesOf);
@@ -778,9 +768,6 @@ export const listings = (options: ListingsOptions): Listings => {
     return snapshot;
   };
 
-  // A successful write can arrive before the ordinary listing stream.
-  // Only the Home settings read uses this receipt. It never advances the
-  // revision of the full listing, which may still be in flight.
   const landing = serially<MachineId>();
   const saved = new Map<MachineId, Receipt>();
   const matches = (current: FarListing, receipt: Receipt): boolean =>
@@ -986,7 +973,6 @@ export const listings = (options: ListingsOptions): Listings => {
     const asked = askedSince(READS, before);
     const ask = (large?: Arriving): Promise<Forwarded | null> =>
       link.request(ids.mint(), HOME_READS, FAR_LISTED, asked, reading, large);
-    // Its lane takes as long to open as the control lane, so it is asked for as soon as the link dials.
     const askWhole = async (): Promise<Forwarded | null> => {
       let reply: Forwarded | null = null;
       do {
@@ -1009,7 +995,6 @@ export const listings = (options: ListingsOptions): Listings => {
       if (!reading.aborted) attempt(ask);
     };
     retrying.set(machine, retry);
-    // A whole listing that came and did not read, or never came, is tried over the control lane, not over a new lane each time.
     const whole = before === null && !laneTried.has(machine);
     if (before !== null) laneTried.delete(machine);
     try {
@@ -1018,7 +1003,6 @@ export const listings = (options: ListingsOptions): Listings => {
       const came = reply?.kind === "answered";
       const hung = stop.signal.aborted && link.state().kind === "connected";
       if (whole && (came || hung)) laneTried.add(machine);
-      // The control lane was no better, so the next try takes a lane of its own again.
       if (!whole && !came) laneTried.delete(machine);
       return reading.aborted ? null : reply;
     } finally {
@@ -1080,7 +1064,6 @@ export const listings = (options: ListingsOptions): Listings => {
     );
     kept.set(machine, mine);
     heardUpTo();
-    // The window's data is made once for each listing shown, at once or when a window that is behind asks for it, so it is counted at what it last took.
     return landed.at - landingFrom + (landed.shown ? drawing() : 0);
   };
 
@@ -1124,7 +1107,6 @@ export const listings = (options: ListingsOptions): Listings => {
       pause = null;
     };
 
-    // Landing a listing and drawing it hold up everything else this daemon does, so it rests in proportion before the next one. A call that waits for its listing ends the rest.
     const rest = async (cost: number): Promise<void> => {
       if (cost <= 0 || [...listenedFor.values()].includes(machine)) return;
       await paused(

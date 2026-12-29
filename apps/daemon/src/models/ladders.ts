@@ -222,7 +222,6 @@ const holds = (
 ): boolean =>
   one.kind === "fallbacks" ? one[half].length > 0 : one.kind === half;
 
-// The accounts of a nearer garden stand in for those of their name above it, and so do its models. What it does not name still comes from above.
 const nearestNamed = (
   kept: readonly KeptDefaults<Credential>[],
 ): readonly KeptDefaults<Credential>[] =>
@@ -264,7 +263,6 @@ export const keepsPools = (value: Json): boolean =>
 export const poolsIn = (value: Json): readonly FallbackPool<Credential>[] =>
   poolsOfKept(nearestNamed(keptIn(value)));
 
-/** The defaults a role runs on where these are kept, read as the form in use reads them. */
 export const servingIn = (
   kept: Json,
   role: RoleId,
@@ -308,3 +306,19 @@ export const unlistedPoolRefusal = (
     ? null
     : `the fallback pool ${missing.pool} lists the program ${missing.step.program}, which is not listed under Programs for this garden: list it there first`;
 };
+
+export function previousProviders(
+  kept: Json,
+  role: RoleId,
+  around: readonly TendyId[],
+  fence: Fence,
+) {
+  if (!Array.isArray(kept) || !kept.length)
+    return { configured: false, name: null, accounts: null };
+  const saved = servingIn(kept, role, around, fence);
+  return {
+    configured: !!saved.accounts || !!saved.models,
+    name: saved.accounts?.name ?? null,
+    accounts: saved.accounts?.accounts ?? null,
+  };
+}

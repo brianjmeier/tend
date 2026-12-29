@@ -92,8 +92,6 @@ export const notes = ({
   ask,
   takes,
 }: NotesOptions): Notes => {
-  // Parsing depends only on the text. Many gardens share the same template.
-  // Resolve toolkit bindings, readings and asks anew on every observation.
   let parsed = new Map<string, DeclaredFacts>();
   const declaredIn = (text: string): DeclaredFacts => {
     const previous = parsed.get(text);
@@ -150,8 +148,6 @@ export const notes = ({
   return {
     sources: (tendy) => sourcesIn(declaredIn(keptText(described(tendy))).facts),
     withSources: (shown) => {
-      // Retain exactly the distinct texts in this roster. An eviction limit
-      // smaller than the roster would reparse every board on every pass.
       const active = new Map<string, DeclaredFacts>();
       const result = shown.map(({ garden, sources }) => {
         const text = keptText(described(garden));

@@ -1,8 +1,6 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 
-/** The workflows under .github, as the tests about them read them. */
-
 const FOLDER = resolve(import.meta.dir, "../.github/workflows");
 
 const step = z.looseObject({
@@ -65,13 +63,11 @@ export const workflowNamed = async (name: string): Promise<Workflow> => {
   return { ...workflow.parse(Bun.YAML.parse(text)), text };
 };
 
-/** Everything a job runs, in order. */
 export const runsOf = (one: WorkflowJob | undefined): string => {
   if (one === undefined) throw new Error("the workflow has no such job");
   return one.steps.map(({ run }) => run ?? "").join("\n");
 };
 
-/** Every job that has to pass before this one starts. */
 export const lineageOf = (
   jobs: WorkflowJobs,
   name: string,

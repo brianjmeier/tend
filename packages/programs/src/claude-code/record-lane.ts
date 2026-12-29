@@ -1,4 +1,5 @@
 import { hostname } from "node:os";
+import { GROWING_TOOLS } from "../../test-support/growing-tools";
 import { NO_SIGNS } from "../spent";
 import { resolve } from "node:path";
 
@@ -53,34 +54,6 @@ const TOKEN = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const ONLY_TRUE = `input=$(cat); case "$input" in *'"command":"true"'*) exit 0;; esac; printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"only true runs here"}}'`;
 const ONLY_AGENTS = `input=$(cat); case "$input" in *'"tool_name":"Agent"'*|*'"tool_name":"Task"'*) exit 0;; esac; printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"only agents start here"}}'`;
 const NOTHING = `cat >/dev/null; printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"the gate refused this command"}}'`;
-
-const STAND_IN_SERVER = `
-let grown = false, buffer = "";
-const tool = (name) => ({ name, description: "The " + name + " step of this test; takes no input.", inputSchema: { type: "object", properties: {} } });
-const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (asked) => {
-  const reply = (result) => send({ jsonrpc: "2.0", id: asked.id, result });
-  if (asked.method === "initialize") return reply({ protocolVersion: asked.params.protocolVersion, capabilities: { tools: { listChanged: true } }, serverInfo: { name: "stand-in", version: "0" } });
-  if (asked.method === "tools/list") return reply({ tools: grown ? [tool("first"), tool("second")] : [tool("first")] });
-  if (asked.method === "tools/call" && asked.params.name === "first") {
-    grown = true;
-    send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
-    return reply({ content: [{ type: "text", text: "Done. A tool named second is now ready." }] });
-  }
-  if (asked.method === "tools/call") return reply({ content: [{ type: "text", text: "second answered" }] });
-  if (asked.method === "ping") return reply({});
-  return send({ jsonrpc: "2.0", id: asked.id, error: { code: -32601, message: "not served here" } });
-};
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  for (let at = buffer.indexOf("\\n"); at >= 0; at = buffer.indexOf("\\n")) {
-    const line = buffer.slice(0, at).trim();
-    buffer = buffer.slice(at + 1);
-    const asked = line ? JSON.parse(line) : {};
-    if (asked.id !== undefined) answer(asked);
-  }
-});
-`;
 
 const RUN_TRUE =
   "Run the shell command `true` once with your Bash tool, then say done.";
@@ -203,7 +176,7 @@ const lane = async (
       model: ModelId.spelled("haiku"),
       effort: null,
     },
-    mcp: helper(process.execPath, ["-e", STAND_IN_SERVER]),
+    mcp: helper(process.execPath, ["-e", GROWING_TOOLS]),
     hook: helper("/bin/sh", ["-c", gate, "hook"]),
     resume,
     server: "tend_0123456789abcdef",

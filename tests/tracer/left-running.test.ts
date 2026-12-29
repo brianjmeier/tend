@@ -26,7 +26,6 @@ type Seen = {
   readonly afterRestart: readonly number[];
 };
 
-/** Each program started for a conversation leaves its id in its own Tendy's folder. */
 const KEEPS_ID = PROGRAM.replace(
   "exec ",
   () =>

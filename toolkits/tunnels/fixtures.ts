@@ -10,27 +10,19 @@ const output = ({ code, says }: Ran, stdout = ""): Output => ({
 
 export type FakeSsh = {
   run(cmd: Command): Promise<Output | null>;
-  // Each tunnel asked for, by its port and the host it goes to.
   readonly started: readonly string[];
   readonly stopped: readonly number[];
   isUp(port: number): boolean;
   readonly env: Command["env"];
-  // What the next ssh says instead of coming up.
   fails(says: string): void;
-  // What each tunnel forwards.
   readonly forwards: readonly string[];
-  // Another program has the port on this address.
   taken(address: string): void;
-  // The ssh on this port was killed, which leaves its socket, and another one may have taken its place.
   killed(port: number, next?: number): void;
   refusesToStop(says: string): void;
-  // A program that listens on the port with no socket here, as the ssh of an earlier Tend does.
   listens(port: number, pid: number, name: string): void;
-  // The processes ended by their number.
   readonly ended: readonly number[];
 };
 
-// An ssh that goes to the background and answers on its control socket, as the real one does.
 export const fakeSsh = (
   files: Pick<World["files"], "kind" | "remove" | "writeAtomic">,
   firstPid = 1,

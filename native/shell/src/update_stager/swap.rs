@@ -68,8 +68,6 @@ fn sibling(layout: &Layout, suffix: &str) -> Result<PathBuf, String> {
     Ok(layout.application.with_file_name(file))
 }
 
-// Before the exchange this is an untrusted candidate. After it, the new live
-// tree names the old build now parked here, even if publication was interrupted.
 pub(super) fn rollback_slot(layout: &Layout) -> Option<PathBuf> {
     let expected = fs::read_to_string(layout.application.join(FROM)).ok()?;
     let live = build_document(&layout.application).ok()?;

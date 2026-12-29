@@ -11,7 +11,6 @@ import {
 } from "../../../../packages/protocol/src/index";
 import type { IconName } from "../kit/icons";
 
-// Topic names describe the decision. Jobs still own the settings and their keepers.
 export type Topic = {
   readonly key: TopicKey;
   readonly title: string;
@@ -72,11 +71,11 @@ const core = [
     true,
   ),
   topic(
-    "automations",
+    "listeners",
     WORK,
     "clock",
     "gardens",
-    "Choose when Tend can start work on its own.",
+    "Turn scheduled checks on or off and configure the Backyard.",
     true,
   ),
   topic(

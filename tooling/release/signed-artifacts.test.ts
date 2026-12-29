@@ -161,7 +161,6 @@ const androidOld = "${{ needs.android-build.outputs.old }}";
 const androidNew = "${{ needs.android-build.outputs.new }}";
 const iosOld = "${{ needs.ios-build.outputs.old }}";
 const iosNew = "${{ needs.ios-build.outputs.new }}";
-/** What a step is given, once the variables of its job are filled in. */
 const idsOf = ({ env }: WorkflowJob, step: WorkflowStep) =>
   String(step.with?.["artifact-ids"]).replace(
     /\$\{\{ env\.(\w+) \}\}/g,

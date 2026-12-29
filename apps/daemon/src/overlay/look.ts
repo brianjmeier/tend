@@ -91,9 +91,7 @@ export const lookingOn = ({
   readonly on: () => Json | null;
   readonly shown: () => boolean;
   readonly sees: () => HomeSees | null;
-  /** Why the person's Stop holds a Tendy, by computer use's own record, or null. */
   readonly stopped: (home: TendyId) => Promise<Answer | null>;
-  /** Raises computer use's own card for an app. */
   readonly ask: (home: TendyId, app: Json) => Promise<Answer>;
   readonly overlay: Pick<Overlay, "allow" | "app" | "shot">;
 }): Looking => {

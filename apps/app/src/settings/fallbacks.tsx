@@ -65,6 +65,7 @@ export type MapOffers = {
 };
 
 export type FallbackMapsProps = {
+  readonly earlierOnly?: boolean;
   readonly maps: readonly KeptMap[];
   readonly was: readonly KeptMap[] | null;
   readonly offers: MapOffers;
@@ -185,7 +186,6 @@ function ScopeFields({
   readonly onGardens: (gardens: readonly TendyId[]) => void;
 }) {
   const namer = namerOf(offers);
-  // What the pool held when Edit opened, so one no longer here stays a press after it is taken out.
   const [seen] = useState({ roles, gardens });
   return (
     <div className="flex flex-col gap-2">
@@ -522,6 +522,7 @@ export function FallbackMaps({
   was,
   offers,
   write,
+  earlierOnly = false,
 }: FallbackMapsProps): ReactNode {
   const offered = allPicks(offers.picks);
   const entries = entriesOf(offered);
@@ -531,10 +532,7 @@ export function FallbackMaps({
   const appliesNamer = namerOf(offers);
   const { rows, own, unread } = readPoolsFrom(maps, named);
 
-  // Said by the list: a removed pool's card is gone while it saves.
   const [refusal, setRefusal] = useState<Notice | null>(null);
-  // The optimistic listing already shows the new name while the old card
-  // still owns the draft. Keep that card mounted until the save is confirmed.
   const [renaming, setRenaming] = useState<ReadonlyMap<LadderName, Pool>>(
     () => new Map(),
   );
@@ -554,7 +552,6 @@ export function FallbackMaps({
     const dup = duplicatePool([], next);
     if (dup !== null)
       return { tone: "error", words: capital(duplicatePoolWords(dup, "two")) };
-    // A failed rename can still restore its old name.
     for (const [name, prior] of renaming) {
       const others = next.filter((pool) => pool.name !== name);
       if (duplicatePool([prior], others) !== null)
@@ -664,7 +661,7 @@ export function FallbackMaps({
           {`Removed: ${removed.map((pool) => pool.name).join(", ")}`}
         </p>
       )}
-      {was === null ? (
+      {was === null && !earlierOnly ? (
         <AddPool
           offers={offers}
           everythingTaken={everythingTaken}

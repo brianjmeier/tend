@@ -10,7 +10,6 @@ export type Waiting = {
 
 export const NONE_DRAWN: ReadonlySet<string> = new Set();
 
-// One fixed round over the garden tree: going to the nearest one instead bounces between two that wait.
 export const nextWaiting = (
   live: Live,
   drawn: ReadonlySet<string>,
@@ -32,7 +31,6 @@ export const nextWaiting = (
   );
 };
 
-// The Tendy here, when it is one that waits on the person: T must not say nothing here needs them.
 export const waitingHere = (live: Live): Tendy | null =>
   waitersIn(live).includes(live.here)
     ? (live.data.tendies.find((tendy) => tendy.id === live.here) ?? null)

@@ -3,8 +3,6 @@ import { resolve } from "node:path";
 
 import { workflowNamed, workflowNames } from "./workflow-files";
 
-/** What holds for every workflow, whatever it is for. */
-
 const workflows = await Promise.all(
   workflowNames.map(async (file) => ({
     ...(await workflowNamed(file)),
@@ -78,11 +76,18 @@ test("only the jobs named here may write, and only release.yml and the flake kee
   ).toEqual(["nix flake", "release release", "release next"]);
 });
 
-test("no secret is handed on unnamed, and only closed-branch.yml, which runs none of a fork's code, starts beside a fork with rights", () => {
-  const naming = (words: string) =>
-    workflows.filter(({ text }) => text.includes(words)).map((one) => one.file);
-  expect(naming("secrets: inherit")).toEqual([]);
-  expect(naming("pull_request_target")).toEqual(["closed-branch"]);
+test("workflows pass secrets by name", () => {
+  expect(
+    jobs.filter(({ secrets }) => secrets === "inherit").map(({ at }) => at),
+  ).toEqual([]);
+});
+
+test("no workflow starts on the privileged pull request event", () => {
+  expect(
+    workflows
+      .filter(({ on }) => Object.hasOwn(on, "pull_request_target"))
+      .map(({ file }) => file),
+  ).toEqual([]);
 });
 
 test("no job goes on after an error, and a failed condition stops the step even on the Mac's Bash 3.2", () => {

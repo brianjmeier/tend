@@ -781,7 +781,6 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
       expect(await askedIn(bench)).toContain(
         `${MIXED_WORDS}. The edits made to draft.md, ${LANTERN} while the agent worked stay in the folder, not committed`,
       );
-      // The first may still join the port that asked.
       await bench.service().port(STAGED_BUILD);
       expect(await bench.service().port(STAGED_BUILD)).toEqual(
         done("fits", "the folder type-checks against the new SDK"),
@@ -1044,7 +1043,6 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     essay(): Promise<string>;
   };
 
-  /** One file for all of them, since macOS inspects every new program when it first runs. Git runs it at the top of the repository. */
   const hookHome = mkdtempSync(join(tmpdir(), "tend-hook-"));
   const HOOK = join(hookHome, "pre-commit");
   writeFileSync(
@@ -1073,7 +1071,6 @@ exit "$code"
     await symlink(program, join(hooks, "pre-commit"));
   };
 
-  // As the pre-commit framework does: what the person has not committed elsewhere in the repository is set aside while the hook runs, and put back after.
   const hookSettingAside = async (bench: PortBench): Promise<Hook> => {
     const { files } = bench;
     const root = dirname(bench.folder);

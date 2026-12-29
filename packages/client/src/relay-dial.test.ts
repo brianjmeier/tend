@@ -14,7 +14,6 @@ const until = async (read: () => boolean): Promise<void> => {
   while (!read()) await turn();
 };
 
-/** Dials as a browser does that opens one socket at a time to a place: the next waits until the last one opened or was let go. */
 const browsed = async (silentDials: number) => {
   const fake = fakeWorld(FAKE_START);
   const daemon = await sceneDaemon(

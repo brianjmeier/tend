@@ -50,7 +50,6 @@ export const latestReply = (rows: readonly Row[]): Reply | null => {
   return null;
 };
 
-/** The latest rows with none missing between them. Before that the person may have written from elsewhere, where nobody sees it here. */
 export const unbroken = (
   rows: readonly Row[],
   gaps: readonly number[],
@@ -59,7 +58,6 @@ export const unbroken = (
   return last === undefined ? rows : rows.filter(({ n }) => n > last);
 };
 
-/** Whether the turn that a reply came in is over, so that it grows no more. */
 export const isWhole = (rows: readonly Row[], reply: Reply): boolean =>
   rows.some(
     ({ n, row }) => n > reply.n && row.kind === "turn" && row.edge !== "opened",
@@ -74,10 +72,6 @@ const latestWords = (rows: readonly Row[]): number => {
   return at;
 };
 
-/**
- * The first of the person's latest words to Home that went out here, if all since did.
- * Null once they wrote to Home from anywhere else.
- */
 export const askedHereSince = (
   rows: readonly Row[],
   isAskedHere: (id: SayId) => boolean,
@@ -101,16 +95,11 @@ type TurnRead = {
 
 const OPENED: TurnRead = { wokenBy: null, said: null };
 
-/** Tend reminding Home of work of its own. What became of a Tendy comes from Tend too, and is news. */
 const isReminder = ({ row }: Row): boolean =>
   row.kind === "mail" &&
   row.from.kind === "tend" &&
   row.words.startsWith(REMINDER_BEGINS);
 
-/**
- * What Home last said about words that were asked here: its answer as it comes,
- * and later the end of each turn that mail or an answered card woke.
- */
 export const latestNews = (
   rows: readonly Row[],
   isAskedHere: (id: SayId) => boolean,

@@ -10,7 +10,6 @@ import { useWords, WordsContext } from "../transcript/words-context";
 import { moreWords, type WaitingCard as Waiting } from "./cards";
 import { useStoodAWhile, type StandTimers } from "./stood";
 
-/** What stands here, and who has the keyboard once it goes, if it was in here. */
 function KeyboardGoesOn({
   to,
   children,
@@ -33,7 +32,6 @@ function KeyboardGoesOn({
         inside.current = true;
       }}
       onBlur={({ currentTarget, relatedTarget, target }) => {
-        // Still in here while another app is in front, and when a press lost it because it is switched off as it sends.
         inside.current =
           currentTarget.contains(relatedTarget ?? document.activeElement) ||
           target.matches(":disabled");
@@ -46,7 +44,6 @@ function KeyboardGoesOn({
 
 export const JUST_CHANGED = "The card changed just now.";
 
-/** One card that waits, as Tend draws it, above Home's chat. */
 export function WaitingCard({
   waiting: { card, more },
   platform,
@@ -60,7 +57,6 @@ export function WaitingCard({
   readonly clock: StandTimers;
   readonly onAct: Acts;
   readonly onSkip: (card: AskView) => void;
-  /** The card went while the keyboard was in it. */
   readonly onGone: () => void;
 }) {
   const others = moreWords(more);

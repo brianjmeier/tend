@@ -3,12 +3,10 @@ import type { Delivery } from "../index";
 import type { Handed } from "./project/handing";
 import { commandsAnswer, translate } from "./translate";
 
-/** How long a start waits to hear which commands there are, before it goes on without the older names. */
 export const NAMES_WITHIN_MS = 5_000;
 
 const FIRST_WORD = /^\S+/;
 
-/** Lets a message start a project's command by the name Claude Code itself gives it, where nothing else goes by that name. */
 export const olderNames = (
   said: AsyncIterable<string>,
   renames: Handed["renames"],

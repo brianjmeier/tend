@@ -29,7 +29,6 @@ const BesideTheBox = createContext(false);
 
 const PlaceAbove = createContext<RefObject<HTMLDivElement | null> | null>(null);
 
-/** Over a wide window the host has no box of its own; beside a message box it holds the notices in a scrollable column. */
 const HOST_CLASS =
   "pointer-events-none contents max-h-full min-h-0 flex-col items-center gap-2 overflow-y-auto touch:flex data-beside:flex has-[>:not(:empty)]:py-2";
 
@@ -44,7 +43,6 @@ const chosenOf = (places: readonly Place[]): Place | undefined =>
   places.filter((one) => one.stands === "beside a message box").at(-1) ??
   places[0];
 
-/** Keeps the notices mounted in one element, which stands in the best place the drawn screen offers. */
 export function NoticesIn({
   notices,
   narrow = false,
@@ -75,7 +73,6 @@ export function NoticesIn({
   );
 }
 
-/** What is drawn inside offers no place: the notices stand in the one given, or elsewhere on this screen. */
 export function NoticesElsewhere({
   when,
   above,
@@ -93,7 +90,6 @@ export function NoticesElsewhere({
   );
 }
 
-/** Tells a talk by how much the notices above it pushed its top down, or let it go back up. */
 export const usePushedDown = (pushed: (by: number) => void): void => {
   const above = useContext(PlaceAbove);
   const scroll = useScroll();
@@ -111,7 +107,6 @@ export const usePushedDown = (pushed: (by: number) => void): void => {
   }, [above, scroll]);
 };
 
-/** A message box offers a place on touch or in a narrow window; a wide window uses the page's corner. */
 export function NoticePlace({
   stands,
   className,

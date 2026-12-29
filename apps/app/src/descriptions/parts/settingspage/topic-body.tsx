@@ -2,11 +2,18 @@ import type { ReactNode } from "react";
 
 import {
   SAT_AT_WORDS,
+  MODEL_DEFAULTS,
+  isRecord,
+  SAFETY_REVIEWER,
   topicOfSetting,
   type ListedSetting,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { Icon } from "../../../kit/icons";
+import {
+  approvalGroup,
+  approvalOrder,
+} from "../../../settings/landing-approval";
 import { HomeOnHaikuRow } from "../../../settings/home-on-haiku";
 import { Group, GROUPS } from "../../../settings/group";
 import { isHere, shown } from "../../../settings/edits";
@@ -69,7 +76,7 @@ const groupOf = (topic: Topic, one: ListedSetting) => {
         ].includes(id)
       )
         return "Objections and holds";
-      return "Before merging";
+      return approvalGroup(id) ?? "Other merge settings";
     case "safety":
       return one.heading === "Tend" ? "Call permissions" : one.heading;
     case "models":
@@ -82,8 +89,8 @@ const groupOf = (topic: Topic, one: ListedSetting) => {
       return one.heading === "Tend" ? "Roles" : one.heading;
     case "repositories":
       return id === "repository" ? "Repository" : "Worktree cleanup";
-    case "automations":
-      return id === "automations" ? "Automatic work" : "Backyard";
+    case "listeners":
+      return id === "listeners" ? "Scheduled checks" : "Backyard";
     default:
       return one.heading === "Tend" ? "Preferences" : one.heading;
   }
@@ -161,7 +168,9 @@ function Rows({
           {draw(one)}
         </ExplainedSetting>
       ))}
-      <WhatTheyDo items={items} />
+      <WhatTheyDo
+        items={items.filter((one) => !approvalGroup(one.setting.id))}
+      />
     </Group>
   );
 }
@@ -230,7 +239,6 @@ function GardenRows({
   ));
 }
 
-/** The garden rows, and after them each garden no list offers that still holds settings of its own. */
 function RowsWithSet({
   at,
   gardens,
@@ -386,6 +394,20 @@ export function TopicBody({
       : [];
   const picks = useRouted(state, scope, items.some(routesPicks));
   const key = topic.key;
+  const providers = items.some((item) => item.setting.id === MODEL_DEFAULTS);
+  const oldChoices = items.find(
+    (one) => one.setting.control.kind === "fallbacks",
+  )?.setting.value;
+  const hasEarlier =
+    Array.isArray(oldChoices) &&
+    oldChoices.some(
+      (item) =>
+        !isRecord(item) ||
+        !isRecord(item.applies) ||
+        item.applies.kind !== "roles" ||
+        !Array.isArray(item.applies.roles) ||
+        item.applies.roles.some((role) => role !== SAFETY_REVIEWER),
+    );
   const draw = (one: ListedSetting) => (
     <TopicValue one={one} at={scope} state={state}>
       <ByKind listed={shortNamed(one)} state={state} at={scope} picks={picks} />
@@ -395,6 +417,10 @@ export function TopicBody({
     </TopicValue>
   );
   const groups = new Map<string, ListedSetting[]>();
+  if (key === "pullRequests")
+    items.sort(
+      (a, b) => approvalOrder(a.setting.id) - approvalOrder(b.setting.id),
+    );
   for (const item of items) {
     if (
       standsApart(item) ||
@@ -408,16 +434,35 @@ export function TopicBody({
   }
   const rows = (
     <>
-      {items.filter(standsApart).map((one) => (
-        <Group
-          key={one.setting.id}
-          level="h3"
-          name="Model defaults"
-          note={null}
-        >
-          {draw(one)}
-        </Group>
-      ))}
+      {items.filter(standsApart).map((one) =>
+        providers && one.setting.control.kind === "fallbacks" ? (
+          !hasEarlier ? null : (
+            <details key={one.setting.id} className="text-meta text-muted">
+              <summary className="cursor-pointer py-2">
+                Earlier account restrictions and Safety
+              </summary>
+              <p>
+                Earlier settings still limit the providers available here.
+                Removing a restriction can make additional providers eligible.
+              </p>
+              {draw(one)}
+            </details>
+          )
+        ) : (
+          <Group
+            key={one.setting.id}
+            level="h3"
+            name={
+              one.setting.control.kind === "fallbacks"
+                ? "Model defaults"
+                : one.setting.label
+            }
+            note={null}
+          >
+            {draw(one)}
+          </Group>
+        ),
+      )}
       {[...groups].map(([name, list]) => (
         <Rows key={name} name={name} items={list} draw={draw} />
       ))}
@@ -487,12 +532,17 @@ export function TopicBody({
       {named.home && key === "accounts" && (
         <Personal opened={opened} topic={topic} />
       )}
+      {named.home && key === "models" && providers && (
+        <SectionGroup name="Providers" finds={[]}>
+          <SignIns {...opened} />
+        </SectionGroup>
+      )}
       {key === "safety" && named.home ? (
         <SafetyAround {...opened} rows={rows} />
       ) : (
         rows
       )}
-      {key === "models" && (
+      {key === "models" && !providers && (
         <button
           className="inline-flex items-center gap-1 self-start text-ui text-accent-text"
           type="button"

@@ -195,7 +195,6 @@ export const placeIn = (root: Element | null, on: On): Where => {
   if (root === null || on.kind !== "element")
     return { kind: "whole", changed: false };
   const found = elementsIn(root, CARD);
-  // Older pins quoted the keyboard shortcut before the option's words.
   const prefix = on.quote.match(/^(?:[A-Z]|[0-9]+) /)?.[0];
   if (prefix && on.selector.startsWith('[data-comment-element="option ')) {
     const option = found.find(

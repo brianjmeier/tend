@@ -10,14 +10,12 @@ type Pressed = { readonly at: number; readonly x: number; readonly y: number };
 
 const last = new WeakMap<Timers, Pressed>();
 
-// A removed row lets the next one move under the pointer, so a double press would remove that one too. A finger's second tap counts as a first click in WebKit, so the time and the place tell it, not the click count.
 export const useRemoves = (): ((
   remove: () => void,
 ) => (event: MouseEvent) => void) => {
   const timers = useTimers();
   return (remove) =>
     ({ clientX: x, clientY: y, detail }) => {
-      // A press by a key or a screen reader has no pointer for a row to move under.
       if (detail === 0) return remove();
       const at = timers.now();
       const was = last.get(timers);

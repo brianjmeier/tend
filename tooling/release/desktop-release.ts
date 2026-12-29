@@ -35,11 +35,6 @@ import {
   writeChecksum,
 } from "./gate";
 
-/**
- * Package the published desktop app beside the candidate, and upgrade one to the
- * other: alone and with a linked machine, before signing and after.
- */
-
 const MAC = {
   app: "Tend.app",
   bin: "Tend.app/Contents/MacOS",
@@ -70,7 +65,6 @@ const versionsFor = () => {
   return { old, next };
 };
 
-/** The one build of a version a source folder holds. */
 export const buildIn = (source: string, version: string): string => {
   const builds = join(source, ".cache/tend/build");
   const found = existsSync(builds)
@@ -83,7 +77,6 @@ export const buildIn = (source: string, version: string): string => {
   return join(builds, found[0]!);
 };
 
-/** A build lists every file it ships, so only its last words are shown. */
 const build = async (
   source: string,
   ...named: readonly "--candidate"[]
@@ -106,7 +99,6 @@ const packed = (archive: string, folder: string, app: string) =>
     COPYFILE_DISABLE: "1",
   });
 
-/** One compressed archive. Bun's shell answers only for the last command of a pipe, and would pass half of one. */
 export const archived = async (folder: string, to: string): Promise<void> => {
   const tar = start(() =>
     Bun.spawn(["tar", "-cf", "-", "-C", folder, "."], {
@@ -114,7 +106,6 @@ export const archived = async (folder: string, to: string): Promise<void> => {
       stdio: ["ignore", "pipe", "inherit"],
     }),
   );
-  // Emptied first: Bun writes over an older file and leaves the rest of it.
   const file = openSync(to, "w");
   const gzip = start(() =>
     Bun.spawn(["gzip", "-1"], {
@@ -135,7 +126,6 @@ const buildDriver = async (source: string, to: string) => {
   copyFileSync(join(source, ".cache/cargo/release/examples/upgrade"), to);
 };
 
-/** What an app updates by that is not this repository's, or null. */
 export const otherTrust = (
   program: Buffer,
   distribution: string,
@@ -146,7 +136,6 @@ export const otherTrust = (
   return key !== "" && program.includes(key) ? null : "update key";
 };
 
-/** The published app, held to the key and the address its own updater trusts. */
 const fetchPublished = async (
   target: Target,
   build: string,
@@ -174,7 +163,6 @@ const fetchPublished = async (
     throw new Failed(`the published ${version} app holds another ${other}`);
 };
 
-/** A published build beside the page its source builds, both needed before its updater can run. */
 const publishedBeside = async (
   target: Target,
   build: string,
@@ -244,17 +232,13 @@ const pack = async (): Promise<void> => {
     folders.new,
     TARGETS[target].app,
   );
-  // The installed updater decides what it can accept, so the old source builds it.
   await buildDriver(previous, join(out, "driver"));
-  // The distro containers hold neither Bun nor this checkout.
   if (target !== "macos-arm64")
     await $`bun build --compile --target=${`bun-${target}`} --outfile ${join(out, "check")} tooling/release/desktop-upgrade.ts`;
-  // One archive keeps both versions, their executable bits and the check together.
   await archived(out, join(temp, `${target}.tar`));
   await writeChecksum(temp, `${target}.tar`);
 };
 
-/** Take the packages another job uploaded back apart. */
 const restore = async (targets: readonly string[]): Promise<void> => {
   const temp = needed("RUNNER_TEMP");
   for (const target of targets) {
@@ -276,10 +260,8 @@ export type Upgrade = {
   readonly driver: string;
 };
 
-/** The user manager's own session, where a signed app is checked. On a Mac, or before signing, there is none. */
 type Session = Readonly<Record<string, string>> | null;
 
-/** How the desktop check runs here: on a display, and in a session of its own if it was given none. */
 export const desktopCheck = (
   target: string,
   { from, to, old, next, driver }: Upgrade,
@@ -295,7 +277,6 @@ export const desktopCheck = (
     : ["xvfb-run", "-a", ...check, "--systemd"];
 };
 
-/** Upgrade the app alone and with a linked machine, side by side. Both always finish. */
 export const upgradeBoth = async (
   target: string,
   upgrade: Upgrade,
@@ -333,7 +314,6 @@ export const upgradeBoth = async (
     throw new Failed(`${failed.join(" and ")} did not pass`);
 };
 
-/** The published app updates itself to the candidate. */
 const probe = async (closers: Closers): Promise<void> => {
   const { old, next } = versionsFor();
   const target = targetFor();
@@ -353,7 +333,6 @@ const probe = async (closers: Closers): Promise<void> => {
   );
 };
 
-/** The candidate updates itself to the next one of the same number, before anyone has to rely on that. */
 const forward = async (closers: Closers): Promise<void> => {
   const target = targetFor();
   const { app } = TARGETS[target];
@@ -388,7 +367,6 @@ const forward = async (closers: Closers): Promise<void> => {
   );
 };
 
-/** The oldest candidate still offered updates itself to this one, across every upgrade step that landed since. */
 const elder = async (closers: Closers): Promise<void> => {
   const target = targetFor();
   const { app } = TARGETS[target];
@@ -425,7 +403,6 @@ const elder = async (closers: Closers): Promise<void> => {
   );
 };
 
-/** Whether a peer's archive is exactly the one the signed app says it ships. */
 export const shipsPeer = (
   manifest: {
     readonly nativePeers?: unknown;
@@ -442,7 +419,6 @@ export const shipsPeer = (
     ({ system, sha256 }) => system === target && sha256 === hash,
   ).length === 1;
 
-/** The published app updates itself to the signed release, on a machine that built neither. */
 const signed = async (closers: Closers): Promise<void> => {
   onHostedRunner();
   const target = targetFor();
@@ -464,7 +440,6 @@ const signed = async (closers: Closers): Promise<void> => {
   copyFileSync(join(release, "latest.json"), join(to, "latest.json"));
   await $`tar -xzf ${archive} -C ${to}`;
 
-  // The linked upgrade below installs from the app, so the published peer is held to it here.
   const peer = join(release, `${target}.tar.gz`);
   if (
     !shipsPeer(

@@ -111,7 +111,7 @@ import {
   WHEN,
   accountsOn,
   accountsPair,
-  automationsOn,
+  listenersOn,
   buildersAtHome,
   buildersIn,
   buildersOn,
@@ -288,7 +288,6 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
     };
   };
 
-  // What ran where: each tunnel started, then each one stopped.
   const ranOn = (pair: Severable): readonly (readonly [string, string])[] =>
     [
       ["local", pair.home.under] as const,
@@ -1585,13 +1584,23 @@ describe("with three machines, a linked daemon learns where Home runs from the m
       three.far(BOX2).app,
       { id: "vault.key", value: "s3cret-on-box2" },
     );
+    const initial = three.far(DEVBOX);
     await leapedUntil(
       three.clock,
-      () => treeOn(three.far(DEVBOX)),
-      (tree) => tree.some((line) => line.startsWith(`${root} `)),
+      async () => ({
+        tree: await treeOn(initial),
+        ladders: (
+          await rpcAnswer(initial, "settings.list", initial.app, {})
+        ).find((one) => one.setting.id === "models.ladders")?.from,
+      }),
+      ({ tree, ladders }) =>
+        tree.some((line) => line.startsWith(`${root} `)) &&
+        ladders?.kind === "chosen" &&
+        ladders.at === root,
     );
-    const started = await startedThere(three.far(DEVBOX), root, "devbox");
-    const builder = startedBy(started)!;
+    const started = await startedThere(initial, root, "devbox");
+    const builder = startedBy(started);
+    if (builder === null) throw new Error(JSON.stringify(started));
     const tree = [`${root} - box2`, `${builder} ${root} devbox`].sort();
     const seen: (readonly [string, string, readonly string[], unknown])[] = [];
     const look = async (when: string): Promise<void> => {
@@ -1850,7 +1859,7 @@ describe("a call across the link is judged after the receiver has read what its 
       pointed: [],
     });
     pair.holdListings();
-    await writtenAtHome(pair.home, "automations", "on");
+    await writtenAtHome(pair.home, "listeners", "on");
     pair.mend();
     const settled = await leapedUntil(
       pair.clock,
@@ -3778,7 +3787,7 @@ describe("the update hold on the real daemon", () => {
     const app = new TextDecoder().decode(
       await world.files.read(composed.credential),
     );
-    return automationsOn(
+    return listenersOn(
       await yolo({
         under,
         socket: composed.socket,

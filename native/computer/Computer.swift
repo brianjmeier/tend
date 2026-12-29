@@ -13,7 +13,6 @@ enum Grant: String {
     case screen = "Screen & System Audio Recording"
     case accessibility = "Accessibility"
 
-    // macOS keeps a grant under the app that holds the daemon, not under the daemon.
     static func holder(daemon: URL) -> URL {
         let app = daemon.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         return app.pathExtension == "app" ? app : daemon
@@ -97,7 +96,6 @@ struct Allowed: Encodable {
     let microphone: Bool
     let speech: Bool
 
-    /// Names what reading the screen lacks. Without Accessibility no app can be told from its file panels, so every reading would be empty.
     func orRefuses() throws {
         let missing: [Grant] = (screen ? [] : [.screen]) + (accessibility ? [] : [.accessibility])
         guard missing.isEmpty else { throw Failure.refused(missing) }
@@ -110,12 +108,10 @@ enum Sense: String, Decodable {
 
 let TEND_BUNDLE = "dev.tend.window"
 
-/// Frames read in two ways can differ by less than a point.
 func near(_ one: CGRect, _ other: CGRect) -> Bool {
     abs(one.minX - other.minX) < 2 && abs(one.minY - other.minY) < 2 && abs(one.width - other.width) < 2 && abs(one.height - other.height) < 2
 }
 
-/// The one window at a frame. macOS gives a window of accessibility no number, so two in the same place are told apart by their titles.
 func only<Window>(_ windows: [(window: Window, frame: CGRect?, title: String?)], at frame: CGRect?, titled title: String?) -> Window? {
     guard let frame else { return nil }
     let there = windows.filter { $0.frame.map { near($0, frame) } == true }
@@ -124,27 +120,21 @@ func only<Window>(_ windows: [(window: Window, frame: CGRect?, title: String?)],
     return named.count == 1 ? named[0].window : nil
 }
 
-/// An Open or Save panel, or another sheet, which macOS draws from a program of its own.
 func isServiceProgram(_ path: String) -> Bool { path.contains(".xpc/Contents/MacOS/") }
 
-/// A window on the screen, as the list from front to back has it.
 struct Pane {
     let number: UInt32
     let pid: pid_t
     let layer: Int
     let bounds: CGRect?
-    /// The path of the program that draws it, or "" when nobody can tell.
     let program: String
     var isService: Bool { isServiceProgram(program) }
 }
 
-/// The windows of the bar and of the driver's own drawings.
 func drawings(_ panes: [Pane]) -> Set<UInt32> {
     Set(panes.filter { ["tend-computer", "cua-driver"].contains(URL(fileURLWithPath: $0.program).lastPathComponent) }.map(\.number))
 }
 
-/// The window that catches a pointer at one of these points inside a window, where that is now, or nil when it reaches the window at each. It is 0 when nobody can tell.
-/// `taking` is what macOS says takes the pointer there, below the window it is given, or from the top for 0. Windows of `ours` let a program's pointer through.
 func catcher(of points: [CGPoint], in window: UInt32, at frame: CGRect?, ours: Set<UInt32>, taking: (CGPoint, UInt32) -> UInt32) -> UInt32? {
     guard let frame else { return 0 }
     for inside in points {
@@ -157,13 +147,10 @@ func catcher(of points: [CGPoint], in window: UInt32, at frame: CGRect?, ours: S
     return nil
 }
 
-/// Whether a window is that of Home's Tendy, with its line or its chat. It is the one of Tend's that floats over every app.
 func isHomes(_ window: UInt32, among panes: [Pane], beside folder: URL?) -> Bool {
     panes.contains { $0.number == window && $0.layer == Int(CGWindowLevelForKey(.floatingWindow)) && isTends(program: URL(fileURLWithPath: $0.program), beside: folder) }
 }
 
-/// Whether a panel macOS draws from another program may have the keys meant for a window.
-/// A panel belongs to the first window under it. Another app's stops nothing, unless it covers the whole window.
 func panelStops(_ panes: [Pane], over target: CGRect, of app: pid_t) -> Bool {
     let own = panes.firstIndex { $0.pid == app && $0.bounds.map { near($0, target) } == true } ?? panes.count
     return panes.indices.contains { at in
@@ -176,19 +163,15 @@ func panelStops(_ panes: [Pane], over target: CGRect, of app: pid_t) -> Bool {
     }
 }
 
-/// Whether a window is this Tend's, which may be installed under another name: its program lies beside this one.
 func isTends(program: URL?, beside folder: URL?) -> Bool {
     folder != nil && program?.deletingLastPathComponent().path == folder?.path
 }
 
-/// Who made a program, as its signature proves it. Without one that leads to Apple nobody is named.
 struct Maker: Equatable {
     let bundle: String
     let team: String
     let developer: String
-    /// Whether Apple signed it for the App Store, where the certificate names no developer.
     let store: Bool
-    /// Whether nobody is named because the file is another one by now, or gone.
     var isReplaced = false
 
     static let nobody = Maker(bundle: "", team: "", developer: "", store: false)
@@ -196,13 +179,11 @@ struct Maker: Equatable {
     static let APPLE = "apple"
     static let STORE = "Apple Mac OS Application Signing"
 
-    /// Another developer's team needs that developer's own certificate, or Apple's for the App Store.
     static func rule(_ id: String, team: String?) -> String {
         guard let team else { return "anchor apple and identifier \"\(id)\"" }
         return "anchor apple generic and identifier \"\(id)\" and (certificate leaf[subject.OU] = \"\(team)\" or certificate leaf[field.1.2.840.113635.100.6.1.9] exists)"
     }
 
-    /// The name in a developer's certificate, without its kind and team.
     private static func named(_ certificate: String?, team: String) -> String {
         let name = certificate?.split(separator: ":", maxSplits: 1).last.map(String.init) ?? ""
         let bare = name.replacingOccurrences(of: " (\(team))", with: "").trimmingCharacters(in: .whitespaces)
@@ -213,7 +194,6 @@ struct Maker: Equatable {
         !words.isEmpty && words.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || $0.properties.numericType != nil || "._-".unicodeScalars.contains($0)) }
     }
 
-    /// The signature is held to the rule before anything it says is believed.
     private static func read(_ file: SecStaticCode, holds: (SecRequirement) -> OSStatus) -> Maker {
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(file, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
@@ -238,19 +218,15 @@ struct Maker: Equatable {
             said = SecCodeCheckValidity(code, [], nil)
         }
         guard isAnotherFile(said, under: pid) else { return .nobody }
-        // An app that updated itself runs on while its next version lies there. That file only gives the name to ask about, so its signature is enough and its pages are not read.
         let next = (try? executable(pid)).map { signed($0, kSecCSBasicValidateOnly) } ?? .nobody
         return next != .nobody && runs(pid, as: next) ? next : .replaced
     }
 
-    /// Whether macOS says by this that a running program's file is no longer the one it was started from.
     private static func isAnotherFile(_ said: OSStatus, under pid: pid_t) -> Bool {
-        // A program that never was signed lies there without a signature that holds, too.
         if [errSecCSUnsigned, errSecCSSignatureFailed, errSecCSInfoPlistFailed, errSecCSBadBundleFormat].contains(said) { return task(pid).flatMap { SecTaskCopySigningIdentifier($0, nil) } != nil }
         return [errSecCSStaticCodeChanged, errSecCSBadObjectFormat, OSStatus(errSecErrnoBase) + ENOENT].contains(said)
     }
 
-    /// Whether a running program was signed as that app by that developer, whatever its file is by now. Older macOS cannot tell, so there it was not.
     static func runs(_ pid: pid_t, as maker: Maker) -> Bool {
         guard #available(macOS 14.4, *), let task = task(pid) else { return false }
         let wanted = try? ProcessCodeRequirement.allOf {
@@ -293,18 +269,15 @@ extension Maker {
     }
 }
 
-/// An app of this Mac: by whom it was made, what a person calls it, and whether it is Tend or one they leave out.
 struct Identity: Encodable {
     let bundle: String
     let team: String
     let developer: String
     let store: Bool
-    /// Whether its file changed or went away while it ran, so that nobody can tell any more who signed what runs.
     let replaced: Bool
     let name: String
     let tend: Bool
     let left: Bool
-    /// Whether macOS draws it for other apps, as it does an Open or Save panel.
     let service: Bool
 
     var signed: Signed { Signed(bundle: bundle, team: team) }
@@ -315,16 +288,13 @@ struct Identity: Encodable {
     }
 }
 
-/// Whose a window is.
 struct Owned: Encodable {
     let window: UInt32
     let pid: pid_t
     let app: Identity
-    /// Whether it is an Open or Save panel.
     let panel: Bool
 }
 
-/// A field as its app names it.
 struct FieldName: Equatable {
     let role: String
     let name: String
@@ -332,27 +302,21 @@ struct FieldName: Equatable {
 
     enum Words { case role, subrole, title, description, label, placeholder }
 
-    /// The kinds that take text, or do not say what they are.
     private static let TEXTS = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, kAXSecureTextFieldSubrole, kAXUnknownRole, ""] as [String]
 
-    /// One part of a window as a field, when it is of the same kind as the one looked for or takes a password. Nil stands for a part that cannot be read.
     static func of(_ wanted: FieldName, _ read: (Words) throws -> String?) -> [FieldName?] {
         identify(like: wanted, read)
     }
 
-    /// Read the role and subrole just once, even if only one identifies a password.
-    /// Without a target row we need the cursor's kind, but its label is optional.
     private static func identify(like wanted: FieldName?, _ read: (Words) throws -> String?) -> [FieldName?] {
         let (role, subrole) = (Result { try read(.role) ?? "" }, Result { try read(.subrole) })
         func name() throws -> String {
-            // In the order the rows of a look take them.
             for one in [Words.title, .description, .label, .placeholder] {
                 let name = try read(one)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if !name.isEmpty { return name }
             }
             return ""
         }
-        // What says that it takes a password does, whatever else of it cannot be read.
         if [try? role.get(), try? subrole.get()].contains(kAXSecureTextFieldSubrole as String) {
             return [FieldName(role: (try? role.get()) ?? "", name: (try? name()) ?? "", isSecure: true)]
         }
@@ -369,28 +333,23 @@ struct FieldName: Equatable {
         } catch { return [nil] }
     }
 
-    /// What has the cursor, or nil when nobody can read what kind it is. Its name is only for the Tendy.
     static func withCursor(_ read: (Words) throws -> String?) -> FieldName? {
         identify(like: nil, read).first ?? nil
     }
 }
 
-/// What an app answered for a part, or nil when it has no such thing. Throws when that cannot be known.
 func said<Value>(_ error: AXError, _ value: Value?, for which: FieldName.Words?) throws -> Value? {
     switch error {
     case .success: return value
     case .noValue, .attributeUnsupported: return nil
-    // macOS's own text area answers so for its description, each time and to the look as well.
     case .failure where which == .description: return nil
     default: throw Failure("An app could not tell of a field.")
     }
 }
 
-/// How a field stands to its row in the look. Renamed is one of the same kind under another name.
 enum FieldNow: String, Encodable {
     case same, renamed, secure, unread, changed
 
-    /// `there` is what stands at its place now, with nil for what cannot be read.
     init(looked: FieldName, there: [FieldName?]) {
         let read = there.compactMap { $0 }
         if read.contains(where: \.isSecure) { self = .secure; return }
@@ -399,10 +358,8 @@ enum FieldNow: String, Encodable {
     }
 }
 
-/// What a field holds, as text. Nil for anything but a text or a number.
 func heldText(_ value: Any?) -> String? { value as? String ?? (value as? NSNumber)?.stringValue }
 
-/// The parts with a place, from the given windows down, and whether all that was searched could be read. What hangs over their edge counts too, and a part without a size of its own is looked into. Everywhere looks into every part, wherever it lies.
 func partsAt<Part>(_ place: CGPoint, everywhere: Bool, from windows: [Part], most: Int, children: (Part) throws -> [Part], frame: (Part) throws -> CGRect?) -> (parts: [Part], isWhole: Bool) {
     var (isWhole, read) = (true, 0)
     func inside(_ part: Part) -> [Part] {
@@ -424,7 +381,6 @@ func partsAt<Part>(_ place: CGPoint, everywhere: Bool, from windows: [Part], mos
     return (found, isWhole)
 }
 
-/// Reads the fields of an app's windows. `shown` is what the app itself says it shows at a place.
 struct Fields<Part> {
     let windows: [Part]
     let most: Int
@@ -433,16 +389,13 @@ struct Fields<Part> {
     let frame: (Part) throws -> CGRect?
     let read: (Part) -> [FieldName?]
 
-    /// How a field stands to its row in the look, by what lies at its place now, with that field when it is the same.
     func now(_ looked: FieldName, at place: CGPoint, everywhere: Bool) -> (is: FieldNow, part: Part?) {
         let shown = shown(place)
         let near = standing(looked, place, shown, everywhere: false)
-        // What is scrolled out of sight lies outside of what holds it, so every part of the window is searched for it.
         guard everywhere, near.is == .renamed || near.is == .changed else { return near }
         return standing(looked, place, shown, everywhere: true)
     }
 
-    /// How the field stands that a text has begun in, wherever its page has moved it. Nil when it is there no more.
     func since(_ looked: FieldName, _ part: Part) -> FieldNow? {
         guard let at = try? frame(part), !at.isEmpty else { return nil }
         let own = read(part)
@@ -462,8 +415,6 @@ struct Fields<Part> {
 
 func isAt(_ place: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -1, dy: -1).contains(place) }
 
-/// Stop retires the permission held by workers for this row. Never hold the lock
-/// over an accessibility call: an app that stops answering cannot hold up Stop.
 final class WindowUse: Sendable {
     private let ended = OSAllocatedUnfairLock(initialState: false)
     var stopped: Bool { ended.withLock { $0 } }
@@ -476,7 +427,6 @@ final class WindowUse: Sendable {
     }
 }
 
-/// The bar can show the same Tendy again after Stop. Old workers keep the retired use.
 struct WindowUses {
     private var active: [String: WindowUse] = [:]
 
@@ -491,28 +441,23 @@ struct WindowUses {
     }
 }
 
-/// A field of a page right before its value is set.
 struct Focused {
-    /// Whether it has the keyboard of its page, or `front` where its window has to come to the front first.
     enum Keyboard: String, Encodable { case has, none, front }
 
     let field: FieldNow
     let keyboard: Keyboard
 
-    /// Chrome's pages give a field the keyboard wherever their window is. Others bring their app to the front for it, so there it is only given in front.
     init(_ field: FieldNow, use: WindowUse, isChrome: Bool, isFront: () -> Bool, isSecure: () -> Bool, isPersons: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
         guard field == .same, isChrome || isFront() else {
             (self.field, keyboard) = (field, field == .same ? .front : .none)
             return
         }
         guard !isSecure(), !isPersons(), takesKeyboard(use: use, has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
-        // A page can change a field once it has the keyboard, or take the keyboard on to another.
         self.field = again()
         keyboard = has() ? .has : .none
     }
 }
 
-/// Whether what has the keyboard is that part of a page, or lies inside it.
 func isInside<Part>(_ part: Part, _ focused: Part?, same: (Part, Part) -> Bool, around: (Part) -> Part?) -> Bool {
     var one = focused
     for _ in 0..<8 {
@@ -523,22 +468,16 @@ func isInside<Part>(_ part: Part, _ focused: Part?, same: (Part, Part) -> Bool, 
     return false
 }
 
-/// Whether what the person types now may go to an app. macOS names one for the keyboard, or 0 for none, as it often does with Chrome. While the person writes in a panel, such as Home's chat, the app in front beneath it gets the keyboard back. In doubt it may. It goes by app, since the driver moves the keyboard between the windows of one.
 func mayBeTypedIn(_ pid: pid_t, named: pid_t, front: pid_t, top: pid_t?) -> Bool {
     [named, front, top].contains(pid) || (named == 0 && front == -1)
 }
 
-/// Who has the keyboard, seen from an app.
 enum Keys: String, Encodable {
     case here
-    /// Something that lies over the app in front, such as Home's chat or a search of macOS.
     case over
-    /// Another app, or the desktop, where the person went.
     case away
-    /// macOS names nobody, as it often does with Chrome.
     case unknown
 
-    /// By the program macOS names for the keyboard, or 0 for none, and the app in front, or -1 for none.
     init(of pid: pid_t, named: pid_t, front: pid_t) {
         self = switch named {
         case 0: .unknown
@@ -548,7 +487,6 @@ enum Keys: String, Encodable {
     }
 }
 
-/// Whether the person is in the way of giving a field in their app the keyboard: until the Tendy has taken over, and then until whoever may have it over that app was asked to let go.
 func isInTheWay(persons: Bool, _ keys: Keys, _ step: Question.Step) -> Bool {
     guard persons else { return false }
     return switch step {
@@ -558,17 +496,14 @@ func isInTheWay(persons: Bool, _ keys: Keys, _ step: Question.Step) -> Bool {
     }
 }
 
-/// The field that each window's text has begun in, for the further pieces of that text and to read what it holds.
 struct Begun<Part> {
     private var fields: [UInt32: (looked: Question.Looked, part: Part)] = [:]
 
     mutating func begins(_ window: UInt32, _ looked: Question.Looked, in part: Part?) {
-        // A window that is gone leaves its field here.
         if fields.count >= 50 { fields = [:] }
         fields[window] = part.map { (looked, $0) }
     }
 
-    /// How that field stands for a further piece. Once the field itself is gone, only one of the same name takes its place.
     func stands(_ window: UInt32, _ looked: Question.Looked, since: (Part) -> FieldNow?, now: () -> (is: FieldNow, part: Part?)) -> (is: FieldNow, part: Part?) {
         if let field = fields[window], field.looked == looked, let since = since(field.part) { return (since, field.part) }
         let found = now()
@@ -576,7 +511,6 @@ struct Begun<Part> {
     }
 }
 
-/// Gives a field the keyboard of its page, unless it has it, and says whether it has it then.
 func takesKeyboard(use: WindowUse, has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Bool {
     if has() { return !use.stopped }
     guard !use.stopped else { return false }
@@ -589,17 +523,13 @@ func takesKeyboard(use: WindowUse, has: () -> Bool, gives: () -> Void, waits: ()
     return has()
 }
 
-/// Whether the field a text goes into still has the cursor, which a page can move after any letter.
 enum TextCursor: Equatable, Encodable {
     case there, unread
-    /// The app identifies a non-password field, but its location cannot be compared.
     case plain
     case moved(FieldName)
 
-    /// `isIn` says whether the field that is typed into has it, and is nil without such a field. `now` is nil when what has it cannot be read.
     init(isIn: Bool?, now: FieldName?, isSeen: Bool) {
         guard let now else { self = .unread; return }
-        // A page that nobody sees can say late where its cursor is, and a password field is not risked for that.
         if now.isSecure || (isIn == false && isSeen) { self = .moved(now) }
         else { self = isIn == true ? .there : .plain }
     }
@@ -620,7 +550,6 @@ enum TextCursor: Equatable, Encodable {
     }
 }
 
-/// What a field holds, and where its page has the cursor, read in that order. A letter that shows can have its page take the cursor on, so a cursor from before that letter says nothing.
 struct Typed {
     let holds: String?
     let cursor: TextCursor?
@@ -631,16 +560,12 @@ struct Typed {
     }
 }
 
-/// Whether a row of a look shows at its middle: it is what the app shows there, or holds that. Something else can lie over it, such as a header that stays while the rows scroll.
 func showsRow<Part>(_ row: FieldName, at place: CGPoint, _ shown: [Part], read: (Part) -> [FieldName?], frame: (Part) -> CGRect?) -> Bool {
     shown.contains { part in
         frame(part).map { abs($0.midX - place.x) < 2 && abs($0.midY - place.y) < 2 } == true && read(part).contains(row)
     }
 }
 
-/// A comparison needs a place outside the target. Try the side margins
-/// before the corners, where sticky headers and footers often cover the page.
-/// A new attempt may try another edge. Never mix replies from two edges in one check.
 func otherPlaces(in page: CGRect, around part: CGRect?) -> [CGPoint] {
     let inner = page.insetBy(dx: 3, dy: 3)
     guard !inner.isNull, !inner.isEmpty else { return [] }
@@ -651,16 +576,10 @@ func otherPlaces(in page: CGRect, around part: CGRect?) -> [CGPoint] {
     return edges.filter { part?.contains($0) != true }
 }
 
-/// How long a page may take to say by itself what lies at a place.
 let WORD_WITHIN_MS = 5_000
-/// A stalled renderer can take another turn for each hit test already in its queue.
 private let PAGE_TURN_MS = 600
-/// Once the comparison has arrived, do not accept a much later change of the cache.
 private let TARGET_WITHIN_MS = 1_500
 
-/// Each asynchronous hit test can still be waiting when its caller returns.
-/// Serialize probes per app and count time spent doing other work as idle time.
-/// No window contents or element references are kept between calls.
 final class PageChecks: Sendable {
     struct Turn {
         let delay: Int
@@ -677,8 +596,6 @@ final class PageChecks: Sendable {
     private let longestWait = 6 * PAGE_TURN_MS
     private let quiet = 2 * WORD_WITHIN_MS
 
-    /// Give a new request the rest of the previous quiet interval. Nothing
-    /// is probed while waiting. Only begin can reserve a fresh check.
     func settled(_ pid: pid_t, use: WindowUse, now: () -> Int, waits: (Int) -> Void) -> Bool {
         let until = slots.withLock { slots -> Int? in
             guard let last = slots[pid], last.quiet else { return nil }
@@ -696,12 +613,9 @@ final class PageChecks: Sendable {
 
     func begin(_ pid: pid_t, at now: Int) -> Turn? {
         slots.withLock { slots in
-            // Retain only the side to try, for one interval beyond the retry.
             slots = slots.filter { $0.value.available > now || $0.value.retryUntil > now - quiet }
             let previous = slots[pid]
             let delay = max(0, (previous?.available ?? now) - now)
-            // A check in progress, or still cooling down. Asking again cannot
-            // extend that interval indefinitely.
             guard delay <= longestWait, delay == 0 || previous?.quiet != true else { return nil }
             slots[pid] = Slot(available: Int.max, retryUntil: 0, quiet: false, edge: 0)
             let retry = previous.map { $0.retryUntil > now } ?? false
@@ -710,9 +624,6 @@ final class PageChecks: Sendable {
     }
 
     func end(_ pid: pid_t, at now: Int, web: Bool, confirmed: Bool, turn: Turn, unresolved: Bool = false) {
-        // A nested frame or a comparison we never saw can answer out of
-        // order. A normal hit leaves up to five samples plus the driver's
-        // own check. Count failures after the wait as well as during it.
         let hold = unresolved || (!confirmed && turn.retry)
         let interval = hold ? quiet : longestWait
         let retryUntil = confirmed ? now : now + interval + quiet
@@ -721,14 +632,9 @@ final class PageChecks: Sendable {
     }
 }
 
-/// Chrome answers from its cache while the page processes a hit test. Find a part
-/// spanning both places and wait for it to appear at the target. A timeout,
-/// or the spanning part itself, never confirms a hit.
 func pagesWord<Place, Part>(at target: Place, for pid: pid_t, checks: PageChecks, others: (Part) -> [Place], ask: (Place) -> Part?, isWeb: (Part) -> Bool?, isPage: (Part) -> Bool, spans: (Part) -> Bool, same: (Part, Part) -> Bool, now: () -> Int, waits: (Int) -> Void, nested: () -> Bool = { false }, covered: Bool = false) -> Part? {
     guard let turn = checks.begin(pid, at: now()) else { return nil }
     if turn.delay > 0 { waits(turn.delay) }
-    // A hit test may still be queued when its first answer is unreadable.
-    // Only a known native control can skip the quiet interval.
     var (isPageCheck, confirmed) = (true, false)
     var unresolved = false
     defer { checks.end(pid, at: now(), web: isPageCheck, confirmed: confirmed, turn: turn, unresolved: nested() || unresolved) }
@@ -736,7 +642,6 @@ func pagesWord<Place, Part>(at target: Place, for pid: pid_t, checks: PageChecks
     var deadline = limit
     var probes = 0
     func read(_ place: Place, after delay: Int = 0) -> Part? {
-        // Allow two final cross-checks without waiting once out of probes.
         guard probes < 11, now() + delay < deadline else { return nil }
         if delay > 0 { waits(delay) }
         probes += 1
@@ -747,21 +652,15 @@ func pagesWord<Place, Part>(at target: Place, for pid: pid_t, checks: PageChecks
     isPageCheck = web
     guard web else { return here }
 
-    // If the whole page is already cached, we cannot see it arrive.
     while isPage(here) {
         guard probes < 3, let next = read(target, after: PAGE_TURN_MS) else { return nil }
         here = next
     }
 
-    // A reply from a rejected edge can evict the comparison after it was
-    // seen. Chrome would then give the target by geometry alone. Change
-    // edges only on a fresh attempt, after the pending replies have drained.
     let places = others(here)
     guard !places.isEmpty else { return nil }
     unresolved = true
     let other = places[turn.edge % places.count]
-    // A cold accessibility tree can miss one edge reading. Ask that same
-    // place once more within both limits. Never retry a mismatch or a click.
     var missedEdge = false
     func edge(after delay: Int) -> Part? {
         let before = probes
@@ -770,11 +669,8 @@ func pagesWord<Place, Part>(at target: Place, for pid: pid_t, checks: PageChecks
         missedEdge = true
         return read(other)
     }
-    // Leave a little more than a full turn at the edge. A late comparison
-    // may be a reply still queued from the last check.
     guard let first = edge(after: PAGE_TURN_MS), !same(first, here), spans(first),
           let mark = edge(after: 700), !same(mark, here), spans(mark),
-          // A covered renderer can take a quarter second to publish the edge.
           let arrived = read(target, after: covered ? PAGE_TURN_MS / 2 : 0),
           same(arrived, mark) else { return nil }
     unresolved = false
@@ -786,27 +682,19 @@ func pagesWord<Place, Part>(at target: Place, for pid: pid_t, checks: PageChecks
             continue
         }
         guard isWeb(next) == true, now() < deadline else { return nil }
-        // A stalled renderer can keep returning the old target indefinitely.
-        // Ask about the same edge again, then require it to appear at the
-        // target before the target can confirm itself a second time.
         deadline = limit
         unresolved = true
         func atEdge(after ms: Int) -> Bool {
             guard let answer = read(other, after: ms) else { return false }
             return same(answer, mark) || (isPage(next) && same(answer, next))
         }
-        // Check immediately: a sidebar can be in the cache only briefly.
         guard atEdge(after: 0) else { return nil }
-        // A covered renderer can coalesce the immediate probe with the last
-        // target read. Ask again in a separate turn and allow time for both
-        // the marker and the fresh target to reach the accessibility cache.
         let throttled = covered && waited
         let settle: Int
         if throttled {
             guard atEdge(after: PAGE_TURN_MS / 2) else { return nil }
             settle = PAGE_TURN_MS / 2
         } else if waited {
-            // Leave a turn and 150 ms for the final answer.
             settle = max(0, limit - now() - PAGE_TURN_MS - 150)
         } else {
             guard atEdge(after: 700) else { return nil }
@@ -814,8 +702,6 @@ func pagesWord<Place, Part>(at target: Place, for pid: pid_t, checks: PageChecks
         }
         guard let displaced = read(target, after: settle) else { return nil }
         if !same(displaced, mark) {
-            // An immediate target answer can already have replaced the marker.
-            // Try to observe it once more, never accepting the target alone.
             guard !covered, !waited, same(displaced, next), atEdge(after: 0),
                   let fast = read(target, after: 15), same(fast, mark) else { return nil }
         }
@@ -831,7 +717,6 @@ func pagesWord<Place, Part>(at target: Place, for pid: pid_t, checks: PageChecks
     return nil
 }
 
-/// Whether any of a window shows. Only windows of apps cover one: what the bar, the driver and macOS draw over everything lets it show.
 func shows(_ window: UInt32, in panes: [Pane]) -> Bool {
     guard let at = panes.firstIndex(where: { $0.number == window }), let frame = panes[at].bounds else { return false }
     let ours = drawings(panes)
@@ -841,81 +726,57 @@ func shows(_ window: UInt32, in panes: [Pane]) -> Bool {
     }
 }
 
-/// What an app says has its cursor.
 struct Cursor {
     let role: String
-    /// Whether it shows nothing inside itself.
     let isEmpty: Bool
 }
 
-/// Whether macOS hides keys from listeners, as it does while a password is typed anywhere.
 enum Secure: String, Encodable {
     case off, on
-    /// Only left on by this app, whose page has the cursor in no field any more. A click into another field ends it.
     case left
 
-    /// Whatever may take a password counts as taking one: a terminal does in a plain text area, and a page that shows nothing may in a field nobody sees.
     init(isOn: Bool, holder: pid_t?, app: pid_t, cursor: Cursor?) {
         let isInNoField = cursor.map { $0.role == "AXWebArea" && !$0.isEmpty } ?? false
         self = !isOn ? .off : holder == app && isInNoField ? .left : .on
     }
 }
 
-/// A window right before it is acted in.
 struct Standing: Encodable {
     let pid: pid_t
     let app: Identity
     let secure: Secure
-    /// Whether an Open or Save panel of its app is up, or another panel that macOS draws lies over it.
     let panel: Over
-    /// Read only when points were asked about.
     let pointer: Pointer?
-    /// Whether the app said what lies at the points, where it was asked for that. A page can fail to say it in time.
     let isTold: Bool?
-    /// Whether what a look showed at a place can still be there. Read only when that was asked about.
     let isThere: Bool?
-    /// Whether a row still shows where it was in the look. Read only when one was asked about.
     let row: Bool?
-    /// Read only when a field was asked about.
     let field: FieldNow?
-    /// Whether what the person types now may go to that app.
     let persons: Bool
     let keys: Keys
-    /// Whether that field has the keyboard of its page. Read only when it was to be given that.
     let keyboard: Focused.Keyboard?
-    /// Read only for a further piece of a text.
     let cursor: TextCursor?
-    /// What that field holds, where that was asked and can be read.
     let holds: String?
 }
 
-/// What a pointer sent to a window would meet.
 struct Pointer: Encodable {
-    /// Whether the window's app is the one in front.
     let front: Bool
-    /// Whether a pointer at every point asked about reaches the window.
     let lands: Bool
-    /// Whether Home's Tendy, with its line or its chat, is what would catch it.
     let home: Bool
 }
 
-/// An app that is to be opened.
 struct Found: Encodable {
     let path: String
     let app: Identity
-    /// Whether what the person types now may go to that app.
     let persons: Bool
     let keys: Keys
 }
 
-/// Whether a program that runs is that app, or another copy of it.
 func isRunning(_ program: URL?, _ bundle: String?, as app: URL, _ wanted: String) -> Bool { program == app || (wanted != "" && bundle == wanted) }
 
 struct Hidden: Encodable {
     let kind = "hidden"
 }
 
-/// An app in front that the person has not allowed.
 struct Named: Encodable {
     let kind = "named"
     let app: String
@@ -927,22 +788,17 @@ struct Glance: Encodable {
     let app: String
     let title: String
     let text: String
-    /// Whose windows were read.
     let of: Set<Signed>
-    /// The process the title and the text are of.
     let pid: pid_t
 }
 
-/// Whether what was read of an app may still be told.
 struct Still: Encodable {
     let still: Bool
 }
 
 struct Shot: Encodable {
-    /// Nil when no window may be in a picture.
     let jpeg: Data?
     let of: Set<Signed>
-    /// The app in front, when it is one the person has not allowed.
     let front: String?
 }
 
@@ -951,7 +807,6 @@ func plainApp(_ app: String) -> String {
     return lower.hasSuffix(".app") ? String(lower.dropLast(4)) : lower
 }
 
-// No `apps` means nobody can tell which app the process is in.
 func leavesOut(_ excluded: [String], bundle: String, name: String, apps: [String]?) -> Bool {
     let left = Set(excluded.map(plainApp)).subtracting([""])
     guard let apps else { return !left.isEmpty }
@@ -972,12 +827,10 @@ func apps(_ pid: pid_t) -> [String]? {
     return enclosingApps(path) { NSRunningApplication.runningApplications(withBundleIdentifier: $0).compactMap(\.localizedName) }
 }
 
-// Bundle keeps what it first read for as long as the program runs, and the bar runs on while apps are replaced.
 func appInfo(_ app: URL) -> [String: Any] {
     CFBundleCopyInfoDictionaryInDirectory(app as CFURL) as? [String: Any] ?? [:]
 }
 
-// The caller has the names of an app macOS lists, so only the apps around it are opened.
 func enclosingApps(_ path: URL, running: (String) -> [String]) -> [String] {
     var names: [String] = []
     var folder = path
@@ -1009,19 +862,16 @@ extension App {
     }
 }
 
-/// An app by its signature, as the person allowed it.
 struct Signed: Codable, Hashable {
     let bundle: String
     let team: String
 }
 
-/// A picture, and the apps whose windows are in it.
 struct Picture<Image> {
     let image: Image
     let of: Set<Signed>
 }
 
-/// Which apps may be seen, for one reading. Who made an app takes a moment to read, so that is done once for each.
 @MainActor
 final class Look {
     private let allowed: Set<Signed>
@@ -1045,7 +895,6 @@ final class Look {
         return !app.team.isEmpty && !app.tend && !app.left && !app.service && allowed.contains(app.signed)
     }
 
-    /// An app that has an Open or Save panel up, or may have, shows nothing: such a panel lists any file.
     func shows(_ pid: pid_t) -> Bool {
         guard isAllowed(pid) else { return false }
         let state = panels[pid] ?? over(pid)
@@ -1055,7 +904,6 @@ final class Look {
 
     func shown<Window>(_ windows: [(window: Window, pid: pid_t)]) -> [Window] { windows.filter { shows($0.pid) }.map(\.window) }
 
-    /// Takes a picture that names the windows in it, and judges them anew afterwards. Nil when there is none to take, or one in it may not be seen by now.
     func picture<Window: Hashable, Image>(of windows: [(window: Window, pid: pid_t)], again: () async throws -> (Look, [(window: Window, pid: pid_t)]),
                                           take: ([Window]) async throws -> Image) async throws -> Picture<Image>? {
         let named = windows.filter { shows($0.pid) }
@@ -1068,7 +916,6 @@ final class Look {
     }
 }
 
-/// What may be told of the app in front. Nothing at all of one the person leaves out, of Tend itself, or while a file panel is up.
 enum Front: Equatable { case shown, named(String), hidden }
 
 @MainActor
@@ -1357,18 +1204,15 @@ struct Request: Decodable {
     }
 }
 
-/// One Tendy that uses this Mac now, as the bar shows it.
 struct Row: Decodable, Equatable {
     let tendy: String
     let words: String
     let press: String
     let front: Bool
     let face: String
-    /// Where the overlay shows the Tendy, which comes out from there to take over and goes back there. Nil under the bar.
     let stands: Act.Spot?
 }
 
-/// What the Tendy that has this Mac does now, and where, from the top left of the main screen. Once it is back where it came out from, it leaves.
 struct Act: Decodable, Equatable {
     enum Deed: String, Decodable { case click, type, go, leave }
     struct Spot: Decodable, Equatable {
@@ -1379,14 +1223,12 @@ struct Act: Decodable, Equatable {
     let at: Spot?
 }
 
-/// What the daemon sends the bar. Each line says too whether its windows are kept out of screen recordings and shares.
 struct Sent: Decodable {
     let rows: [Row]?
     let act: Act?
     let outOfCaptures: Bool?
 }
 
-/// What the daemon asks the bar about the Mac. The number it asked with comes back with the answer.
 struct Question: Decodable {
     enum Action: String, Decodable { case menus, owners, window, app, release, arrived }
     let ask: Int
@@ -1405,16 +1247,11 @@ struct Question: Decodable {
 
     func excluded() throws -> [String] { try fields.decode([String].self, forKey: .exclude) }
     func pid() throws -> pid_t { try fields.decode(pid_t.self, forKey: .pid) }
-    /// The window that is acted in.
     func window() throws -> UInt32 { try fields.decode(UInt32.self, forKey: .window) }
     func points() throws -> [CGPoint]? { try fields.decodeIfPresent([Act.Spot].self, forKey: .points)?.map { CGPoint(x: $0.x, y: $0.y) } }
-    /// Whether the app is to say first what lies at those points, since the driver goes by that.
     func asks() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .asks) ?? false }
-    /// What a look showed at the first of those points.
     func was() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .was) }
-    /// A row that has to show at its middle.
     func row() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .row) }
-    /// A field by its row in a look, with its middle from the corner of the window.
     struct Looked: Decodable, Equatable, Sendable {
         let role: String
         let name: String
@@ -1422,22 +1259,14 @@ struct Question: Decodable {
         let y: CGFloat
     }
     func field() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .field) }
-    /// How far a Tendy came that wants the field to have the keyboard of its page: it works from behind, has taken over, has also had Home's chat asked, or has had the window brought to the front as well.
     enum Step: String, Decodable { case behind, over, asked, raised }
-    /// Nil when that field is not to be given the keyboard.
     func gives() throws -> Step? { try fields.decodeIfPresent(Step.self, forKey: .gives) }
-    /// Whether the driver was asked about a panel that the Mac cannot tell, and saw none.
     func sure() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .sure) ?? false }
-    /// Whether a text has begun in that field already.
     func begun() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .begun) ?? false }
-    /// Whether to read what has the cursor, since letters go there.
     func cursor() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .cursor) ?? false }
-    /// Whether to read what the field holds.
     func reads() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .reads) ?? false }
     func windows() throws -> [UInt32] { try fields.decode([UInt32].self, forKey: .windows) }
-    /// Whether to bring it to the front first.
     func raise() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raise) ?? false }
-    /// An app a Tendy wants to open, by name, bundle id or path.
     func app() throws -> String { try fields.decode(String.self, forKey: .app) }
 }
 
@@ -1447,7 +1276,6 @@ extension FieldName {
 
 private let saying = NSLock()
 
-/// One line at a time, since answers come from many threads.
 func say(_ line: Data) {
     saying.withLock { FileHandle.standardOutput.write(line) }
 }
@@ -1472,12 +1300,10 @@ func stopLine(_ tendy: String) throws -> Data {
 
 let ESCAPE: UInt16 = 53
 
-/// An event a program posted names that program. One from the keyboard or the mouse names none.
 func byHand(_ event: CGEvent?) -> Bool {
     event?.getIntegerValueField(.eventSourceUnixProcessID) == 0
 }
 
-/// Who made the last press of each mouse button, as far as anyone heard. It keeps no place, no app and no time.
 struct Presses {
     private var isByHand: [CGMouseButton: Bool] = [:]
 
@@ -1496,6 +1322,5 @@ struct Presses {
         if hand || isByHand[button] == false { isByHand[button] = nil }
     }
 
-    /// Those that are down, but the ones a hand pressed last. One of which no press was heard is let go too: a button that stays down is worse than a drag of the person's that ends early.
     func toLetGo(of down: Set<CGMouseButton>) -> Set<CGMouseButton> { down.filter { isByHand[$0] != true } }
 }

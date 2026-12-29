@@ -41,7 +41,6 @@ import {
 } from "./test-support/compose-harness";
 import { devboxPair, rootPair } from "./test-support/compose-peer-harness";
 
-// The first daemon of a file builds and loads the roles, which is no part of any one test.
 beforeAll(async () => {
   await staticRealRolesCode();
 });
@@ -150,7 +149,6 @@ const kept = async (daemon: Running): Promise<unknown> =>
     (one) => one.setting.id === PROJECTS_ANSWERED,
   )?.setting.value;
 
-/** Waits until agents were told exactly these of all that is asked for here, in this order. */
 const heard = async (
   daemon: Running,
   words: readonly string[],
@@ -644,7 +642,6 @@ test("settings Tend cannot read can only be left out, and the card goes once nob
   }
 });
 
-/** An older Tend kept nothing about projects. */
 const beforeTheUpdate = async (daemon: Running): Promise<void> => {
   const opened = await openWriter(
     realWorld(),
@@ -762,7 +759,6 @@ test("when the project's folder is gone by the time of the answer, the agent doe
   }
 });
 
-/** An agent on the linked machine that waits in a project there, and its card as the window the person sits at shows it. */
 const askedAfar = async (homeOn: "this machine" | "the linked one") => {
   const pair = await (homeOn === "this machine" ? rootPair() : devboxPair());
   const shop = `${await scratch()}/shop`;

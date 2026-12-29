@@ -23,14 +23,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-/** The steps that hold signing keys, run whole against stand-ins for every program they start. */
-
 const release = (name: string) => [
   process.execPath,
   resolve(import.meta.dir, `${name}.ts`),
 ];
 
-/** Every stand-in writes down how it was asked, then does what its script waits for. */
 const STAND_IN = `#!/bin/bash
 name=\${0##*/}
 { printf '%s' "$name"; printf ' <%s>' "$@"; printf '\\n'; } >>"$STOOD/calls"
@@ -38,13 +35,14 @@ for secret in $SECRETS; do
   if [[ -n "\${!secret:-}" ]]; then echo "$name $secret" >>"$STOOD/seen"; fi
 done
 if [[ -n "\${FAILS:-}" && "$name $*" == *"$FAILS"* ]]; then echo "stood in and failed" >&2; exit 9; fi
-if [[ -n "\${HANGS:-}" && "$name $*" == *"$HANGS"* ]]; then echo $$ >"$STOOD/hanging"; exec /bin/sleep 30; fi
+if [[ -n "\${HANGS:-}" && "$name $*" == *"$HANGS"* ]]; then
+  exec "$TEST_BUN" -e 'await fetch(process.env.SIGNING_BARRIER)'
+fi
 last=\${@: -1}
 kept() { { ls -l "$1" | cut -c1-10; cat "$1"; } >"$STOOD/kept-$2"; }
 source "\${0%/*}/acts-$name"
 `;
 
-/** One file for all of them, since macOS inspects every new program when it first runs. */
 const standInHome = mkdtempSync(join(tmpdir(), "tend-stand-in-"));
 const STAND_IN_FILE = join(standInHome, "program");
 writeFileSync(STAND_IN_FILE, STAND_IN, { mode: 0o755 });
@@ -76,7 +74,6 @@ const standIn = (names: readonly string[], acts: string, folder = "bin") => {
     writeFileSync(join(at, folder, `acts-${name}`), `${acts}\n`);
   }
 };
-/** What was started, in order, without the parts that differ on every run. */
 const calls = () =>
   linesAt("stood/calls").map((line) =>
     line.replaceAll(at, "").replace(/(\/temp\/(?:tend-[a-z-]+))\.\w+/g, "$1"),
@@ -88,7 +85,6 @@ const programsThatSaw = (secret: string) => [
       .map((line) => line.split(" ")[0]!),
   ),
 ];
-/** Everything left in the step's own folder. */
 const left = (kind: string) =>
   readdirSync(join(at, "temp"))
     .filter((name) => name.startsWith(`${kind}.`))
@@ -111,18 +107,34 @@ const run = async (name: string, more: Record<string, string> = {}) => {
   const code = await child.exited;
   return { code, said: readFileSync(words, "utf8") };
 };
-/** Tell the step to stop while one of its programs is still at work. */
 const cancelled = async (name: string, hangs: string) => {
-  const { child } = begin(name, { HANGS: hangs });
-  while (!has("stood/hanging") && child.exitCode === null) await Bun.sleep(5);
-  const asked = performance.now();
-  child.kill("SIGTERM");
-  await child.exited;
-  const tookMs = performance.now() - asked;
+  const entered = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<Response>();
+  const barrier = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => {
+      entered.resolve();
+      return held.promise;
+    },
+  });
   try {
-    process.kill(Number(textAt("stood/hanging")), "SIGKILL");
-  } catch {}
-  return { stopped: child.exitCode !== 0, tookMs };
+    const { child } = begin(name, {
+      HANGS: hangs,
+      TEST_BUN: process.execPath,
+      SIGNING_BARRIER: barrier.url.href,
+    });
+    const ready = await Promise.race([
+      entered.promise.then(() => true),
+      child.exited.then(() => false),
+    ]);
+    if (!ready) throw new Error(`${name} exited before reaching ${hangs}`);
+    child.kill("SIGTERM");
+    expect(await child.exited).toBe(1);
+  } finally {
+    held.resolve(new Response());
+    await barrier.stop(true);
+  }
 };
 
 beforeEach(() => {
@@ -146,7 +158,6 @@ if [[ "$name $1" == "openssl base64" ]]; then "$REAL_OPENSSL" "$@"; exit; fi
 if [[ "$name $1" == "openssl rand" ]]; then echo made-up-password; exit; fi
 `;
 
-/** Each way a step can be given too little. None of them may start a program. */
 const refusesWithout = async (
   name: string,
   changes: readonly Record<string, string>[],
@@ -306,12 +317,10 @@ esac`,
   );
 
   test("told to stop while Apple still has the app, it removes the keys at once", async () => {
-    const { stopped, tookMs } = await cancelled("notarize", "notarytool");
-    expect(stopped).toBeTrue();
-    expect(tookMs).toBeLessThan(5_000);
+    await cancelled("notarize", "notarytool");
     expect(calls().at(-1)).toStartWith("security <delete-keychain>");
     expect(left("tend-sign").filter((n) => !/^submission/.test(n))).toEqual([]);
-  });
+  }, 5_000);
 
   test("an identity the certificate does not hold is named as the cause", async () => {
     const { code, said } = await run("notarize", { IDENTITY: "someone else" });
@@ -481,7 +490,6 @@ describe("signing the Android builds", () => {
       BUILD_NUMBER: "42",
       TEND_SIGN_PLAY_BUNDLE: "true",
       SECRETS: ["ANDROID_KEYSTORE", ...PASSWORDS].join(" "),
-      // Signing Android builds also runs on Linux, and never asks which runner it is on.
       GITHUB_ACTIONS: "",
     });
     put(`${DIR}/unsigned.apk`, "apk");
@@ -539,7 +547,6 @@ esac`;
       expect(programsThatSaw(secret)).toEqual(
         expect.arrayContaining(["apksigner", "jarsigner"]),
       );
-      // The last look at the signed APK comes after the passwords are gone.
       expect(linesAt("stood/seen").at(-1)).toStartWith("jarsigner");
     }
     const failed = await run("android-sign", { FAILS: "apksigner sign" });
@@ -566,11 +573,9 @@ esac`;
   );
 
   test("told to stop while signing, it removes the keystore at once", async () => {
-    const { stopped, tookMs } = await cancelled("android-sign", "apksigner");
-    expect(stopped).toBeTrue();
-    expect(tookMs).toBeLessThan(5_000);
+    await cancelled("android-sign", "apksigner");
     expect(left("tend-apk")).not.toContain("release.keystore");
-  });
+  }, 5_000);
 
   test("refuses a missing input, a build number Android cannot take, and files it would replace", async () => {
     await refusesWithout("android-sign", [
@@ -662,7 +667,6 @@ esac`,
       `security <list-keychains> <-d> <user> <-s> ${KEYCHAIN}`,
     ]);
     expect(textAt("stood/kept-identity")).toBe("-rw-------\nthe identity");
-    // The next step signs with this keychain, so only the identity file goes.
     expect(left("tend-ios")).toContain("distribution.keychain-db");
     expect(left("tend-ios")).not.toContain("ios.p12");
     for (const secret of [
@@ -709,14 +713,9 @@ esac`,
     expect(code).not.toBe(0);
     expect(said).not.toContain("identity secret");
     expect(calls().at(-1)).toStartWith("security <import>");
-    const { stopped, tookMs } = await cancelled(
-      "ios-identity",
-      "security import",
-    );
-    expect(stopped).toBeTrue();
-    expect(tookMs).toBeLessThan(5_000);
+    await cancelled("ios-identity", "security import");
     expect(left("tend-ios")).not.toContain("ios.p12");
-  });
+  }, 5_000);
 
   test("refuses a machine that is kept and a missing input", () =>
     refusesWithout("ios-identity", [

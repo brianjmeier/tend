@@ -26,11 +26,9 @@ type Read = {
   readonly rows: readonly string[];
   readonly elements?: readonly Element[];
   readonly facts?: { readonly [key: string]: Json };
-  /** Holds a picture alone. */
   readonly isBare?: true;
 };
 
-/** A window as it is at a look, and after each act since. */
 const ready = (look: Read, ...after: readonly Read[]) => {
   let taken = 0;
   const answers: Answers = (asked) => {
@@ -78,7 +76,6 @@ const ready = (look: Read, ...after: readonly Read[]) => {
     wordsOf(
       await inTime(g, tend.call(`computer.${tool}`, { window: 7, ...more })),
     );
-  /** The same driver, asked as Tend's own code asks it. */
   const driver = async () => {
     const opened = await openDriver(
       tend.world,

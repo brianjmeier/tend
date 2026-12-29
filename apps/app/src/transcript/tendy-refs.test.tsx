@@ -78,7 +78,6 @@ test("keep up to three trailing characters with a chip, or just the first of a l
     [
       { id: TendyId.spelled("t-oak"), name: "Oak" },
       { id: TendyId.spelled("t-fern"), name: "🌱Fern" },
-      // A longer candidate ends halfway through the chestnut.
       { id: TendyId.spelled("t-partial"), name: "Oak\uD83C" },
     ],
     () => {},

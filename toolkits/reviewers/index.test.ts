@@ -120,6 +120,8 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     );
     watched = idOf(head);
     g.choose(WATCH, false);
+    g.chooseIn(idOf(head), WATCH, true);
+    g.chooseIn(idOf(head), AUTO_REVIEW, "o/r");
     await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
     expect(starts()).toHaveLength(1);
   });
@@ -186,6 +188,32 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     expect(reviewsSent(g)).toEqual([]);
     expect(refusal(posted)).toStartWith("invalid:");
   });
+
+  test.each([
+    "git@github.com:another/r.git",
+    "",
+    "git@elsewhere.invalid:o/r.git",
+  ])(
+    "a changed or unavailable origin %s blocks posting even before the next look",
+    async (origin) => {
+      const { g, as } = await reviewerOn();
+      g.choose("repository", "/work/r");
+      g.world.processes.scriptArgs(
+        "git",
+        ["-C", "/work/r", "remote"],
+        ends(origin ? 0 : 1, origin),
+      );
+      shownAt(g, 1, "OPEN");
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview("APPROVED", 91, LINK),
+      );
+      const posted = await leave(g, as, 1, "approve", "Tests passed.");
+      expect(posted.kind).toBe("refused");
+      expect(reviewsSent(g)).toEqual([]);
+    },
+  );
 
   test("a push between listing and assignment cannot give the Reviewer a different head from the one being tracked", async () => {
     const { g, lookStarting, starts, reviewer } = await reviewerOn();
@@ -515,13 +543,13 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     ] as never);
   });
 
-  test("with automations off the listener does not look: nothing is asked of GitHub and nothing starts; on again, it looks", async () => {
+  test("with listeners off the listener does not look: nothing is asked of GitHub and nothing starts; on again, it looks", async () => {
     const { g, look, detailed, starts } = planted(true);
-    g.choose("automations", "off");
+    g.choose("listeners", "off");
     await look([opened(7, 1, KIM)]);
     const sentOff = g.world.http.sent().length;
     detailed(opened(7, 1, KIM));
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     await g.advance(LOOK_MS);
     await g.acted();
     expect([sentOff, starts().length]).toEqual([0, 1]);
@@ -982,7 +1010,6 @@ describe("the Lookout's lists when GitHub refuses a look", () => {
             }
           ).items ?? [])
         : [];
-    // Re-ask comment still marks PR #7 as ready to start review on the board.
     expect(items).toMatchObject([
       { id: "#7", press: { tool: "reviewers.start" } },
     ]);

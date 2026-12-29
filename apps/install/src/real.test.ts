@@ -202,7 +202,6 @@ describe("bun run install:local on real files under a scratch home, with launchc
             agent,
             "dev.tend.window",
             daemonArguments(dest, placed.install),
-            // Only a Mac has the taskpolicy that holds agents back.
             process.platform === "darwin" ? "Interactive" : "Standard",
           )
         : "";

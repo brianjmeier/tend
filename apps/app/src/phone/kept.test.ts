@@ -63,7 +63,6 @@ const started = (ports: KeptPorts) => openedOnPhone(ports, nothingSeen);
 
 type Phone = ReturnType<typeof phoneStorage>;
 
-/** What a start finds of the old pairing's things: how many it wrote, and its file. */
 const foundOf = async (phone: Phone, device: string) => {
   const kept = await started(phone.ports);
   const pairing = kept.pairing();
@@ -86,7 +85,6 @@ const NONE = { written: [], files: 0 };
 
 const PLACES = ["under a name of its own", "under none"] as const;
 
-/** A phone on the old pairing, which wrote one thing of every kind and attached a file. */
 const phoneOn = async (place: (typeof PLACES)[number] = PLACES[0]) => {
   const record = memoryKeep();
   const phone = phoneStorage(record, STAYING);
@@ -422,7 +420,6 @@ const sources = async (): Promise<ReadonlyMap<string, string>> =>
     ),
   );
 
-/** Names of the page that nothing on a phone is kept under. */
 const NOT_KEPT_ON_A_PHONE: Readonly<Record<string, string>> = {
   "tend.sending": "a lock",
   "tend.open": "a lock",

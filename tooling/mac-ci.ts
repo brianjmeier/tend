@@ -41,7 +41,6 @@ type WorkflowJob = {
 
 const RUST_STEP = "Rust as mise.toml names it";
 
-/** What this Mac runs as GitHub does, or need not. Anything else could change what the checks mean. */
 const UNDERSTOOD = {
   workflow: ["name", "run-name", "on", "permissions", "concurrency", "jobs"],
   job: [
@@ -49,7 +48,6 @@ const UNDERSTOOD = {
     ...["env", "steps"],
   ],
   step: ["id", "if", "name", "run"],
-  /** The clone, Bun and Rust's output are already here. */
   actions: ["actions/checkout@", "oven-sh/setup-bun@", "actions/cache@"],
 } as const;
 
@@ -65,7 +63,6 @@ const refuseOthers = (
     );
 };
 
-/** The macOS jobs of ci.yml as commands: every shard in one that ends at its first failure, on the Rust that rust-toolchain.toml picks. */
 export const macJobs = (workflow: string): readonly MacJob[] => {
   const parsed = Bun.YAML.parse(workflow) as {
     readonly jobs: Readonly<Record<string, WorkflowJob>>;
@@ -151,7 +148,6 @@ export type Proof = {
   readonly run: () => Promise<boolean>;
 };
 
-/** Run each proof after the one before it passed. One that did not pass is left to GitHub. */
 export const inTurn = async (
   proofs: readonly Proof[],
   report: (proof: Proof, state: State) => Promise<void>,
@@ -170,7 +166,6 @@ export const inTurn = async (
   }
 };
 
-/** The iPhone and iPad upgrades of a commit, or none where this Mac cannot run them. */
 const upgradesOf = async (
   commit: string,
   landed: number,
@@ -265,7 +260,6 @@ if (import.meta.main) {
   const jobs = macJobs(
     await said($`git show ${`${commit}:.github/workflows/ci.yml`}`),
   );
-  // The merge made here never lands, so main will not count it.
   const landed = Number(await said($`git rev-list --count ${onto} ${head}`));
   const upgrades =
     pull?.base === "main" ? await upgradesOf(commit, landed, tree) : [];

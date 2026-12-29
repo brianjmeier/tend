@@ -5,8 +5,6 @@ import { newerVersion } from "../../packages/protocol/src/health";
 import { Failed, needed, Refused, runCheck } from "./gate";
 import { buildersIn, isInstalled } from "./installed";
 
-/** Decide whether the commit that started this run becomes the next candidate. */
-
 export type Ran = { readonly code: number; readonly stdout: string };
 export type Git = (args: readonly string[]) => Promise<Ran>;
 export type Read = (path: string) => string;
@@ -66,7 +64,6 @@ export const decide = async (
   if ((await said("rev-parse", `${last}^{commit}`)) === head)
     return { kind: "stopped", why: `This commit is already out as ${last}.` };
   if (started === "landing") {
-    // Candidates after a released one lost their number with it, so they count as not cut.
     const carried = pinnedIn(
       PINS[0]!,
       await said("show", `${last}:${PINS[0]!.path}`),

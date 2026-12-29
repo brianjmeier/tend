@@ -49,7 +49,6 @@ const CARGO_OUT = ".cache/cargo";
 
 const MAC_ICON = "native/shell/icons/icon.icns";
 
-/** The sheet each palette wears over the desktop, as apps/app/src/face/sprite.tsx has it. */
 export const FACES = {
   "role-1": "sage",
   "role-2": "lavender",
@@ -324,7 +323,6 @@ export const windowBuild = (
   stdin: new Uint8Array(),
 });
 
-/** macOS has it since 14.4, so the helper has to start without it. */
 const NEWER_FRAMEWORK = "LightweightCodeRequirements";
 
 const computerAt = (contents: string): string =>
@@ -358,7 +356,6 @@ const computerBuild = (
   stdin: new Uint8Array(),
 });
 
-/** Why a built helper would not start on the oldest macOS Tend runs on, or null. */
 const helperStopped = (read: Output): string | null => {
   if (!succeeded(read)) return wordsOf(read);
   const loads = new TextDecoder().decode(read.stdout).split("Load command ");

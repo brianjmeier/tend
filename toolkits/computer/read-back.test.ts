@@ -15,7 +15,6 @@ import computer from "./index";
 const VALUE = "Porto by the sea";
 const field = { window: 7, element: "s00000001:1" };
 
-/** The calm Mac, whose element is of that kind. */
 const as =
   (role: string): Answers =>
   (asked) => {
@@ -38,7 +37,6 @@ const as =
         } as ReturnType<typeof text>);
   };
 
-/** Writes into a field that reads so afterwards, reading by reading, or as null when it cannot be read. */
 const writes = async (
   act: readonly [call: string, input: { readonly [name: string]: string }],
   readings: readonly (string | null)[] | (() => string),
@@ -176,7 +174,6 @@ describe("after a value was set", () => {
     );
     expect(kind).toBe("done");
     expect(words).toContain("not known whether the field holds it");
-    // Its rows and the app's windows are read after it, with a look for a panel before and after each.
     expect(looksForPanel).toBe(4);
   });
 
@@ -202,7 +199,6 @@ describe("after a value was set", () => {
       expect((await sets([held], value, as(role))).words).toContain(
         "the field holds it as you set it",
       );
-    // In a text each letter counts.
     expect((await sets(["8.0"], "8")).words).toContain(
       "did not go in as you gave it",
     );
@@ -229,9 +225,7 @@ describe("after a value was set", () => {
       [VALUE],
       VALUE,
       as("AXTextField"),
-      ({ mac, g }) =>
-        // The first question comes before the value is set.
-        mac.atQuestion(4, () => g.choose("overlay.allowed", [])),
+      ({ mac, g }) => mac.atQuestion(4, () => g.choose("overlay.allowed", [])),
     );
     expect(kind).toBe("done");
     expect(words).toContain("not known whether the field holds it");
@@ -247,7 +241,6 @@ describe("after the driver stopped in the middle of a text", () => {
     name: "Digit 2",
     isPassword: false,
   } as const;
-  /** Types it, and the driver says of one piece that so many of its letters arrived. The first reading is of the field before that. */
   const types = (
     typed: string,
     nth: number,
@@ -262,7 +255,6 @@ describe("after the driver stopped in the middle of a text", () => {
       delivered_chars,
       ...readings,
     );
-  /** The same by that way, and the cursor is there once that piece was sent. */
   const typesUntil = (
     route: "accessibility" | "synthetic_events",
     cursor: typeof NOWHERE | typeof ELSEWHERE,
@@ -335,11 +327,8 @@ describe("after the driver stopped in the middle of a text", () => {
   });
 
   test.each([
-    // A page can tell of a letter only once the next text has begun.
     ["bdfhjkmp", 0, "kkz", "kkzdb", 1, "dfhjkmp"],
-    // The page keeps its cursor in front of what was there.
     ["bdfhjkmp", 3, "aab", "bdfhaab", 4, "jkmp"],
-    // In the middle of the same letters it can have gone in at more than one place.
     ["bdfhjkmp", 1, "bbdbdbb", "bbdbdbdbb", 2, "fhjkmp"],
     ["bdfhjkmp", 1, "dbdbdb", "dbdbxbddb", 2, "fhjkmp"],
   ] as const)(
@@ -354,7 +343,6 @@ describe("after the driver stopped in the middle of a text", () => {
   );
 
   test("letters that can be read in two ways prove no number", async () => {
-    // One from before and one that was sent, or both that were sent in front of the last.
     const { words } = await types("bdfhjkmp", 2, 0, "aab", "aabdb");
     expect(words).toContain("not known how many of the 8 characters");
     expect(words).toContain('holds 5 characters now: "aabdb"');
@@ -405,7 +393,6 @@ describe("after the driver stopped in the middle of a text", () => {
       const stayed = await typesUntil(byKeys, NOWHERE, LONG, 2, 0, ...readings);
       expect(stayed.words).toContain(says);
       expect(stayed.words).not.toContain("The cursor is now");
-      // An app that puts a text in by itself leaves the cursor where it was.
       const byApp = await typesUntil(
         "accessibility",
         ELSEWHERE,
@@ -442,7 +429,6 @@ describe("after the driver stopped in the middle of a text", () => {
     expect(words).toContain("All 35 characters were typed.");
   });
 
-  /** Types it, and the driver counts too little in the second piece. The field shows so much of what was sent, so long after its first reading then. */
   const shows = async (held: (sent: string, ms: number) => string) => {
     let now = () => 0;
     let sent = "";
@@ -504,7 +490,6 @@ describe("after the driver stopped in the middle of a text", () => {
 
   test("the field is read once for what became of a stopped text, not once more for the words", async () => {
     const { readings, took } = await types(LONG, 2, 3, "", "a house");
-    // The first is from before the text, the others within one wait of 2 seconds.
     expect(readings()).toBe(22);
     expect(took).toBeLessThan(2_500);
   });

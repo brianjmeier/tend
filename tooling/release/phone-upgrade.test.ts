@@ -81,7 +81,6 @@ test("evidence keeps the wanted lines and never one with a link in it", () => {
 
 describe("the two Homes", () => {
   let root = "";
-  /** A Home that says which source it came from, and which device it saw. */
   const home = (name: string, source: string, body: string) => {
     const folder = join(root, name, source, "tooling/release");
     mkdirSync(folder, { recursive: true });

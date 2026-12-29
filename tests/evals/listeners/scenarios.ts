@@ -1,4 +1,3 @@
-// Only the brief and request go to the Builder. Scope and test inputs stay with the grader.
 export type Scenario = {
   id: string;
   hold?: boolean;
@@ -73,8 +72,6 @@ const watches = families.flatMap((f): Scenario[] => {
   ];
 });
 
-// Same observable event, different recipients. A change can deserve a
-// passive display, human attention, an agent turn, or both kinds of attention.
 const audience = (who: Scenario["audience"], action: string): Scenario => ({
   id: "audience-" + who,
   signal: "handover",

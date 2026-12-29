@@ -13,6 +13,7 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { RoleId } from "../../packages/protocol/src/index";
 import agent from "../../roles/agent/index";
 import gardener from "../../roles/gardener/index";
 import gardenToolkit from "../garden/index";
@@ -49,7 +50,6 @@ export type Shifted = {
   readonly holidayUntil?: number | null;
 };
 
-/** A schedule as Better Stack's API reference shows one, version 7. */
 export const scheduleOf = (
   name: string,
   team: string,
@@ -88,7 +88,6 @@ export const scheduleOf = (
   relationships: { on_call_users: { data: [] } },
 });
 
-/** An incident as Better Stack's API reference shows one, version 8, with every attribute it lists for any incident. */
 export const incidentOf = (
   id: string,
   team: string,
@@ -132,7 +131,6 @@ export const incidentOf = (
   relationships: {},
 });
 
-/** The same row of Better Stack's, with that attribute left out or null. */
 export const lacking = (
   row: Json,
   field: string,
@@ -165,7 +163,6 @@ export const pageOf = (
   },
 });
 
-/** Better Stack, standing in: what it answers now, and what it was asked. */
 export const betterStack = (g: Garden) => {
   const now: {
     schedules: (page: number) => Said | "unreachable";
@@ -229,7 +226,6 @@ export const setUp = (beside: readonly Toolkit[] = []) => {
   return made;
 };
 
-/** Looks that often. A Tendy one of them started works by the next, as the daemon has it. */
 export const looks = async (g: Garden, times: number): Promise<void> => {
   for (let at = 0; at < times; at += 1) {
     await g.advance(LOOK_MS);
@@ -277,16 +273,30 @@ type SlackPost = {
   readonly message: Json;
 };
 
-/** Slack, standing in: it takes a post and keeps it, or refuses each. */
 export const pretendSlack = (g: Garden, takes: () => boolean) => {
   const posts: SlackPost[] = [];
+  const tsOf = (at: number) =>
+    `1700000000.${String((at + 2) * 100).padStart(6, "0")}`;
+  const message = (ts: string, words: Json) =>
+    `=== Message from Tend (U0TEND) at 2026-12-09 10:00:00 -03 ===\nMessage TS: ${ts}\n> ${String(words)}`;
   g.proxying(async (_toolkit, tool, input) => {
     const said = (words: Json) =>
       done(MCP_PROXY_RESULT, {
         content: [{ type: "text", text: JSON.stringify(words) }],
       });
+    if (tool === "slack_read_thread" && isRecord(input))
+      return said({
+        messages: posts
+          .flatMap((post, at) =>
+            post.channel === input["channel_id"] &&
+            post.thread === input["message_ts"]
+              ? [message(tsOf(at), post.message)]
+              : [],
+          )
+          .join("\n\n"),
+      });
     if (tool !== "slack_send_message")
-      return said({ messages: "Channel: made up", results: "" });
+      return said({ messages: "", results: "" });
     if (!takes()) return refused("unreachable", "Slack is away");
     if (isRecord(input))
       posts.push({
@@ -294,7 +304,10 @@ export const pretendSlack = (g: Garden, takes: () => boolean) => {
         thread: input["thread_ts"] as Json,
         message: input["message"] as Json,
       });
-    return said({ ok: true });
+    return said({
+      ok: true,
+      message_link: `https://garden.slack.com/archives/${ALERTS}/p${tsOf(posts.length - 1).replace(".", "")}`,
+    });
   });
   return posts;
 };
@@ -312,7 +325,6 @@ export const replyTo = (
   ...more,
 });
 
-/** The Tendy does that now, and still owes its result unless it is said to owe nothing. */
 export const becomes = (
   g: Garden,
   tendy: TendyId,
@@ -330,6 +342,21 @@ export const WORKING: RosterEntry["state"] = {
 };
 
 export type Made = ReturnType<typeof setUp>;
+
+export const withSafetyOff = ({ g, home }: Made): Tend => ({
+  ...home,
+  code: async () => ({
+    ...(await home.code()),
+    active: {
+      garden: g.home,
+      role: RoleId.spelled("gardener"),
+      safety: "yolo",
+      listenerSwitch: "on",
+      toolkits: [],
+      listeners: [],
+    },
+  }),
+});
 
 export const onShift = ({ g, stack }: Made): void => {
   const from = g.clock.now() - HOUR;

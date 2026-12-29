@@ -16,7 +16,6 @@ type Asked = {
 
 export const SIGN_IN_MS = 5_000;
 
-/** How long the machine's sign-in is kept before the machine is asked again, so one that changed is noticed soon. */
 export const SIGN_IN_KEPT_MS = 60_000;
 
 export const handedToChildren = (
@@ -115,17 +114,13 @@ type Kept = {
   readonly asked: Promise<SignIn>;
   readonly at: number;
   answered: boolean;
-  /** The token GitHub had refused when this was asked, so everyone it refused with that one shares this answer. */
   readonly after: string | null;
 };
 
-// In memory alone, and only what the machine is signed in with now.
 const kept = new WeakMap<Machine, Kept>();
 
-/** Whether the sign-in kept a short while will do, or it must be the machine's now, as for a write. */
 export type SignInAsk = "kept" | "now";
 
-/** The machine's sign-in, asked once for everyone who asks meanwhile, and asked again where GitHub refused the token it had. */
 export const signInNow = async (
   machine: Machine,
   refused: string | null,
@@ -142,7 +137,6 @@ export const signInNow = async (
     if (kept.get(machine) !== last) return signInNow(machine, refused, ask);
     if (was.kind === "token" && was.token !== refused) return was;
   }
-  // It ends by itself in time, so a call that is cut off takes it from nobody who waits for it.
   const one: Kept = {
     asked: machineSignIn(machine, new AbortController().signal, refused),
     at: now,
@@ -157,7 +151,6 @@ export const signInNow = async (
   return answered;
 };
 
-/** GitHub refused what the machine gave again: the next call asks the machine anew. */
 export const forgetSignIn = (machine: Machine): void => {
   kept.delete(machine);
 };

@@ -7,7 +7,6 @@ type Follower = {
   last: string;
 };
 
-/** The computer's side: its facts as they are read and written there. */
 export type Facts = {
   readonly read: (key: string) => Promise<StoredRead>;
   readonly write: (key: string, value: Json | null) => Promise<string | null>;

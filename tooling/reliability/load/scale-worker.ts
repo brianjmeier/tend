@@ -1,4 +1,3 @@
-// Runs only inside tooling/reliability/confined. No credentials are logged.
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,7 +25,6 @@ export function distribution(values: readonly number[]) {
   };
 }
 
-// Called only after the transcript audit has checked all row kinds, IDs and text.
 export function spans(rows: { at: string }[]) {
   assert(rows.length >= 10 && rows.length % 5 === 0);
   const result: number[] = [];
@@ -91,7 +89,6 @@ async function worker(count: number, target: number | null) {
         let probeFailure: unknown;
         let done = false;
         const rpc = rpcFor(d);
-        // Sample one independent, serial public roster read at a time.
         async function probe() {
           while (!done) {
             const start = performance.now();

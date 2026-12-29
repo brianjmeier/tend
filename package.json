@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "bun tooling/checks.ts",
+    "lint": "bun tooling/lint.ts",
     "test": "bun tooling/tests.ts",
     "verify": "bun tooling/verify.ts",
     "ci:mac": "bun tooling/mac-ci.ts",

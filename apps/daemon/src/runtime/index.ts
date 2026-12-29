@@ -33,7 +33,7 @@ import {
   type Raising,
   type Revision,
   type Showing,
-  type Automations,
+  type ListenerSwitch,
   type CallId,
   type Decoder,
   type At,
@@ -125,7 +125,7 @@ import {
   actsFor,
 } from "../../../../packages/tend/src/ports";
 import {
-  AUTOMATIONS_OFF,
+  LISTENERS_OFF,
   awayCallsWords,
   hear,
   nobodyRuled,
@@ -219,6 +219,7 @@ import {
 import {
   chooserRefusal,
   repositoryOf,
+  projectWatches,
 } from "../../../../packages/tend/src/repository";
 import type { RoleOffered } from "../../../../packages/tend/src/role";
 import type { OfferedCall } from "../../../../packages/tend/src/offer";
@@ -393,6 +394,7 @@ export type RuntimeOptions = {
     words: string,
   ) => Promise<Answer>;
   readonly resultOf: (tendy: TendyId) => Promise<Answer>;
+  readonly waitForResult: Host["waitForResult"];
   readonly proposeName: (tendy: TendyId, name: string) => Promise<Answer>;
   readonly stand: (tendy: TendyId, line: string) => Promise<Answer>;
   readonly compactItself: (tendy: TendyId, keep: string) => Promise<Answer>;
@@ -493,7 +495,7 @@ export type RuntimeOptions = {
   readonly locked?: (role: string, id: string) => boolean;
   readonly farVersion?: () => number;
   readonly listening: (tendy: TendyId) => readonly ListenerHeld[];
-  readonly automations: (tendy: TendyId) => Automations;
+  readonly listenerSwitch: (tendy: TendyId) => ListenerSwitch;
   readonly root: () => TendyId | null;
   readonly startable: () => readonly RoleOffered[];
   readonly opensRole: (tendy: TendyId) => boolean;
@@ -551,7 +553,6 @@ export type Runtime = {
     run: (bare: TendyStart, claim: Claim | null) => Promise<Answer>,
   ): Promise<Answer>;
   startBy(tend: Tend, input: TendyStart): Promise<Answer>;
-  /** What a start would refuse of beginning this draft with this brief, or of a card on it when brief is null. Asked where the draft is, with that machine's own record of it, whoever sent the call. */
   prepareRefusal(
     by: Hand,
     draft: RosterEntry,
@@ -825,7 +826,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     listened,
     stored,
     listening,
-    automations,
+    listenerSwitch,
     root,
     onMachine,
     give,
@@ -1205,6 +1206,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         getTendy(lookup.now(), caller.who.tendy) !== null
       ) {
         recentCalls.record(caller.who.tendy, {
+          id: check,
           call: name,
           at: startedAt,
           outcome: callOutcomeFrom(result),
@@ -1356,7 +1358,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       body,
       ownCodeOf(tend, toolkit, to),
     );
-    // Only Tend reads what the tool of a picked option answers.
     if (madeBy.kind === "offered" && sent.kind === "refused")
       report(
         `${madeBy.toolkit} could not tell ${to} what became of a card`,
@@ -1384,12 +1385,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       );
     const written = world.clock.now();
     let answer =
-      automations(tendy) === "on"
+      listenerSwitch(tendy) === "on"
         ? doneAll({
             listening: source.id,
             firstLook: stampOf(written + source.every),
           })
-        : doneAll({ kept: source.id, looks: AUTOMATIONS_OFF });
+        : doneAll({ kept: source.id, looks: LISTENERS_OFF });
     await writer.commit((doc) => {
       const own = writtenBy(doc, tendy);
       if (
@@ -1477,7 +1478,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
         unknownCallWords(call, noToolWords(call)),
       );
-    // The caller below stands for Home, which another machine may never speak as.
     if (sender !== machine && tool.calledBy !== "toolkits")
       return refused("denied", notForAMachineWords(call));
     const signal = AbortSignal.any(
@@ -1551,7 +1551,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return briefed(draft.role, draft.reach, brief, above) ?? homeUnheard(above);
   };
 
-  // The link carries whose hand it is, not who drew the press.
   const farPressRefusal = (tend: Tend, tendy: TendyId): Answer | null => {
     const entry = getTendy(lookup.now(), tendy);
     if (entry === null) return refused("gone", noDraftWords(tendy));
@@ -1631,8 +1630,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return options.startIn(tend.caller.who, made, input, tend.signal);
   };
 
-  // Each nested tool has its own admission, even if the outer action
-  // already started. Carry the original permit across awaits and Resume.
   const nested = (
     permitted?: () => boolean,
   ): Pick<Host, "call" | "onMachine" | "run" | "fetch" | "keptCommand"> => {
@@ -1747,6 +1744,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         : refused("denied", owed);
     },
     resultOf: (_tend, tendy) => resultOf(tendy),
+    waitForResult: options.waitForResult,
     proposeName: async (_tend, by, name) => proposeName(by, name),
     stand: async (_tend, by, line) => stand(by, line),
     compact: async (_tend, by, keep) => compactItself(by, keep),
@@ -1940,6 +1938,23 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
       ),
     give: async (_tend, by, path, label) => give(by, path, label),
+    projectWatches: (tend, toolkit, project, watch, permission) =>
+      projectWatches(
+        tend,
+        registry().toolkit(toolkit),
+        project,
+        watch,
+        permission,
+        (id, field) => setting(id, field)?.chosen ?? null,
+        (id) => {
+          const entry = getTendy(lookup.now(), id);
+          return (
+            entry !== null &&
+            listenerSwitch(id) === "on" &&
+            holding.holds(entry).toolkits.includes(toolkit)
+          );
+        },
+      ),
     setting: (tend, id) => {
       const value = setting(tend.caller.garden, id);
       if (value === null) throw new Error(undeclaredWords(id));
@@ -1968,6 +1983,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       refusedSeen(judged.refusals(), seenBy(lookup.now(), tend.caller.who)),
     supervises: (toolkit) =>
       (registry().toolkit(toolkit)?.supervises ?? null) !== null,
+    hasTool: (call) => toolOfCall(registry(), call) !== null,
     pressable: (call) => toolOfCall(registry(), call)?.calledBy === "anyone",
     calls: (tend, tendy): CallsRead => {
       const entry = getTendy(lookup.now(), tendy);
@@ -2278,7 +2294,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const tracked = (one: Unfinished): void => trackedEnd(endOnce(one));
 
-  // A helper this machine runs for a Tendy on another one, such as the reviewer of a command that runs here, leaves the roster with that Tendy and would go on running with nothing above it.
   const endStranded = (left: readonly Known[]): void => {
     const far = new Set(
       left
@@ -2355,7 +2370,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       settingsVer === lastWatchedSettingsVer &&
       farVer === lastWatchedFarVer;
     const before = known;
-    // What a Tendy holds also depends on the gardens above it, so when one moves or changes its role nothing is taken over.
     const moved =
       reuseHeld &&
       roster.entries.some((entry) => {
@@ -2411,8 +2425,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
               garden: tendy,
             }
           : tendyCaller(entry);
-      // A provider can read a delivered prompt after Stop. Gate its MCP and
-      // tools.call requests independently of the person's presses and SDK work.
       return called(
         claimed,
         null,

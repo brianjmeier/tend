@@ -72,7 +72,6 @@ test("a release goes to everyone only after Apple has processed its iPhone build
   expect(runsOf(check)).toContain("bun tooling/release/release.ts");
   expect(runsOf(apple)).toContain("testflight.ts wait");
   expect(apple!.needs).toEqual(["check"]);
-  // A skipped job would skip the next number and Google Play with it.
   expect(apple!.if).toBeUndefined();
   const wait = apple!.steps!.find((step) => step.run?.includes(" wait"))!;
   expect(wait.if).toBe(

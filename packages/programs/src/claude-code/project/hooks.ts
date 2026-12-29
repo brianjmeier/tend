@@ -3,7 +3,6 @@ import { fieldsOf, listOf, type Fields } from "../../fields";
 import { notUsed, type Part } from "./part";
 import { commandOf, hookRow, written, type Row } from "./rows";
 
-// Those that answer in the person's place, such as PermissionRequest, stay out with every one Tend does not know.
 const EVENTS = new Set([
   "CwdChanged",
   "FileChanged",
@@ -25,7 +24,6 @@ const EVENTS = new Set([
 
 const BEFORE_ACTION = "PreToolUse";
 
-/** Lets a step before an action stop it or have the person asked, and nothing else: what it writes could allow the action, or put another in the place of the one Tend's gate judged. */
 const STOPS_OR_ASKS = `said=$("$@"); code=$?
 [ "$code" -eq 2 ] && exit 2
 case $said in
@@ -34,7 +32,6 @@ case $said in
 esac
 exit "$code"`;
 
-/** A step as a program and its arguments, the way Claude Code itself would start it. */
 const started = ({ command, args, shell }: Fields): readonly unknown[] =>
   Array.isArray(args)
     ? [command, ...args]
@@ -57,7 +54,6 @@ const guarded = (step: Fields): Fields => through(STOPS_OR_ASKS, [], step);
 
 const AT_START = "SessionStart";
 
-/** What runs as a session starts does so before Claude Code knows the project's variables, so it reads them from here. */
 export const withVariablesAtStart = (
   hooks: HooksTaken["hooks"],
   file: string,
@@ -91,16 +87,13 @@ const isGroup = (group: unknown): group is Fields =>
   (group.matcher === undefined || typeof group.matcher === "string");
 
 export type HooksTaken = {
-  /** As Claude Code is given them. */
   readonly hooks: Readonly<Record<string, readonly Fields[]>>;
-  /** As they were written, for the person's word. */
   readonly whole: readonly unknown[];
   readonly rows: readonly Row[];
   readonly commands: readonly string[];
   readonly unknown: readonly Part[];
 };
 
-/** Hooks wherever a project has them: in its settings, a skill or an agent file. */
 export const hooksTaken = (hooks: unknown): HooksTaken => {
   const taken: Record<string, Fields[]> = {};
   const whole: unknown[] = [];

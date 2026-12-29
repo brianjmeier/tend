@@ -218,7 +218,13 @@ const fieldsOf = (shape: CodecShape): Fields => {
 const withFields = (
   shape: CodecShape,
   change: (fields: Fields) => Fields,
-): CodecShape => ({ struct: change(fieldsOf(shape)) });
+): CodecShape => {
+  const alternatives = (shape as { readonly either?: readonly CodecShape[] })
+    .either;
+  return alternatives
+    ? { either: alternatives.map((branch) => withFields(branch, change)) }
+    : { struct: change(fieldsOf(shape)) };
+};
 
 const RECORDED = "packages/protocol/fixtures/procedure-codecs.json";
 

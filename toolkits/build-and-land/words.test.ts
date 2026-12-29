@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 
 import { unnamedReference, type Trouble } from "tend";
 
-import { landsByYouTrouble, proofLetter, waitClosedTrouble } from "./words";
+import { ticketNamed } from "../build/title";
+import { retryTrouble, proofLetter, waitClosedTrouble } from "./words";
 
 const HEAD = "c93d54c000000000000000000000000000000000";
 
@@ -24,7 +25,7 @@ const headlines = (trouble: Trouble): readonly string[] => [
 ];
 
 test.each([
-  ["what only the person clears", landsByYouTrouble(PULL, HEAD, ["it"], 0)],
+  ["a retry after GitHub declined", retryTrouble(PULL, HEAD, "it", 0, "again")],
   ["a wait that cannot end", waitClosedTrouble(LIDS, JARS, "closed", 0)],
 ])(
   "the ask about %s gives no work by its number alone, not even in its question or what it holds up read by itself",
@@ -35,6 +36,15 @@ test.each([
     ]).toEqual([null, null, null]);
   },
 );
+
+test.each([
+  ["SHELF-12", "SHELF-12\nKeep lids on", "Keep lids on"],
+  ["SHELF-12 — Keep lids on", "Build it", "Keep lids on"],
+  ["42", "Keep lids on", "Keep lids on"],
+  ["shelf-12", "Keep lids on", "Keep lids on"],
+])("the goal is visible for %s", (key, brief, goal) => {
+  expect(ticketNamed({ key, brief })).toBe(goal);
+});
 
 test("a ticket whose key says what it is keeps its key alone", () => {
   expect(

@@ -9,7 +9,6 @@ permissions:
   contents: read
   actions: read
 
-# One cut at a time. GitHub keeps only the newest one waiting, so landings during a cut become one more.
 concurrency:
   group: tend-cut-candidate
   cancel-in-progress: false
@@ -28,9 +27,9 @@ jobs:
       kind: ${{ steps.decide.outputs.kind }}
       commit: ${{ steps.decide.outputs.commit }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.5.0 }
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: decide
@@ -49,7 +48,6 @@ jobs:
     permissions: { contents: read, actions: read, packages: read }
     uses: ./.github/workflows/update.yml
     with: { release: true }
-    # Environment-only secrets still need a named binding across workflow_call.
     secrets:
       PUBLIC_UPDATER_SIGNING_KEY: ${{ secrets.PUBLIC_UPDATER_SIGNING_KEY }}
       PUBLIC_UPDATER_PASSWORD: ${{ secrets.PUBLIC_UPDATER_PASSWORD }}
@@ -92,11 +90,11 @@ jobs:
           IPA_ID: ${{ needs.phones.outputs.ipa }}
         run: |
           [[ "$IPA_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.5.0 }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.phones.outputs.ipa }}
           merge-multiple: true
@@ -143,9 +141,9 @@ jobs:
       TAG: candidate-${{ needs.decide.outputs.commit }}
       SOURCE: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.5.0 }
       - id: require-artifacts
         name: Require the artifact IDs of both sides
@@ -154,7 +152,7 @@ jobs:
           APK_ID: ${{ needs.phones.outputs.apk }}
         run: |
           [[ "$DESKTOP_ID" =~ ^[1-9][0-9]*$ && "$APK_ID" =~ ^[1-9][0-9]*$ && "$DESKTOP_ID" != "$APK_ID" ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.desktop.outputs.signed }},${{ needs.phones.outputs.apk }}
           merge-multiple: true
@@ -177,7 +175,7 @@ jobs:
             LC_ALL=C sort <<<"$held" | diff tested.txt -
             echo "out=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: tested-files
           path: tested.txt

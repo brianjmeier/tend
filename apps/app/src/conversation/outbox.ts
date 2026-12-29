@@ -68,22 +68,18 @@ import {
   type UploadClock,
 } from "./upload";
 
-/** What the phone does for messages on their way: it holds a share's files, and keeps Tend awake. */
 export type PhonePort = {
   readonly picked: (id: SayId, index: number, facts: FileFacts) => Picked;
   readonly sending: (id: SayId) => void;
   readonly sent: (id: SayId) => Promise<string | null>;
   readonly back: (id: SayId, words: string, files: readonly number[]) => void;
-  /** Says what is on its way, again whenever more of it has arrived. */
   readonly going: (going: Going & { readonly pressed: boolean }) => void;
-  /** Says nothing is on its way any more, and why something did not go, if anything. */
   readonly done: (failed: string | null) => void;
   readonly onSending: (controls: {
     readonly stop: () => void;
     readonly pause: () => void;
     readonly resume: () => void;
   }) => () => void;
-  /** Calls each time the line to the computer is up again, until let go. */
   readonly onBack: (again: () => void) => () => void;
 };
 
@@ -102,29 +98,22 @@ export type TakenBack = {
 };
 
 export type Outbox = {
-  /** Goes on with what was on its way when the page closed, until stopped. */
   readonly start: () => () => void;
   readonly watch: (changed: () => void) => () => void;
   readonly version: () => number;
-  /** Brings back what is kept for one Tendy. */
   readonly open: (tendy: TendyId) => void;
   readonly lane: (tendy: TendyId) => Sends;
   readonly slotNow: (slot: Slot) => Slot;
-  /** Starts a file on its way before its message is sent; null once stopped. */
   readonly attach: (tendy: TendyId, slot: Attaching) => Promise<Slot | null>;
   readonly unattach: (tendy: TendyId, slot: Slot) => void;
   readonly send: (tendy: TendyId, send: Outgoing) => void;
-  /** Covers send preparation that has not reached the lane yet. */
   readonly untilStop: (tendy: TendyId) => AbortSignal;
-  /** Park pending personal messages on this page when the person stops a turn. */
   readonly stop: (tendy: TendyId) => void;
   readonly settle: (tendy: TendyId, change: Change) => void;
   readonly sendNow: (tendy: TendyId, id: SayId) => void;
   readonly retry: (tendy: TendyId, id: SayId) => void;
   readonly sendWithout: (tendy: TendyId, id: SayId) => void;
-  /** Gives a message back to the box; null when a share went back to its own place, or when its machine may have it already. */
   readonly takeBack: (tendy: TendyId, id: SayId) => TakenBack | null;
-  /** Forgets a message that did not go, whether or not its machine has it. */
   readonly forget: (tendy: TendyId, id: SayId) => void;
 };
 
@@ -143,7 +132,6 @@ const onItsWay = ({ travel, way }: Send): boolean =>
   travel.kind === "retrying" ||
   (travel.kind === "accepted" && way === "share");
 
-/** The files every window and Home's own window still have on their way. */
 const everyKeptKey = (stashes: Stashes): readonly string[] =>
   (["window", "overlay"] as const).flatMap((from) =>
     decodedOr(tendyIds, readKept(stashes(sendsOpenKey(from))), []).flatMap(
@@ -234,7 +222,6 @@ export const outboxOf = ({
   const openTendies = (): readonly TendyId[] =>
     decodedOr(tendyIds, readKept(openAt), []);
 
-  /** Lists the Tendy while any window keeps a message for it, not only this one. */
   const noteOpen = (tendy: TendyId): void => {
     const open = openTendies();
     const keeps = keptCount(placeOf(tendy)) > 0;
@@ -329,7 +316,6 @@ export const outboxOf = ({
       timers,
       slot.key,
       slot.picked,
-      // A phone's shell reads no more at once, and its relay drops a line that falls too far behind.
       phone === null ? PIECE_BYTES : PIECE_LIMIT,
       (sent) => {
         slotIs({ ...slot, ...sent });
@@ -349,7 +335,6 @@ export const outboxOf = ({
     return next;
   };
 
-  /** Stops a file on its way and removes what arrived of it. */
   const unsend = (tendy: TendyId, way: Way, key: UploadId): void => {
     moving.get(key)?.abort();
     moving.delete(key);
@@ -372,7 +357,6 @@ export const outboxOf = ({
     void files.kept.drop(key);
   };
 
-  /** The phone hears of it once all of them have stopped, and then also what Stop could not reach. */
   const halt = (): void => {
     for (const [tendy, lane] of [...lanes]) {
       for (const send of lane.sends.filter(canStop)) {
@@ -454,8 +438,6 @@ export const outboxOf = ({
     const retry = AbortSignal.any(
       attempts ? [signal, sending.signal, attempts] : [signal, sending.signal],
     );
-    // A refused attempt cannot settle an earlier call whose reply was lost.
-    // The persisted handed flag covers retries after reopening or resuming.
     const handed = before.handed;
     change(tendy, changed(id, { travel: { kind: "sending" }, handed: true }));
     for (let tries = 0; ; tries += 1) {
@@ -606,8 +588,6 @@ export const outboxOf = ({
     for (const send of back) if (send.way === "share") phone?.sending(send.id);
     const failed = back.filter((send) => send.travel.kind === "failed");
     for (const { id } of failed) toldOf.add(id);
-    // A stopped draft may still belong to another window. Only its owner can
-    // offer Take back, even when there is nothing left to upload.
     const needsClaim = (send: Send) =>
       send.travel.kind === "held" || (send.way === "talk" && !send.handed);
     returned(failed.filter((send) => !needsClaim(send)));
@@ -623,7 +603,6 @@ export const outboxOf = ({
     void Promise.all(
       own.map(async ({ id }) => {
         if (await files.kept.claim(id)) return;
-        // Another window owns this message, even if our page has since closed.
         claiming.delete(id);
         restore?.(id);
       }),
@@ -631,7 +610,6 @@ export const outboxOf = ({
       attempts.removeEventListener("abort", stop);
       if (life.signal.aborted) return;
       const mine = claiming;
-      // Another window may have changed or removed a send before we got it.
       const current = keptSendsIn(place, pickedAgain).filter((send) =>
         mine.has(send.id),
       );
@@ -691,8 +669,6 @@ export const outboxOf = ({
     },
     untilStop: (tendy) => laneOf(tendy).attempts.signal,
     stop: (tendy) => {
-      // A Stop reply contains words and files, never the ID. A page that
-      // missed the queue update must not wake a retry after withdrawal.
       const lane = laneOf(tendy);
       lane.attempts.abort();
       lane.attempts = new AbortController();

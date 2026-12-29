@@ -1,5 +1,3 @@
-// A conservative inventory for reviewers. Never grants a tool permission or
-// retries it. The receiving toolkit must document and enforce the prerequisite.
 import { shipped } from "../../guidance";
 type Policy = "read" | "receipt" | "once" | "person" | "inspect";
 

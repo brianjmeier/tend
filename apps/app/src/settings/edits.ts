@@ -52,7 +52,6 @@ export const shown = (
   return { value: heardAbove(listed), from: listed.above };
 };
 
-// Whether an edit takes what a garden above holds that has not been heard from, so that no value here can be shown for it.
 export const takesUnheard = (
   listed: ListedSetting,
   edit: Edit | undefined,

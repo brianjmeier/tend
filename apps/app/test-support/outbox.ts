@@ -9,7 +9,6 @@ import { useOutbox } from "../src/conversation/use-outbox";
 import { NOWHERE, type Place } from "../src/shell/tabs";
 import { pickingNothing } from "./files";
 
-/** Storage where one Tendy's messages on their way stand in the place given. */
 const openAt = new WeakMap<Place, string>();
 
 const sendsIn =

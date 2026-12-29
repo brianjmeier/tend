@@ -1,5 +1,3 @@
-// Loaded into only the child Bun writer. Run the real transaction and kill
-// that process at a specified point. Never synthesize a destination row.
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

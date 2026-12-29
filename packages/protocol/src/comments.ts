@@ -188,7 +188,6 @@ export type AskEnded = {
 
 const askEnded = { questions: list(text), told: list(text) };
 
-/** How every reminder begins that Tend sends a Tendy about work of its own. */
 export const REMINDER_BEGINS = "Your turn ended";
 
 export type MailAbout =

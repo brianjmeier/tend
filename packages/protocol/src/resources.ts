@@ -49,7 +49,6 @@ export const gardenOfHeldLeases = (key: string): string | null =>
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
-// A login, a query and a fragment can each hold a password or a token.
 export const withoutLogin = (address: string): string => {
   if (!/[@?#]/.test(address)) return address;
   const scheme = SCHEME.exec(address)?.[0] ?? "";

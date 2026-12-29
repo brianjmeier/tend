@@ -14,14 +14,12 @@ import type { PartKey, Writer } from "../state/index";
 
 const ROUND = partKey(["porting"]);
 
-// left is a digest of what the changed files held when Tend last looked: as the agent started, at each stop of Tend while it worked, and last once it had ended. It is null without an agent, and once nobody can tell its edits from the person's.
 export type Round = {
   readonly folder: string;
   readonly build: BuildId;
   readonly agent: TendyId | null;
   readonly ended: boolean;
   readonly left: string | null;
-  // The files whose type errors the agent was given.
   readonly given: readonly string[];
   readonly asked: {
     readonly said: string;

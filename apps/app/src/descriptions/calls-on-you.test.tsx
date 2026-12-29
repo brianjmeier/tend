@@ -64,18 +64,8 @@ const quiet = (): Data => ({
   ),
 });
 
-type Switch = "on" | "off";
-
-const emberStopped = (
-  revival: Revival,
-  standsIn: Switch,
-  own: Switch,
-): Data => {
+const emberStopped = (revival: Revival): Data => {
   const data = quiet();
-  const set: Readonly<Record<string, Switch>> = {
-    [FERN]: standsIn,
-    [EMBER]: own,
-  };
   return {
     ...data,
     tendies: data.tendies.map((one) =>
@@ -83,10 +73,6 @@ const emberStopped = (
         ? { ...one, state: { kind: "stoppedByDaemon", revival } }
         : one,
     ),
-    automations: data.automations.map((one) => ({
-      ...one,
-      automations: set[one.garden] ?? one.automations,
-    })),
   };
 };
 
@@ -209,12 +195,9 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
     ]);
   });
 
-  test("a Tendy whose revival after a restart was refused calls on you, and its row says why", () => {
+  test("even with listeners off a refused restart calls on you and its row says why", () => {
     expect(
-      seen(
-        emberStopped({ kind: "refused", why: GONE_ROLE }, "on", "on"),
-        EMBER,
-      ),
+      seen(emberStopped({ kind: "refused", why: GONE_ROLE }), EMBER),
     ).toEqual({
       state: "needs",
       look: "waits",
@@ -225,7 +208,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
   });
 
   test("a refused revival reaches Needs you on the garden that holds it, and Home's bubble", () => {
-    const data = emberStopped({ kind: "refused", why: GONE_ROLE }, "on", "on");
+    const data = emberStopped({ kind: "refused", why: GONE_ROLE });
     expect([
       troublesOn(data, FERN),
       waitingPoseOf(data),
@@ -244,43 +227,8 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
     ]);
   });
 
-  test("a Tendy cut by a restart whose garden has Automations off does not call on you, even when a revival was refused, and its row gives no reason in the colour that waits", () => {
-    const seenOff = seen(
-      emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "off"),
-      EMBER,
-    );
-    expect([
-      seenOff.state,
-      seenOff.look,
-      seenOff.why,
-      seenOff.stop,
-      troublesOn(
-        emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "off"),
-        FERN,
-      ),
-    ]).toEqual(["idle", "stuck", null, null, []]);
-  });
-
-  test("a refused revival is read by the Automations of the garden the Tendy stands in, not its own setting", () => {
-    const standsInOn = seen(
-      emberStopped({ kind: "refused", why: GONE_ROLE }, "on", "off"),
-      EMBER,
-    );
-    const standsInOff = seen(
-      emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "on"),
-      EMBER,
-    );
-    expect([
-      [standsInOn.state, standsInOn.stop],
-      [standsInOff.state, standsInOff.stop],
-    ]).toEqual([
-      ["needs", EMBER],
-      ["idle", null],
-    ]);
-  });
-
   test("a Tendy that calls on you says so everywhere its face shows: its header, its plot card and its sprite", () => {
-    const data = emberStopped({ kind: "refused", why: GONE_ROLE }, "on", "on");
+    const data = emberStopped({ kind: "refused", why: GONE_ROLE });
     const live = {
       data,
       now: FIXTURE_NOW,
@@ -360,10 +308,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
   });
 
   test("a Tendy cut by a restart that has not been revived yet does not call on you", () => {
-    const seenUntried = seen(
-      emberStopped({ kind: "untried" }, "on", "on"),
-      EMBER,
-    );
+    const seenUntried = seen(emberStopped({ kind: "untried" }), EMBER);
     expect([
       seenUntried.state,
       seenUntried.look,
@@ -594,13 +539,6 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     ): Data => ({
       ...data,
       asks: data.asks.filter((ask) => ask.from !== QUIET_HERON),
-      automations: [
-        ...data.automations.map((one) => ({
-          ...one,
-          automations: "on" as const,
-        })),
-        { garden: BACKYARD, automations: "on" },
-      ],
       tendies: data.tendies.map((one) =>
         one.id === who
           ? {
@@ -731,10 +669,6 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
             }
           : one,
       ),
-      automations: [
-        ...data.automations,
-        { garden: BACKYARD, automations: "on" },
-      ],
     };
     const shown = seen(stopped, QUIET_HERON);
     expect([

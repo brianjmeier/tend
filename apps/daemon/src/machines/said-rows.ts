@@ -11,7 +11,6 @@ const SAID_IN: readonly string[] = [
   FAR_LIVE,
 ];
 
-// The fields that lead from an answer to how each line was said.
 const LEADS: readonly string[] = [
   "answer",
   "change",
@@ -40,7 +39,6 @@ const withoutOrigins = (value: Json): Json => {
   );
 };
 
-/** Through Tend 0.0.25 an answered ask is read only with the moment until which it could be undone, which was always the moment it was answered. */
 const withUndoUntil = (value: Json): Json =>
   isRecord(value) && value.kind === "read" && isRecord(value.answer)
     ? {
@@ -49,7 +47,33 @@ const withUndoUntil = (value: Json): Json =>
       }
     : value;
 
-/** Tend 0.0.25 refuses a line that says where it came from. */
+const beforeProviders = (procedure: string, value: Json): Json => {
+  if (!isRecord(value) || value.kind !== "read") return value;
+  const { answer } = value;
+  if (procedure === "accounts.list" && Array.isArray(answer))
+    return {
+      ...value,
+      answer: answer.map((row: Json) => {
+        if (!isRecord(row)) return row;
+        const { keys: _keys, ...account } = row;
+        return account;
+      }),
+    };
+  if (
+    procedure === "tendy.options" &&
+    isRecord(answer) &&
+    isRecord(answer.done) &&
+    isRecord(answer.done.options)
+  ) {
+    const { providers: _providers, ...options } = answer.done.options;
+    return {
+      ...value,
+      answer: { ...answer, done: { ...answer.done, options } },
+    };
+  }
+  return value;
+};
+
 export const linesFor = (
   read: RowsRead,
   procedure: string,
@@ -58,6 +82,9 @@ export const linesFor = (
   if (answer.kind !== "answered") return answer;
   if (procedure === "asks.answer")
     return { ...answer, value: withUndoUntil(answer.value) };
+  if (read === "providers") return answer;
+  if (procedure === "accounts.list" || procedure === "tendy.options")
+    return { ...answer, value: beforeProviders(procedure, answer.value) };
   return read === "origins" || !SAID_IN.includes(procedure)
     ? answer
     : { ...answer, value: withoutOrigins(answer.value) };

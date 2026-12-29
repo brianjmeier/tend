@@ -1,5 +1,3 @@
-// Opt-in integration run. Uses a temporary Tend home, a local Git fixture,
-// a stand-in program and real Chrome, Docker, Supabase, Auth and REST.
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import assert from "node:assert/strict";
@@ -162,12 +160,10 @@ async function verify() {
     parent: string | null;
   }[];
   const home = entries.find((entry) => entry.parent === null)!.id;
-  // Test-only settings on the freshly created, private daemon.
   for (const [id, value] of [
     ["repository", "file://" + temp + "/fixture.git"],
     ["gate.safety", "yolo"],
     ["roles.carry", [{ role: "builder", toolkit: "databases" }]],
-    ["automations", "on"],
     ["servers.command", "node dev.mjs"],
     [
       "databases.checkout",

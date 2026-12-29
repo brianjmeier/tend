@@ -62,7 +62,7 @@ export type Waits =
   | { readonly kind: "tendy" }
   | { readonly kind: "delivery" }
   | { readonly kind: "gate" }
-  | { readonly kind: "automations" }
+  | { readonly kind: "listeners" }
   | { readonly kind: "authored" };
 
 export const waits = union<Waits>({
@@ -71,7 +71,7 @@ export const waits = union<Waits>({
   tendy: {},
   delivery: {},
   gate: {},
-  automations: {},
+  listeners: {},
   authored: {},
 });
 
@@ -106,11 +106,9 @@ export const machineFault = struct<MachineFault>({
   waited: whole,
 });
 
-/** What a linked machine refuses a call with while its daemon starts, before any of it has run. */
 export const startingWords = (procedure: string): string =>
   `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`;
 
-/** A connected peer explicitly reported that it does not serve this procedure. */
 export const olderProcedureWords = (
   machine: string,
   procedure: string,
@@ -164,7 +162,6 @@ export type Answer =
 
 const LEFT = "left";
 
-/** What was done, with what it still leaves to do, in words for the person. It is done, so nobody takes it for a refusal. */
 export const doneLeaving = (answer: Answer, left: string | null): Answer =>
   left === null || answer.kind !== "done"
     ? answer

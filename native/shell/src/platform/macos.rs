@@ -144,7 +144,6 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
 
 static REOPENS: AtomicBool = AtomicBool::new(false);
 
-/// Tauri's own restart opens the app behind the others, so Tend opens itself as it ends.
 pub fn restart<R: Runtime>(app: &AppHandle<R>) {
     REOPENS.store(true, Ordering::Relaxed);
     app.exit(0);
@@ -158,7 +157,6 @@ fn reopen() {
     }
 }
 
-/// Starts the program itself, and answers with it, where macOS does not open the app.
 fn open_again(opener: &Path, executable: &Path, arguments: &[OsString]) -> std::io::Result<Option<Child>> {
     if let Ok(application) = Shape::MacBundle.application_of(executable) {
         match Command::new(opener).args(opening(&application, arguments)).stdin(Stdio::null()).status() {
@@ -170,7 +168,6 @@ fn open_again(opener: &Path, executable: &Path, arguments: &[OsString]) -> std::
     Command::new(executable).args(arguments).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(Some)
 }
 
-// No -g, which would leave the new window behind the other apps.
 fn opening(application: &Path, arguments: &[OsString]) -> Vec<OsString> {
     [OsString::from("-n"), application.into(), OsString::from("--args")].into_iter().chain(arguments.iter().cloned()).collect()
 }

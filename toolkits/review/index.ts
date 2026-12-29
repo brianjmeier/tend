@@ -94,7 +94,6 @@ type Receiving = {
   readonly at: number;
 };
 
-/** The newest round's letter. given is null once it went out. Until then it is how often its Reviewer had been given work as the round was kept: Tend counts one more as the letter arrives, which tells of one whose call was cut. */
 type Letter = {
   readonly reviewer: string;
   readonly head: string;
@@ -493,13 +492,9 @@ const opened = (asked: Asked): Round => ({
   answered: null,
 });
 
-// In memory alone, for the daemon that runs now.
 type Sending = {
-  /** The call that gives a change's rounds, by the change's key, until it settles or Tend cuts it. */
   readonly turns: Turns;
-  /** A close seen during a turn must also clear any wait that turn installs later. */
   readonly ended: Set<string>;
-  /** The last letter of a change that is on its way or went out. What a cut call began goes on, and it can no longer keep that. */
   readonly out: Map<string, Letter>;
 };
 
@@ -527,7 +522,6 @@ const arrived = (tend: Tend, to: RosterEntry, kept: Kept): boolean => {
   if (ofRound(sendingOf(tend).out.get(kept.key))) return true;
   if (ofRound(kept.letter))
     return kept.letter.given === null || to.generation > kept.letter.given;
-  // An earlier version kept this round and nothing of its letter. The Reviewer was told where it still owes a review, never left a result, or left that this round waits.
   if (to.owing !== "nothing" || to.result === null) return true;
   return (
     to.result.outcome === WAITING &&
@@ -535,7 +529,6 @@ const arrived = (tend: Tend, to: RosterEntry, kept: Kept): boolean => {
   );
 };
 
-/** The change with a letter to send for its newest round, or null where none is owed: it is reviewed, its Reviewer ended, or the letter arrived. */
 const unsent = (tend: Tend, now: Kept): Kept | null => {
   const to = getTendy(tend.roster(), now.reviewer as TendyId);
   return to === null ||
@@ -713,7 +706,6 @@ const sent = async (
     move && !standsOn(before, kept.change)
       ? await tend.moveReading(reviewer, readingOf(kept.change))
       : null;
-  // It stands by until its checkout is there, the one step that can take long, so a call cut in it leaves no Reviewer that looks finished.
   const freed =
     moved?.kind === "refused"
       ? moved
@@ -726,11 +718,9 @@ const sent = async (
           againWords(kept, round.round, earlier, move),
           null,
         );
-  // A letter that waits for its Reviewer is kept by Tend and comes by itself.
   if (assigned.kind === "refused") {
     if (moved?.kind === "done" && before.kind !== "refused")
       await tend.moveReading(reviewer, before);
-    // One already kept is given again at the next look.
     if (was === null) return assigned;
     await settled(tend, kept.key, (now) => {
       const last = now.rounds.at(-1);
@@ -789,7 +779,6 @@ const untilCut = (tend: Tend, work: Promise<Answer>): Promise<Answer> =>
     }),
   ]);
 
-/** One call at a time gives a change's rounds, so a second one sees whether the letter of the first went out, or was refused and its round taken back. A cut call takes nothing back, so nobody waits for it. */
 const giving = (
   tend: Tend,
   key: string,
@@ -884,7 +873,6 @@ const deliver = async (
   const reviewer = input.reviewer as TendyId;
   const key = await keyOf(tend, reviewer);
   if (key === null) return refused("invalid", notAssignedWords(reviewer));
-  // Whoever has the turn gives a round now, and the next look sees how that went.
   if (sendingOf(tend).turns.has(key)) return done("reviewer", reviewer);
   return giving(tend, key, async () => {
     const seen: { now: Kept | null; owed: Kept | null } = {
@@ -1052,7 +1040,6 @@ export const STANDS_BY_APPROVED = "the next commit, as it approved this one";
 export const STANDS_BY_CHANGES =
   "the next commit, as it asked for changes to this one";
 
-// The last two are a wait an earlier version promised.
 const STANDS_BY_WORDS: readonly string[] = [
   STANDS_BY_APPROVED,
   STANDS_BY_CHANGES,
@@ -1060,7 +1047,6 @@ const STANDS_BY_WORDS: readonly string[] = [
   "asked for changes, waits for the next head",
 ];
 
-/** What a receiver's answer holds once the change it received a review of has ended. */
 export const CHANGE_ENDED = "changeEnded";
 
 const standsByOnly = (state: WorkState): boolean =>
@@ -1083,7 +1069,6 @@ const standsBy = async (
   return made.kind === "refused" ? made : answer;
 };
 
-/** Has the Reviewer of a change wait for its next head while the change is open and its newest round is reviewed, and for nothing once the change ended. */
 const awaits = async (
   tend: Tend,
   kept: Kept | null,
@@ -1226,8 +1211,6 @@ const follow = async (
   key: string,
   open: boolean,
 ): Promise<Answer> => {
-  // A follow can come back through the operation holding this turn. Clear a
-  // close now and again when that turn ends, without waiting on ourselves.
   if (sendingOf(tend).turns.has(key)) {
     if (open) return done("followed", key);
     sendingOf(tend).ended.add(key);

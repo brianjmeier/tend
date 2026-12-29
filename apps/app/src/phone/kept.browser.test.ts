@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect, test as browserTest } from "bun:test";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -7,7 +7,6 @@ import {
 } from "../../../../packages/client/src/pairing";
 import { sceneDaemon } from "../../../../packages/client/test-support/relay-scene";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
-import { browserTest } from "../../../../packages/renderer/src/boards/test-support/browser";
 import { realWorld } from "../../../../packages/world/src/real";
 
 const MODULES = {

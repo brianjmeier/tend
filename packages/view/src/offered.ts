@@ -90,6 +90,8 @@ export const OFFERS = {
     "accounts.list",
     "accounts.add",
     "accounts.remove",
+    "accounts.retryable",
+    "accounts.retry",
     "accounts.schedule",
     "accounts.signIn.begin",
     "accounts.signIn.complete",

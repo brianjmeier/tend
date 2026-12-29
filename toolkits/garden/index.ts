@@ -259,7 +259,6 @@ type Startables = ReturnType<Tend["startable"]>;
 const heldBy = (roles: Startables, own: RosterEntry) =>
   roles.find((one) => one.role === own.role)?.holds ?? null;
 
-/** Each role to start, with the tools it carries here that the one asking does not hold. */
 const rolesWords = (tend: Tend, own: RosterEntry): readonly string[] => {
   const roles = tend.startable();
   const mine = heldBy(roles, own) ?? [];
@@ -309,7 +308,6 @@ const youWords = (tend: Tend): Answer => {
   );
 };
 
-// What Home's Tendy holds is more than a Tendy it starts in its role would, and only that is told here.
 const wordFor = (tend: Tend, word: Word): string => {
   const own = getTendy(tend.roster(), actsFor(tend.caller));
   const holds =
@@ -487,6 +485,19 @@ export const gardenWith = (limits: SourceLimits) =>
         calledBy: "anyone",
         call: async (tend, input) =>
           tend.leaveResult(input.outcome, input.words),
+      },
+      waitFor: {
+        says: "Wait for another Tendy's result, never a guessed time. A Tendy you started already wakes you. For a peer use of with its name or id from garden.peers. A result already there comes back at once. To wait for a newer one, pass the last result id as after. Otherwise Tend wakes you when it leaves a result, stalls or disappears. Use stop to drop the wait. Keep doing independent work.",
+        input: {
+          of: "string",
+          after: { type: "string", optional: true },
+          stop: { type: "boolean", optional: true },
+        },
+        onlyReads: false,
+        reachesTendies: true,
+        calledBy: "anyone",
+        call: async (tend, input) =>
+          tend.waitForResult(input.of, input.after, input.stop),
       },
       result: {
         says: "Reads the whole result a Tendy left (its id, outcome, words and when) or says none was left. of is an id or a name: your own, or one garden.peers lists for you. It only reads.",

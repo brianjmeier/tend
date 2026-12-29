@@ -6,7 +6,6 @@ import {
   type PackedFirst,
 } from "../../../../../packages/protocol/src/packed";
 
-/** What a phone reads from the first line of a packed stream. */
 export const plainOf = (sent: Uint8Array): string => {
   const { bytes, length, values } = (packedReader()(sent) as PackedFirst)
     .packed;

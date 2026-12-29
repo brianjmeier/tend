@@ -103,8 +103,6 @@ const inside = async (g: Garden, parent: Tend, name: string): Promise<Tend> => {
   return g.tendOf(id);
 };
 
-// Home ─ lead ─┬─ fern ── moss
-//              └─ sage
 const tree = async () => {
   const g = planted();
   const lead = g.wear("lead");
@@ -1042,7 +1040,6 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
   test("memory.snapshot skips helpers and reads every worktree, eight at once", async () => {
     const { g, lead, fern } = await tree();
     const base = getTendy(g.roster.roster(), idOf(fern))!;
-    // Add a local helper with a worktree and a remote machine hosting only a helper.
     const localHelper = "t-local-helper" as TendyId;
     const farHelper = "t-far-helper" as TendyId;
     const broken = "t-broken" as TendyId;
@@ -1140,7 +1137,6 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
     batch.resolve();
     const read = await reading;
     expect(read.kind).toBe("done");
-    // Helpers never spawn git locally or trigger remote readHere calls.
     expect(gitCallsByWorktree.has("/w/local-helper")).toBe(false);
     expect(g.record().ranOn).toEqual([]);
     expect([atFirst, peakWorktrees]).toEqual([8, 8]);
@@ -1151,7 +1147,6 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
       (one) => field(field(one, "work"), "branch") === "branch-/w/shared",
     );
     expect(shared).toHaveLength(8);
-    // Every worktree was read.
     const names = listOf(read, "tendies").map((one) => field(one, "name"));
     expect(names).toContain("Broken");
     expect(names).not.toContain("LocalHelper");
@@ -1217,11 +1212,9 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
 
     const { store, roseReads } = trackedMemories(backed);
     const fernTend: Tend = { ...fern, store };
-    // Forgetting own memory never lists keys and never touches rose marks.
     const own = await memory.tools.forget.call(fernTend, { id: "m-fern" });
     expect([own.kind, store.reads().scans, roseReads]).toEqual(["done", 0, []]);
 
-    // Attempting to forget another Tendy's memory still refuses with denied and never reads rose marks.
     roseReads.length = 0;
     const denied = await memory.tools.forget.call(fernTend, { id: "m-sage" });
     expect([whyOf(denied), roseReads]).toEqual([
@@ -1229,7 +1222,6 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
       [],
     ]);
 
-    // Person forgets sage's memory cleanly without reading rose marks.
     roseReads.length = 0;
     const personTend: Tend = { ...g.press(idOf(fern)), store };
     const byPerson = await memory.tools.forget.call(personTend, {
@@ -1245,10 +1237,8 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
   test("memory.recall and memory.near read rose marks on demand and handle cyclic rose marks", async () => {
     const { lead } = await tree();
     const backed = new Map<string, Json>();
-    // 40 unrelated ended gardens with no memories.
     for (let i = 0; i < 40; i += 1)
       backed.set(`rose t-empty-${i}`, { into: idOf(lead) });
-    // 2-hop chain with a memory: t-hop1 -> t-hop2 -> lead.
     backed.set("rose t-hop1", { into: "t-hop2" });
     backed.set("rose t-hop2", { into: idOf(lead) });
     backed.set("garden t-hop1", {
@@ -1264,7 +1254,6 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
         },
       ],
     });
-    // Cyclic rose chain with a memory: t-cyc-a -> t-cyc-b -> t-cyc-a.
     backed.set("rose t-cyc-a", { into: "t-cyc-b" });
     backed.set("rose t-cyc-b", { into: "t-cyc-a" });
     backed.set("garden t-cyc-a", {
@@ -1283,14 +1272,12 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
 
     const { store, roseReads } = trackedMemories(backed);
     const leadTend: Tend = { ...lead, store };
-    // Unmatched filter reads zero rose keys.
     const empty = await memory.tools.recall.call(leadTend, {
       about: "",
       touching: ["apps/nonexistent"],
     });
     expect([abouts(empty), roseReads]).toEqual([[], []]);
 
-    // Matching recall reads only the 4 rose keys along the matching chains, never the 40 unrelated ones, and drops cyclic memories.
     const found = await memory.tools.recall.call(leadTend, {
       about: "",
       touching: ["apps/relay"],
@@ -1303,7 +1290,6 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
       "rose t-hop2",
     ]);
 
-    // memory.near also skips the 40 unrelated rose keys.
     roseReads.length = 0;
     const nearRead = memory.publishes.find((p) => p.name === "near")!.read;
     const board = (await nearRead(leadTend, {})) as {

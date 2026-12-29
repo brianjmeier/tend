@@ -238,21 +238,17 @@ const changesAnswered = (
 export const changesStand = (facts: PrFacts, rulings: Rulings): boolean =>
   !changesAnswered(facts, standingChangeRequests(facts), rulings).passes;
 
-/** Every check has ended, and those that are red are none GitHub requires. */
 const isOnlyOptionalRed = (facts: PrFacts): boolean =>
   facts.ci === "red" && facts.optionalRed.length > 0 && !checksStillRun(facts);
 
 type Checks = Pick<PrFacts, "ci" | "approvalChecks">;
 
-/** Whether every check ended, and those that are red only wait for approvals. */
 export const waitsForApprovals = ({ ci, approvalChecks }: Checks): boolean =>
   ci === "red" && approvalChecks.length > 0;
 
-/** Whether every check passed but those that only wait for approvals. */
 export const passesButApprovals = (facts: Checks): boolean =>
   facts.ci === "green" || waitsForApprovals(facts);
 
-// How many approvals such a check wants is not known, so once those Tend counts are in it may be red for another reason.
 export const approvalWords = (facts: PrFacts, rulings: Rulings): string => {
   const names = together(facts.approvalChecks);
   const isOne = facts.approvalChecks.length === 1;
@@ -453,12 +449,10 @@ export const draftBlocks = (
     unstacked(facts, rulings),
   ].filter((one) => !one.passes && !(person && personPasses(facts, one)));
 
-/** Whether CI holds nothing up any more: what is red waits for approvals, or for the person's word alone. */
 export const isCiIn = (
   facts: Pick<PrFacts, "ci" | "askedChecks" | "approvalChecks">,
 ): boolean => passesButApprovals(facts) || facts.askedChecks.length > 0;
 
-/** Whether a reviewer holds the head for a look of their own, which the person may pass knowingly. */
 export const isHeldByReviewer = (
   facts: PrFacts,
   rulings: Rulings,

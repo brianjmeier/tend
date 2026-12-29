@@ -87,7 +87,6 @@ const DAEMON_CLOSE_CODES = [1000, 1005, 2000, 4000];
 const PAYLOAD = new Uint8Array(3 * 1024 * 1024);
 const CHUNK = new Uint8Array(ROUTE_CHUNK_HEADER_BYTES + PAYLOAD.length);
 
-// One frame rewritten in place, so a walk of large chunks copies nothing of its own.
 const chunkOf = (id: number, size: number): Uint8Array => {
   new DataView(CHUNK.buffer).setUint32(0, id);
   return CHUNK.subarray(0, ROUTE_CHUNK_HEADER_BYTES + size);
@@ -136,7 +135,6 @@ const KEYED: readonly Keyed[] = [await keyedRoute(), await keyedRoute()];
 
 type Side = "endpoint" | "phone";
 
-// The platform keeps listing a socket the relay closed until its close lands, and hands over frames already in flight until then.
 type WalkSocket = RouteSocket & {
   readonly name: string;
   readonly side: Side;

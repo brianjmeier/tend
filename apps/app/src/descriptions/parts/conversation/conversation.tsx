@@ -213,7 +213,6 @@ const measuredOf = (
 const sameSize = (one: Size, other: Size): boolean =>
   one.width === other.width && one.height === other.height;
 
-/** A view someone moved, and the room it was moved in. */
 type Held = {
   readonly to: Camera;
   readonly room: number;
@@ -281,13 +280,11 @@ const movedTo = (was: Viewed, camera: Camera, beside: Beside): Viewed => ({
   moved: heldAt(camera, was, beside),
 });
 
-/** Shown at its fit, and following it as the room or the cards change. */
 const fittedAgain = (was: Viewed, beside: Beside): Viewed => ({
   ...movedTo(was, fitOf(was.extent, was.pane, beside), beside),
   moved: null,
 });
 
-// The first read finds the column with no width yet, so the view it gives is nobody's to keep.
 const laidOut = (extent: Reach): boolean =>
   extent.parts.some((part) => part.width > 0);
 
@@ -314,7 +311,6 @@ const resized = (
   const shown = shownBy(was, beside);
   const held = was.moved ?? heldAt(shown, was, beside);
   if (still && !held.centred) return { ...next, moved: null };
-  // A centred view keeps the room it was moved in, so a long drag of the window adds up no error.
   const moved = held.centred
     ? { ...held, to: { ...held.to, y: held.to.y - shift.y } }
     : heldAt(
@@ -1107,7 +1103,6 @@ function Canvas({
     return () => stops.forEach((stop) => stop());
   }, [scroll, mobile]);
   const column = columnOf(roomOf(pane, talk).width);
-  // A card moved aside keeps its size, and a column just given its width is first painted centred.
   useLayoutEffect(() => {
     if (column > 0) restand.current();
   }, [stands, column]);
@@ -1299,7 +1294,6 @@ function Canvas({
   const seen = openPartOf(pane, measured.covered);
   const free = clearOf(seen, measured.foot, []);
   const open = openIn(seen);
-  // The clip, unread timer and directional arrows must agree on what is visible.
   const aboveTools = free.y + free.height;
   const boardHeight =
     measured.asks.length > 0 &&

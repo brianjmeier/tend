@@ -9,34 +9,25 @@ import { inside } from "../../launch-refusals";
 
 type Files = World["files"];
 
-/** One thing Tend cannot take over, and why. */
 export class Unread extends Error {}
 
-/** The project as a whole is more than Tend waits for. */
 export class TooMuch extends Error {}
 
 export const TEXT_AT_MOST = 256 * 1024;
 const TREE_AT_MOST = { files: 1_000, bytes: 16 * 1024 * 1024 };
-/** What is looked through at every start without being felt there. */
 const PROGRAM_AT_MOST = 200 * 1024 * 1024;
 const PIECE = 4 * 1024 * 1024;
 const ALL_AT_MOST = { files: 20_000, bytes: 128 * 1024 * 1024 };
 
-/** How long nothing at all may answer before a disk is taken for one that never will. */
 export const SILENT_AT_MOST_MS = 10_000;
 
-/** How many times as long all of it may take, where it does answer. */
 export const SPANS_AT_MOST = 6;
 
 const TOO_LONG = "Reading it takes longer than an agent should wait";
 
-/** The one time limit on Tend's own work for a start: reading a project and writing what is handed over, without the time between the two. */
 export type Limit = {
-  /** Whether it ran out, so that work left behind stops too. */
   isOver(): boolean;
-  /** These files, whose every answer shows that the disk still does. */
   heard(files: Files): Files;
-  /** Ends in time also where a disk never answers, and stops what listens. */
   during<Done>(work: (stop: AbortSignal) => Promise<Done>): Promise<Done>;
 };
 
@@ -101,7 +92,6 @@ export const isThere = async (
   path: string,
 ): Promise<boolean> => (await files.kind(path)).kind !== "missing";
 
-/** A plain file and no more of it than this. Null where there is none, and never something that waits to be written to. */
 export const plainFile = async (
   files: Files,
   path: string,
@@ -116,26 +106,19 @@ export const plainFile = async (
   return bytes;
 };
 
-/** A file of the project by what it holds, piece by piece. One that a link leads to elsewhere is like any program on the PATH, and known by where it stands. One too large to look through at every start is known by its size. */
 export type Program =
   | { readonly kind: "held"; readonly pieces: AsyncIterable<Uint8Array> }
   | { readonly kind: "elsewhere"; readonly at: string }
   | { readonly kind: "huge"; readonly size: number };
 
 export type Reading = {
-  /** Null where nothing stands. */
   text(path: string): Promise<string | null>;
-  /** Null where no file stands. */
   bytes(path: string): Promise<Uint8Array | null>;
-  /** What a command runs there, and null where no file stands. */
   program(path: string): Promise<Program | null>;
-  /** What a folder holds, by name, and nothing where there is none. */
   names(folder: string): Promise<readonly string[]>;
-  /** Every file below a folder, by its path from there. */
   tree(folder: string): Promise<readonly string[]>;
 };
 
-/** Reads below these folders and nowhere else, whatever a link there points at. */
 export const readingIn = (
   files: Files,
   folders: readonly string[],
@@ -232,12 +215,10 @@ export const recordAt = async (
   return isFields(read) ? read : null;
 };
 
-/** Why one thing cannot be taken over. That there is too much of everything is no matter of one thing. */
 export const whyUnread = (error: unknown): string => {
   if (error instanceof Unread || error instanceof FileError)
     return error.message;
   if (error instanceof SyntaxError) return "it is not JSON Tend can read";
-  // What nests deeper than a program can follow says so in this way.
   if (error instanceof RangeError) return "it nests deeper than Tend reads";
   throw error;
 };

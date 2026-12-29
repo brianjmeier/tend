@@ -104,7 +104,6 @@ export const facts = shape<Facts>({
   ),
 });
 
-/** The label leaves it to the person, whose review it waits on. */
 export type Labelled = {
   readonly kind: "labelled";
   readonly label: string;
@@ -184,7 +183,6 @@ const isSince = (at: string | null, verdict: Review | undefined): boolean =>
   at === null ||
   Date.parse(at) > Date.parse(verdict.submittedAt);
 
-/** `leaves` is the label that leaves this pull request to the person, or null. */
 export const intakeOf = (
   one: Facts,
   taken: readonly string[],
@@ -203,7 +201,6 @@ export const intakeOf = (
     byTend({ login, bot: false }, owner),
   );
   if (leaves !== null) {
-    // A round that took an ask may never have ended, so only a verdict since closes one.
     const open = asksOf(one, owner, []);
     const asked =
       requested ||
@@ -232,7 +229,6 @@ export const intakeOf = (
   return { kind: "review", round, asks };
 };
 
-/** Keeps only the parts of a pull request's facts that intake and the board read, so the snapshot stays small and older builds still read it. */
 export const compactFacts = (one: Facts): Facts => {
   const owner = one.tend;
   const base = {

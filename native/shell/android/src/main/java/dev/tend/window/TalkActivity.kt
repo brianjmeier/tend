@@ -19,13 +19,11 @@ import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
 
-// Listens for one sentence, shows it as it is heard, and leaves it for the page to send. Closing the card sends nothing.
 class TalkActivity : Activity(), RecognitionListener {
   private var recognizer: SpeechRecognizer? = null
   private var asking = false
   private var over = false
   private var onDevice = true
-  // The text of the app the person called the assistant over, and whether they pressed Include for this one message.
   private var offered: Sight? = null
   private var included = false
   private lateinit var heading: TextView
@@ -207,7 +205,6 @@ class TalkActivity : Activity(), RecognitionListener {
     private const val APP = "tend.app"
     private const val TEXT = "tend.text"
 
-    // The language is not one the phone hears by itself, or its files are not on the phone yet.
     private val NOT_ON_DEVICE = setOf(12, 13)
 
     fun asking(context: Context, to: String, seen: Sight?): Intent {

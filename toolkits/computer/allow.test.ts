@@ -68,7 +68,6 @@ const own = ({ caller }: Tend): TendyId => {
 };
 const entryOf = (g: Garden, tend: Tend) =>
   getTendy(g.roster.roster(), own(tend))!;
-/** Puts a Tendy in the garden of another one. */
 const under = (g: Garden, tend: Tend, parent: Tend) =>
   g.roster.put({ ...entryOf(g, tend), parent: own(parent) });
 const why = (answer: Answer) =>
@@ -91,7 +90,6 @@ const without = (one: Json, field: string): Json =>
     Object.entries(one as object).filter(([key]) => key !== field),
   );
 
-/** A look that another machine asks of the Mac for a Tendy. */
 const saysFrom = (g: Garden, sender: string, tend: Tend) =>
   computer.tools["read"]!.call(
     {
@@ -107,7 +105,6 @@ const saysFrom = (g: Garden, sender: string, tend: Tend) =>
     { tendy: own(tend), name: "look", input: { window: 7 } } as never,
   );
 
-/** A Tendy on another machine, and what the Mac hears and answers when it asks to look. */
 const linked = (
   mac: (ask: (input: Json) => Promise<Answer>, input: Json) => Promise<Answer>,
 ) => {
@@ -309,7 +306,6 @@ describe("the card that asks for an app", () => {
   });
 
   describe("with a garden inside another one, the nearest answer wins", () => {
-    /** Both gardens ask for the same app, and the person answers each card. */
     const answered = async (outer: string, inner: string) => {
       const { g, mac, tend: shop } = ready();
       const [desk, clerk] = [g.wear("driver"), g.wear("driver")];
@@ -339,7 +335,6 @@ describe("the card that asks for an app", () => {
         mac.atQuestion(2, () => {
           last = true;
         });
-        // The inner garden answers after the last read took its snapshot.
         const call = (actual: Tend, input: Parameters<typeof open.call>[1]) => {
           const get = async (key: string) => {
             const read = await actual.store.get(key);
@@ -443,14 +438,12 @@ describe("the card that asks for an app", () => {
           under(g, clerk, desk);
           const gardens = { shop, desk, clerk };
           const answered = new Set<string>();
-          // Someone inside a garden raises the card that asks for it.
           for (const name of ["shop", "desk", "clerk"] as const) {
             if (!said[name].startsWith("Not now")) continue;
             const inside = g.wear("driver");
             under(g, inside, gardens[name]);
             const before = cards(g).length;
             await look(inside);
-            // Under a garden that is closed already no card asks.
             if (cards(g).length === before) continue;
             await g.answer(cards(g).at(-1)!.id, "Not now");
             answered.add(name);
@@ -470,7 +463,6 @@ describe("the card that asks for an app", () => {
           const nearest = order
             .slice(order.indexOf(looking))
             .find((name) => answered.has(name));
-          // The nearest garden that anything was said for decides, and words to it open nothing.
           expect({ said, looking, opens: first.kind === "done" }).toEqual({
             said,
             looking,
@@ -627,7 +619,6 @@ describe("the card that asks for an app", () => {
   });
 
   test("a Tendy whose Mac runs an older Tend hears that Tend is to be updated on the Mac", async () => {
-    // What the tools for another machine took in 0.0.25.
     const input = {
       who: {
         type: "object",
@@ -1164,7 +1155,6 @@ describe("what the driver says of keys", () => {
 });
 
 describe("Stop on a Tendy holds everyone inside its garden", () => {
-  /** A shop with a desk and a till in it, and a clerk at the desk. All of them may use Notes. */
   const stopped = async () => {
     const { g, mac, tend: shop } = ready();
     const [desk, till, clerk, other] = [

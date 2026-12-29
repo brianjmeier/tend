@@ -62,7 +62,6 @@ export const pressAsReviewer = (
 
 type Assigns = typeof review.tools.assign.call;
 
-/** Review whose assign is done another way. */
 export const assigningWith = (assigns: Assigns): typeof review =>
   ({
     ...review,
@@ -72,7 +71,6 @@ export const assigningWith = (assigns: Assigns): typeof review =>
     },
   }) as typeof review;
 
-/** Review on a machine so slow that Tend cuts each assign while the Reviewer's checkout moves. */
 export const CUT_WHILE_MOVING = assigningWith((tend, input) =>
   review.tools.assign.call(
     {
@@ -100,7 +98,6 @@ const closedOnceKept = (store: Tend["store"]): Tend["store"] => {
   };
 };
 
-/** Review as versions before letters were kept left a next round: kept and answered for, while its Reviewer no longer stands by and got no letter. */
 export const LEFT_UNTOLD = assigningWith(async (tend, input) => {
   await review.tools.assign.call(
     {
@@ -117,7 +114,6 @@ export const LEFT_UNTOLD = assigningWith(async (tend, input) => {
   return done("reviewer", kept.reviewer as TendyId);
 });
 
-/** Review as versions before a Reviewer's wait was promised left one that posted: its review kept, and nothing said to wait for. */
 export const POSTED_UNPROMISED = {
   ...review,
   tools: {
@@ -133,7 +129,6 @@ export const POSTED_UNPROMISED = {
   },
 } as typeof review;
 
-/** Review where saying what a Reviewer waits for stands still until it is let go. */
 export const WAITS_SLOWLY = (still: () => Promise<void>): typeof review => ({
   ...review,
   tools: {
@@ -155,7 +150,6 @@ export const WAITS_SLOWLY = (still: () => Promise<void>): typeof review => ({
   },
 });
 
-/** Review where a letter to a standing Reviewer never gets its answer. */
 export const LETTERS_HANG = assigningWith((tend, input) =>
   review.tools.assign.call(
     { ...tend, assign: () => new Promise(() => {}) },
@@ -163,7 +157,6 @@ export const LETTERS_HANG = assigningWith((tend, input) =>
   ),
 );
 
-/** Review once Tend has started again: what it stored is there, and what it held in memory is gone. */
 export const startedAgain = (): typeof review => {
   const worlds: { now: Tend["world"] | null } = { now: null };
   const fresh = (tend: Tend): Tend => {

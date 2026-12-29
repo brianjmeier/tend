@@ -609,7 +609,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
       (
         (await running().send("settings.write", {
           tendy,
-          id: "automations",
+          id: "listeners",
           path: [],
           value: "on",
         })) as Answer
@@ -637,10 +637,6 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
         )
       ).kind,
     ).toBe("working");
-    // A working state precedes the program's first event. This test
-    // exercises continuation after that event. An earlier interruption
-    // must instead stay paused as an unconfirmed handoff.
-    // Persisting the receipt need not publish another board update.
     const acknowledged = await until(
       async () => {
         const saved = heldIn(

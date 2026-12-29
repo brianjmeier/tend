@@ -73,7 +73,6 @@ const accountsIn = (item: Json): unknown => {
   return item.kind === "accounts" ? item.cards : null;
 };
 
-// Whether these Fallbacks hold an account for the reviewer in a garden: `around` names that garden, then each it grows in. Whether the account can run is the daemon's to say.
 export const reviewerServed = (
   ladders: Json,
   around: readonly string[],

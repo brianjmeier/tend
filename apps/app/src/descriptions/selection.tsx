@@ -107,7 +107,6 @@ const talking = (target: EventTarget | null): boolean =>
   (target.closest("[data-tendy-corner]")?.querySelector("[data-bubble]") ??
     null) !== null;
 
-/** A phone's board lies in a sheet, and the cards on it are still a page's cards. */
 const onABoard = (target: EventTarget | null): boolean =>
   ownerOf(target) === "page" ||
   (target instanceof Element &&
@@ -265,7 +264,6 @@ export type CanvasSeat = {
   readonly stay: () => void;
 };
 
-/** How far a card in the column stands from where the column puts it. */
 export type InFlow = { readonly lowered: number; readonly aside: number };
 
 export type Stands = {

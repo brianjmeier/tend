@@ -14,7 +14,6 @@ import { ownTask, type Report } from "../scope/task";
 
 const ROW = /^\s*(\d+)\s+(\d+)\s+(\S.*?)\s*$/;
 
-// Linux works a start out from the boot time, which moves by a second as the clock is corrected.
 const START_JITTER_MS = 2_000;
 
 type Kept = { readonly id: GroupId; readonly path: string };
@@ -50,7 +49,6 @@ const leaderStarts = async (
   if (!succeeded(listed)) {
     const out = new TextDecoder().decode(listed.stdout).trim();
     const err = new TextDecoder().decode(listed.stderr).trim();
-    // `ps -p <pid>` exits 1 with no output when the process has already exited.
     if (
       which[0] === "-p" &&
       listed.exit.kind === "code" &&
@@ -74,7 +72,6 @@ const leaderStarts = async (
   );
 };
 
-// A daemon that is killed ends none of its programs, and one in the middle of a turn may go on without it. Each program started here is kept on disk until it ends, and the next daemon ends those before it starts any.
 export const endingLeftRunning = (
   world: Machine & Pick<World, "files">,
   folder: string,

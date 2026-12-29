@@ -9,7 +9,7 @@ import {
 
 export type SettingsTopic =
   | TendJob
-  | "automations"
+  | "listeners"
   | "roles"
   | "repositories"
   | "resources"
@@ -19,12 +19,11 @@ export type SettingsTopic =
   | "voice"
   | "updates";
 
-/** The topics of the Settings page, by the name it shows. A text that sends someone to Settings takes the name from here. */
 export const SETTINGS_TOPICS: Readonly<Record<SettingsTopic, string>> = {
   models: "Programs and models",
   safety: "Safety and permissions",
   pullRequests: "Pull requests and reviews",
-  automations: "Automations and Backyard",
+  listeners: "Listeners and Backyard",
   gardens: "Garden settings",
   roles: "Roles and toolkits",
   repositories: "Repositories and storage",
@@ -38,7 +37,6 @@ export const SETTINGS_TOPICS: Readonly<Record<SettingsTopic, string>> = {
   updates: "Updates and setup",
 };
 
-/** A job of Tend's own is named for the topic that opens on it. */
 export const tendJobListed = (job: TendJob): ListedJob => ({
   id: tendJobId(job),
   name: SETTINGS_TOPICS[job],
@@ -51,9 +49,9 @@ const TOPIC_BY_ID: ReadonlyMap<string, SettingsTopic> = new Map([
   ["code.own", "roles"],
   ["mcpProxy.servers", "mcp"],
   ["mcpProxy.offInPrograms", "mcp"],
-  ["automations", "automations"],
-  ["snooze.role", "automations"],
-  ["snooze.atOnce", "automations"],
+  ["listeners", "listeners"],
+  ["snooze.role", "listeners"],
+  ["snooze.atOnce", "listeners"],
   ["repository", "repositories"],
   ["rebuildable.folders", "repositories"],
   ["rebuildable.freeUnder", "repositories"],
@@ -100,7 +98,6 @@ const topicOf = (
 export const topicOfSetting = (row: ListedSetting): TopicKey =>
   topicOf(row.setting, row.from.kind === "machine" ? null : row.job.id);
 
-/** Where a setting stands whose job nobody declares: Tend lists it with its garden settings. */
 export const undeclaredTopicName = (
   setting: Parameters<typeof topicOf>[0],
 ): string => {
@@ -111,7 +108,6 @@ export const undeclaredTopicName = (
 const isTendsTopic = (topic: TopicKey): topic is SettingsTopic =>
   Object.hasOwn(SETTINGS_TOPICS, topic);
 
-/** The topic a setting is under, by the name the page shows: a toolkit's job names its own. */
 export const topicNameOf = (row: ListedSetting): string => {
   const topic = topicOfSetting(row);
   return isTendsTopic(topic) ? SETTINGS_TOPICS[topic] : row.job.name;

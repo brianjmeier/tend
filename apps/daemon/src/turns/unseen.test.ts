@@ -35,7 +35,7 @@ import {
   routeNamesOf,
   type Delivery,
 } from "./index";
-import { CUT_OFF_AFTER_WORK, ofItselfCutOff } from "./hand-off";
+import { ofItselfCutOff } from "./hand-off";
 
 const BUILDER = TendyId.spelled("t-builder");
 const ROWAN = TendyId.spelled("t-rowan");
@@ -160,7 +160,6 @@ const bench = (can: Capabilities = NONE) => {
       },
     };
   };
-  /** Tend with no program for this Tendy. */
   const rests = () => opens().talks;
   return { world, store, mail, starts, rests };
 };
@@ -248,7 +247,6 @@ describe("what a turn was asked is asked again once where it was cut off, never 
     await now.conversation.deliver(letter);
   };
 
-  /** How the letter reached the program. */
   const REACHED: Readonly<Record<string, (now: Started) => Promise<void>>> = {
     "began the turn": given,
     "was steered into a turn": (now) => steeredInto(now, STARTED),
@@ -455,7 +453,7 @@ test("a person's Stop calls off a letter the program did not say it read, so a r
   expect(await now.conversation.again()).toBeNull();
 });
 
-test("the word to check first what is done goes only with a message whose own turn had begun to act", async () => {
+test("a refused message can be asked again only if its own turn had not begun to act", async () => {
   const tool: ProgramEvent = {
     kind: "item-opened",
     item: itemRef("one"),
@@ -467,19 +465,18 @@ test("the word to check first what is done goes only with a message whose own tu
     what: { kind: "message" },
   };
   const own: ProgramEvent = { kind: "own-turn-started" };
-  const checks: boolean[] = [];
-  for (const events of [
-    [STARTED, tool],
-    [STARTED, speaks],
-    [own, tool, { kind: "goes-on" } as const, STARTED],
-  ]) {
+  for (const [events, retries] of [
+    [[STARTED, tool], false],
+    [[STARTED, speaks], true],
+    [[own, tool, { kind: "goes-on" }, STARTED], true],
+  ] as const) {
     const now = await bench().starts();
-    await now.conversation.deliver(mailFrom(ROWAN, "send the letter"));
+    const letter = mailFrom(ROWAN, "send the letter");
+    await now.conversation.deliver(letter);
     await now.program.feed(...events, REFUSED, ENDED);
     await now.conversation.again();
-    checks.push(now.texts().at(-1)!.includes(CUT_OFF_AFTER_WORK));
+    expect(now.texts().slice(1)).toEqual(retries ? [letter.words] : []);
   }
-  expect(checks).toEqual([true, false, false]);
 });
 
 test("a person's Stop during a turn of the program's own gives back the message that waited behind it", async () => {
@@ -807,13 +804,11 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
 describe("once the person took an app back, nothing that was read of it goes out again", () => {
   const SCREEN = "Build failed";
   const seen = { app: "Terminal", title: SCREEN, text: "error" };
-  /** The person's words, with what was in front as they spoke. */
   const spoken = (words: string): Delivery =>
     personSays(`${words} beside ${SCREEN}`, {
       letter: { words, about: ABOUT_NOTHING },
       seen,
     });
-  /** What the watch loop saw. Nobody spoke. */
   const sight = personSays(`screen ${SCREEN}`, {
     by: TEND_HAND,
     kind: "mail",
@@ -826,7 +821,6 @@ describe("once the person took an app back, nothing that was read of it goes out
     new TextDecoder().decode(
       await b.world.files.read(`${UNDER}/${BUILDER}/held.json`),
     );
-  /** All that the next program is given. */
   const nextHears = async (b: Bench): Promise<string> => {
     const next = await b.starts();
     await next.conversation.resume({ kind: "person" });

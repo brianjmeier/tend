@@ -3,7 +3,6 @@ import { useContext, useEffect, useMemo } from "react";
 import { SharedContext } from "../phone/share";
 import { outboxOf, type Outbox, type OutboxPorts } from "./outbox";
 
-/** The page's one owner of messages on their way, for as long as the page stands. */
 export const useOutbox = ({
   call,
   timers,

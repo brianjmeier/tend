@@ -57,8 +57,6 @@ const says = (shown: Output, line: string): boolean =>
     .split("\n")
     .some((one) => one.trim() === line);
 
-// launchd and systemd start a daemon again whenever it ends, so one that must stay down asks to be let go.
-// A child inherits the service's name, so only the pid tells whether this process is the one it runs.
 export const leaveSupervisor = async (
   itself: Itself,
 ): Promise<string | null> => {

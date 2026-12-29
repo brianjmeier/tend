@@ -13,7 +13,6 @@ import { began, OPENS_WITHIN_MS, SPEAKS_WITHIN_MS } from "./opening";
 
 const PROGRAM = "/bin/claude";
 
-/** Tend's own settings, as Claude Code later says what is in effect. */
 const tendsOwn = (word: string): Fields => ({
   disableAllHooks: false,
   env: { MODE: "0" },
@@ -48,7 +47,6 @@ const spoken = (word: string): object => ({
   output: JSON.stringify({ suppressOutput: true, word }),
 });
 
-/** Answers what it is asked, refuses this setting, and at the end says what is in effect. */
 const taking = (
   program: PipedProgram,
   refuses: string | null,

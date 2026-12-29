@@ -57,6 +57,7 @@ const ALL = [
   "garden.peers",
   "garden.leaveResult",
   "garden.result",
+  "garden.waitFor",
   "garden.end",
   "garden.rename",
   "garden.move",
@@ -2229,6 +2230,88 @@ describe("a garden's repository, among those the machine holds", () => {
       works: null,
       from: "none",
     });
+  });
+});
+
+describe("waiting for a peer's result", () => {
+  test("a peer result wakes its waiter once without a timer, and a result already there needs no wait", async () => {
+    const g = planted();
+    const worker = g.wear("builder");
+    const peer = g.wear("bare");
+    const wait = () => worker.call("garden.waitFor", { of: "sprout 2" });
+    expect(kindOf(await wait())).toBe("done");
+    expect(kindOf(await wait())).toBe("done");
+    expect(g.promised(tendyOf(worker))).toEqual([]);
+    expect(g.record().mails).toEqual([]);
+    await peer.call("garden.leaveResult", {
+      outcome: "done",
+      words: "Exported.",
+    });
+    expect(g.record().mails.map((one) => one.to)).toEqual([tendyOf(worker)]);
+    expect(g.promised(tendyOf(worker))).toEqual([]);
+    expect(await wait()).toMatchObject({
+      kind: "done",
+      done: { result: { words: "Exported." } },
+    });
+    expect(g.promised(tendyOf(worker))).toEqual([]);
+  });
+
+  test("a wait for a later result skips the last one, and ends if the peer leaves", async () => {
+    const g = planted();
+    const worker = g.wear("builder");
+    const peer = g.wear("bare");
+    await peer.call("garden.leaveResult", {
+      outcome: "done",
+      words: "First pass.",
+    });
+    const after = getTendy(worker.roster(), tendyOf(peer))!.result!.id;
+    expect(
+      kindOf(await worker.call("garden.waitFor", { of: tendyOf(peer), after })),
+    ).toBe("done");
+    expect(g.record().mails).toEqual([]);
+    await g.leave(tendyOf(peer), { kind: "person" });
+    expect(g.record().mails.map((one) => one.to)).toEqual([tendyOf(worker)]);
+    expect(g.promised(tendyOf(worker))).toEqual([]);
+  });
+
+  test("a peer can finish between reading its previous result and asking for the next", async () => {
+    const g = planted();
+    const worker = g.wear("builder");
+    const peer = g.wear("bare");
+    const of = tendyOf(peer);
+    await peer.call("garden.leaveResult", {
+      outcome: "first",
+      words: "Draft.",
+    });
+    const after = getTendy(worker.roster(), of)!.result!.id;
+    await peer.call("garden.leaveResult", {
+      outcome: "second",
+      words: "Revised.",
+    });
+    expect(await worker.call("garden.waitFor", { of, after })).toMatchObject({
+      kind: "done",
+      done: { result: { outcome: "second" } },
+    });
+    expect(g.promised(tendyOf(worker))).toEqual([]);
+  });
+
+  test("a peer cannot wait on itself or make a cycle, and can drop a wait", async () => {
+    const g = planted();
+    const a = g.wear("builder");
+    const b = g.wear("bare");
+    const c = g.wear("bare");
+    const wait = (who: Tend, target: Tend) =>
+      who.call("garden.waitFor", { of: tendyOf(target) });
+    expect(kindOf(await wait(a, a))).toBe("invalid");
+    expect(kindOf(await wait(a, b))).toBe("done");
+    expect(kindOf(await wait(b, c))).toBe("done");
+    expect(whyOf(await wait(c, a))).toContain("loop");
+    expect(g.promised(tendyOf(c))).toEqual([]);
+    expect(
+      kindOf(await a.call("garden.waitFor", { of: tendyOf(b), stop: true })),
+    ).toBe("done");
+    expect(g.promised(tendyOf(a))).toEqual([]);
+    expect(kindOf(await wait(c, a))).toBe("done");
   });
 });
 

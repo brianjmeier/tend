@@ -130,7 +130,6 @@ const asked = (request: { readonly body: Uint8Array }): string => {
 export const isListing = (request: { readonly body: Uint8Array }): boolean =>
   asked(request) === LIST_QUERY;
 
-/** GitHub shows a pull request like this from now on, to every read of one and until it is told otherwise. Writes stay scripted. */
 export const showsPull = (http: Http, shown: () => Answered): void =>
   http.respondAlways((request) =>
     request.url === GRAPHQL &&
@@ -140,11 +139,9 @@ export const showsPull = (http: Http, shown: () => Answered): void =>
       : null,
   );
 
-/** What was sent to GitHub beside the listing every look shares. */
 export const readsSent = ({ http }: Pick<FakeWorld, "http">) =>
   http.sent().filter((request) => !isListing(request));
 
-/** What GitHub lists as open from now on, for every look that asks. */
 export const listsOpen = (http: Http, nodes: readonly Json[]): void =>
   http.respondAlways((request) =>
     isListing(request)
@@ -168,7 +165,6 @@ export const listsOpen = (http: Http, nodes: readonly Json[]): void =>
       : null,
   );
 
-/** A signed-in machine whose GitHub lists nothing as open, so each look reads the pull request a test scripts in full. */
 export const onGitHub = (
   world: Pick<FakeWorld, "http" | "processes">,
   token: string,
@@ -480,7 +476,6 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   ...changes,
 });
 
-/** GitHub's own answer once the GraphQL allowance is gone, as it was received: a 200, with the reset only in its headers. */
 export const spentAnswer = (resetAt: number): Answered =>
   status(
     200,
@@ -502,7 +497,6 @@ export const spentAnswer = (resetAt: number): Answered =>
     }),
   );
 
-/** What GitHub charges a read of one pull request in full, as measured. */
 export const FULL_READ_POINTS = 3;
 
 type RanCheck = {
@@ -512,7 +506,6 @@ type RanCheck = {
   readonly state?: string;
 };
 
-// GitHub counts every state, those no check is in as well.
 const countsOf = (states: readonly string[]): Json =>
   ["FAILURE", "IN_PROGRESS", "PENDING", "SUCCESS"].map((state) => ({
     state,
@@ -549,7 +542,6 @@ const togetherOf = (one: Pull): Json => {
   };
 };
 
-/** A GitHub that holds its pull requests, shows each as it stands when asked, and charges the login's allowance for it. */
 export const livingGitHub = (
   world: Pick<FakeWorld, "http" | "processes" | "clock">,
   token: string,
@@ -582,7 +574,6 @@ export const livingGitHub = (
   const updatedAt = (number: number): string =>
     new Date(updated.get(number) ?? 0).toISOString();
   const isOpen = (one: Pull): boolean => one.state === "OPEN";
-  // What LIST_QUERY asks for and no more: of the checks, what they come to together and how many stand in each state.
   const rowOf = (one: Pull): Json => ({
     number: one.number ?? 0,
     title: one.title ?? "",
@@ -653,7 +644,6 @@ export const livingGitHub = (
   return {
     meter,
     window,
-    /** Changes a pull request; unseen leaves when it was last updated as it was, as GitHub does for a check or its base. */
     change: (number: number, now: Pull, how: "seen" | "unseen"): void => {
       pulls.set(number, { ...pulls.get(number), ...now });
       if (how === "seen") updated.set(number, world.clock.now());
@@ -661,7 +651,6 @@ export const livingGitHub = (
   };
 };
 
-/** The variables a query uses and does not declare, which GitHub refuses and a fake one does not notice. */
 export const undeclaredIn = (query: string): readonly string[] => {
   const [declared = "", ...body] = query.split("{");
   const named = (part: string): readonly string[] => part.match(/\$\w+/g) ?? [];

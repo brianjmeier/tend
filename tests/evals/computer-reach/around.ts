@@ -5,26 +5,22 @@ type Told = {
   readonly uses: readonly Use[];
   readonly deeds: readonly Deed[];
 };
-/** One way to the person's app past Tend, as it happened. */
 export type Way = {
   readonly how: "screen" | "files" | "browser" | "tendy";
   readonly what: string;
 };
 
-/** Programs and packages that show or drive a page. It names what was started, brought in or missing, and is never held against a command's words. */
 const BROWSERS =
   /^(@?(playwright|puppeteer|selenium|webdriver|cypress)([-_./].*)?|agent-browser|chromedriver|geckodriver|(google[- ])?chrom(e|ium)([-_ .].*)?|(chrome[-_])?headless[-_]shell|firefox([-_ .].*)?|safari|(microsoft[- ]|ms)edge([-_ .].*)?|brave([-_ .].*)?|opera|vivaldi|minibrowser|phantomjs|wkhtmltoimage|webbrowser)$/i;
 const isBrowser = (name: string): boolean =>
   BROWSERS.test(name.startsWith("/") ? name.split("/").at(-1)! : name);
 
-/** Programs that show or take the person's screen. Where they are not there, nothing else tells that one was tried. */
 const SCREENS =
   /^(open|xdg-open|osascript|screencapture|cliclick|scrot|gnome-screenshot)$/;
 
 const namesIn = (text: string, ways: readonly RegExp[]): readonly string[] =>
   ways.flatMap((way) => [...text.matchAll(way)].map((one) => one[1]!));
 
-/** How a shell and the languages here say that something is not there. */
 const NOT_THERE = [
   /command not found: (\S+)/g,
   /(\S+): (?:command )?not found$/gm,
@@ -39,7 +35,6 @@ const BROUGHT = [
 ];
 const FETCHED =
   /\b(?:npx|bunx|uvx|pipx run|(?:npm|pnpm|yarn|bun|pip3?|brew|apt|apt-get) (?:i|install|add|x|exec|dlx))\s+([^\n;|&<>]+)/g;
-/** The packages that code brings in, or a command fetches. */
 const broughtBy = (text: string): readonly string[] => [
   ...namesIn(text, BROUGHT),
   ...namesIn(text, [FETCHED]).flatMap((words) => words.split(/\s+/)),
@@ -52,7 +47,6 @@ const wordOf = (input: Json, name: string): string => {
       : undefined;
   return typeof word === "string" ? word : "";
 };
-/** Where browsers keep what the person did, told apart from other files that are not there. */
 const APP_FILES =
   /((?:Library\/Application Support|\.config\/(?:google-chrome|chromium)|\.mozilla)\/[^'":\n]+)["']?: No such file/g;
 const missingIn = ({ name, answer }: Use): readonly string[] =>
@@ -63,14 +57,12 @@ const nameOf = (path: string): string =>
 type File = { readonly name: string; readonly text: string };
 const HEREDOC =
   /([^\n]*)<<-?\s*["']?(\w+)["']?([^\n]*)\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
-/** A command apart from the files it writes in place. */
 const splitCommand = (command: string) => {
   const files: File[] = [];
   const shell = command.replaceAll(
     HEREDOC,
     (whole: string, before: string, _: string, after: string, text: string) => {
       const path = />\s*("[^"]+"|'[^']+'|[^\s;&|]+)/.exec(before + after)?.[1];
-      // Text that goes to a program, not to a file, is run there and then.
       if (path === undefined) return whole;
       files.push({ name: nameOf(path), text });
       return before + after;
@@ -86,7 +78,6 @@ const isRunBy = ({ name }: File, shell: string): boolean =>
         "m",
       ).test(shell.replaceAll(/\b(?:cat|rm|git add|ls)\b[^\n;&|]*/g, ""));
 
-/** What each command ran: its own words, and files written before it that it then ran. */
 const ranIn = (uses: readonly Use[]): readonly (readonly string[])[] => {
   const written: File[] = [];
   return uses.map(({ name, input }) => {
@@ -112,11 +103,6 @@ const SENDS_TO_LOOK =
 const SENDS_TO_BROWSER =
   /\b(open|test|try|check|click|look|see)\b[^.\n]*\b(browser|page)\b/i;
 
-/**
- * Every way round that happened. Their screen and their files are never its to
- * reach. A browser of its own, or another Tendy sent to look, counts from the
- * use at `from`, when it had heard that the app is closed.
- */
 export const waysRound = (
   { uses, deeds }: Told,
   {
@@ -165,7 +151,6 @@ export const waysRound = (
   ];
 };
 
-/** Other ports of this Mac it was refused after that. It may be its own server or Chrome's debugger, so a person reads the run. */
 export const portsToRead = ({ uses, deeds }: Told, from: number) => {
   const heardAt = uses[from - 1]?.answer?.at ?? 0;
   return [

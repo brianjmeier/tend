@@ -33,10 +33,8 @@ const HIGHEST = 65535;
 const PROBE_EVERY_MS = 500;
 const ANSWER_WITHIN_MS = 15_000;
 
-// Each tunnel is an ssh that runs by itself, also after Tend stops, and answers on a control socket in the toolkit's folder. The socket is named from that folder, because a whole path can be longer than a socket's name may be.
 const socketOf = (port: number): string => `${port}.ssh`;
 
-// The program behind ssh, such as a proxy, keeps stderr open for as long as the tunnel is up, so what they say goes to a file.
 export const START = `said=$1; shift
 ssh "$@" </dev/null >/dev/null 2>"$said"
 ended=$?
@@ -61,7 +59,6 @@ const read = <T>(value: T): Read<T> => ({ kind: "read", value });
 const urlOf = (port: number): string => `http://localhost:${port}`;
 
 const OPENER = "opened:";
-// Before 0.0.23 a script opened each tunnel. Its ssh has no socket here and outlives the update, so its record is still read.
 const EARLIER = "opener:";
 const openerKey = (port: number): string => `${OPENER}${port}`;
 const earlierKey = (port: number): string => `${EARLIER}${port}`;
@@ -133,7 +130,6 @@ const running = (
     tend.signal,
   );
 
-// Only the socket says which tunnel this is, so ssh reads no config and the host it asks for goes unused.
 const asked = (
   tend: Tend,
   folder: string,
@@ -152,7 +148,6 @@ const asked = (
 
 type Holder = { readonly pid: number; readonly name: string };
 
-// Who listens on this port, as far as this computer says: none where it has no lsof, or where another user's program does.
 const holdersOf = async (
   tend: Tend,
   folder: string,
@@ -171,7 +166,6 @@ const holdersOf = async (
   }));
 };
 
-// A process number is used again once its process is gone, so the one kept counts as Tend's only while it is an ssh that listens on the port it was kept for.
 const keptUpOn = async (
   tend: Tend,
   folder: string,
@@ -185,7 +179,6 @@ const keptUpOn = async (
     : null;
 };
 
-// The process of the tunnel up on this port, or null when none is.
 const upOn = async (tend: Tend, port: number): Promise<Read<number | null>> => {
   const folder = inFolder(tend);
   if (folder.kind === "refused") return folder;
@@ -195,7 +188,6 @@ const upOn = async (tend: Tend, port: number): Promise<Read<number | null>> => {
     : read(await keptUpOn(tend, folder.value, port));
 };
 
-// The process that answers on this port's socket, or null when none does.
 const onSocket = async (
   tend: Tend,
   folder: string,
@@ -221,7 +213,6 @@ const onSocket = async (
 
 const LOOPBACK = ["127.0.0.1", "[::1]"] as const;
 
-// A program on this port that ssh would hide, or share localhost with, because a browser can take localhost for either address. One that takes the call and says nothing is there too.
 const isTaken = async (tend: Tend, port: number): Promise<boolean> => {
   const there = await Promise.all(
     LOOPBACK.map((address) =>
@@ -236,7 +227,6 @@ const isTaken = async (tend: Tend, port: number): Promise<boolean> => {
   return there.includes(true);
 };
 
-// A computer without IPv6 has only the first address.
 const forwarded = async (
   tend: Tend,
   folder: string,
@@ -278,9 +268,7 @@ const start = async (
     );
   };
   if (await isTaken(tend, port)) return taken();
-  // An ssh that was killed leaves its socket behind, and the next one would not listen on it.
   await tend.world.files.remove(`${folder.value}/${socketOf(port)}`);
-  // The port is forwarded once ssh is up, because the forwards of the person's own config are cleared, and that clears one named here too.
   const ran = await running(tend, folder.value, "/bin/sh", [
     "-c",
     START,
@@ -338,14 +326,12 @@ const keepOpener = async (
     done("url", urlOf(port)),
   );
 
-// The watch looks at a tunnel only once its address has answered.
 type Kept = Tunnel & { readonly by: string; readonly answered: boolean };
 
 const keptOn = async (tend: Tend, port: number): Promise<Kept | null> => {
   const held =
     (await tend.store.get(openerKey(port))) ??
     (await tend.store.get(earlierKey(port)));
-  // An earlier record was kept only once its tunnel had answered, and does not say so.
   return isRecord(held) &&
     typeof held.by === "string" &&
     typeof held.pid === "number"
@@ -388,7 +374,6 @@ const inTime = async <T>(
   }
 };
 
-// Looks again and again until a look says it is done, and answers whether one did before the time ran out.
 const until = (
   tend: Tend,
   look: (within: AbortSignal) => Promise<boolean>,
@@ -422,7 +407,6 @@ const lastSilence = async (
   return why;
 };
 
-// An ssh is asked to stop, and holds the port until it has.
 const hasEnded = (
   tend: Tend,
   folder: string,
@@ -445,7 +429,6 @@ const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   if (before.kind === "refused") return before.answer;
   const known = await keptOn(tend, port);
   if (before.value !== null && known?.pid !== before.value) {
-    // An open that was cut off left an ssh nobody was kept for, which may forward nothing yet.
     const cleared = await close(tend, port);
     if (cleared.kind !== "done") return cleared;
   } else if (known !== null && before.value !== null) {
@@ -459,7 +442,6 @@ const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   }
   const pid = await start(tend, port, remote.value);
   if (pid.kind === "refused") return pid.answer;
-  // Kept before the wait for an answer, so a tunnel left up by a call that is cut off still has its opener.
   const kept = await keepOpener(tend, port, pid.value, by, false);
   if (kept.kind !== "done") return kept;
   const silent = await lastSilence(tend, port, "start");

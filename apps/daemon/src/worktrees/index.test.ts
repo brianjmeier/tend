@@ -1126,9 +1126,9 @@ describe("worktrees", () => {
       kept.checkout(
         ash,
         {
-          // @ts-expect-error a remote must be parsed
+          // @ts-expect-error
           remote: "--mirror",
-          // @ts-expect-error a branch must be parsed
+          // @ts-expect-error
           branch: "--force",
           from: "kept-or-default",
         },

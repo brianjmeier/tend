@@ -509,13 +509,9 @@ const withReference = (value: Json): Json => {
 };
 
 const UNREVIVED = TendyId.spelled("t-ember");
-const UNREVIVED_IN = TendyId.spelled("t-fern");
 
 const holdingMore = (data: Data): Data => ({
   ...data,
-  automations: data.automations.map((one) =>
-    one.garden === UNREVIVED_IN ? { ...one, automations: "on" } : one,
-  ),
   moves: [KIT_MOVE],
   asks: [...data.asks, KIT_PROPOSES, KIT_ENDED, KIT_LANDS],
   tendies: data.tendies.map((tendy) => {

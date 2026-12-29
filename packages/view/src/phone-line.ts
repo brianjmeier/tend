@@ -54,7 +54,6 @@ export type Unconfirmed = { readonly kind: "unconfirmed" };
 export type Uncleared = {
   readonly kind: "uncleared";
   readonly why: string;
-  /** Whether the computer said it took the phone off its list. */
   readonly left: Unpaired;
 };
 

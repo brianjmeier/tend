@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 
 import { WHILE_HELD } from "../../apps/app/dev";
 import { PORT } from "../../apps/app/proxy";
-import { OWN_BROWSER } from "../../packages/world/src/real";
+import { openOwnView } from "../../packages/world/src/real";
 import { PROGRAM } from "../tracer/daemon";
 import { scratch } from "../tracer/scratch";
 import { limited, type Evidence, type Page } from "./journey";
@@ -19,7 +19,6 @@ import { limited, type Evidence, type Page } from "./journey";
 export const CHECKOUT = resolve(import.meta.dir, "../..");
 const STARTS_WITHIN_MS = 15_000;
 const SEEN_WITHIN_MS = 15_000;
-/** With the start, under the minute a listener in Tend has for one run. */
 const WALKED_WITHIN_MS = 25_000;
 const KEPT_WITHIN_MS = 3_000;
 const LOOK_MS = 50;
@@ -44,7 +43,6 @@ export type Development = {
   stop(): Promise<void>;
 };
 
-/** Everything it is told. Nothing of the person running it comes along, such as a socket or a sign-in. */
 export const strangerEnv = (
   home: string,
   port: number,
@@ -68,10 +66,6 @@ export const answersAsTend = (
       () => false,
     );
 
-/**
- * False once `given` ends first. Tend says where it serves only when the port is its own, and until
- * then another program may hold it, so nothing is asked before.
- */
 export const servesTend = async (
   url: string,
   said: () => Promise<string>,
@@ -98,7 +92,6 @@ export const howEnded = async (child: {
 
 class PortTaken extends Error {}
 
-/** Another program can take a free port first. That is no fault of Tend's, so another port is tried. */
 export const development = async (
   log: string,
   begun: (stop: () => Promise<void>) => void,
@@ -112,13 +105,11 @@ export const development = async (
     }
 };
 
-/** `bun run dev` for a person who does not exist: an empty home, and one stand-in agent program. */
 const developmentOn = async (
   log: string,
   begun: (stop: () => Promise<void>) => void,
   port: number,
 ): Promise<Development> => {
-  // A socket's path is short, and the usual temporary folder on a Mac is not.
   const { root, end } = await scratch("/tmp/tend-qa-");
   const home = await realpath(root);
   const bin = `${home}/bin`;
@@ -128,7 +119,6 @@ const developmentOn = async (
   await symlink(process.execPath, `${bin}/bun`);
   await symlink(process.execPath, `${bin}/node`);
   const url = `http://127.0.0.1:${port}/`;
-  // One handle for both, or what one says is written over the other.
   const output = await open(log, "w");
   const dev = Bun.spawn([process.execPath, "apps/app/dev.ts", WHILE_HELD], {
     cwd: CHECKOUT,
@@ -163,7 +153,6 @@ const developmentOn = async (
   return { url, stop };
 };
 
-/** The page's own reading of itself, run inside it. */
 const FIND = `(wanted) => [...document.querySelectorAll("button, a, textarea, input, [role=button]")].find((one) =>
   one.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !one.closest("[inert]") && !one.disabled &&
   (one.getAttribute("aria-label") ?? one.innerText ?? "").trim() === wanted)`;
@@ -177,10 +166,9 @@ export type Browser = {
 export const browser = (url: string, folder: string): Browser => {
   const said: string[] = [];
   const last = performance.now() + WALKED_WITHIN_MS;
-  const view = new Bun.WebView({
+  const view = openOwnView(process.platform, Bun.WebView, {
     width: 1280,
     height: 800,
-    backend: OWN_BROWSER,
     console: (kind: string, ...words: unknown[]) => {
       said.push(`${kind}: ${words.map(String).join(" ")}`);
     },
@@ -201,7 +189,6 @@ export const browser = (url: string, folder: string): Browser => {
       `${what} was not there within ${Math.max(0, Math.round((end - from) / 1000))} s`,
     );
   };
-  /** Marks what was found, so the press waits for it to stand still and be on top. */
   const found = async (name: string): Promise<string> => {
     const mark = "data-journey";
     await until(

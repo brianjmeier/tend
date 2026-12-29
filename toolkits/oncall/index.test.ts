@@ -35,10 +35,11 @@ import {
   outcomes,
   paged,
   responding,
+  withSafetyOff,
 } from "./fixtures";
 import oncall, { LOOK_MS, ONLY_HOME } from "./index";
 import { answer, briefFor, nameFor, startedFor } from "./responding";
-import { CHANNEL, EMAIL, MORE, RUNBOOK, SAFETY_OFF, setOf } from "./setup";
+import { CHANNEL, EMAIL, MORE, RUNBOOK, setOf } from "./setup";
 import { PLAN_MS } from "./shifts";
 import { NEVER_SILENCED, silences, STAYS_INSIDE } from "./silencing";
 
@@ -60,6 +61,10 @@ describe("the watch", () => {
       ["agent", "oncall 41", "inside"],
       ["agent", "oncall 42", "inside"],
     ] as never);
+    expect(started[0]!.brief).not.toContain(
+      "Tend refuses it where it sees it.",
+    );
+    expect(started[0]!.brief).not.toContain("no agent looks");
     expect(made.stack.asked()).toEqual([
       "shifts",
       `incidents of ${KETTLE}`,
@@ -289,7 +294,6 @@ describe("one Agent for an incident", () => {
     const made = setUp();
     onShift(made);
     paged(made, "41");
-    // The shifts are written, then the claim, and the write that keeps whom it started breaks.
     made.g.breakOnce({ keep: "oncall" }, 2);
     await looks(made.g, 1);
     const first = answering(made.g);
@@ -399,32 +403,40 @@ describe("off until it is set up", () => {
     });
   });
 
-  test("a garden with Safety off starts nobody, and says why", async () => {
+  test("a garden with Safety off starts an Agent for an incident too, and its check is ready", async () => {
     const made = setUp();
-    const off: Tend = {
-      ...made.home,
-      code: async () => ({
-        ...(await made.home.code()),
-        active: {
-          garden: made.g.home,
-          role: RoleId.spelled("gardener"),
-          safety: "yolo",
-          automations: "on",
-          toolkits: [],
-          listeners: [],
-        },
-      }),
-    };
+    const off = withSafetyOff(made);
     onShift(made);
     paged(made, "41");
-    const seen = await oncall.listens[0]!.when(off);
-    expect(await oncall.listens[0]!.then(off, seen)).toMatchObject({
-      kind: "failed",
-      refusal: { kind: { kind: "denied" }, why: SAFETY_OFF },
+    const watch = oncall.listens[0]!;
+    expect(await watch.then(off, await watch.when(off))).toEqual({
+      kind: "settled",
     });
-    const check = doneOf(await oncall.tools.check.call(off, {}));
-    expect(check["missing"]).toEqual([{ id: "safety", how: SAFETY_OFF }]);
-    expect(answering(made.g)).toEqual([]);
+    expect(answering(made.g).map((one) => one.once)).toEqual(["oncall 41"]);
+    const { brief } = answering(made.g)[0]!;
+    expect(brief).toContain("Never acknowledge, resolve, escalate or snooze");
+    expect(brief).not.toContain("say in the thread that no agent looks");
+    expect(brief).not.toContain("Tend refuses");
+    expect(doneOf(await oncall.tools.check.call(off, {}))).toMatchObject({
+      ready: true,
+      missing: [],
+    });
+  });
+
+  test("with Listeners off its check is not ready, and names that alone, also with Safety off", async () => {
+    const off = withSafetyOff(setUp());
+    const { active, ...rest } = await off.code();
+    const still: Tend = {
+      ...off,
+      code: async () => ({
+        ...rest,
+        active: { ...active!, listenerSwitch: "off" },
+      }),
+    };
+    expect(doneOf(await oncall.tools.check.call(still, {}))).toMatchObject({
+      ready: false,
+      missing: [{ id: "listeners" }],
+    });
   });
 });
 
@@ -459,6 +471,7 @@ describe("oncall.check", () => {
       decisions: expect.any(Array),
       betterStack: {
         reached: true,
+        unreadSchedules: [],
         schedules: [
           {
             name: "Kettle primary",
@@ -735,11 +748,13 @@ describe("a page is never silenced", () => {
     await answer(later, [{ ...incident, id: "77" }], setOf(later));
     expect(await startedFor(later, tendy)).toMatchObject({ incident: "41" });
     expect(store.values.get("started")).toEqual([
-      { incident: "41", at: 0, tendy, ...untold },
+      { incident: "41", at: 0, tendy, rest: 0, unreviewed: null, ...untold },
       {
         incident: "77",
         at: g.clock.now(),
         tendy: answering(g).at(-1)!.tendy,
+        rest: 0,
+        unreviewed: false,
         ...untold,
       },
     ]);

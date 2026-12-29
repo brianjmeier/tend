@@ -11,7 +11,6 @@ export const CAPTURES_REFUSED =
 export const CAPTURES_UNREAD =
   "Tend could not read whether to keep Home's Tendy out of screen recordings, so what Home says and its cards wait until it can. It tries again.";
 
-/** Whether the window is as the latest reading of the setting says, and so may show what Home says. */
 export type Captures =
   | { readonly kind: "reading" }
   | { readonly kind: "kept" }
@@ -22,13 +21,6 @@ export type CapturesFollower = {
   readonly stop: () => void;
 };
 
-/**
- * Reads the setting afresh each time `read` is called, and tells the shell after the first reading that answers,
- * and after each that changes it, whether to keep the window out of screen recordings and shares: out while the
- * setting is listed and on. The window is `kept` only once the shell has done as the latest reading says, and a
- * reading of a setting listed as off is not `kept` until it answers. A reading that does not answer by the time the
- * page would try again, or a shell that fails, is `failed`, and is tried again.
- */
 export const capturesFollowed = (
   call: Call,
   keep: (out: boolean) => Promise<void>,

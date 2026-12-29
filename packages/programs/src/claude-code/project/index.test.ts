@@ -84,7 +84,6 @@ const notUsedIn = async (w: FakeWorld): Promise<readonly ProjectLine[]> =>
 const AGREED: ProjectUse = { kind: "agreed", off: [] };
 
 type Got = Handed & {
-  /** Every file the run was given, by its path in the run's folder. */
   readonly files: Readonly<Record<string, string>>;
   readonly whole: string;
   readonly missed: readonly string[];
@@ -884,7 +883,6 @@ describe("what Tend does not take over", () => {
 });
 
 describe("reading a project", () => {
-  /** Lets time go by without an answer until this is done. */
   const silently = async <Done>(
     w: FakeWorld,
     doing: Promise<Done>,

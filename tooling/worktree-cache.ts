@@ -62,9 +62,7 @@ export const detectRepoLayout = (repoRoot: string): RepoLayout | null => {
   try {
     const commonRel = readFileSync(join(gitDir, "commondir"), "utf8").trim();
     if (commonRel !== "") commonDir = resolve(gitDir, commonRel);
-  } catch {
-    // Fallback to gitDir when commondir is absent.
-  }
+  } catch {}
   const mainCheckout =
     basename(commonDir) === ".git" ? dirname(commonDir) : null;
   return {
@@ -285,7 +283,6 @@ export const publishCargoCache = async (
   }
 };
 
-/** Start from the worktrees' shared Rust output when this one has none, and share it back when the run passes. */
 export const withCargoCache = async (
   run: () => Promise<number>,
 ): Promise<number> => {

@@ -22,9 +22,7 @@ const SHIP = { "commands/team/ship.md": "Ship it." };
 const LISTED = ["project:team-ship", "compact"];
 
 type Given = {
-  /** What the project keeps in its .claude folder. */
   readonly holds: Readonly<Record<string, string>>;
-  /** What Claude Code says it knows, and null where it never says. */
   readonly listed: readonly string[] | null;
   readonly use: ProjectUse;
   readonly resume: LaunchPlan["resume"];
@@ -146,7 +144,6 @@ const frameOf = (delivery: Delivery, id = "id-1"): string => {
   return framed.frame;
 };
 
-/** What Claude Code is sent for this as the first message. */
 const sentFor = async (
   delivery: Delivery,
   given: Partial<Given> = {},

@@ -12,7 +12,6 @@ export const onlyReplies = (channel: string): string =>
 
 const TS = /^\d{10}\.\d{6}$/;
 
-// A group's handle and the app of Better Stack look like any other, so nobody is tagged.
 const TAGS = /<[@!]|(?<![A-Za-z0-9])@[A-Za-z]/;
 
 const FIELDS = new Set([
@@ -49,7 +48,6 @@ const threadOf = (input: Input): Json => {
     : null;
 };
 
-/** The thread a send replies in, when it is a plain reply in that channel and nothing else. */
 const replyIn = (input: Json, channel: string): Thread | null => {
   if (!isRecord(input)) return null;
   const said = input as Input;
@@ -102,7 +100,6 @@ type SlackSend =
   | { readonly kind: "reply"; readonly thread: Thread }
   | { readonly kind: "other" };
 
-/** What a call sends to Slack, judged on what it holds once read. */
 export const slackSend = (gated: Gated, channel: string): SlackSend => {
   const call = namedCall(gated);
   if (call !== null && SLACK_TOOL.test(call.name)) {
@@ -124,7 +121,6 @@ const closing = ({ channel, ts }: Thread): Json => ({
 
 const TRIES = 3;
 
-/** Says in a thread that nobody looks any more, and whether it got there. Slack's send holds back once for what is new there. */
 export const saidStopped = async (
   tend: Tend,
   thread: Thread,
@@ -140,7 +136,6 @@ export const saidStopped = async (
 
 const escaped = (text: string): string => JSON.stringify(text).slice(1, -1);
 
-/** What Safety is told, so that a reply at night waits for nobody. */
 export const decisionsFor = (channel: string): readonly Json[] => {
   const place = `{"channel_id":"${channel}",`;
   const inThread = `"where":{"kind":"thread","ts":"*","reply_broadcast":false}`;

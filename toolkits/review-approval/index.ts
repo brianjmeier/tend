@@ -2,7 +2,7 @@ import { defineToolkit, getTendy, outcomeOf } from "tend";
 
 import { INPUT, PROGRESS } from "../reviewers/checklist";
 import { reporting } from "./reporting";
-import { REASONS } from "../reviewers/hold";
+import { HOLD_INPUT } from "../reviewers/hold";
 
 export const POST_OR_HOLD = `You decide this yourself. No code decides it for you.
 
@@ -21,9 +21,13 @@ An approval posts by itself unless one of these is true:
 Being extra careful is not a reason. A large change, a new author, a style you would
 not choose, a doubt you checked away, or a test you did not run: approve and post.
 
-To hold, first call \`review-approval.hold\` with the reasons that apply and each weak spot as
-one numbered line: what could go wrong, and what you could not show. Then post
-"approve" with \`review.post\`. It is kept for the person instead of posted.
+To hold, first call \`review-approval.hold\`. Give the reasons, each weak spot as one
+numbered line, and \`explain\` for the decision card:
+- \`before\` and \`after\`: what changes for people, in up to eight words each.
+- \`checked\`: what you tried and learned, including what you could not verify.
+- \`request\`: the exact words the person could send the author to ask for the missing
+  proof or a fix. Name the gap; leave out private notes.
+Then leave "approve" with \`review.post\`. It is kept for the person instead of posted.
 
 If a weak spot is something the author must change, it is not a hold: ask for changes.
 
@@ -50,26 +54,15 @@ export default defineToolkit({
       call: (tend, input) => tend.call("reviewers.progress", { ...input }),
     },
     hold: {
-      says: "When the post-or-hold skill calls for a human decision on your assigned pull request, give the reasons and weak spots. Then leave your approval with review.post.",
-      input: {
-        reasons: {
-          type: "array",
-          items: { type: "string", enum: REASONS },
-          description: "The reasons that apply, at least one.",
-        },
-        weakSpots: {
-          type: "array",
-          items: "string",
-          description:
-            "Each weak spot as one numbered line, describing what could go wrong.",
-        },
-      },
+      says: "When post-or-hold calls for a decision, give the reasons, weak spots and explain. Tend shows the change and the proposed public request before asking. Then leave the approval with review.post.",
+      input: HOLD_INPUT,
       onlyReads: false,
       calledBy: "anyone",
       call: (tend, input) =>
         tend.call("reviewers.hold", {
           reasons: [...input.reasons],
           weakSpots: [...input.weakSpots],
+          explain: input.explain,
         }),
     },
   },

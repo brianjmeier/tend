@@ -8,7 +8,7 @@ const pool = resourcePools.clientPool({
   id: "browsers",
   name: "Browsers",
   needs:
-    "Carried by any role that drives a browser (Playwright, agent-browser, screenshots, demos); starts nothing until Automations is on in the garden.",
+    "Carried by any role that drives a browser (Playwright, agent-browser, screenshots, demos).",
   settings: [
     {
       shownOn: "agent",
@@ -27,7 +27,7 @@ const pool = resourcePools.clientPool({
   input: {
     needs: { type: "string", enum: BROWSER_NEEDS },
   },
-  says: "Asks Tend for a managed Chrome/Chromium browser on this machine (headless or headed). It answers at once with the lease as it stands, starts the browser in the background, and mails you its CDP URL and WebSocket endpoint when ready. Never launch Chrome, Chromium, or a new Playwright browser binary directly: always lease one here, connect via chromium.connectOverCDP(cdpUrl), and give it back with browsers.release when done. While you hold one, asking for the other kind is refused: give yours back first. Idle browsers are automatically released after the idle limit, and any browser exceeding its memory cap is stopped automatically.",
+  says: "Asks Tend for a managed Chrome/Chromium browser on this machine (headless or headed). It answers at once. With listeners on, Tend mails you when the build finishes. Call browsers.held for the status and CDP URL and WebSocket endpoint. Never launch Chrome, Chromium, or a new Playwright browser binary directly: always lease one here, connect via chromium.connectOverCDP(cdpUrl), and give it back with browsers.release when done. While you hold one, asking for the other kind is refused: give yours back first. Idle browsers are automatically released after the idle limit, and any browser exceeding its memory cap is stopped automatically.",
 
   variant: (input) => input.needs,
   commands: [

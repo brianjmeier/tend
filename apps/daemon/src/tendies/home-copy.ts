@@ -31,9 +31,9 @@ import type { Read } from "../serve/index";
 import { HELD_FILE } from "../turns/held";
 import { transcript, WHOLES_BYTES, type Transcript } from "../turns/transcript";
 import { heldToSend } from "../turns/unscreened";
-import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
+import { KEPT_LISTENERS } from "../settings/kept-listeners";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
-import { HOME_PART, type SecretGiven } from "../settings/index";
+import { HOME_PART, sentSettings, type SecretGiven } from "../settings/index";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { above, actsHome, sameStamp, type Stamp } from "./home-rule";
 import type { HomeHeld, HomeGarden, Tendies } from "./index";
@@ -44,7 +44,7 @@ export const crossesHome = (
   value: Json | null,
   withHome?: (id: string) => boolean,
 ): boolean => {
-  if (key === HOME_PART || key === KEPT_TOOLKITS || key === KEPT_AUTOMATIONS)
+  if (key === HOME_PART || key === KEPT_TOOLKITS || key === KEPT_LISTENERS)
     return true;
   const owns = (id: string) => id === tendy || withHome?.(id) === true;
   if (key.startsWith("asks/"))
@@ -59,8 +59,6 @@ export const crossesHome = (
     key.startsWith("roster/") ||
     key.startsWith("models/tendies/") ||
     key.startsWith("moved/") ||
-    // Message receipts describe the person at this machine, even when
-    // the recipient is a garden on the other side of the link.
     key.startsWith("written-messages/")
   )
     return false;
@@ -157,7 +155,13 @@ export const pageHolds = (page: SentFile): boolean =>
 
 export const sentOnWire = (sent: Sent): Json => {
   const { pages, ...rest } = sent;
-  return (pages.length === 0 ? rest : sent) as unknown as Json;
+  return {
+    ...(pages.length === 0 ? rest : sent),
+    parts: sent.parts.map(({ key, value }) => ({
+      key,
+      value: sentSettings(key, value),
+    })),
+  } as unknown as Json;
 };
 
 const keptPagesOf = (parts: readonly SentPart[]): readonly string[] => [
@@ -472,7 +476,6 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
   };
 
   let known: Known | null = null;
-  // Keeping a copy and reading one take turns, so what is known here is what stands on disk.
   const inTurn = serially();
 
   const readNow = async (): Promise<Copy | null> => {
@@ -700,7 +703,6 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     return opened?.views.get(id) ?? null;
   };
 
-  // The answer is read in the same turn, since the next copy clears this one's folder.
   const fromCopy = <A>(
     id: TendyId,
     work: (copy: CopyRead) => Promise<A>,

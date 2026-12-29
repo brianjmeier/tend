@@ -1,5 +1,3 @@
-// Only the short-lived download helper reads archive bytes. Home handles
-// metadata and gives SSH a file, including when the cache is already warm.
 import { open, rename, rm, mkdir, lstat } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Timers } from "../../../../packages/world/src/index";
@@ -68,7 +66,6 @@ export const downloadArchive = async (
     !/^[0-9a-f]{64}$/.test(expected)
   )
     throw new Error("Invalid peer archive metadata");
-  // A download that moves is never cut, however slow: only silence ends it.
   const silence = new AbortController();
   const signal = AbortSignal.any([given, silence.signal]);
   const hush = () =>

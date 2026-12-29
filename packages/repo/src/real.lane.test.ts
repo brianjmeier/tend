@@ -712,8 +712,6 @@ const ensured = async (repo: Repo, remote: Remote): Promise<RepoDir> =>
 const exists = async (path: string): Promise<boolean> =>
   (await world.files.kind(path)).kind !== "missing";
 
-// Answers git --version as an older Git would, and refuses --attr-source the
-// way Git before 2.41 does; every other command runs on the bench's git.
 const olderGit = (
   said: string,
 ): { readonly processes: Processes; readonly commands: Command[] } => {

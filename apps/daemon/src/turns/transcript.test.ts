@@ -85,8 +85,6 @@ describe("a transcript", () => {
     const kept = transcript(files, clock, PATH, WHOLES_BYTES);
     await files.appendPrivate(PATH, new TextEncoder().encode("broken\n"));
     expect(await kept.answersAndMarks()).toEqual([]);
-    // An unrelated damaged row is first decoded on demand. Its fallback
-    // timestamp stays fixed across subsequent reads, including after release.
     clock.advance(1000);
     const damaged = (await kept.every())[100];
     expect(damaged?.at).toBe(new Date(FAKE_START + 1000).toISOString());

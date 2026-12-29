@@ -126,7 +126,6 @@ const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
   danger: "bg-red/10 text-red enabled:hover:bg-red/15",
 };
 
-// Round something as a whole, with room between the ring and the words it holds.
 export const RING_ROUND =
   "rounded-press focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-6";
 

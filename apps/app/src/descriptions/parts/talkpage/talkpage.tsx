@@ -128,7 +128,7 @@ function FaceHere({
     <div
       data-face={tendy.id}
       aria-current="page"
-      className="flex min-w-32 flex-1 items-center gap-1 py-1"
+      className="flex min-w-34 flex-1 items-center gap-1 py-1"
     >
       <span className="relative flex flex-none">
         <TalkFace live={live} tendy={tendy.id} size="asker" />
@@ -290,7 +290,7 @@ function BoardSheet({
         </header>
         <div
           data-base-ui-swipe-ignore=""
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-paper [&_[data-automations]]:ml-0! [&_[data-garden-strip]]:mx-4! [&_[data-head-face]]:hidden! [&_[data-head-tendy]]:hidden [&_[data-head-identity]_h1]:hidden [&_[data-head-trail]]:hidden!"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-paper [&_[data-listener-switch]]:ml-0! [&_[data-garden-strip]]:mx-4! [&_[data-head-face]]:hidden! [&_[data-head-tendy]]:hidden [&_[data-head-identity]_h1]:hidden [&_[data-head-trail]]:hidden!"
         >
           {children}
         </div>

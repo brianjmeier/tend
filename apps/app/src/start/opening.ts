@@ -18,7 +18,6 @@ import type { Point } from "../kit/pointer-drag";
 import type { Place } from "../shell/tabs";
 import type { Box } from "../transcript/scroll";
 
-/** What a window waits for: as the page has it, and as Tendy says it. */
 export type Waits = { readonly words: string; readonly says: string };
 
 export type Screen =
@@ -45,7 +44,6 @@ export type Cover =
 
 export type Shown =
   | { readonly kind: "over" }
-  /** Nothing is drawn any more, and the press that ended it is still kept from the page. */
   | { readonly kind: "shielding" }
   | {
       readonly kind: "opening";
@@ -92,18 +90,14 @@ export const WAITS_THERE: Waits = {
 
 export const DRAWN_LIMIT_MS = 1_000;
 export const PATIENCE_MS = 3_000;
-// Tendy is on its way down for as long as it keeps quiet.
 const LOWERS_MS = PATIENCE_MS;
 export const REVEAL_MS = 280;
-// With Tendy already in its corner, only a short fade remains.
 export const STANDING_REVEAL_MS = 100;
 const CLIMBS_MS = 260;
 const RETREATS_MS = 500;
 const FINDS_MS = 150;
-// A click comes this soon after the finger lifts, or not at all.
 const CLICKS_MS = 400;
 const LOWERS_TO = 0.6;
-// Above the words of a page that tells what went wrong.
 const NOTICES_AT = 0.3;
 const ABOVE_PX = SPRITE.height;
 const KNOT_ASIDE = SPRITE.width * 0.36;
@@ -117,7 +111,6 @@ type Stood = {
   readonly palette: Palette;
 };
 
-// Where the corner is on every screen without its own insets.
 const FIRST_STOOD: Stood = {
   right: 23.75,
   bottom: 22,
@@ -306,7 +299,6 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   const waits = ({ says }: Waits): void => {
     changes({ says: patient ? says : null, cover: { kind: "off" } });
   };
-  // The corner Tendy is on its way to can be drawn anew, or go.
   const moved = (): boolean => {
     if (shown.kind !== "opening" || roomNow === null) return false;
     if (shown.corner === null || corners.has(shown.corner)) return false;

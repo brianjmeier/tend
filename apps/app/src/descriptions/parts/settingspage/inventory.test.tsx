@@ -108,10 +108,10 @@ const INHERITED: readonly Row[] = [
     default: "reviewing",
   },
   {
-    id: "automations",
+    id: "listeners",
     heading: "Tend",
     job: "gardens",
-    label: "Automations",
+    label: "Listeners",
     control: ON_OFF,
     default: "on",
   },
@@ -441,7 +441,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
       secrets: ["github.token"],
       safety: ["gate.safety", "safety-rules.rules", "safety-rules.decisions"],
       gardens: [
-        "automations",
+        "listeners",
         "repository",
         "programs",
         "models.release",
@@ -518,7 +518,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
     );
   });
 
-  test("Safety chosen at Home is inherited, while pausing Automations in one garden leaves Home on", async () => {
+  test("Safety chosen at Home is inherited, while pausing Listeners in one garden leaves Home on", async () => {
     const { client, daemons } = await connectedApp();
     try {
       const local = daemons.daemon(0);
@@ -566,24 +566,24 @@ describe("every row of the inventory can be read and set on the one page", () =>
         chosen: false,
         setting: { value: "yolo" },
       });
-      expect(await read(garden, "automations")).toMatchObject({
+      expect(await read(garden, "listeners")).toMatchObject({
         chosen: false,
         setting: { value: "on" },
       });
       await press(
         within(
           gardenShown(garden)!.querySelector<HTMLElement>(
-            '[data-setting="automations"]',
+            '[data-setting="listeners"]',
           )!,
         ).getByRole("radio", { name: "Off" }),
       );
       await waitFor(async () =>
-        expect(await read(garden, "automations")).toMatchObject({
+        expect(await read(garden, "listeners")).toMatchObject({
           chosen: true,
           setting: { value: "off" },
         }),
       );
-      expect((await read(home, "automations"))?.setting.value).toBe("on");
+      expect((await read(home, "listeners"))?.setting.value).toBe("on");
     } finally {
       cleanup();
       await daemons.stop();

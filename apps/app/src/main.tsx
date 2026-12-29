@@ -437,7 +437,6 @@ const startPorts: StartPorts = {
   draw: drawn,
 };
 
-// Not for a phone: over a slow link the first line may rightly take longer.
 const answering = (client: Client): Client =>
   firstLineWithin(client, clock, START_LIMIT_MS);
 

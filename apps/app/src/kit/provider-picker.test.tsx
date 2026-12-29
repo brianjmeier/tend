@@ -1,0 +1,275 @@
+import "../../test-support/dom";
+import { afterEach, expect, test } from "bun:test";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  Effort,
+  ModelId,
+  ProgramName,
+  type ModelOptions,
+  type ProviderChoice,
+  type MapCard,
+} from "../../../../packages/protocol/src/index";
+import { Timed } from "../../test-support/descriptions/seen";
+import { ProviderPicker } from "./provider-picker";
+afterEach(cleanup);
+const program = ProgramName.spelled("claude-code");
+const own: MapCard = { program, credential: { kind: "own" } };
+const key: MapCard = { program, credential: { kind: "tag", name: "api.1" } };
+const lock = { machine: "mac", account: key, instance: null };
+const high = Effort.spelled("high");
+const opus = ModelId.spelled("claude-opus-5-6");
+const sonnet = ModelId.spelled("claude-sonnet-4-6");
+const models = [
+  { name: "Claude Opus 5.6", id: ModelId.spelled("opus") },
+  { name: "Claude Sonnet 4.6", id: sonnet },
+].map((m) => ({
+  ...m,
+  efforts: [high],
+  preferred: false,
+  route: null,
+  defaultEffort: null,
+  context: null,
+  output: null,
+  reasoning: null,
+  images: null,
+  price: null,
+}));
+const opts: ModelOptions = {
+  machine: "mac",
+  catalog: {
+    entries: [
+      {
+        name: program,
+        shown: "Claude Code",
+        kind: "claude-code",
+        on: true,
+        models: {
+          listed: { models, at: "2026-01-01T00:00:00Z" },
+          failed: null,
+        },
+        accounts: [],
+      },
+    ],
+    banned: [],
+    maps: [],
+    ladders: [],
+  },
+  order: { accounts: [own, key], models: [] },
+  inherited: { accounts: null, models: null },
+  approved: null,
+  providers: {
+    defaults: { model: opus, effort: high, lock: null },
+    personal: null,
+    connections: [
+      {
+        account: own,
+        billing: "subscription",
+        offers: models,
+        lockable: true,
+        instance: null,
+        defaultAllowed: true,
+      },
+      {
+        account: key,
+        billing: "key",
+        offers: models,
+        lockable: true,
+        instance: null,
+        defaultAllowed: true,
+      },
+    ],
+    legacy: false,
+    source: "role",
+    matches: [],
+    keys: [
+      {
+        program,
+        tag: "api.1",
+        label: "EU West",
+        endpoint: "https://eu.example.com",
+      },
+    ],
+  },
+  current: null,
+  custom: false,
+  temporary: false,
+  issue: null,
+  next: { ...own, model: models[0]!.id, effort: high },
+  available: [own, key].map((account) => ({
+    account,
+    until: null,
+    reason: null,
+    models: models.map((m) => m.id),
+  })),
+};
+const open = (value: ProviderChoice | null = null, options = opts) => {
+  const writes: (ProviderChoice | null)[] = [];
+  const view = render(
+    <ProviderPicker
+      options={options}
+      value={value}
+      save={async (x) => {
+        writes.push(x);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  return {
+    view,
+    writes,
+    press: async (name: string | RegExp) => {
+      await act(async () => {
+        fireEvent.click(view.getByRole("button", { name }));
+      });
+    },
+  };
+};
+test("a model choice follows available providers and never freezes the account list", async () => {
+  const { view, writes, press } = open();
+  expect(view.queryByText("Try next")).toBeNull();
+  await press(/Claude Sonnet 4.6/);
+  await press("Save");
+  expect(writes).toEqual([{ model: sonnet, effort: high, lock: null }]);
+});
+test("resetting the personal model keeps a deliberate lock even if it matches the default today", async () => {
+  const { writes, press } = open({ model: sonnet, effort: high, lock });
+  await press(/Use default/);
+  await press("Save");
+  expect(writes).toEqual([{ model: null, effort: null, lock }]);
+});
+test("only explicitly locking a provider persists it and shows the endpoint", async () => {
+  const { press, writes, view } = open();
+  await press(/Subscriptions first/);
+  await press(/EU West/);
+  expect(view.getByText(/eu.example.com/)).toBeTruthy();
+  await press("Save");
+  expect(writes).toEqual([{ model: null, effort: null, lock }]);
+});
+test("a metered key takes over automatically when the first subscription is limited", () => {
+  const { view } = open(null, {
+    ...opts,
+    next: { ...key, model: models[0]!.id, effort: high },
+    available: opts.available.map((one, i) =>
+      i ? one : { ...one, reason: "Account limit" },
+    ),
+  });
+  expect(view.getByText(/Next turn via EU West/)).toBeTruthy();
+});
+
+import { ModelDefaults, ModelMatches } from "../settings/provider-settings";
+import {
+  RoleId,
+  type ModelDefault,
+  type ModelMatch,
+} from "../../../../packages/protocol/src/index";
+
+test("setting one role default does not copy a garden provider or change its model", async () => {
+  const defaults: ModelDefault[][] = [];
+  const view = render(
+    <ModelDefaults
+      options={opts}
+      roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]}
+      name="Willow"
+      held={false}
+      own={[{ role: null, lock, model: sonnet, effort: high }]}
+      write={async (rows) => {
+        defaults.push([...rows]);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.change(view.getByLabelText("Set a role default"), {
+    target: { value: "builder" },
+  });
+  fireEvent.click(view.getByRole("button", { name: /Claude Opus 5.6/ }));
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
+  });
+  expect(defaults).toEqual([
+    [
+      { role: null, lock, model: sonnet, effort: high },
+      {
+        role: RoleId.spelled("builder"),
+        model: opus,
+        effort: high,
+        lock: null,
+      },
+    ],
+  ]);
+});
+
+test("a manual model match records the provider id, offer and catalog evidence", async () => {
+  const writes: ModelMatch[][] = [];
+  const view = render(
+    <ModelMatches
+      options={opts}
+      own={[]}
+      held={false}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+      ask={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(view.getByRole("button", { name: /Review a match/ }));
+  expect(view.getByRole("button", { name: /Ask a Tendy/ })).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Keep separate" }));
+  });
+  expect(writes[0]?.[0]).toMatchObject({
+    program,
+    id: models[0]!.id,
+    model: null,
+    evidence: expect.any(String),
+  });
+});
+
+test("Use garden on a role resets only the model, and a provider-only default stays visible", async () => {
+  const writes: ModelDefault[][] = [];
+  const role = RoleId.spelled("builder");
+  const view = render(
+    <ModelDefaults
+      options={opts}
+      roles={[{ value: role, label: "Builder" }]}
+      name="Home"
+      held={false}
+      own={[{ role, model: sonnet, effort: high, lock }]}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Use garden" }));
+  });
+  expect(writes).toEqual([[{ role, model: null, effort: null, lock }]]);
+});
+test("a child preset editor keeps the inherited lock when choosing a model", async () => {
+  const view = render(
+    <ModelDefaults
+      options={{
+        ...opts,
+        providers: {
+          ...opts.providers!,
+          defaults: { model: opus, effort: high, lock },
+        },
+      }}
+      roles={[]}
+      name="Weather"
+      held={false}
+      own={[]}
+      write={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(
+    view.getByRole("button", { name: "Change model for Weather" }),
+  );
+  expect(view.getByText(/Next turn via EU West/)).toBeTruthy();
+});

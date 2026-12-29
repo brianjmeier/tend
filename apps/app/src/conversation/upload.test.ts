@@ -120,7 +120,6 @@ describe("a file on its way to its machine", () => {
 
   const LONG = new Uint8Array(PIECE_BYTES * 3);
 
-  /** Sends a long file over a line that takes this long for each piece, and gives back the pieces' sizes. */
   const sizesOver = async (
     mostPiece: number,
     answersIn: (piece: number) => number | "lost",

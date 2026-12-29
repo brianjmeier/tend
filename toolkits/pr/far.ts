@@ -12,6 +12,7 @@ import {
   type Json,
   type LinkedMachine,
   type Tend,
+  type TendyId,
   type WaitsFor,
 } from "tend";
 
@@ -36,9 +37,11 @@ import {
   prBlock,
   prRef,
   same,
+  sameRepository,
 } from "./record";
 import type { PrRef, Refused } from "./reads";
 import { named, wrote, type Wrote } from "./send";
+import { commitWaitEdit } from "./tender";
 
 const WAITS_HERE = "pr.waitsHere";
 
@@ -83,7 +86,6 @@ export const farWaits = async (tend: Tend, pull: PrRef): Promise<Far> => {
   };
 };
 
-// A wait kept here is read against the linked machines again after its commit, since one of them may have kept the other half of a loop in between. Until that second read is kept, a note under OWED_PREFIX says the check is owed, so a restart or a closed store between the two still checks it.
 export const OWED_PREFIX = "farCheck:";
 
 export type Owed = {
@@ -201,7 +203,6 @@ export const recheck = async (
 const uncheckedWords = (owed: Owed, why: string): string =>
   `${named(owed.waits)} waits for ${named(owed.on)}. Tend is still checking the linked machines for a loop (${why}): if the wait closes one, Tend takes it back off and tells you.`;
 
-// The wait is kept; only its second read against the linked machines is still owed, so the answer is done and says so.
 export const stillChecking = (
   answer: Wrote,
   committed: Checked<unknown>,
@@ -221,15 +222,14 @@ export type Checked<T> =
       readonly why: string;
     };
 
-// Commits a wait read against the linked machines, then reads them again; when that second read shows a loop, or cannot be read, it takes back exactly the reasons this call added, and nothing that was there before.
 export const keptChecked = async <T>(
   tend: Tend,
   added: WaitsFor<PrRef>,
-  edit: (repo: Repo, far: Far) => Edited<T> | Refused,
+  edit: (repo: Repo, far: Far, garden: TendyId | null) => Edited<T> | Refused,
 ): Promise<Checked<T>> => {
   const far = await farWaits(tend, added.waits);
-  const committed = await commitWaits(tend, added.waits, (repo) => {
-    const edited = edit(repo, far);
+  const committed = await commitWaitEdit(tend, added.waits, (repo, garden) => {
+    const edited = edit(repo, far, garden);
     if (edited.kind === "refused") return edited;
     const owed = addedBy(edited.records, added);
     return owed.length === 0
@@ -276,6 +276,49 @@ export const owedIn = async (tend: Tend): Promise<readonly OwedAt[]> => {
   return owed;
 };
 
+const proposals = new WeakMap<
+  Tend["world"],
+  Set<{ readonly machine: Tend["machine"]; readonly edge: WaitsFor<PrRef> }>
+>();
+
+const proposedHere = (tend: Tend, pull: PrRef): readonly WaitsFor<PrRef>[] =>
+  [...(proposals.get(tend.world) ?? [])].flatMap(({ machine, edge }) =>
+    machine === tend.machine && sameRepository(edge.waits, pull) ? [edge] : [],
+  );
+
+export const replaceChecked = async <T>(
+  tend: Tend,
+  pull: PrRef,
+  numbers: readonly number[],
+  edit: (repo: Repo, far: Far, garden: TendyId | null) => Edited<T> | Refused,
+): Promise<Committed<T>> => {
+  const edges = numbers.map((number) => ({
+    machine: tend.machine,
+    edge: {
+      waits: pull,
+      on: { ...pull, number },
+    },
+  }));
+  const pending =
+    proposals.get(tend.world) ?? new Set<(typeof edges)[number]>();
+  proposals.set(tend.world, pending);
+  for (const edge of edges) pending.add(edge);
+  try {
+    const far = await farWaits(tend, pull);
+    return await commitWaitEdit(tend, pull, (repo, garden) =>
+      edit(
+        repo,
+        far.kind === "read"
+          ? { kind: "read", waits: [...far.waits, ...proposedHere(tend, pull)] }
+          : far,
+        garden,
+      ),
+    );
+  } finally {
+    for (const edge of edges) pending.delete(edge);
+  }
+};
+
 const waitsHere = async (
   tend: Tend,
   owner: string,
@@ -290,7 +333,7 @@ const waitsHere = async (
           refusing: "invalid",
           why: `what pr keeps for ${now.unreadable.join(", ")} does not read here`,
         }
-      : unedited(waitsIn(now)),
+      : unedited([...waitsIn(now), ...proposedHere(tend, pull)]),
   );
   return read.kind === "committed"
     ? doneAll({ waits: read.value as unknown as Json })

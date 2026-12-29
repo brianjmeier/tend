@@ -1,5 +1,4 @@
 export type Page = {
-  /** Waits until a control with this name can be pressed, then presses it. */
   press(name: string): Promise<void>;
   write(field: string, words: string): Promise<void>;
   sees(words: string): Promise<void>;
@@ -19,7 +18,6 @@ export type Journey = {
 };
 
 export type Evidence = {
-  /** Keeps what the page shows now, and answers the files it wrote. */
   keep(name: string): Promise<readonly string[]>;
 };
 
@@ -52,7 +50,6 @@ type Ran = Pick<Result, "evidence"> &
 const wordsOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** Steps in order, ending at the first that fails. Losing a picture never hides why it did. */
 export const walked = async (
   steps: readonly Step[],
   page: Page,
@@ -81,7 +78,6 @@ export const walked = async (
   return { kind: "passed", evidence: kept };
 };
 
-/** Ends a wait on something that may never answer, such as a page stuck in a loop. */
 export const limited = async <T>(
   act: Promise<T>,
   ms: number,

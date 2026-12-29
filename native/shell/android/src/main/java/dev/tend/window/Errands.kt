@@ -8,7 +8,6 @@ import android.net.Uri
 import android.provider.AlarmClock
 import org.json.JSONObject
 
-// Does the one thing the person just pressed for, by handing it to the app that does it. The page has shown them all of it.
 object Errands {
   private const val MOST_LINK = 4096
   private const val MOST_TEXT = 8192

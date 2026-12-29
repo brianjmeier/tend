@@ -168,7 +168,6 @@ export const createDaemonRuntime = () => {
     const begin = (): void => {
       void close();
     };
-    // A child that failed to close stays held by its parent, whose own close then waits for it and carries its failure.
     const release = parent.finalizers.add(() => {
       void close();
       return drained.promise;

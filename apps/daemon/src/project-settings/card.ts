@@ -19,14 +19,12 @@ import { reminderStated, type Stated } from "../asks/index";
 
 export type Own = Extract<Brings, { readonly kind: "own" }>;
 
-/** A version of a project's settings that waits for the person's answer. */
 export type Asked = Pick<Own, "called" | "print" | "shown"> & {
   readonly notUsed: readonly ProjectLine[];
   readonly project: string;
   readonly folder: string;
   readonly prints: readonly string[];
   readonly tendies: readonly TendyId[];
-  /** The person has said, so those who still stand here only have to be started. */
   readonly isAnswered: boolean;
 };
 
@@ -113,7 +111,6 @@ export const cardOf = (asked: Asked, now: number): Stated => {
       ? projectCard({
           lines: [
             ...shown.rows,
-            // Any folder can claim an origin, so the card says which one this is.
             { says: "The folder is", code: unseenEscaped(folder) },
           ],
           folds: [

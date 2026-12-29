@@ -202,7 +202,6 @@ test("a press on a download is never held back, at rest or while Tendy moves", a
       top: 3000,
       height: 300,
     });
-    // Hold the first animation frame so every press falls in the same swing.
     const env = {
       window,
       document,

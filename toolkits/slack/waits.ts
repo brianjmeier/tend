@@ -35,12 +35,10 @@ import {
 
 export const REPLY_LOOK_MS = 60_000;
 
-/** Messages in the channel that are for nobody in particular come together, this far apart. */
 export const LETTERS_APART_MS = 60 * 60_000;
 
 export const WAIT_FOR_MS = 24 * 60 * 60_000;
 
-// The look that ends the wait ends the rest too. This is longer, so a machine that was off for days looks for the reply before the rest runs out.
 const REST_FOR_MS = 7 * WAIT_FOR_MS;
 
 const REPLY = "a reply in Slack";
@@ -49,7 +47,6 @@ export type Waits = "reply" | "watch";
 
 const KINDS: readonly Waits[] = ["reply", "watch"];
 
-/** What was asked, from the first question the wait stands for. A message later than asked may answer it: one by names or that mentions by, or any when anyone is true. */
 type Question = {
   readonly asked: string;
   readonly by: string | null;
@@ -63,7 +60,6 @@ export type Wait = Place & {
   readonly question: Question;
 };
 
-/** The last letter with news of a channel. A question asked from asked on was told of all up to read, or how to read it. */
 type Letter = {
   readonly at: number;
   readonly asked: string;
@@ -116,7 +112,6 @@ const waitIn = (kind: Waits, kept: Json | null): Wait | null => {
   return { kind, channel, thread, since, question };
 };
 
-/** Tells Tend, at each look, that its Tendy rests on the reply, so that a promise cut short comes back. */
 const rest = (
   tend: Tend,
   tendy: TendyId,
@@ -149,7 +144,6 @@ export const waitHere = async (
   return kept;
 };
 
-/** Answers what to tell the Tendy, or null when the wait could not be kept. */
 export const waitForReply = async (
   tend: Tend,
   tendy: TendyId,
@@ -170,7 +164,6 @@ export const waitForReply = async (
   return kept.kind === "written" ? waitingWords(place, question) : null;
 };
 
-/** Answers what ended, or null when Tend could not end it. */
 export const endWaits = async (
   tend: Tend,
   tendy: TendyId,
@@ -189,7 +182,6 @@ export const endWaits = async (
   );
 };
 
-/** Slack names a direct message by its own id or by the person's, and nobody mentions anybody in one. */
 const isDirect = (channel: string): boolean => /^[DUW]/.test(channel);
 
 const wakesWords = (place: Place, { anyone, by }: Question): string => {

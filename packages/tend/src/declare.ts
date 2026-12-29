@@ -40,9 +40,7 @@ type Runs = "later" | "reviewed" | "never";
 export type Critical = {
   readonly why: string;
   readonly runs: Runs;
-  /** Which values, or items of a list, only hold work back. Those still count from a garden that does not decide the setting. */
   readonly tightens?: (value: Json) => boolean;
-  /** Items of a list that do not hold work back count on the computer the person sits at only as kept there, never from a Home on another machine. */
   readonly widensOnlyHere?: true;
 } | null;
 
@@ -56,7 +54,6 @@ type Declares<Id, Job> = {
   readonly refuses: Refuses;
   readonly critical: Critical;
   readonly shownOn: ShownOn;
-  /** A choice that must be made in each garden. An ancestor cannot supply it. */
   readonly gardenOnly?: true;
 };
 

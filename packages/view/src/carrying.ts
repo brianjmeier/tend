@@ -212,8 +212,6 @@ export const carryRemoved = (
   pair: Pair,
 ): readonly Json[] => kept.filter((item) => !sameAs(item, pair));
 
-// Replace only this garden's rows when showing a pending settings change.
-// A removed local assignment can still be inherited from a garden above.
 export const proposedCarry = (
   reading: CarriedReading,
   here: TendyId,

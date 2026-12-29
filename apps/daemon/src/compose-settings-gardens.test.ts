@@ -413,7 +413,6 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
     tendy: TendyId,
   ): Promise<readonly string[]> =>
     (await rowsOf(daemon, tendy)).flatMap((row) =>
-      // Tend also reminds a Tendy whose turn left no result, whenever that turn ends.
       row.kind === "mail" &&
       row.from.kind === "tend" &&
       !row.words.startsWith("Your turn ended")
@@ -429,7 +428,6 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
 
   test("a Tendy mails a keeper by its name, and it and Home's Tendy are each told once that the set waits and where, and once that the person saved it", async () => {
     const { daemon, safety, safetyCall } = await keptCallers();
-    // Tend may remind the Builder of its result first, and that takes a turn too.
     for (const _ of [daemon.builder, safety])
       daemon.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }]);
     const mailed = await mails(daemon, "Please propose gate.safety.");

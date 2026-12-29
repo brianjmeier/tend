@@ -18,7 +18,6 @@ afterEach(() => {
   for (const mac of played.splice(0)) expect(mac.misfits).toEqual([]);
 });
 
-/** The driver's own words at the end of every act, since Tend has it wait for no window. */
 const NOT_WAITED =
   '\n\n⏭️ Window changes not observed: post_action_wait "none" returned without waiting. A later window change may be reported on the same caller\'s next action for that process.';
 const UNSURE = { verified: false, effect: "unverifiable" } as const;
@@ -27,7 +26,6 @@ const CHROME_KEY =
 
 type Says = readonly [words: string, facts: { readonly [key: string]: Json }];
 
-/** What a Tendy hears of an act the driver answers so, after a look that held these words alone, or all rows. */
 const heard = async (
   [name, input, tool]: readonly [
     string,
@@ -188,7 +186,6 @@ test("what the driver warns of after a click is kept, and its way to the front i
   expect(said).not.toContain("computer.takeOver");
 });
 
-/** The driver leads with what matters, or ends its first line with it. */
 test.each([
   [
     "a menu that may still be open",
@@ -355,7 +352,6 @@ test("an act nobody saw do anything is said to be so, and one the driver confirm
       ),
     ).not.toContain(doubt);
   }
-  // The rows that changed after it say what it did.
   expect(await heard(KEY, ["✅ Pressed it.", UNSURE])).toContain(doubt);
 });
 

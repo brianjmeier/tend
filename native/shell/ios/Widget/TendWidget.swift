@@ -21,7 +21,6 @@ struct PinnedProvider: TimelineProvider {
     completion(entry())
   }
 
-  // The app reloads the timeline when the pin changes, so the widget never polls.
   func getTimeline(in context: Context, completion: @escaping (Timeline<PinnedEntry>) -> Void) {
     completion(Timeline(entries: [entry()], policy: .never))
   }

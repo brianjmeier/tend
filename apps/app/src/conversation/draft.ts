@@ -4,19 +4,16 @@ import { ANSWER_PATIENCE_MS, retryIn } from "../retry";
 
 export const DRAFT_SAVE_MS = 350;
 
-/** A line that is down is waited for in silence, as the page says so itself. Any other no to a save is said once. All are asked again at a slowing pace, but for a plain no to only looking. */
 export type DraftRefused = {
   readonly kind: "refused";
   readonly by: "line" | "machine" | "computer";
   readonly why: string;
 };
 
-/** What the computer holds now. */
 export type DraftFound = { readonly kind: "held" } & DraftHeld;
 
 export type DraftPorts = {
   readonly read: () => Promise<DraftFound | DraftRefused>;
-  /** The computer takes the words only while it still holds that version. */
   readonly replace: (
     version: string,
     words: string,
@@ -37,15 +34,9 @@ export type Draft = {
   readonly flush: () => void;
   readonly open: () => void;
   readonly leave: () => void;
-  /** Another screen may have changed the draft: ask what it is now. */
   readonly look: () => void;
   readonly line: (up: boolean) => void;
   readonly composing: (now: boolean) => void;
-  /**
-   * The computer is putting words in the draft's place itself, so nothing is
-   * asked or saved until it is done. Resolves to the draft it replaced, if this
-   * page had never seen it.
-   */
   readonly replacing: (
     words: string,
     done: Promise<DraftReplaced | "refused" | "no answer">,
@@ -60,14 +51,12 @@ const isWordPart = (one: string | undefined): boolean =>
 const endsAt = (text: string, at: number): boolean =>
   !isWordPart(text[at - 1]) || !isWordPart(text[at]);
 
-// Whole words only: "a" is not in "banana".
 const holds = (text: string, part: string): boolean => {
   for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1))
     if (endsAt(text, at) && endsAt(text, at + part.length)) return true;
   return false;
 };
 
-/** What is left in the box once words typed there have gone: a draft that arrived meanwhile stands before them. */
 export const draftWithout = (draft: string, words: string): string => {
   if (draft === words) return "";
   return draft.endsWith(GAP + words)
@@ -75,7 +64,6 @@ export const draftWithout = (draft: string, words: string): string => {
     : draft;
 };
 
-/** What a text went on with after the words it shares with another. Null in the middle of a word, or where it does not begin with them. */
 const wentOnWith = (text: string, shared: string): string | null => {
   const rest = text.slice(shared.length);
   return shared.trim() !== "" && text.startsWith(shared) && /^\s/.test(rest)
@@ -83,11 +71,6 @@ const wentOnWith = (text: string, shared: string): string | null => {
     : null;
 };
 
-/**
- * What was found on the computer comes first, then what was typed here. The
- * person may be in the middle of a word, so nothing typed on either screen is
- * ever left out. Words both went on from stand there once.
- */
 const joined = (found: string, box: string, before: string): string => {
   if (box.trim() === "") return found;
   if (found.trim() === "" || holds(box, found)) return box;
@@ -102,25 +85,16 @@ const NOTHING_READ: DraftHeld = { version: "", draft: "" };
 
 type Armed = { readonly handle: unknown };
 
-/**
- * Keeps the box's words on the computer. The box is unsaved whenever it differs
- * from what the computer is known to hold, or a save has not been answered.
- */
 export const draftKeeper = (
   ports: DraftPorts,
   words: string,
   timers: Timers,
 ): Draft => {
   let value = words;
-  /** What the computer held when it last answered. */
   let held = NOTHING_READ;
-  /** Words that may have got there since, as no answer came. */
   const unanswered = new Set<string>();
-  /** Those of them that the next answer settles: it knows nothing of what was added after it was asked for. */
   let settling: readonly string[] = [];
-  /** What the computer was given while the box could not change, and the words of another screen in it. */
   let tucked: { readonly all: string; readonly theirs: string } | null = null;
-  /** The person typed since then, even if the text is the same again. */
   let isTouched = false;
   let isOpen = false;
   let isUp = true;
@@ -146,7 +120,6 @@ export const draftKeeper = (
       ports.refused(why);
       isTold = true;
     }
-    // A plain no is no line that comes back, so nobody waits for it in a chat that is closed.
     if (!isUnsaved() && (!isOpen || by === "computer")) return;
     if (!isOpen && by === "computer") return;
     retry = disarmed(retry);
@@ -178,7 +151,6 @@ export const draftKeeper = (
   const theirsIn = (found: string): string =>
     found === tucked?.all ? tucked.theirs : found;
 
-  // A box nobody has open is left as it is. Its words still reach the computer, after the ones found there.
   const joinedUnseen = async (found: DraftHeld): Promise<void> => {
     if (!isUp || value === held.draft) return;
     const theirs = theirsIn(found.draft);
@@ -189,7 +161,6 @@ export const draftKeeper = (
     if (answer.draft !== all) await joinedUnseen(answer);
   };
 
-  /** Whether to go on: another screen's words may have to wait until the box can take them. */
   const took = async (found: DraftHeld): Promise<boolean> => {
     if (knows(found.draft)) {
       answered(found);
@@ -219,7 +190,6 @@ export const draftKeeper = (
     unanswered.add(words);
     settling = [...unanswered];
     const answer = await ports.replace(version, words);
-    // It holds the version that was named and still did not take the words: asking at once would ask for ever.
     return answer.kind === "held" &&
       answer.version === version &&
       answer.draft !== words
@@ -264,7 +234,6 @@ export const draftKeeper = (
       value = next;
       isTouched = true;
       if (next !== "") return saveSoon();
-      // An emptied field composes nothing any more, and may not say so.
       isComposing = false;
       flush();
     },
@@ -286,7 +255,6 @@ export const draftKeeper = (
     },
     composing: (now) => {
       isComposing = now;
-      // The last characters can reach the box just after composing ends.
       if (!now) saveSoon();
     },
     replacing: async (words, done) => {
@@ -297,7 +265,6 @@ export const draftKeeper = (
         isPaused = false;
         look();
       };
-      // However late its answer, saving goes on.
       const patience = timers.setTimeout(goesOn, ANSWER_PATIENCE_MS);
       const put = await done;
       timers.clearTimeout(patience);

@@ -46,7 +46,6 @@ export type Evidence = {
   readonly tender: boolean;
   readonly asked: Asked;
   readonly now: number;
-  /** What the change's own agreement still holds, in words. */
   readonly own: readonly string[];
 };
 

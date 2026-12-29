@@ -256,7 +256,6 @@ export const servingOf = (
   };
 };
 
-/** The ban that keeps a route from running, if there is one. Every choice of a model asks it. */
 export type BanOn = (route: Route) => ModelBan<Credential> | null;
 
 export type WalkAccount = AccountCard & { readonly usable: boolean };
@@ -362,6 +361,7 @@ export type Decision =
   | { readonly kind: "stay" }
   | {
       readonly kind: "move";
+      readonly freshSession?: boolean;
       readonly to: Route;
       readonly wanted: Wanted | null;
       readonly why: Why;

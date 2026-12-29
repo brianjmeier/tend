@@ -75,7 +75,6 @@ export const Bare = memo(function Bare({
   );
 });
 
-/** Whether a card stands on the board now, told to whoever drew it. */
 export const useHoldsOf = (board: RefObject<HTMLElement | null>): Holds => {
   const heard = useContext(HeardHolds);
   const [holds, setHolds] = useState<Holds>("no card");
@@ -95,7 +94,6 @@ export const useHoldsOf = (board: RefObject<HTMLElement | null>): Holds => {
   return holds;
 };
 
-/** When each card a Tendy drew was last drawn, to tell what changed since the person looked. */
 export const useMarksOn = (tendy: TendyId): ReadonlyMap<string, string> => {
   const live = useLive();
   const offered = useOffered();

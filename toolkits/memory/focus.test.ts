@@ -69,7 +69,6 @@ test("the distances from one garden are those to each, whatever was asked before
   const ids = tree.entries.map((one) => one.id);
   const from = (garden: string) =>
     ids.map(distancesFrom(rosterById(tree), garden as TendyId));
-  // home, a, b, a1, a2, b1
   expect([from("home"), from("a1"), from("b"), from("gone")]).toEqual([
     [0, 1, 1, 2, 2, 2],
     [2, 1, 3, 0, 2, 4],

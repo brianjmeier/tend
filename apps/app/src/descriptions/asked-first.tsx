@@ -58,7 +58,6 @@ function Asking({
   readonly onAnswer: (go: boolean) => void;
 }) {
   const [typed, setTyped] = useState("");
-  // An ask also stands outside any description, on a phone's answer sheet or over other windows, and its cover is then the window's.
   const place = usePlaceHere() ?? IN_THE_WINDOW;
   const ready = asked.types === null || typesGateWords(typed);
   return (

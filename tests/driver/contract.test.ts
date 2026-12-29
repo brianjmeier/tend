@@ -1,206 +1,156 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { macDriver } from "../../apps/pack/src/mac-driver";
-import { realWorld } from "../../packages/world/src/real";
-import { isRecord } from "../../packages/protocol/src/index";
+import { expect, test } from "bun:test";
+import { MCP_PROXY_RESULT } from "tend";
+import { garden } from "tend/testing";
+import computer from "../../toolkits/computer/index";
+import { openDriver, type Driver } from "../../toolkits/computer/driver";
 import {
-  eachLine,
-  openDriver,
-  saidIn,
-  type Driver,
-} from "../../toolkits/computer/driver";
-import { misfit, TOOLS } from "../../toolkits/computer/fixtures";
+  allows,
+  calmMac,
+  inTime,
+  personsSettings,
+  playMac,
+  role,
+  text,
+  TOOLS,
+  type Answers,
+} from "../../toolkits/computer/fixtures";
 import { inOurWords } from "../../toolkits/computer/words";
-import { isGitHubsMac } from "./where";
 
-const REPO = resolve(import.meta.dir, "../..");
-const FETCHED_WITHIN_MS = 6 * 60_000;
-
-type Shape = {
-  readonly type?: string | readonly string[];
-  readonly enum?: readonly string[];
-  readonly required?: readonly string[];
-  readonly additionalProperties?: boolean;
-  readonly properties?: { readonly [name: string]: Shape };
-  readonly items?: Shape;
-  readonly anyOf?: readonly Shape[];
-};
-type Listed = {
-  readonly name: string;
-  readonly inputSchema: Shape;
-  readonly outputSchema?: Shape;
+const macWith = (answers: Answers) => {
+  const g = garden({
+    toolkits: [computer, personsSettings("", "not listed")],
+    roles: [role("driver", ["computer"])],
+  });
+  playMac(
+    g.world.processes,
+    "/opt/tend",
+    { screen: true, accessibility: true },
+    answers,
+  );
+  const tend = g.wear("driver");
+  allows(g, tend, ["Notes"]);
+  return { g, tend };
 };
 
-const toolsOf = async (program: string): Promise<readonly Listed[]> => {
-  const started = await realWorld().processes.pipe({
-    program,
-    args: ["mcp", "--direct", "--embedded"],
-    cwd: "/",
-    env: [
-      ["CUA_DRIVER_EMBEDDED", "1"],
-      ["CUA_DRIVER_RS_TELEMETRY_ENABLED", "false"],
-      ["CUA_TELEMETRY_ENABLED", "false"],
-      ["CUA_DRIVER_RS_UPDATE_CHECK", "false"],
-    ],
-    stdin: new Uint8Array(),
+const connected = async (
+  run: (
+    call: (
+      tool: string,
+      input: Parameters<Driver["call"]>[1],
+    ) => ReturnType<Driver["call"]>,
+  ) => Promise<void>,
+) => {
+  const { tend } = macWith(calmMac);
+  const driver = await openDriver(tend.world, "/opt/tend/cua-driver", () => {});
+  if (typeof driver === "string") throw new Error(driver);
+  const signal = new AbortController().signal;
+  try {
+    await run((tool, input) => driver.call(tool, input, signal, signal));
+  } finally {
+    await driver.close();
+  }
+};
+
+test("the connection carries each supported action and reading with the driver's required arguments", () =>
+  connected(async (call) => {
+    const window = { pid: 70, window_id: 7 };
+    const row = { ...window, element_token: "s00000001:1" };
+    const actions = {
+      list_windows: { pid: 70 },
+      bring_to_front: window,
+      launch_app: { name: "/Applications/Notes.app" },
+      get_window_state: {
+        ...window,
+        tree_format: "both",
+        include_screenshot: true,
+      },
+      click: { ...row, button: "left", count: 1 },
+      type_text: { ...row, text: "jam", literal: true },
+      press_key: { ...row, key: "Enter" },
+      hotkey: { ...row, keys: ["command", "s"] },
+      set_value: { ...row, value: "pears" },
+      invoke_menu: { ...window, path: ["File", "Save"] },
+      scroll: { ...window, direction: "down", amount: 2 },
+      drag: { ...window, from_x: 2, from_y: 3, to_x: 10, to_y: 8 },
+    };
+    expect(Object.keys(actions).sort()).toEqual(Object.keys(TOOLS).sort());
+    for (const [name, input] of Object.entries(actions))
+      expect(await call(name, { ...input, session: "notes" })).toMatchObject({
+        kind: "told",
+      });
+  }));
+
+test("the window title, row and picture reach the Tendy, and the row can be used", async () => {
+  const { tend } = macWith(calmMac);
+  const shown = await tend.call("computer.look", { window: 7 });
+  expect(shown).toMatchObject({
+    kind: "done",
+    done: {
+      [MCP_PROXY_RESULT]: {
+        content: [
+          {
+            type: "text",
+            text: expect.stringMatching(
+              /Notes: "Shopping".*s00000001:N.*AXButton "Add"/s,
+            ),
+          },
+          { type: "image", mimeType: "image/jpeg", data: "/9j/2Q==" },
+        ],
+      },
+    },
   });
-  if (started.kind !== "started") throw new Error(`${program} did not start`);
-  const { input, output } = started.piped;
-  let tools: readonly Listed[] = [];
-  const heard = eachLine(output, (line) => {
-    const { id, result } = saidIn(line);
-    if (id !== 2 || !isRecord(result)) return;
-    tools = result.tools as readonly Listed[];
-    void input.close();
-  });
-  const greeting = {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "tend", version: "1" },
-  };
-  for (const message of [
-    { id: 1, method: "initialize", params: greeting },
-    { method: "notifications/initialized" },
-    { id: 2, method: "tools/list", params: {} },
-  ])
-    await input.write(
-      new TextEncoder().encode(
-        `${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`,
+  expect(
+    (await tend.call("computer.click", { window: 7, element: "s00000001:1" }))
+      .kind,
+  ).toBe("done");
+});
+
+test("driver advice keeps the useful words but names only tools a Tendy can use", () => {
+  for (const name of Object.keys(TOOLS).filter((name) => name.includes("_"))) {
+    const words = inOurWords(`Check Notes. Then use ${name}.`);
+    expect(words).toContain("Check Notes.");
+    expect(words).not.toContain(name);
+  }
+  expect(inOurWords("Use get_window_state after list_windows.")).toBe(
+    "Use computer.look after computer.windows.",
+  );
+});
+
+test("an unchanged window tells the Tendy to look before repeating the action", async () => {
+  const { g, tend } = macWith((asked) =>
+    asked.input.since === undefined
+      ? calmMac(asked)
+      : text("read", { snapshot_id: "s00000002", since_status: "no_change" }),
+  );
+  await tend.call("computer.look", { window: 7 });
+  const clicked = await inTime(
+    g,
+    tend.call("computer.click", { window: 7, element: "s00000001:1" }),
+  );
+  expect(clicked).toMatchObject({
+    kind: "done",
+    done: {
+      said: expect.stringContaining(
+        "No row of your latest look has changed after this yet. Look again before you repeat it.",
       ),
-    );
-  await heard;
-  return tools;
-};
+    },
+  });
+});
 
-/** The driver Tend ships, fetched and signed as the packer does without a certificate. */
-const fetched = async (contents: string): Promise<string> => {
-  const world = realWorld();
-  const env = [["PATH", "/usr/bin:/bin"]] as const;
-  const why = await macDriver(world, REPO, contents, env);
-  if (why !== null) throw new Error(why);
-  const program = `${contents}/MacOS/cua-driver`;
-  // Its own signature names the app it came in, so macOS ends it anywhere else.
-  const signed = Bun.spawnSync(["codesign", "--force", "--sign", "-", program]);
-  if (signed.exitCode !== 0) throw new Error(signed.stderr.toString());
-  return program;
-};
-
-const answerOf = ({ outputSchema }: Listed): Shape =>
-  outputSchema!.anyOf!.find((one) => one.properties !== undefined)!;
-
-// It never acts, and never reads a window.
-describe.skipIf(!isGitHubsMac(process.env, process.platform))(
-  "the driver Tend ships",
-  () => {
-    const listed = new Map<string, Listed>();
-    let driver: Driver | undefined;
-    let contents = "";
-    let program = "";
-    const never = new AbortController().signal;
-
-    beforeAll(async () => {
-      contents = await mkdtemp(join(tmpdir(), "tend-driver-"));
-      program = await fetched(contents);
-      for (const tool of await toolsOf(program)) listed.set(tool.name, tool);
-      const opened = await openDriver(realWorld(), program, () => {});
-      if (typeof opened === "string") throw new Error(opened);
-      driver = opened;
-    }, FETCHED_WITHIN_MS);
-    afterAll(async () => {
-      await driver?.close();
-      await rm(contents, { recursive: true, force: true });
+test("unknown and missing arguments and an unknown tool return distinct refusals without losing the connection", () =>
+  connected(async (call) => {
+    for (const [name, input, why] of [
+      ["list_windows", { x: 1 }, "list_windows: unknown argument x"],
+      ["get_window_state", {}, "Missing required integer field: pid"],
+      [
+        "no_such_tool",
+        {},
+        "Permission denied: tool 'no_such_tool' has no reviewed risk classification",
+      ],
+    ] as const)
+      expect(await call(name, input)).toMatchObject({ kind: "refused", why });
+    expect(await call("list_windows", { pid: 70 })).toMatchObject({
+      kind: "told",
+      facts: { windows: [{ title: "Shopping" }, { title: "Recipes" }] },
     });
-
-    test("takes every argument Tend sends, needs no other, and refuses what the stand-in refuses", () => {
-      for (const [name, { needs, takes }] of Object.entries(TOOLS)) {
-        const input = listed.get(name)?.inputSchema;
-        expect({
-          name,
-          needs: [...(input?.required ?? [])].sort(),
-          strict: input?.additionalProperties,
-          takes: Object.fromEntries(
-            [...Object.keys(takes), "session"].map((argument) => {
-              const shape = input?.properties?.[argument];
-              return [argument, shape?.enum ?? shape?.type];
-            }),
-          ),
-        }).toEqual({
-          name,
-          needs: [...needs].sort(),
-          strict: false,
-          takes: { ...takes, session: "string" } as never,
-        });
-      }
-    });
-
-    test("answers with the fields Tend reads", () => {
-      const windows = answerOf(listed.get("list_windows")!).properties!
-        .windows!;
-      expect(windows.items!.required).toEqual(
-        expect.arrayContaining(["window_id", "pid", "app_name", "title"]),
-      );
-      const look = answerOf(listed.get("get_window_state")!).properties!;
-      expect(Object.keys(look)).toEqual(
-        expect.arrayContaining([
-          "snapshot_id",
-          "window_title",
-          "tree_markdown",
-          "screenshot_width",
-          "screenshot_height",
-        ]),
-      );
-      expect([...look.window_bounds!.required!].sort()).toEqual([
-        "height",
-        "width",
-        "x",
-        "y",
-      ]);
-      const {
-        element_token,
-        frame,
-        in_web_content,
-        is_password,
-        parent_index,
-      } = look.elements!.items!.properties!;
-      expect(element_token).toBeDefined();
-      // What keeps a password out of an answer rests on these.
-      expect(is_password!.type).toContain("boolean");
-      expect(parent_index!.type).toContain("integer");
-      expect(in_web_content!.type).toContain("boolean");
-      expect(
-        listed.get("get_window_state")!.inputSchema.properties!.since!.type,
-      ).toBe("string");
-      expect(look.since_status!.type).toContain("string");
-      expect(look.tree_diff!.type).toContain("string");
-      expect([...frame!.required!].sort()).toEqual(["h", "w", "x", "y"]);
-    });
-
-    test("has no tool whose name would reach a Tendy", () => {
-      for (const name of [...listed.keys()].filter((one) => one.includes("_")))
-        expect(inOurWords(`Do this first. Then use ${name}.`)).not.toContain(
-          name,
-        );
-    });
-
-    // No tool but one that reads a window says this, so it is looked up in the program.
-    test("has the word Tend reads for a window that did not change", async () => {
-      const bytes = Buffer.from(await Bun.file(program).arrayBuffer());
-      expect(bytes.includes("no_change")).toBe(true);
-    });
-
-    test("refuses an argument it does not know, one it misses and a tool it does not have, in the stand-in's words", async () => {
-      for (const [tool, input] of [
-        ["list_windows", { x: 1 }],
-        ["get_window_state", {}],
-        ["no_such_tool", {}],
-      ] as const) {
-        const told = await driver!.call(tool, input, never, never);
-        expect(told.kind === "refused" ? told.why : "").toStartWith(
-          misfit({ tool, input })!,
-        );
-      }
-    }, 20_000);
-  },
-);
+  }));

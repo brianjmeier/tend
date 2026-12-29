@@ -148,7 +148,7 @@ test("Settings and Safety transcripts and drafts reach the new owner", async () 
       (
         await rpcAnswer(pair.home, "settings.write", pair.home.app, {
           tendy: settings.id,
-          id: "automations",
+          id: "listeners",
           path: [],
           value: "off",
         })
@@ -156,14 +156,14 @@ test("Settings and Safety transcripts and drafts reach the new owner", async () 
     ).toBe("done");
     const key = "settings/gardens/" + settings.id;
     expect((await stateValuesOf(pair.home)).get(key)).toMatchObject({
-      automations: "off",
+      listeners: "off",
     });
     expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
     await homeOnly(pair, pair.home, "devbox");
     const after = await planted(pair, pair.far(), "devbox");
     expect(await snapshot(pair.far(), after)).toEqual(initial);
     expect((await stateValuesOf(pair.far())).get(key)).toMatchObject({
-      automations: "off",
+      listeners: "off",
     });
     expect((await stateValuesOf(pair.home)).has(key)).toBe(false);
     await message(pair.far(), settings.id, "after the move");
@@ -354,12 +354,26 @@ test("an open Safety question and its page follow the owner without leaving stal
 }, 30000);
 
 test("an offline claim restores the keeper snapshot and sets aside divergent changes", async () => {
-  const { pair, before, safety } = await start();
+  const { pair, before, safety, root } = await start();
   try {
     const settings = before.find((r) => r.kept.kind === "settings")!;
+    for (const [tendy, value] of [
+      [root, "off"],
+      [settings.id, "on"],
+    ] as const)
+      expect(
+        (
+          await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+            tendy,
+            id: "listeners",
+            path: [],
+            value,
+          })
+        ).kind,
+      ).toBe("done");
     await message(pair.home, settings.id, "before copy");
     await cycled(pair);
-    await until(
+    const saved = await until(
       () => keptCopyOn(pair.far()),
       (c) =>
         c?.home.gardens.some(
@@ -372,8 +386,15 @@ test("an offline claim restores the keeper snapshot and sets aside divergent cha
             ),
         ) === true,
     );
+    for (const [key, choice] of [
+      ["settings/home", "off"],
+      ["settings/gardens/" + settings.id, "on"],
+    ] as const) {
+      const value = saved!.home.parts.find((part) => part.key === key)?.value;
+      expect(value).toMatchObject({ automations: choice });
+      expect(value).not.toHaveProperty("listeners");
+    }
     await cutOff(pair);
-    // Asked before it hears of the cut, the far machine sends the read over the lost link.
     await until(
       async () => (await firstData(pair.far())).data.machines,
       (machines) => machines.some((one) => one.kind === "notConnected"),
@@ -386,6 +407,24 @@ test("an offline claim restores the keeper snapshot and sets aside divergent cha
       (await rpcAnswer(pair.far(), "tendies.claimHome", pair.far().app, {}))
         .kind,
     ).toBe("done");
+    const far = pair.far();
+    const switchOf = async (tendy: TendyId) =>
+      (await rpcAnswer(far, "tendies.settings", far.app, { tendy })).find(
+        (row) => row.setting.id === "listeners",
+      )?.setting.value;
+    expect(await switchOf(root)).toBe("off");
+    expect(await switchOf(settings.id)).toBe("on");
+    expect(
+      (
+        await rpcAnswer(far, "settings.write", far.app, {
+          tendy: settings.id,
+          id: "listeners",
+          path: [],
+          value: null,
+        })
+      ).kind,
+    ).toBe("done");
+    expect(await switchOf(settings.id)).toBe("off");
     pair.mend();
     await homeOnly(pair, pair.home, "devbox");
     const after = await planted(pair, pair.far(), "devbox");
@@ -412,8 +451,6 @@ test("an offline claim restores the keeper snapshot and sets aside divergent cha
 }, 30000);
 
 test("a live reviewer still has a parent after a move and restart", async () => {
-  // Use the acceptance supervisor and a harmless shelf call to create a
-  // real helper through the ordinary review path.
   let leaving = "";
   let sampled = "";
   let atDrop: Json | undefined;
@@ -1113,7 +1150,6 @@ test("a job's garden archived before Home moves goes with Home as archived, stay
         .map((one) => one.machine);
     const away = [
       (await stateValuesOf(pair.home)).has("roster/tendies/" + pots.id),
-      // The far machine may still hold what it last heard from here.
       await until(
         () => archivedOn(pair.far()),
         (machines) => machines.length === 1,

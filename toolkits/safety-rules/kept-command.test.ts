@@ -413,7 +413,7 @@ describe("what Safety makes of a command kept in a setting", () => {
     ]);
     g.choose(SCRIPT, "reach");
     g.wear("watcher");
-    g.automate(g.home, "on");
+    g.setListeners(g.home, "on");
     const looks = async (): Promise<void> => {
       await g.advance(60_000);
       await g.acted();

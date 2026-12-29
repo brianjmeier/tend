@@ -32,6 +32,9 @@ export const publishOn = async (
 
 export type GitHubVerdict = "approve" | "request-changes";
 
+export const checkedWords = (checked: readonly string[]): string =>
+  ["What we checked:", checked.join("  \n")].join("\n");
+
 export const postOn = async (
   tend: Tend,
   key: string,
@@ -52,8 +55,7 @@ export const postOn = async (
     comments: [...comments],
   };
   if (checked.length === 0) return tend.call("pr.review", review);
-  const body =
-    ["What we checked:", checked.join("  \n")].join("\n") + "\n\n" + summary;
+  const body = checkedWords(checked) + "\n\n" + summary;
   const sent = await tend.call("pr.review", { ...review, body });
   if (sent.kind === "done" && prior !== null) {
     if (await legacyRetire(tend, ref, prior).catch(() => false))

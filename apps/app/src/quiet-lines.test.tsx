@@ -62,7 +62,6 @@ import { NOW_EVERY_MS } from "./use-now";
 
 afterEach(cleanup);
 
-/** What a line hands the page: the document it was, or a new one on every line, as the page got before a quiet line kept it. */
 type Handed = "kept" | "always new";
 
 type View = {
@@ -395,7 +394,6 @@ const stepsDrawn = (seed: bigint, count: number): readonly Step[] => {
   });
 };
 
-/** React counts its ids over every page drawn in the file, so each id is named by where it first stands in this one. */
 const pageNow = (): string => {
   const ids = new Map<string, string>();
   return document.body.innerHTML.replace(/_r_[a-z0-9]+_/g, (id) => {
@@ -417,7 +415,6 @@ const played = async (view: View, handed: Handed, steps: readonly Step[]) => {
   return { seen, drawn: page.drawn.times };
 };
 
-/** A row's picks are read once for the listing a line brings. A page drawn on every line read them once more for the drawing. */
 const besidePicks = (calls: readonly string[]): readonly string[] =>
   calls.filter((call) => !call.startsWith("tendies.picks "));
 

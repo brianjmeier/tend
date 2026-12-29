@@ -41,7 +41,6 @@ afterEach(async () => {
   rmSync(temp, { recursive: true, force: true });
 });
 
-/** A `bun run test` whose one test has left its profile in `folder`. */
 const started = async (ends: Ends) => {
   const { promise, resolve } = Promise.withResolvers<string>();
   asked.set(ends, resolve);

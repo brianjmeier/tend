@@ -406,11 +406,66 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     expect([didFrom(g, from), lettersTo(g, idOf(tender))]).toEqual([
       [],
       [
-        `#4 closed without merging, so o/r#1 still waits for it, and Tend leaves it as it is: the person, or whoever tends it, removes it with pr.unblock #4.`,
+        `#4 closed without merging. Find out what o/r#1 still needs. Check for a replacement and update your wait if the dependency moved.`,
       ],
     ]);
     shows(g, DRAFT);
     expect(await blockedBy(tender)).toEqual(["#4"]);
+  });
+
+  test("an impossible prerequisite is repair work, not a release, even after restart", async () => {
+    const { g, tender } = await waitingOn(4, []);
+    stands(g, 4, "closed", 1);
+    shows(g, DRAFT);
+    await look(g);
+    g.restart();
+    shows(g, DRAFT);
+    expect(doneOf(await tender.call("pr.gates", B))).toMatchObject({
+      lands: false,
+      next: {
+        kind: "work",
+        who: "tender",
+        line: expect.stringContaining("#4 closed"),
+      },
+      blocked: [{ by: "#4" }],
+    });
+    stands(g, 4, "open", 1);
+    shows(g, DRAFT);
+    await look(g);
+    shows(g, DRAFT);
+    expect(doneOf(await tender.call("pr.gates", B))).toMatchObject({
+      lands: false,
+      next: { kind: "waitFor", who: "turn" },
+    });
+  });
+
+  test("a date set by the person postpones the repair, never the dependency", async () => {
+    const { g, tender } = await waitingOn(4, []);
+    const until =
+      new Date(g.clock.now() + 3 * LOOK).toISOString().slice(0, 16) + "Z";
+    stands(g, 4, "open", 2);
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    comments(g, 2);
+    doneOf(await waits(g.press(g.home), { ...B, on: `until ${until}` }));
+    stands(g, 4, "closed", 5);
+    shows(g, DRAFT);
+    await look(g);
+    shows(g, DRAFT);
+    expect(doneOf(await tender.call("pr.gates", B))).toMatchObject({
+      lands: false,
+      next: { kind: "waitFor", who: "turn" },
+    });
+    expect(lettersTo(g, idOf(tender))).toEqual([]);
+    g.clock.advance(3 * LOOK);
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    await look(g);
+    expect(
+      lettersTo(g, idOf(tender)).filter((line) => line.includes("#4 closed")),
+    ).toHaveLength(1);
+    shows(g, DRAFT);
+    expect(doneOf(await tender.call("pr.gates", B)).lands).toBe(false);
   });
 
   test("the person's approval wait still blocks B after A merges: nothing is written, and the next look reads B but not A again and writes nothing either", async () => {
@@ -559,9 +614,9 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     expect([didFrom(g, from), await blockedBy(tender)]).toEqual([[], []]);
   });
 
-  test("with automations off in the garden the look writes nothing and reads nothing", async () => {
+  test("with listeners off in the garden the look writes nothing and reads nothing", async () => {
     const { g, tender, from } = await waitingOn(4, []);
-    g.automate(g.home, "off");
+    g.setListeners(g.home, "off");
     stands(g, 4, "merged", 2);
     shows(g, DRAFT);
     mutates(g, 2);
@@ -597,7 +652,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     ]).toEqual([
       [],
       [
-        `#9 cannot be seen: closed, never existed, or out of reach, so o/r#1 may wait for it for good, and Tend leaves it as it is: the person, or whoever tends it, removes it with pr.unblock #9.`,
+        `#9 cannot be seen: closed, never existed, or out of reach. Find out what o/r#1 still needs. Check for a replacement and update your wait if the dependency moved.`,
       ],
       false,
     ]);
@@ -921,8 +976,8 @@ describe("every waiting record is read on every look, each wait write is done on
     shows(g);
     shows(g);
     stands(g, 4, "open", 1);
-    mutates(g, 1);
     shows(g);
+    mutates(g, 1);
     comments(g, 2);
     const [kept, cleared] = await Promise.all([
       tender.call("pr.keepBlocks", { ...B }),
@@ -1174,10 +1229,10 @@ describe("a wait several hands hold is looked at and worded for all of them", ()
   };
 
   const closedSo =
-    "#4 closed without merging, so o/r#1 still waits for it, and Tend leaves it as it is";
+    "#4 closed without merging. Find out what o/r#1 still needs.";
 
   test("a closed pull request the tender and the person both wait for is removed by the person alone, whichever set it first", async () => {
-    const words = `${closedSo}: the person removes it with pr.unblock #4.`;
+    const words = `${closedSo} Keep the person's wait in place and ask about a replacement if needed.`;
     expect([
       await closedWords((g, tender) => [tender, g.press(g.home)]),
       await closedWords((g, tender) => [g.press(g.home), tender]),

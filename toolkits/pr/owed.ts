@@ -31,12 +31,11 @@ export type Shown = {
 const QUEUE_IGNORES_METHOD: MergeMethod = "SQUASH";
 
 export type Stops = {
-  readonly manual: boolean;
+  readonly preserve: boolean;
   readonly rerunning: boolean;
   readonly returned: boolean;
   readonly stacked: boolean;
   readonly changes: boolean;
-  /** What a change that may leave draft still waits for: its proof, our Reviewer, the person's yes or a check that waits for approvals. Nothing may merge by itself meanwhile. */
   readonly own: readonly string[];
   readonly draftBlocks: readonly string[];
 };
@@ -120,7 +119,6 @@ const mergesOver = (
     : null;
 };
 
-/** Why a draft that would merge by itself is not marked ready yet, or null where it may be. */
 export const mergesTooSoon = (
   shown: Pick<Shown, "autoMerge" | "queued">,
   isBlocked: boolean,
@@ -139,7 +137,7 @@ const readyMayGo = (
   shown: Shown,
   stops: Stops,
 ): boolean =>
-  !stops.manual &&
+  !stops.preserve &&
   shown.draft &&
   shown.draftBy !== "hand" &&
   shown.draftBy !== "unknown" &&
@@ -161,7 +159,7 @@ const draftWrites = (
     (shown.queued && !allowed("dequeue"));
   if (
     !shown.draft &&
-    !stops.manual &&
+    !stops.preserve &&
     !stops.returned &&
     stops.draftBlocks.length > 0
   )
@@ -216,7 +214,7 @@ const waitOwed = (
         (now.drafted &&
           !done.accepted.includes("ready") &&
           (shown.draft || keepsDraft(unmet))),
-      requeue: !stops.manual && (now.requeue || takenOut(done)),
+      requeue: !stops.preserve && (now.requeue || takenOut(done)),
       requeueMethod: requeueMethodOf(shown, done, now.requeueMethod),
       answeredNo: answeredSince(now, shown.head, done),
     });
@@ -233,8 +231,8 @@ const waitOwed = (
 
 const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
   const itself = mergesByItself(shown);
-  const readyOwed = shown.draft && !stops.manual;
-  const onOwed = !stops.manual && book.requeue && !shown.autoMerge;
+  const readyOwed = shown.draft && !stops.preserve;
+  const onOwed = !stops.preserve && book.requeue && !shown.autoMerge;
   const unkept = onOwed && book.requeueMethod === null;
   const readyGoes = readyMayGo(book, [], shown, stops);
   const stillDraft = shown.draft && !readyGoes;
@@ -263,9 +261,8 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     ...(unkept ? [UNKEPT_METHOD] : []),
     ...standingNo(book, shown.head).map(answeredWords),
   ];
-  // Nothing holds it any more: only a draft of Tend's own, or one nobody can tell yet, is still Tend's to end.
   const stillTends =
-    !stops.manual && (shown.draftBy === "tend" || shown.draftBy === "unread");
+    !stops.preserve && (shown.draftBy === "tend" || shown.draftBy === "unread");
   const onByHand = book.requeue && shown.autoMerge;
   const next = (now: Blocked, done: Done): Blocked | null => {
     const took = (write: Write): boolean => done.accepted.includes(write);
@@ -274,7 +271,7 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     );
     const requeue =
       takenOut(done) ||
-      (!stops.manual &&
+      (!stops.preserve &&
         now.requeue &&
         !took("autoMergeOn") &&
         !onByHand &&
@@ -311,7 +308,7 @@ export const owedOf = (
     };
   return unmet.length > 0 ||
     stops.own.length > 0 ||
-    (!stops.manual &&
+    (!stops.preserve &&
       (!shown.draft || shown.queued || shown.autoMerge) &&
       stops.draftBlocks.length > 0)
     ? waitOwed(kept, unmet, shown, stops)

@@ -2,7 +2,6 @@ export const placeholderOf = (facts: {
   readonly lostKeyboard: boolean;
   readonly needsYou: boolean;
   readonly boxAnswers: string | null;
-  /** Who the words go to, where a question is never answered in this field. */
   readonly to: string | null;
 }): string => {
   if (facts.lostKeyboard) return "Press here to type";

@@ -48,7 +48,6 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(fixture, { recursive: true, force: true }));
 
-/** Everything one run asked of the machine, with `failing` naming the command that fails. */
 const run = async (asked: Asked, machine = RUNNER, failing = "") => {
   const ran: string[] = [];
   const files: string[] = [];

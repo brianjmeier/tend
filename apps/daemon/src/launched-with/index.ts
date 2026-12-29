@@ -177,8 +177,6 @@ export const changesBetween = (
     .map((piece): Change => ({ piece, kind: "removed" })),
 ];
 
-// The release record has no personal toolkits, garden additions or local MCP
-// replacements. Compare shipped versions first, then check what is held here.
 const sinceRelease = (
   was: Fingerprint | null,
   reading: Reading,

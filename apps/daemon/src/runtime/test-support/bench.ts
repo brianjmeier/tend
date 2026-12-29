@@ -26,7 +26,7 @@ import {
   type Answer,
   type MailAbout,
   type CallId,
-  type Automations,
+  type ListenerSwitch,
   type Hand,
   type Json,
   type ReportedGroup,
@@ -729,6 +729,7 @@ const daemon = async (
         wentOn: async () => {},
       },
       conversations: talks,
+      watchProviders: () => {},
       repinned: () => {},
       childEnded: () => {},
       forget: async (tendy) => choices.forget(tendy),
@@ -981,8 +982,7 @@ const daemon = async (
       report,
       seen: (tendy, name) => factWords(noting.about(tendy, name)),
     });
-    const lit = (): Automations => "on";
-    const litFor = (tendy: TendyId): Automations => {
+    const litFor = (tendy: TendyId): ListenerSwitch => {
       const entry = getTendy(roster.roster(), tendy);
       if (entry === null || unlit.has(standsIn(entry))) return "off";
       return "on";
@@ -1105,6 +1105,8 @@ const daemon = async (
       leaveResult: (tendy, outcome, words) =>
         roster.leaveResult(tendy, outcome, words),
       resultOf: async (tendy) => roster.resultOf(tendy),
+      waitForResult: () =>
+        refused("unreachable", "No finishing service in this bench."),
       proposeName: (tendy, name) => roster.proposeName(tendy, name),
       stand: (tendy, line) => roster.stand(tendy, line),
       compactItself: (tendy, keep) => roster.compactItself(tendy, keep),
@@ -1232,7 +1234,7 @@ const daemon = async (
       listened: () => looking.changed(),
       stored: (toolkit, change) => looking.stored(toolkit, change),
       listening: (tendy) => looking.written(tendy),
-      automations: lit,
+      listenerSwitch: litFor,
       root: roster.root,
       onMachine: (_machine, within, call, input, signal) =>
         calls.run(within, call, input, signal, "asking" as MachineId),
@@ -1280,7 +1282,7 @@ const daemon = async (
       touched: changes.touch,
       held: (_name, work) => work(),
       isolate: watchedIsolate(taught, w),
-      automations: litFor,
+      listenerSwitch: litFor,
     });
     shownReadings = looking;
     const refusals = refusalAsks({
@@ -1706,8 +1708,8 @@ const daemon = async (
     place: (tendy, place) => up.placing(tendy, place),
     noted: (tendy) =>
       notes.filter((one) => one.tendy === tendy).map((one) => one.words),
-    automations: (garden, automations) => {
-      if (automations === "off") unlit.add(garden);
+    setListeners: (garden, value) => {
+      if (value === "off") unlit.add(garden);
       else unlit.delete(garden);
     },
     tellOn: (tendy, region, words) => {

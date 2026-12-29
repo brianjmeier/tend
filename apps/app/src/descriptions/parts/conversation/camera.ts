@@ -147,7 +147,6 @@ export const COLUMN_PX = 720;
 export const readingOf = (column: number): number =>
   Math.min(COLUMN_PX, column);
 
-// The box around everything on the board, and the parts it is made of: the space between two of them holds nothing.
 export type Reach = Box & { readonly parts: readonly Box[] };
 
 export const reachOf = (world: Size, cards: readonly Box[]): Reach => {
@@ -167,7 +166,6 @@ export const reachOf = (world: Size, cards: readonly Box[]): Reach => {
   };
 };
 
-/** Where a length starts to stand in the middle of its room, never closer than the canvas's inset. */
 export const insetOf = (room: number, length: number): number =>
   Math.max(CANVAS_IN_PX, Math.round((room - length) / 2));
 
@@ -177,7 +175,6 @@ const topAt = (box: Box, scale: number, pane: Size): Camera => ({
   y: CANVAS_IN_PX - box.y * scale,
 });
 
-// Where the smallest zoom would open on empty ground, the board opens on its first part.
 export const firstCamera = (reach: Reach, pane: Size): Camera => {
   const scale = clamp(fitAcross(reach, pane), LADDER[0]! / 100, FIT_ZOOM_MAX);
   const camera = topAt(reach, scale, pane);
@@ -194,19 +191,16 @@ const whole = (length: number): number => Math.max(1, length);
 const fitsColumn = (width: number): number =>
   Math.min(1, whole(width) / COLUMN_PX);
 
-// At the fit's own zoom a view is kept as how far it was panned from the fit, so it stays centred in any room.
 const startOf = (zoom: KeptZoom, fit: Camera): Point =>
   zoom === "fitted" ? fit : { x: CANVAS_IN_PX, y: CANVAS_IN_PX };
 
 export const isAtFit = (kept: Kept): boolean =>
   kept.zoom === "fitted" && kept.across === 0 && kept.down === 0;
 
-/** Whether what the board holds stands in the middle of its room, give or take the canvas's inset. */
 export const isCentred = (camera: Camera, reach: Box, room: number): boolean =>
   Math.abs(camera.x + (reach.x + reach.width / 2) * camera.scale - room / 2) <=
   CANVAS_IN_PX;
 
-/** The same view as its room changes width: the middle of the column keeps its place across the room. */
 export const recentred = (camera: Camera, from: number, to: number): Camera => {
   const middleIn = (room: number): number => readingOf(columnOf(room)) / 2;
   return from === to
@@ -287,7 +281,6 @@ export const readCamera = (place: Place): Kept | null => {
   )
     return null;
   if (zoom !== "fit") return { across, down, zoom, width };
-  // Tend 0.0.x kept a fitted view from the left edge, so only one never panned sideways can be read as it was.
   const panned = Math.abs(across) * COLUMN_PX > CANVAS_IN_PX || down < 0;
   return panned ? null : { across, down, zoom: "fitted", width };
 };

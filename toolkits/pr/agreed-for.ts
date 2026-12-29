@@ -6,19 +6,17 @@ import {
   whole,
   type Json,
   type Tend,
+  type Stored,
 } from "tend";
 
 import type { PrFacts } from "../github/facts";
 import { decodeAgreement, isAgreedIn, type Agreement } from "./agreement";
-import { explainedKey } from "./explained";
+import { explainedKey, pictureKey } from "./explained";
 import { carriedWrite } from "./old-trains";
 import type { PrRef } from "./reads";
 
-/** What is agreed is kept for a branch, which one pull request after another may have. */
 type OnBranch = {
-  /** Those Tend saw merge. */
   readonly merged: readonly number[];
-  /** The one our Reviewer was last asked about, as a review is kept without its time. */
   readonly reviewed: number | null;
 };
 
@@ -38,6 +36,17 @@ const noteOf = (kept: Json | null): OnBranch => {
   return read.kind === "decoded" ? read.value : NONE;
 };
 
+export const reviewedPull = (
+  stored: Pick<Stored, "get">,
+  agreement: string,
+): PrRef | null => {
+  const number = noteOf(stored.get(keyFor(agreement))).reviewed;
+  const match = /^agreed:([^/]+)\/([^:#]+)[:#]/.exec(agreement);
+  return number === null || match === null
+    ? null
+    : { owner: match[1]!, repo: match[2]!, number };
+};
+
 export const reviewedFor = async (
   tend: Pick<Tend, "store">,
   agreement: string,
@@ -49,7 +58,6 @@ export const reviewedFor = async (
   }));
 };
 
-/** Whether the change our Reviewer was last asked about on some branch is this one. */
 export const isReviewedFor = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
@@ -65,7 +73,6 @@ export const isReviewedFor = async (
 
 type Merged = Pick<PrFacts, "head" | "endedAt">;
 
-// A proof of the commit that merged is that one's, whatever this clock says beside GitHub's.
 const wentOnAfter = (
   { terms, shown }: Agreement,
   { head, endedAt }: Merged,
@@ -77,7 +84,6 @@ const wentOnAfter = (
   );
 };
 
-/** Ends what was agreed for a pull request once Tend sees it merged, and leaves what was agreed, proved or reviewed since for the next. */
 export const endAgreedFor = async (
   tend: Pick<Tend, "store">,
   agreement: string,
@@ -100,6 +106,7 @@ export const endAgreedFor = async (
         : [
             [agreement, null] as const,
             [explainedKey(agreement), null] as const,
+            [pictureKey(agreement), null] as const,
           ]),
     ]);
   });

@@ -707,7 +707,6 @@ const ungriddedEdit = (edit: unknown): unknown =>
     ? { ...edit, region: ungridded(edit.region) }
     : edit;
 
-// A board kept before regions lost their grid area still reads: its regions in the grid's reading order, its waiting moves dropped, and no card placed.
 const gridLeft = (value: unknown): unknown => {
   if (!isRecord(value)) return value;
   const template = isRecord(value.template)

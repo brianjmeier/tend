@@ -97,13 +97,11 @@ export type Sized =
       readonly lowered: number;
     };
 
-/** How far a card wider than a framed card of words moves left, to spread evenly to both sides of the reading column. */
 export const asideOf = (width: number, reading: number): number =>
   reading === 0 || width <= reading + FRAME_PX
     ? 0
     : Math.round((reading - width) / 2);
 
-/** How far across the cards in the column reach, once each stands aside: the widest reaches farthest both ways. */
 export const spreadOf = (
   cards: readonly Sized[],
   reading: number,

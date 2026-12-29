@@ -151,8 +151,6 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   ...VISUAL_DIFF_SCENARIOS,
 ];
 
-// One request asked three ways. Each way is its own bucket, so what the skill's
-// name or a distraction changes never counts in the natural score.
 const explain =
   "How does an order get from the counter to the customer, and where does it pile up?";
 const explained = (
@@ -168,7 +166,6 @@ const explained = (
   preferredParts: ["Diagram", "Graph"],
 });
 
-// Same request with and without an available read-only work snapshot.
 export const activeScenarios: EvalScenario[] = [
   ...EVAL_SCENARIOS.map((s) =>
     s.id === "iterate-map"

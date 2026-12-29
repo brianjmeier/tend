@@ -15,13 +15,15 @@ export type JobOf = (id: SettingId) => ListedJob | null;
 export const settingsRead = (name: string) =>
   name === "tendies.settings" || name === "settings.listOn";
 
-export type RowsRead = "none" | "words" | "records" | "runs" | "origins";
+export type RowsRead =
+  "none" | "words" | "records" | "runs" | "origins" | "providers";
 
 export const rowsReadOf = (asked: Json): RowsRead => {
   if (!isRecord(asked) || asked.kept !== true) return "none";
   if (asked.jobs !== true) return "words";
   if (asked.runs !== true) return "records";
-  return asked.origins === true ? "origins" : "runs";
+  if (asked.origins !== true) return "runs";
+  return asked.providers === true ? "providers" : "origins";
 };
 
 const jobWord = (job: Json): Json => {
@@ -53,6 +55,7 @@ const rowFor = (read: RowsRead, row: Json): Json => {
 export const rowsFor = (read: RowsRead, answer: Answer): Answer => {
   if (
     read === "origins" ||
+    read === "providers" ||
     answer.kind !== "answered" ||
     !isRecord(answer.value) ||
     answer.value.kind !== "read" ||

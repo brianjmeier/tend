@@ -13,13 +13,11 @@ import type { ChatKeyboard } from "../../../../packages/protocol/src/overlay";
 import { STOP_LISTENING } from "../composer/composer";
 import type { TrayPort } from "./tray";
 
-/** How long the person may still be about to type after a press or a key, after they opened the chat or sent from it, and after it got the keyboard in any other way. */
 export const PRESSED_FOR_MS = 5_000;
 
 const TYPED_IN =
   "textarea, input:not([type=checkbox], [type=radio], [type=button])";
 
-/** Where words left behind are a search and nothing the person still means to send. */
 const SEARCH = "input[type=search]";
 
 const MESSAGE = 'textarea[aria-label="Message"]';
@@ -34,7 +32,6 @@ const OPEN = [
   `button[aria-label="${STOP_LISTENING}"]`,
 ].join();
 
-/** What the person does with the keyboard on the overlay's page, or null when nothing would miss it. */
 export const inUseOn = (
   page: Document,
   isWriting: boolean,
@@ -60,7 +57,6 @@ export const inUseOn = (
 const isBox = (target: EventTarget): boolean =>
   target instanceof Element && target.matches(MESSAGE);
 
-/** Follows what the person does with the chat's keyboard. They write from their press in its box, or from anything in it, until they send or the chat closes. Where Tend itself puts the keyboard is not theirs. */
 export const useKeyboard = (
   tray: Pick<TrayPort, "keyboard">,
   holds: boolean,

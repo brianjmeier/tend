@@ -32,13 +32,11 @@ export const memoryStorage = (
   };
 };
 
-/** Names no two of which are the same, also over a restart. */
 const placeIds = (): Ids => {
   let minted = 0;
   return { mint: () => `place-${(minted += 1)}` };
 };
 
-/** The storage of one phone, which outlives the app. */
 export const phoneStorage = (
   record: Keep,
   first: Readonly<Record<string, string>>,

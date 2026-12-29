@@ -1,5 +1,3 @@
-// Run with tooling/reliability/confined. The child commits each received
-// frame to a file, then exits before acknowledging it on the output pipe.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";

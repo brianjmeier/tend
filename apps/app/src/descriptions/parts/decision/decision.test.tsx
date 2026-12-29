@@ -1191,6 +1191,15 @@ test("the card for a yes shows what changes, what could go wrong and what was ch
   };
   const explained = cardWith({
     kind: "said",
+    picture: {
+      kind: "drawn",
+      arrows: [
+        ["Shop", "sends", "Invoice"],
+        ["Invoice", "goes to", "Customer"],
+      ],
+      marks: [{ name: "Invoice", is: "changed" }],
+      risks: [{ at: "Customer", could: "Might get none" }],
+    },
     said: {
       head,
       changes: "Customers get one invoice.",
@@ -1202,6 +1211,7 @@ test("the card for a yes shows what changes, what could go wrong and what was ch
   for (const words of [
     "Send each invoice once",
     "What changes for people",
+    "Might get none",
     "Customers get one invoice.",
     "What could go wrong",
     "A customer could get none.",

@@ -11,12 +11,11 @@ import {
 } from "tend";
 
 import { branchKey, decodeAgreement } from "../agreement";
-import { isListed, manualNow } from "../manual";
 import { readStand } from "../stand";
 import {
   branchHeld,
   tendedByCaller,
-  tendersOf,
+  liveTender,
   leave,
   leaveFor,
   linkOf,
@@ -57,7 +56,6 @@ const heldAcross = async (
   silent: "passes" | "refuses",
 ): Promise<Answer> => {
   if (held.kind === "taken") return refused("denied", held.why);
-  // A peer reports only its own records. No recursive fan-out.
   const answers = await Promise.all(
     tend
       .linked()
@@ -177,7 +175,7 @@ export const tendingTools = {
               const needsReview =
                 read?.kind === "kept" &&
                 read.agreement.review === null &&
-                (await manualNow(tend, tended, read.agreement)) === null;
+                read.agreement.terms !== null;
               return {
                 tendy,
                 ...tended,
@@ -197,10 +195,9 @@ export const tendingTools = {
     calledBy: "anyone",
     call: async (tend, input) =>
       doneAll({
-        tender: [...(await tendersOf(tend, refOf(input)))][0] ?? null,
+        tender: await liveTender(tend, refOf(input)),
         link: linkOf(refOf(input)),
-        asks:
-          asksNow(tend, refOf(input)) || (await isListed(tend, refOf(input))),
+        asks: asksNow(tend, refOf(input)),
       }),
   }),
   leaveFor: defineTool({

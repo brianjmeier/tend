@@ -15,7 +15,6 @@ type Flags = {
   readonly resume: string | null;
   readonly fork: boolean;
   readonly hooks: readonly Hooked[];
-  /** Those that speak as a session starts. */
   readonly starts: readonly Hooked[];
   readonly prompts: boolean;
   readonly builtIn: boolean;
@@ -40,7 +39,7 @@ type Fields = { readonly [key: string]: unknown };
 type Server = {
   readonly name: string;
   readonly call: (method: string, params: Fields) => Promise<Fields>;
-  readonly tools: readonly string[];
+  readonly tools: () => Promise<readonly string[]>;
   readonly end: () => void;
 };
 
@@ -175,7 +174,6 @@ const refuse = (why: string): never => {
   process.exit(2);
 };
 
-/** What the person asked for: the last paragraph, when Tend put a notice of its own ahead of it. */
 const requestIn = (text: string): string => {
   const whole = text.trim();
   return whole.startsWith(NOTICE)
@@ -196,7 +194,6 @@ const flagsOf = (args: readonly string[]): Flags => {
     const value = args[at + 1] ?? null;
     if (SWITCHES.has(flag)) seen.set(flag, "");
     else if (VALUED.has(flag) && value !== null)
-      // Tend's own come first, before those of the project.
       seen.set(flag, seen.get(flag) ?? value);
     else refuse(`Claude Code takes no ${JSON.stringify(flag)} here`);
     at += VALUED.has(flag) ? 2 : 1;
@@ -387,6 +384,7 @@ const connect = async (config: string): Promise<Server | null> => {
   }
   const waiting = new Map<number, (answer: Fields) => void>();
   let ids = 0;
+  let offered: Promise<readonly string[]> | null = null;
   let closed = false;
   const endAll = (): void => {
     closed = true;
@@ -398,6 +396,8 @@ const connect = async (config: string): Promise<Server | null> => {
     for await (const line of lines(child.stdout)) {
       const answer = fieldsOf(JSON.parse(line));
       if (typeof answer.id === "number") waiting.get(answer.id)?.(answer);
+      else if (answer.method === "notifications/tools/list_changed")
+        offered = null;
     }
     endAll();
   })().catch(endAll);
@@ -428,11 +428,13 @@ const connect = async (config: string): Promise<Server | null> => {
   child.stdin.write(
     `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
   );
-  const listed = await call("tools/list", {});
-  const offered = fieldsOf(listed.result).tools;
-  const tools = (Array.isArray(offered) ? offered : []).map((tool) =>
-    String(fieldsOf(tool).name),
-  );
+  const tools = () =>
+    (offered ??= call("tools/list", {}).then((listed) => {
+      const tools = fieldsOf(listed.result).tools;
+      return (Array.isArray(tools) ? tools : []).map((tool) =>
+        String(fieldsOf(tool).name),
+      );
+    }));
   return { name, call, tools, end: () => child.kill() };
 };
 
@@ -553,7 +555,7 @@ const main = async (): Promise<void> => {
       }),
     );
   };
-  const init = (): void =>
+  const init = async (): Promise<void> =>
     say({
       type: "system",
       subtype: "init",
@@ -563,10 +565,12 @@ const main = async (): Promise<void> => {
       tools:
         server === null
           ? []
-          : server.tools.map((tool) => `mcp__${server.name}__${tool}`),
+          : (await server.tools()).map(
+              (tool) => `mcp__${server.name}__${tool}`,
+            ),
       slash_commands: COMMANDS.map((command) => command.name),
     });
-  init();
+  await init();
 
   const idsOf = (frame: Fields): readonly string[] =>
     (Array.isArray(frame.uuids) ? frame.uuids : [frame.uuid]).filter(
@@ -596,7 +600,7 @@ const main = async (): Promise<void> => {
       });
   };
 
-  const compacted = (frame: Fields): void => {
+  const compacted = async (frame: Fields): Promise<void> => {
     say(tagged({ type: "system", subtype: "status", status: "compacting" }));
     say(
       tagged({
@@ -606,7 +610,7 @@ const main = async (): Promise<void> => {
         compact_result: "success",
       }),
     );
-    init();
+    await init();
     say(
       tagged({
         type: "system",
@@ -914,7 +918,7 @@ const main = async (): Promise<void> => {
       };
 
   const called = async (name: string, input: Fields): Promise<Called> => {
-    if (server === null || !server.tools.includes(name))
+    if (server === null || !(await server.tools()).includes(name))
       return { kind: "missing" };
     const id = mint("toolu_stand_in_");
     const tool = `mcp__${server.name}__${name}`;
@@ -1107,7 +1111,11 @@ const main = async (): Promise<void> => {
       return `I have no ${call} tool, so I called nothing.`;
     if (answered.kind === "refused")
       return `The Tend call was refused: ${answered.why}`;
-    return `Tend answered: ${JSON.stringify(answered.said)}`;
+    const result =
+      Object.keys(answered.said).length === 0
+        ? answered.text
+        : JSON.stringify(answered.said);
+    return `Tend answered: ${result}`;
   };
 
   const replyTo = async (
@@ -1128,8 +1136,13 @@ const main = async (): Promise<void> => {
     const mcpProxyCall = MCP_PROXY_CALL.exec(request);
     if (mcpProxyCall !== null)
       return calledMcpProxy(mcpProxyCall[1]!, mcpProxyCall[2]!);
-    const tendCall = TEND_CALL.exec(request);
-    if (tendCall !== null) return calledTend(tendCall[1]!, tendCall[2]!);
+    const tendCalls = request.split("\n").map((line) => TEND_CALL.exec(line));
+    if (tendCalls.every((call) => call !== null)) {
+      const answers: string[] = [];
+      for (const call of tendCalls)
+        answers.push(await calledTend(call[1]!, call[2]!));
+      return answers.join("\n");
+    }
     const give = GIVE.exec(request);
     if (give !== null) return gave(give[1]!, give[2]!);
     const scripted = SCRIPTED.exec(request);

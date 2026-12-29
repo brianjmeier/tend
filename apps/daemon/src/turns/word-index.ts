@@ -9,7 +9,6 @@ import { serially } from "../scope/serial";
 
 export type Near = {
   readonly rows: readonly number[];
-  /** The words those rows say that are near the ones looked for. */
   readonly words: readonly string[];
 };
 
@@ -23,13 +22,11 @@ export type WordIndex = {
 const ROWS_AT_A_TIME = 500;
 const WORDS_AT_A_TIME = 20_000;
 
-// Each word is held against every word the conversation says, so a pasted page is only looked for exactly.
 const WORDS_AT_MOST = 20;
 const LETTERS_AT_MOST = 40;
 
 const NOTHING: Near = { rows: [], words: [] };
 
-/** Which words each row says. It is made when words are first looked for by it, and rows added since are read then. */
 export const wordIndex = (
   clock: Pick<Clock, "setTimeout">,
   count: () => number,

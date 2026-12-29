@@ -13,11 +13,9 @@ export type Fetched =
 
 const PINNED = new TextEncoder().encode("the pinned archive");
 
-/** Where a build keeps the archive it fetched. */
 export const archiveOf = (repo: string): string =>
   `${repo}/.cache/tend/cua-driver/${DRIVER.sha256}/driver.tar.gz`;
 
-/** Stands in for the programs that fetch, check and unpack cua-driver. */
 export const driverFetched = async (
   files: Files,
   cmd: Command,
@@ -52,7 +50,6 @@ export const driverFetched = async (
   return null;
 };
 
-/** What the played toolchain makes of the computer use helper. */
 export type HelperBuilt =
   | "builds"
   | "does not build"
@@ -62,7 +59,6 @@ export type HelperBuilt =
 
 const FRAMEWORKS = "/System/Library/Frameworks";
 
-/** The helper is what it was linked with, so that reading it back says how it was asked for. */
 const linked = (args: readonly string[], how: HelperBuilt): string => {
   const asked = args[args.indexOf("-target") + 1]!.replace(/^.*macosx/, "");
   const newer = "LightweightCodeRequirements";
@@ -80,7 +76,6 @@ const linked = (args: readonly string[], how: HelperBuilt): string => {
   ].join("\n");
 };
 
-/** Stands in for the programs that build the computer use helper and read it back. */
 export const helperBuilt = async (
   files: Files,
   { program, args }: Command,

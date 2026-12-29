@@ -16,7 +16,6 @@ export const useFocusBack = (): FocusBack => {
   const [back, setBack] = useState<string | null>(null);
   useEffect(() => {
     if (back === null) return;
-    // A save can finish after the person has moved to a different section.
     const group = root.current;
     if (group !== null) {
       const { activeElement, body } = group.ownerDocument;

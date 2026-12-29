@@ -201,10 +201,8 @@ export const fresh = async (
   github: Client = client(tend),
 ): Promise<Found> => foundOf(tend, ref, await readPull(github, ref, history));
 
-/** How a look that only tells or shows reads. */
 export const TELLING: How = { history: "all", since: 0, asking: "look" };
 
-// What Tend reads by its own clock: the listing every look shares, and a full read only of what changed. It never stands in for facts at a write.
 export const forLook = async (
   tend: Tend,
   ref: PrRef,
@@ -383,7 +381,6 @@ export const find = async (
 
 export type File = {
   readonly path: string;
-  /** Where it was before this change moved it, or null where it did not. */
   readonly was: string | null;
   readonly id: string;
   readonly status: string;

@@ -157,7 +157,6 @@
       .peek.away {
         transform: translateY(calc(var(--peek) * 0.78));
       }
-      /* The fork of the peek is at (540, 254) in the 1056 × 704 cell. */
       .peek.ducking {
         transition: none;
       }
@@ -184,7 +183,6 @@
         translate: -51.14% -36.08%;
       }
       #board {
-        /* The standing cell splits just above the forehead. */
         --crown: 0 24%, 54% 24%, 60% 26%, 69% 31%, 100% 31%;
       }
       .tendy {
@@ -1101,7 +1099,6 @@
                   <path class="vine" />
                   <path class="shine" />
                   <defs>
-                    <!-- The right leaf of the peek, with its base at (0,0). -->
                     <svg
                       id="offshoot"
                       viewBox="544 96 280 184"
@@ -1274,7 +1271,9 @@
               </div>
             </div>
           </div>
-          <a class="scan-to" href="phone/"><!-- phone -->Get the phone app</a>
+          <a class="scan-to" href="phone/"
+            ><template data-insert="phone"></template>Get the phone app</a
+          >
         </div>
       </section>
     </main>
@@ -1699,8 +1698,6 @@
         liana.hidden = true;
       };
 
-      // The peek and standing pose share the same tip. The two smaller
-      // leaves branch from the curved stem at different distances along it.
       function stretch(anchor, reach = 1, bow = 0, unfold = 1) {
         const from = root(),
           dx = (anchor.x - from.x) * reach,
@@ -1754,7 +1751,6 @@
             leaf.setAttribute("href", "#offshoot");
             leaves.append(leaf);
           }
-          // Mirror left-facing leaves so the lit side always faces up.
           const angle = degrees(Math.atan2(ay, Math.abs(ax))) + 6;
           const scale = size / 20;
           leaf.setAttribute(
@@ -1911,8 +1907,6 @@
       async function rappelOut(to) {
         const H1 = rootOf(to);
         if (!(await duckPeek(true))) return null;
-        // The sprout holds the top. The card hides the rest of the stem
-        // until Tendy clears the lower edge.
         const top = perch();
         const K = ledge(H1.x),
           hung = K.y + 46 * to.s,
@@ -2062,7 +2056,6 @@
         const [x, y] = {
           left: [t.left - b.left - 84, middle],
           right: [t.right - b.left + 2, middle],
-          // Descend along the edge, clear of the name and status.
           below: [t.right - b.left - ROOT.x * GUIDE - 11, s.bottom - b.top + 2],
         }[side];
         return { x: Math.max(-70, x), y, s: GUIDE, flip: side === "left" };
@@ -2383,8 +2376,6 @@
         easing = false;
         going = null;
         if (returning) {
-          // On the pinned board, wait behind the card until the greeting
-          // comes back into view or the visitor stops the scroll.
           waiting = active !== null;
           if (waiting) put({ ...home().down, flip: false }, false);
           else rest();
@@ -2396,8 +2387,6 @@
       }
 
       function follow() {
-        // Keep the current scene pinned on the way home. Let Tendy leave
-        // with the download card instead of chasing it up the page.
         if (returning) {
           if (lowered !== null) {
             if (toDownload() === 0) rise();

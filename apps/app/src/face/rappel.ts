@@ -81,7 +81,6 @@ export const rappelPoses = (
 ): readonly Pose[] => {
   const end = Math.hypot(landed.x - knot.x, landed.y - knot.y);
   const settled = Math.atan2(landed.x - knot.x, landed.y - knot.y);
-  // Even a short, diagonal drop must reach its angle before touchdown.
   const slack = clamp(end, 1, SLACK);
   const most = Math.min(0.2, 24 / Math.max(end, 60));
   return posesOn({
@@ -140,7 +139,6 @@ export const loweredTo = (
 
 export const swayingAt = (knot: Point, length: number): Leg => {
   const steps = stepsIn(SWAY_MS);
-  // The lean follows the swing late, so one swing passes before the loop.
   const settled = posesOn({
     knot,
     ms: SWAY_MS * 2,

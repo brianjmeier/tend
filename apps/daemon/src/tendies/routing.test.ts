@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { UNSAID } from "../../../../packages/programs/src/models";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import { attached } from "../attached/index";
 
@@ -57,7 +58,6 @@ import { openWriter } from "../state/index";
 import { heldWriter } from "../test-support/held-writer";
 import {
   CLOSES,
-  CUT_OFF_AFTER_WORK,
   HANDOFF_ASKED,
   NO_HANDOFF_WRITTEN,
   ofItselfCutOff,
@@ -148,6 +148,7 @@ type Bench = {
   held(): Until | null;
   holdStore(): () => void;
   repinned(): Promise<void>;
+  released(): void;
   signedIn(route: Route): Promise<void>;
   say(words: string): Promise<void>;
   rows(): Promise<readonly TurnRow[]>;
@@ -175,6 +176,10 @@ const listing = async (
   credentials: readonly CredentialSetup[],
   listed: readonly ProgramName[],
   can: Capabilities,
+  providers?: {
+    before?: (m: Models) => Promise<void>;
+    refuse?: (to: Route) => string | null;
+  },
 ): Promise<Bench> => {
   const fake = fakeWorld(FAKE_START);
   const program = fakeProgram("claude-code", STAND_IN, can, fake.world);
@@ -191,6 +196,29 @@ const listing = async (
   const choices = models({
     world: fake.world,
     writer: store.writer,
+    ...(providers && {
+      providers: {
+        machine: "local",
+        entries: () => [
+          {
+            name: STAND_IN,
+            kind: "claude-code",
+            models: [
+              {
+                ...UNSAID,
+                id: ModelId.spelled("claude-opus-4-6"),
+                name: "Claude Opus 4.6",
+                efforts: [],
+                defaultEffort: null,
+                preferred: true,
+              },
+            ],
+          },
+        ],
+        defaults: () => [],
+        matches: () => [],
+      },
+    }),
     defaults: () => items as unknown as Json,
     gardensAround: (garden) => [garden],
     gardenOf: (tendy) => tendy,
@@ -207,6 +235,7 @@ const listing = async (
       program: (_garden, program) => program,
     },
   });
+  await providers?.before?.(choices);
   const talks = conversations(
     fake.world,
     "/under/conversations",
@@ -266,7 +295,7 @@ const listing = async (
     fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
     carry: (tendy) => void talks.of(tendy)?.carry(),
     answer: () => "all",
-    noSignIn: async () => null,
+    noSignIn: async (to) => providers?.refuse?.(to) ?? null,
   });
   const reported: string[] = [];
   const issues: (string | null)[] = [];
@@ -307,6 +336,7 @@ const listing = async (
     history: "new",
   });
   if (launched.kind === "refused") throw new Error(launched.why);
+  if (providers) routed.watch(TENDY);
   await settle();
   return {
     fake,
@@ -324,6 +354,7 @@ const listing = async (
       routed.repinned(TENDY);
       await settle();
     },
+    released: routed.released,
     signedIn: async (route) => {
       await choices.signedIn(accountOf(route));
       routed.released();
@@ -855,7 +886,48 @@ describe("only a turn that was cut off is asked again", () => {
     await b.stop();
   });
 
-  test("a refused turn that had begun to act is asked again with a word to check first what is done, which the chat shows each time it is sent", async () => {
+  test("only the steered message retries when the first answer finished before its refusal", async () => {
+    const b = await steering(
+      [ladder("main", [ONE, TWO], [BUILDER])],
+      setups(ONE, TWO),
+    );
+    b.program.play([
+      { kind: "say", text: "the letter is sent" },
+      { kind: "pause" },
+      { kind: "tell", event: { kind: "goes-on" } },
+      { kind: "tell", event: { kind: "steered-in" } },
+      refusedBy(spent),
+    ]);
+    await b.say("send the letter");
+    await b.say("water the ferns");
+    b.program.carryOn();
+    await settle();
+    expect(asks(b)).toEqual([
+      "send the letter",
+      "water the ferns",
+      "water the ferns",
+    ]);
+    await b.stop();
+  });
+
+  test("a refusal after acting leaves an earlier independent retry intact", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    const overloaded = refusedBy({ kind: "overloaded" });
+    b.program.play([overloaded]);
+    b.program.play([USED, overloaded]);
+    await mailed(b, "send the letter");
+    await b.say("water the ferns");
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    expect(asks(b)).toEqual([
+      "send the letter",
+      "water the ferns",
+      "send the letter",
+    ]);
+    await b.stop();
+  });
+
+  test("a refused turn that had begun to act stops without replaying an action", async () => {
     const b = await bench([ladder("own", [OWN], [BUILDER])], []);
     const overloaded = refusedBy({ kind: "overloaded" });
     b.program.play([USED, overloaded]);
@@ -865,13 +937,10 @@ describe("only a turn that was cut off is asked again", () => {
       b.fake.clock.advance(HOUR_MS);
       await settle();
     }
-    const again = `${CUT_OFF_AFTER_WORK}\n\nsend the letter`;
-    expect([
-      asks(b),
-      (await b.rows()).filter(
-        (row) => row.kind === "mail" && row.words === CUT_OFF_AFTER_WORK,
-      ).length,
-    ]).toEqual([["send the letter", again, again], 2]);
+    expect(asks(b)).toEqual(["send the letter"]);
+    expect((await b.rows()).map((row) => said(row))).toContainEqual(
+      expect.stringContaining("Tend did not repeat it"),
+    );
     await b.stop();
   });
 
@@ -1629,6 +1698,35 @@ describe("a warning near a limit", () => {
     onWarning: "handOff",
   });
 
+  test("a late warning after recovery cannot hand off the conversation or restore older usage", async () => {
+    const b = await bench([handingOff([ONE, TWO])], setups(ONE, TWO));
+    try {
+      const window = WindowName.spelled("seven_day");
+      const resets = stampOf(b.fake.clock.now() + 4 * HOUR_MS);
+      const older = stampOf(b.fake.clock.now() + HOUR_MS);
+      const warned = (at: string): Step => ({
+        kind: "tell",
+        event: { kind: "limit-warning", window, resets: at, utilization: 0.9 },
+      });
+      b.program.play([
+        warned(resets),
+        { kind: "tell", event: { kind: "limit-allowed", window, resets } },
+        { kind: "say", text: "ready" },
+      ]);
+      await b.say("first");
+      b.program.play([warned(older), { kind: "say", text: "done" }]);
+      b.program.play([{ kind: "say", text: "handoff" }]);
+      await b.say("next");
+      expect([
+        b.talks.usage(ONE),
+        b.talks.warning(TENDY),
+        routes(b.program),
+      ]).toEqual([[], null, [ONE]]);
+    } finally {
+      await b.stop();
+    }
+  });
+
   test("on a ladder that writes a handoff, the same program is asked for one once the warned turn ends, and the next free rung starts fresh from that handoff alone", async () => {
     const b = await bench([handingOff([ONE, TWO])], setups(ONE, TWO));
     b.program.play([warning, { kind: "say", text: "on it" }]);
@@ -1797,6 +1895,37 @@ describe("a Tendy held with every rung spent", () => {
       [5, 6, null],
     ]);
   });
+
+  test.each(["seven_day", "usage"])(
+    "a saved %s weekly hold can be retried once without waiting for another turn",
+    async (name) => {
+      const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+      try {
+        const window = WindowName.spelled(name);
+        const reason = "You've hit your weekly limit";
+        const resets =
+          name === "usage" ? null : stampOf(b.fake.clock.now() + HOUR_MS);
+        b.program.play([refusedBy({ kind: "spent", window, reason, resets })]);
+        await b.say("build it");
+        expect(b.held()).not.toBeNull();
+        b.program.play([{ kind: "say", text: "finished" }]);
+        const held = b.choices.spent(accountOf(ONE))!;
+        expect(await b.choices.retryQuota(accountOf(ONE), held)).toBe(true);
+        b.released();
+        await settle();
+        expect(b.held()).toBeNull();
+        expect(await b.choices.retryQuota(accountOf(ONE), held)).toBe(false);
+        b.fake.clock.advance(HOUR_MS + 1_000);
+        await settle();
+        expect(b.program.deliveries().map((one) => one.text)).toEqual([
+          "build it",
+          "build it",
+        ]);
+      } finally {
+        await b.stop();
+      }
+    },
+  );
 
   test("is held until the first rung frees, and the hold is dropped when its turn is asked again", async () => {
     const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
@@ -2369,8 +2498,8 @@ describe("a refusal is charged to the account that gave it", () => {
         ),
     });
     const following = routed.follow(life.signal);
-    await b.choices.mark(accountOf(ONE), individual);
-    await b.choices.mark(accountOf(TWO), individual);
+    await b.choices.mark(accountOf(ONE), spent);
+    await b.choices.mark(accountOf(TWO), spent);
     turns.send(TENDY, { kind: "started", of: "work", begun: { kind: "tend" } });
     turns.send(TENDY, {
       kind: "ended",
@@ -3016,6 +3145,125 @@ describe("a turn that answers disproves the account-wide limits on its account",
     reason: null,
   });
 
+  test.each(["limit-warning", "limit-allowed"] as const)(
+    "a current %s frees only the reported account and window before the turn ends",
+    async (kind) => {
+      const b = await bench(
+        [ladder("main", [ONE, TWO], [BUILDER])],
+        setups(ONE, TWO),
+      );
+      try {
+        const window = WindowName.spelled("seven_day");
+        for (const route of [ONE, TWO])
+          await b.choices.mark(accountOf(route), known(window));
+        await b.choices.mark(accountOf(ONE), known("seven_day_opus"));
+        const resets = stampOf(b.fake.clock.now() + 4 * HOUR_MS);
+        b.program.play([
+          {
+            kind: "tell",
+            event:
+              kind === "limit-warning"
+                ? { kind, window, resets, utilization: 0.8 }
+                : { kind, window, resets },
+          },
+          { kind: "pause" },
+        ]);
+        await b.say("keep working");
+        const limits = (route: Route) =>
+          b.choices
+            .marksOf(accountOf(route))
+            .map((mark) => String(mark.window));
+        expect([limits(ONE), limits(TWO)]).toEqual([
+          ["seven_day_opus"],
+          ["seven_day"],
+        ]);
+      } finally {
+        await b.stop();
+      }
+    },
+  );
+
+  test.each(["answer", "limit-allowed", "limit-warning"] as const)(
+    "a late %s leaves a new rejection in place even at the same reset",
+    async (kind) => {
+      const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+      try {
+        const window = WindowName.spelled("seven_day");
+        const resets = stampOf(b.fake.clock.now() + 4 * HOUR_MS);
+        const account = accountOf(ONE);
+        await b.choices.mark(account, known(window));
+        await b.choices.mark(account, known("five_hour"));
+        const response: Step =
+          kind === "answer"
+            ? { kind: "say", text: "finished" }
+            : {
+                kind: "tell",
+                event:
+                  kind === "limit-allowed"
+                    ? { kind, window, resets }
+                    : { kind, window, resets, utilization: 0.8 },
+              };
+        b.program.play([{ kind: "pause" }, response]);
+        await b.say("first request");
+        await b.choices.mark(account, known(window));
+        b.program.carryOn();
+        await settle();
+        expect(b.choices.marksOf(account).map((mark) => mark.window)).toEqual([
+          window,
+        ]);
+        b.program.play([{ kind: "say", text: "verified" }]);
+        await b.say("fresh request");
+        expect(b.choices.marksOf(account)).toEqual([]);
+      } finally {
+        await b.stop();
+      }
+    },
+  );
+
+  test("an older allowance cannot free a later quota or hide its warning, and a fresh allowance retires both", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+    try {
+      const window = WindowName.spelled("seven_day");
+      const resets = stampOf(b.fake.clock.now() + 4 * HOUR_MS);
+      const older = stampOf(b.fake.clock.now() + HOUR_MS);
+      await b.choices.mark(accountOf(ONE), known(window));
+      b.program.play([
+        {
+          kind: "tell",
+          event: {
+            kind: "limit-warning",
+            window,
+            resets: older,
+            utilization: 0.85,
+          },
+        },
+        {
+          kind: "tell",
+          event: {
+            kind: "limit-allowed",
+            window,
+            resets: stampOf(b.fake.clock.now() + 1),
+          },
+        },
+        { kind: "pause" },
+        { kind: "tell", event: { kind: "limit-allowed", window, resets } },
+        { kind: "pause" },
+      ]);
+      await b.say("keep working");
+      const state = () => [
+        b.choices.marksOf(accountOf(ONE)).length,
+        b.talks.usage(ONE).length,
+        b.talks.warning(TENDY)?.window ?? null,
+      ];
+      expect(state()).toEqual([1, 1, "seven_day"]);
+      b.program.carryOn();
+      await settle();
+      expect(state()).toEqual([0, 0, null]);
+    } finally {
+      await b.stop();
+    }
+  });
+
   test("a known five-hour, weekly and rate limit go; a limit scoped to one model, a budget and a spend limit stay", async () => {
     const b = await bench(
       [ladder("main", [ONE, TWO], [BUILDER])],
@@ -3337,4 +3585,226 @@ test("deliberately ending a running Tendy does not report a program fault", asyn
   } finally {
     await b.stop();
   }
+});
+
+describe("returning from an API key to a subscription", () => {
+  const key: Route = {
+    ...OWN,
+    credential: { kind: "tag", name: CredentialName.spelled("api.regional") },
+  };
+  const connected = (
+    extra: readonly Route[] = [],
+    behavior: Parameters<typeof listing>[4] = {},
+  ) => listing([], setups(...extra, key), [], NONE, behavior);
+  const advance = async (b: Bench, ms = HOUR_MS) => {
+    b.fake.clock.advance(ms);
+    await settle();
+  };
+  const spend = async (b: Bench, ...responses: readonly Step[]) => {
+    b.program.play([refusedBy(spent)]);
+    b.program.play(responses);
+    await b.say("The original message");
+  };
+  const untilLater = { ...spent, resets: stampOf(FAKE_START + 4 * HOUR_MS) };
+  const overloadBoth = async (b: Bench) => {
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    b.program.play([{ kind: "say", text: "done" }]);
+    await b.say("one job");
+  };
+  test.each([15_000, 30_000])(
+    "after two overloads the turn retries once on the subscription when routing wakes at %i ms",
+    async (wake) => {
+      const b = await connected();
+      try {
+        await overloadBoth(b);
+        await advance(b, 14_999);
+        expect(routes(b.program)).toEqual([OWN, key]);
+        expect(b.program.deliveries()).toHaveLength(2);
+        await advance(b, wake - 14_999);
+        expect(routes(b.program)).toEqual([OWN, key, OWN]);
+        expect(b.program.deliveries()[2]?.text).toEndWith("one job");
+        await advance(b, 15_000);
+        expect(b.program.deliveries()).toHaveLength(3);
+      } finally {
+        await b.stop();
+      }
+    },
+  );
+  test("if the first retry cannot launch, the overloaded key still waits for its own deadline", async () => {
+    let failing = false;
+    const b = await connected([], {
+      refuse: (to) => (failing && sameRoute(to, OWN) ? "unavailable" : null),
+    });
+    try {
+      await overloadBoth(b);
+      failing = true;
+      await advance(b, 15_000);
+      expect(b.program.deliveries()).toHaveLength(2);
+      await advance(b, 15_000);
+      expect(b.program.deliveries()).toHaveLength(3);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("the earliest subscription reset wins even when another subscription failed later", async () => {
+    const b = await connected([TWO]);
+    try {
+      b.program.play([refusedBy(spent)]);
+      b.program.play([refusedBy(untilLater)]);
+      b.program.play([{ kind: "say", text: "key answered" }]);
+      await b.say("one job");
+      expect(routes(b.program)).toEqual([OWN, TWO, key]);
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, TWO, key, OWN]);
+      expect(b.program.deliveries()).toHaveLength(3);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("another conversation extending the reset does not consume the only wake", async () => {
+    const b = await connected();
+    try {
+      await spend(b, { kind: "say", text: "done" });
+      await b.choices.mark(accountOf(OWN), untilLater);
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, key]);
+      await advance(b, 3 * HOUR_MS);
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("starting on a key while a subscription is spent still schedules the return", async () => {
+    const b = await connected([], {
+      before: (m) => m.mark(accountOf(OWN), spent),
+    });
+    try {
+      expect(routes(b.program)).toEqual([key]);
+      await advance(b);
+      expect(routes(b.program)).toEqual([key, OWN]);
+      expect(b.program.deliveries()).toHaveLength(0);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("if the subscription fails to launch at reset, keep the key and try again after the cooldown", async () => {
+    let failing = true;
+    const b = await connected([], {
+      refuse: (to) => (failing && sameRoute(to, OWN) ? "unavailable" : null),
+    });
+    try {
+      await spend(b, { kind: "say", text: "done" });
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, key]);
+      failing = false;
+      await advance(b, 5 * 60_000);
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
+      expect(b.program.deliveries()).toHaveLength(2);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("an active fallback finishes before the one-turn model expires and returns once to the subscription", async () => {
+    const b = await connected();
+    try {
+      const model = ModelId.spelled("claude-opus-4-6");
+      expect(
+        (
+          await b.choices.forTurn(
+            TENDY,
+            BUILDER,
+            { kind: "choice", model, effort: null, lock: null },
+            PERSON,
+          )
+        ).kind,
+      ).toBe("done");
+      await b.repinned();
+      await spend(
+        b,
+        { kind: "say", text: "started" },
+        { kind: "pause" },
+        { kind: "say", text: "finished" },
+      );
+      await advance(b);
+      expect(routes(b.program).at(-1)).toEqual({ ...key, model });
+      expect(b.choices.temporary(TENDY)).toBe(true);
+      b.program.carryOn();
+      await settle();
+      expect(b.choices.temporary(TENDY)).toBe(false);
+      expect(routes(b.program)).toEqual([
+        OWN,
+        { ...OWN, model },
+        { ...key, model },
+        OWN,
+      ]);
+      expect(b.program.deliveries()).toHaveLength(2);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("a subscription restored during API work takes over after a post-work refusal without replay", async () => {
+    const b = await connected();
+    try {
+      await spend(
+        b,
+        { kind: "say", text: "already started" },
+        { kind: "pause" },
+        refusedBy({ kind: "overloaded" }),
+      );
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, key]);
+      b.program.carryOn();
+      await settle();
+      expect(b.issues.at(-1)).toContain("after work began");
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
+      await advance(b);
+      expect(b.program.deliveries()).toHaveLength(2);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("a reset in the middle of API work cannot replay a content refusal on the subscription", async () => {
+    const b = await connected();
+    try {
+      await spend(b, { kind: "pause" }, refusedBy({ kind: "content-refused" }));
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, key]);
+      b.program.carryOn();
+      await settle();
+      expect(b.program.deliveries()).toHaveLength(2);
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
+      expect(b.reported).toEqual([]);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("a refusal after partial output keeps the quota mark and never repeats that turn", async () => {
+    const b = await connected();
+    try {
+      b.program.play([
+        { kind: "say", text: "already started" },
+        refusedBy(spent),
+      ]);
+      await b.say("one job");
+      expect(b.program.deliveries()).toHaveLength(1);
+      expect(b.choices.marksOf(accountOf(OWN))).toHaveLength(1);
+      expect(b.issues.at(-1)).toContain("after work began");
+    } finally {
+      await b.stop();
+    }
+  });
+  test("a sign-in restored before the scheduled retry triggers a return even while idle", async () => {
+    const b = await connected();
+    try {
+      b.program.play([refusedBy({ kind: "signed-out" })]);
+      b.program.play([{ kind: "say", text: "done" }]);
+      await b.say("a job");
+      expect(routes(b.program)).toEqual([OWN, key]);
+      await b.signedIn(OWN);
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
+    } finally {
+      await b.stop();
+    }
+  });
 });

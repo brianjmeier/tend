@@ -8,8 +8,6 @@ type State = { readonly saved: receipts.Settlements; readonly tally: Tally };
 const COMMITS = ["A", "B", "C", "D"];
 const ROUNDS = [0, 1];
 
-// Every order in which reviews of these commits can be settled, against a
-// tally that only remembers the latest round of each commit.
 const search = (rule: Rule) => {
   const settle = (
     { saved, tally }: State,
@@ -71,8 +69,6 @@ const search = (rule: Rule) => {
 };
 
 test("a settled round stays closed and the next stays open, in every order across four commits", () => {
-  // Zero to four commits in the order last settled, each at one of two
-  // rounds and settled by a reply or a person.
   const states = 1 + 4 * 4 + 12 * 4 ** 2 + 24 * 4 ** 3 + 24 * 4 ** 4;
   expect(search(receipts)).toEqual({ states, broken: null });
 });

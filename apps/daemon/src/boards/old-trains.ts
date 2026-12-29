@@ -8,7 +8,6 @@ import {
 import type { PartKey, Writer } from "../state/index";
 import { keptBoards } from "./index";
 
-// Versions before 0.1.0 drew a garden's merge train. The pr toolkit carries over what was on one, in toolkits/pr/old-trains.ts, and this goes with that file.
 const TRAIN = "pr.train";
 
 const isTrain = (region: Region): boolean =>
@@ -16,7 +15,6 @@ const isTrain = (region: Region): boolean =>
     ? region.source.name === TRAIN
     : region.component === TRAIN;
 
-/** The board without its merge train, drawn or proposed, or null where it has none. */
 export const withoutTrain = (board: GardenBoard): GardenBoard | null => {
   const regions = board.template.regions.filter((one) => !isTrain(one));
   const proposals = board.proposals.filter(

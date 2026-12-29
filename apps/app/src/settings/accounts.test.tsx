@@ -166,6 +166,7 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
   };
   const calls: AccountCalls = {
     list: async () => held,
+    retryable: async () => [],
     add: async (program, name) => {
       sent.push(`add ${program} ${name}`);
       if (!NAME.test(name))
@@ -192,6 +193,18 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
         was.filter((one) => one.kind === "own" || one.name !== name),
       );
       return done("removed");
+    },
+    retry: async (program, account) => {
+      change(program, (rows) =>
+        rows.map((row) =>
+          row.kind === account.kind &&
+          (row.kind === "own" ||
+            (account.kind === "home" && row.name === account.name))
+            ? { ...row, spent: null }
+            : row,
+        ),
+      );
+      return done("retrying");
     },
     schedule: async (program, name, reset: DailyReset | null) => {
       sent.push(
@@ -227,7 +240,7 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
       };
     },
   };
-  return { calls, sent };
+  return { calls, sent, change };
 };
 
 const shown = (calls: AccountCalls) => shownOn(calls, manualClock(0));
@@ -742,6 +755,140 @@ describe("a machine's accounts", () => {
     ]);
   });
 
+  test("Retry account removes both copies of a saved weekly limit without a turn", async () => {
+    const reason = "You've hit your weekly limit";
+    const rows: readonly ProgramAccounts[] = [
+      {
+        ...STARTING[0]!,
+        accounts: STARTING[0]!.accounts.map((row) =>
+          row.kind === "home"
+            ? {
+                ...row,
+                state: "signedIn",
+                spent: {
+                  window: "seven_day",
+                  until: "2026-01-07T16:00:00.000Z",
+                  reason,
+                },
+              }
+            : row,
+        ),
+      },
+    ];
+    const clock = manualClock(NOW);
+    const { calls, change } = kept(rows, NO_SIGN_IN);
+    const view = await shownOn(
+      {
+        ...calls,
+        retryable: async () => [
+          {
+            program: CLAUDE,
+            account: { kind: "home", name: "night" },
+            spent: { ...rows[0]!.accounts[1]!.spent!, occurrence: 7 },
+          },
+        ],
+      },
+      clock,
+    );
+    expect(view.getAllByText(reason)).toHaveLength(2);
+    await chosen(rowOf(CLAUDE, "night"), "night", "Retry account");
+    expect(view.queryByText(reason)).toBeNull();
+    expect(rowsOf(CLAUDE)).toEqual(["night | account | signed in"]);
+    change(CLAUDE, () => rows[0]!.accounts);
+    await act(async () => void clock.advance(60_000));
+    expect(view.getAllByText(reason)).toHaveLength(2);
+  });
+
+  test("an older linked machine still lists limits but offers no unversioned retry", async () => {
+    const reason = "You've hit your weekly limit";
+    const { calls } = kept(
+      [
+        {
+          ...STARTING[0]!,
+          accounts: STARTING[0]!.accounts.map((row) =>
+            row.kind === "home"
+              ? { ...row, spent: { window: "seven_day", until: null, reason } }
+              : row,
+          ),
+        },
+      ],
+      NO_SIGN_IN,
+    );
+    const view = await shownOn(
+      {
+        ...calls,
+        retryable: async () => refusal("unknown", "Update Tend there"),
+      },
+      manualClock(NOW),
+    );
+    expect(view.getAllByText(reason)).toHaveLength(2);
+    const menu = await menuOf(rowOf(CLAUDE, "night"), "night");
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Retry account" }),
+    ).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Remove" })).toBeTruthy();
+  });
+
+  test("an open listing rechecks a weekly limit before reset and replaces both copies when the machine answers", async () => {
+    const clock = manualClock(NOW);
+    const reason = "You've hit your weekly limit";
+    const listed = (spent: AccountSpent | null): readonly ProgramAccounts[] => [
+      {
+        ...STARTING[0]!,
+        accounts: STARTING[0]!.accounts.map((row) =>
+          row.kind === "home" ? { ...row, state: "signedIn", spent } : row,
+        ),
+      },
+    ];
+    let current = listed({
+      window: "seven_day",
+      reason,
+      until: "2026-01-07T16:00:00.000Z",
+    });
+    const view = await shownOn(
+      { ...kept(current, NO_SIGN_IN).calls, list: async () => current },
+      clock,
+    );
+    expect(view.getAllByText(reason)).toHaveLength(2);
+    current = listed(null);
+    await act(async () => void clock.advance(60_000));
+    expect([programRowOf(CLAUDE), rowsOf(CLAUDE)]).toEqual([
+      "Claude Code | night | signed in",
+      ["night | account | signed in"],
+    ]);
+  });
+
+  test("a late listing cannot show an expired limit on either row", async () => {
+    const clock = manualClock(Date.parse("2026-01-05T11:00:00.000Z"));
+    await shownOn(kept(STARTING, NO_SIGN_IN).calls, clock);
+    expect([programRowOf(PI), rowsOf(PI)[1]]).toEqual([
+      "Pi | team · spare | ready",
+      "spare | key tag",
+    ]);
+  });
+
+  test("at reset neither a slow reread nor a broken link keeps an expired claim", async () => {
+    const before = Date.parse("2026-01-05T11:00:00.000Z") - 1;
+    const clock = manualClock(before);
+    const pending = Promise.withResolvers<Refused>();
+    const listed = kept(STARTING, NO_SIGN_IN).calls;
+    const view = await shownOn(
+      {
+        ...listed,
+        list: async () =>
+          clock.now() > before ? pending.promise : listed.list(),
+      },
+      clock,
+    );
+    expect(view.getByText("budget exceeded")).toBeDefined();
+    await act(async () => void clock.advance(1));
+    expect(view.queryByText("budget exceeded")).toBeNull();
+    await act(async () =>
+      pending.resolve(refusal("machine", "the link is down")),
+    );
+    expect(view.getByRole("alert").textContent).toBe("The link is down.");
+  });
+
   test("a list the machine does not answer says why, as a sentence", async () => {
     const calls: AccountCalls = {
       ...kept(STARTING, NO_SIGN_IN).calls,
@@ -750,14 +897,16 @@ describe("a machine's accounts", () => {
     };
     const view = await act(async () =>
       render(
-        <AccountsSection
-          calls={calls}
-          machine="devbox"
-          on={null}
-          where={{ kind: "away", name: "devbox" }}
-          now={NOW}
-          viewer={TEST_VIEWER}
-        />,
+        <TimersContext.Provider value={manualClock(NOW)}>
+          <AccountsSection
+            calls={calls}
+            machine="devbox"
+            on={null}
+            where={{ kind: "away", name: "devbox" }}
+            now={NOW}
+            viewer={TEST_VIEWER}
+          />
+        </TimersContext.Provider>,
       ),
     );
     await waitFor(() =>
@@ -1343,4 +1492,45 @@ describe("an account signs in from its row", () => {
     );
     expect(panel.queryByRole("link")).toBeNull();
   });
+});
+
+test("a local API key is submitted once and only the label and endpoint return in Providers", async () => {
+  const backing = kept(STARTING, NO_SIGN_IN);
+  const inputs: string[] = [];
+  const calls: AccountCalls = {
+    ...backing.calls,
+    addKey: async (program, name, key, endpoint) => {
+      inputs.push([program, name, key, endpoint].join("|"));
+      return done("added");
+    },
+  };
+  const view = render(
+    <WordsContext.Provider value={WORDS}>
+      <TimersContext.Provider value={manualClock(0)}>
+        <AccountsSection
+          calls={calls}
+          machine="local"
+          on={null}
+          where={{ kind: "here" }}
+          now={NOW}
+          viewer={TEST_VIEWER}
+        />
+      </TimersContext.Provider>
+    </WordsContext.Provider>,
+  );
+  const add = await view.findByRole("button", { name: "Add API key" });
+  fireEvent.click(add);
+  const change = (label: string, value: string) =>
+    fireEvent.change(view.getByLabelText(label), { target: { value } });
+  change("Provider name", "EU West");
+  change("Endpoint", "https://eu.example.com");
+  change("API key value", "example-private");
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Keep" }));
+  });
+  expect(inputs).toEqual([
+    "claude-code|EU West|example-private|https://eu.example.com",
+  ]);
+  expect(view.queryByLabelText("API key value")).toBeNull();
+  expect(view.container.textContent).not.toContain("example-private");
 });

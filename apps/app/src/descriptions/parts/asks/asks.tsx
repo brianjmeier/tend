@@ -194,7 +194,6 @@ const useShortLines = (): boolean => {
   return useOnPhone() && onBoard;
 };
 
-/** A phone's one short line for a question. It rises on its sheet; one no sheet can answer opens in its place. */
 function ShortLine({
   ask,
   own,

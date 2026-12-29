@@ -1,5 +1,7 @@
 import {
   offersChoice,
+  connectionOffer,
+  providerSelection,
   orderChange,
   sameModelAccount as same,
   type Answer,
@@ -35,6 +37,43 @@ export function selection(change: Select, options: ModelOptions) {
     return null;
   const allowed = approved.models ?? [];
   const restricted = allowed.some((m) => m.model !== null);
+  const view = options.providers;
+  if (view && !view.legacy) {
+    const current = providerSelection(view.personal, view.defaults);
+    const requested = model ?? current.model;
+    const level =
+      effort ?? (requested === current.model ? current.effort : null);
+    if (
+      requested === null
+        ? restricted || level !== null
+        : restricted && !allowed.some((r) => r.model === requested)
+    )
+      return null;
+    const match = view.connections.find((connection) => {
+      const a = connection.account;
+      return (
+        chosen.some((c) => same(c, a)) &&
+        options.available.some((l) => same(l.account, a) && !l.reason) &&
+        connectionOffer(
+          connection,
+          options.machine,
+          { model: requested, effort: level, lock: current.lock },
+          view.matches,
+        )
+      );
+    });
+    if (!match) return null;
+    const lock =
+      !current.lock && (program || account)
+        ? {
+            machine: options.machine,
+            account: match.account,
+            instance: match.instance,
+          }
+        : (view.personal?.lock ?? null);
+    if (!requested && (!lock || !match.lockable)) return null;
+    return { kind: "choice" as const, model: requested, effort: level, lock };
+  }
   const previous = (current.models ?? []).filter(
     (m) => !restricted || allowed.some((a) => a.model === m.model),
   );
@@ -87,7 +126,6 @@ export function selection(change: Select, options: ModelOptions) {
       { accounts: reordered, models },
       options.inherited,
     );
-    // An explicit choice can already be first, e.g. when retrying after a fault.
     if (changed.kind === "order") return changed;
     return {
       kind: "order" as const,
@@ -169,6 +207,11 @@ export function modelChoices(p: ModelPorts) {
           ? p.roster.takeOff(tendy, by)
           : p.roster.unpin(tendy, by);
       }
+      if (change.kind === "choice") {
+        if (by.kind !== "person")
+          return refused("denied", "Only the person changes a provider lock.");
+        return p.roster.pin({ tendy, on: change }, by);
+      }
       if (change.kind === "order" && by.kind !== "person")
         return refused("denied", "Only the person chooses a new order.");
       const on = change.kind === "order" ? change : selection(change, v);
@@ -177,7 +220,6 @@ export function modelChoices(p: ModelPorts) {
           "invalid",
           "No approved, available account matches that choice. Read tendy.options again.",
         );
-      // A Gardener may change the preference, never the underlying permission.
       if (
         by.kind === "tendy" &&
         change.kind === "select" &&

@@ -12,10 +12,8 @@ export type Given = {
   readonly folders: readonly string[];
 };
 
-/** The plugin its skills and styles come in. */
 export const PLUGIN = "project";
 
-/** Without what holds nothing, since each of them is asked for on its own. */
 const filled = (settings: Fields): Fields =>
   Object.fromEntries(
     Object.entries(settings).filter(
@@ -33,7 +31,6 @@ const setAt = (
   else setAt((settings[first] ??= {}) as typeof settings, rest, value);
 };
 
-/** All of it as Claude Code takes it. Of two that say the same thing the later one counts, and of two agents the first. */
 export const givenBy = (hands: readonly Hand[]): Given => {
   const of = <Gives extends Hand["gives"]>(gives: Gives) =>
     hands.filter(

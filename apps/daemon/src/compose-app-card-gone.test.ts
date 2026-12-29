@@ -25,7 +25,6 @@ afterEach(async () => {
   await cleanupScratch();
 });
 
-/** A garden on one of the machines, whose card is raised by one Tendy in it while another waits for it, or by its own Tendy alone. */
 const waitingIn = async (
   machine: "local" | "devbox",
   who: "two inside" | "its own",

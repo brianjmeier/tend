@@ -22,7 +22,6 @@ const recipe = (seed: readonly string[], env: Json, envFile: string): Json => ({
   seedRequires: "",
 });
 
-// The setting that holds a command, a value someone chose for it with the words that value runs, and another value.
 const KEPT = {
   browsers: {
     setting: "browsers.cli",
@@ -100,7 +99,6 @@ for (const [id, toolkit, variant, input] of [
       let active = false;
       let state = "ready";
       let launch: Json = {};
-      // The other leases a Tendy can hold, which two calls made at once leave it with.
       let older: Json[] = [];
       let newer: Json[] = [];
       let reading = (): void => {};
@@ -129,7 +127,6 @@ for (const [id, toolkit, variant, input] of [
         ...alsoReads,
       });
       const client: Call = async (name, args, context) => {
-        // Leasehold's own record, which runs nothing.
         if (name === "saved") {
           reading();
           return active
@@ -147,7 +144,6 @@ for (const [id, toolkit, variant, input] of [
           active = false;
           return [];
         }
-        // As Leasehold does, a lease already held keeps the launch it was made with.
         if (name === "lease" && !active) launch = context.launch as Json;
         active = true;
         return record();
@@ -183,14 +179,12 @@ for (const [id, toolkit, variant, input] of [
         ends: () => {
           active = false;
         },
-        // Makes the call, and lets it finish, between Tend's next look and what Tend does with it.
         rightAfterLooking: (call: () => Promise<unknown>) => {
           looked = async () => {
             looked = async () => {};
             await call();
           };
         },
-        // Makes the call while Tend looks, and lets it finish only once Tend has what it would say.
         whileLooking: async (name: string, call: () => Promise<Answer>) => {
           const arrived = Promise.withResolvers<void>();
           const goesOn = Promise.withResolvers<void>();
@@ -213,12 +207,10 @@ for (const [id, toolkit, variant, input] of [
         meanwhile: (work: () => void) => {
           reading = work;
         },
-        // A lease started before Safety judged what it runs.
         started: (fields: Record<string, Json>) => {
           active = true;
           launch = { workspace: "/work/" + owner, ...fields };
         },
-        // A second lease of the same Tendy.
         besides: (
           of: string,
           stands: string,
@@ -410,7 +402,6 @@ for (const [id, toolkit, variant, input] of [
         judge.judged,
       ]).toEqual([[], [KEPT[id].line, KEPT[id].otherLine]]);
     });
-    // Leasehold starts a stopped lease again on the command it was given, whatever the setting says by then.
     const GONE = {
       "still holds": (value: Json) => value,
       "no longer holds": () => KEPT[id].other,
@@ -506,10 +497,8 @@ for (const [id, toolkit, variant, input] of [
           ["/opt/supabase", KEPT.databases.line].sort(),
           [],
         ]);
-        // Leasehold runs the program from the top of the disk and names the worktree to it.
         expect(judge.folders["/opt/supabase"]).toBe("/");
       });
-      // Leasehold runs the program a ready database was started with to answer anything about it.
       const OLD = "/opt/old supabase";
       const asks = [
         ["held", () => ({})],
@@ -591,7 +580,6 @@ for (const [id, toolkit, variant, input] of [
         };
         expect([await uses("newer"), await uses("older")]).toEqual([
           ["done", []],
-          // The call names the oldest one it holds, so here it would start the stopped one.
           ["refused", [KEPT.databases.line]],
         ]);
       });
@@ -857,21 +845,107 @@ for (const [id, toolkit, variant, input] of [
       });
     }
 
-    test("enforces automation and owner gates before MCP", async () => {
+    test("with listeners off a Tendy can still request its own lease", async () => {
       const { g, w, calls } = fixture();
-      g.choose("automations", "off");
-      expect((await w.call(id + ".lease", input)).kind).toBe("refused");
+      g.choose("listeners", "off");
+      expect(await w.call(id + ".lease", input)).toMatchObject({
+        kind: "done",
+        done: { lease: { kind: "ready" } },
+      });
+      expect(calls.at(-1)?.name).toBe("lease");
+    });
+
+    test("a queued lease with listeners off directs its holder to check instead of waiting for mail", async () => {
+      const { g, w, owner, setState, reads } = fixture();
+      g.setListeners(w.caller.garden, "off");
+      setState("queued");
+      reads({ position: 2 });
+      const answer = await w.call(id + ".lease", input);
+      expect(g.promised(owner)).toEqual([]);
+      expect(answer).toMatchObject({
+        kind: "done",
+        done: {
+          lease: {
+            kind: "building",
+            waits: { ahead: 1 },
+            next: expect.stringContaining(id + ".held"),
+          },
+        },
+      });
+      expect(toolkit.tools.lease.says).toContain(id + ".held");
+    });
+
+    for (const state of ["ready", "failed"]) {
+      test(`a ${state} lease checked by hand while paused is not announced again on resume`, async () => {
+        const { g, w, setState } = fixture();
+        g.choose("listeners", "off");
+        setState("starting");
+        await w.call(id + ".lease", input);
+        setState(state);
+        await g.advance(5000);
+        expect(await w.call(id + ".held", {})).toMatchObject({
+          done: { lease: { kind: state } },
+        });
+        g.choose("listeners", "on");
+        await g.advance(10000);
+        expect(g.record().mails).toEqual([]);
+      });
+    }
+
+    test("asking again while paused drops an earlier promise and an unseen result is mailed once on resume", async () => {
+      const { g, w, owner, setState } = fixture();
+      setState("starting");
+      await w.call(id + ".lease", input);
+      expect(g.promised(owner)).toHaveLength(1);
+      g.choose("listeners", "off");
+      await w.call(id + ".lease", input);
+      expect(g.promised(owner)).toEqual([]);
+      setState("ready");
+      await g.advance(5000);
+      expect(g.record().mails).toEqual([]);
+      g.choose("listeners", "on");
+      await g.advance(10000);
+      expect(g.record().mails.map((mail) => mail.body)).toEqual([
+        expect.stringContaining(id + ".held"),
+      ]);
+    });
+
+    for (const end of ["released", "gone"]) {
+      test(`a building lease ${end} while paused leaves no promise or notice`, async () => {
+        const { g, w, owner, setState, ends } = fixture();
+        setState("starting");
+        await w.call(id + ".lease", input);
+        g.choose("listeners", "off");
+        if (end === "released") await w.call(id + ".release", {});
+        else ends();
+        expect(await w.call(id + ".held", {})).toMatchObject({
+          done: { lease: { kind: "none" } },
+        });
+        expect(g.promised(owner)).toEqual([]);
+        g.choose("listeners", "on");
+        await g.advance(5000);
+        expect(g.record().mails).toEqual([]);
+        expect(g.record().fyis).toEqual([]);
+      });
+    }
+
+    test("enforces ownership before MCP", async () => {
+      const { w, calls } = fixture();
       expect(
         (await w.call(id + ".keep", { tendy: "another", kept: true })).kind,
       ).toBe("refused");
       expect(calls).toEqual([]);
     });
-    test("leaves one FYI after the lease stops", async () => {
+    test("a stop while paused leaves one quiet FYI only after listeners resume", async () => {
       const { g, w, lost } = fixture();
       await w.call(id + ".lease", input);
       await g.advance(5000);
       await g.acted();
+      g.choose("listeners", "off");
       lost();
+      await g.advance(5000);
+      expect(g.record().fyis).toEqual([]);
+      g.choose("listeners", "on");
       for (let i = 0; i < 3; i++) {
         await g.advance(5000);
         await g.acted();
@@ -977,11 +1051,11 @@ for (const [id, toolkit, variant, input] of [
         await looks(g);
         expect([kind, seen(g).fyis]).toEqual(["done", [[owner, ENDED]]]);
       });
-      test("stays untold while automations are off", async () => {
+      test("stays untold while listeners are off", async () => {
         const { g, w, ends } = fixture();
         await w.call(id + ".lease", input);
         await looks(g);
-        g.choose("automations", "off");
+        g.choose("listeners", "off");
         ends();
         await looks(g, 3);
         expect(seen(g)).toEqual({ fyis: [], mails: 1 });

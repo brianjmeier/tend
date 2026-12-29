@@ -36,6 +36,7 @@ import { partKey } from "../runtime/stores";
 import { openWriter, type Writer } from "../state/index";
 import {
   accountOf,
+  sameAccount,
   ANYTHING,
   CardId,
   JITTER_MS,
@@ -51,6 +52,7 @@ import {
   type Fence,
   type Ladder,
   type Models,
+  type ModelsOptions,
   type Pool,
   type Usable,
 } from "./index";
@@ -104,6 +106,7 @@ const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   }));
 
 type Setup = {
+  providers?: ModelsOptions["providers"];
   ladders: readonly (Ladder | FallbackItem)[];
   pools: readonly Pool[];
   fences: Map<RoleId, Fence>;
@@ -150,6 +153,7 @@ const bench = async (
   const make = (): Models =>
     models({
       world: fake.world,
+      ...(setup.providers && { providers: setup.providers }),
       writer,
       defaults,
       gardensAround: (garden) => [garden],
@@ -294,7 +298,7 @@ describe("spawn resolution", () => {
       refusal: { kind: { kind: "invalid" }, why: NO_PROGRAM_CHOSEN },
     });
     expect(NO_PROGRAM_CHOSEN).toBe(
-      "No program is chosen for this garden. Pick one when starting the Tendy or add an account under Model defaults in Settings.",
+      "No provider is available for this garden. Connect one in Settings under Programs and models.",
     );
   });
 
@@ -1506,6 +1510,50 @@ describe("marks and resets", () => {
       ],
       "2026-01-05T10:00:00.000Z",
     ]);
+    const legacy = models().spent(one)!;
+    expect(await models().retryQuota(one, legacy)).toBe(true);
+    await models().mark(one, spentAt(legacy.until));
+    await restart();
+    expect(await models().retryQuota(one, legacy)).toBe(false);
+    expect(models().freeAt(one)?.at).toBe("2026-01-05T10:00:00.000Z");
+  });
+
+  test.each([null, "2026-01-07T16:00:00.000Z"])(
+    "a saved refusal survives restart and only its current occurrence can be retried (%s)",
+    async (resets) => {
+      const { models, restart } = await bench(standard());
+      const account = accountOf(first);
+      await models().mark(account, spentAt(resets));
+      const previous = models().spent(account)!;
+      await restart();
+      expect(models().spent(account)).toEqual(previous);
+      expect(await models().retryQuota(account, previous)).toBe(true);
+      await models().mark(account, spentAt(resets));
+      const current = models().spent(account)!;
+      await restart();
+      expect(await models().retryQuota(account, previous)).toBe(false);
+      expect(models().spent(account)).toEqual(current);
+      expect(
+        await Promise.all([
+          models().retryQuota(account, current),
+          models().retryQuota(account, current),
+        ]),
+      ).toEqual([true, false]);
+    },
+  );
+
+  test("a replacement and a stale retry in the same write batch leave the replacement held", async () => {
+    const { models } = await bench(standard());
+    const account = accountOf(first);
+    const refused = spentAt("2026-01-07T16:00:00.000Z");
+    await models().mark(account, refused);
+    const old = models().spent(account)!;
+    const [, released] = await Promise.all([
+      models().mark(account, refused),
+      models().retryQuota(account, old),
+    ]);
+    expect(released).toBe(false);
+    expect(models().freeAt(account)?.at).toBe("2026-01-07T16:00:00.000Z");
   });
 
   test("a limit that named no reset, on an account that declares none, is held to a guessed end an hour on, after a restart", async () => {
@@ -2570,6 +2618,23 @@ describe("the spent limit a Tendy's conversation shows", () => {
     });
   });
 
+  test("a later mark never borrows a weekly reason from an earlier refusal", async () => {
+    const { models } = await bench(standard());
+    const id = tendy("builder-1");
+    const old = {
+      ...spentWhy,
+      reason: "You've hit your weekly limit",
+      window: WindowName.spelled("usage"),
+    };
+    await models().mark(ONE, old);
+    models().refusedOn(id, ONE, old);
+    await models().mark(ONE, { ...old, reason: "Usage exhausted" });
+    expect(models().limit(id, first)).toMatchObject({
+      limit: "usage limit",
+      reason: "Usage exhausted",
+    });
+  });
+
   test("a limit whose end Tend guessed frees at no time and is held with no end known", async () => {
     const { models } = await bench(standard());
     const one = { program: CLAUDE, credential: home("one") };
@@ -2658,16 +2723,14 @@ describe("the fallback steps a Tendy's route press shows", () => {
       kind: "elsewhere",
       why: "the program claude-code is listed for devbox",
     });
-    const { models } = await bench(setup);
-    await models().mark(
-      { program: PI, credential: tag("three") },
-      spentAt("2026-01-05T14:00:00.000Z"),
-    );
+    const { models, fake } = await bench(setup);
+    const account = { program: PI, credential: tag("three") };
+    const reset = "2026-01-05T14:00:00.000Z";
+    await models().mark(account, spentAt(reset));
+    await models().mark(account, spentAt(null));
     const steps = models().steps(tendy("builder-1"), BUILDER, second);
-    await models().mark(
-      { program: PI, credential: tag("three") },
-      spentAt(null),
-    );
+    fake.clock.advance(Date.parse(reset) - fake.clock.now());
+    await models().mark(account, spentAt(null));
     const unknown = models().steps(tendy("builder-1"), BUILDER, second);
     expect([steps, unknown.map((one) => [one.state, one.frees])]).toEqual([
       [
@@ -3004,6 +3067,7 @@ test("promoting a model at high effort retains its low-effort fallback", async (
     },
     { ...v, order, inherited: order },
   );
+  if (chosen?.kind !== "order") throw new Error("Expected the saved order");
   expect(chosen?.models?.map((x) => x.effort)).toEqual([
     Effort.spelled("high"),
     null,
@@ -3207,7 +3271,6 @@ describe("the nearest garden's model defaults win, whichever shape each garden k
   ): readonly Json[] => [pool(name, program, model, applies)];
   const SHAPES = { "an old list": old, "a new one": fresh };
 
-  // What a garden reads: its own items first, then those of the gardens above it.
   const over = async (...gardens: readonly (readonly Json[])[]) =>
     (await bench(standard(), { defaults: () => gardens.flat() })).models();
   const banning = async (bans: readonly ModelBan[], ...kept: readonly Json[]) =>
@@ -3548,5 +3611,322 @@ describe("a ban holds wherever a start chooses its model, whichever form the mod
       null,
       { kind: "move", to: { model: third.model } },
     ]);
+  });
+});
+
+test.each([
+  {
+    by: "program",
+    program: CLAUDE,
+    account: null,
+    credential: { kind: "own" },
+  },
+  { by: "account", program: null, account: "one", credential: home("one") },
+])(
+  "a Gardener can pick by $by without naming a model",
+  async ({ program, account, credential }) => {
+    const setup = standard();
+    setup.ladders = [];
+    setup.providers = {
+      machine: "local",
+      entries: () => [
+        { kind: "claude-code", name: CLAUDE, models: [] },
+        { kind: "pi", name: PI, models: [] },
+      ],
+      defaults: () => [],
+      matches: () => [],
+    };
+    const { models } = await bench(setup);
+    const id = tendy("builder-1");
+    const catalog = { entries: [], maps: [], banned: [], ladders: [] };
+    const options = {
+      ...models().options(GARDEN, id, BUILDER, catalog),
+      catalog,
+      machine: "local",
+      current: null,
+      custom: false,
+      temporary: false,
+      issue: null,
+    };
+    const pick = {
+      kind: "select" as const,
+      duration: "turn" as const,
+      program,
+      account,
+      model: null,
+      effort: null,
+    };
+    expect(
+      selection({ ...pick, effort: Effort.spelled("high") }, options),
+    ).toBeNull();
+    expect(
+      selection({ ...pick, program: PI, account: null }, options),
+    ).toBeNull();
+    const chosen = selection(pick, options);
+    expect(chosen).not.toBeNull();
+    expect((await models().forTurn(id, BUILDER, chosen!, PERSON)).kind).toBe(
+      "done",
+    );
+    expect(models().options(GARDEN, id, BUILDER, catalog).next).toEqual({
+      program: CLAUDE,
+      credential,
+      model: null,
+      effort: null,
+    });
+  },
+);
+
+test("a Gardener cannot recreate a provider lock belonging to a different machine", () => {
+  const offer = {
+    id: ModelId.spelled("claude-opus-4-6"),
+    name: "Opus",
+    efforts: [],
+    preferred: true,
+    defaultEffort: null,
+    ...UNSAID,
+  };
+  const account = { program: CLAUDE, credential: { kind: "own" as const } };
+  const pick = { model: offer.id, effort: null };
+  const order = { models: [pick], accounts: [account] };
+  const options = {
+    machine: "local",
+    approved: null,
+    order,
+    inherited: order,
+    catalog: { entries: [], maps: [], banned: [], ladders: [] },
+    current: null,
+    next: null,
+    available: [{ account, models: [offer.id], reason: null, until: null }],
+    issue: null,
+    custom: false,
+    temporary: false,
+    providers: {
+      connections: [
+        {
+          account,
+          offers: [offer],
+          billing: "subscription" as const,
+          defaultAllowed: true,
+          lockable: true,
+          instance: null,
+        },
+      ],
+      personal: null,
+      legacy: false,
+      matches: [],
+      keys: [],
+      source: "role" as const,
+      defaults: {
+        ...pick,
+        lock: { machine: "remote", account, instance: null },
+      },
+    },
+  };
+  expect(
+    selection(
+      {
+        kind: "select",
+        duration: "turn",
+        program: CLAUDE,
+        account: "own",
+        ...pick,
+      },
+      options,
+    ),
+  ).toBeNull();
+});
+
+const providerBench = async () => {
+  const model = ModelId.spelled("claude-opus-4-6");
+  const offer = {
+    ...UNSAID,
+    id: model,
+    name: "Claude Opus 4.6",
+    preferred: true,
+    efforts: [],
+    defaultEffort: null,
+  };
+  const key = { program: CLAUDE, credential: tag("api.eu") };
+  const { models, fake } = await bench({
+    ...standard(),
+    ladders: [],
+    credentials: [
+      {
+        account: key,
+        resets: [],
+        api: {
+          label: "EU",
+          endpoint: "https://eu.example.com",
+          executable: "/claude",
+        },
+      },
+    ],
+    providers: {
+      machine: "local",
+      entries: () => [{ kind: "claude-code", name: CLAUDE, models: [offer] }],
+      defaults: () => [{ role: null, model, effort: null, lock: null }],
+      matches: () => [],
+    },
+  });
+  return { m: models(), id: tendy("builder-1"), model, key, clock: fake.clock };
+};
+test("a transient failure stays skipped during redelivery but not the next turn", async () => {
+  const { m, id, key } = await providerBench();
+  const from = routeOf(m.resolveSpawn(GARDEN, BUILDER, null));
+  expect(from.credential.kind).toBe("own");
+  await m.retry(id, { kind: "overloaded" }, 0);
+  const decision = m.decide(
+    id,
+    BUILDER,
+    { route: from, startedHere: true },
+    { kind: "refused", refusal: { kind: "overloaded" } },
+  );
+  if (decision.kind !== "move") throw Error("Expected another provider");
+  expect(decision.to).toMatchObject(key);
+  await m.moved(id, from, decision.to, decision.why, decision.wanted);
+  expect(m.providerStart(id, BUILDER)).toEqual({
+    kind: "route",
+    route: decision.to,
+  });
+  await m.finishTurn(id);
+  expect(m.providerStart(id, BUILDER)).toEqual({ kind: "route", route: from });
+});
+test("a stale picker cannot replace a saved single-provider route with unrestricted routing", async () => {
+  const { m, id, model } = await providerBench();
+  const saved = {
+    kind: "route" as const,
+    route: route(CLAUDE, { kind: "own" }, model),
+  };
+  expect((await m.pin(id, BUILDER, saved, PERSON)).kind).toBe("done");
+  const choice = { kind: "choice" as const, model, effort: null, lock: null };
+  expect((await m.pin(id, BUILDER, choice, PERSON)).kind).toBe("refused");
+  expect(m.pinned(id)?.on).toEqual(saved);
+  await m.unpin(id, BUILDER, PERSON);
+  expect((await m.pin(id, BUILDER, choice, PERSON)).kind).toBe("done");
+});
+
+test("a transient refusal still has a wake when the next provider is signed out", async () => {
+  const { m, id, key, clock } = await providerBench();
+  const from = routeOf(m.resolveSpawn(GARDEN, BUILDER, null));
+  const overload = { kind: "overloaded" as const };
+  const retry = await m.retry(id, overload, 0);
+  if (retry.kind !== "at") throw Error("Expected a timed retry");
+  const decision = m.decide(
+    id,
+    BUILDER,
+    { route: from, startedHere: true },
+    { kind: "refused", refusal: overload },
+  );
+  if (decision.kind !== "move") throw Error("Expected another provider");
+  await m.moved(id, from, decision.to, decision.why, decision.wanted);
+  const refusal = { kind: "signed-out" as const };
+  await m.mark(key, refusal);
+  await m.retry(id, refusal, 1);
+  const current = { route: decision.to, startedHere: false };
+  expect(
+    m.decide(id, BUILDER, current, { kind: "refused", refusal }),
+  ).toMatchObject({ kind: "hold", until: { at: retry.at } });
+  clock.advance(15000);
+  expect(m.decide(id, BUILDER, current, { kind: "wake" })).toMatchObject({
+    kind: "move",
+    to: from,
+  });
+});
+
+const replacedSignIn = async () => {
+  const { m, id, model } = await providerBench();
+  const credential = home("office");
+  const account = { program: CLAUDE, credential };
+  await m.addAccount(CLAUDE, credential);
+  const instance =
+    m.accounts().find((a) => sameAccount(a.account, account))?.instance ?? null;
+  const lock = { machine: "local", account, instance };
+  expect(
+    (
+      await m.pin(
+        id,
+        BUILDER,
+        { kind: "choice", model, effort: null, lock },
+        PERSON,
+      )
+    ).kind,
+  ).toBe("done");
+  expect(m.providerStart(id, BUILDER)).toMatchObject({
+    kind: "route",
+    route: account,
+  });
+  const current = routeOf(m.providerStart(id, BUILDER)!);
+  await m.removeAccount(account);
+  expect(m.providerStart(id, BUILDER)?.kind).toBe("refused");
+  await m.addAccount(CLAUDE, credential);
+  expect(m.providerStart(id, BUILDER)?.kind).toBe("refused");
+  const replacement = m
+    .accounts()
+    .find((a) => sameAccount(a.account, account))!.instance!;
+  expect(
+    (
+      await m.pin(
+        id,
+        BUILDER,
+        {
+          kind: "choice",
+          model,
+          effort: null,
+          lock: { ...lock, instance: replacement },
+        },
+        PERSON,
+      )
+    ).kind,
+  ).toBe("done");
+  return {
+    m,
+    id,
+    retired: current,
+    replacement: routeOf(m.providerStart(id, BUILDER)!),
+  };
+};
+
+test("recreating a removed sign-in with the same name does not revive its old lock", async () => {
+  const { m, id, retired } = await replacedSignIn();
+  expect(
+    m.decide(
+      id,
+      BUILDER,
+      { route: retired, startedHere: true },
+      { kind: "pinned" },
+    ),
+  ).toMatchObject({ kind: "move", freshSession: true });
+});
+
+test("a retired sign-in's late refusal cannot block its replacement", async () => {
+  const { m, id, retired, replacement } = await replacedSignIn();
+  const refusal = spentAt(null);
+  await m.mark(accountOf(retired), refusal);
+  m.refusedOn(id, accountOf(retired), refusal);
+  expect(m.providerStart(id, BUILDER)).toEqual({
+    kind: "route",
+    route: replacement,
+  });
+  await m.mark(accountOf(replacement), refusal);
+  expect(m.limit(id, replacement)).toBeNull();
+});
+
+test("a retired sign-in cannot clear its replacement's quota", async () => {
+  const { m, id, retired, replacement } = await replacedSignIn();
+  const current = accountOf(replacement);
+  await m.mark(current, spentAt(null));
+  const limits = m.turnLimits();
+  const allowed = {
+    kind: "limit-allowed" as const,
+    window: WindowName.spelled("five_hour"),
+    resets: null,
+  };
+  expect(await limits.answered(accountOf(retired))).toBe(false);
+  expect(await limits.allowed(accountOf(retired), allowed)).toBe(false);
+  expect(m.providerStart(id, BUILDER)?.kind).toBe("refused");
+  expect(await limits.allowed(current, allowed)).toBe(true);
+  expect(m.providerStart(id, BUILDER)).toEqual({
+    kind: "route",
+    route: replacement,
   });
 });

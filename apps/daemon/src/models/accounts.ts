@@ -2,7 +2,9 @@ import {
   isRecord,
   RESET_WINDOW,
   type AccountRow,
-  type AccountSpent,
+  retryableQuota,
+  type QuotaSnapshot,
+  type RetryOffer,
   type Answer,
   type DailyReset,
   type HomeState,
@@ -29,13 +31,14 @@ import {
   type HomeKind,
   type Takes,
 } from "../../../../packages/programs/src/index";
-import { refused } from "../../../../packages/tend/src/answers";
+import { done, refused } from "../../../../packages/tend/src/answers";
 import type { World } from "../../../../packages/world/src/index";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import type { Report } from "../scope/task";
-import { parseReset, sameAccount, type Account, type Mark } from "./ledger";
+import { parseReset, sameAccount, type Account } from "./ledger";
 import type { Added, Models } from "./index";
 import { signIns, type Signing } from "./sign-in";
+import { publicKeys } from "./providers";
 
 export type AccountsOptions = {
   readonly world: Pick<World, "files" | "env" | "clock" | "processes">;
@@ -46,9 +49,10 @@ export type AccountsOptions = {
     Models,
     | "accounts"
     | "addAccount"
+    | "retryQuota"
     | "removeAccount"
     | "schedule"
-    | "marksOf"
+    | "spent"
     | "signedIn"
     | "mark"
   >;
@@ -59,8 +63,14 @@ export type AccountsOptions = {
 
 export type Accounts = {
   list(): Promise<readonly ProgramAccounts[]>;
+  retryable(): readonly RetryOffer[];
   add(program: ProgramName, name: string): Promise<Answer>;
   remove(program: ProgramName, name: string): Promise<Answer>;
+  retry(
+    program: ProgramName,
+    account: SignInAccount,
+    spent: QuotaSnapshot,
+  ): Promise<Answer>;
   schedule(
     program: ProgramName,
     name: string,
@@ -86,23 +96,6 @@ const nameRefusal = (name: string): string | null => {
   return ACCOUNT_NAME.test(name)
     ? null
     : `The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`;
-};
-
-const ends = (mark: Mark): number =>
-  mark.until === null ? Number.POSITIVE_INFINITY : Date.parse(mark.until);
-
-const spentOf = (marks: readonly Mark[]): AccountSpent | null => {
-  const latest = marks.reduce<Mark | null>(
-    (held, mark) => (held === null || ends(mark) > ends(held) ? mark : held),
-    null,
-  );
-  return latest === null
-    ? null
-    : {
-        window: latest.window,
-        until: latest.end === "guessed" ? null : latest.until,
-        reason: latest.reason,
-      };
 };
 
 export const accounts = (options: AccountsOptions): Accounts => {
@@ -157,7 +150,15 @@ export const accounts = (options: AccountsOptions): Accounts => {
   };
 
   const rowOf = async (account: Account, takes: Takes): Promise<AccountRow> => {
-    const spent = spentOf(models.marksOf(account));
+    const snapshot = models.spent(account);
+    const spent =
+      snapshot === null
+        ? null
+        : {
+            window: snapshot.window,
+            until: snapshot.until,
+            reason: snapshot.reason,
+          };
     const credential = account.credential;
     if (credential.kind === "own") return { kind: "own", spent };
     if (credential.kind === "tag")
@@ -180,22 +181,36 @@ export const accounts = (options: AccountsOptions): Accounts => {
     return { kind: "home", name: credential.name, home, state, spent };
   };
 
-  const listOne = async (entry: ProgramEntry): Promise<ProgramAccounts> => {
-    const takes = takesOf(entry);
+  const accountsOf = (entry: ProgramEntry): readonly Account[] => {
     const added = models
       .accounts()
       .filter((setup) => setup.account.program === entry.name)
       .map((setup) => setup.account);
+    return [{ program: entry.name, credential: { kind: "own" } }, ...added];
+  };
+  const retryable = (): readonly RetryOffer[] =>
+    programs()
+      .flatMap(accountsOf)
+      .flatMap(({ program, credential }) => {
+        if (credential.kind === "tag") return [];
+        const spent = models.spent({ program, credential });
+        return spent !== null && retryableQuota(spent)
+          ? [{ program, account: credential, spent }]
+          : [];
+      });
+  const listOne = async (entry: ProgramEntry): Promise<ProgramAccounts> => {
+    const takes = takesOf(entry);
     const rows = await Promise.all(
-      [
-        { program: entry.name, credential: { kind: "own" } as const },
-        ...added,
-      ].map((account) => rowOf(account, takes)),
+      accountsOf(entry).map((account) => rowOf(account, takes)),
     );
     const signsIn: SignsIn =
       takes.kind === "home" && takes.home.signIn !== null ? "here" : "none";
+    const keys = publicKeys(models.accounts()).filter(
+      (k) => k.program === entry.name,
+    );
     return {
       program: entry.name,
+      ...(keys.length ? { keys } : {}),
       shown: shownNamesOf(adapters, programs())(entry.name),
       adapter: entry.kind,
       takes: takes.kind,
@@ -275,6 +290,28 @@ export const accounts = (options: AccountsOptions): Accounts => {
     if (answer.kind === "done" && credential.kind === "home")
       await world.files.remove(accountHome(homes, program, credential.name));
     return answer;
+  };
+
+  const retry: Accounts["retry"] = async (program, target, spent) => {
+    if (entryOf(program) === null)
+      return refused(
+        "invalid",
+        `This machine lists no program named ${program}.`,
+      );
+    const found =
+      target.kind === "own"
+        ? ({ kind: "found", account: { program, credential: target } } as const)
+        : named(program, target.name);
+    if (found.kind === "refused") return refused("invalid", found.why);
+    if (
+      found.account.credential.kind !== target.kind ||
+      !(await models.retryQuota(found.account, spent))
+    )
+      return refused(
+        "invalid",
+        "This account no longer has that quota to retry.",
+      );
+    return done("retrying", spent.window);
   };
 
   const schedule = async (
@@ -378,8 +415,10 @@ export const accounts = (options: AccountsOptions): Accounts => {
 
   return {
     list: () => Promise.all(programs().map(listOne)),
+    retryable,
     add,
     remove,
+    retry,
     schedule,
     signIn,
     finishSignIn: signing.complete,

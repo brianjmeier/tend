@@ -5,10 +5,13 @@ import {
   struct,
   text,
   words,
+  type InferToolInput,
   type Json,
   type View,
 } from "tend";
 
+import { ownWords } from "../garden/voice";
+import { checkedWords } from "./compatibility";
 import type { Attempt, AttemptKey } from "./attempt";
 import {
   ASK_INSTEAD,
@@ -25,6 +28,89 @@ export const REASONS = [
   "deploy step first",
 ] as const;
 
+export const HOLD_INPUT = {
+  reasons: {
+    type: "array",
+    items: { type: "string", enum: REASONS },
+    description: "The reasons that apply, at least one.",
+  },
+  weakSpots: {
+    type: "array",
+    items: "string",
+    description:
+      "Each risk and what remains unverified, worst first. These are for the person.",
+  },
+  explain: {
+    type: "object",
+    description:
+      "Give this comparison for the decision card. Describe the effect on people, not the review process.",
+    properties: {
+      before: {
+        type: "string",
+        description: "Before the change, in up to eight words.",
+      },
+      after: {
+        type: "string",
+        description: "After the change, in up to eight words.",
+      },
+      checked: {
+        type: "string",
+        description:
+          "What you actually checked and what happened, or what you could not check. One sentence, up to 240 characters.",
+      },
+      request: {
+        type: "string",
+        description:
+          "One public request to the author for verification or fixes covering the gaps. No private notes. Up to 500 characters.",
+      },
+    },
+  },
+} as const;
+
+export type Explanation = InferToolInput<typeof HOLD_INPUT>["explain"];
+
+export const explanation = struct<{
+  readonly id: string;
+  readonly facts: Explanation;
+}>({
+  id: text,
+  facts: struct<Explanation>({
+    before: text,
+    after: text,
+    checked: text,
+    request: text,
+  }),
+});
+
+export const wrongExplanation = ({
+  before,
+  after,
+  checked,
+  request,
+}: Explanation): string | null => {
+  for (const [name, line] of Object.entries({
+    before,
+    after,
+    checked,
+    request,
+  })) {
+    if (!line.trim() || /[\p{Cc}\u2028\u2029]/u.test(line))
+      return `explain.${name} needs one non-empty line`;
+  }
+  for (const side of [before, after]) {
+    const words = side.trim().split(/\s+/);
+    if (words.length > 8 || words.some((one) => one.length > 40))
+      return "Give Before and After in up to eight words each, at most 40 characters per word.";
+  }
+  if (before.trim() === after.trim())
+    return "Say what changes: Before and After are the same.";
+  if (ownWords(request) !== request)
+    return "Write the request without a greeting from Tend.";
+  if (checked.length > 240 || request.length > 500)
+    return "Give checked in at most 240 characters and request in at most 500.";
+  return null;
+};
+
 export type Reason = (typeof REASONS)[number] | "author on your list";
 
 export type Hold = {
@@ -40,8 +126,6 @@ export type Held = Hold & { readonly words: string };
 export const isHeld = (one: Hold | null): one is Held =>
   one !== null && one.words !== null;
 
-// An older hold can still be approved from a refreshed board. Its
-// replacement always receives a new ID, even at the same commit.
 export const hold = filledSince(
   { id: "legacy" },
   struct<Hold>({
@@ -155,7 +239,11 @@ export type HeldStanding =
       readonly kind: "checking";
       readonly progress: { done: number; of: number; words: string };
     }
-  | { readonly kind: "held"; readonly hold: Held }
+  | {
+      readonly kind: "held";
+      readonly hold: Held;
+      readonly checklist: readonly string[];
+    }
   | { readonly kind: "drafted"; readonly draft: HeldDraft }
   | { readonly kind: "settled"; readonly what: Settled }
   | { readonly kind: "none" };
@@ -196,7 +284,6 @@ const rowOf = (
 
 export const DECISIONS = ["posted", "retry"] as const;
 
-// Each choice has its own confirmation. Neither button sends a review.
 const resolutionRows = (
   pull: Shown,
   attempt: Attempt & AttemptKey,
@@ -256,6 +343,17 @@ const resolutionRows = (
   });
 };
 
+export const holdingInput = (
+  link: string,
+  held: Held,
+  checklist: readonly string[],
+) => ({
+  pullRequest: link,
+  head: held.head,
+  hold: held.id,
+  ...(checklist.length ? { checklist: [...checklist] } : {}),
+});
+
 const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
   if (standing.kind === "unconfirmed")
     return standing.choice === null
@@ -301,11 +399,7 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
   const press = {
     label: "Approve it",
     tool: "reviewers.approve",
-    input: {
-      pullRequest: pull.link,
-      head: standing.hold.head,
-      hold: standing.hold.id,
-    },
+    input: holdingInput(pull.link, standing.hold, standing.checklist),
     open: [],
     glyph: "play",
   };
@@ -315,8 +409,16 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
       HELD_GROUP,
       ASK_INSTEAD,
       press,
-      // The separate canvas may still be repainting the previous proposal.
-      { ...POST_ASKS, says: POST_ASKS.says + "\n\n" + standing.hold.words },
+      {
+        ...POST_ASKS,
+        says: [
+          POST_ASKS.says,
+          ...(standing.checklist.length
+            ? [checkedWords(standing.checklist)]
+            : []),
+          standing.hold.words,
+        ].join("\n\n"),
+      },
       standing.hold.reasons.map(reasonWords),
       null,
     ),

@@ -11,7 +11,6 @@ import {
 import type { FaultName } from "./shop";
 import { chromeOn } from "./site";
 
-/** The shop's files on this machine, and the address the person opened them at. */
 export type Shop = { readonly folder: string; readonly address: string };
 
 const CHROME = { window: 611, pid: 6110 };

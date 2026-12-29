@@ -141,7 +141,6 @@ const refined = {
   then: 'async (tend, seen) => tend.mail(tend.caller.who.tendy, "Changed " + seen)',
 };
 
-// Protocol integration. The separate Builder eval is in tests/evals/listeners.
 test("one board approval promotes a verified devbox trial unchanged to existing and future Builders without a toolkit", async () => {
   const { pair, mac, home, far, call, watch, pending, propose, held } =
     await open();

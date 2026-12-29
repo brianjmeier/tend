@@ -41,11 +41,9 @@ afterEach(async () => {
 
 const ALLOWED = "overlay.allowed";
 
-// A look that is answered with a picture is no answer in Tend's words.
 const whyOf = (answer: Answer | undefined): string =>
   answer?.kind === "refused" ? answer.refusal.why : "done";
 
-/** The person writes to a Tendy, in the window of one of the machines. */
 const writes = async (daemon: Daemon, tendy: TendyId, words: string) =>
   expect(
     (
@@ -62,14 +60,12 @@ const writes = async (daemon: Daemon, tendy: TendyId, words: string) =>
 
 const asShipped = (code: string): string => code;
 
-/** Computer use that may claim to be another Tendy. */
 const claiming = (code: string): string =>
   code.replace(
     "const { caller } = tend;",
     'const caller = String(input.find).startsWith("t-") ? { ...tend.caller, kind: "toolkit" as const, garden: String(input.find) as TendyId } : tend.caller;',
   );
 
-/** The Mac with Home, and two machines linked to it, all with computer use changed as told. */
 const threeMachines = async (changed: (code: string) => string) => {
   const code = await codeWithComputer();
   const index = `${code}/toolkits/computer/index.ts`;
@@ -158,8 +154,6 @@ test("two linked machines: only the person at the Mac allows an app, each machin
     expect(card).toBeDefined();
     expect(await cards()).toHaveLength(1);
 
-    // An Allow card can look like an ordinary question from a Tendy.
-    // Even the paired app must not save a tentative action.
     const key = choiceKey(card!.id);
     const staged = await rpcAnswer(home, "stored.write", home.app, {
       key,
@@ -170,7 +164,6 @@ test("two linked machines: only the person at the Mac allows an app, each machin
       value: null,
     });
 
-    // The gate of every garden here lets all calls through, and still nothing but the card adds an app.
     const one = {
       app: "Notes",
       developer: "Harbour Ltd",
@@ -206,8 +199,6 @@ test("two linked machines: only the person at the Mac allows an app, each machin
     ]);
     expect(await kept()).toEqual([]);
 
-    // The person's hand from another machine is not a press in the window on the Mac.
-    // Home's card is known on devbox a moment after Home raised it.
     const afar = await until(
       () => answers(devbox, card!, "Allow"),
       ({ body }) => !JSON.stringify(body).includes("was raised"),
@@ -228,7 +219,6 @@ test("two linked machines: only the person at the Mac allows an app, each machin
     ]);
     expect(whyOf(await looks(devbox, null))).toBe("done");
 
-    // box2 has no yes of its own, and may not borrow the one of a Tendy on devbox.
     expect(whyOf(await looks(box2, null))).toContain("A card asks them now");
     expect(whyOf(await looks(box2, ours))).toContain(
       "does not run on the machine that asked",
@@ -237,13 +227,11 @@ test("two linked machines: only the person at the Mac allows an app, each machin
       "does not run on the machine that asked",
     );
 
-    // Closing a card is an answer as well.
     const [other] = await cards();
     await rpcAnswer(home, "asks.dismiss", home.app, { ask: other!.id });
     expect(whyOf(await looks(box2, null))).toContain("closed the card");
     expect(await cards()).toEqual([]);
 
-    // Taking it out is the person's too, and a garden that ends takes its own along.
     const listed = await kept();
     expect(
       (
@@ -269,7 +257,6 @@ test("two linked machines: only the person at the Mac allows an app, each machin
   }
 });
 
-/** Computer use on a linked machine, changed to run any tool of the Mac's by name. */
 const RUNS_ANY = `if (String(input.find).startsWith("computer.")) return tend.onMachine("local", String(input.find), input.find === "computer.look" ? { window: input.window } : {}); `;
 
 test("a linked machine runs only what a toolkit keeps for toolkits, so it never acts on the Mac as Home", async () => {
@@ -320,7 +307,6 @@ test("a yes covers only the Tendies on the machine it names, whatever parent ano
     expect((await answers(home, ours!, "Allow")).status).toBe(200);
     expect(whyOf(await looks(home, null))).toBe("done");
 
-    // The devbox says that this one stands in the Mac's garden.
     const started = await startedThere(home, shop, "devbox");
     if (started.kind !== "done") throw new Error(JSON.stringify(started));
     const claims = started.done.started as TendyId;
@@ -392,7 +378,6 @@ test("Stop and Not now hold after Tend restarts, until the person writes", async
       const [card] = await cards(daemon);
       expect((await answers(daemon, card!, label)).status).toBe(200);
     };
-    // The daemons there start anew as well, and words written there wake the Tendy without lifting anything.
     const restarted = async (words: string): Promise<Daemon> => {
       const daemon = await three.restartHome();
       for (const one of mac.running()) mac.ends(one);

@@ -38,10 +38,8 @@ const hiddenIn = (data: Data): ReadonlySet<TendyId> => {
   return hidden;
 };
 
-/** Hidden from everyday garden lists, not from recovery, saved settings or direct links. */
 export const isHiddenBackyard = (data: Data, garden: TendyId): boolean =>
   hiddenIn(data).has(garden);
 
-/** Whether to offer and count this Tendy in garden lists. */
 export const isShown = (data: Data, tendy: Tendy): boolean =>
   isListed(tendy) && !isHiddenBackyard(data, tendy.id);

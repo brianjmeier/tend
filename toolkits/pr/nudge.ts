@@ -240,8 +240,6 @@ const callOnClock = async (
 
 type Due = Omit<PrFacts, "comments" | "threads" | "reviews">;
 
-// The watch can rule out a write locally. Only the writer requests the bot's
-// own review list and checks completeness immediately before a post.
 type BotSeen = {
   readonly whole: boolean | "unchecked";
   readonly heads: readonly string[];
@@ -399,8 +397,6 @@ const backingOff = (slot: Slot, now: number) => {
   );
 };
 
-// An unanswered write is neither a confirmed comment nor permission to post
-// again. Require a read spanning the attempt, and keep live senders exclusive.
 const reconcile = (
   asks: Asks | null,
   facts: PrFacts,
@@ -413,20 +409,14 @@ const reconcile = (
   const found = asks.slots.flatMap((slot, index): Slot[] => {
     if (slot.sent) return [slot];
     const pending = slot.uncertain;
-    // The HTTP timer starts only after the claim commits. A live sender
-    // owns the claim until it settles or its enclosing tool is cancelled.
     if (inFlight(slot, readAt)) return [slot];
     const before = new Set(pending?.before);
     const body = pending?.body ?? ask;
     const sender = { login: pending?.login ?? login, bot: false };
     const next = asks.slots[index + 1];
-    // The last surviving ID preserves order across clock skew and deletions.
-    // Use local time only for old slots or a missing page boundary.
     let boundary = -1;
     for (const [i, comment] of facts.comments.entries())
       if (before.has(comment.id)) boundary = i;
-    // A short page contained every old ID, so a new ID remains evidence
-    // even if all the old comments were deleted.
     const ordered =
       pending !== null && (before.size < COMMENT_WINDOW || boundary >= 0);
     const matched = facts.comments.find(
@@ -442,11 +432,7 @@ const reconcile = (
     );
     if (matched?.at)
       return [confirmed(Math.max(slot.at, Date.parse(matched.at)))];
-    // A second lost reply backs off transport retries, independently of
-    // confirmed asks. A visible receipt always settles immediately.
     if (backingOff(slot, readAt)) return [slot];
-    // A regular look reads only the latest comments. Only a complete
-    // read at the point of retry can establish absence.
     return complete ? [] : [slot];
   });
   const slots = limitedOf(facts, botOf(ask), found);
@@ -568,8 +554,6 @@ const botHeads = (reviews: readonly Review[], bot: string): readonly string[] =>
 
 const BOT_REVIEWS_WITHIN_MS = 15_000;
 
-// A truncated watch can miss a review that the bot-specific query sees.
-// This observation can only defer another watch call, never permit a write.
 const holdKey = (ref: PrRef) => `bot-review-hold:${keyOf(ref)}`;
 const holdScope = (facts: PrFacts, bot: string) =>
   JSON.stringify([facts.head, loginKey(bot), facts.tend, facts.whole]);
@@ -590,8 +574,6 @@ const reviewHold = async (
   if (hold.kind !== "decoded" || hold.value.scope !== holdScope(facts, bot))
     return null;
   const elapsed = tend.world.clock.now() - hold.value.at;
-  // Recheck a partial result after one skipped watch. Even a confirmed
-  // review expires, in case GitHub later removes it.
   const wait = hold.value.reviewed ? 90 * MINUTE_MS : 30 * MINUTE_MS;
   return elapsed >= 0 && elapsed < wait ? hold.value : null;
 };
@@ -800,8 +782,6 @@ export const askBot = async (
   const now = tend.world.clock.now();
   const stop = askGates(facts, seen.seen, bot, now, afterMs);
   if (stop !== null) return nothing(ref, stop);
-  // The final bot review query also observes the newest comment. A newer
-  // ID invalidates an earlier observation of absence.
   if (
     pendingReceipt &&
     seen.lastComment !== null &&

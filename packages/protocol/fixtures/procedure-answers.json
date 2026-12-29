@@ -3,7 +3,7 @@
     {
       "garden": "t-moss",
       "values": [
-        { "id": "automations", "from": { "kind": "default" }, "value": "on" }
+        { "id": "listeners", "from": { "kind": "default" }, "value": "on" }
       ]
     }
   ],
@@ -50,7 +50,7 @@
   },
   "settings.change": {
     "kind": "done",
-    "done": { "changed": ["automations"] }
+    "done": { "changed": ["listeners"] }
   },
   "settings.carry": {
     "kind": "done",
@@ -1977,12 +1977,32 @@
       "program": "claude-code"
     }
   },
+  "accounts.addKey": {
+    "kind": "done",
+    "done": { "added": "Regional", "program": "claude-code" }
+  },
   "accounts.remove": {
     "kind": "done",
     "done": {
       "removed": "work",
       "program": "claude-code"
     }
+  },
+  "accounts.retryable": [
+    {
+      "program": "claude-code",
+      "account": { "kind": "home", "name": "work" },
+      "spent": {
+        "occurrence": 12,
+        "window": "seven_day",
+        "until": "2026-01-07T16:00:00.000Z",
+        "reason": null
+      }
+    }
+  ],
+  "accounts.retry": {
+    "kind": "done",
+    "done": { "retrying": "seven_day" }
   },
   "accounts.schedule": {
     "kind": "done",

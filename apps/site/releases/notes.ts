@@ -429,7 +429,7 @@ export const releases = [
             paragraphs: [
               "You’re moving house next month and want help with it, but not today. Ask your Tendy to prepare a garden for the move. It sets one up with its cards, such as what to sort out first. Nothing runs in it until you press Begin, on your computer or your paired phone, say something to it, or let the Tendy that prepared it begin it.",
               "Or you spot a few things to change on your website. With the Build and land toolkit, Tend offers a garden that starts Builders a board of tickets. If the garden already shows the graph of who builds what, it keeps that. Each ticket gets its own garden. Once a ticket begins, its card moves by itself: to Ongoing, In review, and Done once the change is merged, or Cancelled if it ends without that.",
-              "On your computer, press New ticket, open the new ticket and write what’s missing. Then press Begin there or on the board. On your phone, you can open a ticket, write on it and begin it too.",
+              "On your computer, press New ticket and a blank ticket opens. Write what’s missing, then press Begin there or on the board. Search by title to find a card on the board, even one folded under “more”. On a paired phone, you can search the board, open a ticket under New, write on it and begin it.",
             ],
             screens: {
               title: "Write a ticket and begin it from your phone",
@@ -527,6 +527,34 @@ export const releases = [
                     caption: "Each topic by name, with a line about it.",
                     width: 1200,
                     height: 2118,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            title: "Limits for each machine",
+            paragraphs: [
+              "To leave room for video calls, you can now limit your laptop to two databases at once and let a linked machine run eight. In Settings, under Resources, each machine also has its own queue. When it’s on, builds and automatic turns can wait while the machine is busy. Messages you send skip the queue.",
+              "When you update, each machine takes Home’s limits and uses Home’s setting for heavy commands to turn the queue on or off. It keeps any choices you already made for that machine while offline. Limits for individual gardens no longer apply. Machines you link later start with the default limits and the queue off.",
+            ],
+            comparison: {
+              labels: ["This machine", "Studio"],
+              pairs: [
+                {
+                  key: "resources",
+                  title: "Resources",
+                  before: {
+                    caption:
+                      "The queue is on, with up to two databases at once.",
+                    width: 824,
+                    height: 312,
+                  },
+                  after: {
+                    caption:
+                      "The queue is off, with up to eight databases at once.",
+                    width: 824,
+                    height: 312,
                   },
                 },
               ],
@@ -723,6 +751,7 @@ export const releases = [
             paragraphs: [
               "You go back to a chat and start typing before your saved draft has loaded. Tend now keeps both, with the draft first.",
               "A list that a toolkit keeps on a board, like memories, now usually shows a change after about a second instead of up to a minute. Lists that ask GitHub or another computer keep their own pace.",
+              "Your board can now follow a named note or a list from a garden directly inside yours.",
               "A Tendy can now ask you to sign in to a program, such as Google Cloud. If the program asks something first, you answer it on the same card.",
               "When one Tendy leaves another a note, the chat now says “Note from” instead of “FYI from”, with “Not read yet” beside it until the note is read.",
             ],
@@ -982,17 +1011,20 @@ export const releases = [
           {
             title: "A first look while you’re on call",
             paragraphs: [
-              "You’re on call, and a page wakes you up. If your team uses Better Stack and Slack, Tend can now start an Agent when an incident comes in for your team during your shift, for up to five at once. It reads your runbook, logs and code, and replies in the alert’s Slack thread with what it finds. If it can’t find the thread, its result stays in Tend. It’s told to leave out secrets and private data, but nobody checks a post before it goes out, so think about who reads that channel.",
-              "This is a first version, so treat it as extra help and don’t rely on it. It’s off until you ask Home’s Tendy to set it up, and it needs Safety and Automations on. If Home works in a project with settings of its own, answer the card about them before your shift, because the Agent waits for that too. If you use them and Tend notices a change, it waits again. The computer Home runs on has to stay awake: while it sleeps, nothing is watched, and an incident that’s more than an hour old by the time it wakes gets no Agent. Better Stack pages you as before. The Agent is told not to acknowledge an incident, and Tend refuses that where it recognises it. It can’t recognise every way, so give your Agents read-only access to Better Stack.",
+              "Your shop stops taking orders during your shift. Better Stack pages you as usual, but an Agent can now start looking into it. On-call is off until you ask Home’s Tendy to set it up with Better Stack and Slack. With Listeners off, On-call stops watching and sends no notices when Agents stop.",
+              "Treat this first version as extra help. While Home’s computer sleeps, nothing is watched. An incident more than an hour old when On-call first sees it gets no Agent. An Agent may also wait for you to answer a card about the project’s settings.",
+              "New incidents wait if five are being investigated or ten Agents still have work left. Agents on hold can resume together, so more than five can work at once.",
+              "Agents are told not to silence a page or share secrets or customer data. Nobody checks the text of a reply before it goes out. With Safety on, Tend blocks calls it recognises that would silence a page or post anything but a plain reply in a thread of your chosen Slack channel. It can’t catch everything. Use read-only tokens for Better Stack.",
+              "With Safety off, On-call still starts Agents and keeps those already working. The instructions stay the same, but Tend doesn’t enforce them. An Agent with access could silence a page or post outside the thread without asking you. On-call can’t learn new Slack threads, so you may see a stop notice in Tend instead.",
             ],
             flow: {
-              title: "When an incident pages your team",
+              title: "What the Agent is asked to do",
               steps: [
-                "An Agent replies in the alert’s Slack thread",
-                "It reads your runbook, logs and code",
-                "It posts what it finds in the same thread",
+                "Find the alert in Slack",
+                "Check your runbook, logs and code",
+                "Reply only in the alert’s thread",
               ],
-              stop: "The Agent is told to leave acknowledging to you.",
+              stop: "If the Agent can’t find the alert, it’s asked to keep investigating and report back in Tend.",
             },
           },
           {

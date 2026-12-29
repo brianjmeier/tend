@@ -60,11 +60,36 @@ export const usageReading = message({
   resets: nullable(at),
 });
 
+const INDIVIDUAL_SPEND = /\bindividual spend limit\b/i;
+const BUDGET = /\bbudget\b/i;
+
+export const spendingLimit = (window: string, reason: string | null): boolean =>
+  limitOf(window) === "budget" ||
+  (reason !== null && (INDIVIDUAL_SPEND.test(reason) || BUDGET.test(reason)));
+
+export const accountQuota = (window: string): boolean =>
+  window === "five_hour" || window === "seven_day" || window === "weekly";
+
+export const retryableQuota = ({
+  window,
+  reason,
+}: {
+  readonly window: string;
+  readonly reason: string | null;
+}): boolean => {
+  if (spendingLimit(window, reason)) return false;
+  if (window === "usage" && reason !== null) {
+    const kind = limitOf(reason);
+    return kind === "weekly" || kind === "five-hour";
+  }
+  return accountQuota(window);
+};
+
 const KINDS: readonly (readonly [RegExp, string])[] = [
-  [/\bindividual spend limit\b/i, "individual spend limit"],
+  [INDIVIDUAL_SPEND, "individual spend limit"],
   [/\b(?:5|five)[- _]hours?\b/i, "five-hour window"],
   [/\bweekly\b|\b(?:7|seven)[- _]days?\b/i, "weekly limit"],
-  [/\bbudget\b/i, "budget"],
+  [BUDGET, "budget"],
   [/\brate[- _]limit/i, "rate limit"],
 ];
 

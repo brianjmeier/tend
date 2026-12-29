@@ -45,7 +45,6 @@ const CHANGED_AT_MOST = 300;
 
 const SHOWN_EVERY_MS = 60_000;
 
-// Starting git holds up everything else Tend does, so a snapshot reads only so many worktrees at once.
 const WORKTREES_AT_ONCE = 8;
 
 type Memory = {
@@ -96,7 +95,6 @@ const memoriesJson = (memories: readonly Memory[]): Json => ({
 const newestKept = (memories: readonly Memory[]): readonly Memory[] =>
   [...memories].sort((one, other) => one.at - other.at).slice(-KEPT_AT_MOST);
 
-// A garden that ended keeps its memories under its own id; a mark says which garden it rose into, and a read follows the marks to the nearest garden still on the roster. Nothing moves when a Tendy ends, so ends that run together lose nothing, and a mark written on one machine is read with the memories of every other.
 const ROSE = "rose ";
 
 type Rose = { readonly garden: string; readonly into: string };
@@ -174,8 +172,6 @@ const keepRefusal = (
     : `each path is a path in the repository, relative to its root, 1 to ${PATH_AT_MOST} characters on one line, and ${JSON.stringify(wrong)} is not one`;
 };
 
-// Opaque IDs retain their individual receipts. An ordered producer retains
-// just its latest answer. The number permanently retires earlier requests.
 type Receipt = {
   readonly digest: string;
   readonly kept: string;
@@ -210,7 +206,6 @@ const operationFor = async (
   const key = ordered
     ? JSON.stringify(["stream", 1, garden, ordered[1]])
     : JSON.stringify(["keep", 1, garden, id]);
-  // Keep the original opaque ID encoding byte-for-byte.
   const bound = JSON.stringify(
     sequence === null
       ? [key, topic, words, paths]
@@ -222,8 +217,6 @@ const operationFor = async (
   return { key, sequence, digest: hexOf(digest) };
 };
 
-// Only a null answer permits an append. Decide inside the transaction so
-// concurrent callers see earlier staged changes to the same stream.
 const originalAnswer = (
   raw: Json | null,
   operation: Operation,
@@ -511,7 +504,6 @@ const changedIn = async (tend: Tend, folder: string): Promise<Said> => {
     : git(tend, folder, ["diff", "--name-only", "--merge-base", base]);
 };
 
-// What a Tendy works on is read from its worktree at the time of the read, never written by an agent: the branch, where it pushes, and the paths it changed since it left the default branch, uncommitted changes and files git does not track yet included.
 const workOfPath = async (tend: Tend, worktree: string): Promise<Work> => {
   const said = await Promise.all([
     git(tend, worktree, ["rev-parse", "--abbrev-ref", "HEAD"]),
@@ -642,7 +634,6 @@ const farRead = async <T>(
   };
 };
 
-// A machine keeps the memories of its Tendies after the last of them ends and leaves the roster, so each machine remembers every machine it saw on the roster, and asks it for memories until it answers that it keeps none.
 const MACHINES = "machines";
 
 const machineList = struct<{ readonly machines: readonly string[] }>({
@@ -1048,7 +1039,6 @@ const aboveOf = (tend: Tend, tendy: TendyId): TendyId | null => {
   return living === null ? null : tendyAbove(living);
 };
 
-// What a garden knew outlives it: when its Tendy ends, a mark says which garden it stood in, and its memories are read as that garden's from then on.
 const rise = async (tend: Tend, tendy: TendyId): Promise<void> => {
   const above = aboveOf(tend, tendy);
   if (above !== null) await tend.store.put(`${ROSE}${tendy}`, { into: above });

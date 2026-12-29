@@ -3,15 +3,12 @@ import { dirname, join, normalize } from "node:path";
 import { SDK_PARTS, SOURCE_FOLDERS } from "../../apps/pack/src/index";
 import { APART } from "../check-tree";
 
-/** Which files a build takes in. Whatever cannot be told apart counts as taken in. */
-
 const TEST = /\.test\.[a-z]+$/;
 const BUILDERS = ["tooling/build-page.ts", "apps/app/vite.config.ts"] as const;
 
 const under = (folders: readonly string[], path: string): boolean =>
   folders.some((folder) => path.startsWith(`${folder}/`));
 
-/** The files outside the product's folders that making the page runs. */
 export const buildersIn = async (
   read: (path: string) => Promise<string>,
 ): Promise<ReadonlySet<string>> => {

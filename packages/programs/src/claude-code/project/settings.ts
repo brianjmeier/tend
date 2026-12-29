@@ -19,7 +19,6 @@ import type { Place } from "./place";
 import { isThere, recordAt, under, whyUnread } from "./reading";
 import { envRow, pluginRow, settingRow, written } from "./rows";
 
-// What Claude Code is told by these runs nothing and reaches nothing.
 const PLAIN_SETTINGS = new Set([
   "claudeMdExcludes",
   "fallbackModel",
@@ -36,7 +35,6 @@ const PLAIN_SETTINGS = new Set([
   "showThinkingSummaries",
 ]);
 
-// Tend settles these itself for every launch, or they change nothing in one.
 const SETTLED = new Set([
   "$schema",
   "autoUpdatesChannel",
@@ -62,7 +60,6 @@ const PLAIN_ENV = new Set([
   "TZ",
 ]);
 
-// These reach the programs that Tend itself starts beside an agent, or say how Claude Code works for Tend.
 const TENDS_ENV = /^(?:CLAUDE|TEND|LD_|DYLD_)/i;
 const FINE_ENV =
   /^CLAUDE_CODE_(?:MAX_OUTPUT_TOKENS|SUBAGENT_MODEL|USE_BEDROCK|USE_FOUNDRY|USE_VERTEX)$/;
@@ -88,7 +85,6 @@ const hookParts = async (
   ];
 };
 
-/** A rule on files that starts at the project's own folder, written so that it means the same from anywhere. */
 const rooted = (rule: string, folder: string): string =>
   rule.replace(
     /^((?:Read|Edit|MultiEdit|NotebookEdit|Write|Glob|Grep)\()\/(?!\/)/,
@@ -103,7 +99,6 @@ const HOLDS_BACK = new Set([
   "network.deniedDomains",
 ]);
 
-/** A sandbox only holds an agent back, so it needs no word, but for what could loosen one of the person's own. */
 const sandboxParts = (
   value: unknown,
   isPersons: boolean,
@@ -220,7 +215,6 @@ const settingParts = async (
   return [notUsed(`The setting ${written(key)}`, null)];
 };
 
-/** Later ones say more where two differ, as with Claude Code itself. */
 const settingsFiles = ({
   cwd,
   root,
@@ -249,7 +243,6 @@ export const settingsRead = async ({
   return files;
 };
 
-/** All but the hooks, which name files that take longer to look at. */
 export const settings: Kind = (finding) =>
   eachOf(finding.settings, async ({ folder, path, read }) =>
     typeof read === "string"

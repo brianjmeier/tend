@@ -105,7 +105,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     ).toBe("Carried by the head of a garden.");
     const { needs: _needs, ...unsaid } = toolkit({});
     const words =
-      'toolkit "hours": needs must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Automations on", or needs: "Needs nothing beside it."';
+      'toolkit "hours": needs must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Listeners on", or needs: "Needs nothing beside it."';
     // @ts-expect-error
     expect(() => defineToolkit(unsaid)).toThrow(words);
     expect(() => defineToolkit(toolkit({ needs: "  " }))).toThrow(words);

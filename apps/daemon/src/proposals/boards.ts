@@ -47,8 +47,6 @@ export const regionsProposed = (
   gardens: () => readonly Garden[],
   doc: () => Doc,
 ): Source => {
-  // Resume reads every Tendy's proposals in turn. Share the scan only for
-  // the same document and live roster, without keeping either snapshot alive.
   type Index = ReadonlyMap<string, readonly Choice[]>;
   const indexed = new WeakMap<Doc, WeakMap<readonly Garden[], Index>>();
 

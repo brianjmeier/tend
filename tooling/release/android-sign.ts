@@ -6,13 +6,9 @@ import { isFull, needed, Refused, runCheck, writeChecksum } from "./gate";
 import { run, runInto } from "./program";
 import { apkTools } from "./verify-apk";
 
-/** Sign the unsigned APK, and the Play bundle when it is asked for, with the release key. */
-
 const DIR = ".cache/tend/phone/android";
-/** The largest version code Google Play takes. */
 const LAST_NUMBER = 2_100_000_000;
 
-/** Take one unsigned file only when signing it would replace nothing. */
 const unsigned = (name: string, signed: string): string => {
   const from = join(DIR, name);
   if (!isFull(from)) throw new Refused(`${from} is not a file to sign`);

@@ -275,7 +275,6 @@ const waiting = async (
         isLate: () => act(async () => phone.clock.advance(10_000)),
       };
     },
-    /** The phone's own side is looked at, as it is every few seconds. */
     looks: () =>
       act(async () => {
         looks.forEach((look) => look());
@@ -337,7 +336,6 @@ const notice = (): string | null =>
 const shown = (): string | null =>
   document.querySelector("[data-shared]")?.textContent ?? null;
 
-/** A phone whose own side holds a share, and clears it only once it is let. */
 const nativeHolding = (first: string) => {
   let refuses = true;
   let share: Share | null = {

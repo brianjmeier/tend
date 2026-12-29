@@ -6,8 +6,6 @@ import { Failed, needed, onHostedRunner, runCheck } from "./gate";
 import { identityInto } from "./keychain";
 import { runInto, textOf } from "./program";
 
-/** Give the iPhone build its distribution identity and App Store profiles, on a runner that is thrown away. */
-
 const UUID =
   /^[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$/;
 
@@ -79,7 +77,6 @@ if (import.meta.main)
       copyFileSync(file, join(profiles, `${uuid}.mobileprovision`));
       appendFileSync(runnerEnv, `${name}=${uuid}\n`);
     }
-    // The build that follows signs with this keychain, so it stays.
     await identityInto(join(scratch, "distribution.keychain-db"), {
       file: identity,
       password,

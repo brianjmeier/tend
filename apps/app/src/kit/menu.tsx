@@ -385,7 +385,6 @@ export function MenuButton({
   );
 }
 
-// Only the open popup needs fresh items. Closed triggers can stay in place.
 const Button = memo(function Button({ label, width, disabled }: ButtonProps) {
   const [host, setHost] = useState<HTMLElement>();
   return (

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Call, Client } from "../../../packages/client/src/index";
 import {
   SettingId,
+  MODEL_DEFAULTS,
   type Json,
   type ListedSetting,
 } from "../../../packages/protocol/src/index";
@@ -109,6 +110,7 @@ export const useSetUp = (
           chosen,
           programs,
           listed: valueIn(listed, PROGRAMS),
+          hasProviders: listed.some((row) => row.setting.id === MODEL_DEFAULTS),
           ladders: valueIn(listed, LADDERS),
         },
   );

@@ -50,7 +50,6 @@ export function SectionGroup({
   children,
 }: {
   readonly name: string | null;
-  // The words that find this group whole, for what it draws that is no listed setting.
   readonly finds: readonly string[];
   readonly children: ReactNode;
 }) {

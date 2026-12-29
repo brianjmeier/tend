@@ -6,7 +6,6 @@ import { WAITS } from "../kit/waits";
 
 const VERB = { answer: "Answer", open: "Open" } as const;
 
-/** A phone's one line for what this Tendy asks: the question rises on its own sheet, never over the talk. */
 export function AskLine({
   asks,
   answers,

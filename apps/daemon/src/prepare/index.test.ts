@@ -230,7 +230,7 @@ describe("the dry run of a start", () => {
         upgrade(
           "once Home's writes are gated, where Home is",
           "refuses the start",
-          marking("automations"),
+          marking("listeners"),
         ),
       ]),
     ).toEqual({
@@ -239,7 +239,7 @@ describe("the dry run of a start", () => {
     });
     expect(saw).toEqual([
       "lists on a copy with 3 parts",
-      "automations on a copy with 4 parts",
+      "listeners on a copy with 4 parts",
     ]);
     expect(await bytesUnder(fake, UNDER)).toEqual(before);
   });

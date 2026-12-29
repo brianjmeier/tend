@@ -46,14 +46,12 @@ type Found = {
   readonly name: string;
   readonly otherwise: string;
   readonly was: string | null;
-  /** Where its page stands, and the folder that comes along, if any. */
   readonly page: string;
   readonly folder: string | null;
 };
 
 const PAGE = "SKILL.md";
 
-/** The files of a skill that runs something by itself, exactly as they are now. */
 const copiesOf = async (
   { reading, world: { files } }: Finding,
   folder: string | null,
@@ -68,7 +66,6 @@ const copiesOf = async (
   return copies;
 };
 
-/** Says where its files are, since it is started from a copy, and what they lead to is only there. */
 const inItsPlace = async (
   { reading }: Finding,
   folder: string | null,
@@ -78,7 +75,6 @@ const inItsPlace = async (
     ? body
     : `The files of this skill are in ${folder}. Read and run them there, not in the base directory named above.\n\n${body}`;
 
-/** A skill, or a command, which is a skill of one page. */
 const skillParts = (finding: Finding, found: Found): Promise<readonly Part[]> =>
   orNotUsed(found.who, async () => {
     const { reading, world, place } = finding;
@@ -161,7 +157,6 @@ const skillAt = ({ place }: Finding, folder: string, at: string): Found => {
 
 const SKILL_BELOW = /^(.+)\/\.claude\/skills\/([^/]+)\/SKILL\.md$/;
 
-/** Those of the folders an agent starts in, the nearest first, and then those of the folders below. */
 export const skills: Kind = async (finding) => {
   const { place, reading, world } = finding;
   const near = await eachOf([...finding.levels].reverse(), (folder) => {
@@ -186,7 +181,6 @@ export const skills: Kind = async (finding) => {
   return [...near, ...lower];
 };
 
-/** A command is handed over as a skill of one page, with a dash where its name had a folder. */
 export const commands: Kind = (finding) =>
   eachOf([...finding.levels].reverse(), (folder) => {
     const home = under(folder, ".claude/commands");

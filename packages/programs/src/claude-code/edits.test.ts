@@ -3,7 +3,10 @@ import { NO_SIGNS } from "../spent";
 
 import type { FileEdit } from "../../../protocol/src/index";
 import type { ProgramEvent } from "../index";
+import { FAKE_START, manualClock } from "../../../world/src/fake";
 import { following } from "./translate";
+
+const follow = () => following(NO_SIGNS, manualClock(FAKE_START));
 
 const editsIn = (
   events: readonly ProgramEvent[],
@@ -24,7 +27,7 @@ const toolUse = (id: string, name: string, input: object): string =>
 
 describe("a file edit's diff, from Claude Code's edit", () => {
   test("Claude Code's Edit and MultiEdit are their old and new strings as removed and added lines, unnumbered", () => {
-    const edit = following(NO_SIGNS)(
+    const edit = follow()(
       toolUse("toolu_1", "Edit", {
         file_path: "/work/a.ts",
         old_string: "let a = 1",
@@ -40,7 +43,7 @@ describe("a file edit's diff, from Claude Code's edit", () => {
         },
       ],
     ]);
-    const multi = following(NO_SIGNS)(
+    const multi = follow()(
       toolUse("toolu_2", "MultiEdit", {
         file_path: "/work/b.ts",
         edits: [
@@ -53,16 +56,14 @@ describe("a file edit's diff, from Claude Code's edit", () => {
       [{ kind: "unnumbered", path: "/work/b.ts", diff: "-x\n+y\n+z" }],
     ]);
     expect(
-      editsIn(
-        following(NO_SIGNS)(toolUse("toolu_3", "Bash", { command: "ls" })),
-      ),
+      editsIn(follow()(toolUse("toolu_3", "Bash", { command: "ls" }))),
     ).toEqual([]);
   });
 
   test("Claude Code's Write is its content as added lines", () => {
     expect(
       editsIn(
-        following(NO_SIGNS)(
+        follow()(
           toolUse("toolu_4", "Write", {
             file_path: "/work/c.ts",
             content: "a\nb",

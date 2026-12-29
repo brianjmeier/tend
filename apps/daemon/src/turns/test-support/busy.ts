@@ -105,7 +105,6 @@ const fed = () => {
   return { running, feed };
 };
 
-/** Conversations on a made-up world, each Tendy's program fed by the test. */
 export const talking = (
   world: Pick<World, "files" | "clock" | "ids">,
   touch: () => void,
@@ -162,7 +161,6 @@ export const talking = (
   return { kept, open, kinds, stop: () => life.abort() };
 };
 
-/** What a follower holds of `read` while some Tendy works on and says nothing: it reads again at each touch of `touches`, and as that Tendy's rows wake it. */
 export const heldWhileBusy = async <T>(
   world: Pick<World, "files" | "clock" | "ids">,
   touches: () => number,

@@ -245,7 +245,6 @@ export function replay(
     "invalid plan",
   );
   const seen = new Set<string>();
-  // Validate the entire recording before any grade, even for a filtered report.
   const entries = plan.trials.map((item, i) => {
     const suite = suites.find((s) => s.name === item.suite);
     const m = manifest.results[i]!;

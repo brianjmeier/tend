@@ -19,7 +19,6 @@ import { SILENT_AT_MOST_MS } from "./project/reading";
 const EXECUTABLE = "/bin/claude";
 const REPO = "/work/tendy";
 
-/** What one start of Claude Code does: hears its gate and takes what it is handed, or only what forbids, or answers nothing more, says nothing, or ends saying this. */
 type Does =
   | "takes"
   | "takes what forbids"
@@ -116,7 +115,6 @@ const starting = (w: FakeWorld) => {
   ): Promise<{
     readonly launch: Launch;
     readonly starts: number;
-    /** The settings each start was handed. */
     readonly taken: readonly (readonly string[])[];
     readonly missed: readonly string[];
     readonly live: number;

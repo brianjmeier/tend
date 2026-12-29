@@ -7,7 +7,6 @@ const OPEN_MS = 10_000;
 
 export type Mode =
   | { readonly kind: "looking"; readonly at: string }
-  // With the window it acts in, which is then its own. Null while it only opens the app.
   | {
       readonly kind: "behind";
       readonly in: string;
@@ -19,19 +18,15 @@ export type Use = {
   readonly name: string;
   readonly face: string;
   readonly mode: Mode;
-  /** Where it comes out from to take over, and goes back to: where the overlay shows it. Null under the bar. */
   readonly stands: Spot | null;
-  // The app it last acted in from behind, which a later look does not hide.
   readonly worked: string | null;
 };
 
 export type Said = { readonly [key: string]: unknown };
 
-/** Each line the bar is sent says whether its windows are kept out of screen recordings and shares. One it is not told of shows in them. */
 export type Bar = {
   show(rows: readonly Row[], outOfCaptures: boolean): Promise<void>;
   act(act: Act, outOfCaptures: boolean): Promise<void>;
-  /** Asks the Mac one thing, read afresh once the rows shown so far are drawn. Empty when it answered that it cannot say, and null when it did not answer in time, or at all. */
   ask(question: { readonly [key: string]: Json }): Promise<Said | null>;
   readonly ended: () => boolean;
   close(): Promise<void>;
@@ -46,16 +41,13 @@ export type Row = {
   readonly stands: Spot | null;
 };
 
-/** What the Tendy on the desktop is seen doing, and where. With no place it stays where it is. */
 export type Acting = {
   readonly does: "click" | "type" | "go";
   readonly at: Spot | null;
 };
 
-/** Once it is back where it came out from, it leaves. */
 export type Act = Acting | { readonly does: "leave"; readonly at: null };
 
-/** Tend's setting that keeps Home's Tendy, and the bar's windows with it, out of screen recordings and shares. Tend lists it only where macOS keeps such a window out. */
 export const OUT_OF_CAPTURES = "overlay.outOfCaptures";
 
 export const NEEDS_MAC =
@@ -87,7 +79,6 @@ export const rowOf = (
   };
 };
 
-/** What a Tendy that no longer uses the Mac did there. */
 export const pastRowOf = (
   tendy: TendyId,
   { name, face, mode, worked }: Use,
@@ -113,7 +104,6 @@ export const openBar = async (
   world: World,
   helper: string,
   stop: (tendy: TendyId) => void,
-  /** Called once, as soon as it shows nothing more, whatever ended it. */
   ended: () => void,
 ): Promise<Bar | string> => {
   const started = await world.processes.pipe({
@@ -179,8 +169,6 @@ export const openBar = async (
           world.clock.clearTimeout(tooLate);
           resolve(said);
         };
-        // A Mac point check can wait up to ten seconds for a previous
-        // renderer queue to drain before measuring the target afresh.
         const within =
           question.action === "window" && question.asks === true
             ? OPEN_MS + 10_000
@@ -197,7 +185,6 @@ export const openBar = async (
 
 const GRANTS_UNREAD = tryAgain("Tend could not tell what macOS allows it");
 
-/** What macOS has not allowed Tend and what the person does about it, in the helper's words, or null. */
 export const missingGrants = async (
   world: World,
   helper: string,

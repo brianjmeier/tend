@@ -21,7 +21,14 @@ import { TAKES as OPENCODE_TAKES } from "./opencode/launch";
 import { TAKES as PI_TAKES } from "./pi/launch";
 import * as claudeCodeHook from "./claude-code/hook";
 import { KINDS, shownNameOf, type ProgramEntry } from "./entries";
-import type { AdapterKind, HookDoor, Program, Takes } from "./index";
+import type {
+  AdapterKind,
+  HookDoor,
+  Program,
+  Takes,
+  CredentialName,
+} from "./index";
+import type { ApiConnection } from "./claude-code/launch";
 import { opencode } from "./opencode/index";
 import * as opencodeHook from "./opencode/hook";
 import { pi } from "./pi/index";
@@ -34,9 +41,16 @@ import {
 import type { SpentSigns } from "./spent";
 import * as piHook from "./pi/hook";
 
-export { FOUND_BY_SEARCH } from "./claude-code/launch";
+export {
+  FOUND_BY_SEARCH,
+  externallyManaged as claudeExternallyManaged,
+} from "./claude-code/launch";
 
 export type Made = {
+  readonly api?: (
+    entry: ProgramEntry,
+    name: CredentialName,
+  ) => Promise<ApiConnection | null>;
   readonly world: World;
   readonly homes: string;
   readonly spent: SpentSigns;
@@ -58,8 +72,9 @@ export type Adapters = Readonly<Record<AdapterKind, Adapter>>;
 
 export const ADAPTERS: Adapters = {
   "claude-code": {
-    make: ({ world, homes, spent }, entry) =>
+    make: ({ world, homes, spent, api }, entry) =>
       claudeCode(world, {
+        api: api ? (name) => api(entry, name) : undefined,
         name: entry.name,
         executable: entry.executable,
         homes,

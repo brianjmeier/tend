@@ -36,7 +36,6 @@ type Draft = {
   readonly files: readonly SharedFile[];
 };
 
-/** A share as it leaves the composer. */
 export type SharedMessage = {
   readonly id: SayId;
   readonly words: string;
@@ -48,7 +47,6 @@ export type SharedDraft = Draft & {
   readonly failure: string | null;
   readonly edit: (text: string) => void;
   readonly remove: (key: string) => void;
-  /** Hands the share over to be sent, or says in the composer why it cannot go. */
   readonly handOver: () => SharedMessage | null;
   readonly discard: () => void;
   readonly later: () => void;

@@ -1,10 +1,9 @@
-import { expect } from "bun:test";
+import { expect, test as browserTest } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
 
-import { browserTest } from "../../../../packages/renderer/src/boards/test-support/browser";
 import { realWorld } from "../../../../packages/world/src/real";
 import { read } from "../../test-support/motion-bed";
 import { BottomSheet } from "./native";

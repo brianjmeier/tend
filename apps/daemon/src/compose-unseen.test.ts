@@ -21,7 +21,7 @@ import { fakeSecretStore } from "./settings/fake";
 import { CONTINUE_WORDS, GIVEN_AGAIN } from "./turns/index";
 import {
   ACCEPTANCE,
-  automationsOn,
+  listenersOn,
   BUILD,
   BUILT_FROM,
   cleanupScratch,
@@ -50,7 +50,6 @@ import {
 
 afterEach(cleanupScratch);
 
-// Takes the words and says nothing of them, as a program killed before it read its input.
 const silent = (played: FakeProgram): FakeProgram => ({
   ...played,
   launch: async (plan, signal) => {
@@ -130,7 +129,7 @@ const daemonAt = async (
   const app = new TextDecoder().decode(
     await world.files.read(composed.credential),
   );
-  return automationsOn(
+  return listenersOn(
     await yolo({
       under,
       socket: composed.socket,
@@ -169,7 +168,6 @@ for (const call of ["tendies.say", "overlay.say"] as const) {
         ) as Record<string, string>;
         return kept[tendy]!;
       };
-      // The app loses its first reply and repeats exactly the same request.
       const id = sayOf("first");
       daemon.program.play([{ kind: "say", text: "Shelved." }]);
       await send(id);
@@ -420,8 +418,6 @@ test("a retiring local program cannot start work while Start Over saves its last
       });
     expect(await put(old, "before")).toEqual(done("items", ["before"]));
     expect((await say("first")).kind).toBe("done");
-    // The owner detaches before the durable write. The run's credential
-    // remains valid until that write completes and runs.end returns.
     armed = true;
     const retiring = rpcAnswer(daemon, "tendies.startOver", daemon.app, {
       tendy,

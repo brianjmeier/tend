@@ -41,8 +41,6 @@ export const captures = () =>
         .slice(0, 16);
       return {
         name: `Tend-${folder}-${number}.png`,
-        // Apple keeps no checksum, so the library finds an image by the one in
-        // its name. The images sent for 0.0.19 carry the older name.
         references: [
           `Tend screenshot ${checksum}`,
           `Tend 0.0.19 ${folder} ${number} ${checksum}`,
@@ -72,7 +70,6 @@ export async function uploadParts(
       throw new Error("Invalid Apple screenshot upload range");
     const headers = new Headers();
     for (const { name, value } of part.requestHeaders) headers.set(name, value);
-    // The storage URL has its own authorization. Never forward the Connect token.
     const result = await send(url, {
       method: "PUT",
       headers,
@@ -263,10 +260,6 @@ const inGroup = (api: Api, locale: string, group: string) =>
     sort: "placementGroupPosition",
   });
 
-// Every state Apple documents for a placement, and what each means while the
-// version is still a draft. A placement's state follows its version's own.
-// https://developer.apple.com/documentation/appstoreconnectapi/appassetlibraryplacementstate
-// Apple also returns ACTIVE, undocumented, for every placement on a draft.
 const placementStates: Record<string, "placed" | "wait" | "stop"> = {
   ACTIVE: "placed",
   ASSET_PROCESSING: "wait",
@@ -354,8 +347,6 @@ export async function placeScreenshots(
   for (const { group, ids } of groups) {
     const original = await inGroup(api, live, group);
     const current = await inGroup(api, locale, group);
-    // A new version opens with the live screenshots. When those are already
-    // these images in this order, there is nothing to replace or confirm.
     if (shows(original, ids) && shows(current, ids)) {
       console.log("The live screenshots are already these for", group);
       continue;
@@ -391,8 +382,6 @@ export async function placeScreenshots(
     }
     staged.push({ group, ids, old, order });
   }
-  // Confirm all replacements before detaching any inherited placements. The
-  // library images and the published version are never deleted or changed.
   const end = work.now() + placementLimit;
   for (const { group, ids, order, old } of staged)
     await confirmPlacements(

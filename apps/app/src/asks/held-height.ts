@@ -4,7 +4,6 @@ import { useCanvasScale } from "../descriptions/selection";
 import { useScroll } from "../transcript/scroll";
 import type { Acted } from "./answering";
 
-/** Keeps a copy of a card as tall as it is while its question is answered on another copy, so nothing moves under the hand there. It takes its own height again once it is pressed, takes the focus, gets another width or shows a new revision. */
 export const useHeldHeight = (
   acts: Acted,
   revision: number | string,

@@ -5,10 +5,8 @@ import {
 } from "../../../../packages/world/src/index";
 import type { Diagnostics } from "../diagnostics/index";
 
-/** The program that says which macOS runs here. */
 export const SW_VERS = "/usr/bin/sw_vers";
 
-/** The first macOS on which a window kept out of screen recordings and shares still shows to the person at the computer. */
 export const OUT_OF_CAPTURES_SINCE_MACOS = 27;
 
 export const UNREAD_MACOS =
@@ -33,7 +31,6 @@ const macOSOf = async (processes: Pick<Processes, "run">): Promise<MacOS> => {
     : { kind: "read", major: Number(major) };
 };
 
-/** Whether the macOS this runs on keeps a window out of screen recordings and shares while the person at the computer still sees it. A version sw_vers does not give is logged, and counts as not. */
 export const capturesHideOverlay = async (
   processes: Pick<Processes, "run">,
   diagnostics: Pick<Diagnostics, "log">,

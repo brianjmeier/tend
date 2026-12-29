@@ -1563,7 +1563,6 @@ describe("a line that connects and drops", () => {
   });
 
   test("stopping during simultaneous retries leaves no reader or timer behind", async () => {
-    // Stop at each turn of the opening handshake on both lanes.
     for (let offset = 0; offset <= 30; offset++) {
       const { clock, fake, life, near, served, far: peer } = await up();
       const frames = (async () => {
@@ -1609,7 +1608,6 @@ describe("a line that connects and drops", () => {
           if (lane !== "control") continue;
           lanes += 1;
           await channel.outgoing.send(encoder.encode('{"kind":"pong"}\n'));
-          // Holding the last lane lets a link that never waits fail its count instead of spinning.
           if (lanes < 40) await channel.outgoing.close();
         }
       })();
@@ -1736,7 +1734,6 @@ describe("the stream", () => {
           lanes += 1;
           const { text, then } = says(lanes);
           await channel.outgoing.send(encoder.encode(text));
-          // Holding the last lane lets a link that never waits fail its count instead of spinning.
           if (then === "drops" && lanes < LANES_AT_MOST)
             await channel.outgoing.close();
         }

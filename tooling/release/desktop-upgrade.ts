@@ -32,8 +32,6 @@ import {
 import type { HomeRequest, HomeRequests } from "./requests";
 import { requestsIn } from "./requests-beside";
 
-/** Exercise an isolated running desktop install, its signed updater and the next launch. */
-
 const MAC = process.platform === "darwin";
 const APP = MAC ? "Tend.app" : "Tend";
 const BIN = MAC ? "Contents/MacOS" : "bin";
@@ -45,10 +43,8 @@ const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const LOOK_MS = 100;
 const WAIT_MS = 60_000;
 
-/** Something this check started and watches: a process, or a service's main process. */
 export type Watched = {
   readonly pid: number;
-  /** How it ended, or null while it runs. */
   readonly ended: () => Promise<string | null>;
 };
 export type Wait = (
@@ -57,7 +53,6 @@ export type Wait = (
   beside: Watched,
 ) => Promise<void>;
 
-/** The daemon under a supervisor that restarts it, as the installed app has. */
 export type Service = {
   readonly first: Watched;
   readonly restarted: (window: Watched) => Promise<Watched>;
@@ -116,7 +111,6 @@ const run = async (
   return said;
 };
 
-/** What `pending` gives, or null once `limitMs` has passed. */
 const within = async <T>(
   pending: Promise<T>,
   limitMs: number,
@@ -160,7 +154,6 @@ const running = (
   };
 };
 
-/** Restart the daemon once after it retires, as launchd does for an installed Mac app. */
 const supervised = (
   root: string,
   command: readonly string[],
@@ -174,7 +167,6 @@ const supervised = (
     if (!stopped) second = running(command, root, env);
     return code;
   });
-  // A check that was stopped starts no second daemon, and may never ask for it.
   void next.catch(() => {});
   const stop = async () => {
     stopped = true;
@@ -197,7 +189,6 @@ const supervised = (
 const PROPERTIES =
   "Transient,WorkingDirectory,MainPID,Restart,NRestarts,SubState,ExecMainCode,ExecMainStatus";
 
-/** Run the daemon as its own transient systemd user unit, which restarts it for real. */
 export const userService = async (
   root: string,
   command: readonly string[],
@@ -273,9 +264,7 @@ export const userService = async (
     await io.execute(["systemctl", "--user", "stop", unit]);
     isOver = true;
   };
-  // Before it starts, since an interrupt can come while it does.
   closers.push(stop);
-  // A lost SSH session must not leave a Restart=always unit running indefinitely.
   try {
     await io.execute([
       "systemd-run",
@@ -296,7 +285,6 @@ export const userService = async (
       ...command,
     ]);
   } catch (error) {
-    // Only an interrupt leaves it in doubt. Otherwise nothing started that is ours.
     if (!stopSignal.aborted) isOver = true;
     throw error;
   }
@@ -339,7 +327,6 @@ type Home = {
 
 const ANSWER_MS = 10_000;
 
-/** Ask a daemon, which may accept a request and never answer it. */
 export const asking = async (
   data: string,
   method: "GET" | "POST",
@@ -373,11 +360,6 @@ const isServing = async (data: string, build: string): Promise<boolean> => {
   return (answer.body as { readonly build?: string } | null)?.build === build;
 };
 
-/**
- * Open the installed window on a socket only it uses. Its authenticated data
- * stream succeeding there proves the embedded page ran, even in versions
- * without test hooks.
- */
 const openWindow = async (
   root: string,
   build: string,
@@ -439,7 +421,6 @@ const openWindow = async (
   return { ...window, stop };
 };
 
-/** The toolkit a person edited, which every update has to bring back as they left it. */
 export const PERSONAL_TOOLKIT = `import { defineToolkit, done } from "tend"
 import { label } from "../label"
 
@@ -509,7 +490,6 @@ export type Asked = {
   readonly systemd: boolean;
 };
 
-/** Read the words of the command line, refusing what could not be a rehearsal. */
 export const askedOf = (words: readonly string[]): Asked => {
   const [old, next, previous, version, driver, ...options] = words;
   if (
@@ -606,7 +586,6 @@ const exercise = async (
     XDG_CACHE_HOME: `${root}/cache`,
     XDG_STATE_HOME: `${root}/state`,
     PATH: process.env.PATH ?? "",
-    // A WebKit subprocess can still write Mesa shaders after the test window exits.
     ...(MAC ? {} : { MESA_SHADER_CACHE_DISABLE: "true" }),
   };
   writeFileSync(`${root}/disposable`, "");

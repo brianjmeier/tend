@@ -9,7 +9,6 @@ export const SIGN_IN_AT = "Sign in at";
 
 export const PASTE_HERE = "Paste…";
 
-/** How a card's keys reach the field: the stop T lands on, its hint and its shortcut. */
 export type FieldStop = {
   readonly marks: ComponentPropsWithoutRef<"div"> & {
     readonly [data: `data-${string}`]: string | number | undefined;
@@ -81,7 +80,6 @@ export function MaskedField({
   );
 }
 
-/** One sign-in as the person finishes it, on a card or in Settings: the field for what its page gives them, and its page. */
 export function SignInPart({
   url,
   ...field

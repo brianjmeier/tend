@@ -10,7 +10,6 @@ import { INSET_PX } from "../kit/inset";
 import { GardenCoverTarget } from "../shell/pane-id";
 import { StandsHere } from "../start/opening-view";
 
-/** A Tendy where its board will have it, to be landed on and looked at, not talked to yet. */
 export function CornerStands({
   data,
   tendy,

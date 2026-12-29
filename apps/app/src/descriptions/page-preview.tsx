@@ -4,8 +4,6 @@ import { PageFetched, type PageDrawing } from "../pages/shown";
 import { Markdown } from "../transcript/markdown";
 import { PageFrame } from "./region-kinds/page-frame";
 
-// Show a read-only page where it is being discussed. A scripted page
-// runs only in its own place on the board.
 export function PagePreview({
   drawing,
   name,

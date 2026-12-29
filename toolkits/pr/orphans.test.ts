@@ -395,13 +395,13 @@ describe("the look for an open pull request nobody tends", () => {
     ]);
   });
 
-  test("with automations off in the garden the look does not run", async () => {
+  test("with listeners off in the garden the look does not run", async () => {
     const g = planted(true, true);
     await g.leave(idOf(await openedBy(g, "builder")), {
       kind: "tendy",
       tendy: g.home,
     });
-    g.automate(g.home, "off");
+    g.setListeners(g.home, "off");
     const before = reads(g);
     await look(g, [owing()]);
     expect([reads(g) - before, fixers(g)]).toEqual([0, []]);

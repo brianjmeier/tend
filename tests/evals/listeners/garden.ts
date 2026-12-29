@@ -72,8 +72,6 @@ export const oldWatch = (
   then: "async (t,next)=>t.mail(t.caller.who.tendy,next)",
 });
 
-// The model never receives a shell. Its callbacks use Tend's child isolate,
-// with an in-memory store and a smaller read-only tool surface than the author.
 async function scene(
   { signal, rule }: Scenario,
   initial: string,
@@ -113,7 +111,7 @@ async function scene(
     },
     KIT_DESCRIBER,
   );
-  if (fresh) g.wear(builder.id); // change the caller as well as the input stream
+  if (fresh) g.wear(builder.id);
   const actor = g.wear(builder.id);
   if (actor.caller.kind !== "tendy") throw new Error("Expected a Builder");
   const id = actor.caller.who.tendy;
@@ -355,7 +353,6 @@ export async function exercise(
     const cleared: string[] = [];
     for (const a of notices) {
       versions.set(a.id, a.version);
-      // Simulate acknowledgement after two changes under the same key.
       if (!s.hold || index >= 4) {
         const result = await actor.withdraw(a.id, "Seen in the test garden");
         if (result.kind !== "done") throw new Error("Could not clear notice");

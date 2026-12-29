@@ -171,7 +171,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
       roles: [role],
     });
     onGitHub(g.world, "t0ken");
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     const fixer = g.wear("fixer");
     await fixer.call("pr.take", ONE);
     return { g, fixer };
@@ -225,7 +225,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
         roles: [role],
       });
       onGitHub(g.world, "t0ken");
-      g.choose("automations", "on");
+      g.choose("listeners", "on");
       const fixer = g.wear("fixer");
       await fixer.call("pr.take", ONE);
       const me = (
@@ -359,7 +359,7 @@ describe("the outvoted dismissal and a leave during it", () => {
   const setup = async (kit: typeof pr) => {
     const g = garden({ toolkits: [github, kit], roles: [role] });
     onGitHub(g.world, "t0ken");
-    g.choose("automations", "on");
+    g.choose("listeners", "on");
     const tend = g.wear("fixer");
     await tend.call("pr.take", ONE);
     await plantAccepted(g, AT, "robin/pr-1");

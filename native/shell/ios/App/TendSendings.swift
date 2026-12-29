@@ -2,15 +2,12 @@ import BackgroundTasks
 import UIKit
 import UserNotifications
 
-/// The page sends. This asks iOS to keep Tend awake while it does and the person is elsewhere, and says when it had to pause.
-/// iOS gives about half a minute. From iOS 26 it may give more, and then shows the progress and a cancel of its own.
 final class TendSendings {
   static let shared = TendSendings()
 
   static let task = "dev.tend.window.sending"
   private static let notice = "tend.sending"
 
-  // Everything below is read and written on the main queue.
   private var sendingPaused: ((Bool) -> Void)?
   private var paused = false
   private var isGoing = false
@@ -29,7 +26,6 @@ final class TendSendings {
     center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in self.back() }
   }
 
-  /// Said again with each piece that arrives.
   func going(_ percent: Int?, pressed: Bool) {
     DispatchQueue.main.async {
       guard !self.paused || (pressed && !self.away) else { return }
@@ -90,7 +86,6 @@ final class TendSendings {
     UIApplication.shared.endBackgroundTask(moment.id)
   }
 
-  // iOS may suspend Tend as soon as its time is handed back, so that waits until the notice is taken.
   private func pause(then handBack: @escaping () -> Void) {
     guard isGoing, !paused else { return handBack() }
     paused = true
@@ -106,12 +101,10 @@ final class TendSendings {
     }
   }
 
-  // iOS shows its question once, and only while the person has not answered it.
   private func askToNotify() {
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
   }
 
-  // iOS takes this only while Tend is on the screen, and only for something the person pressed.
   private func askForLonger() {
     guard #available(iOS 26.0, *) else { return }
     if !registered {
@@ -121,7 +114,6 @@ final class TendSendings {
       }
     }
     guard registered else { return }
-    // The lock screen shows this title whatever the person chose to hide, so it names no file.
     let request = BGContinuedProcessingTaskRequest(identifier: Self.task, title: "Sending a message", subtitle: "\(percent)%")
     let waiting = Asked()
     longer = waiting
@@ -137,7 +129,6 @@ final class TendSendings {
     guard isGoing, !paused, longer is Asked else { return continued.end(true) }
     longer = continued
     continued.moved(to: percent)
-    // iOS does not say whether it ended this or the person cancelled it, so either one pauses the message.
     continued.onEarlyEnd = { [weak continued] handBack in
       guard let continued, self.longer === continued else { return handBack() }
       self.longer = nil
@@ -159,7 +150,6 @@ final class TendSendings {
   }
 }
 
-/// More time than iOS gives every app: first asked for, then running.
 private protocol Longer: AnyObject {
   var isRunning: Bool { get }
   func moved(to percent: Int)
@@ -179,7 +169,6 @@ private final class Continued: Longer {
   private var percent = -1
   private var pieces = 0
   private(set) var isRunning = true
-  /// Called when iOS or the person ends it early, with what gives the time back.
   var onEarlyEnd: ((@escaping () -> Void) -> Void)?
 
   init(_ task: BGContinuedProcessingTask) {
@@ -190,7 +179,6 @@ private final class Continued: Longer {
     }
   }
 
-  // Of a large file many pieces arrive within one percent. Each moves the progress a little, or iOS may take it for stuck.
   func moved(to percent: Int) {
     guard isRunning else { return }
     if percent == self.percent {

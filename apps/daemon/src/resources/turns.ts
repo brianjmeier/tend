@@ -27,7 +27,6 @@ type Options = {
 
 type Place = "new" | "queued" | "granted" | "running" | "returning" | "yielded";
 
-/** Conversation owns the words, including Stop and the person's priority. The host owns only permission for one automatic turn. */
 export const automaticTurns = ({
   clock,
   client,
@@ -46,7 +45,6 @@ export const automaticTurns = ({
       return false;
     }
     if (place === undefined) places.set(id, "new");
-    // A second delivery can be waiting before we see the previous turn end.
     if (place === "running" || place === "yielded") places.set(id, "returning");
     if (place === undefined || place === "running" || place === "yielded")
       changed.touch();
@@ -57,7 +55,6 @@ export const automaticTurns = ({
     const ask: ResourceClient = (name, args, context) =>
       leaseAnswer(clock, signal, client(name, args, context), 0);
     const delivering = new Set<TendyId>();
-    // A turn let through while the worker was unavailable may have no lease there.
     const admit = (id: TendyId) => {
       const busy = [...places.values()].filter(
         (place) => place === "running" || place === "granted",
@@ -74,19 +71,16 @@ export const automaticTurns = ({
         return;
       if (enabled()) places.set(id, "granted");
       delivering.add(id);
-      // Each conversation owns and drains its own handoff. A slow program must not stall the others.
       void conversation
         .carry()
         .catch((error: unknown) => report("starting an automatic turn", error))
         .finally(async () => {
-          // The program did not take the words. They stay queued for the next check.
           if (
             places.get(id) === "running" &&
             conversation.pace().kind === "waits"
           )
             await sleep(clock, CHECK_MS, signal).catch(() => undefined);
           delivering.delete(id);
-          // Another gate kept the words. Only its wake should ask for a slot again.
           if (places.get(id) === "granted") places.set(id, "yielded");
           changed.touch();
         });

@@ -3,7 +3,6 @@ import { createContext, useContext } from "react";
 import { PressButton } from "../kit/press-button";
 import { KeyHint } from "../shell/key-hint";
 
-// Leaves a call waiting, as it stands, and goes to the next one. Null where nothing goes round what waits.
 export type Skips = (call: string) => void;
 
 export const Skipping = createContext<Skips | null>(null);
@@ -23,7 +22,6 @@ export function SkipPress({ call }: { readonly call: string }) {
       opens={SKIP.word}
       title={SKIP.says}
       onClick={(event) => {
-        // The canvas under it takes a press that has moved the focus for one on the ground, and lets the card go.
         event.stopPropagation();
         skips(call);
       }}

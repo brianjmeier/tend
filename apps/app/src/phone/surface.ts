@@ -80,9 +80,7 @@ export type Talk = {
   readonly words: string;
   readonly at: number;
   readonly to: TalkTo;
-  /** The text of the app the person called the assistant over, as the phone read it. */
   readonly offered: PhoneSight | null;
-  /** Whether the person pressed Include for it on the card, for this one message. */
   readonly included: boolean;
 };
 
@@ -111,15 +109,12 @@ export type SurfaceAsk =
   | { readonly kind: "open"; readonly href: string }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
-  /** Something is on its way: Tend is to stay awake for it, also off the screen. Said again, more of it has arrived, or Stop could not reach it. */
   | {
       readonly kind: "sending";
       readonly what: string;
       readonly percent: number | null;
-      /** Whether the person pressed for it, or it goes on by itself since Tend was opened. */
       readonly pressed: boolean;
     }
-  /** Nothing is any more; failed says why something did not go, if anything. */
   | { readonly kind: "sent"; readonly failed: string | null }
   | { readonly kind: "update"; readonly page: string };
 

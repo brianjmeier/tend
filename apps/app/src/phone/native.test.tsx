@@ -135,7 +135,6 @@ const RESTING: SurfaceRead = {
 type FakeSurface = Surface & {
   readonly pieces: Piece[];
   readonly asks: SurfaceAsk[];
-  /** What the phone was told is on its way, and that nothing is any more. */
   readonly awake: SurfaceAsk[];
   stop(): void;
   pause(): void;

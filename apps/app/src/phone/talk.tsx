@@ -27,11 +27,9 @@ type Sending =
 
 const RESTING: Sending = { kind: "resting" };
 
-/** What of the screen goes with the words: only what the person pressed Include for. */
 export const sightSent = (talk: Talk): PhoneSight | null =>
   talk.included ? talk.offered : null;
 
-// Words with the screen beside them always go to Home, which is who reads a screen.
 const receiverOf = (talk: Talk, pin: Pin | null): Pin | null =>
   talk.to === "pinned" && sightSent(talk) === null ? pin : null;
 
@@ -85,7 +83,6 @@ export function Talking({
   const delivered = useRef<string | null>(null);
   const now = useRef({ talk, up });
   now.current = { talk, up };
-  // Where the person saw these words go as they said them or pressed Send, whatever is pinned by the time they are sent.
   const goes = useRef<{ readonly id: string; readonly to: Pin | null } | null>(
     null,
   );
@@ -108,7 +105,6 @@ export function Talking({
     if (now.current.up) void send(one);
   };
 
-  /** Goes on with what was said while this one was still on its way. */
   const over = (one: Talk): void => {
     busy.current = false;
     const next = now.current.talk;
@@ -124,7 +120,6 @@ export function Talking({
       if (delivered.current !== one.id) {
         const why = await deliver(call, one, to);
         if (why !== null) {
-          // A line that dropped sends it again by itself: the same id lands once.
           return setSending(
             now.current.up ? { kind: "asks", why, sent: false } : RESTING,
           );
