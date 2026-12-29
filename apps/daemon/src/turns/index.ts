@@ -384,7 +384,7 @@ export type WatchedProgram = Running & { readonly endedByTend?: AbortSignal };
 type Change = () => Promise<Answer>;
 
 export type Conversations = {
-  betweenTurns(tendy: TendyId, words: string, change: Change): Promise<Answer>;
+  whileReleased(tendy: TendyId, words: string, change: Change): Promise<Answer>;
   readonly recovered: ReadonlyMap<TendyId, Edge | null>;
   /** Capture the current program's right to start a call. Check it again after the gate awaits. */
   programAdmission(tendy: TendyId): () => boolean;
@@ -818,7 +818,6 @@ type Owner = {
 };
 
 type Owned = {
-  betweenTurns(words: string, change: Change): Promise<Answer>;
   programAdmission(): () => boolean;
   readonly conversation: Conversation;
   supersede(): void;
@@ -980,9 +979,10 @@ const busy = () =>
     "This Tendy has work in progress. Try again when it is idle.",
   );
 
-const withNotice = (notice: Notice, words: string): Notice => ({
-  ...notice,
-  words: joined([notice.words, words]),
+const fyiOf = (words: string): Delivery => ({
+  ...wakeOf(words),
+  kind: "fyi",
+  goes: "after",
 });
 
 const owned = ({
@@ -2971,19 +2971,6 @@ const owned = ({
         stops,
         stoppedThrough,
       })),
-    betweenTurns: (words, change) =>
-      job(async () => {
-        if (
-          !settledNow() ||
-          background !== "none" ||
-          owner.moving ||
-          life.aborted
-        )
-          return busy();
-        const answer = await change();
-        if (answer.kind === "done") notice = withNotice(notice, words);
-        return answer;
-      }),
     resting: () => rested,
     switchTo: (to, handover, at) => {
       const asked = Promise.withResolvers<Refusal | null>();
@@ -3529,9 +3516,7 @@ export const conversations = (
 
   return {
     recovered,
-    betweenTurns: (tendy, words, change) => {
-      const active = openOwned(tendy);
-      if (active) return active.betweenTurns(words, change);
+    whileReleased: (tendy, words, change) => {
       const owner = ownerOf(tendy);
       return owner.run(async () => {
         const pending = await readForChange(tendy);
@@ -3549,7 +3534,7 @@ export const conversations = (
           return busy();
         const answer = await change();
         if (answer.kind === "done") {
-          const next = { ...held, notice: withNotice(held.notice, words) };
+          const next = { ...held, fyis: [...held.fyis, fyiOf(words)] };
           await savePending(tendy, pending.forStorage?.(next) ?? next);
         }
         return answer;

@@ -1,5 +1,6 @@
 import {
   SETTINGS_TOPICS,
+  atRest,
   shaped,
   sameHand,
   sameJson,
@@ -478,6 +479,7 @@ export type TendiesOptions = {
     | "stopPending"
     | "marked"
     | "wordsWaiting"
+    | "whileReleased"
     | "forgetScreen"
     | "fyi"
     | "keepWords"
@@ -727,6 +729,7 @@ export type Tendies = {
   revive(tendy: TendyId): Promise<Revived>;
   wakeHeldForSignIn(): Promise<void>;
   release(tendy: TendyId): Promise<void>;
+  readonly betweenTurns: Conversations["whileReleased"];
   atWork(): number;
   ready(tendy: TendyId): Promise<string | null>;
   forking(tendy: TendyId): boolean;
@@ -8436,6 +8439,29 @@ const roster = (
     revive,
     wakeHeldForSignIn,
     release,
+    betweenTurns: (tendy, words, change) => {
+      const entry = live(tendy);
+      if (!isLive(entry)) return Promise.resolve(entry);
+      const busy = () =>
+        refused(
+          "denied",
+          `${entry.name} has work in progress. Try again when it is idle.`,
+        );
+      if (archiveBusy(tendy) || submitting.has(tendy) || !atRest(state(tendy)))
+        return Promise.resolve(busy());
+      const move = async () => {
+        await release(tendy);
+        if (
+          runs.live(tendy) ||
+          runs.launching(tendy) ||
+          !isLive(live(tendy)) ||
+          !atRest(state(tendy))
+        )
+          return busy();
+        return conversations.whileReleased(tendy, words, change);
+      };
+      return changed(tendy, move());
+    },
     atWork,
   };
 };

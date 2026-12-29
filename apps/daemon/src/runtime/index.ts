@@ -190,7 +190,7 @@ import {
   type PartKey,
   type Writer,
 } from "../state/index";
-import type { Conversations } from "../turns/index";
+import type { Tendies } from "../tendies/index";
 import type { WorktreeActs } from "../worktrees/acts";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import {
@@ -300,7 +300,7 @@ export type RuntimeOptions = {
   readonly refusing: (refused: Refusing) => Asking;
   readonly heard: (heard: Heard) => void;
   readonly writer: Writer;
-  readonly betweenTurns: Conversations["betweenTurns"];
+  readonly betweenTurns: Tendies["betweenTurns"];
   readonly worktree: WorktreeActs;
   readonly fetched: (garden: TendyId) => Promise<Fetched>;
   readonly folderOf: (entry: RosterEntry) => Promise<string>;

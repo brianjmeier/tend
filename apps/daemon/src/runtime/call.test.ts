@@ -885,7 +885,7 @@ const benchOn = async (
     ),
     turns: shared.owner?.turns.events ?? fakeTurnEvents(),
     betweenTurns:
-      shared.owner?.turns.betweenTurns ?? ((_id, _words, change) => change()),
+      shared.owner?.turns.whileReleased ?? ((_id, _words, change) => change()),
     programAdmission:
       shared.owner?.turns.programAdmission ?? (() => c.permit()),
     safety: () => c.safety,

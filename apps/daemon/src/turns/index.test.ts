@@ -1425,37 +1425,12 @@ describe("rest and restart", () => {
 });
 
 describe("notices, wakes and notes", () => {
-  test("a change between turns finishes and tells the next turn before its first words", async () => {
-    const b = bench(NONE, null);
-    const { conversation } = await b.open(b.program);
-    await conversation.notify("a previous notice");
-    const entered = Promise.withResolvers<void>();
-    const finish = Promise.withResolvers<void>();
-    const moving = b.kept.betweenTurns(
-      BUILDER,
-      "now on the tea branch",
-      async () => {
-        entered.resolve();
-        await finish.promise;
-        return done("on", "tea");
-      },
-    );
-    await entered.promise;
-    const next = conversation.deliver(person("carry on"));
-    await settle();
-    expect(modes(b.program)).toEqual([]);
-    finish.resolve();
-    expect(await moving).toEqual(done("on", "tea"));
-    await next;
-    expect(modes(b.program)).toEqual([
-      ["prompt", "a previous notice\n\nnow on the tea branch\n\ncarry on"],
-    ]);
-  });
-
   test("a change before launch survives a restart and a refused change adds no notice", async () => {
     const b = bench(NONE, null);
-    await b.kept.betweenTurns(BUILDER, "on tea", async () => done("on", "tea"));
-    await b.kept.betweenTurns(BUILDER, "on jam", async () =>
+    await b.kept.whileReleased(BUILDER, "on tea", async () =>
+      done("on", "tea"),
+    );
+    await b.kept.whileReleased(BUILDER, "on jam", async () =>
       refused("denied", "not moved"),
     );
     const restarted = b.again();
@@ -1463,6 +1438,19 @@ describe("notices, wakes and notes", () => {
     const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE);
     await next.deliver(person("carry on"));
     expect(modes(b.program)).toEqual([["prompt", "on tea\n\ncarry on"]]);
+  });
+
+  test("a role notice and a worktree change both reach the next prompt", async () => {
+    const b = bench(NONE, null);
+    await b.kept.whileReleased(BUILDER, "now on tea", async () =>
+      done("on", "tea"),
+    );
+    await b.kept.notify(BUILDER, "Your role changed.");
+    const { conversation } = await b.open(b.program);
+    await conversation.deliver(person("continue"));
+    expect(modes(b.program)).toEqual([
+      ["prompt", "Your role changed.\n\nnow on tea\n\ncontinue"],
+    ]);
   });
 
   test("a change between turns is refused while the program has background work", async () => {
@@ -1481,7 +1469,7 @@ describe("notices, wakes and notes", () => {
     fed.feed({ kind: "turn-ended" });
     await settle();
     expect(conversation.background()).toBe("running");
-    const answer = await b.kept.betweenTurns(BUILDER, "on tea", async () =>
+    const answer = await b.kept.whileReleased(BUILDER, "on tea", async () =>
       done("on", "tea"),
     );
     expect(answer.kind).toBe("refused");
