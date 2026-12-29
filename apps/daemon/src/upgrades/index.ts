@@ -11,6 +11,7 @@ import {
 } from "../settings/renamed-toolkits";
 import type { Report } from "../scope/task";
 import type { Writer } from "../state/index";
+import { moveCommandTurns } from "./command-turns";
 
 export type Upgrade = {
   readonly runs:
@@ -49,6 +50,12 @@ export const UPGRADES: readonly Upgrade[] = [
     unfinished:
       "a renamed tool's old name could not be replaced in what is kept",
     step: (writer) => carryRenames(writer, TOOL_RENAMES),
+  },
+  {
+    runs: "as the state opens",
+    failing: "refuses the start",
+    unfinished: "command turns and their lists could not be moved to Resources",
+    step: moveCommandTurns,
   },
   {
     runs: "once the roster opens, where Home is",

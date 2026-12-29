@@ -564,7 +564,7 @@ export type TendiesOptions = {
     to: TendyId,
     pointed: readonly Pointed[],
   ) => readonly string[];
-  readonly pacedWords: () => string;
+  readonly pacedWords: (tendy: TendyId) => string;
   readonly mail: (to: TendyId, words: string, key: string) => Promise<Answer>;
   readonly report: Report;
   readonly log: (entry: Entry) => void;
@@ -8148,7 +8148,7 @@ const roster = (
 
   const heldWords = (name: string, tendy: TendyId, why: HeldWhy): string => {
     if (why === "forking") return forkWaitWords(name, forkNames(tendy));
-    return why === "paced" ? options.pacedWords() : HELD[why](name);
+    return why === "paced" ? options.pacedWords(tendy) : HELD[why](name);
   };
 
   const turnRuns = (tendy: TendyId): boolean =>

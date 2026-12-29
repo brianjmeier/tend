@@ -486,8 +486,6 @@ export const spentSignsIn = (value: Json): readonly SpentSign[] =>
 
 export const APPEARANCE = SettingId.spelled("appearance");
 
-export const MODELS_RELEASE = SettingId.spelled("models.release");
-
 export const CODE_OWN = SettingId.spelled("code.own");
 
 export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING);

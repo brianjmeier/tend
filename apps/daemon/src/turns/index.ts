@@ -204,7 +204,7 @@ export type Holding = {
   readonly reminded: (tendy: TendyId, round: number) => boolean;
   readonly forking: (tendy: TendyId) => boolean;
   readonly signedOut: (on: Route) => boolean;
-  readonly paced: (tendy: TendyId) => boolean;
+  readonly paced: (tendy: TendyId, delivery: Delivery) => boolean;
   readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string;
 };
 
@@ -1121,8 +1121,8 @@ const owned = ({
   const holdNow = (): HeldWhy | null =>
     otherHold() ?? (turn === null && pacedAt !== null ? "paced" : null);
 
-  const heldForPace = (): boolean => {
-    if (!holding.paced(tendy)) return false;
+  const heldForPace = (delivery: Delivery): boolean => {
+    if (!holding.paced(tendy, delivery)) return false;
     pacedAt ??= heldNext();
     return true;
   };
@@ -2218,7 +2218,7 @@ const owned = ({
     if (turn === null && !holding.forking(tendy)) {
       if (isSentByPerson(delivery) && pacedAt !== null)
         return begin(delivery, since, "work");
-      if (!isSentByPerson(delivery) && heldForPace()) {
+      if (!isSentByPerson(delivery) && heldForPace(delivery)) {
         queue.push(delivery);
         return held("paced");
       }
@@ -3491,7 +3491,9 @@ export const conversations = (
     // withdrawn. Only a missing opening proves a new handoff in that case.
     if (
       mark?.edge !== "opened" &&
-      held.words.some(identified) &&
+      held.words.some(
+        (one) => identified(one) || one.kind === "mail" || one.kind === "wake",
+      ) &&
       (mark?.edge !== "stopped" || missingAfterStop)
     )
       recovered.set(tendy, mark);

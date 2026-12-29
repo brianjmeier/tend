@@ -1,3 +1,4 @@
+import { SETTINGS } from "../../../../../../packages/tend/src/leases/kinds";
 import { openMenu, ringOf } from "../../../../test-support/dom";
 
 import {
@@ -1974,10 +1975,14 @@ describe("writing, per control", () => {
     ).toBe("Steady");
   });
 
-  test("Release shows the words it declares: Never by default, and choosing After 15 minutes idle writes 15", async () => {
-    const home = await connected([]);
+  test("Release shows the words it declares: No idle timer by default, and choosing After 15 minutes idle writes 15", async () => {
+    const id = "resources.agents.idleLimit";
+    const release = SETTINGS.find((one) => one.id === id)!;
+    const home = await connected([
+      { ...release, heading: "Resources", job: "machines" },
+    ]);
     await home.open();
-    const trigger = within(row("models.release")).getByRole("button", {
+    const trigger = within(row(id)).getByRole("button", {
       name: "Stop a rested Tendy's program",
     });
     const shown = trigger.textContent;
@@ -1992,12 +1997,16 @@ describe("writing, per control", () => {
     const offered = items.map((item) => item.textContent);
     await press(items[2] as HTMLElement);
     await waitFor(async () =>
-      expect((await home.read(RELEASE.id)).setting.value).toBe("15"),
+      expect(
+        (await home.local.call("settings.listHere", {}, PERSON)).find(
+          (one) => one.setting.id === id,
+        )?.setting.value,
+      ).toBe("15"),
     );
     expect([shown, offered, trigger.textContent]).toEqual([
-      "Never",
+      "No idle timer",
       [
-        "Never",
+        "No idle timer",
         "After 5 minutes idle",
         "After 15 minutes idle",
         "After 30 minutes idle",

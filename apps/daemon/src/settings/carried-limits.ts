@@ -32,20 +32,16 @@ export const carriedLimits = (
   if (home === null)
     return kept === null ? { kept: LINKED_LATER, machine } : null;
   const had = isRecord(kept) ? kept : {};
-  const changed = Object.entries(home).filter(
-    ([id, value]) => !sameJson(had[id] ?? null, value),
-  );
-  if (isRecord(kept) && changed.length === 0) return null;
-  const taken = kept === LINKED_LATER ? [] : changed;
-  return {
-    kept: { ...had, ...home },
-    machine: {
-      ...machine,
-      ...Object.fromEntries(
-        taken.map(([id, value]) => [settingNow(id)!, value]),
-      ),
-    },
-  };
+  if (isRecord(kept) && sameJson(kept, home)) return null;
+  if (kept === LINKED_LATER) return { kept: home, machine };
+  const next = { ...machine };
+  for (const id of new Set([...Object.keys(had), ...Object.keys(home)])) {
+    const now = settingNow(id);
+    if (!now || sameJson(had[id] ?? null, home[id] ?? null)) continue;
+    if (Object.hasOwn(home, id)) next[now] = home[id]!;
+    else if (sameJson(next[now] ?? null, had[id] ?? null)) delete next[now];
+  }
+  return { kept: home, machine: next };
 };
 
 const gardensWithLimits = (

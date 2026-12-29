@@ -37,6 +37,7 @@ const started = async (asked: { readonly held: boolean | null }) => {
   const manual = manualClock(FAKE_START);
   const clock = resting(manual, manual.advance, 5_000);
   const line = lineOf(0);
+  const agents = lineOf(0);
   const reached: string[] = [];
   const full: unknown[] = [];
   const daemon = await postedInWorld(
@@ -66,7 +67,9 @@ const started = async (asked: { readonly held: boolean | null }) => {
             full.push(context.full);
             return line.client(name, args, context);
           }
-        : undefined,
+        : toolkit === "resources/agents"
+          ? agents.client
+          : undefined,
   );
   const home = await homeOf(daemon);
   await setHomeAutomations(daemon, "on");
@@ -177,4 +180,42 @@ test("each call tells Leasehold when this machine is full, and that it no longer
     new Set([{ loadPerCore: 1.5, memoryFreeMb: 1024 }]),
   );
   expect(new Set(onceOff)).toEqual(new Set([null]));
+});
+
+test("Resources shows automatic turns waiting and turning the queue off delivers the mail", async () => {
+  const d = await started({ held: true });
+  const { daemon, agent, clock } = d;
+  try {
+    const home = await homeOf(daemon);
+    const recipient = await startUnder(daemon, "agent", home);
+    const by = tendyToken(
+      daemon,
+      daemon.program.launches().findIndex((one) => one.cwd.endsWith(agent)),
+    );
+    const sent = await rpc(daemon, "tools.call", by, {
+      call: "messages.mail",
+      input: { to: recipient, body: "count the books" },
+    });
+    expect(sent.body).not.toMatchObject({ kind: "refused" });
+    await clock.passes(5_000);
+    const inventory = await rpc(daemon, "resources.read", daemon.app, {
+      garden: home,
+      machine: "local",
+    });
+    const delivered = () =>
+      daemon.program
+        .deliveries()
+        .filter((one) => one.text.includes("count the books")).length;
+    expect(delivered()).toBe(0);
+    expect(JSON.stringify(inventory.body)).toContain("Automatic turn");
+    await rpc(daemon, "settings.writeHere", daemon.app, {
+      id: QUEUE,
+      path: [],
+      value: false,
+    });
+    await clock.passes(10_000);
+    expect(delivered()).toBe(1);
+  } finally {
+    await daemon.stop();
+  }
 });

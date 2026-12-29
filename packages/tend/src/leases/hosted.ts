@@ -59,7 +59,7 @@ export type View = {
   lacks?: string;
 };
 type Options<I extends ToolInputSchema> = {
-  id: Exclude<Kind, "commands">;
+  id: Exclude<Kind, "commands" | "agents">;
   name: string;
   needs: string;
   singular: string;

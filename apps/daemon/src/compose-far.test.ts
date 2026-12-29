@@ -3590,18 +3590,18 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
           tendy: home,
         })
       ).body,
-    ).find(([id]) => id === "models.release");
+    ).find(([id]) => id === "roles.board");
     const written = (
       await rpc(pair.far(), "settings.write", pair.far().app, {
         tendy: home,
-        id: "models.release",
+        id: "roles.board",
         path: [],
-        value: "60",
+        value: [{ role: "builder", component: "board.garden" }],
       })
     ).body;
     const stillAtHome = listedOf(
       (await rpc(pair.home, "settings.list", pair.home.app, {})).body,
-    ).find(([id]) => id === "models.release");
+    ).find(([id]) => id === "roles.board");
     await pair.home.stop();
     const cut = await rpc(pair.far(), "tendies.say", pair.far().app, {
       tendy: home,
@@ -3614,10 +3614,14 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     await pair.stopFar();
     expect([state.kind, settingsRead, kindOfBody(written)]).toEqual([
       "idle",
-      ["models.release", "never", false],
+      ["roles.board", [], false],
       "done",
     ]);
-    expect(stillAtHome).toEqual(["models.release", "60", true]);
+    expect(stillAtHome).toEqual([
+      "roles.board",
+      [{ role: "builder", component: "board.garden" }],
+      true,
+    ]);
     expect([
       cut.status,
       (cut.body as { readonly waits: { readonly machine: string } }).waits

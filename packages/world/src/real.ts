@@ -1,6 +1,7 @@
 import { dlopen, FFIType } from "bun:ffi";
 import {
   accessSync,
+  readFileSync,
   close as closeHandle,
   constants as fileConstants,
   fstat as fstatHandle,
@@ -141,6 +142,15 @@ const macFreeMemory = (): number => {
   return Math.round((totalmem() * level[0]!) / 100);
 };
 
+// Linux can reclaim filesystem caches before stopping a program.
+const linuxAvailable = (): number => {
+  const kb = /^MemAvailable:\s+(\d+) kB$/m.exec(
+    readFileSync("/proc/meminfo", "utf8"),
+  )?.[1];
+  if (!kb) throw new Error("Linux did not report available memory");
+  return Number(kb) * 1024;
+};
+
 const realGauges = (cpu: ProcessCpu): Gauges => {
   const used = cpuOf(cpu);
   return {
@@ -153,7 +163,11 @@ const realGauges = (cpu: ProcessCpu): Gauges => {
     cores: gauge(availableParallelism),
     memoryBytes: gauge(totalmem),
     memoryFreeBytes: gauge(
-      process.platform === "darwin" ? macFreeMemory : freemem,
+      process.platform === "darwin"
+        ? macFreeMemory
+        : process.platform === "linux"
+          ? linuxAvailable
+          : freemem,
     ),
   };
 };

@@ -27,6 +27,7 @@ const MOST_AT_ONCE = SettingId.spelled(limitId("commands", "maxRunning"));
 const TURN = "turn";
 
 const NO_LINE: Turns = {
+  called: () => false,
   take: async () => ({ kind: "allow" }),
   stopped: async () => {},
   keep: async () => {},

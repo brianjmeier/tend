@@ -26,6 +26,22 @@ const unusedFor = (label: string, byDefault: number): Limited => ({
   refuses: refusesNothing,
 });
 
+export const NEVER_RELEASED = "never";
+
+export const RELEASE_CHOICES: readonly string[] = [
+  NEVER_RELEASED,
+  "5",
+  "15",
+  "30",
+  "60",
+];
+
+const RELEASE_OPTIONS = RELEASE_CHOICES.map((value) => ({
+  value,
+  words:
+    value === NEVER_RELEASED ? "No idle timer" : `After ${value} minutes idle`,
+}));
+
 const LEAST_MB = 256;
 
 const MOST_MB = 65536;
@@ -78,9 +94,18 @@ const KINDS = {
       2048,
     ),
   },
+  agents: {
+    maxRunning: mostAtOnce("Automatic agent turns at once", 8, 256),
+    idleLimit: {
+      label: "Stop a rested Tendy's program",
+      default: NEVER_RELEASED,
+      control: { kind: "select", options: RELEASE_OPTIONS },
+      refuses: refusesNothing,
+    },
+  },
   commands: {
     maxRunning: mostAtOnce(
-      "Heavy commands at once, such as builds and test runs, while they wait in line",
+      "Heavy commands at once, such as builds and test runs",
       3,
       64,
     ),
@@ -102,7 +127,7 @@ export const SETTINGS: readonly SettingDeclaration[] = [
   {
     id: QUEUE,
     label:
-      "Let heavy commands, databases, browsers and servers wait in line when the machine is full",
+      "Queue work when busy and close idle agent programs when memory runs low",
     default: false,
     control: { kind: "toggle" },
     refuses: refusesNothing,

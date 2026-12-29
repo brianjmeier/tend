@@ -24,9 +24,9 @@ how Tend knows that it has ended, and what can keep it to a limit.
 ## Rules
 
 1. What runs is never ended or paused to make room for something else.
-2. Nobody waits for the machine for longer than five minutes. Something else
-   can keep it full for hours.
-3. Whoever asked first is first, whatever it asked for.
+2. After five minutes waiting only on the machine, requests can start ten
+   seconds apart even under continuing pressure.
+3. The oldest eligible request goes first, regardless of kind.
 4. A turn the person starts does not wait. Only turns that Tendies start do.
 5. The place an agent holds never holds back what that agent asks for.
 6. While the switch is off, a command costs one look at the setting.
@@ -46,8 +46,8 @@ A setting is offered only where something keeps to it.
 On 2 cores, in Linux groups like those of a linked machine:
 
 - A database held to a quarter of the cores: agents beside it were done after
-  3.1 s in place of 5.2 s, the database after 16.0 s in place of 6.7 s. Tend's
-  own delay stayed under 2 ms either way. A limit on cores leaves them unused
+  3.1 s in place of 5.2 s, the database after 16.0 s in place of 6.7 s. The median delay of the simulated daemon
+  stayed under 2 ms either way. A limit on cores leaves them unused
   once the others are done, so it is offered and not set.
 - Ten jobs, all at once or four at a time: all done after about the same time,
   half of them after 3.7 s in place of 5.8 s, the average 17 % sooner. So the
@@ -55,20 +55,14 @@ On 2 cores, in Linux groups like those of a linked machine:
 
 ## Steps
 
-1. **Built in Leasehold, not pinned in Tend yet.** Leasehold: `full` (load for each
-   core, free memory) from the host, one line over all pools, and `cores` and
-   `memoryMb` for a database. Until Tend pins that commit, a full machine holds
-   nothing back and those two limits do nothing.
-2. **Done.** Tend: the Resources toolkit owns the switch, most at once, idle limits and
-   limits for each one, all set for a machine. Databases, Browsers and Servers
-   keep their tools and what is particular to them. Heavy commands goes. What
-   the person chose before is carried over, and an old name is answered with the
-   new one. Tend says with every call to Leasehold when the machine is full. The
-   limits stand under Resources in Settings, for each machine.
-3. **Open.** Tend: agents. A rested program is stopped when memory is short, in place of
-   "Stop a rested Tendy's program". Turns that Tendies start wait in the queue.
-
-Each step lands alone and leaves Tend working.
+1. Leasehold checks load and available memory for all pools. Docker sets
+   CPU and memory limits on the Postgres container after startup.
+2. Resources owns the per-machine settings and queue. The other toolkits
+   keep their tools, permissions and launch recipes. Heavy commands no longer
+   have a toolkit of their own.
+3. Automatic turns borrow a slot in that same line. The normal idle setting
+   moves to Resources. Under pressure, Tend can also release a program that
+   has rested five minutes without ending its conversation.
 
 ## Decided
 
