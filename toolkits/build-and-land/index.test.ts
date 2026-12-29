@@ -6914,6 +6914,22 @@ describe("the tickets on the head's board", () => {
 });
 
 describe("the flow on the head's board", () => {
+  test("a missing PR setting warns the lead without losing a successful start", async () => {
+    const { g, lead } = gardenOf(
+      BY_ITS_CLOCK,
+      { ...keeping, settings: [] },
+      LEAD,
+    );
+    const request = { key: "lids", brief: "Keep the lids on.", waitsOn: [] };
+    const start = async () =>
+      doneOf(await lead.call("build-and-land.start", request));
+    const first = await start();
+    expect(first.landing).toContain("pr.nothingWithoutYou");
+    expect(first.started).toBeDefined();
+    expect((await start()).started).toEqual(first.started);
+    expect(g.record().starts).toHaveLength(1);
+  });
+
   test("the lead learns about a blanket approval rule before any PR exists and sees it expire", async () => {
     const { g, lead } = loopGarden();
     g.choose("pr.nothingWithoutYou", "until 2026-01-05T09:20:00Z");

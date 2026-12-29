@@ -65,7 +65,7 @@ import {
 import { standingChangeRequests } from "../pr/gates";
 import { byPerson } from "../pr/hands";
 import { isProtected } from "../pr/outvoted";
-import { everyChangeAsks, rulingsOf, type Rulings } from "../pr/rulings";
+import { approvalWarning, rulingsOf, type Rulings } from "../pr/rulings";
 import { githubSaidNo } from "../pr/landing";
 import {
   changeAt,
@@ -2831,18 +2831,13 @@ const standOn = async (tend: Tend, head: TendyId): Promise<Answer> => {
 const withLanding = (tend: Tend, answer: Answer): Answer => {
   if (answer.kind !== "done") return answer;
   const automations = tend.setting("automations", text);
-  const rules = rulingsOf(tend);
   const limits = [
     automations.kind === "refused"
       ? automations.refusal.why
       : automations.value === "off"
         ? "Automations are off in this garden. Build and land cannot follow the work."
         : "",
-    rules.kind === "refused"
-      ? rules.refusal.why
-      : everyChangeAsks(rules.rulings, tend.world.clock.now())
-        ? `In this garden every change needs the person's yes before it leaves draft (pr.nothingWithoutYou is ${rules.rulings.nothingWithoutYou}).`
-        : "",
+    approvalWarning(tend),
   ].filter(Boolean);
   return limits.length === 0
     ? answer

@@ -243,11 +243,34 @@ const refusesWithoutYou = (value: unknown): string | null =>
     : null;
 
 /** Whether the person asked that nothing lands without them now. A time that passed ends it by itself. */
-export const everyChangeAsks = (rulings: Rulings, now: number): boolean => {
+export const everyChangeAsks = (
+  rulings: Pick<Rulings, "nothingWithoutYou">,
+  now: number,
+): boolean => {
   const said = rulings.nothingWithoutYou.trim();
   if (said === "always") return true;
   const until = untilOf(said);
   return until !== null && now < until;
+};
+
+/** A lead can check this before a branch exists, even when only part of PR support is loaded. */
+export const approvalWarning = (
+  tend: Pick<Tend, "setting" | "world">,
+): string => {
+  const id = idOf("nothingWithoutYou");
+  let read: SettingRead<string>;
+  try {
+    read = tend.setting(id, text);
+  } catch {
+    return `Could not read ${id}. Check that the pr toolkit is loaded before promising a merge.`;
+  }
+  if (read.kind === "refused") return read.refusal.why;
+  return everyChangeAsks(
+    { nothingWithoutYou: read.value },
+    tend.world.clock.now(),
+  )
+    ? `In this garden every change needs the person's yes before it leaves draft (${id} is ${read.value}).`
+    : "";
 };
 
 const refusesOf = (field: Declared): Refuses => {
