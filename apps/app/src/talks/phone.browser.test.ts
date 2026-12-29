@@ -70,6 +70,56 @@ const finger = (view: Bun.WebView) => {
   return { pull, lift, tap };
 };
 
+browserTest(
+  "the question covers Home without replacing it, and closing it restores the same navigable panel",
+  () =>
+    phone(async (view) => {
+      await view.evaluate(`(async () => {
+        await phone.homeBoard();
+        window.homePanel = document.querySelector('[data-board-sheet] [role=tabpanel][aria-label=Home]');
+        window.homeState = () => ({
+          same: document.querySelector('[data-board-sheet] [role=tabpanel][aria-label=Home]') === homePanel,
+          accessible: homePanel.closest('[aria-hidden=true], [inert], [hidden]') === null,
+          announcements: homePanel.querySelectorAll('[data-ran][aria-live]').length,
+        });
+        document.querySelector('[data-board-sheet] [data-need-from="t-tidal-wren"]').scrollIntoView({block: 'center'});
+        await phone.frame();
+      })()`);
+      const home = { same: true, accessible: true, announcements: 0 };
+      expect(await view.evaluate("homeState()")).toEqual(home);
+      const { tap } = finger(view);
+      await tap('[data-board-sheet] [data-need-from="t-tidal-wren"]');
+      await view.evaluate(
+        "phone.ready('[data-question-sheet] [data-answering]')",
+      );
+      expect(await view.evaluate("homeState()")).toEqual({
+        ...home,
+        accessible: false,
+      });
+      expect(
+        await view.evaluate(
+          `document.querySelector('[data-question-sheet]').getAttribute('aria-modal')`,
+        ),
+      ).toBe("true");
+      await tap("[data-question-sheet] [data-option=B]");
+      expect(
+        await view.evaluate(
+          `document.querySelector('[data-question-sheet] [data-option=B]').getAttribute('aria-checked')`,
+        ),
+      ).toBe("true");
+      await tap("[data-question-sheet] button[aria-label=Close]");
+      await view.evaluate(
+        "phone.until(() => !document.querySelector('[data-question-sheet]'))",
+      );
+      expect(await view.evaluate("homeState()")).toEqual(home);
+      await view.evaluate(
+        `phone.press('[data-board-sheet] [data-plots] button[aria-label=Moss]')`,
+      );
+      await view.evaluate("phone.ready('[data-page-of=t-moss]')");
+      expect(await view.evaluate("phone.state().page")).toBe("t-moss");
+    }),
+);
+
 for (const [from, by] of [
   [8, 212],
   [72, 220],

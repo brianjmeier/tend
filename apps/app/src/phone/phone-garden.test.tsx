@@ -2614,12 +2614,20 @@ test("Save on a machine's settings from a computer with an older Tend, answered 
 });
 
 test("a question on a Tendy's row in Home's board opens the same sheet on the phone, and the page stays where it was", async () => {
-  const client = mountedOnPhone(templated(fixture()));
+  const initial = templated(fixture());
+  const data = {
+    ...initial,
+    asks: initial.asks.filter((one) => one.id === "ask-cap"),
+  };
+  const client = mountedOnPhone(data);
   await settled();
   fireEvent.click(document.querySelector<HTMLElement>("[data-home-bar]")!);
   await boardShown();
   await tendiesShown();
   await settled();
+  const home = body().getByRole("tabpanel", { name: "Home" });
+  expect(home.querySelector("[data-press]")).toBeNull();
+  expect(home.querySelector("[data-ran][aria-live]")).toBeNull();
   fireEvent.click(
     body().getByRole("button", {
       name: "Linden asks: Cap per endpoint, or per plan?",
@@ -2631,8 +2639,9 @@ test("a question on a Tendy's row in Home's board opens the same sheet on the ph
   );
   expect([
     document.querySelector("[data-answering]")?.getAttribute("data-answering"),
-    body().getByRole("tabpanel", { name: "Home" }) !== null,
-  ]).toEqual(["ask-cap", true]);
+    home.isConnected,
+    document.querySelector("[data-question-sheet]")?.getAttribute("aria-modal"),
+  ]).toEqual(["ask-cap", true, "true"]);
   fireEvent.click(sheet.getByRole("radio", { name: "Per plan" }));
   fireEvent.click(sheet.getByRole("button", { name: "Answer Linden" }));
   await settled();
@@ -2641,6 +2650,10 @@ test("a question on a Tendy's row in Home's board opens the same sheet on the ph
       .filter((call) => call.name === "asks.answer")
       .map((call) => (call.input as { readonly ask: string }).ask),
   ).toEqual(["ask-cap"]);
+  await act(async () => client.show({ ...data, asks: [] }));
+  await settled();
+  expect(document.querySelector("[data-question-sheet]")).toBeNull();
+  expect(body().getByRole("tabpanel", { name: "Home" })).toBe(home);
 });
 
 test("a parent's question answered in the sheet over its child's garden is reported as answered from the child's, and the other way round, for the computer to decide who hears it", async () => {
