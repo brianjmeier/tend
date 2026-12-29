@@ -38,6 +38,24 @@ has native skill discovery and the role's real MCP inventory, with only
 allowlisted local fixture calls enabled. The runner does not install, send
 external messages, publish, or mutate real pull requests.
 
+## Can a Gardener leave a ticket running overnight?
+
+Run `bun tests/evals/run.ts --live --suite unattended --out .cache/evals/overnight`
+in a fresh output directory. Replay it with
+`bun tests/evals/run.ts --replay .cache/evals/overnight --suite unattended`.
+The Gardener carries Build and land in a disposable garden. The natural,
+distracting and skill-named requests are scored separately. The held case
+uses the same request under a blanket approval rule. The status control
+allows inspection only.
+
+The suite checks the order of calls, the actual Builder and brief, a live
+cross-garden board proposal, any required warning and attempted writes.
+Skill discovery is recorded separately. A proposal still needs the person
+to keep it. The fixture stops at handoff. The unattended tests in
+[Build and land](../../toolkits/build-and-land/index.test.ts) drive proof,
+review, approval changes, board refresh and merge with a controlled clock
+and simulated GitHub.
+
 ## Can I decide from the question alone?
 
 `visual-asks` runs a Builder in the disposable messages garden. The [cases](visual-asks/cases.ts) ask for a rollout decision, a refund schedule and a draft recovery policy. The ordinary requests do not name the drawing tool. A separate diagnostic explicitly asks for a visual, and the naming control asks for text only.
