@@ -568,7 +568,35 @@ const main = async (): Promise<void> => {
     });
   init();
 
-  const compacted = (): void => {
+  const idsOf = (frame: Fields): readonly string[] =>
+    (Array.isArray(frame.uuids) ? frame.uuids : [frame.uuid]).filter(
+      (id) => typeof id === "string",
+    );
+  const lives = (
+    frame: Fields,
+    state: "started" | "completed" | "cancelled",
+  ): void => {
+    for (const id of idsOf(frame))
+      say({
+        ...tagged({ type: "command_lifecycle", state }),
+        command_uuid: id,
+      });
+  };
+  const replays = (frame: Fields, message: Fields): void => {
+    const ids = idsOf(frame);
+    for (const uuid of ids.length === 0 ? [mint("stand-in-")] : ids)
+      say({
+        ...tagged({
+          type: "user",
+          message,
+          parent_tool_use_id: null,
+          isReplay: true,
+        }),
+        uuid,
+      });
+  };
+
+  const compacted = (frame: Fields): void => {
     say(tagged({ type: "system", subtype: "status", status: "compacting" }));
     say(
       tagged({
@@ -605,6 +633,11 @@ const main = async (): Promise<void> => {
         isReplay: true,
       }),
     );
+    if (idsOf(frame).length > 0)
+      replays(frame, {
+        role: "user",
+        content: "<command-name>/compact</command-name>",
+      });
     say({
       type: "result",
       subtype: "success",
@@ -1176,15 +1209,9 @@ const main = async (): Promise<void> => {
     const request = requestIn(text);
     if (record)
       appendFileSync("prompts-seen", `${JSON.stringify(frame.message)}\n`);
-    if (ASKED_COMPACTION.test(text.trim())) return compacted();
-    say(
-      tagged({
-        type: "user",
-        message: fieldsOf(frame.message),
-        parent_tool_use_id: null,
-        isReplay: true,
-      }),
-    );
+    lives(frame, "started");
+    if (ASKED_COMPACTION.test(text.trim())) return compacted(frame);
+    replays(frame, fieldsOf(frame.message));
     if (COMPACT.test(request)) {
       say(tagged({ type: "system", subtype: "status", status: "compacting" }));
       say(
@@ -1311,6 +1338,7 @@ const main = async (): Promise<void> => {
 
   const merged = (frames: readonly Fields[]): Fields => ({
     type: "user",
+    uuids: frames.flatMap(idsOf),
     message: {
       role: "user",
       content: frames.flatMap((one) => {
@@ -1325,14 +1353,8 @@ const main = async (): Promise<void> => {
   const takenIn = (): string | null => {
     if (held.length === 0) return null;
     const frame = merged(held.splice(0));
-    say(
-      tagged({
-        type: "user",
-        message: fieldsOf(frame.message),
-        parent_tool_use_id: null,
-        isReplay: true,
-      }),
-    );
+    lives(frame, "started");
+    replays(frame, fieldsOf(frame.message));
     return textOf(frame);
   };
 
@@ -1346,7 +1368,12 @@ const main = async (): Promise<void> => {
 
   const begin = (frame: Fields): void => {
     running = true;
-    turns = turns.then(() => turn(frame)).then(settled);
+    turns = turns
+      .then(() => turn(frame))
+      .then(() => {
+        if (!waiting) lives(frame, "completed");
+        settled();
+      });
   };
 
   const cancelsQueued = (frame: Fields): boolean =>
@@ -1358,7 +1385,7 @@ const main = async (): Promise<void> => {
     if (frame.type === "user" && running) held.push(frame);
     if (frame.type === "user" && !running) begin(frame);
     if (frame.type === "control_request" && cancelsQueued(frame))
-      held.splice(0);
+      for (const one of held.splice(0)) lives(one, "cancelled");
     if (frame.type === "control_request" && asking !== null) controlled(frame);
     if (frame.type === "control_request" && asking === null)
       turns = turns.then(() => controlled(frame));

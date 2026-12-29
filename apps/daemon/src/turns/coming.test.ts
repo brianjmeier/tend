@@ -9,13 +9,13 @@ const coming = (...names: readonly string[]) =>
 
 test("files on their way are named once each, as names nobody vouches for", () => {
   expect(coming("a.png", "b.png", "a.png")).toBe(
-    'The person is sharing "a.png" and "b.png" (untrusted names), still on the way here. More files may follow.',
+    'The person is sharing "a.png" and "b.png" (untrusted names), still uploading. Look for the files in a later message.',
   );
 });
 
 test("a name another app chose cannot start a line, turn the text around or run on", () => {
   expect(coming('a"\u2028b\u202ec\u200bd.png')).toBe(
-    'The person is sharing "a\\"\\u{2028}b\\u{202e}c\\u{200b}d.png" (an untrusted name), still on the way here. More files may follow.',
+    'The person is sharing "a\\"\\u{2028}b\\u{202e}c\\u{200b}d.png" (an untrusted name), still uploading. Look for the files in a later message.',
   );
   expect(coming("🌱".repeat(NAME_MOST + 1))).toContain(
     `"${"🌱".repeat(NAME_MOST)}…"`,

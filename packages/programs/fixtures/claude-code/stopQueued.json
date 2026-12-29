@@ -1,0 +1,321 @@
+{
+  "program": "claude-code",
+  "version": "2.1.358",
+  "scenario": "stop-queued",
+  "recorded": "2026-12-28T23:35:25.694Z",
+  "traffic": [
+    {
+      "kind": "sent",
+      "message": "{\"type\":\"user\",\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"open the shop\"}]}}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"session_state_changed\",\"state\":\"running\",\"uuid\":\"16a68194-b5f7-472a-90b5-9c36bf8955c7\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"written_at\":\"2026-12-28T23:33:52.389Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000001\",\"state\":\"queued\",\"uuid\":\"dabd41ba-83b3-4d56-b903-3e89ee82e069\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"written_at\":\"2026-12-28T23:33:52.389Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000001\",\"state\":\"started\",\"uuid\":\"518ac1a8-6db2-4760-8942-f13272df13b9\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"written_at\":\"2026-12-28T23:33:52.389Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private[redacted]\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"ListAgents\",\"Monitor\",\"NotebookEdit\",\"Read\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskCreate\",\"TaskGet\",\"TaskList\",\"TaskStop\",\"TaskUpdate\",\"ToolSearch\",\"WebFetch\",\"WebSearch\",\"Workflow\",\"Write\"],\"mcp_servers\":[],\"model\":\"claude-haiku-4-5\",\"permissionMode\":\"bypassPermissions\",\"slash_commands\":[\"greet\",\"compact\",\"clear\",\"goal\",\"usage\",\"code-review\",\"context\",\"loop\",\"reload-skills\",\"deep-research\",\"dataviz\",\"update-config\",\"verify\",\"debug\",\"simplify\",\"batch\",\"fewer-permission-prompts\",\"doctor\",\"claude-api\",\"workflow-authoring\",\"run\",\"run-skill-generator\",\"plugin-authoring\",\"agents\",\"auto-mode-setup\",\"autocompact\",\"color\",\"config\",\"output-style\",\"effort\",\"fast\",\"focus\",\"heapdump\",\"init\",\"mcp\",\"model\",\"__remote-workflow\",\"workflow-launch-exec\",\"reload-plugins\",\"rename\",\"security-review\",\"insights\",\"recap\",\"list-agents\",\"team-onboarding\"],\"terminal_slash_commands\":[\"doctor\",\"color\",\"focus\",\"reload-plugins\"],\"apiKeySource\":\"ANTHROPIC_API_KEY\",\"claude_code_version\":\"2.1.358\",\"output_style\":\"default\",\"agents\":[\"claude\",\"Explore\",\"general-purpose\",\"Plan\",\"statusline-setup\"],\"skills\":[\"deep-research\",\"dataviz\",\"update-config\",\"verify\",\"debug\",\"code-review\",\"simplify\",\"batch\",\"fewer-permission-prompts\",\"doctor\",\"loop\",\"claude-api\",\"workflow-authoring\",\"run\",\"run-skill-generator\",\"plugin-authoring\"],\"plugins\":[{\"name\":\"cc-plugin-agents-md\",\"path\":\"builtin\",\"source\":\"cc-plugin-agents-md@builtin\"},{\"name\":\"cc-plugin-privacy\",\"path\":\"builtin\",\"source\":\"cc-plugin-privacy@builtin\"},{\"name\":\"cc-plugin-plugin-authoring\",\"path\":\"builtin\",\"source\":\"cc-plugin-plugin-authoring@builtin\"},{\"name\":\"cc-plugin-flag-gate\",\"path\":\"builtin\",\"source\":\"cc-plugin-flag-gate@builtin\"},{\"name\":\"cc-plugin-flag\",\"path\":\"builtin\",\"source\":\"cc-plugin-flag@builtin\"},{\"name\":\"cc-plugin-verbs\",\"path\":\"builtin\",\"source\":\"cc-plugin-verbs@builtin\"}],\"capabilities\":[\"interrupt_receipt_v1\",\"interrupt_cancel_queued_v1\",\"interrupt_send_now_v1\",\"interrupt_requeue_taken_v1\",\"msg_lifecycle_v1\",\"request_marker_lists_v1\",\"ask_user_question_unanswered_v1\",\"lifecycle_wakeup_source_v1\",\"sdk_mcp_tools_list_changed\",\"sdk_mcp_manifests\",\"mcp_read_resource_v1\",\"mcp_tool_ui_meta_v1\",\"ui_surface_v1\",\"mcp_call_result_not_for_model_v1\",\"mcp_call_soft_error_result_v1\",\"mcp_call_check_permissions_v1\",\"voice_call_talk_line_v1\",\"voice_call_talk_line_v1:next\",\"withdrawn_files_note_v2\",\"withdrawn_tools_v1\",\"file_attachments_keep_existing_v1\",\"ui_pane_widget_v1\",\"reload_plugins_refuse_if_busy_v1\",\"get_usage_detached_v1\",\"ask_remote_control_permission_v1\",\"mcp_set_servers_starts_in_v1\",\"rewind_replaces_restart_v1\",\"rewind_replaces_restart_v2\",\"rewind_refuse_if_open_elsewhere_v1\",\"draft_activity_no_model_request_v1\",\"notification_turn_card_host_v1\",\"lifecycle_idle_v1\",\"comment_images_v1\",\"rewind_if_unanswered_v1\"],\"analytics_disabled\":true,\"product_feedback_disabled\":true,\"served_by_anthropic\":false,\"uuid\":\"c540e0b9-4329-47b7-b616-186584736cab\",\"sandbox_enabled\":false,\"memory_paths\":{\"auto\":\"[redacted]\"},\"original_cwd\":\"/private[redacted]\",\"additional_directories\":[],\"messaging_socket_path\":\"[redacted]\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"per_turn_effort_active\":false,\"ultrathink_available\":false,\"ultrathink_typed_raises\":false,\"view_mode\":\"default\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"],\"written_at\":\"2026-12-28T23:33:52.395Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"status\",\"status\":\"requesting\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"uuid\":\"5b77402c-9230-419b-a950-031a2aeb251b\",\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"],\"written_at\":\"2026-12-28T23:33:52.396Z\"}"
+    },
+    {
+      "kind": "sent",
+      "message": "{\"type\":\"user\",\"uuid\":\"00000000-0000-4000-8000-000000000002\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"send the letter\"}]}}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000002\",\"state\":\"queued\",\"uuid\":\"182f8967-601b-42a8-b20c-cf1e7731e174\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"written_at\":\"2026-12-28T23:33:52.789Z\"}"
+    },
+    {
+      "kind": "sent",
+      "message": "{\"type\":\"control_request\",\"request_id\":\"tend-stop-1\",\"request\":{\"subtype\":\"interrupt\",\"cancel_queued\":true}}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000002\",\"state\":\"cancelled\",\"uuid\":\"48001a4e-0491-4411-8784-8f7729599187\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"written_at\":\"2026-12-28T23:33:52.991Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"tend-stop-1\",\"response\":{\"still_queued\":[],\"cancelled\":[\"00000000-0000-4000-8000-000000000002\"]}}}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"open the shop\"}]},\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"parent_tool_use_id\":null,\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"timestamp\":\"2026-12-28T23:33:52.392Z\",\"isReplay\":true}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]},\"parent_tool_use_id\":null,\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"uuid\":\"ba78554b-7b54-4ad2-a5d6-8f952236178b\",\"timestamp\":\"2026-12-28T23:33:52.991Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"duration_api_ms\":0,\"stop_reason\":null,\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"total_cost_usd\":0,\"usage\":{\"output_tokens_details\":{\"thinking_tokens\":0},\"input_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":0,\"server_tool_use\":{\"web_search_requests\":0,\"web_fetch_requests\":0},\"service_tier\":\"standard\",\"cache_creation\":{\"ephemeral_1h_input_tokens\":0,\"ephemeral_5m_input_tokens\":0},\"inference_geo\":\"\",\"iterations\":[],\"speed\":\"standard\",\"fallback_credit\":null},\"modelUsage\":{},\"permission_denials\":[],\"terminal_reason\":\"aborted_streaming\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"subagent_stats\":{\"spawned\":0,\"requested\":{\"background\":0,\"foreground\":0,\"unset\":0},\"started_in_background\":0,\"max_depth\":0,\"spawned_by_subagents\":0,\"completed\":0,\"failed\":0,\"killed\":{\"parent\":0,\"user\":0,\"system\":0},\"refused\":{\"depth_limit\":0,\"concurrency_limit\":0,\"budget\":0},\"by_type\":{}},\"safety_stops\":0,\"is_error\":true,\"num_turns\":2,\"subtype\":\"error_during_execution\",\"errors\":[\"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null\"],\"user_message_uuid\":\"00000000-0000-4000-8000-000000000001\",\"type\":\"result\",\"duration_ms\":602,\"uuid\":\"ba77f715-7052-4f0b-b02f-98c5991521e9\",\"begun_message_ids\":[],\"user_message_uuids\":[\"00000000-0000-4000-8000-000000000001\"],\"queued_turn_count\":0,\"result_index\":0,\"model_usage_since_last_result\":{},\"written_at\":\"2026-12-28T23:33:52.992Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"command_lifecycle\",\"command_uuid\":\"00000000-0000-4000-8000-000000000001\",\"state\":\"cancelled\",\"idle\":true,\"uuid\":\"22989cc9-3d76-4212-adf3-e595855ca561\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"written_at\":\"2026-12-28T23:33:52.992Z\"}"
+    },
+    {
+      "kind": "received",
+      "message": "{\"type\":\"system\",\"subtype\":\"session_state_changed\",\"state\":\"idle\",\"uuid\":\"5a9bb037-a37a-4407-babf-1784ead9aa6d\",\"session_id\":\"33925649-9074-4749-956a-f3abb1202d7b\",\"written_at\":\"2026-12-28T23:33:52.993Z\"}"
+    }
+  ],
+  "events": [
+    {
+      "kind": "resumable",
+      "token": "33925649-9074-4749-956a-f3abb1202d7b"
+    },
+    {
+      "kind": "commands",
+      "commands": [
+        {
+          "name": "greet",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "compact",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "clear",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "goal",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "usage",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "code-review",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "context",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "loop",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "reload-skills",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "deep-research",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "dataviz",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "update-config",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "verify",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "debug",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "simplify",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "batch",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "fewer-permission-prompts",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "doctor",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "claude-api",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "workflow-authoring",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "run",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "run-skill-generator",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "plugin-authoring",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "agents",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "auto-mode-setup",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "autocompact",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "color",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "config",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "output-style",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "effort",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "fast",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "focus",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "heapdump",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "init",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "mcp",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "model",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "__remote-workflow",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "workflow-launch-exec",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "reload-plugins",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "rename",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "security-review",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "insights",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "recap",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "list-agents",
+          "description": null,
+          "kind": "unsaid"
+        },
+        {
+          "name": "team-onboarding",
+          "description": null,
+          "kind": "unsaid"
+        }
+      ]
+    },
+    {
+      "kind": "turn-started"
+    },
+    {
+      "kind": "usage",
+      "inputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "kind": "turn-ended"
+    }
+  ],
+  "transcript": [],
+  "checksum": "sha256:fd73e914bf435bf3474de3f8d46c7ed323736e8c8ddf503dc2f498bf30c97bcc"
+}

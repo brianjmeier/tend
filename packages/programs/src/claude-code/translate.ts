@@ -83,14 +83,25 @@ const system = (frame: Fields): readonly ProgramEvent[] => {
   ];
 };
 
-export const messagesReplayed = (line: string): number => {
+/** The id of the message Claude Code says it has read. */
+export const messageReplayed = (line: string): string | null => {
   const frame = parsed(line);
-  if (frame === null || frame.type !== "user" || frame.isReplay !== true)
-    return 0;
-  return Math.max(
-    1,
-    blocksOf(frame).filter((block) => block.type === "text").length,
-  );
+  return frame !== null && frame.type === "user" && frame.isReplay === true
+    ? textOf(frame.uuid)
+    : null;
+};
+
+export const lifecycle = (line: string) => {
+  const frame = parsed(line);
+  if (frame?.type !== "command_lifecycle") return null;
+  const id = textOf(frame.command_uuid);
+  const state = frame.state;
+  if (
+    id === null ||
+    (state !== "started" && state !== "completed" && state !== "cancelled")
+  )
+    return null;
+  return { id, state } as const;
 };
 
 export const beginsAnswer = (line: string): boolean => {
@@ -108,6 +119,9 @@ export const isInit = (line: string): boolean => {
   const frame = parsed(line);
   return frame !== null && frame.type === "system" && frame.subtype === "init";
 };
+
+export const isResult = (line: string): boolean =>
+  parsed(line)?.type === "result";
 
 export const COMMANDS_REQUEST = "tend-commands";
 
@@ -692,6 +706,9 @@ export const following = (spent: SpentSigns): Follow => {
     const index = countOf(event.index);
     if (event.type === "message_delta") counted(fieldsOf(event.usage));
     if (event.type === "message_start") {
+      // The model answers, so a limit met on the way to it did not stop this turn.
+      refusal = null;
+      refusedWith = null;
       const started = fieldsOf(event.message);
       const usage = fieldsOf(started.usage);
       counted(usage);
@@ -716,6 +733,17 @@ export const following = (spent: SpentSigns): Follow => {
         ? []
         : stream(fieldsOf(frame.event));
     if (frame.type === "rate_limit_event") return limited(frame);
+    if (frame.type === "system" && frame.compact_result === "failed") {
+      const error = textOf(frame.compact_error);
+      if (
+        error?.startsWith(
+          "Error during compaction: You've hit your individual spend limit",
+        )
+      ) {
+        refusal ??= { kind: "spend-limit" };
+        refusedWith = error;
+      }
+    }
     const failed =
       frame.type === "assistant" &&
       (frame.is_api_error_message === true || typeof frame.error === "string");

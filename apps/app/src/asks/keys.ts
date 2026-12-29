@@ -157,7 +157,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       advance(ref.current, next.row, next.stay, ask, answering);
     editAside.current
       ?.querySelector<HTMLElement>("[data-aside-words]")
-      ?.focus();
+      ?.focus({ preventScroll: true });
     editAside.current = null;
   }, [answering.chosen, answering.editing]);
 

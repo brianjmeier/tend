@@ -338,7 +338,8 @@ export const assembler = (
   };
 
   const read = (event: ProgramEvent): readonly Moved[] => {
-    if (event.kind === "turn-started") over = false;
+    if (event.kind === "turn-started" || event.kind === "own-turn-started")
+      over = false;
     if (event.kind === "turn-ended") over = true;
     if (event.kind === "exited") {
       const left = rest(EXITED);

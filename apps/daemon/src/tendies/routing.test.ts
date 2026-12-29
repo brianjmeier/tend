@@ -6,6 +6,7 @@ import {
   ModelId,
   ProgramName,
   RoleId,
+  SayId,
   TendyId,
   type Hand,
   type Json,
@@ -26,6 +27,7 @@ import {
   Effort,
   NONE,
   sameRoute,
+  STOP_GRACE_MS,
   WindowName,
   type Capabilities,
   type ModelRefusal,
@@ -55,18 +57,21 @@ import { openWriter } from "../state/index";
 import { heldWriter } from "../test-support/held-writer";
 import {
   CLOSES,
+  CUT_OFF_AFTER_WORK,
   HANDOFF_ASKED,
   NO_HANDOFF_WRITTEN,
+  ofItselfCutOff,
   OPENS,
 } from "../turns/hand-off";
 import {
+  CARRY_ON_AFTER_MOVE,
   conversations,
   routeNamesOf,
   type Conversations,
   type TurnRow,
 } from "../turns/index";
 import type { TurnEvent } from "../../../../packages/programs/src/index";
-import { routing } from "./routing";
+import { GIVEN_UP, routing, STILL_WAITS } from "./routing";
 import { installUnder } from "../../../../packages/world/src/install";
 
 const STAND_IN = ProgramName.spelled("stand-in");
@@ -138,6 +143,8 @@ type Bench = {
   readonly talks: Conversations;
   readonly reported: string[];
   readonly issues: (string | null)[];
+  readonly nothingFollowed: TendyId[];
+  owes(): boolean;
   held(): Until | null;
   holdStore(): () => void;
   repinned(): Promise<void>;
@@ -263,6 +270,7 @@ const listing = async (
   });
   const reported: string[] = [];
   const issues: (string | null)[] = [];
+  const nothingFollowed: TendyId[] = [];
   const routed = routing({
     onIssue: (_, why) => {
       issues.push(why);
@@ -273,6 +281,9 @@ const listing = async (
     runs: ran,
     conversations: talks,
     roleOf: (tendy) => (tendy === TENDY ? BUILDER : null),
+    nothingFollows: (tendy) => {
+      nothingFollowed.push(tendy);
+    },
     touched: () => {},
     report: (what, error) => reported.push(`${what}: ${String(error)}`),
     names: () =>
@@ -305,6 +316,8 @@ const listing = async (
     talks,
     reported,
     issues,
+    nothingFollowed,
+    owes: () => routed.owes(TENDY),
     held: () => routed.held(TENDY),
     holdStore: store.hold,
     repinned: async () => {
@@ -700,17 +713,660 @@ describe("a refused turn is asked again", () => {
     await b.stop();
   });
 
-  test("the person's own words call a waiting retry off", async () => {
+  test("the person's new words leave a refused message waiting: the chat says that it is asked again, and it is, once they are answered", async () => {
     const b = await bench([ladder("own", [OWN], [BUILDER])], []);
     b.program.play([refusedBy({ kind: "overloaded" })]);
-    b.program.play([{ kind: "say", text: "on the new words" }]);
+    b.program.play([{ kind: "say", text: "it goes well" }]);
+    b.program.play([{ kind: "say", text: "built" }]);
     await b.say("build it");
-    await b.say("never mind, do this");
+    await b.say("how is it going?");
     b.fake.clock.advance(HOUR_MS);
     await settle();
-    expect(b.program.deliveries().map((one) => one.text)).toEqual([
-      "build it",
-      "never mind, do this",
+    await b.say("thanks");
+    expect([
+      b.program.deliveries().map((one) => one.text),
+      (await b.rows()).flatMap((row) =>
+        row.kind === "note" ? [row.words] : [],
+      ),
+    ]).toEqual([
+      ["build it", "how is it going?", "build it", "thanks"],
+      [STILL_WAITS],
+    ]);
+    await b.stop();
+  });
+});
+
+describe("only a turn that was cut off is asked again", () => {
+  const PI = on(ProgramName.spelled("pi"), "two");
+  const mailed = async (b: Bench, words: string): Promise<void> => {
+    await b.talks.of(TENDY)!.deliver({
+      by: { kind: "tendy", tendy: TendyId.spelled("t-lead") },
+      words,
+      kind: "mail",
+      id: null,
+      goes: "now",
+      files: [],
+      pointed: [],
+      letter: { words, about: { kind: "nothing" } },
+      pressed: null,
+      from: "here",
+      seen: null,
+    });
+    await settle();
+  };
+  const USED: Step = {
+    kind: "use",
+    tool: "Read",
+    input: {},
+    output: [],
+    outcome: { kind: "done" },
+  };
+  const THEN_OF_ITSELF: readonly Step[] = [
+    { kind: "tell", event: { kind: "turn-ended" } },
+    { kind: "tell", event: { kind: "own-turn-started" } },
+  ];
+  const asks = (b: Bench): readonly string[] =>
+    b.program
+      .deliveries()
+      .map((one) => one.text.split(`${CLOSES}\n\n`).at(-1)!);
+
+  const cutOffs = async (b: Bench): Promise<number> =>
+    (await b.rows()).filter(
+      (row) => row.kind === "note" && row.words === ofItselfCutOff(ONE.program),
+    ).length;
+
+  test.each([
+    ["another account of the same program", [ONE, TWO], [ONE, TWO, ONE]],
+    ["another program", [ONE, PI], [ONE, PI, ONE]],
+    ["the same account once its limit resets", [ONE], [ONE]],
+  ] as const)(
+    "a turn the program started itself that is cut off sends nothing to %s: the chat says it was cut off, nothing is owed or held, and the next message goes there once",
+    async (_where, rungs, ran) => {
+      const b = await listing(
+        itemsOf(ladder("main", rungs, [BUILDER])),
+        setups(...rungs),
+        [PI.program],
+        NONE,
+      );
+      b.program.play([
+        { kind: "say", text: "the letter is sent" },
+        ...THEN_OF_ITSELF,
+        { kind: "say", text: "no reply yet" },
+        ...THEN_OF_ITSELF,
+        refusedBy(spent),
+      ]);
+      await mailed(b, "send the letter");
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+      const left = {
+        routes: routes(b.program),
+        asks: asks(b),
+        cutOffs: await cutOffs(b),
+        state: b.talks.of(TENDY)!.state().kind,
+        held: b.held(),
+        owes: b.owes(),
+        nothingFollowed: b.nothingFollowed,
+      };
+      await mailed(b, "water the ferns");
+      expect([left, asks(b).slice(1), b.reported]).toEqual([
+        {
+          routes: [...ran],
+          asks: ["send the letter"],
+          cutOffs: 1,
+          state: "idle",
+          held: null,
+          owes: false,
+          nothingFollowed: [TENDY],
+        },
+        ["water the ferns"],
+        [],
+      ]);
+      await b.stop();
+    },
+  );
+
+  test("a turn held with every account spent, and moved to another program once one frees, no longer says that no account can continue it", async () => {
+    const b = await listing(
+      itemsOf(ladder("main", [ONE, PI], [BUILDER])),
+      setups(ONE, PI),
+      [PI.program],
+      NONE,
+    );
+    await b.choices.mark(
+      { program: PI.program, credential: PI.credential },
+      spent,
+    );
+    b.program.play([
+      { kind: "say", text: "the letter is sent" },
+      ...THEN_OF_ITSELF,
+      refusedBy({ ...spent, resets: stampOf(FAKE_START + 5 * HOUR_MS) }),
+    ]);
+    await mailed(b, "send the letter");
+    const before = b.issues.length;
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    expect([
+      before,
+      b.issues.at(-1),
+      routes(b.program),
+      asks(b),
+      b.held(),
+    ]).toEqual([1, null, [ONE, PI], ["send the letter"], null]);
+    await b.stop();
+  });
+
+  test("a refused turn that had begun to act is asked again with a word to check first what is done, which the chat shows each time it is sent", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    const overloaded = refusedBy({ kind: "overloaded" });
+    b.program.play([USED, overloaded]);
+    b.program.play([overloaded]);
+    await mailed(b, "send the letter");
+    for (let wait = 0; wait < 2; wait += 1) {
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+    }
+    const again = `${CUT_OFF_AFTER_WORK}\n\nsend the letter`;
+    expect([
+      asks(b),
+      (await b.rows()).filter(
+        (row) => row.kind === "mail" && row.words === CUT_OFF_AFTER_WORK,
+      ).length,
+    ]).toEqual([["send the letter", again, again], 2]);
+    await b.stop();
+  });
+
+  test.each(["mail", "person"] as const)(
+    "a pick of another account while a turn of the program's own runs before words it was handed sends those words there, once: %s",
+    async (from) => {
+      const b = await bench(
+        [ladder("main", [ONE, TWO], [BUILDER]), ladder("second", [TWO], [])],
+        setups(ONE, TWO),
+      );
+      b.program.play([
+        { kind: "tell", event: { kind: "own-turn-started" } },
+        { kind: "pause" },
+        USED,
+        { kind: "pause" },
+      ]);
+      if (from === "mail") await mailed(b, "send the letter");
+      else
+        await b.talks.of(TENDY)!.deliver({
+          by: PERSON,
+          words: "send the letter",
+          kind: "words",
+          id: SayId.spelled("say-letter"),
+          goes: "now",
+          files: [],
+          pointed: [],
+          letter: null,
+          pressed: null,
+          from: "here",
+          seen: null,
+        });
+      await settle();
+      await b.choices.pin(
+        TENDY,
+        BUILDER,
+        { kind: "ladder", ladder: LadderName.spelled("second") },
+        PERSON,
+      );
+      await b.repinned();
+      b.program.carryOn();
+      await settle();
+      b.fake.clock.advance(STOP_GRACE_MS);
+      await settle();
+      expect([
+        routes(b.program),
+        asks(b),
+        (await b.rows()).filter(
+          (row) => row.kind === from && row.words === "send the letter",
+        ).length,
+      ]).toEqual([[ONE, TWO], ["send the letter", "send the letter"], 1]);
+      await b.stop();
+    },
+  );
+
+  test("mail steered into a turn the program started itself is asked again once when that is cut off, and the mail answered before is not", async () => {
+    const b = await steering(
+      [ladder("main", [ONE, TWO], [BUILDER])],
+      setups(ONE, TWO),
+    );
+    b.program.play([
+      { kind: "say", text: "the letter is sent" },
+      ...THEN_OF_ITSELF,
+      { kind: "pause" },
+      refusedBy(spent),
+    ]);
+    await mailed(b, "send the letter");
+    await mailed(b, "water the ferns");
+    b.program.carryOn();
+    await settle();
+    expect(asks(b).slice(1)).toEqual(["water the ferns", "water the ferns"]);
+    await b.stop();
+  });
+
+  test("a pick of another account during a turn the program started itself carries that turn on, and does not ask the mail answered before again", async () => {
+    const b = await bench(
+      [ladder("main", [ONE, TWO], [BUILDER]), ladder("second", [TWO], [])],
+      setups(ONE, TWO),
+    );
+    b.program.play([
+      { kind: "say", text: "the letter is sent" },
+      ...THEN_OF_ITSELF,
+      { kind: "pause" },
+      USED,
+      { kind: "pause" },
+    ]);
+    await mailed(b, "send the letter");
+    await b.choices.pin(
+      TENDY,
+      BUILDER,
+      { kind: "ladder", ladder: LadderName.spelled("second") },
+      PERSON,
+    );
+    await b.repinned();
+    b.program.carryOn();
+    await settle();
+    b.fake.clock.advance(STOP_GRACE_MS);
+    await settle();
+    expect([routes(b.program), asks(b)]).toEqual([
+      [ONE, TWO],
+      ["send the letter", CARRY_ON_AFTER_MOVE],
+    ]);
+    await b.stop();
+  });
+
+  test("a mail that waited while the turn ran goes once, and the turn that was cut off is still the one asked again", async () => {
+    const b = await bench(
+      [ladder("main", [ONE, TWO], [BUILDER])],
+      setups(ONE, TWO),
+    );
+    b.program.play([{ kind: "pause" }, refusedBy(spent)]);
+    await mailed(b, "send the letter");
+    await mailed(b, "water the ferns");
+    b.program.carryOn();
+    await settle();
+    expect(asks(b)).toEqual([
+      "send the letter",
+      "water the ferns",
+      "send the letter",
+    ]);
+    await b.stop();
+  });
+
+  test("a mail that waited and is refused on the spent account too is asked again behind the turn that was cut off first, and neither is asked again once both are answered", async () => {
+    const b = await bench(
+      [ladder("main", [ONE, TWO, THREE], [BUILDER])],
+      setups(ONE, TWO, THREE),
+    );
+    b.program.play([{ kind: "pause" }, refusedBy(spent)]);
+    b.program.play([refusedBy(spent), refusedBy(spent)]);
+    b.program.play([{ kind: "say", text: "both done" }]);
+    b.program.play([refusedBy(spent)]);
+    await mailed(b, "send the letter");
+    await mailed(b, "water the ferns");
+    const release = b.holdStore();
+    b.program.carryOn();
+    await settle();
+    release();
+    await settle();
+    await mailed(b, "sweep the floor");
+    expect(asks(b)).toEqual([
+      "send the letter",
+      "water the ferns",
+      "send the letter\n\nwater the ferns",
+      "sweep the floor",
+      "sweep the floor",
+    ]);
+    await b.stop();
+  });
+
+  test.each(["after the turn ended", "as a turn of its own"] as const)(
+    "a mail is answered, then a compaction meets a spend limit %s: the Tendy moves to the next program, nothing is asked there, and the next mail goes there once",
+    async (when) => {
+      const b = await listing(
+        itemsOf(ladder("main", [ONE, PI], [BUILDER])),
+        setups(ONE, PI),
+        [PI.program],
+        { ...NONE, compact: true },
+      );
+      b.program.play([
+        { ...USED, tool: "review.post" },
+        { kind: "say", text: "the review is posted" },
+        { kind: "tell", event: { kind: "turn-ended" } },
+        { kind: "tell", event: { kind: "compacting" } },
+        ...(when === "as a turn of its own"
+          ? [{ kind: "tell", event: { kind: "turn-started" } } as const]
+          : []),
+        { kind: "tell", event: { kind: "compaction-failed" } },
+        refusedBy({ kind: "spend-limit" }),
+      ]);
+      await mailed(b, "review the shelves");
+      const left = [routes(b.program), asks(b), b.owes(), b.held()];
+      await mailed(b, "water the ferns");
+      expect([left, asks(b).slice(1), b.reported]).toEqual([
+        [[ONE, PI], ["review the shelves"], false, null],
+        ["water the ferns"],
+        [],
+      ]);
+      await b.stop();
+    },
+  );
+
+  test("a refused mail that waits for its retry is over once the person stops it, so a later refusal asks only its own words again", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    await mailed(b, "send the letter");
+    await b.talks.of(TENDY)!.stop(PERSON);
+    await b.talks.of(TENDY)!.resume(PERSON);
+    await settle();
+    await mailed(b, "sweep the floor");
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    expect(asks(b).slice(1)).toEqual(["sweep the floor", "sweep the floor"]);
+    await b.stop();
+  });
+
+  test("a refused mail and the person's new words that are refused too are both asked again, once", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    await mailed(b, "send the letter");
+    await b.say("how is it going?");
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    expect(asks(b).slice(1)).toEqual([
+      "how is it going?",
+      "send the letter\n\nhow is it going?",
+    ]);
+    await b.stop();
+  });
+
+  test("a mail refused nearly as often as it may be does not use up the tries of the person's new words", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    const overloaded = refusedBy({ kind: "overloaded" });
+    for (let turn = 0; turn <= RETRIES_PER_TURN; turn += 1)
+      b.program.play([overloaded]);
+    await mailed(b, "send the letter");
+    for (let wait = 1; wait < RETRIES_PER_TURN; wait += 1) {
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+    }
+    await b.say("how is it going?");
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    expect(asks(b).slice(RETRIES_PER_TURN)).toEqual([
+      "how is it going?",
+      "send the letter\n\nhow is it going?",
+    ]);
+    await b.stop();
+  });
+
+  test("a Tendy held for a limit is not shown as held while it answers the person's new words", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+    b.program.play([refusedBy(spent)]);
+    b.program.play([{ kind: "pause" }]);
+    await mailed(b, "send the letter");
+    const before = b.held();
+    await b.say("how is it going?");
+    expect([before === null, b.held()]).toEqual([false, null]);
+    await b.stop();
+  });
+
+  test("a request the model declined is over once the person says something new, since only another model could take it", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+    await b.choices.pin(
+      TENDY,
+      BUILDER,
+      {
+        kind: "order",
+        accounts: null,
+        models: [{ model: ModelId.spelled("first"), effort: null }],
+      },
+      PERSON,
+    );
+    await b.repinned();
+    b.program.play([refusedBy({ kind: "content-refused" })]);
+    await b.say("build it");
+    await b.say("then paint the door");
+    expect([asks(b), b.owes()]).toEqual([
+      ["build it", "then paint the door"],
+      false,
+    ]);
+    await b.stop();
+  });
+
+  test("a new question before each retry does not renew the earlier mail's tries", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    const overloaded = refusedBy({ kind: "overloaded" });
+    b.program.play([overloaded]);
+    await mailed(b, "send the letter");
+    for (let attempt = 0; attempt <= RETRIES_PER_TURN; attempt += 1) {
+      b.program.play([overloaded]);
+      b.program.play([overloaded]);
+      await b.say(`how is step ${attempt} going?`);
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+    }
+    expect(
+      asks(b).filter((words) => words.includes("send the letter")),
+    ).toHaveLength(RETRIES_PER_TURN + 1);
+    expect(asks(b).at(-1)).toContain(`how is step ${RETRIES_PER_TURN} going?`);
+    await b.stop();
+  });
+
+  test("a mail refused each time others are answered in between is given up after as many tries as any other, and the chat says so", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    const overloaded = refusedBy({ kind: "overloaded" });
+    b.program.play([overloaded]);
+    await mailed(b, "send the letter");
+    for (let other = 0; other < RETRIES_PER_TURN + 2; other += 1) {
+      b.program.play([{ kind: "say", text: "done" }]);
+      b.program.play([overloaded]);
+      await mailed(b, `sweep floor ${other}`);
+    }
+    expect([
+      asks(b).filter((words) => words === "send the letter").length,
+      (await b.rows()).filter(
+        (row) => row.kind === "note" && row.words === GIVEN_UP,
+      ).length,
+      b.issues.includes(GIVEN_UP),
+    ]).toEqual([RETRIES_PER_TURN + 1, 1, true]);
+    await b.stop();
+  });
+
+  const overloaded = refusedBy({ kind: "overloaded" });
+  const ended: Step = { kind: "tell", event: { kind: "turn-ended" } };
+  const exit: Step = { kind: "exit", code: 1 };
+
+  test.each([
+    ["overload", [ONE], [overloaded, exit]],
+    ["a failed fallback", [ONE, PI], [overloaded, exit]],
+    ["a limit with no other account", [ONE], [refusedBy(spent), exit]],
+    ["a limit and the end of the turn", [ONE], [refusedBy(spent), ended, exit]],
+    ["overload and the end of the turn", [ONE], [overloaded, ended, exit]],
+  ] as const)(
+    "a program exits after %s: its refused mail does not come back with a later refused one",
+    async (_what, rungs, steps) => {
+      const b = await bench(
+        [ladder("main", rungs, [BUILDER])],
+        setups(...rungs),
+      );
+      b.program.play(steps);
+      b.program.play([overloaded]);
+      await mailed(b, "send the letter");
+      expect(b.ran.live(TENDY)).toBeNull();
+      expect(b.issues.at(-1)).toContain("program exited");
+      expect([b.held(), b.owes()]).toEqual([null, false]);
+      b.fake.clock.advance(HOUR_MS + 1_000);
+      await settle();
+      const left = [b.held(), b.owes()];
+      const again = await b.ran.launch({
+        tendy: TENDY,
+        tools: ["files.give"],
+        worktree: null,
+        skills: [],
+        brief: "",
+        route: ONE,
+        home: ONE,
+        resume: null,
+        history: "kept",
+      });
+      if (again.kind === "refused") throw new Error(again.why);
+      await settle();
+      await mailed(b, "water the ferns");
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+      expect([left, asks(b)]).toEqual([
+        [null, false],
+        ["send the letter", "water the ferns", "water the ferns"],
+      ]);
+      await b.stop();
+    },
+  );
+
+  test("a program exits after a refusal but the fallback still takes its mail once", async () => {
+    const b = await bench(
+      [ladder("main", [ONE, TWO], [BUILDER])],
+      setups(ONE, TWO),
+    );
+    b.program.play([refusedBy(spent), ended, exit]);
+    await mailed(b, "send the letter");
+    expect([routes(b.program), asks(b), b.owes(), b.issues]).toEqual([
+      [ONE, TWO],
+      ["send the letter", "send the letter"],
+      false,
+      [],
+    ]);
+    await b.stop();
+  });
+
+  test("an old run ending after its fallback refuses does not call off the new mail", async () => {
+    const b = await bench(
+      [ladder("main", [ONE, TWO], [BUILDER])],
+      setups(ONE, TWO),
+    );
+    b.program.play([refusedBy(spent), ended, { kind: "pause" }, exit]);
+    b.program.play([overloaded]);
+    await mailed(b, "send the letter");
+    expect(routes(b.program)).toEqual([ONE, TWO]);
+    expect(b.ran.live(TENDY)?.plan.route).toEqual(TWO);
+    expect(b.owes()).toBe(true);
+    b.program.carryOn();
+    await settle();
+    expect(b.owes()).toBe(true);
+    b.fake.clock.advance(HOUR_MS + 1_000);
+    await settle();
+    expect(asks(b)).toEqual([
+      "send the letter",
+      "send the letter",
+      "send the letter",
+    ]);
+    await b.stop();
+  });
+
+  test("a refused mail that waits for its retry is asked again, once, as soon as another mail is answered there", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    await mailed(b, "send the letter");
+    await mailed(b, "water the ferns");
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    await mailed(b, "sweep the floor");
+    expect([asks(b), b.owes()]).toEqual([
+      [
+        "send the letter",
+        "water the ferns",
+        "send the letter",
+        "sweep the floor",
+      ],
+      false,
+    ]);
+    await b.stop();
+  });
+
+  test("a mail Tend has given up on is not sent along with a later one that is refused", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    const overloaded = refusedBy({ kind: "overloaded" });
+    for (let turn = 0; turn <= RETRIES_PER_TURN; turn += 1)
+      b.program.play([overloaded]);
+    b.program.play([overloaded]);
+    await mailed(b, "send the letter");
+    for (let wait = 0; wait <= RETRIES_PER_TURN; wait += 1) {
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+    }
+    const tried = asks(b).length;
+    await mailed(b, "water the ferns");
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    expect([tried, asks(b).slice(tried)]).toEqual([
+      RETRIES_PER_TURN + 1,
+      ["water the ferns", "water the ferns"],
+    ]);
+    await b.stop();
+  });
+
+  test("a mail the model declined, held for a choice, is not sent to it again because another one was answered, nor along with a later one that is refused", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+    await b.choices.pin(
+      TENDY,
+      BUILDER,
+      {
+        kind: "order",
+        accounts: null,
+        models: [{ model: ModelId.spelled("first"), effort: null }],
+      },
+      PERSON,
+    );
+    await b.repinned();
+    b.program.play([refusedBy({ kind: "content-refused" })]);
+    b.program.play([{ kind: "say", text: "done" }]);
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    await mailed(b, "send the letter");
+    const held = b.held();
+    await mailed(b, "water the ferns");
+    await mailed(b, "sweep the floor");
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    expect([held === null, asks(b)]).toEqual([
+      false,
+      [
+        "send the letter",
+        "water the ferns",
+        "sweep the floor",
+        "sweep the floor",
+      ],
+    ]);
+    await b.stop();
+  });
+
+  test("a turn refused each time it is asked again is asked in the same words each time", async () => {
+    const b = await bench([ladder("own", [OWN], [BUILDER])], []);
+    for (let turn = 0; turn < 3; turn += 1)
+      b.program.play([refusedBy({ kind: "overloaded" })]);
+    await mailed(b, "send the letter");
+    for (let wait = 0; wait < 3; wait += 1) {
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+    }
+    expect(asks(b)).toEqual(Array(4).fill("send the letter"));
+    await b.stop();
+  });
+
+  test("a handoff the limit cuts off is not asked of the next program, and the turn it followed is not asked again", async () => {
+    const b = await bench(
+      [{ ...ladder("main", [ONE, TWO], [BUILDER]), onWarning: "handOff" }],
+      setups(ONE, TWO),
+    );
+    b.program.play([warning, { kind: "say", text: "the letter is sent" }]);
+    b.program.play([refusedBy(spent)]);
+    await mailed(b, "send the letter");
+    expect([asks(b), b.ran.live(TENDY)?.plan.route, b.reported]).toEqual([
+      ["send the letter", HANDOFF_ASKED],
+      TWO,
+      [],
     ]);
     await b.stop();
   });
@@ -1168,6 +1824,7 @@ describe("a Tendy held with every rung spent", () => {
       runs: b.ran,
       conversations: b.talks,
       roleOf: () => BUILDER,
+      nothingFollows: () => {},
       touched: () => {},
       report: () => {},
       names: () =>
@@ -1496,6 +2153,7 @@ describe("a refusal routing cannot act on", () => {
       runs: { live: () => live },
       conversations: b.talks,
       roleOf: () => role,
+      nothingFollows: () => {},
       touched: () => {},
       report: (what, error) => reported.push(`${what}: ${String(error)}`),
       names: () =>
@@ -1505,12 +2163,18 @@ describe("a refusal routing cannot act on", () => {
         ),
     });
     const following = routed.follow(life.signal);
+    const release = b.holdStore();
+    b.program.play([refusedBy({ kind: "overloaded" })]);
+    await b.say("not for the next run");
     turns.send(TENDY, {
       kind: "model-refused",
       refusal: spent,
       said: null,
       on: ONE,
     });
+    await settle();
+    expect(await b.talks.of(TENDY)!.again()).toBeNull();
+    release();
     await settle();
     live = first;
     role = null;
@@ -1644,6 +2308,7 @@ describe("a refusal is charged to the account that gave it", () => {
       runs: { live: () => live },
       conversations: b.talks,
       roleOf: () => BUILDER,
+      nothingFollows: () => {},
       touched: () => {},
       report: () => {},
       names: () =>
@@ -1694,6 +2359,7 @@ describe("a refusal is charged to the account that gave it", () => {
       runs: { live: () => live },
       conversations: b.talks,
       roleOf: () => BUILDER,
+      nothingFollows: () => {},
       touched: () => {},
       report: () => {},
       names: () =>
@@ -1723,7 +2389,7 @@ describe("a refusal is charged to the account that gave it", () => {
     await b.stop();
   });
 
-  test("a move waiting behind launches that do not end has not started: a refusal where the Tendy still runs is routed, and with the account it waited for now spent, it holds and the waiting move is dropped", async () => {
+  const waitingForLaunch = async (when: "exit" | "spent") => {
     const b = await bench(
       [ladder("main", [ONE, TWO], [BUILDER])],
       setups(ONE, TWO),
@@ -1739,6 +2405,7 @@ describe("a refusal is charged to the account that gave it", () => {
       runs: { live: () => first },
       conversations: b.talks,
       roleOf: () => BUILDER,
+      nothingFollows: () => {},
       touched: () => {},
       report: () => {},
       names: () =>
@@ -1769,13 +2436,17 @@ describe("a refusal is charged to the account that gave it", () => {
       on: ONE,
     });
     await settle();
-    await b.choices.mark(accountOf(TWO), individual);
-    turns.send(TENDY, {
-      kind: "model-refused",
-      refusal: individual,
-      said: null,
-      on: ONE,
-    });
+    const exits = when === "exit";
+    if (exits) turns.send(TENDY, { kind: "program-exited" });
+    else {
+      await b.choices.mark(accountOf(TWO), individual);
+      turns.send(TENDY, {
+        kind: "model-refused",
+        refusal: individual,
+        said: null,
+        on: ONE,
+      });
+    }
     await settle();
     const held = routed.held(TENDY);
     for (const tendy of ahead)
@@ -1790,14 +2461,22 @@ describe("a refusal is charged to the account that gave it", () => {
         goesOn: false,
       });
     await settle();
-    expect([held, turns.switches().map((one) => one.tendy)]).toEqual([
-      { kind: "at", at: stampOf(FAKE_START + HOUR_MS) },
-      ahead,
-    ]);
+    expect([held, turns.switches().map((one) => one.tendy)]).toEqual(
+      exits
+        ? [null, [...ahead, TENDY]]
+        : [{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, ahead],
+    );
+    if (exits) expect(routed.issue(TENDY)).toBeNull();
     life.abort();
     await following;
     await b.stop();
-  });
+  };
+
+  test("a fallback waiting behind other launches survives the old program's exit", () =>
+    waitingForLaunch("exit"));
+
+  test("a fallback waiting behind other launches is dropped when its target account is spent", () =>
+    waitingForLaunch("spent"));
 });
 
 describe("a person's pick of a marked account is tried", () => {
@@ -2177,6 +2856,7 @@ describe("a Tendy standing on an account marked signed out", () => {
       runs: { live: () => live },
       conversations: b.talks,
       roleOf: () => BUILDER,
+      nothingFollows: () => {},
       touched: () => {},
       report: () => {},
       names: () =>
@@ -2364,6 +3044,7 @@ describe("a turn that answers disproves the account-wide limits on its account",
       runs: b.ran,
       conversations: b.talks,
       roleOf: () => BUILDER,
+      nothingFollows: () => {},
       touched: () => {},
       report: () => {},
       names: () =>

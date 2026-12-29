@@ -245,6 +245,7 @@ export const claudeCode = (
         options.spent,
         () => commandsNow(world, piped.group.id, signal),
         world.clock,
+        world.ids,
         signal,
       );
       if (older === null) return { kind: "running", running };

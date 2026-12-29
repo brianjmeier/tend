@@ -23,6 +23,13 @@ const SCENARIOS: readonly Scenario[] = [
   "tools-changed",
   "subagent",
   "compaction",
+  "steer-two",
+  "stop-queued",
+  "slash-command",
+  "overtaken",
+  "overtaken-late",
+  "scheduled",
+  "scheduled-refused",
 ];
 
 const world = realWorld();

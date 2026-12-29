@@ -1,6 +1,9 @@
+import { useLayoutEffect, useRef } from "react";
+
 import { wordsUnder, type Chosen } from "../../../../packages/view/src/asks";
 import type { AskQuestionView } from "../../../../packages/view/src/index";
 import type { Answering, Taken } from "./answering";
+import { focusKept } from "../kit/use-overlay-focus";
 import { FIELD } from "../kit/field";
 import { cx, Icon, type IconName } from "../kit/icons";
 import { choiceClass, labelledPress } from "../kit/primitives";
@@ -91,7 +94,7 @@ type AsideProps = {
   readonly chosen: Chosen;
   readonly held: boolean;
   readonly className: string;
-  readonly answering: Pick<Answering, "chooseAside" | "writeOwn">;
+  readonly answering: Pick<Answering, "chooseAside" | "elsewhere" | "writeOwn">;
 };
 
 function AsideChoice({
@@ -100,6 +103,7 @@ function AsideChoice({
   held,
   glyph,
   word,
+  answer,
   shortcut,
   onChoose,
 }: {
@@ -108,9 +112,11 @@ function AsideChoice({
   readonly held: boolean;
   readonly glyph: IconName;
   readonly word: string;
+  readonly answer: string;
   readonly shortcut: string | null;
   readonly onChoose: () => void;
 }) {
+  const shared = useRef<HTMLSpanElement>(null);
   return (
     <button
       type="button"
@@ -119,17 +125,69 @@ function AsideChoice({
       aria-keyshortcuts={shortcut ?? undefined}
       aria-checked={on}
       disabled={held}
-      className={
-        on ? cx(choiceClass(true), "press-label") : labelledPress("ghost")
-      }
+      aria-label={answer === "" ? word : `${word}: ${answer}`}
+      title={answer || undefined}
+      className={cx(
+        on ? cx(choiceClass(true), "press-label") : labelledPress("ghost"),
+        answer !== "" && "grow",
+      )}
       onClick={onChoose}
+      onKeyDown={(event) => {
+        const words = shared.current;
+        if (!words) return;
+        const distance =
+          event.key === "ArrowDown"
+            ? 24
+            : event.key === "ArrowUp"
+              ? -24
+              : event.key === "PageDown"
+                ? words.clientHeight
+                : event.key === "PageUp"
+                  ? -words.clientHeight
+                  : event.key === "End"
+                    ? words.scrollHeight
+                    : event.key === "Home"
+                      ? -words.scrollHeight
+                      : 0;
+        if (distance === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        words.scrollTop += distance;
+      }}
     >
       <Icon name={glyph} size={14} />
-      {word}
+      {answer === "" ? (
+        word
+      ) : (
+        <span className="relative grow text-left">
+          <span className="invisible">{word}</span>
+          <span
+            ref={shared}
+            data-shared-answer=""
+            className="absolute inset-0 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >
+            {answer}
+          </span>
+        </span>
+      )}
       {shortcut === null ? null : <KeyHint keys={shortcut} />}
     </button>
   );
 }
+
+export const useAnswerField = () => {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const requested = useRef(false);
+  useLayoutEffect(() => {
+    if (requested.current) focusKept(ref.current);
+    requested.current = false;
+  });
+  const request = () => {
+    if (ref.current) focusKept(ref.current);
+    else requested.current = true;
+  };
+  return { ref, request };
+};
 
 export function AsideChoices({
   at,
@@ -140,8 +198,10 @@ export function AsideChoices({
   className,
   answering,
 }: AsideProps) {
+  const field = useAnswerField();
   if (question.asides === "none") return null;
   const taken = chosen.aside;
+  const elsewhere = answering.elsewhere[at];
   return (
     <div
       data-asides={at}
@@ -158,8 +218,12 @@ export function AsideChoices({
           held={held}
           glyph="pencil"
           word={OWN_ANSWER}
+          answer={taken === "own" && elsewhere ? chosen.words : ""}
           shortcut="W"
-          onChoose={() => answering.chooseAside(at, "own")}
+          onChoose={() => {
+            field.request();
+            answering.chooseAside(at, "own");
+          }}
         />
         {alone ? null : (
           <AsideChoice
@@ -168,19 +232,20 @@ export function AsideChoices({
             held={held}
             glyph="minus"
             word={LEAVE_OUT}
+            answer=""
             shortcut={null}
             onChoose={() => answering.chooseAside(at, "out")}
           />
         )}
       </div>
-      {taken === "own" ? (
+      {taken === "own" && !elsewhere ? (
         <textarea
           rows={1}
           data-aside-words="own"
           aria-keyshortcuts="W"
           aria-label={`Your answer: ${linksByName(question.words)}`}
           autoComplete="off"
-          autoFocus
+          ref={field.ref}
           placeholder="Your answer"
           disabled={held}
           className={cx(

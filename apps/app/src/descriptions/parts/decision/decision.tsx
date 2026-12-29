@@ -1,4 +1,11 @@
-import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 
 import { QuestionDetails } from "../../../asks/question-details";
 import { Questions } from "../../../asks/question-map";
@@ -25,6 +32,8 @@ import type {
   WordsDrawn,
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
+import { useHeldHeight } from "../../../asks/held-height";
+import { revisionOf } from "../../../asks/selections";
 import {
   entersAt,
   QUESTION_FOCUS,
@@ -194,12 +203,15 @@ const WORDS = {
   send: "Answer",
 } as const;
 
-const answerable = (view: AskView, chosen: readonly Chosen[]): boolean =>
+const answerable = (view: AskView, { chosen, elsewhere }: Answering): boolean =>
   (!view.sendsOnPick &&
     view.questions.some(
       (question) => question.options.length > 0 || question.ownWords !== "none",
     )) ||
-  chosen.some((one) => one.aside !== "none" || one.picked.length > 0);
+  chosen.some(
+    (one, at) =>
+      !elsewhere[at] && (one.aside !== "none" || one.picked.length > 0),
+  );
 
 const written = (view: AskView): boolean =>
   view.questions.every((question) => question.options.length === 0);
@@ -296,6 +308,7 @@ const PROPOSAL = {
   save: "Save",
   drop: "Drop",
   words: "Add words",
+  written: "Change your words",
   field: "Your words",
   more: "More for this proposal",
   clear: "Clear without answering",
@@ -308,6 +321,7 @@ const toItsPresses = entersAt((question) =>
 );
 
 type ProposalProps = {
+  readonly card: Ref<HTMLElement>;
   readonly view: AskView;
   readonly own: boolean;
   readonly answering: Answering;
@@ -317,6 +331,7 @@ type ProposalProps = {
 };
 
 function Proposal({
+  card,
   view,
   own,
   answering,
@@ -332,8 +347,9 @@ function Proposal({
   const { chosen, pressed, held } = answering;
   const busy = held || pressed !== null;
   const written = chosen[0]?.words ?? "";
-  const words = writing || written !== "" ? written : null;
-  const answer = (label: string) => answering.answerWith(0, label, words ?? "");
+  const words =
+    (writing || written !== "") && !answering.elsewhere[0] ? written : null;
+  const answer = (label: string) => answering.answerWith(0, label, written);
   const clears: readonly MenuItem[] =
     view.clearAll === null
       ? []
@@ -356,7 +372,7 @@ function Proposal({
   ]);
   const argument = view.argument;
   return (
-    <CardFace stop={false}>
+    <CardFace ref={card} stop={false}>
       <section
         aria-label={linksByName(view.title)}
         {...callMarks(view)}
@@ -387,12 +403,20 @@ function Proposal({
             />
           )}
         </div>
+        {words === null && written !== "" ? (
+          <p
+            tabIndex={0}
+            className="my-2.5 max-h-24 overflow-y-auto whitespace-pre-wrap wrap-anywhere text-ui text-ink"
+          >
+            {written}
+          </p>
+        ) : null}
         {words === null ? null : (
           <textarea
             rows={1}
             aria-label={PROPOSAL.field}
             autoComplete="off"
-            autoFocus
+            autoFocus={writing}
             placeholder={PROPOSAL.field}
             disabled={busy}
             className={cx(
@@ -426,12 +450,15 @@ function Proposal({
             {words === null ? (
               <GlyphPress
                 glyph="pencil"
-                words={PROPOSAL.words}
+                words={written === "" ? PROPOSAL.words : PROPOSAL.written}
                 keys={null}
                 look="row"
                 current={false}
                 disabled={busy}
-                onPress={() => setWriting(true)}
+                onPress={() => {
+                  setWriting(true);
+                  answering.write(0, written);
+                }}
               />
             ) : null}
             <MenuButton
@@ -552,7 +579,7 @@ function SecretsAsk({
   answering,
   clearingOne,
   clearing,
-}: Omit<ProposalProps, "live"> & { readonly signIn: string | null }) {
+}: Omit<ProposalProps, "card" | "live"> & { readonly signIn: string | null }) {
   const { chosen, pressed, held, replies, send } = answering;
   const sending = pressed === "send";
   const busy = held || pressed !== null;
@@ -677,9 +704,11 @@ function Deciding({
         : undefined,
     );
   const answering = useAnswering(view, telling);
-  const { chosen, pressed, held, replies, sent, send, clear } = answering;
+  const { chosen, chosenHere, pressed, held, replies, sent, send, clear } =
+    answering;
   const seat = useCanvasSeat();
   const keys = useCardKeys(useAskKeys(view, answering));
+  const card = useHeldHeight(answering.acts, revisionOf(view));
   const foot = useRef<HTMLDivElement>(null);
   const ready = !view.sendsOnPick && replies !== null;
   const wasReady = useRef(false);
@@ -699,7 +728,7 @@ function Deciding({
     if (focus?.matches("textarea")) {
       if (ready) seat.bring(row, focus);
       else seat.bring(focus);
-    } else if (completed) seat.bring(row, focus);
+    } else if (completed && chosenHere) seat.bring(row, focus);
   }, [ready, chosen]);
   const clearing = useClearAll(view.clearAll, "press", telling);
   const clearingOne = useClearOne(view.clear, clear);
@@ -719,6 +748,7 @@ function Deciding({
   if (proposesSettings(view))
     return (
       <Proposal
+        card={card}
         view={view}
         own={view.who.id === live.here}
         answering={answering}
@@ -728,7 +758,7 @@ function Deciding({
       />
     );
   return (
-    <CardFace stop={false}>
+    <CardFace ref={card} stop={false}>
       <CallSection
         view={view}
         name={linksByName(view.title)}
@@ -773,7 +803,7 @@ function Deciding({
         )}
         <WaitsForLink view={view} />
         <CallFoot ref={foot} lined>
-          {answerable(view, chosen) ? (
+          {answerable(view, answering) ? (
             <AnswerPress
               word={
                 replies !== null

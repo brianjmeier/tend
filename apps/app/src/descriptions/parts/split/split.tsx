@@ -31,6 +31,7 @@ export const DrawnSplit = drawn(Split, ({ props, held }) => {
       )}
     >
       <div
+        data-beside=""
         className={cx(
           "grid items-start gap-3 [&>*]:min-w-0",
           columns,

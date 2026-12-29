@@ -275,7 +275,7 @@ export const LAID_OUT: Readonly<Record<(typeof LAYOUTS)[number], string>> = {
   stack: "flex min-w-0 flex-col gap-3",
   row: "flex min-w-0 flex-wrap items-start gap-2",
   cards:
-    "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] items-start gap-3",
+    "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] items-start gap-3 [&>:is([data-wide],:has([data-wide]))]:col-span-full",
 };
 
 const InAColumn = createContext(false);

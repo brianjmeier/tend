@@ -389,6 +389,52 @@
   }
 }
 
+/* Drawings, pages, things side by side, columns and code have a width of their own. The rest is words. */
+@utility as-wide-as-its-drawings {
+  width: max-content;
+  min-width: min(100%, var(--container-reading));
+  &,
+  &
+    :is(
+      [data-spans],
+      [data-beside],
+      :has(
+        [data-drawing-room],
+        [data-frame-room],
+        iframe,
+        [data-beside],
+        [data-columns],
+        table,
+        pre
+      )
+    ) {
+    &
+      > :not(
+        [data-drawing-room],
+        [data-frame-room],
+        iframe,
+        [data-beside],
+        [data-columns],
+        table,
+        pre,
+        :has(
+          [data-drawing-room],
+          [data-frame-room],
+          iframe,
+          [data-beside],
+          [data-columns],
+          table,
+          pre
+        )
+      ) {
+      max-width: calc(var(--container-reading) - 2 * (--spacing(3.5) + 1px));
+    }
+  }
+  & [data-spans] {
+    min-width: 100%;
+  }
+}
+
 @utility turns-in {
   transition-property: opacity, rotate, scale;
   transition-duration: var(--duration-theme);

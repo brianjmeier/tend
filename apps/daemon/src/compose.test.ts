@@ -3059,10 +3059,11 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     return tendy;
   };
 
-  test("words held for a sign-in go out once on that account when the account is removed in Settings", async () => {
+  test("removing a signed-out account sends the held words once and retries only the refused request", async () => {
     const daemon = await signingLaddered();
     const tendy = await heldWithWords(daemon);
     daemon.program.play([{ kind: "say", text: "on it" }]);
+    daemon.program.play([{ kind: "say", text: "built it" }]);
     const removed = (
       await rpc(daemon, "accounts.remove", daemon.app, {
         machine: "local",
@@ -3072,17 +3073,17 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     ).body;
     const rows = await until(
       () => rowsOf(daemon, tendy),
-      (seen) => seen.some((row) => row.kind === "agent"),
+      (seen) => seen.filter((row) => row.kind === "agent").length === 2,
     );
     await daemon.stop();
     expect([
       removed,
       daemon.program.deliveries().map((one) => one.text),
-      rows.at(-1),
+      rows.flatMap((row) => (row.kind === "agent" ? [row.words] : [])),
     ]).toEqual([
       { kind: "done", done: { removed: "first", program: "stand-in" } },
-      ["build it", "and the tests"],
-      { kind: "agent", words: "on it", ended: { kind: "whole" } },
+      ["build it", "and the tests", "build it"],
+      ["on it", "built it"],
     ]);
   });
 

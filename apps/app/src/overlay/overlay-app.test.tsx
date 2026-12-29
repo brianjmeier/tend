@@ -18,6 +18,7 @@ import {
 } from "../../../../packages/client/src/fake";
 import {
   ABOUT_NOTHING,
+  answersOf,
   CallId,
   choiceKey,
   questionsOf,
@@ -2603,6 +2604,43 @@ describe("a card that a Tendy in Home raises after words over your other windows
   const GAVE_BACK = "let go, in use: false, told";
   const line = () =>
     document.querySelector('[data-overlay-bubble="card"]')?.textContent;
+
+  test("the waiting card shows the drawing before an answer and opens its details without answering", async () => {
+    const ask = cardAs("ask-chrome", 41, "Save the new layout?");
+    const m = await withCards([
+      {
+        ...ask,
+        context: "Small screens keep one column.",
+        wants: {
+          ...answersOf(ask.wants)!,
+          argument: {
+            kind: "visual",
+            statements:
+              'Diagram("Wide screens", "flow", [Node("a", "One column", [], "", "same"), Node("b", "Two columns", [], "", "changed"), Edge("a", "b", "", "solid", "", "same")])',
+          },
+        },
+      },
+    ]);
+    m.opens();
+    await m.stands();
+    const card = within(
+      body().getByRole("article", { name: /Save the new layout/ }),
+    );
+    expect(card.getByText("One column")).toBeTruthy();
+    expect(card.getByText("Two columns")).toBeTruthy();
+    const details = card
+      .getByText("Small screens keep one column.")
+      .closest("details");
+    expect(details?.open).toBe(false);
+    fireEvent.click(card.getByText("Full details"));
+    expect(details?.open).toBe(true);
+    expect(m.answers()).toEqual([]);
+    await act(
+      async () =>
+        void fireEvent.click(card.getByRole("radio", { name: "Save" })),
+    );
+    expect(m.answers()).toEqual([expect.objectContaining({ ask: ask.id })]);
+  });
 
   test("the bubble names who asks and what, and that another waits; a press opens the chat with that card, and its own press answers it", async () => {
     const m = await withCards([FIRST, SECOND]);

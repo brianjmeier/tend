@@ -710,7 +710,10 @@ function DiagramCanvas({
       data-wide={room.kind === "page" ? undefined : ""}
       className="flex w-full min-w-0 flex-col gap-2.5"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div
+        data-spans=""
+        className="flex flex-wrap items-baseline justify-between gap-2"
+      >
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
           {name}
         </h3>

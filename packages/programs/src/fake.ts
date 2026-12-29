@@ -378,7 +378,13 @@ const startRunning = (
       : (shared.turns.shift() ?? []);
     const exit = steps.findIndex((step) => step.kind === "exit");
     const kept = exit < 0 ? steps : steps.slice(0, exit + 1);
-    pending.push(event({ kind: "turn-started" }), ...kept.flatMap(played));
+    const [first] = kept;
+    const isOwn =
+      first?.kind === "tell" && first.event.kind === "own-turn-started";
+    pending.push(
+      ...(isOwn ? [] : [event({ kind: "turn-started" })]),
+      ...kept.flatMap(played),
+    );
     if (exit < 0) pending.push(event({ kind: "turn-ended" }));
     busy = true;
     poke();

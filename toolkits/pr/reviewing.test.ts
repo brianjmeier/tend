@@ -14,6 +14,8 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { RegionId } from "../../packages/protocol/src/index";
+
 import gardener from "../../roles/gardener/index";
 import reviewer from "../../roles/reviewer/index";
 import gardenToolkit from "../garden/index";
@@ -42,12 +44,14 @@ import {
   allowing,
   keeping,
   ONE,
+  pressedFrom,
   REST,
   reviewWords,
   writesSent,
 } from "./fixtures";
 import pr from "./index";
-import { POSTED_UNPROMISED } from "../review/fixtures";
+import { ONLY_LANDING } from "./landing";
+import { POSTED_UNPROMISED, pressAsReviewer } from "../review/fixtures";
 import review, {
   KEEP,
   STANDS_BY_APPROVED,
@@ -620,6 +624,180 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
       kindOf(folder),
       g.record().starts.length,
     ]).toEqual(["gone", "gone", "invalid", 0] as never);
+  });
+});
+
+const REVIEW = "Review";
+
+const pressDrawnBy = async (
+  g: Garden,
+  tend: Tend,
+  input: Json,
+): Promise<Answer> => {
+  const region = RegionId.spelled("canvas");
+  const press = { label: REVIEW, tool: "pr.review", input };
+  await tend.draw(
+    region,
+    {
+      kind: "stack",
+      items: [{ kind: "press", ...press, open: [], glyph: null }],
+    },
+    "own",
+  );
+  return g.pressOn(idOf(tend), { region, at: 0, ...press });
+};
+
+describe("a review the person gives counts on Tend's own card", () => {
+  const POSTED = {
+    approve: "APPROVED",
+    "request-changes": "CHANGES_REQUESTED",
+  } as const;
+
+  for (const [verdict, what, words] of [
+    [
+      "approve",
+      "an approval",
+      "If Tend offers approval, use the pull request’s card or the Reviewer’s card.",
+    ],
+    [
+      "request-changes",
+      "a request for changes",
+      "If the pull request has a Reviewer in Tend, tell it what needs to change.",
+    ],
+  ] as const) {
+    test(`${what} on a Tendy's button is answered with where it is given`, async () => {
+      const g = planted();
+      answer(g.world.http, at(head(1, 1)));
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview(POSTED[verdict], 40),
+      );
+      const pressed = await pressDrawnBy(
+        g,
+        g.wear("desk"),
+        reviewOf(head(1, 1), verdict, "Read it."),
+      );
+      expect([refusal(pressed), g.world.http.sent()]).toEqual([
+        `denied: ${words}`,
+        [],
+      ]);
+    });
+
+    test(`${what} is given by the assigned Reviewer in its own call`, async () => {
+      const { g, as, commit } = await onPull();
+      const input = reviewOf(commit, verdict, "Read it.");
+      answer(g.world.http, at(commit));
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview(POSTED[verdict], 40),
+      );
+      const pressed = await pressDrawnBy(g, as, input);
+      const before = posts(g).length;
+      const own = await as.call("pr.review", input);
+      expect([refusal(pressed), before, own.kind, posts(g).length]).toEqual([
+        `denied: ${words}`,
+        0,
+        "done",
+        1,
+      ]);
+    });
+
+    for (const tool of ["pr.review", "review.post"]) {
+      test(`${what} through ${tool} starts with the assigned Reviewer's own call`, async () => {
+        const { g, as, commit, id } = await onPull();
+        const input =
+          tool === "pr.review"
+            ? reviewOf(commit, verdict, "Read it.")
+            : {
+                head: commit,
+                verdict: verdict === "approve" ? "approve" : "changes",
+                summary: "Read it.",
+                findings: verdict === "approve" ? [] : [FINDING],
+              };
+        answer(g.world.http, at(commit));
+        g.world.http.respond(
+          "POST",
+          REVIEWS,
+          submittedReview(POSTED[verdict], 40),
+        );
+        const offered = await pressAsReviewer(g, github, id, { tool, input });
+        expect([refusal(offered), posts(g)]).toEqual([
+          "denied: Ask the assigned Reviewer to submit its own review.",
+          [],
+        ]);
+        expect((await as.call(tool, input)).kind).toBe("done");
+        expect(posts(g)).toHaveLength(1);
+      });
+    }
+
+    test(`${what} on another toolkit's button is answered with where it is given`, async () => {
+      const press = {
+        label: REVIEW,
+        tool: "pr.review",
+        input: reviewOf(head(1, 1), verdict, "Read it."),
+      };
+      const { g, pressed } = await pressedFrom("shelf", press, (g) => {
+        answer(g.world.http, at(head(1, 1)));
+        g.world.http.respond(
+          "POST",
+          REVIEWS,
+          submittedReview(POSTED[verdict], 40),
+        );
+      });
+      expect([refusal(pressed), posts(g)]).toEqual([`denied: ${words}`, []]);
+    });
+  }
+
+  test("an approval counts on the card Reviewers shows, and a merge on pr's own", async () => {
+    const approved = await pressedFrom(
+      "reviewers",
+      {
+        label: "Approve it",
+        tool: "pr.review",
+        input: reviewOf(head(1, 1), "approve", "Read it."),
+      },
+      (g) => {
+        answer(g.world.http, at(head(1, 1)));
+        g.world.http.respond("POST", REVIEWS, submittedReview("APPROVED", 40));
+      },
+    );
+    const merged = await pressedFrom(
+      "reviewers",
+      {
+        label: "Merge",
+        tool: "pr.merge",
+        input: { ...ONE, how: "squash", head: head(1, 1) },
+      },
+      (g) => answer(g.world.http, at(head(1, 1))),
+    );
+    expect([
+      approved.pressed.kind,
+      posts(approved.g).length,
+      refusal(merged.pressed),
+      writesSent(merged.g),
+    ]).toEqual(["done", 1, `denied: ${ONLY_LANDING}`, []]);
+  });
+
+  test("a comment on a Tendy's button is posted in Tendy's words", async () => {
+    const g = planted();
+    answer(g.world.http, at(head(1, 1)));
+    g.world.http.respond("POST", REVIEWS, submittedReview("COMMENTED", 40));
+    const pressed = await pressDrawnBy(
+      g,
+      g.wear("desk"),
+      reviewOf(head(1, 1), "comment", "Reads well."),
+    );
+    expect([pressed.kind, posts(g).map((one) => one.body)]).toEqual([
+      "done",
+      [
+        expect.objectContaining({
+          event: "COMMENT",
+          body: expect.stringMatching(/^🌱 Tendy read /),
+        }),
+      ],
+    ]);
   });
 });
 

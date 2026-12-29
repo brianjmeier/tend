@@ -301,7 +301,7 @@ const lane = async (
         ),
       );
       await until(one, "item-opened");
-      const steered = promptFrame(prompt(STEERED));
+      const steered = promptFrame(prompt(STEERED), real.ids.mint());
       if (steered.kind === "refused") throw new Error(steered.why);
       await inputs.at(-1)!.write(lineBytes(steered.frame));
       await until(one, "turn-ended");

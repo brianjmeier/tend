@@ -89,7 +89,8 @@ async function exercise(mode: "prompt" | "steer") {
       ...(steer
         ? [
             "IFS= read -r opening || exit 72",
-            `printf '%s\\n' '{"type":"user","isReplay":true,"message":{"role":"user","content":"first"}}'`,
+            `id=\${opening#*'"uuid":"'}`,
+            `printf '{"type":"user","isReplay":true,"uuid":"%s","message":{"role":"user","content":"first"}}\\n' "\${id%%'"'*}"`,
           ]
         : []),
       "IFS= read -r frame || exit 0",
@@ -114,6 +115,7 @@ async function exercise(mode: "prompt" | "steer") {
         NO_SIGNS,
         async () => "unknown",
         world.clock,
+        world.ids,
         life.signal,
       );
       const started = Promise.withResolvers<void>();

@@ -42,6 +42,7 @@ import {
   recordedPresses,
   type Pressed,
 } from "../../../../test-support/descriptions/seen-live";
+import { focusAskedWhile } from "../../../../test-support/focus";
 import { fakeScroll } from "../../../../test-support/scroll";
 import { fakeVisibility } from "../../../../test-support/visibility";
 
@@ -203,6 +204,43 @@ test("the phone's sheet for a question about a project's own settings shows its 
 });
 
 describe("questions first on the phone's garden board", () => {
+  test("a restored note stays unfocused until the person taps it", async () => {
+    onPhone(fixture());
+    openAsk(/^Linden/);
+    fireEvent.click(sheet().getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Add a note" }));
+    fireEvent.change(sheet().getByRole("textbox"), {
+      target: { value: "A note" },
+    });
+    fireEvent.click(sheet().getByRole("button", { name: "Close" }));
+    const focused = await focusAskedWhile(() => openAsk(/^Linden/));
+    const note = sheet().getByDisplayValue("A note");
+    expect(focused.filter(({ by }) => by?.startsWith("Your note"))).toEqual([]);
+    expect(document.activeElement === note).toBe(false);
+    note.focus();
+    expect(document.activeElement === note).toBe(true);
+  });
+  test("a sheet opened on an answer already begun shows its words and leaves the keyboard down, and My own answer raises it", async () => {
+    onPhone(fixture());
+    openAsk(/Cap per endpoint/);
+    const raised = () => document.activeElement?.tagName === "TEXTAREA";
+    fireEvent.click(sheet().getByRole("button", { name: "My own answer" }));
+    const pressed = raised();
+    fireEvent.change(sheet().getByRole("textbox"), {
+      target: { value: "Per person" },
+    });
+    fireEvent.click(sheet().getByRole("button", { name: "Close" }));
+    const focused = await focusAskedWhile(() => openAsk(/Cap per endpoint/));
+    const restored = sheet().getByDisplayValue("Per person");
+    expect([
+      pressed,
+      focused.filter(({ by }) => by?.startsWith("Your answer")),
+      raised(),
+    ]).toEqual([true, [], false]);
+    fireEvent.click(sheet().getByRole("button", { name: "My own answer" }));
+    expect(document.activeElement === restored).toBe(true);
+  });
+
   test("a new reader on a ruled-out branch needs consent even after leaving and reopening the map", async () => {
     const data = fixture();
     const map = {

@@ -1,4 +1,5 @@
 import {
+  GATE_WORDS,
   LadderName,
   pairOfChain,
   ProgramName,
@@ -104,7 +105,14 @@ export const HOME_REQUESTS: HomeRequests = {
       ),
     ),
   links: () => asked("machines.links", {}),
-  write: ({ tendy, id, value }) => setting(tendy, id, value as Json),
+  write: ({ tendy, id, value }) =>
+    asked("settings.write", {
+      tendy: tendy as TendyId,
+      id: id as SettingId,
+      path: [],
+      value: value as Json,
+      typed: GATE_WORDS,
+    }),
   writeHere: ({ id, value }) =>
     asked("settings.writeHere", {
       id: id as SettingId,

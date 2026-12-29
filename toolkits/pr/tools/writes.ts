@@ -169,7 +169,7 @@ export const writeTools = {
       answered(await resolve(tend, refOf(input), input.threads)),
   }),
   review: defineTool({
-    says: "Write a review on GitHub for everyone: approve, comment or request changes, with a body and line comments on the new side of the diff, pinned to commit, the commit your checkout stands at; it deletes your progress comment there, and the next progress line opens a new one. Once the head moved past commit, nothing is posted.",
+    says: "Write a review on GitHub for everyone: approve, comment or request changes, with a body and line comments on the new side of the diff, pinned to commit, the commit your checkout stands at; it deletes your progress comment there, and the next progress line opens a new one. Once the head moved past commit, nothing is posted. An approval or a request for changes is given by the Reviewer pr.assignReview gave the pull request, or by the person on Tend's own card.",
     input: {
       ...PR,
       commit: "string",

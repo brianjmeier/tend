@@ -954,11 +954,12 @@ describe("Claude Code's stream, read along one run", () => {
 describe("the frames written to Claude Code", () => {
   test("a prompt is one user message of text", () => {
     const frame = (text: string): string => {
-      const framed = promptFrame(prompt(text));
+      const framed = promptFrame(prompt(text), "id-1");
       return framed.kind === "frame" ? framed.frame : framed.why;
     };
     expect(JSON.parse(frame("put jam on the shelf"))).toEqual({
       type: "user",
+      uuid: "id-1",
       message: {
         role: "user",
         content: [{ type: "text", text: "put jam on the shelf" }],
@@ -1310,6 +1311,31 @@ describe("Claude Code's usage limits", () => {
       },
       said: null,
     });
+  });
+
+  test("an individual spend limit in the compaction failure alone refuses the turn, but ordinary compaction errors do not", () => {
+    const words =
+      "Error during compaction: You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your 5-hour limit resets 9pm";
+    const failed = (compact_error: string) =>
+      line({
+        type: "system",
+        subtype: "status",
+        status: null,
+        compact_result: "failed",
+        compact_error,
+      });
+    expect(
+      refusalsIn([
+        failed(words),
+        ended({}),
+        failed("too_few_groups"),
+        ended({}),
+      ]),
+    ).toEqual([
+      { kind: "model-refused", refusal: { kind: "spend-limit" }, said: words },
+      { kind: "turn-ended" },
+      { kind: "turn-ended" },
+    ]);
   });
 
   test("a refusal is said for the turn that heard it alone, and the next turn ends refusing nothing", () => {
@@ -1887,4 +1913,30 @@ describe("a file Claude Code changed", () => {
         translate(heard).some((event) => event.kind === "tool-edits"),
       ).toBe(false);
   });
+});
+
+test("a limit met before the model answers does not count, nor do its words for one met after", () => {
+  const follow = following(NO_SIGNS);
+  const met = line({
+    type: "rate_limit_event",
+    rate_limit_info: { status: "rejected", rateLimitType: "five_hour" },
+  });
+  const words = line({
+    type: "assistant",
+    error: "rate_limit",
+    message: { id: "first", content: [{ type: "text", text: "Limit one" }] },
+  });
+  const answers = line({
+    type: "stream_event",
+    event: { type: "message_start", message: { id: "second" } },
+  });
+  const result = line({ type: "result", subtype: "success" });
+  const refusedIn = (...lines: readonly string[]) =>
+    lines
+      .flatMap(follow)
+      .flatMap((event) => (event.kind === "model-refused" ? [event.said] : []));
+  expect([
+    refusedIn(met, words, answers, result),
+    refusedIn(met, words, answers, met, result),
+  ]).toEqual([[], [null]]);
 });

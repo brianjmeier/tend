@@ -40,6 +40,13 @@ export const SCENARIOS = [
   "question",
   "auth-failure",
   "tools-changed",
+  "steer-two",
+  "stop-queued",
+  "slash-command",
+  "overtaken",
+  "overtaken-late",
+  "scheduled",
+  "scheduled-refused",
 ] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
@@ -206,6 +213,8 @@ const decodeRefusal = (value: unknown): ModelRefusal | null => {
 
 const BARE_EVENTS = [
   "turn-started",
+  "own-turn-started",
+  "goes-on",
   "compacting",
   "compaction-failed",
   "turn-ended",
@@ -379,6 +388,12 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
           inputTokens: value.inputTokens as number,
           outputTokens: value.outputTokens as number,
         }
+      : null;
+  }
+  if (value.kind === "background") {
+    const fields = exactly(value, ["kind", "work"]);
+    return fields?.work === "running" || fields?.work === "none"
+      ? { kind: "background", work: fields.work }
       : null;
   }
   if (value.kind === "cache-kept") {

@@ -15,7 +15,9 @@ export function EmptyPlace({
       <span className="mb-1.5 text-green">
         <Icon name="sprout" size={28} />
       </span>
-      <h4 className="m-0 text-pane-title font-semibold text-ink">{title}</h4>
+      <h4 className="m-0 max-w-full text-pane-title font-semibold text-ink">
+        {title}
+      </h4>
       {says === null ? null : (
         <p className="m-0 max-w-[44ch] text-ui text-muted">
           <Linked text={says} />

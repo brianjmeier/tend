@@ -1,4 +1,4 @@
-import type { Clock, Piped } from "../../../world/src/index";
+import type { Clock, Ids, Piped } from "../../../world/src/index";
 import { answeredWith, book } from "../asking";
 import type {
   Delivered,
@@ -23,15 +23,15 @@ import {
   commandsAsked,
   following,
   isInit,
-  messagesReplayed,
+  isResult,
+  lifecycle,
+  messageReplayed,
   stopAnswer,
 } from "./translate";
 
 const STOP_PREFIX = "tend-stop-";
 
 const READS_WITHIN_MS = 60_000;
-
-const STEERED_IN: ProgramEvent = { kind: "steered-in" };
 
 export const runningOver = (
   piped: Pick<Piped, "group" | "input">,
@@ -41,6 +41,7 @@ export const runningOver = (
   spent: SpentSigns,
   commandsNow: () => Promise<Commands>,
   clock: Pick<Clock, "setTimeout" | "clearTimeout">,
+  ids: Ids,
   signal: AbortSignal,
 ): Running => {
   const queue = eventQueue([{ kind: "launched", launched }]);
@@ -48,12 +49,12 @@ export const runningOver = (
   const asks = book<Spelling>();
   let gone = false;
   let busy = false;
+  /** Whether one of its turns runs. A run is busy from its first turn until none waits. */
   let open = false;
-  let unread = 0;
-  let between = false;
+  /** What it was handed and has not said that it read, by the id each was sent with. */
+  const handed = new Map<string, Delivery["mode"]>();
+  const awaitingStart = new Set<string>();
   let stopping = false;
-  let folding = false;
-  let stopAnswered = false;
   let compacting = false;
   let requests = 0;
   let reading: unknown = null;
@@ -89,6 +90,7 @@ export const runningOver = (
   const push = (event: ProgramEvent): void => {
     if (
       event.kind === "turn-started" ||
+      event.kind === "own-turn-started" ||
       event.kind === "turn-ended" ||
       event.kind === "compacting"
     )
@@ -119,65 +121,55 @@ export const runningOver = (
   };
 
   const runEnded = (): readonly ProgramEvent[] => {
-    open = false;
+    awaitingStart.clear();
     busy = false;
-    between = false;
+    stopping = false;
     compacting = false;
     takenBack("turn-ended");
     return [{ kind: "turn-ended" }];
   };
 
-  const readIn = (count: number): readonly ProgramEvent[] => {
-    const read = Math.min(unread, count);
-    unread -= read;
-    return Array.from({ length: read }, () => STEERED_IN);
+  const replayed = (line: string): readonly ProgramEvent[] => {
+    const id = messageReplayed(line) ?? "";
+    const mode = handed.get(id);
+    handed.delete(id);
+    if (mode === undefined) return [];
+    open = true;
+    return [{ kind: mode === "steer" ? "steered-in" : "turn-started" }];
   };
 
-  const started = (line: string): readonly ProgramEvent[] => {
-    between = false;
-    if (!open && stopping) folding = true;
-    if (open || stopping) return readIn(messagesReplayed(line));
+  const ofItself = (): void => {
     open = true;
     busy = true;
-    return [{ kind: "turn-started" }, ...readIn(messagesReplayed(line) - 1)];
-  };
-
-  const unasked = (line: string): void => {
-    if (open || folding || !beginsAnswer(line)) return;
-    open = true;
-    busy = true;
-    stopping = false;
-    unread = 0;
-    push({ kind: "turn-started" });
+    push({ kind: "own-turn-started" });
   };
 
   const ended = (): readonly ProgramEvent[] => {
-    if (folding) {
-      folding = false;
-      stopping = false;
-      return [];
+    if (!open) return [];
+    open = false;
+    return handed.size === 0 ? runEnded() : [{ kind: "goes-on" }];
+  };
+
+  const lived = (line: string): void => {
+    const message = lifecycle(line);
+    if (message === null) return;
+    const ours = awaitingStart.delete(message.id);
+    if (message.state === "started") {
+      if (!ours && !open) ofItself();
+      return;
     }
-    if (stopping && stopAnswered) {
-      stopping = false;
-      unread = 0;
-    }
-    if (unread === 0) return runEnded();
-    between = true;
-    return [];
+    if (!handed.delete(message.id)) return;
+    if (open || handed.size > 0) return;
+    for (const event of runEnded()) push(event);
   };
 
   const steered = (
     event: ProgramEvent,
     line: string,
   ): readonly ProgramEvent[] => {
-    if (event.kind === "turn-started") return started(line);
+    if (event.kind === "turn-started") return replayed(line);
     if (event.kind === "turn-ended") return ended();
-    if (
-      event.kind === "compaction-failed" &&
-      compacting &&
-      !open &&
-      !stopping
-    ) {
+    if (event.kind === "compaction-failed" && compacting && !stopping) {
       open = true;
       return [{ kind: "turn-started" }, event];
     }
@@ -186,11 +178,7 @@ export const runningOver = (
 
   const answered = (line: string): void => {
     const answer = stopAnswer(line);
-    if (answer === null || !stops.has(answer.request)) return;
-    settle(answer.request, answer.interrupt);
-    stopAnswered = answer.interrupt.kind === "accepted";
-    if (between && answer.interrupt.kind === "accepted")
-      for (const event of runEnded()) push(event);
+    if (answer !== null) settle(answer.request, answer.interrupt);
   };
 
   const backgroundOver = (): void => {
@@ -215,7 +203,10 @@ export const runningOver = (
   const heard = (line: string): void => {
     answered(line);
     controlled(line);
-    unasked(line);
+    if (!open && (beginsAnswer(line) || (handed.size > 0 && isResult(line)))) {
+      if ([...handed.keys()].some((id) => !awaitingStart.has(id))) open = true;
+      else ofItself();
+    }
     const answer = commandsAnswer(line);
     if (answer?.length === 0) fallback();
     for (const event of [...(answer ?? []), ...follow(line)]) {
@@ -225,6 +216,7 @@ export const runningOver = (
       }
       for (const one of steered(event, line)) push(one);
     }
+    lived(line);
     awaitTheTurn();
   };
 
@@ -260,14 +252,25 @@ export const runningOver = (
     if (!sent) fallback();
   });
 
+  const hand = async (
+    mode: Delivery["mode"],
+    id: string,
+    frame: string,
+  ): Promise<Delivered> => {
+    awaitingStart.add(id);
+    handed.set(id, mode);
+    if (await send(frame)) return { kind: "taken" };
+    handed.delete(id);
+    awaitingStart.delete(id);
+    return { kind: "gone" };
+  };
+
   const steer = async (delivery: Delivery): Promise<Delivered> => {
     if (!busy || stopping || compacting) return { kind: "busy" };
-    const framed = promptFrame(delivery);
+    const id = ids.mint();
+    const framed = promptFrame(delivery, id);
     if (framed.kind === "refused") return framed;
-    unread += 1;
-    if (await send(framed.frame)) return { kind: "taken" };
-    unread -= 1;
-    return { kind: "gone" };
+    return hand("steer", id, framed.frame);
   };
 
   return {
@@ -277,21 +280,19 @@ export const runningOver = (
       if (delivery.mode !== "prompt")
         return { kind: "unsupported", mode: delivery.mode };
       if (busy) return { kind: "busy" };
-      const framed = promptFrame(delivery);
+      const id = ids.mint();
+      const framed = promptFrame(delivery, id);
       if (framed.kind === "refused") return framed;
       busy = true;
-      stopping = false;
-      unread = 0;
-      if (await send(framed.frame)) return { kind: "taken" };
-      busy = false;
-      return { kind: "gone" };
+      const answer = await hand("prompt", id, framed.frame);
+      if (answer.kind === "gone") busy = false;
+      return answer;
     },
     events: () => queue.events(),
     stop: (): Promise<Interrupt> => {
       if (gone || !busy) return Promise.resolve({ kind: "nothing-running" });
       takenBack("stopped");
       stopping = true;
-      stopAnswered = false;
       requests += 1;
       const request = `${STOP_PREFIX}${requests}`;
       const answered = new Promise<Interrupt>((resolve) => {
@@ -311,10 +312,13 @@ export const runningOver = (
       if (busy) return { kind: "busy" };
       busy = true;
       compacting = true;
-      if (await send(compactFrame(keep))) return { kind: "taken" };
-      busy = false;
-      compacting = false;
-      return { kind: "gone" };
+      const id = ids.mint();
+      const answer = await hand("prompt", id, compactFrame(keep, id));
+      if (answer.kind === "gone") {
+        busy = false;
+        compacting = false;
+      }
+      return answer;
     },
     recheckBackground: async () => {
       const { background } = follow;
