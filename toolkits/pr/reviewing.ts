@@ -31,7 +31,7 @@ import {
 import { preflightClient, type Client } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
 import { sameLogin, type PrFacts } from "../github/facts";
-import { byReviewCheck, directReviewRefusal, thePersonReviews } from "./acting";
+import { byReviewCheck, thePersonReviews } from "./acting";
 import { isReviewedFor } from "./agreed-for";
 import { refusingOf, sameRef, tendersOf } from "./tender";
 import { fresh, repositoryIn, type PrRef, invalid } from "./reads";
@@ -46,6 +46,7 @@ import { denied, named, short, wrote, type Wrote } from "./send";
 import { answered, PR, refOf, refusing } from "./tools/answers";
 import {
   CHANGE_ENDED,
+  directReviewRefusal,
   findingLines,
   thenSince,
   type Receiver,
@@ -562,8 +563,6 @@ export const reviewed = defineTool({
     if (kept === null) return refused("denied", NOT_ASSIGNED_HERE);
     if (callerOf(tend) !== kept.reviewer)
       return refused("denied", notItsReviewerWords(input.key));
-    const refusal = directReviewRefusal(tend);
-    if (refusal !== null) return refused("denied", refusal);
     const read = decodeWith(reviewedCodec, input.review);
     const change = decodeWith(changedCodec, input.change);
     if (read.kind !== "decoded") return refused("invalid", read.why);

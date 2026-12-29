@@ -7,7 +7,7 @@ import {
   type ItemOutcome,
 } from "../reading/index";
 import { PATHS_AT_MOST, validTopic, validPath } from "../memory/limits";
-import { byReviewCheck, directReviewRefusal } from "../pr/acting";
+import { byReviewCheck } from "../pr/acting";
 import { isAdr } from "../pr/gates";
 import { REVIEW_UNCHECKED } from "../pr/review";
 import { ADR_LABEL, adrLabelOf, DEFAULT_RULINGS } from "../pr/rulings";
@@ -3330,8 +3330,6 @@ const reviewedOf = async (
 ): Promise<Answer> => {
   const found = await mineOf(tend);
   if (!isMine(found)) return found;
-  const refusal = directReviewRefusal(tend);
-  if (refusal !== null) return refused("denied", refusal);
   // review.post carries the local assignment number. The remote review
   // count can advance independently, even at the same commit.
   if (input.round !== found.review.assigned)

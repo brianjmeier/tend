@@ -44,7 +44,6 @@ import {
   allowing,
   keeping,
   ONE,
-  pressAsReviewer,
   pressedFrom,
   REST,
   reviewWords,
@@ -52,7 +51,7 @@ import {
 } from "./fixtures";
 import pr from "./index";
 import { ONLY_LANDING } from "./landing";
-import { POSTED_UNPROMISED } from "../review/fixtures";
+import { POSTED_UNPROMISED, pressAsReviewer } from "../review/fixtures";
 import review, {
   KEEP,
   STANDS_BY_APPROVED,
@@ -723,7 +722,7 @@ describe("a review the person gives counts on Tend's own card", () => {
           REVIEWS,
           submittedReview(POSTED[verdict], 40),
         );
-        const offered = await pressAsReviewer(g, id, { tool, input });
+        const offered = await pressAsReviewer(g, github, id, { tool, input });
         expect([refusal(offered), posts(g)]).toEqual([
           "denied: Ask the assigned Reviewer to submit its own review.",
           [],

@@ -5,14 +5,12 @@ import {
   done,
   doneAll,
   isRecord,
-  PublishedName,
   refused,
   type Answer,
   type GatedCall,
   type Json,
   type Ruling,
   type Tend,
-  type TendyId,
   type Toolkit,
 } from "tend";
 import { garden, type contract, type Garden } from "tend/testing";
@@ -135,52 +133,6 @@ const role = (id: string) =>
     palette: "role-1",
     offeredFirst: false,
   });
-
-export const pressAsReviewer = (
-  g: Garden,
-  by: TendyId,
-  call: { readonly tool: string; readonly input: Json },
-): Promise<Answer> => {
-  const chip = { words: "Review", tone: "plain" } as const;
-  const card = 'root = Title("Review")';
-  const url = "https://example.test/changes/1";
-  g.swap({
-    kind: "toolkit",
-    toolkit: {
-      ...github,
-      words: [
-        {
-          name: PublishedName.spelled("change"),
-          pattern: /change-1/g,
-          follows: null,
-          nextInput: null,
-          read: async () => ({ chip, card, url }),
-          detail: async () => ({
-            provider: "Changes",
-            reference: "change-1",
-            title: "Review",
-            subtitle: "",
-            status: chip,
-            card,
-            url,
-            revision: "1",
-            actions: [
-              {
-                label: "Review",
-                confirm: "Review?",
-                prompt: null,
-                call,
-                then: [],
-                by,
-              },
-            ],
-          }),
-        },
-      ],
-    },
-  });
-  return g.pressWord(g.home, "change-1", "Review", null);
-};
 
 type Pressed = {
   readonly label: string;

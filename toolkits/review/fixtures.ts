@@ -1,6 +1,64 @@
-import { done, isRecord, refused, type Tend, type TendyId } from "tend";
+import {
+  done,
+  isRecord,
+  PublishedName,
+  refused,
+  type Answer,
+  type Json,
+  type Tend,
+  type TendyId,
+  type Toolkit,
+} from "tend";
+import type { Garden } from "tend/testing";
 
 import review from "./index";
+
+export const pressAsReviewer = (
+  g: Garden,
+  from: Toolkit,
+  by: TendyId,
+  call: { readonly tool: string; readonly input: Json },
+): Promise<Answer> => {
+  const chip = { words: "Review", tone: "plain" } as const;
+  const card = 'root = Title("Review")';
+  const url = "https://example.test/changes/1";
+  g.swap({
+    kind: "toolkit",
+    toolkit: {
+      ...from,
+      words: [
+        {
+          name: PublishedName.spelled("change"),
+          pattern: /change-1/g,
+          follows: null,
+          nextInput: null,
+          read: async () => ({ chip, card, url }),
+          detail: async () => ({
+            provider: "Changes",
+            reference: "change-1",
+            title: "Review",
+            subtitle: "",
+            status: chip,
+            card,
+            url,
+            revision: "1",
+            actions: [
+              {
+                label: "Review",
+                confirm: "Review?",
+                prompt: null,
+                call,
+                then: [],
+                by,
+              },
+            ],
+          }),
+        },
+      ],
+    },
+  });
+  return g.pressWord(g.home, "change-1", "Review", null);
+};
 
 type Assigns = typeof review.tools.assign.call;
 

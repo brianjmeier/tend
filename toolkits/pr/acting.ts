@@ -71,11 +71,6 @@ export const thePerson = (tend: Tend): boolean =>
 export const thePersonReviews = (tend: Tend): boolean =>
   actingOn(tend, [PR_TOOLKIT, REVIEWERS]).kind === "person";
 
-export const directReviewRefusal = (tend: Tend): string | null =>
-  tend.madeBy.kind === "caller"
-    ? null
-    : "Ask the assigned Reviewer to submit its own review.";
-
 export const byReviewCheck = (tend: Tend): boolean =>
   tend.madeBy.kind === "listener" &&
   tend.madeBy.toolkit === "review-approval" &&

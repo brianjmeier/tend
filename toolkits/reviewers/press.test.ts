@@ -5,7 +5,8 @@ import type { Garden } from "tend/testing";
 
 import { RegionId } from "../../packages/protocol/src/index";
 import { submittedReview, ok } from "../github/fixtures";
-import { pressAsReviewer } from "../pr/fixtures";
+import github from "../github/index";
+import { pressAsReviewer } from "../review/fixtures";
 import review from "../review/index";
 import approval from "../review-approval/index";
 import { GROUPS } from "./authors";
@@ -140,7 +141,7 @@ test("checking a finding starts with the assigned Reviewer's own review", async 
   const { g, reviewer } = await reviewerOn();
   shownAt(g, 1, "OPEN");
   filesAt(g);
-  const offered = await pressAsReviewer(g, reviewer, {
+  const offered = await pressAsReviewer(g, github, reviewer, {
     tool: "review.post",
     input: {
       head: headOf(g, 7, 1),
