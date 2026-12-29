@@ -4,7 +4,7 @@ import type { RosterEntry, TendyId } from "tend";
 
 import { RoleId } from "../../packages/protocol/src/index";
 
-import { distanceOf } from "./focus";
+import { distanceOf, distancesFrom, rosterById } from "./focus";
 
 const entry = (id: string, parent: string | null): RosterEntry => ({
   id: id as TendyId,
@@ -63,4 +63,29 @@ test("the distance is the same both ways, and a garden off the roster is at no d
     ),
   ).toEqual([]);
   expect([at("a1", "gone"), at("gone", "a1")]).toEqual([null, null]);
+});
+
+test("the distances from one garden are those to each, whatever was asked before", () => {
+  const ids = tree.entries.map((one) => one.id);
+  const from = (garden: string) =>
+    ids.map(distancesFrom(rosterById(tree), garden as TendyId));
+  // home, a, b, a1, a2, b1
+  expect([from("home"), from("a1"), from("b"), from("gone")]).toEqual([
+    [0, 1, 1, 2, 2, 2],
+    [2, 1, 3, 0, 2, 4],
+    [1, 2, 0, 3, 3, 1],
+    [null, null, null, null, null, null],
+  ]);
+});
+
+test("gardens that stand in a circle and one that is listed twice end the walk", () => {
+  const circle = { entries: [entry("x", "y"), entry("y", "x")] };
+  const twice = {
+    entries: [entry("home", null), entry("x", "home"), entry("x", null)],
+  };
+  expect([
+    distanceOf(circle, "x" as TendyId, "y" as TendyId),
+    distanceOf(circle, "x" as TendyId, "gone" as TendyId),
+    distanceOf(twice, "x" as TendyId, "home" as TendyId),
+  ]).toEqual([1, null, 1]);
 });
