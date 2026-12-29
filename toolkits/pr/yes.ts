@@ -38,6 +38,7 @@ import {
   pausedUntil,
   prerequisiteKey,
   blockedShort,
+  waitName,
   type Names,
 } from "./blocks";
 import {
@@ -97,7 +98,7 @@ import {
   keyOf,
   decodeRecord,
   readRecord,
-  type Block,
+  type SetBlock,
   type PrRecord,
   type Tending,
 } from "./record";
@@ -196,13 +197,15 @@ const everyChange = (
   look: "the pull request",
 });
 
-const turnOf = (open: readonly Block[]): readonly string[] =>
-  open.some((block) => block.kind === "review")
+const turnOf = (open: readonly SetBlock[]): readonly string[] =>
+  open.some(({ block }) => block.kind === "review")
     ? []
-    : open.flatMap((block) => {
-        if (block.kind === "pr") return [`#${block.pr}`];
+    : open.flatMap((set) => {
+        const { block } = set;
         if (block.kind === "until") return [clockWords(block.at)];
-        return block.kind === "ticket" ? [block.ticket] : [];
+        return block.kind === "ticket" || block.kind === "pr"
+          ? [waitName(set)]
+          : [];
       });
 
 export const judgingOf = (
@@ -283,7 +286,6 @@ export const judgingOf = (
   );
   const older = olderOf(tend, record.carried, agreement, facts.head);
   const sets = openAt(record.blocked, facts.head);
-  const open = sets.map((set) => set.block);
   const until = pausedUntil(sets, now);
   const waits = sets.flatMap((set): Judging["waits"] => {
     const { block } = set;
@@ -326,8 +328,8 @@ export const judgingOf = (
     facts,
     rulings,
     now,
-    blocked: open.length > 0,
-    turn: until ? [clockWords(until)] : turnOf(open),
+    blocked: sets.length > 0,
+    turn: until ? [clockWords(until)] : turnOf(sets),
     paused: until !== 0,
     turnSet:
       sets.find(({ block }) =>

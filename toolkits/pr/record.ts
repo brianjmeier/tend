@@ -48,6 +48,7 @@ export type Reason = {
 export type Reasons = readonly [Reason, ...Reason[]];
 
 export type SetBlock = {
+  readonly title?: string;
   readonly block: Block;
   readonly by: string;
   readonly at: number;
@@ -315,7 +316,10 @@ const withReasons = (value: unknown): unknown => {
 const setBlock: Decoder<SetBlock> = {
   decode: (value, where, refuse) => {
     const read = storedSet.decode(withReasons(value), where, refuse);
-    return setOf(read.block, read.reasons);
+    const set = setOf(read.block, read.reasons);
+    return isRecord(value) && typeof value.title === "string"
+      ? { ...set, title: value.title }
+      : set;
   },
 };
 

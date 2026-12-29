@@ -55,6 +55,7 @@ import { columnOf, COLUMNS, type Column, type TicketFacts } from "./tickets";
 import { changeRecords } from "./change-records";
 
 import { resultCodec, type Result } from "../build/index";
+import { ticketNamed } from "../build/title";
 import { byClock, mayPass } from "../github/client";
 import {
   viewFacts,
@@ -150,7 +151,6 @@ import {
   NOT_MERGED_LINE,
   thenLine,
   owesLine,
-  ticketNamed,
   reviewDirection,
   PROOF_JUDGED,
   proofKey,
@@ -2959,11 +2959,12 @@ const ticketSeen = (
   how: Unlanded | null,
   on: string,
   now: number,
+  title: string,
 ): Seen => {
   if (tickets.get(on) === "merged") return { kind: "met", at: now };
   return how === null
     ? { kind: "pending", at: now, resume: { kind: "look", every: LOOK_MS } }
-    : { kind: "impossible", at: now, why: cannotLandWords(on, how) };
+    : { kind: "impossible", at: now, why: cannotLandWords(title, how) };
 };
 
 type Observed = {
@@ -2977,20 +2978,22 @@ const observed = (
   waits: ReadonlyMap<string, Waiting>,
   waitsOn: readonly string[],
   now: number,
+  titles?: ReadonlyMap<string, string>,
 ): Observed => {
   const looked = waitsOn.map((on) => ({
     on,
+    title: titles?.get(on) ?? on,
     fact: ticketFact(head, on),
     how: unlandedOf(tickets, waits, on),
   }));
   const standing = standingOf(
-    looked.map((one) => ({ fact: one.fact, waitsFor: landsWords(one.on) })),
+    looked.map((one) => ({ fact: one.fact, waitsFor: landsWords(one.title) })),
     new Map(
       looked.map(
         (one) =>
           [
             factKey(one.fact),
-            ticketSeen(tickets, one.how, one.on, now),
+            ticketSeen(tickets, one.how, one.on, now, one.title),
           ] as const,
       ),
     ),
@@ -3956,11 +3959,10 @@ const pullTitle = (
     : `${clipped(title, TITLE_WORDS - 1)} #${number}`;
 
 const ticketTitle = (ticket: Pick<Waiting, "key" | "brief">): string =>
-  ticketNamed(ticket, (first) => clipped(first, TITLE_WORDS - 1));
+  ticketNamed(ticket, (first) => clipped(first, TITLE_WORDS));
 
 const titleOf = ({ pull, assigned, tendy }: Loop): string => {
-  if (assigned.kind === "ticket" && (pull === null || pull.title === null))
-    return ticketTitle(assigned);
+  if (assigned.kind === "ticket") return ticketTitle(assigned);
   return pull === null ? tendy : pullTitle(pull, pull.title);
 };
 
@@ -4116,13 +4118,21 @@ const changesIn = async (
       ? new Map<string, Ticket>()
       : await ticketsFrom(tend, loops);
   const waitsBy = new Map(waits.map((one) => [one.key, one] as const));
+  const titles = new Map<string, string>();
+  for (const { loop } of records)
+    if (
+      loop.assigned.kind === "ticket" &&
+      (!titles.has(loop.assigned.key) || loops.includes(loop))
+    )
+      titles.set(loop.assigned.key, ticketTitle(loop.assigned));
+  for (const one of waits) titles.set(one.key, ticketTitle(one));
   const changes = [
     ...tracked,
     ...waits.map((one) =>
       waitingChange(
         garden,
         one,
-        observed(garden, states, waitsBy, one.waitsOn, now),
+        observed(garden, states, waitsBy, one.waitsOn, now, titles),
         one.ask === "open" && isOpenAsk(tend, waitClosedKey(one.key)),
         now,
       ),
@@ -4139,10 +4149,12 @@ const changesIn = async (
         new Set(direct.keys()),
       )),
     );
-  return changes.map((one) => ({
-    ...one,
-    ticket: one.ticket ?? tickets.get(one.address) ?? null,
-  }));
+  return changes.map((one) => {
+    const ticket = one.ticket ?? tickets.get(one.address) ?? null;
+    const title =
+      one.ticket === null ? one.title : (titles.get(one.ticket) ?? one.title);
+    return { ...one, ticket, title };
+  });
 };
 
 const IN_REVIEW: { readonly [step in Step]: boolean } = {
@@ -4216,7 +4228,7 @@ const ticketRow = (
   const tone = TONES[stands?.step ?? "waiting"];
   return {
     id,
-    reference: url === null ? null : `Pull request ${url.split("/").at(-1)}`,
+    reference: url === null ? null : "View change",
     title,
     end: "",
     word: ticketWord(group, stands),
@@ -4346,8 +4358,11 @@ const ticketsShown = async (
     )
     .map((one) => {
       const now = standsNow(one.id);
+      const assigned = ownOf(one.id).find(
+        (loop) => loop.assigned.kind === "ticket",
+      );
       return gardenRow(
-        one,
+        assigned === undefined ? one : { id: one.id, name: titleOf(assigned) },
         {
           garden: isDraftState(one.state) ? "draft" : "begun",
           archived: false,
@@ -4945,7 +4960,7 @@ export default defineToolkit({
       call: async (tend, input) =>
         landsFrom(
           tend,
-          String(input.key),
+          ticketTitle(input),
           await start(tend, String(input.key), input.brief, input.waitsOn),
         ),
     },

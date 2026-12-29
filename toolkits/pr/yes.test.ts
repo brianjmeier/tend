@@ -1540,7 +1540,9 @@ describe("a change that needs the person's yes", () => {
       await look({ draft: true });
       expect([cards().length, await asks()]).toEqual([1, true]);
       const on = `until ${new Date(g.clock.now() + 3_600_000).toISOString().slice(0, 19)}Z`;
-      doneOf(await fixer.call("pr.waitFor", { ...ONE, on }));
+      doneOf(
+        await fixer.call("pr.waitFor", { ...ONE, on, schedule: "person" }),
+      );
       await look({ draft: true, ci });
       expect([cards(), await asks()]).toEqual([[], false]);
       await look({ draft: true });
@@ -3409,7 +3411,9 @@ describe("a required check that stays red until enough people approved", () => {
         );
         shows(DRAFTED);
         const on = `until ${new Date(g.clock.now() + 3_600_000).toISOString().slice(0, 19)}Z`;
-        doneOf(await fixer.call("pr.waitFor", { ...ONE, on }));
+        doneOf(
+          await fixer.call("pr.waitFor", { ...ONE, on, schedule: "person" }),
+        );
       },
     ],
     [
@@ -5725,6 +5729,7 @@ describe("a wait until a time", () => {
       doneOf(
         await fixer.call("pr.waitFor", {
           ...ONE,
+          schedule: "window",
           on: `until ${new Date(comes).toISOString().slice(0, 19)}Z`,
         }),
       );

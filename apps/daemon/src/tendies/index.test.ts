@@ -1892,6 +1892,7 @@ describe("the roster", () => {
           sending: [],
           obligations: [],
           settledRounds: [],
+          peers: [],
           promised: [],
         },
         "none",
@@ -1933,6 +1934,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const child = await startOne();
@@ -1945,6 +1947,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const afterResult = b.roster.finishing(await startOne());
@@ -2043,6 +2046,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const missed = b.roster.state(child);
@@ -2068,6 +2072,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const calls = b.roster.state(child);
@@ -2079,6 +2084,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const reopened = b.roster.state(child);
@@ -2153,6 +2159,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await b.roster.end(child, PERSON, "the shelf is built");
@@ -2171,6 +2178,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await b.roster.end(finished, PERSON, "the hinge is on");
@@ -2200,6 +2208,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [
         {
           toolkit: ToolkitId.spelled("shelf"),
@@ -2243,6 +2252,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [
         {
           toolkit: ToolkitId.spelled("shelf"),
@@ -2312,6 +2322,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     };
     const later = new Date(FAKE_START + 3_600_000).toISOString();
@@ -2428,6 +2439,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await b.roster.end(lead, PERSON, "done with it");
@@ -2472,6 +2484,7 @@ describe("the roster", () => {
           },
         ],
         settledRounds: [],
+        peers: [],
         promised: [],
       });
     await stalledTold(true);
@@ -2518,6 +2531,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await settle();
@@ -2574,6 +2588,7 @@ describe("the roster", () => {
           },
         ],
         settledRounds: [],
+        peers: [],
         promised: [],
       });
     await owing(
@@ -4227,6 +4242,7 @@ describe("what a Tendy holds is kept with it", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     const missed = owing(b, builder);
@@ -14357,6 +14373,7 @@ describe("an accepted end is carried through by Tend", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      peers: [],
       promised: [],
     });
     await b.roster.keepFinishing(tendy, round("open"));

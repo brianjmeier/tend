@@ -4,6 +4,7 @@ import { PROCEDURES, WHY_AT_MOST } from "../../packages/protocol/src/index";
 import { callsNamed } from "../../packages/tend/src/ids";
 import board from "../board/index";
 import build from "../build/index";
+import buildAndLand from "../build-and-land/index";
 import databases from "../databases/index";
 import files from "../files/index";
 import github from "../github/index";
@@ -23,6 +24,7 @@ import { saidTo, WORDS } from "./words";
 const SHIPPED = [
   board,
   build,
+  buildAndLand,
   databases,
   files,
   garden,

@@ -425,6 +425,11 @@ export type Tend = {
   changeRole(tendy: TendyId, role: string): Promise<Answer>;
   leaveResult(outcome: string, words: string): Promise<Answer>;
   resultOf(tendy: TendyRef): Promise<Answer>;
+  waitForResult(
+    tendy: TendyRef,
+    after?: string,
+    stop?: boolean,
+  ): Promise<Answer>;
   proposeName(name: string): Promise<Answer>;
   stand(line: string): Promise<Answer>;
   compact(keep: string): Promise<Answer>;
@@ -583,6 +588,12 @@ export type Host = {
     words: string,
   ): Promise<Answer>;
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>;
+  waitForResult(
+    by: TendyId,
+    peer: TendyId,
+    after: string | null,
+    stop: boolean,
+  ): Answer;
   proposeName(tend: Tend, by: TendyId, name: string): Promise<Answer>;
   stand(tend: Tend, by: TendyId, line: string): Promise<Answer>;
   compact(tend: Tend, by: TendyId, keep: string): Promise<Answer>;
@@ -1160,10 +1171,13 @@ export const openTend = (opening: Opening): Opened => {
         )
       : Promise.resolve(refused("invalid", why));
   };
-  const reading = (ref: TendyRef): Promise<Answer> => {
+  const withResultTarget = (
+    ref: TendyRef,
+    read: (id: TendyId) => Promise<Answer>,
+  ): Promise<Answer> => {
     const seen = inReach(host.roster(tend), caller.who);
     const found = tendiesNamed(ref, seen);
-    if (found.length === 1) return act(() => host.resultOf(tend, found[0]!));
+    if (found.length === 1) return read(found[0]!);
     if (found.length > 1)
       return Promise.resolve(
         refused(
@@ -1296,7 +1310,14 @@ export const openTend = (opening: Opening): Opened => {
         ),
       ),
     leaveResult: leaving,
-    resultOf: reading,
+    resultOf: (ref) =>
+      withResultTarget(ref, (id) => act(() => host.resultOf(tend, id))),
+    waitForResult: (ref, after, stop = false) =>
+      byATendy(refused("denied", "Only a Tendy waits for a result."), (by) =>
+        withResultTarget(ref, (peer) =>
+          Promise.resolve(host.waitForResult(by, peer, after ?? null, stop)),
+        ),
+      ),
     proposeName: (name) =>
       byATendy(refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (by) =>
         host.proposeName(tend, by, name),

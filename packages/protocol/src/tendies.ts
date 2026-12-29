@@ -21,6 +21,7 @@ import {
   TendyId,
   ToolkitId,
 } from "./ids";
+import { unnamedReference, unnamedWords } from "./references";
 import { workState } from "./state";
 
 export const GARDENER = RoleId.spelled("gardener");
@@ -223,7 +224,8 @@ export const standingRefusal = (line: string): string | null => {
   const length = [...line].length;
   if (length > STANDING_AT_MOST)
     return `A standing is at most ${STANDING_AT_MOST} characters, so it reads whole on a Tendy's line in a list, and this one has ${length}: say where your work stands in fewer words.`;
-  return null;
+  const bare = unnamedReference([line]);
+  return bare === null ? null : unnamedWords(bare);
 };
 
 export const standingShown = (line: string): string =>

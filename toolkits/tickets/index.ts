@@ -61,7 +61,7 @@ const RELATE_MUTATION = `mutation TicketRelate($input: IssueRelationCreateInput!
 }`;
 
 const CLOSING_FIELDS =
-  "identifier state { type } relations(first: 20) { nodes { type relatedIssue { identifier } } } comments(first: 50) { nodes { body createdAt } }";
+  "identifier title state { type } relations(first: 20) { nodes { type relatedIssue { identifier } } } comments(first: 50) { nodes { body createdAt } }";
 
 const CLOSED_TYPES = ["completed", "canceled", "duplicate"];
 
@@ -529,7 +529,8 @@ const closed = async (
   tend: Tend,
   tickets: readonly string[],
 ): Promise<Answer> => {
-  if (tickets.length === 0) return doneAll({ closed: [], warnings: [] });
+  if (tickets.length === 0)
+    return doneAll({ closed: [], titles: [], warnings: [] });
   const alias = (at: number): string => `t${at}`;
   const declared = tickets.map((_, at) => `$${alias(at)}: String!`).join(", ");
   const fields = tickets
@@ -569,6 +570,12 @@ const closed = async (
     return { ticket, closing: closingOf(data[name]), warning: null };
   });
   return doneAll({
+    titles: tickets.flatMap((ticket, at) => {
+      const title = fieldsAt(data[alias(at)])?.title;
+      return typeof title === "string" && title.trim() !== ""
+        ? [{ ticket, title }]
+        : [];
+    }),
     closed: read.flatMap((one) =>
       one.closing === null
         ? []
@@ -656,7 +663,7 @@ export default defineToolkit({
       call: (tend, input) => commentsOn(tend, input.ticket),
     },
     closed: {
-      says: "Of the tickets named, those no longer open, each with how it closed: done, canceled, gone, or a duplicate of the ticket it went into.",
+      says: "The titles of the tickets named and, for those no longer open, how each closed: done, canceled, gone, or a duplicate of the ticket it went into.",
       input: {
         tickets: {
           type: "array",

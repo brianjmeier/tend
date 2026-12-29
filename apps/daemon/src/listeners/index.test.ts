@@ -430,6 +430,8 @@ const startOn = async (
     above: async () => ({ kind: "none" }),
     endedBy: () => null,
     fate: () => "live",
+    waitForResult: () =>
+      refused("unreachable", "no result waits on this bench"),
     resultOf: async () =>
       refused("unreachable", "no result is read on the listeners bench"),
     setting: () => null,
@@ -4263,6 +4265,8 @@ describe("follow skipping and remote settings version invalidation", () => {
       above: async () => ({ kind: "none" }),
       endedBy: () => null,
       fate: () => "live",
+      waitForResult: () =>
+        refused("unreachable", "no result waits on this bench"),
       resultOf: async () => refused("unreachable", "no result"),
       setting: () => null,
       chosen: () => null,

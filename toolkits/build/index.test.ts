@@ -6,6 +6,7 @@ import {
   done,
   getTendy,
   refused,
+  NAME_AT_MOST,
   RESULT_WORDS_AT_MOST,
   TOOL_DEADLINE_MS,
   type Answer,
@@ -589,6 +590,57 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
 });
 
 describe("build.assign gives a Builder its work under a key", () => {
+  test("a ticket ID stays the assignment key while its Builder goes by the goal", async () => {
+    const g = planted(ALL);
+    const lead = g.wear("lead");
+    const assign = (key: string) =>
+      assigned(
+        g,
+        lead,
+        key,
+        {
+          kind: "brief",
+          brief: key + " — Teach the kettle to sing\n\nLeave the switch alone.",
+        },
+        DRAFT,
+      );
+    const first = doneOf(await assign("GAR-12")).started as TendyId;
+    const again = doneOf(await assign("GAR-12")).started;
+    const other = doneOf(await assign("GAR-13")).started as TendyId;
+    expect(again).toBe(first);
+    expect(getTendy(lead.roster(), first)?.name).toBe(
+      "Teach the kettle to sing",
+    );
+    expect(getTendy(lead.roster(), other)?.name).toContain(
+      "Teach the kettle to sing",
+    );
+    expect(other).not.toBe(first);
+  });
+
+  test("long ticket goals fit a Tendy name and collisions keep the goal, even when the keys share a prefix", async () => {
+    const g = planted(ALL);
+    const lead = g.wear("lead");
+    const goal = "🌱".repeat(NAME_AT_MOST + 1);
+    const answers = await Promise.all(
+      [1, 2, 3].map((n) =>
+        assigned(
+          g,
+          lead,
+          "SHELF-12345678901234567890" + n,
+          { kind: "brief", brief: goal },
+          DRAFT,
+        ),
+      ),
+    );
+    const names = answers.map(
+      (answer) =>
+        getTendy(lead.roster(), doneOf(answer).started as TendyId)!.name,
+    );
+    const full = "🌱".repeat(NAME_AT_MOST);
+    const shorter = "🌱".repeat(NAME_AT_MOST - " 2".length);
+    expect(names).toEqual([full, shorter + " 2", shorter + " 3"]);
+  });
+
   test("a brief from a seam's code starts one Builder in the named role under the caller, telling nobody; the same key twice, and twice at once, start one", async () => {
     const g = planted(ALL);
     const lead = g.wear("lead");

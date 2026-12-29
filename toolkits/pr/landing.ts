@@ -1,6 +1,7 @@
 import {
   decodeWith,
   flag,
+  text,
   refusesNothing,
   tendyAbove,
   type Answer,
@@ -122,6 +123,7 @@ import {
   blank,
   BODY_LIMIT,
   clipped,
+  inOneLine,
   commentsPath,
   denied,
   GITHUB_SAID_NO,
@@ -308,11 +310,14 @@ export const blockedNow = (tend: Tend, record: PrRecord, head: string) =>
 
 const READ_NOW = "GitHub, read now";
 
-const mergedPull = shape<{ readonly merged: boolean }>({ merged: flag });
+const mergedPull = shape<{
+  readonly merged: boolean;
+  readonly title: string | null;
+}>({ merged: flag, title: absentOr(text, null) });
 
 type PullStands =
   | { readonly kind: "merged" }
-  | { readonly kind: "unmerged" }
+  | { readonly kind: "unmerged"; readonly title: string | null }
   | { readonly kind: "missing" }
   | { readonly kind: "trouble"; readonly why: string };
 
@@ -336,7 +341,10 @@ const standsOf = async (
   const decoded = decodeWith(mergedPull, read.value);
   return decoded.kind === "decoded" && decoded.value.merged
     ? { kind: "merged" }
-    : { kind: "unmerged" };
+    : {
+        kind: "unmerged",
+        title: decoded.kind === "decoded" ? decoded.value.title : null,
+      };
 };
 
 const missingWords = (ref: PrRef, number: number): string =>
@@ -355,12 +363,15 @@ const mergedSet = async (
   github: Client,
   ref: PrRef,
   book: Blocked,
+  titles: Map<string, string>,
 ): Promise<Afters> => {
   const merged: number[] = [...book.merged];
   const troubles: string[] = [];
   const missing: string[] = [];
   for (const number of prNumbers(book).filter((one) => !merged.includes(one))) {
     const read = await standsOf(github, ref, number);
+    if (read.kind === "unmerged" && read.title)
+      titles.set(`#${number}`, read.title);
     if (read.kind === "merged") merged.push(number);
     if (read.kind === "missing") missing.push(missingWords(ref, number));
     if (read.kind === "trouble")
@@ -430,7 +441,11 @@ const unreadTicket = (closed: Closed): Failure => {
 const ticketOf = (set: SetBlock): string | null =>
   set.block.kind === "ticket" ? set.block.ticket : null;
 
-const closedTickets = async (tend: Tend, book: Blocked): Promise<Tickets> => {
+const closedTickets = async (
+  tend: Tend,
+  book: Blocked,
+  titles: Map<string, string>,
+): Promise<Tickets> => {
   const tickets = book.blocks.flatMap((set) =>
     set.block.kind === "ticket" ? [set.block.ticket] : [],
   );
@@ -447,6 +462,8 @@ const closedTickets = async (tend: Tend, book: Blocked): Promise<Tickets> => {
         },
       ],
     };
+  for (const { ticket, title } of read.titles)
+    titles.set(ticket.toUpperCase(), title);
   const ending: Ending[] = [];
   const moving: Moving[] = [];
   const failed: Failure[] = [];
@@ -575,8 +592,9 @@ const liftEnded = async (
   record: PrRecord,
   book: Blocked,
   facts: PrFacts,
+  titles: Map<string, string>,
 ): Promise<Lifted> => {
-  const tickets = await closedTickets(tend, book);
+  const tickets = await closedTickets(tend, book, titles);
   const ending = [
     ...endedBy(book, facts, tend.world.clock.now()),
     ...tickets.ending,
@@ -628,6 +646,7 @@ const keptAfter = (
   plan: Planned,
   done: Done,
   merged: readonly number[],
+  titles: ReadonlyMap<string, string>,
 ): KeptAfter => {
   const base = now ?? NOT_BLOCKED;
   const same =
@@ -636,9 +655,13 @@ const keptAfter = (
   const next = plan.owed.next(base, done);
   if (next === null) return { blocked: null, same };
   const cached = [...new Set([...base.merged, ...merged])];
+  const blocks = next.blocks.map((set) => {
+    const title = titles.get(byWords(set.block))?.trim();
+    return title ? { ...set, title: clipped(inOneLine(title), 64) } : set;
+  });
   return {
     blocked: same
-      ? { ...next, merged: cached }
+      ? { ...next, blocks, merged: cached }
       : { ...next, unmet: base.unmet, judgedAt: null, merged: cached },
     same,
   };
@@ -1090,12 +1113,14 @@ const keepOnce = async (
   const names = namesOf(tend);
   const judged = await judgingNow(tend, ref, record, facts, ready.rulings);
   if ("kind" in judged) return answer(judged);
+  const titles = new Map<string, string>();
   const lifted = await liftEnded(
     tend,
     ref,
     record,
     record.blocked ?? NOT_BLOCKED,
     facts,
+    titles,
   );
   if (lifted.lifted.length > 0)
     await promiseWaits(tend, ref, lifted.record, true);
@@ -1103,7 +1128,7 @@ const keepOnce = async (
   const afters =
     book === null
       ? { merged: [], troubles: [], missing: [] }
-      : await mergedSet(github, ref, book);
+      : await mergedSet(github, ref, book, titles);
   const whole = planned(
     lifted.record,
     facts,
@@ -1150,7 +1175,13 @@ const keepOnce = async (
   const stored =
     plan.book !== null || sent.accepted.length > 0 || sent.answeredNo.length > 0
       ? await change(tend, ref, (now) => {
-          const after = keptAfter(now.blocked, plan, done, afters.merged);
+          const after = keptAfter(
+            now.blocked,
+            plan,
+            done,
+            afters.merged,
+            titles,
+          );
           const book = left.length > 0 ? NOT_BLOCKED : null;
           return {
             record: { ...now, blocked: after.blocked ?? book },
@@ -1426,6 +1457,7 @@ const moveBlocks = async (
   tend: Tend,
   ref: PrRef,
   edit: BlockEdit,
+  schedule?: string,
 ): Promise<Wrote> => {
   const by = actingHand(tend);
   if (by === null) return denied(UNDRAWN_WORDS);
@@ -1437,8 +1469,10 @@ const moveBlocks = async (
     if (edit.kind !== "remove") {
       const branch = current.record.tending?.branch;
       for (const block of edit.kind === "add" ? [edit.block] : edit.blocks) {
-        const late = untilRefusal(tend, block);
-        if (late !== null) return late;
+        if (block.kind === "until") {
+          const late = untilRefusal(tend, block, schedule);
+          if (late !== null) return late;
+        }
         if (
           branch &&
           block.kind === "ticket" &&
@@ -1561,18 +1595,32 @@ const UNTIL_AT_MOST_MS = 7 * 24 * 60 * 60_000;
 export const UNTIL_WORDS =
   "a wait ends at a time still to come, at most 7 days from now";
 
-const untilRefusal = (tend: Tend, block: Block): Refused | null => {
+const untilRefusal = (
+  tend: Tend,
+  block: Block,
+  schedule?: string,
+): Refused | null => {
   if (block.kind !== "until") return null;
   const left = block.at - tend.world.clock.now();
-  return left > 0 && left <= UNTIL_AT_MOST_MS ? null : invalid(UNTIL_WORDS);
+  if (left <= 0 || left > UNTIL_AT_MOST_MS) return invalid(UNTIL_WORDS);
+  if (
+    actingOf(tend).kind === "person" ||
+    schedule === "person" ||
+    schedule === "window"
+  )
+    return null;
+  return invalid(
+    "Wait for the ticket to close, the change to merge, a review, approvals or a check. Never guess when work will finish. For a time the person chose set schedule to person, or for a fixed deployment window set it to window.",
+  );
 };
 
 const blockRefusal = async (
   tend: Tend,
   ref: PrRef,
   block: Block,
+  schedule?: string,
 ): Promise<Refused | null> =>
-  untilRefusal(tend, block) ??
+  untilRefusal(tend, block, schedule) ??
   (await ticketRefusal(tend, ref, block)) ??
   (await pullRefusal(tend, ref, block)) ??
   (await reviewRefusal(tend, ref, block));
@@ -1585,6 +1633,7 @@ export const waitFor = async (
   ref: PrRef,
   on: string | readonly string[],
   insteadOf: string | null,
+  schedule?: string,
 ): Promise<Wrote> => {
   if (typeof on !== "string" && insteadOf !== null)
     return invalid("A list replaces all your waits. Leave insteadOf out.");
@@ -1623,9 +1672,14 @@ export const waitFor = async (
     return denied(
       `Only a wait you set can be replaced. Read pr.view to see who set ${byWords(replaced.block)}.`,
     );
+  if (
+    schedule !== undefined &&
+    !targets.some((block) => block.kind === "until")
+  )
+    return invalid("Omit schedule when waiting on work.");
   let branch = kept.record.tending?.branch ?? null;
   for (const block of targets) {
-    const refused = await blockRefusal(tend, ref, block);
+    const refused = await blockRefusal(tend, ref, block, schedule);
     if (refused !== null) return refused;
     if (block.kind === "ticket") {
       if (branch === null) {
@@ -1648,6 +1702,7 @@ export const waitFor = async (
           previous,
           insteadOf: replaced?.block ?? null,
         },
+    schedule,
   );
 };
 

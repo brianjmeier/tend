@@ -12,7 +12,7 @@ import {
 } from "./asking";
 import {
   blockedShort,
-  byWords,
+  waitName,
   endsWords,
   holdersOf,
   openAt,
@@ -317,9 +317,22 @@ export const READY: Wait = wait(
 );
 
 const blockWait = (set: SetBlock, names: Names): Wait => {
-  const line = `It waits for ${byWords(set.block)}, set by ${holdersOf(set, names)}.`;
-  const then = `It stops waiting once ${endsWords(set.block)}.`;
-  return wait("tend", "plain", blockedShort(set.block), line, then);
+  const name = waitName(set);
+  const line = `It waits for ${name}, set by ${holdersOf(set, names)}.`;
+  const end =
+    set.title && set.block.kind === "ticket"
+      ? "the ticket closes"
+      : set.title && set.block.kind === "pr"
+        ? "the change merges"
+        : endsWords(set.block);
+  const then = `It stops waiting once ${end}.`;
+  return wait(
+    "tend",
+    "plain",
+    set.title ? `waits for ${name}` : blockedShort(set.block),
+    line,
+    then,
+  );
 };
 
 const OWN_WHO: { readonly [W in Hold["who"]]: Who } = {

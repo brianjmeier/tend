@@ -394,6 +394,7 @@ export type RuntimeOptions = {
     words: string,
   ) => Promise<Answer>;
   readonly resultOf: (tendy: TendyId) => Promise<Answer>;
+  readonly waitForResult: Host["waitForResult"];
   readonly proposeName: (tendy: TendyId, name: string) => Promise<Answer>;
   readonly stand: (tendy: TendyId, line: string) => Promise<Answer>;
   readonly compactItself: (tendy: TendyId, keep: string) => Promise<Answer>;
@@ -1743,6 +1744,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         : refused("denied", owed);
     },
     resultOf: (_tend, tendy) => resultOf(tendy),
+    waitForResult: options.waitForResult,
     proposeName: async (_tend, by, name) => proposeName(by, name),
     stand: async (_tend, by, line) => stand(by, line),
     compact: async (_tend, by, keep) => compactItself(by, keep),

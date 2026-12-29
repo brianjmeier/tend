@@ -1157,7 +1157,7 @@ describe("the head that starts a change waits on it, through Build and land's pr
     await loop.look();
     expect([started, reviewing, loop.g.promised(loop.head)]).toEqual([
       ["shelf to land"],
-      ["shelf #1 to land (our Reviewer, draft · round 1)"],
+      ["shelf to land (our Reviewer, draft · round 1)"],
       [],
     ] as never);
   });
@@ -1218,8 +1218,8 @@ describe("what the head waits for stays short, and the board says the rest", () 
 
   test("one change with a whole proof for a title promises a line that holds its first words", async () => {
     const loop = loopGarden();
-    const built = await loop.start("shelf", "Build the shelf.");
-    loop.titles.set(built, PROOF);
+    const built = await loop.start("THE-12", PROOF);
+    loop.titles.set(built, "A different change title");
     await loop.handIn(built, "Build the shelf");
     loop.shows(built);
     await loop.look();
@@ -4648,7 +4648,7 @@ describe("the plan says what waits on what", () => {
     const shelves = (
       (await flow()) as { readonly nodes: readonly (readonly Json[])[] }
     ).nodes
-      .filter((one) => one.length === 6 && one[1] === "shelf #1")
+      .filter((one) => one.length === 6 && one[1] === "shelf")
       .map((one) => (one[3] as readonly Json[])[0]);
     expect([
       second !== first,
@@ -5713,7 +5713,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       doneOf(taken),
       assigned,
       change[1],
-      stepOf(read, "PR 1"),
+      stepOf(read, "shelf"),
       edges.filter((one) => one[1] === change[0]).map((one) => one[2]),
       g
         .record()
@@ -5723,7 +5723,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       "stopped",
       { taken: { link: LINK, reviewer: reviewers()[0]! } },
       1,
-      "PR 1 #1",
+      "shelf",
       "our Reviewer",
       ["tends", "reviews", "waits on"],
       ["Build the shelf.", "Put the jars on the shelf."],
@@ -7140,6 +7140,33 @@ describe("the tickets on the head's board", () => {
     ]);
   });
 
+  test("the board and garden wait on the same ticket goal before and after the pull opens", async () => {
+    const loop = ticketGarden();
+    const goal = "Keep the lid shut";
+    const built = await loop.start("THE-12", goal + "\n\nIt slides off.");
+    expect(loop.g.promised(loop.head).map((one) => one.words)).toEqual([
+      goal + " to land",
+    ]);
+    doneOf(
+      await loop.lead.call("build-and-land.start", {
+        key: "THE-13",
+        brief: "Stack the jars",
+        waitsOn: ["THE-12"],
+      }),
+    );
+    loop.titles.set(built, "fix: add a latch");
+    await firstRound(loop, built);
+    const rows = (await shownIn(loop)).items;
+    expect(rows.find((one) => one.opens === built)).toMatchObject({
+      title: goal,
+      reference: "View change",
+      address: LINK,
+    });
+    expect(rows.find((one) => one.title === "Stack the jars")?.word).toBe(
+      "Waiting for Keep the lid shut to land",
+    );
+  });
+
   test("one that waits on another ticket stands in New with what it waits for, and opens no garden", async () => {
     const loop = ticketGarden();
     await loop.start("shelf", "Build the shelf.");
@@ -7313,7 +7340,7 @@ describe("the flow on the head's board", () => {
     ] as never);
   });
 
-  test("a ticket known only by its number is titled by what its brief opens with, then by its pull request's title once there is one", async () => {
+  test("a ticket keeps its goal once there is a pull request", async () => {
     const loop = loopGarden();
     const built = await loop.start(
       "THE-12",
@@ -7331,8 +7358,8 @@ describe("the flow on the head's board", () => {
     loop.titles.set(built, "fix(shelf): Keep the lid on when the door shuts");
     await firstRound(loop, built);
     expect([before, await titled()]).toEqual([
-      ["“Keep the lid on the shelf.” (THE-12)"],
-      ["fix(shelf): Keep the lid on when the… #1"],
+      ["Keep the lid on the shelf."],
+      ["Keep the lid on the shelf."],
     ]);
   });
 
@@ -11804,7 +11831,7 @@ describe("the flow on the head's board", () => {
     const reviewer = reviewers().at(-1)!;
     const seedNode = [
       "w1",
-      "seed #1",
+      "seed",
       "draft · round 1",
       ["our Reviewer", "plain"],
       "Alder's garden",

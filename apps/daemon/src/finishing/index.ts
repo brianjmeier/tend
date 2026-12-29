@@ -13,6 +13,10 @@ import type {
   TurnEvents,
 } from "../../../../packages/programs/src/index";
 import { done, refused } from "../../../../packages/tend/src/answers";
+import {
+  resultWaits,
+  finishedWords,
+} from "../../../../packages/tend/src/result-waits";
 import { resultCallsWords } from "../../../../packages/tend/src/holding";
 import type { CallName } from "../../../../packages/tend/src/ids";
 import {
@@ -75,6 +79,13 @@ export type Assigning = Obligated & {
 export type Finished = {
   reminded(tendy: TendyId, round: number): boolean;
   resulted(tendy: TendyId): void;
+  waitForResult(
+    by: TendyId,
+    peer: TendyId,
+    after: string | null,
+    stop: boolean,
+  ): Answer;
+  observed(roster: Roster): void;
   assigned(tendy: TendyId, by: Hand, about: Assigning | null): void;
   again(tendy: TendyId, about: Assigning): boolean;
   settled(tendy: TendyId, obligation: Obligated): void;
@@ -90,11 +101,7 @@ export type Finished = {
   follow(signal: AbortSignal): Promise<void>;
 };
 
-export const finishedWords = (
-  name: string,
-  outcome: string,
-  words: string,
-): string => `${name} finished: ${outcome}: ${words}`;
+export { finishedWords };
 
 export const RESULT_LOOK = "finishing/result";
 
@@ -534,6 +541,28 @@ export const finishing = ({
     });
   };
 
+  const peers = resultWaits({
+    waiting: (who) => {
+      const part = partOf(who);
+      return part === "none" ? [] : part.peers;
+    },
+    starter: (peer) => {
+      const part = partOf(peer);
+      return part === "none" ? null : part.starter;
+    },
+    save: (who, peers, news) => {
+      const was = partOf(who);
+      const part = was === "none" ? obligationsOnly() : was;
+      settle(
+        who,
+        part,
+        { ...part, peers },
+        news.map((one) => ({ ...one, to: who, kind: "told" })),
+        null,
+      );
+    },
+  });
+
   const idleJudged = (
     occasion: Occasion,
     entry: RosterEntry,
@@ -650,6 +679,7 @@ export const finishing = ({
     listed.forEach((entry) => {
       const was = partOf(entry.id);
       if (was === "none") return;
+      peers.track(entry.id, was.peers);
       was.promised.forEach((one) => arm(entry.id, one));
       if (was.sending.length > 0)
         own(`telling again how ${entry.id} finished`, () =>
@@ -663,6 +693,7 @@ export const finishing = ({
           was.starter === null ? null : (listed.get(was.starter) ?? null),
         );
     });
+    peers.observed({ entries });
   };
 
   const begun = (tendy: TendyId, by: Begun): void => {
@@ -884,6 +915,9 @@ export const finishing = ({
       );
     },
     resulted: (tendy) => judge(tendy, { kind: "result" }),
+    waitForResult: (by, peer, after, stop) =>
+      peers.wait(roster(), by, peer, after, stop),
+    observed: peers.observed,
     unstall,
     unrevived: (tendy) => {
       const was = partOf(tendy);
@@ -994,6 +1028,7 @@ export const finishing = ({
     },
     woke: awoke,
     forget: (tendy) => {
+      peers.track(tendy, []);
       for (const key of [...armed.keys()])
         if (key.startsWith(`${tendy}/`)) {
           clock.clearTimeout(armed.get(key));

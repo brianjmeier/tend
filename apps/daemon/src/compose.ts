@@ -2866,6 +2866,7 @@ const composeIn = async (
     report,
   });
   finishedLater = finished;
+  lookup.watch(finished.observed, life.signal);
   const agentIdle = SettingId.spelled(limitId("agents", "idleLimit"));
   const releaser = releasing({
     world,
@@ -3048,6 +3049,7 @@ const composeIn = async (
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
     fate: (tendy) => roster.fate(tendy),
+    waitForResult: finished.waitForResult,
     resultOf: async (tendy) => {
       const listed =
         showing.host(tendy).kind === "away"

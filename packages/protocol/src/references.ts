@@ -59,7 +59,12 @@ export const unnamedReference = (texts: readonly string[]): string | null => {
   for (const text of texts.map(outsideCode)) {
     for (const { title, at } of namedIn(text)) {
       titles.add(title);
-      for (const reference of referencesIn(at)) works.add(workOf(reference));
+      const references = referencesIn(at);
+      if (references.some((ref) => workOf(ref).includes("-"))) {
+        const pull = references.find((ref) => !workOf(ref).includes("-"));
+        if (pull) return pull;
+      }
+      for (const reference of references) works.add(workOf(reference));
     }
     const untitled = [...titles].reduce(
       (rest, title) => rest.replaceAll(title, ""),
@@ -74,7 +79,7 @@ export const unnamedReference = (texts: readonly string[]): string | null => {
 };
 
 export const unnamedWords = (reference: string): string =>
-  `the person knows work by its title, and ${reference} alone tells them nothing: write “its title” (${reference}), with the real title in the quotes, where you first name it. Read the title first when you do not have it`;
+  `The person knows work by its goal. ${reference} alone tells them too little. Use the ticket’s short title, and leave out the pull request when there is a ticket. If you need a reference, write “its title” (${reference}) with the real title`;
 
 export const titled = (title: string, reference: string): string =>
   `“${title.replaceAll("“", "‘").replaceAll("”", "’")}” (${reference})`;

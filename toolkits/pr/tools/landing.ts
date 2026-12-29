@@ -44,7 +44,7 @@ const HEAD = {
 
 export const landingTools = {
   waitFor: defineTool({
-    says: `Say what a pull request you tend, or one kept in the garden you head, waits for: on is a list of all the waits you set now. It replaces yours together, leaving everyone else’s waits in place. Use [] to end yours. A single string adds one as before. Each is a ticket key, until it closes, a pull request like #41, until it merges, review: <login>, until that person, already asked for a review, approves it or asks for changes, approvals: <n>, until it has that many at its head, check: <check>, until it passes there, or until <time in UTC>, such as its turn at a review bot that reads only so often. A comment of theirs ends nothing: you are told of it once, and lift the wait with pr.unblock only if a comment was all you were told to wait for. An agreed change can merge once nothing holds it, a review still asked for or not: told to wait for someone's review, or for another change to go first, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. At a scheduled time the current Tendy tending the change gets the notice too. A time releases a hold. It never sends a review request. The Tendy tending the change checks what remains and follows through. A time also excuses what it owes you until it comes, and a ticket or pull request for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. A review, approvals or a check excuses your rest for ${WAIT_LASTS_WORDS} but not what it owes you, and saying it again renews it too. The ticket its own branch names is refused, as it closes only when this pull request merges. What proves the change, and what needs the person's yes, is said with pr.agree, never held here. Stop waiting with pr.unblock. With a single string, insteadOf replaces one of your waits.`,
+    says: `For a pull request you tend or one in the garden you head, name the events that release it: on is a list of all the waits you set now. It replaces yours together, leaving everyone else’s waits in place. Use [] to end yours. A single string adds one as before. Use a ticket key for closure, #41 for a merge, review: <login> for a requested reviewer to approve or ask for changes, approvals: <n> for that count at this head, or check: <check> for a passing check. Never estimate when work will finish. Use until <time in UTC> only when the time itself matters, with schedule set to person for a time they chose or window for a fixed opening such as an overnight deployment. A reviewer’s comment ends nothing: you are told of it once, and lift the wait with pr.unblock only if a comment was all you were told to wait for. An agreed change can merge once nothing holds it, a review still asked for or not: told to wait for someone's review, or for another change to go first, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. At a scheduled time the current Tendy tending the change gets the notice too. A time releases a hold. It never sends a review request. The Tendy tending the change checks what remains and follows through. A time also excuses what it owes you until it comes, and a ticket or pull request for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. A review, approvals or a check excuses your rest for ${WAIT_LASTS_WORDS} but not what it owes you, and saying it again renews it too. The ticket its own branch names is refused, as it closes only when this pull request merges. What proves the change, and what needs the person's yes, is said with pr.agree, never held here. Stop waiting with pr.unblock. With a single string, insteadOf replaces one of your waits.`,
     input: {
       ...PR,
       on: {
@@ -62,6 +62,13 @@ export const landingTools = {
         optional: true,
         description:
           "The wait this one takes the place of, written as pr.view lists it. Left out: it is added to those that stand.",
+      },
+      schedule: {
+        type: "string",
+        enum: ["person", "window"],
+        optional: true,
+        description:
+          "Only for until. A time the person gave or a fixed window independent of when work finishes.",
       },
     },
     onlyReads: false,
@@ -82,6 +89,7 @@ export const landingTools = {
           refOf(input),
           typeof on === "string" ? on : on.value,
           input.insteadOf ?? null,
+          input.schedule,
         ),
       );
     },

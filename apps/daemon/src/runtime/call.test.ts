@@ -1013,6 +1013,8 @@ const benchOn = async (
     above: async () => ({ kind: "none" }),
     endedBy: (tendy) => c.endedBy(tendy),
     fate: (tendy) => c.fate(tendy),
+    waitForResult: () =>
+      refused("unreachable", "no result waits on this bench"),
     resultOf: async () =>
       refused("unreachable", "no result is read on this bench"),
     chosen: (garden, setting) => {
