@@ -586,6 +586,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           kind: "told" as const,
           owner,
           body: noticeOf(one.state),
+          stopped: one.state === "stopped",
           key,
           version,
         };
@@ -617,11 +618,16 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     }
     const { owner, body, key, version } = notice;
     if ((await tend.store.get(key)) === version) return settled;
-    const result = await unpromised(tend, owner, body);
+    const result = await unpromised(tend, owner, notice.stopped ? null : body);
     if (result.kind === "refused")
       return { kind: "failed", refusal: result.refusal };
+    if (notice.stopped) {
+      const said = await tend.fyi(owner as TendyId, body);
+      if (said.kind === "refused")
+        return { kind: "failed", refusal: said.refusal };
+    }
     await tend.store.put(key, version);
-    // A holder that gave it back meanwhile cleared this before it was kept. Without an answer it stands: the mail has gone.
+    // A holder that gave it back meanwhile cleared this before it was kept. Without an answer it stands: the notice has gone.
     const now = await noted(tend, owner).catch(() => undefined);
     if (now === null) await tend.store.remove(key);
     return settled;
