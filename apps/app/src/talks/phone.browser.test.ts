@@ -70,6 +70,83 @@ const finger = (view: Bun.WebView) => {
   return { pull, lift, tap };
 };
 
+const openColumns = async (view: Bun.WebView) =>
+  Number(
+    await view.evaluate(`(async () => {
+      phone.columns();
+      await phone.press("[data-home-bar]");
+      await phone.press("[data-board-line]");
+      await phone.ready("[data-board-sheet] [data-columns]");
+      window.row = document.querySelector("[data-board-sheet] [data-columns]");
+      window.sheet = row.closest("[data-board-page]");
+      window.review = () => row.querySelector('[data-group="Review"]');
+      window.centered = () => {
+        const offset = review().getBoundingClientRect().left - row.getBoundingClientRect().left;
+        return Math.abs(offset - (row.clientWidth - review().offsetWidth) / 2) < 2;
+      };
+      row.scrollIntoView({block:"center"});
+      await phone.frame();
+      return Math.round(row.getBoundingClientRect().top + 30);
+    })()`),
+  );
+
+browserTest(
+  "phone board columns snap one at a time and the selected column survives a refresh with its cards tappable",
+  () =>
+    phone(async (view) => {
+      const y = await openColumns(view);
+      expect(
+        await view.evaluate(
+          `row.scrollWidth > row.clientWidth && row.querySelector('[data-waits]') === null`,
+        ),
+      ).toBe(true);
+      const { pull, lift, tap } = finger(view);
+      await pull(302, y, -218);
+      await lift();
+      await view.evaluate("phone.until(centered)");
+      await view.evaluate(`(async () => {
+        phone.columns(true);
+        await phone.until(() => review().textContent.includes("Rechecked"));
+        await phone.frame();
+      })()`);
+      expect(await view.evaluate("centered()")).toBe(true);
+      await tap('[data-board-sheet] [data-group="Review"] button');
+      await view.evaluate("phone.ready('[data-page-of=t-moss]')");
+      expect(await view.evaluate("phone.state().page")).toBe("t-moss");
+    }),
+);
+
+browserTest(
+  "on a narrow phone the last column fits and a vertical drag on it scrolls the board",
+  () =>
+    phone(async (view) => {
+      const y = await openColumns(view);
+      const { pull, lift } = finger(view);
+      const slide = async () => {
+        await pull(258, y, -199);
+        await lift();
+      };
+      await slide();
+      await view.evaluate("phone.until(centered)");
+      await slide();
+      await view.evaluate(
+        "phone.until(() => row.scrollLeft + row.clientWidth >= row.scrollWidth - 1)",
+      );
+      expect(
+        await view.evaluate(`(() => {
+      const done = row.querySelector('[data-group="Done"]').getBoundingClientRect();
+      return done.left >= 0 && done.right <= innerWidth && sheet.scrollWidth === sheet.clientWidth;
+    })()`),
+      ).toBe(true);
+      const before = Number(await view.evaluate("sheet.scrollTop"));
+      await pull(160, y, 0, -115);
+      await lift();
+      expect(Number(await view.evaluate("sheet.scrollTop"))).toBeGreaterThan(
+        before,
+      );
+    }, 320),
+);
+
 browserTest(
   "the question covers Home without replacing it, and closing it restores the same navigable panel",
   () =>

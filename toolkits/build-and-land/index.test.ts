@@ -22,6 +22,7 @@ import {
 import { gardenDescribedBy } from "tend/testing";
 import board from "../board/index";
 import { KIT_DESCRIBER } from "../../packages/kit/src/index";
+import { decodeWith, listed } from "../../packages/protocol/src/index";
 
 import build from "../build/index";
 import github from "../github/index";
@@ -6913,6 +6914,40 @@ describe("the tickets on the head's board", () => {
 });
 
 describe("the flow on the head's board", () => {
+  test("a missing PR setting warns the lead without losing a successful start", async () => {
+    const { g, lead } = gardenOf(
+      BY_ITS_CLOCK,
+      { ...keeping, settings: [] },
+      LEAD,
+    );
+    const request = { key: "lids", brief: "Keep the lids on.", waitsOn: [] };
+    const start = async () =>
+      doneOf(await lead.call("build-and-land.start", request));
+    const first = await start();
+    expect(first.landing).toContain("pr.nothingWithoutYou");
+    expect(first.started).toBeDefined();
+    expect((await start()).started).toEqual(first.started);
+    expect(g.record().starts).toHaveLength(1);
+  });
+
+  test("the lead learns about a blanket approval rule before any PR exists and sees it expire", async () => {
+    const { g, lead } = loopGarden();
+    g.choose("pr.nothingWithoutYou", "until 2026-01-05T09:20:00Z");
+    const flow = async () => doneOf(await lead.call("build-and-land.flow", {}));
+    expect((await flow()).landing).toContain("until 2026-01-05T09:20:00Z");
+    const start = doneOf(
+      await lead.call("build-and-land.start", {
+        key: "shelf",
+        brief: "Build the shelf.",
+        waitsOn: [],
+      }),
+    );
+    expect(start.landing).toContain("every change");
+    await g.advance(20 * 60_000);
+    expect((await flow()).landing).toBeUndefined();
+    g.choose("automations", "off");
+    expect((await flow()).landing).toContain("Automations");
+  });
   test("with nothing started it draws no Tendy and says in one line how a Builder is started", async () => {
     const { g, head } = loopGarden();
     await g.advance(FLOW_EVERY_MS);
@@ -9224,6 +9259,32 @@ describe("the flow on the head's board", () => {
     ]).toEqual([40, false, false, 20, leftOutName(2, 0)] as never);
   });
 
+  test("the live columns and totals keep older and newer work even when the graph is full", async () => {
+    const loop = gardenOf(
+      BY_ITS_CLOCK,
+      keeping,
+      leadOn("build-and-land.progress"),
+    );
+    const child = await gardenUnder(loop, "Alder");
+    for (let n = 1; n <= 41; n++) await startIn(loop, child, `k${n}`);
+    await loop.passes(FLOW_EVERY_MS);
+    const read = loop.g.reading(loop.head, "build-and-land.progress", {});
+    if (read?.kind !== "read") throw new Error("No live progress");
+    const rows = decodeWith(listed, read.value);
+    if (rows.kind !== "decoded" || !("items" in rows.value))
+      throw new Error("No rows");
+    expect(rows.value.items).toHaveLength(41);
+    expect(new Set(rows.value.items.map((item) => item.id)).size).toBe(41);
+    expect(
+      rows.value.items.every((item) =>
+        item.tags.some((tag) => tag.word.includes("Alder")),
+      ),
+    ).toBe(true);
+    const answer = doneOf(await loop.lead.call("build-and-land.flow", {}));
+    expect(answer.progress).toMatchObject({ "In progress": 41 });
+    expect(answer.flow).toMatchObject({ name: leftOutName(1, 1) });
+  });
+
   test("past 40 nodes of open changes only, the ones that moved last leave and the one waiting longest stays, and the name says how many left out are open", async () => {
     const loop = loopGarden();
     const { g, start, flow } = loop;
@@ -9469,7 +9530,7 @@ describe("Build and land looks at once at what its own Tendies just did", () => 
   };
 
   // GitHub as it goes on by itself: it answers every read from what each change is now.
-  const living = (kit: typeof buildAndLand) => {
+  const living = (kit: typeof buildAndLand, lead = LEAD) => {
     let looking = 0;
     let most = 0;
     // Every look reads its changes one by one with pr.view, so two reads at a time are two looks at a time.
@@ -9492,7 +9553,7 @@ describe("Build and land looks at once at what its own Tendies just did", () => 
         },
       },
     } as typeof keeping;
-    const loop = gardenOf(kit, pulls, LEAD);
+    const loop = gardenOf(kit, pulls, lead);
     const { g } = loop;
     const kept = new Map<string, Kept>();
     const now = () => g.clock.now();
@@ -9694,6 +9755,74 @@ describe("Build and land looks at once at what its own Tendies just did", () => 
       loop.toHead(),
     ]).toEqual([1, before[0]! + 1, before[1]! + 1, 1, 1, [landedLetter(LINK)]]);
   });
+
+  test.each(["never", "always"])(
+    "unattended from ticket to board and merge with the personal approval rule set to %s",
+    async (rule) => {
+      const loop = living(buildAndLand, leadOn("build-and-land.progress"));
+      loop.g.choose("pr.nothingWithoutYou", rule);
+      const built = await loop.starts("shelf");
+      const read = () => {
+        const result = loop.g.reading(loop.head, "build-and-land.progress", {});
+        if (result?.kind !== "read")
+          throw new Error("Progress board was not read");
+        const rows = decodeWith(listed, result.value);
+        if (rows.kind !== "decoded") throw new Error(rows.why);
+        return rows.value;
+      };
+      await loop.passes(FLOW_EVERY_MS);
+      expect(read()).toMatchObject({
+        items: [
+          { group: "In progress", title: expect.stringContaining("shelf") },
+        ],
+      });
+      await loop.handsIn(built);
+      await loop.soon();
+      await explains(loop.g, built, loop.heads.get(built)!);
+      const reviewer = loop.reviewers()[0]!;
+      doneOf(await loop.post(reviewer, built, "approve"));
+      const change = loop.kept.get(built)!;
+      change.shown = { ...change.shown, approved: false };
+      await loop.passes(4 * LOOK_MS);
+      const blocked = rule === "always";
+      expect([loop.readies(), change.merged.length]).toEqual([
+        blocked ? 0 : 1,
+        0,
+      ]);
+      expect(read()).toMatchObject({
+        items: [
+          {
+            address: LINK,
+            group: blocked ? "Needs you" : "In progress",
+            opens: blocked ? loop.head : null,
+          },
+        ],
+      });
+      const snapshot = doneOf(await loop.lead.call("build-and-land.flow", {}));
+      expect(snapshot.progress).toMatchObject({
+        "Needs you": blocked ? 1 : 0,
+        Merged: 0,
+      });
+      change.shown = { ...change.shown, approved: true };
+      await loop.passes(4 * LOOK_MS);
+      expect(change.merged.length).toBe(blocked ? 0 : 1);
+      expect(read()).toMatchObject({
+        items: [{ address: LINK, group: blocked ? "Needs you" : "Merged" }],
+      });
+      expect(
+        loop.g.record().asks.filter((ask) => ask.key?.startsWith(yesKey(ONE))),
+      ).toHaveLength(blocked ? 1 : 0);
+      if (blocked) {
+        // The person lifts the blanket rule. No second hand-in or per-PR reply.
+        loop.g.choose("pr.nothingWithoutYou", "never");
+        await loop.passes(4 * LOOK_MS);
+        expect([loop.readies(), change.merged.length]).toEqual([1, 1]);
+        expect(read()).toMatchObject({
+          items: [{ address: LINK, group: "Merged" }],
+        });
+      }
+    },
+  );
 
   type Course = {
     readonly phase: number;

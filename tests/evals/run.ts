@@ -16,6 +16,7 @@ import {
   reachWithout,
 } from "./computer-reach/suite";
 import { choice } from "./ask-or-proceed/suite";
+import { unattended } from "./unattended/suite";
 import { named } from "./named-work/suite";
 import { visualAsks } from "./visual-asks/suite";
 import { noRepeat } from "./no-repeat/suite";
@@ -24,6 +25,7 @@ const released = [visual, listeners];
 const suites = [
   ...released,
   choice,
+  unattended,
   computerUse,
   reach,
   reachWithout,

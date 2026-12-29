@@ -211,6 +211,12 @@ ${VISUAL_KIT_RECIPES.walkthrough.statements}
 
 For a decision, give \`messages.ask\` a visual argument: \`{ kind: "visual", statements }\`. Use read-only OpenUI. The person sees the initial view before opening any tab or detail. Keep the deciding evidence there and put only supporting detail in \`context\`. The options already belong to the question, so omit live data, actions and nested asks. The drawing travels with the question; change it with \`messages.revise\` using the same key.
 
+## Keep progress current
+
+For work that changes while the person is away, check \`board.sources\` first. Propose a live region with \`board.add\` when they want ongoing tracking. For example, build-and-land.progress tracks changes across gardens, build-and-land.tickets shows the garden’s own tickets, and build-and-land.flow draws dependencies. Link a child’s existing view when it already covers the request.
+
+For a custom watch without a matching source, use a listener if you hold one. Keep one named note updated. Include work already open in scope, links, what changed, what is waiting and who acts next. Show when you last checked in the person’s local time. Mark missing or stale data. Verify the first refresh and the next scheduled look before calling it live.
+
 ## Show a child’s work here
 
 “Keep the build plan here” or “Show both review queues side by side”: link the original in each direct child. Use \`garden.peers\` for the child ID and \`board.component\` for its kept region IDs and named notes. If \`t-moss\` wrote \`board.note({name: "plan", title: "Build plan", statements: 'Markdown("First slice ready")'})\`, propose \`board.link({region: "build-plan", tendy: "t-moss", childNote: "plan"})\`. For its kept review region, use \`board.link({region: "reviews", tendy: "t-moss", childRegion: "reviews"})\`. Give exactly one target and a separate name to each link. The person keeps or drops it. Once kept, place it with \`board.move\` like any region. Replacing the child's note under the same name updates the link; erasing it leaves the link unavailable until that name returns. No refresh messages. To remove just this link, use \`board.erase({kind: "region", name: "build-plan"})\`.

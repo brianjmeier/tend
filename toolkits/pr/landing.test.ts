@@ -763,6 +763,16 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     mutates(g, 1);
     comments(g, 1);
     const lifted = doneOf(await keepAs(fixer));
+    const notices = () =>
+      g.record().mails.filter((mail) => mail.body.includes("its time came"));
+    expect(
+      notices()
+        .map((mail) => mail.to)
+        .sort(),
+    ).toEqual([idOf(lead), idOf(fixer)].sort());
+    shows(g);
+    doneOf(await keepAs(fixer));
+    expect(notices()).toHaveLength(2);
     expect([why(past), why(far), kindOf(set), lifted.wrote]).toEqual([
       UNTIL_WORDS,
       UNTIL_WORDS,
@@ -932,6 +942,12 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     for (let read = 0; read < 100; read += 1) shows(g, owing, DRAFT);
     await g.advance(HOUR_MS);
     await g.acted();
+    expect(
+      g
+        .record()
+        .mails.filter((mail) => mail.body.includes("its time came"))
+        .map((mail) => mail.to),
+    ).toEqual([idOf(fixer)]);
     expect([before, await stands()]).toEqual([
       ["nothing", 1],
       ["owed", 0],

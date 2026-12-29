@@ -151,7 +151,13 @@ import {
 } from "./older";
 import { watcherOf } from "./open-pulls";
 import { promiseWaits } from "./upstream";
-import { actorRefusal, actRefusal, forTender, looksAfter } from "./tender";
+import {
+  actorRefusal,
+  actRefusal,
+  forTender,
+  looksAfter,
+  tenderOf,
+} from "./tender";
 import {
   judgingNow,
   judgingOf,
@@ -474,10 +480,12 @@ const toldHolders = async (
   tend: Tend,
   set: SetBlock,
   words: string,
+  tender: string | null = null,
 ): Promise<string | null> => {
-  const hands = tendyHolders(set);
-  if (hands.length === 0) return null;
-  const live = hands.flatMap((hand) => {
+  const hands = new Set(tendyHolders(set));
+  if (tender !== null) hands.add(`${TENDY}${tender}`);
+  if (hands.size === 0) return null;
+  const live = [...hands].flatMap((hand) => {
     const entry = entryOf(tend, hand);
     return entry === null ? [] : [entry];
   });
@@ -504,12 +512,17 @@ const toldOf = async (
   tend: Tend,
   ref: PrRef,
   ended: Ending,
+  record: PrRecord,
 ): Promise<string> => {
   const by = byWords(ended.set.block);
   const told = await toldHolders(
     tend,
     ended.set,
     liftedMail(ended.set, ref.number, ended.why),
+    // A lead can book a time for a PR that another Tendy tends.
+    ended.set.block.kind === "until" && record.tending?.left === null
+      ? tenderOf(tend, record.tending)
+      : null,
   );
   return told === null ? by : `${by}: ${told}`;
 };
@@ -596,7 +609,7 @@ const liftEnded = async (
     };
   const lifted: string[] = [];
   for (const one of changed.value.gone)
-    lifted.push(await toldOf(tend, ref, one));
+    lifted.push(await toldOf(tend, ref, one, changed.record));
   for (const one of changed.value.moved)
     lifted.push(await movedOf(tend, ref, one));
   return { record: changed.record, lifted, failed: tickets.failed };

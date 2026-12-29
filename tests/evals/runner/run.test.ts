@@ -12,6 +12,7 @@ import { visual } from "../visual-kit/suite";
 import { listeners } from "../listeners/suite";
 import { computerUse } from "../computer-use/suite";
 import { named } from "../named-work/suite";
+import { unattended } from "../unattended/suite";
 import { loadRole } from "./role";
 
 test("a partial, duplicated or reordered tool trace is incomplete", () => {
@@ -176,7 +177,7 @@ test("a suite that adds a toolkit to its role offers its tools, records it and r
   const out = join(root, "results");
   try {
     standIn(root);
-    const live = (suite: string, id: string) => {
+    const live = (suite: string, id: string, call = "computer.look") => {
       const dir = join(out, suite);
       const result = Bun.spawnSync(
         [
@@ -194,9 +195,19 @@ test("a suite that adds a toolkit to its role offers its tools, records it and r
       return {
         dir,
         carries: trial.carries,
-        offers: tools.some((tool) => tool.call === "computer.look"),
+        offers: tools.some((tool) => tool.call === call),
       };
     };
+    const overnight = live("unattended", "overnight", "build-and-land.start");
+    expect(overnight.carries).toEqual(["build-and-land"]);
+    expect(overnight.offers).toBe(true);
+    // The stand-in never starts the ticket. An observed miss must survive replay.
+    expect(replay([unattended], overnight.dir)[0]?.grade).toMatchObject({
+      passed: false,
+      selection: false,
+      handoff: false,
+      board: false,
+    });
     const adds = live("computer-use", "read-only");
     const plain = live("named-work", "colour");
     expect([adds.carries, adds.offers]).toEqual([["computer"], true]);
