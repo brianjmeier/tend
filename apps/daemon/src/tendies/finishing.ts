@@ -29,6 +29,7 @@ import type {
   RosterEntry,
   Stall,
 } from "../../../../packages/tend/src/ports";
+import type { ResultWait } from "../../../../packages/tend/src/result-waits";
 import { partKey } from "../runtime/stores";
 import {
   directKeysUnderIfIndexed,
@@ -76,6 +77,7 @@ export type Finishing = {
   readonly obligations: readonly Obligation[];
   readonly settledRounds: readonly SettledRound[];
   readonly promised: readonly Promised[];
+  readonly peers: readonly ResultWait[];
 };
 
 // The last round of each obligation its toolkit settled: assigned again, it counts on from there, so no reminder or stall reuses a mail key.
@@ -192,6 +194,7 @@ const finishingCodec = filledSince(
     obligations: [],
     settledRounds: [],
     promised: [],
+    peers: [],
   },
   struct<Finishing>({
     starter: nullable(TendyIdCodec),
@@ -202,6 +205,13 @@ const finishingCodec = filledSince(
     obligations: list(obligationCodec),
     settledRounds: list(settledRoundCodec),
     promised: list(promisedCodec),
+    peers: list(
+      struct<ResultWait>({
+        peer: TendyIdCodec,
+        name: text,
+        after: nullable(text),
+      }),
+    ),
   }),
 );
 
@@ -256,6 +266,7 @@ export const firstRound = (
   obligations: [],
   settledRounds: [],
   promised: [],
+  peers: [],
 });
 
 const NO_RESULT: Round = { n: 0, state: "closed", cause: null, miss: null };
@@ -272,6 +283,7 @@ export const obligationsOnly = (): Finishing => ({
   obligations: [],
   settledRounds: [],
   promised: [],
+  peers: [],
 });
 
 export const sameObligation = (one: Obligated, other: Obligated): boolean =>
@@ -279,11 +291,12 @@ export const sameObligation = (one: Obligated, other: Obligated): boolean =>
 
 export const finishingPart = (
   tendy: TendyId,
-  finishing: Finishing,
+  { peers = [], ...finishing }: Finishing,
 ): readonly [PartKey, Json] => [
   finishingKey(tendy),
   {
     ...finishing,
+    ...(peers.length > 0 ? { peers } : {}),
     // Written only where it says something, so that an older Tend still reads every other record.
     promised: finishing.promised.map(({ excuses, ...one }) =>
       excuses === "everything" ? one : { ...one, excuses },

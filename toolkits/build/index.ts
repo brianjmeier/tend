@@ -11,6 +11,8 @@ import {
   isRecord,
   json,
   list,
+  NAME_AT_MOST,
+  nameKey,
   nullable,
   parseCommitId,
   refused,
@@ -25,11 +27,13 @@ import {
   type Decoder,
   type Json,
   type RosterEntry,
+  type Stored,
   type Tend,
   type TendyId,
 } from "tend";
 
 import { FIX_THE_KIND } from "../review/index";
+import { ticketNamed } from "./title";
 
 type Finding = {
   readonly path: string;
@@ -75,6 +79,7 @@ type Kept = {
   readonly role: string;
   readonly brief: string;
   readonly builder: string | null;
+  readonly startName: string | null;
   readonly starts: number;
   readonly round: number;
   readonly then: Then;
@@ -143,12 +148,13 @@ const builderCodec = struct<Builder>({
 });
 
 const keptCodec = filledSince(
-  { release: RELEASED, generation: null },
+  { release: RELEASED, generation: null, startName: null },
   struct<Kept>({
     key: text,
     role: text,
     brief: text,
     builder: nullable(text),
+    startName: nullable(text),
     starts: whole,
     round: whole,
     then: keptThen,
@@ -259,8 +265,40 @@ const findingsWords = (
     ...findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`),
   ].join("\n");
 
-const nameOf = (key: string, n: number): string =>
-  (n === 1 ? key : `${key} ${n}`).slice(0, 64);
+const nameOf = (
+  tend: Tend,
+  key: string,
+  brief: string,
+  start: number,
+  stored: Stored,
+): string => {
+  const goal = [...ticketNamed({ key, brief })];
+  const taken = new Set(
+    [...tend.roster().entries, ...tend.archived()].map((one) =>
+      nameKey(one.name),
+    ),
+  );
+  // Another assignment can have picked a name before its Builder appears.
+  for (const at of stored.keys()) {
+    if (!at.startsWith(WORK)) continue;
+    const pending = stored.get(at);
+    if (
+      isRecord(pending) &&
+      pending.builder === null &&
+      typeof pending.startName === "string"
+    )
+      taken.add(nameKey(pending.startName));
+  }
+  for (let n = start; ; n += 1) {
+    const suffix = n === 1 ? "" : ` ${n}`;
+    const name =
+      goal
+        .slice(0, NAME_AT_MOST - suffix.length)
+        .join("")
+        .trimEnd() + suffix;
+    if (!taken.has(nameKey(name))) return name;
+  }
+};
 
 const picksBoth = (tend: Tend, role: string): boolean => {
   const picks = (
@@ -280,6 +318,7 @@ const fresh = (key: string, role: string, brief: string, then: Then): Kept => ({
   role,
   brief,
   builder: null,
+  startName: null,
   starts: 0,
   round: 1,
   then,
@@ -306,15 +345,16 @@ const claimStart = async (
     kept: null,
     refusal: null,
   };
-  const written = await tend.store.update(workKey(key), (raw) => {
-    const now = keptIn(raw) ?? fresh(key, role, brief, then);
+  const written = await tend.store.transact((stored) => {
+    const now =
+      keptIn(stored.get(workKey(key))) ?? fresh(key, role, brief, then);
     if (alive(tend, now.builder) && now.brief !== brief) {
       claimed.refusal = refused("invalid", otherBriefWords(key));
-      return raw;
+      return new Map();
     }
     if (alive(tend, now.builder)) {
       claimed.kept = now;
-      return raw;
+      return new Map();
     }
     const starting = now.builder === null && now.starts > 0;
     const next: Kept = starting
@@ -325,6 +365,8 @@ const claimStart = async (
           brief,
           then,
           builder: null,
+          // A retry must give the same name even if the first start is now visible.
+          startName: nameOf(tend, key, brief, now.starts + 1, stored),
           starts: now.starts + 1,
           round: now.starts === 0 ? now.round : now.round + 1,
           result: null,
@@ -334,7 +376,7 @@ const claimStart = async (
           release: RELEASED,
         };
     claimed.kept = next;
-    return next as unknown as Json;
+    return new Map([[workKey(key), next as unknown as Json]]);
   });
   if (claimed.refusal !== null)
     return { kind: "refused", answer: claimed.refusal };
@@ -363,7 +405,13 @@ const startBuilder = async (
     await tend.start({
       role,
       parent: actsFor(tend.caller),
-      name: nameOf(key, kept.starts),
+      // Older starts were keyed by this exact name.
+      name:
+        kept.startName ??
+        (kept.starts === 1 ? key : `${key} ${kept.starts}`).slice(
+          0,
+          NAME_AT_MOST,
+        ),
       brief,
       machine: null,
       route: null,

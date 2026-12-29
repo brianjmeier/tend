@@ -502,6 +502,17 @@ describe("tendy.standing", () => {
     });
   });
 
+  test("a standing names the goal instead of leaving the person a number to remember", async () => {
+    const g = standers();
+    const builder = g.wear("builder");
+    const stand = (line: string) => builder.call("tendy.standing", { line });
+    const goal = "Waiting for the refund export";
+    expect(kindOf(await stand(goal))).toBe("done");
+    expect(kindOf(await stand("Waiting for PAY-123"))).toBe("invalid");
+    expect(kindOf(await stand("Waiting for PR #512"))).toBe("invalid");
+    expect(g.standing(tendyOf(builder))).toMatchObject({ line: goal });
+  });
+
   test("takes the one input line and names no Tendy: another's standing cannot be set", async () => {
     const g = standers();
     const builder = g.wear("builder");

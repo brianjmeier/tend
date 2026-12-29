@@ -33,7 +33,8 @@ describe("unnamedReference", () => {
     `Should Tend merge the ADR “Keep lids shut” (${ADR})?`,
     'Merge "Keep lids shut" (#41) now, or wait?',
     `Merge [Keep lids shut](${ADR})?`,
-    "Start on “Lids: tables, unread index” (SHELF-4325, #41)?",
+    "Start on “Lids: tables, unread index” (SHELF-4325)?",
+    "Does “Index lids” (SHELF-4325) depend on “Close jars” (#41)?",
     "Merge “fix(lids): follow SHELF-4325 (#40)” (#41)?",
     "Is “Keep lids shut” (PR 41) ready, and does #41 wait?",
     "Save it as UTF-8, hashed with SHA-256, for GPT-5?",
@@ -73,6 +74,16 @@ describe("unnamedReference", () => {
     expect(
       unnamedReference(["Merge #5153?", `“Keep lids shut” (${ADR})`]),
     ).toBe("#5153");
+  });
+
+  test("one title uses the ticket alone even when the change is also known", () => {
+    expect(unnamedReference(["Start on “Lids” (SHELF-4325, #41)?"])).toBe(
+      "#41",
+    );
+    expect(unnamedReference(["Start on “Lids” (#41, SHELF-4325)?"])).toBe(
+      "#41",
+    );
+    expect(unnamedWords("#41")).toContain("ticket");
   });
 
   test("the refusal shows how to write the very reference it refuses", () => {

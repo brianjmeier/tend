@@ -728,6 +728,33 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     ]);
   });
 
+  test("an agent cannot substitute a guessed deadline for another change", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    const before = g.world.http.sent().length;
+    const answer = await waitAs(fixer, untilIn(g, HOUR_MS));
+    expect(kindOf(answer)).toBe("invalid");
+    expect(why(answer)).toContain("ticket");
+    expect(why(answer)).toContain("schedule");
+    expect(g.world.http.sent()).toHaveLength(before);
+    expect(g.promised(idOf(fixer))).toEqual([]);
+  });
+
+  test("a schedule cannot turn another ticket into a timer", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    const answer = await call(fixer, "pr.waitFor", {
+      ...ONE,
+      on: "GAR-12",
+      schedule: "person",
+    });
+    expect(kindOf(answer)).toBe("invalid");
+    expect(g.promised(idOf(fixer))).toEqual([]);
+    expect(writesSent(g)).toEqual([]);
+  });
+
   test("its turn at a time keeps it a draft until then, whoever set it: the head of its garden sets or lifts it as well as its tender", async () => {
     const { g } = planted();
     await plantAccepted(g, head(1, 1), "robin/pr-1");
@@ -757,7 +784,11 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g);
     mutates(g, 1);
     comments(g, 2);
-    const set = await waitAs(lead, at(HOUR));
+    const set = await call(lead, "pr.waitFor", {
+      ...ONE,
+      on: at(HOUR),
+      schedule: "window",
+    });
     await g.advance(HOUR);
     shows(g, DRAFT);
     mutates(g, 1);
@@ -835,8 +866,12 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
+    linear.answer = doneAll({
+      closed: [],
+      titles: [{ ticket: "GAR-12", title: "Keep the lid shut" }],
+    });
     const before = g.promised(tender);
-    await waitAs(fixer, "GAR-12");
+    doneOf(await waitAs(fixer, "GAR-12"));
     const waiting = g
       .promised(tender)
       .map((one) => [one.words, Date.parse(one.until) - g.world.clock.now()]);
@@ -847,9 +882,50 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     const lifted = g.promised(tender);
     expect([before, waiting, lifted]).toEqual([
       [],
-      [["GAR-12 to land before o/r#1", WAIT_LASTS_MS]],
+      [["“Keep the lid shut” to close", WAIT_LASTS_MS]],
       [],
     ] as never);
+  });
+
+  test("a merge dependency shows its short title and still unblocks by number", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    shows(g, DRAFT);
+    for (let n = 0; n < 2; n++)
+      g.world.http.respond(
+        "GET",
+        `${REST}/pulls/4`,
+        ok({ merged: false, title: "Save the export" }),
+      );
+    comments(g, 2);
+    doneOf(await blockAs(fixer, "#4"));
+    expect(g.promised(idOf(fixer)).map((one) => one.words)).toEqual([
+      "“Save the export” to merge",
+    ]);
+    shows(g, DRAFT);
+    const view = doneOf(
+      await call(fixer, "pr.view", { ...ONE, reading: "whole" }),
+    );
+    expect(view.waits).toContainEqual(
+      expect.objectContaining({ short: "waits for “Save the export”" }),
+    );
+    shows(g, DRAFT);
+    g.world.http.respond(
+      "GET",
+      `${REST}/pulls/4`,
+      ok({ merged: false, title: "Save the report" }),
+    );
+    doneOf(await keepAs(fixer));
+    shows(g, DRAFT);
+    const renamed = doneOf(
+      await call(fixer, "pr.view", { ...ONE, reading: "whole" }),
+    );
+    expect(renamed.waits).toContainEqual(
+      expect.objectContaining({ short: "waits for “Save the report”" }),
+    );
+    shows(g, DRAFT);
+    doneOf(await unblockAs(fixer, "#4"));
+    expect(g.promised(idOf(fixer))).toEqual([]);
   });
 
   test("a head that leaves the pull request its tender waits on ends the tender's promise too", async () => {
@@ -900,7 +976,13 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     const tender = idOf(fixer);
     await call(fixer, "pr.take", ONE);
     const waits = async (on: string): Promise<Json> => {
-      doneOf(await waitAs(fixer, on));
+      doneOf(
+        await call(fixer, "pr.waitFor", {
+          ...ONE,
+          on,
+          ...(on.startsWith("until ") ? { schedule: "person" } : {}),
+        }),
+      );
       return g
         .promised(tender)
         .map((one) => [
@@ -916,7 +998,7 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g, DRAFT);
     expect([alone, await waits("GAR-12")]).toEqual([
       [["2026-01-05 10:00 UTC before o/r#1", HOUR_MS + LIFTED_WITHIN_MS]],
-      [["2026-01-05 10:00 UTC and GAR-12 to land before o/r#1", WAIT_LASTS_MS]],
+      [["2026-01-05 10:00 UTC and GAR-12 to close", WAIT_LASTS_MS]],
     ]);
   });
 
@@ -928,7 +1010,13 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g, owing);
     mutates(g, 1);
     comments(g, 2);
-    await waitAs(fixer, untilIn(g, HOUR_MS));
+    doneOf(
+      await call(fixer, "pr.waitFor", {
+        ...ONE,
+        on: untilIn(g, HOUR_MS),
+        schedule: "window",
+      }),
+    );
     const stands = async (): Promise<Json> => {
       shows(g, owing, DRAFT);
       const { owed } = doneOf(await call(fixer, "pr.owes", ONE));

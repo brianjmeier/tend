@@ -232,6 +232,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["askArgument", 97],
   ["TABLE_CELLS", 97],
   ["githubProjectOf", 98],
+  ["NAME_AT_MOST", 102],
 ];
 
 export const GONE: readonly (readonly [
@@ -321,7 +322,7 @@ export const SHAPES: readonly (readonly [
   ["GatedCall", 23, "5f2fd483a378af8b"],
   ["Got", 23, "4b83d13341105f22"],
   ["Hand", 23, "11a44ea9c0c749c1"],
-  ["Host", 100, "fd221e254a03e686"],
+  ["Host", 102, "2bf49b2d96bb9373"],
   ["InferToolInput", 23, "c75a8f02b245c913"],
   ["Isolate", 23, "fb8c342b15290ddd"],
   ["Isolated", 23, "ff17fb0a7926ddd0"],
@@ -432,7 +433,7 @@ export const SHAPES: readonly (readonly [
   ["Supervisor", 23, "6f197280d3f13545"],
   ["SupervisorDeclaration", 23, "85837fda118b0068"],
   ["Telling", 23, "7586306185cd6b12"],
-  ["Tend", 100, "a6d293720f225268"],
+  ["Tend", 102, "34e6efa5c1964ff0"],
   ["TendyId", 23, "b728f8b80046be53"],
   ["TendyLookup", 23, "2661dd7df1617815"],
   ["TendyRef", 23, "81d19a99046dd8cf"],

@@ -490,7 +490,26 @@ const endedAdvisor = async (
     ? outcomeOf(await tend.end(advisor, "its proposal is in"))
     : SETTLED;
 
+const asking = new WeakMap<Tend["world"], Set<string>>();
+
 const asked = async (
+  tend: Tend,
+  me: TendyId,
+  at: KeptAs<Advising>,
+  proposal: string,
+): Promise<Outcome> => {
+  const active = asking.get(tend.world) ?? new Set<string>();
+  if (active.has(at.key)) return SETTLED;
+  asking.set(tend.world, active);
+  active.add(at.key);
+  try {
+    return await putProposal(tend, me, at, proposal);
+  } finally {
+    active.delete(at.key);
+  }
+};
+
+const putProposal = async (
   tend: Tend,
   me: TendyId,
   at: KeptAs<Advising>,
@@ -505,6 +524,15 @@ const asked = async (
   if (viewed.kind !== "value") return outcomeOf(viewed);
   const title = isRecord(viewed.value) ? viewed.value["title"] : null;
   if (typeof title !== "string") return UNKEPT;
+  // A queued look can have seen the proposal before it was delivered.
+  const current = holdIn(await tend.store.get(at.key));
+  if (
+    current?.kind !== "advising" ||
+    current.asked ||
+    current.advisor !== at.kept.advisor ||
+    current.proposal !== proposal
+  )
+    return SETTLED;
   const name = getTendy(tend.roster(), me)?.name ?? me;
   const raised = await tend.trouble(
     proposalTrouble(

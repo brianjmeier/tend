@@ -141,6 +141,17 @@ const closing = (
 });
 
 describe("tickets.closed", () => {
+  test("the same look that checks a ticket also names the work still open", async () => {
+    const b = bench(TOKEN_TEXT);
+    data(b, { t0: { title: "Keep the lid shut", state: { type: "started" } } });
+    const answer = await b.tend.call("tickets.closed", { tickets: ["GAR-12"] });
+    expect(field(answer, "titles")).toEqual([
+      { ticket: "GAR-12", title: "Keep the lid shut" },
+    ]);
+    expect(asked(b)).toHaveLength(1);
+    expect(asked(b)[0]?.query).toContain("title");
+  });
+
   test("a ticket closed as a duplicate reads the ticket Linear's relation names, before any comment", async () => {
     const b = bench(TOKEN_TEXT);
     data(b, {
@@ -225,7 +236,7 @@ describe("tickets.closed", () => {
   test("no tickets asked about sends nothing", async () => {
     const b = bench(TOKEN_TEXT);
     expect(await b.tend.call("tickets.closed", { tickets: [] })).toEqual(
-      doneAll({ closed: [], warnings: [] }),
+      doneAll({ closed: [], titles: [], warnings: [] }),
     );
     expect(asked(b)).toEqual([]);
   });

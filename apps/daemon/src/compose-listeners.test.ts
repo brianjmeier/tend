@@ -1550,6 +1550,62 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
   const lastToken = (daemon: Daemon): string =>
     tendyToken(daemon, daemon.program.launches().length - 1);
 
+  test("a peer result wakes its waiter through ordinary result delivery, even across a restart with Automations off", async () => {
+    const clock = restingManual(FAKE_START);
+    const code = await listeningCode();
+    const under = await scratch();
+    const first = await openedOn(code, under, clock);
+    const home = await homeOf(first);
+    const worker = await startUnder(first, "builder", home);
+    const token = tendyToken(first, 0);
+    const peer = await startUnder(first, "builder", home);
+    await setHomeAutomations(first, "off");
+    const pending = await tool(first, token, "garden.waitFor", { of: peer });
+    const waiting = await linesOf(first);
+    await first.stop();
+    const second = await untouchedOn(code, under, clock);
+    try {
+      const quiet = await lettersTo(second, worker, "Export ready.");
+      const lines = await linesOf(second);
+      const words = "Finish the export.";
+      await rpc(second, "tendies.say", second.app, {
+        tendy: peer,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      await until(
+        () => Promise.resolve(second.program.launches()),
+        (launches) => launches.length > 0,
+      );
+      const done = await tool(second, lastToken(second), "garden.leaveResult", {
+        outcome: "done",
+        words: "Export ready.",
+      });
+      const mail = await until(
+        () => lettersTo(second, worker, "Export ready."),
+        (seen) => seen.length === 1,
+      );
+      expect(pending).toMatchObject({
+        kind: "done",
+        done: { waiting: expect.any(String) },
+      });
+      expect(waiting.find((one) => one.id === worker)?.state.kind).toBe(
+        "waits",
+      );
+      expect(lines.find((one) => one.id === worker)?.state).toEqual(
+        waiting.find((one) => one.id === worker)?.state,
+      );
+      expect(quiet).toEqual([]);
+      expect(done.kind).toBe("done");
+      expect(mail).toHaveLength(1);
+    } finally {
+      await second.stop();
+    }
+  });
+
   test("its when reads the Builder's store and its then mails the Builder, so a later look wakes it with a letter in its transcript; after a restart it is there and looks on; tendy.unlisten stops it", async () => {
     const clock = restingManual(FAKE_START);
     const code = await listeningCode();

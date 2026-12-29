@@ -199,7 +199,7 @@ export const withSet = (
   return {
     ...book,
     blocks: book.blocks.map((kept) =>
-      sameBlock(kept.block, block) ? set : kept,
+      sameBlock(kept.block, block) ? { ...kept, ...set } : kept,
     ),
   };
 };
@@ -329,6 +329,9 @@ export const unmetOf = (judged: readonly Judged[]): readonly Block[] =>
 
 export const blockedWords = (block: Block): string =>
   `waits for ${byWords(block)}`;
+
+export const waitName = (set: SetBlock): string =>
+  set.title ? `“${set.title}”` : byWords(set.block);
 
 export const blockedShort = (block: Block): string => {
   if (block.kind === "pr") return `waits for #${block.pr}`;

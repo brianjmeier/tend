@@ -267,6 +267,7 @@ import {
   type RoleOffered,
   type Startable,
 } from "../role";
+import { resultWaits, type ResultWait } from "../result-waits";
 import { checkBranch } from "../branch";
 import { type Tool } from "../tool";
 import {
@@ -2751,6 +2752,22 @@ export const gardenDescribedBy = (
       ),
     );
   };
+  const pendingResults = new Map<TendyId, readonly ResultWait[]>();
+  const peers = resultWaits({
+    waiting: (who) => pendingResults.get(who) ?? [],
+    starter: (peer) => {
+      const start = kept.starts.find((one) => one.tendy === peer);
+      return start?.tells === "starter" && start.by.kind === "tendy"
+        ? start.by.tendy
+        : null;
+    },
+    save: (to, waits, news) => {
+      pendingResults.set(to, waits);
+      for (const one of news)
+        kept.mails.push({ by: { kind: "tend" }, to, body: one.words });
+    },
+  });
+  roster.watch(peers.observed, new AbortController().signal);
   const host: Host = {
     call: async (tend, within, call, input) => {
       const admission = admit(
@@ -3006,6 +3023,8 @@ export const gardenDescribedBy = (
         : refused("denied", owed);
     },
     resultOf: async (_tend, tendy) => resultNow(tendy),
+    waitForResult: (by, peer, after, stop) =>
+      peers.wait(roster.roster(), by, peer, after, stop),
     proposeName: async (_tend, by, name) => proposeNow(by, name),
     stand: async (_tend, by, line) => standNow(by, line),
     compact: async (_tend, by, keep) => compactNow(by, keep),

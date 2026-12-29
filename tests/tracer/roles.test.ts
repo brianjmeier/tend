@@ -552,6 +552,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "pr.view",
         "pr.requestReview",
         "garden.start",
+        "garden.waitFor",
         "pr.keepBlocks",
       ]),
     );

@@ -488,6 +488,19 @@ export const gardenWith = (limits: SourceLimits) =>
         call: async (tend, input) =>
           tend.leaveResult(input.outcome, input.words),
       },
+      waitFor: {
+        says: "Wait for another Tendy's result, never a guessed time. A Tendy you started already wakes you. For a peer use of with its name or id from garden.peers. A result already there comes back at once. To wait for a newer one, pass the last result id as after. Otherwise Tend wakes you when it leaves a result, stalls or disappears. Use stop to drop the wait. Keep doing independent work.",
+        input: {
+          of: "string",
+          after: { type: "string", optional: true },
+          stop: { type: "boolean", optional: true },
+        },
+        onlyReads: false,
+        reachesTendies: true,
+        calledBy: "anyone",
+        call: async (tend, input) =>
+          tend.waitForResult(input.of, input.after, input.stop),
+      },
       result: {
         says: "Reads the whole result a Tendy left (its id, outcome, words and when) or says none was left. of is an id or a name: your own, or one garden.peers lists for you. It only reads.",
         input: { of: "string" },

@@ -1,4 +1,6 @@
-import { stampOf, titled, unnamedReference, type Trouble } from "tend";
+import { stampOf, titled, type Trouble } from "tend";
+
+import { ticketNamed, type Named } from "../build/title";
 
 export const STEP_BACK_AFTER = 3;
 
@@ -200,28 +202,6 @@ export const landsWords = (on: string): string => `${on} to land`;
 
 export const waitClosedKey = (key: string): string => `waits-on-closed-${key}`;
 
-export type Named = { readonly key: string; readonly brief: string | null };
-
-const TITLE_CHARS = 90;
-
-// A ticket's key is what the head called it. Where that is only a number, its brief's first line says what it is.
-const firstLine = (brief: string | null): string =>
-  brief?.trim().split("\n")[0] ?? "";
-
-const shortened = (first: string): string =>
-  first.length > TITLE_CHARS ? `${first.slice(0, TITLE_CHARS - 1)}…` : first;
-
-/** A ticket by its key where that says what it is, else by what its brief opens with and the key. */
-export const ticketNamed = (
-  { key, brief }: Named,
-  cut: (first: string) => string = shortened,
-): string => {
-  const first = cut(firstLine(brief));
-  return unnamedReference([key]) === null || first === ""
-    ? key
-    : titled(first, key);
-};
-
 export const waitClosedTrouble = (
   waiting: Named,
   closed: Named,
@@ -229,13 +209,15 @@ export const waitClosedTrouble = (
   now: number,
 ): Trouble => {
   const { key } = waiting;
+  const goal = ticketNamed(waiting);
+  const blocker = ticketNamed(closed);
   return {
     key: waitClosedKey(key),
-    holdsUp: `the ticket ${ticketNamed(waiting)}`,
-    context: `${ticketNamed(waiting)} waits on ${ticketNamed(closed)}, and ${cannotLandWords(closed.key, how)}, so no Builder starts for it.`,
+    holdsUp: `the ticket ${goal}`,
+    context: `${cannotLandWords(blocker, how)}, so no Builder starts for ${goal}.`,
     questions: [
       {
-        question: `What becomes of ${ticketNamed(waiting)}?`,
+        question: `What becomes of ${goal}?`,
         options: [
           {
             label: "I do it",
@@ -289,7 +271,7 @@ export const notTenderWords = (
     ? `Nobody tends ${link}. ${name} can go into Build and land once it takes the pull request with pr.take.`
     : `${holder} tends ${link}. Only the Tendy that tends it can go into Build and land for it. ${name} was not added.`;
 
-export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds the person's words as they said them, where the ticket lives, and what the Builder needs that the ticket does not hold, since it starts from that brief. Asked again with the same key and brief it answers the Builder it started and starts none. A ticket that still waits takes a new brief under its key, and its Builder starts from the brief kept last. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. The Builder names with pr.agree how its change is proven and whether it needs the person. At each head a Reviewer checks the change, its terms and the proof shown. Tend keeps it in draft until those pass, checks and dependencies clear and the person says yes where needed. It then opens for review on GitHub and lands once approved, unless the person takes over. Start each ticket's Builder with this; a Tendy already started that tends a pull request goes in with build-and-land.take. After your last start, flag any landing warning that conflicts with the goal and point to the live board. What waits on what is drawn by the graph build-and-land.flow, which the person can have beside the tickets.`;
+export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds the person's words as they said them, where the ticket lives, and what the Builder needs that the ticket does not hold, since it starts from that brief. Asked again with the same key and brief it answers the Builder it started and starts none. A ticket that still waits takes a new brief under its key, and its Builder starts from the brief kept last. Use a short goal for the key or put the goal at the start of the brief when the key is an ID. Never guess when another ticket will finish. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. The Builder names with pr.agree how its change is proven and whether it needs the person. At each head a Reviewer checks the change, its terms and the proof shown. Tend keeps it in draft until those pass, checks and dependencies clear and the person says yes where needed. It then opens for review on GitHub and lands once approved, unless the person takes over. Start each ticket's Builder with this; a Tendy already started that tends a pull request goes in with build-and-land.take. After your last start, flag any landing warning that conflicts with the goal and point to the live board. What waits on what is drawn by the graph build-and-land.flow, which the person can have beside the tickets.`;
 
 export const NEW_TICKET_SAYS =
   "Runs when the person presses New ticket on the ticket board: a Builder's garden stands in New with an empty ticket on it, which the person writes and begins. It runs on the person's press only.";
@@ -318,7 +300,7 @@ export const NOTHING_STARTED =
   "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket.";
 
 export const FLOW_SAYS =
-  "The progress counts cover all changes before the graph limit. Landing warnings apply to this garden. Check them before promising unattended merges. Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its pull request, or by its ticket while it has none. Its state says who has it now: waiting for another ticket, its Builder, its Fixer, our Reviewer, checks, the review bot, people on GitHub, you (the person, while a card asks them), manual (the person's own to land, with no card open yet), its turn in a stack, Tend, merge queue, landed, closed (its pull request closed unmerged), stalled or stopped. Its line says what it still waits for, and opens with draft while it is one. Its web address is its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of your own garden tends that Build and land does not hold: put it in with build-and-land.take unless it comes from a fork, which the person reviews by hand. An agreed change waits in draft for our Reviewer to accept the proof at that head, checks and dependencies to clear, and any yes it needs from the person. Tend then opens it for GitHub review and lands it once approved. Only the person marks a manual change ready and merges it. Use the live build-and-land.progress columns across gardens for the full list. Needs you includes manual changes and open decisions. The title there opens the garden and GitHub opens the pull request. Report blockers when asked for progress or when they change an agreed goal.";
+  "The progress counts cover all changes before the graph limit. Landing warnings apply to this garden. Check them before promising unattended merges. Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, named by the ticket’s short goal, or by the change when there is no ticket. Its state says who has it now: waiting for another ticket, its Builder, its Fixer, our Reviewer, checks, the review bot, people on GitHub, you (the person, while a card asks them), manual (the person's own to land, with no card open yet), its turn in a stack, Tend, merge queue, landed, closed (its pull request closed unmerged), stalled or stopped. Its line says what it still waits for, and opens with draft while it is one. Its web address is its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of your own garden tends that Build and land does not hold: put it in with build-and-land.take unless it comes from a fork, which the person reviews by hand. An agreed change waits in draft for our Reviewer to accept the proof at that head, checks and dependencies to clear, and any yes it needs from the person. Tend then opens it for GitHub review and lands it once approved. Only the person marks a manual change ready and merges it. Use the live build-and-land.progress columns across gardens for the full list. Needs you includes manual changes and open decisions. The title there opens the garden and GitHub opens the pull request. Report blockers when asked for progress or when they change an agreed goal.";
 
 export const leftOutName = (count: number, open: number): string =>
   open === 0
@@ -405,8 +387,8 @@ Before promising a merge without the person, read \`build-and-land.flow\` in the
 
 Each start takes:
 
-- key: that ticket's own name, as its id or a few words, and another ticket takes another key. The same key and brief again starts no second Builder.
+- key: the ticket’s short title or goal. If you use its ID, put the short title first in the brief. Use a unique key. The same key and brief again starts no second Builder.
 - brief: the person's words as they said them, and the agreed verification, where the ticket lives when it has one, then what the Builder needs that the ticket does not hold: where in the code to begin, and what must not change. It starts from the brief and not from this conversation. Keep decisions in the ticket, so a Builder that starts later reads them there; when one is made while a ticket waits, start it again under its key with the brief changed.
-- waitsOn: the keys of the tickets it waits on, empty when it waits on none. Start those first. A ticket that waits starts its Builder by itself once the last one it waits on lands.
+- waitsOn: the keys of the tickets it waits on, empty when it waits on none. Start those first. Never schedule a guess about when they will finish. A ticket that waits starts its Builder by itself once the last one it waits on lands.
 
 Start every ticket asked for in one turn. The Builder and Reviewer handle ordinary corrections. If a step-back review sends you a blocker, settle it with the worker and agree on a concrete next step. Bring the person only a decision that requires them. Each Builder agrees how to prove its change. Tend keeps it in draft for review of that proof and asks for the person's yes where needed before opening it for GitHub review. Unless the person takes over, Tend lands it once all checks and reviews pass. For ongoing tracking, offer the live build-and-land.progress columns with \`board.add\` if missing. They refresh each minute across gardens. Point to the board and flag any decision blocking the goal. Do not forward routine reviews or answer for the workers: the person speaks to each one directly. When you need to know where each stands, read \`build-and-land.flow\`.`;

@@ -192,7 +192,9 @@ describe("a Linear ticket in a message", () => {
       tool: "tickets.move",
       input: { identifier: KEY, issueId: "original", stateId: "doing" },
     });
-    expect(detail.actions.every((one) => one.confirm.includes(KEY))).toBe(true);
+    expect(
+      detail.actions.every((one) => one.confirm.includes(issue.title)),
+    ).toBe(true);
     expect(problemsIn(detail.card)).toEqual([]);
     for (const fact of ["Fern", "High", "2026-12-20", "Repair the top rail."])
       expect(detail.card).toContain(fact);

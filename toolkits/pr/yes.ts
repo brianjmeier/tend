@@ -32,7 +32,7 @@ import { checksCover, unsaid } from "./checks";
 import { actingOf, namesOf } from "./acting";
 import { changeAgreement } from "./agreeing";
 import { decisionOf } from "./decision";
-import { openAt, type Names } from "./blocks";
+import { openAt, waitName, type Names } from "./blocks";
 import {
   agreementHolds,
   agreementKey,
@@ -81,7 +81,7 @@ import { olderOf } from "./older";
 import {
   keyOf,
   readRecord,
-  type Block,
+  type SetBlock,
   type PrRecord,
   type Tending,
 } from "./record";
@@ -184,13 +184,15 @@ const everyChange = ({ number }: PrRef, what: string): Asking => ({
 });
 
 // What must land first. While a review is waited for, too, the change stays open for it.
-const turnOf = (open: readonly Block[]): readonly string[] =>
-  open.some((block) => block.kind === "review")
+const turnOf = (open: readonly SetBlock[]): readonly string[] =>
+  open.some(({ block }) => block.kind === "review")
     ? []
-    : open.flatMap((block) => {
-        if (block.kind === "pr") return [`#${block.pr}`];
+    : open.flatMap((set) => {
+        const { block } = set;
         if (block.kind === "until") return [clockWords(block.at)];
-        return block.kind === "ticket" ? [block.ticket] : [];
+        return block.kind === "ticket" || block.kind === "pr"
+          ? [waitName(set)]
+          : [];
       });
 
 /** Everything a change is judged on, from what is kept now: the one way any caller gets a Judging. */
@@ -215,7 +217,7 @@ export const judgingOf = (
     agreement,
   );
   const older = olderOf(tend, record.carried, agreement, facts.head);
-  const open = openAt(record.blocked, facts.head).map((set) => set.block);
+  const open = openAt(record.blocked, facts.head);
   return {
     manual,
     agreement,

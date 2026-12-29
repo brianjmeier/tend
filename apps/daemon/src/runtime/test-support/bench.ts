@@ -1105,6 +1105,8 @@ const daemon = async (
       leaveResult: (tendy, outcome, words) =>
         roster.leaveResult(tendy, outcome, words),
       resultOf: async (tendy) => roster.resultOf(tendy),
+      waitForResult: () =>
+        refused("unreachable", "No finishing service in this bench."),
       proposeName: (tendy, name) => roster.proposeName(tendy, name),
       stand: (tendy, line) => roster.stand(tendy, line),
       compactItself: (tendy, keep) => roster.compactItself(tendy, keep),

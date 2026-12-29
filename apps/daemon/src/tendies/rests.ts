@@ -24,7 +24,7 @@ import {
 
 export type Rest =
   | { readonly kind: "own"; readonly state: WorkState }
-  | { readonly kind: "started"; readonly names: readonly string[] }
+  | { readonly kind: "results"; readonly names: readonly string[] }
   | { readonly kind: "promised"; readonly held: readonly Promised[] }
   | { readonly kind: "approval"; readonly ask: CallId; readonly since: At }
   | { readonly kind: "snoozed"; readonly until: At; readonly when: string };
@@ -77,7 +77,7 @@ export const restsOn =
     const own = ports.own(tendy);
     const approving = ports.approving(tendy);
     const startedIds = ports.started(tendy);
-    let started: string[] | null = null;
+    let results: string[] | null = null;
     for (let i = 0; i < startedIds.length; i += 1) {
       const child = startedIds[i]!;
       const childName = ports.name
@@ -87,8 +87,7 @@ export const restsOn =
         childName !== null &&
         excuses(parts(child), ports.own(child) ?? { kind: "idle" }, tendy, part)
       ) {
-        if (started === null) started = [];
-        started.push(childName);
+        (results ??= []).push(childName);
       }
     }
     const { waits, unkept } =
@@ -107,7 +106,10 @@ export const restsOn =
     const snoozeOwner = { id: tendy, snooze };
     const on: Rest[] = [];
     if (own !== null) on.push({ kind: "own", state: own });
-    if (started !== null) on.push({ kind: "started", names: started });
+    if (part !== "none")
+      for (const peer of part.peers)
+        (results ??= []).push(`${peer.name}’s result`);
+    if (results !== null) on.push({ kind: "results", names: results });
     if (approving !== null) on.push({ kind: "approval", ...approving });
     if (waits.length > 0) on.push({ kind: "promised", held: waits });
     if (snooze.kind === "snoozed" && restsOnPersonsTime(snoozeOwner, now)) {
@@ -129,7 +131,7 @@ const stateOf = (rest: Rest): WorkState => {
   switch (rest.kind) {
     case "own":
       return rest.state;
-    case "started":
+    case "results":
       return { kind: "waits", forStep: andJoined(rest.names) };
     case "promised":
       return {
@@ -150,7 +152,7 @@ export const restState = (
   const first = rests.on[0];
   if (
     first?.kind === "own" ||
-    first?.kind === "started" ||
+    first?.kind === "results" ||
     (first?.kind === "promised" && first.held.some(waitsForCommand))
   )
     return stateOf(first);
