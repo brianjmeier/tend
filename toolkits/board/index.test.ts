@@ -5,6 +5,7 @@ import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers";
 
 import {
   COMPONENTS,
+  ComponentId,
   decodeView,
   defineRole,
   defineToolkit,
@@ -43,6 +44,8 @@ import { RESOURCES_REGION } from "../../packages/protocol/src/index";
 
 import builder from "../../roles/builder/index";
 import gardener from "../../roles/gardener/index";
+import reader from "../../roles/reader/index";
+import gardenToolkit from "../garden/index";
 import databases from "../databases/index";
 import messages from "../messages/index";
 import board, {
@@ -158,6 +161,7 @@ const planted = () =>
         "board.add",
         "board.show",
         "board.component",
+        "board.link",
       ]),
       role("blind", []),
     ],
@@ -1018,7 +1022,7 @@ describe("board.add and board.show", () => {
     });
     const declared = Object.keys(board.components).length + 14;
     expect([whyOf(unknown), whyOf(bare)]).toEqual([
-      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, board.lead, board.snoozed, many.c00, many.c01, many.c02, many.c03, many.c04, and ${declared - 12} more.`,
+      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, board.lead, board.snoozed, board.link, board.note-link, many.c00, many.c01, many.c02, and ${declared - 12} more.`,
       'component "home" names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden',
     ]);
     expect(g.board(tendyOf(drawer.caller.who)).proposals).toEqual([]);
@@ -1906,7 +1910,7 @@ describe("board.component", () => {
     const taken = "An id a region of your board already has is refused.";
     expect([
       board.tools.component.says.startsWith(
-        "Answers the regions of a board as it shows now: call it naming yourself before you propose a change to your own board.",
+        "Answers the kept regions of a board and its named notes: call it naming yourself before you propose a change to your own board.",
       ),
       [
         board.tools.erase.says.includes(
@@ -2001,6 +2005,8 @@ describe("the board toolkit's components", () => {
       ...names,
       "lead",
       "snoozed",
+      "link",
+      "note-link",
     ]);
     names.forEach((name) =>
       expect([name, board.components[name]?.regions]).toEqual([
@@ -2919,5 +2925,178 @@ describe("board.sources", () => {
         "bound-columns draws its rows as cards in a column for each group",
       ),
     ]).toEqual(["list", true, true]);
+  });
+});
+
+describe("board.link", () => {
+  test("the Gardener discovers and links a Reader's named progress note without copying it", async () => {
+    const g = gardenDescribedBy(
+      {
+        toolkits: [board, gardenToolkit, refusedListed],
+        roles: [gardener, reader],
+      },
+      KIT_DESCRIBER,
+    );
+    const parent = g.tendOf(g.home);
+    const child = g.wear("reader");
+    const parentId = tendyOf(parent.caller.who);
+    const childId = tendyOf(child.caller.who);
+    const entry = g.roster.roster().entries.find((one) => one.id === childId)!;
+    g.roster.put({ ...entry, parent: parentId });
+    expect(
+      kindOf(
+        await child.call("board.note", {
+          name: "build-plan",
+          title: "Build plan",
+          statements: 'Markdown("First slice ready.")',
+        }),
+      ),
+    ).toBe("done");
+    expect(JSON.stringify(await parent.call("garden.peers", {}))).toContain(
+      childId,
+    );
+    const discovered = await parent.call("board.component", { tendy: childId });
+    expect(discovered).toMatchObject({
+      kind: "done",
+      done: { notes: ["build-plan"] },
+    });
+    const parentBefore = g.described(parentId);
+    const input = {
+      region: "progress",
+      tendy: childId,
+      childNote: "build-plan",
+    };
+    expect(await parent.call("board.link", input)).toMatchObject({
+      kind: "done",
+    });
+    expect(
+      g.board(parentId).template.regions.some((one) => one.id === "progress"),
+    ).toBe(false);
+    expect(kindOf(g.lock(parentId))).toBe("done");
+    expect(
+      g.board(parentId).template.regions.find((one) => one.id === "progress"),
+    ).toEqual({
+      id: "progress",
+      title: null,
+      component: ComponentId.spelled("board.note-link"),
+      params: { garden: childId, note: "build-plan" },
+    });
+    expect(g.described(parentId)).toEqual(parentBefore);
+    const older = {
+      ...parent,
+      board: (id: TendyId) => {
+        const read = parent.board(id);
+        return read.kind === "board"
+          ? { kind: "board" as const, kept: read.kept, shown: read.shown }
+          : read;
+      },
+    };
+    expect(
+      await board.tools.component.call(older, { tendy: childId }),
+    ).toMatchObject({ kind: "done", done: { notes: null } });
+    const unavailable = await board.tools.link.call(older, input);
+    expect(kindOf(unavailable)).toBe("unreachable");
+    expect(whyOf(unavailable)).toContain("Update Tend");
+    expect(
+      kindOf(
+        await child.call("board.note", {
+          name: "build-plan",
+          title: "Build plan",
+          statements: 'Markdown("All slices ready.")',
+        }),
+      ),
+    ).toBe("done");
+    expect(g.described(parentId)).toEqual(parentBefore);
+    expect(
+      kindOf(
+        await parent.call("board.link", { ...input, childRegion: "canvas" }),
+      ),
+    ).toBe("invalid");
+    expect(
+      kindOf(
+        await parent.call("board.link", { ...input, childNote: "missing" }),
+      ),
+    ).toBe("invalid");
+    expect(
+      kindOf(
+        await parent.call("board.erase", { kind: "region", name: "progress" }),
+      ),
+    ).toBe("done");
+    expect(child.board(childId)).toMatchObject({
+      kind: "board",
+      notes: ["build-plan"],
+    });
+    expect(
+      kindOf(
+        await child.call("board.erase", { kind: "note", name: "build-plan" }),
+      ),
+    ).toBe("done");
+    expect(
+      await parent.call("board.component", { tendy: childId }),
+    ).toMatchObject({ kind: "done", done: { notes: [] } });
+    expect(kindOf(await parent.call("board.link", input))).toBe("invalid");
+    g.roster.put({ ...entry, parent: null });
+    expect(kindOf(await parent.call("board.link", input))).toBe("invalid");
+  });
+
+  test("discovers kept IDs, refuses peers and names, proposes and drops or keeps a minimal reference, then unlinks without changing the child", async () => {
+    const g = garden({
+      toolkits: [board, refusedListed],
+      roles: [role("linker", ["board.component", "board.link", "board.erase"])],
+    });
+    const parent = g.wear("linker");
+    const child = g.wear("linker");
+    const parentId = tendyOf(parent.caller.who);
+    const childId = tendyOf(child.caller.who);
+    const entry = g.roster.roster().entries.find((one) => one.id === childId)!;
+    const childBefore = g.board(childId);
+    const childRegion = childBefore.template.regions[0]!.id;
+    const input = { region: "progress", tendy: childId, childRegion };
+    g.roster.put({ ...entry, parent: null });
+    expect(kindOf(await parent.call("board.link", input))).toBe("invalid");
+    g.roster.put({ ...entry, parent: parentId });
+    expect(
+      kindOf(await parent.call("board.component", { tendy: childId })),
+    ).toBe("done");
+    expect(
+      kindOf(await parent.call("board.link", { ...input, tendy: entry.name })),
+    ).toBe("invalid");
+    expect(
+      kindOf(
+        await parent.call("board.link", { ...input, childRegion: "missing" }),
+      ),
+    ).toBe("invalid");
+    expect(await parent.call("board.link", input)).toMatchObject({
+      kind: "done",
+    });
+    expect(
+      g.board(parentId).template.regions.some((one) => one.id === "progress"),
+    ).toBe(false);
+    const proposal = g.board(parentId).proposals[0]!;
+    expect(kindOf(g.drop(parentId, proposal.id))).toBe("done");
+    expect(g.board(parentId).proposals).toEqual([]);
+    expect(await parent.call("board.link", input)).toMatchObject({
+      kind: "done",
+    });
+    expect(kindOf(g.lock(parentId))).toBe("done");
+    expect(
+      g.board(parentId).template.regions.find((one) => one.id === "progress"),
+    ).toEqual({
+      id: "progress",
+      title: null,
+      component: ComponentId.spelled("board.link"),
+      params: { garden: childId, region: childRegion },
+    });
+    expect(
+      kindOf(
+        await parent.call("board.erase", { kind: "region", name: "progress" }),
+      ),
+    ).toBe("done");
+    expect(
+      g.board(parentId).template.regions.some((one) => one.id === "progress"),
+    ).toBe(false);
+    expect(g.board(childId)).toEqual(childBefore);
+    const restricted = planted().wear("blind");
+    expect(kindOf(await restricted.call("board.link", input))).not.toBe("done");
   });
 });

@@ -1,12 +1,13 @@
 import type { ProcedureName, Subject } from "../../protocol/src/index";
 import { refusedAtTheDoor } from "../../protocol/src/phone";
-import type {
-  Act,
-  Board,
-  BoardRegion,
-  Drawing,
-  DrawingView,
-  SourceView,
+import {
+  isPressRow,
+  type Act,
+  type Board,
+  type BoardRegion,
+  type Drawing,
+  type DrawingView,
+  type SourceView,
 } from "./index";
 import type { GridLine, Piece } from "./press";
 
@@ -238,7 +239,7 @@ export const commandOffered = (command: string, offered: Offered): boolean => {
 const itemsOffered = (
   items: readonly (readonly Piece[])[],
 ): readonly (readonly Piece[])[] =>
-  items.map(piecesOffered).filter((item) => item.length > 0);
+  items.map(withoutPresses).filter((item) => item.length > 0);
 
 const pieceOffered = (piece: Piece): readonly Piece[] => {
   switch (piece.kind) {
@@ -246,7 +247,7 @@ const pieceOffered = (piece: Piece): readonly Piece[] => {
     case "presses":
       return [];
     case "card": {
-      const pieces = piecesOffered(piece.pieces);
+      const pieces = withoutPresses(piece.pieces);
       return pieces.length === 0 ? [] : [{ kind: "card", pieces }];
     }
     case "row":
@@ -260,12 +261,12 @@ const pieceOffered = (piece: Piece): readonly Piece[] => {
           kind: "grid",
           heads: piece.heads.map((head) => ({
             label: head.label,
-            beside: piecesOffered(head.beside),
+            beside: withoutPresses(head.beside),
           })),
           lines: piece.lines.map((line): GridLine => ({
             header: line.header,
-            beside: piecesOffered(line.beside),
-            cells: line.cells.map(piecesOffered),
+            beside: withoutPresses(line.beside),
+            cells: line.cells.map(withoutPresses),
             press: null,
             menu: [],
           })),
@@ -276,13 +277,13 @@ const pieceOffered = (piece: Piece): readonly Piece[] => {
   }
 };
 
-const piecesOffered = (pieces: readonly Piece[]): readonly Piece[] =>
+export const withoutPresses = (pieces: readonly Piece[]): readonly Piece[] =>
   pieces.flatMap(pieceOffered);
 
 const drawingOffered = (drawing: Drawing, offered: Offered): Drawing | null => {
   if (drawing.kind !== "view") return drawing;
   if (offered.pressBoards) return drawing;
-  const pieces = piecesOffered(drawing.pieces);
+  const pieces = withoutPresses(drawing.pieces);
   return pieces.length === 0 ? null : { ...drawing, pieces };
 };
 
@@ -298,6 +299,43 @@ const viewOffered = (
   source: SourceView,
   offered: Offered,
 ): SourceView | null => {
+  if (source.shape === "list" && !offered.pressBoards)
+    return {
+      ...source,
+      view: {
+        ...source.view,
+        unpressed:
+          source.view.unpressed ??
+          (source.view.items.some(
+            (item) => item.press !== null || item.also !== null,
+          )
+            ? DONE_ON_THE_COMPUTER
+            : null),
+        items: source.view.items
+          .filter((item) => !isPressRow(item))
+          .map((item) => ({
+            ...item,
+            press: null,
+            also: null,
+          })),
+      },
+    };
+  if (source.shape === "reference") {
+    const shown = regionOffered(source.view.shown, offered)[0];
+    return shown === undefined
+      ? null
+      : { ...source, view: { ...source.view, shown } };
+  }
+  if (source.shape === "component")
+    return {
+      ...source,
+      view: {
+        ...source.view,
+        regions: source.view.regions.flatMap((one) =>
+          regionOffered(one, offered),
+        ),
+      },
+    };
   if (source.shape === "drawing") {
     const drawn = drawnOffered(source.view, offered);
     return drawn === null ? null : { shape: "drawing", view: drawn };

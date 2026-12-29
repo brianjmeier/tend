@@ -188,6 +188,43 @@ const planted = async (role: string = "noter") => {
 };
 
 describe("on the daemon, a note's facts stay current with no turn of its Tendy", () => {
+  test("board reads discover names from current notes, keep replacements stable and enforce the existing garden reach", async () => {
+    const { b, tend, me } = await planted();
+    expect(tend.board(me)).toMatchObject({ kind: "board", notes: [] });
+    const note = {
+      name: "build-plan",
+      title: "Plan",
+      statements: 'Markdown("First slice ready")',
+    };
+    expect((await tend.call("board.note", note)).kind).toBe("done");
+    expect(tend.board(me)).toMatchObject({
+      kind: "board",
+      notes: ["build-plan"],
+    });
+    expect(
+      (
+        await tend.call("board.note", {
+          ...note,
+          statements: 'Markdown("All slices ready")',
+        })
+      ).kind,
+    ).toBe("done");
+    expect(tend.board(me)).toMatchObject({
+      kind: "board",
+      notes: ["build-plan"],
+    });
+    const parent = await b.tendOf(b.home);
+    expect(parent.board(me)).toMatchObject({
+      kind: "board",
+      notes: ["build-plan"],
+    });
+    expect(tend.board(b.home).kind).toBe("refused");
+    expect(
+      (await tend.call("board.erase", { kind: "note", name: note.name })).kind,
+    ).toBe("done");
+    expect(parent.board(me)).toMatchObject({ kind: "board", notes: [] });
+  });
+
   test("an answered Ask, a closed change and a merged other change reach the note with no redraw, the cited words are marked, and no Tendy is woken", async () => {
     const { shop, b, tend, me, quiet } = await planted();
     const ask = await askOf(tend);

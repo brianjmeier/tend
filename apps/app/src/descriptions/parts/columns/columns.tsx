@@ -8,11 +8,12 @@ import type {
   RowTone,
   TendyId,
 } from "../../../../../../packages/protocol/src/index";
-import type {
-  BoardRegion,
-  ListItem,
-  ListView,
-  PressedOn,
+import {
+  isPressRow,
+  type BoardRegion,
+  type ListItem,
+  type ListView,
+  type PressedOn,
 } from "../../../../../../packages/view/src/index";
 import { searchScorer } from "../../../../../../packages/view/src/search-match";
 import { GlyphPress } from "../../../kit/glyph-press";
@@ -309,10 +310,6 @@ function FoldPress({
   );
 }
 
-/** A row among gardens that is only its press, and makes one. */
-const makesOne = (item: ListItem): boolean =>
-  item.opens === null && item.press?.label === item.title;
-
 function GardenTools({
   title,
   view,
@@ -369,7 +366,7 @@ function GardenTools({
       </div>
       {presses
         ? view.items
-            .filter(makesOne)
+            .filter(isPressRow)
             .map(({ id, press }) =>
               press === null ? null : (
                 <NewPress key={id} press={press} on={view.on} />
@@ -387,7 +384,7 @@ const matchingGardens = (
 ) => {
   const score = searchScorer(query);
   return items.filter((item) => {
-    if (makesOne(item)) return false;
+    if (isPressRow(item)) return false;
     if (query === "") return true;
     const name =
       item.opens === null ? null : whoIn(live.data, item.opens)?.name;

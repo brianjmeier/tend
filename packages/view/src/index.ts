@@ -618,6 +618,19 @@ export type ListItem = {
   readonly progress: RowProgress | null;
 };
 
+/** A row that names only its own action, rather than a garden to open. */
+export const isPressRow = (item: ListItem): boolean =>
+  item.opens === null &&
+  item.press?.label === item.title &&
+  item.end === "" &&
+  item.address === null &&
+  (item.reference === null || item.reference === item.id) &&
+  item.word === null &&
+  item.asks === null &&
+  item.tags.length === 0 &&
+  item.progress === null &&
+  item.also === null;
+
 export type RowsFailed = {
   readonly why: string;
   readonly since: string | null;
@@ -754,7 +767,19 @@ export type SourceView =
         readonly view: ShapeViews[S];
       };
     }[Shape]
-  | { readonly shape: "component"; readonly view: ComponentView };
+  | { readonly shape: "component"; readonly view: ComponentView }
+  | {
+      readonly shape: "reference";
+      readonly view: {
+        readonly garden: TendyId;
+        readonly name: string;
+        readonly shown: BoardRegion;
+        /** A validated read-only projection, never a parent board statement. */
+        readonly note?:
+          | { readonly kind: "drawn"; readonly text: string }
+          | { readonly kind: "open"; readonly why: string };
+      };
+    };
 
 export type ProposalView = {
   readonly id: string;

@@ -3371,6 +3371,7 @@ export const gardenDescribedBy = (
             kind: "board",
             kept: boardOf(tendy).template.regions,
             shown: shownRegions(boardOf(tendy)),
+            notes: notesIn(keptText(gardenShows(tendy))),
           }
         : { kind: "refused", why: unseenBoardWords(tendy) },
     sources: () => publishedSources(toolkits.values()),
