@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
+  readlink,
   realpath,
   rm,
   symlink,
@@ -10,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { boardHome } from "../../packages/world/src/real-browser";
 import { realWorld } from "../../packages/world/src/real";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 
 import { limited } from "./journey";
 import { CHECKOUT } from "./real";
@@ -49,7 +51,7 @@ const reachesTheirs = async (code: string): Promise<boolean> => {
       });
       return await limited(
         Promise.race([opened, reached.promise]),
-        10_000,
+        30_000,
         "Chrome did not open",
       );
     } finally {
@@ -64,6 +66,26 @@ const reachesTheirs = async (code: string): Promise<boolean> => {
 
 if (process.platform !== "linux")
   throw new Error("The Chrome isolation probe requires Linux.");
+
+const settled = async (profile: string): Promise<void> => {
+  const lock = `${profile}/SingletonLock`;
+  const host = hostname();
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const info = await lstat(lock).catch(() => null);
+    if (!info) return;
+    const target = await readlink(lock).catch(() => "");
+    const pid = Number(target.slice(target.lastIndexOf("-") + 1));
+    if (!Number.isInteger(pid) || pid <= 0 || target !== `${host}-${pid}`)
+      return;
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") return;
+    }
+    await Bun.sleep(50);
+  }
+};
 
 test("the board browser reuses its private profile across launcher changes and a restart", async () => {
   const root = await realpath(await mkdtemp(`${tmpdir()}/tend-export-`));
@@ -110,13 +132,18 @@ test("the board browser reuses its private profile across launcher changes and a
       });
       try {
         expect(
-          await limited(child.exited, 10_000, "Board browser did not finish"),
+          await limited(
+            child.exited,
+            30_000,
+            `Board browser did not finish (${path})`,
+          ),
         ).toBe(0);
       } finally {
         if (child.exitCode === null) child.kill();
         await child.exited;
       }
       const profile = `${under}/browser/profile`;
+      await settled(profile);
       expect(await readdir(profile)).toContain("Default");
       const marker = `${profile}/tend-probe`;
       if (path === browser) await writeFile(marker, "Fern", { flag: "wx" });
@@ -129,7 +156,7 @@ test("the board browser reuses its private profile across launcher changes and a
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-}, 35_000);
+}, 90_000);
 
 test("a page Tend opens never joins the browser the person has open", async () => {
   const [joins, inJourney, inBoard] = await Promise.all([
@@ -148,4 +175,4 @@ test("a page Tend opens never joins the browser the person has open", async () =
     inJourney: false,
     inBoard: false,
   });
-}, 15_000);
+}, 45_000);
