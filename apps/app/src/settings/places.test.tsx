@@ -11,6 +11,7 @@ import {
 import { fileURLToPath } from "node:url";
 
 import {
+  GATE_SAFETY,
   SETTINGS_TOPICS,
   tendJobId,
   topicNameOf,
@@ -240,7 +241,7 @@ test("every setting a garden can hold for itself is offered once that garden is 
     // The page offers Auto Review to a garden once it watches pull requests.
     await write(garden, WATCH_HERE, true);
     const held = await listed();
-    expect(held.filter((id) => machine.has(id))).toEqual([]);
+    expect(held.filter((id) => machine.has(id))).toEqual([GATE_SAFETY]);
     expect(
       toolkits.flatMap(declared).filter((id) => !held.includes(id)),
     ).toEqual([]);

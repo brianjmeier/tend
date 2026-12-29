@@ -290,7 +290,13 @@ test("the Safety answer is written for Home: yes keeps the reviewer, no turns th
     expect(page.presses()).toEqual(["Yes, check them", "No, I trust you"]);
     await page.press(name);
     expect(page.inputs("settings.write")).toEqual([
-      { tendy: JUNIPER, id: "gate.safety", path: [], value },
+      {
+        tendy: JUNIPER,
+        id: "gate.safety",
+        path: [],
+        value,
+        ...(value === "yolo" ? { firstRun: true } : {}),
+      },
     ]);
     expect(page.says()).toBe(said);
     expect(page.view.queryByText(SKIPPED_WORDS) !== null).toBe(

@@ -149,6 +149,7 @@ import {
   githubStandIn,
   helperStandIn,
   homeOf,
+  letThroughOn,
   homeStarted,
   imported,
   keptListingOf,
@@ -1080,6 +1081,7 @@ export default defineRole({
       () => rpcAnswer(home, "machines.links", home.app, {}),
       (seen) => seen[0]?.link.kind === "connected",
     );
+    await letThroughOn(home, "devbox");
     const root = await homeOf(home);
     await clock.until(
       10_000,
@@ -2132,6 +2134,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
             id: "gate.safety",
             path: [],
             value: "yolo",
+            typed: "let every call through",
           })
         ).body,
       ),
@@ -4214,6 +4217,9 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
         id,
         path: [],
         value,
+        ...(id === "gate.safety" && value === "yolo"
+          ? { typed: "let every call through" }
+          : {}),
       });
       if (kindOfBody(written.body) !== "done")
         throw new Error(JSON.stringify(written.body));
@@ -5060,6 +5066,9 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
         id,
         path: [],
         value,
+        ...(id === "gate.safety" && value === "yolo"
+          ? { typed: "let every call through" }
+          : {}),
       });
       if (kindOfBody(written.body) !== "done")
         throw new Error(JSON.stringify(written.body));
@@ -5111,6 +5120,9 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
         id,
         path: [],
         value,
+        ...(id === "gate.safety" && value === "yolo"
+          ? { typed: "let every call through" }
+          : {}),
       });
       if (kindOfBody(written.body) !== "done")
         throw new Error(JSON.stringify(written.body));

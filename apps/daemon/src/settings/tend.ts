@@ -14,6 +14,10 @@ import {
   ComponentId,
   decodeWith,
   GATE_SAFETY,
+  GATE_WORDS,
+  heardAbove,
+  letsThrough,
+  typesGateWords,
   isRecord,
   ModelId,
   pickedModelBan,
@@ -1187,7 +1191,7 @@ export const repositoryRefusal = (value: Json | null): string | null => {
 };
 
 export type GardenWriteOptions = {
-  readonly settings: Pick<Settings, "read" | "items" | "write">;
+  readonly settings: Pick<Settings, "read" | "items" | "write" | "one">;
   readonly registry: () => Registry;
   readonly programsIn: (garden: TendyId) => readonly ProgramEntry[];
   readonly shown: (garden: TendyId) => (program: ProgramName) => string;
@@ -1265,9 +1269,23 @@ export const gardenWrite = (
   id: SettingId,
   path: readonly string[],
   value: Json | null,
+  typed?: string,
 ) => Promise<Answer>) => {
   const refusal = gardenRefusal(options);
-  return async (garden, id, path, value) => {
+  return async (garden, id, path, value, typed) => {
+    if (id === GATE_SAFETY) {
+      if (path.length > 0)
+        return refused("invalid", "Safety is changed as a whole.");
+      const row = options.settings.one(garden, id);
+      if (
+        letsThrough(id, value, row === null ? null : heardAbove(row)) &&
+        !typesGateWords(typed ?? "")
+      )
+        return refused(
+          "invalid",
+          `Letting every call through takes the person's typed words, "${GATE_WORDS}", so nothing was changed`,
+        );
+    }
     const at: Scope =
       garden === options.root() ? { kind: "home" } : { kind: "garden", garden };
     const whole = writtenValue(options.settings.read(garden, id), path, value);

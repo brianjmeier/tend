@@ -220,6 +220,9 @@ const written = async (
     id,
     path: [],
     value,
+    ...(id === "gate.safety" && value === "yolo"
+      ? { typed: "let every call through" }
+      : {}),
   })) as Answer;
   if (answer.kind !== "done")
     throw new Error(`${id} was not written: ${JSON.stringify(answer)}`);

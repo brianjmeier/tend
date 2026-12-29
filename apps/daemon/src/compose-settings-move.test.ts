@@ -25,6 +25,7 @@ import {
   FAKE_REPO,
   firstData,
   homeOf,
+  letThroughOn,
   judgedTwice,
   leapedUntil,
   linesOf,
@@ -876,6 +877,7 @@ test("a pending Safety proposal moves with its owner, still requires a person to
       listedOf(
         (await rpc(d, "tendies.settings", d.app, { tendy: root })).body,
       ).find(([id]) => id === "gate.safety");
+    await letThroughOn(pair.home, "devbox");
     const before = await gate(pair.home);
     if (!before) throw new Error("No Safety setting in fixture");
     const value = before[1] === "reviewing" ? "yolo" : "reviewing";

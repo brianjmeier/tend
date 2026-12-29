@@ -374,7 +374,7 @@ import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { withoutKeptBoards } from "../boards/lease-lists";
 import { gardenHeldIn } from "../stored/held-leases";
-import { gardenPart, HOME_PART } from "../settings/index";
+import { gardenPart, HOME_PART, homeSettingsOn } from "../settings/index";
 import type { FirstHome } from "../settings/first-home";
 import { inFlight, serially, singleFlight } from "../scope/serial";
 import { readsIn, readsKey, readsPart } from "./reads";
@@ -3671,7 +3671,8 @@ const roster = (
             throw new Error(
               "Home already has settings. Start it manually to keep them.",
             );
-          parts.set(HOME_PART, initial.settings);
+          for (const [key, value] of homeSettingsOn(doc, initial.settings))
+            parts.set(key, value);
         }
         return parts;
       });

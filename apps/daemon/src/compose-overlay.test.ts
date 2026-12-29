@@ -584,6 +584,7 @@ test("a Tendy's proposal the person saves stops listening before it asks Home's 
       id: "gate.safety",
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     const proposed = await leaping(
       clock,

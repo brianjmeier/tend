@@ -226,6 +226,7 @@ const ran = async (root: string): Promise<Seen> => {
       id: "gate.safety",
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     const answer = (await start()) as Answer;
     const builder = startedBy(answer);

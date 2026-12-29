@@ -167,6 +167,7 @@ const ran = async (): Promise<Seen> => {
     id: "gate.safety",
     path: [],
     value: "yolo",
+    typed: "let every call through",
   });
   await done("tendies.pin", {
     tendy: home.id,

@@ -524,18 +524,33 @@ export const running = (
   if (composed.kind !== "running") throw new Error(composed.why);
   return composed;
 };
+export const letThroughOn = async (
+  daemon: Daemon,
+  machine: string,
+): Promise<void> => {
+  const answer = await rpcAnswer(daemon, "settings.changeOn", daemon.app, {
+    machine,
+    id: "gate.safety",
+    value: "yolo",
+    was: null,
+    typed: "let every call through",
+  });
+  if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
+};
 export const chosen = async (
   daemon: Daemon,
   tendy: TendyId,
   safety: Safety,
 ): Promise<void> => {
   if (safety === "reviewing" && tendy !== (await homeOf(daemon))) return;
-  await rpc(daemon, "settings.write", daemon.app, {
+  const answer = await rpcAnswer(daemon, "settings.write", daemon.app, {
     tendy,
     id: "gate.safety",
     path: [],
     value: safety,
+    ...(safety === "yolo" ? { typed: "let every call through" } : {}),
   });
+  if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
 };
 export const yolo = async <D extends Daemon>(
   daemon: D,
@@ -1633,6 +1648,9 @@ export const buildersInWorld = async (
       id,
       path: [],
       value,
+      ...(id === "gate.safety" && value === "yolo"
+        ? { typed: "let every call through" }
+        : {}),
     });
     if (kindOfBody(written.body) !== "done")
       throw new Error(JSON.stringify(written.body));
@@ -4524,6 +4542,9 @@ export const writtenAtHome = async (
     id,
     path: [],
     value,
+    ...(id === "gate.safety" && value === "yolo"
+      ? { typed: "let every call through" }
+      : {}),
   });
   if (written.kind !== "done")
     throw new Error(`${id} was not written: ${JSON.stringify(written)}`);

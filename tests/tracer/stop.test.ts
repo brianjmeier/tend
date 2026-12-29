@@ -107,6 +107,7 @@ const ran = async (root: string): Promise<Seen> => {
       id: SettingId.spelled("gate.safety"),
       path: [],
       value: "yolo",
+      typed: "let every call through",
     });
     const startBuilder = async (): Promise<TendyId> => {
       const answer = await call("tendies.start", {

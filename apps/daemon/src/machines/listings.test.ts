@@ -1151,6 +1151,38 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect(listingFor(READS, listing)).toBe(listing);
   });
 
+  test("an older reader gets no machine default to inherit from Home or a garden under it, directly or relayed", () => {
+    const root = rootOf("t-home", home);
+    const child = tendy("t-child", home);
+    const gate = {
+      id: SettingId.spelled("gate.safety"),
+      value: "yolo",
+      from: { kind: "chosen", at: root.id } as const,
+      items: null,
+    };
+    const colour = {
+      ...gate,
+      id: SettingId.spelled("post.colour"),
+      value: "blue",
+    };
+    const values = [gate, colour];
+    const direct = {
+      ...liveOnly([root, child]),
+      settings: [root, child].map(({ id }) => ({ garden: id, values })),
+    };
+    const relay = {
+      ...liveOnly([]),
+      relayed: { line: root, settings: values },
+    };
+    const prior = { ...READS, machineSafety: false };
+    expect(listingFor(prior, direct).settings.map((one) => one.values)).toEqual(
+      [[colour], [colour]],
+    );
+    expect(listingFor(prior, relay).relayed?.settings).toEqual([colour]);
+    expect(listingFor(READS, direct)).toBe(direct);
+    expect(listingFor(READS, relay)).toBe(relay);
+  });
+
   test("Home advertises support for stalls, quiet turns and kept gardens", async () => {
     const b = await bench();
     b.far.listed = liveOnly([tendy("t-a")]);

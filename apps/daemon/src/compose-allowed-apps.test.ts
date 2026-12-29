@@ -15,6 +15,7 @@ import {
   cleanupScratch,
   DEVBOX,
   homeOf,
+  letThroughOn,
   linkedThreeOn,
   mcpCalled,
   realBuild,
@@ -86,6 +87,8 @@ const threeMachines = async (changed: (code: string) => string) => {
     "local" as never,
   );
   const home = three.home();
+  await letThroughOn(home, DEVBOX);
+  await letThroughOn(home, BOX2);
   const root = await homeOf(home);
   await writtenAtHome(home, "roles.carry", [
     { role: "builder", toolkit: "computer" },
