@@ -590,6 +590,26 @@ describe("a command nobody listed as heavy", () => {
 });
 
 describe("a Tendy that waits in line", () => {
+  for (const [lacks, words] of [
+    ["too little memory", "This machine has too little memory free"],
+    [
+      "too little of its processor",
+      "This machine has too little of its processor free",
+    ],
+  ] as const)
+    test(`because the machine has ${lacks} free reads that, and not that as many run as may`, async () => {
+      const m = machine(3);
+      m.line.machineLacks(lacks);
+      const asked = m.asks(FERN, "bun run build");
+      await m.passes(HELD_AT_MOST_MS + 5_000);
+      expect(asked.answer).toEqual(
+        refusal(
+          `${words} to start more, so \`bun run build\` has not run. It is number 1 in line`,
+        ),
+      );
+      m.close();
+    });
+
   const waiting = async () => {
     const m = machine(1);
     const first = await m.runs(FERN, BUILD);

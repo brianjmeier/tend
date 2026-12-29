@@ -38,6 +38,7 @@ const started = async (asked: { readonly held: boolean | null }) => {
   const clock = resting(manual, manual.advance, 5_000);
   const line = lineOf(0);
   const reached: string[] = [];
+  const full: unknown[] = [];
   const daemon = await postedInWorld(
     await scratch(),
     await scratch(),
@@ -60,9 +61,10 @@ const started = async (asked: { readonly held: boolean | null }) => {
       }),
     (toolkit) =>
       toolkit === "resources"
-        ? (name, ...asked) => {
+        ? (name, args, context) => {
             reached.push(name);
-            return line.client(name, ...asked);
+            full.push(context.full);
+            return line.client(name, args, context);
           }
         : undefined,
   );
@@ -86,7 +88,7 @@ const started = async (asked: { readonly held: boolean | null }) => {
         cwd: daemon.under,
       })
     ).body as Json;
-  return { clock, line, reached, daemon, agent, builds };
+  return { clock, line, reached, full, daemon, agent, builds };
 };
 
 const inLine = async () => {
@@ -155,4 +157,24 @@ test("a Tendy the person stops while it waits in line leaves it, and nothing wak
   const seen = [await d.stateNow(), d.letters(), d.line.stands()];
   await d.daemon.stop();
   expect(seen).toEqual(["idle", [], []]);
+});
+
+test("each call tells Leasehold when this machine is full, and that it no longer matters once the person turned the switch off", async () => {
+  const d = await started({ held: true });
+  const first = d.builds();
+  await d.clock.passes(45_000);
+  await first;
+  const whileOn = d.full.splice(0);
+  await rpc(d.daemon, "settings.writeHere", d.daemon.app, {
+    id: QUEUE,
+    path: [],
+    value: false,
+  });
+  await d.clock.passes(15_000);
+  const onceOff = d.full.splice(0);
+  await d.daemon.stop();
+  expect(new Set(whileOn)).toEqual(
+    new Set([{ loadPerCore: 1.5, memoryFreeMb: 1024 }]),
+  );
+  expect(new Set(onceOff)).toEqual(new Set([null]));
 });

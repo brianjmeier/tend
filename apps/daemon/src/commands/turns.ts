@@ -3,6 +3,7 @@ import {
   type GateAnswer,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
+import { machineFull } from "../../../../packages/tend/src/leases/full";
 import type { ResourceClient } from "../../../../packages/tend/src/tend";
 import {
   sleep,
@@ -36,7 +37,12 @@ type Slot =
   | { readonly kind: "starting"; readonly line: string; readonly named: string }
   | { readonly kind: "running"; readonly command: Command };
 
-type Lease = { readonly state: string; readonly position: number | null };
+type Lease = {
+  readonly state: string;
+  readonly position: number | null;
+  /** That the machine is full, where that alone holds it back. */
+  readonly full: string | null;
+};
 
 export type TurnsOptions = LetterPorts & {
   readonly clock: Clock;
@@ -72,14 +78,15 @@ const leaseOf = (value: unknown): Lease => {
   return {
     state: String(row.state),
     position: typeof row.position === "number" ? row.position : null,
+    full: machineFull(row.message),
   };
 };
 
 const WAITS_WORDS =
   "Go on with work that needs no build or test run, or end your turn: Tend writes to you when it is your turn, and then you run it. Asking again before that changes nothing.";
 
-const inLineWords = (named: string, position: number | null): string =>
-  `This machine already runs as many heavy commands as it may, so \`${named}\` has not run. It is ${position === null ? "" : `number ${position} `}in line. ${WAITS_WORDS}`;
+const inLineWords = (named: string, { position, full }: Lease): string =>
+  `${full ?? "This machine has no room for another heavy command now"}, so \`${named}\` has not run. It is ${position === null ? "" : `number ${position} `}in line for heavy commands. ${WAITS_WORDS}`;
 
 const ownWords = (named: string, own: string): string =>
   `Your \`${own}\` still runs, and one Tendy runs one heavy command at a time, so \`${named}\` has not run. ${WAITS_WORDS}`;
@@ -407,7 +414,7 @@ export const commandTurns = ({
         if (lease.state === "ready") return starts(tendy, line, named, signal);
         failures = lease.state === "failed" ? failures + 1 : 0;
         if (failures >= FAILS_AT_MOST) throw new Error(NO_SLOT);
-        reason = inLineWords(named, lease.position);
+        reason = inLineWords(named, lease);
       }
       if (now() >= until) {
         await owed.promise(tendy, named);
