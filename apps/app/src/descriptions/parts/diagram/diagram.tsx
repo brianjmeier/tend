@@ -102,9 +102,9 @@ const CHANGE_BADGE: Readonly<
   Record<ChangeKind, { readonly words: string; readonly look: string } | null>
 > = {
   same: null,
-  added: { words: "+ added", look: TONE_LOOK.good },
-  removed: { words: "- removed", look: TONE_LOOK.warn },
-  changed: { words: "~ changed", look: "bg-changed/10 text-changed" },
+  added: { words: "New", look: TONE_LOOK.good },
+  removed: { words: "Gone", look: TONE_LOOK.warn },
+  changed: { words: "Changed", look: "bg-changed/10 text-changed" },
 };
 
 const PIN_LOOK: typeof TONE_LOOK = { ...TONE_LOOK, waits: WAITS.count };
@@ -714,7 +714,6 @@ function DiagramCanvas({
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
           {name}
         </h3>
-        <span className="text-meta text-muted">{kind}</span>
       </div>
       <DrawingRoom
         name={name}
@@ -848,6 +847,197 @@ function DiagramCanvas({
   );
 }
 
+const TREE_BOX: Record<ChangeKind, string> = {
+  same: "border-line-strong bg-paper",
+  added: "border-green bg-green-wash",
+  changed: "border-changed bg-changed/10",
+  removed: "border-line-strong bg-paper-deep",
+};
+
+const treeOf = ({ nodes, edges, pins, looks, groups }: DiagramModel) => {
+  if (
+    nodes.length < 3 ||
+    nodes.length > 6 ||
+    edges.length !== nodes.length - 1 ||
+    looks.length ||
+    groups.length
+  )
+    return null;
+  const boxes = new Map<string, DiagramWorkNode>();
+  for (const node of nodes) {
+    if (node.kind !== "node" || node.lines.length || node.state !== null)
+      return null;
+    boxes.set(node.id, node);
+  }
+  if (
+    !nodes.some((node) => node.kind === "node" && node.change !== "same") ||
+    edges.some(
+      (edge) =>
+        edge.change !== "same" ||
+        edge.style !== "solid" ||
+        edge.cardinality !== "" ||
+        !edge.label,
+    ) ||
+    pins.some(
+      (pin) =>
+        pin.tone !== "warn" ||
+        pin.mark !== "!" ||
+        !boxes.has(pin.target) ||
+        /https?:/i.test(pin.note),
+    )
+  )
+    return null;
+  const [root, ...others] = [...boxes.values()].filter(
+    (node) => !edges.some((edge) => edge.to === node.id),
+  );
+  if (!root || others.length) return null;
+  const reached = new Set([root.id]);
+  for (const id of reached)
+    for (const edge of edges) if (edge.from === id) reached.add(edge.to);
+  if (reached.size !== boxes.size) return null;
+  const title = (id: string) => boxes.get(id)!.title;
+  const words = [
+    ...edges.map(
+      (edge) => `${title(edge.from)} ${edge.label} ${title(edge.to)}.`,
+    ),
+    ...[...boxes.values()].flatMap(({ title, change }) =>
+      change === "same" ? [] : [`${CHANGE_BADGE[change]!.words}: ${title}.`],
+    ),
+    ...pins.map(
+      (pin) =>
+        `Risk at ${title(pin.target)}: ${pin.note}${/[.!?]$/.test(pin.note) ? "" : "."}`,
+    ),
+  ].join(" ");
+  return { root, boxes, edges, pins, words };
+};
+
+function DiagramTree({
+  name,
+  tree,
+}: {
+  readonly name: string;
+  readonly tree: NonNullable<ReturnType<typeof treeOf>>;
+}) {
+  const { root, boxes, edges, pins, words } = tree;
+  const branch = (node: DiagramWorkNode): ReactNode => {
+    const next = edges.filter((edge) => edge.from === node.id);
+    const badge = CHANGE_BADGE[node.change];
+    return (
+      <>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span
+            className={cx(
+              "inline-flex min-w-0 items-center gap-2 rounded-press border px-2.5 py-1",
+              TREE_BOX[node.change],
+            )}
+          >
+            <span
+              className={cx(
+                "min-w-0 text-row-title font-semibold text-ink",
+                node.change === "removed" && "line-through",
+              )}
+            >
+              {node.title}
+            </span>
+            {badge && (
+              <span
+                className={cx(
+                  "text-meta font-semibold",
+                  node.change === "removed"
+                    ? "text-ink"
+                    : EDGE_TONE[node.change],
+                )}
+              >
+                {badge.words}
+              </span>
+            )}
+          </span>
+          {pins
+            .filter((pin) => pin.target === node.id)
+            .map((pin, i) => (
+              <span
+                key={i}
+                className="inline-flex min-w-0 items-center gap-1.5 text-meta font-medium text-waits-text"
+              >
+                <span className="size-1.5 flex-none rotate-45 rounded-[1px] bg-current" />
+                {pin.note}
+              </span>
+            ))}
+        </div>
+        {next.map(({ to, label }, i) => {
+          const child = boxes.get(to)!;
+          if (next.length === 1)
+            return (
+              <div key={to}>
+                <div className="flex items-center gap-2 pl-4 text-meta text-muted">
+                  <svg
+                    width="10"
+                    height="24"
+                    viewBox="0 0 10 24"
+                    className={cx(
+                      "flex-none",
+                      child.change === "added" && "text-green",
+                    )}
+                  >
+                    <path
+                      d="M5 0V20M1 15.5L5 21L9 15.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  {label}
+                </div>
+                {branch(child)}
+              </div>
+            );
+          return (
+            <div key={to} className="relative pl-11">
+              <span className="relative block min-h-6 pt-1 text-meta text-muted before:absolute before:inset-y-0 before:-left-6 before:w-[1.5px] before:bg-muted">
+                {label}
+              </span>
+              <div className="relative">
+                <svg
+                  width="24"
+                  height="22"
+                  viewBox="0 0 24 22"
+                  className="absolute top-0 -left-7 text-muted"
+                >
+                  <path
+                    d="M5 0V10Q5 16 11 16H21M16.5 12L22 16L16.5 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                {branch(child)}
+              </div>
+              {i < next.length - 1 && (
+                <span className="absolute inset-y-0 left-5 w-[1.5px] bg-muted" />
+              )}
+            </div>
+          );
+        })}
+      </>
+    );
+  };
+  return (
+    <section
+      data-diagram="flow"
+      className="flex w-full min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere]"
+    >
+      <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
+      <div role="img" aria-label={words}>
+        {branch(root)}
+      </div>
+    </section>
+  );
+}
+
 export const DrawnDiagram = drawn(Diagram, ({ props, kept }) => {
   const key = JSON.stringify([props.kind, props.children]);
   const parsed = useMemo(() => diagramOf(props.children, props.kind), [key]);
@@ -857,6 +1047,8 @@ export const DrawnDiagram = drawn(Diagram, ({ props, kept }) => {
         words={`${props.name} could not draw: ${parsed.reasons.join("; ")}`}
       />
     );
+  const tree = props.kind === "flow" ? treeOf(parsed.value) : null;
+  if (tree !== null) return <DiagramTree name={props.name} tree={tree} />;
   const looks: Looks = new Map(
     kept(props.children, Look).map((one) => [
       one.props.target,

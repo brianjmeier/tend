@@ -42,6 +42,8 @@ describe("composable visual kit parts render cleanly", () => {
     expect(
       seen.view.container.querySelector('[data-diagram-edge="watch->queue"]'),
     ).not.toBeNull();
+    expect(seen.view.queryByText("flow")).toBeNull();
+    expect(seen.view.getAllByText("Changed").length).toBeGreaterThan(0);
     expect(seen.view.container.textContent).toContain("Sync pipeline");
     expect(seen.view.container.textContent).toContain(
       "Unbounded memory growth under burst today.",
@@ -193,6 +195,23 @@ test("a diagram on a phone fits the inside of its card, even below the reading s
       ?.classList.contains("has-[[data-wide]]:w-full"),
   ).toBe(true);
 });
+
+test.each([PHONE, WIDE])(
+  "a small tree wraps its risks and reads its arrows in words at %j",
+  (pane) => {
+    const view = drawnOnCanvas(
+      'root = Stack("stack", [Diagram("Orders", "flow", [Node("a", "Shop", [], "", "changed"), Node("b", "Orders", [], "", "added"), Node("c", "Invoices", [], "", "removed"), Edge("a", "b", "keeps", "solid", "", "same"), Edge("a", "c", "drops", "solid", "", "same"), Pin("b", "!", "Might vanish", "warn")])])',
+      pane,
+      () => null,
+    );
+    expect(view.getByRole("img").getAttribute("aria-label")).toBe(
+      "Shop keeps Orders. Shop drops Invoices. Changed: Shop. New: Orders. Gone: Invoices. Risk at Orders: Might vanish.",
+    );
+    for (const word of ["Changed", "New", "Gone", "Might vanish"])
+      expect(view.getByText(word)).toBeTruthy();
+    expect(view.queryByText("flow")).toBeNull();
+  },
+);
 
 test("a narrow page still lets a diagram scroll at a readable size", () => {
   const scroll = fakeScroll();

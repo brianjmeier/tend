@@ -76,7 +76,7 @@ export const reviewerGoneTrouble = (
 });
 
 export const PROOF_JUDGED =
-  "The agreement below says how this change is proven and whether it needs the person. Judge it with the change. Is that proof strong enough for what the change risks, and does what was shown hold when you check it yourself? A change to permissions or to who sees customer data asks for every role against every route, or a formal model. A proof that is too weak, a need for the person it leaves out, or a reason a file is safe that does not hold is a finding.";
+  "The agreement below says how this change is proven and whether it needs the person. Judge it with the change. Check the explanation and picture against the change too, when given. Report any false or misleading claim. Is that proof strong enough for what the change risks, and does what was shown hold when you check it yourself? A change to permissions or to who sees customer data asks for every role against every route, or a formal model. A proof that is too weak, a need for the person it leaves out, or a reason a file is safe that does not hold is a finding.";
 
 export const proofKey = (url: string): string => `proof:${url}`;
 

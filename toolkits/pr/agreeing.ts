@@ -37,6 +37,7 @@ import {
 import {
   EXPLAIN_IT,
   explainedKey,
+  reviewLines,
   isAgreedProof,
   isExplained,
   keepExplained,
@@ -53,6 +54,7 @@ import {
 import { manualNow } from "./manual";
 import { carriedWrite } from "./old-trains";
 import { olderOf } from "./older";
+import { wrongPicture } from "./picture";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
 import { everyChangeAsks, rulingsOf } from "./rulings";
@@ -153,7 +155,9 @@ const wrongInExplained = (one: Explained): string | null => {
   ];
   const wrong = said.flatMap(([what, words]) => oneLine(what, words) ?? [])[0];
   if (wrong !== undefined) return wrong;
-  return wrongForPerson(said.map(([, words]) => words));
+  return (
+    wrongForPerson(said.map(([, words]) => words)) ?? wrongPicture(one.picture)
+  );
 };
 
 export type OnBranch = {
@@ -468,10 +472,8 @@ export const agreedOn = async (
   tend: Tend,
   at: OnBranch & { readonly number: number; readonly head: string },
 ): Promise<Wrote> => {
-  const read = await readAgreement(
-    tend,
-    branchKey(at.owner, at.repo, at.branch),
-  );
+  const key = branchKey(at.owner, at.repo, at.branch);
+  const read = await readAgreement(tend, key);
   if (read.kind === "refused") return read;
   const kept = read.agreement;
   const record = await readRecord(tend, at);
@@ -488,7 +490,10 @@ export const agreedOn = async (
     terms: termsId(kept.terms),
     named: kept.terms !== null,
     owes: [...new Set(owes)],
-    words: agreementWords(kept, at.head),
+    words: [
+      agreementWords(kept, at.head),
+      ...(await reviewLines(tend, key, kept, at.head)),
+    ].join("\n"),
     reviewed: kept.review !== null,
     supersededRound:
       kept.review?.kind === "changes" &&

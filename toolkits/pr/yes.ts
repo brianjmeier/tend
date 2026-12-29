@@ -70,6 +70,7 @@ import {
   endWait,
   explainedKey,
   explainedMark,
+  pictureKey,
   explainingOf,
   openingLines,
   openingOf,
@@ -249,6 +250,7 @@ export const judgingOf = (
     older,
     explaining: explainingOf(
       kept(explainedKey(key)),
+      kept(pictureKey(key)),
       agreement,
       facts.head,
       tenderOf(tend, record.tending),
@@ -273,6 +275,7 @@ export const judgingNow = async (
   const keys = [
     agreed,
     explainedKey(agreed),
+    pictureKey(agreed),
     spottedKey(changeOf(ref, facts)),
     draftKey(ref),
     seenKey(ref),

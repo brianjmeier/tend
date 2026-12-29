@@ -10,6 +10,7 @@ import {
 } from "./agreement";
 import type { Names } from "./blocks";
 import { checkState, LABELS, openingOf } from "./explained";
+import { diagram, pictureLines } from "./picture";
 import { inTheirLines, short } from "./send";
 
 const WHY: Record<NeedWhy, string> = {
@@ -58,10 +59,16 @@ const concernOf = (ask: Asking): readonly string[] => {
   const { detail, what } = ask;
   if (detail?.kind === "file" || isToEveryChange(ask)) return [];
   if (detail?.kind === "need")
-    return [`${WHY[detail.need.why]}: ${detail.need.what}`];
-  if (detail?.kind === "unlisted") return [`${WHY.hazard}: ${what}`];
+    return [
+      detail.need.why === "undo"
+        ? row(WHY.undo, detail.need.what, "warn")
+        : text(`${WHY[detail.need.why]}: ${detail.need.what}`),
+    ];
+  if (detail?.kind === "unlisted") return [text(`${WHY.hazard}: ${what}`)];
   return [
-    isAboutCheck(ask) ? `Failed check: ${what}` : `${WHY.choice}: ${what}`,
+    text(
+      isAboutCheck(ask) ? `Failed check: ${what}` : `${WHY.choice}: ${what}`,
+    ),
   ];
 };
 
@@ -123,9 +130,13 @@ export const decisionOf = (
       ? []
       : [`${shown.what}, in full: ${inTheirLines(shown.evidence)}`];
   });
+  const picture =
+    explaining.kind === "said" && explaining.picture?.kind === "drawn"
+      ? explaining.picture
+      : null;
   const compared = asks.flatMap(({ detail }) =>
     detail?.kind === "need" && detail.need.change !== undefined
-      ? [changeOf(detail.need.change.before, detail.need.change.after)]
+      ? [detail.need.change]
       : [],
   );
   const parts = [
@@ -133,13 +144,18 @@ export const decisionOf = (
     ...(opening.kind === "unsaid"
       ? [row("Not explained", opening.why, "warn")]
       : []),
-    ...section(LABELS.changes, [
-      ...(said === null ? [] : [text(said.changes)]),
-      ...new Set(compared),
-    ]),
+    ...(picture !== null && said !== null
+      ? [diagram(LABELS.changes, picture), text(said.changes)]
+      : section(LABELS.changes, [
+          ...(said === null ? [] : [text(said.changes)]),
+          ...new Set(
+            compared.map(({ before, after }) => changeOf(before, after)),
+          ),
+        ])),
     ...section(LABELS.risk, [
       ...(said === null ? [] : [text(said.risk)]),
-      ...[...asks.flatMap(concernOf), ...scopeOf(asks)].map(text),
+      ...asks.flatMap(concernOf),
+      ...scopeOf(asks).map(text),
     ]),
     ...section(LABELS.checked, [
       ...(said === null
@@ -159,6 +175,15 @@ export const decisionOf = (
   return {
     visual: `root = Stack("stack", [${parts.join(", ")}])`,
     evidence: [
+      ...(picture === null
+        ? []
+        : [
+            ...pictureLines(picture),
+            ...compared.flatMap(({ before, after }) => [
+              `Before: ${before}`,
+              `After: ${after}`,
+            ]),
+          ]),
       ...inFull,
       ...(rest.length === 0
         ? []

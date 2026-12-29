@@ -10,7 +10,7 @@ import {
 
 import type { PrFacts } from "../github/facts";
 import { decodeAgreement, isAgreedIn, type Agreement } from "./agreement";
-import { explainedKey } from "./explained";
+import { explainedKey, pictureKey } from "./explained";
 import { carriedWrite } from "./old-trains";
 import type { PrRef } from "./reads";
 
@@ -100,6 +100,7 @@ export const endAgreedFor = async (
         : [
             [agreement, null] as const,
             [explainedKey(agreement), null] as const,
+            [pictureKey(agreement), null] as const,
           ]),
     ]);
   });

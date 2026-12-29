@@ -934,6 +934,15 @@ const explains = async (
       input: {
         explain: {
           head,
+          picture: {
+            kind: "drawn",
+            arrows: [
+              ["Cook", "sets down", "Kettle"],
+              ["Kettle", "rests on", "Shelf"],
+            ],
+            marks: [{ name: "Shelf", is: "changed" }],
+            risks: [{ at: "Kettle", could: "Could fall" }],
+          },
           changes: "The shelf holds a kettle.",
           risk: "It could fall.",
           checked: {
@@ -1993,11 +2002,23 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
         },
       }),
     );
+    await explains(g, built, heads.get(built)!);
     shows(built);
     await look();
     const brief = g
       .record()
       .starts.find((one) => String(one.role) === "reviewer")?.brief;
+    for (const fact of [
+      "The shelf holds a kettle.",
+      "It could fall.",
+      "Nobody has put a full kettle on it.",
+      "Cook sets down Kettle.",
+      "Kettle rests on Shelf.",
+      "Changed: Shelf.",
+      "Risk at Kettle: Could fall.",
+      "Check the explanation and picture",
+    ])
+      expect(brief).toContain(fact);
     expect([
       waiting,
       reviewers().length,

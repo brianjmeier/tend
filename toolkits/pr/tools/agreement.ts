@@ -8,6 +8,7 @@ import {
 } from "tend";
 
 import { agree, agreedOn, keepOurReview, prove } from "../agreeing";
+import { PICTURE } from "../picture";
 import { explainedCodec } from "../explained";
 import { needsCodec, proofCodec, REVIEW_KINDS, safeCodec } from "../agreement";
 import { whoLands } from "../manual-list";
@@ -45,7 +46,7 @@ export const agreementTools = {
         optional: true,
         schema: { type: "array" },
         description:
-          '[{ why: "hazard", "undo" or "choice", what, look, files, change: { before, after } }]. what: what could go wrong or what to decide, as the person would notice it in the product. look: what they open or try, such as a demo, never a file. change: the effect before and after in a few words each, drawn beneath explain.changes; omit it only when there is no comparison. files: paths where ** is any folders and * any name. [] when it does not need the person',
+          '[{ why: "hazard", "undo" or "choice", what, look, files, change: { before, after } }]. what: what could go wrong or what to decide, as the person would notice it in the product. look: what they open or try, such as a demo, never a file. change: the effect before and after in a few words each, in Full details if there is a picture, otherwise beneath explain.changes; omit it only when there is no comparison. files: paths where ** is any folders and * any name. [] when it does not need the person',
       },
       safe: {
         type: "schema",
@@ -58,7 +59,8 @@ export const agreementTools = {
         optional: true,
         schema: { type: "object" },
         description:
-          '{ head, changes, risk, checked }. head: the full commit id. changes: what people will notice, or that they notice nothing. risk: what they would notice if it is wrong, the worst first, and every other way it could go wrong. checked: what already ran and answers all of that; run nothing new for it. { kind: "shown", what } names a proof recorded with its result by pr.proved, { kind: "check", check, showed } a check on GitHub, { kind: "reviewer", showed } the garden\'s own Reviewer. Where any of it has no answer: { kind: "none", untried, would }, such as "Nobody has tried this with a customer\'s old data." and "A run on a copy would show it."',
+          '{ head, changes, risk, checked, picture }. head: the full commit id. changes: what people will notice, or that they notice nothing. risk: what they would notice if it is wrong, the worst first, and every other way it could go wrong. checked: what already ran and answers all of that; run nothing new for it. { kind: "shown", what } names a proof recorded with its result by pr.proved, { kind: "check", check, showed } a check on GitHub, { kind: "reviewer", showed } the garden\'s own Reviewer. Where any of it has no answer: { kind: "none", untried, would }, such as "Nobody has tried this with a customer\'s old data." and "A run on a copy would show it." ' +
+          PICTURE,
       },
     },
     onlyReads: false,

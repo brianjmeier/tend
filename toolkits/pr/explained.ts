@@ -26,6 +26,12 @@ import {
 import type { Names } from "./blocks";
 import { NOBODY } from "./card";
 import { carriedWrite } from "./old-trains";
+import {
+  pictureCodec,
+  pictureLines,
+  wrongPicture,
+  type Picture,
+} from "./picture";
 import type { PrRef } from "./reads";
 import { linkOf } from "./tender";
 
@@ -47,7 +53,7 @@ export type Check =
   | { readonly kind: "none"; readonly untried: string; readonly would: string };
 
 /** What the person reads before they say yes to one commit. */
-export type Explained = {
+type Explanation = {
   readonly head: string;
   readonly changes: string;
   readonly risk: string;
@@ -66,9 +72,13 @@ const EXPLAINED = {
   }),
 };
 
-export const explainedCodec = struct<Explained>(EXPLAINED);
+export type Explained = Explanation & { readonly picture: Picture };
+export const explainedCodec = struct<Explained>({
+  ...EXPLAINED,
+  picture: pictureCodec,
+});
 
-type Said = Explained & { readonly by: string };
+type Said = Explanation & { readonly by: string };
 
 type Asked = {
   /** When its card comes at the latest. New commits, new terms and another Tendy leave it as it is. */
@@ -95,6 +105,9 @@ const noteCodec = struct<Note>({
 export const explainedKey = (agreement: string): string =>
   `explained:${agreement}`;
 
+export const pictureKey = (agreement: string): string => `picture:${agreement}`;
+const keptPicture = struct({ about: text, picture: pictureCodec });
+
 const LETTERS = "explain:letters";
 
 const noteOf = (kept: Json | null): Note => {
@@ -114,7 +127,11 @@ export const isAgreedProof = (
 
 /** Where the explanation of a change stands at a commit. */
 export type Explaining =
-  | { readonly kind: "said"; readonly said: Said }
+  | {
+      readonly kind: "said";
+      readonly said: Said;
+      readonly picture: Picture | null;
+    }
   | { readonly kind: "unasked" }
   | { readonly kind: "queued" }
   | { readonly kind: "awaited" }
@@ -128,14 +145,23 @@ const isAbout = ({ letter }: Asked, about: string, tender: TendyId): boolean =>
 
 export const explainingOf = (
   kept: Json | null,
+  drawn: Json | null,
   agreement: Agreement,
   head: string,
   tender: TendyId | null,
   now: number,
 ): Explaining => {
   const { said, asked } = noteOf(kept);
-  if (said?.head === head && isAgreedProof(said.checked, agreement.terms))
-    return { kind: "said", said };
+  if (said?.head === head && isAgreedProof(said.checked, agreement.terms)) {
+    const read = decodeWith(keptPicture, drawn);
+    const picture =
+      read.kind === "decoded" &&
+      read.value.about === shownKey(JSON.stringify(said)) &&
+      wrongPicture(read.value.picture) === null
+        ? read.value.picture
+        : null;
+    return { kind: "said", said, picture };
+  }
   if (tender === null)
     return { kind: "nobody", why: "no Tendy works on it now" };
   if (asked === null) return { kind: "unasked" };
@@ -167,11 +193,18 @@ export const isExplained = async (
 export const keepExplained = async (
   tend: Pick<Tend, "store">,
   agreement: string,
-  said: Said,
+  { picture, ...said }: Said & { readonly picture: Picture },
 ): Promise<boolean> => {
-  const kept = await tend.store.update(
-    explainedKey(agreement),
-    (now) => ({ ...noteOf(now), said }) as unknown as Json,
+  const key = explainedKey(agreement);
+  const kept = await tend.store.transact(
+    (store) =>
+      new Map<string, Json>([
+        [key, { ...noteOf(store.get(key)), said }],
+        [
+          pictureKey(agreement),
+          { about: shownKey(JSON.stringify(said)), picture },
+        ],
+      ]),
   );
   return kept.kind === "written";
 };
@@ -383,6 +416,37 @@ export const openingOf = (
   };
 };
 
+export const reviewLines = async (
+  tend: Tend,
+  key: string,
+  agreement: Agreement,
+  head: string,
+): Promise<readonly string[]> => {
+  const now = explainingOf(
+    await tend.store.get(explainedKey(key)),
+    await tend.store.get(pictureKey(key)),
+    agreement,
+    head,
+    null,
+    tend.world.clock.now(),
+  );
+  if (now.kind !== "said") return [];
+  const { changes, risk, checked } = now.said;
+  const proof =
+    checked.kind === "none"
+      ? `${sentence(checked.untried)} ${sentence(checked.would)}`
+      : checked.kind === "shown"
+        ? checked.what
+        : `${checked.kind === "check" ? checked.check : "Reviewer"}: ${checked.showed}`;
+  return [
+    "What its Tendy says for the decision:",
+    `${LABELS.changes}: ${changes}`,
+    ...(now.picture?.kind === "drawn" ? pictureLines(now.picture) : []),
+    `${LABELS.risk}: ${risk}`,
+    `${LABELS.checked}: ${proof}`,
+  ];
+};
+
 export const openingLines = (opening: Opening): readonly string[] =>
   opening.kind === "unsaid"
     ? [opening.why]
@@ -401,5 +465,12 @@ export const explainedMark = (now: Explaining): string | null => {
   if (now.kind === "nobody") return NOBODY;
   if (now.kind !== "said") return null;
   const { changes, risk, checked } = now.said;
-  return shownKey(JSON.stringify([changes, risk, checked]));
+  return shownKey(
+    JSON.stringify([
+      changes,
+      risk,
+      checked,
+      ...(now.picture?.kind === "drawn" ? [now.picture] : []),
+    ]),
+  );
 };

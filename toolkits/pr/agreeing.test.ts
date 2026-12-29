@@ -210,6 +210,7 @@ describe("pr.agree keeps what the person reads before their yes", () => {
   ): Json => ({
     explain: {
       head,
+      picture: { kind: "none", why: "One sentence says it all." },
       changes: "The shelf sings when you open it.",
       risk: "It could sing at night.",
       checked: {
@@ -227,6 +228,111 @@ describe("pr.agree keeps what the person reads before their yes", () => {
     const answered = doneOf(await all.builder.call("pr.agree", naming({})));
     return { ...all, answered };
   };
+
+  const arrows = [
+    ["Reader", "opens", "Shelf"],
+    ["Shelf", "plays", "Song"],
+  ];
+  const drawing = {
+    kind: "drawn",
+    arrows,
+    marks: [{ name: "Song", is: "new" }],
+    risks: [],
+  };
+  test.each([
+    [{ kind: "none", why: " " }, "why"],
+    [{ ...drawing, arrows: arrows.slice(1) }, "2 to 5"],
+    [{ ...drawing, arrows: Array(6).fill(arrows[0]) }, "2 to 5"],
+    [
+      { ...drawing, arrows: [...arrows, ["A", "has", "B"], ["C", "has", "D"]] },
+      "six names",
+    ],
+    [
+      {
+        ...drawing,
+        arrows: [["Reader", "can now also open the", "Shelf"], arrows[1]!],
+      },
+      "four words",
+    ],
+    [
+      { ...drawing, arrows: [["Reader", "opens"], arrows[1]!] },
+      "who, verb, what",
+    ],
+    [{ ...drawing, arrows: [["Reader", "", "Shelf"], arrows[1]!] }, "verb"],
+    [{ ...drawing, marks: [] }, "Mark"],
+    [{ ...drawing, marks: [{ name: "Window", is: "new" }] }, "Window"],
+    [
+      {
+        ...drawing,
+        risks: Array(3).fill({ at: "Shelf", could: "Might fall" }),
+      },
+      "risk",
+    ],
+    ...[
+      "https://site.test",
+      "Might\nfall",
+      "Might wake the whole house when it is midnight",
+    ].map(
+      (could) =>
+        [{ ...drawing, risks: [{ at: "Shelf", could }] }, "risk"] as const,
+    ),
+    [{ ...drawing, marks: [...drawing.marks, ...drawing.marks] }, "once"],
+    [{ ...drawing, risks: [{ at: "Book", could: "Fall" }] }, "Book"],
+    [{ ...drawing, risks: [{ at: "Song", could: "a".repeat(37) }] }, "risk"],
+    [
+      { ...drawing, arrows: [...arrows, ["Song", "wakes", "Reader"]] },
+      "one tree",
+    ],
+    [
+      { ...drawing, arrows: [...arrows, ["Reader", "hears", "Song"]] },
+      "one tree",
+    ],
+    [
+      { ...drawing, arrows: [...arrows, ["A", "has", "B"], ["B", "has", "A"]] },
+      "one tree",
+    ],
+    ...[
+      "src/app.ts",
+      "a b c d e f g h i",
+      "playSong",
+      "read_book",
+      "Song()",
+      "pull request",
+      "Your yes",
+      "A".repeat(29),
+      "reader",
+    ].map(
+      (name) =>
+        [
+          { ...drawing, arrows: [...arrows, ["Song", "wakes", name]] },
+          "name",
+        ] as const,
+    ),
+  ] as const)(
+    "refuses a picture the card cannot show: %j",
+    async (picture, reason) => {
+      const { builder, head } = await agreedOnce();
+      const answer = await builder.call(
+        "pr.agree",
+        explaining(head, { picture }),
+      );
+      expect(kindOf(answer)).toBe("invalid");
+      expect(why(answer)).toContain(reason);
+    },
+  );
+
+  test("a new explanation must choose a picture", async () => {
+    const { builder, head } = await agreedOnce();
+    const answer = await builder.call("pr.agree", {
+      explain: {
+        head,
+        changes: "A shelf",
+        risk: "It falls",
+        checked: { kind: "none", untried: "Weight", would: "A book" },
+      },
+    });
+    expect(why(answer)).toContain("picture");
+  });
 
   test("a change that needs a yes is asked for it, when agreed and when proved, until it is explained at that commit", async () => {
     const { builder, head, answered } = await agreedOnce();
