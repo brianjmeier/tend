@@ -24,6 +24,8 @@ import type { BoardResult, PressAnswer } from "../descriptions/acts";
 import { usePresses } from "../descriptions/presses";
 import { Confirm } from "./confirm";
 import { FIELD } from "./field";
+import { GlyphPress } from "./glyph-press";
+import { usePressShape } from "./press-button";
 import { cx, Icon, type IconName } from "./icons";
 import {
   Breakable,
@@ -353,6 +355,7 @@ function PressButton({
   const { press, outcome, fields, glyph } = pressing;
   const { proceed, confirm } = useConfirmation(pressing, asks);
   const same = useSamePress(JSON.stringify([press.tool, press.label]));
+  const shape = usePressShape();
   return (
     <>
       <button
@@ -364,7 +367,9 @@ function PressButton({
           if (same(event)) proceed();
         }}
       >
-        <Icon name={glyph} size={14} />
+        {shape === "glyph" && press.glyph === null ? null : (
+          <Icon name={glyph} size={14} />
+        )}
         <bdi>{press.label}</bdi>
       </button>
       <Ran outcome={outcome} />
@@ -617,6 +622,9 @@ export function PressRow({
   readonly on: PressedOn;
 }) {
   const [open, setOpen] = useState(false);
+  const compact = usePressShape() === "glyph";
+  const toggle = () => setOpen(!open);
+  const words = foldWords(presses.length, open);
   return (
     <div className="flex min-w-0 max-w-full flex-col items-start gap-1 self-stretch">
       <div
@@ -633,6 +641,17 @@ export function PressRow({
             kind={at === 0 ? "labelled" : "quiet"}
           />
         ))}
+        {compact ? (
+          <GlyphPress
+            glyph={open ? "chevron_u" : "dots"}
+            words={words}
+            keys={null}
+            look="action"
+            current={false}
+            disabled={false}
+            onPress={toggle}
+          />
+        ) : null}
       </div>
       {open
         ? presses.map((press) => (
@@ -649,13 +668,11 @@ export function PressRow({
             </div>
           ))
         : null}
-      <Press
-        kind="ghost"
-        icon={open ? "up" : "down"}
-        onClick={() => setOpen(!open)}
-      >
-        {foldWords(presses.length, open)}
-      </Press>
+      {compact ? null : (
+        <Press kind="ghost" icon={open ? "up" : "down"} onClick={toggle}>
+          {words}
+        </Press>
+      )}
     </div>
   );
 }

@@ -1061,6 +1061,17 @@ describe("GardenColumns", () => {
   const created = () =>
     answered({ kind: "done", done: { started: sprout.id } });
 
+  test("a resting garden keeps what its action runs behind a labelled glyph", () => {
+    const { view } = drawnLive(GARDENS, homeReading(openable(false)));
+    const details = pressButton("Show what this runs");
+    expect(details.textContent).toBe("");
+    expect(view.container.textContent).not.toContain("quill.open");
+    fireEvent.click(details);
+    expect(view.container.textContent).toContain("quill.open");
+    fireEvent.click(pressButton("Hide what this runs"));
+    expect(view.container.textContent).not.toContain("quill.open");
+  });
+
   test("the last line distinguishes equally named cards with and without a live garden", () => {
     const { view } = drawnLive(
       GARDENS,

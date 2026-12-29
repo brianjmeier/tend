@@ -12,7 +12,6 @@ import type {
   BoardRegion,
   ListItem,
   ListView,
-  Palette,
   PressedOn,
 } from "../../../../../../packages/view/src/index";
 import { searchScorer } from "../../../../../../packages/view/src/search-match";
@@ -23,7 +22,6 @@ import { FACT, Named, TONE, webOf, WebPress } from "../../../kit/list-row";
 import { CardPresses, NewPress, PressRow } from "../../../kit/press-card";
 import { useOffered } from "../../../kit/offered";
 import { openGarden } from "../../../transcript/tendy-refs";
-import { Sprite } from "../../../face/sprite";
 import {
   regionIn,
   tendyIn,
@@ -32,7 +30,7 @@ import {
   whoIn,
   type Live,
 } from "../../live";
-import { PressButton } from "../../../kit/press-button";
+import { PressButton, PressShapeContext } from "../../../kit/press-button";
 import { useCanvasSeat } from "../../selection";
 import { BadgeChip } from "../badge/badge";
 import { CardFace } from "../card/card";
@@ -73,8 +71,6 @@ const opens =
 
 type InGarden = InColumn &
   Omit<Opening, "are"> & { readonly tendy: TendyId | null };
-
-const REST_PALETTE: Palette = "role-1";
 
 function Said({
   item,
@@ -150,14 +146,6 @@ function AtRest({
     "m-0 min-w-0 self-stretch text-left text-ui font-semibold text-ink [overflow-wrap:anywhere]";
   return (
     <CardFace stop={false}>
-      <span className={item.tone === "ok" ? undefined : "opacity-60 grayscale"}>
-        <Sprite
-          palette={REST_PALETTE}
-          size="garden"
-          pose="quiet"
-          ahead={null}
-        />
-      </span>
       {tendy === null ? (
         <p className={name}>{item.title}</p>
       ) : (
@@ -172,7 +160,9 @@ function AtRest({
           {item.title}
         </button>
       )}
-      <Said item={item} on={on} column={column} />
+      <PressShapeContext.Provider value="glyph">
+        <Said item={item} on={on} column={column} />
+      </PressShapeContext.Provider>
     </CardFace>
   );
 }
