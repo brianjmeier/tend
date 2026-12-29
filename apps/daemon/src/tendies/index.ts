@@ -7265,25 +7265,43 @@ const roster = (
         if (run !== null)
           inOrder(async () => {
             if (startedOverFrom.get(tendy) !== run.id)
-              await keep(tendy, (was) => ({
-                ...was,
-                conversation: {
-                  token: event.token,
-                  program: run.plan.route.program,
-                  server: run.plan.server,
-                },
-              }));
+              await keep(tendy, (was) => {
+                // The new process can name its conversation before the switch
+                // arrives. Never pair its token with the previous provider.
+                if (was.routes && !sameProvider(was.routes.on, run.plan.route))
+                  return was;
+                return {
+                  ...was,
+                  conversation: {
+                    token: event.token,
+                    program: run.plan.route.program,
+                    server: run.plan.server,
+                  },
+                };
+              });
           });
       }
       if (event.kind === "switched") {
         inOrder(() =>
-          keep(tendy, (was) => ({
-            ...was,
-            routes:
-              was.routes === null ? null : { ...was.routes, on: event.route },
-          })),
+          keep(tendy, (was) => {
+            // A restart must see the route and its resumable session together.
+            const run = runs.live(tendy);
+            const here = run && sameProvider(run.plan.route, event.route);
+            const keepPrior =
+              was.routes && sameProvider(was.routes.on, event.route);
+            return {
+              ...was,
+              routes:
+                was.routes === null ? null : { ...was.routes, on: event.route },
+              conversation:
+                here && run.plan.resume === null
+                  ? heldBy(run)
+                  : keepPrior
+                    ? was.conversation
+                    : null,
+            };
+          }),
         );
-        inOrder(() => keepHeld(tendy));
       }
       if (event.kind === "ended" && event.of === "work")
         inOrder(() => keep(tendy, (was) => ({ ...was, turns: was.turns + 1 })));

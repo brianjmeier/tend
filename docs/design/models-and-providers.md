@@ -116,6 +116,24 @@ A content refusal stops the attempt. If output or a tool action has begun,
 Tend reports the interruption and avoids automatically repeating the work.
 A provider change starts a fresh session with a conversation handoff.
 
+## Returning from an API key
+
+```text
+09:00  Claude A runs out until 10:00    → Claude B
+09:10  Claude B runs out until 14:00    → API key
+10:00  Claude A is eligible again       → check its catalog and limits
+       API key idle                     → switch back now
+       API key working                  → finish this turn, then check again
+       API key locked                   → stay on the key
+```
+
+Tend checks the earliest reset among all eligible providers ahead of the
+current one. A reset never sends a prompt. A sign-in or catalog change can
+also bring a provider back. If a limit changes or a launch fails, Tend
+checks again after the new wait. A restart rebuilds the schedule from
+current providers and saved usage limits. A return opens a fresh session
+and includes the history with the next message.
+
 ## Existing installations
 
 Ordinary setup and the new picker need no account orders or fallback pools.

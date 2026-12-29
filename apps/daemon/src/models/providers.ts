@@ -4,6 +4,7 @@ import {
   providerDefaults,
   modelIdentity,
   providerId,
+  type At,
   type ProviderConnection,
   type KeyInfo,
   type ModelDefault,
@@ -22,6 +23,7 @@ import {
   accountOf,
   freeAt,
   isFree,
+  sameAccount,
   type Account,
   type CredentialSetup,
   type Ledger,
@@ -171,6 +173,25 @@ export function resolveProviders(input: ProviderInputs) {
 
 export type ProviderPlan = ReturnType<typeof resolveProviders>;
 const rank = { subscription: 0, managed: 1, key: 2 };
+
+// A return is about the providers ahead of the current one. Their order and
+// availability may change after any number of switches, or while offline.
+// A null time means a catalog update or sign-in can make this possible.
+export function providerRecovery(
+  plan: ProviderPlan,
+  on: Route,
+  ledger: Ledger,
+): { at: At | null } | null {
+  if (plan.pick.lock) return null;
+  const current = plan.routes.findIndex((r) => sameProvider(r, on));
+  if (current < 0 || sameAccount(plan.providers[0]!.account, on)) return null;
+  let at: At | null = null;
+  for (const candidate of plan.routes.slice(0, current)) {
+    const free = freeAt(ledger, accountOf(candidate));
+    if (free && (!at || Date.parse(free.at) < Date.parse(at))) at = free.at;
+  }
+  return { at };
+}
 
 export function providerDecision(
   plan: ProviderPlan,

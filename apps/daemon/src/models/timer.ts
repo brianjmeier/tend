@@ -4,7 +4,7 @@ import { sameAccount, type Account } from "./ledger";
 
 export const RELEASED_AT_ONCE = 2;
 
-export type Wake = "wake" | "retry";
+export type Wake = "wake" | "retry" | "return";
 
 export type Woken = { readonly tendy: TendyId; readonly wake: Wake };
 

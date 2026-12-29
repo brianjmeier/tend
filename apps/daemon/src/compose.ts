@@ -1902,6 +1902,7 @@ const composeIn = async (
     judge,
     opened: (tendy, run, running, can, limits, on) => {
       talks.open(tendy, running, can, limits, on);
+      routed?.opened(tendy);
       heardAgain(
         tendy,
         ran.all().find((one) => one.id === run)?.plan.resume?.kind ===

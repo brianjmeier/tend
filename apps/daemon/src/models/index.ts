@@ -156,6 +156,7 @@ import {
 } from "./ladders";
 import {
   providerDecision,
+  providerRecovery,
   publicKeys,
   resolveProviders,
   type ProviderEntry,
@@ -320,6 +321,12 @@ export type BanLeft = {
 export type Models = {
   /** Null identifies an older saved order, which owns its own continuation. */
   providerStart(tendy: TendyId, role: RoleId): Spawn | null;
+  /** Saved orders use the reset of the account they just left. */
+  recovery(
+    tendy: TendyId,
+    role: RoleId,
+    on: Route,
+  ): { at: At | null } | null | "saved";
   initialChoice(
     tendy: TendyId,
     on: Extract<PinnedOn, { kind: "choice" }>,
@@ -426,7 +433,7 @@ export type Models = {
   ): Promise<Answer>;
   removeAccount(account: Account): Promise<Answer>;
   signedIn(account: Account): Promise<void>;
-  answered(account: Account): Promise<void>;
+  answered(account: Account): Promise<boolean>;
   schedule(account: Account, resets: readonly Reset[]): Promise<Answer>;
   accounts(): readonly CredentialSetup[];
   marksOf(account: Account): readonly Mark[];
@@ -1201,13 +1208,15 @@ export const models = (options: ModelsOptions): Models => {
       ? { kind: "route", route: first }
       : { kind: "refused", refusal: refusal("denied", unavailable(plan)) };
   };
-  const providerStart: Models["providerStart"] = (tendy, role) => {
-    const plan = planFor(
+  const planOf = (tendy: TendyId, role: RoleId) =>
+    planFor(
       gardenOf(tendy),
       aroundOf(tendy),
       role,
       activePin(tendy)?.on ?? null,
     );
+  const providerStart: Models["providerStart"] = (tendy, role) => {
+    const plan = planOf(tendy, role);
     return plan ? startProvider(plan, tendy) : null;
   };
   const poolWalkFor = (
@@ -2519,12 +2528,16 @@ export const models = (options: ModelsOptions): Models => {
     });
   };
 
-  const ended = async (evidence: Evidence, account: Account): Promise<void> => {
+  const ended = async (
+    evidence: Evidence,
+    account: Account,
+  ): Promise<boolean> => {
     const ends = endedBy(evidence, account);
-    if (!marks().some(ends)) return;
+    if (!marks().some(ends)) return false;
     await writer.commit((doc) =>
       keptAs(marksIn(doc).filter((one) => !ends(one))),
     );
+    return true;
   };
 
   const marksOf = (wanted: Account): readonly Mark[] =>
@@ -2583,6 +2596,10 @@ export const models = (options: ModelsOptions): Models => {
   return {
     resolveSpawn,
     providerStart,
+    recovery: (tendy, role, on) => {
+      const plan = planOf(tendy, role);
+      return plan ? providerRecovery(plan, on, ledger(tendy)) : "saved";
+    },
     initialChoice: (tendy, on, by, route) =>
       choiceParts(
         NOTHING_KEPT,
@@ -2651,7 +2668,9 @@ export const models = (options: ModelsOptions): Models => {
     marksOf,
     signedOut: (account) =>
       marksOf(account).some((mark) => mark.window === SIGNED_OUT),
-    signedIn: (account) => ended("signedIn", account),
+    signedIn: async (account) => {
+      await ended("signedIn", account);
+    },
     answered: (account) => ended("answered", account),
     crossings,
   };

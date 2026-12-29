@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { UNSAID } from "../../../../packages/programs/src/models";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import { attached } from "../attached/index";
 
@@ -174,6 +175,10 @@ const listing = async (
   credentials: readonly CredentialSetup[],
   listed: readonly ProgramName[],
   can: Capabilities,
+  providers?: {
+    before?: (m: Models) => Promise<void>;
+    refuse?: (to: Route) => string | null;
+  },
 ): Promise<Bench> => {
   const fake = fakeWorld(FAKE_START);
   const program = fakeProgram("claude-code", STAND_IN, can, fake.world);
@@ -190,6 +195,29 @@ const listing = async (
   const choices = models({
     world: fake.world,
     writer: store.writer,
+    ...(providers && {
+      providers: {
+        machine: "local",
+        entries: () => [
+          {
+            name: STAND_IN,
+            kind: "claude-code",
+            models: [
+              {
+                ...UNSAID,
+                id: ModelId.spelled("claude-opus-4-6"),
+                name: "Claude Opus 4.6",
+                efforts: [],
+                defaultEffort: null,
+                preferred: true,
+              },
+            ],
+          },
+        ],
+        defaults: () => [],
+        matches: () => [],
+      },
+    }),
     defaults: () => items as unknown as Json,
     gardensAround: (garden) => [garden],
     gardenOf: (tendy) => tendy,
@@ -206,6 +234,7 @@ const listing = async (
       program: (_garden, program) => program,
     },
   });
+  await providers?.before?.(choices);
   const talks = conversations(
     fake.world,
     "/under/conversations",
@@ -265,7 +294,7 @@ const listing = async (
     fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
     carry: (tendy) => void talks.of(tendy)?.carry(),
     answer: () => "all",
-    noSignIn: async () => null,
+    noSignIn: async (to) => providers?.refuse?.(to) ?? null,
   });
   const reported: string[] = [];
   const issues: (string | null)[] = [];
@@ -306,6 +335,7 @@ const listing = async (
     history: "new",
   });
   if (launched.kind === "refused") throw new Error(launched.why);
+  if (providers) routed.opened(TENDY);
   await settle();
   return {
     fake,
@@ -3333,4 +3363,163 @@ test("deliberately ending a running Tendy does not report a program fault", asyn
   } finally {
     await b.stop();
   }
+});
+
+describe("returning from an API key to a subscription", () => {
+  const key: Route = {
+    ...OWN,
+    credential: { kind: "tag", name: CredentialName.spelled("api.regional") },
+  };
+  const connected = (
+    extra: readonly Route[] = [],
+    behavior: Parameters<typeof listing>[4] = {},
+  ) => listing([], setups(...extra, key), [], NONE, behavior);
+  const advance = async (b: Bench, ms = HOUR_MS) => {
+    b.fake.clock.advance(ms);
+    await settle();
+  };
+  const spend = async (b: Bench, ...responses: readonly Step[]) => {
+    b.program.play([refusedBy(spent)]);
+    b.program.play(responses);
+    await b.say("The original message");
+  };
+  const untilLater = { ...spent, resets: stampOf(FAKE_START + 4 * HOUR_MS) };
+  test("the earliest subscription reset wins even when another subscription failed later", async () => {
+    const b = await connected([TWO]);
+    try {
+      b.program.play([refusedBy(spent)]);
+      b.program.play([refusedBy(untilLater)]);
+      b.program.play([{ kind: "say", text: "key answered" }]);
+      await b.say("one job");
+      expect(routes(b.program)).toEqual([OWN, TWO, key]);
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, TWO, key, OWN]);
+      expect(b.program.deliveries()).toHaveLength(3);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("another conversation extending the reset does not consume the only wake", async () => {
+    const b = await connected();
+    try {
+      await spend(b, { kind: "say", text: "done" });
+      await b.choices.mark(accountOf(OWN), untilLater);
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, key]);
+      await advance(b, 3 * HOUR_MS);
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("starting on a key while a subscription is spent still schedules the return", async () => {
+    const b = await connected([], {
+      before: (m) => m.mark(accountOf(OWN), spent),
+    });
+    try {
+      expect(routes(b.program)).toEqual([key]);
+      await advance(b);
+      expect(routes(b.program)).toEqual([key, OWN]);
+      expect(b.program.deliveries()).toHaveLength(0);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("if the subscription fails to launch at reset, keep the key and try again after the cooldown", async () => {
+    let failing = true;
+    const b = await connected([], {
+      refuse: (to) => (failing && sameRoute(to, OWN) ? "unavailable" : null),
+    });
+    try {
+      await spend(b, { kind: "say", text: "done" });
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, key]);
+      failing = false;
+      await advance(b, 5 * 60_000);
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
+      expect(b.program.deliveries()).toHaveLength(2);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("an active fallback finishes before the one-turn model expires and returns once to the subscription", async () => {
+    const b = await connected();
+    try {
+      const model = ModelId.spelled("claude-opus-4-6");
+      expect(
+        (
+          await b.choices.forTurn(
+            TENDY,
+            BUILDER,
+            { kind: "choice", model, effort: null, lock: null },
+            PERSON,
+          )
+        ).kind,
+      ).toBe("done");
+      await b.repinned();
+      await spend(
+        b,
+        { kind: "say", text: "started" },
+        { kind: "pause" },
+        { kind: "say", text: "finished" },
+      );
+      await advance(b);
+      expect(routes(b.program).at(-1)).toEqual({ ...key, model });
+      expect(b.choices.temporary(TENDY)).toBe(true);
+      b.program.carryOn();
+      await settle();
+      expect(b.choices.temporary(TENDY)).toBe(false);
+      expect(routes(b.program)).toEqual([
+        OWN,
+        { ...OWN, model },
+        { ...key, model },
+        OWN,
+      ]);
+      expect(b.program.deliveries()).toHaveLength(2);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("a reset in the middle of API work cannot replay a content refusal on the subscription", async () => {
+    const b = await connected();
+    try {
+      await spend(b, { kind: "pause" }, refusedBy({ kind: "content-refused" }));
+      await advance(b);
+      expect(routes(b.program)).toEqual([OWN, key]);
+      b.program.carryOn();
+      await settle();
+      expect(b.program.deliveries()).toHaveLength(2);
+      expect(b.reported).toEqual([]);
+    } finally {
+      await b.stop();
+    }
+  });
+  test("a refusal after partial output keeps the quota mark and never repeats that turn", async () => {
+    const b = await connected();
+    try {
+      b.program.play([
+        { kind: "say", text: "already started" },
+        refusedBy(spent),
+      ]);
+      await b.say("one job");
+      expect(b.program.deliveries()).toHaveLength(1);
+      expect(b.choices.marksOf(accountOf(OWN))).toHaveLength(1);
+      expect(b.issues.at(-1)).toContain("after work began");
+    } finally {
+      await b.stop();
+    }
+  });
+  test("a sign-in restored before the scheduled retry triggers a return even while idle", async () => {
+    const b = await connected();
+    try {
+      b.program.play([refusedBy({ kind: "signed-out" })]);
+      b.program.play([{ kind: "say", text: "done" }]);
+      await b.say("a job");
+      expect(routes(b.program)).toEqual([OWN, key]);
+      await b.signedIn(OWN);
+      expect(routes(b.program)).toEqual([OWN, key, OWN]);
+    } finally {
+      await b.stop();
+    }
+  });
 });
