@@ -1122,3 +1122,44 @@ for (const [width, height] of [
           starts === "touch",
         ),
     );
+
+for (const [width, height] of [
+  [1440, 900],
+  [900, 700],
+] as const)
+  browserTest(
+    `at ${width} by ${height}, closing the last other tab lines up Settings with the arrows above the search field`,
+    () =>
+      phone(
+        async (view) => {
+          const placed = await view.evaluate(`(async () => {
+            await phone.press('[data-shell-side] button[aria-label="Settings"]');
+            await phone.ready('[data-settings] h1');
+            const box = selector => document.querySelector(selector).getBoundingClientRect();
+            const namedWithTabs = box('[data-settings] h1').height > 0;
+            await phone.press('button[aria-label="Close Home"]');
+            await phone.ready('[data-pane]:not(:has([data-pane-strip])) [data-settings] h1');
+            const steps = box('[data-pane-steps]');
+            const title = box('[data-settings] h1');
+            const search = box('[data-settings] label:has(input[type=search])');
+            const middle = rect => (rect.top + rect.bottom) / 2;
+            return {
+              namedWithTabs,
+              beside: title.height > 0 && title.left > steps.right,
+              aligned: Math.abs(middle(title) - middle(steps)) <= 2,
+              clear: search.top > steps.bottom,
+            };
+          })()`);
+          expect(placed).toEqual({
+            namedWithTabs: width === 1440,
+            beside: true,
+            aligned: true,
+            clear: true,
+          });
+        },
+        width,
+        height,
+        (css) => css,
+        false,
+      ),
+  );
