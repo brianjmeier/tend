@@ -1060,6 +1060,10 @@
   touch-action: none;
 }
 
+:root[data-phone] [data-board-column] [data-columns] {
+  touch-action: auto;
+}
+
 :root:not([data-phone])
   [data-board-column]
   [data-scroll-x]:is([data-more-before], [data-more-after]) {

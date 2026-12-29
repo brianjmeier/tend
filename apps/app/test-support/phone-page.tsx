@@ -3,7 +3,11 @@ import { createRoot } from "react-dom/client";
 import type { Client } from "../../../packages/client/src/index";
 import { KIT_VERSION } from "../../../packages/kit/src/index";
 import { CallId, TendyId } from "../../../packages/protocol/src/index";
-import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
+import {
+  FIXTURE_AT,
+  FIXTURE_NOW,
+  fixture,
+} from "../../../packages/view/src/fake";
 import type { Data } from "../../../packages/view/src/index";
 import { phoneWordsFor } from "../../../packages/view/src/phone-line";
 import { manualClock } from "../../../packages/world/src/manual-clock";
@@ -241,6 +245,55 @@ const talk = async () => {
   await press('[data-talk="t-moss"]');
   await ready('[data-page-of="t-moss"] [data-transcript]');
 };
+const columns = (updated = false) => {
+  const initial = data(0);
+  const value = {
+    from: "Work",
+    groups: ["Needs you", "Ready", "Review", "Done"].map((name) => ({
+      name,
+      waits: name === "Needs you",
+    })),
+    items: ["Needs you", "Ready", "Review", "Done"].map((group) => ({
+      id: group,
+      group,
+      title:
+        group === "Review"
+          ? updated
+            ? "Rechecked"
+            : "Check this"
+          : "Read this",
+      word: null,
+      end: "",
+      tags: [],
+      progress: null,
+      tone: "plain",
+      opens: group === "Review" ? moss : null,
+    })),
+  };
+  stage.show({
+    ...initial,
+    tendies: initial.tendies.map((one) =>
+      one.id !== juniper
+        ? one
+        : {
+            ...one,
+            readings:
+              one.readings?.map((reading) => ({
+                ...reading,
+                read: { kind: "read", value, at: FIXTURE_AT },
+              })) ?? null,
+          },
+    ),
+    descriptions: [
+      ...initial.descriptions,
+      {
+        tendy: juniper,
+        kit: KIT_VERSION,
+        text: `root = Stack("stack", [Conversation("Talk", [Columns("databases"), Card([Text("${"Below the board. ".repeat(120)}")])])])`,
+      },
+    ],
+  });
+};
 const homeBoard = async () => {
   const initial = data(0);
   stage.show({
@@ -305,6 +358,7 @@ Object.assign(window, {
     until,
     point,
     boardPlaces,
+    columns,
     talk,
     homeBoard,
     picker,
