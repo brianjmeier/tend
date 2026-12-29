@@ -70,18 +70,35 @@ lease cannot reach the next one on its port.
 most at once, how long one may sit unused, and the most cores and memory for each
 one. The [Resources toolkit](../toolkits/resources/index.ts) declares them as
 settings, `resources.<kind>.<limit>`. They belong to a machine: each has its own,
-under Machines in Settings, and no garden holds one. A database has no limit on its
+under Resources in Settings, and no garden holds one. A linked machine whose Tend is
+older lists none, and Settings says to update it. A database has no limit on its
 cores and memory while those are 0. The most at once counts at the next ask. The
 other limits go with a lease as it is made, so one that is held keeps those it was
 made with.
 
-They used to be settings of a garden, such as `databases.maxRunning`. A machine
+They used to be settings of a garden, such as `databases.maxRunning`. A proposal or a
+personal toolkit that still uses [such a name](../apps/daemon/src/settings/old-calls.ts)
+reads the new one. A machine
 takes over what Home had chosen [at its first start](../apps/daemon/src/settings/carried-limits.ts)
 with this build. Home keeps the old values and lists them to the other machines,
 for a build from before and for a linked machine that updates later. A value changed
 there on an earlier build is taken over at the next start. A machine linked later
 starts with the defaults. Home is told once which gardens held limits of their own,
 which no longer count.
+
+## When a machine is full
+
+While `resources.queue` is on, nothing new starts on a full machine: no database, browser
+or server, and no heavy command. Full is a load of 1.5 for each core, or less than 1 GB of
+free memory. On a Mac only the load counts. [Tend says so](../apps/daemon/src/leasehold/full.ts)
+with every call to Leasehold, and says `null` while the switch is off, since Leasehold keeps
+the last word it got.
+
+Leasehold then keeps one line over all kinds. Whoever asked first is first, and is passed
+only while its own kind has no room. One that only the full machine holds back starts after
+five minutes all the same, and late ones start ten seconds apart. What runs is never ended
+for it. A Tendy that only the full machine holds back reads that, in place of how many are
+ahead of it. Its promise lasts ten minutes longer while the switch is on.
 
 ## On a board
 
@@ -147,14 +164,15 @@ once. With `resources.queue` turned on, so many of them run at a time on the
 machine as `resources.commands.maxRunning` says, and the rest wait in line. It is
 off until someone turns it on, and a command then costs one look at that setting.
 
-Both are [limits of the machine](#limits), so the switch can be on for one machine
-alone and not for one garden. No role carries this and no Tendy asks for it:
+Both are [settings of the machine](#limits), so the switch can be on for one machine
+alone and not for one garden. It also holds back what would start
+[while the machine is full](#when-a-machine-is-full). No role carries this and no Tendy asks for it:
 [the queue](../apps/daemon/src/commands/turns.ts) looks at each command after
 Safety allowed it, also where Safety is off.
 
 A command on [the list](../toolkits/resources/heavy.ts) is held for up to 40
-seconds. When no slot frees up in that time it does not run, and its Tendy reads
-its place in line, waits, and is written to once it is its turn. It then has
+seconds. When it gets no slot in that time it does not run, and its Tendy reads why
+and its place in line, waits, and is written to once it is its turn. It then has
 three minutes to run the command. One Tendy runs one heavy command at a time,
 also when slots are free.
 
@@ -164,7 +182,7 @@ it used less than half a core for two minutes, as a watcher does, and after half
 an hour at the latest. Docker and Gradle do their work elsewhere, so they have
 fifteen quiet minutes. A command that is on
 no list takes the room of one while it keeps more than one and a half cores
-busy, and no longer. One heavy command may always run, and nothing that already
+busy, and no longer. Such a command never takes the last slot, and nothing that already
 runs is stopped or slowed down.
 
 The queue sees what a Tendy's program runs beneath it. It does not see a command
