@@ -202,9 +202,17 @@ test("every setting a garden can hold for itself is offered once that garden is 
           .body,
       ).map((row) => row.setting.id);
     const toolkits = await shippedToolkits();
+    const machine = new Set<string>(
+      settingsIn(
+        (await rpc(daemon, "settings.listHere", daemon.app, {})).body,
+      ).map((row) => row.setting.id),
+    );
+    expect(machine.has("resources.queue")).toBeTrue();
     const declared = (toolkit: Toolkit): readonly string[] =>
       toolkit.settings
-        .filter((setting) => setting.shownOn === "page")
+        .filter(
+          (setting) => setting.shownOn === "page" && !machine.has(setting.id),
+        )
         .map((setting) => setting.id);
     const before = await listed();
     const write = async (
@@ -230,6 +238,7 @@ test("every setting a garden can hold for itself is offered once that garden is 
     // The page offers Auto Review to a garden once it watches pull requests.
     await write(garden, WATCH_HERE, true);
     const held = await listed();
+    expect(held.filter((id) => machine.has(id))).toEqual([]);
     expect(
       toolkits.flatMap(declared).filter((id) => !held.includes(id)),
     ).toEqual([]);
