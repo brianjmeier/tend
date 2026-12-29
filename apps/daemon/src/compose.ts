@@ -117,7 +117,7 @@ import {
 import type { Limits, Repo } from "../../../packages/repo/src/index";
 import { checkBranch } from "../../../packages/tend/src/branch";
 import type { CallName } from "../../../packages/tend/src/ids";
-import { SETTINGS } from "../../../packages/tend/src/leases/kinds";
+import { QUEUE, SETTINGS } from "../../../packages/tend/src/leases/kinds";
 import { admission } from "../../../packages/tend/src/admission";
 import {
   knownBySources,
@@ -379,6 +379,7 @@ import {
 import type { DaemonRuntime } from "./scope/daemon-runtime";
 import { leaseDoor } from "./leasehold";
 import { sayWhoIsAtWork } from "./leasehold/at-work";
+import { sayWhenFull, type HostClient } from "./leasehold/full";
 import { warnLegacyLeases } from "./leasehold/legacy";
 import { tellOlderGit } from "./older-git/index";
 import { tellOwnLimits } from "./settings/carried-limits";
@@ -631,7 +632,7 @@ export { START_PHASES } from "./diagnostics/start-phases";
 export { safetyOf } from "./settings/tend";
 
 export type Composition = {
-  readonly resourcePool?: import("./runtime/index").RuntimeOptions["resourcePool"];
+  readonly resourcePool?: (toolkit: string) => HostClient | undefined;
   readonly world: World & { readonly processes: AgentProcesses };
   readonly runtime: DaemonRuntime;
   readonly adapters: Adapters;
@@ -2752,8 +2753,12 @@ const composeIn = async (
       .follow(unrouting.signal)
       .catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined);
+  const queues = (): boolean =>
+    valueOf(settings.here(SettingId.spelled(QUEUE))) === true;
+  const resourcePool =
+    composition.resourcePool && sayWhenFull(composition.resourcePool, queues);
   const running = callRuntime({
-    resourcePool: composition.resourcePool,
+    resourcePool,
     world,
     folders: `${under}/toolkits`,
     machine,
@@ -3215,7 +3220,8 @@ const composeIn = async (
   const commandsInLine = openCommands({
     world,
     socket,
-    client: composition.resourcePool?.("resources"),
+    client: resourcePool?.("resources"),
+    holds: queues,
     chosenHere: settings.here,
     running,
     programs: () => ran.programs(),
@@ -5429,7 +5435,6 @@ const composeIn = async (
     }
   }
 
-  const { resourcePool } = composition;
   ownTask(
     runtime.scope("serve"),
     "keeping heavy commands in line",

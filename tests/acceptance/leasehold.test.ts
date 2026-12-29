@@ -1029,6 +1029,47 @@ for (const [id, toolkit, variant, input] of [
       });
       expect(JSON.stringify(result)).not.toContain("private");
     });
+    test("one that waits says how many of its kind are ahead, or that the machine is full when that is what holds it back", async () => {
+      const { w, setState, reads } = fixture();
+      const waits = async (room: string): Promise<unknown> => {
+        reads({
+          position: 2,
+          message: `Lease l-11223344: your ${variant} waits for ${room} (you are number 2 in line). You will be told when it is ready; do not start one yourself.`,
+        });
+        const { done } = (await w.call(id + ".held", {})) as unknown as {
+          readonly done: { readonly lease: { readonly waits: unknown } };
+        };
+        return done.lease.waits;
+      };
+      setState("queued");
+      await w.call(id + ".lease", input);
+      expect([
+        await waits("room"),
+        await waits("the machine, which has too little memory free"),
+        await waits("the machine, which has too little of its processor free"),
+      ]).toEqual([
+        { ahead: 1 },
+        {
+          why: "This machine has too little memory free to start more, whatever its kind.",
+        },
+        {
+          why: "This machine has too little of its processor free to start more, whatever its kind.",
+        },
+      ]);
+    });
+    test("its promise outlasts the five minutes a full machine can hold it back, while the switch is on", async () => {
+      const promisedFor = async (isOn: boolean): Promise<number> => {
+        const { g, w, owner, setState } = fixture();
+        if (isOn) g.choose("resources.queue", true);
+        setState("queued");
+        const asked = g.clock.now();
+        await w.call(id + ".lease", input);
+        return Date.parse(g.promised(owner)[0]!.until) - asked;
+      };
+      const usual = { browsers: 5, servers: 15, databases: 30 }[id] * 60_000;
+      expect(await promisedFor(false)).toBe(usual);
+      expect(await promisedFor(true)).toBeGreaterThan(usual + 5 * 60_000);
+    });
     test("the board uses a redacted inventory and does not expose login material", async () => {
       const { client, w, calls } = fixture();
       await w.call(id + ".lease", input);

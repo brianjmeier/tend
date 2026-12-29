@@ -6,7 +6,7 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { ToolkitId } from "../../../../packages/tend/src/ids";
-import { limitId, QUEUE } from "../../../../packages/tend/src/leases/kinds";
+import { limitId } from "../../../../packages/tend/src/leases/kinds";
 import {
   openTend,
   type ResourceClient,
@@ -21,8 +21,6 @@ import { runningNow } from "./running";
 import { commandTurns, type Turns, type TurnsOptions } from "./turns";
 
 const RESOURCES = ToolkitId.spelled("resources");
-
-const HOLDS = SettingId.spelled(QUEUE);
 
 const MOST_AT_ONCE = SettingId.spelled(limitId("commands", "maxRunning"));
 
@@ -43,9 +41,10 @@ export const openCommands = ({
   running,
   programs,
   living,
+  holds,
   promised,
   report,
-}: Pick<TurnsOptions, "programs" | "living" | "report"> & {
+}: Pick<TurnsOptions, "programs" | "living" | "holds" | "report"> & {
   readonly world: Pick<World, "clock" | "processes" | "env">;
   readonly socket: string;
   readonly client: ResourceClient | undefined;
@@ -81,7 +80,7 @@ export const openCommands = ({
     running: (signal) => runningNow(world, socket, signal),
     programs,
     living,
-    holds: () => valueOf(chosenHere(HOLDS)) === true,
+    holds,
     mostAtOnce: () => {
       const most = decodeWith(whole, valueOf(chosenHere(MOST_AT_ONCE)));
       if (most.kind === "refused") throw new Error(most.why);

@@ -87,6 +87,7 @@ test("one private MCP worker for all four toolkits, with lazy startup and recove
     const ctx = {
       owner: "agent",
       launch: { workspace: under, command: "node dev.mjs" },
+      full: null,
     };
     expect(await chrome("held", {}, ctx)).toEqual([]);
     expect(await server("saved", {}, ctx)).toEqual([]);
@@ -108,8 +109,15 @@ test("one private MCP worker for all four toolkits, with lazy startup and recove
       expect(first).toBeGreaterThan(1);
       expect(await db("held", {}, ctx)).toEqual([]);
       expect(await chrome("held", {}, ctx)).toEqual([]);
-      expect(await server("held", {}, { owner: "other" })).toEqual([]);
-      const slot = { owner: "agent", launch: { workspace: "/" }, limit: 1 };
+      expect(await server("held", {}, { owner: "other", full: null })).toEqual(
+        [],
+      );
+      const slot = {
+        owner: "agent",
+        launch: { workspace: "/" },
+        limit: 1,
+        full: null,
+      };
       expect(
         await resources("lease", { variant: "slot", waitMs: 8000 }, slot),
       ).toMatchObject({ state: "ready" });
@@ -127,7 +135,9 @@ test("one private MCP worker for all four toolkits, with lazy startup and recove
           launch: expect.objectContaining(ctx.launch),
         },
       ]);
-      expect(await server("saved", {}, { owner: "other" })).toEqual([]);
+      expect(await server("saved", {}, { owner: "other", full: null })).toEqual(
+        [],
+      );
       expect(await chrome("saved", {}, ctx)).toEqual([]);
       expect(worker.pid()).toBeNull();
       const recovered = await server("held", {}, ctx);
@@ -172,7 +182,7 @@ test("an old Node reports the required version only when a worker is needed", as
       () => {},
     );
     const server = worker.port("servers")!;
-    const owner = { owner: "guest" };
+    const owner = { owner: "guest", full: null };
     expect(await server("held", {}, owner)).toEqual([]);
     expect(existsSync(join(under, "node.used"))).toBe(false);
     await expect(server("lease", { variant: "dev" }, owner)).rejects.toThrow(

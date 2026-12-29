@@ -115,12 +115,12 @@ export const limitId = (kind: Kind, limit: Limit): string =>
 export const isLimited = (kind: Kind, limit: Limit): boolean =>
   Object.hasOwn(KINDS[kind], limit);
 
-/** What the person chooses for a machine: whether heavy commands wait in line, and each limit. */
+/** What the person chooses for a machine: whether what Tendies start waits in line, and each limit. */
 export const SETTINGS: readonly SettingDeclaration[] = [
   {
     id: QUEUE,
     label:
-      "Let heavy commands of Tendies, such as builds and test runs, wait in line when a machine is busy",
+      "Make heavy commands, such as builds and test runs, wait in line, and start no database, browser or server while this machine is full",
     default: false,
     control: { kind: "toggle" },
     refuses: refusesNothing,

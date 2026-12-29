@@ -4,6 +4,7 @@ import { getTendy, standsIn, tendyAbove, treeBelow } from "../ports";
 import { asItsTendy, type Tend } from "../tend";
 import { done, doneAll, refused, type Outcome } from "../answers";
 import {
+  flag,
   isRecord,
   sameJson,
   whole,
@@ -20,7 +21,8 @@ import type { ToolDeclaration } from "../tool";
 import type { InferToolInput, ToolInputSchema } from "../tool-schema";
 import type { SettingDeclaration } from "../declare";
 import { shellLine } from "../kept-command";
-import { isLimited, limitId, type Kind, type Limit } from "./kinds";
+import { HELD_BY_THE_MACHINE_MS, machineFull } from "./full";
+import { isLimited, limitId, QUEUE, type Kind, type Limit } from "./kinds";
 import { isGuest, type GuestPool, type GuestAction } from "./guests";
 import {
   keptLeaseOf,
@@ -54,6 +56,7 @@ export type View = {
   label?: string;
   checkout?: Json;
   projectChanged?: boolean;
+  message?: string;
 };
 type Options<I extends ToolInputSchema> = {
   id: Exclude<Kind, "commands">;
@@ -205,7 +208,8 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       owner as TendyId,
       LEASE,
       "its " + singular,
-      options.buildsWithin,
+      options.buildsWithin +
+        (settingOf(tend, QUEUE, flag) ? HELD_BY_THE_MACHINE_MS : 0),
     );
     if (made.kind === "refused") await tend.store.remove(PROMISED + owner);
   };
@@ -262,8 +266,15 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     return {
       kind: "building",
       ...identity,
-      waits: one.position === null ? null : { ahead: one.position - 1 },
+      waits: one.position === null ? null : waitsFor(one, one.position),
     };
+  }
+  // A full machine holds back every kind in one line, so how many of this kind are ahead is not the reason.
+  function waitsFor(one: View, position: number): Record<string, Json> {
+    const full = machineFull(one.message);
+    return full === null
+      ? { ahead: position - 1 }
+      : { why: `${full}, whatever its kind.` };
   }
   const kept = async (
     tend: Tend,

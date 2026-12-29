@@ -6,7 +6,7 @@ export default defineToolkit({
   id: "resources",
   name: "Resources",
   needs:
-    "Nothing: it holds this machine's limits for what Tendies run on it, and holds back their heavy commands once the person turned that on. That needs Node.js, as every lease does.",
+    "Nothing: it holds this machine's limits for what Tendies run on it, and once the person turned that on, holds back their heavy commands and whatever else would start while the machine is full. That needs Node.js, as every lease does.",
   jobs: [],
   settings: resourcePools.SETTINGS,
   secrets: [],

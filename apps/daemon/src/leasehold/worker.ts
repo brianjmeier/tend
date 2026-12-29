@@ -1,7 +1,6 @@
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { isRecord, type Json } from "../../../../packages/protocol/src/index";
-import type { ResourceClient } from "../../../../packages/tend/src/tend";
 import {
   command,
   succeeded,
@@ -10,6 +9,7 @@ import {
 import type { AgentStarts } from "../../../../packages/world/src/real-launch";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import { ownTask, type Report } from "../scope/task";
+import type { HostClient } from "./full";
 
 const NODE_REQUIRED =
   "Browser, database, server and command leases need Node.js 22.18 or newer on Tend's PATH.";
@@ -167,7 +167,7 @@ export function superviseLeases(
     ["servers", "server"],
     ["resources", "commands"],
   ]);
-  function port(toolkit: string): ResourceClient | undefined {
+  function port(toolkit: string): HostClient | undefined {
     const pool = pools.get(toolkit);
     if (!pool) return undefined;
     return async (name, args, context) => {
