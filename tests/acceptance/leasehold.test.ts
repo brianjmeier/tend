@@ -1031,11 +1031,8 @@ for (const [id, toolkit, variant, input] of [
     });
     test("one that waits says how many of its kind are ahead, or that the machine is full when that is what holds it back", async () => {
       const { w, setState, reads } = fixture();
-      const waits = async (room: string): Promise<unknown> => {
-        reads({
-          position: 2,
-          message: `Lease l-11223344: your ${variant} waits for ${room} (you are number 2 in line). You will be told when it is ready; do not start one yourself.`,
-        });
+      const waits = async (lacks: Record<string, string>): Promise<unknown> => {
+        reads({ position: 2, ...lacks });
         const { done } = (await w.call(id + ".held", {})) as unknown as {
           readonly done: { readonly lease: { readonly waits: unknown } };
         };
@@ -1044,9 +1041,9 @@ for (const [id, toolkit, variant, input] of [
       setState("queued");
       await w.call(id + ".lease", input);
       expect([
-        await waits("room"),
-        await waits("the machine, which has too little memory free"),
-        await waits("the machine, which has too little of its processor free"),
+        await waits({}),
+        await waits({ lacks: "memory" }),
+        await waits({ lacks: "processor" }),
       ]).toEqual([
         { ahead: 1 },
         {

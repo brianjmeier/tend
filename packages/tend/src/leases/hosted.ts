@@ -56,7 +56,7 @@ export type View = {
   label?: string;
   checkout?: Json;
   projectChanged?: boolean;
-  message?: string;
+  lacks?: string;
 };
 type Options<I extends ToolInputSchema> = {
   id: Exclude<Kind, "commands">;
@@ -271,7 +271,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
   }
   // A full machine holds back every kind in one line, so how many of this kind are ahead is not the reason.
   function waitsFor(one: View, position: number): Record<string, Json> {
-    const full = machineFull(one.message);
+    const full = machineFull(one.lacks);
     return full === null
       ? { ahead: position - 1 }
       : { why: `${full}, whatever its kind.` };

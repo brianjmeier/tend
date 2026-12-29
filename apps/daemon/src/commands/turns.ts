@@ -78,7 +78,7 @@ const leaseOf = (value: unknown): Lease => {
   return {
     state: String(row.state),
     position: typeof row.position === "number" ? row.position : null,
-    full: machineFull(row.message),
+    full: machineFull(row.lacks),
   };
 };
 

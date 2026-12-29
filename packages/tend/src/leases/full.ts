@@ -9,13 +9,15 @@ export type Full = {
 /** The longest that a full machine alone holds something back: Leasehold starts it after five minutes all the same, and late ones ten seconds apart. */
 export const HELD_BY_THE_MACHINE_MS = 10 * MINUTE;
 
-const HOLDS_BACK = /waits for the machine, which has (.+?) free \(/;
+const LACKING: Readonly<Record<string, string>> = {
+  processor: "too little of its processor",
+  memory: "too little memory",
+};
 
-/** What Leasehold says of one that only a full machine holds back, or null of any other. */
-export const machineFull = (message: unknown): string | null => {
-  const lacks =
-    typeof message === "string" ? HOLDS_BACK.exec(message)?.[1] : undefined;
-  return lacks === undefined
+/** What to say of one that only a full machine holds back, by what Leasehold says it lacks, or null of any other. */
+export const machineFull = (lacks: unknown): string | null => {
+  const words = typeof lacks === "string" ? LACKING[lacks] : undefined;
+  return words === undefined
     ? null
-    : `This machine has ${lacks} free to start more`;
+    : `This machine has ${words} free to start more`;
 };
