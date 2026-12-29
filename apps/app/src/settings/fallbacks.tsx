@@ -61,6 +61,7 @@ export type MapOffers = {
   readonly machines: Machines;
   readonly roles: readonly Choice<RoleId>[];
   readonly gardens: readonly Choice<TendyId>[];
+  readonly known: readonly Choice<TendyId>[];
 };
 
 export type FallbackMapsProps = {
@@ -94,7 +95,7 @@ const namerOf = (offers: MapOffers): AppliesNamer => ({
   role: (role) =>
     offers.roles.find((one) => one.value === role)?.label ?? roleNameOf(role),
   garden: (garden) =>
-    offers.gardens.find((one) => one.value === garden)?.label ?? GONE_GARDEN,
+    offers.known.find((one) => one.value === garden)?.label ?? GONE_GARDEN,
 });
 
 const appliesLabel = (applies: MapApplies, offers: MapOffers): string => {

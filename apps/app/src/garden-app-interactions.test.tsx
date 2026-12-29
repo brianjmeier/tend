@@ -47,6 +47,7 @@ import {
 import type { Data, Tendy } from "../../../packages/view/src/index";
 import {
   BACKYARD,
+  leftBehindFixture,
   CATALOGUE,
   fixture,
   planted,
@@ -3993,6 +3994,32 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
       field(shelf),
       callsTo(client, "tendies.end"),
     ]).toEqual([[], null, null, null, []]);
+  });
+
+  test("a Backyard that empties while it is open stays open, shows nowhere else, and still opens from a link", async () => {
+    const heading = () =>
+      within(head()).getByRole("heading", { level: 1 }).textContent;
+    const shelf = () => document.querySelector("[data-shelf]") !== null;
+    const { client } = mountedIn(BACKYARD, {
+      stream: [templated(snoozedFixture())],
+      script: NO_TRANSCRIPT,
+    });
+    await waitFor(() => expect(heading()).toBe("Backyard"));
+    const before = shelf();
+    await act(async () => client.show(templated(leftBehindFixture())));
+    await waitFor(() => expect(shelf()).toBe(false));
+    const stayed = [heading(), document.querySelector('[role="alert"]')];
+    cleanup();
+    mountedIn(BACKYARD, {
+      stream: [templated(leftBehindFixture())],
+      script: NO_TRANSCRIPT,
+    });
+    await waitFor(() => expect(heading()).toBe("Backyard"));
+    expect([before, stayed, shelf()]).toEqual([
+      true,
+      ["Backyard", null],
+      false,
+    ]);
   });
 
   test("R on a focused sidebar row opens that row's field", async () => {

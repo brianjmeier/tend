@@ -6,11 +6,11 @@ import {
   type Subject,
   type TendyId,
 } from "../../protocol/src/index";
+import { isShown } from "./backyards";
 import { tendiesWords } from "./fill";
 import {
   HOME_NAME,
   NEW_TENDY,
-  isListed,
   roleWordsIn,
   type Data,
   type RoleOn,
@@ -78,7 +78,7 @@ export type PaletteSetting = {
 };
 
 export type PaletteWorld = {
-  readonly data: Pick<Data, "machineRoles" | "tendies">;
+  readonly data: Data;
   readonly home: Tendy;
   readonly onScreen: TendyId;
   readonly history: PaletteHistory;
@@ -286,7 +286,7 @@ const groupsOf = (
           },
         ];
   const listed: readonly Candidate[] = data.tendies
-    .filter((tendy) => tendy.id !== home.id && isListed(tendy))
+    .filter((tendy) => tendy.id !== home.id && isShown(data, tendy))
     .map((tendy) => ({
       id: `tendy-${tendy.id}`,
       icon: "sprout",
@@ -317,7 +317,7 @@ const groupsOf = (
       : [
           terminalRow(home.id, HOME_NAME, home.machine),
           ...data.tendies
-            .filter((tendy) => tendy.id !== home.id && isListed(tendy))
+            .filter((tendy) => tendy.id !== home.id && isShown(data, tendy))
             .map((tendy) => terminalRow(tendy.id, tendy.name, tendy.machine)),
         ];
   const homeRow: Candidate = {

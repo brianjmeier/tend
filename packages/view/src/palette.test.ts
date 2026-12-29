@@ -15,6 +15,7 @@ import {
   type ListedSetting,
   type TendJob,
 } from "../../protocol/src/index";
+import { fixture } from "./fake";
 import type { Tendy } from "./index";
 import {
   NO_PALETTE_HISTORY,
@@ -98,6 +99,7 @@ const archivedLine = (
 
 const world = (history: PaletteHistory = NO_PALETTE_HISTORY): PaletteWorld => ({
   data: {
+    ...fixture(),
     machineRoles: [
       {
         machine: "local",

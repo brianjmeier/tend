@@ -23,6 +23,8 @@ export type RowFacts = {
   readonly roles: readonly Choice<RoleId>[];
   readonly mapRoles: readonly Choice<RoleId>[];
   readonly gardens: readonly Choice<TendyId>[];
+  /** Every garden a kept value may name, offered or not. */
+  readonly known: readonly Choice<TendyId>[];
   readonly secrets: string;
   /** What the computer the person sits at is called in this window. */
   readonly satAt: string;

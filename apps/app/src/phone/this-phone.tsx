@@ -9,10 +9,10 @@ import {
   type SettingId,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
+import { isShown } from "../../../../packages/view/src/backyards";
 import {
   HOME_NAME,
   homeOf,
-  isListed,
   shownNameOf,
   type Data,
 } from "../../../../packages/view/src/index";
@@ -56,7 +56,7 @@ const choicesIn = (data: Data, pinned: Pin | null): readonly Choice[] => {
   const homes: readonly Choice[] =
     home === null ? [] : [{ id: home.id, name: HOME_NAME }];
   const rest = data.tendies
-    .filter((one) => isListed(one) && one.parent !== null)
+    .filter((one) => isShown(data, one) && one.parent !== null)
     .map((one) => ({ id: one.id, name: shownNameOf(data, one) }));
   const listed = [...homes, ...rest];
   return pinned === null || listed.some((one) => one.id === pinned.id)

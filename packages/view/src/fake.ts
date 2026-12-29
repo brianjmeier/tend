@@ -1139,6 +1139,17 @@ export const wokenIn = (asleep: Data): Data => ({
   asks: [...asleep.asks, wokeAsk()],
 });
 
+/** Home and every garden on the devbox, and this machine's Backyard left with nothing in it. */
+export const leftBehindFixture = (): Data => {
+  const woken = wokenIn(snoozedFixture());
+  return {
+    ...woken,
+    tendies: woken.tendies.map((tendy) =>
+      tendy.id === BACKYARD ? tendy : { ...tendy, machine: "devbox" },
+    ),
+  };
+};
+
 const ROWAN_WAKES: At = "2026-11-13T09:00:00.000Z" as At;
 const FERN_WAKES: At = "2026-11-25T09:00:00.000Z" as At;
 const EMBER_WAKES: At = "2026-11-27T09:00:00.000Z" as At;

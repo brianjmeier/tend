@@ -4,7 +4,13 @@ import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, within } from "@testing-library/react";
 
 import { TendyId } from "../../../../../../packages/protocol/src/index";
-import { fixture } from "../../../../../../packages/view/src/fake";
+import {
+  BACKYARD,
+  fixture,
+  leftBehindFixture,
+  snoozedFixture,
+} from "../../../../../../packages/view/src/fake";
+import type { Data } from "../../../../../../packages/view/src/index";
 import {
   drawnLive,
   drawnLiveAt,
@@ -31,6 +37,46 @@ test("Plots shows each garden growing directly inside the garden in view as a pl
     TendyId.spelled("t-moss"),
   ).view;
   expect(names(inside)).toEqual(["Linden", "Rowan", "Willow", "Thistle"]);
+});
+
+test("a Backyard is a plot while its machine has a garden, and with nothing left there it is gone from the plots, their count and Working here", () => {
+  const seenOn = (data: Data) => {
+    const plots = drawnLive(
+      'root = Stack("stack", [Plots("Growing here", "cards")])',
+      data,
+    ).view;
+    const grown = [
+      names(plots),
+      plots.container.querySelector("[data-plots-count]")?.textContent,
+    ];
+    cleanup();
+    const working = drawnLive(
+      'root = Stack("stack", [Tendies("Working here")])',
+      data,
+    ).view;
+    const cards = working.queryByRole("heading", { name: "Backyard" });
+    cleanup();
+    return [...grown, cards !== null];
+  };
+  const left = leftBehindFixture();
+  expect([seenOn(snoozedFixture()), seenOn(left)]).toEqual([
+    [["Moss", "Fern", "Backyard"], "3", true],
+    [["Moss", "Fern"], "2", false],
+  ]);
+  const alone = {
+    ...left,
+    tendies: left.tendies.filter(
+      (one) => one.parent === null || one.id === BACKYARD,
+    ),
+  };
+  const { view } = drawnLive(
+    'root = Stack("stack", [Plots("Growing here", "cards")])',
+    alone,
+  );
+  expect([
+    view.container.querySelector("[data-plots-count]")?.textContent,
+    view.getByText("Nothing grows here yet.").tagName,
+  ]).toEqual(["0", "P"]);
 });
 
 test("each plot carries one line per question waiting inside it, at the plot's own level, and the plot itself steps in", () => {

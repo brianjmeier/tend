@@ -12,7 +12,7 @@ export function GardensOwn({ port, at }: Opened) {
   const garden =
     opened === null
       ? null
-      : (at.facts.gardens.find((one) => one.id === opened) ?? null);
+      : (at.facts.known.find((one) => one.id === opened) ?? null);
   return (
     <>
       {garden === null ? null : (
@@ -24,7 +24,7 @@ export function GardensOwn({ port, at }: Opened) {
           face={PAGE}
         />
       )}
-      {at.facts.gardens
+      {at.facts.known
         .filter((one) => one.id !== garden?.id)
         .map((one) => (
           <GardenIfSet key={one.id} at={at} garden={one.id} />

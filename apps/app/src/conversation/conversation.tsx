@@ -66,11 +66,11 @@ import {
   tendyAsks,
   turnOpen,
 } from "../../../../packages/view/src/asks";
+import { isShown } from "../../../../packages/view/src/backyards";
 import { machineWords } from "../../../../packages/view/src/machines";
 import { MoveGarden } from "../spawn/move";
 import { movableRow } from "../../../../packages/view/src/fill";
 import {
-  isListed,
   type Acts,
   type BoxAnswer,
   type Data,
@@ -2198,7 +2198,7 @@ export function Talk({
               stop={stopper.stop}
               carryOn={carriedOn}
               commands={commandsOf(hosting, offers)}
-              tendies={data.tendies.filter(isListed)}
+              tendies={data.tendies.filter((one) => isShown(data, one))}
               own={tendy.id}
               onSend={send}
               onBox={onBox}

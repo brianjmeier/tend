@@ -278,7 +278,7 @@ export function TopicPage({
     home;
   const garden =
     (topic.scoped || topic.key === "gardens") &&
-    at.facts.gardens.some((g) => g.id === owner)
+    at.facts.known.some((g) => g.id === owner)
       ? owner
       : home;
   const active: Place = {
@@ -288,7 +288,7 @@ export function TopicPage({
   };
   const [kept, keep] = useState<readonly Place[]>([]);
   const stored = kept.filter(
-    (p) => p.garden === home || at.facts.gardens.some((g) => g.id === p.garden),
+    (p) => p.garden === home || at.facts.known.some((g) => g.id === p.garden),
   );
   // Only visited editors get a place. Secret and sign-in fields never linger behind another topic.
   const hold = ![
@@ -434,8 +434,12 @@ export function TopicPage({
     </button>
   );
   const scope = topic.scoped || topic.key === "gardens";
+  // The garden open now stays named, though no list offers it.
+  const choices = at.facts.known.filter(
+    (g) => g.id === garden || at.facts.gardens.includes(g),
+  );
   const selector =
-    scope && at.facts.gardens.length > 0 ? (
+    scope && choices.length > 0 ? (
       <select
         aria-label="Garden"
         className={
@@ -444,7 +448,7 @@ export function TopicPage({
         value={garden}
         onChange={(e) =>
           visit(
-            at.facts.gardens.find((g) => g.id === e.target.value)?.id ?? home,
+            choices.find((g) => g.id === e.target.value)?.id ?? home,
             topic.key,
           )
         }
@@ -456,7 +460,7 @@ export function TopicPage({
               ? "All repositories"
               : "Home defaults"}
         </option>
-        {at.facts.gardens.map((g) => (
+        {choices.map((g) => (
           <option key={g.id} value={g.id}>
             {g.name}
             {g.machine === SAT_AT_WORDS || g.machine === at.facts.satAt

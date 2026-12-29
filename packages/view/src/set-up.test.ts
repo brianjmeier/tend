@@ -8,7 +8,7 @@ import {
   type MachineLink,
   type NewHome,
 } from "../../protocol/src/index";
-import { FIXTURE_NOW, fixture } from "./fake";
+import { BACKYARD, FIXTURE_NOW, fixture, leftBehindFixture } from "./fake";
 import { phoneWordsFor } from "./phone-line";
 import {
   ALL_LINKED,
@@ -600,6 +600,23 @@ describe("the screen of a window whose Home is not on its machine", () => {
       },
       false,
     ]);
+  });
+
+  test("this machine's Backyard with nothing in it is not among the gardens here", () => {
+    const data = leftBehindFixture();
+    const rowed = [BACKYARD, TendyId.spelled("t-moss")].map((id) => ({
+      id,
+      name: data.tendies.find((one) => one.id === id)!.name,
+      role: RoleId.spelled("builder"),
+      stands: "here" as const,
+    }));
+    const shown = homeOutOf(
+      { kind: "unreached", on: "devbox", gardens: rowed, movable: true },
+      data,
+      READ_NONE,
+      FIXTURE_NOW,
+    );
+    expect(shown.gardens.map((one) => one.name)).toEqual(["Moss"]);
   });
 
   test("a link the entries do not list is rowed too", () => {

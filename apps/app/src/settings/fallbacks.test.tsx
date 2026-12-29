@@ -29,6 +29,7 @@ import { TimersContext } from "../kit/timers";
 import type { Measure } from "../kit/measure";
 
 const HERE = TendyId.spelled("t-fern");
+const UNOFFERED = TendyId.spelled("t-backyard");
 
 type Pools = readonly {
   readonly applies: Json;
@@ -108,6 +109,7 @@ const OFFERS: MapOffers = {
   machines: [{ value: "mac", label: "Mac" }],
   roles: [{ value: RoleId.spelled("builder"), label: "Builder" }],
   gardens: [],
+  known: [],
 };
 
 const PICKER: PickerHost = {
@@ -469,14 +471,21 @@ describe("FallbackMaps (ordered pool editor)", () => {
     },
   );
 
-  test("a garden and a role no longer here are each a press in Edit, and pressing one takes it out of the pool", async () => {
+  test("a garden and a role no longer here, and a garden no list offers, are each a press in Edit, and pressing one takes it out of the pool", async () => {
     const written: Pools[] = [];
     const scoped = async (applies: Json, gone: string | RegExp) => {
       const view = render(
         <FallbackMaps
           maps={[{ keptAbove: null, value: pool("Old", applies) }]}
           was={null}
-          offers={{ ...OFFERS, gardens: [{ value: HERE, label: "Fern" }] }}
+          offers={{
+            ...OFFERS,
+            gardens: [{ value: HERE, label: "Fern" }],
+            known: [
+              { value: HERE, label: "Fern" },
+              { value: UNOFFERED, label: "Backyard" },
+            ],
+          }}
           picker={PICKER}
           measure={MEASURE}
           write={async (next) => {
@@ -503,13 +512,16 @@ describe("FallbackMaps (ordered pool editor)", () => {
         "a garden no longer here",
       ),
       await scoped({ kind: "roles", roles: ["builder", "gone-role"] }, /gone/i),
+      await scoped({ kind: "gardens", gardens: [HERE, UNOFFERED] }, "Backyard"),
       written.map((own) => own[0]!.applies),
     ]).toEqual([
+      "true",
       "true",
       "true",
       [
         { kind: "gardens", gardens: [HERE] },
         { kind: "roles", roles: ["builder"] },
+        { kind: "gardens", gardens: [HERE] },
       ],
     ]);
   });

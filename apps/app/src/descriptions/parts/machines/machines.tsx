@@ -1,7 +1,7 @@
 import { Machines } from "../../../../../../packages/kit/src/parts/machines/machines";
 import type { MachineEntry } from "../../../../../../packages/protocol/src/index";
+import { isShown } from "../../../../../../packages/view/src/backyards";
 import { tendiesWords } from "../../../../../../packages/view/src/fill";
-import { isListed } from "../../../../../../packages/view/src/index";
 import { heardWords } from "../../../../../../packages/view/src/machines";
 import { cx, Icon } from "../../../kit/icons";
 import { useMachineWords, useOffered } from "../../../kit/offered";
@@ -27,7 +27,7 @@ const factsOf = (live: Live, entry: MachineEntry): string =>
   [
     tendiesWords(
       live.data.tendies.filter(
-        (tendy) => tendy.machine === entry.machine && isListed(tendy),
+        (tendy) => tendy.machine === entry.machine && isShown(live.data, tendy),
       ).length,
     ),
     heardWords(live.data, entry.machine, live.now) ?? "",

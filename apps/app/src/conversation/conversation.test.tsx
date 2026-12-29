@@ -62,7 +62,11 @@ import {
   type TranscriptRow,
 } from "../../../../packages/protocol/src/index";
 import type { Act, Data } from "../../../../packages/view/src/index";
-import { fixture } from "../../../../packages/view/src/fake";
+import {
+  fixture,
+  leftBehindFixture,
+  snoozedFixture,
+} from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
 import type { Ids } from "../../../../packages/world/src/index";
 import type { Notice } from "../kit/refusal";
@@ -5965,6 +5969,33 @@ test("@ in a Tendy's box offers the Tendies a person reads, never a Safety revie
     await offered("ask @al"),
     await offered("ask @ta"),
   ]).toEqual([["@Poppy"], [], []]);
+});
+
+test("@ offers a Backyard only while it has something to show", async () => {
+  const offered = async (data: Data): Promise<readonly string[]> => {
+    talking({}, FERN, data, []);
+    const field = await box();
+    const typed = "ask @back";
+    await act(
+      async () =>
+        void fireEvent.input(field, {
+          target: {
+            value: typed,
+            selectionStart: typed.length,
+            selectionEnd: typed.length,
+          },
+        }),
+    );
+    const names = body()
+      .queryAllByRole("option")
+      .map((row) => row.textContent ?? "");
+    cleanup();
+    return names;
+  };
+  expect([
+    await offered(snoozedFixture()),
+    await offered(leftBehindFixture()),
+  ]).toEqual([["@Backyard"], []]);
 });
 
 describe("a forked Tendy's conversation shows the conversation it was forked from", () => {
