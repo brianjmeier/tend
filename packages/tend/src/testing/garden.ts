@@ -136,7 +136,6 @@ import {
   type ThreadToAct,
   type View,
   pressesOf,
-  isRecord,
   type WordsFound,
   type WordDetail,
   askObserved,
@@ -330,7 +329,7 @@ import {
 import {
   findWords,
   detailOfWord,
-  runChain,
+  pressChoice,
   type Words as WordSources,
 } from "../live-words";
 import {
@@ -2425,6 +2424,14 @@ export const gardenDescribedBy = (
     }
   >();
 
+  const commitIn = (tendy: TendyId): CommitId => {
+    const own = worktrees.get(tendy);
+    if (own === undefined)
+      throw new Error(`${tendy} has no worktree to commit in`);
+    const head = commitOn(own.head);
+    worktrees.set(tendy, { ...own, head, changed: false });
+    return head;
+  };
   const standsElsewhere = (by: TendyId, asked: BranchAt): Answer | null => {
     const own = worktrees.get(by);
     if (own === undefined)
@@ -3416,6 +3423,10 @@ export const gardenDescribedBy = (
       const branch = branchRef(own.branch);
       if (push.to !== branch)
         return refused("denied", notHeldWords(branch, push.to));
+      if ("standing" in push) {
+        const elsewhere = standsElsewhere(by, push.standing);
+        if (elsewhere !== null) return elsewhere;
+      }
       const held = pushedOn(own.remote).has(own.branch);
       if (push.lease === "absent" && held)
         return refused(
@@ -3440,13 +3451,13 @@ export const gardenDescribedBy = (
       const elsewhere = standsElsewhere(by, standing);
       if (elsewhere !== null) return elsewhere;
       kept.squashes.push({ by: tend.caller.who, base, message });
-      return done("squashed", mint().toString(16).padStart(40, "0"));
+      return done("squashed", commitIn(by));
     },
     rebase: async (tend, by, base, standing) => {
       const elsewhere = standsElsewhere(by, standing);
       if (elsewhere !== null) return elsewhere;
       kept.rebases.push({ by: tend.caller.who, base });
-      return done("rebased", mint().toString(16).padStart(40, "0"));
+      return done("rebased", commitIn(by));
     },
     land: async (_tend, by) => {
       const own = worktrees.get(by);
@@ -3552,9 +3563,17 @@ export const gardenDescribedBy = (
       const left = lineOf(own.head).filter(
         (commit) => !remoteLines.includes(commit),
       ).length;
-      if (to.kind === "make" && pushedOn(own.remote).has(target) && left > 0)
+      const switching = to.kind === "branch" && own.branch !== target;
+      if (
+        left > 0 &&
+        ((switching && leaving === "open") ||
+          (to.kind === "make" && pushedOn(own.remote).has(target)))
+      )
         return refused("denied", strandedOntoWords(own.branch, target, left));
-      worktrees.set(tendy, { ...own, branch: target, on: target });
+      const head = switching
+        ? (pushedOn(own.remote).get(target) ?? mainTip(own.remote))
+        : own.head;
+      worktrees.set(tendy, { ...own, branch: target, on: target, head });
       kept.moves.push({ by: tend.caller.who, tendy, to: target, leaving });
       return done("on", target);
     },
@@ -4424,7 +4443,9 @@ export const gardenDescribedBy = (
     chosen.set(setting as SettingId, value);
   };
 
+  const presses: WordSources["presses"] = new Set();
   const wordSources = (garden: TendyId): WordSources => ({
+    presses,
     timers: fake.clock,
     toolkits: () => [...toolkits.values()],
     hand: (toolkit) => toolkitOpening(garden, toolkit, machineOf(garden)),
@@ -4457,14 +4478,7 @@ export const gardenDescribedBy = (
         head: mainTip(remote),
       });
     },
-    commitIn: (tendy) => {
-      const own = worktrees.get(tendy);
-      if (own === undefined)
-        throw new Error(`${tendy} has no worktree to commit in`);
-      const head = commitOn(own.head);
-      worktrees.set(tendy, { ...own, head, changed: false });
-      return head;
-    },
+    commitIn,
     moveMain: (remote) => {
       const tip = commitOn(mainTip(remote));
       mains.set(remote, tip);
@@ -4560,48 +4574,42 @@ export const gardenDescribedBy = (
     liveWords: (garden, texts) => findWords(wordSources(garden), texts),
     wordDetail: async (garden, said) =>
       (await detailOfWord(wordSources(garden), said))?.detail ?? null,
-    pressWord: async (garden, said, label, body) => {
-      const offer = await detailOfWord(wordSources(garden), said);
-      const chosen = offer?.detail.actions.find(
-        (action) => action.label === label,
-      );
-      if (!offer || !chosen)
-        return refused("gone", "The card does not offer that action.");
-      const { call, then, by } = chosen;
-      const entry = by === null ? null : getTendy(roster.roster(), by);
-      if (by !== null && entry === null)
-        return refused("gone", `${by} is not on the roster`);
-      const madeBy: MadeBy = {
-        kind: "offered",
-        toolkit: offer.toolkit,
-        by: garden,
-        words: "",
-      };
-      const tend = openTend(
-        entry === null
-          ? opening(
-              personCaller(garden),
-              madeBy,
-              memStore(NEVER_BROKEN),
-              null,
-              machineOf(garden),
-            )
-          : opening(
-              tendyCaller(entry),
-              madeBy,
-              tendyStore(entry.id),
-              null,
-              entry.machine,
-            ),
-      ).tend;
-      const first =
-        body === null || !isRecord(call.input)
-          ? call
-          : { tool: call.tool, input: { ...call.input, body } };
-      return runChain([first, ...then], (one) =>
-        tend.call(one.tool, one.input),
-      );
-    },
+    pressWord: (garden, said, label, body) =>
+      pressChoice(
+        wordSources(garden),
+        { garden, said },
+        body,
+        (_, action) => action.label === label,
+        async (toolkit, call, by) => {
+          const entry = by === null ? null : getTendy(roster.roster(), by);
+          if (by !== null && entry === null)
+            return refused("gone", `${by} is not on the roster`);
+          const madeBy: MadeBy = {
+            kind: "offered",
+            toolkit,
+            by: garden,
+            words: "",
+          };
+          const tend = openTend(
+            entry === null
+              ? opening(
+                  personCaller(garden),
+                  madeBy,
+                  memStore(NEVER_BROKEN),
+                  null,
+                  machineOf(garden),
+                )
+              : opening(
+                  tendyCaller(entry),
+                  madeBy,
+                  tendyStore(entry.id),
+                  null,
+                  entry.machine,
+                ),
+          ).tend;
+          return tend.call(call.tool, call.input);
+        },
+      ),
     again: againFor,
     sources: toolSources,
     choose,

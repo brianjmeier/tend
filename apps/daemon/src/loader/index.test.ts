@@ -6,6 +6,7 @@ import { done } from "../../../../packages/tend/src/answers";
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index";
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import {
   fakeWorld,
   FAKE_START,
@@ -951,7 +952,7 @@ describe("the loader over your folder beside the shipped one", () => {
     const line = {
       name: "Lamps",
       version: "1.0.0",
-      writtenFor: 99,
+      writtenFor: SDK_INTERFACE + 1,
       source: { kind: "folder", path: "/plugins/lamps" },
       toolkits: ["lamp"],
       roles: [],

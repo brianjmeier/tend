@@ -2,6 +2,7 @@ import {
   branchRef,
   decodeWith,
   defineToolkit,
+  doneAll,
   parseBranch,
   parseCommitId,
   refused,
@@ -41,9 +42,18 @@ const notABranch = (branch: Branch): Answer | null => {
 
 type Lease =
   | { readonly kind: "fastForward" }
-  | { readonly kind: "lease"; readonly commit: string };
+  | { readonly kind: "lease"; readonly commit: string }
+  | {
+      readonly kind: "rewrite";
+      readonly commit: string;
+      readonly head: string;
+    };
 
-const leaseCodec = union<Lease>({ fastForward: {}, lease: { commit: text } });
+const leaseCodec = union<Lease>({
+  fastForward: {},
+  lease: { commit: text },
+  rewrite: { commit: text, head: text },
+});
 
 const branchAtOf = (branch: string, head: string): BranchAt | NameRefusal => {
   const named = parseBranch(branch);
@@ -76,13 +86,14 @@ export default defineToolkit({
   secrets: [],
   tools: {
     push: {
-      says: 'Pushes your worktree\'s head to a branch. lease { kind: "fastForward" } only fast-forwards it, or makes it when the remote has no such branch; { kind: "lease", commit } replaces it only while the remote still holds that commit.',
+      says: 'Pushes your worktree\'s head to a branch. lease { kind: "fastForward" } only fast-forwards it, or makes it when the remote has no such branch; { kind: "lease", commit } replaces it only while the remote still holds that commit. { kind: "rewrite", commit, head } also requires your branch to still stand at head.',
       input: {
         branch: "string",
         lease: {
           type: "schema",
           schema: leaseCodec.schema,
-          description: '{ kind: "fastForward" } or { kind: "lease", commit }',
+          description:
+            '{ kind: "fastForward" }, { kind: "lease", commit } or { kind: "rewrite", commit, head }',
         },
       },
       onlyReads: false,
@@ -92,16 +103,17 @@ export default defineToolkit({
         if (isRefusal(branch)) return named(branch);
         const decoded = decodeWith(leaseCodec, input.lease);
         if (decoded.kind === "refused")
-          return refused(
-            "invalid",
-            `lease is { kind: "fastForward" } or { kind: "lease", commit }: ${decoded.why}`,
-          );
-        const lease =
-          decoded.value.kind === "lease"
-            ? parseCommitId(decoded.value.commit)
-            : null;
-        if (lease !== null && isRefusal(lease)) return named(lease);
-        return tend.push({ to: branchRef(branch), lease });
+          return refused("invalid", `invalid push lease: ${decoded.why}`);
+        const to = branchRef(branch);
+        if (decoded.value.kind === "fastForward")
+          return tend.push({ to, lease: null });
+        const lease = parseCommitId(decoded.value.commit);
+        if (isRefusal(lease)) return named(lease);
+        if (decoded.value.kind === "lease") return tend.push({ to, lease });
+        const head = parseCommitId(decoded.value.head);
+        if (isRefusal(head)) return named(head);
+        const sent = await tend.push({ to, lease, standing: { branch, head } });
+        return sent.kind === "done" ? doneAll({ ...sent.done, head }) : sent;
       },
     },
     stand: {

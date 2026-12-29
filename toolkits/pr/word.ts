@@ -1,10 +1,10 @@
 import {
   gardenHolds,
+  getTendy,
   REPOSITORY,
   text,
   titled,
   type Chip,
-  type Json,
   type LiveWord,
   type Tend,
   type TendyId,
@@ -43,13 +43,7 @@ import {
   type Stage,
   type Stand,
 } from "./stand";
-import {
-  knownNumbered,
-  linkOf,
-  nameOf as tendyName,
-  sameRef,
-  tenderOf,
-} from "./tender";
+import { knownNumbered, linkOf, rewriteBy, sameRef, tenderOf } from "./tender";
 import { BADGE_TONES } from "./wait-tones";
 import { waitsNow, type Wait } from "./waits";
 import {
@@ -222,34 +216,46 @@ export const pullWord = async (
 
 type Actions = WordDetail["actions"];
 
-type Worker = { readonly tendy: TendyId; readonly name: string };
+type Worker = {
+  readonly tendy: TendyId;
+  readonly name: string;
+  readonly tools: readonly string[];
+};
 
-const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
+const branchActions = (
+  ref: PrRef,
+  facts: PrFacts,
+  at: string,
+  worker: Worker,
+): Actions => {
   const where = `in ${worker.name}'s worktree`;
   const viaWorker = (
     label: string,
     confirm: string,
-    tool: string,
-    input: { readonly [field: string]: Json },
+    action: "squash" | "rebase",
   ): Actions[number] => ({
     label,
-    confirm: `${confirm} ${where} and push it?`,
+    confirm: `${confirm} ${where} and push it? This switches to ${facts.headRef} if needed and waits for any earlier rewrite.`,
     prompt: null,
     call: {
-      tool,
-      input: {
-        ...input,
-        base: facts.baseRef,
-        branch: facts.headRef,
-        head: facts.head,
-      },
+      tool: "pr.prepareRewrite",
+      input: { ...ref, branch: facts.headRef },
     },
     then: [
+      {
+        tool: action === "rebase" ? "branch.rebase" : "branch.squash",
+        input: {
+          base: facts.baseRef,
+          branch: facts.headRef,
+          head: facts.head,
+          ...(action === "squash" ? { message: facts.title } : {}),
+        },
+      },
       {
         tool: "branch.push",
         input: {
           branch: facts.headRef,
-          lease: { kind: "lease", commit: facts.head },
+          lease: { kind: "rewrite", commit: facts.head },
         },
       },
     ],
@@ -258,17 +264,19 @@ const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
   const squash = viaWorker(
     "Squash commits",
     `Squash ${at} into one commit, “${facts.title}”,`,
-    "branch.squash",
-    { message: facts.title },
+    "squash",
   );
-  if (facts.behindBase === 0) return [squash];
   const rebase = viaWorker(
     `Rebase on ${facts.baseRef}`,
     `Rebase ${at} onto ${facts.baseRef}`,
-    "branch.rebase",
-    {},
+    "rebase",
   );
-  return [rebase, squash];
+  return (facts.behindBase === 0 ? [squash] : [rebase, squash]).filter(
+    (action) =>
+      [action.call, ...action.then].every((call) =>
+        worker.tools.includes(call.tool),
+      ),
+  );
 };
 
 const needsOf = (asks: readonly Asking[]): string =>
@@ -424,7 +432,7 @@ const offered = (
     });
   }
   if (worker !== null && facts.queuePosition === null)
-    actions.push(...branchActions(facts, at, worker));
+    actions.push(...branchActions(ref, facts, at, worker));
   const primary: Actions[number][] = [];
   if (left) {
     const { label, ...call } = pickUpAction(ref);
@@ -565,14 +573,18 @@ export const pullDetail = async (
   if (tender !== null) await markStand(tend, ref, stand);
   const left = kept.record.tending?.left ?? null;
   const tending = kept.record.tending;
-  const holder = tenderOf(tend, tending);
+  const holder = facts.fork ? null : rewriteBy(tend, tending, facts.headRef);
+  const entry = holder === null ? null : getTendy(tend.roster(), holder);
   const worker: Worker | null =
-    holder !== null &&
-    left === null &&
-    !facts.fork &&
-    tending?.branch === facts.headRef
-      ? { tendy: holder, name: tendyName(tend, holder) }
-      : null;
+    entry === null
+      ? null
+      : {
+          tendy: entry.id,
+          name: entry.name,
+          tools:
+            tend.startable().find((one) => one.role === entry.role)?.holds ??
+            [],
+        };
   const status: Chip =
     facts.state === "open"
       ? { words: stand?.short ?? "open", tone: stand?.tone ?? "plain" }

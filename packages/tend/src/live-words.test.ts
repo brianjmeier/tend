@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import {
   BuildId,
+  isRecord,
   TendyId,
   WORD_BODY_LIMIT,
   type WordAction,
@@ -97,6 +98,10 @@ const bench = (
           pattern: String.raw`jar-\d+`,
           read: read as never,
           detail,
+          follows: (before, after, result) =>
+            before.call.tool === after.call.tool &&
+            isRecord(after.call.input) &&
+            result.shelf === after.call.input.shelf,
         },
       },
       tools: {
@@ -125,6 +130,7 @@ const bench = (
     });
   let current = load();
   const words: Words = {
+    presses: new Set(),
     timers: fake.clock,
     toolkits: () => [current, SHELF],
     report: () => {},
@@ -143,7 +149,7 @@ const bench = (
   };
   const picked: OfferedCall[] = [];
   const pickedBy: (TendyId | null)[] = [];
-  let answering = (call: OfferedCall): Answer =>
+  let answering = (call: OfferedCall): Answer | Promise<Answer> =>
     done(call.tool === "shelf.stack" ? "stacked" : "taken", true);
   const open = () => openWord(words, asked);
   const id = async () => {
@@ -165,7 +171,7 @@ const bench = (
     press: (id: string) => submit(id, null),
     picked,
     pickedBy,
-    answer: (next: (call: OfferedCall) => Answer) => {
+    answer: (next: (call: OfferedCall) => Answer | Promise<Answer>) => {
       answering = next;
     },
     reload: () => {
@@ -299,6 +305,51 @@ test("a toolkit written before chips carried a link still shows its chip and car
     plain: [],
   });
   expect((await older.open()).kind).toBe("card");
+});
+
+test("two presses from one card run in press order even when the first action changes the revision before the second read", async () => {
+  const jars = (shelf: string): WordDetail => ({
+    ...offered,
+    revision: shelf,
+    actions: ["1", "2"].map((jar) => ({
+      ...take,
+      by: tender,
+      label: "Take " + jar,
+      call: { tool: "pantry.take", input: { shelf, jar } },
+    })),
+  });
+  let current = jars("top");
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const gate = bench(async () => current);
+  const opened = await gate.open();
+  if (opened.kind !== "card") throw new Error("No jars");
+  const [one, two] = opened.detail.actions;
+  gate.answer(async (call) => {
+    if (isRecord(call.input) && call.input.jar === "1") {
+      started.resolve();
+      current = jars("bottom");
+      await finish.promise;
+    }
+    return done("shelf", "bottom");
+  });
+  const first = gate.press(one!.id);
+  await started.promise;
+  const second = gate.press(two!.id);
+  finish.resolve();
+  expect(
+    (await Promise.all([first, second])).map((answer) => answer.kind),
+  ).toEqual(["done", "done"]);
+  expect(gate.picked.at(-1)?.input).toEqual({ shelf: "bottom", jar: "2" });
+  expect((await gate.press(two!.id)).kind).toBe("refused");
+});
+
+test("an action failure is not reported as a failed card read", async () => {
+  const gate = bench(async () => offered);
+  gate.answer(() => {
+    throw new Error("Lost the reply");
+  });
+  await expect(gate.press(await gate.id())).rejects.toThrow("Lost the reply");
 });
 
 const stack = { tool: "shelf.stack", input: {} };
