@@ -14,7 +14,7 @@ import { NONE, type Hook } from "../../../packages/programs/src/index";
 import { fakeRepo } from "../../../packages/repo/src/fake";
 import { seededRandom } from "../../../packages/world/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
-import { HOLDS } from "../../../toolkits/commands/index";
+import { QUEUE } from "../../../packages/tend/src/leases/kinds";
 import {
   ACCEPTANCE,
   BUILD,
@@ -317,13 +317,12 @@ describe("the judge a program's own asks reach and gate.judge over the socket", 
   test("a heavy command waits in line only for a program that shows its model why", async () => {
     const line = lineOf(0);
     const daemon = await daemonOn(await staticRealRolesCode(), (toolkit) =>
-      toolkit === "commands" ? line.client : undefined,
+      toolkit === "resources" ? line.client : undefined,
     );
     const home = await homeOf(daemon);
     await chosen(daemon, home, "yolo");
-    await rpc(daemon, "settings.write", daemon.app, {
-      tendy: home,
-      id: HOLDS,
+    await rpc(daemon, "settings.writeHere", daemon.app, {
+      id: QUEUE,
       path: [],
       value: true,
     });

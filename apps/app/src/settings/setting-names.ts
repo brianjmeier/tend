@@ -18,7 +18,6 @@ const NAMES: Readonly<Record<string, string>> = {
   "pr.holdMarker": "Review hold marker",
   "pr.holdHours": "Review hold duration",
   "reviewers.guardians": "Ask guardians to review",
-  "commands.held": "Let heavy commands wait in line",
   repository: "Working repository",
   "rebuildable.folders": "Folders Tend can delete and rebuild",
   "rebuildable.freeUnder": "Free space threshold for cleanup",

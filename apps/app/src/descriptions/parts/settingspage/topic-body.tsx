@@ -78,7 +78,7 @@ const groupOf = (topic: Topic, one: ListedSetting) => {
           ? "Blocked models"
           : "When work stops";
     case "roles":
-      return "Roles";
+      return one.heading === "Tend" ? "Roles" : one.heading;
     case "repositories":
       return id === "repository" ? "Repository" : "Worktree cleanup";
     case "automations":
@@ -424,7 +424,7 @@ export function TopicBody({
     roles: "Personal code",
     voice: "On each machine",
     safety: "App access",
-    resources: "Local resources",
+    resources: "On each machine",
     accounts: "Machine credentials",
   };
   return (
@@ -508,8 +508,7 @@ export function TopicBody({
       {topic.scoped &&
         state.listing.kind === "read" &&
         !items.length &&
-        key !== "safety" &&
-        key !== "resources" && (
+        key !== "safety" && (
           <p role="status" className="m-0 text-meta text-muted">
             {topic.title} has no settings yet.
           </p>

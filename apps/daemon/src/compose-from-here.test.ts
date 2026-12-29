@@ -132,7 +132,12 @@ describe("settings of a garden on this machine", () => {
       }),
       await rpc(devbox, "settings.change", devbox.app, {
         garden: root,
-        changes: [change("models.release", "60"), change("automations", "off")],
+        changes: [
+          change("roles.board", [
+            { role: "builder", component: "board.garden" },
+          ]),
+          change("automations", "off"),
+        ],
       }),
       await rpc(devbox, "settings.add", devbox.app, {
         tendy: root,
@@ -142,21 +147,25 @@ describe("settings of a garden on this machine", () => {
     ].map(({ body }) => whyOfBody(body));
     const free = await rpc(devbox, "settings.write", devbox.app, {
       tendy: root,
-      id: "models.release",
+      id: "roles.board",
       path: [],
-      value: "60",
+      value: [{ role: "builder", component: "board.garden" }],
     });
     const now = [
       await settingAt(pair.home, root, "gate.safety"),
       await settingAt(pair.home, root, "automations"),
-      await settingAt(pair.home, root, "models.release"),
+      await settingAt(pair.home, root, "roles.board"),
     ];
     await pair.stop();
     for (const why of tried)
       expect(why).toContain("is changed in Tend on the computer you sit at");
     expect(tried[1]).toStartWith("Automations is changed");
     expect(free.status).toBe(200);
-    expect(now).toEqual(["reviewing", before, "60"]);
+    expect(now).toEqual([
+      "reviewing",
+      before,
+      [{ role: "builder", component: "board.garden" }],
+    ]);
   });
 
   test("a listener is locked at Home only on this computer", async () => {
@@ -486,7 +495,11 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
           garden: near,
           changes: [
             { id: "automations", value: "off", was: null },
-            { id: "models.release", value: "60", was: null },
+            {
+              id: "roles.board",
+              value: [{ role: "builder", component: "board.garden" }],
+              was: null,
+            },
           ],
         },
       },
@@ -501,16 +514,24 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
           kind: "edited",
           labels: ["Save"],
           words: "",
-          edits: [{ id: "models.release", value: "15" }],
+          edits: [
+            {
+              id: "roles.board",
+              value: [{ role: "gardener", component: "board.home" }],
+            },
+          ],
         },
       ],
     });
     const kept = [
       await settingAt(pair.home, near, "automations"),
-      await settingAt(pair.home, near, "models.release"),
+      await settingAt(pair.home, near, "roles.board"),
     ];
     await pair.stop();
-    expect([saved.status, kept]).toEqual([200, ["off", "15"]]);
+    expect([saved.status, kept]).toEqual([
+      200,
+      ["off", [{ role: "gardener", component: "board.home" }]],
+    ]);
   });
 });
 

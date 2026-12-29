@@ -49,6 +49,13 @@ import {
   type PartKey,
   type Writer,
 } from "../state/index";
+import {
+  CARRIED_LIMITS,
+  carriedLimits,
+  wasGardens,
+  type Carried,
+} from "./carried-limits";
+import { undeclaredWords } from "./old-calls";
 
 export type Owner =
   | { readonly kind: "toolkit"; readonly id: ToolkitId }
@@ -207,7 +214,7 @@ export const onlyShrinksWords = (id: SettingId): string =>
   `${id} grows only by the person's own answer on the card that asks: here one is only taken out, so nothing was written`;
 
 export const thisMachineWords = (id: SettingId): string =>
-  `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`;
+  `${id} is this machine's own: it is chosen in Settings, under the machine it is for, and never in a garden's settings`;
 
 export const uncarriedWords = (id: string, toolkit: string): string =>
   `${id} is a setting of ${toolkit}, and no role carries ${toolkit}: carry it for a role through roles.carry, then read it again`;
@@ -502,6 +509,62 @@ export const settingsOn = async (
     options.declarations()[opaque];
 
   const given = (): readonly string[] => givenIn(writer.doc().part(GIVEN_PART));
+
+  /** The limits Home still holds by the ids they had before they were each machine's, or null when it was not heard. */
+  const homesLimits = (
+    doc: Pick<Doc, "part">,
+    home: TendyId,
+  ): readonly GardenValue[] | null => {
+    const from: From = { kind: "chosen", at: home };
+    if (!options.hosts(home))
+      return (
+        options
+          .far(home)
+          ?.filter((one) => wasGardens(one.id) && one.from.kind === "chosen") ??
+        null
+      );
+    return Object.entries(choicesIn(doc.part(HOME_PART)))
+      .filter(([id]) => wasGardens(id))
+      .map(([id, value]) => ({
+        id: SettingId.spelled(id),
+        value,
+        from,
+        items: null,
+      }));
+  };
+
+  const carryLimits = async (): Promise<void> => {
+    const home = root();
+    const carriedIn = (doc: Doc): Carried | null => {
+      const limits = home === null ? [] : homesLimits(doc, home);
+      return limits === null
+        ? null
+        : carriedLimits(
+            doc.part(CARRIED_LIMITS),
+            home === null
+              ? null
+              : Object.fromEntries(limits.map(({ id, value }) => [id, value])),
+            choicesIn(doc.part(MACHINE_PART)),
+          );
+    };
+    if (carriedIn(writer.doc()) === null) return;
+    await writer.commit((doc) => {
+      const carried = carriedIn(doc);
+      return carried === null
+        ? new Map()
+        : new Map<PartKey, Json>([
+            [CARRIED_LIMITS, carried.kept],
+            [MACHINE_PART, carried.machine],
+          ]);
+    });
+  };
+
+  await carryLimits().catch((error: unknown) =>
+    options.report(
+      "Home's limits could not be carried over to this machine; Tend will retry on restart",
+      error,
+    ),
+  );
 
   const fallen = (declared: Declared): Seen => {
     const from: From = { kind: "default" };
@@ -1272,7 +1335,7 @@ export const settingsOn = async (
     if (declared === undefined)
       return {
         kind: "refused",
-        answer: refused("invalid", `nothing declares the setting ${id}`),
+        answer: refused("invalid", undeclaredWords(id)),
       };
     if (declared.control.kind === "secret")
       return {
@@ -1507,8 +1570,7 @@ export const settingsOn = async (
     },
     items: (garden, id) => {
       const declared = declarationsNow().get(id);
-      if (declared === undefined)
-        throw new Error(`nothing declares the setting ${id}`);
+      if (declared === undefined) throw new Error(undeclaredWords(id));
       if (listOf(declared.control) === null) return [];
       const doc = writer.doc();
       return seenDoc(doc, garden, id, declared, "taken").items ?? [];
@@ -1536,19 +1598,25 @@ export const settingsOn = async (
           reachOf(id, declared) === "inherited" ||
           reachOf(id, declared) === "gardenAlone",
       );
+      const home = root();
+      // An earlier build on a linked machine reads its limits here, and once updated finds them here to carry over.
+      const limits = home === null ? [] : (homesLimits(doc, home) ?? []);
       return gardens.map((garden) => ({
         garden,
-        values: values.map(([id, declared]) => ({
-          id,
-          ...walked(
-            (key) => doc.part(key),
-            wayUp(garden, reachOf(id, declared)),
+        values: [
+          ...values.map(([id, declared]) => ({
             id,
-            declared,
-            "taken",
-            "elsewhere",
-          ),
-        })),
+            ...walked(
+              (key) => doc.part(key),
+              wayUp(garden, reachOf(id, declared)),
+              id,
+              declared,
+              "taken",
+              "elsewhere",
+            ),
+          })),
+          ...limits,
+        ],
       }));
     },
     listed: (garden, preferExact) => {

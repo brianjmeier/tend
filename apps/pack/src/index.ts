@@ -544,6 +544,7 @@ export const LEASE_WORKER = [
   "src/system/memory.ts",
   "src/system/ports.ts",
   "src/system/process.ts",
+  "src/system/room.ts",
   "src/version.ts",
 ]
   .map((file) => "node_modules/leasehold/" + file)

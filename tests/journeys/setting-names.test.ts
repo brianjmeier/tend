@@ -52,8 +52,10 @@ test("every setting Tend ships has a name on the Settings page that is not a par
   const ids = all.map((one) => one.id);
   for (const id of [
     "pr.approvalChecks",
-    "commands.held",
-    "databases.idleLimit",
+    "resources.queue",
+    "resources.commands.maxRunning",
+    "resources.databases.idleLimit",
+    "resources.agents.idleLimit",
     "oncall.more",
     "reviewers.guardians",
     "rebuildable.folders",

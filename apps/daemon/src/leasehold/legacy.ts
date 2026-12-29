@@ -1,11 +1,9 @@
 import {
   isRecord,
   placeWordsOf,
-  type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { partKey } from "../runtime/stores";
-import type { Pulse } from "../serve/pulse";
-import type { Writer } from "../state/index";
+import { noticed, type Noticing } from "../upgrades/notice";
 
 // Earlier toolkit leases belong to the machine where they were created.
 // Never send their credentials, paths or commands, or adopt their processes.
@@ -23,31 +21,17 @@ const mayRemain = (lease: unknown) => {
   );
 };
 
-export async function warnLegacyLeases(
-  writer: Writer,
+export const warnLegacyLeases = (
+  noticing: Noticing,
   machine: string,
-  home: () => TendyId | null,
-  tell: (id: TendyId, words: string) => Promise<void>,
-  changes: Pulse,
-  signal: AbortSignal,
-) {
-  const doc = writer.doc();
-  if (doc.part(NOTIFIED) !== null) return;
-  const pools = ["browsers", "databases", "servers"].filter((pool) => {
-    const leases = doc.part(partKey(["tools", pool, "leases"]));
-    return isRecord(leases) && Object.values(leases).some(mayRemain);
+): Promise<void> =>
+  noticed(noticing, NOTIFIED, async () => {
+    const doc = noticing.writer.doc();
+    const pools = ["browsers", "databases", "servers"].filter((pool) => {
+      const leases = doc.part(partKey(["tools", pool, "leases"]));
+      return isRecord(leases) && Object.values(leases).some(mayRemain);
+    });
+    return pools.length === 0
+      ? null
+      : `An earlier version of Tend recorded resources on ${placeWordsOf(machine)} (${pools.join(", ")}). Leasehold cannot manage them. Tell the person to check that machine and back up any data they need before releasing resources with the earlier version. Leave cleanup to the person.`;
   });
-  if (!pools.length) return;
-  while (!signal.aborted) {
-    const recipient = home();
-    if (recipient !== null) {
-      await tell(
-        recipient,
-        `An earlier version of Tend recorded resources on ${placeWordsOf(machine)} (${pools.join(", ")}). Leasehold cannot manage them. Tell the person to check that machine and back up any data they need before releasing resources with the earlier version. Leave cleanup to the person.`,
-      );
-      await writer.commit(() => new Map([[NOTIFIED, true]]));
-      return;
-    }
-    await changes.after(changes.sequence(), signal);
-  }
-}

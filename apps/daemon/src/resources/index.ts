@@ -6,7 +6,6 @@ import {
   safeKinds,
   sameJson,
   type Answer,
-  type LeasesRead,
   type MachineResources,
   type ResourceKind,
   type ResourcePress,
@@ -53,6 +52,9 @@ export type Resources = {
   press(asked: ResourcePress, signal: AbortSignal): Promise<Answer>;
 };
 
+/** A kind as its own list names it, or its toolkit where the list cannot be read. */
+type Named = Pick<ResourceKind, "name" | "leases">;
+
 const roomOf = (total: number | null, free: number | null): Room | null =>
   total === null || free === null || total === 0
     ? null
@@ -74,36 +76,44 @@ export const openResources = ({
         .map((leases) => ({ toolkit, leases })),
     );
 
-  const rowsRead = async (
+  const failed = (toolkit: Toolkit, why: string): Named => ({
+    name: toolkit.name,
+    leases: { kind: "failed", why },
+  });
+
+  const listRead = async (
     garden: TendyId,
     { toolkit, leases }: ReturnType<typeof pools>[number],
-  ): Promise<LeasesRead> => {
+  ): Promise<Named> => {
     const read = await readSource(
       world.clock,
       hand(garden, toolkit.id),
       (tend) => leases.read(tend, {}),
     );
-    if (read.kind === "failed") return { kind: "failed", why: read.why };
-    const rows = decodeWith(listed, read.value);
-    return rows.kind === "refused"
-      ? { kind: "failed", why: rows.why }
-      : { kind: "read", rows: rowsOf(rows.value) ?? [] };
+    if (read.kind === "failed") return failed(toolkit, read.why);
+    const list = decodeWith(listed, read.value);
+    return list.kind === "refused"
+      ? failed(toolkit, list.why)
+      : {
+          name: list.value.from,
+          leases: { kind: "read", rows: rowsOf(list.value) ?? [] },
+        };
   };
 
   const kinds = async (garden: TendyId): Promise<readonly ResourceKind[]> => {
     const read = await Promise.all(
       pools().map(async (pool) => ({
         toolkit: pool.toolkit.id,
-        name: pool.toolkit.name,
-        leases: await within<LeasesRead>(
+        ...(await within<Named>(
           world.clock,
           LIST_WITHIN_MS,
-          rowsRead(garden, pool),
-          () => ({
-            kind: "failed",
-            why: `it did not answer in ${LIST_WITHIN_MS / 1000} s`,
-          }),
-        ),
+          listRead(garden, pool),
+          () =>
+            failed(
+              pool.toolkit,
+              `it did not answer in ${LIST_WITHIN_MS / 1000} s`,
+            ),
+        )),
       })),
     );
     return safeKinds(
@@ -148,7 +158,7 @@ export const openResources = ({
       const pool = pools().find((one) => one.toolkit.id === toolkit);
       if (pool === undefined)
         return refused("gone", `Nothing here leases ${toolkit} now.`);
-      const read = await rowsRead(garden, pool);
+      const { leases: read } = await listRead(garden, pool);
       if (read.kind === "failed")
         return refused(
           "unreachable",

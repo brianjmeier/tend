@@ -70,36 +70,12 @@ const poolOf = (id: string, read: () => Promise<Json>): Toolkit =>
     ended: async () => {},
   });
 
-test("a list that hangs is said not to answer after 8 seconds and holds up no other, and an address loses the login it carries", async () => {
+const reading = (toolkits: readonly Toolkit[]) => {
   const { world, clock } = fakeWorld(FAKE_START);
   const resources = openResources({
     world,
     under: "/tend",
-    toolkits: () => [
-      poolOf("kilns", async () => ({
-        from: "kilns",
-        groups: [],
-        items: [
-          {
-            id: "k-1",
-            reference: null,
-            title: "Moss",
-            end: "",
-            word: null,
-            tone: "ok",
-            press: null,
-            also: null,
-            address: "http://moss:hunter2@localhost:3000/?token=hunter2",
-            opens: null,
-            asks: null,
-            group: null,
-            tags: [],
-            progress: null,
-          },
-        ],
-      })),
-      poolOf("looms", () => new Promise<Json>(() => {})),
-    ],
+    toolkits: () => toolkits,
     hand: (garden, toolkit) =>
       ({
         caller: toolkitCaller(garden),
@@ -113,6 +89,56 @@ test("a list that hangs is said not to answer after 8 seconds and holds up no ot
     },
     report: () => {},
   });
+  return { resources, clock };
+};
+
+test("a kind is named as its own list says, and by its toolkit while that list cannot be read", async () => {
+  const { resources } = reading([
+    poolOf("resources", async () => ({
+      from: "Heavy commands",
+      groups: [],
+      items: [],
+    })),
+    poolOf("looms", async () => {
+      throw new Error("no loom answers");
+    }),
+  ]);
+  expect(
+    (await resources.kinds(TendyId.spelled("t-home"))).map(
+      ({ toolkit, name }) => [String(toolkit), name],
+    ),
+  ).toEqual([
+    ["resources", "Heavy commands"],
+    ["looms", "looms"],
+  ]);
+});
+
+test("a list that hangs is said not to answer after 8 seconds and holds up no other, and an address loses the login it carries", async () => {
+  const { resources, clock } = reading([
+    poolOf("kilns", async () => ({
+      from: "kilns",
+      groups: [],
+      items: [
+        {
+          id: "k-1",
+          reference: null,
+          title: "Moss",
+          end: "",
+          word: null,
+          tone: "ok",
+          press: null,
+          also: null,
+          address: "http://moss:hunter2@localhost:3000/?token=hunter2",
+          opens: null,
+          asks: null,
+          group: null,
+          tags: [],
+          progress: null,
+        },
+      ],
+    })),
+    poolOf("looms", () => new Promise<Json>(() => {})),
+  ]);
   const read = resources.kinds(TendyId.spelled("t-home"));
   await new Promise<void>((resolve) => setImmediate(resolve));
   clock.advance(8_000);

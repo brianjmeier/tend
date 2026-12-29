@@ -27,6 +27,8 @@ export type LeaseholdStandIn = {
     readonly state: string;
     readonly asked: boolean;
   }[];
+  /** The most at once that each ask for a lease came with. */
+  limits(): readonly (number | undefined)[];
   /** How often a holder was asked whether it still needs its lease. */
   asked(): number;
   /** The project the databases are built from changed. */
@@ -41,6 +43,7 @@ export const leaseholdStandIn = (
 ): LeaseholdStandIn => {
   const kept: Kept[] = [];
   const named = new Map<string, number>();
+  const limits: (number | undefined)[] = [];
   let asked = 0;
   let project = 0;
   let failing: string | null = null;
@@ -131,6 +134,7 @@ export const leaseholdStandIn = (
         ? (context.owner === "board" ? active : mine).map(summaryOf)
         : mine.map(rowOf);
     if (name === "lease") {
+      limits.push(context.limit);
       const same = mine.find((one) => one.variant === args.variant);
       if (same !== undefined) {
         used(same);
@@ -173,6 +177,7 @@ export const leaseholdStandIn = (
         asked: askedAt !== null,
       }));
     },
+    limits: () => limits,
     asked: () => {
       beat();
       return asked;

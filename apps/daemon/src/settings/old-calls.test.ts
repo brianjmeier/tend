@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 
-import { oldInputWords, oldNameNotes, unknownCallWords } from "./old-calls";
+import {
+  oldInputWords,
+  oldNameNotes,
+  undeclaredWords,
+  unknownCallWords,
+} from "./old-calls";
 
 test("code that calls what tend no longer has is noted once by name; code that looks for it first, or only writes about it, is not", () => {
   const notes = (code: string) => oldNameNotes("Shelf", code).length;
@@ -61,6 +66,37 @@ test("code that names a tool by its old name, in a call or in words an agent rea
     ],
     [
       "Shelf names garden.startOnce, which is now garden.start: where it calls that or tells an agent to, write garden.start and leave the input as it is",
+    ],
+    [],
+    [],
+  ]);
+});
+
+test("a setting that moved from a garden to its machine is answered with its new name, and any other undeclared one as before", () => {
+  expect([
+    undeclaredWords("databases.maxRunning"),
+    undeclaredWords("commands.held"),
+    undeclaredWords("queue"),
+    undeclaredWords("hours.lunch"),
+  ]).toEqual([
+    "nothing declares the setting databases.maxRunning, which is resources.databases.maxRunning now, set for each machine and not for a garden",
+    "nothing declares the setting commands.held, which is resources.queue now, set for each machine and not for a garden",
+    "nothing declares the setting queue",
+    "nothing declares the setting hours.lunch",
+  ]);
+});
+
+test("code that names such a setting is noted once with its new name; its new name, and a field that reads the same, are not", () => {
+  const notes = (code: string) => oldNameNotes("Shelf", code);
+  expect([
+    notes(
+      'tend.setting("browsers.idleLimit", whole); `SettingRow("browsers.idleLimit")`',
+    ),
+    notes('tend.setting("resources.browsers.idleLimit", whole)'),
+    notes("const { idleLimit } = browsers; browsers.idleLimit; queue.push(1)"),
+  ]).toEqual([
+    [
+      "Shelf names the setting browsers.idleLimit, which is resources.browsers.idleLimit now, set for each machine and not for a garden: write that in its place",
     ],
     [],
     [],
