@@ -8,6 +8,7 @@ import {
   decodeWith,
   defineToolkit,
   done,
+  doneAll,
   factKey,
   filledSince,
   flag,
@@ -64,7 +65,7 @@ import {
 import { standingChangeRequests } from "../pr/gates";
 import { byPerson } from "../pr/hands";
 import { isProtected } from "../pr/outvoted";
-import { rulingsOf, type Rulings } from "../pr/rulings";
+import { everyChangeAsks, rulingsOf, type Rulings } from "../pr/rulings";
 import { githubSaidNo } from "../pr/landing";
 import {
   changeAt,
@@ -515,10 +516,11 @@ const KEPT_NOTHING = refused(
 const FLOW = "build-and-land.flow";
 
 const TICKETS = "build-and-land.tickets";
+const PROGRESS = "build-and-land.progress";
 
 const showsWork = (regions: readonly Region[]): boolean =>
   regions.some((region) =>
-    [FLOW, TICKETS].some(
+    [FLOW, TICKETS, PROGRESS].some(
       (one) =>
         region.component === one ||
         ("source" in region && region.source.name === one),
@@ -2825,6 +2827,28 @@ const standOn = async (tend: Tend, head: TendyId): Promise<Answer> => {
     : promiseLands(tend, head, words);
 };
 
+// Surface garden-wide limits before any pull request or approval card exists.
+const withLanding = (tend: Tend, answer: Answer): Answer => {
+  if (answer.kind !== "done") return answer;
+  const automations = tend.setting("automations", text);
+  const rules = rulingsOf(tend);
+  const limits = [
+    automations.kind === "refused"
+      ? automations.refusal.why
+      : automations.value === "off"
+        ? "Automations are off in this garden. Build and land cannot follow the work."
+        : "",
+    rules.kind === "refused"
+      ? rules.refusal.why
+      : everyChangeAsks(rules.rulings, tend.world.clock.now())
+        ? `In this garden every change needs the person's yes before it leaves draft (pr.nothingWithoutYou is ${rules.rulings.nothingWithoutYou}).`
+        : "",
+  ].filter(Boolean);
+  return limits.length === 0
+    ? answer
+    : doneAll({ ...answer.done, landing: limits.join(" ") });
+};
+
 const landsFrom = async (
   tend: Tend,
   title: string,
@@ -2833,7 +2857,7 @@ const landsFrom = async (
   const head = actsFor(tend.caller);
   if (answer.kind !== "refused" && (await landsAt(tend, head)) === null)
     await promiseLands(tend, head, `${title} to land`);
-  return answer;
+  return withLanding(tend, answer);
 };
 
 const landsAfterDrop = async (tend: Tend, answer: Answer): Promise<Answer> => {
@@ -3592,7 +3616,10 @@ const sentence = (words: string): string | null =>
 const ticketWord = (group: Column, stands: Stands | null): string | null => {
   if (stands === null || (group !== "Ongoing" && group !== "In review"))
     return null;
-  const { step, line } = stands;
+  return stepWords(stands);
+};
+
+const stepWords = ({ step, line }: Stands): string | null => {
   return sentence(
     OWN_STEPS.has(step)
       ? line
@@ -4053,7 +4080,7 @@ const leftOutOf = (changes: readonly Change[]): readonly Change[] => {
   return out;
 };
 
-const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {
+const workBelow = async (tend: Tend, reading: TendyId) => {
   const roster = tend.roster();
   const gardens = [
     reading,
@@ -4073,6 +4100,68 @@ const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {
       ),
     )
   ).flat();
+  return { all, gardens, roster };
+};
+
+type WorkBelow = Awaited<ReturnType<typeof workBelow>>;
+const progressGroups = [
+  "Needs you",
+  "Stalled",
+  "In progress",
+  "Merged",
+  "Closed",
+] as const;
+const groupOf = ({
+  stands: { step },
+}: Change): (typeof progressGroups)[number] => {
+  if (step === "you" || step === "manual") return "Needs you";
+  if (step === "stalled" || step === "stopped") return "Stalled";
+  if (step === "landed") return "Merged";
+  if (step === "closed") return "Closed";
+  return "In progress";
+};
+
+const countsOf = (all: readonly Change[]) =>
+  Object.fromEntries(
+    progressGroups.map((group) => [
+      group,
+      all.filter((one) => groupOf(one) === group).length,
+    ]),
+  );
+
+const progressOf = ({ all, roster }: WorkBelow): Json => ({
+  from: "Build and land",
+  groups: progressGroups.map((name) => ({ name, waits: name === "Needs you" })),
+  items: all.map((one) => {
+    const { step, line } = one.stands;
+    const group = groupOf(one);
+    const tone = TONES[step];
+    const garden = gardenCalled(getTendy(roster, one.garden)!);
+    const decision = group === "Needs you";
+    const ticket = one.ticket === one.title ? null : one.ticket;
+    return {
+      id: JSON.stringify([one.garden, one.address || one.ticket || one.title]),
+      // A decision belongs on its garden's board. Keep a separate link to the PR.
+      opens: decision ? one.garden : null,
+      reference: decision && one.address ? "GitHub" : ticket,
+      title: one.title,
+      address: one.address || null,
+      end: "",
+      group,
+      word: group === "In progress" ? stepWords(one.stands) : sentence(line),
+      tone: tone === "good" ? "ok" : tone,
+      tags: [
+        { word: garden, tone: "plain" },
+        ...(decision && ticket && one.address && ticket !== garden
+          ? [{ word: ticket, tone: "plain" }]
+          : []),
+      ],
+      progress: null,
+    };
+  }),
+});
+
+const flowOf = ({ all, gardens, roster }: WorkBelow): Json => {
   const out = leftOutOf(all);
   const kept = all.filter((one) => !out.includes(one));
   const ids = new Map(kept.map((one, at) => [one, `w${at + 1}`] as const));
@@ -4243,9 +4332,12 @@ export default defineToolkit({
       calledBy: "anyone",
       call: async (tend) => {
         const head = callerOf(tend);
-        return head === null
-          ? NOT_A_TENDY
-          : done("flow", await flowOf(tend, head));
+        if (head === null) return NOT_A_TENDY;
+        const work = await workBelow(tend, head);
+        return withLanding(
+          tend,
+          doneAll({ flow: flowOf(work), progress: countsOf(work.all) }),
+        );
       },
     },
   },
@@ -4275,7 +4367,14 @@ export default defineToolkit({
       shape: "graph",
       every: FLOW_EVERY_MS,
       params: [],
-      read: async (tend) => flowOf(tend, tend.caller.garden),
+      read: async (tend) => flowOf(await workBelow(tend, tend.caller.garden)),
+    },
+    progress: {
+      shape: "list",
+      every: FLOW_EVERY_MS,
+      params: [],
+      read: async (tend) =>
+        progressOf(await workBelow(tend, tend.caller.garden)),
     },
     tickets: {
       shape: "list",
@@ -4296,6 +4395,14 @@ export default defineToolkit({
   components: {
     flow: [
       { id: "flow", title: null, component: "bound-graph", source: own(FLOW) },
+    ],
+    progress: [
+      {
+        id: "progress",
+        title: "Progress",
+        component: "bound-columns",
+        source: own(PROGRESS),
+      },
     ],
     tickets: [
       {
