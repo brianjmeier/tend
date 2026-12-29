@@ -108,13 +108,8 @@ const into = struct<{ readonly into: string } | null>({ into: text });
 const roseInto = (raw: Json | null): string | null =>
   decodedOr(into, raw, null)?.into ?? null;
 
-type KeptGarden = {
-  readonly key: string;
-  readonly memories: readonly Memory[];
-};
-
 type GardensHere = {
-  readonly gardens: readonly KeptGarden[];
+  readonly gardens: readonly (readonly Memory[])[];
   readonly roseKeys: ReadonlySet<string>;
 };
 
@@ -128,16 +123,13 @@ const gardensHere = async (tend: Tend): Promise<GardensHere> => {
     else if (key.startsWith(ROSE)) roseKeys.add(key);
   }
   const gardens = await Promise.all(
-    gardenKeys.map(async (key) => ({
-      key,
-      memories: memoriesIn(await tend.store.get(key)),
-    })),
+    gardenKeys.map(async (key) => memoriesIn(await tend.store.get(key))),
   );
   return { gardens, roseKeys };
 };
 
 type KeptHere = {
-  readonly gardens: readonly KeptGarden[];
+  readonly gardens: readonly (readonly Memory[])[];
   readonly rose: readonly Rose[];
 };
 
@@ -548,44 +540,27 @@ const workOfPath = async (tend: Tend, worktree: string): Promise<Work> => {
 
 const workingHere = async (
   tend: Tend,
-  ids: readonly string[],
-  roster: Roster = tend.roster(),
+  local: readonly RosterEntry[],
 ): Promise<readonly Working[]> => {
-  const wanted = new Set(ids);
-  const local = roster.entries.filter(
-    (entry) => entry.machine === tend.machine && wanted.has(entry.id),
+  const paths = new Set<string>();
+  for (const { worktree } of local) if (worktree !== null) paths.add(worktree);
+  const pending = paths.values();
+  const byPath = new Map<string, Work>();
+  const read = async (): Promise<void> => {
+    while (!tend.signal.aborted) {
+      const next = pending.next();
+      if (next.done) return;
+      byPath.set(next.value, await workOfPath(tend, next.value));
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(paths.size, WORKTREES_AT_ONCE) }, read),
   );
-  const results = new Array<Working>(local.length);
-  const worktrees: { readonly index: number; readonly entry: RosterEntry }[] =
-    [];
-  for (let i = 0; i < local.length; i += 1) {
-    const entry = local[i]!;
-    if (entry.worktree === null)
-      results[i] = { tendy: entry.id, work: { kind: "none" } };
-    else worktrees.push({ index: i, entry });
-  }
-  const byPath = new Map<string, Promise<Work>>();
-  const workFor = (path: string): Promise<Work> => {
-    let pending = byPath.get(path);
-    if (pending === undefined) {
-      pending = workOfPath(tend, path);
-      byPath.set(path, pending);
-    }
-    return pending;
-  };
-  let next = 0;
-  const reads = async (): Promise<void> => {
-    while (next < worktrees.length && !tend.signal.aborted) {
-      const current = worktrees[next]!;
-      next += 1;
-      results[current.index] = {
-        tendy: current.entry.id,
-        work: await workFor(current.entry.worktree!),
-      };
-    }
-  };
-  await Promise.all(Array.from({ length: WORKTREES_AT_ONCE }, reads));
-  return results.filter((one): one is Working => one !== undefined);
+  return local.flatMap(({ id, worktree }): Working[] => {
+    const work: Work | undefined =
+      worktree === null ? { kind: "none" } : byPath.get(worktree);
+    return work === undefined ? [] : [{ tendy: id, work }];
+  });
 };
 
 const workJson = (one: Work): Json =>
@@ -600,16 +575,23 @@ const readHere = async (
   part: Part,
   tendies: readonly string[],
 ): Promise<Answer> => {
-  if (part === "snapshot")
+  if (part === "snapshot") {
+    const wanted = new Set(tendies);
+    const local = tend
+      .roster()
+      .entries.filter(
+        (entry) => entry.machine === tend.machine && wanted.has(entry.id),
+      );
     return doneAll({
-      working: (await workingHere(tend, tendies)).map((one): Json => ({
+      working: (await workingHere(tend, local)).map((one): Json => ({
         tendy: one.tendy,
         work: workJson(one.work),
       })),
     });
+  }
   const here = await keptHere(tend);
   return doneAll({
-    memories: here.gardens.flatMap((garden) => garden.memories.map(memoryJson)),
+    memories: here.gardens.flatMap((garden) => garden.map(memoryJson)),
     rose: here.rose.map((one): Json => ({ ...one })),
   });
 };
@@ -624,26 +606,20 @@ type Far<T> = {
 
 const farRead = async <T>(
   tend: Tend,
-  roster: Roster,
-  machines: readonly string[],
+  requests: Iterable<readonly [string, string[]]>,
   part: Part,
   shape: Decoder<T>,
   isEmpty: (there: T) => boolean,
-  entries: readonly RosterEntry[] = roster.entries,
 ): Promise<Far<T>> => {
-  const idsOn = (machine: string): string[] =>
-    entries
-      .filter((entry) => entry.machine === machine)
-      .map((entry) => entry.id);
   const what = part === "memories" ? "memories" : "what its Tendies work on";
   const far = await Promise.all(
-    machines.map(async (machine) => ({
+    Array.from(requests, async ([machine, tendies]) => ({
       machine,
       asked: await askedOn(
         tend,
         machine,
         READ_HERE,
-        { part, tendies: idsOn(machine) },
+        { part, tendies },
         what,
         shape,
       ),
@@ -676,22 +652,12 @@ const machineList = struct<{ readonly machines: readonly string[] }>({
 const machinesIn = (raw: Json | null): readonly string[] =>
   decodedOr(machineList, raw, { machines: [] }).machines;
 
-const rosterMachines = (entries: readonly RosterEntry[]): readonly string[] => [
-  ...new Set(entries.map((entry) => String(entry.machine))),
-];
-
-const awayOf = (
-  tend: Tend,
-  entries: readonly RosterEntry[],
-): readonly string[] =>
-  rosterMachines(entries).filter((machine) => machine !== tend.machine);
-
 const rememberedMachines = async (
   tend: Tend,
-  roster: Roster,
+  onRoster: ReadonlySet<string>,
 ): Promise<readonly string[]> => {
   const was = machinesIn(await tend.store.get(MACHINES));
-  const seen = awayOf(tend, roster.entries);
+  const seen = [...onRoster].filter((machine) => machine !== tend.machine);
   const isNew = seen.some((machine) => !was.includes(machine));
   if (isNew)
     await tend.store.update(MACHINES, (raw) => ({
@@ -721,27 +687,28 @@ const gatheredMemories = async (
   tend: Tend,
   roster: Roster,
 ): Promise<Gathered> => {
+  const onRoster = new Set<string>(
+    roster.entries.map((entry) => entry.machine),
+  );
   const [here, far] = await Promise.all([
     gardensHere(tend),
-    rememberedMachines(tend, roster).then((machines) =>
+    rememberedMachines(tend, onRoster).then((machines) =>
       farRead(
         tend,
-        roster,
-        machines,
+        machines.map((machine): [string, string[]] => [machine, []]),
         "memories",
         memoriesThere,
         (there) => there.memories.length === 0 && there.rose.length === 0,
       ),
     ),
   ]);
-  const onRoster = rosterMachines(roster.entries);
   await forgetMachines(
     tend,
-    far.empty.filter((machine) => !onRoster.includes(machine)),
+    far.empty.filter((machine) => !onRoster.has(machine)),
   );
   const memories: Memory[] = [];
   for (let i = 0; i < here.gardens.length; i += 1) {
-    const list = here.gardens[i]!.memories;
+    const list = here.gardens[i]!;
     for (let j = 0; j < list.length; j += 1) memories.push(list[j]!);
   }
   for (let i = 0; i < far.read.length; i += 1) {
@@ -764,29 +731,20 @@ const gatheredMemories = async (
   };
 };
 
-const gatheredWork = async (
-  tend: Tend,
-  roster: Roster,
-): Promise<{
-  readonly working: readonly Working[];
-  readonly unread: readonly Unread[];
-}> => {
-  const visible = roster.entries.filter((entry) => entry.helping === null);
+const gatheredWork = async (tend: Tend, visible: readonly RosterEntry[]) => {
+  const local: RosterEntry[] = [];
+  const away = new Map<string, string[]>();
+  for (const entry of visible) {
+    if (entry.machine === tend.machine) local.push(entry);
+    else {
+      const ids = away.get(entry.machine) ?? [];
+      ids.push(entry.id);
+      away.set(entry.machine, ids);
+    }
+  }
   const [near, far] = await Promise.all([
-    workingHere(
-      tend,
-      visible.map((entry) => entry.id),
-      roster,
-    ),
-    farRead(
-      tend,
-      roster,
-      awayOf(tend, visible),
-      "snapshot",
-      workingThere,
-      () => false,
-      visible,
-    ),
+    workingHere(tend, local),
+    farRead(tend, away, "snapshot", workingThere, () => false),
   ]);
   return {
     working: [...near, ...far.read.flatMap((there) => there.working)],
@@ -828,18 +786,12 @@ const resolveLiving = async (
   gardens: Iterable<string>,
 ): Promise<ReadonlyMap<string, TendyId | null>> => {
   const resolved = new Map<string, TendyId | null>();
-  const localRose = new Map<string, string | null>();
   const nextOf = async (garden: string): Promise<string | undefined> => {
     const far = farRising.get(garden);
     if (far !== undefined) return far;
     const key = `${ROSE}${garden}`;
     if (!roseKeys.has(key)) return undefined;
-    let target = localRose.get(garden);
-    if (target === undefined) {
-      target = roseInto(await tend.store.get(key));
-      localRose.set(garden, target);
-    }
-    return target ?? undefined;
+    return roseInto(await tend.store.get(key)) ?? undefined;
   };
   for (const garden of gardens) {
     if (resolved.has(garden)) continue;
@@ -847,7 +799,6 @@ const resolveLiving = async (
       resolved.set(garden, garden as TendyId);
       continue;
     }
-    const trail: string[] = [];
     const seen = new Set<string>();
     let at: string | undefined = garden;
     let found: TendyId | null = null;
@@ -862,10 +813,9 @@ const resolveLiving = async (
         break;
       }
       seen.add(at);
-      trail.push(at);
       at = await nextOf(at);
     }
-    for (let i = 0; i < trail.length; i += 1) resolved.set(trail[i]!, found);
+    for (const visited of seen) resolved.set(visited, found);
   }
   return resolved;
 };
@@ -874,7 +824,6 @@ type Placed = Memory & { readonly living: TendyId; readonly distance: number };
 
 const inFocus = async (
   tend: Tend,
-  roster: Roster,
   byId: ReadonlyMap<TendyId, RosterEntry>,
   reader: TendyId,
   memories: readonly Memory[],
@@ -892,7 +841,7 @@ const inFocus = async (
     farRising,
     uniqueGardens,
   );
-  const distanceTo = distancesFrom(roster, reader, byId);
+  const distanceTo = distancesFrom(byId, reader);
   const placed: Placed[] = [];
   for (let i = 0; i < memories.length; i += 1) {
     const one = memories[i]!;
@@ -960,7 +909,6 @@ const recall = async (
         );
   const placed = await inFocus(
     tend,
-    roster,
     byId,
     actsFor(tend.caller),
     matching,
@@ -1005,15 +953,14 @@ type Seen = {
 };
 
 const snapshotOf = (
-  roster: Roster,
+  visible: readonly RosterEntry[],
   byId: ReadonlyMap<TendyId, RosterEntry>,
   reader: TendyId,
   working: readonly Working[],
 ): readonly Seen[] => {
   const workOfTendy = new Map(working.map((one) => [one.tendy, one.work]));
-  const distanceTo = distancesFrom(roster, reader, byId);
-  return roster.entries
-    .filter((entry) => entry.helping === null)
+  const distanceTo = distancesFrom(byId, reader);
+  return visible
     .flatMap((entry): Seen[] => {
       const distance = distanceTo(entry.id);
       const found: Work = workOfTendy.get(entry.id) ?? {
@@ -1044,9 +991,10 @@ const snapshotOf = (
 const snapshot = async (tend: Tend): Promise<Answer> => {
   const roster = tend.roster();
   const byId = rosterById(roster);
-  const read = await gatheredWork(tend, roster);
+  const visible = roster.entries.filter((entry) => entry.helping === null);
+  const read = await gatheredWork(tend, visible);
   return doneAll({
-    tendies: snapshotOf(roster, byId, actsFor(tend.caller), read.working).map(
+    tendies: snapshotOf(visible, byId, actsFor(tend.caller), read.working).map(
       (one): Json => ({
         ...one,
         garden: nameIn(byId, one.garden),
@@ -1069,7 +1017,6 @@ const near = async (tend: Tend): Promise<Json> => {
   const placed = (
     await inFocus(
       tend,
-      roster,
       byId,
       tend.caller.garden,
       read.memories,

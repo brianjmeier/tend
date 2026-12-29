@@ -11,7 +11,7 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import { garden, type Garden } from "tend/testing";
+import { garden, memoryStore, type Garden } from "tend/testing";
 
 import { startedBy } from "../../packages/protocol/src/index";
 import type { Script } from "../../packages/world/src/fake";
@@ -1028,6 +1028,16 @@ describe("the board's list, memory.near", () => {
   });
 });
 
+const trackedMemories = (seed: ReadonlyMap<string, Json>) => {
+  const store = memoryStore(Object.fromEntries(seed), () => false);
+  const roseReads: string[] = [];
+  const get = (key: string) => {
+    if (key.startsWith("rose ")) roseReads.push(key);
+    return store.get(key);
+  };
+  return { store: { ...store, get }, roseReads };
+};
+
 describe("memory optimizations preserve behavior while avoiding unnecessary work", () => {
   test("memory.snapshot skips helpers and reads every worktree, eight at once", async () => {
     const { g, lead, fern } = await tree();
@@ -1059,7 +1069,7 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
     });
     for (let i = 0; i < 60; i += 1) {
       const id = `t-worker-${i}` as TendyId;
-      const wt = `/w/worker-${i}`;
+      const wt = i < 8 ? "/w/shared" : `/w/worker-${i}`;
       g.roster.put({
         ...base,
         id,
@@ -1070,7 +1080,7 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
 
     const active = new Map<string, number>();
     let peakWorktrees = 0;
-    const answers: (() => void)[] = [];
+    const batch = Promise.withResolvers<void>();
     const gitCallsByWorktree = new Map<string, string[]>();
     const countingTend: Tend = {
       ...lead,
@@ -1086,7 +1096,7 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
             gitCallsByWorktree.set(wt, list);
             active.set(wt, (active.get(wt) ?? 0) + 1);
             peakWorktrees = Math.max(peakWorktrees, active.size);
-            await new Promise<void>((resolve) => answers.push(resolve));
+            await batch.promise;
             const left = active.get(wt)! - 1;
             if (left === 0) active.delete(wt);
             else active.set(wt, left);
@@ -1124,22 +1134,23 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
       },
     };
 
-    let over = false;
-    const reading = memory.tools.snapshot
-      .call(countingTend, {})
-      .finally(() => (over = true));
-    await Bun.sleep(0);
+    const reading = memory.tools.snapshot.call(countingTend, {});
+    await Promise.resolve();
     const atFirst = active.size;
-    while (!over) {
-      for (const answer of answers.splice(0)) answer();
-      await Bun.sleep(0);
-    }
+    batch.resolve();
     const read = await reading;
     expect(read.kind).toBe("done");
     // Helpers never spawn git locally or trigger remote readHere calls.
     expect(gitCallsByWorktree.has("/w/local-helper")).toBe(false);
     expect(g.record().ranOn).toEqual([]);
     expect([atFirst, peakWorktrees]).toEqual([8, 8]);
+    expect(
+      gitCallsByWorktree.get("/w/shared")?.filter((sub) => sub === "rev-parse"),
+    ).toHaveLength(1);
+    const shared = listOf(read, "tendies").filter(
+      (one) => field(field(one, "work"), "branch") === "branch-/w/shared",
+    );
+    expect(shared).toHaveLength(8);
     // Every worktree was read.
     const names = listOf(read, "tendies").map((one) => field(one, "name"));
     expect(names).toContain("Broken");
@@ -1159,42 +1170,15 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
         worktree: `/w/worker-${i}`,
       });
     const stops = new AbortController();
-    const unhandled: unknown[] = [];
-    const heard = (reason: unknown): number => unhandled.push(reason);
-    process.on("unhandledRejection", heard);
-    try {
-      const reading = memory.tools.snapshot
-        .call(
-          {
-            ...lead,
-            signal: stops.signal,
-            world: {
-              ...lead.world,
-              processes: {
-                ...lead.world.processes,
-                run: () =>
-                  new Promise((_, reject) =>
-                    stops.signal.addEventListener("abort", () =>
-                      reject(new Error("stopped")),
-                    ),
-                  ),
-              },
-            },
-          },
-          {},
-        )
-        .then(
-          () => "answered",
-          (error: Error) => error.message,
-        );
-      await Bun.sleep(0);
-      stops.abort();
-      expect(await reading).toBe("stopped");
-      await Bun.sleep(5);
-      expect(unhandled).toEqual([]);
-    } finally {
-      process.off("unhandledRejection", heard);
-    }
+    g.world.processes.script("git", { kind: "runs" });
+    const reading = memory.tools.snapshot.call(
+      { ...lead, signal: stops.signal },
+      {},
+    );
+    await Promise.resolve();
+    expect(g.world.processes.ran().length).toBeGreaterThan(1);
+    stops.abort(new Error("stopped"));
+    await expect(reading).rejects.toThrow("stopped");
   });
 
   test("memory.forget fast path checks own garden without listing keys or reading rose marks", async () => {
@@ -1231,74 +1215,30 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
     backed.set(`garden ${idOf(fern)}`, fernMem);
     backed.set(`garden ${idOf(sage)}`, sageMem);
 
-    let keysCalls = 0;
-    const readKeys: string[] = [];
-    const trackedStore: Tend["store"] = {
-      get: async (key) => {
-        readKeys.push(key);
-        return backed.get(key) ?? null;
-      },
-      keys: async () => {
-        keysCalls += 1;
-        return [...backed.keys()];
-      },
-      put: async (key, value) => {
-        backed.set(key, value);
-        return { kind: "written" };
-      },
-      remove: async (key) => {
-        backed.delete(key);
-        return { kind: "written" };
-      },
-      update: async (key, change) => {
-        const next = change(backed.get(key) ?? null);
-        if (next === null) backed.delete(key);
-        else backed.set(key, next);
-        return { kind: "written" };
-      },
-      transact: async (change) => {
-        const updates = change({
-          get: (key) => backed.get(key) ?? null,
-          keys: () => [...backed.keys()],
-        });
-        for (const [k, v] of updates) {
-          if (v === null) backed.delete(k);
-          else backed.set(k, v);
-        }
-        return { kind: "written" };
-      },
-    };
-
-    const fernTend: Tend = { ...fern, store: trackedStore };
+    const { store, roseReads } = trackedMemories(backed);
+    const fernTend: Tend = { ...fern, store };
     // Forgetting own memory never lists keys and never touches rose marks.
     const own = await memory.tools.forget.call(fernTend, { id: "m-fern" });
-    expect([
-      own.kind,
-      keysCalls,
-      readKeys.filter((k) => k.startsWith("rose ")),
-    ]).toEqual(["done", 0, []]);
+    expect([own.kind, store.reads().scans, roseReads]).toEqual(["done", 0, []]);
 
     // Attempting to forget another Tendy's memory still refuses with denied and never reads rose marks.
-    readKeys.length = 0;
+    roseReads.length = 0;
     const denied = await memory.tools.forget.call(fernTend, { id: "m-sage" });
-    expect([
-      whyOf(denied),
-      readKeys.filter((k) => k.startsWith("rose ")),
-    ]).toEqual([
+    expect([whyOf(denied), roseReads]).toEqual([
       "denied: a memory is forgotten by the Tendy that kept it, or by the person: nothing was forgotten",
       [],
     ]);
 
     // Person forgets sage's memory cleanly without reading rose marks.
-    readKeys.length = 0;
-    const personTend: Tend = { ...g.press(idOf(fern)), store: trackedStore };
+    roseReads.length = 0;
+    const personTend: Tend = { ...g.press(idOf(fern)), store };
     const byPerson = await memory.tools.forget.call(personTend, {
       id: "m-sage",
     });
     expect([
       byPerson.kind,
-      readKeys.filter((k) => k.startsWith("rose ")),
-      backed.has(`garden ${idOf(sage)}`),
+      roseReads,
+      store.values.has(`garden ${idOf(sage)}`),
     ]).toEqual(["done", [], false]);
   });
 
@@ -1341,20 +1281,8 @@ describe("memory optimizations preserve behavior while avoiding unnecessary work
       ],
     });
 
-    const roseReads: string[] = [];
-    const trackedStore: Tend["store"] = {
-      get: async (key) => {
-        if (key.startsWith("rose ")) roseReads.push(key);
-        return backed.get(key) ?? null;
-      },
-      keys: async () => [...backed.keys()],
-      put: async () => ({ kind: "written" }),
-      remove: async () => ({ kind: "written" }),
-      update: async () => ({ kind: "written" }),
-      transact: async () => ({ kind: "written" }),
-    };
-
-    const leadTend: Tend = { ...lead, store: trackedStore };
+    const { store, roseReads } = trackedMemories(backed);
+    const leadTend: Tend = { ...lead, store };
     // Unmatched filter reads zero rose keys.
     const empty = await memory.tools.recall.call(leadTend, {
       about: "",

@@ -28,9 +28,8 @@ const chainSteps = (
 };
 
 export const distancesFrom = (
-  roster: Roster,
+  byId: ReadonlyMap<TendyId, RosterEntry>,
   from: TendyId,
-  byId: ReadonlyMap<TendyId, RosterEntry> = rosterById(roster),
 ): ((to: TendyId) => number | null) => {
   const up = chainSteps(byId, from);
   if (up.size === 0) return () => null;
@@ -65,4 +64,4 @@ export const distanceOf = (
   roster: Roster,
   from: TendyId,
   to: TendyId,
-): number | null => distancesFrom(roster, from)(to);
+): number | null => distancesFrom(rosterById(roster), from)(to);
