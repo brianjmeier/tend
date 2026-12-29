@@ -373,6 +373,23 @@ const itemsOf = (
 const without = (choices: Choices, id: string): Choices =>
   Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id));
 
+export const travellingSettings = (settings: Json): Json =>
+  isRecord(settings) ? without(settings, GATE_SAFETY) : settings;
+
+export const homeSettingsOn = (doc: Doc, settings: Choices): Change => {
+  const parts = new Map<PartKey, Json>([
+    [HOME_PART, travellingSettings(settings)],
+  ]);
+  const machine = choicesIn(doc.part(MACHINE_PART));
+  const gate = settings[GATE_SAFETY];
+  if (
+    (gate === "reviewing" || gate === "yolo") &&
+    !Object.hasOwn(machine, GATE_SAFETY)
+  )
+    parts.set(MACHINE_PART, { ...machine, [GATE_SAFETY]: gate });
+  return parts;
+};
+
 type Held =
   | { readonly kind: "held"; readonly held: Map<SettingId, string> }
   | { readonly kind: "refused"; readonly why: string };
@@ -440,6 +457,18 @@ export const settingsOn = async (
 ): Promise<SettingsOpening> => {
   const { writer, root, secrets } = options;
   await retire(writer, secrets, options.report);
+  if (Object.hasOwn(choicesIn(writer.doc().part(HOME_PART)), GATE_SAFETY)) {
+    try {
+      await writer.commit((doc) =>
+        homeSettingsOn(doc, choicesIn(doc.part(HOME_PART))),
+      );
+    } catch (error) {
+      return {
+        kind: "refused",
+        why: `Could not keep Safety on this machine: ${thrownWords(error)}`,
+      };
+    }
+  }
   const opening = await heldIn(secrets, givenIn(writer.doc().part(GIVEN_PART)));
   if (opening.kind === "refused") return opening;
   const { held } = opening;
@@ -464,6 +493,11 @@ export const settingsOn = async (
     key: partKeyOf(garden),
     at: garden,
   });
+
+  const keyFor = (garden: TendyId, id: SettingId): PartKey => {
+    const key = partKeyOf(garden);
+    return key === HOME_PART && id === GATE_SAFETY ? MACHINE_PART : key;
+  };
 
   const scopePart = (scope: Scope): Part | null => {
     if (scope.kind === "garden") return partOf(scope.garden);
@@ -625,9 +659,24 @@ export const settingsOn = async (
       return items.length === 0 ? taken : grown(items, from, taken);
     };
     if (!options.hosts(at)) {
+      if (
+        id === GATE_SAFETY &&
+        reading !== "shown" &&
+        readFor === "here" &&
+        at === root()
+      )
+        return { ...seenHere(part, id, declared), from: { kind: "machine" } };
       const listed = listedFor(at, id, declared);
-      if (reading === "shown" || decides(at, id, declared, readFor))
-        return listed;
+      if (reading === "shown") return listed;
+      if (
+        id === GATE_SAFETY &&
+        at !== root() &&
+        readFor === "here" &&
+        listed.from.kind !== "unheard" &&
+        !(listed.from.kind === "chosen" && listed.from.at === at)
+      )
+        return further("past");
+      if (decides(at, id, declared, readFor)) return listed;
       // It may narrow what is allowed above it, so until it is heard only what holds back comes past it.
       if (options.far(at) === null) {
         const items = holding(declared, further("past").items ?? []);
@@ -648,7 +697,7 @@ export const settingsOn = async (
           })
         : further("past");
     }
-    const choices = choicesIn(part(partKeyOf(at)));
+    const choices = choicesIn(part(keyFor(at, id)));
     if (!Object.hasOwn(choices, id)) return further(reading);
     const past = reading === "past" && at !== root();
     if (listOf(declared.control) === null) {
@@ -746,7 +795,7 @@ export const settingsOn = async (
           const at = way[i]!;
           if (
             !options.hosts(at) ||
-            doc.part(partKeyOf(at)) !== cached.partValues[i]
+            doc.part(keyFor(at, id)) !== cached.partValues[i]
           ) {
             matches = false;
             break;
@@ -786,7 +835,7 @@ export const settingsOn = async (
     }
     if (!allLocal) return walked(part, way, id, declared, reading, "here");
     const result = walked(part, way, id, declared, reading, "here");
-    const partValues = way.map((at) => doc.part(partKeyOf(at)));
+    const partValues = way.map((at) => doc.part(keyFor(at, id)));
     if (seenCacheCount > 8192) {
       seenCacheByReading.taken.clear();
       seenCacheByReading.shown.clear();
@@ -858,7 +907,7 @@ export const settingsOn = async (
           const at = way[i]!;
           if (
             !options.hosts(at) ||
-            doc.part(partKeyOf(at)) !== cached.partValues[i]
+            doc.part(keyFor(at, id)) !== cached.partValues[i]
           ) {
             matches = false;
             break;
@@ -894,7 +943,7 @@ export const settingsOn = async (
     }
     if (!allLocal) return walked(part, way, id, declared, reading, "here");
     const result = walked(part, way, id, declared, reading, "here");
-    const partValues = way.map((at) => doc.part(partKeyOf(at)));
+    const partValues = way.map((at) => doc.part(keyFor(at, id)));
     if (seenCacheCount > 8192) {
       seenCacheByReading.taken.clear();
       seenCacheByReading.shown.clear();
@@ -1106,20 +1155,21 @@ export const settingsOn = async (
       : null;
   };
 
-  const homePassed = (declared: Declared): TendyId | null =>
-    allowsHere(declared) ? homeAway() : null;
+  const homePassed = (id: SettingId, declared: Declared): TendyId | null =>
+    id === GATE_SAFETY || allowsHere(declared) ? homeAway() : null;
 
   /** Whether this machine keeps a setting of its own: what is only its own, and what it allows itself while Home runs on another machine. */
   const keepsHere = (id: SettingId, declared: Declared): boolean =>
     reachOf(id, declared) === "thisMachine" ||
-    homePassed(declared) !== null ||
+    id === GATE_SAFETY ||
+    homePassed(id, declared) !== null ||
     (allowsHere(declared) &&
       Object.hasOwn(choicesIn(writer.doc().part(MACHINE_PART)), id));
 
   const listedHere = (id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc();
     const read = seenHere((key) => doc.part(key), id, declared);
-    const home = homePassed(declared);
+    const home = homePassed(id, declared);
     const uncounted =
       home === null
         ? []
@@ -1211,7 +1261,7 @@ export const settingsOn = async (
     // A list grows by what the gardens above hold, so what is written to it is its own alone.
     const alone = listOf(declared.control) !== null;
     return {
-      key: part.key,
+      key: keyFor(part.at, id),
       now: (doc) =>
         alone
           ? (choicesIn(doc.part(part.key))[id] ?? [])
@@ -1355,10 +1405,8 @@ export const settingsOn = async (
     const key =
       reachOf(id, declared) === "thisMachine"
         ? MACHINE_PART
-        : scopePart(
-            garden === root() ? { kind: "home" } : { kind: "garden", garden },
-          )?.key;
-    return key === undefined ? null : ownIn(doc, key, id, declared);
+        : keyFor(garden, id);
+    return ownIn(doc, key, id, declared);
   };
 
   const growth = (

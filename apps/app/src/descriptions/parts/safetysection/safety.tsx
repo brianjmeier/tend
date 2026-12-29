@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 
-import type {
-  ListedSetting,
-  TendyId,
+import {
+  tendJobListed,
+  type ListedSetting,
+  type TendyId,
 } from "../../../../../../packages/protocol/src/index";
+import { homeOf, type Choice } from "../../../../../../packages/view/src/index";
+import { hereMachineOf } from "../../../../../../packages/view/src/machines";
 import { useReach } from "../../../kit/offered";
 import { useFinding } from "../../../settings/finding";
 import { Group } from "../../../settings/group";
@@ -14,7 +17,9 @@ import {
 import { Reviewers } from "../../../settings/reviewers";
 import type { GardenRowAt, MachineRowAt } from "../../../settings/row-at";
 import {
+  gateOf,
   HomeAwayShown,
+  MachineDefaults,
   refusesUnless,
   SAFETY_RULES,
   SafetyOff,
@@ -31,7 +36,7 @@ import {
   SAID_HERE,
   SettingRows,
 } from "../gardensettings/gardensettings";
-import { useKeptHere } from "../settings/machines";
+import { useKeptHere, useKeptOn } from "../settings/machines";
 import type { Opened, OpenPort } from "../settings/opened";
 import { openBubble } from "../tendy/tendy";
 
@@ -48,6 +53,40 @@ const refusesUnlessIn = (settings: DeclaredState): boolean =>
     .filter((one) => one.setting.id === SAFETY_RULES)
     .some((one) => one.items?.some(({ value }) => refusesUnless(value)));
 
+const machineGate = (
+  state: DeclaredState,
+  at: MachineRowAt,
+  gate: ListedSetting,
+) =>
+  plainIn(
+    state,
+    at,
+  )({ ...gate, setting: { ...gate.setting, label: `Safety on ${at.name}` } });
+
+function LinkedGate({
+  port,
+  machine,
+  at,
+  reached,
+}: {
+  readonly port: OpenPort;
+  readonly machine: Choice<string>;
+  readonly at: MachineRowAt;
+  readonly reached: boolean;
+}) {
+  const state = useKeptOn(port.sections, machine, reached);
+  const gate = gateOf(state);
+  if (!reached || state.listing.kind === "refused" || state.again !== null)
+    return (
+      <p className="m-0 row-inset py-3 text-meta text-muted">{`Safety on ${machine.label} is unavailable.`}</p>
+    );
+  if (gate === undefined)
+    return state.listing.kind === "reading" ? null : (
+      <p className="m-0 row-inset py-3 text-meta text-muted">{`Update Tend on ${machine.label} to set its Safety default.`}</p>
+    );
+  return machineGate(state, { ...at, name: machine.label }, gate);
+}
+
 function HomesAndKeptHere({
   port,
   home,
@@ -61,12 +100,60 @@ function HomesAndKeptHere({
 }) {
   const kept = only(useKeptHere(port.sections), isSafetys);
   const away = listedIn(kept).some((one) => one.passes !== null);
+  const { data } = useLive();
+  const here = hereMachineOf(data);
+  const { nameOf, facts, calls } = home;
+  const at: MachineRowAt = {
+    here: { kind: "machine" },
+    name: "this computer",
+    marks: "machine",
+    nameOf,
+    facts,
+    calls,
+  };
+  const gate = gateOf(kept);
+  const host = homeOf(data)?.machine;
+  const location =
+    host === here
+      ? at.name
+      : facts.machines.find((one) => one.value === host)?.label;
+  const linked = facts.machines.filter((machine) => machine.value !== here);
+  const defaults =
+    gate && (away || linked.length > 0) ? (
+      <>
+        {machineGate(kept, at, gate)}
+        {linked.map((machine) => (
+          <LinkedGate
+            key={machine.value}
+            port={port}
+            machine={machine}
+            at={at}
+            reached={
+              !data.machines.some(
+                (one) =>
+                  one.machine === machine.value && one.kind === "notConnected",
+              )
+            }
+          />
+        ))}
+        <p className="m-0 row-inset py-2 text-meta text-muted">
+          {location ? `Home runs on ${location}. ` : ""}
+          {port.layout === "topics"
+            ? "Choose a garden above to set an exception."
+            : `Set exceptions under ${tendJobListed("gardens").name}.`}
+        </p>
+      </>
+    ) : null;
   return (
     <>
-      <HomeAwayShown.Provider value={away}>{rows}</HomeAwayShown.Provider>
+      <HomeAwayShown.Provider value={away}>
+        <MachineDefaults.Provider value={defaults}>
+          {rows}
+        </MachineDefaults.Provider>
+      </HomeAwayShown.Provider>
       <KeptOnThisComputer
-        kept={kept}
-        home={home}
+        kept={only(kept, (one) => one.setting.control.kind !== "gate")}
+        at={at}
         note={away && refusesUnlessIn(atHome) ? STAYS_REFUSED : null}
       />
     </>
@@ -75,23 +162,14 @@ function HomesAndKeptHere({
 
 function KeptOnThisComputer({
   kept,
-  home,
+  at,
   note,
 }: {
   readonly kept: DeclaredState;
-  readonly home: GardenRowAt;
+  readonly at: MachineRowAt;
   readonly note: string | null;
 }) {
   if (listedIn(kept).length === 0) return null;
-  const { nameOf, facts, calls } = home;
-  const at: MachineRowAt = {
-    here: { kind: "machine" },
-    name: ON_THIS_COMPUTER,
-    marks: "machine",
-    nameOf,
-    facts,
-    calls,
-  };
   return (
     <Group level="h3" name={ON_THIS_COMPUTER} note={note}>
       <SettingRows

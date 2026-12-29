@@ -16,6 +16,9 @@ import {
   doneWith,
   movedSinceRead,
   GATE_SAFETY,
+  GATE_WORDS,
+  typedIn,
+  typesGateWords,
   pageFileGone,
   raisedInName,
   SAFETY_REVIEWER,
@@ -3659,6 +3662,11 @@ const composeIn = async (
     path: readonly string[],
     value: Json | null,
   ): Promise<Answer> => {
+    if (id === GATE_SAFETY)
+      return refused(
+        "invalid",
+        "Change Safety for this computer in Settings, where you confirm the change.",
+      );
     const asked = writtenValue(settings.here(id), path, value);
     const why =
       id === MACHINES_LINKED || id === MCP_PROXY_SERVERS
@@ -3687,10 +3695,24 @@ const composeIn = async (
 
   // Written only over what the page read, so a change made elsewhere since is not undone.
   const changeHere = async (
-    id: SettingId,
-    value: Json | null,
-    was: Json,
+    input: InputOf<"settings.changeHere">,
+    as: Caller,
   ): Promise<Answer> => {
+    const { id, value, was } = input;
+    if (id === GATE_SAFETY && !isFromHere(as))
+      return refused(
+        "denied",
+        "Only the person at their computer or on a paired phone can change Safety.",
+      );
+    if (
+      id === GATE_SAFETY &&
+      value === "yolo" &&
+      !typesGateWords(typedIn(input))
+    )
+      return refused(
+        "invalid",
+        `Letting every call through on this computer takes the person's typed words, "${GATE_WORDS}", so nothing was changed`,
+      );
     const why =
       id === MACHINES_LINKED || id === MCP_PROXY_SERVERS
         ? await hereRefusal(id, writtenValue(settings.here(id), [], value))
@@ -4535,9 +4557,7 @@ const composeIn = async (
     procedure("settings.writeHere", "app", (input) =>
       writeHere(input.id, input.path, input.value),
     ),
-    procedure("settings.changeHere", "app", (input) =>
-      changeHere(input.id, input.value, input.was),
-    ),
+    procedure("settings.changeHere", "app", changeHere),
     procedure("settings.secret", "app", (input) =>
       settings.keepSecret(input.id, input.value),
     ),
@@ -4621,9 +4641,7 @@ const composeIn = async (
     procedure("settings.writeOn", "app", (input) =>
       writeHere(input.id, input.path, input.value),
     ),
-    procedure("settings.changeOn", "app", (input) =>
-      changeHere(input.id, input.value, input.was),
-    ),
+    procedure("settings.changeOn", "app", changeHere),
     procedure("accounts.list", "app", async (_input, as) => {
       const listed = await accountsHere.list();
       return isFromHere(as)

@@ -525,6 +525,19 @@ export const running = (
   if (composed.kind !== "running") throw new Error(composed.why);
   return composed;
 };
+export const letThroughOn = async (
+  daemon: Daemon,
+  machine: string,
+): Promise<void> => {
+  const answer = await rpcAnswer(daemon, "settings.changeOn", daemon.app, {
+    machine,
+    id: "gate.safety",
+    value: "yolo",
+    was: null,
+    typed: "let every call through",
+  });
+  if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
+};
 export const chosen = async (
   daemon: Daemon,
   tendy: TendyId,

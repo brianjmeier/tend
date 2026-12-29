@@ -84,6 +84,8 @@ import {
   SETTINGS_READ_SAYS,
   SETTINGS_WITHDRAW_SAYS,
   settingsAsked,
+  settingChangedHere,
+  settingChangedOn,
   settingsChange,
 } from "./settings-change";
 import {
@@ -131,8 +133,6 @@ import {
   secretNamed,
   settingAdded,
   settingChoice,
-  settingChangedHere,
-  settingChangedOn,
   settingHere,
 } from "./settings";
 import {

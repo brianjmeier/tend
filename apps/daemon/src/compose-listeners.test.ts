@@ -149,6 +149,7 @@ import {
   githubStandIn,
   helperStandIn,
   homeOf,
+  letThroughOn,
   homeStarted,
   imported,
   keptListingOf,
@@ -1080,6 +1081,7 @@ export default defineRole({
       () => rpcAnswer(home, "machines.links", home.app, {}),
       (seen) => seen[0]?.link.kind === "connected",
     );
+    await letThroughOn(home, "devbox");
     const root = await homeOf(home);
     await clock.until(
       10_000,

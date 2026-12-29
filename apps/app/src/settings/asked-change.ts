@@ -199,6 +199,12 @@ export const askedIn = (
       : letThrough(at.where, opens);
   }
   const { why, opens, endsReview } = judged(at, listed, own);
+  if (opens !== null && at.around.length === 0)
+    return {
+      title: `Let every call through by default ${at.where}?`,
+      why: `Commands, file changes and other calls run without Safety checks for gardens using this default ${at.where}, including Home when it runs there. Other machines and garden overrides do not change`,
+      types: GATE_WORDS,
+    };
   if (opens !== null) return letThrough(at.where, opens);
   const title = changeTitle(setting.label, at.where, savedWords(listed, own));
   return why !== null && endsReview

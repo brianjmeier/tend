@@ -33,7 +33,11 @@ import type { Asks } from "../asks/index";
 import type { Link } from "../link/index";
 import { unservedWords } from "../machines/forwarded";
 import type { Report } from "../scope/task";
-import type { SecretGiven } from "../settings/index";
+import {
+  HOME_PART,
+  travellingSettings,
+  type SecretGiven,
+} from "../settings/index";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { installHome } from "./home-install";
 import { serially } from "../scope/serial";
@@ -716,7 +720,10 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
         !members.some((id) => crossesHome(id, part.key, part.value))
       )
         return null;
-      kept.set(key, part.value);
+      kept.set(
+        key,
+        key === HOME_PART ? travellingSettings(part.value) : part.value,
+      );
     }
     return kept;
   };

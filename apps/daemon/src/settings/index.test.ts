@@ -743,7 +743,10 @@ describe("declarations", () => {
     expect(settings.listed(HOME, "hours")).toEqual(settings.listed(HOME, null));
     expect(
       settings.listedHere().map((one) => [one.setting.id, one.heading]),
-    ).toEqual([["builder.defaults", "The builder"]]);
+    ).toEqual([
+      ["gate.safety", "Tend"],
+      ["builder.defaults", "The builder"],
+    ]);
   });
 
   test("an owner's own name and the names under it are declared", () => {

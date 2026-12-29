@@ -23,10 +23,12 @@ import {
   farBuilder,
   firstData,
   homeOf,
+  letThroughOn,
   linesOf,
   linkedPairOn,
   NO_REVIEWER_LADDERS,
   listedOf,
+  ownRung,
   realBuild,
   rpc,
   rpcAnswer,
@@ -452,6 +454,7 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
 
   test("saving what a Tendy there proposed for a garden here writes it here, as edited on the card", async () => {
     const { pair, root } = await paired(ACCEPTANCE, "yolo");
+    await letThroughOn(pair.home, "devbox");
     const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, {
       name: null,
       role: "gardener",
@@ -967,6 +970,149 @@ describe("Safety for a Tendy here", () => {
     );
   });
 
+  test("a nested local Tendy needs no reviewer account once this computer lets calls through", async () => {
+    const pair = await linkedPairOn(
+      await rulesCode(),
+      (under) => realBuild(`${under}/builds`, SDK),
+      FAKE_REPO,
+      "yolo",
+      "devbox",
+    );
+    const here = pair.home;
+    const root = await homeOf(here);
+    const review = asMaps({
+      name: "Standard",
+      rungs: [ownRung("stand-in-devbox")],
+      onWarning: "stay",
+      returnOnReset: true,
+      onRefusal: null,
+      serves: ["safety-reviewer"],
+    });
+    await rpcAnswer(here, "settings.write", here.app, {
+      tendy: root,
+      id: SettingId.spelled("models.ladders"),
+      path: [],
+      value: review.concat(NO_REVIEWER_LADDERS),
+    });
+    const team = await startOn(here, root, "local", "reviewing");
+    const agent = await startOn(here, team, "local", "reviewing");
+    const put = () =>
+      rpc(here, "tools.call", tendyToken(here, 1), {
+        call: "shelf.put",
+        input: { item: "jam" },
+      });
+    const asks = async () =>
+      (await firstData(here)).data.asks.filter(
+        (ask) => ask.from === agent && ask.wants.kind === "answer",
+      );
+    const held = await put();
+    const before = await asks();
+    await rpcAnswer(here, "settings.changeHere", here.app, {
+      id: "gate.safety",
+      value: "yolo",
+      was: null,
+      typed: "let every call through",
+    });
+    const allowed = await put();
+    const after = await asks();
+    await pair.stop();
+    expect(before).toHaveLength(1);
+    expect(kindOfBody(allowed.body)).toBe("done");
+    expect(after).toHaveLength(0);
+    expect(whyOfBody(held.body)).toContain("Standard has no account");
+    expect(whyOfBody(held.body)).toContain(
+      "Adding an account does not turn off Safety or guarantee approval.",
+    );
+  });
+
+  test("the confirmed default on this computer covers current and new local gardens, not Home or a garden that chose review", async () => {
+    const pair = await linkedPairOn(
+      await rulesCode(),
+      (under) => realBuild(`${under}/builds`, SDK),
+      FAKE_REPO,
+      "reviewing",
+      "devbox",
+    );
+    const here = pair.home;
+    const root = await homeOf(here);
+    const id = SettingId.spelled("gate.safety");
+    const local = await startOn(here, root, "local", "reviewing");
+    const kept = await startOn(here, root, "local", "reviewing");
+    await rpcAnswer(here, "settings.write", here.app, {
+      tendy: kept,
+      id,
+      path: [],
+      value: "reviewing",
+    });
+    const read = (garden: TendyId) => settingAt(here, garden, id);
+    const change = { id, value: "yolo", was: null };
+    const confirmed = { ...change, typed: "let every call through" };
+    const before = await read(local);
+    const gate = (
+      await rpcAnswer(here, "settings.listHere", here.app, {})
+    ).find((one) => one.setting.id === id);
+    const linked = pair.far();
+    const remote = await rpc(
+      linked,
+      "settings.changeHere",
+      linked.app,
+      confirmed,
+    );
+    const untyped = await rpcAnswer(
+      here,
+      "settings.changeHere",
+      here.app,
+      change,
+    );
+    const direct = await rpcAnswer(here, "settings.writeHere", here.app, {
+      id,
+      path: [],
+      value: "yolo",
+    });
+    const saved = await rpcAnswer(
+      here,
+      "settings.changeHere",
+      here.app,
+      confirmed,
+    );
+    const stale = await rpcAnswer(here, "settings.changeHere", here.app, {
+      id,
+      value: "reviewing",
+      was: null,
+    });
+    const next = await startOn(here, root, "local", "reviewing");
+    const gates = await Promise.all([local, next, kept, root].map(read));
+    const restarted = await pair.restartHome();
+    const persisted = await settingAt(restarted, local, id);
+    const closed = await rpcAnswer(
+      restarted,
+      "settings.changeHere",
+      restarted.app,
+      { id, value: "reviewing", was: "yolo" },
+    );
+    const after = await settingAt(restarted, local, id);
+    await pair.stop();
+    expect(gate).toMatchObject({
+      setting: { value: "reviewing" },
+      chosen: false,
+      passes: root,
+    });
+    expect(kindOfBody(remote.body)).toStartWith("refused");
+    expect([before, persisted, after]).toEqual([
+      "reviewing",
+      "yolo",
+      "reviewing",
+    ]);
+    expect([
+      untyped.kind,
+      direct.kind,
+      saved.kind,
+      stale.kind,
+      closed.kind,
+    ]).toEqual(["refused", "refused", "done", "refused", "done"]);
+    expect(gates).toEqual(["yolo", "yolo", "reviewing", "reviewing"]);
+  });
+
   test("with Home on the linked machine and no reviewer in its Fallbacks, refuses at once a call that needs one, in words that say what to do", async () => {
     const pair = await linkedPairOn(
       await rulesCode(),
@@ -1001,7 +1147,7 @@ describe("Safety for a Tendy here", () => {
     );
     await pair.stop();
     expect(whyOfBody(put.body)).toContain(
-      "The reviewer needs a program and an account under Model defaults in Settings. Or turn Safety off for this garden, in its own settings.",
+      "The person can change Safety in this garden’s own settings.",
     );
     expect(kindOfBody(loosened.body)).toBe("done");
   });

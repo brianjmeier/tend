@@ -5531,13 +5531,27 @@
     },
     "settings.changeHere": {
       "input": {
-        "struct": {
-          "id": {
-            "id": "SettingId"
+        "either": [
+          {
+            "struct": {
+              "id": {
+                "id": "SettingId"
+              },
+              "value": "json",
+              "was": "json"
+            }
           },
-          "value": "json",
-          "was": "json"
-        }
+          {
+            "struct": {
+              "id": {
+                "id": "SettingId"
+              },
+              "value": "json",
+              "was": "json",
+              "typed": "text"
+            }
+          }
+        ]
       },
       "answer": {
         "#": "answer"
@@ -5545,14 +5559,29 @@
     },
     "settings.changeOn": {
       "input": {
-        "struct": {
-          "machine": "text",
-          "id": {
-            "id": "SettingId"
+        "either": [
+          {
+            "struct": {
+              "machine": "text",
+              "id": {
+                "id": "SettingId"
+              },
+              "value": "json",
+              "was": "json"
+            }
           },
-          "value": "json",
-          "was": "json"
-        }
+          {
+            "struct": {
+              "machine": "text",
+              "id": {
+                "id": "SettingId"
+              },
+              "value": "json",
+              "was": "json",
+              "typed": "text"
+            }
+          }
+        ]
       },
       "answer": {
         "#": "answer"

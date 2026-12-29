@@ -68,6 +68,7 @@ import {
   farStandIn,
   firstData,
   homeOf,
+  letThroughOn,
   imported,
   judgedTwice,
   keptListingOf,
@@ -2110,8 +2111,9 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     expect(pair.reports).toEqual([]);
   });
 
-  test("with Home's daemon gone, a Builder on devbox still calls its tool and is judged on devbox, by the Safety setting devbox last read of Home's garden above it", async () => {
-    const pair = await linkedPair("yolo");
+  test("with Home's daemon gone, a Builder on devbox still calls its tool and is judged on devbox, by its own Safety default", async () => {
+    const pair = await linkedPair("reviewing");
+    await letThroughOn(pair.home, "devbox");
     const far = await briefedOn(
       pair,
       await homeOf(pair.home),
@@ -2216,7 +2218,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     expect(read.body).toEqual({ kind: "done", done: { colour: "blue" } });
   });
 
-  test("a setting chosen at Home is the one a tool reads for a Tendy on devbox, and Home's gate.safety lets its program's command through", async () => {
+  test("a setting chosen at Home is the one a tool reads for a Tendy on devbox, and devbox’s own default lets its program’s command through", async () => {
     const pair = await linkedPairOn(
       await postCode(POST_TOOL),
       (under) => realBuild(`${under}/builds`, SDK),
@@ -2251,12 +2253,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
       path: [],
       value: "blue",
     });
-    await rpc(pair.home, "settings.write", pair.home.app, {
-      tendy: home,
-      id: "gate.safety",
-      path: [],
-      value: "yolo",
-    });
+    await letThroughOn(pair.home, "devbox");
     const after = await until(
       () =>
         rpc(pair.far(), "tools.call", token, {
@@ -2646,7 +2643,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
       [false, false],
       "done",
       [
-        ["gate.safety", "yolo", false],
+        ["gate.safety", "reviewing", false],
         ["automations", "on", false],
         ["repository", "", false],
         ["rebuildable.folders", [], false],
@@ -2960,6 +2957,7 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
 
   test("a role change and a new parent made through Home change what devbox judges by", async () => {
     const pair = await linkedPair("yolo");
+    await letThroughOn(pair.home, "devbox");
     const root = await homeOf(pair.home);
     const lead = await startOn(pair.home, root, "devbox", "reviewing");
     await until(
@@ -3671,7 +3669,7 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     expect(pair.reports).toEqual([]);
   });
 
-  test("a setting chosen at Home's root is read by a Tendy on devbox under it, with where it came from", async () => {
+  test("letting calls through on Home’s machine does not turn off Safety on devbox", async () => {
     const pair = await linkedPair("yolo");
     const home = await homeOf(pair.home);
     const far = await briefedOn(pair, home, "Stock the devbox shelf.");
@@ -3688,11 +3686,11 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     ).body;
     await pair.stop();
     expect([read?.setting.value, read?.chosen, read?.from]).toEqual([
-      "yolo",
+      "reviewing",
       false,
-      { kind: "chosen", at: home },
+      { kind: "machine" },
     ]);
-    expect(put).toEqual({ kind: "done", done: { items: ["poison"] } });
+    expect(JSON.stringify(put)).toContain("Safety keeps poison off the shelf.");
   });
 
   test("mail from a Tendy on devbox to its parent, Home's root, by the id its roster gives, arrives at Home's root as mail from it", async () => {

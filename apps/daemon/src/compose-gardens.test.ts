@@ -145,6 +145,7 @@ import {
   helperStandIn,
   holding,
   homeOf,
+  letThroughOn,
   filesUnder,
   homeTendyIn,
   setHomeAutomations,
@@ -4129,12 +4130,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
       path: [],
       value: `file://${bare}`,
     });
-    await rpc(pair.home, "settings.write", pair.home.app, {
-      tendy: home,
-      id: "gate.safety",
-      path: [],
-      value: "yolo",
-    });
+    await letThroughOn(pair.home, "devbox");
     const tendy = startedBy(await startedOnceRead(pair, home))!;
     await listedOn(pair.home, tendy);
     const cwd = pair.far().program.launches()[0]!.cwd;
@@ -4250,12 +4246,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
       path: [],
       value: `file://${bare}`,
     });
-    await rpc(pair.home, "settings.write", pair.home.app, {
-      tendy: home,
-      id: "gate.safety",
-      path: [],
-      value: "yolo",
-    });
+    await letThroughOn(pair.home, "devbox");
     const keeper = startedBy(
       await startedOnceRead(pair, await parentOf(pair, home)),
     )!;

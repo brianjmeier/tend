@@ -31,6 +31,7 @@ export const SAFETY_RULES = SettingId.spelled("safety-rules.rules");
 
 /** Whether Home runs on another machine than this window's computer, by what that computer lists for itself. */
 export const HomeAwayShown = createContext(false);
+export const MachineDefaults = createContext<ReactNode>(null);
 
 const UNLESS_ALLOWED = "deny";
 
@@ -146,7 +147,7 @@ const noneWords = (name: string, refuses: boolean): string =>
     ? `No reviewer is chosen for ${name}, so every call that needs a review is refused.`
     : `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`;
 
-const gateOf = (state: DeclaredState): ListedSetting | undefined =>
+export const gateOf = (state: DeclaredState): ListedSetting | undefined =>
   state.listing.kind === "read"
     ? state.listing.listed.find((one) => one.setting.control.kind === "gate")
     : undefined;
@@ -354,7 +355,17 @@ export function SafetyRow({
   readonly at: GardenRowAt;
   readonly row: Row;
 }) {
+  const defaults = useContext(MachineDefaults);
   const led = useContext(SafetyOffShown);
+  if (defaults !== null && at.marks === "home")
+    return (
+      <>
+        {defaults}
+        {led?.reviewing && !led.none ? (
+          <MachineLines at={at} chosen={led} />
+        ) : null}
+      </>
+    );
   return led === null ? (
     <ReadingSafetyRow state={state} at={at} row={row} />
   ) : (

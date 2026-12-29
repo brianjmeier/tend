@@ -258,7 +258,7 @@ export const homeSettingsOf = async (
   daemon: Daemon,
 ): Promise<readonly (readonly [string, Json])[]> =>
   (await rpcAnswer(daemon, "settings.list", daemon.app, {}))
-    .filter((one) => one.chosen)
+    .filter((one) => one.chosen && one.setting.id !== "gate.safety")
     .map((one) => [one.setting.id, one.setting.value] as const);
 
 export const rootsOn = async (
