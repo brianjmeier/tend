@@ -5,6 +5,8 @@ import type { Names } from "./blocks";
 
 export const PR_TOOLKIT = "pr";
 
+const REVIEWERS = "reviewers";
+
 export const WATCH = "watch";
 
 export const byWatch = (tend: Tend): boolean =>
@@ -23,7 +25,7 @@ const BY_PERSON: Acting = { kind: "person" };
 
 const UNDRAWN: Acting = { kind: "undrawn" };
 
-export const actingOf = (tend: Tend): Acting => {
+const actingOn = (tend: Tend, cards: readonly string[]): Acting => {
   const caller = tend.caller;
   if (caller.kind === "tendy")
     return { kind: "tendy", tendy: caller.who.tendy };
@@ -31,16 +33,18 @@ export const actingOf = (tend: Tend): Acting => {
   const made = tend.madeBy;
   if (made.kind === "caller") return BY_PERSON;
   if (made.kind === "offered")
-    return String(made.toolkit) === PR_TOOLKIT
+    return cards.includes(String(made.toolkit))
       ? BY_PERSON
       : { kind: "tendy", tendy: made.by };
   if (made.kind !== "pressed") return UNDRAWN;
   const drawn = made.pressed.drawnBy;
   if (drawn.kind === "tendy") return { kind: "tendy", tendy: drawn.tendy };
-  return drawn.kind === "toolkit" && String(drawn.toolkit) === PR_TOOLKIT
+  return drawn.kind === "toolkit" && cards.includes(String(drawn.toolkit))
     ? BY_PERSON
     : UNDRAWN;
 };
+
+export const actingOf = (tend: Tend): Acting => actingOn(tend, [PR_TOOLKIT]);
 
 const BUILD_AND_LAND = "build-and-land";
 
@@ -62,6 +66,20 @@ export const handOfActing = (acting: Acting): string | null => {
 
 export const thePerson = (tend: Tend): boolean =>
   actingOf(tend).kind === "person";
+
+/** The person gives a review on pr's own card, or on the one Reviewers holds it on. */
+export const thePersonReviews = (tend: Tend): boolean =>
+  actingOn(tend, [PR_TOOLKIT, REVIEWERS]).kind === "person";
+
+export const directReviewRefusal = (tend: Tend): string | null =>
+  tend.madeBy.kind === "caller"
+    ? null
+    : "Ask the assigned Reviewer to submit its own review.";
+
+export const byReviewCheck = (tend: Tend): boolean =>
+  tend.madeBy.kind === "listener" &&
+  tend.madeBy.toolkit === "review-approval" &&
+  tend.madeBy.listener === "checked";
 
 export const actingHand = (tend: Tend): string | null =>
   handOfActing(actingOf(tend));
