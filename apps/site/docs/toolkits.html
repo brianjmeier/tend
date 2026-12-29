@@ -60,16 +60,15 @@
           While you are on call in Better Stack, Tend starts one Agent for each
           incident that pages your team, five at once. The others wait, and one
           card names them. An Agent replies in the alert’s Slack thread, follows
-          your runbook, reads logs and code and posts what it finds. Once nobody
-          has looked for a minute, the thread says so. You are paged as before.
+          your runbook, reads logs and code and posts what it finds. Better
+          Stack still pages you.
         </p>
         <p>
           On-call is off until you set it up. Ask Home’s Tendy to set up
           On-call. It asks for a Better Stack API token, your email there, the
-          Slack channel your alerts are in and where your runbooks are. Safety
-          must be on. If you turn it off, On-call ends its Agents. With
-          Automations off, On-call stands still, and no thread is told that an
-          Agent has stopped.
+          Slack channel your alerts are in and where your runbooks are. With
+          Automations off, On-call stops watching and sends no notices when
+          Agents stop.
         </p>
         <p>
           Keep the computer Home runs on awake. While it sleeps, nothing is
@@ -78,18 +77,30 @@
           started or you have only now set On-call up.
         </p>
         <p>
-          An Agent is told never to acknowledge, resolve, escalate or snooze an
-          incident, and never to post secrets or customer data. Tend refuses the
-          calls it can recognise that would silence an incident, and every Slack
-          post it can recognise that is not a plain reply in a thread of your
-          channel. What it does not recognise goes to Safety’s reviewer. Nobody
-          checks what a reply says before it goes out.
+          Every Agent gets the same rules: never acknowledge, resolve, escalate
+          or snooze an incident, reply only in the alert’s thread and never post
+          secrets or customer data. Nobody checks the text of each reply before
+          it goes out.
         </p>
         <p>
-          Tend cannot see into a script that was there before, a call that is
-          hidden or a click in a browser. Sign the Better Stack tools an Agent
-          can reach in with a read-only token: then it cannot acknowledge
-          anything, whatever it runs.
+          With Safety on, Tend refuses calls it recognises that would silence a
+          page or post anything other than a plain reply in a thread of your
+          Slack channel. On-call tracks those threads. After a minute without
+          anyone working on the incident, it tries to notify the thread. If
+          Slack won’t take the notice, On-call tells you instead.
+        </p>
+        <p>
+          With Safety off, On-call still starts Agents and keeps those already
+          working. Safety lets commands and tool calls through without asking
+          you, including incident changes and Slack posts outside the thread.
+          On-call cannot track replies made while Safety is off. Agents started
+          then are told to say when they stop, but if one is interrupted, the
+          thread may still say someone is looking.
+        </p>
+        <p>
+          Even with Safety on, Tend cannot see every action inside a script or a
+          browser. Give the Better Stack tools an Agent can reach read-only
+          tokens so those tools cannot silence a page.
         </p>
         <h2 id="board-layout">Getting a new board layout</h2>
         <p>
