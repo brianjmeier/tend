@@ -1014,6 +1014,7 @@ const daemon = async (
       lookup,
       admit: admission(roster.roster, () => held),
       turns: talks.events,
+      betweenTurns: roster.betweenTurns,
       programAdmission: talks.programAdmission,
       safety,
       refusing: (refused) => {

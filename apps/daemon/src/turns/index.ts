@@ -15,6 +15,7 @@ import {
   type HowSaid,
   type SaidFrom,
   type SwitchWhy,
+  type Answer,
   type AnswerPick,
   type CallId,
   type KeptModels,
@@ -380,7 +381,10 @@ const isHanded = (why: HandOffWhy): why is HandedWhy =>
 // reports the same exit as it would on a crash.
 export type WatchedProgram = Running & { readonly endedByTend?: AbortSignal };
 
+type Change = () => Promise<Answer>;
+
 export type Conversations = {
+  whileReleased(tendy: TendyId, words: string, change: Change): Promise<Answer>;
   readonly recovered: ReadonlyMap<TendyId, Edge | null>;
   /** Capture the current program's right to start a call. Check it again after the gate awaits. */
   programAdmission(tendy: TendyId): () => boolean;
@@ -968,6 +972,18 @@ export const routeWords = (route: Route, names: RouteNames): string => {
   ];
   return `${names.program(route.program)} on ${credentialWords(route.credential)}${tuned.length === 0 ? "" : ` (${tuned.join(" · ")})`}`;
 };
+
+const busy = () =>
+  refused(
+    { kind: "denied" },
+    "This Tendy has work in progress. Try again when it is idle.",
+  );
+
+const fyiOf = (words: string): Delivery => ({
+  ...wakeOf(words),
+  kind: "fyi",
+  goes: "after",
+});
 
 const owned = ({
   hasOpening,
@@ -3500,6 +3516,30 @@ export const conversations = (
 
   return {
     recovered,
+    whileReleased: (tendy, words, change) => {
+      const owner = ownerOf(tendy);
+      return owner.run(async () => {
+        const pending = await readForChange(tendy);
+        if (pending.kind === "unreadable")
+          return refused({ kind: "unreachable" }, pending.why);
+        const held = pending.kind === "read" ? pending.held : NOTHING_HELD;
+        if (
+          owner.moving ||
+          openOwned(tendy) ||
+          held.words.length ||
+          held.unseen ||
+          held.putBack ||
+          life.aborted
+        )
+          return busy();
+        const answer = await change();
+        if (answer.kind === "done") {
+          const next = { ...held, fyis: [...held.fyis, fyiOf(words)] };
+          await savePending(tendy, pending.forStorage?.(next) ?? next);
+        }
+        return answer;
+      });
+    },
     programAdmission: (tendy) =>
       ownerAdmission(() => owners.get(tendy)?.current),
     drain: async () => {

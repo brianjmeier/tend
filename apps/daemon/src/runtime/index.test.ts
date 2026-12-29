@@ -161,6 +161,7 @@ const composed = async (
       ),
     ),
     turns: fakeTurnEvents(),
+    betweenTurns: (_id, _words, change) => change(),
     programAdmission: () => () => true,
     safety: () => safety,
     refusing: () => "unasked",
