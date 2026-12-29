@@ -783,6 +783,27 @@ test("switched off, it lets go of what it holds, calls who waits, and holds noth
   expect(m.line.stands()).toEqual([]);
 });
 
+test("a slot granted as the queue is switched off is returned before the command goes on", async () => {
+  const line = lineOf(1);
+  const m = machine(1, {
+    ...line,
+    client: async (name, args, context) => {
+      const answer = await line.client(name, args, context);
+      if (name === "lease") m.holds(false);
+      return answer;
+    },
+  });
+  try {
+    await flushed();
+    const asked = m.asks(FERN, BUILD);
+    await flushed();
+    expect(asked.answer).toEqual({ kind: "allow" });
+    expect(line.stands()).toEqual([]);
+  } finally {
+    m.close();
+  }
+});
+
 test("a queue switched off while its last lease reply is coming promises no stale wait", async () => {
   const line = lineOf(0);
   const m = machine(1, {

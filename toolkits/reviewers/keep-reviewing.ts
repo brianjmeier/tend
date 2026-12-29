@@ -28,10 +28,12 @@ const DECLINED = "declined";
 
 // A null id follows an older note: it can delay a reminder, but cannot establish a Drop.
 type Asked = { readonly at: number; readonly ask: string | null };
-type Remembered = number | Asked | typeof ANSWERED | typeof DECLINED | null;
+type Closed = { readonly closed: number };
+type Remembered =
+  number | Asked | Closed | typeof ANSWERED | typeof DECLINED | null;
 
 const isAsked = (value: Remembered): value is Asked =>
-  value !== null && typeof value === "object";
+  value !== null && typeof value === "object" && "ask" in value;
 
 const CHECKED = done("checked", true);
 
@@ -78,6 +80,14 @@ const remembered = (
     if (value === ANSWERED) return ANSWERED;
     if (value === DECLINED) latest = DECLINED;
     if (latest === DECLINED) continue;
+    if (
+      isRecord(value) &&
+      typeof value.closed === "number" &&
+      Number.isFinite(value.closed)
+    ) {
+      latest = { closed: value.closed };
+      continue;
+    }
     const at =
       typeof value === "number" ? value : isRecord(value) ? value.at : null;
     if (typeof at !== "number" || !Number.isFinite(at)) continue;
@@ -181,7 +191,11 @@ export const askToKeepReviewing = async (
     isAsked(last) &&
     (waiting === undefined || (last.ask !== null && waiting.ask !== last.ask))
   )
-    return remember(now);
+    return remember({ closed: now });
+  if (last !== null && typeof last === "object" && "closed" in last) {
+    if (last.closed > now) return remember({ closed: now });
+    if (now - last.closed < DAY_MS) return CHECKED;
+  }
   if (waiting !== undefined)
     return typeof last === "number"
       ? remember({ at: now, ask: null })

@@ -626,6 +626,22 @@ for (const action of ["Close", "Drop"] as const)
     }
   });
 
+test("a clock rollback after closing a reminder starts one fresh delay, not another question", async () => {
+  const { daemon, garden, look } = await updated("itself", true);
+  try {
+    await look(daemon);
+    await close(daemon, garden);
+    await look(daemon);
+    daemon.clock.stepWall(-12 * LOOK_MS);
+    await look(daemon);
+    expect(await proposalsOf(daemon, garden)).toBeNull();
+    await aDayLater(daemon, look);
+    expect(await cardOf(daemon, garden)).toEqual(CARD("o/shed"));
+  } finally {
+    await daemon.stop();
+  }
+});
+
 test("upgrade reminder regression: closing a day-old card starts a fresh daily delay", async () => {
   const at = await updated("itself", true);
   let { daemon } = at;

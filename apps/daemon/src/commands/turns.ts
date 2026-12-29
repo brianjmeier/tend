@@ -440,7 +440,7 @@ export const commandTurns = ({
         if (left > 0) asking.set(tendy, left);
         else asking.delete(tendy);
         if (
-          signal.aborted &&
+          (signal.aborted || !holds()) &&
           left === 0 &&
           !slots.has(tendy) &&
           owed.of(tendy).length === 0
