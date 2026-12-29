@@ -42,6 +42,8 @@ describe("a heavy command", () => {
     ["cargo test -v", "cargo test -v"],
     ["go test ./... -args --version", "go test ./... -args --version"],
     ["go test -args --help", "go test -args --help"],
+    ["go test --version", "go test --version"],
+    ["go test -v", "go test -v"],
     ["make build -- --version", "make build -- --version"],
     ["npm t -- --version", "npm t -- --version"],
     ["mvn test", "mvn test"],
