@@ -44,42 +44,81 @@
         </p>
         <h2 id="page">The page</h2>
         <p>
-          Open Settings yourself with <kbd>&#8984;,</kbd>. The page is grouped
-          by job. The list down the side starts with <b>Settings</b>, the top of
-          the page. Then come Tend’s jobs:
+          Open Settings yourself with <kbd>&#8984;,</kbd>. It shows one topic at
+          a time. The list at the side starts with <b>Overview</b>, which says
+          in a line what each topic is for. The topics follow in groups:
         </p>
         <ul>
-          <li><b>Models and accounts</b>, with your sign-ins.</li>
-          <li><b>Safety</b>.</li>
-          <li><b>Pull requests and review</b>.</li>
           <li>
-            <b>Gardens and roles</b>, with your secrets and each garden’s own
-            settings.
+            <b>How Tend works:</b> Programs and models, Safety and permissions,
+            Pull requests and reviews, Automations and Backyard.
           </li>
           <li>
-            <b>Machines and phone</b>, with your machines,
-            <b>Move Home here</b> and phone pairing.
+            <b>Gardens:</b> Garden settings, Roles and toolkits, Repositories
+            and storage, Development resources.
           </li>
-          <li><b>Look and keys</b>, with appearance, keys and updates.</li>
+          <li>
+            <b>Connections:</b> Accounts and secrets, MCP servers, Machines,
+            Phone and relay.
+          </li>
+          <li>
+            <b>Personal:</b> Appearance and shortcuts, Voice and screen, Updates
+            and setup.
+          </li>
+          <li>
+            <b>Toolkits:</b> a topic for each job that a toolkit you load
+            declares, under the name the toolkit gives it.
+          </li>
         </ul>
+        <p>In a narrow window, the list becomes a menu at the top.</p>
         <p>
-          After them comes any job a toolkit you load declares, under the name
-          the toolkit gives it.
+          <b>Search settings</b> above the list finds settings, topics, gardens
+          and repositories. Press <kbd>&#8984;F</kbd> to go to it and
+          <kbd>Enter</kbd> to open the first result.
+        </p>
+        <h3 id="garden">Settings for one garden</h3>
+        <p>
+          The topics under <b>How Tend works</b> and <b>Gardens</b>, and those
+          of your toolkits, have a menu of your gardens. It starts at the values
+          you set for Home, which gardens follow until they get their own.
+          Choose a garden to see and change what holds there. To see what a
+          garden changes, open <b>Garden settings</b> and choose the garden.
+        </p>
+        <h3 id="reviews">Automatic reviews</h3>
+        <p>
+          Tend reviews other people’s pull requests on its own only in a
+          repository you turn that on for. Under
+          <b>Pull requests and reviews</b>, choose a garden and, if it has none
+          yet, its repository. Turn on <b>Watch pull requests</b>, then choose
+          <b>Turn on</b> beside <b>Automatic reviews</b>. Tend then posts
+          reviews there in your name. Your yes covers that garden and that
+          repository, and no others. If automatic reviews were on in Tend 0.0.25
+          or earlier, a card asks in each garden that used them whether to keep
+          reviewing there.
+        </p>
+        <h3 id="tendy">The Tendy in the corner</h3>
+        <p>
+          As in a garden, a Tendy sits in the corner: the one that looks after
+          the topic in view. Related topics share one, such as
+          <b>Machines</b> and <b>Phone and relay</b>. Press its face to open its
+          bubble and ask it for a change. On <b>Overview</b> and while you
+          search, the corner holds the Tendy that keeps all of Settings.
         </p>
         <p>
-          Each job has its own Tendy. As in a garden, the Tendy of the job in
-          view sits in the corner. Press its face to open its bubble and ask it
-          for a change. At the top of the page and while you search, the corner
-          holds the Tendy at <b>Settings</b>, which keeps all of Settings. A
-          Tendy proposes a change on a card at the head of its job, or at the
-          top of the page for the Tendy at <b>Settings</b>. Nothing is written
-          until you save. Choose <b>Save</b> to apply it or <b>Drop</b> to leave
-          the settings as they are.
+          A Tendy proposes a change on a card at the head of its topics, or on
+          <b>Overview</b> for the one that keeps all of Settings. In the list at
+          the side, a dot marks where something waits for you. The menu in a
+          narrow window has no dots. Nothing is written until you save. Choose
+          <b>Save</b> to apply it or <b>Drop</b> to leave the settings as they
+          are.
         </p>
+        <h3 id="phone">On a phone or iPad</h3>
         <p>
-          A paired phone or iPad shows <b>This phone</b> first, then Home’s
-          Safety settings. You can talk to Safety’s Tendy there. A notification
-          about another job directs you to your computer.
+          A paired phone or iPad doesn’t have these topics. It shows
+          <b>This phone</b> or <b>This iPad</b> first, then
+          <b>Safety and permissions</b> with Home’s settings. You can talk to
+          Safety’s Tendy there. A notification about another job directs you to
+          your computer.
         </p>
         <h2 id="critical">Critical settings ask first</h2>
         <p>
@@ -116,16 +155,17 @@
           again while listening to cancel. Your typed draft stays in the box.
         </p>
         <p>
-          In Tend for Mac, <b>Notifications</b> under <b>Look and keys</b> says
-          whether macOS lets Tend send them. macOS asks you once, when Tend
-          first opens. After that you change it in System Settings, which
-          <b>Open System Settings</b> takes you to.
+          In Tend for Mac, <b>Notifications</b> under
+          <b>Appearance and shortcuts</b> says whether macOS lets Tend send
+          them. macOS asks you once, when Tend first opens. After that you
+          change it in System Settings, which <b>Open System Settings</b> takes
+          you to.
         </p>
         <p>
-          Under <b>Look and keys</b>, turn on
+          In Settings, under <b>Appearance and shortcuts</b>, turn on
           <b>Home’s Tendy over your other windows</b> to reach Home from another
-          app. You can turn on listening and watching separately on this Mac.
-          Both are off by default.
+          app. You can turn on listening and watching separately on this Mac,
+          under <b>Voice and screen</b>. Both are off by default.
         </p>
         <ul>
           <li>
@@ -136,8 +176,9 @@
             <b>Home’s Tendy watches the apps you allowed it.</b> Home can
             receive the window title and accessible text of the app in front as
             it changes, when you allowed Home that app. Watching stops after 30
-            minutes by default. You can set the duration and list apps to
-            exclude by name or bundle ID.
+            minutes by default. You can set how long. Under
+            <b>Safety and permissions</b>, you can list apps to exclude by name
+            or bundle ID.
           </li>
         </ul>
         <p>
@@ -147,8 +188,8 @@
         <p>
           <b>Home sees only the apps you allow it.</b> When it needs one, a card
           asks you. Your yes covers looking, watching and using that app, until
-          you remove it in Settings. Tend 0.0.25 and earlier show Home every app
-          you do not exclude.
+          you remove it in Settings, under <b>Safety and permissions</b>. Tend
+          0.0.25 and earlier show Home every app you do not exclude.
         </p>
         <p>
           <b>Words you speak to Home over another app say what is in front.</b>

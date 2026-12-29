@@ -263,7 +263,11 @@ test("a wide and a tall pair can sit in one comparison, each at its own size", (
   const note = releaseWith({
     comparison: {
       labels: ["0.9.0", "1.0.0"],
-      pairs: [pair("mac", 972, 1044), pair("phone", 780, 1688)],
+      pairs: [
+        pair("mac", 972, 1044),
+        pair("column", 1200, 2118),
+        pair("phone", 780, 1688),
+      ],
     },
   });
   const html = releasePages([note]).get("releases/1.1.0/index.html")!;
@@ -275,6 +279,7 @@ test("a wide and a tall pair can sit in one comparison, each at its own size", (
     ]),
   ).toEqual([
     ["mac", false],
+    ["column", false],
     ["phone", true],
   ]);
 });
@@ -399,9 +404,9 @@ test("a clip keeps its place with its still, loads nothing by itself and plays w
       };
     }),
   ).toEqual(
-    clips.map(({ key, label, caption, width, height }) => ({
+    clips.map(({ key, label, caption, width, height }, i) => ({
       words: `${label} ${caption}`,
-      tall: height > 1.5 * width,
+      tall: [false, true][i]!,
       still: [
         `/releases/media/1.1.0/${key}.webp`,
         caption,
