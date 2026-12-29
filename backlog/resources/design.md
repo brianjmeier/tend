@@ -55,13 +55,17 @@ On 2 cores, in Linux groups like those of a linked machine:
 
 ## Steps
 
-1. Leasehold: `full` (load for each core, free memory) from the host, one line
-   over all pools, and `cores` and `memoryMb` for a database.
-2. Tend: the Resources toolkit owns the switch, most at once, idle limits and
+1. **Built in Leasehold, not pinned in Tend yet.** Leasehold: `full` (load for each
+   core, free memory) from the host, one line over all pools, and `cores` and
+   `memoryMb` for a database. Until Tend pins that commit, a full machine holds
+   nothing back and those two limits do nothing.
+2. **Done.** Tend: the Resources toolkit owns the switch, most at once, idle limits and
    limits for each one, all set for a machine. Databases, Browsers and Servers
    keep their tools and what is particular to them. Heavy commands goes. What
-   the person chose before is carried over.
-3. Tend: agents. A rested program is stopped when memory is short, in place of
+   the person chose before is carried over, and an old name is answered with the
+   new one. Tend says with every call to Leasehold when the machine is full. The
+   limits stand under Resources in Settings, for each machine.
+3. **Open.** Tend: agents. A rested program is stopped when memory is short, in place of
    "Stop a rested Tendy's program". Turns that Tendies start wait in the queue.
 
 Each step lands alone and leaves Tend working.
@@ -74,3 +78,7 @@ Each step lands alone and leaves Tend working.
   linked machine. It starts at a load of 1.5 for each core and 1 GB free.
 - A machine linked later starts with the defaults.
 - A limit for each one is a number, and 0 means none.
+- Settings of a garden that are no limits, such as the program that builds a database,
+  stand under Roles and toolkits, apart from the limits of a machine.
+- A Tendy's promise lasts ten minutes longer while the switch is on: five that a full
+  machine can hold it back, and the rest for late ones that start before it.

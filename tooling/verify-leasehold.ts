@@ -18,6 +18,7 @@ import {
   type Answer,
   type Json,
 } from "../packages/protocol/src/index";
+import { limitId } from "../packages/tend/src/leases/kinds";
 import {
   DAEMON_ENV,
   MAIN,
@@ -165,8 +166,6 @@ async function verify() {
     ["gate.safety", "yolo"],
     ["roles.carry", [{ role: "builder", toolkit: "databases" }]],
     ["automations", "on"],
-    ["browsers.maxRunning", 1],
-    ["databases.maxRunning", 1],
     ["servers.command", "node dev.mjs"],
     [
       "databases.checkout",
@@ -195,6 +194,15 @@ async function verify() {
       "done",
       id,
     );
+  for (const kind of ["browsers", "databases"] as const) {
+    const id = limitId(kind, "maxRunning");
+    const written = await appCall("settings.writeHere", {
+      id,
+      value: 1,
+      path: [],
+    });
+    assert.equal((written as Answer).kind, "done", id);
+  }
   const builder = startedBy(
     (await appCall("tendies.start", {
       name: null,
