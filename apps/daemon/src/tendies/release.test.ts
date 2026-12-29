@@ -21,7 +21,7 @@ const settle = async (): Promise<void> => {
     });
 };
 
-const bench = (minutes: (tendy: TendyId) => number | null) => {
+const bench = (minutes: () => number | null) => {
   const machine = { pressure: false, exited: new Set<TendyId>() };
   const fake = fakeWorld(FAKE_START);
   const turns = fakeTurnEvents();
@@ -64,21 +64,22 @@ const bench = (minutes: (tendy: TendyId) => number | null) => {
 };
 
 describe("idle Tendies are released", () => {
-  test("memory pressure releases rested programs once at five minutes, even with a longer timer or never", async () => {
-    const other = TendyId.spelled("t-reader");
-    const b = bench((tendy) => (tendy === TENDY ? null : 15));
-    b.machine.pressure = true;
-    b.rest(TENDY);
-    b.rest(other);
-    await settle();
-    b.fake.clock.advance(5 * MINUTE_MS - 1);
-    expect(b.released).toEqual([]);
-    b.fake.clock.advance(1);
-    expect(b.released).toEqual([TENDY, other]);
-    b.fake.clock.advance(15 * MINUTE_MS);
-    expect(b.released).toEqual([TENDY, other]);
-    await b.stop();
-  });
+  for (const timer of [null, 15])
+    test(`memory pressure releases rested programs once at five minutes with ${timer === null ? "no timer" : "a longer timer"}`, async () => {
+      const other = TendyId.spelled("t-reader");
+      const b = bench(() => timer);
+      b.machine.pressure = true;
+      b.rest(TENDY);
+      b.rest(other);
+      await settle();
+      b.fake.clock.advance(5 * MINUTE_MS - 1);
+      expect(b.released).toEqual([]);
+      b.fake.clock.advance(1);
+      expect(b.released).toEqual([TENDY, other]);
+      b.fake.clock.advance(15 * MINUTE_MS);
+      expect(b.released).toEqual([TENDY, other]);
+      await b.stop();
+    });
 
   test("an earlier timer still releases before the pressure check", async () => {
     const b = bench(() => 2);

@@ -1,28 +1,20 @@
 import {
-  decodeWith,
-  SettingId,
-  whole,
   type Answer,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { ToolkitId } from "../../../../packages/tend/src/ids";
-import { limitId } from "../../../../packages/tend/src/leases/kinds";
 import {
   openTend,
   type ResourceClient,
-  type SettingValue,
   type Tend,
 } from "../../../../packages/tend/src/tend";
 import type { Obligated } from "../../../../packages/tend/src/ports";
 import type { World } from "../../../../packages/world/src/index";
 import type { Runtime } from "../runtime/index";
-import { valueOf } from "../settings/tend";
 import { runningNow } from "./running";
 import { commandTurns, type Turns, type TurnsOptions } from "./turns";
 
 const RESOURCES = ToolkitId.spelled("resources");
-
-const MOST_AT_ONCE = SettingId.spelled(limitId("commands", "maxRunning"));
 
 const TURN = "turn";
 
@@ -38,19 +30,20 @@ export const openCommands = ({
   world,
   socket,
   client,
-  chosenHere,
+  mostAtOnce,
   running,
   programs,
   living,
   holds,
   promised,
   report,
-}: Pick<TurnsOptions, "programs" | "living" | "holds" | "report"> & {
+}: Pick<
+  TurnsOptions,
+  "programs" | "living" | "holds" | "mostAtOnce" | "report"
+> & {
   readonly world: Pick<World, "clock" | "processes" | "env">;
   readonly socket: string;
   readonly client: ResourceClient | undefined;
-  /** What this machine holds of its own settings. */
-  readonly chosenHere: (id: SettingId) => SettingValue | null;
   readonly running: Pick<Runtime, "toolkitHand">;
   /** Each Tendy of this machine, with what toolkits promised it. */
   readonly promised: () => readonly {
@@ -82,11 +75,7 @@ export const openCommands = ({
     programs,
     living,
     holds,
-    mostAtOnce: () => {
-      const most = decodeWith(whole, valueOf(chosenHere(MOST_AT_ONCE)));
-      if (most.kind === "refused") throw new Error(most.why);
-      return most.value;
-    },
+    mostAtOnce,
     waits: async (tendy, forMs) => {
       said(
         await as(tendy, (tend) =>

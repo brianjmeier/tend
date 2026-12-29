@@ -81,9 +81,9 @@ const started = async (asked: { readonly held: boolean | null }) => {
     });
   const agent = await startUnder(daemon, "agent", home);
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
-  const builds = async (as = token): Promise<Json> =>
+  const builds = async (): Promise<Json> =>
     (
-      await rpc(daemon, "gate.judge", as, {
+      await rpc(daemon, "gate.judge", token, {
         tool: "Bash",
         input: { command: "bun run build" },
         call: "command",

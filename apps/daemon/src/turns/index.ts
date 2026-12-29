@@ -205,7 +205,9 @@ export type Holding = {
   readonly reminded: (tendy: TendyId, round: number) => boolean;
   readonly forking: (tendy: TendyId) => boolean;
   readonly signedOut: (on: Route) => boolean;
-  readonly paced: (tendy: TendyId, delivery: Delivery) => boolean;
+  readonly paced: (
+    tendy: TendyId,
+  ) => boolean | ((delivery: Delivery) => boolean);
   readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string;
 };
 
@@ -1137,10 +1139,14 @@ const owned = ({
   const holdNow = (): HeldWhy | null =>
     otherHold() ?? (turn === null && pacedAt !== null ? "paced" : null);
 
-  const heldForPace = (delivery: Delivery): boolean => {
-    if (!holding.paced(tendy, delivery)) return false;
-    pacedAt ??= heldNext();
-    return true;
+  const heldForPace = () => {
+    let gate: ReturnType<Holding["paced"]> | undefined;
+    return (delivery: Delivery): boolean => {
+      gate ??= holding.paced(tendy);
+      if (!(typeof gate === "function" ? gate(delivery) : gate)) return false;
+      pacedAt ??= heldNext();
+      return true;
+    };
   };
 
   const heldForSignIn = (): boolean => {
@@ -2166,7 +2172,7 @@ const owned = ({
     if (action === "compact") return compactArmed(armed!);
     const pick = nextQueued(queue, stillDue, isSentByPerson);
     queue = pick.queue;
-    const at = pick.at(heldForPace);
+    const at = pick.at(heldForPace());
     if (at >= 0) return takeNext(at);
   };
 
@@ -2234,7 +2240,7 @@ const owned = ({
     if (turn === null && !holding.forking(tendy)) {
       if (isSentByPerson(delivery) && pacedAt !== null)
         return begin(delivery, since, "work");
-      if (!isSentByPerson(delivery) && heldForPace(delivery)) {
+      if (!isSentByPerson(delivery) && heldForPace()(delivery)) {
         queue.push(delivery);
         return held("paced");
       }

@@ -5,7 +5,7 @@ import {
   type Json,
 } from "../../../../packages/protocol/src/index";
 import { partKey } from "../runtime/stores";
-import type { Doc } from "../state/index";
+import { keysWithPrefix, type Doc } from "../state/index";
 import { noticed, type Noticing } from "../upgrades/notice";
 import { settingNow } from "./old-calls";
 
@@ -44,16 +44,9 @@ export const carriedLimits = (
   return { kept: home, machine: next };
 };
 
-const gardensWithLimits = (
-  doc: Pick<Doc, "keys" | "part">,
-): readonly string[] =>
-  doc
-    .keys()
-    .filter(
-      (key) =>
-        key.startsWith(GARDENS) &&
-        Object.keys(doc.part(key) ?? {}).some(wasGardens),
-    )
+const gardensWithLimits = (doc: Doc): readonly string[] =>
+  keysWithPrefix(doc, GARDENS)
+    .filter((key) => Object.keys(doc.part(key) ?? {}).some(wasGardens))
     .map((key) => key.slice(GARDENS.length));
 
 /** Gardens that have ended since have no name here, and are left out. */

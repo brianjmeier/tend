@@ -40,6 +40,7 @@ import {
   placeWordsOf,
   closest,
   decodeWith,
+  whole as wholeNumber,
   SayId,
   MCP_PROXY_SERVERS_LIST,
   mcpProxyServersIn,
@@ -1710,15 +1711,20 @@ const composeIn = async (
       reminded: (tendy, round) => finished.reminded(tendy, round),
       forking: (tendy) => roster.forking(tendy),
       signedOut: (on) => choices.signedOut(accountOf(on)),
-      paced: (tendy, delivery) => {
+      paced: (tendy) => {
         if (pacer?.paced(tendy)) return true;
-        if (
-          delivery.by.kind === "tend" &&
-          delivery.letter &&
-          commandReady(tendy, delivery.letter.words)
-        )
-          return false;
-        return agents?.paced(tendy) ?? false;
+        const line = agents;
+        if (!line) return false;
+        let waits: boolean | undefined;
+        return (delivery) => {
+          if (
+            delivery.by.kind === "tend" &&
+            delivery.letter &&
+            commandReady(tendy, delivery.letter.words)
+          )
+            return false;
+          return (waits ??= line.paced(tendy));
+        };
       },
       waitsFor: (tendy, why) => roster.waitsFor(tendy, why),
     },
@@ -2185,14 +2191,21 @@ const composeIn = async (
   const queues = (): boolean => valueOf(settings.here(queueSetting)) === true;
   const resourcePool =
     composition.resourcePool && sayWhenFull(composition.resourcePool, queues);
+  const mostAtOnce = (kind: "agents" | "commands") => {
+    const id = SettingId.spelled(limitId(kind, "maxRunning"));
+    return () => {
+      const read = decodeWith(wholeNumber, valueOf(settings.here(id)));
+      if (read.kind === "refused") throw new Error(read.why);
+      return read.value;
+    };
+  };
   const turnsPort = resourcePool?.(AGENT_TURNS);
   if (turnsPort) {
-    const limit = SettingId.spelled(limitId("agents", "maxRunning"));
     const line = automaticTurns({
       clock: world.clock,
       client: turnsPort,
       enabled: queues,
-      most: () => Number(valueOf(settings.here(limit))),
+      most: mostAtOnce("agents"),
       talk: talks.of,
       report,
     });
@@ -2787,20 +2800,9 @@ const composeIn = async (
   ]).then(() => undefined);
   const running = callRuntime({
     resourcePool:
-      resourcePool &&
-      ((toolkit) => {
-        const pool = resourcePool(toolkit);
-        if (toolkit !== "resources" || !pool) return pool;
-        return async (name, args, context) => {
-          const result = await pool(name, args, context);
-          return name === "held" &&
-            context.summary &&
-            context.owner === "board" &&
-            Array.isArray(result)
-            ? [...result, ...(agents?.inventory() ?? [])]
-            : result;
-        };
-      }),
+      agents && resourcePool
+        ? agents.withInventory(resourcePool)
+        : resourcePool,
     world,
     folders: `${under}/toolkits`,
     machine,
@@ -3265,7 +3267,7 @@ const composeIn = async (
     socket,
     client: resourcePool?.("resources"),
     holds: queues,
-    chosenHere: settings.here,
+    mostAtOnce: mostAtOnce("commands"),
     running,
     programs: () => ran.programs(),
     living: (owner) => {

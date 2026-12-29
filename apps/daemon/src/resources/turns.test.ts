@@ -16,10 +16,11 @@ const bench = async (room: number, limit = 1, fernReads?: Promise<void>) => {
   const life = new AbortController();
   const line = lineOf(room);
   let on = true;
+  let backyard = () => false;
   const talks = talking(
     world,
     () => {},
-    (id) => turns.paced(id),
+    (id) => backyard() || turns.paced(id),
   );
   const turns = automaticTurns({
     clock,
@@ -50,6 +51,9 @@ const bench = async (room: number, limit = 1, fernReads?: Promise<void>) => {
     finish,
     fern: fern.conversation,
     moss: moss.conversation,
+    gate: (closed: () => boolean) => {
+      backyard = closed;
+    },
     on: () => {
       on = true;
     },
@@ -173,6 +177,27 @@ test("another automatic turn starts while a program has not acknowledged its mai
     expect(b.moss.pace().kind).toBe("runs");
   } finally {
     slow.resolve();
+    await b.close();
+  }
+});
+
+test("a turn paused by the Backyard gives back its grant until the Backyard wakes it", async () => {
+  const b = await bench(0);
+  try {
+    await b.fern.deliver(mail());
+    await b.pass();
+    // Bound the failing case: a second retry without a wake would loop forever.
+    let stops = 0;
+    b.gate(() => ++stops < 3);
+    b.line.hasRoomFor(1);
+    await b.pass();
+    await b.pass();
+    expect([b.fern.pace().kind, b.line.stands()]).toEqual(["waits", []]);
+    b.gate(() => false);
+    await b.fern.carry();
+    await b.pass();
+    expect(b.fern.pace().kind).toBe("runs");
+  } finally {
     await b.close();
   }
 });

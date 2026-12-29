@@ -23,7 +23,7 @@ export const releaseMinutes = (value: Json): number | null =>
 export type ReleasingOptions = {
   readonly world: Pick<World, "clock">;
   readonly turns: Pick<TurnEvents, "subscribe">;
-  readonly minutesOf: (tendy: TendyId) => number | null;
+  readonly minutesOf: () => number | null;
   readonly underMemoryPressure: () => boolean;
   readonly live: (tendy: TendyId) => boolean;
   readonly release: (tendy: TendyId) => Promise<void>;
@@ -106,7 +106,7 @@ export const releasing = ({
     rest.timer = null;
     rest.overdue = open.has(tendy);
     if (rest.overdue) return;
-    const minutes = minutesOf(tendy);
+    const minutes = minutesOf();
     if (minutes === null) return;
     const left = rest.since + minutes * MINUTE_MS - clock.now();
     if (left <= 0) return releaseNow(tendy);

@@ -21,7 +21,7 @@ type Options = {
   readonly report: Report;
 };
 
-type Place = "new" | "queued" | "granted" | "running" | "returning";
+type Place = "new" | "queued" | "granted" | "running" | "returning" | "yielded";
 
 /** Conversation owns the words, including Stop and the person's priority. The host owns only permission for one automatic turn. */
 export const automaticTurns = ({
@@ -43,8 +43,9 @@ export const automaticTurns = ({
     }
     if (place === undefined) places.set(id, "new");
     // A second delivery can be waiting before we see the previous turn end.
-    if (place === "running") places.set(id, "returning");
-    if (place === undefined || place === "running") changed.touch();
+    if (place === "running" || place === "yielded") places.set(id, "returning");
+    if (place === undefined || place === "running" || place === "yielded")
+      changed.touch();
     return true;
   };
 
@@ -75,7 +76,8 @@ export const automaticTurns = ({
         .catch((error: unknown) => report("starting an automatic turn", error))
         .finally(() => {
           delivering.delete(id);
-          if (places.get(id) === "granted") places.set(id, "returning");
+          // Another gate kept the words. Only its wake should ask for a slot again.
+          if (places.get(id) === "granted") places.set(id, "yielded");
           changed.touch();
         });
     };
@@ -85,15 +87,21 @@ export const automaticTurns = ({
         const state = talk(id)?.pace().kind;
         if (delivering.has(id)) return false;
         if (place === "running") return state !== "runs";
-        return !ready || place === "returning" || state !== "waits";
+        return (
+          !ready ||
+          place === "returning" ||
+          place === "yielded" ||
+          state !== "waits"
+        );
       });
       await Promise.all(
         returning.map(async ([id, place]) => {
-          places.set(id, "returning");
+          if (place !== "yielded") places.set(id, "returning");
           if (place !== "new")
             await ask("release", { all: true }, { owner: id });
+          const yielded = places.get(id) === "yielded";
           places.delete(id);
-          if (talk(id)?.pace().kind === "waits") {
+          if (!yielded && talk(id)?.pace().kind === "waits") {
             if (enabled()) places.set(id, "new");
             else resume(id);
           }
@@ -145,7 +153,7 @@ export const automaticTurns = ({
           if (signal.aborted) break;
           report("waiting for automatic turns", error);
           for (const [id, place] of [...places]) {
-            if (place !== "running") {
+            if (place !== "running" && place !== "yielded") {
               resume(id);
               if (!delivering.has(id)) places.set(id, "returning");
             }
@@ -167,10 +175,31 @@ export const automaticTurns = ({
   };
   const inventory = () =>
     [...places].flatMap(([owner, place]) => {
-      if (place === "returning") return [];
+      if (place === "returning" || place === "yielded") return [];
       const waiting = talk(owner)?.pace().kind === "waits";
       if (!waiting && place !== "running") return [];
       return [{ owner, turn: true, state: waiting ? "queued" : "ready" }];
     });
-  return { paced, follow, inventory, waiting: (id: TendyId) => places.has(id) };
+  type Pools = (toolkit: string) => ResourceClient | undefined;
+  const withInventory =
+    (port: Pools): Pools =>
+    (toolkit) => {
+      const pool = port(toolkit);
+      if (toolkit !== "resources" || !pool) return pool;
+      return async (name, args, context) => {
+        const result = await pool(name, args, context);
+        return name === "held" &&
+          context.summary &&
+          context.owner === "board" &&
+          Array.isArray(result)
+          ? [...result, ...inventory()]
+          : result;
+      };
+    };
+  return {
+    paced,
+    follow,
+    withInventory,
+    waiting: (id: TendyId) => places.has(id),
+  };
 };

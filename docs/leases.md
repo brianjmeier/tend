@@ -229,7 +229,7 @@ blocks startup to prevent two owners from managing the same stack.
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/9d84000e96cc7720081b45bc68cec9a8502c040e/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/3560c4fcf89da464db4bec98ae106241f0f78793/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 
