@@ -219,7 +219,8 @@ type Actions = WordDetail["actions"];
 type Worker = {
   readonly tendy: TendyId;
   readonly name: string;
-  readonly tools: readonly string[];
+  /** Null when its role is not one a Tendy here can start, so Tend lists no tools for it. */
+  readonly tools: readonly string[] | null;
 };
 
 const branchActions = (
@@ -229,38 +230,46 @@ const branchActions = (
   worker: Worker,
 ): Actions => {
   const where = `in ${worker.name}'s worktree`;
+  // A role written before pr.prepareRewrite rewrites only the branch it already stands on.
+  const switches = worker.tools?.includes("pr.prepareRewrite") ?? false;
+  const needs = switches
+    ? `This switches to ${facts.headRef} if needed`
+    : `This needs ${worker.name} on ${facts.headRef}`;
   const viaWorker = (
     label: string,
     confirm: string,
     action: "squash" | "rebase",
-  ): Actions[number] => ({
-    label,
-    confirm: `${confirm} ${where} and push it? This switches to ${facts.headRef} if needed and waits for any earlier rewrite.`,
-    prompt: null,
-    call: {
+  ): Actions[number] => {
+    const rewrite = {
+      tool: action === "rebase" ? "branch.rebase" : "branch.squash",
+      input: {
+        base: facts.baseRef,
+        branch: facts.headRef,
+        head: facts.head,
+        ...(action === "squash" ? { message: facts.title } : {}),
+      },
+    };
+    const push = {
+      tool: "branch.push",
+      input: {
+        branch: facts.headRef,
+        lease: { kind: "rewrite", commit: facts.head },
+      },
+    };
+    const prepare = {
       tool: "pr.prepareRewrite",
       input: { ...ref, branch: facts.headRef },
-    },
-    then: [
-      {
-        tool: action === "rebase" ? "branch.rebase" : "branch.squash",
-        input: {
-          base: facts.baseRef,
-          branch: facts.headRef,
-          head: facts.head,
-          ...(action === "squash" ? { message: facts.title } : {}),
-        },
-      },
-      {
-        tool: "branch.push",
-        input: {
-          branch: facts.headRef,
-          lease: { kind: "rewrite", commit: facts.head },
-        },
-      },
-    ],
-    by: worker.tendy,
-  });
+    };
+    return {
+      label,
+      confirm: `${confirm} ${where} and push it? ${needs} and waits for any earlier rewrite.`,
+      prompt: null,
+      ...(switches
+        ? { call: prepare, then: [rewrite, push] }
+        : { call: rewrite, then: [push] }),
+      by: worker.tendy,
+    };
+  };
   const squash = viaWorker(
     "Squash commits",
     `Squash ${at} into one commit, “${facts.title}”,`,
@@ -273,8 +282,8 @@ const branchActions = (
   );
   return (facts.behindBase === 0 ? [squash] : [rebase, squash]).filter(
     (action) =>
-      [action.call, ...action.then].every((call) =>
-        worker.tools.includes(call.tool),
+      [action.call, ...action.then].every(
+        (call) => worker.tools?.includes(call.tool) ?? true,
       ),
   );
 };
@@ -583,7 +592,7 @@ export const pullDetail = async (
           name: entry.name,
           tools:
             tend.startable().find((one) => one.role === entry.role)?.holds ??
-            [],
+            null,
         };
   const status: Chip =
     facts.state === "open"

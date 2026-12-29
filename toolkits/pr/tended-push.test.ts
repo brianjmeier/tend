@@ -8,6 +8,7 @@ import {
   TOOL_DEADLINE_MS,
   type Answer,
   type Json,
+  type Role,
   type Toolkit,
   type Tend,
   type TendyId,
@@ -61,14 +62,22 @@ const fixerRole = defineRole({
   offeredFirst: false,
 });
 
-const plantedOf = (kit: typeof pr, ...extra: Toolkit[]): Garden => {
+const fixerWithout = (...left: string[]): Role => ({
+  ...fixerRole,
+  tools: fixerRole.tools.filter((tool) => !left.includes(String(tool))),
+});
+
+const plantedAs = (role: Role, kit: typeof pr, ...extra: Toolkit[]): Garden => {
   const g = garden({
     toolkits: [github, kit, branch, ...extra],
-    roles: [fixerRole],
+    roles: [role],
   });
   onGitHub(g.world, "t0ken");
   return g;
 };
+
+const plantedOf = (kit: typeof pr, ...extra: Toolkit[]): Garden =>
+  plantedAs(fixerRole, kit, ...extra);
 
 const planted = (): Garden => plantedOf(keeping);
 
@@ -1090,26 +1099,18 @@ describe("a tended pull request's card rebases and squashes it in its tender's w
     ]);
   });
 
-  test("a role without push cannot start a rewrite from the card", async () => {
-    const g = garden({
-      toolkits: [github, keeping, branch],
-      roles: [
-        {
-          ...fixerRole,
-          tools: fixerRole.tools.filter(
-            (tool) => String(tool) !== "branch.push",
-          ),
-        },
-      ],
+  for (const [left, offered] of [
+    [["branch.push"], []],
+    [["branch.rebase", "branch.squash"], []],
+    [["branch.squash", "pr.prepareRewrite"], ["Rebase on main"]],
+  ] as const)
+    test(`a role without ${left.join(" and ")} is offered ${offered.join() || "neither"}`, async () => {
+      const g = plantedAs(fixerWithout(...left), keeping);
+      await takenWithCommit(g);
+      expect((await offeredTo(g)).map((one) => one.label)).toEqual([
+        ...offered,
+      ]);
     });
-    onGitHub(g.world, "t0ken");
-    const taker = fixer(g, ORIGIN);
-    shows(g, 1, {});
-    await taker.call("pr.take", ONE);
-    shows(g, 1, {});
-    const card = await g.wordDetail(g.home, "#1");
-    expect(card?.actions.filter((one) => one.by !== null)).toEqual([]);
-  });
 
   test("a card with no tender whose worktree stands on the head offers neither", async () => {
     const g = planted();
@@ -1119,6 +1120,17 @@ describe("a tended pull request's card rebases and squashes it in its tender's w
     expect((card?.actions ?? []).filter((one) => one.by !== null)).toEqual([]);
   });
 });
+
+const offeredTo = async (g: Garden) => {
+  shows(g, 1, {});
+  const card = await g.wordDetail(g.home, "#1");
+  return (card?.actions ?? []).filter((one) => one.by !== null);
+};
+
+const callsIn = (action: Awaited<ReturnType<typeof offeredTo>>[number]) =>
+  [action.call, ...action.then].map((call) => call.tool);
+
+const OWN_ROLE = fixerWithout("pr.prepareRewrite");
 
 const takenWithCommit = async (g: Garden) => {
   const taker = fixer(g, ORIGIN);
@@ -1147,17 +1159,20 @@ describe("a card press rewrites the selected branch at the confirmed head", () =
     });
   }
 
-  for (const [first, next] of [
-    ["Rebase on main", "Squash commits"],
-    ["Squash commits", "Rebase on main"],
+  for (const [first, next, worn, role] of [
+    ["Rebase on main", "Squash commits", "a role that can switch", fixerRole],
+    ["Squash commits", "Rebase on main", "a role that can switch", fixerRole],
+    ["Rebase on main", "Squash commits", "a role that cannot", OWN_ROLE],
+    ["Squash commits", "Rebase on main", "a role that cannot", OWN_ROLE],
   ] as const) {
-    test(`${next} queued behind ${first} uses the head the first action pushed`, async () => {
+    test(`${next} queued behind ${first} by ${worn} uses the head the first action pushed`, async () => {
       const slow = (name: string) =>
         allowing(name, "branch." + name, async () => {
           await sleep(g.clock, TOOL_DEADLINE_MS * 0.6, null);
           return { kind: "allow", words: null, reason: "Reviewed" };
         });
-      const g: Garden = plantedOf(
+      const g: Garden = plantedAs(
+        role,
         keeping,
         slow("rebase"),
         slow("squash"),
@@ -1283,17 +1298,21 @@ describe("a card press rewrites the selected branch at the confirmed head", () =
     expect(g.record().pushes).toHaveLength(1);
   });
 
-  test("only identical presses share the same push", async () => {
-    const g = planted();
-    const { at } = await takenWithCommit(g);
-    shows(g, 1, { headRefOid: at });
-    shows(g, 1, { headRefOid: at });
-    shows(g, 1, { headRefOid: at, title: "Different squash message" });
-    const press = () => g.pressWord(g.home, "#1", "Squash commits", null);
-    const results = await Promise.all([press(), press(), press()]);
-    expect(results.map(kindOf)).toEqual(["done", "done", "gone"]);
-    expect(g.record().pushes).toHaveLength(1);
-  });
+  for (const [worn, role] of [
+    ["a role that can switch", fixerRole],
+    ["a role that cannot", OWN_ROLE],
+  ] as const)
+    test(`only identical presses by ${worn} share the same push`, async () => {
+      const g = plantedAs(role, keeping);
+      const { at } = await takenWithCommit(g);
+      shows(g, 1, { headRefOid: at });
+      shows(g, 1, { headRefOid: at });
+      shows(g, 1, { headRefOid: at, title: "Different squash message" });
+      const press = () => g.pressWord(g.home, "#1", "Squash commits", null);
+      const results = await Promise.all([press(), press(), press()]);
+      expect(results.map(kindOf)).toEqual(["done", "done", "gone"]);
+      expect(g.record().pushes).toHaveLength(1);
+    });
 
   test("a refused push stops the queued rewrite after the first local rewrite", async () => {
     const hold = allowing("hold", "branch.push", () => ({
@@ -1389,5 +1408,115 @@ describe("a card press guards the branch as well as the commit", () => {
       [],
       [],
     ]);
+  });
+});
+
+describe("a role that holds the rewrite and the push, but not the switch, keeps both buttons", () => {
+  test("they start at the rewrite and promise no switch", async () => {
+    const g = plantedAs(OWN_ROLE, keeping);
+    const { taker } = await takenWithCommit(g);
+    const offered = await offeredTo(g);
+    expect(offered.map((one) => [one.label, callsIn(one)])).toEqual([
+      ["Rebase on main", ["branch.rebase", "branch.push"]],
+      ["Squash commits", ["branch.squash", "branch.push"]],
+    ]);
+    for (const one of offered) {
+      expect(one.confirm).not.toContain("switches");
+      expect(one.confirm).toContain(
+        `This needs ${nameOf(taker)} on robin/pr-1 and waits for any earlier rewrite.`,
+      );
+    }
+  });
+
+  for (const label of ["Rebase on main", "Squash commits"])
+    test(`${label} pushes from the branch, and from another one refuses and moves nothing`, async () => {
+      const g = plantedAs(OWN_ROLE, keeping);
+      const { taker, at } = await takenWithCommit(g);
+      shows(g, 1, { headRefOid: at });
+      const pushed = doneOf(await g.pressWord(g.home, "#1", label, null));
+      const pushes = g.record().pushes;
+      expect(pushes.map((one) => one.push)).toMatchObject([
+        { lease: at, standing: { branch: "robin/pr-1", head: pushed.head } },
+      ]);
+      shows(g, 2, {});
+      await taker.call("pr.take", TWO);
+      shows(g, 1, { headRefOid: String(pushed.head) });
+      const refused = await g.pressWord(g.home, "#1", label, null);
+      expect(kindOf(refused)).toBe("invalid");
+      expect(why(refused)).toContain("robin/pr-2");
+      expect(await standsOn(taker)).toBe("robin/pr-2");
+      expect(g.record().pushes).toHaveLength(1);
+    });
+
+  test("a push from elsewhere cancels the queued squash", async () => {
+    const g = plantedAs(OWN_ROLE, keeping);
+    const { at } = await takenWithCommit(g);
+    g.world.http.respondAlways(() =>
+      detailOf(
+        {
+          ...pull(1, 1),
+          headRefOid: g.record().pushes.length ? head(1, 2) : at,
+        },
+        { login: TEND },
+      ),
+    );
+    const results = await Promise.all([
+      g.pressWord(g.home, "#1", "Rebase on main", null),
+      g.pressWord(g.home, "#1", "Squash commits", null),
+    ]);
+    expect(results.map(kindOf)).toEqual(["done", "gone"]);
+    expect(g.record().pushes).toHaveLength(1);
+  });
+
+  test("a garden setting that gives the role both toolkits whole gives it the switch too", async () => {
+    const g = plantedAs({ ...fixerRole, tools: [] }, keeping);
+    g.carry(g.home, "fixer", "pr");
+    g.carry(g.home, "fixer", "branch");
+    await takenWithCommit(g);
+    expect((await offeredTo(g)).map(callsIn)).toEqual([
+      ["pr.prepareRewrite", "branch.rebase", "branch.push"],
+      ["pr.prepareRewrite", "branch.squash", "branch.push"],
+    ]);
+  });
+});
+
+describe("a tender whose role is not one a Tendy here can start keeps both buttons", () => {
+  test("a role only a toolkit starts rewrites and pushes", async () => {
+    const quiet = allowing("starter", "branch.none", () => ({
+      kind: "allow",
+      words: null,
+      reason: "Reviewed",
+    }));
+    const starts = {
+      ...quiet,
+      supervises: { ...quiet.supervises!, helpers: [fixerRole.id] },
+    };
+    const g = plantedOf(keeping, starts);
+    const { taker, at } = await takenWithCommit(g);
+    expect(taker.startable().map((one) => String(one.role))).not.toContain(
+      "fixer",
+    );
+    shows(g, 1, { headRefOid: at });
+    const pressed = await g.pressWord(g.home, "#1", "Rebase on main", null);
+    expect(pressed.kind).toBe("done");
+    expect(g.record().pushes).toHaveLength(1);
+  });
+
+  test("a role since removed is refused by name on the press, and nothing is rewritten", async () => {
+    const g = planted();
+    const { taker, at } = await takenWithCommit(g);
+    g.roster.put({
+      ...getTendy(g.roster.roster(), idOf(taker))!,
+      role: "retired" as never,
+    });
+    expect((await offeredTo(g)).map((one) => one.label)).toEqual([
+      "Rebase on main",
+      "Squash commits",
+    ]);
+    shows(g, 1, { headRefOid: at });
+    const pressed = await g.pressWord(g.home, "#1", "Squash commits", null);
+    expect(kindOf(pressed)).toBe("denied");
+    expect(why(pressed)).toContain("retired");
+    expect([g.record().squashes, g.record().pushes]).toEqual([[], []]);
   });
 });
