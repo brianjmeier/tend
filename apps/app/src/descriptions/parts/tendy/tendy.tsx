@@ -15,7 +15,10 @@ import { createPortal } from "react-dom";
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index";
 import { ageOf } from "../../../../../../packages/view/src/age";
-import { stateWordsOf } from "../../../../../../packages/view/src/fill";
+import {
+  stateWordsOf,
+  wholeStateOf,
+} from "../../../../../../packages/view/src/fill";
 import {
   shownNameOf,
   type Tendy,
@@ -30,6 +33,7 @@ import { capture } from "../../../kit/pointer";
 import { useTouched } from "../../../screen/on-screen";
 import { Facts, FOCUS_RING } from "../../../kit/primitives";
 import { Tip, TipGroup } from "../../../kit/tip";
+import { NoticePlace, NoticesElsewhere } from "../../../notice-place";
 import { PaneIdentity } from "../../../shell/pane-id";
 import { readKept, writeKept, type Stashes } from "../../../composer/stash";
 import { escStops } from "../../../conversation/stop";
@@ -60,6 +64,7 @@ import {
   keptBubbleOf,
   modeOf,
   noRoomBeside,
+  noticeAbove,
   pulledHeightOf,
   readingOf,
   settledAt,
@@ -163,6 +168,8 @@ function BubbleTitle({
     );
   const standing = sameAge ? update.line : (details?.standing ?? "");
   const line = at === "the bar" ? "" : standing;
+  const unfolds =
+    at === "the chat" && (line !== "" || tendy.state.kind === "waits");
   const title = (
     <>
       <span
@@ -197,14 +204,23 @@ function BubbleTitle({
             className={cx(
               "min-w-0 wrap-anywhere",
               line !== "" && "shrink-0 text-faint",
-              line !== "" && !expanded
-                ? "max-w-1/2 truncate [&>span+span]:ml-1 peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]"
-                : "flex flex-wrap gap-x-2",
+              expanded
+                ? "flex max-h-[25vh] flex-wrap gap-x-2 overflow-y-auto"
+                : "truncate [&>span+span]:ml-1",
+              line !== "" &&
+                !expanded &&
+                "max-w-1/2 peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]",
             )}
           >
-            <Facts words={details.state} />
+            <Facts
+              words={
+                expanded
+                  ? [wholeStateOf(live.data, tendy), ...details.state.slice(1)]
+                  : details.state
+              }
+            />
           </span>
-          {line === "" ? null : (
+          {unfolds ? (
             <button
               type="button"
               aria-label={`${name}'s update`}
@@ -217,13 +233,13 @@ function BubbleTitle({
             >
               <Icon name={expanded ? "chevron_u" : "chevron_d"} size={12} />
             </button>
-          )}
+          ) : null}
         </span>
       )}
     </>
   );
   const layout = "flex min-w-0 flex-1 flex-col";
-  if (line === "") return <div className={layout}>{title}</div>;
+  if (!unfolds) return <div className={layout}>{title}</div>;
   return (
     <div
       className={cx(
@@ -422,6 +438,7 @@ export const Corner = memo(function Corner({
     },
   });
   const step = stepOf(settled, pane);
+  const noticesAbove = noticeAbove(kept, pane);
   const named = shownNameOf(live.data, planted);
   const foldKeys = escapeStops ? null : printedFor("out", "none");
   const words = kept.open
@@ -457,6 +474,16 @@ export const Corner = memo(function Corner({
           gap: GAP_PX,
         }}
       >
+        {noticesAbove ? (
+          <NoticePlace
+            stands="beside a message box"
+            className="min-h-0 max-w-full flex-1 justify-end *:max-h-44"
+            style={{
+              width: bubbleStyleOf(kept, pane).width,
+              marginBottom: -GAP_PX,
+            }}
+          />
+        ) : null}
         {kept.open ? (
           <div
             ref={drawnBubble}
@@ -553,7 +580,9 @@ export const Corner = memo(function Corner({
               )}
             >
               <MakeRoom.Provider value={makeRoom}>
-                {talk(tendy, shownIn(kept, settled, pane))}
+                <NoticesElsewhere when={noticesAbove} above={null}>
+                  {talk(tendy, shownIn(kept, settled, pane))}
+                </NoticesElsewhere>
               </MakeRoom.Provider>
             </div>
             {grips.map((grip) => (

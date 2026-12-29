@@ -5639,7 +5639,7 @@ describe("a question from a Tendy you are not looking at", () => {
       askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"),
     );
     const notice = notices()[0]!;
-    const place = notice.closest<HTMLElement>("[data-shell-toast]");
+    const place = notice.closest<HTMLElement>("[data-notice-place]");
     expect([
       place?.closest("[data-shell]") !== null,
       notice.closest(".fixed") === null,

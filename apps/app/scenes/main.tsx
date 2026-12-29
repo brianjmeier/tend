@@ -13,8 +13,9 @@ import { screensOf, type ScreenWindow } from "../src/screen/screen";
 import type { Appearances, Face } from "../src/settings/appearance";
 import { platformOf } from "../src/shell/keys";
 import { sceneClient } from "./client";
+import { NO_ALERTS } from "../src/asks/alerts";
 import { NO_ARRIVALS } from "../src/kit/offered";
-import { SceneApp } from "./scene-app";
+import { NOTHING_MORE, SceneApp } from "./scene-app";
 import { SEE } from "./see";
 import { sceneOf } from "./scenes";
 import { played, type Playing } from "./timeline";
@@ -146,6 +147,8 @@ window.addEventListener("message", (event) => {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <SceneApp
+      offered={NOTHING_MORE}
+      alerts={NO_ALERTS}
       arrivals={NO_ARRIVALS}
       scene={scene}
       client={client}

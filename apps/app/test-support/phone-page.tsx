@@ -2,8 +2,9 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { Client } from "../../../packages/client/src/index";
 import { KIT_VERSION } from "../../../packages/kit/src/index";
-import { TendyId } from "../../../packages/protocol/src/index";
+import { CallId, TendyId } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
+import type { Data } from "../../../packages/view/src/index";
 import { phoneWordsFor } from "../../../packages/view/src/phone-line";
 import { manualClock } from "../../../packages/world/src/manual-clock";
 import { sceneClient } from "../scenes/client";
@@ -11,6 +12,7 @@ import { agent, heardFrom } from "../scenes/decide";
 import { HERO } from "../scenes/hero";
 import { SceneApp } from "../scenes/scene-app";
 import { browserScroll, browserVisibility } from "../src/browser-window";
+import { QUIET_NOTIFIER, type Alerts } from "../src/asks/alerts";
 import { HOME_OPENING } from "../src/garden-app";
 import { NO_ARRIVALS } from "../src/kit/offered";
 import { LineWordGiven, type LineHeld } from "../src/phone/line-word";
@@ -22,6 +24,7 @@ import { memoryNotes } from "./starts";
 
 const moss = TendyId.spelled("t-moss");
 const juniper = TendyId.spelled("t-juniper");
+const ember = TendyId.spelled("t-ember");
 const drawings = [1, 2, 3, 4, 5, 6];
 const route = (lines: number) =>
   [
@@ -110,13 +113,69 @@ const offline = () => {
   for (const changed of lineWatchers) changed();
   breaks("the line dropped");
 };
-const renamed = (id: string, name: string) =>
+const changed = (id: string, change: Partial<Data["tendies"][number]>) =>
   stage.show({
     ...data(0),
     tendies: data(0).tendies.map((one) =>
-      one.id === id ? { ...one, name } : one,
+      one.id === id ? { ...one, ...change } : one,
     ),
   });
+const renamed = (id: string, name: string) => changed(id, { name });
+const waits = (id: string, forStep: string) =>
+  changed(id, {
+    state: { kind: "waits", forStep },
+    standing: { kind: "none" },
+  });
+const asked = (subject: string, own: number) => {
+  const ask = fixture().asks[0]!;
+  stage.show({
+    ...data(0),
+    asks: [
+      ...data(0).asks,
+      ...Array.from({ length: own }, (_, n) => ({
+        ...ask,
+        id: CallId.spelled(`ask-own-${n}`),
+        from: moss,
+        subject: `Which jar goes on shelf ${n + 1}?`,
+      })),
+      { ...ask, id: CallId.spelled("ask-new"), from: ember, subject },
+    ],
+  });
+};
+const wrote = (words: string) => {
+  const field = document.querySelector<HTMLTextAreaElement>(
+    "[data-composer] textarea",
+  )!;
+  field.focus({ preventScroll: true });
+  field.select();
+  document.execCommand("insertText", false, words);
+};
+const STARTS = { startTendies: true };
+const ALERTS: Alerts = {
+  kind: "main",
+  notifier: QUIET_NOTIFIER,
+  pairing: QUIET_NOTIFIER,
+  focus: { focused: () => true },
+};
+const starting = async () => {
+  const label = "New Tendy";
+  const opens = () =>
+    [...document.querySelectorAll<HTMLElement>("button")].find(
+      (one) =>
+        one.offsetWidth > 0 &&
+        (one.ariaLabel ?? one.textContent)?.trim() === label,
+    );
+  await until(() => opens() !== undefined);
+  opens()!.click();
+  await ready("[data-new-garden] textarea");
+};
+const bubble = async () => {
+  await press('[role="treeitem"][aria-label^="Moss"]');
+  await ready("[data-tendy-press]");
+  if (document.querySelector("[data-bubble]") === null)
+    await press("[data-tendy-press]");
+  await ready("[data-bubble] [data-composer]");
+};
 function Lined({ children }: { readonly children: ReactNode }) {
   const held = useSyncExternalStore(
     (changed) => {
@@ -235,12 +294,19 @@ Object.assign(window, {
     frame,
     offline,
     renamed,
+    waits,
+    asked,
+    wrote,
+    starting,
+    bubble,
   },
 });
 
 createRoot(document.getElementById("root")!).render(
   <Lined>
     <SceneApp
+      offered={STARTS}
+      alerts={ALERTS}
       scene={scene}
       client={client}
       arrivals={NO_ARRIVALS}

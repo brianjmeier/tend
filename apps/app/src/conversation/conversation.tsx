@@ -159,6 +159,7 @@ import {
 } from "../composer/print-line";
 import type { Notice } from "../kit/refusal";
 import { FileChip } from "../kit/file-chip";
+import { NoticePlace } from "../notice-place";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING, Press } from "../kit/primitives";
 import { useEvery, useTimers } from "../kit/timers";
@@ -1927,6 +1928,12 @@ export function Talk({
             </NotesContext.Provider>
           </WholesContext.Provider>
         </div>
+        {drawsTranscript === "hidden" ? null : (
+          <NoticePlace
+            stands="beside a message box"
+            className="absolute inset-x-4 inset-y-0 z-[4] row-start-1 row-end-2 mx-auto max-w-[800px] justify-end *:max-h-44"
+          />
+        )}
         <div
           className="row-span-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid px-5 touch:px-4"
           data-composer-column=""

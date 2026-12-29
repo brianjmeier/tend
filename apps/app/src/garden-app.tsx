@@ -102,6 +102,7 @@ import {
 } from "../../../packages/world/src/index";
 import type { Alerts } from "./asks/alerts";
 import { AskNotices } from "./asks/notices";
+import { NoticesElsewhere } from "./notice-place";
 import { NotesBlocked } from "./asks/system-notes-view";
 import { SignInPages } from "./asks/sign-in-pages";
 import { Skipping, type Skips } from "./asks/skip";
@@ -2906,39 +2907,41 @@ function Shell(props: ShellProps) {
   const gardensSeat = useCallback(
     (): ReactNode => (
       <ArrivingTendy.Provider value={draftingGarden ? null : arriving}>
-        <div
-          className={draftingGarden ? "hidden" : "contents"}
-          hidden={draftingGarden}
-        >
-          {talksAt.kind === "elsewhere" ? null : (
-            <TalksContext.Provider value={talksHeld}>
-              <TalksSurface
-                label={tabs.tabs.labelOf(activeSubject)}
-                here={talksAt.kind === "page" ? talksAt.tendy : home.id}
-                text={talksAt.kind === "page" ? TALK_PAGE : TALKS}
-                drawing={drawing}
-                insideFrame={insideFrame}
-                listing={frameListing}
-                seats={talkingSeats}
-                still={leaves.still}
+        <NoticesElsewhere when={draftingGarden} above={null}>
+          <div
+            className={draftingGarden ? "hidden" : "contents"}
+            hidden={draftingGarden}
+          >
+            {talksAt.kind === "elsewhere" ? null : (
+              <TalksContext.Provider value={talksHeld}>
+                <TalksSurface
+                  label={tabs.tabs.labelOf(activeSubject)}
+                  here={talksAt.kind === "page" ? talksAt.tendy : home.id}
+                  text={talksAt.kind === "page" ? TALK_PAGE : TALKS}
+                  drawing={drawing}
+                  insideFrame={insideFrame}
+                  listing={frameListing}
+                  seats={talkingSeats}
+                  still={leaves.still}
+                />
+              </TalksContext.Provider>
+            )}
+            {talksAt.kind !== "elsewhere" ? null : (
+              <GardenShell
+                layout={layout}
+                held={tabs}
+                drawnOf={tabDrawn}
+                presses={presses}
+                onWindow={stableOpenWindow}
+                onNotice={stableSetRefusal}
+                stepOf={stableStepOf}
+                onCommand={runCommand}
+                steps={steps}
+                ended={endedTab}
               />
-            </TalksContext.Provider>
-          )}
-          {talksAt.kind !== "elsewhere" ? null : (
-            <GardenShell
-              layout={layout}
-              held={tabs}
-              drawnOf={tabDrawn}
-              presses={presses}
-              onWindow={stableOpenWindow}
-              onNotice={stableSetRefusal}
-              stepOf={stableStepOf}
-              onCommand={runCommand}
-              steps={steps}
-              ended={endedTab}
-            />
-          )}
-        </div>
+            )}
+          </div>
+        </NoticesElsewhere>
         <div
           className={
             draftingGarden ? "flex min-h-0 min-w-0 flex-1 flex-col" : "hidden"
