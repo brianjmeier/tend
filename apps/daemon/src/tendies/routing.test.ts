@@ -1176,23 +1176,32 @@ describe("only a turn that was cut off is asked again", () => {
     await b.stop();
   });
 
+  const overloaded = refusedBy({ kind: "overloaded" });
+  const ended: Step = { kind: "tell", event: { kind: "turn-ended" } };
+  const exit: Step = { kind: "exit", code: 1 };
+
   test.each([
-    ["that has no other account", [ONE], [ONE]],
-    ["whose fallback cannot start", [ONE, PI], [ONE, PI]],
+    ["overload", [ONE], [overloaded, exit]],
+    ["a failed fallback", [ONE, PI], [overloaded, exit]],
+    ["a limit with no other account", [ONE], [refusedBy(spent), exit]],
+    ["a limit and the end of the turn", [ONE], [refusedBy(spent), ended, exit]],
+    ["overload and the end of the turn", [ONE], [overloaded, ended, exit]],
   ] as const)(
-    "a mail refused just before its program exits, on a Tendy %s, does not come back with a later refused one",
-    async (_what, rungs, known) => {
+    "a program exits after %s: its refused mail does not come back with a later refused one",
+    async (_what, rungs, steps) => {
       const b = await bench(
         [ladder("main", rungs, [BUILDER])],
-        setups(...known),
+        setups(...rungs),
       );
-      b.program.play([
-        refusedBy({ kind: "overloaded" }),
-        { kind: "exit", code: 1 },
-      ]);
-      b.program.play([refusedBy({ kind: "overloaded" })]);
+      b.program.play(steps);
+      b.program.play([overloaded]);
       await mailed(b, "send the letter");
-      expect(b.issues).toHaveLength(1);
+      expect(b.ran.live(TENDY)).toBeNull();
+      expect(b.issues.at(-1)).toContain("program exited");
+      expect([b.held(), b.owes()]).toEqual([null, false]);
+      b.fake.clock.advance(HOUR_MS + 1_000);
+      await settle();
+      const left = [b.held(), b.owes()];
       const again = await b.ran.launch({
         tendy: TENDY,
         tools: ["files.give"],
@@ -1209,10 +1218,53 @@ describe("only a turn that was cut off is asked again", () => {
       await mailed(b, "water the ferns");
       b.fake.clock.advance(HOUR_MS);
       await settle();
-      expect(asks(b).slice(1)).toEqual(["water the ferns", "water the ferns"]);
+      expect([left, asks(b)]).toEqual([
+        [null, false],
+        ["send the letter", "water the ferns", "water the ferns"],
+      ]);
       await b.stop();
     },
   );
+
+  test("a program exits after a refusal but the fallback still takes its mail once", async () => {
+    const b = await bench(
+      [ladder("main", [ONE, TWO], [BUILDER])],
+      setups(ONE, TWO),
+    );
+    b.program.play([refusedBy(spent), ended, exit]);
+    await mailed(b, "send the letter");
+    expect([routes(b.program), asks(b), b.owes(), b.issues]).toEqual([
+      [ONE, TWO],
+      ["send the letter", "send the letter"],
+      false,
+      [],
+    ]);
+    await b.stop();
+  });
+
+  test("an old run ending after its fallback refuses does not call off the new mail", async () => {
+    const b = await bench(
+      [ladder("main", [ONE, TWO], [BUILDER])],
+      setups(ONE, TWO),
+    );
+    b.program.play([refusedBy(spent), ended, { kind: "pause" }, exit]);
+    b.program.play([overloaded]);
+    await mailed(b, "send the letter");
+    expect(routes(b.program)).toEqual([ONE, TWO]);
+    expect(b.ran.live(TENDY)?.plan.route).toEqual(TWO);
+    expect(b.owes()).toBe(true);
+    b.program.carryOn();
+    await settle();
+    expect(b.owes()).toBe(true);
+    b.fake.clock.advance(HOUR_MS + 1_000);
+    await settle();
+    expect(asks(b)).toEqual([
+      "send the letter",
+      "send the letter",
+      "send the letter",
+    ]);
+    await b.stop();
+  });
 
   test("a refused mail that waits for its retry is asked again, once, as soon as another mail is answered there", async () => {
     const b = await bench([ladder("own", [OWN], [BUILDER])], []);
@@ -2337,7 +2389,7 @@ describe("a refusal is charged to the account that gave it", () => {
     await b.stop();
   });
 
-  test("a move waiting behind launches that do not end has not started: a refusal where the Tendy still runs is routed, and with the account it waited for now spent, it holds and the waiting move is dropped", async () => {
+  const waitingForLaunch = async (when: "exit" | "spent") => {
     const b = await bench(
       [ladder("main", [ONE, TWO], [BUILDER])],
       setups(ONE, TWO),
@@ -2384,13 +2436,17 @@ describe("a refusal is charged to the account that gave it", () => {
       on: ONE,
     });
     await settle();
-    await b.choices.mark(accountOf(TWO), individual);
-    turns.send(TENDY, {
-      kind: "model-refused",
-      refusal: individual,
-      said: null,
-      on: ONE,
-    });
+    const exits = when === "exit";
+    if (exits) turns.send(TENDY, { kind: "program-exited" });
+    else {
+      await b.choices.mark(accountOf(TWO), individual);
+      turns.send(TENDY, {
+        kind: "model-refused",
+        refusal: individual,
+        said: null,
+        on: ONE,
+      });
+    }
     await settle();
     const held = routed.held(TENDY);
     for (const tendy of ahead)
@@ -2405,14 +2461,22 @@ describe("a refusal is charged to the account that gave it", () => {
         goesOn: false,
       });
     await settle();
-    expect([held, turns.switches().map((one) => one.tendy)]).toEqual([
-      { kind: "at", at: stampOf(FAKE_START + HOUR_MS) },
-      ahead,
-    ]);
+    expect([held, turns.switches().map((one) => one.tendy)]).toEqual(
+      exits
+        ? [null, [...ahead, TENDY]]
+        : [{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, ahead],
+    );
+    if (exits) expect(routed.issue(TENDY)).toBeNull();
     life.abort();
     await following;
     await b.stop();
-  });
+  };
+
+  test("a fallback waiting behind other launches survives the old program's exit", () =>
+    waitingForLaunch("exit"));
+
+  test("a fallback waiting behind other launches is dropped when its target account is spent", () =>
+    waitingForLaunch("spent"));
 });
 
 describe("a person's pick of a marked account is tried", () => {

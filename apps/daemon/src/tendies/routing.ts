@@ -263,8 +263,7 @@ export const routing = (options: RoutingOptions): Routing => {
   };
 
   const dropped = async (tendy: TendyId): Promise<void> => {
-    paid(tendy);
-    streaks.delete(tendy);
+    settle(tendy);
     await conversations.of(tendy)?.callOff(0);
   };
 
@@ -364,7 +363,6 @@ export const routing = (options: RoutingOptions): Routing => {
             moving.delete(tendy);
             redecide.delete(tendy);
             await dropped(tendy);
-            settle(tendy);
             problem(
               tendy,
               "The program exited and the fallback could not start. " +
@@ -519,6 +517,18 @@ export const routing = (options: RoutingOptions): Routing => {
     if (event.kind === "model-refused")
       return refused(tendy, event.refusal, event.said, event.on);
     if (event.kind === "words-held") return heldForSignIn(tendy);
+    if (event.kind === "program-exited") {
+      if (!pending.has(tendy) || moving.has(tendy) || waiting.has(tendy))
+        return;
+      if (holds.has(tendy)) resolved(tendy);
+      ticking.clear(tendy, "wake");
+      await dropped(tendy);
+      problem(
+        tendy,
+        "The program exited before the refused message could be retried.",
+      );
+      return;
+    }
     if (event.kind === "stopped") {
       settle(tendy);
       resolved(tendy);

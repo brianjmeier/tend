@@ -866,6 +866,7 @@ export type TurnEvent =
   | { readonly kind: "background"; readonly work: BackgroundWork }
   | { readonly kind: "person-said"; readonly how: "typed" | "pressed" }
   | { readonly kind: "words-held" }
+  | { readonly kind: "program-exited" }
   | { readonly kind: "stalled"; readonly silentForMs: number }
   | { readonly kind: "working" }
   | { readonly kind: "compacting" }

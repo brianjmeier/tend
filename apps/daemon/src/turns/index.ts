@@ -2443,6 +2443,8 @@ const owned = ({
       cutForSwitch();
     }
     if (items.resting()) await restTurn();
+    if (event.kind === "exited" && !running.endedByTend?.aborted)
+      tell(tendy, { kind: "program-exited" });
     await restIfStoppedAndOver();
     if (event.kind === "context-reset")
       await keepRows([compacted(event.summary)], [null]);
