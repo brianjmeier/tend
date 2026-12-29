@@ -1,7 +1,13 @@
 import "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  within,
+} from "@testing-library/react";
 
 import {
   CallId,
@@ -94,6 +100,7 @@ const drawn = (data: Data, copies: number, drafts = draftsOf()) => {
   scroll.tall = 600;
   scroll.extent = { width: 600, height: copies * APART_PX };
   const text = DRAWN(copies);
+  const { presses, seen } = recordedPresses(UNSCRIPTED);
   const view = render(
     <KeptDrafts.Provider value={drafts}>
       <Surface
@@ -106,7 +113,7 @@ const drawn = (data: Data, copies: number, drafts = draftsOf()) => {
               here: MOSS_GARDEN,
               inView: GARDEN_IN_VIEW,
             },
-            recordedPresses(UNSCRIPTED).presses,
+            presses,
             () => {},
           ),
           window: windowOf({
@@ -129,6 +136,7 @@ const drawn = (data: Data, copies: number, drafts = draftsOf()) => {
   });
   return {
     cards,
+    seen,
     scroll,
     place: () =>
       view.container.querySelector<HTMLElement>("[data-board-column]")!.style
@@ -176,6 +184,31 @@ for (const at of [0, 1, 2])
       at,
     ]);
   });
+
+test("answering across two copies shows the shared words without a second editor and sends exactly those words", async () => {
+  const { cards, seen } = drawn(TWO_QUESTIONS, 2);
+  const [first, second] = cards;
+  press(first!, OWN);
+  fireEvent.change(document.activeElement!, {
+    target: { value: "Per person" },
+  });
+  press(second!, "[data-option]", 1);
+  const passive = within(second!);
+  const words = passive.getByText("Per person").textContent;
+  expect(passive.queryByRole("textbox", { name: /^Your answer:/ })).toBeNull();
+  await act(async () => {
+    fireEvent.click(passive.getByRole("button", { name: "Answer" }));
+  });
+  expect(seen).toContainEqual({
+    kind: "answer",
+    ask: CAP,
+    version: 2,
+    replies: [
+      { kind: "words", words },
+      { kind: "picked", labels: ["Per endpoint"], words: "" },
+    ],
+  });
+});
 
 test("a copy that opened nothing for an answer written on another shows its words once My own answer is pressed there, and only for that question", () => {
   const { cards, focusedIn } = drawn(TWO_QUESTIONS, 2);

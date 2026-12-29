@@ -103,6 +103,7 @@ function AsideChoice({
   held,
   glyph,
   word,
+  answer,
   shortcut,
   onChoose,
 }: {
@@ -111,6 +112,7 @@ function AsideChoice({
   readonly held: boolean;
   readonly glyph: IconName;
   readonly word: string;
+  readonly answer: string;
   readonly shortcut: string | null;
   readonly onChoose: () => void;
 }) {
@@ -122,17 +124,41 @@ function AsideChoice({
       aria-keyshortcuts={shortcut ?? undefined}
       aria-checked={on}
       disabled={held}
-      className={
-        on ? cx(choiceClass(true), "press-label") : labelledPress("ghost")
-      }
+      aria-label={word}
+      title={answer || undefined}
+      className={cx(
+        on ? cx(choiceClass(true), "press-label") : labelledPress("ghost"),
+        answer !== "" && "grow",
+      )}
       onClick={onChoose}
     >
       <Icon name={glyph} size={14} />
-      {word}
+      {answer === "" ? (
+        word
+      ) : (
+        <span className="relative grow text-left">
+          <span className="invisible">{word}</span>
+          <span className="absolute inset-0 truncate">{answer}</span>
+        </span>
+      )}
       {shortcut === null ? null : <KeyHint keys={shortcut} />}
     </button>
   );
 }
+
+export const useAnswerField = () => {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const requested = useRef(false);
+  useLayoutEffect(() => {
+    if (requested.current) focusKept(ref.current);
+    requested.current = false;
+  });
+  const request = () => {
+    if (ref.current) focusKept(ref.current);
+    else requested.current = true;
+  };
+  return { ref, request };
+};
 
 export function AsideChoices({
   at,
@@ -143,14 +169,10 @@ export function AsideChoices({
   className,
   answering,
 }: AsideProps) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  const requested = useRef(false);
-  useLayoutEffect(() => {
-    if (requested.current) focusKept(field.current);
-    requested.current = false;
-  });
+  const field = useAnswerField();
   if (question.asides === "none") return null;
   const taken = chosen.aside;
+  const elsewhere = answering.elsewhere[at];
   return (
     <div
       data-asides={at}
@@ -167,9 +189,10 @@ export function AsideChoices({
           held={held}
           glyph="pencil"
           word={OWN_ANSWER}
+          answer={taken === "own" && elsewhere ? chosen.words : ""}
           shortcut="W"
           onChoose={() => {
-            requested.current = true;
+            field.request();
             answering.chooseAside(at, "own");
           }}
         />
@@ -180,19 +203,20 @@ export function AsideChoices({
             held={held}
             glyph="minus"
             word={LEAVE_OUT}
+            answer=""
             shortcut={null}
             onChoose={() => answering.chooseAside(at, "out")}
           />
         )}
       </div>
-      {taken === "own" && !answering.elsewhere[at] ? (
+      {taken === "own" && !elsewhere ? (
         <textarea
           rows={1}
           data-aside-words="own"
           aria-keyshortcuts="W"
           aria-label={`Your answer: ${linksByName(question.words)}`}
           autoComplete="off"
-          ref={field}
+          ref={field.ref}
           placeholder="Your answer"
           disabled={held}
           className={cx(

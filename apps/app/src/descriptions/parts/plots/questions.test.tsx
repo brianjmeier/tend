@@ -215,12 +215,14 @@ describe("questions first on the phone's garden board", () => {
     });
     fireEvent.click(sheet().getByRole("button", { name: "Close" }));
     const focused = await focusAskedWhile(() => openAsk(/Cap per endpoint/));
-    expect(sheet().getByDisplayValue("Per person")).toBeTruthy();
+    const restored = sheet().getByDisplayValue("Per person");
     expect([
       pressed,
       focused.filter(({ by }) => by?.startsWith("Your answer")),
       raised(),
     ]).toEqual([true, [], false]);
+    fireEvent.click(sheet().getByRole("button", { name: "My own answer" }));
+    expect(document.activeElement === restored).toBe(true);
   });
 
   test("a new reader on a ruled-out branch needs consent even after leaving and reopening the map", async () => {

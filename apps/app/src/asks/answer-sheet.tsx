@@ -61,7 +61,7 @@ import {
   type Drafts,
 } from "./answering";
 import { useClearOne } from "./clear-all";
-import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
+import { LEAVE_OUT, OWN_ANSWER, useAnswerField } from "./question-words";
 import { Opens, Questions } from "./question-map";
 import { Skipping, SkipPress } from "./skip";
 import { AskWhy } from "./why";
@@ -175,12 +175,14 @@ function Aside({
 }
 
 function Field({
+  ref,
   label,
   words,
   opened,
   onWrite,
   onCommit,
 }: {
+  readonly ref: RefObject<HTMLTextAreaElement | null> | null;
   readonly label: string;
   readonly words: string;
   readonly opened: boolean;
@@ -189,6 +191,7 @@ function Field({
 }) {
   return (
     <textarea
+      ref={ref}
       rows={2}
       aria-label={label}
       placeholder={label}
@@ -251,7 +254,7 @@ function Question({
 }) {
   const [asked, setAsked] = useState<Writing>("none");
   const writing = writingOf(question, chosen, asked);
-  const opened = asked !== "none" || answering.chosenHere;
+  const field = useAnswerField();
   const withNotes = chosen.picked.filter(
     (label) => wordsUnder(chosen, label) !== "",
   );
@@ -262,6 +265,7 @@ function Question({
   const notable =
     question.ownWords === "each option" && chosen.picked.length > 0;
   const own = () => {
+    field.request();
     if (question.asides !== "none") answering.chooseAside(at, "own");
     setAsked("own");
   };
@@ -344,7 +348,8 @@ function Question({
         <Field
           label={`${WORDS.ownField}: ${question.words}`}
           words={chosen.words}
-          opened={opened}
+          ref={field.ref}
+          opened={false}
           onWrite={writeOwn}
           onCommit={answering.send}
         />
@@ -355,7 +360,8 @@ function Question({
               key={label}
               label={`${WORDS.noteField} on ${label}`}
               words={wordsUnder(chosen, label)}
-              opened={opened}
+              ref={null}
+              opened={asked === "note" || answering.chosenHere}
               onWrite={(words) => answering.writeUnder(at, label, words)}
               onCommit={answering.send}
             />

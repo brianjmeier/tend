@@ -81,9 +81,18 @@ const answering = (view: Bun.WebView, { height, mobile }: Held) => {
   };
   // How far the part moved on the screen in any frame while the act was done.
   const moved = async (part: string, act: () => Promise<unknown>) => {
+    const place = () =>
+      view.evaluate(`[
+      ${part}.closest("[data-board-column]").style.transform,
+      ${part}.closest("[data-board-page]").scrollTop,
+      window.scrollY,
+    ]`);
+    const before = await place();
     await view.evaluate(`board.follow(${part})`);
     await act();
-    return (await view.evaluate("board.followed()")) as number;
+    const distance = (await view.evaluate("board.followed()")) as number;
+    expect(await place()).toEqual(before);
+    return distance;
   };
   const press = async (copy: Copy, question: number, choice: string) => {
     const part = partOf(copy, question, choice);
@@ -141,6 +150,10 @@ for (const [name, held] of [
           ).toBe(true);
           moves.push(await type(copy, 0, LINES));
           expect(await view.evaluate(`${field}.value`)).toBe(LINES.join(""));
+          const other = copy === "upper" ? "middle" : "upper";
+          expect(
+            await view.evaluate(`${partOf(other, 0, OWN)}.innerText`),
+          ).toContain("One");
           for (const [at, choice] of [
             [1, OPTION],
             [1, OUT],
