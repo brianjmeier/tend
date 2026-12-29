@@ -889,6 +889,27 @@ describe("a Tendy whose message needs a reply", () => {
     ]);
   });
 
+  test("two waits share the delivery of a changed reply without a later gap warning", async () => {
+    const { g, moss, slack: pretend } = await asking(TO_ANA);
+    await send(moss, atTop(TO_ANA, true));
+    pretend.say("ana", "Checking.", null);
+    await look(g, REPLY_LOOK_MS);
+    pretend.change("Checking.", "Confirmed.");
+    await look(g, REPLY_LOOK_MS);
+    expect(mailTo(g, moss)).toHaveLength(1);
+    await look(g, LETTERS_APART_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    expect(mailTo(g, moss)[1]).toContain("Confirmed.");
+    expect(mailTo(g, moss)[1]).toContain("You also wait for a reply");
+    for (let i = 0; i < 16; i++) {
+      pretend.say("ben", `Unrelated ${i}.`, null);
+      await look(g, REPLY_LOOK_MS);
+    }
+    await look(g, LETTERS_APART_MS);
+    expect(mailTo(g, moss)).toHaveLength(2);
+    expect(g.promised(idOf(moss))).toHaveLength(2);
+  });
+
   test("a letter that ends one question without news of the channel neither names the other nor holds back its first letter", async () => {
     const { g, moss, slack: pretend } = await asking(TO_NOBODY);
     await send(moss, atTop("And who can write them?", true));

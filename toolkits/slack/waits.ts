@@ -358,19 +358,14 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
       });
     return SETTLED;
   }
-  const words = heardWords(
-    wait,
-    news,
-    late,
-    over,
-    gap ? (missedEdit ? asked : from) : null,
-    ((await waiting(tend)) ?? []).filter(
-      (one) =>
-        one.kind === "reply" &&
-        one.channel === wait.channel &&
-        (wait.kind === "watch" || one.thread !== wait.thread),
-    ),
+  const others = ((await waiting(tend)) ?? []).filter(
+    (one) =>
+      one.kind === "reply" &&
+      one.channel === wait.channel &&
+      (wait.kind === "watch" || one.thread !== wait.thread),
   );
+  const unreadFrom = gap ? (missedEdit ? asked : from) : null;
+  const words = heardWords(wait, news, late, over, unreadFrom, others);
   const mailed = await tellOnce(
     {
       store: tend.store,
@@ -385,14 +380,35 @@ const hear = async (tend: Tend, me: TendyId, wait: Wait): Promise<Outcome> => {
   if (mailed.kind === "unsaid")
     return { kind: "failed", refusal: refusal("unreachable", mailed.why) };
   await sawNews(tend, me, wait.channel, news);
-  if (news.channel.length > 0 || gap)
-    await tend.store.put(letterKey(me, wait.channel), {
-      at: now,
-      asked: saysNoMore && !readAll ? newest : asked,
-      read: newest,
-    });
-  if (over) await tend.store.remove(key);
-  else if (pending) await progress({ pendingEdit: null, through: newest });
+  await tend.store.transact((stored) => {
+    const changes = new Map<string, Json | null>();
+    if (news.channel.length > 0 || gap) {
+      changes.set(letterKey(me, wait.channel), {
+        at: now,
+        asked: saysNoMore && !readAll ? newest : asked,
+        read: newest,
+      });
+      const delivered = new Set(news.posts.map((post) => post.ts));
+      for (const other of others) {
+        const otherKey = keyOf(other.kind, me, other);
+        const held = stored.get(otherKey);
+        if (!isRecord(held) || held["since"] !== other.since) continue;
+        const ts = held["pendingEdit"];
+        if (
+          typeof ts === "string" &&
+          (delivered.has(ts) || (unreadFrom !== null && ts > unreadFrom))
+        )
+          changes.set(otherKey, { ...held, pendingEdit: null });
+      }
+    }
+    const held = stored.get(key);
+    if (isRecord(held) && held["since"] === wait.since) {
+      if (over) changes.set(key, null);
+      else if (pending)
+        changes.set(key, { ...held, pendingEdit: null, through: newest });
+    }
+    return changes;
+  });
   return SETTLED;
 };
 
