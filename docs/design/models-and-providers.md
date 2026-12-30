@@ -101,7 +101,9 @@ a second key for a provider it is already signed in to, so Tend offers none
 there.
 
 A key given the name of an earlier saved name is held under that name, so its
-daily reset, bans and limits stay. Until then the saved name works as before.
+daily reset, bans and limits stay. If Tend can then no longer use the key, work
+on it waits. Until a key is added the saved name works as before, and work can be
+locked to it.
 
 A choice, match, ban or role limit saved on the program's own sign-in also
 covers the providers it is signed in to.
@@ -203,6 +205,9 @@ current providers and saved usage limits. A return opens a fresh session
 and includes the history with the next message.
 
 ## Existing installations
+
+A model whose ID names a region used to join its release from other providers.
+It is now a model of its own, so choose it again where you want that region.
 
 On first open, Tend retires saved account orders and pools. Affected
 garden presets and reviewers wait until you choose. One model or provider

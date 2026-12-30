@@ -817,7 +817,7 @@ test("a direct API key stays in machine secrets, and a lock cannot silently foll
   });
   expect(
     await keys.read({ ...ENTRIES[0]!, executable: "/other" }, tag.name),
-  ).toBeNull();
+  ).toBe("unusable");
   expect(await keys.read(ENTRIES[1]!, tag.name)).toBeNull();
   expect((await keys.add(input)).kind).toBe("refused");
   expect((await keys.remove(CLAUDE, tag.name)).kind).toBe("done");
@@ -942,7 +942,8 @@ test("a key stops being used once Pi reaches the provider at another address, an
       JSON.stringify({ providers: { litellm } }),
     );
   const read = async (id: string) =>
-    (await b.keys.read(ENTRIES[1]!, CredentialName.spelled(id))) !== null;
+    typeof (await b.keys.read(ENTRIES[1]!, CredentialName.spelled(id))) ===
+    "object";
   await b.add("Team", "litellm");
   await b.add("Codex 2", "openai");
   expect([await read("api.k1"), await read("api.k2")]).toEqual([true, true]);

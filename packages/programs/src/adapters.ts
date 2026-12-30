@@ -32,7 +32,7 @@ import {
   type ReadsKnownProjects,
 } from "./project-settings";
 import type { SpentSigns } from "./spent";
-import type { ApiConnection, ProgramAuth } from "./auth";
+import type { HeldKey, ProgramAuth } from "./auth";
 import * as piHook from "./pi/hook";
 
 export { FOUND_BY_SEARCH } from "./claude-code/launch";
@@ -41,7 +41,7 @@ export type Made = {
   readonly api?: (
     entry: ProgramEntry,
     name: CredentialName,
-  ) => Promise<ApiConnection | null>;
+  ) => Promise<HeldKey>;
   readonly world: World;
   readonly homes: string;
   readonly spent: SpentSigns;
@@ -65,7 +65,12 @@ export const ADAPTERS: Adapters = {
   "claude-code": {
     make: ({ world, homes, spent, api }, entry) =>
       claudeCode(world, {
-        api: api ? (name) => api(entry, name) : undefined,
+        api: api
+          ? async (name) => {
+              const held = await api(entry, name);
+              return held === "unusable" ? null : held;
+            }
+          : undefined,
         name: entry.name,
         executable: entry.executable,
         homes,

@@ -148,7 +148,7 @@ const reviewOf = (
 ): ModelMatch | undefined =>
   matches.find(
     (r) =>
-      r.provider === listingOf(provider, m) &&
+      (r.provider === listingOf(provider, m) || r.provider === provider) &&
       r.program === program &&
       r.id === m.id,
   );

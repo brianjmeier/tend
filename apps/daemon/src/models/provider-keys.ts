@@ -6,6 +6,7 @@ import {
   type Answer,
   type ProgramName,
 } from "../../../../packages/protocol/src/index";
+import type { HeldKey } from "../../../../packages/programs/src/auth";
 import type { Adapters } from "../../../../packages/programs/src/adapters";
 import type { ProgramEntry } from "../../../../packages/programs/src/entries";
 import {
@@ -124,18 +125,24 @@ export function providerKeys(
       }
       return models.removeAccount(held.account);
     });
-  const read = async (entry: ProgramEntry, name: CredentialName) => {
+  const read = async (
+    entry: ProgramEntry,
+    name: CredentialName,
+  ): Promise<HeldKey> => {
     const api = find(entry.name, name)?.api;
+    if (!api) return null;
     const { keys } = adapters[entry.kind].auth;
-    if (!api || !keys || !entry.on || api.executable !== entry.executable)
-      return null;
+    if (!keys || !entry.on || api.executable !== entry.executable)
+      return "unusable";
     const now =
       keys.address === "asked"
         ? keys.endpoint(api.endpoint)
         : await keys.endpoint(world, api.provider ?? "");
-    if (now.kind === "none" || now.endpoint !== api.endpoint) return null;
+    if (now.kind === "none" || now.endpoint !== api.endpoint) return "unusable";
     const key = await store.read(secretId(name)).catch(() => null);
-    return key ? { key, provider: api.provider, endpoint: api.endpoint } : null;
+    return key
+      ? { key, provider: api.provider, endpoint: api.endpoint }
+      : "unusable";
   };
   return {
     add,

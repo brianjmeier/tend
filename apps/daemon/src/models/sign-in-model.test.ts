@@ -299,10 +299,16 @@ describe("what was saved before providers were told apart", () => {
     ]);
   });
 
-  test("a saved name is still a key and still offers every model the program lists", () => {
+  test("a saved name is still a key, offers every model the program lists, and can be the only one used", () => {
     const work = plan(null, LISTED, [saved]).connections.find(
       (one) => heldBy(one.account.credential).kind === "name",
     );
-    expect([work?.billing, work?.offers.length]).toEqual(["key", 3]);
+    expect([work?.billing, work?.offers.length, work?.lockable]).toEqual([
+      "key",
+      3,
+      true,
+    ]);
+    const held = plan(chose(codex.id, tagged("work")), LISTED, [saved]).routes;
+    expect(held.map(({ credential }) => credential)).toEqual([tagged("work")]);
   });
 });

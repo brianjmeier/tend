@@ -170,7 +170,7 @@ export const programConnections = (
             ...base(setup),
             ...EVERYTHING,
             catalog: listed,
-            lockable: false,
+            lockable: true,
           },
     ),
   ];

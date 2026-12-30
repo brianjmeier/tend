@@ -9,7 +9,6 @@ import {
   withoutStandIn,
   EMPTY_PROVIDER_CHOICE as EMPTY,
   accountNamed,
-  heldBy,
   providerId,
   sameModelAccount,
   sameJson,
@@ -177,6 +176,7 @@ export function ProviderPicker({
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
   const applying = applied !== null && sameJson(value, applied.before);
+  if (applied !== null && !applying) apply(null);
   const pick = standsAside((applying ? applied.next : value) ?? EMPTY);
   const { model, effort, lock } = providerSelection(pick, defaults);
   const rows = useMemo(() => catalogRows(options), [options]);
@@ -246,12 +246,6 @@ export function ProviderPicker({
   const via = next ? providerWords(options, next) : null;
   const served = next ? nextOffer(next) : null;
   const locked = lock ? providerWords(options, lock.account) : null;
-  const loose = options.available.flatMap(({ account }) => {
-    const held = heldBy(account.credential);
-    return held.kind === "name" && !providerWords(options, account).lockable
-      ? [held.name]
-      : [];
-  });
   const update = async (part: Partial<ProviderChoice>): Promise<void> => {
     if (busy) return;
     const whole = { ...pick, ...part };
@@ -382,15 +376,6 @@ export function ProviderPicker({
                 </button>
               );
             })}
-          {loose.length > 0 && (
-            <p className={SUB}>
-              {loose.join(", ")} cannot be locked to: Tend knows{" "}
-              {loose.length === 1
-                ? "its name, not its key"
-                : "their names, not their keys"}
-              .
-            </p>
-          )}
         </>
       ) : (
         <>

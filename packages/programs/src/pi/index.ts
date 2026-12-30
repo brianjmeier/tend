@@ -22,7 +22,7 @@ import {
   toolsAt,
 } from "./launch";
 import { exchanged, MODELS_CWD, unavailable } from "../models";
-import type { ApiConnection } from "../auth";
+import type { HeldKey } from "../auth";
 import { missing } from "../launch-refusals";
 import { NO_KEY, onKey, type OnKey } from "./key-add-on";
 import { hearing, MODELS_ARGS, modelsAsked } from "./models";
@@ -49,7 +49,7 @@ export type PiOptions = {
   readonly executable: string;
   readonly homes: string;
   readonly spent: SpentSigns;
-  readonly api: (name: CredentialName) => Promise<ApiConnection | null>;
+  readonly api: (name: CredentialName) => Promise<HeldKey>;
 };
 
 const NO_KEY_HELD =
@@ -64,8 +64,8 @@ const keyFor = async (
   const name = keyNameOf(credential);
   if (name === null) return NO_KEY;
   const held = await options.api(name);
-  if (held !== null) return onKey(world, folder, held);
-  return heldBy(credential).kind === "name"
+  if (held !== null && held !== "unusable") return onKey(world, folder, held);
+  return held === null && heldBy(credential).kind === "name"
     ? { args: [], env: [[TAG_VARIABLE, name]] }
     : missing(NO_KEY_HELD);
 };

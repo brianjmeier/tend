@@ -25,6 +25,8 @@ export type ApiKey = { readonly endpoint: string; readonly key: string };
 
 export type ApiConnection = ApiKey & { readonly provider: string | null };
 
+export type HeldKey = ApiConnection | "unusable" | null;
+
 export type ProgramAuth = {
   readonly takes: Takes;
   readonly billing: (daemon: Daemon) => "subscription" | "managed";

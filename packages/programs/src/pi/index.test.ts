@@ -27,7 +27,7 @@ import {
 } from "../index";
 import { FREEFORM } from "./asks";
 import { PI, pi } from "./index";
-import type { ApiConnection } from "../auth";
+import type { HeldKey } from "../auth";
 import { addOn, TAG_VARIABLE } from "./launch";
 import { STATS_COMMAND } from "./translate";
 import { installUnder } from "../../../world/src/install";
@@ -673,7 +673,7 @@ describe("a key Tend holds for Pi", () => {
     endpoint: "https://proxy.example.com/v1",
     key: "sk-$held",
   };
-  const onKey = (w: FakeWorld, api: ApiConnection | null) =>
+  const onKey = (w: FakeWorld, api: HeldKey) =>
     pi(w.world, {
       api: async () => api,
       name: PI,
@@ -743,6 +743,20 @@ describe("a key Tend holds for Pi", () => {
     expect((await program.launch(keyed, signal())).kind).toBe("missing");
     expect((await program.models(signal(), credential)).kind).toBe(
       "unavailable",
+    );
+    expect(w.processes.ran()).toEqual([]);
+  });
+
+  test("held under a saved name refuses once it cannot be used, and never falls back to that name", async () => {
+    const w = fake();
+    const named = plan({
+      route: {
+        ...route("high"),
+        credential: { kind: "tag", name: CredentialName.spelled("work") },
+      },
+    });
+    expect((await onKey(w, "unusable").launch(named, signal())).kind).toBe(
+      "missing",
     );
     expect(w.processes.ran()).toEqual([]);
   });
