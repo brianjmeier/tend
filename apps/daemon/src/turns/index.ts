@@ -3448,13 +3448,15 @@ export const conversations = (
         const rows = await owner.transcript.append([edgeOf("stopped")]);
         appended(tendy, rows, [null]);
       }
-      if (changed.held.words !== was.words) owner.holdsFor = null;
+      if (changed.held.words.some((one) => !was.words.includes(one)))
+        owner.holdsFor = null;
+      const waitsFor = changed.held.stopped
+        ? holding.waitsFor(tendy, "stopped")
+        : owner.holdsFor;
       tellsKept(
         tendy,
         changed.held,
-        owner.holdsFor === null
-          ? { kind: "queued" }
-          : { kind: "held", waitsFor: owner.holdsFor },
+        waitsFor === null ? { kind: "queued" } : { kind: "held", waitsFor },
       );
       return changed.answer;
     });

@@ -266,3 +266,17 @@ test("one that is archived or works again while another parent is being told is 
   await b.passes(2 * HOUR_MS);
   expect(b.sent.map(([to]) => to)).toEqual([MOSS]);
 });
+
+test("two groups with the same newest rest and the same size go under different keys, so neither takes the other's receipt", async () => {
+  const keyOf = async (
+    first: readonly [TendyId, string, TendyId],
+  ): Promise<string> => {
+    const b = bench();
+    b.shows(under(b.alone, [first, [at("t-n"), "Nettle", MOSS]], 5 * HOUR_MS));
+    await b.passes(LOOKS_AFTER_MS);
+    return b.sent[0]![2];
+  };
+  expect(await keyOf([at("t-a"), "Ash", MOSS])).not.toBe(
+    await keyOf([at("t-b"), "Birch", MOSS]),
+  );
+});

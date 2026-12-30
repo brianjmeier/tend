@@ -7611,7 +7611,11 @@ const roster = (
   const activeOf = (state: WorkState, entry: Live): string => {
     if (state.kind === "waitingOnYou") return state.since;
     if (state.kind === "missed") return state.at;
-    return conversations.since(entry.id) ?? entry.startedAt;
+    const since =
+      entry.helping === null
+        ? conversations.since(entry.id)
+        : conversations.edge(entry.id)?.at;
+    return since ?? entry.startedAt;
   };
 
   const sameWorkState = (one: WorkState, other: WorkState): boolean => {

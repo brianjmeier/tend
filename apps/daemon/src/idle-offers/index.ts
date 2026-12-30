@@ -62,6 +62,17 @@ export type IdleOffers = {
   close(): void;
 };
 
+const restsKey = (resting: readonly Tendy[]): string =>
+  new Bun.CryptoHasher("sha256")
+    .update(
+      resting
+        .map((tendy) => `${tendy.id}@${tendy.activeAt}`)
+        .sort()
+        .join(),
+    )
+    .digest("hex")
+    .slice(0, 32);
+
 type Resting = {
   readonly tendy: Tendy;
   readonly parent: TendyId;
@@ -139,14 +150,10 @@ export const idleOffers = ({
       if (await goesOn(tendy.id)) going.add(tendy.id);
     const due = dueUnder(parent).filter(({ tendy }) => !going.has(tendy.id));
     if (closed || due.length === 0) return;
-    const newest = due
-      .map(({ tendy }) => tendy.activeAt)
-      .sort()
-      .at(-1)!;
     const answer = await send(
       parent,
       offerWords(due.map(({ tendy }) => tendy.name)),
-      `idle/${parent}/${newest}/${due.length}`,
+      `idle/${parent}/${restsKey(due.map(({ tendy }) => tendy))}`,
     );
     if (answer.kind === "refused")
       report(

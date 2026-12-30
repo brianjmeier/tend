@@ -20590,10 +20590,23 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop();
   });
 
-  test("a note that comes after words were kept for a Tendy that could not start leaves them waiting for you", async () => {
+  const couldNotStart = async () => {
     const setup = { ...OPEN, hasToSay: true, launches: "none" as const };
     const b = await bench(fakeWorld(FAKE_START), setup);
     const tendy = await builderUnder(b, b.roster.root()!);
+    const fromTend = (words: string, kind: "mail" | "fyi") => ({
+      by: { kind: "tend" as const },
+      words,
+      kind,
+      id: sayOf(words),
+      goes: "after" as const,
+      files: [],
+      pointed: [],
+      letter: null,
+      pressed: null,
+      from: "here" as const,
+      seen: null,
+    });
     await b.roster.say(
       {
         tendy,
@@ -20606,11 +20619,35 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
       [],
       "here",
     );
+    await b.talks.keepWords(tendy, fromTend("Fern is done", "mail"));
     setup.hasToSay = false;
     await b.roster.goesOn(tendy);
-    await b.talks.notify(tendy, "It is morning.");
+    return { b, tendy, note: fromTend("It is morning", "fyi") };
+  };
+
+  test("a note that comes after words were kept for a Tendy that could not start leaves them waiting for you", async () => {
+    const { b, tendy, note } = await couldNotStart();
+    await b.talks.fyi(tendy, note);
+    const waits = { kind: "held", waitsFor: "you to send it something" };
     expect(await queuedOn(b, tendy)).toEqual([
-      ["and sand it", { kind: "held", waitsFor: "you to send it something" }],
+      ["and sand it", waits],
+      ["Fern is done", waits],
+      ["It is morning", { kind: "fyi" }],
+    ] as never);
+    await b.stop();
+  });
+
+  test("a stop of a Tendy at rest takes your words back, and what stays says it waits for you to resume it, not that a turn is on its way", async () => {
+    const { b, tendy } = await couldNotStart();
+    await b.talks.stopPending(tendy);
+    expect(await queuedOn(b, tendy)).toEqual([
+      [
+        "Fern is done",
+        {
+          kind: "held",
+          waitsFor: `you to resume ${nameIn(b, tendy)}, which you stopped`,
+        },
+      ],
     ]);
     await b.stop();
   });
