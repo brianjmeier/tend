@@ -40,6 +40,7 @@ import {
 } from "tend/testing";
 import type { Question } from "../../../protocol/src/index";
 import {
+  FROM_UNKNOWN,
   parseBranch,
   parseRefName,
   type Branch,
@@ -59,10 +60,18 @@ const role = (id: string, tools: readonly string[]): Role =>
   roleOn("board.garden", id, tools);
 
 const roleOn = (board: string, id: string, tools: readonly string[]): Role =>
+  listeningRole(board, id, tools, []);
+
+const listeningRole = (
+  board: string,
+  id: string,
+  tools: readonly string[],
+  listens: Parameters<typeof defineRole>[0]["listens"],
+): Role =>
   defineRole({
     id,
     tools,
-    listens: [],
+    listens,
     skills: [],
     settings: [],
     secrets: [],
@@ -2557,5 +2566,357 @@ test("a clock moved past many looks brings one look and one read, though a chang
   expect(at).toEqual({
     looked: [woke, woke + 30_000],
     read: [0, woke, woke + 30_000],
+  });
+});
+
+describe("what a look changes holds from the next look, while the clock still moves", () => {
+  const MINUTE = 60_000;
+  const settled = async () => ({ kind: "settled" }) as const;
+  const looksEachMinute = (
+    id: string,
+    when: (tend: Tend) => Promise<null>,
+  ) => ({ id, every: MINUTE, when, then: settled });
+  const sinceStart = (tend: Tend): number =>
+    tend.world.clock.now() - FAKE_START;
+  const HEIGHT = {
+    id: "height",
+    title: null,
+    component: "bound-list",
+    source: { name: "bell.height", params: {} },
+  } as const;
+  const bell = (
+    listens: readonly ReturnType<typeof looksEachMinute>[],
+    read: number[],
+  ): Toolkit =>
+    defineToolkit({
+      id: "bell",
+      name: "Bell",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        rings: {
+          says: "Rings the bell.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async () => done("rang", null),
+        },
+      },
+      listens,
+      words: {},
+      publishes: {
+        height: {
+          shape: "list",
+          every: MINUTE,
+          params: [],
+          read: async (tend) => {
+            read.push(sinceStart(tend));
+            return [];
+          },
+        },
+      },
+      base: false,
+      supervises: null,
+      skills: [],
+      components: { desk: [HEIGHT] },
+      results: [],
+      ended: async () => {},
+    });
+  const keeper = (when: (tend: Tend) => Promise<null>): Role =>
+    listeningRole(
+      "board.garden",
+      "keeper",
+      [],
+      [looksEachMinute("kept", when)],
+    );
+  const once = (act: (tend: Tend) => Promise<unknown> | unknown) => {
+    let acted = false;
+    return async (tend: Tend): Promise<null> => {
+      if (acted) return null;
+      acted = true;
+      await act(tend);
+      return null;
+    };
+  };
+
+  test("a toolkit swapped in a look looks as the new one", async () => {
+    const looked: string[] = [];
+    const next = bell(
+      [
+        looksEachMinute("rung", async () => {
+          looked.push("next");
+          return null;
+        }),
+      ],
+      [],
+    );
+    const first = bell(
+      [
+        looksEachMinute("rung", async () => {
+          looked.push("first");
+          g.swap({ kind: "toolkit", toolkit: next });
+          return null;
+        }),
+      ],
+      [],
+    );
+    const g = garden({
+      toolkits: [first],
+      roles: [role("keeper", ["bell.rings"])],
+    });
+    g.wear("keeper");
+    await g.advance(3 * MINUTE);
+    expect(looked).toEqual(["first", "next", "next"]);
+  });
+
+  test("a role swapped in a look looks as the new one", async () => {
+    const looked: string[] = [];
+    const next = keeper(async () => {
+      looked.push("next");
+      return null;
+    });
+    const first = keeper(async () => {
+      looked.push("first");
+      g.swap({ kind: "role", role: next });
+      return null;
+    });
+    const g = garden({ toolkits: [], roles: [first] });
+    g.wear("keeper");
+    await g.advance(3 * MINUTE);
+    expect(looked).toEqual(["first", "next", "next"]);
+  });
+
+  test("a Tendy that takes another role in a look looks as the role it now wears", async () => {
+    const looked: string[] = [];
+    const g = garden({
+      toolkits: [],
+      roles: [
+        keeper(async (tend) => {
+          looked.push("keeper");
+          await tend.changeRole(tendyOf(tend), "ringer");
+          return null;
+        }),
+        listeningRole(
+          "board.garden",
+          "ringer",
+          [],
+          [
+            looksEachMinute("rung", async () => {
+              looked.push("ringer");
+              return null;
+            }),
+          ],
+        ),
+      ],
+    });
+    g.wear("keeper");
+    await g.advance(3 * MINUTE);
+    expect(looked).toEqual(["keeper", "ringer", "ringer", "ringer"]);
+  });
+
+  test("a Tendy started in a look looks a minute after its start, and one ended in a look never looks again", async () => {
+    const looked: TendyId[] = [];
+    const started: TendyId[] = [];
+    const starts = once(async (tend) => {
+      started.push(await startedBy(tend, "keeper", "Keep the bell."));
+    });
+    const ends = once((tend) => tend.end(waiting, "kept"));
+    const g = garden({
+      toolkits: [],
+      roles: [
+        keeper(async (tend) => {
+          looked.push(tendyOf(tend));
+          if (tendyOf(tend) !== lead) return null;
+          await starts(tend);
+          return ends(tend);
+        }),
+      ],
+    });
+    const leading = g.wear("keeper");
+    const lead = tendyOf(leading);
+    await g.advance(MINUTE / 2);
+    const waiting = await startedBy(leading, "keeper", "Keep the bell.");
+    await g.advance(3 * MINUTE);
+    expect(looked).toEqual([lead, lead, started[0]!, lead, started[0]!]);
+  });
+
+  test("a region a Tendy proposes in a look is read at once, and each minute after", async () => {
+    const read: number[] = [];
+    const proposed: string[] = [];
+    const g = garden({
+      toolkits: [bell([], read)],
+      roles: [
+        keeper(
+          once(async (tend) => {
+            proposed.push(
+              kindOf(await tend.propose({ kind: "add", region: HEIGHT })),
+            );
+          }),
+        ),
+      ],
+    });
+    g.wear("keeper");
+    await g.advance(3 * MINUTE);
+    expect([proposed, read]).toEqual([
+      ["done"],
+      [MINUTE, 2 * MINUTE, 3 * MINUTE],
+    ]);
+  });
+
+  test("a board a garden starts its role from in a look is read at once, and each minute after", async () => {
+    const read: number[] = [];
+    const g = garden({
+      toolkits: [bell([], read)],
+      roles: [
+        keeper(
+          once(() => {
+            g.startFrom(g.home, "keeper", "bell.desk");
+          }),
+        ),
+      ],
+    });
+    g.wear("keeper");
+    await g.advance(3 * MINUTE);
+    expect(read).toEqual([MINUTE, 2 * MINUTE, 3 * MINUTE]);
+  });
+
+  test("a listener a Tendy writes in a look looks a minute later", async () => {
+    const source = "async () => null";
+    const looked: number[] = [];
+    const g = garden({
+      toolkits: [],
+      roles: [
+        keeper(
+          once((tend) =>
+            tend.listen({
+              id: "own",
+              every: MINUTE,
+              when: source,
+              then: source,
+            }),
+          ),
+        ),
+      ],
+    });
+    g.isolate.teach(source, async (tend) => {
+      looked.push(sinceStart(tend));
+      return null;
+    });
+    g.wear("keeper");
+    await g.advance(3 * MINUTE);
+    expect(looked).toEqual([2 * MINUTE, 3 * MINUTE]);
+  });
+
+  test("a toolkit a garden gives a role in a look looks for the Tendies that wear it", async () => {
+    const looked: number[] = [];
+    const g = garden({
+      toolkits: [
+        bell(
+          [
+            looksEachMinute("rung", async (tend) => {
+              looked.push(sinceStart(tend));
+              return null;
+            }),
+          ],
+          [],
+        ),
+      ],
+      roles: [
+        keeper(
+          once(() => {
+            g.carry(g.home, "keeper", "bell");
+          }),
+        ),
+      ],
+    });
+    g.wear("keeper");
+    await g.advance(3 * MINUTE);
+    expect(looked).toEqual([MINUTE, 2 * MINUTE, 3 * MINUTE]);
+  });
+
+  test("a build named in a look is the build the next look runs in", async () => {
+    const built: unknown[] = [];
+    const commit = "c".repeat(40) as CommitId;
+    const g = garden({
+      toolkits: [],
+      roles: [
+        keeper(async (tend) => {
+          built.push(tend.builtFrom);
+          g.built({ kind: "commit", commit });
+          return null;
+        }),
+      ],
+    });
+    g.wear("keeper");
+    await g.advance(2 * MINUTE);
+    expect(built).toEqual([FROM_UNKNOWN, { kind: "commit", commit }]);
+  });
+
+  test("a client the garden's resources answer with after a look is the client the next look calls", async () => {
+    const called: string[] = [];
+    const clients: NonNullable<Tend["resources"]>[] = [];
+    const g = garden({
+      toolkits: [
+        bell(
+          [
+            looksEachMinute("rung", async (tend) => {
+              called.push(
+                tend.resources === undefined
+                  ? "no client"
+                  : String(
+                      await tend.resources("held", {}, { owner: "keeper" }),
+                    ),
+              );
+              clients.push(async () => "the client");
+              return null;
+            }),
+          ],
+          [],
+        ),
+      ],
+      roles: [role("keeper", ["bell.rings"])],
+      resources: () => clients[0],
+    });
+    g.wear("keeper");
+    await g.advance(2 * MINUTE);
+    expect(called).toEqual(["no client", "the client"]);
+  });
+
+  test("what a role would hold is told anew once the role is swapped for one that picks a tool", () => {
+    const g = garden({
+      toolkits: [bell([], [])],
+      roles: [role("keeper", [])],
+    });
+    const wearing = g.wear("keeper");
+    const holds = (): readonly string[] =>
+      wearing
+        .startable()
+        .flatMap((one) => (one.role === "keeper" ? one.holds : []))
+        .map(String);
+    const before = holds();
+    g.swap({ kind: "role", role: role("keeper", ["bell.rings"]) });
+    expect(holds().filter((call) => !before.includes(call))).toEqual([
+      "bell.rings",
+    ]);
+  });
+
+  test("what a role would hold is told anew once a garden gives the role a toolkit", () => {
+    const g = garden({
+      toolkits: [bell([], [])],
+      roles: [role("keeper", [])],
+    });
+    const wearing = g.wear("keeper");
+    const holds = (): readonly string[] =>
+      wearing
+        .startable()
+        .flatMap((one) => (one.role === "keeper" ? one.holds : []))
+        .map(String);
+    const before = holds();
+    g.carry(g.home, "keeper", "bell");
+    expect(holds().filter((call) => !before.includes(call))).toEqual([
+      "bell.rings",
+    ]);
   });
 });

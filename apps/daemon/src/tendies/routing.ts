@@ -43,7 +43,7 @@ import {
   type RouteNames,
 } from "../turns/index";
 import { serially } from "../scope/serial";
-import { RevisedSet } from "./revised";
+import { RevisedSet } from "../../../../packages/tend/src/revised";
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">;

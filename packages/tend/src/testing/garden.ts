@@ -270,6 +270,7 @@ import {
   type Startable,
 } from "../role";
 import { resultWaits, type ResultWait } from "../result-waits";
+import { RevisedMap, revision } from "../revised";
 import { checkBranch } from "../branch";
 import { type Tool } from "../tool";
 import {
@@ -882,6 +883,7 @@ export const gardenDescribedBy = (
 ): Garden => {
   const fake = fakeWorld(FAKE_START);
   const daemonBuilt: { from: BuiltFrom } = { from: FROM_UNKNOWN };
+  const definition = revision();
   const starts = startsByTheTool(async (tend, input) => startFrom(tend, input));
   const machinesRead = derivedToolkit(
     "machines.held",
@@ -900,15 +902,18 @@ export const gardenDescribedBy = (
     "anyRole",
     async (tend, input) => orderNow(tend, input),
   );
-  const toolkits = unique(
-    "toolkit",
-    withBoards(
-      [orders, ...moveToolkits(() => agreed)].reduce(
-        derivedIn,
-        derivedIn(derivedIn(planted.toolkits, starts), machinesRead),
+  const toolkits = new RevisedMap(
+    unique(
+      "toolkit",
+      withBoards(
+        [orders, ...moveToolkits(() => agreed)].reduce(
+          derivedIn,
+          derivedIn(derivedIn(planted.toolkits, starts), machinesRead),
+        ),
       ),
-    ),
-  ) as Map<ToolkitId, Toolkit>;
+    ) as Map<ToolkitId, Toolkit>,
+    definition.revise,
+  );
   const given = unique("role", planted.roles) as Map<RoleId, Role>;
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER);
   given.forEach((role) =>
@@ -921,8 +926,11 @@ export const gardenDescribedBy = (
     const unstarted = boardRefusal(role, componentCatalogue(toolkits.values()));
     if (unstarted !== null) throw new Error(unstarted);
   });
-  const roles = new Map(
-    [...given].map(([id, role]) => [id, holdingBase(role, toolkits.values())]),
+  const roles = new RevisedMap(
+    [...given].map(
+      ([id, role]) => [id, holdingBase(role, toolkits.values())] as const,
+    ),
+    definition.revise,
   );
   const declaredSettings = (): Map<
     SettingId,
@@ -1078,8 +1086,11 @@ export const gardenDescribedBy = (
         at: call.at,
       });
   };
-  const sources = new Map<string, Listened>();
-  const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]]);
+  const sources = new RevisedMap<string, Listened>([], definition.revise);
+  const since = new RevisedMap<string, number>(
+    [[`tendy:${HOME}`, FAKE_START]],
+    definition.revise,
+  );
   const lastLook = new Map<string, number>();
   const looksOf = new Map<
     string,
@@ -1097,7 +1108,7 @@ export const gardenDescribedBy = (
   const tellers = new Map<string, PageId | null>();
   const pagesShown = new Map<string, PageId | null>();
   const toldAt = new Map<string, number>();
-  const boards = new Map<TendyId, GardenBoard>();
+  const boards = new RevisedMap<TendyId, GardenBoard>([], definition.revise);
   const descriptions = new Map<TendyId, Described>();
   const keyed = new Map<string, StartedOnce>();
   const sends = new Map<string, Answer>();
@@ -1222,16 +1233,37 @@ export const gardenDescribedBy = (
     return found;
   };
 
+  const whileDefined = <T>(derive: () => T): (() => T) => {
+    let last: {
+      readonly at: number;
+      readonly of: Roster;
+      readonly derived: T;
+    } | null = null;
+    return () => {
+      const at = definition.now();
+      const of = roster.roster();
+      if (last === null || last.at !== at || last.of !== of)
+        last = { at, of, derived: derive() };
+      return last.derived;
+    };
+  };
+
   const code: Code = {
     role: (id) => roles.get(id) ?? null,
     toolkit: (id) => toolkits.get(id) ?? null,
   };
-  const carried = new Map<TendyId, readonly Carried[]>();
+  const carried = new RevisedMap<TendyId, readonly Carried[]>(
+    [],
+    definition.revise,
+  );
   const carriedOver = (entry: RosterEntry): readonly KeptCarry[] =>
     [entry.id, ...gardensAbove(roster.roster(), entry.id)].flatMap((at) =>
       (carried.get(at) ?? []).map((pair) => ({ ...pair, at })),
     );
-  const started = new Map<TendyId, readonly Starts[]>();
+  const started = new RevisedMap<TendyId, readonly Starts[]>(
+    [],
+    definition.revise,
+  );
   const startsOver = (tendy: TendyId): readonly KeptStart[] =>
     [tendy, ...gardensAbove(roster.roster(), tendy)].flatMap((at) =>
       (started.get(at) ?? []).map((pair) => ({ ...pair, at })),
@@ -1465,12 +1497,16 @@ export const gardenDescribedBy = (
     madeBy,
     machine,
     build: BUILT,
-    builtFrom: daemonBuilt.from,
+    get builtFrom() {
+      return daemonBuilt.from;
+    },
     world: fake.world,
     folders: `/machines/${machine}/toolkits`,
     store,
     toolkit,
-    resources: toolkit ? planted.resources?.(toolkit) : undefined,
+    get resources() {
+      return toolkit ? planted.resources?.(toolkit) : undefined;
+    },
   });
   const openingKeptBy = (
     keptBy: KeptBy,
@@ -1522,14 +1558,22 @@ export const gardenDescribedBy = (
       .filter((one) => startersOf(toolkits.values(), one.id).length === 0)
       .sort((a, b) => (a.id < b.id ? -1 : 1))
       .map(startableOf);
+  const startableBy = whileDefined(
+    () => new Map<TendyId, readonly Startable[]>(),
+  );
   const startableIn = (garden: TendyId): readonly Startable[] => {
+    const known = startableBy();
+    const told = known.get(garden);
+    if (told !== undefined) return told;
     const own = getTendy(roster.roster(), garden);
-    return startable().map((one) => ({
+    const offered = startable().map((one) => ({
       ...one,
       holds: held
         .starting(one.role, own?.role === one.role ? own.reach : "all", own)
         .tools.map((tool) => tool.call),
     }));
+    known.set(garden, offered);
+    return offered;
   };
 
   const owesAt = (
@@ -4119,7 +4163,7 @@ export const gardenDescribedBy = (
     };
   };
 
-  const units = (): Unit[] => {
+  const units = whileDefined((): readonly Unit[] => {
     const entries = roster.roster().entries;
     const ofToolkits = [...toolkits.values()].flatMap((toolkit) =>
       toolkit.publishes
@@ -4204,7 +4248,7 @@ export const gardenDescribedBy = (
       ...ofPicked,
       ...ofSources,
     ];
-  };
+  });
 
   const heldOf = (unit: Unit): HeldRead | null => {
     if (unit.kind === "publish") return everyone.get(unit.name) ?? null;
