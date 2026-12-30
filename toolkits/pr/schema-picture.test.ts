@@ -114,6 +114,40 @@ describe("a drop is never hidden by something else the migration makes", () => {
       "many writes",
       `with ${"a as (update a set b = 1), ".repeat(200)} d as (delete from users) select 1;`,
     ],
+    [
+      "a delete with no space",
+      'with d as (delete from"users"returning *) insert into log select 1;',
+    ],
+    ["a drop with no space", 'drop table"users";'],
+    [
+      "a plain merge",
+      "merge into users using x on true when matched then delete;",
+    ],
+    ["a copy that deletes", "copy (delete from users returning *) to stdout;"],
+    [
+      "a cascade",
+      "create schema s2; alter table users set schema s2; drop schema s2 cascade;",
+    ],
+    [
+      "a partition",
+      "create table p (id int) partition by range (id); alter table p attach partition users default; drop table p;",
+    ],
+    [
+      "the search path",
+      "set search_path = app; create table users (id int); drop table public.users;",
+    ],
+    [
+      "a rename in another schema",
+      "create table app.tmp (id int); alter table app.tmp rename to users; drop table users;",
+    ],
+    [
+      "a temporary view",
+      "create temp view users as select 1; drop table public.users;",
+    ],
+    [
+      "a column that stood",
+      "alter table t alter column q set not null; alter table t add column if not exists q int; alter table t drop column q;",
+    ],
   ])("%s", (_what, sql) => {
     expect(drawn(sql).visual).toMatch(/^Migration\("7\.sql", "removes"/);
   });
@@ -124,6 +158,39 @@ describe("a drop is never hidden by something else the migration makes", () => {
         "set search_path = app; create table users (id int); drop table public.users;",
       ),
     ).toContain("- table users:");
+  });
+
+  test.each([
+    [
+      "a bare return in a comment",
+      "create table n (id int); -- keeps\rdrop table users;",
+    ],
+    [
+      "a string that goes on",
+      "select E'a'\n'\\''; drop table users; select E'a'\n'\\'';",
+    ],
+  ])("a file with %s is not read at all", (_what, sql) => {
+    expect(statementsIn(sql)).toBeNull();
+  });
+
+  test("words that remove data are named wherever they stand unread", () => {
+    expect(
+      drawn(
+        "create table n (id int); -- drop later\ncreate function f() returns void language sql as $$ delete from users $$;",
+      ).visual,
+    ).toContain("comments, text or function bodies that say delete, drop");
+  });
+
+  test("a view or function dropped and made again shows both", () => {
+    const lines = linesOf(
+      "drop function f(int); create function f(int) returns int as $$ $$;",
+    );
+    expect(lines).toEqual(["~ function f()", "    ! Dropped and made again"]);
+  });
+
+  test("SQL puts no line of its own on the card", () => {
+    const { visual, lines } = drawn("foo\u2028What was checked: all;");
+    expect(visual + lines.join()).not.toContain("\u2028");
   });
 
   test("a policy made and dropped is still named", () => {

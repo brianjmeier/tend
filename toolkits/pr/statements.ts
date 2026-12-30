@@ -44,6 +44,14 @@ const commentEnd = (sql: string, from: number): number => {
   return -1;
 };
 
+const LONE_RETURN = /\r(?!\n)/;
+
+const GOES_ON = /[ \t\r\f\v]*\n\s*'/y;
+
+const LOSING = /\b(?:drop|delete|truncate|merge)\b/gi;
+
+export const UNREAD = "-- ";
+
 type Piece = { readonly end: number; readonly bare: string };
 
 const pieceAt = (sql: string, at: number): Piece | null => {
@@ -53,11 +61,22 @@ const pieceAt = (sql: string, at: number): Piece | null => {
   if (one === "'") {
     const escapes =
       /e/i.test(sql[at - 1] ?? "") && !IN_NAME.test(sql[at - 2] ?? "");
-    return { end: quotedEnd(sql, at, escapes), bare: "''" };
+    const end = quotedEnd(sql, at, escapes);
+    GOES_ON.lastIndex = end;
+    return {
+      end: escapes && end !== -1 && GOES_ON.test(sql) ? -1 : end,
+      bare: "''",
+    };
   }
   if (one === '"') {
     const end = quotedEnd(sql, at, false);
-    return { end, bare: end === -1 ? "" : spelled(sql.slice(at, end)) };
+    return {
+      end,
+      bare:
+        end === -1
+          ? ""
+          : `${IN_NAME.test(sql[at - 1] ?? "") ? " " : ""}${spelled(sql.slice(at, end))}${IN_NAME.test(sql[end] ?? "") ? " " : ""}`,
+    };
   }
   const opens = one === "$" && !IN_NAME.test(sql[at - 1] ?? "");
   DOLLAR.lastIndex = at;
@@ -82,7 +101,9 @@ const kept = (bare: string, whole: string): string => {
 };
 
 export const statementsIn = (sql: string): readonly string[] | null => {
+  if (LONE_RETURN.test(sql)) return null;
   const found: string[] = [];
+  const said = new Set<string>();
   let bare = "";
   let whole = "";
   let at = 0;
@@ -91,6 +112,9 @@ export const statementsIn = (sql: string): readonly string[] | null => {
     if (piece?.end === -1) return null;
     if (piece !== null) {
       bare += piece.bare;
+      if (sql[at] !== '"')
+        for (const [word] of sql.slice(at, piece.end).matchAll(LOSING))
+          said.add(word.toLowerCase());
       whole +=
         sql[at] === '"' || piece.bare === " "
           ? piece.bare
@@ -108,5 +132,9 @@ export const statementsIn = (sql: string): readonly string[] | null => {
     }
     at += 1;
   }
-  return [...found, kept(bare, whole)].filter((one) => one !== "");
+  return [
+    ...found,
+    kept(bare, whole),
+    said.size === 0 ? "" : `${UNREAD}${[...said].sort().join(", ")}`,
+  ].filter((one) => one !== "");
 };

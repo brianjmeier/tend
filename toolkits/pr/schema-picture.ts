@@ -10,7 +10,7 @@ import {
   type Rule,
   type SchemaDiff,
 } from "./schema-diff";
-import { clipped as clippedTo } from "./send";
+import { clipped as clippedTo, inOneLine } from "./send";
 
 const ROWS = 24;
 
@@ -34,7 +34,7 @@ const WORD_CHARS = 40;
 
 const LINE_CHARS = 300;
 
-const inLine = (said: string): string => clippedTo(said, LINE_CHARS);
+const inLine = (said: string): string => clippedTo(inOneLine(said), LINE_CHARS);
 
 const clipped = (said: string, most: number): string => {
   const words = said.split(/\s+/).filter((word) => word !== "");

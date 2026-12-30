@@ -1,4 +1,5 @@
-import { CUT } from "./statements";
+import { inOneLine } from "./send";
+import { CUT, UNREAD } from "./statements";
 
 export type Is = "same" | "added" | "removed" | "changed";
 
@@ -195,7 +196,8 @@ const listed = (words: string): readonly string[] =>
 
 const FROM_ELSEWHERE = "taken from elsewhere";
 
-const labelOf = (statement: string): string => {
+const labelOf = (written: string): string => {
+  const statement = inOneLine(written);
   if (/^do\b/i.test(statement)) return "DO block";
   const start = statement.split(" ").slice(0, 6).join(" ");
   const clipped = start.length > 60 ? start.slice(0, 59) : start;
@@ -215,6 +217,7 @@ type Reading = {
   readonly access: Map<string, OpenAccess>;
   readonly undrawn: string[];
   losesData: boolean;
+  strays: boolean;
 };
 
 type Reader = readonly [
@@ -250,6 +253,10 @@ const boxIn = (
   const had = into.boxes.get(key);
   if (had !== undefined) {
     if (had.is === "same") had.is = is;
+    else if (had.is === "removed" && is === "added" && what !== TABLE) {
+      had.is = "changed";
+      noted(had, "Dropped and made again");
+    }
     return had;
   }
   const box: OpenBox = {
@@ -333,7 +340,12 @@ const put = (box: OpenBox, row: Row): void => {
       type: so.type || had.type,
       now: joined(had.now, so.now),
       key: bothKeys(had.key, so.key),
-      is: had.is === "added" ? "added" : so.is,
+      is:
+        had.is === "added" || (so.is === "added" && box.is !== "added")
+          ? had.is === "same"
+            ? "changed"
+            : had.is
+          : so.is,
     };
 };
 
@@ -528,7 +540,8 @@ const RENAMES: readonly Action[] = [
   [
     whole(`rename to (${WORD})`),
     (into, box, [, name]) => {
-      const now = nameOf(name!);
+      const schema = /^(.*\.)(?:"[^"]*"|[^."]*)$/.exec(box.name)?.[1] ?? "";
+      const now = `${schema}${nameOf(name!)}`;
       doubted(box, "");
       const there = into.boxes.get(now);
       if (there !== undefined && there !== box)
@@ -591,8 +604,10 @@ const alterTable = (into: Reading, name: string, actions: string): void => {
   if (others.length === 0) return;
   const box = boxIn(into, TABLE, name);
   for (const one of others)
-    if (!act(into, box, [...RENAMES, ...ACTIONS], one))
+    if (!act(into, box, [...RENAMES, ...ACTIONS], one)) {
+      box.mayStand = true;
       into.undrawn.push(labelOf(`alter table ${box.name} ${one}`));
+    }
   if (box.is === "same" && box.rows.some((row) => row.is !== "same"))
     box.is = "changed";
 };
@@ -641,7 +656,7 @@ const enumRows = (
 };
 
 const WRITES = new RegExp(
-  String.raw`\b(delete from|update|insert into) (?:only )?(${NAME})`,
+  String.raw`\b(delete from|update|insert into) (?:only )?(?:\( ?)?(${NAME})`,
   "gi",
 );
 
@@ -652,7 +667,14 @@ const writes = (into: Reading, statement: string): boolean => {
     ([, , name]) => !/^(?:set|skip|nowait|of|from)$/i.test(name!),
   );
   const found = all.slice(0, WRITES_READ);
-  if (all.length > found.length || /\bmerge into\b/i.test(statement)) {
+  const deletes = statement.match(/(?<!\b(?:on|for|or) )\bdelete\b/gi) ?? [];
+  const isPart =
+    deletes.length > all.filter(([, how]) => /^delete/i.test(how!)).length;
+  if (
+    isPart ||
+    all.length > found.length ||
+    /\bmerge into\b/i.test(statement)
+  ) {
     into.undrawn.push(`part of ${labelOf(statement)}`);
     into.losesData ||= /\bdelete\b/i.test(statement);
   }
@@ -855,12 +877,15 @@ const READERS: readonly Reader[] = [
   ],
   [
     whole(
-      `create (or replace )?(?:temp |temporary )?(?:recursive )?(?:materialized )?view (if not exists )?(${NAME})(?:[ (].*)?`,
+      `create (or replace )?(temp |temporary )?(?:recursive )?(?:materialized )?view (if not exists )?(${NAME})(?:[ (].*)?`,
     ),
-    (into, [, replaces, ifMissing, name]) =>
+    (into, [, replaces, passing, ifMissing, bare]) => {
+      const name = passing === undefined ? bare : `pg_temp.${bare}`;
+      return;
       void (replaces
         ? boxIn(into, "view", name!, "changed")
-        : made(into, "view", name!, ifMissing)),
+        : made(into, "view", name!, ifMissing));
+    },
   ],
   [
     whole(`create (or replace )?(?:function|procedure) (${NAME}) ?\\(.*`),
@@ -960,7 +985,10 @@ const READERS: readonly Reader[] = [
         const box = boxIn(into, what, one.replace(/ ?\(.*$/, ""), "removed");
         if (what === TABLE) into.access.delete(box.name);
         const isUndone =
-          isSurelyNew(box) && !box.notes.some((note) => note.loud);
+          isSurelyNew(box) &&
+          !cascades &&
+          !into.strays &&
+          !box.notes.some((note) => note.loud);
         if (isUndone) noted(box, "Made and dropped here");
         box.is = "removed";
         box.rows = box.rows.map((row) => ({ ...row, is: "removed" }));
@@ -990,7 +1018,20 @@ const READERS: readonly Reader[] = [
   ],
 ];
 
+const STRAYS =
+  /^set (?:local |session )?(?:search_path|schema)\b|\bset_config\b/i;
+
+const LOSES_UNDRAWN =
+  /^(?:truncate|drop (?:table|schema|owned|database|foreign table))\b|(?<!\b(?:on|for|or|before|after|of) )\b(?:delete|merge into)\b/i;
+
 const read = (into: Reading, statement: string): void => {
+  if (statement.startsWith(UNREAD)) {
+    into.undrawn.unshift(
+      `comments, text or function bodies that say ${statement.slice(UNREAD.length)}`,
+    );
+    return;
+  }
+  into.strays ||= STRAYS.test(statement);
   if (statement.includes(CUT)) {
     into.undrawn.push(`the middle of ${labelOf(statement)}`);
     into.losesData ||= /^(?:with|delete)\b/i.test(statement);
@@ -1002,6 +1043,7 @@ const read = (into: Reading, statement: string): void => {
       into.undrawn.push(labelOf(statement));
     return;
   }
+  into.losesData ||= LOSES_UNDRAWN.test(statement);
   into.undrawn.push(labelOf(statement));
 };
 
@@ -1037,6 +1079,7 @@ export const schemaDiff = (statements: readonly string[]): SchemaDiff => {
     access: new Map(),
     undrawn: [],
     losesData: false,
+    strays: false,
   };
   statements.forEach((one) => read(into, one));
   const boxes = [...new Set(into.boxes.values())];

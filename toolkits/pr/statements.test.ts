@@ -12,7 +12,11 @@ describe("the statements of a migration", () => {
     [
       "a function's body is one piece, whatever its quotes are called",
       "create function f() returns void as $fn$ begin delete from a; end; $fn$ language plpgsql;\r\nselect 2",
-      ["create function f() returns void as $$ language plpgsql", "select 2"],
+      [
+        "create function f() returns void as $$ language plpgsql",
+        "select 2",
+        "-- delete",
+      ],
     ],
     [
       "a backslash ends no text unless the text says it escapes",
