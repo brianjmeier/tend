@@ -276,7 +276,27 @@ describe("every kind of statement is on the card", () => {
       "drop table users; create view users as select 1;",
     );
     expect(visual).toStartWith('Migration("7.sql", "removes"');
-    expect(lines.join()).toContain("- table users");
+    expect(lines).toContain("- table users");
+    expect(lines).toContain("+ view users");
+  });
+
+  test("a table that takes a dropped view's name has no rows to lose", () => {
+    const { visual, lines } = drawn("drop view v; create table v (id int);");
+    expect(visual).toStartWith('Migration("7.sql", "changes"');
+    expect(lines).toContain("- view v");
+    expect(lines).toContain("+ table v:");
+    expect(lines.join()).not.toContain("rows are gone");
+  });
+
+  test("an enum dropped and made again shows its new values and no others", () => {
+    expect(
+      linesOf("drop type if exists mood; create type mood as enum ('a', 'b');"),
+    ).toEqual([
+      "+ enum mood:",
+      "    a",
+      "    b",
+      "    ! Dropped and made again",
+    ]);
   });
 
   test("rights given on tables to come lose nothing", () => {

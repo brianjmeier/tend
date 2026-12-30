@@ -46,13 +46,22 @@ const commentEnd = (sql: string, from: number): number => {
 
 const LONE_RETURN = /\r(?!\n)/;
 
-const GOES_ON = /(?:\s|--[^\n]*|\/\*[\s\S]*?\*\/)*'/y;
-
 const LOSING = /\b(?:drop|delete|truncate|merge|execute)\b/gi;
 
 const HOLDS_A_BODY = /^\s*create (?:or replace )?(?:function|procedure)\b/i;
 
 export const UNREAD = "-- ";
+
+const goesOn = (sql: string, from: number): boolean => {
+  let at = from;
+  while (at !== -1 && at < sql.length) {
+    if (sql.startsWith("--", at) || sql.startsWith("/*", at))
+      at = commentEnd(sql, at);
+    else if (/\s/.test(sql[at]!)) at += 1;
+    else return sql[at] === "'";
+  }
+  return false;
+};
 
 type Piece = { readonly end: number; readonly bare: string };
 
@@ -64,9 +73,8 @@ const pieceAt = (sql: string, at: number): Piece | null => {
     const escapes =
       /e/i.test(sql[at - 1] ?? "") && !IN_NAME.test(sql[at - 2] ?? "");
     const end = quotedEnd(sql, at, escapes);
-    GOES_ON.lastIndex = end;
     return {
-      end: escapes && end !== -1 && GOES_ON.test(sql) ? -1 : end,
+      end: escapes && end !== -1 && goesOn(sql, end) ? -1 : end,
       bare: "''",
     };
   }

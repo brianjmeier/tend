@@ -55,3 +55,8 @@ test("a trigger that says table many times is cut like any long statement", () =
   const sql = `create trigger x after insert on t for each row ${"on table ".repeat(12_000)};`;
   expect(statementsIn(sql)![0]!.length).toBeLessThan(21_000);
 });
+
+test("thousands of comments after escaped text are each read once", () => {
+  const line = `insert into t values (E'a' ${"-".repeat(60)}\n, 1);\n`;
+  expect(statementsIn(line.repeat(3_000))).toHaveLength(3_000);
+});

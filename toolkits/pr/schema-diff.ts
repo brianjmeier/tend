@@ -236,10 +236,12 @@ const FUNCTION = "function";
 const titleFor = (what: string, name: string): string =>
   what === FUNCTION ? `${name}()` : name;
 
+const kindOf = (what: string): string => (what === "enum" ? "type" : what);
+
 const keyFor = (what: string, name: string): string => {
   if (what === TABLE || what === "view" || what === FUNCTION)
     return titleFor(what, name);
-  return `${what === "enum" ? "type" : what}\n${name}`;
+  return `${kindOf(what)}\n${name}`;
 };
 
 const boxIn = (
@@ -251,15 +253,14 @@ const boxIn = (
   const key = keyFor(what, nameOf(written));
   const name = titleFor(what, nameOf(written));
   const had = into.boxes.get(key);
-  if (had !== undefined) {
+  const isRemade = had?.is === "removed" && is === "added";
+  if (had !== undefined && isRemade && kindOf(had.what) !== kindOf(what))
+    into.boxes.set(`${key} (${into.boxes.size})`, had);
+  else if (had !== undefined) {
     if (had.is === "same") had.is = is;
-    else if (
-      had.is === "removed" &&
-      is === "added" &&
-      what !== TABLE &&
-      had.what === what
-    ) {
-      had.is = "changed";
+    else if (isRemade && what !== TABLE) {
+      had.is = what === "enum" ? "added" : "changed";
+      had.what = what;
       noted(had, "Dropped and made again");
     }
     return had;
@@ -624,17 +625,13 @@ const createTable = (
   rest: string,
 ): void => {
   const gone = into.boxes.get(nameOf(name));
-  if (gone?.is === "removed") {
+  const isRemade = gone?.is === "removed" && gone.what === TABLE;
+  if (isRemade) {
     into.boxes.delete(nameOf(name));
     gone.rows = [];
   }
-  const box = made(
-    into,
-    TABLE,
-    name,
-    gone?.is === "removed" ? undefined : ifMissing,
-  );
-  if (gone?.is === "removed") {
+  const box = made(into, TABLE, name, isRemade ? undefined : ifMissing);
+  if (isRemade) {
     noted(box, "Dropped and made again, so its rows are gone", true);
     into.links.forEach((one) => {
       if (one.to === gone) one.to = box;
