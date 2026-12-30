@@ -468,9 +468,13 @@ const scratchProfile = (): string => {
   return processScratch.directory();
 };
 
+const WITH_A_MOUSE =
+  "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
 const openChrome = <View>(
   Browser: new (options: Bun.WebView.ConstructorOptions) => View,
   options: Pick<Bun.WebView.ConstructorOptions, "width" | "height" | "console">,
+  argv: readonly string[],
   home?: Home,
   scratch: () => string = scratchProfile,
 ): View => {
@@ -484,10 +488,8 @@ const openChrome = <View>(
     backend: {
       type: "chrome",
       url: false,
-      ...(launch && {
-        path: launch.path,
-        argv: [`--tend-browser=${launch.program}`],
-      }),
+      ...(launch && { path: launch.path }),
+      argv: [...argv, ...(launch ? [`--tend-browser=${launch.program}`] : [])],
     },
     dataStore: { directory: launch ? launch.directory : scratch() },
   });
@@ -497,7 +499,7 @@ const openChrome = <View>(
 
 export const openOwnChrome = (
   options: Pick<Bun.WebView.ConstructorOptions, "width" | "height" | "console">,
-): Bun.WebView => openChrome(Bun.WebView, options);
+): Bun.WebView => openChrome(Bun.WebView, options, [WITH_A_MOUSE]);
 
 export const openOwnView = <View>(
   platform: string,
@@ -508,7 +510,7 @@ export const openOwnView = <View>(
 ): View =>
   platform === "darwin"
     ? new Browser({ ...options, backend: "webkit" })
-    : openChrome(Browser, options, home, scratch);
+    : openChrome(Browser, options, [], home, scratch);
 
 export const boardHome = (under: string, env: Pick<Env, "var">): Home => ({
   under,
