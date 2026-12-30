@@ -47,7 +47,7 @@ import {
   isEditable,
   TEND_ACTION,
 } from "../shell/keys";
-import { entersAt } from "./keys";
+import { entersAt, pressesCardKey } from "./keys";
 import { ForAllPresses, WaitsForLink } from "./call-parts";
 import {
   glyphOf,
@@ -434,6 +434,7 @@ function Answer({
   useEffect(() => focusKept(section.current), []);
   const busy = (pressed !== null && !held) || notYet === "on its way";
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
+    if (pressesCardKey(event)) return;
     const skipping = skips !== null && isLetter(event, "s");
     if (!skipping && !isLetter(event, "t")) return toFirstOption(event);
     event.preventDefault();

@@ -61,6 +61,10 @@ How a change reaches main is in `docs/agents/landing.md`.
   state.
 - UI styling is Tailwind v4. Tokens and named text voices live in
   `apps/app/src/design-system.css`.
+- A Shift key that presses a button on a question's card is one row in
+  `CARD_KEYS` in `apps/app/src/shell/keys.ts` and `pressedBy` on that button.
+  The key, its hint, its Settings row and its test follow from the row. Check
+  it with `bun run test ./apps/app/src/shell/card-keys.test.tsx`.
 - Shared packages may not import application implementations. Only
   `packages/programs/src/adapters.ts` imports a program's adapter. Run
   `bun run check deps` after changing boundaries.

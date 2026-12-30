@@ -423,6 +423,31 @@ export const LOOK_KEY = "O";
 
 export const WRITE_KEY = "W";
 
+export const CARD_KEYS = {
+  deleteAll: ["⇧D", "Delete all the ended Tendies a card asks about"],
+  keepAll: ["⇧K", "Keep all the ended Tendies a card asks about"],
+} as const satisfies Readonly<
+  Record<string, readonly [printed: `⇧${string}`, words: string]>
+>;
+
+export type CardKey = keyof typeof CARD_KEYS;
+
+export const cardKeys = Object.keys(CARD_KEYS) as readonly CardKey[];
+
+export const cardKeyPrinted = (key: CardKey): string => CARD_KEYS[key][0];
+
+export const cardKeyShortcut = (key: CardKey): string =>
+  cardKeyPrinted(key).replace("⇧", "Shift+");
+
+export const cardKeyOf = (
+  event: Pick<KeyFacts, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+): CardKey | null =>
+  !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey
+    ? null
+    : (cardKeys.find(
+        (key) => cardKeyPrinted(key) === `⇧${event.key.toUpperCase()}`,
+      ) ?? null);
+
 export const COMMIT_KEY = "⌘↵";
 
 export const COMMIT_SHORTCUTS = "Meta+Enter Control+Enter";
@@ -447,6 +472,11 @@ const LISTED_ONLY: readonly KeyRow[] = [
     group: "Questions",
     words: "Pick an option and add words",
   },
+  ...cardKeys.map((key): KeyRow => ({
+    keys: chord("none", CARD_KEYS[key][0], []),
+    group: "Questions",
+    words: CARD_KEYS[key][1],
+  })),
   {
     keys: chord("none", WRITE_KEY, []),
     group: "Questions",

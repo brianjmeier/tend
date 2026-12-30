@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { NOTHING_CHOSEN, replyOf } from "../../../../packages/view/src/asks";
 import type { AskView } from "../../../../packages/view/src/index";
 import {
+  cardKeyOf,
   isCommit,
   hasTheKeys,
   isEditable,
@@ -73,6 +74,26 @@ const ownTarget = (event: KeyboardEvent<HTMLElement>): HTMLElement | null => {
     !currentTarget.contains(target)
     ? null
     : target;
+};
+
+export const pressesCardKey = (event: KeyboardEvent<HTMLElement>): boolean => {
+  const key = cardKeyOf(event);
+  const target = ownTarget(event);
+  if (
+    key === null ||
+    target === null ||
+    isEditable(target) ||
+    target.closest('[role="menu"], [role="alertdialog"]') !== null ||
+    !hasTheKeys(event.currentTarget)
+  )
+    return false;
+  const button = event.currentTarget.querySelector<HTMLButtonElement>(
+    `[data-pressed-by="${key}"]`,
+  );
+  if (button === null) return false;
+  event.preventDefault();
+  if (!event.repeat) button.click();
+  return true;
 };
 
 const PLAIN_ENTER = (event: KeyboardEvent<HTMLElement>): boolean =>
@@ -160,6 +181,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
   }, [answering.chosen, answering.editing]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (pressesCardKey(event)) return;
     const { currentTarget, key, shiftKey } = event;
     const target = ownTarget(event);
     const sending = isCommit(event.nativeEvent);
@@ -279,6 +301,7 @@ export const LOOK_SHOWS = "data-look-shows";
 export const useLookKeys = (clear: (() => void) | null) => {
   const ref = useRef<HTMLElement>(null);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (pressesCardKey(event)) return;
     const { currentTarget, key } = event;
     const target = ownTarget(event);
     if (

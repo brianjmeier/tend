@@ -103,6 +103,7 @@ const bench = async (first: readonly DeletionWaiting[]) => {
   const reached: string[] = [];
   const shown: Call[] = [];
   const stuck = new Set<TendyId>();
+  let home: TendyId | null = FERN.id;
   const answered = (what: string) => async (tendy: TendyId, by: Hand) => {
     expect(by).toEqual(PERSON);
     const at = waiting.findIndex((one) => one.tendy === tendy);
@@ -116,10 +117,13 @@ const bench = async (first: readonly DeletionWaiting[]) => {
   let asks: Asks | null = null;
   const cards = deletionCards({
     roster: {
+      root: () => home,
       deletionsWaiting: () => [...waiting],
       forget: answered("deleted"),
       keepEnded: answered("kept"),
     },
+    named: (tendy) =>
+      [FERN, MOSS].find((one) => one.id === tendy)?.name ?? "nobody",
     asks: () => asks,
     clock: fake.world.clock,
     report: (what) => {
@@ -191,6 +195,11 @@ const bench = async (first: readonly DeletionWaiting[]) => {
     joins: (one: DeletionWaiting) => {
       waiting.push(one);
       cards.changed();
+    },
+    homeIs: async (next: TendyId | null) => {
+      home = next;
+      cards.changed();
+      await settle();
     },
     changed: async () => {
       cards.changed();
@@ -279,7 +288,7 @@ describe("the card that asks whether ended Tendies are deleted for good", () => 
     ]);
   });
 
-  test("several stand on one card, and each answer has its form for all of them; a garden's own ended stand on its own card", async () => {
+  test("those of every garden stand on one card in Home, each one from further in says which garden it grew in, and each answer has its form for all of them", async () => {
     const b = await bench([
       ended("Clover"),
       ended("Sorrel"),
@@ -290,23 +299,30 @@ describe("the card that asks whether ended Tendies are deleted for good", () => 
         options.map((one) => [one[0], one[2]]),
       );
     const forAll = [
-      ["Delete", "Delete all 2"],
-      ["Keep", "Keep all 2"],
+      ["Delete", "Delete all 3"],
+      ["Keep", "Keep all 3"],
     ];
-    expect([labels(b.card()), labels(b.card(MOSS.id))]).toEqual([
-      [forAll, forAll],
+    expect([
+      labels(b.card()),
+      drawn(b.card()).map(([question]) => question),
+      b.asks.open().map((ask) => ask.from),
+    ]).toEqual([
+      [forAll, forAll, forAll],
       [
-        [
-          ["Delete", null],
-          ["Keep", null],
-        ],
+        "Delete Clover for good?\nWhy it ended: Clover is checked",
+        "Delete Sorrel for good?\nWhy it ended: Sorrel is checked",
+        "Delete Yarrow for good?\nIt grew in slow moss.\nWhy it ended: Yarrow is checked",
       ],
+      [FERN.id],
     ] as never);
-    expect(b.asks.open()).toHaveLength(2);
   });
 
   test("each is deleted or kept by its own pick, the card leaves, and no letter goes out and nobody is resumed", async () => {
-    const b = await bench([ended("Clover"), ended("Sorrel"), ended("Yarrow")]);
+    const b = await bench([
+      ended("Clover"),
+      ended("Sorrel", { garden: MOSS.id }),
+      ended("Yarrow", { garden: MOSS.id }),
+    ]);
     const before = b.did.length;
     const said = await b.answer(b.card()!, ["Delete", "Keep", "Delete"]);
     expect([before, said, b.did, b.asks.open(), b.reached]).toEqual([
@@ -319,7 +335,10 @@ describe("the card that asks whether ended Tendies are deleted for good", () => 
   });
 
   test("clearing the card without answering keeps each one, and tells nobody", async () => {
-    const b = await bench([ended("Clover"), ended("Sorrel")]);
+    const b = await bench([
+      ended("Clover"),
+      ended("Sorrel", { garden: MOSS.id }),
+    ]);
     await b.asks.dismiss(b.card()!.id, "here");
     await settle();
     expect([b.did, b.asks.open(), b.reached]).toEqual([
@@ -409,13 +428,20 @@ describe("the card that asks whether ended Tendies are deleted for good", () => 
     expect([unseen, drawn(b.card()).length]).toEqual([0, 1]);
   });
 
-  test("when the garden the card stands in ends, it stands in the next one, and nothing is kept or deleted by that", async () => {
+  test("a card left open in another garden gives way to the one in Home, and nothing is kept or deleted by that", async () => {
     const b = await bench([ended("Clover")]);
-    await b.now([ended("Clover", { garden: MOSS.id })]);
+    await b.homeIs(MOSS.id);
     expect([b.card(), drawn(b.card(MOSS.id)).length, b.did]).toEqual([
       null,
       1,
       [],
     ]);
+  });
+
+  test("while Home is out of reach the card stands as it was", async () => {
+    const b = await bench([ended("Clover")]);
+    const was = b.card();
+    await b.homeIs(null);
+    expect([b.card(), b.did]).toEqual([was, []]);
   });
 });
