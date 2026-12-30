@@ -43,6 +43,7 @@ import {
   type Row,
   type RunsOn,
   type SayId,
+  parkedSayId,
   seenLines,
   type SayWaits,
   type TendyId,
@@ -812,7 +813,7 @@ const IT_TO_START = "this agent to start";
 const TO_START: SayWaits = { kind: "held", waitsFor: IT_TO_START };
 
 const parkedSay = ({ id, from, letter }: ParkedLetter): QueuedSay => ({
-  id,
+  id: parkedSayId(id),
   from,
   words: letter.words,
   about: letter.about,
@@ -3728,7 +3729,7 @@ export const conversations = (
     open: (tendy, running, can, limits, on) => {
       const owner = ownerOf(tendy);
       owner.current?.supersede();
-      hub.reset(tendy);
+      hub.reset(tendy, "clearsQueue");
       const made = owned({
         hasOpening: () => edges.get(tendy)?.edge === "opened",
         world,
@@ -3983,7 +3984,7 @@ export const conversations = (
       owner.saidOn = null;
       owner.widgets = [];
       owner.warning = null;
-      hub.reset(tendy);
+      hub.reset(tendy, "keepsQueue");
       const replaced = await owner.drafts(async () => {
         if (owner.draftVersion !== asked) return "";
         const { draft } = await draftNow(tendy);
@@ -4006,7 +4007,7 @@ export const conversations = (
         if (refusal !== null) return { kind: "refused", refusal };
         const made = await owner.transcript.append([markerOf(over)]);
         appended(tendy, made, nothingClosed(made));
-        hub.reset(tendy);
+        hub.reset(tendy, "keepsQueue");
         return { kind: "broughtBack" };
       });
     },

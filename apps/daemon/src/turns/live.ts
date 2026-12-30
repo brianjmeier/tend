@@ -15,7 +15,7 @@ export const LIVE_KEPT = 512;
 
 export type LiveHub = {
   told(tendy: TendyId, changes: readonly LiveChange[]): void;
-  reset(tendy: TendyId): void;
+  reset(tendy: TendyId, queue: "keepsQueue" | "clearsQueue"): void;
   forget(tendy: TendyId): void;
   next(
     tendy: TendyId,
@@ -140,12 +140,12 @@ export const liveHub = (ids: Ids): LiveHub => {
     wakeAll(line);
   };
 
-  const reset = (tendy: TendyId): void => {
+  const reset: LiveHub["reset"] = (tendy, queue) => {
     const line = of(tendy);
     line.epoch = ids.mint();
     line.n = 0;
     line.open.clear();
-    line.queued = [];
+    if (queue === "clearsQueue") line.queued = [];
     line.kept = [];
     wakeAll(line);
   };

@@ -8,6 +8,7 @@ import {
   TEND_HAND,
   CallId,
   type AnswerPick,
+  isParkedSay,
   ModelId,
   ProgramName,
   RegionId,
@@ -7509,6 +7510,28 @@ describe("a queued message its conversation holds says on the line what it waits
     await moved;
     stop.abort();
     expect(during).toEqual([["say-moves", heldBy("switching")]]);
+  });
+
+  test("mail kept outside the conversation is told apart from words the conversation keeps, which refuse going back", async () => {
+    const b = bench(NONE, null);
+    const stop = new AbortController();
+    const seen = following(b.kept, stop.signal);
+    await b.kept.keepWords(BUILDER, say("sand it", "say-sand"));
+    await b.kept.parks(BUILDER, [
+      {
+        id: SayId.spelled("shelf-is-up"),
+        from: PEER,
+        letter: { words: "The shelf is up", about: { kind: "nothing" } },
+      },
+    ]);
+    await settle();
+    stop.abort();
+    expect(
+      (queuesIn(seen).at(-1) ?? []).map((one) => [one.words, isParkedSay(one)]),
+    ).toEqual([
+      ["sand it", false],
+      ["The shelf is up", true],
+    ]);
   });
 
   test("behind a running turn it is only queued", async () => {

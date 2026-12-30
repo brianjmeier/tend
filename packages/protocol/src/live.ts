@@ -54,6 +54,14 @@ export const queuedSay = message({
   waits: sayWaits,
 });
 
+const PARKED = "parked-";
+
+export const parkedSayId = (id: SayId): SayId =>
+  SayId.spelled(`${PARKED}${id}`);
+
+export const isParkedSay = ({ id }: QueuedSay): boolean =>
+  id.startsWith(PARKED);
+
 export type LiveChange = MessageOf<typeof liveChange>;
 export const liveChange = variants({
   row: { row },

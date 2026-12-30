@@ -1040,7 +1040,7 @@ export function Talk({
   const [backRefusal, setBackRefusal] = useState<string | null>(null);
   const [forking, setForking] = useState(false);
   const coming = onTheWay(queued);
-  const settled = !unsettled(tendy.state, coming.length);
+  const settled = !unsettled(tendy.state, queued);
   const going = held.goingBack;
   const pointed =
     transcript.kind === "read" && epoch !== null && settled && going === null

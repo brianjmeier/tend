@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
   LIVE_PREVIEW_BYTES,
+  SayId,
   TendyId,
   type LiveLine,
+  type QueuedSay,
   type TranscriptPage,
 } from "../../../../packages/protocol/src/index";
 import { LIVE_KEPT, liveHub } from "./live";
@@ -140,7 +142,7 @@ describe("one line of changes per Tendy", () => {
       n: 6,
       change: { kind: "interrupted" },
     });
-    hub.reset(tendy);
+    hub.reset(tendy, "clearsQueue");
     const older = new AbortController();
     const [anew] = await taken(
       hub.lines(tendy, { epoch: "epoch-1", n: 517 }, page, older.signal),
@@ -182,7 +184,7 @@ describe("one line of changes per Tendy", () => {
       },
     });
     const next = lines.next();
-    hub.reset(tendy);
+    hub.reset(tendy, "clearsQueue");
     expect((await next).value).toEqual({
       kind: "stand",
       epoch: "epoch-2",
@@ -192,6 +194,33 @@ describe("one line of changes per Tendy", () => {
       queued: [],
     });
     stop.abort();
+  });
+
+  test("starting anew keeps what still waits when the reset says so, and drops it when a new conversation takes over", async () => {
+    const hub = liveHub(minted());
+    const waits: QueuedSay = {
+      id: SayId.spelled("say-1"),
+      from: { kind: "tend" },
+      words: "It is morning",
+      about: { kind: "nothing" },
+      files: [],
+      pointed: [],
+      waits: { kind: "fyi" },
+    };
+    const standing = async (): Promise<readonly QueuedSay[] | null> => {
+      const stop = new AbortController();
+      const [line] = await taken(
+        hub.lines(tendy, null, page, stop.signal),
+        1,
+        stop,
+      );
+      return line?.kind === "stand" ? line.queued : null;
+    };
+    hub.told(tendy, [{ kind: "queued", queued: [waits] }]);
+    hub.reset(tendy, "keepsQueue");
+    const kept = await standing();
+    hub.reset(tendy, "clearsQueue");
+    expect([kept, await standing()]).toEqual([[waits], []]);
   });
 
   test("a change too big for the line becomes one saying live output was interrupted", async () => {
