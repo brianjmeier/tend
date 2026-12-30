@@ -2,6 +2,7 @@ import { expect, test as browserTest } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 
+import { openOwnChrome } from "../../../../packages/world/src/real";
 import { read } from "../../test-support/motion-bed";
 
 const PAGE = fileURLToPath(
@@ -9,12 +10,7 @@ const PAGE = fileURLToPath(
 );
 const SHEET = new URL("../design-system.css", import.meta.url);
 
-const opens = () =>
-  new Bun.WebView({
-    width: 390,
-    height: 700,
-    backend: { type: "chrome", url: false },
-  });
+const opens = () => openOwnChrome({ width: 390, height: 700 });
 
 if (process.platform === "darwin") {
   const first = opens();

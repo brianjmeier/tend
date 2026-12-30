@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openOwnView } from "./real";
-import { boardHome } from "./real-browser";
+import { boardHome, createScratchProfiles } from "./real-browser";
 
 const size = { width: 160, height: 100 };
 
@@ -209,8 +209,15 @@ test("a displaced profile or launcher cannot redirect the next page", async () =
 
 test("a process that already opened an ordinary browser cannot also draw a daemon's boards", async () => {
   await using f = await fixture();
-  class Page {}
-  openOwnView("linux", Page, size);
+  const seen: unknown[] = [];
+  class Page {
+    constructor(options: Bun.WebView.ConstructorOptions) {
+      seen.push(options.dataStore);
+    }
+  }
+  const scratchDir = join(f.root, "scratch");
+  openOwnView("linux", Page, size, undefined, () => scratchDir);
+  expect(seen).toEqual([{ directory: scratchDir }]);
   expect(() => openOwnView("linux", Page, size, f.home)).toThrow("another");
   expect(await readdir(f.home.under)).toEqual([]);
 });
@@ -257,4 +264,218 @@ test("WebKit never needs a profile and unsupported Linux launchers do not open p
     );
   }
   expect(await readdir(f.home.under)).toEqual([]);
+});
+
+test("scratch Chrome profiles live under tend-tests-<uid>/<pid>, sweep only dead owners, validate the runs folder, and never unwrap the owner's own TMPDIR", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "scratch-")));
+  const uid = process.getuid?.();
+  try {
+    const runs = join(root, `tend-tests-${uid}`);
+    const dead = join(runs, "10");
+    const live = join(runs, "20");
+    const foreign = join(runs, "note");
+    await mkdir(runs, { mode: 0o700 });
+    await mkdir(dead, { recursive: true });
+    await mkdir(live, { recursive: true });
+    await mkdir(foreign, { recursive: true });
+    const watched: string[] = [];
+    const profiles = createScratchProfiles({
+      temp: root,
+      pid: 30,
+      uid,
+      host: () => "my-host",
+      isAlive: (pid) => pid === 20,
+      watch: (scratch) => {
+        watched.push(scratch.owner);
+      },
+    });
+    const first = profiles.directory();
+    expect(first).toBe(join(runs, "30", "c"));
+    expect(profiles.directory()).toBe(first);
+    expect((await lstat(runs)).mode & 0o777).toBe(0o700);
+    expect((await lstat(first)).mode & 0o777).toBe(0o700);
+    expect((await readdir(runs)).sort()).toEqual(["20", "30", "note"]);
+    expect(watched).toEqual([join(runs, "30")]);
+
+    const ownTemp = join(runs, "40");
+    await mkdir(ownTemp, { mode: 0o700 });
+    await writeFile(join(ownTemp, "kept"), "stay");
+    const samePid = createScratchProfiles({
+      temp: ownTemp,
+      pid: 40,
+      uid,
+      host: () => "my-host",
+      isAlive: () => false,
+      watch: () => {},
+    });
+    expect(samePid.directory()).toBe(
+      join(ownTemp, `tend-tests-${uid}`, "40", "c"),
+    );
+    expect(await readFile(join(ownTemp, "kept"), "utf8")).toBe("stay");
+
+    const badLink = join(root, "link-root");
+    await mkdir(badLink, { mode: 0o700 });
+    await symlink(root, join(badLink, `tend-tests-${uid}`));
+    expect(() =>
+      createScratchProfiles({
+        temp: badLink,
+        pid: 50,
+        uid,
+        host: () => "my-host",
+        isAlive: () => false,
+        watch: () => {},
+      }).directory(),
+    ).toThrow("private");
+
+    const badMode = join(root, "mode-root");
+    const writable = join(badMode, `tend-tests-${uid}`);
+    await mkdir(writable, { recursive: true });
+    await chmod(writable, 0o777);
+    try {
+      expect(() =>
+        createScratchProfiles({
+          temp: badMode,
+          pid: 51,
+          uid,
+          host: () => "my-host",
+          isAlive: () => false,
+          watch: () => {},
+        }).directory(),
+      ).toThrow("private");
+    } finally {
+      await chmod(writable, 0o700);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the scratch profile watcher stops only a process carrying its --user-data-dir and leaves unrelated or invalid lock targets alone", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "scratch-watch-")));
+  const uid = process.getuid?.();
+  let matchingPid: number | null = null;
+  let unrelatedPid: number | null = null;
+  let fallbackPid: number | null = null;
+  const isProcessAlive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  try {
+    const runs = join(root, `tend-tests-${uid}`);
+    await mkdir(runs, { mode: 0o700 });
+    const pidFile = join(root, "matching.pid");
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { createScratchProfiles, watchScratch } from ${JSON.stringify(join(import.meta.dir, "real-browser.ts"))};
+         import { symlinkSync, writeFileSync } from "node:fs";
+         import { join } from "node:path";
+         const profiles = createScratchProfiles({
+           temp: ${JSON.stringify(join(runs, "999999"))},
+           pid: process.pid,
+           uid: ${JSON.stringify(uid)},
+           host: () => "my-host",
+           isAlive: (pid) => pid === 999999,
+           watch: watchScratch,
+         });
+         const dir = profiles.directory();
+         const sleeper = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 30_000)", "--", "--user-data-dir=" + dir], { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
+         sleeper.unref();
+         writeFileSync(${JSON.stringify(pidFile)}, String(sleeper.pid));
+         symlinkSync("my-host-" + sleeper.pid, join(dir, "SingletonLock"));`,
+      ],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+    expect(await child.exited).toBe(0);
+    matchingPid = Number(await Bun.file(pidFile).text());
+    const deadline = Date.now() + 3_000;
+    while (
+      (await readdir(runs)).includes(String(child.pid)) &&
+      Date.now() < deadline
+    )
+      await Bun.sleep(50);
+    expect(await readdir(runs)).toEqual([]);
+    expect(isProcessAlive(matchingPid)).toBe(false);
+
+    const unrelated = Bun.spawn(
+      [process.execPath, "-e", "setTimeout(() => {}, 30_000)"],
+      { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true },
+    );
+    unrelated.unref();
+    unrelatedPid = unrelated.pid;
+    const decoyChild = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { createScratchProfiles, watchScratch } from ${JSON.stringify(join(import.meta.dir, "real-browser.ts"))};
+         import { symlinkSync } from "node:fs";
+         import { join } from "node:path";
+         const profiles = createScratchProfiles({
+           temp: ${JSON.stringify(root)},
+           pid: process.pid,
+           uid: ${JSON.stringify(uid)},
+           host: () => "my-host",
+           isAlive: () => true,
+           watch: watchScratch,
+         });
+         symlinkSync("my-host-" + ${unrelatedPid}, join(profiles.directory(), "SingletonLock"));`,
+      ],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+    expect(await decoyChild.exited).toBe(0);
+    const decoyDeadline = Date.now() + 3_000;
+    while (
+      (await readdir(runs)).includes(String(decoyChild.pid)) &&
+      Date.now() < decoyDeadline
+    )
+      await Bun.sleep(50);
+    expect(await readdir(runs)).toEqual([]);
+    expect(isProcessAlive(unrelatedPid)).toBe(true);
+
+    const fallbackPidFile = join(root, "fallback.pid");
+    const noLockChild = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { createScratchProfiles, watchScratch } from ${JSON.stringify(join(import.meta.dir, "real-browser.ts"))};
+         import { writeFileSync } from "node:fs";
+         const profiles = createScratchProfiles({
+           temp: ${JSON.stringify(root)},
+           pid: process.pid,
+           uid: ${JSON.stringify(uid)},
+           host: () => "my-host",
+           isAlive: () => true,
+           watch: watchScratch,
+         });
+         const dir = profiles.directory();
+         const sleeper = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 30_000)", "--", "--user-data-dir=" + dir], { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
+         sleeper.unref();
+         writeFileSync(${JSON.stringify(fallbackPidFile)}, String(sleeper.pid));`,
+      ],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+    expect(await noLockChild.exited).toBe(0);
+    fallbackPid = Number(await Bun.file(fallbackPidFile).text());
+    const fallbackDeadline = Date.now() + 3_000;
+    while (
+      (await readdir(runs)).includes(String(noLockChild.pid)) &&
+      Date.now() < fallbackDeadline
+    )
+      await Bun.sleep(50);
+    expect(await readdir(runs)).toEqual([]);
+    expect(isProcessAlive(fallbackPid)).toBe(false);
+  } finally {
+    for (const pid of [matchingPid, unrelatedPid, fallbackPid]) {
+      if (pid === null) continue;
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {}
+    }
+    await rm(root, { recursive: true, force: true });
+  }
 });

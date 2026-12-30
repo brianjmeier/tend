@@ -75,7 +75,7 @@ import {
   type World,
 } from "./index";
 import { listing } from "./listing";
-import { boardHome, openOwnView } from "./real-browser";
+import { boardHome, openOwnChrome, openOwnView } from "./real-browser";
 import {
   asTend,
   type AgentLaunch,
@@ -1124,7 +1124,7 @@ const realHttp: Http = {
   },
 };
 
-export { openOwnView };
+export { openOwnChrome, openOwnView };
 
 export const webViewsIn = (under: string, env: Env): World["openWebView"] => {
   const home = boardHome(under, env);
