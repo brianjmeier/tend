@@ -118,7 +118,7 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
           id: "one",
           head: HEAD,
           reasons: ["critical code", "deploy step first"],
-          spots: [],
+          risks: [],
           words: "Fine.",
         },
       }),
@@ -157,7 +157,7 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
           id: "one",
           head: "f0f0f0f0f0",
           reasons: ["critical code"],
-          spots: [],
+          risks: [],
           words: "Fine.",
         },
       }),
@@ -399,7 +399,12 @@ describe("the board of the Lookout's garden", () => {
     const as = g.tendOf(reviewer);
     await as.call("review-approval.hold", {
       reasons: ["deploy step first"],
-      weakSpots: ["1. The backfill order is not written down."],
+      risks: [
+        {
+          risk: "1. The backfill order is not written down.",
+          prevention: null,
+        },
+      ],
       explain: EXAMPLE_CHANGE,
     });
     shownAt(g, 1, "OPEN");

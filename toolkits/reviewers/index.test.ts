@@ -37,6 +37,9 @@ import reviewers, {
   WATCH,
 } from "./index";
 import {
+  post,
+  filesAt,
+  checksRun,
   reviewsIn,
   REVIEWING,
   localSettings,
@@ -645,11 +648,14 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     );
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
-    g.breakOnce({ keep: "reviewers" }, 1);
-    const first = await leave(g, as, 1, "approve", "Fine.");
+    await checksRun(g, as, 1);
+    filesAt(g);
+    g.breakOnce({ keep: "reviewers" }, 2);
+    const first = await post(g, as, 1, "approve", "Fine.");
     expect(await g.keys("memory")).toEqual([]);
     oursAt(g, 1);
-    const retried = await leave(g, as, 1, "approve", "Fine.");
+    filesAt(g);
+    const retried = await post(g, as, 1, "approve", "Fine.");
     expect(await g.keys("memory")).toEqual([]);
     expect([refusal(first), refusal(retried), reviewsSent(g).length]).toEqual([
       "unreachable: The local decision and pending memory could not be confirmed.",

@@ -11,6 +11,17 @@ import {
   type Trouble,
 } from "tend";
 import {
+  risksSection,
+  schemaSections,
+  scopeOf,
+  section,
+  text as paragraph,
+  unlistedRow,
+} from "../pr/decision";
+import { LABELS, riskLine } from "../pr/explained";
+import { PAST_THE_LIST, type Hazards } from "../pr/hazards";
+import { schemaPicture } from "../pr/schema-picture";
+import {
   holdingInput,
   reasonWords,
   type Explanation,
@@ -25,10 +36,6 @@ const PREFIX = "held-approval-";
 const DAY = 24 * 60 * 60 * 1000;
 const UNSAVED = "Could not save the question.";
 
-const paragraph = (line: string) => `Text(${JSON.stringify(line)})`;
-const section = (title: string, lines: readonly string[]) =>
-  `Section(${JSON.stringify(title)}, "stack", [${lines.map(paragraph).join(", ")}])`;
-
 const picture = (facts: Explanation) =>
   `Diagram("What changes", "flow", [Node("before", ${JSON.stringify(facts.before)}, [], "Before", "same"), Node("after", ${JSON.stringify(facts.after)}, [], "After", "changed"), Edge("before", "after", "", "solid", "", "changed")])`;
 
@@ -38,12 +45,17 @@ export const decisionFor = (
   round: number,
   now: number,
   facts: Explanation | null,
+  hazards: Hazards | null,
   checklist: readonly string[],
 ): Trouble => {
   const pr = titled(pull.title, `#${pull.number}`);
   const commit = held.head.slice(0, 7);
   const reasons = held.reasons.map(reasonWords);
-  const spots = held.spots.filter((spot) => spot.trim() !== "");
+  const files = hazards?.files ?? [];
+  const sql = files.filter((one) => one.isSql);
+  const schema = sql.length === 0 ? null : schemaPicture(sql);
+  const others = files.filter((one) => !one.isSql);
+  const isCut = hazards?.whole === false;
   const checked =
     facts?.checked ?? "See Full details for the Reviewer’s evidence.";
   const request =
@@ -51,18 +63,19 @@ export const decisionFor = (
     "Please show how you verified this change, including failure cases, and address any gaps before merging.";
   const input = holdingInput(pull.link, held, checklist);
   const badges = reasons.map((why) => `Badge(${JSON.stringify(why)}, "warn")`);
-  const concerns = [
-    `Stack("row", [${badges.join(", ")}])`,
-    ...spots.map(paragraph),
-  ];
   const parts = [
     paragraph(pr),
     facts
       ? picture(facts)
       : paragraph("No comparison was supplied for this review."),
-    section("What was checked", [checked]),
-    `Section("Why this needs you", "stack", [${concerns.join(", ")}])`,
-    section("If you request changes", [request]),
+    ...schemaSections(schema),
+    ...risksSection(held.risks, [
+      ...scopeOf(others.length),
+      ...(isCut ? [unlistedRow(PAST_THE_LIST)] : []),
+    ]),
+    ...section(LABELS.checked, [paragraph(checked)]),
+    ...section("Why this needs you", [`Stack("row", [${badges.join(", ")}])`]),
+    ...section("If you request changes", [paragraph(request)]),
   ];
   const decision = {
     holdsUp: `Review of ${pr} on GitHub`,
@@ -72,7 +85,24 @@ export const decisionFor = (
       ...(facts ? [`Before: ${facts.before}\nAfter: ${facts.after}`] : []),
       `What was checked: ${checked}`,
       reasons.join(" · "),
-      ...spots,
+      ...(held.risks.length === 0
+        ? []
+        : [
+            [
+              `${LABELS.risks}:`,
+              ...held.risks.map((one) => `- ${riskLine(one)}`),
+            ].join("\n"),
+          ]),
+      ...(schema === null ? [] : [schema.lines.join("\n")]),
+      ...(others.length === 0
+        ? []
+        : [
+            [
+              "Files that may be a deploy risk:",
+              ...others.map((one) => `- ${one.path}`),
+            ].join("\n"),
+          ]),
+      ...(isCut ? [`Deploy risk: ${PAST_THE_LIST}`] : []),
       ...(checklist.length
         ? [`Included with either verdict:\n${checkedWords(checklist)}`]
         : []),

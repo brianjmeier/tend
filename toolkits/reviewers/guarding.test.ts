@@ -42,6 +42,7 @@ import {
   shownAtWith,
   heldInput,
   EXAMPLE_CHANGE,
+  EXAMPLE_RISKS,
 } from "./fixtures";
 import reviewers, {
   AUTO_REVIEW,
@@ -532,7 +533,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     const { g, as, reviewer, look } = await handedOver();
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
-      weakSpots: [],
+      risks: EXAMPLE_RISKS,
       explain: EXAMPLE_CHANGE,
     });
     shownAt(g, 1, "OPEN");

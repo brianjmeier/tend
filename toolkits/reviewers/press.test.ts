@@ -46,7 +46,7 @@ const heldOn = async () => {
   const on = await reviewerOn();
   await on.as.call("review-approval.hold", {
     reasons: ["critical code"],
-    weakSpots: ["1. The refund path rounds first."],
+    risks: [{ risk: "1. The refund path rounds first.", prevention: null }],
     explain: EXAMPLE_CHANGE,
   });
   shownAt(on.g, 1, "OPEN");

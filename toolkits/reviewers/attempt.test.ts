@@ -28,6 +28,7 @@ import {
   shownAt,
   heldInput,
   EXAMPLE_CHANGE,
+  EXAMPLE_RISKS,
 } from "./fixtures";
 
 const sent = submittedReview("APPROVED", 40, LINK);
@@ -301,7 +302,7 @@ test("acceptance of an older head cannot clear a newer assignment's approval hol
             hold: {
               head,
               reasons: ["critical code"],
-              spots: [],
+              risks: [],
               words: "New approval.",
             },
           };
@@ -329,7 +330,7 @@ async function approveDuring(
   const key = idOf(head) + "/o/r#7";
   await as.call("review-approval.hold", {
     reasons: ["critical code"],
-    weakSpots: [],
+    risks: EXAMPLE_RISKS,
     explain: EXAMPLE_CHANGE,
   });
   for (let i = 0; i < 3; i++) shownAt(g, 1, "OPEN");
@@ -653,7 +654,7 @@ for (const cut of [
     const hold = async (why: string) => {
       const answer = await c.as.call("review-approval.hold", {
         reasons: ["critical code"],
-        weakSpots: [why],
+        risks: [{ risk: why, prevention: null }],
         explain: EXAMPLE_CHANGE,
       });
       expect(answer.kind).toBe("done");
@@ -700,7 +701,7 @@ for (const cut of [
       posting: null,
       hold: cut.startsWith("author")
         ? null
-        : { spots: ["New risk."], words: null },
+        : { risks: [{ risk: "New risk.", prevention: null }], words: null },
     });
     expect(answer.kind).toBe("refused");
   });

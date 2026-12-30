@@ -63,15 +63,6 @@ export const schemaSections = (
   ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
 ];
 
-const scopeOf = (asks: readonly Asking[]): readonly string[] => {
-  const files = asks.filter(({ detail }) => detail?.kind === "file").length;
-  return files === 0
-    ? []
-    : [
-        `${WHY.hazard}: ${files} file${files === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
-      ];
-};
-
 type Weighed = readonly [
   risk: string,
   prevention: string,
@@ -80,13 +71,25 @@ type Weighed = readonly [
 
 const yours = (risk: string): Weighed => [risk, "", "yours"];
 
+export const unlistedRow = (what: string): Weighed =>
+  yours(`${WHY.hazard}: ${what}`);
+
+export const scopeOf = (files: number): readonly Weighed[] =>
+  files === 0
+    ? []
+    : [
+        yours(
+          `${WHY.hazard}: ${files} file${files === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
+        ),
+      ];
+
 const concernOf = (ask: Asking): readonly Weighed[] => {
   const { detail, what } = ask;
   if (detail?.kind === "need")
     return detail.need.why === "choice"
       ? []
       : [yours(`${WHY[detail.need.why]}: ${detail.need.what}`)];
-  if (detail?.kind === "unlisted") return [yours(`${WHY.hazard}: ${what}`)];
+  if (detail?.kind === "unlisted") return [unlistedRow(what)];
   return isAboutCheck(ask) ? [yours(`Failed check: ${what}`)] : [];
 };
 
@@ -198,7 +201,7 @@ export const decisionOf = <T extends Evidence>(
     ...schemaSections(schema),
     ...risksSection(said?.risks ?? [], [
       ...asks.flatMap(concernOf),
-      ...scopeOf(asks).map(yours),
+      ...scopeOf(asks.filter(({ detail }) => detail?.kind === "file").length),
     ]),
     ...section(WHY.choice, asks.flatMap(choiceOf).map(text)),
     ...section(LABELS.checked, [

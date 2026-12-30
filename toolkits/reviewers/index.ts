@@ -8,7 +8,10 @@ import {
 } from "../reading/index";
 import { PATHS_AT_MOST, validTopic, validPath } from "../memory/limits";
 import { byReviewCheck } from "../pr/acting";
+import { wrongRisks } from "../pr/agreeing";
+import { risksCodec } from "../pr/explained";
 import { isAdr } from "../pr/gates";
+import { hazardsCodec, type Hazards } from "../pr/hazards";
 import { REVIEW_UNCHECKED } from "../pr/review";
 import { ADR_LABEL, adrLabelOf, DEFAULT_RULINGS } from "../pr/rulings";
 import { wrongReason } from "../pr/verdicts";
@@ -168,6 +171,7 @@ import {
   isHeld,
   HOLD_INPUT,
   explanation,
+  heldHazards,
   wrongExplanation,
   type Explanation,
   reviewBoard,
@@ -234,6 +238,7 @@ import {
   unmovedWords,
   heldLine,
   HOLD_TAKEN,
+  needsYesWords,
   NO_REASON,
   noRepositoryWords,
   NOT_A_TENDY,
@@ -293,6 +298,7 @@ export {
   headMovedWords,
   heldLine,
   HOLD_TAKEN,
+  needsYesWords,
   NO_REASON,
   NOT_OPEN,
   ONLY_THE_PERSON,
@@ -518,6 +524,7 @@ const PARTS = [
   "comment",
   "decision",
   "explanation",
+  "hazards",
   "labelled",
 ] as const;
 
@@ -1238,6 +1245,18 @@ const pathsOf = async (
         refusal: refusal("invalid", "pr.diff answered no files"),
       }
     : { kind: "value", value: paths };
+};
+
+const hazardsIn = async (tend: Tend, pull: Pull): Promise<Got<Hazards>> => {
+  const answer = await tend.call("pr.hazards", refOf(pull));
+  if (answer.kind !== "done") return answer;
+  const read = decodeWith(hazardsCodec, answer.done);
+  return read.kind === "decoded"
+    ? { kind: "value", value: read.value }
+    : {
+        kind: "refused",
+        refusal: refusal("invalid", `pr.hazards answered: ${read.why}`),
+      };
 };
 
 type Mark = { readonly at: number; readonly uncarried: readonly Uncarried[] };
@@ -3030,11 +3049,25 @@ const explanationOf = async (
   return saved?.id === hold.id ? saved.facts : null;
 };
 
+const hazardsAt = async (
+  tend: Tend,
+  key: string,
+  hold: Hold,
+): Promise<Hazards | null> => {
+  const saved = decodedOr(
+    heldHazards,
+    await tend.store.get(partKey("hazards", key)),
+    null,
+  );
+  return saved?.id === hold.id ? saved.hazards : null;
+};
+
 const keptForThePerson = async (
   tend: Tend,
   found: Mine,
   view: Facts,
   was: Omit<Hold, "id">,
+  hazards: Hazards,
   posting: Posting,
 ): Promise<Answer> => {
   if (isHeld(found.kept.hold) && found.kept.hold.head === view.head)
@@ -3061,6 +3094,7 @@ const keptForThePerson = async (
         return null;
       if (facts)
         changes.set(partKey("explanation", found.key), { id: held.id, facts });
+      changes.set(partKey("hazards", found.key), { id: held.id, hazards });
       return { ...now, hold: held };
     },
     await memoryOf(tend, found, HELD_FOR_THE_PERSON, said),
@@ -3082,6 +3116,7 @@ const keptForThePerson = async (
       found.review.round,
       tend.world.clock.now(),
       facts,
+      hazards,
       await checklist.evidence(tend, found.key, found.review),
     ),
   );
@@ -3292,9 +3327,10 @@ const delivered = async (
   tend: Tend,
   found: Mine,
   view: Facts,
-  verdict: Verdict,
+  approves: Hazards | null,
   posting: Posting,
 ): Promise<Answer> => {
+  if (approves === null) return posted(tend, found, view, "changes", posting);
   const hold =
     found.kept.hold !== null && found.kept.hold.head === view.head
       ? found.kept.hold
@@ -3307,14 +3343,30 @@ const delivered = async (
     ? {
         head: view.head,
         reasons: [...(hold?.reasons ?? []), "author on your list" as const],
-        spots: hold?.spots ?? [],
+        risks: hold?.risks ?? [],
         words: null,
       }
     : hold;
-  if (verdict === "approve" && held !== null)
-    return keptForThePerson(tend, found, view, held, posting);
-  return posted(tend, found, view, verdict, posting);
+  if (held !== null)
+    return keptForThePerson(tend, found, view, held, approves, posting);
+  return posted(tend, found, view, "approve", posting);
 };
+
+const needsYes = ({ whole, files }: Hazards): Answer | null => {
+  const asking = files.filter((one) => one.needsYes);
+  return whole && asking.length === 0
+    ? null
+    : refused("invalid", needsYesWords(asking.map((one) => one.path)));
+};
+
+const approvalOf = (
+  tend: Tend,
+  found: Mine,
+  verdict: Verdict,
+): Promise<Got<Hazards | null>> =>
+  verdict === "approve"
+    ? hazardsIn(tend, found.kept)
+    : Promise.resolve({ kind: "value", value: null });
 
 type Received = {
   readonly verdict: Verdict;
@@ -3357,6 +3409,7 @@ const reviewedOf = async (
   if (review.kind !== "decoded") return refused("invalid", review.why);
   const change = decodeWith(headRead, input.change);
   if (change.kind !== "decoded") return refused("invalid", change.why);
+  const approves = await approvalOf(tend, found, review.value.verdict);
   const view = await viewBeforePosting(
     tend,
     found,
@@ -3367,18 +3420,26 @@ const reviewedOf = async (
     reviewWait,
   );
   if (view.kind !== "facts") return answerOf(view);
+  if (approves.kind !== "value") return approves;
+  const unheld =
+    found.kept.hold?.head === view.facts.head ? null : approves.value;
+  if (unheld !== null) {
+    const refusal = claimRefusal(found.kept, found.review) ?? needsYes(unheld);
+    if (refusal !== null) return refusal;
+  }
   const incomplete = await checklist.finish(
     tend,
     found.key,
     found.review,
     found.me,
+    unheld !== null,
   );
   if (incomplete !== null) return incomplete;
   if (review.value.findings.length === 0)
     return waitOver(
       tend,
       found,
-      await delivered(tend, found, view.facts, review.value.verdict, {
+      await delivered(tend, found, view.facts, approves.value, {
         summary: review.value.summary,
         comments: [],
       }),
@@ -3812,6 +3873,7 @@ const postChecked = async (
       ? outcomeOf(await identifyOlderClaim(tend, found))
       : SETTLED;
   if (!(await stillReading(tend, found, mine))) return draftDropped(tend, mine);
+  const approves = await approvalOf(tend, found, mine.draft.verdict);
   const view = await viewBeforePosting(
     tend,
     found,
@@ -3826,11 +3888,13 @@ const postChecked = async (
       ? draftDropped(tend, mine)
       : unposted(tend, mine, view.answer, "tell");
   if (view.kind !== "facts") return unposted(tend, mine, view, "reassign");
+  if (approves.kind !== "value")
+    return unposted(tend, mine, approves, "reassign");
   const sent = await delivered(
     tend,
     found,
     view.facts,
-    mine.draft.verdict,
+    approves.value,
     posting,
   );
   if (sent.kind !== "done") return unposted(tend, mine, sent, "reassign");
@@ -3953,6 +4017,7 @@ const checkDecision = async (tend: Tend, found: Mine): Promise<Answer> => {
           found.review.round,
           tend.world.clock.now(),
           await explanationOf(tend, found.key, held),
+          await hazardsAt(tend, found.key, held),
           await checklist.evidence(tend, found.key, found.review),
         ),
       );
@@ -4150,11 +4215,16 @@ const holdOf = async (
   const facts = input.explain;
   const why = wrongExplanation(facts);
   if (why) return refused("invalid", why);
+  const risks = decodeWith(risksCodec, input.risks);
+  if (risks.kind !== "decoded")
+    return refused("invalid", `risks does not read: ${risks.why}`);
+  const wrong = wrongRisks(risks.value);
+  if (wrong !== null) return refused("invalid", wrong);
   const held = {
     id: tend.world.ids.mint(),
     head: standsAt(tend, found.me),
     reasons: [...new Set(input.reasons)],
-    spots: input.weakSpots,
+    risks: risks.value,
     words: null,
   };
   let saved = false;
@@ -4873,7 +4943,7 @@ export default defineToolkit({
       call: finishCheck,
     },
     hold: {
-      says: 'Holds your approval of the commit your checkout stands at for the person, by your skill post-or-hold: the reasons that apply, and each weak spot as one numbered line. Then leave "approve" with review.post; it is kept, not posted.',
+      says: 'Holds your approval of the commit your checkout stands at for the person, by your skill post-or-hold: the reasons that apply, and each risk with what prevents it. Then leave "approve" with review.post; it is kept, not posted.',
       input: HOLD_INPUT,
       onlyReads: false,
       calledBy: "toolkit:review-approval",

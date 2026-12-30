@@ -13,6 +13,7 @@ import {
 import type { At } from "./guardians";
 import {
   EMPTY,
+  isExercised,
   linesOf,
   pending,
   run,
@@ -22,6 +23,7 @@ import {
   type Run,
   type Update,
 } from "./progress";
+import { NOT_EXERCISED } from "./words";
 
 export const LIVE = "reviewers.liveProgress";
 export const STATES = ["started", "done", "experiment"] as const;
@@ -123,8 +125,9 @@ export const finish = async (
   key: string,
   at: At,
   reviewer: string,
+  mustExercise: boolean,
 ): Promise<Answer | null> => {
-  const required = live(tend);
+  const required = mustExercise || live(tend);
   if (!required && (await checksAt(tend, key, at)) === null) return null;
   const now = tend.world.clock.now();
   let refusal: Answer | null = null;
@@ -139,6 +142,10 @@ export const finish = async (
         "invalid",
         `Use review-approval.progress to finish these checks before posting. Give an outcome or explain why each was skipped or stopped. ${missing.join(", ")}.`,
       );
+      return raw;
+    }
+    if (mustExercise && !isExercised(current.run)) {
+      refusal = refused("invalid", NOT_EXERCISED);
       return raw;
     }
     if (current.busy > now) {

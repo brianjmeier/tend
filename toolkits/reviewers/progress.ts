@@ -184,6 +184,16 @@ export const linesOf = (current: Run): string[] => {
   return lines.map(capped);
 };
 
+export const isExercised = (current: Run): boolean => {
+  const { state, line } = current.steps[1]!;
+  return (
+    state === "done" &&
+    !STOPPED.test(line) &&
+    !UNCHANGED.test(line) &&
+    !/^not rerun/i.test(line)
+  );
+};
+
 export const pending = (current: Run): string[] =>
   current.steps
     .filter((step) => step.name !== WRITING && step.state !== "done")

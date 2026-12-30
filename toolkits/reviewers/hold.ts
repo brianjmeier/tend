@@ -1,16 +1,20 @@
 import {
   filledSince,
+  isRecord,
   list,
   nullable,
   struct,
   text,
   words,
+  type Decoder,
   type InferToolInput,
   type Json,
   type View,
 } from "tend";
 
 import { ownWords } from "../garden/voice";
+import { LABELS, riskLine, risksCodec, type Risk } from "../pr/explained";
+import { hazardsCodec, type Hazards } from "../pr/hazards";
 import { checkedWords } from "./compatibility";
 import type { Attempt, AttemptKey } from "./attempt";
 import {
@@ -34,11 +38,11 @@ export const HOLD_INPUT = {
     items: { type: "string", enum: REASONS },
     description: "The reasons that apply, at least one.",
   },
-  weakSpots: {
-    type: "array",
-    items: "string",
+  risks: {
+    type: "schema",
+    schema: { type: "array" },
     description:
-      "Each risk and what remains unverified, worst first. These are for the person.",
+      "[{ risk, prevention }], 1 to 6, the worst first, for the person. risk: what they would notice if it happens. prevention: what in the change or your tests stops it, never a promise, or null when nothing does or you could not show it.",
   },
   explain: {
     type: "object",
@@ -117,7 +121,7 @@ export type Hold = {
   readonly id: string;
   readonly head: string;
   readonly reasons: readonly Reason[];
-  readonly spots: readonly string[];
+  readonly risks: readonly Risk[];
   readonly words: string | null;
 };
 
@@ -126,16 +130,44 @@ export type Held = Hold & { readonly words: string };
 export const isHeld = (one: Hold | null): one is Held =>
   one !== null && one.words !== null;
 
-export const hold = filledSince(
+const heldNow = filledSince(
   { id: "legacy" },
   struct<Hold>({
     id: text,
     head: text,
     reasons: list(words<Reason>([...REASONS, "author on your list"])),
-    spots: list(text),
+    risks: risksCodec,
     words: nullable(text),
   }),
 );
+
+const spotted = struct<{ readonly spots: readonly string[] }>({
+  spots: list(text),
+});
+
+export const hold: Decoder<Hold> = {
+  decode: (value, where, refuse) => {
+    if (!isRecord(value) || !("spots" in value))
+      return heldNow.decode(value, where, refuse);
+    const { spots, ...rest } = value;
+    const read = spotted.decode({ spots }, where, refuse);
+    return heldNow.decode(
+      {
+        ...rest,
+        risks: read.spots
+          .filter((spot) => spot.trim() !== "")
+          .map((risk) => ({ risk, prevention: null })),
+      },
+      where,
+      refuse,
+    );
+  },
+};
+
+export const heldHazards = struct<{
+  readonly id: string;
+  readonly hazards: Hazards;
+}>({ id: text, hazards: hazardsCodec });
 
 const REASON_WORDS: Readonly<Record<Reason, string>> = {
   "not shown safe": "Not proven safe",
@@ -150,10 +182,12 @@ const NUMBERED = /^\s*\d+[.)]\s*/;
 
 const line = (words: string): View => ({ kind: "word", words, tone: "calm" });
 
-const spotsOf = (spots: readonly string[]): View => ({
+const risksOf = (risks: readonly Risk[]): View => ({
   kind: "stack",
-  items: spots.map((spot, at) =>
-    line(`${at + 1}. ${spot.replace(NUMBERED, "")}`),
+  items: risks.map((one, at) =>
+    line(
+      `${at + 1}. ${riskLine({ ...one, risk: one.risk.replace(NUMBERED, "") })}`,
+    ),
   ),
 });
 
@@ -180,11 +214,11 @@ export const heldCard = (pull: Pulled, held: Held): View => ({
         tone: "amber",
       })),
     },
-    ...(held.spots.length === 0
+    ...(held.risks.length === 0
       ? []
       : [
-          { kind: "heading", text: "Weak spots", level: 2 } as const,
-          spotsOf(held.spots),
+          { kind: "heading", text: LABELS.risks, level: 2 } as const,
+          risksOf(held.risks),
         ]),
     { kind: "heading", text: "The approval", level: 2 },
     wordsOf(held.words),

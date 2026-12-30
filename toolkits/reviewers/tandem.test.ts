@@ -53,6 +53,7 @@ import {
   shownWith,
   heldInput,
   EXAMPLE_CHANGE,
+  EXAMPLE_RISKS,
 } from "./fixtures";
 import {
   allDroppedLetter,
@@ -920,13 +921,14 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     const { g, as, reviewer } = await ready();
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
-      weakSpots: [],
+      risks: EXAMPLE_RISKS,
       explain: EXAMPLE_CHANGE,
     });
     await drafting(g, as, "approve", `abc1234\n${FINDING}\n${OTHER}`);
     await judgeAll(g, ["needs-answer", "nothing"]);
     shownAt(g, 1, "OPEN");
     toldAuthor(g);
+    filesAt(g);
     await g.advance(30_000);
     await g.acted();
     const card = cardOf(g, reviewer);
@@ -1139,7 +1141,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
       if (later) {
         await as.call("review-approval.hold", {
           reasons: ["critical code"],
-          weakSpots: [],
+          risks: EXAMPLE_RISKS,
           explain: EXAMPLE_CHANGE,
         });
         shownAtWith(g, 1, again);
@@ -1178,7 +1180,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
       expect(g.world.http.sent()).toHaveLength(before);
       await as.call("review-approval.hold", {
         reasons: ["critical code"],
-        weakSpots: [],
+        risks: EXAMPLE_RISKS,
         explain: EXAMPLE_CHANGE,
       });
       for (let i = 0; i < 5; i++) shownAtWith(g, 1, again);
