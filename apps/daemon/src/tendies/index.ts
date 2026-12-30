@@ -4606,6 +4606,7 @@ const roster = (
         kind: "asleep",
         why: `${entry.name} could not be launched again: ${launched.why}`,
       };
+    setAside.delete(entry.id);
     if (writer.doc().part(movedKey(entry.id)) !== null)
       await writer.commit(
         () => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]),
@@ -4648,11 +4649,7 @@ const roster = (
   };
 
   const relaunch = async (entry: Live, history: History): Promise<Woken> => {
-    const taken = await launchOnce(entry.id, () => {
-      const launch = launchAgain(entry, history);
-      setAside.delete(entry.id);
-      return launch;
-    });
+    const taken = await launchOnce(entry.id, () => launchAgain(entry, history));
     return taken.kind === "unbegun"
       ? { kind: "asleep", why: taken.why }
       : taken;
@@ -4668,13 +4665,14 @@ const roster = (
     return queued(heldWords(entry.name, entry.id, delivered.why), "delivery");
   };
 
+  const unsettled = (tendy: TendyId): Promise<unknown> | undefined =>
+    changing.get(tendy) ??
+    startingOver.pending.get(tendy)?.catch(() => undefined) ??
+    goingBack.pending(tendy);
+
   const wake = async (tendy: TendyId): Promise<Woken> => {
-    const over = startingOver.pending.get(tendy);
-    if (over !== undefined) await over.catch(() => undefined);
-    const back = goingBack.pending(tendy);
-    if (back !== undefined) await back;
-    const change = changing.get(tendy);
-    if (change !== undefined) await change;
+    for (let one = unsettled(tendy); one !== undefined; one = unsettled(tendy))
+      await one;
     const entry = live(tendy);
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why };
     const mark = withHome(entry.id) ? heldMark() : RESTING;
@@ -6339,6 +6337,7 @@ const roster = (
   };
 
   const overNow = async (entry: Live, by: Hand): Promise<Answer> => {
+    await goingBack.pending(entry.id);
     await relaunched(entry.id);
     const before = runs.live(entry.id);
     try {
@@ -6437,13 +6436,13 @@ const roster = (
     `${name} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend`;
 
   const broughtBackNow = async (tendy: TendyId): Promise<Answer> => {
-    await startingOver.pending.get(tendy)?.catch(() => undefined);
+    await relaunched(tendy);
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
     const held = setAside.get(tendy);
     if (held === undefined) return refused("invalid", noneKept(entry.name));
     const back = await conversations.broughtBack(tendy, async () => {
-      if (setAside.get(tendy) !== held)
+      if (runs.live(tendy) !== null || setAside.get(tendy) !== held)
         return refusal("invalid", noneKept(entry.name));
       try {
         await keep(tendy, (was) => ({ ...was, conversation: held }));
@@ -6474,7 +6473,11 @@ const roster = (
           "Only the person brings back a conversation a Tendy started over from.",
         ),
       );
-    return goingBack.on(tendy, () => broughtBackNow(tendy));
+    const over = startingOver.pending.get(tendy);
+    return goingBack.on(tendy, async () => {
+      await over?.catch(() => undefined);
+      return broughtBackNow(tendy);
+    });
   };
 
   const goBack = async (

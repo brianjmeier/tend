@@ -200,6 +200,7 @@ import {
   type TendiesOptions,
   type OpenedTendies,
   type Tendies,
+  type Woken,
   ENDS_WITHIN_MS,
   MARKED_AGAIN_MS,
   stillEndingWords,
@@ -377,6 +378,7 @@ type Setup = {
   readonly name: ProgramName;
   readonly names: boolean;
   readonly launches: "every" | "first" | "none" | "where-held" | HeldLaunch;
+  readonly handOffs: "kept" | "unwritable";
   readonly updating: TendiesOptions["fenced"];
   readonly prepares: TendiesOptions["prepareRefusal"];
   readonly registry: Registry;
@@ -438,6 +440,7 @@ const OPEN: Setup = {
   name: STAND_IN,
   names: true,
   launches: "every",
+  handOffs: "kept",
   updating: () => null,
   prepares: () => null,
   registry: REGISTRY,
@@ -829,7 +832,10 @@ const opening = async (
     opened: (tendy, _run, running, able, limits, on) => {
       kept.open(tendy, running, able, limits, on);
     },
-    fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder),
+    fresh: async (tendy, why, folder) => {
+      if (setup.handOffs === "unwritable") throw new Error("the disk is full");
+      await kept.handOff(tendy, why, folder);
+    },
     carry: (tendy) => void kept.of(tendy)?.carry(),
     answer: (tendy) =>
       opened.kind === "opened"
@@ -11458,6 +11464,245 @@ describe("the person starts a Tendy over", () => {
       ["The shelf is up", { kind: "held", waitsFor: "this agent to start" }],
     ]);
     expect([kindOf(back), after]).toEqual(["done", before]);
+  });
+
+  const wokenAfterStartOver = async (
+    launches: Setup["launches"],
+    until: (b: Bench, tendy: TendyId, woken: Promise<Woken>) => Promise<void>,
+  ) => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, launches });
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const earlier = await named(b, tendy);
+    await rested(b, tendy);
+    await b.roster.startOver(tendy, PERSON);
+    const woken = b.roster.wake(tendy);
+    await until(b, tendy, woken);
+    const back = await b.roster.bringBack(tendy, PERSON);
+    const { conversation } = recordOf(b, tendy);
+    const seen = {
+      woken: (await woken).kind,
+      back: kindOf(back),
+      continuesEarlier:
+        (conversation as { token: string } | null)?.token === earlier,
+      queued: await queuedOn(b, tendy),
+    };
+    await b.stop();
+    return seen;
+  };
+
+  const onceWoken = async (
+    b: Bench,
+    tendy: TendyId,
+    woken: Promise<Woken>,
+  ): Promise<void> => {
+    await woken;
+    await parkedOn(b, tendy, "The shelf is up");
+  };
+
+  const whileWaking = async (): Promise<void> => {};
+
+  test("mail that could not start its program leaves the earlier conversation there to bring back, and stays in its chat", async () => {
+    expect(await wokenAfterStartOver("first", onceWoken)).toEqual({
+      woken: "asleep",
+      back: "done",
+      continuesEarlier: true,
+      queued: [
+        ["The shelf is up", { kind: "held", waitsFor: "this agent to start" }],
+      ],
+    });
+  });
+
+  test("bringing the earlier conversation back while its program starts waits to see whether it does: done where it does not, refused where it does", async () => {
+    expect([
+      await wokenAfterStartOver("first", whileWaking),
+      await wokenAfterStartOver("every", whileWaking),
+    ]).toEqual([
+      { woken: "asleep", back: "done", continuesEarlier: true, queued: [] },
+      { woken: "awake", back: "invalid", continuesEarlier: false, queued: [] },
+    ]);
+  });
+
+  test("once mail has started its program afresh, the earlier conversation is no longer there to bring back", async () => {
+    expect(await wokenAfterStartOver("every", onceWoken)).toMatchObject({
+      woken: "awake",
+      back: "invalid",
+      continuesEarlier: false,
+    });
+  });
+
+  test("a start over asked while the earlier conversation waits to be brought back comes after it, so the conversation it brought back is set aside again", async () => {
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      launches: "first",
+    });
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const earlier = await named(b, tendy);
+    await rested(b, tendy);
+    await b.roster.startOver(tendy, PERSON);
+    const woken = b.roster.wake(tendy);
+    const back = b.roster.bringBack(tendy, PERSON);
+    const over = b.roster.startOver(tendy, PERSON);
+    expect([(await woken).kind, await back, await over]).toEqual([
+      "asleep",
+      doneAll({ broughtBack: tendy }),
+      doneAll({ startedOver: tendy, setAside: true }),
+    ]);
+    expect([
+      recordOf(b, tendy).conversation,
+      (await b.rows(tendy))
+        .slice(-2)
+        .map((row) => (row as { kind: string }).kind),
+    ]).toEqual([null, ["wentBack", "startedOver"]]);
+    expect([
+      kindOf(await b.roster.bringBack(tendy, PERSON)),
+      (recordOf(b, tendy).conversation as { token: string } | null)?.token,
+    ]).toEqual(["done", earlier]);
+    await b.stop();
+  });
+
+  test("the earlier conversation asked back while a start over waits for a program that does not start comes after that start over", async () => {
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      launches: "first",
+    });
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const earlier = await named(b, tendy);
+    await rested(b, tendy);
+    await b.roster.startOver(tendy, PERSON);
+    const woken = b.roster.wake(tendy);
+    const over = b.roster.startOver(tendy, PERSON);
+    const back = b.roster.bringBack(tendy, PERSON);
+    expect([(await woken).kind, await over, await back]).toEqual([
+      "asleep",
+      doneAll({ startedOver: tendy, setAside: true }),
+      doneAll({ broughtBack: tendy }),
+    ]);
+    expect([
+      (recordOf(b, tendy).conversation as { token: string } | null)?.token,
+      (await b.rows(tendy))
+        .slice(-2)
+        .map((row) => (row as { kind: string }).kind),
+    ]).toEqual([earlier, ["person", "wentBack"]]);
+    await b.stop();
+  });
+
+  test("a start over from a conversation its program never named has nothing to bring back, not the one before it", async () => {
+    const setup = { ...OPEN, names: true };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    await named(b, tendy);
+    await rested(b, tendy);
+    await b.roster.startOver(tendy, PERSON);
+    setup.names = false;
+    await b.roster.wake(tendy);
+    const over = await b.roster.startOver(tendy, PERSON);
+    const back = await b.roster.bringBack(tendy, PERSON);
+    await b.stop();
+    expect([over, kindOf(back)]).toEqual([
+      doneAll({ startedOver: tendy, setAside: false }),
+      "invalid",
+    ]);
+  });
+
+  test("a role change that comes while words wait for a start over starts its program only once", async () => {
+    const launched = async (ticks: number) => {
+      const b = await bench(fakeWorld(FAKE_START));
+      const tendy = await builderUnder(b, b.roster.root()!);
+      await named(b, tendy);
+      await rested(b, tendy);
+      const over = b.roster.startOver(tendy, PERSON);
+      const said = b.roster.say(
+        {
+          tendy,
+          words: "hello again",
+          id: sayOf("hello again"),
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        [],
+        "here",
+      );
+      for (let tick = 0; tick < ticks; tick += 1) await Promise.resolve();
+      const taken = b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
+      await Promise.all([over, said, taken]);
+      for (let waits = 0; waits < 5; waits += 1) await settle();
+      await b.stop();
+      return b.program.launches().length;
+    };
+    const moments = Array.from({ length: 45 }, (_, ticks) => ticks);
+    const counts = await Promise.all(moments.map(launched));
+    expect(moments.filter((ticks) => counts[ticks] !== 2)).toEqual([]);
+  });
+
+  test("a launch that fails once its program is running leaves that program its conversation: the earlier one is not brought back over it", async () => {
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      handOffs: "unwritable",
+    });
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const earlier = await named(b, tendy);
+    await rested(b, tendy);
+    await b.roster.startOver(tendy, PERSON);
+    const woken = await b.roster.wake(tendy).then(
+      () => "woken",
+      () => "threw",
+    );
+    const back = await b.roster.bringBack(tendy, PERSON);
+    const { conversation } = recordOf(b, tendy);
+    expect([
+      woken,
+      b.ran.live(tendy) !== null,
+      kindOf(back),
+      (conversation as { token: string } | null)?.token === earlier,
+    ]).toEqual(["threw", true, "invalid", false]);
+    await b.stop();
+  });
+
+  const backAsItsRoleChanges = async (
+    launches: Setup["launches"],
+    ticks: number,
+  ) => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, launches });
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const earlier = await named(b, tendy);
+    await rested(b, tendy);
+    await b.roster.startOver(tendy, PERSON);
+    const taken = b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
+    const woken = b.roster.wake(tendy);
+    for (let tick = 0; tick < ticks; tick += 1) await Promise.resolve();
+    const back = kindOf(await b.roster.bringBack(tendy, PERSON));
+    await Promise.all([taken, woken]);
+    for (let waits = 0; waits < 5; waits += 1) await settle();
+    const { conversation } = recordOf(b, tendy);
+    await b.stop();
+    return {
+      ticks,
+      back,
+      earlier: (conversation as { token: string } | null)?.token === earlier,
+      resumed: b.program.launches().at(1)?.resume != null,
+    };
+  };
+
+  test("a program that starts while the earlier conversation is being brought back never leaves the answer and the conversation apart, whenever it starts", async () => {
+    const moments = Array.from({ length: 45 }, (_, ticks) => ticks);
+    const failing = await Promise.all(
+      moments.map((ticks) => backAsItsRoleChanges("first", ticks)),
+    );
+    const starting = await Promise.all(
+      moments.map((ticks) => backAsItsRoleChanges("every", ticks)),
+    );
+    expect(
+      failing.filter((one) => one.back !== "done" || !one.earlier),
+    ).toEqual([]);
+    expect(
+      starting.filter(
+        (one) =>
+          one.earlier !== (one.back === "done") ||
+          one.resumed !== (one.back === "done"),
+      ),
+    ).toEqual([]);
+    expect(new Set(starting.map((one) => one.back)).size).toBe(2);
   });
 
   test("mail after a start over launches a fresh program too", async () => {
