@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
 
 import {
-  SAT_AT_WORDS,
   tendJobListed,
   type Json,
   type ListedSetting,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { homeOf, type Choice } from "../../../../../../packages/view/src/index";
-import { hereMachineOf } from "../../../../../../packages/view/src/machines";
+import {
+  hereMachineOf,
+  machineWords,
+} from "../../../../../../packages/view/src/machines";
 import { useReach } from "../../../kit/offered";
 import { isHere } from "../../../settings/edits";
 import { useFinding } from "../../../settings/finding";
@@ -198,9 +200,6 @@ function DifferingGardens({
   );
 }
 
-const isLocalMachine = (machine: string, satAt: string): boolean =>
-  machine === SAT_AT_WORDS || machine === satAt;
-
 function HomesAndKeptHere({
   port,
   home,
@@ -236,14 +235,14 @@ function HomesAndKeptHere({
       ? at.name
       : facts.machines.find((one) => one.value === host)?.label;
   const linked = facts.machines.filter((machine) => machine.value !== here);
-  const localGardens = settingsAt.facts.gardens.filter((garden) =>
-    isLocalMachine(garden.machine, facts.satAt),
+  const hereMachine = here === null ? null : machineWords(here);
+  const localGardens = settingsAt.facts.gardens.filter(
+    (garden) => garden.machine === hereMachine,
   );
   const linkedLabels = new Set(linked.map((machine) => machine.label));
   const otherGardens = settingsAt.facts.gardens.filter(
     (garden) =>
-      !isLocalMachine(garden.machine, facts.satAt) &&
-      !linkedLabels.has(garden.machine),
+      garden.machine !== hereMachine && !linkedLabels.has(garden.machine),
   );
   const defaults =
     gate && (away || linked.length > 0) ? (
