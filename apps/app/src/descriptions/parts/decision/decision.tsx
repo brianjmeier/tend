@@ -822,7 +822,7 @@ function Deciding({
               onPress={send}
             />
           ) : null}
-          <ForAllPresses view={view} keyed answering={answering} />
+          <ForAllPresses view={view} answering={answering} />
           <SkipPress call={view.key} />
           <PressButton
             look="ghost"

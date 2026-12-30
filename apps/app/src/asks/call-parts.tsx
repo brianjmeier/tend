@@ -1,5 +1,9 @@
 import type { ReactNode, Ref } from "react";
 
+import {
+  DELETE_ANSWER,
+  KEEP_ANSWER,
+} from "../../../../packages/protocol/src/index";
 import { isLook } from "../../../../packages/view/src/asks";
 import type {
   Acts,
@@ -13,7 +17,7 @@ import { useShowWords } from "./shown-page";
 import { cx, Icon } from "../kit/icons";
 import { PressButton } from "../kit/press-button";
 import { KeyHint } from "../shell/key-hint";
-import { COMMIT_SHORTCUTS, forAllLetter } from "../shell/keys";
+import { COMMIT_SHORTCUTS, type CardKey } from "../shell/keys";
 
 export function WaitsForLink({ view }: { readonly view: AskView }) {
   const what = isLook(view) ? "Seen" : "Your answer";
@@ -85,18 +89,20 @@ export function AnswerPress({
   );
 }
 
+const FOR_ALL_KEYS: ReadonlyMap<string, CardKey> = new Map([
+  [DELETE_ANSWER, "deleteAll"],
+  [KEEP_ANSWER, "keepAll"],
+]);
+
 export function ForAllPresses({
   view,
-  keyed,
   answering: { pressed, held, pickForAll },
 }: {
   readonly view: AskView;
-  readonly keyed: boolean;
   readonly answering: Pick<Answering, "pressed" | "held" | "pickForAll">;
 }) {
   return view.forAll.map(({ label, word, says }) => {
     const going = pressed === forAllKey(label) && !held;
-    const letter = keyed ? forAllLetter(label) : null;
     return (
       <PressButton
         key={label}
@@ -104,13 +110,11 @@ export function ForAllPresses({
         glyph={going ? "busy" : "check"}
         word={word}
         title={says}
-        aria-keyshortcuts={letter === null ? undefined : `Shift+${letter}`}
+        pressedBy={FOR_ALL_KEYS.get(label)}
         aria-busy={going || undefined}
         disabled={held || pressed !== null}
         onPress={() => pickForAll(label)}
-      >
-        {letter === null ? null : <KeyHint keys={`⇧${letter}`} />}
-      </PressButton>
+      />
     );
   });
 }

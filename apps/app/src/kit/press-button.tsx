@@ -9,6 +9,8 @@ import {
 } from "react";
 
 import type { Told } from "../../../../packages/kit/src/index";
+import { KeyHint } from "../shell/key-hint";
+import { cardKeyPrinted, cardKeyShortcut, type CardKey } from "../shell/keys";
 import { Icon, type IconName } from "./icons";
 import { Loader } from "./loader";
 import { TipAt } from "./tip";
@@ -125,6 +127,7 @@ const OWN: ReadonlySet<string> = new Set([
   "tells",
   "submits",
   "opens",
+  "pressedBy",
   "children",
 ]);
 
@@ -135,14 +138,21 @@ export function PressButton(
   given: {
     readonly look: PressLook;
     readonly glyph: IconName | "busy";
+    readonly pressedBy?: CardKey | undefined;
   } & Pressed &
     Native,
 ) {
-  const { look, glyph, children } = given;
+  const { look, glyph, pressedBy, children } = given;
   const { word, type, onClick, told } = resolved(given);
   const button = (described: string | undefined) => (
     <button
       {...ownedBySomeoneElse(given)}
+      {...(pressedBy === undefined
+        ? {}
+        : {
+            "data-pressed-by": pressedBy,
+            "aria-keyshortcuts": cardKeyShortcut(pressedBy),
+          })}
       ref={given.ref}
       type={type}
       className={LOOKS[look]}
@@ -153,6 +163,9 @@ export function PressButton(
         {glyph === "busy" ? <Loader /> : <Icon name={glyph} size={14} />}
       </span>
       <span className="min-w-0 [overflow-wrap:anywhere]">{word}</span>
+      {pressedBy === undefined ? null : (
+        <KeyHint keys={cardKeyPrinted(pressedBy)} />
+      )}
       {children}
     </button>
   );

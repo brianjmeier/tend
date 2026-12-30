@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { NOTHING_CHOSEN, replyOf } from "../../../../packages/view/src/asks";
 import type { AskView } from "../../../../packages/view/src/index";
 import {
-  forAllLetter,
+  cardKeyOf,
   isCommit,
   hasTheKeys,
   isEditable,
@@ -66,13 +66,6 @@ const shortcutIn = (row: HTMLElement, event: KeyboardEvent<HTMLElement>) => {
   ].find((one) => one.getAttribute("aria-keyshortcuts") === key);
 };
 
-const forAllPressed = (ask: AskView, event: KeyboardEvent<HTMLElement>) =>
-  event.shiftKey
-    ? ask.forAll.find(
-        ({ label }) => forAllLetter(label) === event.key.toUpperCase(),
-      )
-    : undefined;
-
 const ownTarget = (event: KeyboardEvent<HTMLElement>): HTMLElement | null => {
   const { target, currentTarget } = event;
   return event.defaultPrevented ||
@@ -81,6 +74,26 @@ const ownTarget = (event: KeyboardEvent<HTMLElement>): HTMLElement | null => {
     !currentTarget.contains(target)
     ? null
     : target;
+};
+
+export const pressesCardKey = (event: KeyboardEvent<HTMLElement>): boolean => {
+  const key = cardKeyOf(event);
+  const target = ownTarget(event);
+  if (
+    key === null ||
+    target === null ||
+    isEditable(target) ||
+    target.closest('[role="menu"], [role="alertdialog"]') !== null ||
+    !hasTheKeys(event.currentTarget)
+  )
+    return false;
+  const button = event.currentTarget.querySelector<HTMLButtonElement>(
+    `[data-pressed-by="${key}"]`,
+  );
+  if (button === null) return false;
+  event.preventDefault();
+  if (!event.repeat) button.click();
+  return true;
 };
 
 const PLAIN_ENTER = (event: KeyboardEvent<HTMLElement>): boolean =>
@@ -168,6 +181,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
   }, [answering.chosen, answering.editing]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (pressesCardKey(event)) return;
     const { currentTarget, key, shiftKey } = event;
     const target = ownTarget(event);
     const sending = isCommit(event.nativeEvent);
@@ -253,12 +267,6 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       if (confirms) return advance(currentTarget, row, target, ask, answering);
     }
     if (key.length !== 1 && key !== "Enter") return;
-    const forAll = forAllPressed(ask, event);
-    if (forAll !== undefined) {
-      event.preventDefault();
-      if (!event.repeat) answering.pickForAll(forAll.label);
-      return;
-    }
     const button =
       key === " " || key === "Enter" ? target : shortcutIn(row, event);
     if (button === undefined || button === currentTarget || button === row)
@@ -293,6 +301,7 @@ export const LOOK_SHOWS = "data-look-shows";
 export const useLookKeys = (clear: (() => void) | null) => {
   const ref = useRef<HTMLElement>(null);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (pressesCardKey(event)) return;
     const { currentTarget, key } = event;
     const target = ownTarget(event);
     if (
