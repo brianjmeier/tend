@@ -1,10 +1,18 @@
 import {
   isRecord,
+  AWAITS_A_CHOICE,
+  awaitsAChoice,
+  withoutStandIn,
+  decodeWith,
+  modelDefault,
+  pinnedOn,
   MODEL_DEFAULTS,
   REVIEWER_CHOICE,
   OWN_SIGN_IN,
   ProgramName,
   SAFETY_REVIEWER,
+  TendyId,
+  type ModelId,
   type At,
   type Json,
   type ProviderChoice,
@@ -15,20 +23,9 @@ type Lock = NonNullable<ProviderChoice["lock"]>;
 type ProgramEntry = { readonly name: string; readonly machine: string };
 type ReviewerPlan = "restrict" | "auto" | "none" | { readonly lock: Lock };
 
+const GARDENS = "settings/gardens/";
+const TENDIES = "models/tendies/";
 const ACCOUNTS_KEY = "models/accounts" as PartKey;
-
-const unavailable: ProviderChoice = {
-  model: null,
-  effort: null,
-  lock: {
-    machine: "unconfigured",
-    instance: "retired",
-    account: {
-      program: ProgramName.spelled("choose-provider"),
-      credential: OWN_SIGN_IN,
-    },
-  },
-};
 
 const widenScope = (item: Json): Json =>
   isRecord(item) && isRecord(item.on) && item.on.kind === "pool"
@@ -200,8 +197,8 @@ function retiredSettings(
       hasAddedAccounts,
     );
     if (general === "restrict")
-      rest[MODEL_DEFAULTS] ??= [{ role: null, ...unavailable }];
-    if (reviewer === "restrict") rest[REVIEWER_CHOICE] ??= unavailable;
+      rest[MODEL_DEFAULTS] ??= [{ role: null, ...AWAITS_A_CHOICE }];
+    if (reviewer === "restrict") rest[REVIEWER_CHOICE] ??= AWAITS_A_CHOICE;
     else if (reviewer === "auto")
       rest[REVIEWER_CHOICE] ??= { model: null, effort: null, lock: null };
     else if (typeof reviewer === "object")
@@ -240,7 +237,11 @@ export function retireOrders(doc: Doc, at: At): Change {
       data.wanted ||
       doc.part(`${key}/choices` as PartKey);
     const pin = restricted
-      ? { on: { kind: "choice", ...unavailable }, by: { kind: "person" }, at }
+      ? {
+          on: { kind: "choice", ...AWAITS_A_CHOICE },
+          by: { kind: "person" },
+          at,
+        }
       : null;
     changes.set(key, {
       pin,
@@ -252,3 +253,91 @@ export function retireOrders(doc: Doc, at: At): Change {
   }
   return changes;
 }
+
+const idAfter = (prefix: string, key: string): TendyId | null => {
+  if (!key.startsWith(prefix)) return null;
+  const read = TendyId.parse(key.slice(prefix.length));
+  return read.kind === "id" ? read.id : null;
+};
+
+const cleared = (
+  rows: Json,
+  settled: () => boolean,
+  isDefault: (model: ModelId) => boolean,
+): Json => {
+  if (!Array.isArray(rows)) return rows;
+  const left = rows.flatMap((row) => {
+    const read = decodeWith(modelDefault, row);
+    if (read.kind === "refused") return [row];
+    if (awaitsAChoice(read.value)) return settled() ? [] : [row];
+    const { value } = read;
+    if (value.model !== null && isDefault(value.model))
+      return [{ ...withoutStandIn(value), model: null, effort: null }];
+    return [withoutStandIn(value) === value ? row : { ...value, lock: null }];
+  });
+  return left.length === rows.length &&
+    left.every((row, at) => row === rows[at])
+    ? rows
+    : left;
+};
+
+export type Settled = {
+  readonly garden: (garden: TendyId | null) => boolean;
+  readonly tendy: (tendy: TendyId) => boolean;
+  readonly isDefault: (model: ModelId) => boolean;
+};
+
+export function settleWaiting(doc: Doc, settled: Settled): Change {
+  const changes = new Map<PartKey, Json | null>();
+  for (const key of doc.keys()) {
+    const data = doc.part(key);
+    if (!isRecord(data)) continue;
+    const garden = idAfter(GARDENS, key);
+    if (key === "settings/home" || garden !== null) {
+      const rows = data[MODEL_DEFAULTS];
+      if (rows === undefined) continue;
+      const left = cleared(
+        rows,
+        () => settled.garden(garden),
+        settled.isDefault,
+      );
+      if (left === rows) continue;
+      const { [MODEL_DEFAULTS]: _, ...rest } = data;
+      changes.set(
+        key,
+        Array.isArray(left) && left.length === 0
+          ? rest
+          : { ...rest, [MODEL_DEFAULTS]: left },
+      );
+      continue;
+    }
+    const tendy = idAfter(TENDIES, key);
+    if (tendy === null || !isRecord(data.pin)) continue;
+    const pin = decodeWith(pinnedOn, data.pin.on);
+    if (pin.kind === "refused" || pin.value.kind !== "choice") continue;
+    const on = pin.value;
+    if (awaitsAChoice(on)) {
+      if (settled.tendy(tendy)) changes.set(key, { ...data, pin: null });
+    } else if (on.model !== null && settled.isDefault(on.model)) {
+      const { lock } = withoutStandIn(on);
+      changes.set(key, {
+        ...data,
+        pin: lock
+          ? { ...data.pin, on: { ...on, lock, model: null, effort: null } }
+          : null,
+      });
+    } else if (withoutStandIn(on) !== on)
+      changes.set(key, {
+        ...data,
+        pin: { ...data.pin, on: { ...on, lock: null } },
+      });
+  }
+  return changes;
+}
+
+export const freedBy =
+  (change: Change) =>
+  (tendy: TendyId, garden: TendyId): boolean =>
+    change.has(`${TENDIES}${tendy}` as PartKey) ||
+    change.has(`${GARDENS}${garden}` as PartKey) ||
+    change.has("settings/home" as PartKey);

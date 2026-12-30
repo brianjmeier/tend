@@ -25,7 +25,7 @@ import {
   type SpawnRepository,
 } from "../../../../packages/view/src/repository";
 import { cx, Icon } from "../kit/icons";
-import { catalogRows } from "../kit/provider-picker";
+import { modelName } from "../kit/provider-picker";
 import { IntakeChoice, type Submits, IntakeLine } from "../kit/intake";
 import type { DraftPlace } from "../shell/garden-draft";
 import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal";
@@ -351,11 +351,7 @@ export function SpawnComposer({
     : options?.providers.defaults;
   const words =
     options && effective?.model
-      ? [
-          catalogRows(options).find((row) => row.id === effective.model)
-            ?.name ?? effective.model,
-          effective.effort,
-        ]
+      ? [modelName(options, effective.model), effective.effort]
           .filter(Boolean)
           .join(" · ")
       : picks.kind === "reading"

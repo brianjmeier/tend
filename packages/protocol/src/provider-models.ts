@@ -1,4 +1,11 @@
-import { decodeWith, list, nullable, text, type Json } from "./decode";
+import {
+  decodeWith,
+  list,
+  nullable,
+  sameJson,
+  text,
+  type Json,
+} from "./decode";
 import {
   ModelId,
   ProgramName,
@@ -15,6 +22,7 @@ import type {
 } from "./picks";
 import type { ProviderConnection } from "./model-choice";
 import { markOf } from "./marked";
+import { isRegionPath } from "./model-names";
 
 export const providerId = (
   machine: string,
@@ -53,41 +61,56 @@ export const matchEvidence = (m: ModelOffer) =>
     [...m.efforts].sort(),
   ]);
 
+const claudeId = (family: string, major: string, minor?: string): ModelId =>
+  ModelId.spelled(
+    ["claude", family.toLowerCase(), major, ...(minor ? [minor] : [])].join(
+      "-",
+    ),
+  );
+
 export function releaseId(id: ModelId): ModelId {
   const anthropic =
-    /^(?:(?:[^/]+\/)*anthropic\/)?claude-(opus|sonnet|haiku)-(\d+)[.-](\d+)$/i.exec(
+    /^(?:(?:[^/]+\/)*anthropic\/)?claude-(opus|sonnet|haiku|fable)-(\d{1,2})(?:[.-](\d+))?$/i.exec(
       id,
     );
-  if (anthropic)
-    return ModelId.spelled(
-      "claude-" +
-        anthropic[1]!.toLowerCase() +
-        "-" +
-        anthropic[2] +
-        "-" +
-        anthropic[3],
-    );
+  if (anthropic) return claudeId(anthropic[1]!, anthropic[2]!, anthropic[3]);
   const openai =
     /^(?:[^/]+\/)*openai\/(gpt-\d+(?:\.\d+)?(?:-mini|-nano)?)$/i.exec(id);
   return openai ? ModelId.spelled(openai[1]!.toLowerCase()) : id;
 }
 
-export function reportedIdentity(m: ModelOffer): ModelId {
-  const alias = /^claude (opus|sonnet|haiku) (\d+)\.(\d+)$/i.exec(
-    m.name.trim(),
+const releaseServed = (id: ModelId): ModelId =>
+  releaseId(
+    ModelId.spelled(
+      id.replace(
+        /((?:^|\/)(?:anthropic|openai)\/)([^/]+)\/(?=[^/]+$)/i,
+        (path, maker: string, region: string) =>
+          isRegionPath(region) ? maker : path,
+      ),
+    ),
   );
-  if (alias && alias[1]!.toLowerCase() === m.id && m.route === null) {
-    const id = ModelId.parse(
-      "claude-" + m.id + "-" + alias[2] + "-" + alias[3],
+
+export function reportedIdentity(m: ModelOffer): ModelId {
+  const alias =
+    /^(?:claude )?(opus|sonnet|haiku|fable) (\d+)(?:\.(\d+))?$/i.exec(
+      m.name.trim(),
     );
-    if (id.kind === "id") return id.id;
-  }
+  if (alias && alias[1]!.toLowerCase() === m.id && m.route === null)
+    return claudeId(alias[1]!, alias[2]!, alias[3]);
   return releaseId(m.id);
 }
 
+export const isProgramDefault = (m: ModelOffer): boolean =>
+  m.preferred && m.id === "default";
+
 export function compatibleAlias(offer: ModelOffer, target: ModelId): boolean {
   const identity = reportedIdentity(offer);
-  if (identity === target) return true;
+  if (
+    identity === target ||
+    identity === releaseServed(target) ||
+    releaseServed(offer.id) === target
+  )
+    return true;
   if (
     identity !== offer.id ||
     /\d+[.-]\d+|\d{8}|\[|:latest|^(?:default|latest)$/.test(identity)
@@ -103,15 +126,23 @@ export function compatibleAlias(offer: ModelOffer, target: ModelId): boolean {
   );
 }
 
+const reviewOf = (
+  program: ProgramName,
+  m: ModelOffer,
+  matches: readonly ModelMatch[],
+  provider: string,
+): ModelMatch | undefined =>
+  matches.find(
+    (r) => r.provider === provider && r.program === program && r.id === m.id,
+  );
+
 export function modelIdentity(
   program: ProgramName,
   m: ModelOffer,
   matches: readonly ModelMatch[] = [],
   provider: string = program,
 ): ModelId {
-  const review = matches.find(
-    (r) => r.provider === provider && r.program === program && r.id === m.id,
-  );
+  const review = reviewOf(program, m, matches, provider);
   const pending = () =>
     ModelId.spelled("review." + markOf([provider, m.id, matchEvidence(m)]));
   if (review && review.evidence !== matchEvidence(m)) return pending();
@@ -129,19 +160,31 @@ export function modelIdentity(
     return pending();
   if (
     identity === m.id &&
-    !/(?:\d+[.-]\d+|\d{8}|^gpt-\d+(?:-mini|-nano)?$)/i.test(identity)
+    !/(?:\d+[.-]\d+|\d{8}|^gpt-\d+(?:-mini|-nano)?$|^claude-[a-z]+-\d+$)/i.test(
+      identity,
+    )
   )
-    return ModelId.spelled(
-      "separate." + markOf([provider, m.id, matchEvidence(m)]),
-    );
+    return separateFrom(provider, m);
   return identity;
 }
+
+export const separateFrom = (provider: string, m: ModelOffer): ModelId =>
+  ModelId.spelled("separate." + markOf([provider, m.id, matchEvidence(m)]));
 
 export type ProviderListing = {
   readonly program: ProgramName;
   readonly provider?: string;
   readonly models: readonly ModelOffer[];
 };
+export const namesProgramDefault = (
+  listings: readonly ProviderListing[],
+  model: ModelId,
+): boolean =>
+  listings.some(({ program, provider = program, models }) =>
+    models.some(
+      (m) => isProgramDefault(m) && separateFrom(provider, m) === model,
+    ),
+  );
 export type ModelGroup = {
   readonly id: ModelId;
   readonly name: string;
@@ -168,6 +211,7 @@ export function groupModels(
   >();
   for (const { program, provider = program, models } of listings) {
     for (const offer of models) {
+      if (isProgramDefault(offer)) continue;
       const id = modelIdentity(program, offer, matches, provider);
       if (id.startsWith("review.")) continue;
       const row = rows.get(id) ?? {
@@ -185,6 +229,38 @@ export function groupModels(
   return [...rows.values()];
 }
 
+export function answersTo(
+  program: ProgramName,
+  m: ModelOffer,
+  matches: readonly ModelMatch[],
+  provider: string,
+): readonly ModelId[] {
+  const identity = modelIdentity(program, m, matches, provider);
+  if (identity.startsWith("review.")) return [];
+  if (reviewOf(program, m, matches, provider)) return [identity];
+  const served = releaseServed(m.id);
+  return [
+    identity,
+    separateFrom(provider, m),
+    ...(served === m.id ? [] : [served]),
+  ];
+}
+
+export const groupOf = (
+  groups: readonly ModelGroup[],
+  model: ModelId | null,
+  matches: readonly ModelMatch[],
+): ModelGroup | null =>
+  groups.find((group) => group.id === model) ??
+  groups.find((group) =>
+    group.offers.some(
+      ({ program, provider, offer }) =>
+        model !== null &&
+        answersTo(program, offer, matches, provider).includes(model),
+    ),
+  ) ??
+  null;
+
 export function exactOffer(
   program: ProgramName,
   offers: readonly ModelOffer[],
@@ -193,12 +269,13 @@ export function exactOffer(
   matches: readonly ModelMatch[] = [],
   provider: string = program,
 ): ModelOffer | null {
-  if (model.startsWith("review.")) return null;
-  const match = (m: ModelOffer) =>
-    modelIdentity(program, m, matches, provider) === model &&
-    (!effort || m.efforts.includes(effort));
+  const answering = offers
+    .filter((m) => !effort || m.efforts.includes(effort))
+    .map((m) => ({ m, names: answersTo(program, m, matches, provider) }))
+    .filter(({ names }) => names.includes(model));
+  const same = answering.filter(({ names }) => names[0] === model);
   return (
-    offers.find((m) => m.id === model && match(m)) ?? offers.find(match) ?? null
+    (same.find(({ m }) => m.id === model) ?? same[0] ?? answering[0])?.m ?? null
   );
 }
 
@@ -232,29 +309,66 @@ export const EMPTY_PROVIDER_CHOICE: ProviderChoice = {
   effort: null,
   lock: null,
 };
+export const AWAITS_A_CHOICE: ProviderChoice = {
+  model: null,
+  effort: null,
+  lock: {
+    machine: "unconfigured",
+    instance: "retired",
+    account: {
+      program: ProgramName.spelled("choose-provider"),
+      credential: { kind: "own" },
+    },
+  },
+};
+
+export const awaitsAChoice = (choice: ProviderChoice | null): boolean =>
+  choice !== null && choice.model === null && standsIn(choice.lock);
+
+const standsIn = (lock: ProviderChoice["lock"]): boolean =>
+  sameJson(lock, AWAITS_A_CHOICE.lock);
+
+const chosen = <C extends ProviderChoice>(choice: C, settled: boolean): C =>
+  standsIn(choice.lock) && (settled || choice.model !== null)
+    ? { ...choice, lock: null }
+    : choice;
+
+export const withoutStandIn = <C extends ProviderChoice>(choice: C): C =>
+  chosen(choice, false);
+
 export const providerSelection = (
   own: ProviderChoice | null,
   base: ProviderChoice,
-): ProviderChoice => ({
-  model: own?.model ?? base.model,
-  effort: own?.model ? own.effort : base.effort,
-  lock: own?.lock ?? base.lock,
-});
+): ProviderChoice => {
+  const model = own?.model ?? base.model;
+  return withoutStandIn({
+    model,
+    effort: own?.model ? own.effort : base.effort,
+    lock: own?.lock ?? base.lock,
+  });
+};
 
 export function providerDefaults(
   defaults: readonly ModelDefault[],
   role: RoleId | null,
 ) {
+  const theirs = defaults.filter((d) => d.role === null || d.role === role);
+  const settled = theirs.some((d) => !awaitsAChoice(d));
   const forScope = (scope: RoleId | null) =>
     defaults
       .filter((d) => d.role === scope)
+      .map((d) => chosen(d, settled))
       .reduceRight<ProviderChoice>(
         (base, item) => providerSelection(item, base),
         EMPTY_PROVIDER_CHOICE,
       );
   const shared = forScope(null);
   const byRole = role ? forScope(role) : null;
+  const waits = !settled && theirs.length > 0;
   return {
+    settled,
+    waits,
+    personal: (own: ProviderChoice | null) => own && chosen(own, !waits),
     inherited: providerSelection(byRole, shared),
     source: byRole?.model
       ? ("role" as const)

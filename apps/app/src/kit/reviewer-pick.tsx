@@ -11,7 +11,7 @@ import {
   type PickerHost,
   type Picks,
 } from "./route-picker";
-import { catalogRows, providerWords } from "./provider-picker";
+import { modelName, providerWords } from "./provider-picker";
 export function reviewerPicks(picks: Picks): Picks {
   if (picks.kind !== "read") return picks;
   const { options } = picks;
@@ -46,8 +46,7 @@ export function ReviewerPick({
   const label =
     options && chosen
       ? [
-          catalogRows(options).find((c) => c.id === chosen.model)?.name ??
-            chosen.model,
+          modelName(options, chosen.model),
           chosen.effort,
           chosen.lock ? providerWords(options, chosen.lock.account).name : null,
         ]

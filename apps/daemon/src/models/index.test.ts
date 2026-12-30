@@ -10,6 +10,8 @@ import {
   TendyId,
   type Hand,
   type ModelBan,
+  AWAITS_A_CHOICE,
+  type ModelDefault,
 } from "../../../../packages/protocol/src/index";
 import {
   CredentialName,
@@ -742,6 +744,43 @@ describe("forget", () => {
   });
 });
 
+test("an agent can choose a release that only a gateway's regional listing serves, and it stays that release", async () => {
+  const { m, id } = await providerBench();
+  const options = m.options(GARDEN, id, BUILDER);
+  const model = ModelId.spelled("claude-opus-4-6");
+  const regional = ModelId.spelled("gateway/anthropic/us/claude-opus-4-6");
+  const ask = (wanted: ModelId) =>
+    selection(
+      {
+        kind: "select",
+        duration: "turn",
+        program: null,
+        account: null,
+        effort: null,
+        model: wanted,
+      },
+      {
+        ...options,
+        machine: "local",
+        catalog: { banned: [], entries: [] },
+        current: null,
+        custom: false,
+        temporary: false,
+        issue: null,
+        providers: {
+          ...options.providers,
+          defaults: { model: null, effort: null, lock: null },
+          connections: options.providers.connections.map((one) => ({
+            ...one,
+            offers: one.offers.map((offer) => ({ ...offer, id: regional })),
+          })),
+        },
+      },
+    );
+  expect(ask(model)).toMatchObject({ model, lock: null });
+  expect(ask(ModelId.spelled("claude-opus-4-5"))).toBeNull();
+});
+
 test("an agent cannot substitute a different effort when no eligible provider offers the requested one", async () => {
   const { m, id, model } = await providerBench();
   const catalog = { banned: [], entries: [] };
@@ -1065,4 +1104,39 @@ test("a retired sign-in cannot clear its replacement's quota", async () => {
     kind: "route",
     route: replacement,
   });
+});
+
+test("work that waits after an update says one choice frees it, and a lock on another machine names both machines", async () => {
+  let defaults: readonly ModelDefault[] = [{ ...AWAITS_A_CHOICE, role: null }];
+  const b = await bench({
+    ...standard(),
+    providers: providersOn([CLAUDE], () => defaults),
+  });
+  const id = TendyId.spelled("t-waiting");
+  const why = () => {
+    const start = b.models().providerStart(id, BUILDER);
+    return start?.kind === "refused" ? start.refusal.why : start?.kind;
+  };
+  expect(why()).toBe(
+    "An update replaced your account order, so work waits until you choose a model. Choose one under Programs and models in Settings. At Home it covers every garden.",
+  );
+  defaults = [
+    {
+      role: null,
+      model: null,
+      effort: null,
+      lock: {
+        machine: "devbox",
+        instance: null,
+        account: {
+          program: ProgramName.spelled(CLAUDE),
+          credential: { kind: "own" },
+        },
+      },
+    },
+  ];
+  expect(why()).toBe(
+    "This work is locked to a provider on devbox, and this Tendy runs on birchwood. No other provider will be used. Change it under Programs and models in Settings.",
+  );
+  await b.writer().close();
 });

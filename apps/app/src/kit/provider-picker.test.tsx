@@ -5,12 +5,15 @@ import {
   Effort,
   ModelId,
   ProgramName,
+  providerId,
+  separateFrom,
   type ModelOptions,
   type ProviderChoice,
+  AWAITS_A_CHOICE,
   type MapCard,
 } from "../../../../packages/protocol/src/index";
 import { Timed } from "../../test-support/descriptions/seen";
-import { ProviderPicker } from "./provider-picker";
+import { modelName, ProviderPicker } from "./provider-picker";
 afterEach(cleanup);
 const program = ProgramName.spelled("claude-code");
 const own: MapCard = { program, credential: { kind: "own" } };
@@ -166,6 +169,7 @@ test("setting one role default does not copy a garden provider or change its mod
       options={opts}
       roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]}
       name="Willow"
+      home={false}
       held={false}
       own={[{ role: null, lock, model: sonnet, effort: high }]}
       write={async (rows) => {
@@ -231,6 +235,7 @@ test("Use garden on a role resets only the model, and a provider-only default st
       options={opts}
       roles={[{ value: role, label: "Builder" }]}
       name="Home"
+      home
       held={false}
       own={[{ role, model: sonnet, effort: high, lock }]}
       write={async (rows) => {
@@ -257,6 +262,7 @@ test("a child preset editor keeps the inherited lock when choosing a model", asy
       }}
       roles={[]}
       name="Weather"
+      home={false}
       held={false}
       own={[]}
       write={async () => null}
@@ -267,4 +273,255 @@ test("a child preset editor keeps the inherited lock when choosing a model", asy
     view.getByRole("button", { name: "Change model for Weather" }),
   );
   expect(view.getByText(/Next turn via EU West/)).toBeTruthy();
+});
+
+const waitingAtHome = {
+  ...opts,
+  next: null,
+  providers: { ...opts.providers, defaults: { ...AWAITS_A_CHOICE } },
+};
+
+test("while work waits after an update every model can be chosen, and choosing one is a plain choice", async () => {
+  const { view, writes, press } = open({ ...AWAITS_A_CHOICE }, waitingAtHome);
+  const sonnet46 = view.getByRole("button", { name: /Claude Sonnet 4.6/ });
+  expect(sonnet46.hasAttribute("disabled")).toBe(false);
+  expect(view.container.textContent).not.toContain("Choose a new provider");
+  await press(/Claude Sonnet 4.6/);
+  await press("Save");
+  expect(writes).toEqual([
+    expect.objectContaining({ model: sonnet, lock: null }),
+  ]);
+});
+
+test("a default left waiting by an update says so, and Subscriptions first settles it", async () => {
+  const writes: ModelDefault[][] = [];
+  const view = render(
+    <ModelDefaults
+      options={waitingAtHome}
+      roles={[]}
+      name="Home"
+      home
+      held={false}
+      own={[{ ...AWAITS_A_CHOICE, role: null }]}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  expect(view.container.textContent).toContain(
+    "Work waits until you choose a model",
+  );
+  fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
+  fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
+  fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
+  });
+  expect(writes).toEqual([
+    [{ role: null, model: null, effort: null, lock: null }],
+  ]);
+});
+
+test("Use default on a model chosen while work waited leaves nothing waiting", async () => {
+  const writes: ModelDefault[][] = [];
+  const view = render(
+    <ModelDefaults
+      options={opts}
+      roles={[]}
+      name="Home"
+      home
+      held={false}
+      own={[{ ...AWAITS_A_CHOICE, model: sonnet, role: null }]}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Use default" }));
+  });
+  expect(writes).toEqual([[]]);
+});
+
+test("a release a locked key lists in one region can be chosen, and an older saved name shows as its model", async () => {
+  const regional = {
+    ...models[0]!,
+    id: ModelId.spelled("gateway/anthropic/us/claude-opus-5-6"),
+  };
+  const [subscription, metered] = opts.providers.connections;
+  const options: ModelOptions = {
+    ...opts,
+    providers: {
+      ...opts.providers,
+      defaults: { model: null, effort: null, lock: null },
+      connections: [subscription!, { ...metered!, offers: [regional] }],
+    },
+    available: [
+      opts.available[0]!,
+      { ...opts.available[1]!, models: [regional.id] },
+    ],
+  };
+  const { view, writes, press } = open(
+    { model: null, effort: null, lock },
+    options,
+  );
+  const row = view
+    .getAllByRole("button", { name: /Claude Opus 5.6/ })
+    .find((one) => one.textContent?.includes("Anthropic"))!;
+  expect(row.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(row);
+  await press("Save");
+  expect(writes).toEqual([{ model: opus, effort: null, lock }]);
+  cleanup();
+  const older = open(
+    {
+      model: separateFrom(providerId(opts.machine, subscription!), models[0]!),
+      effort: null,
+      lock: null,
+    },
+    opts,
+  ).view;
+  expect(
+    older
+      .getByRole("button", { name: /^Claude Opus 5.6/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+});
+
+test("Subscriptions first at Home is saved as a choice even when Home had none", async () => {
+  const writes: ModelDefault[][] = [];
+  const view = render(
+    <ModelDefaults
+      options={opts}
+      roles={[]}
+      name="Home"
+      home
+      held={false}
+      own={[]}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
+  fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
+  fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
+  });
+  expect(writes).toEqual([
+    [{ role: null, model: null, effort: null, lock: null }],
+  ]);
+});
+
+test("a garden that goes back to the default follows its parent, by the parent's model name", async () => {
+  const writes: ModelDefault[][] = [];
+  const settings = (own: readonly ModelDefault[]) => (
+    <ModelDefaults
+      options={opts}
+      roles={[]}
+      name="Willow"
+      home={false}
+      held={false}
+      own={own}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+    />
+  );
+  const view = render(
+    settings([{ role: null, model: sonnet, effort: null, lock: null }]),
+    { wrapper: Timed },
+  );
+  fireEvent.click(
+    view.getByRole("button", { name: "Change model for Willow" }),
+  );
+  fireEvent.click(view.getByRole("button", { name: /^Use default ·/ }));
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
+  });
+  expect(writes).toEqual([[]]);
+  view.rerender(
+    settings([{ role: null, model: null, effort: null, lock: null }]),
+  );
+  expect(view.container.textContent).toContain("From parent · Claude Opus 5.6");
+});
+
+test("a program default saved as a model is named as the program's default", () => {
+  const listed = {
+    ...models[0]!,
+    id: ModelId.spelled("default"),
+    preferred: true,
+  };
+  const [subscription] = opts.providers.connections;
+  const options = {
+    ...opts,
+    providers: {
+      ...opts.providers,
+      connections: [{ ...subscription!, offers: [listed] }],
+    },
+  };
+  const saved = separateFrom(providerId(opts.machine, subscription!), listed);
+  expect(modelName(options, saved)).toBeNull();
+  const { container } = render(
+    <ModelDefaults
+      options={{
+        ...options,
+        providers: {
+          ...options.providers,
+          defaults: { model: saved, effort: null, lock: null },
+        },
+      }}
+      roles={[]}
+      name="Willow"
+      home={false}
+      held={false}
+      own={[]}
+      write={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  expect(container.textContent).toContain("Program default");
+  expect(modelName(opts, opus)).toBe("Claude Opus 5.6");
+});
+
+test("while work waits the picker never says it will run, and an empty choice in a conversation changes nothing", async () => {
+  const conversation = open(null, waitingAtHome);
+  const says = "Work waits until you choose a model";
+  expect(conversation.view.getByRole("status").textContent).toContain(says);
+  await conversation.press(/^Provider/);
+  await conversation.press(/Subscriptions first/);
+  expect(conversation.view.getByRole("status").textContent).toContain(says);
+  expect(conversation.view.queryByRole("button", { name: "Save" })).toBeNull();
+  await conversation.press(/Claude Sonnet 4.6/);
+  expect(conversation.view.getByRole("status").textContent).toContain(
+    "Next turn via Claude Code",
+  );
+  cleanup();
+  const view = render(
+    <ModelDefaults
+      options={waitingAtHome}
+      roles={[]}
+      name="Home"
+      home
+      held={false}
+      own={[{ ...AWAITS_A_CHOICE, role: null }]}
+      write={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
+  expect(view.getByRole("status").textContent).toContain(says);
+  fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
+  fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+  expect(view.getByRole("status").textContent).toContain(
+    "Next turn via Claude Code",
+  );
 });

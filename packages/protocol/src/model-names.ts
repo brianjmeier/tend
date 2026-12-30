@@ -7,6 +7,8 @@ const REGION_ID =
   /^(?:us|eu|ap|ca|sa|me|af|asia|europe|northamerica|southamerica|australia)-?(?:east|west|central|north|south|northeast|northwest|southeast|southwest)\d*(?:-\d+)?$/i;
 const isRegion = (word: string): boolean =>
   REGION_WORD.test(word) || REGION_ID.test(word);
+export const isRegionPath = (part: string): boolean =>
+  /^global$/i.test(part) || isRegion(part.toUpperCase());
 
 const DATE_STAMP = /[-\s](?:20\d{6}|20\d{2}-\d{2}-\d{2})$/;
 

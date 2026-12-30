@@ -1,5 +1,5 @@
 import {
-  modelIdentity,
+  answersTo,
   providerId,
   providerSelection,
   sameModelAccount,
@@ -10,7 +10,7 @@ import {
   type ModelOffer,
   type ModelOptions,
 } from "../../../../packages/protocol/src/index";
-import { providerWords } from "../kit/provider-picker";
+import { providerWords, standsAside } from "../kit/provider-picker";
 import type { Picks } from "../kit/route-picker";
 
 export type ModelControls = {
@@ -50,7 +50,10 @@ export const modelControls = (picks: Picks): ModelControls => {
     program: (on) =>
       options.catalog.entries.find((e) => e.name === on.program) ?? null,
     labels: (on) => {
-      const lock = catalog.personal?.lock ?? catalog.defaults.lock;
+      const { lock } = providerSelection(
+        catalog.personal && standsAside(catalog.personal),
+        standsAside(catalog.defaults),
+      );
       const live = providerWords(options, accountOf(on));
       const fixed = lock ? providerWords(options, lock.account) : null;
       return {
@@ -67,17 +70,18 @@ export const modelControls = (picks: Picks): ModelControls => {
       );
       const offer = connection?.offers.find((m) => m.id === model);
       if (!offer || !connection || !offer.efforts.length) return null;
-      const release = modelIdentity(
+      const names = answersTo(
         on.program,
         offer,
         catalog.matches,
         providerId(options.machine, connection),
       );
-      if (release.startsWith("review.")) return null;
       const selected = providerSelection(
         catalog.personal,
         catalog.defaults,
       ).model;
+      const release = names.find((name) => name === selected) ?? names[0];
+      if (!release) return null;
       return {
         offer,
         stale: selected !== null && selected !== release,

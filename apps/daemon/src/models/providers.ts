@@ -2,8 +2,12 @@ import {
   connectionOffer,
   providerSelection,
   providerDefaults,
+  answersTo,
   modelIdentity,
   providerId,
+  namesProgramDefault,
+  reportedIdentity,
+  type ModelId,
   type At,
   type ProviderConnection,
   type KeyInfo,
@@ -62,6 +66,18 @@ export const programConnections = (
     lockable: !!api || billing === "subscription",
   }));
 };
+export const namesADefault =
+  (machine: string, entries: readonly ProviderEntry[]) =>
+  (model: ModelId): boolean =>
+    namesProgramDefault(
+      entries.map(({ account, instance, catalog }) => ({
+        program: account.program,
+        provider: providerId(machine, { account, instance }),
+        models: catalog ?? [],
+      })),
+      model,
+    );
+
 export type ProviderInputs = {
   readonly machine: string;
   readonly role: RoleId | null;
@@ -91,18 +107,19 @@ export const publicKeys = (
   );
 
 export function resolveProviders(input: ProviderInputs) {
+  const { entries, role, defaults, matches, restriction, ban, fence, machine } =
+    input;
+  const isDefault = namesADefault(machine, entries);
+  const plain = <C extends ProviderChoice>(choice: C): C =>
+    choice.model !== null && isDefault(choice.model)
+      ? { ...choice, model: null, effort: null }
+      : choice;
   const {
-    entries,
-    role,
-    defaults,
-    personal,
-    matches,
-    restriction,
-    ban,
-    fence,
-    machine,
-  } = input;
-  const { inherited, source } = providerDefaults(defaults, role);
+    inherited,
+    source,
+    personal: chosen,
+  } = providerDefaults(defaults.map(plain), role);
+  const personal = chosen(input.personal && plain(input.personal));
   const pick = providerSelection(personal, inherited);
 
   const providers = entries
@@ -116,14 +133,13 @@ export function resolveProviders(input: ProviderInputs) {
       const id = providerId(machine, { account, instance });
       const offers = why
         ? []
-        : listed.filter(
-            (m) =>
-              !blocked({ ...account, model: m.id, effort: null }) &&
-              !blocked({
-                ...account,
-                model: modelIdentity(account.program, m, matches, id),
-                effort: null,
-              }),
+        : listed.filter((m) =>
+            [
+              m.id,
+              reportedIdentity(m),
+              modelIdentity(account.program, m, matches, id),
+              ...answersTo(account.program, m, matches, id),
+            ].every((model) => !blocked({ ...account, model, effort: null })),
           );
       const preferred = listed.find((m) => m.preferred);
       const defaultAllowed =
@@ -165,6 +181,7 @@ export function resolveProviders(input: ProviderInputs) {
       }),
     ),
     pick,
+    personal,
     inherited,
     providers,
     routes,
@@ -196,6 +213,14 @@ export function providerRecovery(
   return { at };
 }
 
+export const firstFree = (
+  plan: ProviderPlan,
+  ledger: Ledger,
+): ReturnType<typeof freeAt> =>
+  plan.routes
+    .flatMap((route) => freeAt(ledger, accountOf(route)) ?? [])
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] ?? null;
+
 export function providerDecision(
   plan: ProviderPlan,
   current: Route,
@@ -212,12 +237,7 @@ export function providerDecision(
   if (!best) {
     if (event.kind === "refused" && isFree(ledger, accountOf(current)))
       return { kind: "stay" };
-    const ends = plan.routes.flatMap((r) => freeAt(ledger, accountOf(r)) ?? []);
-    return {
-      kind: "hold",
-      until:
-        ends.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] ?? null,
-    };
+    return { kind: "hold", until: firstFree(plan, ledger) };
   }
   if (sameRoute(current, best)) return { kind: "stay" };
   return {

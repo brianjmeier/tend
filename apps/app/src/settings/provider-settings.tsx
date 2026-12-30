@@ -4,6 +4,9 @@ import {
   providerId,
   compatibleAlias,
   providerSelection,
+  awaitsAChoice,
+  withoutStandIn,
+  EMPTY_PROVIDER_CHOICE,
   modelIdentity,
   reportedIdentity,
   type ModelDefault,
@@ -14,6 +17,7 @@ import {
 import { FIELD } from "../kit/field";
 import {
   catalogRows,
+  modelName,
   ProviderPicker,
   providerWords,
 } from "../kit/provider-picker";
@@ -34,24 +38,30 @@ export function ModelDefaults({
   options,
   roles,
   name,
+  home,
   held,
   own,
   write,
 }: Editor<ModelDefault> & {
   readonly name: string;
+  readonly home: boolean;
   readonly roles: readonly { readonly value: RoleId; readonly label: string }[];
 }) {
   const [editing, edit] = useState<RoleId | null | undefined>();
   const [notice, say] = useState<Notice | null>(null);
-  const catalog = catalogRows(options);
   const title = (id: RoleId | null) =>
     id === null ? name : (roles.find((r) => r.value === id)?.label ?? id);
   const describe = (row: ModelDefault) => {
-    const locked = row.lock ? providerWords(options, row.lock.account) : null;
+    if (awaitsAChoice(row))
+      return awaitsAChoice(providerSelection(row, inherited)) &&
+        !inherited.model &&
+        !here?.model
+        ? "Work waits until you choose a model"
+        : "";
+    const { lock } = providerSelection(row, EMPTY_PROVIDER_CHOICE);
+    const locked = lock ? providerWords(options, lock.account) : null;
     return [
-      row.model
-        ? (catalog.find((m) => m.id === row.model)?.name ?? row.model)
-        : null,
+      row.model ? modelName(options, row.model) : null,
       row.effort,
       locked ? "Locked to " + locked.name : null,
     ]
@@ -59,6 +69,7 @@ export function ModelDefaults({
       .join(" · ");
   };
   const inherited = options.providers.defaults;
+  const parentModel = modelName(options, inherited.model);
   const here = own.find((row) => !row.role);
   const setting = (role: RoleId | null) => {
     const row = own.find((x) => x.role === role);
@@ -82,15 +93,12 @@ export function ModelDefaults({
               {role ? " · Role" : ""}
             </div>
             <p className={SUB}>
-              {row
-                ? describe(row)
-                : role
+              {(row && describe(row)) ||
+                (role
                   ? "Uses garden default"
-                  : inherited?.model
-                    ? "From parent · " +
-                      (catalog.find((r) => r.id === inherited.model)?.name ??
-                        inherited.model)
-                    : "Program default"}
+                  : parentModel
+                    ? "From parent · " + parentModel
+                    : "Program default")}
             </p>
           </div>
           {!held && editing !== role && (
@@ -113,7 +121,7 @@ export function ModelDefaults({
                         own.flatMap((r) =>
                           r.role !== role
                             ? [r]
-                            : r.lock
+                            : withoutStandIn(r).lock
                               ? [{ ...r, model: null, effort: null }]
                               : [],
                         ),
@@ -137,7 +145,11 @@ export function ModelDefaults({
               save={(next) =>
                 write([
                   ...own.filter((r) => r.role !== role),
-                  ...(next ? [{ ...next, role }] : []),
+                  ...(next
+                    ? [{ ...next, role }]
+                    : (home && role === null) || awaitsAChoice(row ?? parent)
+                      ? [{ ...EMPTY_PROVIDER_CHOICE, role }]
+                      : []),
                 ])
               }
             />

@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import {
   groupModels,
+  groupOf,
+  namesProgramDefault,
   connectionOffer,
   providerSelection,
+  awaitsAChoice,
+  withoutStandIn,
   EMPTY_PROVIDER_CHOICE as EMPTY,
   providerId,
   sameModelAccount,
@@ -11,6 +15,7 @@ import {
   type ModelOptions,
   type MapCard,
   type ModelGroup,
+  type ModelId,
   type ProviderLock,
   type ModelAccount,
 } from "../../../../packages/protocol/src/index";
@@ -58,22 +63,31 @@ export function providerWords(options: ModelOptions, a: MapCard) {
   };
 }
 
-export function catalogRows(options: ModelOptions) {
-  return groupModels(
-    options.providers.connections.map((c) => ({
-      program: c.account.program,
-      provider: providerId(options.machine, c),
-      models: c.offers,
-    })),
-    options.providers.matches,
-  );
-}
+const listingsOf = (options: ModelOptions) =>
+  options.providers.connections.map((c) => ({
+    program: c.account.program,
+    provider: providerId(options.machine, c),
+    models: c.offers,
+  }));
+export const catalogRows = (options: ModelOptions) =>
+  groupModels(listingsOf(options), options.providers.matches);
+export const modelName = (
+  options: ModelOptions,
+  model: ModelId | null,
+): string | null =>
+  model === null || namesProgramDefault(listingsOf(options), model)
+    ? null
+    : (groupOf(catalogRows(options), model, options.providers.matches)?.name ??
+      model);
 function makerFor(row: ModelGroup) {
   if (/^(claude-|opus|sonnet|haiku)/i.test(row.id)) return "Anthropic";
   if (/^(gpt-|o[1-9])/i.test(row.id)) return "OpenAI";
   if (/^gemini-/i.test(row.id)) return "Google";
   return row.id.includes("/") ? row.id.split("/")[0] : "";
 }
+export const standsAside = (choice: ProviderChoice): ProviderChoice =>
+  awaitsAChoice(choice) ? EMPTY : withoutStandIn(choice);
+
 export type ApplyChoice = (
   value: ProviderChoice | null,
 ) => Promise<Notice | null>;
@@ -96,7 +110,7 @@ export function ProviderPicker({
   readonly initialEffort?: boolean;
 }) {
   const info = options.providers;
-  const defaults = info.defaults;
+  const defaults = standsAside(info.defaults);
   const [draft, setDraft] = useState<{
     before: ProviderChoice | null;
     next: ProviderChoice;
@@ -107,9 +121,12 @@ export function ProviderPicker({
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
   const pick = draft?.next ?? value ?? EMPTY;
-  const { model, effort, lock } = providerSelection(pick, defaults);
+  const { model, effort, lock } = providerSelection(
+    standsAside(pick),
+    defaults,
+  );
   const rows = useMemo(() => catalogRows(options), [options]);
-  const selected = rows.find((r) => r.id === model);
+  const selected = groupOf(rows, model, info.matches);
   const filtered = rows.filter((row) =>
     [row.name, row.id, makerFor(row), ...row.offers.map((o) => o.offer.id)]
       .join(" ")
@@ -126,20 +143,24 @@ export function ProviderPicker({
     l.machine === options.machine &&
     sameModelAccount(a, l.account) &&
     connectionFor(a)?.instance === l.instance;
-  const can = (live: ModelAccount, row: ModelGroup, level = effort) => {
+  const can = (live: ModelAccount, wanted: ModelId, level = effort) => {
     const connection = connectionFor(live.account);
-    return (
-      !!connection &&
-      row.offers.some(
-        ({ provider, offer }) =>
-          providerId(options.machine, connection) === provider &&
-          live.models.includes(offer.id) &&
-          (!level || offer.efforts.includes(level)),
-      )
-    );
+    const offered =
+      connection &&
+      connectionOffer(
+        connection,
+        options.machine,
+        { model: wanted, effort: level, lock: null },
+        info.matches,
+      );
+    return !!offered?.model && live.models.includes(offered.model);
   };
-  const next =
-    !draft && !scope
+  const waits = scope
+    ? !draft && awaitsAChoice(providerSelection(pick, info.defaults))
+    : awaitsAChoice(providerSelection(standsAside(pick), info.defaults));
+  const next = waits
+    ? null
+    : !draft && !scope
       ? options.next
       : info.connections.find(
           (c) =>
@@ -157,10 +178,12 @@ export function ProviderPicker({
   const locked = lock ? providerWords(options, lock.account) : null;
   const update = (part: Partial<ProviderChoice>) => {
     say(null);
-    setDraft({
-      before: draft ? draft.before : value,
-      next: { ...pick, ...part },
-    });
+    const next = { ...standsAside(pick), ...part };
+    setDraft(
+      !scope && value === null && sameJson(next, EMPTY)
+        ? null
+        : { before: draft ? draft.before : value, next },
+    );
   };
   async function submit() {
     if (!draft || busy) return;
@@ -194,8 +217,7 @@ export function ProviderPicker({
         : info.source === "home"
           ? "Home default"
           : "From garden");
-  const standard =
-    rows.find((r) => r.id === defaults.model)?.name ?? defaults.model;
+  const standard = modelName(options, defaults.model);
   const effortRow = selected?.efforts.length ? (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-ui font-medium">Effort</span>
@@ -257,7 +279,7 @@ export function ProviderPicker({
           {options.available.map((live) => {
             const item = providerWords(options, live.account);
             const current = !!pick.lock && meets(live.account, pick.lock);
-            const missing = !!model && (!selected || !can(live, selected));
+            const missing = !!model && !can(live, model);
             return (
               <button
                 key={providerId(options.machine, {
@@ -319,7 +341,7 @@ export function ProviderPicker({
           )}
           <div role="group" aria-label="Model" className="min-w-0">
             {visible.slice(0, limit).map((row) => {
-              const active = row.id === model;
+              const active = row === selected;
               const distinct = row.id.startsWith("separate.")
                 ? info.connections.find(
                     (c) =>
@@ -328,7 +350,8 @@ export function ProviderPicker({
                   )
                 : null;
               const usable = options.available.some(
-                (a) => (!lock || meets(a.account, lock)) && can(a, row, null),
+                (a) =>
+                  (!lock || meets(a.account, lock)) && can(a, row.id, null),
               );
               return (
                 <button
@@ -417,6 +440,8 @@ export function ProviderPicker({
               </span>
             ) : locked ? (
               "Waiting for " + locked.name
+            ) : waits ? (
+              "Work waits until you choose a model"
             ) : (
               "No provider available for this choice."
             )}

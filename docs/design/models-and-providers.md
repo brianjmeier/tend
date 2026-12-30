@@ -78,6 +78,12 @@ recognize versioned names and preserve snapshot dates, variants and context
 suffixes. The picker lists the combined effort options. Each actual call
 requires a provider that offers the exact effort.
 
+A release also runs on a gateway that lists it in one region, in the usual
+provider order. So when Claude Code is used up, Opus 5.5 can go on through
+`gateway/anthropic/us/claude-opus-5-5`. A model chosen in one region runs only
+there. **Keep separate** stops a listing from being used this way. A program's
+"default" is not a model, so it is not offered as one: leave the model open.
+
 In **Model matches**, a person can match a deployment to a known model,
 keep it separate, undo a decision or ask the garden’s Tendy to check it.
 The Tendy receives catalog metadata and can propose a mapping through
@@ -137,9 +143,11 @@ and includes the history with the next message.
 ## Existing installations
 
 On first open, Tend retires saved account orders and pools. Affected
-Tendies, garden presets and reviewers wait on an unavailable provider
-until you choose a replacement or explicitly reset the lock. A ban tied
-to a retired pool applies everywhere until you give it a narrower scope.
+garden presets and reviewers wait until you choose. One model or provider
+chosen at Home frees every garden that was waiting. A choice in one garden
+frees that garden, and a choice for one role frees that role. A Tendy that had
+its own order follows its garden, and waits only while its garden does. The Safety reviewer keeps its own choice. A ban tied to a retired pool
+applies everywhere until you give it a narrower scope.
 Verify regional endpoints before sending work. Programs that manage their
 own routing can supply models, but cannot guarantee a provider lock.
 

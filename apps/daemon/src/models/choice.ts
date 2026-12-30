@@ -1,5 +1,6 @@
 import {
   groupModels,
+  groupOf,
   providerId,
   connectionOffer,
   providerSelection,
@@ -47,7 +48,8 @@ export function selection(change: Select, options: ModelOptions) {
     : [];
   const requested = model
     ? (catalog.find((row) => row.id === model)?.id ??
-      (aliases.length === 1 ? aliases[0]!.id : null))
+      (aliases.length === 1 ? aliases[0]!.id : null) ??
+      (groupOf(catalog, model, view.matches) ? model : null))
     : current.model;
   if (model && !requested) return null;
   if (!requested && !account && !program) return null;
@@ -108,7 +110,7 @@ export function modelChoices(p: ModelPorts) {
       custom: p.models.pinned(tendy) !== null,
       temporary: p.models.temporary(tendy),
       ...options,
-      issue: p.issue(tendy),
+      issue: p.models.blocked(tendy, role) ?? p.issue(tendy),
     };
   };
   type Assignment = Extract<PickChange, { kind: "choice" }>;

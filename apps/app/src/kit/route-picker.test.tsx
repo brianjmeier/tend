@@ -16,6 +16,7 @@ import {
   NO_MODEL_CONTROLS,
 } from "../conversation/model-controls";
 import {
+  AWAITS_A_CHOICE,
   type ProviderChoice,
   ModelId,
   Effort,
@@ -143,4 +144,34 @@ test("effort commands cannot borrow an offer from another provider or freeze an 
       .effort({ ...current, credential: regional!.account.credential }, model)
       ?.choose(high),
   ).toEqual({ model, effort: high, lock: null });
+});
+test("changing effort while a chosen release runs on a regional listing keeps the release", () => {
+  const [own] = options.providers.connections;
+  const regional = ModelId.spelled("gateway/anthropic/us/claude-opus-4-6");
+  const controls = modelControls({
+    ...read,
+    options: {
+      ...options,
+      providers: {
+        ...options.providers,
+        defaults: { model, effort: null, lock: null },
+        connections: [
+          { ...own!, offers: [{ ...own!.offers[0]!, id: regional }] },
+        ],
+      },
+    },
+  });
+  const effort = controls.effort({ ...current, model: regional }, regional);
+  expect(effort?.stale).toBe(false);
+  expect(effort?.choose(high)).toEqual({ model, effort: high, lock: null });
+});
+test("a lock an update left behind is not named as the provider", () => {
+  const controls = modelControls({
+    ...read,
+    options: {
+      ...options,
+      providers: { ...options.providers, defaults: AWAITS_A_CHOICE },
+    },
+  });
+  expect(controls.labels(current)).toMatchObject({ locked: null });
 });
