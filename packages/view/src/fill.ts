@@ -16,6 +16,7 @@ import {
   givenTo,
   moveRefusal,
   andJoined,
+  cutStanding,
   wholeWorkWords,
   workWords,
   movedSettingLine,
@@ -812,7 +813,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     if (watches.length > 0)
       return {
         kind: "reason",
-        words: `keeps watch with ${andJoined(watches)}`,
+        words: cutStanding(`keeps watch with ${andJoined(watches)}`),
       };
     return tendy.state.kind !== "idle" ||
       tendy.parent === null ||

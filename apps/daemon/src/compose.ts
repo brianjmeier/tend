@@ -2913,7 +2913,8 @@ const composeIn = async (
       return (
         edge === "stopped" ||
         edge === "opened" ||
-        (await talks.keepsWords(tendy))
+        (await talks.keepsWords(tendy)) ||
+        (await letters.keeps(tendy))
       );
     },
     offered: () => idleOffersIn(writer.doc()),
@@ -2925,6 +2926,7 @@ const composeIn = async (
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     report,
   });
+  writer.watch(offers.observed, life.signal);
   lookup.watch(offers.observed, life.signal);
   life.signal.addEventListener("abort", offers.close, { once: true });
   const agentIdle = SettingId.spelled(limitId("agents", "idleLimit"));
