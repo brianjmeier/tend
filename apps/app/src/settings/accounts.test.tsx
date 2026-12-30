@@ -169,6 +169,8 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
   const calls: AccountCalls = {
     list: async () => held,
     retryable: async () => [],
+    providers: async () => ({ keys: null, providers: [], named: [] }),
+    addKey: async () => refused("This test adds no key."),
     add: async (program, name) => {
       sent.push(`add ${program} ${name}`);
       if (!NAME.test(name))

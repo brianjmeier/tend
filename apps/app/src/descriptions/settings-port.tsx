@@ -17,6 +17,7 @@ import {
   type JobId,
   type Json,
   type MoveChoice,
+  accountNamed,
   type ProgramName,
   type SettingId,
   type ComparedSettings,
@@ -260,7 +261,8 @@ const askingAccounts = (
     );
   return {
     list: calls.list,
-    ...(calls.providers ? { providers: calls.providers } : {}),
+    providers: calls.providers,
+    addKey: calls.addKey,
     add: (program, name) =>
       asked(
         program,
@@ -280,7 +282,7 @@ const askingAccounts = (
     retry: (program, account, spent) =>
       asking(
         async () => ({
-          title: `Retry ${account.kind === "own" ? "the machine's sign-in" : account.name} for ${await shownOf(calls, program)} on ${place()}?`,
+          title: `Retry ${accountNamed(account) ?? "the machine's sign-in"} for ${await shownOf(calls, program)} on ${place()}?`,
           why: "Tend will forget this saved limit. Waiting work may resume and spend on this account. The provider can refuse it again.",
         }),
         () => calls.retry(program, account, spent),

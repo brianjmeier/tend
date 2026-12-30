@@ -77,7 +77,6 @@ export const useAccounts = (
     }
     const found = await Promise.all(
       programs.map(async ({ program }) => {
-        if (calls.providers === undefined) return NO_PROVIDERS;
         const outcome = outcomeOf(await calls.providers(program));
         return outcome.kind === "answer" ? outcome.answer : NO_PROVIDERS;
       }),

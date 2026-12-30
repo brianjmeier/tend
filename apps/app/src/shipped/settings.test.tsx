@@ -799,6 +799,37 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     ).toBe("night-shift");
   });
 
+  test("an API key for a program on this computer is added from its menu in Settings, and is gone from the page once kept", async () => {
+    const { callsTo } = pageOn(fixture(), {
+      ...SETTINGS,
+      "accounts.providers": () =>
+        answered({
+          keys: { address: "known" },
+          providers: [{ id: "litellm", how: "key", models: 40, spent: null }],
+          named: [],
+        }),
+      "accounts.addKey": () =>
+        answered({ kind: "done", done: { added: "api.k1" } }),
+    });
+    await settingsFromTheFoot();
+    await rail("Programs and models");
+    await chooseForAccount(panel(), "work-pi", "Pi", "Add API key");
+    fireEvent.change(within(panel()).getByLabelText("API key value"), {
+      target: { value: "example-private" },
+    });
+    await press(within(panel()).getByRole("button", { name: "Keep" }));
+    expect(callsTo("accounts.addKey")).toEqual([
+      expect.objectContaining({
+        program: "work-pi",
+        provider: "litellm",
+        name: "LiteLLM 2",
+        key: "example-private",
+      }),
+    ]);
+    expect(within(panel()).queryByLabelText("API key value")).toBeNull();
+    expect(panel().textContent).not.toContain("example-private");
+  });
+
   test("Cancel in a list's opened item closes it, sends nothing, and puts focus back on the item that opened it", async () => {
     const { callsTo } = pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();

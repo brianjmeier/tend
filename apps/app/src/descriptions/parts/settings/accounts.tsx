@@ -58,14 +58,14 @@ import {
 import { GlyphPress } from "../../../kit/glyph-press";
 
 export type AccountCalls = {
-  readonly addKey?: (
+  readonly addKey: (
     program: ProgramName,
     name: string,
     key: string,
     endpoint: string,
     provider: string | null,
   ) => Promise<Answer | Refused | Waits>;
-  readonly providers?: (
+  readonly providers: (
     program: ProgramName,
   ) => Promise<ProgramProviders | Refused | Waits>;
   readonly list: () => Promise<readonly ProgramAccounts[] | Refused | Waits>;
@@ -834,7 +834,7 @@ function AddKeyForm({
   onClose,
 }: {
   readonly accounts: ListedAccounts;
-  readonly add: NonNullable<AccountCalls["addKey"]>;
+  readonly add: AccountCalls["addKey"];
   readonly reread: () => Promise<void>;
   readonly onClose: () => void;
 }) {
@@ -969,7 +969,7 @@ export function AccountsOf({
   const takesAKey =
     accounts.takesKeys?.address === "asked" ||
     (accounts.takesKeys !== null && accounts.providers.length > 0);
-  const addKey = where.kind === "here" && takesAKey ? calls.addKey : undefined;
+  const addsKeys = where.kind === "here" && takesAKey;
   const adds = (what: "account" | "key") => () => {
     setOpen(true);
     setAdding(what);
@@ -993,7 +993,7 @@ export function AccountsOf({
           } as const,
         ]
       : []),
-    ...(addKey === undefined
+    ...(!addsKeys
       ? []
       : [
           {
@@ -1079,10 +1079,10 @@ export function AccountsOf({
             })}
           </ul>
         ) : null}
-        {adding === "key" && addKey !== undefined ? (
+        {adding === "key" && addsKeys ? (
           <AddKeyForm
             accounts={accounts}
-            add={addKey}
+            add={calls.addKey}
             reread={reread}
             onClose={() => setAdding(null)}
           />
