@@ -42,6 +42,7 @@ import {
   type Script,
 } from "../../../../packages/client/src/fake";
 import {
+  parkedSayId,
   questionsOf,
   withQuestions,
   CallId,
@@ -6354,6 +6355,24 @@ describe("what waits beside a Tendy at rest", () => {
       shown.includes("Waits for you to resume Reed, which you stopped"),
       shown.includes("Waits for the turn to end"),
     ]).toEqual([true, false]);
+  });
+
+  test("mail kept for one that cannot start leaves Edit message offered, until the chat keeps a message of its own too", async () => {
+    const TO_START = { kind: "held", waitsFor: "this agent to start" } as const;
+    const parked: QueuedSay = {
+      ...waitingAs(TO_START),
+      id: parkedSayId(SayId.spelled("shelf-is-up")),
+      words: "The shelf is up",
+    };
+    const edits = (): number =>
+      body().queryAllByRole("button", { name: "Edit message" }).length;
+    await chatOf(QUIET, [parked]);
+    await body().findByText(/The shelf is up/);
+    const alone = edits();
+    cleanup();
+    await chatOf(QUIET, [waitingAs(TO_START), parked]);
+    await body().findByText(/The shelf is up/);
+    expect([alone, edits()]).toEqual([1, 0]);
   });
 
   test("a message that waits while it asks the person draws no loader: the person is what it waits for", async () => {

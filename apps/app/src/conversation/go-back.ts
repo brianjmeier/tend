@@ -1,10 +1,12 @@
 import type { Refused, Waits } from "../../../../packages/client/src/index";
-import type {
-  Answer,
-  Goes,
-  Pointed,
-  Row,
-  WorkState,
+import {
+  isParkedSay,
+  type Answer,
+  type Goes,
+  type Pointed,
+  type QueuedSay,
+  type Row,
+  type WorkState,
 } from "../../../../packages/protocol/src/index";
 import type { Slot } from "../composer/attachments";
 import { mayBeDone, outcomeOf } from "../outcome";
@@ -66,8 +68,16 @@ export const pointsOf = (rows: readonly Row[]): readonly Point[] => {
   );
 };
 
-export const unsettled = (state: WorkState, queued: number): boolean =>
-  state.kind === "working" || state.kind === "waitingOnYou" || queued > 0;
+const holdsBack = (one: QueuedSay): boolean =>
+  one.waits.kind !== "fyi" && !isParkedSay(one);
+
+export const unsettled = (
+  state: WorkState,
+  queued: readonly QueuedSay[],
+): boolean =>
+  state.kind === "working" ||
+  state.kind === "waitingOnYou" ||
+  queued.some(holdsBack);
 
 export const beforeThePoint = (
   rows: readonly Row[],

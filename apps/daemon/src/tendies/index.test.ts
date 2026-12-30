@@ -1265,6 +1265,52 @@ const rested = async (b: Bench, tendy: TendyId): Promise<void> => {
   while (b.roster.state(tendy).kind !== "idle") await settle();
 };
 
+const queuedOn = async (
+  b: Bench,
+  tendy: TendyId,
+): Promise<readonly (readonly [string, SayWaits])[]> => {
+  const stop = new AbortController();
+  const seen: LiveLine[] = [];
+  const reading = (async () => {
+    for await (const line of followed(b.talks.live(tendy), null, stop.signal))
+      seen.push(line);
+  })();
+  await settle();
+  stop.abort();
+  await reading;
+  const queues = seen.flatMap((line): (readonly QueuedSay[])[] =>
+    line.kind === "stand"
+      ? [line.queued]
+      : line.change.kind === "queued"
+        ? [line.change.queued]
+        : [],
+  );
+  return (queues.at(-1) ?? []).map((one) => [one.words, one.waits] as const);
+};
+
+const fromTend = (words: string, kind: "mail" | "fyi") => ({
+  by: { kind: "tend" as const },
+  words,
+  kind,
+  id: sayOf(words),
+  goes: "after" as const,
+  files: [],
+  pointed: [],
+  letter: null,
+  pressed: null,
+  from: "here" as const,
+  seen: null,
+});
+
+const parkedOn = (b: Bench, tendy: TendyId, words: string): Promise<void> =>
+  b.talks.parks(tendy, [
+    {
+      id: sayOf("parked"),
+      from: { kind: "tend" },
+      letter: { words, about: { kind: "nothing" } },
+    },
+  ]);
+
 const turnsIn = (b: Bench, tendy: TendyId): number =>
   b.roster.roster().entries.find((one) => one.id === tendy)?.turns ?? -1;
 
@@ -6343,6 +6389,47 @@ describe("the person takes a Tendy back to an earlier message", () => {
     ]);
   });
 
+  test("mail and a note kept for one whose program cannot start stay in its chat after the person takes it back", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const { tendy, second } = await talked(b);
+    await b.stop();
+    const again = await bench(b.fake, {
+      ...OPEN,
+      launches: "none",
+      reported: [],
+    });
+    await again.talks.fyi(tendy, fromTend("It is morning", "fyi"));
+    await parkedOn(again, tendy, "The shelf is up");
+    const before = await queuedOn(again, tendy);
+    const answer = await again.roster.goBack(tendy, second, PERSON);
+    const after = await queuedOn(again, tendy);
+    await again.stop();
+    expect(before).toEqual([
+      ["The shelf is up", { kind: "held", waitsFor: "this agent to start" }],
+      ["It is morning", { kind: "fyi" }],
+    ]);
+    expect([kindOf(answer), after]).toEqual(["done", before]);
+  });
+
+  test("mail kept for one whose program starts again when the person takes it back leaves the chat, which the new conversation fills", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const { tendy, second } = await talked(b);
+    await b.stop();
+    const again = await bench(b.fake);
+    await parkedOn(again, tendy, "The shelf is up");
+    const before = await queuedOn(again, tendy);
+    const answer = await again.roster.goBack(tendy, second, PERSON);
+    const after = await queuedOn(again, tendy);
+    const launches = again.program.launches().length;
+    await again.stop();
+    expect([before.length, kindOf(answer), launches, after]).toEqual([
+      1,
+      "done",
+      1,
+      [],
+    ]);
+  });
+
   test("words sent right behind it are taken after it, by the fresh program", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const { tendy, second } = await talked(b);
@@ -11269,6 +11356,23 @@ describe("the person starts a Tendy over", () => {
       token,
     ]);
     await b.stop();
+  });
+
+  test("mail kept for one that has not started stays in its chat after its earlier conversation is brought back", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const tendy = await builderUnder(b, b.roster.root()!);
+    await named(b, tendy);
+    await rested(b, tendy);
+    await b.roster.startOver(tendy, PERSON);
+    await parkedOn(b, tendy, "The shelf is up");
+    const before = await queuedOn(b, tendy);
+    const back = await b.roster.bringBack(tendy, PERSON);
+    const after = await queuedOn(b, tendy);
+    await b.stop();
+    expect(before).toEqual([
+      ["The shelf is up", { kind: "held", waitsFor: "this agent to start" }],
+    ]);
+    expect([kindOf(back), after]).toEqual(["done", before]);
   });
 
   test("mail after a start over launches a fresh program too", async () => {
@@ -20541,29 +20645,6 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop();
   });
 
-  const queuedOn = async (
-    b: Bench,
-    tendy: TendyId,
-  ): Promise<readonly (readonly [string, SayWaits])[]> => {
-    const stop = new AbortController();
-    const seen: LiveLine[] = [];
-    const reading = (async () => {
-      for await (const line of followed(b.talks.live(tendy), null, stop.signal))
-        seen.push(line);
-    })();
-    await settle();
-    stop.abort();
-    await reading;
-    const queues = seen.flatMap((line): (readonly QueuedSay[])[] =>
-      line.kind === "stand"
-        ? [line.queued]
-        : line.change.kind === "queued"
-          ? [line.change.queued]
-          : [],
-    );
-    return (queues.at(-1) ?? []).map((one) => [one.words, one.waits] as const);
-  };
-
   test("words kept for a Tendy that could not start say on the live line that they wait for you, not that a turn is on its way", async () => {
     const setup = { ...OPEN, hasToSay: true, launches: "none" as const };
     const b = await bench(fakeWorld(FAKE_START), setup);
@@ -20595,19 +20676,6 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const fake = fakeWorld(FAKE_START);
     const b = { ...(await bench(fake, setup)), fake };
     const tendy = await builderUnder(b, b.roster.root()!);
-    const fromTend = (words: string, kind: "mail" | "fyi") => ({
-      by: { kind: "tend" as const },
-      words,
-      kind,
-      id: sayOf(words),
-      goes: "after" as const,
-      files: [],
-      pointed: [],
-      letter: null,
-      pressed: null,
-      from: "here" as const,
-      seen: null,
-    });
     await b.roster.say(
       {
         tendy,
@@ -20658,13 +20726,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const { b, tendy } = await couldNotStart();
     await b.stop();
     const again = await bench(b.fake);
-    await again.talks.parks(tendy, [
-      {
-        id: sayOf("parked"),
-        from: { kind: "tend" },
-        letter: { words: "The shelf is up", about: { kind: "nothing" } },
-      },
-    ]);
+    await parkedOn(again, tendy, "The shelf is up");
     const shown = await queuedOn(again, tendy);
     await again.stop();
     const waits = { kind: "held", waitsFor: "this agent to start" } as const;
