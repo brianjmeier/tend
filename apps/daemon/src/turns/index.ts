@@ -208,7 +208,11 @@ export type HeldWhy =
   | "paced";
 
 export type Holding = {
-  readonly providerChanged?: (tendy: TendyId, route: Route) => boolean;
+  readonly providerChanged?: (
+    tendy: TendyId,
+    route: Route,
+    steering: boolean,
+  ) => boolean;
   readonly reminded: (tendy: TendyId, round: number) => boolean;
   readonly forking: (tendy: TendyId) => boolean;
   readonly signedOut: (on: Route) => boolean;
@@ -1777,7 +1781,8 @@ const owned = ({
     }
     if (stops !== stoppedThrough) return { kind: "busy" };
     if (ready?.kind === "refused") return ready;
-    if (holding.providerChanged?.(tendy, on)) return { kind: "busy" };
+    if (holding.providerChanged?.(tendy, on, mode === "steer"))
+      return { kind: "busy" };
     const delivery: ProgramDelivery = {
       text,
       mode,

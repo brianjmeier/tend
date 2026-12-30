@@ -4388,7 +4388,7 @@ describe("the garden shell on the daemon's data", () => {
           );
           await act(async () =>
             fireEvent.click(
-              within(picker).getByRole("button", { name: "Save" }),
+              within(picker).getByRole("button", { name: "Done" }),
             ),
           );
           expect(body().getByText("Fern Large")).toBeDefined();

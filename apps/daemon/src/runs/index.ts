@@ -21,6 +21,7 @@ import {
 } from "../../../../packages/programs/src/entries";
 import {
   gated,
+  keepsConversation,
   programToolsRefusal,
   sameRoute,
   type Capabilities,
@@ -557,7 +558,9 @@ export const runs = (options: RunsOptions): Runs => {
             },
           }
         : continuing(
-            was.token === null || handover.kind === "provider"
+            was.token === null ||
+              handover.kind === "provider" ||
+              !keepsConversation(was.plan.route, to)
               ? null
               : {
                   token: was.token,

@@ -719,14 +719,14 @@ describe("the garden through the phone's door", () => {
       open.queryByRole("button", { name: "Open the garden's settings" }),
     ).toBeNull();
     fireEvent.click(await open.findByRole("button", { name: /Orchid/ }));
-    fireEvent.click(open.getByRole("button", { name: "Save" }));
     await settled();
     expect(talk.querySelector("[data-route-model]")?.textContent).toBe(
       "Orchid",
     );
+    fireEvent.click(open.getByRole("button", { name: "Close" }));
+    await settled();
     const again = await picker();
     fireEvent.click(await again.findByRole("button", { name: /Use default/ }));
-    fireEvent.click(again.getByRole("button", { name: "Save" }));
     await settled();
     expect(
       client.calls.filter((c) => c.name === "tendy.pick").map((c) => c.input),

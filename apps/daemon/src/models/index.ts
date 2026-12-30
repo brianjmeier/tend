@@ -236,6 +236,12 @@ export type Models = {
   isDefault(garden: TendyId, model: ModelId): boolean;
   freeFrom(tendy: TendyId, role: RoleId): At | null;
   providerStart(tendy: TendyId, role: RoleId): Spawn;
+  canDeliver(
+    tendy: TendyId,
+    role: RoleId,
+    on: Route,
+    steering: boolean,
+  ): boolean;
   resumes(tendy: TendyId, role: RoleId, on: Route): boolean;
   recovery(tendy: TendyId, role: RoleId, on: Route): { at: At | null } | null;
   choiceForRoute(
@@ -1398,6 +1404,20 @@ export const models = (options: ModelsOptions): Models => {
     resolveSpawn,
     choiceForRoute,
     providerStart,
+    canDeliver: (tendy, role, on, steering) => {
+      const plan = planOf(tendy, role);
+      const next = startProvider(plan, role, tendy);
+      if (next.kind !== "route") return false;
+      if (sameRoute(on, next.route)) return true;
+      return (
+        steering &&
+        plan.pick.lock === null &&
+        on.model === null &&
+        on.credential.kind === "own" &&
+        heldBy(next.route.credential).kind === "signIn" &&
+        sameRoute(on, { ...next.route, credential: on.credential })
+      );
+    },
     blocked,
     isDefault,
     freeFrom,

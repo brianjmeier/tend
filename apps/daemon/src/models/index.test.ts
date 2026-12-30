@@ -1156,3 +1156,58 @@ test("work that waits after an update says one choice frees it, and a lock on an
   );
   await b.writer().close();
 });
+
+test("only steering the same unlocked program default survives learning its sign-in mid-turn", async () => {
+  const id = tendy("builder-1");
+  const defaults: ModelDefault[] = [];
+  const offers = [
+    {
+      ...UNSAID,
+      id: ModelId.spelled("acme/large"),
+      name: "Large",
+      preferred: true,
+      efforts: [],
+      defaultEffort: null,
+    },
+  ];
+  const { models } = await bench({
+    ...standard(),
+    credentials: [],
+    providers: {
+      machine: "local",
+      defaults: () => defaults,
+      matches: () => [],
+      entries: () =>
+        programConnections(
+          PI,
+          { kind: "many", how: () => "unknown" },
+          [],
+          () => offers,
+        ),
+    },
+  });
+  const m = models();
+  const previous = route(PI, { kind: "own" }, null);
+  const current = routeOf(m.providerStart(id, BUILDER));
+  expect(current.credential).toEqual(tag("signin.acme"));
+  const steer = (on: Route) => m.canDeliver(id, BUILDER, on, true);
+  expect(steer(previous)).toBe(true);
+  expect(m.canDeliver(id, BUILDER, previous, false)).toBe(false);
+  expect(steer(route(PI, tag("signin.other"), null))).toBe(false);
+  expect(steer(route(PI, tag("api.other"), null))).toBe(false);
+  expect(steer(route(CLAUDE, { kind: "own" }, null))).toBe(false);
+  defaults.push({
+    role: null,
+    model: null,
+    effort: null,
+    lock: {
+      machine: "local",
+      account: accountOf(current),
+      instance: null,
+    },
+  });
+  expect(steer(previous)).toBe(false);
+  expect(steer(current)).toBe(true);
+  await m.mark(accountOf(current), { kind: "signed-out" });
+  expect(steer(current)).toBe(false);
+});

@@ -130,7 +130,6 @@ import {
 import { onDaemon } from "../../../packages/programs/src/environment";
 import {
   programToolsRefusal,
-  sameRoute,
   servedOf,
   servedTitle,
 } from "../../../packages/programs/src/index";
@@ -1868,12 +1867,12 @@ const composeIn = async (
   const checkProvider = (
     tendy: TendyId,
     on: import("../../../packages/programs/src/index").Route,
+    steering: boolean,
   ) => {
     if (!routed) return false;
     const role = lookup.get(tendy)?.role;
     if (!role) return false;
-    const next = choices.providerStart(tendy, role);
-    if (next.kind === "route" && sameRoute(next.route, on)) return false;
+    if (choices.canDeliver(tendy, role, on, steering)) return false;
     routed.reconsider(tendy);
     return true;
   };
@@ -1918,7 +1917,7 @@ const composeIn = async (
   const checkLiveProviders = () => {
     if (!routed) return;
     for (const run of ran.all())
-      if (!run.ended) checkProvider(run.tendy, run.plan.route);
+      if (!run.ended) checkProvider(run.tendy, run.plan.route, false);
     providersHeard();
   };
   const providersHeard = () => {

@@ -215,15 +215,18 @@ export async function offeredBy(
     .body as Answer;
   if (answer.kind !== "done") throw Error(JSON.stringify(answer));
   const { machine, providers } = answer.done.options as ModelOptions;
-  const c = providers.connections.find((c) => c.account.program === program)!;
-  const m = c.offers.find((m) => m.id === offer);
-  if (!m) throw Error("Missing " + offer + " from " + program);
-  return modelIdentity(
-    c.account.program,
-    m,
-    providers.matches,
-    providerId(machine, c),
-  );
+  for (const connection of providers.connections) {
+    if (connection.account.program !== program) continue;
+    const model = connection.offers.find((m) => m.id === offer);
+    if (model)
+      return modelIdentity(
+        connection.account.program,
+        model,
+        providers.matches,
+        providerId(machine, connection),
+      );
+  }
+  throw Error("Missing " + offer + " from " + program);
 }
 
 type Line = { readonly id: string; readonly parent: string | null };
