@@ -73,6 +73,8 @@ type Open<T> = { -readonly [K in keyof T]: T[K] };
 type OpenBox = Omit<Open<Box>, "rows" | "notes"> & {
   rows: Row[];
   notes: Note[];
+  mayStand: boolean;
+  readonly standing: Set<string>;
 };
 
 type OpenAccess = { security: Security; rules: Rule[] };
@@ -85,7 +87,7 @@ type OpenLink = {
   runs: boolean;
 };
 
-const WORD = String.raw`(?:"(?:[^"]|"")+"|[\w$]+)`;
+const WORD = String.raw`(?:"(?:[^"]|"")+"|[\w$\u0080-\uffff]+)`;
 
 const NAME = String.raw`${WORD}(?: ?\. ?${WORD})*`;
 
@@ -180,8 +182,9 @@ const REFERS = new RegExp(
   "i",
 );
 
-const TABLE_RULE =
-  /^(?:constraint (?:"[^"]+"|\w+) )?(primary key|unique|foreign key|check|exclude|like)\b(.*)$/is;
+const TABLE_RULE = whole(
+  `(?:constraint ${WORD} )?(primary key|unique|foreign key|check|exclude|like)\\b(.*)`,
+);
 
 const COLUMN = whole(`(${WORD}) (.+)`);
 
@@ -240,10 +243,35 @@ const boxIn = (
     if (had.is === "same") had.is = is;
     return had;
   }
-  const made: OpenBox = { name, was: null, what, is, rows: [], notes: [] };
-  into.boxes.set(name, made);
-  return made;
+  const box: OpenBox = {
+    name,
+    was: null,
+    what,
+    is,
+    rows: [],
+    notes: [],
+    mayStand: false,
+    standing: new Set(),
+  };
+  into.boxes.set(name, box);
+  return box;
 };
+
+const made = (
+  into: Reading,
+  what: string,
+  written: string,
+  ifMissing: string | undefined,
+): OpenBox => {
+  const had = into.boxes.get(keyFor(what, nameOf(written)))?.is;
+  const box = boxIn(into, what, written, "added");
+  if (ifMissing !== undefined && had !== "added" && box.is === "added")
+    box.mayStand = true;
+  return box;
+};
+
+const isSurelyNew = (box: OpenBox): boolean =>
+  box.is === "added" && !box.mayStand;
 
 const noted = (
   box: OpenBox,
@@ -268,6 +296,17 @@ const placeOf = (box: OpenBox, name: string): number => {
 
 const isNew = (box: OpenBox, column: string): boolean =>
   box.is === "added" || box.rows[placeOf(box, column)]?.is === "added";
+
+const doubted = (box: OpenBox, column: string): void => {
+  if (box.mayStand && box.is === "added") {
+    box.is = "changed";
+    noted(box, "Made only if it is not there yet");
+  }
+  const at = placeOf(box, column);
+  const had = box.rows[at];
+  if (had !== undefined && box.standing.delete(column))
+    box.rows[at] = { ...had, is: "same" };
+};
 
 const joined = (...parts: readonly string[]): string =>
   [...new Set(parts.filter((part) => part !== ""))].join(", ");
@@ -295,6 +334,7 @@ const renamed = (
   was: string,
   name: string,
 ): void => {
+  doubted(box, was);
   const at = placeOf(box, was);
   const had = box.rows[at];
   if (had === undefined) put(box, rowOf(name, "changed", { was }));
@@ -350,6 +390,8 @@ const columnIn = (
     box.is !== "added" &&
     /\bnot null\b/i.test(rest) &&
     !/\bdefault\b/i.test(rest);
+  if (box.is !== "added" && box.rows[placeOf(box, name)]?.is === "removed")
+    noted(box, "is dropped and made again, so its values are gone", true, name);
   put(box, rowOf(name, is, { type: typeIn(rest), key: keyIn(rest) }));
   if (mustFill)
     noted(box, "has no default, so this fails if there are rows", true, name);
@@ -407,9 +449,14 @@ const IF_THERE = "(?:if exists )?";
 
 const ACTIONS: readonly Action[] = [
   [
-    whole(`add (?:column )?(?:if not exists )?(${WORD} .+)`),
-    (into, box, [, column]) =>
-      ruleIn(into, box, column!) || columnIn(into, box, column!, "added"),
+    whole(`add (?:column )?(if not exists )?(${WORD} .+)`),
+    (into, box, [, ifMissing, column]) => {
+      if (ruleIn(into, box, column!)) return true;
+      const name = nameOf(COLUMN.exec(column!)?.[1] ?? "");
+      const unseen = box.rows[placeOf(box, name)] === undefined;
+      if (ifMissing !== undefined && unseen) box.standing.add(name);
+      return columnIn(into, box, column!, "added");
+    },
   ],
   [
     whole(`drop constraint ${IF_THERE}(${WORD})(?: .*)?`),
@@ -419,6 +466,7 @@ const ACTIONS: readonly Action[] = [
     whole(`drop (?:column )?${IF_THERE}(${WORD})(?: cascade| restrict)?`),
     (into, box, [, column]) => {
       const name = nameOf(column!);
+      doubted(box, name);
       if (isNew(box, name)) taken(into, box, name);
       else {
         put(box, rowOf(name, "removed"));
@@ -431,6 +479,7 @@ const ACTIONS: readonly Action[] = [
     (_into, box, [, column, written]) => {
       const name = nameOf(column!);
       const type = typeIn(written!);
+      doubted(box, name);
       if (isNew(box, name)) put(box, rowOf(name, "added", { type }));
       else altered(box, column!, type);
     },
@@ -467,6 +516,7 @@ const RENAMES: readonly Action[] = [
     whole(`rename to (${WORD})`),
     (into, box, [, name]) => {
       const now = nameOf(name!);
+      doubted(box, "");
       const there = into.boxes.get(now);
       if (there !== undefined && there !== box)
         into.boxes.set(`${now} (${into.boxes.size})`, there);
@@ -534,13 +584,23 @@ const alterTable = (into: Reading, name: string, actions: string): void => {
     box.is = "changed";
 };
 
-const createTable = (into: Reading, name: string, rest: string): void => {
+const createTable = (
+  into: Reading,
+  ifMissing: string | undefined,
+  name: string,
+  rest: string,
+): void => {
   const gone = into.boxes.get(nameOf(name));
   if (gone?.is === "removed") {
     into.boxes.delete(nameOf(name));
     gone.rows = [];
   }
-  const box = boxIn(into, TABLE, name, "added");
+  const box = made(
+    into,
+    TABLE,
+    name,
+    gone?.is === "removed" ? undefined : ifMissing,
+  );
   if (gone?.is === "removed") {
     noted(box, "Dropped and made again, so its rows are gone", true);
     into.links.forEach((one) => {
@@ -586,12 +646,12 @@ const writes = (into: Reading, statement: string): boolean => {
       noted(box, `Deletes ${some}`, true);
       into.losesData = true;
     } else if (/^update/i.test(how!))
-      noted(box, `Overwrites values in ${some}`, box.is !== "added");
+      noted(box, `Overwrites values in ${some}`, !isSurelyNew(box));
     else
       noted(
         box,
         replaces ? "Adds rows, or overwrites ones already there" : "Adds rows",
-        box.is !== "added" && replaces,
+        !isSurelyNew(box) && replaces,
       );
   }
   return found.length > 0;
@@ -753,8 +813,9 @@ const triggered = (events: string): string => {
 const READERS: readonly Reader[] = [
   ...HOUSEKEEPING.map((shape): Reader => [shape, () => true]),
   [
-    whole(`create (?:unlogged )?table (?:if not exists )?(${NAME})(.*)`),
-    (into, [, name, rest]) => createTable(into, name!, rest!),
+    whole(`create (?:unlogged )?table (if not exists )?(${NAME})(.*)`),
+    (into, [, ifMissing, name, rest]) =>
+      createTable(into, ifMissing, name!, rest!),
   ],
   [
     whole(`alter table ${IF_THERE}(?:only )?(${NAME}) (.+)`),
@@ -775,10 +836,12 @@ const READERS: readonly Reader[] = [
   ],
   [
     whole(
-      `create (or replace )?(?:temp |temporary )?(?:recursive )?(?:materialized )?view (?:if not exists )?(${NAME})(?:[ (].*)?`,
+      `create (or replace )?(?:temp |temporary )?(?:recursive )?(?:materialized )?view (if not exists )?(${NAME})(?:[ (].*)?`,
     ),
-    (into, [, replaces, name]) =>
-      void boxIn(into, "view", name!, replaces ? "changed" : "added"),
+    (into, [, replaces, ifMissing, name]) =>
+      void (replaces
+        ? boxIn(into, "view", name!, "changed")
+        : made(into, "view", name!, ifMissing)),
   ],
   [
     whole(`create (or replace )?(?:function|procedure) (${NAME}) ?\\(.*`),
@@ -791,10 +854,10 @@ const READERS: readonly Reader[] = [
   ],
   [
     whole(
-      `create (sequence|schema|extension|domain|type) (?:if not exists )?(${NAME})(?: .*)?`,
+      `create (sequence|schema|extension|domain|type) (if not exists )?(${NAME})(?: .*)?`,
     ),
-    (into, [, what, name]) =>
-      void boxIn(into, DROPS[what!.toLowerCase()]!, name!, "added"),
+    (into, [, what, ifMissing, name]) =>
+      void made(into, DROPS[what!.toLowerCase()]!, name!, ifMissing),
   ],
   [
     whole(
@@ -877,7 +940,7 @@ const READERS: readonly Reader[] = [
       for (const one of splitTop(bare)) {
         const box = boxIn(into, what, one.replace(/ ?\(.*$/, ""), "removed");
         if (what === TABLE) into.access.delete(box.name);
-        if (box.is === "added" && !box.notes.some((note) => note.loud)) {
+        if (isSurelyNew(box) && !box.notes.some((note) => note.loud)) {
           into.boxes.delete(box.name);
           continue;
         }

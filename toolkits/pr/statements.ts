@@ -1,9 +1,12 @@
-const DOLLAR = /^\$(?:[A-Za-z_]\w*)?\$/;
+const DOLLAR = /\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/y;
+
+const IN_NAME = /[\w$\u0080-\uffff]/;
 
 const KEEPS_TEXT =
   /^(?:create type .* as enum|alter type .* value|(?:create|alter) policy)\b/i;
 
-const READ_WHOLE = /^(?:create|alter) .*?\b(?:table|type)\b/i;
+const READ_WHOLE =
+  /^(?:create|alter) (?:(?:global|local|temporary|temp|unlogged|foreign) )*(?:table|type)\b/i;
 
 const LONGEST = 10_000;
 
@@ -47,15 +50,16 @@ const pieceAt = (sql: string, at: number): Piece | null => {
   const one = sql[at]!;
   if (one === "'") {
     const escapes =
-      /e/i.test(sql[at - 1] ?? "") && !/\w/.test(sql[at - 2] ?? "");
+      /e/i.test(sql[at - 1] ?? "") && !IN_NAME.test(sql[at - 2] ?? "");
     return { end: quotedEnd(sql, at, escapes), bare: "''" };
   }
   if (one === '"') {
     const end = quotedEnd(sql, at, false);
     return { end, bare: end === -1 ? "" : sql.slice(at, end) };
   }
-  const opens = one === "$" && !/[\w$]/.test(sql[at - 1] ?? "");
-  const tag = opens ? DOLLAR.exec(sql.slice(at, at + 64))?.[0] : null;
+  const opens = one === "$" && !IN_NAME.test(sql[at - 1] ?? "");
+  DOLLAR.lastIndex = at;
+  const tag = opens ? DOLLAR.exec(sql)?.[0] : null;
   if (tag == null) return null;
   const close = sql.indexOf(tag, at + tag.length);
   return { end: close === -1 ? -1 : close + tag.length, bare: "$$" };

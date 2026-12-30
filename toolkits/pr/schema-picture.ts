@@ -203,7 +203,9 @@ const MARK: Readonly<Record<Is, string>> = {
 const ruleLine = (rule: Rule): string =>
   `    ${MARK[rule.is]}${[
     ruleTitle(rule),
-    rule.who === "" ? "" : `to ${rule.who}`,
+    rule.who === ""
+      ? ""
+      : `${/^revoke /.test(rule.name) ? "from" : "to"} ${rule.who}`,
     rule.may.length === 0 ? "" : `(${rule.may.join(", ")})`,
     rule.rows === "" ? "" : `on ${rule.rows}`,
   ]

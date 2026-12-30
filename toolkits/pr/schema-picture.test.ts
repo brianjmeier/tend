@@ -18,6 +18,98 @@ const drawn = (sql: string, onlyAdds = false) => {
 
 const linesOf = (sql: string): readonly string[] => drawn(sql).lines.slice(1);
 
+describe("what a migration makes only if it is missing may stand already", () => {
+  const loses = (sql: string) => {
+    const { visual, lines } = drawn(sql);
+    expect(visual).toMatch(/^Migration\("7\.sql", "removes"/);
+    return lines.slice(1);
+  };
+
+  test("a drop of it is drawn as losing what stood", () => {
+    expect(
+      loses("create table if not exists users (id int); drop table users;"),
+    ).toEqual(["- table users:", "    - id int"]);
+    expect(
+      loses("create schema if not exists app; drop schema app cascade;")[0],
+    ).toBe("- schema app");
+    expect(
+      loses(
+        "create table if not exists old (id int); insert into users select id from old; drop table old;",
+      ),
+    ).toContain("- table old:");
+  });
+
+  test("a column dropped, renamed or retyped after it is drawn on what stood", () => {
+    expect(
+      loses(
+        "alter table users add column if not exists email text; alter table users drop column email;",
+      ),
+    ).toEqual(["~ table users:", "    - email text"]);
+    expect(
+      loses(
+        "create table if not exists users (id int); alter table users drop column email;",
+      ),
+    ).toEqual([
+      "~ table users:",
+      "    id int",
+      "    - email",
+      "    ! Made only if it is not there yet",
+    ]);
+    expect(
+      loses(
+        "create table if not exists users (id int); alter table users rename to old; drop table old;",
+      )[0],
+    ).toBe("- table users → old:");
+  });
+
+  test("it stays new when nothing after it touches what may stand", () => {
+    expect(
+      linesOf(
+        "create table if not exists plots (id int); alter table plots add column if not exists note text; create index on plots (id);",
+      )[0],
+    ).toBe("+ table plots:");
+  });
+
+  test("what the migration surely made and dropped leaves no trace", () => {
+    expect(
+      drawn("create table tmp (id int); drop table tmp;").visual,
+    ).toContain("no statement that changes the schema");
+  });
+});
+
+describe("names in any language", () => {
+  test("are drawn unquoted, and a drop of one loses data", () => {
+    expect(linesOf("create table t (id int, 名前 text, café int);")).toEqual([
+      "+ table t:",
+      "    id int",
+      "    名前 text",
+      "    café int",
+    ]);
+    const { visual } = drawn("alter table t drop column 名前;");
+    expect(visual).toStartWith('Migration("7.sql", "removes"');
+  });
+
+  test("one before a dollar sign hides no statement", () => {
+    expect(
+      linesOf("select 1 as é$b$; drop table u2; select 1 as é$b$;"),
+    ).toContain("- table u2");
+  });
+});
+
+test("a column dropped and made again says its values are gone", () => {
+  expect(
+    linesOf(
+      "alter table t drop column owner; alter table t add column owner uuid;",
+    ).join(),
+  ).toContain("dropped and made again");
+});
+
+test("a revoke is from someone", () => {
+  expect(linesOf("revoke select on t from anon;").join()).toContain(
+    "from anon",
+  );
+});
+
 describe("the schema diff of a migration", () => {
   test("a new table shows every column, its keys and what it points at", () => {
     const { visual, lines } = drawn(

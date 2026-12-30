@@ -46,3 +46,8 @@ describe("the statements of a migration", () => {
     expect(statementsIn(sql)).toBeNull();
   });
 });
+
+test("a trigger that says table many times is cut like any long statement", () => {
+  const sql = `create trigger x after insert on t for each row ${"on table ".repeat(12_000)};`;
+  expect(statementsIn(sql)![0]!.length).toBeLessThan(21_000);
+});
