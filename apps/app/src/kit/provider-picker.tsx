@@ -246,14 +246,14 @@ export function ProviderPicker({
     const whole = { ...pick, ...part };
     const next = whole.model || whole.lock ? whole : cleared;
     say(null);
-    if (sameJson(next, value)) return;
+    if (sameJson(next, applied ? applied.next : value)) return;
     apply({ before: value, next });
     setBusy(true);
     try {
       const refused = await save(next);
       if (refused === null) return;
       say(refused);
-      apply(null);
+      apply(applied);
     } finally {
       setBusy(false);
     }
@@ -280,7 +280,6 @@ export function ProviderPicker({
           <button
             type="button"
             key={level ?? ""}
-            disabled={busy}
             aria-pressed={effort === level}
             className={cx(
               FOCUS_RING,
@@ -298,6 +297,7 @@ export function ProviderPicker({
     <div
       className="flex min-w-0 flex-col gap-3 text-ink"
       data-provider-picker=""
+      aria-busy={busy}
     >
       {providers ? (
         <>
@@ -341,7 +341,7 @@ export function ProviderPicker({
                   type="button"
                   className={cx(ROW, current && "bg-selected")}
                   aria-pressed={current}
-                  disabled={missing || busy}
+                  disabled={missing}
                   onClick={() => {
                     void update({
                       lock: {
@@ -418,7 +418,7 @@ export function ProviderPicker({
                       key={row.id}
                       className={cx(ROW, active && "bg-selected font-medium")}
                       data-order-panel="model"
-                      disabled={busy || !usable}
+                      disabled={!usable}
                       aria-pressed={active}
                       onClick={() => {
                         void update({
@@ -475,7 +475,6 @@ export function ProviderPicker({
                 <button
                   type="button"
                   className={labelledPress("ghost")}
-                  disabled={busy}
                   onClick={() => void update({ model: null, effort: null })}
                 >
                   Use default{standard ? " · " + standard : ""}
@@ -484,12 +483,7 @@ export function ProviderPicker({
             </div>
           )}
           {!initialEffort && effortRow}
-          <button
-            type="button"
-            className={ROW}
-            disabled={busy}
-            onClick={() => open(true)}
-          >
+          <button type="button" className={ROW} onClick={() => open(true)}>
             <span className="flex-1">Provider</span>
             {locked && <Icon name="shield" size={15} />}
             <span className="break-words">

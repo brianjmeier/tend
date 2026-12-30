@@ -1,5 +1,6 @@
 import {
   accountQuota,
+  programHolds,
   retryableQuota,
   SIGNED_OUT_WINDOW,
   spendingLimit,
@@ -140,8 +141,12 @@ export const withMark = (
 ];
 
 export const freeAt = (ledger: Ledger, account: Account): Free | null => {
-  const held = ledger.marks.filter((mark) =>
-    sameAccount(mark.account, account),
+  const held = ledger.marks.filter(
+    (mark) =>
+      sameAccount(mark.account, account) ||
+      (mark.account.program === account.program &&
+        mark.account.credential.kind === "own" &&
+        programHolds(account.credential)),
   );
   const ends = held.flatMap((mark) =>
     mark.until === null ? [] : [{ at: msOf(mark.until), end: mark.end }],

@@ -3,6 +3,9 @@ import { useRef, useState, type ReactNode } from "react";
 import {
   banJson,
   banScopeWords,
+  heldBy,
+  keyName,
+  type KeyInfo,
   credentialWords,
   decodeWith,
   EVERYWHERE_BAN,
@@ -82,8 +85,30 @@ const readBans = (
   return { rows, own };
 };
 
+const labelOf = (
+  keys: readonly KeyInfo[],
+  program: ProgramName,
+  credential: PickedCredential,
+): string | null => {
+  const held = heldBy(credential);
+  return held.kind === "key"
+    ? (keys.find(
+        (key) => key.program === program && key.tag === keyName(held.id),
+      )?.label ?? null)
+    : null;
+};
+
+const scopeWords = (keys: readonly KeyInfo[], on: BanScope): string => {
+  const label =
+    on.kind === "account" ? labelOf(keys, on.program, on.credential) : null;
+  return on.kind === "account" && label !== null
+    ? `on ${on.program} (${label})`
+    : banScopeWords(on);
+};
+
 const accountsIn = (
   entries: readonly PickEntry[],
+  keys: readonly KeyInfo[],
 ): readonly {
   readonly key: string;
   readonly label: string;
@@ -99,7 +124,7 @@ const accountsIn = (
       ];
       return creds.map((credential) => ({
         key: `${entry.name}:${credential.kind}:${credential.kind === "own" ? "" : credential.name}`,
-        label: `${entry.shown} · ${credentialWords(credential)}`,
+        label: `${entry.shown} · ${labelOf(keys, entry.name, credential) ?? credentialWords(credential)}`,
         program: entry.name,
         credential,
       }));
@@ -113,7 +138,10 @@ export function BannedModelsEditor({
 }: BannedModelsProps): ReactNode {
   const offered = allPicks(picks);
   const entries = offered.kind === "read" ? offered.pickable.entries : [];
-  const allAccounts = accountsIn(entries);
+  const keys = [...picks.values()].flatMap((one) =>
+    one.kind === "read" ? one.options.providers.keys : [],
+  );
+  const allAccounts = accountsIn(entries, keys);
   const suggestedModels = [
     ...new Set(
       entries.flatMap((entry) =>
@@ -225,7 +253,7 @@ export function BannedModelsEditor({
               <span className="min-w-0 flex-1 text-ui text-ink">
                 <code className="font-mono text-ui">{row.ban.model}</code>{" "}
                 <span className="rounded-chip bg-turn px-2 py-0.5 text-meta text-muted">
-                  {banScopeWords(row.ban.on)}
+                  {scopeWords(keys, row.ban.on)}
                 </span>
               </span>
               {row.keptAbove === null ? null : (

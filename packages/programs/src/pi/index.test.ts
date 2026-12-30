@@ -708,11 +708,31 @@ describe("a key Tend holds for Pi", () => {
          const said = []
          const pi = {
            registerProvider: (...given) => said.push(given),
-           on: (event, handler) => event === "session_start" && (pi.start = handler),
+           on: (event, handler) => (pi[event] = handler),
          }
          add(pi); add(pi)
-         await pi.start({}, { modelRegistry: { runtime: { setRuntimeApiKey: async (...given) => said.push(given) } } })
-         console.log(JSON.stringify([said, process.env[${JSON.stringify(variable)}] ?? null]))`,
+         const reaching = (baseUrl, provider = "litellm") => ({
+           model: { id: "m", provider, baseUrl },
+           modelRegistry: {
+             runtime: { setRuntimeApiKey: async (...given) => said.push(given) },
+             getRegisteredProviderConfig: () => ({ baseUrl: "https://proxy.example.com/v1/" }),
+             find: () => undefined,
+           },
+         })
+         await pi.session_start({}, reaching("https://proxy.example.com/v1"))
+         const stopped = []
+         process.exit = (code) => stopped.push(code)
+         console.error = () => {}
+         const asks = [
+           reaching("https://proxy.example.com/v1"),
+           reaching("https://elsewhere.example.com/v1"),
+           reaching("https://elsewhere.example.com/v1", "openai"),
+         ].map((ctx) => {
+           stopped.length = 0
+           pi.before_provider_headers({}, ctx)
+           return stopped.length
+         })
+         console.log(JSON.stringify([said, process.env[${JSON.stringify(variable)}] ?? null, asks]))`,
       ],
       { env: { ...process.env, [variable]: given } },
     );
@@ -723,6 +743,7 @@ describe("a key Tend holds for Pi", () => {
     expect(JSON.parse(child.stdout.toString())).toEqual([
       [provider, provider, ["litellm", held.key]],
       null,
+      [0, 1, 0],
     ]);
   });
 

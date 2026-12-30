@@ -2,12 +2,20 @@ import { useState } from "react";
 import { chooseOption } from "../../test-support/select";
 import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  within,
+} from "@testing-library/react";
 import {
   Effort,
   ModelId,
   ProgramName,
   providerId,
+  exactOffer,
+  matchEvidence,
   separateFrom,
   type ModelOptions,
   type ProviderChoice,
@@ -16,6 +24,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { Timed } from "../../test-support/descriptions/seen";
 import { modelName, ProviderPicker } from "./provider-picker";
+import { ReviewerPick } from "./reviewer-pick";
 afterEach(cleanup);
 const program = ProgramName.spelled("claude-code");
 const own: MapCard = { program, credential: { kind: "own" } };
@@ -228,6 +237,72 @@ test("a manual model match records the provider id, offer and catalog evidence",
     model: null,
     evidence: expect.any(String),
   });
+});
+
+test("a new decision on a gateway model replaces the one saved before its provider was told apart, and an agent that chose it keeps running", async () => {
+  const pi = ProgramName.spelled("pi");
+  const gateway = {
+    ...models[0]!,
+    id: ModelId.spelled("litellm/opus-prod"),
+    route: "litellm",
+  };
+  const connection = {
+    ...opts.providers.connections[0]!,
+    account: {
+      program: pi,
+      credential: { kind: "tag" as const, name: "signin.litellm" },
+    },
+    offers: [gateway],
+  };
+  const before: ModelMatch = {
+    program: pi,
+    provider: providerId(opts.machine, {
+      account: { program: pi, credential: { kind: "own" } },
+      instance: null,
+    }),
+    id: gateway.id,
+    evidence: matchEvidence(gateway),
+    model: opus,
+  };
+  const writes: ModelMatch[][] = [];
+  const view = render(
+    <ModelMatches
+      machine={null}
+      options={{
+        ...opts,
+        providers: {
+          ...opts.providers,
+          connections: [connection],
+          matches: [before],
+        },
+      }}
+      own={[before]}
+      held={false}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+      ask={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  expect(view.container.textContent).not.toContain("Needs review");
+  fireEvent.click(view.getByRole("button", { name: "Change a match" }));
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Keep separate" }));
+  });
+  const [rules] = writes;
+  expect(rules).toEqual([{ ...before, model: null }]);
+  const runs = (model: ModelId) =>
+    exactOffer(
+      pi,
+      [gateway],
+      model,
+      null,
+      rules,
+      providerId(opts.machine, connection),
+    )?.id ?? null;
+  expect([runs(opus), runs(gateway.id)]).toEqual([null, gateway.id]);
 });
 
 test("Use garden on a role resets only the model, and a provider-only default stays visible", async () => {
@@ -661,4 +736,99 @@ test("each press applies at once, stays open for the next one, and goes back wit
   expect(view.getByRole("alert").textContent).toBe("Not on this machine");
   expect(shown()).toEqual(before);
   expect(view.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+test("going back to the first model before the page heard of the second is saved too", async () => {
+  const { writes, press } = open(
+    { model: opus, effort: null, lock: null },
+    opts,
+  );
+  await press(/Sonnet 4.6/);
+  await press(/^Claude Opus 5.6/);
+  expect(writes.map((one) => one?.model)).toEqual([sonnet, opus]);
+});
+
+test("a role's first choice keeps its picker open as it was", async () => {
+  const builder = RoleId.spelled("builder");
+  function Page() {
+    const [own, keep] = useState<readonly ModelDefault[]>([]);
+    return (
+      <ModelDefaults
+        options={opts}
+        roles={[{ value: builder, label: "Builder" }]}
+        name="Home"
+        home
+        machine={null}
+        elsewhere={[]}
+        held={false}
+        own={own}
+        write={async (rows) => {
+          keep(rows);
+          return null;
+        }}
+      />
+    );
+  }
+  const view = render(<Page />, { wrapper: Timed });
+  await chooseOption(
+    view.getByRole("combobox", { name: "Set a role default" }),
+    "Builder",
+  );
+  const picker = () => view.container.querySelector("[data-provider-picker]");
+  const before = picker();
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: /Sonnet 4.6/ }));
+  });
+  expect(before).not.toBeNull();
+  expect(picker()).toBe(before);
+});
+
+test("the reviewer's picker goes back with the reason when its choice is refused", async () => {
+  const view = render(
+    <ReviewerPick
+      picks={{
+        kind: "read",
+        options: opts,
+        pickable: opts.catalog,
+        readFor: new Map(),
+      }}
+      host={null as never}
+      chosen={null}
+      onChoose={async () => ({ tone: "error", words: "Not from here" })}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(
+    view.getByRole("button", { name: "Choose what the reviewer runs on" }),
+  );
+  const menu = within(await view.findByRole("dialog"));
+  await act(async () => {
+    fireEvent.click(menu.getByRole("button", { name: /Sonnet 4.6/ }));
+  });
+  expect(menu.getByRole("alert").textContent).toBe("Not from here");
+  expect(
+    menu
+      .getByRole("button", { name: /Sonnet 4.6/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("false");
+});
+
+test("the row that was pressed stays usable while its choice is saved, so the keyboard stays on it", async () => {
+  const saving = Promise.withResolvers<null>();
+  const view = render(
+    <ProviderPicker
+      options={opts}
+      value={null}
+      cleared={null}
+      save={() => saving.promise}
+    />,
+    { wrapper: Timed },
+  );
+  const row = view.getByRole("button", { name: /Sonnet 4.6/ });
+  await act(async () => {
+    fireEvent.click(row);
+  });
+  expect(row.closest("[aria-busy=true]")).not.toBeNull();
+  expect(row.isConnected && !row.hasAttribute("disabled")).toBe(true);
+  await act(async () => saving.resolve(null));
 });

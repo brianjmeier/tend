@@ -4,6 +4,7 @@ import {
   type ProviderChoice,
 } from "../../../../packages/protocol/src/index";
 import { fromPress } from "./dropdown";
+import type { Notice } from "./refusal";
 import {
   ModelMenu,
   OPENS_ON_ROUTE,
@@ -38,7 +39,7 @@ export function ReviewerPick({
   readonly picks: Picks;
   readonly host: PickerHost;
   readonly chosen: ProviderChoice | null;
-  readonly onChoose: (picked: ProviderChoice) => void;
+  readonly onChoose: (picked: ProviderChoice) => Promise<Notice | null>;
 }) {
   const [open, setOpen] = useState(false);
   const reviewer = reviewerPicks(picks);
@@ -63,7 +64,7 @@ export function ReviewerPick({
           <button
             type="button"
             className="text-ui text-ink underline"
-            onClick={() => onChoose(EMPTY_PROVIDER_CHOICE)}
+            onClick={() => void onChoose(EMPTY_PROVIDER_CHOICE)}
           >
             Use program default
           </button>
@@ -84,10 +85,7 @@ export function ReviewerPick({
         value={() => chosen}
         opens={OPENS_ON_ROUTE}
         roleName="Safety reviewer"
-        save={async (value) => {
-          onChoose(value ?? EMPTY_PROVIDER_CHOICE);
-          return null;
-        }}
+        save={(value) => onChoose(value ?? EMPTY_PROVIDER_CHOICE)}
         onSettings={null}
       />
     </div>

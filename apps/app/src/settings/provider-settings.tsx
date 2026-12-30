@@ -2,6 +2,7 @@ import { Select } from "../kit/select";
 import { useState, type ReactNode } from "react";
 import {
   matchEvidence,
+  listingOf,
   providerId,
   compatibleAlias,
   providerSelection,
@@ -178,11 +179,12 @@ export function ModelDefaults({
     );
   };
   const remaining = roles.filter((r) => !own.some((d) => d.role === r.value));
+  const shownRoles = [
+    ...new Set([null, ...own.map(({ role }) => role), editing ?? null]),
+  ];
   return (
     <div className="flex min-w-0 flex-col gap-1 text-ui text-ink">
-      {setting(null)}
-      {own.flatMap((d) => (d.role ? [setting(d.role)] : []))}
-      {editing && !own.some((d) => d.role === editing) && setting(editing)}
+      {shownRoles.map(setting)}
       {!held && remaining.length > 0 && (
         <div className={LINE}>
           <div className="min-w-0 flex-1">
@@ -263,7 +265,7 @@ export function ModelMatches({
     if (!chosen) return;
     const { entry, m } = chosen;
     const rule = {
-      provider: chosen.provider,
+      provider: listingOf(chosen.provider, m),
       program: entry.name,
       id: m.id,
       evidence: matchEvidence(m),
@@ -290,7 +292,11 @@ export function ModelMatches({
       return;
     }
     const result = await write([
-      ...own.filter((r) => r.provider !== rule.provider || r.id !== rule.id),
+      ...own.filter(
+        (r) =>
+          r.id !== rule.id ||
+          (r.provider !== rule.provider && r.provider !== chosen.provider),
+      ),
       rule,
     ]);
     say(result);
@@ -327,7 +333,9 @@ export function ModelMatches({
       </div>
       {own.map((rule) => {
         const offer = offers.find(
-          (o) => o.provider === rule.provider && o.m.id === rule.id,
+          (o) =>
+            o.m.id === rule.id &&
+            [o.provider, listingOf(o.provider, o.m)].includes(rule.provider),
         );
         const stale = !offer || matchEvidence(offer.m) !== rule.evidence;
         return (

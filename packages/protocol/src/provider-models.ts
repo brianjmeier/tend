@@ -140,7 +140,7 @@ export function compatibleAlias(offer: ModelOffer, target: ModelId): boolean {
 const namesItsProvider = (m: ModelOffer): boolean =>
   !!m.route && m.id.startsWith(m.route + "/");
 
-const listingOf = (provider: string, m: ModelOffer): string =>
+export const listingOf = (provider: string, m: ModelOffer): string =>
   namesItsProvider(m) ? ownListing(provider) : provider;
 
 const separates = new WeakMap<ModelOffer, Map<string, ModelId>>();
@@ -268,6 +268,7 @@ export function answersTo(
   const reviewed = reviewOf(program, m, matches, provider);
   return [
     identity,
+    ...(namesItsProvider(m) ? [m.id] : []),
     separateFrom(listingOf(provider, m), m),
     separateFrom(provider, m),
     ...(reviewed || served === m.id ? [] : [served]),

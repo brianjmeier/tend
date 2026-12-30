@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import {
   CredentialName,
+  WindowName,
   type Route,
 } from "../../../../packages/programs/src/index";
 import {
@@ -18,7 +19,7 @@ import {
   type ModelOffer,
   type ProviderChoice,
 } from "../../../../packages/protocol/src/index";
-import type { CredentialSetup } from "./ledger";
+import { isFree, type CredentialSetup } from "./ledger";
 import {
   programConnections,
   providerDecision,
@@ -242,6 +243,27 @@ describe("what was saved before providers were told apart", () => {
     account: { program: PI, credential: LITELLM },
     instance: null,
   };
+
+  test("a limit saved then still holds the providers the program is signed in to, and no key", () => {
+    const at = "2026-12-30T12:00:00.000Z";
+    const ledger = {
+      at,
+      marks: [
+        {
+          account: own.account,
+          window: WindowName.spelled("spend_limit"),
+          until: null,
+          end: "known" as const,
+          reason: null,
+        },
+      ],
+    };
+    expect(
+      [OWN, LITELLM, CODEX, tagged("work"), tagged("api.k1")].map(
+        (credential) => isFree(ledger, { program: PI, credential }),
+      ),
+    ).toEqual([false, false, false, true, true]);
+  });
 
   test("a model chosen then still runs, on the provider that has it", () => {
     const before = separateFrom(providerId("local", own), kimi);

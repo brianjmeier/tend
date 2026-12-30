@@ -17,12 +17,30 @@ export default function (pi) {
   const { provider, endpoint, key } = JSON.parse(globalThis[HELD])
   const apiKey = key.replaceAll("$", "$$$$").replace(/^!/, "$$!")
   pi.registerProvider(provider, endpoint === "" ? { apiKey } : { baseUrl: endpoint, apiKey })
+  const stop = (why) => {
+    console.error(why)
+    process.exit(1)
+  }
+  const plain = (address) => String(address).replace(/\\/+$/, "")
+  const moved = ({ modelRegistry }, model) => {
+    const { baseUrl, models = [] } = modelRegistry.getRegisteredProviderConfig(provider) ?? {}
+    const given = [baseUrl, ...models.map((one) => one.baseUrl)].filter(Boolean)
+    const used = [model?.baseUrl, modelRegistry.find(provider, model?.id)?.baseUrl].filter(Boolean)
+    return endpoint === ""
+      ? given.length > 0
+      : [...given, ...used].some((address) => plain(address) !== plain(endpoint))
+  }
+  const guard = (ctx) => {
+    if (ctx.model?.provider === provider && moved(ctx, ctx.model))
+      stop("Pi now reaches " + provider + " at another address than the one Tend keeps this key for, so the key was not sent. Set the address in Pi's own settings and add the key again in Tend.")
+  }
+  pi.on("before_provider_headers", (_event, ctx) => guard(ctx))
   pi.on("session_start", async (_event, ctx) => {
+    guard(ctx)
     try {
       await ctx.modelRegistry.runtime.setRuntimeApiKey(provider, key)
     } catch {
-      console.error("This Pi cannot take the key Tend holds for " + provider)
-      process.exit(1)
+      stop("This Pi cannot take the key Tend holds for " + provider)
     }
   })
 }

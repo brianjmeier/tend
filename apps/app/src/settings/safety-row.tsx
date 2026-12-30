@@ -21,6 +21,7 @@ import {
 import type { Choice } from "../../../../packages/view/src/index";
 import { Icon } from "../kit/icons";
 import { usePairedApp } from "../kit/offered";
+import type { Notice } from "../kit/refusal";
 import { ReviewerPick } from "../kit/reviewer-pick";
 import { READING, type Picks } from "../kit/route-picker";
 import type { GardenRowAt } from "./row-at";
@@ -221,9 +222,11 @@ export function SafetyOff({
 }) {
   const [refused, setRefused] = useState<string | null>(null);
   const picks = chosen.picks;
-  const pick = async (picked: ProviderChoice): Promise<void> => {
+  const pick = async (picked: ProviderChoice): Promise<Notice | null> => {
     setRefused(null);
-    setRefused(await chosen.keep(picked));
+    const why = await chosen.keep(picked);
+    setRefused(why);
+    return why === null ? null : { tone: "error", words: why };
   };
   const picker = usePairedApp() ? (
     <p className="m-0 text-meta">{CHOSEN_ON_THE_COMPUTER}</p>
@@ -232,7 +235,7 @@ export function SafetyOff({
       picks={picks}
       host={at.calls.picker}
       chosen={null}
-      onChoose={(picked) => void pick(picked)}
+      onChoose={pick}
     />
   );
   const why =

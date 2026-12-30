@@ -92,7 +92,9 @@ What a sign-in is can be told from its saved name alone, by
 
 **A key for Pi** is for one provider Pi lists. Tend reads the address from
 Pi's own settings and keeps it with the key. If Pi later uses another address,
-Tend stops using the key until you add it again. The key reaches Pi through its
+Tend stops using the key until you add it again. An add-on of Pi's can change
+the address too, so Pi stops before a request that would take the key anywhere
+else. The key reaches Pi through its
 environment and wins over a key Pi stored. The programs an agent starts do not
 get it. Another program of the same person could still read it from Pi while Pi
 runs, as it could read the keys Pi stores itself. Pi is asked for its models
