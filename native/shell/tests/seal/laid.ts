@@ -2992,14 +2992,21 @@ const showsWholeOn = async (
     holder.querySelector<HTMLElement>(
       '[data-bubble] button[aria-label="Make it bigger"]',
     );
-  const ends = performance.now() + WAIT_MS;
-  for (
-    let step = bigger();
-    step !== null && performance.now() < ends;
-    step = bigger()
-  ) {
+  const bubbleStyle = (): string => {
+    const bubble = holder.querySelector<HTMLElement>("[data-bubble]");
+    return bubble === null
+      ? ""
+      : `${bubble.style.width}x${bubble.style.height}`;
+  };
+  for (let steps = 0; steps < STEPS; steps += 1) {
+    const step = bigger();
+    if (step === null) break;
+    const before = bubbleStyle();
     step.click();
-    await settledOn(holder);
+    await until(
+      () => bigger() === null || bubbleStyle() !== before,
+      performance.now() + WAIT_MS,
+    );
   }
   const press = [
     ...holder.querySelectorAll<HTMLElement>("[data-bubble] button"),
