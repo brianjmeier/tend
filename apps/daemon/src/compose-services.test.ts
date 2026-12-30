@@ -15,6 +15,7 @@ import { join, resolve } from "node:path";
 import {
   isListed,
   ProgramName,
+  questionsOf,
   startedBy,
   TendyId,
   type Answer,
@@ -61,6 +62,7 @@ import {
   DIALING_HOME,
   DONE_OUTPUT,
   ENDED,
+  endedCardOf,
   ENDS_ALONE,
   FAKE_REPO,
   FAR_COMMAND,
@@ -134,6 +136,7 @@ import {
   isAlive,
   kindOfBody,
   lastToken,
+  reachCode,
   launched,
   leapedUntil,
   leaping,
@@ -1681,6 +1684,80 @@ describe("with three machines, a linked daemon learns where Home runs from the m
     await three.stop();
     expect(answers).toEqual(asked.map(() => ROOTED("box2")));
     expect(roots).toEqual([[root, "box2"]]);
+    expect(three.reports).toEqual([]);
+  });
+
+  test("Tendies ended on devbox while Home runs on box2 wait on one card in Home at the machine you sit at, and from there one is deleted and one kept, and a card is cleared", async () => {
+    const three = await linkedThreeOn(await reachCode(), BUILT_THREE, BOX2);
+    const home = three.home();
+    const root = await homeOf(home);
+    const lead = await startOn(home, root, "devbox", "yolo");
+    const token = lastToken(three.far(DEVBOX));
+    const endOn = async (): Promise<string> => {
+      const child = await startOn(home, lead, "devbox", "yolo");
+      const name = await nameOn(home, child);
+      const ended = await rpcAnswer(three.far(DEVBOX), "tools.call", token, {
+        call: "reach.end",
+        input: { tendy: child },
+      });
+      expect(kindOfBody(ended)).toBe("done");
+      return name;
+    };
+    const cardOf = (count: number) =>
+      leapedUntil(
+        three.clock,
+        () => endedCardOf(home, root),
+        (card) => (card === null ? 0 : questionsOf(card).length) === count,
+      );
+    const archivedOf = async (names: readonly string[]) =>
+      (
+        await rpcAnswer(
+          three.far(DEVBOX),
+          "tendies.archived",
+          three.far(DEVBOX).app,
+          {},
+        )
+      )
+        .filter((one) => names.includes(one.name))
+        .map((one) => [one.name, one.deletion]);
+    const [first, second] = [await endOn(), await endOn()];
+    const card = (await cardOf(2))!;
+    const answered = await rpc(home, "asks.answer", home.app, {
+      ask: card.id,
+      version: card.version,
+      replies: ["Delete", "Keep"].map((label) => ({
+        kind: "picked",
+        labels: [label],
+        words: "",
+      })),
+    });
+    await cardOf(0);
+    const third = await endOn();
+    const next = (await cardOf(1))!;
+    const cleared = await rpc(home, "asks.dismiss", home.app, { ask: next.id });
+    await cardOf(0);
+    const archived = await leapedUntil(
+      three.clock,
+      () => archivedOf([first, second, third]),
+      (seen) => seen.every(([, deletion]) => deletion === null),
+    );
+    const leadName = await nameOn(home, lead);
+    await three.stop();
+    expect(
+      questionsOf(card).map((one) => one.question.split("\n").slice(0, 2)),
+    ).toEqual(
+      [first, second].map((name) => [
+        `Delete ${name} for good?`,
+        `It grew in ${leadName}.`,
+      ]),
+    );
+    expect([answered.status, cleared.status]).toEqual([200, 200]);
+    expect([...archived].sort()).toEqual(
+      [
+        [second, null],
+        [third, null],
+      ].sort(),
+    );
     expect(three.reports).toEqual([]);
   });
 

@@ -1378,7 +1378,9 @@ const composeIn = async (
     stopping: unrouting.signal,
     holdsRoot: (listed) =>
       roster.homeOn() === machine && roster.root() !== listed,
-    answersFor: (garden) => here.kind === "dialing" && roster.known(garden),
+    answersFor: (garden) =>
+      here.kind === "dialing" &&
+      (roster.known(garden) || garden === roster.root()),
   });
   const farEntries = farEntriesOf(farListings);
   const satAt = (tendy: TendyId): boolean =>
@@ -1386,6 +1388,8 @@ const composeIn = async (
     farListings
       .tendies()
       .some((one) => one.id === tendy && one.machine === DIALING_MACHINE);
+  const seatAnswersFor = (garden: TendyId): boolean =>
+    satAt(garden) || (here.kind === "linked" && garden === roster.root());
   const judged = async (
     tendy: TendyId,
     call: ProgramCall,
@@ -5875,7 +5879,7 @@ const composeIn = async (
             snoozes: snoozesShown(roster.snoozes()),
             listed,
           },
-          (garden) => from === DIALING_MACHINE && satAt(garden),
+          (garden) => from === DIALING_MACHINE && seatAnswersFor(garden),
         ),
       );
       return {
@@ -5908,7 +5912,7 @@ const composeIn = async (
       servedBoth,
       forPeers(handlers, {
         ...peers,
-        satAt,
+        satAt: seatAnswersFor,
         keptFor: keptHere,
         helper: (tendy) =>
           (getTendy(roster.roster(), tendy)?.helping ?? null) !== null,
