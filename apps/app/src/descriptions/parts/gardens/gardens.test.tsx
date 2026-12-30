@@ -19,6 +19,7 @@ import {
 } from "../../../../../../packages/view/src/fake";
 import { PHONE_CALLS } from "../../../../../../packages/protocol/src/phone";
 import { offeredBy } from "../../../../../../packages/view/src/offered";
+import { windOf } from "../../../kit/leaf";
 import { WINDOW_REACH } from "../../../kit/offered";
 import { GARDEN_IN_VIEW } from "../../live";
 import {
@@ -142,7 +143,11 @@ test("each row's leaf says what its Tendy is doing: working, waiting on you, not
     },
     { look: "resting", told: "idle 10m", ground: "" },
   ]);
-  expect(view.container.querySelector(".bg-waits")).toBeNull();
+  expect(
+    [...view.container.querySelectorAll(".bg-waits")].filter(
+      (one) => !one.matches('[data-leaf] > [data-mark="waits"]'),
+    ),
+  ).toEqual([]);
 });
 
 test("a row at rest says beside its role what it waits for, or how long it has had nothing to wait for; one at work or waiting on you says neither", () => {
@@ -162,7 +167,25 @@ test("a row at rest says beside its role what it waits for, or how long it has h
   ]);
 });
 
-test("the current garden alone sways and every row changes its highlight immediately", () => {
+test("each row's sprout takes its rhythm and its lead from its own Tendy, so the rows do not all sway together", () => {
+  const { view } = drawnLive(GARDENS, fixture());
+  const rows = [
+    ...view.container.querySelectorAll<HTMLElement>("[data-garden]"),
+  ].filter((row) => row.querySelector('[data-leaf="sprout"]') !== null);
+  const drawn = rows.map((row) => {
+    const leaf = row.querySelector<HTMLElement>("[data-leaf]")!;
+    return `${leaf.dataset.wind} ${leaf.style.getPropertyValue("--wind-lead")}`;
+  });
+  expect([drawn, new Set(drawn).size > 1]).toEqual([
+    rows.map((row) => {
+      const wind = windOf(row.dataset.garden!);
+      return `${wind.rhythm} -${wind.leadMs}ms`;
+    }),
+    true,
+  ]);
+});
+
+test("the current garden alone blows in the gusts and every row changes its highlight immediately", () => {
   const { view } = drawnLiveAt(GARDENS, fixture(), at("t-moss"));
   const rows = tree(view).getAllByRole("treeitem");
   expect(
@@ -170,7 +193,7 @@ test("the current garden alone sways and every row changes its highlight immedia
   ).toHaveLength(0);
   expect(
     rows
-      .filter((row) => row.querySelector("[data-swaying]"))
+      .filter((row) => row.querySelector("[data-blowing]"))
       .map((row) => row.dataset.garden),
   ).toEqual(["t-moss"]);
   expect(leafOf(view, "t-fern")).toEqual({

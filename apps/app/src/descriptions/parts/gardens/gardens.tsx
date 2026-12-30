@@ -68,7 +68,7 @@ import {
 } from "../../region-kinds/lines";
 import { useScroll } from "../../../transcript/scroll";
 import { useTouched } from "../../../screen/on-screen";
-import { Leaf, LEAF_INK } from "../../../kit/leaf";
+import { Leaf, LEAF_INK, windOf } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
 import {
   movingWhy,
@@ -363,6 +363,7 @@ const Line = memo(function Line({
       look={look.look}
       palette={row.palette}
       ink={LEAF_INK[row.palette]}
+      wind={windOf(row.id)}
     />
   );
   const moving = row.moves.moving;

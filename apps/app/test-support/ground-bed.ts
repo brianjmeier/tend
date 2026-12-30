@@ -101,37 +101,12 @@ export const groundBedOf = (
       );
     return found;
   };
-  const haloOf = (leaf: Element): Rgba => {
-    const drawn = style(leaf).boxShadow;
-    const mixed = /color-mix\(in srgb, currentColor ([\d.]+)%, ([^)]+)\)/.exec(
-      drawn,
-    );
-    const base = mixed === null ? null : parsed(mixed[2]!.trim());
-    if (mixed === null || base === null)
-      throw new Error(
-        `the halo of a leaf that waits does not resolve: "${drawn}"`,
-      );
-    return {
-      channels: over(
-        {
-          channels: colour(leaf, "color").channels,
-          alpha: Number.parseFloat(mixed[1]!) / 100,
-        },
-        base.channels,
-      ),
-      alpha: 1,
-    };
-  };
   const ground = (element: Element): readonly number[] => {
     const layers: Rgba[] = [];
     for (let at: Element | null = element; at !== null; at = at.parentElement) {
-      const halo = at.matches('[data-leaf][data-look="waits"]')
-        ? haloOf(at)
-        : null;
-      const written = halo === null ? style(at).backgroundColor : "";
+      const written = style(at).backgroundColor;
       const found =
-        halo ??
-        (written === "" || written === "transparent" ? null : parsed(written));
+        written === "" || written === "transparent" ? null : parsed(written);
       if (written !== "" && written !== "transparent" && found === null)
         throw new Error(
           `the ground drawn on <${at.tagName.toLowerCase()} class="${at.getAttribute("class")}"> does not resolve: "${written}"`,
