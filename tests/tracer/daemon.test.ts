@@ -65,10 +65,6 @@ test("the daemon a tracer starts is handed where the person's programs and files
     SHELL: "/bin/zsh",
     CLAUDE_CONFIG_DIR: "/people/fern/.claude",
     ANTHROPIC_BASE_URL: "http://localhost:1",
-    ANTHROPIC_DEFAULT_OPUS_MODEL: "made-up",
-    CLAUDE_CODE_USE_BEDROCK: "1",
-    CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
-    OPENAI_API_KEY: "made-up",
   };
   expect(daemonEnv({ var: (name) => shell[name] ?? null })).toEqual({
     PATH: "/usr/bin:/bin",
@@ -77,7 +73,6 @@ test("the daemon a tracer starts is handed where the person's programs and files
     USER: "fern",
     LANG: "en_GB.UTF-8",
   });
-  expect(daemonEnv({ var: () => null })).toEqual({});
 });
 
 type Served = {

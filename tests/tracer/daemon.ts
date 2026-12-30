@@ -19,9 +19,7 @@ export const CODE = resolve(import.meta.dir, "../acceptance/code");
 export const STAND_IN = resolve(import.meta.dir, "stand-in.ts");
 export const ORIGIN = "http://tend.local";
 const FROM_THE_SHELL = ["PATH", "HOME", "TMPDIR", "USER", "LANG"];
-export const daemonEnv = (
-  shell: Pick<Env, "var">,
-): Readonly<Record<string, string>> =>
+export const daemonEnv = (shell: Pick<Env, "var">) =>
   Object.fromEntries(handedOn(shell, FROM_THE_SHELL));
 export const DAEMON_ENV = daemonEnv(realWorld().env);
 
