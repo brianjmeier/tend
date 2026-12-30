@@ -41,6 +41,7 @@ import {
   EXPLAIN_IT,
   explanationAt,
   reviewLines,
+  RISKS_AT_MOST,
   isAgreedProof,
   isExplained,
   writeExplanation,
@@ -137,12 +138,17 @@ const wrongIn = (named: Naming): string | null => {
 };
 
 const wrongInExplained = (one: Explained): string | null => {
-  const { head, changes, risk, checked } = one;
+  const { head, changes, risks, checked } = one;
   if (typeof parseCommitId(head) !== "string")
     return `${head} is not a commit: give the full commit id it is about`;
+  if (risks.length === 0 || risks.length > RISKS_AT_MOST)
+    return `risks holds 1 to ${RISKS_AT_MOST}, the worst first`;
   const said: readonly (readonly [string, string])[] = [
     ["what it changes for people", changes],
-    ["what could go wrong", risk],
+    ...risks.flatMap(({ risk, prevention }) => [
+      ["a risk", risk] as const,
+      ...(prevention === null ? [] : [["a prevention", prevention] as const]),
+    ]),
     ...(checked.kind === "none"
       ? ([
           ["what nobody tried", checked.untried],

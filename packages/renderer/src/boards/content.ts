@@ -3,6 +3,7 @@ import {
   policyWords,
 } from "../../../kit/src/parts/policies/policies";
 import { KIT_LANGUAGE } from "../../../kit/src/kit";
+import { risksOf, UNPREVENTED } from "../../../kit/src/parts/risks/risks";
 import { placedIn, type Placed } from "../../../kit/src/language";
 import {
   diagramOf,
@@ -146,6 +147,20 @@ const blocksOf = (
             .join(" · "),
           one.rules.map((rule) => text(policyWords(rule))),
           false,
+        ),
+      );
+    }
+    case "Risks": {
+      const read = risksOf(props.rows);
+      if (read.kind === "wrong") return unread("Risks", read.reasons);
+      return read.value.map(({ risk, prevention, state }) =>
+        text(
+          [
+            risk,
+            state === "prevented"
+              ? `Prevention: ${prevention}`
+              : [UNPREVENTED[state], prevention].filter(Boolean).join(": "),
+          ].join("\n"),
         ),
       );
     }

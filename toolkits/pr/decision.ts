@@ -9,7 +9,7 @@ import {
   type Proof,
 } from "./agreement";
 import type { Names } from "./blocks";
-import { checkState, LABELS, openingOf } from "./explained";
+import { checkState, LABELS, openingOf, type Risk } from "./explained";
 import { diagram, pictureLines } from "./picture";
 import { isSql, schemaPicture, type SchemaFile } from "./schema-picture";
 import { inTheirLines, short } from "./send";
@@ -62,22 +62,38 @@ const scopeOf = (asks: readonly Asking[]): readonly string[] => {
   ];
 };
 
-const concernOf = (ask: Asking): readonly string[] => {
+type Weighed = readonly [
+  risk: string,
+  prevention: string,
+  state: "prevented" | "open" | "yours",
+];
+
+const yours = (risk: string): Weighed => [risk, "", "yours"];
+
+const concernOf = (ask: Asking): readonly Weighed[] => {
   const { detail, what } = ask;
-  if (detail?.kind === "file" || isToEveryChange(ask)) return [];
   if (detail?.kind === "need")
-    return [
-      detail.need.why === "undo"
-        ? row(WHY.undo, detail.need.what, "warn")
-        : text(`${WHY[detail.need.why]}: ${detail.need.what}`),
-    ];
-  if (detail?.kind === "unlisted") return [text(`${WHY.hazard}: ${what}`)];
-  return [
-    text(
-      isAboutCheck(ask) ? `Failed check: ${what}` : `${WHY.choice}: ${what}`,
-    ),
-  ];
+    return detail.need.why === "choice"
+      ? []
+      : [yours(`${WHY[detail.need.why]}: ${detail.need.what}`)];
+  if (detail?.kind === "unlisted") return [yours(`${WHY.hazard}: ${what}`)];
+  return isAboutCheck(ask) ? [yours(`Failed check: ${what}`)] : [];
 };
+
+const choiceOf = (ask: Asking): readonly string[] => {
+  const { detail, what } = ask;
+  if (detail?.kind === "need")
+    return detail.need.why === "choice" ? [detail.need.what] : [];
+  return detail === undefined && !isAboutCheck(ask) && !isToEveryChange(ask)
+    ? [what]
+    : [];
+};
+
+const weighed = ({ risk, prevention }: Risk): Weighed =>
+  prevention === null ? [risk, "", "open"] : [risk, prevention, "prevented"];
+
+const risksPart = (rows: readonly Weighed[]): readonly string[] =>
+  rows.length === 0 ? [] : [`Risks(${JSON.stringify(rows)})`];
 
 type Told = {
   readonly line: string;
@@ -163,11 +179,15 @@ export const decisionOf = <T extends Evidence>(
         ])),
     ...section(DATABASE, schema?.visual == null ? [] : [schema.visual]),
     ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
-    ...section(LABELS.risk, [
-      ...(said === null ? [] : [text(said.risk)]),
-      ...asks.flatMap(concernOf),
-      ...scopeOf(asks).map(text),
-    ]),
+    ...section(
+      LABELS.risks,
+      risksPart([
+        ...(said === null ? [] : said.risks.map(weighed)),
+        ...asks.flatMap(concernOf),
+        ...scopeOf(asks).map(yours),
+      ]),
+    ),
+    ...section(WHY.choice, asks.flatMap(choiceOf).map(text)),
     ...section(LABELS.checked, [
       ...(said === null
         ? []

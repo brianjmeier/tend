@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Diagram } from "../../../kit/src/parts/diagram/diagram";
 import { Migration } from "../../../kit/src/parts/migration/migration";
+import { Risks } from "../../../kit/src/parts/risks/risks";
 import { Policies } from "../../../kit/src/parts/policies/policies";
 import { descriptionBlocks, selectBlocks } from "./content";
 import { flowchart } from "./mermaid";
@@ -198,6 +199,16 @@ test("each table's policies survive export with who, what and which rows", () =>
     "plots · row security turned on",
     "added: read_own for member may select on keeper_id = current_member()",
     "removed: open_to_all",
+  ])
+    expect(source).toContain(label);
+});
+
+test("each risk keeps its prevention, or that it has none, on export", () => {
+  const source = flowchart(descriptionBlocks(Risks.sample.text, nameOf));
+  for (const label of [
+    "Prevention: Each plot is read only through its own garden",
+    "A count could be a minute old.<br/>Not prevented",
+    "old plot names are deleted.<br/>Yours to judge",
   ])
     expect(source).toContain(label);
 });

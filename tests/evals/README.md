@@ -75,8 +75,8 @@ bun tests/evals/migrations/run.ts --live --out .cache/evals/migrations --repeat 
 `pr` draws the schema diff on the card from the SQL itself, so there is no
 author to test. A fresh reader gets the picture of the whole card, at the width
 of a phone and of a board, and answers what happens to tables, columns, rows and
-access. It never sees the SQL. `words` is the card that only counts the SQL
-files, and `drawn` is the one with the drawing. The [cases](migrations/cases.ts)
+access, and what prevents the risk. It never sees the SQL. `words` is the earlier card,
+which only counts the SQL files, and `drawn` is the one `pr` draws. The [cases](migrations/cases.ts)
 hold the SQL and the answers. The run ends with 1 if any answer on a drawn card
 is wrong, and leaves each picture beside `trials.json`.
 

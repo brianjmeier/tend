@@ -574,7 +574,7 @@ export const isExplainedFirst = (judging: Judging): boolean =>
 
 const OWES_EXPLAINING = drafts(
   "tender",
-  "owes its explanation for your yes: what changes and what could go wrong",
+  "owes its explanation for your yes: what changes and how its risks are prevented",
 );
 
 const ASKS_TO_EXPLAIN = drafts(

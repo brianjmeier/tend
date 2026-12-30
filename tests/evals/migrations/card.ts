@@ -18,6 +18,11 @@ const section = (name: string, parts: readonly string[]): string =>
 const WORDS =
   "Deploy risk: 1 SQL file needs your approval, as Tend could not rule out an unsafe change. Check the files in Full details.";
 
+const risksOf = ({ risk, prevention }: Case): string =>
+  `Risks(${JSON.stringify([
+    [risk, prevention ?? "", prevention === null ? "open" : "prevented"],
+  ])})`;
+
 export const statementsOf = (one: Case, arm: Arm): string => {
   const { visual, policies } = schemaPicture([
     {
@@ -37,10 +42,9 @@ export const statementsOf = (one: Case, arm: Arm): string => {
           ...(policies === null ? [] : [section("Policies", [policies])]),
         ]
       : []),
-    section("What could go wrong", [
-      said(one.risk),
-      ...(arm === "words" ? [said(WORDS)] : []),
-    ]),
+    ...(arm === "drawn"
+      ? [section("Risks and Preventions", [risksOf(one)])]
+      : [section("What could go wrong", [said(one.risk), said(WORDS)])]),
   ].join(", ")}])`;
 };
 

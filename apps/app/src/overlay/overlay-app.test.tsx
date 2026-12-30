@@ -2137,7 +2137,7 @@ describe("Home's Tendy in screen recordings and shares", () => {
     if (wants.kind !== "answer") throw new Error("Expected an answer card");
     const parts = [
       ["What changes for people", "Customers get one invoice."],
-      ["What could go wrong", "A customer could get none."],
+      ["Risks and Preventions", "A customer could get none."],
       ["What was checked", "One invoice came each time."],
     ] as const;
     const statements = `root = Stack("stack", [${parts.map(([name, words]) => `Section("${name}", "stack", [Text("${words}")])`).join(", ")}])`;

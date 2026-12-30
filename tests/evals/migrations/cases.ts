@@ -9,6 +9,7 @@ export type Case = {
   readonly title: string;
   readonly changes: string;
   readonly risk: string;
+  readonly prevention: string | null;
   readonly sql: string;
   readonly onlyAdds: boolean;
   readonly checks: readonly Check[];
@@ -20,6 +21,8 @@ export const cases: readonly Case[] = [
     title: "Lend a tool to a member",
     changes: "Members can borrow a tool from its page.",
     risk: "A tool could look free while someone has it.",
+    prevention:
+      "The page reads loans itself, and lending a tool twice was refused when tried.",
     onlyAdds: false,
     sql: `begin;
 create table public.loans (
@@ -34,6 +37,15 @@ alter table public.tools
   drop column borrowed_by;
 commit;`,
     checks: [
+      {
+        question: "What stops a lent tool from looking free?",
+        choices: [
+          "Nothing does",
+          "Staff check it by hand",
+          "The page reads loans itself",
+        ],
+        answer: "C",
+      },
       {
         question: "What happens to what is saved today in tools.borrowed_by?",
         choices: ["It is copied to loans", "It is deleted", "It stays"],
@@ -56,6 +68,8 @@ commit;`,
     title: "Leave a note on a booking",
     changes: "Staff can write a note on a booking.",
     risk: "A note could be read by the guest.",
+    prevention:
+      "The guest page was opened with a note on the booking, and it did not show.",
     onlyAdds: true,
     sql: `create table booking_notes (
   id bigint primary key,
@@ -64,6 +78,15 @@ commit;`,
 );
 alter table bookings add column last_note_at timestamptz;`,
     checks: [
+      {
+        question: "Is a note kept from the guest?",
+        choices: [
+          "Yes, the guest page was tried with a note",
+          "No, nothing prevents it",
+          "It does not say",
+        ],
+        answer: "A",
+      },
       {
         question: "Does this remove or change anything already saved?",
         choices: [
@@ -90,12 +113,18 @@ alter table bookings add column last_note_at timestamptz;`,
     title: "Count stock from scratch",
     changes: "Stock counts start over in the new warehouse.",
     risk: "Shops could show too little stock.",
+    prevention: null,
     onlyAdds: false,
     sql: `truncate table stock_counts;
 delete from reservations where expires_at < now();
 drop table old_counts;
 do $$ begin perform rebuild_counts(); end $$;`,
     checks: [
+      {
+        question: "What prevents shops from showing too little stock?",
+        choices: ["A nightly recount", "Nothing does", "A copy of the counts"],
+        answer: "B",
+      },
       {
         question: "What happens to stock_counts?",
         choices: [
@@ -130,6 +159,8 @@ do $$ begin perform rebuild_counts(); end $$;`,
     title: "Let partners read orders",
     changes: "Partners see the orders they fulfil.",
     risk: "A partner could see another partner's orders.",
+    prevention:
+      "The policy covers only their own orders, and another partner was refused when tried.",
     onlyAdds: false,
     sql: `alter table orders enable row level security;
 create policy partner_reads on orders for select to partner using (partner_id = current_partner());
@@ -138,6 +169,15 @@ create policy partner_refunds on refunds for select to partner using (true);
 alter table invoices disable row level security;
 create or replace function current_partner() returns uuid language sql as $$ select id from partners limit 1 $$;`,
     checks: [
+      {
+        question: "What keeps a partner from another partner's orders?",
+        choices: [
+          "The policy covers only their own",
+          "Nothing does",
+          "Orders hold no names",
+        ],
+        answer: "A",
+      },
       {
         question: "What may a partner do with orders under the new policy?",
         choices: ["Read them", "Read and change them", "Delete them"],

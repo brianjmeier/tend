@@ -154,7 +154,7 @@ const CHECKS_FIRST =
 const ASKED_ONCE_READY = "Tend will ask again once this change is ready";
 
 const EXPLAINED_FIRST =
-  "the Tendy working on it first says what the newest version changes and what could go wrong, and you are asked again then, or soon if it does not";
+  "the Tendy working on it first says what the newest version changes, its risks and what prevents them, and you are asked again then, or soon if it does not";
 
 const NOT_YOUR_TURN =
   "something else comes before your yes now, and you are asked again once it is in";
