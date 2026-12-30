@@ -121,6 +121,7 @@ type Bench = {
   readonly talks: Conversations;
   readonly reported: string[];
   readonly issues: (string | null)[];
+  readonly heldSaid: boolean[];
   readonly nothingFollowed: TendyId[];
   owes(): boolean;
   held(): Until | null;
@@ -301,8 +302,12 @@ const listing = async (
   });
   const reported: string[] = [];
   const issues: (string | null)[] = [];
+  const heldSaid: boolean[] = [];
   const nothingFollowed: TendyId[] = [];
   const routed = routing({
+    held: (_, held) => {
+      if (heldSaid.at(-1) !== held) heldSaid.push(held);
+    },
     onIssue: (_, why) => {
       issues.push(why);
     },
@@ -348,6 +353,7 @@ const listing = async (
     talks,
     reported,
     issues,
+    heldSaid,
     nothingFollowed,
     owes: () => routed.owes(TENDY),
     held: () => routed.held(TENDY),
@@ -1705,6 +1711,7 @@ describe("a Tendy held with every rung spent", () => {
     const turns = fakeTurnEvents();
     const life = new AbortController();
     const routed = routing({
+      held: () => {},
       world: b.fake.world,
       models: b.choices,
       turns,
@@ -1970,6 +1977,7 @@ describe("a refusal routing cannot act on", () => {
     let role: RoleId | null = BUILDER;
     const life = new AbortController();
     const routed = routing({
+      held: () => {},
       world: b.fake.world,
       models: b.choices,
       turns,
@@ -2122,6 +2130,7 @@ describe("a refusal is charged to the account that gave it", () => {
     let live: RunRecord = first;
     const life = new AbortController();
     const routed = routing({
+      held: () => {},
       world: b.fake.world,
       models: b.choices,
       turns,
@@ -2170,6 +2179,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const live: RunRecord = { ...first, plan: { ...first.plan, route: TWO } };
     const life = new AbortController();
     const routed = routing({
+      held: () => {},
       world: b.fake.world,
       models: b.choices,
       turns,
@@ -2213,6 +2223,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const ahead = [TendyId.spelled("moss"), TendyId.spelled("sorrel")];
     const life = new AbortController();
     const routed = routing({
+      held: () => {},
       world: b.fake.world,
       models: b.choices,
       turns,
@@ -2669,6 +2680,7 @@ describe("a Tendy standing on an account marked signed out", () => {
     const live: RunRecord = { ...first, plan: { ...first.plan, route: TWO } };
     const life = new AbortController();
     const routed = routing({
+      held: () => {},
       world: b.fake.world,
       models: b.choices,
       turns,
@@ -2972,6 +2984,7 @@ describe("a turn that answers disproves the account-wide limits on its account",
     const turns = fakeTurnEvents();
     const life = new AbortController();
     const routed = routing({
+      held: () => {},
       world: b.fake.world,
       models: b.choices,
       turns,
@@ -3033,6 +3046,89 @@ test("an automatic account switch is quiet. Exhaustion opens one issue until the
     b.fake.clock.advance(HOUR_MS + 1_000);
     await settle();
     expect(b.issues).toEqual([expect.any(String), null]);
+  } finally {
+    await b.stop();
+  }
+});
+
+test("an idle Tendy that no account could run drops its trouble once its account signs in again, with nothing said to it", async () => {
+  const b = await bench([ONE], setups(ONE));
+  try {
+    await b.choices.mark(accountOf(ONE), { kind: "signed-out" });
+    await b.repinned();
+    expect(b.issues).toEqual([expect.stringContaining("No chosen account")]);
+    await b.signedIn(ONE);
+    expect(b.issues).toEqual([expect.any(String), null]);
+    expect(b.program.deliveries()).toEqual([]);
+    expect(b.heldSaid).toEqual([true, false]);
+  } finally {
+    await b.stop();
+  }
+});
+
+test("a Tendy with no program running drops its trouble as its account's limit runs out", async () => {
+  const b = await bench([ONE], setups(ONE));
+  try {
+    await b.choices.mark(accountOf(ONE), { kind: "signed-out" });
+    await b.repinned();
+    await b.ran.end(TENDY, PERSON);
+    await b.choices.signedIn(accountOf(ONE));
+    await b.choices.mark(accountOf(ONE), spent);
+    b.released();
+    await settle();
+    expect(b.issues).toEqual([expect.stringContaining("No chosen account")]);
+    b.fake.clock.advance(HOUR_MS + 1_000);
+    await settle();
+    expect(b.issues).toEqual([expect.any(String), null]);
+  } finally {
+    await b.stop();
+  }
+});
+
+test("an idle Tendy that no account could run drops its trouble once it moves to another account", async () => {
+  const b = await bench([ONE, TWO], setups(ONE, TWO));
+  try {
+    for (const one of [ONE, TWO])
+      await b.choices.mark(accountOf(one), { kind: "signed-out" });
+    await b.repinned();
+    expect(b.issues).toEqual([expect.stringContaining("No chosen account")]);
+    await b.signedIn(TWO);
+    expect(b.ran.live(TENDY)?.plan.route).toEqual(TWO);
+    expect(b.issues).toEqual([expect.any(String), null]);
+  } finally {
+    await b.stop();
+  }
+});
+
+test("a message no account could run is told as held, and as held no more once it goes, but not as the program stops", async () => {
+  const b = await bench([ONE], setups(ONE));
+  try {
+    b.program.play([refusedBy(spent)]);
+    await b.say("first");
+    expect(b.heldSaid).toEqual([true]);
+    b.program.play([{ kind: "say", text: "done" }]);
+    b.fake.clock.advance(HOUR_MS + 1_000);
+    await settle();
+    expect(b.program.deliveries()).toHaveLength(2);
+    expect(b.heldSaid).toEqual([true, false]);
+    b.program.play([refusedBy({ ...spent, resets: null })]);
+    await b.say("second");
+    await b.ran.end(TENDY, PERSON);
+    await settle();
+    expect(b.heldSaid).toEqual([true, false, true]);
+  } finally {
+    await b.stop();
+  }
+});
+
+test("a trouble with the program itself stays when an account signs in", async () => {
+  const b = await bench([ONE], setups(ONE));
+  try {
+    b.program.play([refusedBy({ kind: "content-refused" })]);
+    await b.say("first");
+    expect(b.issues).toHaveLength(1);
+    await b.signedIn(ONE);
+    expect(b.issues).toHaveLength(1);
   } finally {
     await b.stop();
   }

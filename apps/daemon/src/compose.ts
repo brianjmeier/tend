@@ -1895,15 +1895,17 @@ const composeIn = async (
   };
   const providersHeard = () => {
     if (!routed) return;
-    routed.released();
     void settleWaitingNow()
+      .catch((error: unknown): readonly TendyId[] => {
+        report("going on with what waited for a model choice", error);
+        return [];
+      })
       .then((freed) => {
-        for (const tendy of freed)
-          if (ran.live(tendy) === null) routed?.repinned(tendy);
+        routed?.released();
         roster.provided(freed);
       })
       .catch((error: unknown) =>
-        report("going on with what waited for a model choice", error),
+        report("going on with what waited for a provider", error),
       );
   };
   const homeModels = (): string => {
@@ -2467,6 +2469,8 @@ const composeIn = async (
   };
   const listenerSwitchFor = (tendy: TendyId): ListenerSwitch =>
     lookingFor(tendy).kind === "looks" ? "on" : "off";
+  const startsByItself = async (tendy: TendyId): Promise<boolean> =>
+    !roster.sleepsUnprovided(tendy) && (await talks.wordsWaiting(tendy));
   const paced = pacing({
     sleepers: () => roster.sleepers(),
     cut: () => new Set(roster.cut().map((one) => one.tendy)),
@@ -2474,7 +2478,7 @@ const composeIn = async (
     talk: (tendy) => talks.of(tendy),
     live: (tendy) => ran.live(tendy) !== null,
     heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true,
-    wordsWaiting: (tendy) => talks.wordsWaiting(tendy),
+    wordsWaiting: startsByItself,
     wake: async (tendy) =>
       projects.waitsFor(tendy) === null &&
       (await roster.wake(tendy)).kind === "awake"
@@ -2949,6 +2953,7 @@ const composeIn = async (
   });
   const paletteRuns = openPaletteRuns(writer, world.clock);
   const following = routing({
+    held: (tendy, held) => roster.heldForProvider(tendy, held),
     ...modelIssues({
       asks,
       machine,
@@ -6343,10 +6348,7 @@ const composeIn = async (
             if (recover.has(tendy)) {
               const mark = recover.get(tendy);
               recover.delete(tendy);
-              if (
-                talks.edge(tendy) !== mark ||
-                !(await talks.wordsWaiting(tendy))
-              )
+              if (talks.edge(tendy) !== mark || !(await startsByItself(tendy)))
                 return { kind: "untouched" };
               const ready = await roster.wake(tendy);
               if (ready.kind === "waits") return { kind: "untouched" };

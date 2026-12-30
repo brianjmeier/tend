@@ -42,6 +42,7 @@ import {
   sayOf,
   rowsOf,
   setHomeListeners,
+  writtenAtHome,
   realRolesCode,
   rpcAnswer,
   cleanupScratch,
@@ -1495,6 +1496,39 @@ test("work an update left waiting starts by itself after one choice at Home, and
   }
 });
 
+const issueOf = async (live: Restarting, tendy: TendyId) => {
+  const read = await rpcAnswer(live, "tendy.options", live.app, {
+    of: { kind: "tendy", tendy },
+  });
+  return read.kind === "done" && isRecord(read.done.options)
+    ? read.done.options.issue
+    : read;
+};
+
+const homeClearedWhileDown = async (
+  under: string,
+  also: readonly (readonly [PartKey, Json])[],
+) => {
+  const opened = await openWriter(
+    realWorld(),
+    `${under}/state`,
+    "the model choice test",
+  );
+  if (opened.kind !== "opened") throw new Error(opened.kind);
+  const home = partKey(["settings", "home"]);
+  await opened.writer.commit(
+    (doc) =>
+      new Map<PartKey, Json | null>([
+        [
+          home,
+          { ...(doc.part(home) as object), "models.defaults": [] } as Json,
+        ],
+        ...also,
+      ]),
+  );
+  await opened.writer.close();
+};
+
 test("agents an update left on their own lock run again after a restart where Home was already cleared, and until then say why they cannot", async () => {
   const { daemon } = await homeCallerOn(
     await realRolesCode(),
@@ -1531,37 +1565,22 @@ test("agents an update left on their own lock run again after a restart where Ho
     });
     expect((await options()).issue).toContain("until you choose a model");
     await daemon.stop();
-    const opened = await openWriter(
-      realWorld(),
-      `${daemon.under}/state`,
-      "the model choice test",
-    );
-    if (opened.kind !== "opened") throw new Error(opened.kind);
-    const home = partKey(["settings", "home"]);
-    await opened.writer.commit(
-      (doc) =>
-        new Map<PartKey, Json | null>([
-          [
-            home,
-            { ...(doc.part(home) as object), "models.defaults": [] } as Json,
-          ],
-          [
-            partKey(["models", "tendies", tendy]),
-            {
-              turn: null,
-              pin: {
-                on: { kind: "choice", ...AWAITS_A_CHOICE },
-                by: { kind: "person" },
-                at: "2026-12-29T17:39:00.000Z",
-              },
-              over: null,
-              landing: null,
-              retry: null,
-            },
-          ],
-        ]),
-    );
-    await opened.writer.close();
+    await homeClearedWhileDown(daemon.under, [
+      [
+        partKey(["models", "tendies", tendy]),
+        {
+          turn: null,
+          pin: {
+            on: { kind: "choice", ...AWAITS_A_CHOICE },
+            by: { kind: "person" },
+            at: "2026-12-29T17:39:00.000Z",
+          },
+          over: null,
+          landing: null,
+          retry: null,
+        },
+      ],
+    ]);
     live = await daemon.restart();
     const heard = await until(
       async () =>
@@ -1612,14 +1631,7 @@ test("words that wait for a model go through by themselves after a restart, once
       live.program.deliveries().some(({ text }) => text.includes(words));
     await daemon.stop();
     live = await daemon.restart();
-    const issue = async () => {
-      const read = await rpcAnswer(live, "tendy.options", live.app, {
-        of: { kind: "tendy", tendy },
-      });
-      return read.kind === "done" && isRecord(read.done.options)
-        ? read.done.options.issue
-        : read;
-    };
+    const issue = () => issueOf(live, tendy);
     await offeredModels(live, tendy, ["something-else"]);
     expect(await issue()).not.toBeNull();
     expect(heard()).toBe(false);
@@ -1627,5 +1639,206 @@ test("words that wait for a model go through by themselves after a restart, once
     expect(await until(async () => heard(), Boolean)).toBe(true);
   } finally {
     await live.stop();
+  }
+});
+
+const waitingForAModel = async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  await offeredModels(daemon, daemon.builder, releases);
+  const tendy = await startUnder(daemon, "builder", daemon.home);
+  const homeModel = (live: Restarting, model: string) =>
+    writtenAtHome(live, "models.defaults", [
+      { role: null, model, effort: null, lock: null },
+    ]);
+  await offeredModels(daemon, tendy, [releases[1]!]);
+  await homeModel(daemon, releases[0]!);
+  return { daemon, tendy, homeModel };
+};
+
+test.each(["while it runs", "after a restart"])(
+  "a choice at Home that lets a Tendy run again takes its trouble back %s, with nothing said to it",
+  async (when) => {
+    const { daemon, tendy, homeModel } = await waitingForAModel();
+    let live: Restarting = daemon;
+    const cards = async () =>
+      (await rpcAnswer(live, "asks.list", live.app, {})).filter(
+        (one) => one.key === "model-choice/" + tendy,
+      );
+    try {
+      const [card] = await until(cards, (open) => open.length > 0);
+      expect(card?.context).toStartWith("No chosen account");
+      if (when === "after a restart") {
+        await daemon.stop();
+        live = await daemon.restart();
+        await offeredModels(live, tendy, [releases[1]!]);
+        expect(await cards()).toHaveLength(1);
+      }
+      await homeModel(live, releases[1]!);
+      await until(cards, (open) => open.length === 0);
+      expect(await issueOf(live, tendy)).toBeNull();
+      const kinds = (await rowsOf(live, tendy)).map((row) => row.kind);
+      expect(kinds).toContain("note");
+      for (const said of ["person", "mail", "agent"])
+        expect(kinds).not.toContain(said);
+    } finally {
+      await live.stop();
+    }
+  },
+);
+
+const snoozed = async (live: Restarting, of: TendyId, until: Json) =>
+  expect(
+    await rpcAnswer(live, "tendies.snooze", live.app, { of, until, why: "" }),
+  ).toMatchObject({ kind: "done" });
+
+const IN_A_WEEK = { kind: "preset", preset: "inAWeek" };
+
+const heardAfterAChange = async (
+  live: Restarting,
+  named: TendyId,
+  name: string,
+  words: string,
+) => {
+  const heard = () =>
+    live.program.deliveries().some(({ text }) => text.includes(words));
+  expect(
+    await rpcAnswer(live, "tendies.rename", live.app, { tendy: named, name }),
+  ).toMatchObject({ kind: "done" });
+  for (let turn = 0; turn < 40 && !heard(); turn += 1)
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  return heard();
+};
+
+test.each(["after Tend starts again", "while Tend is down"])(
+  "a snoozed Tendy whose words wait for a model that can run %s hears them as its snooze ends, and not before",
+  async (when) => {
+    const { daemon, tendy } = await waitingForAModel();
+    let live: Restarting = daemon;
+    const words = "Tidy the shed";
+    const heard = (name: string) =>
+      heardAfterAChange(live, daemon.builder, name, words);
+    try {
+      await rpcAnswer(daemon, "tendies.say", daemon.app, {
+        tendy,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      await snoozed(live, tendy, IN_A_WEEK);
+      await daemon.stop();
+      if (when === "while Tend is down")
+        await homeClearedWhileDown(daemon.under, []);
+      live = await daemon.restart();
+      expect(await heard("Fern")).toBe(false);
+      await offeredModels(live, tendy, releases);
+      expect(await heard("Moss")).toBe(false);
+      await snoozed(live, tendy, { kind: "awake" });
+      await until(
+        async () => live.program.deliveries().map(({ text }) => text),
+        (texts) => texts.some((text) => text.includes(words)),
+      );
+    } finally {
+      await live.stop();
+    }
+  },
+);
+
+test("mail held for a free turn in the Backyard still starts during the snooze after a restart that found no model to run it", async () => {
+  const { daemon, call } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  let live: Restarting = daemon;
+  try {
+    await offeredModels(daemon, daemon.builder, releases);
+    await writtenAtHome(daemon, "snooze.atOnce", "1");
+    const garden = await startUnder(daemon, "builder", daemon.home);
+    await snoozed(daemon, garden, IN_A_WEEK);
+    const busy = await startUnder(daemon, "builder", garden);
+    const held = await startUnder(daemon, "builder", garden);
+    const gardenModel = async (model: string) =>
+      expect(
+        await rpcAnswer(daemon, "settings.write", daemon.app, {
+          tendy: garden,
+          id: "models.defaults",
+          path: [],
+          value: [{ role: null, model, effort: null, lock: null }],
+        }),
+      ).toMatchObject({ kind: "done" });
+    const stateOf = (tendy: TendyId) => async () =>
+      (await rpcAnswer(daemon, "tendies.state", daemon.app, { tendy })).kind;
+    daemon.program.play([{ kind: "pause" }]);
+    await call("messages.mail", { to: busy, body: "tidy the shelf" });
+    await until(stateOf(busy), (kind) => kind === "working");
+    for (const model of ["claude-opus-4-5", releases[0]!]) {
+      await gardenModel(model);
+      await until(
+        () => issueOf(daemon, held),
+        (issue) => (issue === null) === (model === releases[0]),
+      );
+    }
+    await call("messages.mail", { to: held, body: "sort the jars" });
+    await until(stateOf(held), (kind) => kind === "waits");
+    await gardenModel("claude-opus-4-5");
+    await daemon.stop();
+    live = await daemon.restart();
+    const heard = (name: string) =>
+      heardAfterAChange(live, daemon.builder, name, "sort the jars");
+    expect(await heard("Fern")).toBe(false);
+    await offeredModels(live, garden, ["claude-opus-4-5"]);
+    expect(await heard("Moss")).toBe(true);
+  } finally {
+    await live.stop();
+  }
+});
+
+test("a choice at Home that frees a garden leaves the trouble its Tendy has with its own program", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    await offeredModels(daemon, daemon.builder, releases);
+    const tendy = await startUnder(daemon, "builder", daemon.home);
+    const issue = () => issueOf(daemon, tendy);
+    const written = (value: Json) =>
+      writtenAtHome(daemon, "models.defaults", value);
+    daemon.program.play([
+      { kind: "say", text: "starting" },
+      { kind: "exit", code: 1 },
+    ]);
+    const words = "build the shelf";
+    await rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy,
+      words,
+      id: sayOf(words),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    const exited = expect.stringContaining("program exited");
+    await until(issue, (why) => String(why).includes("program exited"));
+    const roleWaits = { ...AWAITS_A_CHOICE, role: "builder" };
+    await written([{ ...AWAITS_A_CHOICE, role: null }, roleWaits]);
+    await written([
+      { role: null, model: releases[0]!, effort: null, lock: null },
+      roleWaits,
+    ]);
+    await until(
+      () =>
+        rpcAnswer(daemon, "settings.read", daemon.app, {
+          garden: daemon.home,
+          find: "models.defaults",
+        }),
+      (read) => !JSON.stringify(read).includes("unconfigured"),
+    );
+    expect(await issue()).toEqual(exited);
+  } finally {
+    await daemon.stop();
   }
 });

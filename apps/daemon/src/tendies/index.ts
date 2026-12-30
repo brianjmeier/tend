@@ -319,6 +319,7 @@ import {
   type WakeTold,
   type WokenBy,
 } from "./snoozes";
+import { openUnprovided } from "./unprovided";
 import {
   intoKeptWords,
   jobGoneClosedWords,
@@ -662,6 +663,8 @@ export type Tendies = {
   wake(tendy: TendyId): Promise<Woken>;
   goesOn(tendy: TendyId): Promise<void>;
   provided(freed: readonly TendyId[]): void;
+  sleepsUnprovided(tendy: TendyId): boolean;
+  heldForProvider(tendy: TendyId, held: boolean): void;
   ended(ref: string): boolean;
   known(tendy: TendyId): boolean;
   helps(tendy: TendyId): boolean;
@@ -4402,7 +4405,7 @@ const roster = (
     return spawn.kind === "route" ? spawn.route : null;
   };
 
-  const unprovided = new Set<TendyId>();
+  const unprovided = openUnprovided(writer, options.background);
   let looksAgain = Infinity;
   const waitsForProvider = (entry: Live): void => {
     unprovided.add(entry.id);
@@ -4423,7 +4426,7 @@ const roster = (
     });
   };
   const provided = (freed: readonly TendyId[]): void => {
-    for (const tendy of new Set([...unprovided, ...freed])) {
+    for (const tendy of new Set([...unprovided.all(), ...freed])) {
       const entry = live(tendy);
       if (!isLive(entry) || notBegun(tendy)) unprovided.delete(tendy);
       else if (asleepAbove(tendy) !== null) unprovided.add(tendy);
@@ -4727,6 +4730,7 @@ const roster = (
       if (woken.kind === "awake") await conversations.of(tendy)?.carry();
       if (woken.kind === "asleep" && runs.accepting() && isLive(live(tendy))) {
         const waitsFor = unprovided.has(tendy) ? A_PROVIDER : SEND_IT_SOMETHING;
+        if (waitsFor === A_PROVIDER) unprovided.keepWords(tendy);
         await conversations.note(
           tendy,
           `Tend could not start this agent, so what it was told waits for ${waitsFor}: ${woken.why}`,
@@ -5239,6 +5243,7 @@ const roster = (
     unrevived.delete(tendy);
     freshlyPinned.delete(tendy);
     owed.delete(tendy);
+    unprovided.delete(tendy);
     takeForks(tendy);
   };
 
@@ -5800,6 +5805,7 @@ const roster = (
         [{ ...entry, parent: back.parent }],
         waking,
       );
+      provided([]);
       return { kind: "woken", woken: waking };
     });
 
@@ -8332,6 +8338,13 @@ const roster = (
     wake,
     goesOn,
     provided,
+    sleepsUnprovided: (tendy) =>
+      unprovided.holdsWords(tendy) && asleepAbove(tendy) !== null,
+    heldForProvider: (tendy, held) => {
+      if (!held) unprovided.wordsGo(tendy);
+      else if (conversations.of(tendy)?.pace().kind !== "waits")
+        unprovided.keepWords(tendy);
+    },
     ended: (ref) =>
       tendiesNamed(
         ref,

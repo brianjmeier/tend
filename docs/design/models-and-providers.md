@@ -122,6 +122,13 @@ A content refusal stops the attempt. If output or a tool action has begun,
 Tend reports the interruption and avoids automatically repeating the work.
 A provider change starts a fresh session with a conversation handoff.
 
+A Tendy says it needs help while no chosen account can run it, and stops
+saying so as soon as one can. Trouble with the program itself stays until
+the Tendy is told something or finishes a turn. Words that wait for a
+provider start by themselves once one can run them. In a snoozed garden with
+no program running they start when the snooze ends, also after a restart. Mail
+that was only held for a free turn there starts as turns come free.
+
 ## Returning from an API key
 
 ```text
