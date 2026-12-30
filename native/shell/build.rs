@@ -58,6 +58,9 @@ fn only_these(commands: &[&str]) -> io::Result<()> {
     Ok(())
 }
 
+const _: Option<&str> = option_env!("TEND_CARGO_WORKTREE");
+const _: &str = env!("CARGO_MANIFEST_DIR");
+
 #[allow(clippy::expect_used, reason = "a build script has no caller to report to; failing the build is the report")]
 fn main() {
     println!("cargo:rerun-if-env-changed=TAURI_CONFIG");

@@ -131,10 +131,12 @@ export const publishTimingsCache = async (
 };
 
 const readRustcInfo = (
+  repoRoot: string,
   env: Readonly<Record<string, string | undefined>>,
 ): string | null => {
   try {
     const out = Bun.spawnSync(["rustc", "--version", "--verbose"], {
+      cwd: repoRoot,
       env: { ...env },
       stdout: "pipe",
       stderr: "ignore",
@@ -191,6 +193,7 @@ export const resolveSharedCargo = async (
   repoRoot: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
   readRustc: (
+    repoRoot: string,
     env: Readonly<Record<string, string | undefined>>,
   ) => string | null = readRustcInfo,
 ): Promise<SharedCargo | null> => {
@@ -208,7 +211,7 @@ export const resolveSharedCargo = async (
     return null;
   }
 
-  const rustcInfo = readRustc(env);
+  const rustcInfo = readRustc(repoRoot, env);
   if (rustcInfo === null) return null;
 
   const hash = new Bun.CryptoHasher("sha256")

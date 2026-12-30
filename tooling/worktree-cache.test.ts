@@ -117,8 +117,15 @@ describe("shared cargo build cache", () => {
     const home = join(root, "home");
     const realRoot = await realpath(root);
 
-    const a = await resolveSharedCargo(wtA, { HOME: home }, () => RUSTC_199);
-    const b = await resolveSharedCargo(wtB, { HOME: home }, () => RUSTC_199);
+    const seenRoots: string[] = [];
+    const a = await resolveSharedCargo(wtA, { HOME: home }, (cwd) => {
+      seenRoots.push(cwd);
+      return RUSTC_199;
+    });
+    const b = await resolveSharedCargo(wtB, { HOME: home }, (cwd) => {
+      seenRoots.push(cwd);
+      return RUSTC_199;
+    });
     const diffLock = await resolveSharedCargo(
       wtLock,
       { HOME: home },
@@ -131,6 +138,7 @@ describe("shared cargo build cache", () => {
     );
 
     expect(a).not.toBeNull();
+    expect(seenRoots).toEqual([wtA, wtB]);
     expect(b?.dir).toBe(a!.dir);
     expect(b?.lockPath).toBe(a!.lockPath);
     expect(a?.worktree).toBe(join(realRoot, "cargo-wt-a"));
@@ -221,14 +229,16 @@ describe("shared cargo build cache", () => {
   test("serializes concurrent callers behind the advisory lock and releases it on error", async () => {
     const lockPath = join(root, "locks", "shared.lock");
     const events: string[] = [];
+    const entered = Promise.withResolvers<void>();
 
     const first = withCacheLock(lockPath, async () => {
       events.push("first-enter");
+      entered.resolve();
       await Bun.sleep(150);
       events.push("first-exit");
       throw new Error("boom");
     });
-    await Bun.sleep(30);
+    await entered.promise;
     const second = withCacheLock(lockPath, async () => {
       events.push("second-enter");
       return "ok";
