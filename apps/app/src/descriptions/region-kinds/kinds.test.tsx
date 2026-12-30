@@ -387,6 +387,26 @@ describe("the region kinds a garden's regions are drawn by", () => {
     ]);
   });
 
+  test("a garden at work has no dot on its face, where its pose and its words say so; only a garden that waits on you has one", () => {
+    drawn(
+      listing(homeOn(STARTER_HOME), (rows) =>
+        rows.map((row) =>
+          row.id === PAIRING ? { ...row, state: "working" } : row,
+        ),
+      ),
+    );
+
+    expect([
+      gardenLine("pairing")
+        .querySelector("[data-sprite]")!
+        .getAttribute("data-pose"),
+      gardenLine("pairing").querySelector("[data-state]"),
+      gardenLine("billing")
+        .querySelector("[data-state]")!
+        .getAttribute("data-state"),
+    ]).toEqual(["working", null, "needs"]);
+  });
+
   test("a Tendy with no words of its own is listed by its name", () => {
     drawn(
       listing(homeOn(STARTER_HOME), (rows) =>
@@ -902,6 +922,11 @@ describe("the region kinds a garden's regions are drawn by", () => {
         .querySelector("[data-state]")!
         .getAttribute("data-state"),
     ).toBe("needs");
+    expect(
+      ["tidal-wren", "calm-moth", "dusk-otter"].map((id) =>
+        line(id).querySelector("[data-state]")!.classList.contains("invisible"),
+      ),
+    ).toEqual([false, true, true]);
     expect(
       within(tendies).queryByRole("button", { name: "Answer" }),
     ).toBeNull();

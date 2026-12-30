@@ -134,6 +134,27 @@ describe("the state dot", () => {
       dot.className.includes("amber"),
     ]).toEqual([true, true, false]);
   });
+
+  test("only a dot that needs you is drawn: work and rest leave its place empty, with no ring left in forced colours, where the waiting dot is filled in the system's highlight", () => {
+    const looks = (["working", "resting", "needs"] as const).map((state) => {
+      const view = render(<StateDot state={state} size={8} className="" />);
+      const names = view.container
+        .querySelector(`[data-state=${state}]`)!
+        .className.split(" ");
+      view.unmount();
+      return [
+        names.includes("invisible"),
+        names.includes("bg-green"),
+        names.includes("forced-colors:forced-color-adjust-none") &&
+          names.includes("forced-colors:bg-[Highlight]"),
+      ];
+    });
+    expect(looks).toEqual([
+      [true, false, false],
+      [true, false, false],
+      [false, false, true],
+    ]);
+  });
 });
 
 describe("the primary press", () => {

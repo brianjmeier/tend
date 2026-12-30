@@ -13,7 +13,7 @@ test("a program's warning is a caution, whose mark is never the round one of wha
       widgets={[
         {
           key: "plan",
-          lines: ["◉ running the tests", "⚠ low on room"],
+          lines: ["✗ failed the tests", "⚠ low on room"],
           placement: "above",
         },
       ]}
@@ -25,5 +25,37 @@ test("a program's warning is a caution, whose mark is never the round one of wha
     view.container
       .querySelector(`[data-line-state=${state}] [aria-hidden=true]`)!
       .classList.contains("rounded-full");
-  expect([mark("working"), mark("warns")]).toEqual([true, false]);
+  expect([mark("broken"), mark("warns")]).toEqual([true, false]);
+});
+
+test("a line at work has no dot, where its word says so, and a returned one has only its tick; a queued line and a failed one keep theirs", () => {
+  const view = render(
+    <Widgets
+      widgets={[
+        {
+          key: "agents",
+          lines: [
+            "◉ working sorting the seed",
+            "○ queued labelling the trays",
+            "✓ returned the watering plan",
+            "✗ failed reading the table",
+          ],
+          placement: "above",
+        },
+      ]}
+      placement="above"
+      folded={{ keys: new Set(), toggle: () => {} }}
+    />,
+  );
+  const hidden = (state: string) =>
+    view.container
+      .querySelector(`[data-line-state=${state}] [aria-hidden=true]`)!
+      .classList.contains("invisible");
+  expect([
+    hidden("working"),
+    hidden("returned"),
+    hidden("queued"),
+    hidden("broken"),
+    view.container.querySelector("[data-line-state=working]")!.textContent,
+  ]).toEqual([true, true, false, false, "working"]);
 });

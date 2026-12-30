@@ -53,11 +53,14 @@ const DISABLED = "disabled:cursor-default disabled:opacity-40";
 
 export type DotState = "working" | "needs" | "resting";
 
-const SILENT = "border-transparent bg-transparent";
+export const SILENT = "invisible";
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
-  working: "border-green bg-green",
-  needs: WAITS.dot,
+  working: SILENT,
+  needs: cx(
+    WAITS.dot,
+    "forced-colors:forced-color-adjust-none forced-colors:border-[Highlight] forced-colors:bg-[Highlight]",
+  ),
   resting: SILENT,
 };
 
